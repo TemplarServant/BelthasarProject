@@ -10,6 +10,7 @@ void fieldBattleFrame(FieldMain* fm);
 void fieldTextRevealFrame(FieldMain* fm);
 void fieldPictureFrame(FieldMain* fm);
 void fieldBattleDriftFrame(FieldMain* fm);
+void fieldArenaLines(const FieldMain* fm, int16_t* d, uint8_t* row);
 void fieldDebugMenuKeys(FieldMain* fm);
 void fieldGateWarpRequest(FieldMain* fm);
 void fieldGateWarpFrame(FieldMain* fm);

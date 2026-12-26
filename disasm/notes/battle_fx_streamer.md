@@ -533,6 +533,14 @@ Dir: `%TEMP%/claude/C--Users-…-9e84b785-…/scratchpad/`
   screen it is on, and it is the sub pixel of BG1's math. MEASURED on the rule's cartridge, playthrough leg 159 (the
   Core's collapse, f103960-f104360): TM 11 TS 02 CGADSUB 01, BG1 the vortex at (0,0), BG2's records the effect
   program's sines; the port drew BG2 unwaved (6851 px).
+* **A shake of BG2 alone** (`src/field_frameloop.c` fieldArenaShakeApart, 2026-12-26). The shake D1/F725 adds its amount to
+  the layers and axes its mask `$CCC0` names (one bit a layer and axis). An enemy's tech 49 (`80 4n`) runs with `$CCC0` = 14: BG2's
+  Y and BG3's Y, BG1 at rest. In an arena on BG1 and BG2 the map's canvas is one picture of both, which can only move as a
+  whole, so the port left it still (the message `arena: row 0 BG1 moves (0,0) and BG2 (0,7)`): 373 pictures of 1225. When every
+  line of the arena moves BG2 by one same amount beyond BG1, BG2 is now drawn in the canvas at that place, by the path its
+  drifting counter takes (CtFieldSceneSetLayerOffsets), and the line records are read less that amount (fieldArenaLines). A line
+  wave of one layer stays as it was (the Core, above). MEASURED on the rule's cartridge, 1500 frames of enemy CB, by itself
+  and in its formation @1DB:8: 1225 pictures each, 0 differ. Check `battle-shake-of-one-layer-vs-rule-cartridge`.
 * **The priority tiles under an arena shake (the host's compose)** (`src/field.c`). (In a fight the pixel under a
   screen position is the map's at that row's scroll records -- arenaD, the shake: the map above is drawn through it,
   and the priority tiles are the same layers' on the same lines. MEASURED on the rule's cartridge, playthrough leg 102

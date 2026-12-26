@@ -519,8 +519,8 @@ Derivations (all on gato_press_action, `--input "100:8,0:1900"` HOLD unless note
 IMPLEMENTATION (src/battle.c/h): battleAiInitialMode2 arms the FIRST entry's movement regardless of op
 (05-target -> nearest proxy, no RNG); battleSpanEndArm = the cursor law (replaces aiPre/aiPostMode);
 battleOpenAction: every non-reactive enemy action goes through the think latch (the pre-move defer
-branch DELETED); battleArrive opens the window from the live position + stamps the CD-script facing
-(C1:600C) toward a physical's victim; battleMoveApproach arrival = plain stop; battleMoveTick: the
+branch DELETED); battleArrive opens the window from the live position (it stamped the CD-script facing
+C1:600C toward a physical's victim too, until 2026-12-26: see "The open does not turn the attacker"); battleMoveApproach arrival = plain stop; battleMoveTick: the
 4-of-5 accumulator (mvCadAcc) + free-running staged counters + per-slot think-hold. RNG stream BYTE-
 IDENTICAL to the old pipeline (trace: draws 77,2,38,8... same order+values; CT_BATTLE_RNGTRACE added).
 The old "-13/hit" fear was a stale note from the pre-$AE93-rec-index era — both pipelines deal -8.
@@ -648,6 +648,18 @@ an enemy's idle window at all (in `bat4_lake` the imps' counters do not tick for
 changes come from the AI/mover, not the window).
 
 ---
+
+## The open does not turn the attacker (2026-12-26)
+
+Nothing at an action's open (C1/8D1F-8E15, C1/4058-40A6) writes `$96DB,X`. An enemy turns when its mover aims (C1/37E9) or
+when the attack's own script says so: op 72 (C1/600C, toward the victim), the slides (C1/6380, C1/51A6), the drift (C1/6B25).
+The port also stamped the victim's bearing at both opens (battleOpenAction, battleArrive), so an attacker whose script
+turns it later faced the victim from the first frame. Atropos XR's blow 8B: `$96DE` goes 00 -> 01 at f405 on the cartridge,
+with the slide, 22 frames into the action; the port had it at f383, and the pose engine (C1/424C, which latches the facing in
+`$A214`) drew 7 other pictures (f407-f413). Both stamps are gone.
+Check `battle-attack-turns-the-enemy-with-its-script-vs-rule-cartridge`. It goes through battleArrive's open;
+battleOpenAction's (an attack from where the enemy stands, a counter) changed no picture of the 76 fights with an enemy's blow that
+were compared before and after.
 
 ## THE `$A4` GROUP SCHEDULER, DERIVED (2026-09-08) — the "13/7 jitter" is a 6/7 alternation
 

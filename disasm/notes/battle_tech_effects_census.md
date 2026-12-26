@@ -207,13 +207,24 @@ The `+0x1E &= F9` wake, the rider and the charm bit are already ported for enemi
 
 | routine | entry | effect | PC-tech selectors (techs) | port |
 |---|---|---|---|---|
-| 2 | `EDBA` | `$AD89 = $AD89*$1C/$1E` (32-bit product) | 03 x5/4, 04 x6/4, 05 x7/4, 06 x8/4, 13 x1/3, 14 x1/4, 34 x4/1 (15 techs) | PORTED (product truncated to 16 bits -- differs only if `dmg*$1C >= 65536`) |
-| 10 | `EF39` | element: k from `$B190`; r = target `+0x3F+k`; r bit7 -> `$B1FC |= 40` (absorb); div = r&3F, r bit6 -> div-2; `dmg*4/div` (div 0 -> **0**, C92A) | 07 (32 techs) | PORTED, but **div 0 returns dmg unchanged (ROM: 0)** and the absorb flag has no consumer |
-| 11 | `EFBC` | routine 2 then routine 10 | 08 x5/4, 09 x6/4, 0B x8/4 (28 techs) | PORTED (same two caveats) |
+| 2 | `EDBA` | `$AD89 = $AD89*$1C/$1E` (32-bit product) | 03 x5/4, 04 x6/4, 05 x7/4, 06 x8/4, 13 x1/3, 14 x1/4, 34 x4/1 (15 techs) | PORTED (since 2026-12-26 through battleMul16 / battleDiv32: the 32-bit product, and a zero `$1E` -> 0, below) |
+| 10 | `EF39` | element: k from `$B190`; r = target `+0x3F+k`; r bit7 -> `$B1FC |= 40` (absorb); div = r&3F, r bit6 -> div-2; `dmg*4/div` (div 0 -> **0**, C92A) | 07 (32 techs) | PORTED (since 2026-12-26 the 32-bit product, below) |
+| 11 | `EFBC` | routine 2 then routine 10 | 08 x5/4, 09 x6/4, 0B x8/4 (28 techs) | PORTED |
 | 8 | `EEF7` | `rand(0..99) <= $1C` -> DBAA cat 1 mask `$1E` | 2E (Poyozo Dance, 80% `+0x1E |= 04`) | NOT PORTED |
 | 12 | `EFC3` | `$1A = rand(0..99) < $1C` (charm-vs-drop pick) | 0F, 10 (Charm, Twin Charm) | NOT PORTED |
 | 18 | `F132` | target `+0x19` bit7 clear and `rand(0..99) <= $1C` -> curHP = 0; else `$AD89 = 0` and the target leaves `$AE95/$AE99` | 24 (Black Hole, `$1C = 28`) | NOT PORTED |
 | 0 | `ED89` | crit: `rand(0..99)` on `$B3E6` <= attacker `+0x45` -> x`$1E` | none -- **no PC tech crits** (closes tech-slice T5) unless its weapon effect selects it | -- |
+
+**The product's high word.** `EDBA` and `EF39` chain `C1/C90B` and `C1/C92A` the same way: only `$2C`, the product's low
+word, is moved to `$28`, but `C1/C92A`'s 32 steps shift `$2E:$28`, and the multiply left the product's high word in `$2E`.
+So the division is of 32 bits. A low word of 0 leaves at `C931` with a quotient of 0. The multiply of `EF39` is
+`STA $2A` in 8 bits; `$2B` is 0 there, left so by `C1/EB28`'s multiply (routine 10) or `C1/EDD1`'s divide (routine 11).
+MEASURED on the rule's cartridge, port and cartridge from the same WRAM (`tools/battle_sim.py`):
+Spekkio (E5), tech BB (power 100): 9999 on the three PCs; the port, with the product cut to 16 bits, gave 5668 / 5719 / 5203
+(57 pictures, the numbers). Combo 5B (routine 2, x8/4) with the seats' level, strength, magic, hit and weapon bytes at FF:
+9999; the port gave 1848. The cut shows only from 16384 damage before `EF39` (`x4`), or 8192 before `06` (`x8`): no PC
+tech gets there with stats of 99 (the arithmetic of the table's powers; not a measurement).
+Checks `battle-damage-element-32bit-vs-rule-cartridge`, `battle-damage-scale-32bit-vs-rule-cartridge`.
 
 Weapon effects reachable through `$AE4E` bit7 (25 techs, the physical ones): 14 weapons have `+4` bit0 set
 (Demon Edge `0C`, Shiva Edge `2F`, SonicArrow `27`, Siren `26`, Plasma Gun `28`, Shock Wave `29`, WonderShot `02`,
