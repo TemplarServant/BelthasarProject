@@ -172,6 +172,14 @@ a point.
 | `40` | C1/7914 | `LDY #2 / STY $84 / LDA $A015 / TAX / JMP C1/7697`: the midpoint of role 1 and role 2 |
 | `41-47` | C1/7920 | `(wA*actor + wB*effect object 0) >> 3` per axis, weights CC/FB7F[2k]/[2k+1] (k = mode-41), object 0 = the low bytes of `$A240`/`$A250` |
 
+**An empty role is a point too** (2026-12-26). C1/7639 `LDA $A014,Y / TAX / LDA $1D0C,X` tests nothing, and a role nobody
+fills is FF: the point is the byte at `$1D0C + FF` = `$1E0B`, `$1E22`, in the page where the sound driver keeps its work (00 and
+06 in the fight below); C1/764A adds `$9708 + FF` = `$9807` and `$9812`. Tech AD (CD/E76B) aims five effect objects at
+roles 4-8 (`76 04 00` .. `76 08 00`), so with four targets the fifth heads for that place: `$A5B5+4` = 18 on the rule's
+cartridge (MEASURED, the Son of Sun's formation, `tools/battle_sim.py fight @0FB:11`). The port skipped the op and kept heading
+00: the fifth flame circled from another angle, 166 pictures. battle_script.c battleAscEmptyRole; check
+`battle-tech-ad-flame-of-an-empty-role-vs-rule-cartridge`. Modes 13-16, 24-29 and 32-40 still give no point for an empty role.
+
 Measured 2026-10-01 (the rule's oracle, tools/battle_ab.py `combos 69`): Final Kick's track 15 opens `0E 1B 40` -- the
 effect object teleports to mode 40, (9F,87) = the midpoint of Crono and Marle -- and its `A8 04` / `A8 0C` forward moves
 and the `44` stores that follow make the homing goal `$5D82` = (9F,57) every effect object of the kick steers to (op `15 FF

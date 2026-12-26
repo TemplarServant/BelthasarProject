@@ -457,11 +457,26 @@ def _legacy_oracle_shas():
 PICTURE_ONLY = {'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04': 'src4:901be8bed84de4ce5cf74324703293a0baa077d0'}
 
 
+# {an oracle's key: the key of the same oracle before it}, for a change of the source that compiles to the same program: what
+# was made under the second is accepted under the first whole, its pictures too, and what the second accepts (PICTURE_ONLY, a
+# pair of its own here) as well. Exact keys, as above. A pair needs its proof: the same ct_oracle.exe from the two sources.
+#   2026-12-26: src/world.h (#589, #590) gives the port's stream another shape and declares the port's own functions; the
+#   oracle includes it and uses neither. Proof: built in one folder from 84e09898 and from 3756a86b (tools/build.py
+#   ct_oracle), ct_oracle.exe is the same file byte for byte, and so are the sections and relocations of its 21 objects.
+SAME_PROGRAM = {'src4:9675b09f74fe466a56facc667a7596ef279600e5': 'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04'}
+
+
 def _older_shas(picture=False):
     """The oracle keys accepted besides the current one, for an entry that holds a picture or one that does not."""
-    shas = _legacy_oracle_shas()
-    before = None if picture else PICTURE_ONLY.get(_oracle_sha())
-    return shas + [before] if before else shas
+    shas, sha, seen = list(_legacy_oracle_shas()), _oracle_sha(), set()
+    while sha and sha not in seen:                          # back along the pairs; `seen` ends a ring
+        seen.add(sha)
+        if not picture and sha in PICTURE_ONLY:
+            shas.append(PICTURE_ONLY[sha])
+        sha = SAME_PROGRAM.get(sha)
+        if sha:
+            shas.append(sha)
+    return shas
 
 
 def key_fresh(keyfile, make):
@@ -604,6 +619,8 @@ def key_selftest():
                 print('FAIL an unseen src2 key is refused'); fails += 1
             # A change of the oracle that moves its pictures alone (PICTURE_ONLY): the pair, an oracle before both.
             saved_cache, saved_pairs, saved_env = CART_CACHE, dict(PICTURE_ONLY), os.environ.pop('PT_NOCACHE', None)
+            saved_same = dict(SAME_PROGRAM)
+            SAME_PROGRAM.clear()
             CART_CACHE, start = os.path.join(tmp, 'cart'), os.path.join(tmp, 'start.state')
             os.makedirs(CART_CACHE, exist_ok=True)
             with open(start, 'wb') as f:
@@ -642,10 +659,35 @@ def key_selftest():
                     print("PASS another oracle's pair accepts nothing")
                 else:
                     print("FAIL another oracle's pair accepts nothing"); fails += 1
+                # The same program from another source (SAME_PROGRAM), and what that source's own pair accepts.
+                same = 'src4:selftest-same'
+                PICTURE_ONLY.clear()
+                PICTURE_ONLY[same] = before
+                SAME_PROGRAM.clear()
+                SAME_PROGRAM[current] = same
+                got = [(taken(w, same), taken(w, before), taken(w, third)) for w in ('state', 'timeline', 'tape', 'picture')]
+                if got == [(True, True, False)] * 3 + [(True, False, False)]:
+                    print("PASS the same program's entries are accepted, pictures too, and its own pair's without them")
+                else:
+                    print("FAIL the same program's entries are accepted, pictures too, and its own pair's without them:", got); fails += 1
+                # Two such changes in a row: the program is the same from the first to the last. A ring of pairs ends.
+                older = 'src4:selftest-older'
+                PICTURE_ONLY.clear()
+                PICTURE_ONLY[older] = before
+                SAME_PROGRAM[same] = older
+                got = [(taken(w, same), taken(w, older), taken(w, before), taken(w, third)) for w in ('state', 'picture')]
+                SAME_PROGRAM[older] = current
+                got.append(taken('picture', older))
+                if got == [(True, True, True, False), (True, True, False, False), True]:
+                    print("PASS two pairs in a row are followed to the first program")
+                else:
+                    print("FAIL two pairs in a row are followed to the first program:", got); fails += 1
             finally:
                 CART_CACHE = saved_cache
                 PICTURE_ONLY.clear()
                 PICTURE_ONLY.update(saved_pairs)
+                SAME_PROGRAM.clear()
+                SAME_PROGRAM.update(saved_same)
                 if saved_env is not None:
                     os.environ['PT_NOCACHE'] = saved_env
         finally:

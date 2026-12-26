@@ -1,40 +1,53 @@
 // android.c - see android.h. Built only for Android (CMakeLists.txt's ANDROID branch).
 #include "android.h"
-#include "assets.h"
-#include "datapack.h"
+#include "player_files.h"
 #include "SDL.h"
 #include "SDL_system.h"
+#include <jni.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
-static const char* const ASSETS_NAME = "ct_assets.dat";
+static const char* const ASSETS_NAME = CT_PLAYER_ASSETS;
 
-static int readable(const char* dir, const char* name) {
-  char p[1024];
-  snprintf(p, sizeof p, "%s/%s", dir, name);
-  FILE* f = fopen(p, "rb");
-  if (!f) return 0;
-  fclose(f);
-  return 1;
+// The file screen's questions (SetupActivity.java's native methods; the library is loaded there first, then by SDL's
+// activity). Each answer is player_files.h's: the screen has no check of its own to fall behind this build's.
+static jstring answer(JNIEnv* env, const char* text) { return text ? (*env)->NewStringUTF(env, text) : NULL; }
+
+// Why the game does not run on this folder's ct_assets.dat; null = it does.
+JNIEXPORT jstring JNICALL Java_org_belthasar_ct_SetupActivity_assetsProblem(JNIEnv* env, jclass cls, jstring dir) {
+  (void)cls;
+  char why[700];
+  const char* d = (*env)->GetStringUTFChars(env, dir, NULL);
+  if (!d) return NULL;
+  const int runs = CtPlayerAssetsRun(d, why, sizeof why);
+  (*env)->ReleaseStringUTFChars(env, dir, d);
+  return answer(env, runs ? NULL : why);
 }
 
-static int assetsOk(const char* dir) {             // CtAssetsOpen: the header, the directory, every blob in the file
-  char p[1024];
-  snprintf(p, sizeof p, "%s/%s", dir, ASSETS_NAME);
-  CtAssets a;
-  if (!CtAssetsOpen(&a, p)) return 0;
-  CtAssetsClose(&a);
-  return 1;
+// Why this build does not read the Steam margins at `path`; null = it does.
+JNIEXPORT jstring JNICALL Java_org_belthasar_ct_SetupActivity_wideProblem(JNIEnv* env, jclass cls, jstring path) {
+  (void)cls;
+  char why[300];
+  const char* p = (*env)->GetStringUTFChars(env, path, NULL);
+  if (!p) return NULL;
+  const int runs = CtPlayerWideRuns(p, why, sizeof why);
+  (*env)->ReleaseStringUTFChars(env, path, p);
+  return answer(env, runs ? NULL : why);
 }
 
-static int tablesThere(const char* dir) {          // inside ct_assets.dat (the current setup), or an older ct_tables.dat
-  char p[1024];
-  snprintf(p, sizeof p, "%s/%s", dir, ASSETS_NAME);                 // (made for this build: an older version's is refused
-  if (!CtDataPackFileHasTables(p)) snprintf(p, sizeof p, "%s/ct_tables.dat", dir);   // here, with its message)
-  return CtDataPackFileMatches(p);
+// The name the picked file at `path` is kept under; null = not kept, the reason in why[0].
+JNIEXPORT jstring JNICALL Java_org_belthasar_ct_SetupActivity_fileName(JNIEnv* env, jclass cls, jstring path, jobjectArray whyOut) {
+  (void)cls;
+  char why[300] = "";
+  const char* p = (*env)->GetStringUTFChars(env, path, NULL);
+  if (!p) return NULL;
+  const char* name = CtPlayerFileName(p, why, sizeof why);
+  (*env)->ReleaseStringUTFChars(env, path, p);
+  if (!name) (*env)->SetObjectArrayElement(env, whyOut, 0, (*env)->NewStringUTF(env, why));
+  return answer(env, name);
 }
 
 static void defaultEnv(const char* key, const char* dir, const char* name) {
@@ -45,30 +58,27 @@ static void defaultEnv(const char* key, const char* dir, const char* name) {
 }
 
 int CtAndroidConfigure(int* outArgc, char*** outArgv) {
+  // The event queue from the start: the app swiped away during the load sends its quit before main's SDL_Init, and a push
+  // into a queue not yet there is dropped -- the activity then waited for main for ever. The first poll finds it here.
+  SDL_InitSubSystem(SDL_INIT_EVENTS);
   // the phone's sensors are not a controller; the field's picture is landscape
   SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");
   SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
   const char* data = getenv("CT_DATA_DIR");
   if (!data || !*data) data = SDL_AndroidGetExternalStoragePath();
   if (!data || !*data) data = SDL_AndroidGetInternalStoragePath();
-  // The setup activity keeps only files that pass these same checks; a file changed behind its back (adb push) is
-  // refused here with a message instead of reaching the engine. The app is a data-free build (android/CMakeLists.cmake):
-  // a ROM-free ct_assets.dat with the tables inside (docs/ROM.md) is all it reads -- it never takes a ROM.
-  char ap[1024];
-  snprintf(ap, sizeof ap, "%s/%s", data ? data : ".", ASSETS_NAME);
-  const char* bad = !data ? "no storage"
-                  : !readable(data, ASSETS_NAME) ? "missing"
-                  : !assetsOk(data) ? "ct_assets.dat is damaged or not one"
-                  : !CtAssetsFileRomFree(ap) ? "an older ct_assets.dat that needs the ROM -- make a new one"
-                  : !tablesThere(data) ? "its tables are missing or from another version -- make a new one with this Belthasar"
-                  : !CtAssetsFileCurrent(ap) ? "it was made by another version's setup -- make a new one with this Belthasar" : NULL;
-  if (bad) {
-    char msg[1200];
+  // The file screen asked the same question (assetsProblem above) before it started this activity, and asks it again when
+  // the app is next opened: a file refused here -- changed in between, by adb say -- opens that screen, not this message
+  // for ever. The app is a data-free build (android/CMakeLists.cmake): it never takes a ROM.
+  char bad[700] = "no storage";
+  if (!data || !CtPlayerAssetsRun(data, bad, sizeof bad)) {
+    char msg[2000];
     snprintf(msg, sizeof msg, "The game needs %s in\n%s\n(%s).\n\nOpen the app again to choose it "
              "(docs/ANDROID.md).", ASSETS_NAME, data ? data : "(no storage)", bad);
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Belthasar", msg, NULL);
     return 1;
   }
+  CtPlayerTablesInUse();                           // (a second file screen may open beside the game: a launcher's choice)
   defaultEnv("CT_SRAM", data, "ct_sram.srm");
   defaultEnv("CT_SETTINGS", data, "ct_settings.ini");
   if (chdir(data) != 0) return 1;                  // the relative paths the engine still uses (ct_wide.dat, the log)

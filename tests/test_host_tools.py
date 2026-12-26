@@ -297,6 +297,41 @@ set_target_properties(ct_viewer PROPERTIES SUFFIX ".exe")
         self.assertEqual(subprocess.run([str(self.output / "ct.exe")]).returncode, 4)
 
 
+class EnemyActionsChecks(unittest.TestCase):
+    """tools/enemy_actions.py on a script made up here: no byte of the game."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tool = load_tool("enemy_actions")
+
+    def rom(self):
+        """Enemy 05: its own turn blows (op 01) or uses 33 (op 09); its answer to a hit is 44 (op 07)."""
+        t, rom = self.tool, bytearray(0x400000)
+        for op, n in ((0x01, 3), (0x07, 4), (0x09, 5)):
+            rom[t.ENTRY_LENGTHS + op] = n
+        rom[t.AI_TABLE + 10:t.AI_TABLE + 12] = b"\x00\x90"
+        rom[t.BLOW_A + 6 * 5] = 0x21
+        script = b"\1\0\0\0\xfe" b"\x01\0\0" b"\x09\x33\0\0\0" b"\xff" b"\2\0\0\0\xfe" b"\x07\0\x44\0" b"\xff"
+        rom[0x0C9000:0x0C9000 + len(script)] = script
+        return bytes(rom)
+
+    def test_the_actions_and_their_entries_are_read_from_the_script(self):
+        rom = self.rom()
+        self.assertEqual(self.tool.startable(rom, [5]), {("blow", 0x21): {5: {1}}, ("tech", 0x33): {5: {1}}, ("tech", 0x44): {5: {2}}})
+        self.assertEqual([self.tool.entry_for(rom, 5, a) for a in (("blow", 0x21), ("tech", 0x33), ("tech", 0x44), ("tech", 0x21))],
+                         [0x9005, 0x9008, 0x9013, None])
+
+    def test_a_fight_that_did_not_start_is_not_a_pass(self):
+        span, want = (10, 20, "tech", 3, 0x33), ("tech", 0x33)
+        good = {f: False for f in range(5, 30)}
+        self.assertTrue(self.tool.verdict("x", want, {3}, [span], [span], good, 40)[1])
+        for cart, port, bad, total in (([], [], good, 40), ([span], [], good, 40), ([], [span], good, 40), ([span], [span], {}, 40),
+                                       ([span], [(11,) + span[1:]], good, 40), ([span], [span], good, 20),
+                                       ([span], [span], {**good, 12: True}, 40)):
+            self.assertFalse(self.tool.verdict("x", want, {3}, cart, port, bad, total)[1])
+        self.assertIn("NOT COMPARED", self.tool.verdict("x", want, {3}, [], [], good, 40)[0])
+
+
 class RouteStateChecks(unittest.TestCase):
     """A state of the playthrough's route that is not there is a SKIP; a peek that fails is an error that says why."""
 

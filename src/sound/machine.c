@@ -20,8 +20,10 @@ static int envKonTrace(void) { static int k = -1; if (k < 0) k = getenv("CT_DSP_
 
 // ---- the S-DSP: brought up to an access's cycle ----
 // (apu.c: the S-DSP steps at each cycle divisible by 32, before the access made on the next cycle)
-static void mixTo(SndMachine* m, uint64_t count) {
+static void mixTo(SndMachine* m, uint64_t cyc) {   // every sample the S-DSP has stepped by cycle `cyc`
   int16_t buf[256 * 2];
+  if (m->frozen) return;
+  uint64_t count = cyc > m->heldFor ? (cyc - m->heldFor + 31) / 32 : 0;
   while (m->mixed < count) {
     int n = (int)((count - m->mixed) > 256 ? 256 : (count - m->mixed));
     if (m->sinkPerSample) n = 1;
@@ -35,7 +37,7 @@ static void mixTo(SndMachine* m, uint64_t count) {
     m->mixed += (uint64_t)n;
   }
 }
-static void mixToIo(SndMachine* m) { mixTo(m, (m->d.clk.io + 31) / 32); }
+static void mixToIo(SndMachine* m) { mixTo(m, m->d.clk.io); }
 
 // ---- the timers: the prescaler steps at the cycles before `upto` (apu.c apu_cycle) ----
 static void tAdv(SndTimer* t, int i, uint64_t upto) {
@@ -47,6 +49,25 @@ static void tAdv(SndTimer* t, int i, uint64_t upto) {
     if (t->divider == t->target) { t->divider = 0; t->counter = (uint8_t)((t->counter + 1) & 0x0F); }
     t->next += per;
   }
+}
+
+// ---- the hold (machine.h) ----
+static void holdLonger(SndMachine* m, uint64_t by) {   // `by` more cycles stood; negative ones wrap and come off
+  m->heldFor += by;
+  for (int i = 0; i < 3; i++) m->t[i].next += by;
+}
+// Looked at when the program touches a port: an upload does nothing else but poll them.
+static void holdStep(SndMachine* m) {
+  uint64_t io = m->d.clk.io;
+  if (m->frozen ? m->d.taking && m->hold : !(m->hold && m->d.taking)) return;
+  if (!m->frozen) {
+    mixTo(m, io);
+    for (int i = 0; i < 3; i++) tAdv(&m->t[i], i, io);
+    m->frozen = 1; m->frozenAt = io;
+    return;
+  }
+  m->frozen = 0; m->hold = 0;
+  holdLonger(m, (io - m->frozenAt) / 32 * 32);
 }
 
 // ---- the program's outside ----
@@ -69,12 +90,12 @@ static uint8_t hDspRead(void* c, uint8_t reg) {
   OBS('d', reg, v);
   return v;
 }
-static uint8_t hPortRead(void* c, int k) { SndMachine* m = (SndMachine*)c; uint8_t v = m->in[k & 3]; OBS('p', k, v); return v; }
-static void hPortWrite(void* c, int k, uint8_t v) { SndMachine* m = (SndMachine*)c; m->out[k & 3] = v; OBS('P', k, v); }
+static uint8_t hPortRead(void* c, int k) { SndMachine* m = (SndMachine*)c; holdStep(m); uint8_t v = m->in[k & 3]; OBS('p', k, v); return v; }
+static void hPortWrite(void* c, int k, uint8_t v) { SndMachine* m = (SndMachine*)c; holdStep(m); m->out[k & 3] = v; OBS('P', k, v); }
 static uint8_t hTimerRead(void* c, int k) {
   SndMachine* m = (SndMachine*)c;
   SndTimer* t = &m->t[k];
-  tAdv(t, k, m->d.clk.io);
+  if (!m->frozen) tAdv(t, k, m->d.clk.io);
   uint8_t v = t->counter;
   t->counter = 0;
   OBS('t', k, v);
@@ -83,7 +104,7 @@ static uint8_t hTimerRead(void* c, int k) {
 static void hControl(void* c, uint8_t reg, uint8_t val) {
   SndMachine* m = (SndMachine*)c;
   uint64_t io = m->d.clk.io;
-  for (int i = 0; i < 3; i++) tAdv(&m->t[i], i, io);
+  if (!m->frozen) for (int i = 0; i < 3; i++) tAdv(&m->t[i], i, io);
   if (reg == 0xF1) {
     for (int i = 0; i < 3; i++) {
       SndTimer* t = &m->t[i];
@@ -134,8 +155,8 @@ static void restoreTake(SndMachine* m, int kind) {
 }
 static void onLoopTop(void* c) {   // (inside the run: the record restarts with the run under way)
   SndMachine* m = (SndMachine*)c;
-  if (m->logN < 64 || m->replaying) return;
-  mixTo(m, (m->d.clk.cyc + 31) / 32);
+  if (m->logN < 64 || m->replaying || m->hold) return;   // (the record holds the hold's own entry until it is over)
+  mixTo(m, m->d.clk.cyc);
   restoreTake(m, 1);
   m->log[0] = m->log[m->logN - 1];
   m->logN = 1;
@@ -175,7 +196,7 @@ void SndMachinePowerOn(SndMachine* m) {
   memset(m->t, 0, sizeof m->t);
   memset(m->in, 0, sizeof m->in); memset(m->out, 0, sizeof m->out);
   m->romReadable = 1;
-  m->mixed = 0;
+  m->mixed = 0; m->hold = m->frozen = 0; m->heldFor = 0;
   memset(m->newest, 0, sizeof m->newest); m->newestPos = 0;
   startProgram(m, SND_ENTRY_RESET, 0, 0xFFC0);   // spc.c's reset (8 cycles), then the boot ROM
   restoreTake(m, 0);
@@ -189,7 +210,7 @@ void SndMachineAdopt(SndMachine* m, const uint8_t* ram, const CtMixer* mx, const
   memcpy(m->t, st->t, sizeof m->t);
   memcpy(m->in, st->in, 4); memcpy(m->out, st->out, 4);
   m->romReadable = st->romReadable;
-  m->mixed = (st->cycles + 31) / 32;
+  m->mixed = (st->cycles - st->held + 31) / 32; m->hold = m->frozen = 0; m->heldFor = st->held;
   startProgram(m, SND_ENTRY_LOOP, st->cycles, 0x0299);
   restoreTake(m, 1);
   m->logN = 0;
@@ -204,11 +225,24 @@ int SndMachineRun(SndMachine* m, int cycles) {
   c->want = start + (uint64_t)cycles;
   logPush(m, 'R', c->want, 0, 0);
   SndCoroResume(m->co);
-  mixTo(m, (c->cyc + 31) / 32);
+  mixTo(m, c->cyc);
   return (int)(c->cyc - start);
 }
 
 void SndMachinePortWrite(SndMachine* m, int k, uint8_t v) { m->in[k & 3] = v; logPush(m, 'W', 0, (uint8_t)(k & 3), v); }
+
+uint64_t SndMachineHeld(const SndMachine* m) { return m->heldFor; }
+void SndMachineHeldAs(SndMachine* m, uint64_t held) {
+  if (m->frozen || held == m->heldFor) return;
+  logPush(m, 'A', held, 0, 0);
+  holdLonger(m, held - m->heldFor);
+}
+void SndMachineHold(SndMachine* m, int on) {
+  if (m->hold == on) return;
+  logPush(m, 'H', 0, 0, (uint8_t)on);
+  if (!on && m->frozen) { m->frozen = 0; holdLonger(m, (m->d.clk.cyc - m->frozenAt) / 32 * 32); }
+  m->hold = on;
+}
 
 // The savestate: "CTSM", version, the restore point, the record, the position it leads to.
 #define SND_SAVE_MAGIC 0x4D535443u
@@ -247,7 +281,7 @@ int SndMachineLoad(SndMachine* m, const uint8_t* buf, long len) {
     m->mx = r->mx; m->mx.aram = m->d.m;
     memcpy(m->t, r->t, sizeof m->t);
     memcpy(m->in, r->in, 4); memcpy(m->out, r->out, 4); m->romReadable = r->romReadable;
-    m->mixed = r->mixed;
+    m->mixed = r->mixed; m->hold = m->frozen = 0; m->heldFor = ((r->cycles + 31) / 32 - r->mixed) * 32;
     memcpy(m->newest, r->newest, sizeof m->newest); m->newestPos = r->newestPos;
     startProgram(m, SND_ENTRY_LOOP, r->cycles, 0x0299);
     restoreTake(m, 1);
@@ -263,6 +297,8 @@ int SndMachineLoad(SndMachine* m, const uint8_t* buf, long len) {
   m->replaying = 1;
   for (uint32_t i = 0; i < ln; i++) {
     if (lg[i].kind == 'W') SndMachinePortWrite(m, lg[i].k, lg[i].v);
+    else if (lg[i].kind == 'H') SndMachineHold(m, lg[i].v);
+    else if (lg[i].kind == 'A') SndMachineHeldAs(m, lg[i].t);
     else if (lg[i].kind == 'R' && lg[i].t > m->d.clk.cyc) SndMachineRun(m, (int)(lg[i].t - m->d.clk.cyc));
   }
   m->replaying = 0;
@@ -271,7 +307,7 @@ int SndMachineLoad(SndMachine* m, const uint8_t* buf, long len) {
 }
 uint8_t SndMachinePortRead(const SndMachine* m, int k) { return m->out[k & 3]; }
 uint64_t SndMachineCycles(const SndMachine* m) { return m->d.clk.cyc; }
-void SndMachineSync(SndMachine* m) { mixTo(m, (m->d.clk.cyc + 31) / 32); }
+void SndMachineSync(SndMachine* m) { mixTo(m, m->d.clk.cyc); }
 void SndMachineNewest(const SndMachine* m, int16_t* out, int n) {
   for (int i = 0; i < n; i++) {
     uint32_t r = (m->newestPos - (uint32_t)n + (uint32_t)i) & 0x3FF;
