@@ -74,7 +74,7 @@ void battleDemoTurn(CtBattleHost* h) {
   // (Not ported: C1/B9FA-BA2A, which runs FD/A8A5 on every marked seat and cancels through C1/BD6B if one cannot
   //  act; the status blocks are all clear in the only fight that takes this path.)
   // C1/BA33: the record is FD:A849[seat] = $93EE + seat*7; byte +1 is the command class ($B3C9).
-  const uint8_t* rec = s + 0x93EE + who * 7;
+  const uint8_t* rec = s + BR_CMD_RECORD + who * 7;
   s[0xAE4C] = 0; s[BR_CMD_CLASS] = rec[1];
   int cls = rec[1];
   if ((cls & 0x80) || (cls & 0x40) || !(cls & 0x20)) {                          // C1/BA51-BA65: only the tech
@@ -344,14 +344,14 @@ int battleTechGroup(int techId) {
 static int battleBandSet(CtBattleHost* h, int caster, int primary, int sh, int* out, int cap) {
   uint8_t* s = h->mem;
   uint8_t keep[5 + 12 + 12];
-  memcpy(keep, s + 0x9604, 5); memcpy(keep + 5, s + 0x99C0, 12); memcpy(keep + 17, s + 0xA62D, 12);
+  memcpy(keep, s + BR_AREA_SIDE, 5); memcpy(keep + 5, s + BR_TARGET_CANDIDATES, 12); memcpy(keep + 17, s + BR_TARGET_HIGHLIGHT, 12);
   s[BR_AREA_SIDE] = 0; s[BR_AREA_ORIGIN] = (uint8_t)caster; s[BR_AREA_TARGET] = (uint8_t)primary;
   s[BR_AREA_SIZE] = 2; s[BR_AREA_FAR_EDGE] = (uint8_t)sh;
   battleAreaBand25A3(h);
   int n = 0;
   for (int x = 0; x < 11 && n < cap; x++)
     if (s[BR_TARGET_CANDIDATES + x] != 0xFF) out[n++] = s[BR_TARGET_CANDIDATES + x];
-  memcpy(s + 0x9604, keep, 5); memcpy(s + 0x99C0, keep + 5, 12); memcpy(s + 0xA62D, keep + 17, 12);
+  memcpy(s + BR_AREA_SIDE, keep, 5); memcpy(s + BR_TARGET_CANDIDATES, keep + 5, 12); memcpy(s + BR_TARGET_HIGHLIGHT, keep + 17, 12);
   return n;
 }
 // The hit set of a dispatched action from its target group and primary victim (battle_multitarget.md sec. 2, 4b).
@@ -486,7 +486,7 @@ static int battleTechSeatOf(const uint8_t* s, int ch) { return (ch == 0xFF) ? 0x
 void battleTechBootRecords(CtBattleHost* h) {
   uint8_t* s = h->mem; const uint8_t* rom = CtBattleRom(NULL);
   if (!rom) return;
-  memset(s + 0x1A80, 0xFF, 0x1A4);                                // FD/AD09: $1A80..$1C23 := FF
+  memset(s + BR_TECH_RECORDS, 0xFF, 0x1A4);                       // FD/AD09: $1A80..$1C23 := FF
   for (int seat = 0; seat < 3; seat++) {
     if (s[BR_ROSTER_ID + seat] == 0xFF) continue;                       // C96A / CA29 / CCDA: an absent seat, no records
     int ch = s[BR_ROSTER_ID + seat], base = battleTechRecBase(rom, seat);
@@ -538,7 +538,7 @@ void battleTechBootRecords(CtBattleHost* h) {
   }
   // CC/E755: the flags, then the three passes (singles, FC + duals, FD + the triple) into each seat's 20 entries.
   // $94D0..$95D1 were FF-filled by CC/E345; $9F25/$9F28 only ever get a 1 here (the battle boot's clears zero them).
-  memset(s + 0x94D0, 0xFF, 0x102);                                // CC/E342-E349
+  memset(s + BR_TECH_LIST, 0xFF, 0x102);                          // CC/E342-E349
   for (int seat = 0; seat < 3; seat++) { s[BR_SEAT_HAS_DOUBLE + seat] = 0; s[BR_SEAT_HAS_TRIPLE + seat] = 0; }
   for (int seat = 2; seat >= 0; seat--) {                         // CE755-CE77E
     int base = battleTechRecBase(rom, seat);
@@ -643,7 +643,7 @@ void battleTechGreyPass(CtBattleHost* h, int seat, int* rowGrey, int strip) {
     if (strip) {                                                  // C1/100F-1029: `LDX $84 / LDY #0012 / STA $A6E2,X`, the same
       int o = bsRom16(ROM_BS_CC(0xF39B) + r * 2);                 //   at $A722,X; $84 = CC/F39B[r] (C1/0F28-0F36)
       uint8_t at = grey ? 0x2D : 0x29;                            //   ($94: 29 at C1/0F38, 2D for a grey row C1/0F62 / 100B)
-      for (int i = 0; i < 0x12; i++) { BS_W(s, 0xA6E2 + o + 2 * i, at); BS_W(s, 0xA722 + o + 2 * i, at); }
+      for (int i = 0; i < 0x12; i++) { BS_W(s, BR_TECH_LIST_TEXT_POSTED + 1 + o + 2 * i, at); BS_W(s, BR_TECH_LIST_TEXT_POSTED + 0x41 + o + 2 * i, at); }
     }
   }
   s[BR_TECH_ROWS_READY] = 1;                                                  // C1:103D
@@ -819,7 +819,7 @@ static void battleTechSubmenu(CtBattleHost* h, int cur, int aE, int bE, int upE,
 // five-byte records that keep the inventory's gaps and order; the confirm's DEC $1583 changes this copy.
 void battleItemBuildList(CtBattleHost* h) {
   uint8_t* s = h->mem; const uint8_t* rom = CtBattleRom(NULL);
-  memset(s + 0x1580, 0, 0x500);                                // C1/CDFF-CE09
+  memset(s + BR_ITEM_STAGE, 0, 0x500);                         // C1/CDFF-CE09
   if (!rom) return;
   int rec = 0;                                                 // $04, the record's byte offset
   for (int fi = 0; fi < 0x100; fi++) {                         // $00 / $08
@@ -828,7 +828,7 @@ void battleItemBuildList(CtBattleHost* h) {
     s[BR_ACTION_NO_TARGET] = 0;                                             // FD/AF80
     int sub = id - 0xBC, b0 = (id >= 0xBC) ? CtRomByte(rom, 0x400000L, (long)(ROM_ITEM_BATTLE_TBL + sub * 3)) : 0;
     if (id < 0xBC || !(b0 & 0x80)) { s[BR_ACTION_NO_TARGET]++; continue; }  // FD/AFD9 / FD/AFF2 -> FD/B02B
-    uint8_t* r = s + 0x1580 + rec;                             // FD/AFF6-B019
+    uint8_t* r = s + BR_ITEM_STAGE + rec;                      // FD/AFF6-B019
     r[0] = (uint8_t)id; r[1] = CtRomByte(rom, 0x400000L, (long)(ROM_ITEM_TGTGRP_TBL + sub)); r[2] = (uint8_t)(b0 & 0x7F); r[3] = s[BR_INVENTORY_COUNT + fi];
     rec += 5;                                                  // FD/B01C
   }
@@ -1069,9 +1069,9 @@ static void battleBagMergeFAE2(uint8_t* s) {
   if (e < 0x500) { int c = s[BR_ITEM_STAGE + 3 + e] + 1; if (c < 0x64) s[BR_ITEM_STAGE + 3 + e] = (uint8_t)c; }   // FB32-FB3C
   else {
     for (e = 0; e < 0x500; e += 5) if (!s[BR_ITEM_STAGE + e]) break;      // FB0F-FB1E (none: Y = 0500, as the ROM)
-    memcpy(s + 0x1580 + e, s + 0xA0B8 + x, 5);                     // FB20-FB2E
+    memcpy(s + BR_ITEM_STAGE + e, s + BR_LOOT_REC + x, 5);         // FB20-FB2E
   }
-  s[BR_LOOT_PENDING + y] = 0; memset(s + 0xA0B8 + x, 0, 5);                 // FB3F-FB52
+  s[BR_LOOT_PENDING + y] = 0; memset(s + BR_LOOT_REC + x, 0, 5);            // FB3F-FB52
   if (!(s[BR_CURRENT_CHOOSER] & 0x80) && s[BR_MENU_SUBMODE] == 2) s[BR_ITEM_LIST_REDRAW_REQ]++;   // FB55-FB61
 }
 // One pass: C1/0C2D (the tech list's grey pass, resolver and description), C1/1153 (the key), C1/17DD (the bracket and

@@ -77,11 +77,11 @@ static void techF45F(uint8_t* s, const uint8_t* rom, uint8_t m7f) {
   }
   s[BR_RESULT_LINE_FLAGS] |= 0x10;                                              // F4A2
   int x = tpW(s, 0x00);
-  int cd = tpW(s, 0x5E5A + x), pool = tpW(s, 0xB2DB);            // F4AF LDA $5E5A,X / CMP $B2DB
+  int cd = tpW(s, BR_COMBATANT_BLOCK + 0x2D + x), pool = tpW(s, BR_TP_POOL);   // F4AF LDA $5E5A,X / CMP $B2DB
   if (cd <= pool) {                                               // BEQ / BCS
     s[BR_TECHPASS_LEARN_LATCH] = 0;                                                // F4BC
-    tpWs(s, 0x5E5A + x, (pool - cd) & 0xFFFF);                    // F4C3-F4CC
-  } else tpWs(s, 0x5E5A + x, (cd - pool) & 0xFFFF);               // F4D1-F4D8
+    tpWs(s, BR_COMBATANT_BLOCK + 0x2D + x, (pool - cd) & 0xFFFF);   // F4C3-F4CC
+  } else tpWs(s, BR_COMBATANT_BLOCK + 0x2D + x, (cd - pool) & 0xFFFF);   // F4D1-F4D8
 }
 // C1/F4DF
 static void techF4DF(uint8_t* s, const uint8_t* rom) {
@@ -92,14 +92,14 @@ static void techF4DF(uint8_t* s, const uint8_t* rom) {
   s[(p + 7) & 0xFFFF] |= s[0x0A];                                 // F4EF LDA $0007,X / ORA $0A / STA
   s[BR_RESULT_SEAT_TECHS + tpW(s, BR_ATTACKER_BLOCK_OFS)] |= 0x08;                             // F4F9-F501
   int id = s[BR_TECHPASS_CHAR_ID];
-  s[BR_LEARNED_SINGLE_TECHS + tpW(s, 0xB3CC)] = (uint8_t)(s[BR_TECH_LEARN_COUNT + id] + s[0x3B]);   // F504-F511
+  s[BR_LEARNED_SINGLE_TECHS + tpW(s, BR_LEARNED_TECH_CURSOR)] = (uint8_t)(s[BR_TECH_LEARN_COUNT + id] + s[0x3B]);   // F504-F511
   s[BR_LEARNED_TECH_CURSOR]++;                                                    // F514 INC $B3CC (8-bit)
   c = (s[p] + 1) & 0xFF; s[p] = (uint8_t)c;                       // F517-F51D
   if (c >= tpCC(rom, tpW(s, 0x04) + 1)) s[BR_COMBATANT_BLOCK + 2 + tpW(s, 0x00)] |= 0x10;   // F520-F52F
 }
 // C1/F39A
 static void techF39A(uint8_t* s, const uint8_t* rom, uint8_t m7f) {
-  tpWs(s, 0x30, tpW(s, 0xB2DB));                                  // F39A LDX $B2DB / STX $30
+  tpWs(s, 0x30, tpW(s, BR_TP_POOL));                              // F39A LDX $B2DB / STX $30
   for (int guard = 0; guard < 64; guard++) {
     s[BR_TECHPASS_LEARN_LATCH] = 0xFF;                                             // F39F
     techF45F(s, rom, m7f);
@@ -112,19 +112,19 @@ static void techF39A(uint8_t* s, const uint8_t* rom, uint8_t m7f) {
     tpWs(s, 0x0A, (id << 4) & 0xFFFF);                            // F3D9-F3E2 (16-bit ASL x4)
     int x = ((s[tpW(s, 0x02)] << 1) & 0xFF) + tpW(s, 0x0A);       // F3E7 LDA $0000,X / ASL (8) / ADC $0A (16)
     int th = CtRomByte(rom, 0x400000L, (long)(0x0C0000 + ((0x26FA + x) & 0xFFFF))) | (CtRomByte(rom, 0x400000L, (long)(0x0C0000 + ((0x26FB + x) & 0xFFFF))) << 8);   // LDA $CC26FA,X
-    int b = tpW(s, 0x00), cd = tpW(s, 0x5E5A + b);
+    int b = tpW(s, 0x00), cd = tpW(s, BR_COMBATANT_BLOCK + 0x2D + b);
     if (th < cd) {                                                // F3F9 CMP $5E5A,X / BCS
       tpWs(s, 0x28, th);                                          // F3FE STA $28
-      tpWs(s, 0xB2DB, cd);                                        // F400-F403
-      tpWs(s, 0x5E5A + b, th);                                    // F406-F408
-    } else tpWs(s, 0x5E5A + b, (th - cd) & 0xFFFF);               // F40D-F411
+      tpWs(s, BR_TP_POOL, cd);                                    // F400-F403
+      tpWs(s, BR_COMBATANT_BLOCK + 0x2D + b, th);                 // F406-F408
+    } else tpWs(s, BR_COMBATANT_BLOCK + 0x2D + b, (th - cd) & 0xFFFF);   // F40D-F411
   }
-  tpWs(s, 0xB2DB, tpW(s, 0x30));                                  // F419 LDX $30 / STX $B2DB
+  tpWs(s, BR_TP_POOL, tpW(s, 0x30));                              // F419 LDX $30 / STX $B2DB
   int b = tpW(s, 0x00);
-  int sum = tpW(s, 0xB2DB) + tpW(s, 0x5E43 + b);                  // F421-F42A
-  tpWs(s, 0x5E43 + b, sum & 0xFFFF);
+  int sum = tpW(s, BR_TP_POOL) + tpW(s, BR_COMBATANT_BLOCK + 0x16 + b);   // F421-F42A
+  tpWs(s, BR_COMBATANT_BLOCK + 0x16 + b, sum & 0xFFFF);
   if (sum > 0xFFFF) s[BR_COMBATANT_BLOCK + 0x18 + b]++;                              // F42D-F431
-  if (tpW(s, 0x5E43 + b) >= 0x967F && s[BR_COMBATANT_BLOCK + 0x18 + b] >= 0x98) {   // F43B-F44A
+  if (tpW(s, BR_COMBATANT_BLOCK + 0x16 + b) >= 0x967F && s[BR_COMBATANT_BLOCK + 0x18 + b] >= 0x98) {   // F43B-F44A
     s[BR_COMBATANT_BLOCK + 0x16 + b] = 0x7F; s[BR_COMBATANT_BLOCK + 0x17 + b] = 0x96; s[BR_COMBATANT_BLOCK + 0x18 + b] = 0x98;
   }
 }
@@ -139,7 +139,7 @@ static void techF2DB(uint8_t* s) {
     s[BR_TECHPASS_MEMBER_BITS + i] = s[0x0A];
   }
   #define TPSWAP(p, q) do { if (!(s[p] < s[q])) { uint8_t t_ = s[p]; s[p] = s[q]; s[q] = t_; } } while (0)
-  TPSWAP(0xB2D3, 0xB2D4); TPSWAP(0xB2D3, 0xB2D5); TPSWAP(0xB2D4, 0xB2D5);   // F330-F36F (CMP / BCC: swap when >=)
+  TPSWAP(BR_TECHPASS_MEMBER_BITS, BR_TECHPASS_MEMBER_BITS + 1); TPSWAP(BR_TECHPASS_MEMBER_BITS, BR_TECHPASS_MEMBER_BITS + 2); TPSWAP(BR_TECHPASS_MEMBER_BITS + 1, BR_TECHPASS_MEMBER_BITS + 2);   // F330-F36F (CMP / BCC: swap when >=)
   #undef TPSWAP
   s[BR_TECHPASS_COMBO_MASK] = s[BR_TECHPASS_MEMBER_BITS] | s[BR_TECHPASS_MEMBER_BITS + 1]; s[BR_TECHPASS_COMBO_MASK + 1] = s[BR_TECHPASS_MEMBER_BITS] | s[BR_TECHPASS_MEMBER_BITS + 2];
   s[BR_TECHPASS_COMBO_MASK + 2] = s[BR_TECHPASS_MEMBER_BITS + 1] | s[BR_TECHPASS_MEMBER_BITS + 2]; s[BR_TECHPASS_COMBO_MASK + 3] = s[BR_TECHPASS_MEMBER_BITS] | s[BR_TECHPASS_MEMBER_BITS + 1] | s[BR_TECHPASS_MEMBER_BITS + 2];
@@ -197,7 +197,7 @@ static void battleTechPass(uint8_t* s, const uint8_t* rom, uint8_t m7f) {
   do {                                                            // F21C
     int k = s[BR_ACTION_LOOP_COUNT];
     if (s[BR_ROSTER_ID + k] != 0xFF) {
-      tpWs(s, 0xB3CC, (k << 3) & 0xFF);                           // F224-F22B (8-bit ASLs, STX)
+      tpWs(s, BR_LEARNED_TECH_CURSOR, (k << 3) & 0xFF);           // F224-F22B (8-bit ASLs, STX)
       tpWs(s, 0xB1F4, k);                                         // F231 REP / STA $B1F4
       tpWs(s, 0x00, (k << 7) & 0xFFFF);                           // F236 XBA / LSR / STA $00
       if (!(s[BR_COMBATANT_BLOCK + 2 + tpW(s, 0x00)] & 0x10)) {
@@ -562,7 +562,7 @@ void CtBattleVictoryRewards(CtBattleHost* h) {      // C1/83D2-83F2
     // C1/F9E3 `JSR C1/F205`, after the level-ups: the tech pass for every present seat at once ($AEFF), dual and triple
     // techs included (battleTechPass, --sweeptechpass). The trace lists the tech levels it raised (C1/F4DF's
     // `base + the level before`).
-    { uint8_t lc0[7]; memcpy(lc0, s + 0x2830, 7);
+    { uint8_t lc0[7]; memcpy(lc0, s + BR_TECH_LEARN_COUNT, 7);
       const uint8_t* g7f = h->glb;
       if (rr) CtBattleVictoryTechPass(s, rr, h->rewTp, g7f ? g7f[B7_MAGIC_LEARNED_CHARS] : 0);
       for (int seat = 0; seat < 3; seat++) {
