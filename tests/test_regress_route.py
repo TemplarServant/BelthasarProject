@@ -3,7 +3,7 @@
 runs its own command whenever that run does not hold its legs (tools/regress.py route_grade; ROM-free).
 
 The suite is the real tools/regress.py in a tree of its own, over a playthrough.py that plays nothing: it prints the lines
-of the file `legs` and notes each of its runs in the file `runs`.
+of the file `legs` and notes each of its runs in the folder `runs`.
 
     python -m unittest discover -s tests
 """
@@ -24,7 +24,7 @@ ROUTES = ("playthrough-legs-vs-rule-cartridge", "playthrough-legs-on-the-cartrid
 PLAYTHROUGH = """
 import os, sys, time
 a = sys.argv[2:]
-open('runs', 'a').write(' '.join(a) + chr(10))
+open('runs/%d' % os.getpid(), 'w').write(' '.join(a))        # (a file each: two run at once)
 todo = None if a[0] == 'all' else a[0].split(',')
 legs = [l.rstrip().split('|', 1) for l in open('legs')]
 if todo is None and os.path.exists('swap'):           # a file changes while the route runs, its size and date the same
@@ -78,13 +78,14 @@ class RouteOutput(unittest.TestCase):
         """({check: (status, its row's note)}, the commands that ran)"""
         (self.root / "tools" / "regress_checks.json").write_text(json.dumps({"checks": checks}))
         runs = self.root / "runs"
-        runs.write_text("")
+        shutil.rmtree(runs, ignore_errors=True)
+        runs.mkdir()
         env = {k: v for k, v in os.environ.items() if not k.startswith(("CT_", "PT_"))}
         r = subprocess.run([sys.executable, "tools/regress.py", "--no-oracle-cache", "--jobs", "2", *args], cwd=self.root,
                            env=env, capture_output=True, text=True, timeout=120)
         rows = re.findall(r"^(PASS|FAIL|SKIP|ERROR)\s+(\S+)\s+[0-9.]+s  (.*)$", r.stdout, re.M)
         self.assertEqual(len(rows), len(checks) if "--only" not in args else 1, r.stdout + r.stderr)
-        return {n: (s, note) for s, n, note in rows}, sorted(runs.read_text().split("\n")[:-1])
+        return {n: (s, note) for s, n, note in rows}, sorted(f.read_text() for f in runs.iterdir())
 
     ALL, PAIR = check("all", "all", "-j8"), check("pair", "10_a,30_c", route="all")
 
