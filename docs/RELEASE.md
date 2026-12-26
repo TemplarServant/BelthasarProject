@@ -78,6 +78,13 @@ made, a save made in it and one option changed from its default. Keep a copy of 
 In both cases the save's SHA-256 is the same after the first start, its slots load, and the changed option still stands. On
 Android try each file the app takes (`ct_assets.dat`, `ct_wide.dat`, `ct_sram.srm`), in the version of this release.
 
+The Steam margins' file has a format version of its own (`CTWD`, the number in `src/widext.c` and `tools/steam_wide.py`; 4
+from 0.36.0 to 0.39.0). With the same number an old `ct_wide.dat` goes on working and nothing is asked. With another one the
+desktop game opens without the margins and leaves the file alone: *Steam margins* is greyed in F1, and nothing says that the
+file is an older version's. Only a new setup, on a computer with the Steam copy, writes it again. The Android picker checks
+the number on its own (`SetupActivity.java`), so a change of the number is made in the three places together, and the release
+notes say it.
+
 Write in the release's record which systems ran it, on which files. A system it did not run on is a reason not to publish.
 
 ## What is inside
