@@ -78489,6 +78489,81 @@
           "why": "a streamed column stays on the map's last row past the bottom edge"
         }
       ]
+    },
+    {
+      "name": "attract-07d-frog-squash-first-lines-colour-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/frame_region_cmp.py",
+        "saves/attract_07d_battle_f4540.state",
+        "307",
+        "6825",
+        "0",
+        "0",
+        "256",
+        "224",
+        "saves/attract_07d_battle_f4540.state",
+        "329",
+        "6847",
+        "0",
+        "0",
+        "256",
+        "224",
+        "saves/attract_07d_battle_f4540.state",
+        "394",
+        "6912",
+        "0",
+        "0",
+        "256",
+        "224",
+        "saves/attract_07d_battle_f4540.state",
+        "469",
+        "6987",
+        "0",
+        "0",
+        "256",
+        "224",
+        "--",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "433"
+      ],
+      "env": {
+        "CT_AUDIO_LOCKSTEP": "1",
+        "CT_ORACLE_LOGICAL": "1",
+        "CT_ORACLE_VIRTUAL_BEAM": "1",
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/attract_07d_battle_f4540.state",
+        "tools/frame_region_cmp.py"
+      ],
+      "expect": [
+        "frame-region-cmp: port f6825 vs oracle f307 box (0,0)-(256,224) -> 57344 / 57344 identical",
+        "frame-region-cmp: port f6847 vs oracle f329 box (0,0)-(256,224) -> 57344 / 57344 identical",
+        "frame-region-cmp: port f6912 vs oracle f394 box (0,0)-(256,224) -> 57344 / 57344 identical",
+        "frame-region-cmp: port f6987 vs oracle f469 box (0,0)-(256,224) -> 57344 / 57344 identical"
+      ],
+      "pin": [
+        "^frame-region-cmp: port f"
+      ],
+      "tier": "quick",
+      "timeout_s": 900,
+      "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "  if (!wide) memcpy(gBtRegHeld, reg, sizeof gBtRegHeld);\n",
+          "replace": "  if (!wide) memcpy(gBtRegHeld, reg, sizeof gBtRegHeld);\n  if (!wide) gBattleFxFixCarry = fixR | (fixG << 5) | (fixB << 10);   /* MUT */\n",
+          "why": "the V-IRQ D1/FE97 stores 0 into $420C at line 211: a colour ramp read on to line 223 hands the next picture another fixed colour"
+        }
+      ],
+      "note_pass": "the first lines of the demo's Frog Squash are lit with the shade the last picture's line 210 left, exactly as the cartridge's frames",
+      "notes": "The fixed colour ($2132) of a picture's first lines is the one the picture before ended with: channel 3's entries write only the components their bits 5-7 name. The cartridge's battle V-IRQ (D1/FE97) stores 0 into $420C at line 211, so that is line 210's. The port read channel 3 on to line 224, and with Frog Squash's ramp of a record a line the next picture's first lines (rows 0-7) were a shade off. MEASURED over f6780-f7040 of the demo at port = battle + 6518: 57 pictures change, all 57 are the cartridge's to the pixel, and none was before. These four are the first, one with the most pixels wrong (1138), one of the second run and the last. disasm/notes/oracle_logical_frames.md, \"COLDATA carries over\"."
     }
   ],
   "excluded": [
