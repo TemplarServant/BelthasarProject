@@ -34,6 +34,7 @@ static inline int owMosY(const CtFrameWorldView* vw, int y, int n) { int l = y +
 // OW_ROWMAX; the line is where the return points. overworld.md, "Host drawing notes".
 #define OW_PRI 0x80
 #define OW_ROWMAX (OW_WMAX + 32)            // (a mosaic's pixels before the line, and a tile cut at each end)
+_Static_assert(OW_WMAX == CT_MOT_W, "a line holds the widest picture there is");
 static uint8_t* owMapRow(const CtFrameWorldMap* mp, const CtFrameWorldView* vw, int bg, int wx, int wy, int n, uint8_t* buf) {
   const CtFrameWorldLand* ld = bg < 2 ? vw->land : NULL;
   const uint8_t (*px)[64] = bg < 2 ? mp->px : mp->px3;
