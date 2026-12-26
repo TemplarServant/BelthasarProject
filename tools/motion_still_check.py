@@ -10,6 +10,8 @@ light or its snow), the map's pixel must not stand at a level that would hide th
               and the foreground shows (OBJ is settled first, by the draw order alone)
   pillars     1D0, the End of Time: sprites seen through BG1's own priority 1
   snow, wind  0F6 and 0F1 / 0F2, Death Peak: sprites through the snow
+  placed, placed-1d9  1B7 in leg 31 and 1D9 in leg 131, on the frame a script puts the lead elsewhere: the frame's list held
+              him at two places, and his pixels were moved by the distance between them
 
     python tools/motion_still_check.py [case ...]
 """
@@ -26,7 +28,7 @@ import playthrough as P  # noqa: E402
 # case: a leg of the route and how many of its frames, or the scene, a state and the frames
 CASES = {'chancellor': (198, 'saves/field_re/yakra_defeat_039.state', 2960), 'trees': (433, None, 6200),
          'hall': ('24_sanctum_hall', 200), 'pillars': ('73_ayla', 300), 'snow': ('135_death_peak_0f6', 250),
-         'wind': ('134_death_peak_wind', 2800)}
+         'wind': ('134_death_peak_wind', 2800), 'placed': ('31_trial', 3600), 'placed-1d9': ('131_c_trigger', 3900)}
 
 
 def leg(name, frames):
@@ -69,15 +71,17 @@ def main():
         a = re.search(r'motstill: (\d+) frames, (\d+) differ \(first (-?\d+)\), (\d+) pixels \((\d+) by the whole loop\); '
                       r"sprite pixels (\d+), under BG3's front (\d+), under BG3 over all (\d+)", out)
         b = re.search(r'motstill: (\d+) of (\d+) pixels a sprite is seen through', out)
-        if not a or not b:
+        two = re.search(r'motstill: (\d+) frames hold an object at two places', out)
+        if not a or not b or not two:
             print('motion-still: %s: NO REPORT' % name)
             bad += 1
             continue
         n = list(map(int, a.groups()))
         hide, seen = map(int, b.groups())
-        bad += n[1] != 0 or hide != 0
+        two = int(two[1])
+        bad += n[1] != 0 or hide != 0 or two != 0
         print("motion-still: %s: %d frames, %d differ, %d px; covered by BG3 at the foreground's level %d, over all %d; "
-              'seen through %d, hidden %d' % (name, n[0], n[1], n[3] + n[4], n[6], n[7], seen, hide))
+              'seen through %d, hidden %d; at two places %d' % (name, n[0], n[1], n[3] + n[4], n[6], n[7], seen, hide, two))
     print('motion-still: ' + ('OK' if not bad else 'FAIL (%d)' % bad))
     return bad != 0
 

@@ -1158,11 +1158,13 @@ static void motCheck(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_
 // back over what covers it, or the reverse, shows here. Printed: the frames and pixels that differ, and of the sprites'
 // covered pixels how many lie under BG3's front levels. And of the pixels a sprite is seen through (mixed under the map's own,
 // OBJ on both screens), how many are at a level that would hide it as it moves: none.
-static struct { long frames, off, px, whole, under[2], sprites, veil[2]; int first; } g_motStill;
+// And an object the frame's list holds at two places (motion.h CtMotSprite): none.
+static struct { long frames, off, px, whole, under[2], sprites, veil[2], two; int first; } g_motStill;
 static void motStillReport(void) {
   printf("motstill: %ld frames, %ld differ (first %d), %ld pixels (%ld by the whole loop); sprite pixels %ld, under BG3's front %ld, under BG3 over all %ld\n",
          g_motStill.frames, g_motStill.off, g_motStill.first, g_motStill.px, g_motStill.whole, g_motStill.sprites, g_motStill.under[0], g_motStill.under[1]);
   printf("motstill: %ld of %ld pixels a sprite is seen through would hide it\n", g_motStill.veil[0], g_motStill.veil[1]);
+  printf("motstill: %ld frames hold an object at two places\n", g_motStill.two);
 }
 static void motStillCheck(const CtMotFrame* cur, const uint8_t* fb, int w, int frameNo) {
   static int on = -1;
@@ -1180,6 +1182,12 @@ static void motStillCheck(const CtMotFrame* cur, const uint8_t* fb, int w, int f
       const int o = cur->own[i];
       g_motStill.veil[1]++; g_motStill.veil[0] += o == CT_MOT_BG1F || o == CT_MOT_BG2F || o == CT_MOT_BG3F || o == CT_MOT_BG3T;
     }
+  for (int i = 1, two = 0; i < cur->nspr && !two; i++) {
+    int j = 0; while (cur->sprKey[j] != cur->sprKey[i]) j++;
+    two = cur->sprX[j] != cur->sprX[i] || cur->sprY[j] != cur->sprY[i];
+    if (two && g_motStill.two++ < 8) printf("motstill: f%d scene %X object %X at %d,%d and at %d,%d\n", frameNo, cur->scene, cur->sprKey[i],
+                                            cur->sprX[j], cur->sprY[j], cur->sprX[i], cur->sprY[i]);
+  }
   g_motStill.frames++; g_motStill.px += off[0]; g_motStill.whole += off[1]; g_motStill.sprites += cur->nspx;
   static int said = -1;
   if (off[0] || off[1]) {
