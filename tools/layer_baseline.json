@@ -251,7 +251,7 @@
   "battle_victory.c": 1,
   "battle_walk.c": 26,
   "collision.c": 7,
-  "ct_vm.c": 106,
+  "ct_vm.c": 60,
   "ct_vm_frame.c": 1,
   "ct_vm_mover.c": 3,
   "ct_vm_objload.c": 1,
