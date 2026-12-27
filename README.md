@@ -329,6 +329,11 @@ for the suite.
 | [disasm/notes/](disasm/notes/) | About 310 reverse-engineering dossiers, one per mechanism |
 | [.claude/skills/](.claude/skills/) | Step-by-step playbooks: derive, implement, pin, capture, triage |
 
+## Support the project
+
+If you would like to support the work on BelthasarProject, you can do it on Ko-fi:
+<https://ko-fi.com/templarservant>.
+
 ## Credits and license
 
 The code, tools and documentation written for BelthasarProject are under the [MIT License](LICENSE). The vendored

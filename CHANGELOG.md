@@ -10,6 +10,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Docs
+- The project has a Ko-fi page, <https://ko-fi.com/templarservant>: linked from the README and the repository's Sponsor button.
+
 ## [0.40.1-preview] - 2026-12-26
 
 A fix to the speed of the world map. Coming from 0.39.0, 0.39.1 or 0.40.0, nothing is asked and nothing has to be made again:
