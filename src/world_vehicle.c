@@ -417,6 +417,7 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr) {
     int b = (addr == 0x7A31);
     obPutW(B + OWOBJ_XPOS, (uint16_t)(obRnd(ram) + (b ? 0x00E0 : 0x0220)));
     obPutW(B + OWOBJ_YPOS, (uint16_t)(obRnd(ram) + (b ? 0xFFB8 : 0x0038)));
+    CtWorldRandomPlace(ram, B, 1);                         // (for the widescreen's sides, a mod)
   } else if (addr == 0x7A56) {
     // C2/7A56 -- the record's static (1F7): BG1's and BG2's H scroll a line at a time from one indirect table ($7E:8A35,
     // channels 1 and 2, `TSB $4A` #06). Buffer A ($8B56) = ROM C0:0000-01BF, buffer B ($8DF6) = the word $20 down 0x1C0

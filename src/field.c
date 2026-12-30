@@ -3892,9 +3892,9 @@ int main(int argc, char** argv) {
       // translated stage's bus).
       if (fm->gwNState == 0) {
         stageWideBegin(0, 0, NULL);                    // (the widescreen's sides and the taller picture's lines: a mod)
-        g_seqPicWideSubTexture = 1;                    // (the tunnel: sprites on the sub screen alone, a texture over it)
+        g_seqPicTunnel = CtGwarpTunnel(fm->gwN);       // (the tunnel past the edge, and its disc in a frame between: mods)
         fm->gwNState = CtGwarpFrame(fm->gwN, g_gwWram, &g_stagePic, g_gwPic);
-        stageWideEnd(); g_seqPicWideSubTexture = 0;
+        stageWideEnd(); g_seqPicTunnel = NULL;
       }
       memcpy(fm->fb, g_gwPic, sizeof g_gwPic);
     }

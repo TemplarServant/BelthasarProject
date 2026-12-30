@@ -96,6 +96,12 @@ What the sides show where the room ends, in order:
 Past a world map's own patch see the scene adjustments (1999 A.D.). The world map's sides are composed from the whole world's cells (`CtFrameWorldLand`, frame.h):
 the streamed 64-column ring (512 px) is narrower than a 21:9 picture, whose left edge showed the far side of the ring.
 
+The Day of Lavos (1999 A.D.) has two pictures made for 256 columns. The rain of fire takes a random one of them for each
+needle (C2/7A0C, C2/7A31): the sides show the same needles and blasts 256 columns on (`owRandomPlacesInSides`), with no
+random number and no object more. The static of the record that ends it (C2/7A56) scrolls each line to any place of the
+512: such a layer is drawn from the streamed cells, which repeat, in the sides too (`CtFrameWorldLand.scrambled`). Between
+two frames the static, the waves and a sub screen of its own are the drawn frame's, moved (`owRasterCannot`).
+
 The Steam release has no margins for the world maps (they are the SNES's own size) nor for the special sequences but
 one (the Epoch's cockpit into Lavos): past the world map's edge, and beside the Black Omen panorama's machinery, the
 sides need new art (the owner's to draw; `build/_steamre/wide_art_todo.csv` was the list of sides the margins leave
@@ -248,8 +254,13 @@ screen -- a scene, not a background -- would show the same picture again in each
   sprites, so the sides are black;
 - **entry 3**: above.
 
-Sprites only on the sub screen were repeated 256 columns along (snes/ppu.c's rule for the gate warp's tunnel texture);
-in the native stages they are text and objects (the credits, entry 7's line), so they are not (`g_seqPicWideSubTexture`).
+- **the gate warp**: its rays are sprites on the sub screen, a 256-column texture. Repeated, they folded back at the
+  screen's edges; so the 65 rays are drawn again, each going on along its own direction to the picture's corner
+  (`CtGwarpTunnel`; inside the screen they are the sprites' own pixels). The colour's step has run down to about 0 at the
+  screen's edge and stops there: turned back, as the program's arithmetic has it, every ray ends on one colour and the sides
+  blink. The disc's window is no curtain at its last radius, and between two frames it is a circle of the radius between.
+
+The other stages' sprites on the sub screen are text and objects (the credits, entry 7's line): not repeated.
 
 ## Fill the bottom lines
 
@@ -393,8 +404,8 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   nearest line's registers, unwrapped; no sprite; the tiled modes (the logo) stay black there, as past the sides.
   `CT_TALL_NOTITLE` (measurement) leaves the bands black.
 - *The gate warp* (R6, 2026-12-14): its native picture (seq_gwarp.c) takes the sides and the extra lines as the other
-  stages do; its tunnel's sprites, on the sub screen alone, are a texture laid over it, taken 256 columns along into the
-  sides and 224 lines along into the extra lines (`g_seqPicWideSubTexture`). `CT_TALL_NOSTAGE` leaves its bands black.
+  stages do; the tunnel goes on into both (`g_seqPicTunnel`), in the extra lines at mode 7's own scale for them and with the
+  disc's own edges. `CT_TALL_NOSTAGE` leaves its bands black.
 - *Not yet:* the menus (black above and below). The frames between
   draw the extra lines at the game frame's place.
 

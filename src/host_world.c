@@ -657,6 +657,22 @@ static int owPlacardFig(const CtFrameWorldFigs* fg) {
     if (fg->e[i].cls == OWOBJ_CLASS_VM && fg->e[i].descBank == 0xC3 && CtWorldAnimIdForDesc(fg->e[i].desc, 0x75, 0x7B) >= 0) return i;
   return -1;
 }
+// What falls at a random one of the 256 columns (1999's rain of fire, its blasts with it) falls in the widescreen's sides
+// as thickly: the same figure again 256 columns to each side, where it stands wholly out of the SNES's columns. No draw of
+// the random numbers and no object of the game: more pieces of the picture. They move as the figure they repeat.
+static void owRandomPlacesInSides(CtFrameWorldObjs* fo, const CtFrameWorldFigs* fg) {
+  enum { REACH = 24 };                                         // (the largest blast's half)
+  for (int k = 0, n = fo->pieceN; k < n; k++) {
+    const CtFrameWorldFig* f = &fg->e[fo->piece[k].fig];
+    if (!f->randomPlace) continue;
+    for (int dx = -CAMW; dx <= CAMW; dx += 2 * CAMW) {
+      if (f->x + dx > -REACH && f->x + dx < CAMW + REACH) continue;
+      if (fo->pieceN >= CT_FRAME_FREE_MAX) return;
+      CtFrameObjFree* q = &fo->piece[fo->pieceN++];
+      *q = fo->piece[k]; q->x = (int16_t)(q->x + dx);
+    }
+  }
+}
 // The world's sprite part and its figures, once a frame: after the pass, before the first compose. In a picture of W x H
 // past the SNES's (a mod) the era placard keeps its place against the picture's left and bottom edges.
 static void owFrameObjsFill(CtFrameWorldObjs* fo, CtFrameWorldFigs* fg, const World* w, const CtFramePalette* fp, int W, int H) {
@@ -678,6 +694,7 @@ static void owFrameObjsFill(CtFrameWorldObjs* fo, CtFrameWorldFigs* fg, const Wo
     q->pal = (uint8_t)((P->word & 0x0E00) >> 9); q->prio = (uint8_t)((P->word & 0x3000) >> 12);
     q->fig = P->fig;
   }
+  if (W > CAMW) owRandomPlacesInSides(fo, fg);
 }
 
 // ---- the overworld's WINDOW 1 (op 4E -> $C6:E241, field_window_wipe.md sec. 6) ----
@@ -809,13 +826,30 @@ static void owFrameM7Fill(CtFrameWorldM7* m7, const World* w, int gauge, const C
   owObjsDecode(&m7->objs.o, w, gauge ? OW_OBSEL_GAUGE : OW_OBSEL_MAP, fp);
   m7->objs.placard = -1;
 }
+// A layer whose line table sends a line farther off the camera than the ROM streams cells for: the waves stay within a few
+// pixels, the record's static (C2/7A56) takes any place of the 512.
+static int owLinesScrambled(const CtFrameLines* fl, int word, int cam) {
+  enum { NEAR_CAMERA = 64 };
+  if (!(fl->hdmaen & 0x06)) return 0;
+  for (int y = 0; y < CAMH; y++) {
+    if (!(fl->have[y] & (1u << word))) continue;
+    const int d = ((fl->word[word][y] - cam + 256) & 511) - 256;
+    if (d > NEAR_CAMERA || d < -NEAR_CAMERA) return 1;
+  }
+  return 0;
+}
+void owFrameScrambled(CtFrameWorldLand* ld, const CtFrameLines* fl) {
+  ld->scrambled[0] = (uint8_t)owLinesScrambled(fl, CT_OWLN_BG1H, ld->camX[0]);
+  ld->scrambled[1] = (uint8_t)owLinesScrambled(fl, CT_OWLN_BG2H, ld->camX[1]);
+}
 // The whole world as the frame's map (frame.h CtFrameWorldLand), under the camera the picture is drawn at.
-static void owFrameLandFill(CtFrameWorldLand* ld, const World* w, const uint8_t* const ext[2]) {
+static void owFrameLandFill(CtFrameWorldLand* ld, const World* w, const uint8_t* const ext[2], const CtFrameLines* fl) {
   _Static_assert(CT_LAND_COLS == CT_WORLD_COLS && CT_LAND_ROWS == CT_WORLD_ROWS, "the frame's land is the world's grid");
   if (!w->wram) return;
   const CtWorldShow show = owPicCam(w), *cs = &show;
   CtWorldLandBlocks(w->wram, ext, ld->block, ld->def);
   ld->camX[0] = cs->bg1h; ld->camX[1] = cs->bg2h; ld->camY[0] = cs->bg1v; ld->camY[1] = cs->bg2v;
+  owFrameScrambled(ld, fl);
 }
 // The streamed cells the 224 lines show against the whole world's: how many are not the same.
 long owLandCompare(const CtFrameWorld* fr) {
@@ -840,7 +874,7 @@ void owFrameFill(CtFrameWorld* fr, const World* w, const CtFrameWindows* win, co
   const uint8_t* ext[2] = { NULL, NULL };
   if (ask->ext && fr->W > CAMW) owExtGrids(w, ext);    // (past 1999's patch: another era's map, a mod)
   const int land = fr->W > CAMW || fr->H > CAMH || ask->land;   // (the game without the mods draws none of it)
-  if (land) owFrameLandFill(&fr->land, w, ext);
+  if (land) owFrameLandFill(&fr->land, w, ext, &fr->lines);
   const int X0 = (fr->W - CAMW) / 2, top = (fr->H - CAMH) / 2;
   const CtFrameWorldLand* ld = land ? &fr->land : NULL;
   fr->view[CT_WORLD_VIEW_SNES]   = (CtFrameWorldView){ .W = CAMW };

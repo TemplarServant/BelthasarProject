@@ -475,6 +475,32 @@ static void f123(CtGwarp* g, uint8_t* w) {
   rts(g);
 }
 
+// The tunnel's rays past the screen (the widescreen's sides and the taller picture's lines, a mod): DC1E-DCA0's 65 rays
+// again, each one going on along its own direction to the widest picture's corner instead of ending at the 128 x 128
+// picture's edge. Inside that edge they are the sprites' own pixels (--gwarpcmp says so). The colour's step has run down to
+// about 0 there and turns back; past the edge it stops instead: turned back, every ray ends on one colour and the sides blink.
+const CtSeqPicTunnel* CtGwarpTunnel(const CtGwarp* g) {
+  static CtSeqPicTunnel tunnel; static int drawn;
+  if (drawn) return &tunnel;
+  drawn = 1;
+  for (unsigned angle = 0; angle <= 0x40; angle++) {
+    const int stepX = sine(g, angle), stepY = sine(g, angle + 0x40);                              // (in 1/256 px)
+    int gain = 0x100 + ((uint8_t)(sine(g, (uint8_t)((angle + 0x40) << 4)) + 0x80) >> 3);
+    uint16_t phase = 0x0100;                                                                      // its high byte: the colour
+    for (int x = 0, y = 0; (x >> 8) < CT_SEQ_TUNNEL_W && (y >> 8) < CT_SEQ_TUNNEL_H; x += stepX, y += stepY) {
+      tunnel.rays[y >> 8][x >> 8] = (uint8_t)(0x80 | (-(phase >> 8) & 0x0F));
+      if (gain < 0 && ((x >> 8) >= 128 || (y >> 8) >= 128)) continue;
+      phase = (uint16_t)(phase + gain--);
+      if (!(phase >> 8 & 0x0F)) phase = (uint16_t)(phase + 0x0100);                               // (never the clear colour)
+    }
+  }
+  for (int row = 0; row < CT_SEQ_TUNNEL_H; row++) {               // ED89's per-line scale (EE90-EF22), past its 256 lines too
+    const int toEnd = 127 - row, step = toEnd >= 0 ? (toEnd * 2 * 0xE0) >> 8 : -((-toEnd * 2 * 0xE0) >> 8);
+    tunnel.scale[row] = (int16_t)((0xFF * (0xFFFF / (0xF0 - step))) >> 6);
+  }
+  return &tunnel;
+}
+
 int CtGwarpHas(uint8_t op) { return op >= 0x80 && op < 0x90; }
 
 int CtGwarpOpen(CtGwarp* g, uint8_t* w, uint8_t op, CtSeqStagePic* sp, const uint8_t* rom, long romLen) {

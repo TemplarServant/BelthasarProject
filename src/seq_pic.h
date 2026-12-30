@@ -73,11 +73,17 @@ extern uint8_t* g_seqPicWideOut;
 // their own place past the screen's top and bottom under the nearest line's registers, no sprite. NULL = none.
 extern int g_seqPicTallTop, g_seqPicTallBottom;
 extern uint8_t* g_seqPicTallOut;
-// Sprites only on the sub screen as a texture laid over the picture (snes/ppu.c's gate warp tunnel): 1 = the sides take the
-// screen's pattern, 256 columns along (the gate warp; the taller picture's lines take it 224 lines along). 0 (every other
-// native stage: their sub-screen sprites are text and objects -- the endings'
-// credits and "The End", entry 7's line -- which would appear three times): no sprite past the 256.
-extern int g_seqPicWideSubTexture;
+// The gate warp's tunnel past the screen's edges, in the sides and in the taller picture's lines (NULL: every other native
+// stage; no sprite past the 256). Its rays are sprites on the sub screen, a texture over the picture: here one quarter of
+// it, mirrored about the screen's centre as the sprites are: [rows from the centre][columns from it], a CGRAM index, 0 =
+// clear. scale: mode 7's (M7A and M7D) on the line so many rows from the centre. While it is set window 1 is the tunnel's
+// disc, round past the edges too (no curtain) and between two frames.
+enum { CT_SEQ_TUNNEL_W = 272, CT_SEQ_TUNNEL_H = 224 };                // (half of the widest and of the tallest picture)
+typedef struct CtSeqPicTunnel {
+  uint8_t rays[CT_SEQ_TUNNEL_H][CT_SEQ_TUNNEL_W];
+  int16_t scale[CT_SEQ_TUNNEL_H];
+} CtSeqPicTunnel;
+extern const CtSeqPicTunnel* g_seqPicTunnel;
 // A scene's new art past its edge (the scene adjustments, a mod: scene_art.h; never set by a grading harness): while the sides
 // are drawn, a BG layer's pixel (modes 0-4) is asked of g_seqPicArt first, at the layer's own place before it wraps -- mx = x
 // + its H scroll as a signed 10-bit value, my = y + its V scroll (0-1023), the mosaic applied -- and pri the pass's priority.
@@ -103,7 +109,8 @@ typedef struct CtSeqPicRecLine {
   uint8_t r[0x40]; uint16_t hofs[4], vofs[4]; int16_t m7[8]; uint8_t fix[3], mosaicStart, oamAdr;
 } CtSeqPicRecLine;
 typedef struct CtSeqPicRec {
-  int valid, side, skip, skipModes, subTexture;
+  int valid, side, skip, skipModes;
+  const CtSeqPicTunnel* tunnel;
   CtSeqPicArtFn art;                                                   // (the art the frame drew with, NULL = none)
   CtSeqPicRecLine line[225];
   uint16_t oam[256]; uint8_t highOam[32];

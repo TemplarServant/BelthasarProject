@@ -743,6 +743,30 @@ static void owEdgeWave(CtFrameLines* fl, const CtFrameWorldMap* mp) {
     fl->have[y] |= 1u << CT_OWLN_BG1H | 1u << CT_OWLN_BG2H | 1u << CT_OWLN_BG1V | 1u << CT_OWLN_BG2V;
   }
 }
+// The record's static (C2/7A56): every line of both layers at a place of its own among the 512. The widescreen's sides show
+// the streamed cells there too, so its first and its last 256 columns are the 256 view with every line moved as far.
+static long owEdgeStatic(void) {
+  enum { SIDE = (OWE_W - CAMW) / 2 };
+  static CtFrameWorld fr; static uint16_t place[2][CAMH];
+  fr = g_owFrame; fr.objs.pieceN = 0; fr.lines.tm &= 3; fr.lines.ts &= 3; fr.lines.hdmaen = 0x06;
+  fr.land.scrambled[0] = fr.land.scrambled[1] = 0;
+  for (int y = 0; y < CAMH; y++) {
+    place[0][y] = (uint16_t)(y * 173 & 511); place[1][y] = (uint16_t)(y * 89 & 511);
+    fr.lines.have[y] = 1u << CT_OWLN_BG1H | 1u << CT_OWLN_BG2H;
+  }
+  long n = 0;
+  for (int pass = 0; pass < 3; pass++) {                       // (the wide view, then the 256 view at either end of it)
+    const int dx = pass == 0 ? 0 : pass == 1 ? -SIDE : SIDE;
+    for (int y = 0; y < CAMH; y++) {
+      fr.lines.word[CT_OWLN_BG1H][y] = (uint16_t)(place[0][y] + dx) & 0x3FF;
+      fr.lines.word[CT_OWLN_BG2H][y] = (uint16_t)(place[1][y] + dx) & 0x3FF;
+    }
+    if (!pass) { owFrameScrambled(&fr.land, &fr.lines); worldComposeAt(oweWide, &fr, &(CtFrameWorldView){ .land = &fr.land, .W = OWE_W, .X0 = SIDE }); continue; }
+    worldComposeAt(oweSnes, &fr, &fr.view[CT_WORLD_VIEW_SNES]);
+    for (int y = 0; y < CAMH; y++) n += memcmp(oweSnes + y * CAMW * 3, oweWide + (y * OWE_W + SIDE + dx) * 3, CAMW * 3) != 0;
+  }
+  return n;
+}
 // CT_OWEDGE_TEST=1: the camera over the map's edges, in every world. The world is a torus (C2/0568 wraps the camera at
 // $600 across, C2/066C at $400 down): a walk crosses each of its four edges and one corner, streaming as it goes, and
 // every frame's picture is composed on the frame's views. The widescreen's middle and the lines the taller picture's two
@@ -751,7 +775,7 @@ static void owEdgeWave(CtFrameLines* fl, const CtFrameWorldMap* mp) {
 int fieldModeOwEdgeTest(FieldMain* fm) {
   enum { W = OWE_W, H = OWE_H, STEP = 2, N = 90 };
   static const int8_t kDir[5][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 } };
-  int frames = 0, over = 0, bad = 0; long px = 0, cells = 0, waves = 0, waveBad = 0; uint32_t fnv = 2166136261u;
+  int frames = 0, over = 0, bad = 0; long px = 0, cells = 0, waves = 0, waveBad = 0, statics = 0, staticBad = 0; uint32_t fnv = 2166136261u;
   for (int id = 0; id < 8; id++) {
     int wf = 0, wo = 0; uint32_t wh = 2166136261u;
     for (int k = 0; k < 5; k++) {
@@ -783,6 +807,7 @@ int fieldModeOwEdgeTest(FieldMain* fm) {
         wh = (wh ^ ctFnv32(oweSnes, sizeof oweSnes)) * 16777619u; wh = (wh ^ ctFnv32(oweWide, sizeof oweWide)) * 16777619u; wh = (wh ^ ctFnv32(oweBand, sizeof oweBand)) * 16777619u;
         if (f % 5 == 0) { owEdgeWave(&g_owFrame.lines, &g_owFrame.map); const long m = owEdgeLines(8); waves++; waveBad += m;
                           if (m && waveBad == m) printf("owedge: world %d walk %d frame %d cam (%d,%d): %ld lines differ under a wave\n", id, k, f, h0, v0, m); }
+        if (f % 30 == 0) { statics++; staticBad += owEdgeStatic(); }
         wf++;
         CtWorldStreamApply(&fm->wd.stm, fm->wd.wram, dx, dy);
         wo += abs(CtWorldScrollAt(wr, WR_BG1HOFS_SHADOW) - h0) > 0x300 || abs(CtWorldScrollAt(wr, WR_BG1VOFS_SHADOW) - v0) > 0x200;
@@ -793,7 +818,8 @@ int fieldModeOwEdgeTest(FieldMain* fm) {
   }
   printf("owedge: %d frames, %d edges crossed, %d frames differ (%ld lines, %ld cells), pictures %08X\n", frames, over, bad, px, cells, fnv);
   printf("owedge: %ld frames again under a wave, %ld lines differ\n", waves, waveBad);
-  return bad || cells || waveBad || over < 40;
+  printf("owedge: %ld frames of static, %ld lines differ\n", statics, staticBad);
+  return bad || cells || waveBad || staticBad || over < 40;
 }
 
 // CT_OWRIDE_TEST=<wram> (D8): the boat-ride VM on an oracle overworld WRAM, its pc and position as they advance.

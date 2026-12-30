@@ -100,6 +100,8 @@ typedef struct OwFrameAsk {
 extern CtFrameWorld g_owFrame;
 void owFrameFill(CtFrameWorld* fr, const World* w, const CtFrameWindows* win, const OwFrameAsk* ask);
 long owLandCompare(const CtFrameWorld* fr);
+// Marks the layers whose line table sends a line far off the camera (CtFrameWorldLand.scrambled).
+void owFrameScrambled(CtFrameWorldLand* ld, const CtFrameLines* fl);
 void owLeadPoseFrame(World* w);
 extern int g_owZpHave;
 extern int g_owExitPosted;

@@ -33,5 +33,7 @@ int CtGwarpOpen(CtGwarp* g, uint8_t* w, uint8_t op, CtSeqStagePic* sp, const uin
 // (256 x 224 RGB888, may be NULL). Returns 1 on the frame it reaches `JML $C0:0000` -- nothing is drawn then (the program
 // ends inside the vblank: the screen keeps the last frame) -- else 0.
 int CtGwarpFrame(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp, uint8_t* rgb);
+// The tunnel's rays past the screen's edges, for g_seqPicTunnel (a mod). Drawn once, from the ROM's sine.
+const CtSeqPicTunnel* CtGwarpTunnel(const CtGwarp* g);
 
 #endif

@@ -26,6 +26,12 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   the game, or paused it in the next room.
 - After a reset from the Load screen, the demo's scenes have their black lines at the bottom again.
 
+### Widescreen
+- In the gate's tunnel the rays go on into the sides, and above and below the picture: they folded back at the edges of the old
+  picture. The tunnel opens and closes as a circle to the end: its last frame was a band from side to side. Between two frames
+  the circle is round as well.
+- On the Day of Lavos the rain of fire falls in the sides too, and the static that ends the record covers the whole picture.
+
 ### Docs
 - The project has a Ko-fi page, <https://ko-fi.com/templarservant>: linked from the README and the repository's Sponsor button.
 
