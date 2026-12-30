@@ -104,6 +104,9 @@ short at 16:9).
 Under mode 7 (the time gauge, the world map screen, the turning map after a defeat by Lavos) the sides are black, and
 there are no frames between: the frame itself is shown (disasm/notes/lavos_defeat_map.md).
 
+A margin's tiles stand still where the room's own would animate, but hardly anywhere is there one (counted 2026-12-30 over the
+412 locations): three cells, one in 142 and two in 143, and 1ED's surf, which is not drawn from the margins (its BG2 goes on live).
+
 ## Objects in the sides
 
 The ROM latches and draws an object only inside its camera window (C0/A88D: two tiles past the 256 columns). An object
@@ -178,6 +181,12 @@ art direction for the wide picture, scene by scene, where what the sides show by
   reads every 60 frames: paint with the game open and the sides follow (`owExtGrids` in `src/host_world.c`).
 - **Magus's castle (0A5):** the sky is drawn 5 lines higher for the whole visit (BG2's offset in the picture only,
   `fieldWideBg2Dy`), so the pan ends with the band of flat grey over it just above the screen (the owner, 2026-10-24).
+- **The trial's public (01B):** the Steam margins hold one still picture of it, so it sat frozen beside the room's own when
+  that one moves. `src/field_wide_crowd.c` makes the other picture at run time from the margins' own pixels: a table of the
+  heads' outlines, from the back to the front, each with the room's tile record it follows (`$05B0`) and how far it goes down
+  (1 or 2 px) while that record's characters are not the ones it rests on. What a head uncovers takes the pixel over it. The
+  heads that go on inside the room, whose half there stands still, stand still too. The pixels are remade only when a record
+  steps, and only in a location the table names. Check `wide-crowd-moves-with-the-rooms`.
 - **The machine rising over the planet (sequence entry 3: `FF 23` after the Blackbird, `FF 63` in the attract):** its
   layers are one screen wide, so past the 256 the red moon stood three times and the planet repeated. The sides' sky
   rows take the moonless column and the planet is mirrored about the screen's edge (`src/scene_art.c`, the stage's

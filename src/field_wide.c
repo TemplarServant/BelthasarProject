@@ -23,6 +23,7 @@
 #include "battle.h"      // the battle module (the op 0xD8 handoff)
 #include "objslot.h"     // FD/E292, FD/E39C: the location's colour animation records
 #include "settings.h"    // player options (ct_settings.ini)
+#include "field_wide_crowd.h"
 #include "overlay.h"     // the F1 options overlay (a stub without third_party/imgui)
 #include "touchpad.h"    // on-screen gamepad (on by default on Android only)
 #ifdef __ANDROID__
@@ -223,11 +224,11 @@ int fieldSteamCovers(int loc) {
 // is baked apart (rgb2/cov2) and read at BG2's own scroll (fieldWideExtPixel's o2x / o2y); plane 4, BG3's, likewise
 // (rgb3/cov3, o3x / o3y).
 const FieldWideExtPic* fieldWideExtPic(const Field* f) {
-  static FieldWideExtPic p;
+  static FieldWideExtPic p; static uint32_t bakes;
   if (!CtSettingsGet()->wideSteamMargins || !f->sd) return NULL;
   if (p.sd == f->sd && p.loc == f->loc) return p.rgb ? &p : NULL;
   free(p.rgb); free(p.cov); free(p.rgb2); free(p.cov2); free(p.rgb3); free(p.cov3); memset(&p, 0, sizeof p);
-  p.sd = f->sd; p.loc = f->loc;
+  p.sd = f->sd; p.loc = f->loc; p.bake = ++bakes;
   CtWideExt e;
   if (!CtWideExtGet(f->loc, &e)) return NULL;
   p.w = e.w; p.h = e.h; p.xo = (e.w - f->mx1 / 16) / 2; p.mx0 = f->mx0; p.mx1 = f->mx1; p.bg3Flags = e.bg3Flags;
@@ -244,6 +245,12 @@ const FieldWideExtPic* fieldWideExtPic(const Field* f) {
     p.rgb = p.cov = p.rgb2 = p.cov2 = p.rgb3 = p.cov3 = NULL; return NULL;
   }
   return &p;
+}
+const FieldWideExtPic* fieldWideExtFrame(const Field* f) {
+  const FieldWideExtPic* p = fieldWideExtPic(f);
+  if (p && f->vm)
+    fieldWideCrowdStep(p->loc, p->bake, CtSceneMem7E(f->vm), g_fieldVram, CtSettingsGet()->sceneAdjust, p->rgb, p->cov, p->w * 16, p->h * 16);
+  return p;
 }
 // The backdrop, CGRAM 0 (the field's last upload, C0/712E: the frame's palette part), as RGB: what shows under the
 // margins where nothing is drawn.

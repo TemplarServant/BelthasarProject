@@ -19,7 +19,7 @@ static inline size_t fieldBaseAt(const Field* f, int x, int y) {
 }
 
 typedef struct FieldWideExtPic { void* sd; int loc, w, h, xo, fill, mx0, mx1; uint8_t* rgb; uint8_t* cov; uint8_t* rgb2; uint8_t* cov2;
-                 uint8_t* rgb3; uint8_t* cov3; int bg3Flags; } FieldWideExtPic;
+                 uint8_t* rgb3; uint8_t* cov3; int bg3Flags; uint32_t bake; } FieldWideExtPic;
 
 extern int g_wideStill, g_wideStillVx, g_wideStillVw;   // this frame's still layers, the 256 view's map
 extern int16_t g_bg3RowDx[CAMH];
@@ -27,6 +27,7 @@ extern int g_bg3RowOn, g_bg3RowY0;
 extern int g_wideBg;
 
 const FieldWideExtPic* fieldWideExtPic(const Field* f);
+const FieldWideExtPic* fieldWideExtFrame(const Field* f);      // ...as this frame shows it: its crowd moved with the room's
 int fieldWideGlowBand(const Field* f);                       // the room's glow gives its lowest row to the band (fieldWideExtGlowEnd)
 void fieldWideMask(const Field* f, int w, int* x0, int* x1);
 int fieldWideViewX(const Field* f, int w, int camx);

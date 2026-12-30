@@ -26,6 +26,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   the game, or paused it in the next room.
 - After a reset from the Load screen, the demo's scenes have their black lines at the bottom again.
 
+### Widescreen
+- In the trial, with *Steam margins* and *Scene adjustments* on, the public past the room's edge moves with the public in the room:
+  it sat still while the others jumped.
+
 ### Docs
 - The project has a Ko-fi page, <https://ko-fi.com/templarservant>: linked from the README and the repository's Sponsor button.
 

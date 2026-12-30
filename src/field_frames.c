@@ -204,7 +204,7 @@ static void fieldFrameEdgeFill(CtFrameEdge* e, const Field* f, int haveLayers) {
   int a, b; fieldWideMask(f, 0, &a, &b);
   e->x0 = f->mx0; e->x1 = f->mx1; e->y0 = f->my0; e->y1 = f->my1;
   e->wrapX = a < -(1 << 29); e->wrapY = f->my1 - f->my0 > f->H;
-  e->ext = hostWideW() > CAMW ? fieldWideExtPic(f) : NULL;
+  e->ext = hostWideW() > CAMW ? fieldWideExtFrame(f) : NULL;
   e->bg = haveLayers ? fieldBeyondLayers() : 0;
   e->bgX = e->wrapX ? 0 : e->bg;
   const int cv = fieldSteamCovers(f->loc);
