@@ -71,7 +71,7 @@ class Cuts(unittest.TestCase):
         self.play(start, pad, os.path.join(P.TMP, "cmp_end.state"))
         return bytes([self.frame(os.path.join(P.TMP, "cmp_end.state"))] * 6)
 
-    def port(self, start, pad, first=0):
+    def port(self, start, pad, first=0, near=False):
         """The port's picture P + 1 is the cartridge's P: every picture fits at -1."""
         at, end = self.frame(start), sum(k for _, k in pad)
         self.assertEqual(self.keys(pad), KEYS[at:at + end])
@@ -84,6 +84,33 @@ class Cuts(unittest.TestCase):
             rc = F.run_leg("20_leg", False, *at)
         self.assertEqual(rc, 0, out.getvalue())
         return out.getvalue().splitlines()
+
+    def twice(self, ask, line, rc):
+        """[`near` of each run], what is told; a run with few frames painted says `line` / `rc`, a fully painted one "full"."""
+        runs, out = [], io.StringIO()
+
+        def grade(near):
+            runs.append(near)
+            print(line if near else "full")
+            return rc if near else "whole"
+        with contextlib.redirect_stdout(out):
+            told = ask(grade)
+        return runs, out.getvalue().strip(), told
+
+    def test_what_differs_with_few_frames_painted_is_told_from_a_full_run(self):
+        same, other = ("fieldpicture: x leg 20 +9 frames of the leg's pad: %d px differ at port -1" % n for n in (0, 12))
+        ask = lambda grade: F.told_once(lambda: grade(F.NEAR))
+        self.assertEqual(self.twice(ask, same, 0), ([True], same, 0))
+        self.assertEqual(self.twice(ask, other, 0), ([True, False], "full", "whole"))
+        self.assertEqual(self.twice(ask, same, 1), ([True, False], "full", "whole"))
+        self.assertTrue(F.NEAR)
+
+        def leg(grade):
+            with mock.patch.object(P, "cmp_leg_once", lambda legs, i, verbose, pictures, near: grade(near)):
+                return P.cmp_leg(LEGS, 1, False, True)
+        self.assertEqual(self.twice(leg, same, True), ([True], same, True))
+        self.assertEqual(self.twice(leg, other, True), ([True, False], "full", "whole"))
+        self.assertEqual(self.twice(leg, same, False), ([True, False], "full", "whole"))
 
     def test_the_legs_start_is_one_pass(self):
         lines = self.leg()
