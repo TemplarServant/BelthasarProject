@@ -42,8 +42,7 @@ typedef struct CtTitleIntro {
   uint16_t wave[64];               // $0C00 -- the offset-per-tile table BG1 ripples on
   uint16_t waveTail[64];           // (host mod, no ROM cell) the columns the table pushed off its right end, newest first:
                                    // the ripple past the 32nd column, which only the widescreen's right side shows
-  uint8_t  anchorLo, anchorHi;     // (host mod) the OAM slots [lo, hi) the copyright block drew this frame -- the widescreen
-                                   // anchors them to the screen's right end
+  CtFrameTitleFigs figs;           // (no ROM cell) what the tasks have drawn into the OAM shadow so far, by name
   uint8_t  oam[0x220];             // $0700 -- the OAM shadow the tasks draw into
   uint8_t  f[10];                  // $00F0..$00F9 -- the multiply/divide scratch ($F8 is read back)
   uint16_t palShadow[256];         // $2200 -- what the vblank hook DMAs into CGRAM

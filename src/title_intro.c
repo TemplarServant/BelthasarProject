@@ -8,6 +8,7 @@
 // and runs the tasks after.
 #include <string.h>
 #include "title_intro.h"
+#include "title_figs.h"
 #include "tables/title_intro.h"
 #include "tables/seq_credits.h"
 
@@ -28,10 +29,6 @@ enum { V_CGRAM = 0x388B, V_OAM = 0x380B, V_OAMCLR = 0x3843, V_M7 = 0x5C57, V_OFF
 static uint8_t ovlScript(uint16_t a) {
   a -= CT_TITLE_SCRIPT_BASE;
   return a < sizeof ctTitleScript ? ctTitleScript[a] : 0;
-}
-static uint8_t ovlPkg(uint16_t a) {
-  a -= CT_TITLE_PKG_BASE;
-  return a < sizeof ctTitlePkg ? ctTitlePkg[a] : 0;
 }
 static uint16_t scr16(uint16_t a) { return (uint16_t)(ovlScript(a) | (ovlScript(a + 1) << 8)); }
 
@@ -92,16 +89,19 @@ static uint16_t ctMulTo(CtTitleIntro* t, uint16_t a, uint16_t b) {
 // the high-table byte at $13 two bits per sprite: 0D0E shifts zeros in from the top (so every
 // sprite it emits is 8x8 with x < 256), 0D5E rotates in the x-high bit and then a set bit (so every
 // sprite it emits is 16x16). After four sprites the byte is full and $13 advances.
-static void ctDrawPkg(CtTitleIntro* t, uint16_t addr, int large) {
-  int n = ovlPkg(addr) - 1;
+static void ctDrawPkg(CtTitleIntro* t, int id) {
+  const uint16_t addr = CtTitleFigPkg(id);
+  const int large = CtTitleFigLarge(id);
+  int n = CtTitlePkgByte(addr) - 1;
   uint16_t y = t->cell[CT_TI_C11], x = t->cell[CT_TI_C13];
+  CtTitleFigAdd(&t->figs, id, (y & 0x1FF) >> 2, t->cell[CT_TI_C15], t->cell[CT_TI_C17]);
   uint16_t p = (uint16_t)(addr + 1);
   for (int i = 0; i < n; i++, p += 4) {
-    t->oam[(y + 2) & 0x1FF] = ovlPkg(p);
-    t->oam[(y + 3) & 0x1FF] = ovlPkg(p + 1);
+    t->oam[(y + 2) & 0x1FF] = CtTitlePkgByte(p);
+    t->oam[(y + 3) & 0x1FF] = CtTitlePkgByte(p + 1);
     int hi = 0x200 + ((x - 0x900) & 0x1F);
     if (large) {
-      unsigned sx = (unsigned)(ovlPkg(p + 2) + t->cell[CT_TI_C15]) & 0xFFFF;
+      unsigned sx = (unsigned)(CtTitlePkgByte(p + 2) + t->cell[CT_TI_C15]) & 0xFFFF;
       if (sx >= 0x100) sx = 0x9801;                  // off screen: x = 257 via the high bit
       t->oam[y & 0x1FF] = (uint8_t)sx;
       int cin = (sx >> 15) & 1;                      // `ASL A` -> carry = bit 15
@@ -109,10 +109,10 @@ static void ctDrawPkg(CtTitleIntro* t, uint16_t addr, int large) {
       b = (uint8_t)((b >> 1) | (cin << 7));          // ROR A with that carry  -> x-high
       b = (uint8_t)((b >> 1) | 0x80);                // SEC / ROR A            -> size = 16x16
       t->oam[hi] = b;
-      t->oam[(y + 1) & 0x1FF] = (uint8_t)(ovlPkg(p + 3) + t->cell[CT_TI_C17]);
+      t->oam[(y + 1) & 0x1FF] = (uint8_t)(CtTitlePkgByte(p + 3) + t->cell[CT_TI_C17]);
     } else {
-      t->oam[y & 0x1FF] = (uint8_t)(ovlPkg(p + 2) + t->cell[CT_TI_C15]);
-      t->oam[(y + 1) & 0x1FF] = (uint8_t)(ovlPkg(p + 3) + t->cell[CT_TI_C17]);
+      t->oam[y & 0x1FF] = (uint8_t)(CtTitlePkgByte(p + 2) + t->cell[CT_TI_C15]);
+      t->oam[(y + 1) & 0x1FF] = (uint8_t)(CtTitlePkgByte(p + 3) + t->cell[CT_TI_C17]);
       if (t->oam[hi]) t->oam[hi] >>= 2;
     }
     y = (uint16_t)(y + 4);
@@ -254,15 +254,15 @@ static void ctTaskSpiral(CtTitleIntro* t) {
 static void ctTaskClock(CtTitleIntro* t) {           // $7E:5D01 -- the clock face, in two halves
   t->cell[CT_TI_C15] = t->cell[CT_TI_C62];
   t->cell[CT_TI_C17] = t->cell[CT_TI_C64];
-  ctDrawPkg(t, 0x603F, 0);
+  ctDrawPkg(t, CT_TITLE_FIG_CLOCK_TOP);
   t->cell[CT_TI_C17] = (uint16_t)(t->cell[CT_TI_C64] + 0x40);
-  ctDrawPkg(t, 0x60BC, 0);
+  ctDrawPkg(t, CT_TITLE_FIG_CLOCK_BOTTOM);
 }
 
 static void ctTaskHands(CtTitleIntro* t) {           // $7E:5D20 -- the clock hands
   t->cell[CT_TI_C17] = 0x64;
   t->cell[CT_TI_C15] = 0x3A;
-  ctDrawPkg(t, 0x61B4, 0);
+  ctDrawPkg(t, CT_TITLE_FIG_HANDS);
 }
 
 // $7E:5D32 -- the copyright block: fourteen 16x16 sprites, and the sequence's own opening timer.
@@ -271,9 +271,7 @@ static void ctTaskHands(CtTitleIntro* t) {           // $7E:5D20 -- the clock ha
 static void ctTaskCopyright(CtTitleIntro* t) {
   t->cell[CT_TI_C15] = 0x90;
   t->cell[CT_TI_C17] = 0xB0;
-  t->anchorLo = (uint8_t)((t->cell[CT_TI_C11] & 0x1FF) >> 2);
-  ctDrawPkg(t, 0x61D9, 1);
-  t->anchorHi = (uint8_t)(((t->cell[CT_TI_C11] - 1) & 0x1FF) >> 2) + 1;   // (host mod: the slots it drew)
+  ctDrawPkg(t, CT_TITLE_FIG_COPYRIGHT);
   t->cell[CT_TI_C72]--;
   if (!t->cell[CT_TI_C72]) { listDel(t->task, 16, T_COPY); return; }
   if (t->cell[CT_TI_C72] == 0x3C) { listAdd(t->task, 16, T_START); t->resetLock = 0; }   // 5D4A; 5D58 STZ $0396
@@ -288,16 +286,16 @@ static void ctTaskLetters(CtTitleIntro* t) {
     if (v >= t->tgt[i]) v = t->tgt[i];
     t->slide[i] = v;
     t->cell[CT_TI_C15] = (uint16_t)((v >> 4) & 0xFF);
-    ctDrawPkg(t, ctTitleSlidePkg[i], 0);
+    ctDrawPkg(t, CT_TITLE_FIG_H + i);
   }
 }
 
 static void ctTaskSquare(CtTitleIntro* t) {          // $7E:5E1E -- "(c) 1995 SQUARE"
   t->cell[CT_TI_C17] = 0xD0;
   t->cell[CT_TI_C15] = 0x78;
-  ctDrawPkg(t, 0x6186, 0);
+  ctDrawPkg(t, CT_TITLE_FIG_1995);
   t->cell[CT_TI_C15] = 0xB8;
-  ctDrawPkg(t, 0x61A7, 0);
+  ctDrawPkg(t, CT_TITLE_FIG_SQUARE);
 }
 
 // $7E:5BBF -- the ripple's damping: every 32 frames reg6 loses one, and the task deletes itself
@@ -458,6 +456,7 @@ static void ctSetupCredits(CtTitleIntro* t) {        // $7E:6B04
   // BG1 tilemap, cleared. Then the same trick twice on OAM: 32 bytes of $00 over the high table,
   // and 512 of the $E0 at $7E:4565 over the low one, which parks every sprite off screen.
   memset(&t->pic.vram[0x0400], 0, 0x0400 * sizeof t->pic.vram[0]);
+  t->pic.text = 1;
   memset(t->pic.oam, 0xE0, 0x200);
   memset(t->pic.oam + 0x200, 0x00, 0x20);
   // $6B8A: `LDA $0382 / INC A / CMP #6 / BNE / LDA #1`. The common init does not clear $0382, so the
@@ -611,12 +610,11 @@ void CtTitleIntroReset(CtTitleIntro* t) {
   t->bri = CT_TITLE_SEED_BRI;
   t->briPeriod = CT_TITLE_SEED_BRIPER;
   t->briCnt = CT_TITLE_SEED_BRICNT;
-  // (host mod) The seed's OAM is the buffer as the copyright task left it (its block in the slots up to the OAM pointer,
-  // cell C11), so the anchor slots are seeded with it and the first latch (frame 0) carries the block's anchoring.
+  // The seed's OAM is the buffer as the copyright task left it, so the list starts with its block and the first latch
+  // (frame 0) carries it.
   for (int i = 0; i < 16; i++)
     if (t->task[i] == T_COPY && t->cell[CT_TI_C11]) {
-      t->anchorLo = 0;
-      t->anchorHi = (uint8_t)(((t->cell[CT_TI_C11] - 1) & 0x1FF) >> 2) + 1;
+      CtTitleFigAdd(&t->figs, CT_TITLE_FIG_COPYRIGHT, 0, 0x90, 0xB0);   // (5D32's place)
       break;
     }
   t->frame = -1;                                     // the first tick produces frame 0
@@ -757,7 +755,7 @@ int CtTitleIntroTick(CtTitleIntro* t) {
           b = (uint8_t)((b >> 2) | 0x40);            // unused slots: x-high 1 -> off screen
         t->oam[hi] = b;
         memcpy(t->pic.oam, t->oam, sizeof t->pic.oam);
-        t->pic.anchorLo = t->anchorLo; t->pic.anchorHi = t->anchorHi; t->anchorLo = t->anchorHi = 0;
+        t->pic.figs = t->figs; t->figs.n = 0;
         t->cell[CT_TI_C11] = 0;
         t->cell[CT_TI_C13] = 0x900;
         break;
