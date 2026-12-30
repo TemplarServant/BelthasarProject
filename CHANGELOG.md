@@ -10,33 +10,17 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
-### Widescreen
-- The shapes of battle techs keep their form at the sides of the picture: Aura Whirl's ring, the Flare's disc and the other
-  circles stay round, and the beams of Lightning 2 go on along their own line. They turned into flat bars past the game's own
-  picture. In the taller picture they close above the game's own lines too.
-
 ### Options
 - F1 has *Restart the game*, the console's RESET button: back to the title, after a question. Saves stay; what was not saved is
   lost. Where the game cannot restart at once it says it is about to, and does so within two seconds.
 
 ### Widescreen and frames between
+- The shapes of battle techs keep their form at the sides of the picture: Aura Whirl's ring, the Flare's disc and the other
+  circles stay round, and the beams of Lightning 2 go on along their own line. They turned into flat bars past the game's own
+  picture. In the taller picture they close above the game's own lines too.
 - With the frames between on, the thin line of sky or black that blinked at the very edge of the wide picture, as a room's side
   left it, is gone.
 - With the frames between on, the fog of a fight glides as it does in the room: it moved a whole pixel every eight frames.
-
-### Battle
-- As a fight of the demo opens, the time bars of the second and third characters are empty, as on the cartridge: they stood full
-  and grey for four frames.
-
-### Field
-- L + R + Select + Start pressed in the opening starts it from its beginning again: the game went on to the demo instead.
-- L + R + Select + Start does nothing in the last frames of a fight nor as the Bekkler race opens, as on the cartridge: it reset
-  the game there.
-- L + R + Select + Start, or Start alone, pressed on the very frame a room begins to load does nothing, as on the cartridge: it reset
-  the game, or paused it in the next room.
-- After a reset from the Load screen, the demo's scenes have their black lines at the bottom again.
-
-### Widescreen
 - What stands past a room's edge has the room's own light and tint: the fog of the ruined domes and of the Denadoro Mountains,
   the snow of Death Peak, the light of Mt. Woe and the waves round Lavos no longer change at the edge.
 - A flash of the whole screen, as when Marle vanishes in the castle, reaches the sides too: they stayed black.
@@ -52,6 +36,20 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   picture. The tunnel opens and closes as a circle to the end: its last frame was a band from side to side. Between two frames
   the circle is round as well.
 - On the Day of Lavos the rain of fire falls in the sides too, and the static that ends the record covers the whole picture.
+- In the trial, with *Steam margins* and *Scene adjustments* on, the public past the room's edge moves with the public in the room:
+  it sat still while the others jumped.
+
+### Battle
+- As a fight of the demo opens, the time bars of the second and third characters are empty, as on the cartridge: they stood full
+  and grey for four frames.
+
+### Field
+- L + R + Select + Start pressed in the opening starts it from its beginning again: the game went on to the demo instead.
+- L + R + Select + Start does nothing in the last frames of a fight nor as the Bekkler race opens, as on the cartridge: it reset
+  the game there.
+- L + R + Select + Start, or Start alone, pressed on the very frame a room begins to load does nothing, as on the cartridge: it reset
+  the game, or paused it in the next room.
+- After a reset from the Load screen, the demo's scenes have their black lines at the bottom again.
 
 ### Docs
 - The project has a Ko-fi page, <https://ko-fi.com/templarservant>: linked from the README and the repository's Sponsor button.

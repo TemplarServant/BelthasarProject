@@ -110,11 +110,12 @@ def poked(pokes):                                       # the same bytes as the 
     return ','.join('%X=%02X' % p for p in sorted(pokes.items()))
 
 
-def field(lw, last, env):
+def field(lw, last, env, cwd=ROOT):                     # cwd: where F5 and F9 keep their ct_debug files
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_AUDIO_SEEDSTATE=STATE, **env)
-    return subprocess.run([FIELD, '--assets', 'ct_assets.dat', '--scene', '91', '--loadwram', lw,
+    env['CT_ROM'] = os.path.join(ROOT, env.get('CT_ROM') or 'Chrono_Trigger_USA_SNES.sfc')
+    return subprocess.run([FIELD, '--assets', os.path.join(ROOT, 'ct_assets.dat'), '--scene', '91', '--loadwram', lw,
                            '--walkscript', '.:%d' % (last + 4)],
-                          cwd=ROOT, env=env, capture_output=True, text=True, errors='replace').stdout
+                          cwd=cwd, env=env, capture_output=True, text=True, errors='replace').stdout
 
 
 def port(lw, frames, said=None, **env):                 # said: a list to fill with the run's printed lines
@@ -229,14 +230,15 @@ def wide_px(loc, f, option, size):
 
 
 def wide_f9(loc, f, last, stale, option, size):
-    """F5 on f, F9 at `stale`: the pixels by which the picture and the next `last` differ from those of f on."""
+    """F5 on f, F9 at `stale`: the pixels by which the picture and the next `last` differ from those of f on.
+    In the run's own folder: at the root the keys would write over the player's captures and the one his F9 loads."""
     lw, ini, pre = ensure_seed(loc), os.path.join(OUT, 'w.ini'), os.path.join(OUT, 'w')
     open(ini, 'w').write('[video]\nwindow_scale=1\nscale=integer\naspect=pixel\nfilter=nearest\nvsync=0\n'
                          'widescreen=%s\n' % option)
     end = stale + last
     field(lw, end + 10, dict(CT_SETTINGS=ini, CT_OVERLAY_SHOT=pre + '.bmp@%d:9' % (end + 2), CT_WIDESHOTS=pre,
                              CT_WIDESHOTS_EVERY='1', CT_WIDESHOTS_FROM=str(f), CT_OVERLAY_SHOT_SIZE=size,
-                             CT_DEBUG_KEYS='f5@%d,f9@%d' % (f, stale)))
+                             CT_DEBUG_KEYS='f5@%d,f9@%d' % (f, stale)), cwd=OUT)
     pic = lambda k: open('%s_f%d.raw' % (pre, k), 'rb').read()
     return [sum(a[i:i + 3] != b[i:i + 3] for i in range(8, len(b), 3))
             for a, b in ((pic(f + k), pic(stale + k)) for k in range(last + 1))]
