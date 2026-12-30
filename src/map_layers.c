@@ -1,4 +1,5 @@
 // map_layers.c -- a pixel of the field's map from its layers (map_layers.h). Each rule names the bake's (scene.c).
+#include "motion.h"
 #include "map_layers.h"
 #include "ct_need.h"
 #include <stdio.h>
@@ -519,7 +520,7 @@ void CtMapCanvasBlock(int block, const CtMapRow* to) {
 }
 enum { TODO = 1024 };                                   // (blocks composed at a time: a room of 1024 x 1024 whole)
 void CtMapCanvasNeed(int x, int y, int w, int h) {
-  if (!cv.rgb || !cv.gen || w <= 0 || h <= 0) return;
+  if (!cv.rgb || !cv.gen || w <= 0 || h <= 0 || g_picUnseen) return;   // (unseen: the blocks stay to be composed)
   if (w >= cv.W) { x = 0; w = cv.W; }
   if (h >= cv.H) { y = 0; h = cv.H; }
   const int bw = (cv.W + BLK - 1) / BLK, bh = (cv.H + BLK - 1) / BLK;

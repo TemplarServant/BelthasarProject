@@ -71,7 +71,7 @@ def run(name):
         tape = os.path.join(P.TMP, 'aputape.txt'); P.oracle_tape(st, pad, tape); os.environ['CT_APUTAPE'] = tape
         P.load_tapes(st, pad, P.oracle_timeline(st, pad))   # (on the playthrough's own cells)
     P.MON = [('c%d' % k, '7E' + a, a, ln) for k, (a, ln) in enumerate(c['cells'])]
-    pt, _ = P.port_timeline(st, pad, P.last_key(legs, i)); ot = P.oracle_timeline(st, pad)
+    pt, _ = P.port_timeline(st, pad, P.last_key(legs, i), near=True); ot = P.oracle_timeline(st, pad)
 
     def rows(tl):                                        # (the timelines list the frames a cell changed on)
         out = {}; cur = {}; k = 0

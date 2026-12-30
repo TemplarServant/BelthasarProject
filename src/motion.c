@@ -242,6 +242,7 @@ void CtMotSprShift(const CtMotFrame* cur, int i, const CtMotFrame* prev, int j, 
 static uint8_t dim(uint8_t c, int bright) { return bright >= 15 ? c : bright <= 0 ? 0 : (uint8_t)(c * bright / 15); }
 
 void CtMotSettle(CtMotFrame* m, const uint8_t* pic, const uint8_t* fb, int bright) {
+  if (g_picUnseen) return;
   m->bright = bright;
   for (int i = 0; i < m->w * CT_MOT_H; i++) {
     if (m->own[i] == CT_MOT_FIXED) continue;

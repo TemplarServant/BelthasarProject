@@ -329,6 +329,7 @@ static void owComposeSub(const CtFrameWorldView* vw, const CtFrameWorldMap* mp, 
 // ow_time_gauge.md; overworld.md, "Host drawing notes".
 static int owS13(unsigned v) { return ((int16_t)((v & 0x1FFF) << 3)) >> 3; }
 void worldComposeGauge(uint8_t* fb, const CtFrameWorld* fr) {
+  if (g_picUnseen) return;
   const CtFrameWorldM7* m7 = &fr->m7; const CtFramePalette* fp = fr->pal; const CtFrameLines* fl = &fr->lines;
   const uint8_t wh0 = fl->wh0, wh1 = fl->wh1;                      // (the NMI's shadows: the last pass's)
   const int cgwsel = fl->cgwsel, cgadsub = fl->cgadsub, tm = fl->tm;
@@ -382,6 +383,7 @@ void worldComposeGauge(uint8_t* fb, const CtFrameWorld* fr) {
   }
 }
 void worldComposeMap(uint8_t* fb, const CtFrameWorld* fr) {
+  if (g_picUnseen) return;
   const CtFrameWorldM7* m7 = &fr->m7; const CtFramePalette* fp = fr->pal; const CtFrameLines* fl = &fr->lines;
   const uint8_t wh0 = fl->wh0, wh1 = fl->wh1;                      // (the NMI's shadows: the last pass's)
   const int cgwsel = fl->cgwsel, cgadsub = fl->cgadsub, tm = fl->tm;
@@ -442,6 +444,7 @@ void worldComposeMap(uint8_t* fb, const CtFrameWorld* fr) {
 // The overworld's picture on one view (CtFrameWorldView). A pass changes no state; while g_mot is set every pixel's
 // owner is recorded (motion.h).
 void worldComposeAt(uint8_t* fb, const CtFrameWorld* fr, const CtFrameWorldView* vw) {
+  if (g_picUnseen) return;
   const CtFrameWorldMap* mp = &fr->map; const CtFramePalette* fp = fr->pal; const CtFrameLines* fl = &fr->lines;
   const CtFrameWindows* fw = fr->win; const CtFrameWorldObjs* fo = &fr->objs;
   const int W = vw->W, X0 = vw->X0;

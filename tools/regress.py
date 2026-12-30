@@ -391,11 +391,22 @@ def route_legs(check):
     return a[3].split(",") if ok else []
 
 
+def route_pictures(check):
+    """The pictures a tools/field_picture_cmp.py check grades (its expected lines name them), [] for any other command."""
+    if "tools/field_picture_cmp.py" not in check["argv"]:
+        return []
+    return [m.group(1) for m in (re.match(r"fieldpicture: (\S+) leg ", w) for w in check.get("expect", [])) if m]
+
+
 def route_run_fits(check, whole):
-    """The whole-route check plays check's legs as check does: `cmp all` on the same clock, under the same environment."""
+    """The whole-route check plays check's legs as check does: `cmp all` on the same clock, under the same environment.
+    With `--pictures` it also prints the lines of the field pictures its run shows (playthrough.leg_pictures)."""
     a = whole["argv"]
+    if route_pictures(check):
+        return bool(a[1:4] == ["tools/playthrough.py", "cmp", "all"] and "--pictures" in a
+                    and all((check.get(k) or {}) == (whole.get(k) or {}) for k in ("env", "env_rule")))
     return bool(route_legs(check) and a[1:4] == ["tools/playthrough.py", "cmp", "all"]
-                and [x for x in a[4:] if not x.startswith("-j")] == check["argv"][4:]
+                and [x for x in a[4:] if not x.startswith("-j") and x != "--pictures"] == check["argv"][4:]
                 and all((check.get(k) or {}) == (whole.get(k) or {}) for k in ("env", "env_rule")))
 
 
@@ -448,7 +459,12 @@ def route_grade(check, whole, result, before, after):
         return None
     if before != after or not route_run_fits(check, whole) or missing_inputs(check) or missing_tool(check):
         return None
-    out = route_output(route_legs(check), result.get("out", ""))
+    names = route_pictures(check)
+    if names:                                                 # (a picture this route's run did not show has no line: its own command)
+        got = [l for l in result.get("out", "").splitlines() if l.startswith("fieldpicture: ") and l.split()[1] in names]
+        out = "\n".join(got) + "\n" if len(got) == len(names) else None
+    else:
+        out = route_output(route_legs(check), result.get("out", ""))
     if out is None:
         return None
     r = grade(check, out, 0.0)

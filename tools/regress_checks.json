@@ -62411,7 +62411,8 @@
         "tools/playthrough.py",
         "cmp",
         "all",
-        "-j8"
+        "-j10",
+        "--pictures"
       ],
       "env": {},
       "inputs": [
@@ -62676,7 +62677,8 @@
         "tools/playthrough.py",
         "cmp",
         "all",
-        "-j8",
+        "-j10",
+        "--pictures",
         "--clock"
       ],
       "env": {},
@@ -65613,6 +65615,7 @@
       "pin": [
         "^fieldpicture: ladders-last-pass-is-not-uploaded "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 900,
       "inputs": [
@@ -65647,6 +65650,7 @@
       "pin": [
         "^fieldpicture: priority-tiles-shake-with-the-arena "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 900,
       "inputs": [
@@ -65681,6 +65685,7 @@
       "pin": [
         "^fieldpicture: description-typed-on-the-pass-frame "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 900,
       "inputs": [
@@ -65715,6 +65720,7 @@
       "pin": [
         "^fieldpicture: status-icon-is-one-entry "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 900,
       "inputs": [
@@ -65749,6 +65755,7 @@
       "pin": [
         "^fieldpicture: an-item-is-not-the-swing "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1200,
       "inputs": [
@@ -65775,6 +65782,7 @@
       "pin": [
         "^fieldpicture: low-priority-sprite-is-the-sub-pixel "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1500,
       "inputs": [
@@ -65809,6 +65817,7 @@
       "pin": [
         "^fieldpicture: low-priority-reaches-the-mirror-a-frame-later "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1500,
       "inputs": [
@@ -65843,6 +65852,7 @@
       "pin": [
         "^fieldpicture: dust-begins-on-the-loaders-byte "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 900,
       "inputs": [
@@ -65877,6 +65887,7 @@
       "pin": [
         "^fieldpicture: world-capture-seeds-the-dust "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 600,
       "inputs": [
@@ -65917,6 +65928,7 @@
       "pin": [
         "^fieldpicture: sub-screen-priority-tile-covers-the-fallen "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 600,
       "inputs": [
@@ -65951,6 +65963,7 @@
       "pin": [
         "^fieldpicture: a-number-over-a-covered-pc-keeps-its-pixels "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 600,
       "inputs": [
@@ -65985,6 +65998,7 @@
       "pin": [
         "^fieldpicture: held-tiles-stand-on-the-new-cells "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 600,
       "inputs": [
@@ -66155,6 +66169,7 @@
       "pin": [
         "^fieldpicture: full-name-keeps-the-arrows-on-its-last-letter "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -66189,6 +66204,7 @@
       "pin": [
         "^fieldpicture: exchange-opens-after-the-naming-resume "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -66229,6 +66245,7 @@
       "pin": [
         "^fieldpicture: exchange-cursor-hand-over-the-picked "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -66263,6 +66280,7 @@
       "pin": [
         "^fieldpicture: exchange-close-fades-the-live-screen "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -66439,6 +66457,7 @@
       "pin": [
         "^fieldpicture: held-key-is-one-press "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -66507,6 +66526,7 @@
       "pin": [
         "^fieldpicture: removed-enemy-shown-again-is-drawn "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -66541,6 +66561,7 @@
       "pin": [
         "^fieldpicture: bg3-disc-adds-the-sprites-under-it "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -66575,6 +66596,7 @@
       "pin": [
         "^fieldpicture: corpse-level-ships-in-packets "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -66609,6 +66631,7 @@
       "pin": [
         "^fieldpicture: enemy-afterimage-is-drawn "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 2400,
       "inputs": [
@@ -66643,6 +66666,7 @@
       "pin": [
         "^fieldpicture: shadow-in-palette-5-is-drawn "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -66677,6 +66701,7 @@
       "pin": [
         "^fieldpicture: redrawn-victim-is-the-scripts-target "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -66745,6 +66770,7 @@
       "pin": [
         "^fieldpicture: fight-boot-keeps-the-fields-oam "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -66779,6 +66805,7 @@
       "pin": [
         "^fieldpicture: marle-keeps-her-published-pose-in-the-close "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -66813,6 +66840,7 @@
       "pin": [
         "^fieldpicture: script-hop-reaches-the-mirror-a-frame-later "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -66881,6 +66909,7 @@
       "pin": [
         "^fieldpicture: multi-pass-sprite-shows-its-templates-frame "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -66915,6 +66944,7 @@
       "pin": [
         "^fieldpicture: tile-snap-reselects-the-animation "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -66949,6 +66979,7 @@
       "pin": [
         "^fieldpicture: sprite-keeps-its-templates-priority "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -66983,6 +67014,7 @@
       "pin": [
         "^fieldpicture: walker-keeps-its-templates-priority "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -67397,6 +67429,7 @@
       "pin": [
         "^fieldpicture: overworld-followers-after-an-event "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -67465,6 +67498,7 @@
       "pin": [
         "^fieldpicture: overworld-followers-stand-on-the-exit-frame "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -68015,6 +68049,7 @@
       "pin": [
         "^fieldpicture: lead-head-shake-on-its-own-slot "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68049,6 +68084,7 @@
       "pin": [
         "^fieldpicture: return-waits-out-the-songs-poll "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68083,6 +68119,7 @@
       "pin": [
         "^fieldpicture: boot-shows-the-fields-last-oam "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 2400,
       "inputs": [
@@ -68117,6 +68154,7 @@
       "pin": [
         "^fieldpicture: menu-reload-clears-the-1d-page "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68169,6 +68207,7 @@
       "pin": [
         "^fieldpicture: naming-reload-prices-the-slot-1-run "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68203,6 +68242,7 @@
       "pin": [
         "^fieldpicture: lead-steps-from-its-own-words "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68237,6 +68277,7 @@
       "pin": [
         "^fieldpicture: world-load-frees-the-fade-mutex "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68271,6 +68312,7 @@
       "pin": [
         "^fieldpicture: absorb-record-is-positive "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68305,6 +68347,7 @@
       "pin": [
         "^fieldpicture: map-image-tail-seeds-the-strip-counter "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68339,6 +68382,7 @@
       "pin": [
         "^fieldpicture: idle-counter-counts-the-fights-waits "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68379,6 +68423,7 @@
       "pin": [
         "^fieldpicture: exit-tail-nmi-is-d1-f4c0 "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68413,6 +68458,7 @@
       "pin": [
         "^fieldpicture: record-grid-is-the-sub-screen-added "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68447,6 +68493,7 @@
       "pin": [
         "^fieldpicture: record-static-scrolls-both-layers "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68487,6 +68534,7 @@
       "pin": [
         "^fieldpicture: lavos-rain-falls-at-random-places "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68521,6 +68569,7 @@
       "pin": [
         "^fieldpicture: magic-cave-beam-is-a-window-circle "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68555,6 +68604,7 @@
       "pin": [
         "^fieldpicture: blackbird-stands-in-the-map-packet "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68589,6 +68639,7 @@
       "pin": [
         "^fieldpicture: lost-fight-that-continues-runs-the-return-epilogue "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68623,6 +68674,7 @@
       "pin": [
         "^fieldpicture: tech-open-resolves-on-the-next-pass "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68657,6 +68709,7 @@
       "pin": [
         "^fieldpicture: park-shows-each-layers-own-word "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68691,6 +68744,7 @@
       "pin": [
         "^fieldpicture: gate-warp-opens-on-the-jumps-frame "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68725,6 +68779,7 @@
       "pin": [
         "^fieldpicture: slide-bearing-is-the-objects-heading "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -68793,6 +68848,7 @@
       "pin": [
         "^fieldpicture: enemy-colours-13-15-are-the-live-rows "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -69827,6 +69883,7 @@
       "pin": [
         "^fieldpicture: seeded-object-keeps-its-sprite "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -70015,6 +70072,7 @@
       "pin": [
         "^fieldpicture: run-off-mosaic-canopy-over-a-sprite "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -71184,6 +71242,7 @@
       "pin": [
         "^fieldpicture: race-win-bikes-stand-under-the-fanfare "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -71218,6 +71277,7 @@
       "pin": [
         "^fieldpicture: race-win-run-out-on-the-cartridges-frame "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -71252,6 +71312,7 @@
       "pin": [
         "^fieldpicture: race-win-camera-sweep "
       ],
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -71423,6 +71484,7 @@
       "pin": [
         "^fieldpicture: effect-sub-backdrop-follows-the-arena-rows "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 10800,
       "inputs": [
@@ -71458,6 +71520,7 @@
       "pin": [
         "^fieldpicture: orbit-depth-is-the-movers-on-its-own-picture "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 10800,
       "inputs": [
@@ -71492,6 +71555,7 @@
       "pin": [
         "^fieldpicture: exit-tail-has-the-fields-hdma "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -71532,6 +71596,7 @@
       "pin": [
         "^fieldpicture: number-row-loses-its-first-digit "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -71566,6 +71631,7 @@
       "pin": [
         "^fieldpicture: fight-obj-line-limit-drops-the-front-slivers "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -71600,6 +71666,7 @@
       "pin": [
         "^fieldpicture: boot-sprite-under-the-mist-is-mixed-once "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 7200,
       "inputs": [
@@ -71634,6 +71701,7 @@
       "pin": [
         "^fieldpicture: tech-list-gate-shows-the-next-tech "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -71669,6 +71737,7 @@
       "pin": [
         "^fieldpicture: world-dark-sky-ramp-on-coldata "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 30600,
       "inputs": [
@@ -71704,6 +71773,7 @@
       "pin": [
         "^fieldpicture: world-falling-rocks-native-places-and-steps "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 12600,
       "inputs": [
@@ -71739,6 +71809,7 @@
       "pin": [
         "^fieldpicture: field-screens-are-channel-4s-not-the-shadow "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 27000,
       "inputs": [
@@ -71774,6 +71845,7 @@
       "pin": [
         "^fieldpicture: world-far-call-steps-the-bg3-camera "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 27000,
       "inputs": [
@@ -71969,6 +72041,7 @@
       "pin": [
         "^fieldpicture: dissolve-types-twice-a-frame "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 27000,
       "inputs": [
@@ -72003,6 +72076,7 @@
       "pin": [
         "^fieldpicture: glass-shows-the-text-line-in-vram "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -72043,6 +72117,7 @@
       "pin": [
         "^fieldpicture: glass-shows-the-loads-tail "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -72084,6 +72159,7 @@
       "pin": [
         "^fieldpicture: enemy-tiles-are-vrams "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 17400,
       "inputs": [
@@ -72119,6 +72195,7 @@
       "pin": [
         "^fieldpicture: presence-is-the-composes "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 27000,
       "inputs": [
@@ -72188,6 +72265,7 @@
       "pin": [
         "^fieldpicture: world-window-two-circle "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 30600,
       "inputs": [
@@ -72223,6 +72301,7 @@
       "pin": [
         "^fieldpicture: world-window-two-masks-the-map "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 30600,
       "inputs": [
@@ -72258,6 +72337,7 @@
       "pin": [
         "^fieldpicture: teleport-keeps-the-movers-foot "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 27000,
       "inputs": [
@@ -72293,6 +72373,7 @@
       "pin": [
         "^fieldpicture: dissolve-keeps-the-neighbours-tiles "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 9000,
       "inputs": [
@@ -72328,6 +72409,7 @@
       "pin": [
         "^fieldpicture: last-pose-ships-after-the-script "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 12600,
       "inputs": [
@@ -72396,6 +72478,7 @@
       "pin": [
         "^fieldpicture: bracket-entry-zero-is-in-front "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 5400,
       "inputs": [
@@ -72431,6 +72514,7 @@
       "pin": [
         "^fieldpicture: obj-is-its-own-sub-pixel "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 9000,
       "inputs": [
@@ -72465,6 +72549,7 @@
       "pin": [
         "^fieldpicture: boot-sprites-take-the-shipped-cgram "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 5400,
       "inputs": [
@@ -72520,6 +72605,7 @@
       "pin": [
         "^fieldpicture: lead-b0-visit-selects-the-walk "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 17400,
       "inputs": [
@@ -72555,6 +72641,7 @@
       "pin": [
         "^fieldpicture: lead-keeps-facing-off-its-b0 "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 17400,
       "note_pass": "a lead whose script runs elsewhere keeps his facing however the d-pad points: only his B0's visit runs C0/9E84",
@@ -72590,6 +72677,7 @@
       "pin": [
         "^fieldpicture: box-band-takes-the-colour-window "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 12600,
       "note_pass": "the box's lines take the colour window: WOBJSEL / CGWSEL on channel 5's edges",
@@ -72625,6 +72713,7 @@
       "pin": [
         "^fieldpicture: sub-screen-bg2-takes-its-own-wave "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 57600,
       "note_pass": "BG2 on the sub screen alone is scrolled by its own line records as the sub pixel of BG1's math (TM 11 TS 02)",
@@ -72693,6 +72782,7 @@
       "pin": [
         "^fieldpicture: diagonal-starts-from-the-leads-own-facing "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 2400,
       "note_pass": "C0/A108 starts from the lead's own $1602, not the host's stale mirror",
@@ -73000,6 +73090,7 @@
       "pin": [
         "^fieldpicture: teardown-stages-the-shadows-after-its-wait "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 57600,
       "note_pass": "CD/048F stages the arena's shadows after a wait: D1/E7AF copies them a frame later",
@@ -73069,6 +73160,7 @@
       "pin": [
         "^fieldpicture: decision-hand-takes-the-text-palette "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 5400,
       "note_pass": "the decision hand is BG3 characters FC-FF drawn in the text's palette (CGRAM 9-11)",
@@ -73103,6 +73195,7 @@
       "pin": [
         "^fieldpicture: lead-b0-keeps-the-scripts-animeset "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "the lead's B0 keeps the animeset its script set (C0/9E84's idle chain writes nothing past 02FF)",
@@ -73137,6 +73230,7 @@
       "pin": [
         "^fieldpicture: battle-return-waits-run-no-main-loop "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "the battle return's C0/00EB waits run no main-loop legs: the lead's walk starts in the iteration after the last",
@@ -73171,6 +73265,7 @@
       "pin": [
         "^fieldpicture: ff-ramp-keeps-the-irq-blank "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "op FF's ramp to a $C3 sequence keeps the field V-IRQ's blank on lines 211-223",
@@ -73205,6 +73300,7 @@
       "pin": [
         "^fieldpicture: world-full-spawn-restarts-the-last-block "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "a world spawn with the object table full restarts the last block on its script, as C2/04D9 does",
@@ -73240,6 +73336,7 @@
       "pin": [
         "^fieldpicture: sub-screen-unused-without-cgwsel-bit-1 "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 57600,
       "note_pass": "with CGWSEL bit 1 clear the colour math takes the fixed colour: a layer on the sub screen alone is not drawn, nor its line wave",
@@ -73275,6 +73372,7 @@
       "pin": [
         "^fieldpicture: followers-roll-in-their-own-visits "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 18000,
       "note_pass": "the party trail runs in the runner's order: a follower's idle roll comes before a later object's random draw",
@@ -73309,6 +73407,7 @@
       "pin": [
         "^fieldpicture: boot-obj-on-sub-alone-under-the-sub-bg "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 1800,
       "note_pass": "with OBJ on the sub screen alone a priority-0/1 cell loses to the sub screen's BG pixel, as on the PPU",
@@ -73344,6 +73443,7 @@
       "pin": [
         "^fieldpicture: respawn-keeps-the-visit-countdown "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 9000,
       "note_pass": "the PC respawn after a menu keeps each object's visit countdown: the respawned party runs its fn0 tail on the cartridge's frame",
@@ -73378,6 +73478,7 @@
       "pin": [
         "^fieldpicture: busy-lead-back-on-b0-runs-9e84 "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "a busy lead whose function returns onto his B0 runs 9E84 in that visit, d-pad or not: his animation keeps the cartridge's phase",
@@ -73413,6 +73514,7 @@
       "pin": [
         "^fieldpicture: confiscated-bag-item-preview-has-no-rows "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 15000,
       "note_pass": "with the bag confiscated ($0D7E set) the ribbon's Item preview draws no rows: the window stays empty after B back from the Item screen",
@@ -73448,6 +73550,7 @@
       "pin": [
         "^fieldpicture: panel-icon-is-the-characters "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 15000,
       "note_pass": "the party panel's ATK icon is the character's (tile 0x20 | id), and an empty equipment slot's name is blank, weapons confiscated or not",
@@ -73502,6 +73605,7 @@
       "pin": [
         "^fieldpicture: menu-reload-resets-the-animated-tiles "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 1800,
       "note_pass": "after a menu the reload DMAs the location's characters to VRAM again: the animated tiles show the tileset's own graphics until their next step",
@@ -73574,6 +73678,7 @@
       "pin": [
         "^fieldpicture: offset-reset-after-the-compose "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 12600,
       "note_pass": "op 2B's zeroed draw offsets reach the picture a frame after the main loop writes them: the Flea's orbit around Frog keeps its last offsets one more picture",
@@ -73608,6 +73713,7 @@
       "pin": [
         "^fieldpicture: one-lead-animation-a-visit "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 2400,
       "note_pass": "the lead's B0 visit runs C0/9E84 once whatever $011F reads by then: his idle strip, and the anim drain's order with it, stay in step and the R-series robots keep the cartridge's frames",
@@ -73643,6 +73749,7 @@
       "pin": [
         "^fieldpicture: world-entrance-is-the-leads-input-frame "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 17400,
       "note_pass": "an overworld entrance is taken by the lead's own input frame (C2/3567, phase 1, A held): the exit's fade begins on the cartridge's picture",
@@ -73677,6 +73784,7 @@
       "pin": [
         "^fieldpicture: tech-target-open-holds-the-bar-a-pass "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "the Tech list's A holds the description bar one pass (C2/B48B `INC $C1` after C2/BE79): the target overlay's first picture keeps the list's last line",
@@ -73711,6 +73819,7 @@
       "pin": [
         "^fieldpicture: equip-list-reopen-types-the-line-again "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "the Equip list opened again blanks the description bar and types the piece's line from its start (C2/A447 -> C2/F2F3, then C2/A5DF)",
@@ -73746,6 +73855,7 @@
       "pin": [
         "^fieldpicture: bracket-keeps-the-foot-of-before-the-script "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 7200,
       "note_pass": "the action loop's menu pass reads the feet of before that frame's script ops (C1/40B6 before C1/40CB): a teleported chooser's bracket moves on the next request",
@@ -73780,6 +73890,7 @@
       "pin": [
         "^fieldpicture: parts-link-reads-the-foot-of-before-the-script "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "the NMI chain's parts' link and effect-object link read the foot of before the script's store: the Dragon Tank's hull follows its master a frame later",
@@ -73814,6 +73925,7 @@
       "pin": [
         "^fieldpicture: orbit-arm-foot-is-the-next-compose "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "the orbit arm's foot (C1/6D43) reaches the next compose: an enemy is never drawn on the orbit's centre",
@@ -73848,6 +73960,7 @@
       "pin": [
         "^fieldpicture: change-location-shows-brightness-0f "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "op E0's tail (C0/3AE7) shows brightness 0F on the op's frame",
@@ -73883,6 +73996,7 @@
       "pin": [
         "^fieldpicture: palette-claimed-after-the-fade-record "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 12600,
       "note_pass": "C0/00BF's order: the palette records before the visibility pass's upload, a claimed palette shows base colours for one picture",
@@ -73988,6 +74102,7 @@
       "pin": [
         "^fieldpicture: config-value-finishes-the-latched-string "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "the Config value restarts only when the string task is idle (C2/F988): the old string finishes first",
@@ -74056,6 +74171,7 @@
       "pin": [
         "^fieldpicture: ribbon-move-keeps-the-old-hover "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "a ribbon move keeps the old hover's tilemap until the next builder (C2/9A4D)",
@@ -74125,6 +74241,7 @@
       "pin": [
         "^fieldpicture: world-dust-phase-is-kept-in-wram "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 18000,
       "note_pass": "the world map's dust phase is the WRAM word $7E:01E2 (C2/7759)",
@@ -74159,6 +74276,7 @@
       "pin": [
         "^fieldpicture: fight-boot-builds-hdma-with-the-fight-bit "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "the fight's entry builds the HDMA tables with $53 bit 7 set (C0/1899-18A0): the field wave does not step on the boot's pictures",
@@ -74193,6 +74311,7 @@
       "pin": [
         "^fieldpicture: fight-boot-uploads-the-object-sheet "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "the fight's boot fills $7E:2F00-$38FF (CC/EE8C) and ships the OBJ sheet on the boot NMI's step 3 (CC/E1B0)",
@@ -74227,6 +74346,7 @@
       "pin": [
         "^fieldpicture: map-cells-from-the-vouched-packets "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "map cells are read from the port's packets only where every writer was seen",
@@ -74261,6 +74381,7 @@
       "pin": [
         "^fieldpicture: results-line-build-makes-no-pass "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "the next results line's build (CD/0286, CD/0289: CD/3E7D) steps without the menu pass",
@@ -74296,6 +74417,7 @@
       "pin": [
         "^fieldpicture: flee-band-before-the-v-irq "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 9000,
       "note_pass": "the iteration head runs before the same interval's V-IRQ D1/FE97: the flee band goes up on the cartridge's frame",
@@ -74339,6 +74461,7 @@
       "pin": [
         "^fieldpicture: action-open-passes-before-a013 "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "note_pass": "the action open's C1/40A3 runs the menu pass and the step before C1/40A6 INC $A013",
@@ -74442,6 +74565,7 @@
       "pin": [
         "^fieldpicture: obj-sub-pixel-mixed-once "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 18000,
       "note_pass": "an OBJ pixel that is the sub operand under BG3 is mixed once",
@@ -74477,6 +74601,7 @@
       "pin": [
         "^fieldpicture: location-load-clears-1d00 "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 18000,
       "note_pass": "the location load clears $7E:1D00-1DFF (C0/7F7E)",
@@ -74512,6 +74637,7 @@
       "pin": [
         "^fieldpicture: world-loader-ships-the-sprite-packets "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 10800,
       "note_pass": "the world loader ships the sprite packets (C2/27DE, 2826, 2854)",
@@ -74546,6 +74672,7 @@
       "pin": [
         "^fieldpicture: death-dissolve-blanks-the-type-runs "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 10800,
       "note_pass": "the death dissolve blanks the two runs of CE:F192 + type x 8 (CD/010A)",
@@ -74615,6 +74742,7 @@
       "pin": [
         "^fieldpicture: hidden-enemies-leave-oam-a-frame-after "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 17400,
       "note_pass": "the OAM compose reads the hidden flags $9FF7 the frame before left (CD/0997 before CD/09AF): enemies a run-off hides leave on the cartridge's frame",
@@ -74822,6 +74950,7 @@
       "pin": [
         "^fieldpicture: fight-sheets-are-low-bg-characters "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 14400,
       "note_pass": "after a fight the field's BG1/BG2 characters 0-127 are the fight's last effect OBJ sheets, as on the cartridge",
@@ -74857,6 +74986,7 @@
       "pin": [
         "^fieldpicture: partner-hands-take-palette-1 "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 7200,
       "note_pass": "the partners' hands of a combo tech take attribute 32 at every rebuild (C1/1825-182D), so with $9F46 = 0A they blink as on the cartridge",
@@ -74960,6 +75090,7 @@
       "pin": [
         "^fieldpicture: teardown-tail-after-the-nmi-upload "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 5400,
       "note_pass": "the effect teardown's tail (CD/0497-04A1, CD/0E23's colours 24-31) runs after that frame's NMI uploads the page",
@@ -74994,6 +75125,7 @@
       "pin": [
         "^fieldpicture: entry-fade-first-frame-shows-the-live-page "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 1800,
       "note_pass": "a menu's entry fade draws the field's own frame from its first iteration, the arm's frame: the colour records' step that frame is in the picture",
@@ -75063,6 +75195,7 @@
       "pin": [
         "^fieldpicture: fx-object-keeps-its-own-priority "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 15000,
       "inputs": [
@@ -75098,6 +75231,7 @@
       "pin": [
         "^fieldpicture: afterimage-is-its-own-entrys-last-oam "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 57600,
       "inputs": [
@@ -75133,6 +75267,7 @@
       "pin": [
         "^fieldpicture: hand-keeps-its-own-priority "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 57600,
       "inputs": [
@@ -75168,6 +75303,7 @@
       "pin": [
         "^fieldpicture: fight-ships-whole-runs-of-the-zeroed-mirror "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 15000,
       "inputs": [
@@ -75202,6 +75338,7 @@
       "pin": [
         "^fieldpicture: iris-backdrop-is-out-of-the-colour-math "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 3600,
       "inputs": [
@@ -75236,6 +75373,7 @@
       "pin": [
         "^fieldpicture: corpse-packets-follow-the-cells-names "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 5400,
       "inputs": [
@@ -75270,6 +75408,7 @@
       "pin": [
         "^fieldpicture: party-shudder-heading-is-the-whole-lists "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 7200,
       "inputs": [
@@ -75304,6 +75443,7 @@
       "pin": [
         "^fieldpicture: shadow-attribute-is-the-composes "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 1800,
       "inputs": [
@@ -75339,6 +75479,7 @@
       "pin": [
         "^fieldpicture: core-wave-top-rows-and-face "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 57600,
       "inputs": [
@@ -75386,6 +75527,7 @@
       "pin": [
         "^fieldpicture: core-revive-enemies-behind-bg1 "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 57600,
       "inputs": [
@@ -75421,6 +75563,7 @@
       "pin": [
         "^fieldpicture: core-speed-lines-add-the-sub-screen "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 57600,
       "inputs": [
@@ -75456,6 +75599,7 @@
       "pin": [
         "^fieldpicture: core-revive-discs-and-fading-enemies "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 57600,
       "inputs": [
@@ -75497,6 +75641,7 @@
       "pin": [
         "^fieldpicture: core-collapse-disc-shows-bg2 "
       ],
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "tier": "full",
       "timeout_s": 57600,
       "inputs": [

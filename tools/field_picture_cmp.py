@@ -994,7 +994,7 @@ def run(name, want_png):
         os.environ['CT_APUTAPE'] = tape
         P.load_tapes(start, pad, P.oracle_timeline(start, pad))
     try:
-        _, pics = P.port_timeline(start, pad, first)
+        _, pics = P.port_timeline(start, pad, first, near=NEAR)
     finally:
         P.walkscript = keys
         if d.get('clock'):
@@ -1066,7 +1066,7 @@ def run_leg(leg, want_png, at=0):
     shots = P.SHOTS
     P.SHOTS = sorted({PICTURES[n]['frames'] - top + k for n in grp for k in shots})
     try:
-        _, pics = P.port_timeline(start, pad, first)
+        _, pics = P.port_timeline(start, pad, first, near=NEAR)
     finally:
         P.SHOTS = shots
         os.environ.pop('CT_LITTAPE', None)
@@ -1107,6 +1107,28 @@ def run_leg(leg, want_png, at=0):
     return rc
 
 
+NEAR = True                                                   # only the frames near a picture painted (P.port_timeline)
+
+
+def told_once(grade, *args):
+    """grade(*args)'s lines and exit code, with only the pictures' own frames painted; if one differs, all of it again with every
+    frame painted, and that is what is told."""
+    global NEAR
+    import contextlib
+    import io
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        rc = grade(*args)
+    if rc or re.search(r'^fieldpicture: .*: [1-9]\d* px differ', said.getvalue(), re.M):
+        NEAR = False
+        try:
+            return grade(*args)
+        finally:
+            NEAR = True
+    sys.stdout.write(said.getvalue())
+    return rc
+
+
 def main():
     sys.stdout.reconfigure(line_buffering=True)
     os.makedirs(WORK, exist_ok=True)
@@ -1116,7 +1138,7 @@ def main():
             print('fieldpicture: no picture on leg %s' % leg)
             return 1
         try:
-            return run_leg(leg, '--png' in sys.argv, int(sys.argv[sys.argv.index('--at') + 1]) if '--at' in sys.argv else 0)
+            return told_once(run_leg, leg, '--png' in sys.argv, int(sys.argv[sys.argv.index('--at') + 1]) if '--at' in sys.argv else 0)
         finally:
             P.TMP = WORK
             shutil.rmtree(SCRATCH, ignore_errors=True)
@@ -1128,7 +1150,7 @@ def main():
     rc = 0
     try:
         for name in args or sorted(PICTURES):
-            rc |= run(name, '--png' in sys.argv)
+            rc |= told_once(run, name, '--png' in sys.argv)
     finally:
         P.TMP = WORK
         shutil.rmtree(SCRATCH, ignore_errors=True)

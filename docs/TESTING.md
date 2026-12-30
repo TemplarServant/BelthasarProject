@@ -37,11 +37,15 @@ every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don
 |---|---|---|
 | while working | the checks of what is being changed (`--only`, `tools/check_select.py --run`) | under 2 minutes |
 | before a merge | `--quick`, the change's own full-tier checks and planted faults of the checks it adds or edits | under 15 minutes |
-| ...that moves the pad, a fight, a load or the script machine | also the whole route once, `playthrough.py cmp all -j16 --clock` | about half an hour more |
+| ...that moves the pad, a fight, a load or the script machine | also the whole route once, `playthrough.py cmp all -j16 --clock --pictures` | about 20 minutes more |
 | before a release | the full suite once, on the release's tree | overnight at most, never in the way of work |
 
 - The parts run beside each other; the longest starts first. Nothing is graded twice on one tree.
 - A check over 60 seconds is `full`, never `quick`.
+- The route's own run grades every field picture its legs show (`cmp --pictures`; 143 checks name it in `route_run`): a new
+  picture from a leg's start costs nothing in a full suite.
+- Only the frames near a picture are painted (`CT_DRAW_NEAR`). With `CT_NO_ROM` every frame is, since what the painting reads is
+  graded there: the release's no-ROM route does that part.
 - Speed (`frame_time_ab.py`) is measured only when what runs in every frame changed.
 - A run far over its aim is stopped and looked into. The route took 5.9 hours on 2026-12-30 because the cartridge's kept
   runs were keyed by the cache's own settings (`playthrough.oracle_env`): setting `CT_ORACLE_CACHE_GB` played all of it again.

@@ -1,5 +1,6 @@
 // present.c - see present.h. The SDL_Renderer backend and the OpenGL 3.3 backend; the OpenGL functions are loaded
 // through SDL_GL_GetProcAddress (no GL headers, no loader library, nothing linked).
+#include "motion.h"
 #include "present.h"
 #include "present_vk.h"
 #include <stdio.h>
@@ -204,7 +205,7 @@ void*         CtPresentGlContext(CtPresenter* p) { return p && p->backend == CT_
 struct CtVk*  CtPresentVk(CtPresenter* p) { return p && p->backend == CT_BACKEND_VULKAN ? p->vk : NULL; }
 
 void CtPresentUpload(CtPresenter* p, const uint8_t* rgb) {
-  if (!p) return;
+  if (!p || g_picUnseen) return;
 #ifdef CT_HAVE_VULKAN
   if (p->backend == CT_BACKEND_VULKAN) { CtVkUpload(p->vk, rgb); return; }
 #endif
@@ -245,7 +246,7 @@ void CtPresentOutputSize(CtPresenter* p, int* w, int* h) {
 }
 
 void CtPresentDraw(CtPresenter* p, const SDL_Rect* dst, int linear) {
-  if (!p) return;
+  if (!p || g_picUnseen) return;
 #ifdef CT_HAVE_VULKAN
   if (p->backend == CT_BACKEND_VULKAN) { CtVkDraw(p->vk, dst, linear); return; }
 #endif
@@ -270,7 +271,7 @@ void CtPresentDraw(CtPresenter* p, const SDL_Rect* dst, int linear) {
 }
 
 void CtPresentSwap(CtPresenter* p) {
-  if (!p) return;
+  if (!p || g_picUnseen) return;
 #ifdef CT_HAVE_VULKAN
   if (p->backend == CT_BACKEND_VULKAN) { CtVkSwap(p->vk); return; }
 #endif
