@@ -4524,6 +4524,18 @@
       "present_when_recorded": true
     },
     {
+      "path": "src/title_figs.c",
+      "kind": "unknown",
+      "regenerable": false,
+      "how": "The title's figures, in the repository.",
+      "used_by": [
+        "title-intro-swing-vs-oracle"
+      ],
+      "sha256": null,
+      "size": 2369,
+      "present_when_recorded": true
+    },
+    {
       "path": "src/title_pic.c",
       "kind": "unknown",
       "regenerable": false,

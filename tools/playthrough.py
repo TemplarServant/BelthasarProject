@@ -472,7 +472,10 @@ PICTURE_ONLY = {'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04': 'src4:901be8bed
 #   nothing of the emulation reads them. ct_oracle.exe is NOT the same file here, so the proof is by play: 13 legs (field,
 #   fights, world map, Magus, the shops, the Epoch, the Black Omen, the end) on both programs from the same states, their end
 #   states and last pictures the same bytes.
-SAME_PROGRAM = {'src4:3cc8199d5d4bc40ba8d8ed04b4e7b50c1960cb42': 'src4:b488b216ab8eebb2eece52c5ec60b74f2f857509',
+#   2026-12-30: src/frame.h (the title's figures) changes a struct of the port's picture; the oracle uses none of it. Proof:
+#   built in one folder before and after, ct_oracle.exe differs in the 69 bytes of its link identity alone (_exe_sha: equal).
+SAME_PROGRAM = {'src4:6ecea0dc445e9fce01808066ba1aba05d5b01c51': 'src4:3cc8199d5d4bc40ba8d8ed04b4e7b50c1960cb42',
+                'src4:3cc8199d5d4bc40ba8d8ed04b4e7b50c1960cb42': 'src4:b488b216ab8eebb2eece52c5ec60b74f2f857509',
                 'src4:b488b216ab8eebb2eece52c5ec60b74f2f857509': 'src4:e270133093c5f1a8a5fe26018122d84b1c91f1cd',
                 'src4:9675b09f74fe466a56facc667a7596ef279600e5': 'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04',
                 'src4:f3007eba08790fb2a860a4a2f549a9caf16932b2': 'src4:9675b09f74fe466a56facc667a7596ef279600e5',

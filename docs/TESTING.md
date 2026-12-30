@@ -2595,6 +2595,13 @@ mismatches. It exists because the pixel checks drive no buttons: without it the 
 suppression and `$7E:34C2`'s fade have no cell-level pin at all. ⚠ It grades the DERIVATION, not the
 shipped C -- the pixel checks and `boot-natural-blank-cart`'s fade line do that.
 
+**title-figures-are-the-title-sprites** (quick, under a second; `Belthasar --titlefigs 2010`) takes every frame's sprites as the
+drawer does, from the list of figures the tasks leave beside the OAM (src/frame.h `CtFrameTitleFigs`), and compares them with that
+OAM, entry for entry; the pinned lines also say in which frames each figure is drawn and where it stands in the first and the
+last. The `0 frames` never moves. The title never reaches the PPU's sprite limits, so the check puts down more figures than a line
+holds and draws them with "No sprite limits" off and on, in both drawers; and it measures that the widescreen moves the copyright
+alone.
+
 Nine mutations across the four, all KILLED: the 1-based scanline, the `$F8` carry and `C3/0D5E`'s
 size bit (the copyright block goes 8x8) on the swing; the offset-per-tile "this is BG1" bit, the
 letter-slide clamp, the palette job's final restore-the-base-palette copy and the brightness latch on
@@ -3438,6 +3445,14 @@ explicitly as an input dimension instead.
   `argv` exact in the JSON anyway.
 - Timeouts (`timeout_s`) are set at roughly 5x the observed runtime (minimum 30 s);
   a TIMEOUT is reported as FAIL.
+- One suite at a time in a tree: a second `regress.py` there (`--only` and `--pin` too) says who is running and
+  exits with 2, because both would write the same captures. `--mutate` works in its labs, trees of their own, so it runs
+  beside a suite; two of them are refused, and so is `--mutate-jobs 0`, which edits the tree itself, beside a suite.
+  `--list` and `--ran` run nothing and are never refused. The lock is the system's and goes with the process
+  (`tests/test_regress_lock.py`). To run two, use two worktrees.
+  A suite killed outright (`kill -9`, the Task Manager) frees the lock but leaves the programs it had started, which go on
+  writing the same captures: before the next suite, look for the Belthasar and ct processes with no parent and stop those
+  whose path is in this tree, and no others.
 - A check stopped by its limit, or by Ctrl+C or a signal to the suite, is killed with every program it started
   (`tests/test_regress_stop.py`; before 2026-12-25 Linux and macOS killed the check alone, and a Belthasar.exe writing
   pictures went on until the disk was full).

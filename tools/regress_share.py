@@ -162,6 +162,7 @@ def main():
     argv = json.loads(a.argv) if a.argv else None
     if argv and a.partition:
         sys.exit("share: --argv names one group's command; it does not go with --partition")
+    regress.one_suite_per_tree()          # (it runs the checks in this tree, as a suite does)
     pv = Prover(checks, a.jobs, argv)
 
     if not a.partition:
