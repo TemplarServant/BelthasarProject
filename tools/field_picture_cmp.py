@@ -253,7 +253,7 @@ PICTURES = {
     'fallen-counterer-keeps-its-live-pose': dict(leg='92_slash', at=32200, frames=1000, own=True),
     # Leg 93, a chest's "Got 1 Dark Mail!" (`06` + 13 x `EF` + "Got 1 {item}!"): the `06` token's indent is drawn, never
     # typed (`$0129` 07 on f26089, 30 iterations), so f26084 shows the text as far as the cartridge's ...
-    'chest-message-indent-is-not-typed': dict(leg='93_ozzie_way', at=0, frames=26084, own=True),
+    'chest-message-indent-is-not-typed': dict(leg='93_ozzie_way', at=25300, frames=784, own=True),
     # Leg 94 (Ozzie's barrier), Crono's tech on the Juggler (f9561): its graphics record flags it (E4/F604 bit 5 ->
     # `$A00A` 01, CC/EBA0) and its offset `$971A` is E0, so C1/5B5E puts its "147" 32 lines above its foot.
     'flagged-enemy-number-takes-its-offset': dict(leg='94_ozzie_barrier', at=5500, frames=4100, own=True),
@@ -322,7 +322,7 @@ PICTURES = {
     'world-far-call-steps-the-bg3-camera': dict(leg='114_giga_gaia', at=0, frames=70800, own=True, clock=True),
     # Leg 104 (the dactyls' flight, loc 12D): a PC that leaves the party (op 0xD4 / 0xD6, `$1100,X` = 3) is no longer
     # the conga's: the dactyl it rides keeps the static pose `AC 6A` gave it (f91200, the wings' frame).
-    'party-leaver-is-no-follower': dict(leg='104_black_tyrano', at=0, frames=91200, own=True, clock=True),
+    'party-leaver-is-no-follower': dict(leg='104_black_tyrano', at=86500, frames=4700, own=True, clock=True),
     # Leg 114 (Giga Gaia's fight): a corpse's dissolve and its $CCEA wait call CD/04AA after each frame's CD/3E75, so the
     # top box types two characters a frame there -- Haste's description closes when the cartridge's does (f65995).
     'dissolve-types-twice-a-frame': dict(leg='114_giga_gaia', at=0, frames=65995, own=True, clock=True),
@@ -339,7 +339,7 @@ PICTURES = {
     'presence-is-the-composes': dict(leg='114_giga_gaia', at=0, frames=63096, own=True, clock=True),
     # Leg 104 (the Black Tyrano's fight, Azala's death): the corpse that dissolves is the tiles its VRAM holds, laid out
     # from `$9907` as the compose lays it -- not the pose the port latched at the death.
-    'corpse-is-its-vram': dict(leg='104_black_tyrano', at=0, frames=55321, own=True, clock=True),
+    'corpse-is-its-vram': dict(leg='104_black_tyrano', at=43000, frames=12321, own=True, clock=True),
     # Leg 104 (65,000,000 B.C., the impact): op 34's C2/7957 / C2/7981 put a circle on HDMA channel 2's window (WH2 / WH3),
     # the colour window first (f91620), then window 2 masks BG1 / BG2 on the main screen and CGRAM 0's white shows (f91676).
     'world-window-two-circle': dict(leg='104_black_tyrano', at=0, frames=91620, own=True, clock=True),
@@ -376,7 +376,7 @@ PICTURES = {
     # Leg 93 (a `$0117` bit-5 tile copy before the Roly's fight, f88250): the align loop C0/1781 runs the event pass with
     # no C0/881E, so the lead's B0 visit on its last frame keeps the intent 881E left and the walk; the stand comes a frame
     # later, and with it the anim drain's budget -- the Roly's tiles stay queued when the fight boots (f88275).
-    'align-frame-keeps-the-intent': dict(leg='93_ozzie_way', at=0, frames=88275, own=True, clock=True),
+    'align-frame-keeps-the-intent': dict(leg='93_ozzie_way', at=87900, frames=375, own=True, clock=True),
     # Leg 106 (f11601): a diagonal pad from a lead a script turned down; C0/A108 starts from his own `$1602` = 01 and
     # turns him right (f11625).
     'diagonal-starts-from-the-leads-own-facing': dict(leg='106_end_of_time', at=0, frames=11625, own=True, clock=True),
@@ -457,7 +457,7 @@ PICTURES = {
     'teardown-tail-after-the-nmi-upload': dict(leg='57_medina_inn', at=0, frames=2275, own=True, clock=True),
     # Leg 104 (loc 12B's bridge, f89530): op 0xF1 puts the red back to E0 / 00 in the visit whose song command parks the
     # main loop in C7 until f89543 -- no table set is built, channel 6 ships the last one (17 / 3F): the screen stays red.
-    'park-keeps-the-shipped-colour-math': dict(leg='104_black_tyrano', at=0, frames=89530, own=True, clock=True),
+    'park-keeps-the-shipped-colour-math': dict(leg='104_black_tyrano', at=86500, frames=3030, own=True, clock=True),
     # Leg 92 (the Flea's orbit around Frog, f85775): op 2B zeroes both draw offsets in the main loop after the frame's
     # compose, so the orbit's last offsets stay on the picture one more frame.
     'offset-reset-after-the-compose': dict(leg='92_slash', at=0, frames=85775, own=True, clock=True, lag=-1),
@@ -500,7 +500,7 @@ PICTURES = {
     # Leg 82 (Config, A on Battle Mode while the value types): C2/F988 restarts the value only on an idle task slot.
     'config-value-finishes-the-latched-string': dict(leg='82_nizbel', at=0, frames=165, own=True, clock=True),
     # Leg 92 (the Equip panel's way back C2/A85C): the TIME cells sliding in are the tilemap built before.
-    'equip-exit-slides-the-kept-clock': dict(leg='92_slash', at=0, frames=31224, own=True, clock=True),
+    'equip-exit-slides-the-kept-clock': dict(leg='92_slash', at=30300, frames=924, own=True, clock=True),
     # Leg 100 (the ribbon moved away from Item): C2/9A4D zeroes the list's memory, the tilemap stays two frames.
     'ribbon-move-keeps-the-old-hover': dict(leg='100_lair_grind', at=0, frames=23352, own=True, clock=True),
     # Leg 156 (the menu's exit with a changed party): C0/1A99-1AA9 puts the follower ring's cursors back.
@@ -522,7 +522,7 @@ PICTURES = {
     # Leg 65 (Denadoro, a counter behind a close): C1/4058's INC takes $A0FD 01 -> 02; CD/0453 entered, no step that frame.
     'counter-open-behind-a-close': dict(leg='65_denadoro', at=0, frames=37954, lag=-1, own=True, clock=True),
     # Leg 93 (Ozzie's way): C0/881E runs before the event runner; off B0 the lead's collision goes to C0/3040 -> 9E29.
-    'lead-step-deferred-off-b0': dict(leg='93_ozzie_way', at=0, frames=26686, lag=-2, own=True, clock=True),
+    'lead-step-deferred-off-b0': dict(leg='93_ozzie_way', at=25300, frames=1386, lag=-2, own=True, clock=True),
     # Leg 134 (Death Peak's white flash): an OBJ pixel that is the sub operand under BG3 is mixed once, not again by the window.
     'obj-sub-pixel-mixed-once': dict(leg='134_death_peak_wind', at=0, frames=14011, lag=-2, own=True, clock=True),
     # Leg 134 (loc 0F5's first lit frame): C0/7F7E's DMA clears $7E:1D00-1DFF on every location load.
@@ -534,17 +534,17 @@ PICTURES = {
     # Leg 137 (C0/21E1 entries 7/8, C0/2514): BG3 window 1 by W34SEL $0BDA and TMW $7F:1522, rows from HDMA channel 5.
     'fixed-circle-masks-bg3': dict(leg='137_lavos_spawns_summit', at=0, frames=60196, lag=-2, own=True, clock=True),
     'hidden-enemies-leave-oam-a-frame-after': dict(leg='107_keepers_dome', at=0, frames=14761, lag=-1, own=True, clock=True),
-    'tape-prices-the-c7-teardown': dict(leg='121_switches_bridge', at=0, frames=24461, lag=-1, own=True, clock=True),
+    'tape-prices-the-c7-teardown': dict(leg='121_switches_bridge', at=23900, frames=561, lag=-1, own=True, clock=True),
     # Leg 121 (loc 19C): Marle's and Lucca's `AA 00` returns onto their B0 (f48736) keep the looping mode $1780 = 01; the
     # walk the trail starts at f48873 takes its first step on the cartridge's frame (C0/3002's arms decide the pose).
-    'follower-return-keeps-the-animeset': dict(leg='121_switches_bridge', at=0, frames=48874, lag=-2, own=True, clock=True),
+    'follower-return-keeps-the-animeset': dict(leg='121_switches_bridge', at=47000, frames=1874, lag=-2, own=True, clock=True),
     # Leg 93 (Ozzie's hall, after its fights): FD/C0D7's $210B = 11 puts BG1/BG2 characters 0-127 at VRAM word $1000,
     # where CD/3ED2 shipped the fight's last effect OBJ sheets (CD:1308's words, from $7E:2D00): a tilemap word with a
     # character below 256 draws them (the x=0 column, 52 px at f54706).
     'fight-sheets-are-low-bg-characters': dict(leg='93_ozzie_way', at=0, frames=54706, lag=-2, own=True, clock=True),
     # Leg 93 (Ozzie's hall, after its fights): BG2's word $7E:D0BE = 1C00, the tail of a column's 32-word DMA, holds from
     # before the fights on; the hall's fights leave it as it was, so it stays known (move.c CtVmBgKnownFightLeave).
-    'fight-leaves-bg-words-known': dict(leg='93_ozzie_way', at=0, frames=54634, lag=-2, own=True, clock=True),
+    'fight-leaves-bg-words-known': dict(leg='93_ozzie_way', at=49800, frames=4834, lag=-2, own=True, clock=True),
     # The shared indirect HDMA bytes ($7F:1520-1523 TM/TS/TMW/TSW, $7F:14F0-14F3) are read live by the PPU, so picture N
     # shows them as pass N+1 leaves them (ct_vm.c CtSceneHdmaAheadFrame: the whole next pass on a copy). Leg 137: the
     # first picture after the FF 9A store (a box x97-159 y59-187, 2668 px); leg 95: a window box (x74-165 y7-109).
@@ -624,7 +624,7 @@ PICTURES = {
     # on f7245, the metatiles on f7246 with the bit set, VRAM on f7247): still shut on picture f7248 (568 px with the block
     # released in the handler). Leg 93's chest (`Got 1 Dark Mail!`): the lid on picture f26048 (146 px).
     'door-opens-on-the-irqs-frame': dict(leg='26_yakra', at=7200, frames=48, own=True, lag=-2),
-    'chest-lid-opens-on-the-irqs-frame': dict(leg='93_ozzie_way', at=0, frames=26048, own=True, lag=-2),
+    'chest-lid-opens-on-the-irqs-frame': dict(leg='93_ozzie_way', at=25300, frames=748, own=True, lag=-2),
     # ...and the lead walking up into that door: the step commit's priority pair (`$0C02` / `$0C03` = 20 20, C0/9D62) is
     # on the screen only from his next template -- his pieces keep priority 3, in front of the door frame's priority
     # tiles, on pictures f7272-f7275 (23 px each with the pair read live).
@@ -688,7 +688,7 @@ PICTURES = {
     'map-image-tail-seeds-the-strip-counter': dict(leg='111_mt_woe_chests', at=0, frames=12600, own=True, lag=-1),
     # Leg 93, the Item overlay (a Mid Tonic on Marle at 1/242 HP): C2/AFED's B02B-B032 asks her sprite for the weak pose 12
     # (the kneeling pair); no frame resets the request. OPEN: 18 px of her bow, drawn dark on the cartridge (colour math).
-    'item-overlay-asks-the-weak-pose': dict(leg='93_ozzie_way', at=0, frames=27900, own=True, lag=-2),
+    'item-overlay-asks-the-weak-pose': dict(leg='93_ozzie_way', at=25300, frames=2600, own=True, lag=-2),
     # Leg 125 (loc 170, the Blackbird): a fight's entry (C0/18A4 JSR C0/EC60) and its ack frame (C0/00EB's BRL C0/EC60) each
     # count the idle counter $0158; without them every idle roll after a fight came 2 frames late (Marle's blink, f29400).
     'idle-counter-counts-the-fights-waits': dict(leg='125_blackbird_wing', at=0, frames=29400, own=True, lag=-2),
@@ -817,7 +817,7 @@ PICTURES = {
     'race-win-run-out-on-the-cartridges-frame': dict(leg='47b_race_win', at=0, frames=2997, own=True, lag=-1),
     'race-win-camera-sweep': dict(leg='47b_race_win', at=0, frames=3700, own=True, lag=-1),
     # ...and the A that closes it (f26096) sets `$0129` = 0D, the ramp from the box machine's next frame (f26098).
-    'chest-box-closes-from-the-next-frame': dict(leg='93_ozzie_way', at=0, frames=26100, own=True),
+    'chest-box-closes-from-the-next-frame': dict(leg='93_ozzie_way', at=25300, frames=800, own=True),
     # Leg 17 (the queen's room): the route's `100:2,100:2` is A held four frames, one press on the cartridge; the port's
     # walkscript raised a second A on the second token and probed obj 21 while the box was closing (f2891), its scene
     # forty frames ahead. f3000 shows the queen's box on both sides.
