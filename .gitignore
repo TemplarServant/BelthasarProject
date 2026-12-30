@@ -3,6 +3,7 @@
 /Chrono_Trigger_USA_SNES.sfc
 /ct_assets.dat
 /src/data/*.h
+/src/data/gen_stamp.json
 /src/xlat/*.c
 *.sfc
 *.smc

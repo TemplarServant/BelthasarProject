@@ -5,7 +5,7 @@ Windows: VS 2022 BuildTools vcvars64 -> cmake -S . -B build -G Ninja (RelWithDeb
 cmake --build. macOS/Linux use cmake and ninja from PATH; CMake discovers system SDL2. Native executables have .exe
 compatibility aliases for the existing asset and test tools. tools/build.bat is a thin wrapper around this script.
 
-It guards against three ways a build can look OK when it is not:
+It guards against four ways a build can look OK when it is not:
 
   1. LNK1168 on a locked exe leaves the old exe runnable while the failure scrolls away -> the pre-flight fails if a
      ct*.exe from build/ is running, and every failure ends in a '=== BUILD FAILED ===' banner.
@@ -17,6 +17,8 @@ It guards against three ways a build can look OK when it is not:
      re-verify, and fail ('STALE: ...') if the exe still does not change -- unless the re-run provably compiled every
      changed source (its object is newer than the bump): then the edit changes no code (a comment) and the build is
      certified.
+  4. src/data/*.h made by an older generator (git does not track them, so a pull leaves them behind) -> refused before
+     anything compiles, naming the tables and the command that makes them again (tools/gen_stamp.py).
 
 Usage:  python tools/build.py [ct|Belthasar|ct_world|ct_viewer|ct_tables_proof|ct_player_files]
         CT_DATAFREE=1: Belthasar without the generated tables compiled in (docs/ROM.md)
@@ -35,6 +37,8 @@ import shutil
 import subprocess
 import sys
 import time
+
+import gen_stamp
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 # CT_BUILD_DIR=<dir under the repo>: build into another tree (e.g. build_alt) -- a second set of exes to test with while the
@@ -255,6 +259,26 @@ def hash_sources(sources):
     return out
 
 
+# ------------------------------------------------------------ generated tables
+def check_tables(want):
+    """Refuse src/data/*.h that today's generators did not make (tools/gen_stamp.py). A tree without them (or with the
+    shapes, a build without the ROM) has nothing to ask, nor has a data-free Belthasar alone: it compiles none."""
+    if want == "Belthasar" and os.environ.get("CT_DATAFREE", "") not in ("", "0"):
+        return
+    state, bad = gen_stamp.verdict()
+    if state == "unstamped":
+        print("WARNING: src/data has no stamp to say which generators made its {} tables; they may be old. Make them "
+              "again: {}".format(len(bad), gen_stamp.MAKE), flush=True)
+    elif state == "stale":
+        print("STALE TABLES: {} file(s) of src/data are not what today's generators make:".format(len(bad)), flush=True)
+        print("\n".join(gen_stamp.lines(bad)), flush=True)
+        if os.environ.get(gen_stamp.BOOTSTRAP):
+            print("building all the same ({}): the oracle that makes them again".format(gen_stamp.BOOTSTRAP), flush=True)
+            return
+        fail("src/data was made by other generators than this tree's (listed above); nothing was compiled or deleted.\n"
+             "Make those tables again from your ROM, then build:  {}".format(gen_stamp.MAKE), 2)
+
+
 # ------------------------------------------------------------------------ main
 def main(argv):
     want = None
@@ -268,6 +292,8 @@ def main(argv):
         want = args[0] = TARGET_ALIASES.get(args[0], args[0])
         if want not in KNOWN_TARGETS:
             fail("unknown target '{}' (know: {})".format(want, ", ".join(KNOWN_TARGETS)), 2)
+
+    check_tables(want)
 
     # ---- pre-flight: refuse to build over a running exe (the LNK1168 class).
     procs = running_ct_processes() if os.name == "nt" else []
