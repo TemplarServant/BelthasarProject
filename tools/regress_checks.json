@@ -59103,7 +59103,7 @@
         {
           "file": "src/battle_effects.c",
           "find": "  if (R->sideOn >> w & 1) {",
-          "replace": "  if (R->sideOn >> w & 4) {   // MUT",
+          "replace": "  if (R->sideOn >> w & 4) {",
           "why": "the sides take the view's nearest column again: both shapes run flat to the picture's edge"
         },
         {
