@@ -81,7 +81,7 @@ port latched the pad there, and a Start held through it paused the next room.
 An option of the port. The console's RESET button runs the same `$00:FF00` the combo jumps to, so the option goes through the
 combo's path: `fieldResetAsk` puts the request up, and the first NMI that hears the combo by the table above takes it. When none
 has heard within RESET_ASK_FRAMES the machine is reset all the same, since the button of the console asks no program. That limit is the port's
-own number, 120 frames, above the deaf stretches that end soon (a race's opening 41, a fight's 55, the title's first frames 111);
+own number, 120 frames, above the deaf stretches that end soon (a race's opening 43, a fight's 55, the title's first frames 111);
 it is met only where nothing would hear for long: a gate warp, `$0396` in the ending, a boot that stopped (C0/2E1E, C2/0021). A location's load is never cut. A line on the picture says the request was taken.
 The combo itself is as on the cartridge: where nothing hears it, it does nothing and is not kept.
 

@@ -56268,7 +56268,7 @@
         "reset-ask: the title: asked f320, reset +0 (the options' Restart, 00:FF00), the title +55, lit never",
         "reset-ask: the title, L+R+Select+Start: as the request",
         "reset-ask: the title, asked again +30: reset +39, the title as after one",
-        "reset-ask: the race's opening: asked f10, reset +41 (C3/0AB5 L+R+Select+Start JML 00:FF00), the title +55, lit +90",
+        "reset-ask: the race's opening: asked f10, reset +43 (C3/0AB5 L+R+Select+Start JML 00:FF00), the title +55, lit +90",
         "reset-ask: the race: asked f200, reset +0 (C3/0AB5 L+R+Select+Start JML 00:FF00), the title +55, lit +90",
         "reset-ask: the race, L+R+Select+Start: as the request",
         "reset-ask: the ending: asked f140, reset +119 (the options' Restart, 00:FF00), the title +54, lit +91",

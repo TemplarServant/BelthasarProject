@@ -528,7 +528,7 @@ void fieldVisitsAbandon(FieldMain* fm) {
 // request waits for the first NMI that hears the combo (fieldPadFrame, the world's, the menus', a stage's own) and is taken there
 // as the combo is. When none has heard within RESET_ASK_FRAMES the machine is reset all the same: the button of the console asks
 // no program. The limit is the port's own, not the cartridge's: above the deaf stretches that end soon (measured: a race's opening
-// 41 frames, a fight's 55, the title's first ones 111), so only a long one meets it -- a gate warp, `$0396` in the ending, a boot
+// 43 frames, a fight's 55, the title's first ones 111), so only a long one meets it -- a gate warp, `$0396` in the ending, a boot
 // that stopped. A location's load is not cut: it always ends. Counted in the loop's frames, which go on when the game's
 // logic stands. disasm/notes/reset.md.
 enum { RESET_ASK_FRAMES = 120 };

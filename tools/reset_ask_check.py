@@ -38,7 +38,7 @@ FIELD, WORLD, FIGHT = (c[1] for c in S.CASES)
 RACE, ENDING = S.STAGES[1][1], S.STAGES[3][1]
 AFTER = 420                                             # frames past the request: the boot, the title and its light coming up
 A, X = 0x100, 0x200
-SEEDS = {}                                              # state: its WRAM, read before the runs start (they share one scratch file)
+SEEDS = {}                                              # state: (its WRAM, the load's ramp if it was cut there), before the runs start: one scratch file
 
 SAVE, EPOCH = 'saves/field_re/colsave3.srm', 'saves/downloaded/ctjackie/srm/ch24.srm'   # (EPOCH: standing on the Epoch, on the overworld)
 LIST = [(0, 198), (8, 1), (0, 200)]                     # from power-on: the title, Start, the load list
@@ -99,11 +99,11 @@ def port(tag, state, pad, env):
         if state:
             shutil.copyfile(os.path.join(ROOT, state), srm)   # (the game may write it)
     else:
-        w = SEEDS[state]
+        w, ramp = SEEDS[state]
         with open(img, 'wb') as fh:
             fh.write(b'#lakewram\nRAM:131072:' + w)
         where = ['--scene', str((w[0x100] | w[0x101] << 8) & 0x1FF), '--loadwram', img]
-        env = dict(env, CT_SRAM_FRESH='1', CT_AUDIO_SEEDSTATE=state)
+        env = dict(env, CT_SRAM_FRESH='1', CT_AUDIO_SEEDSTATE=state, **ramp)
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_NO_ROM='1',
                CT_SRAM=srm, CT_AUDIO_LOCKSTEP='1', CT_WS_BATTLE_LEAD='1',
                CT_SEQBRITRACE='1', CT_FIELD_MEMMON='0100:2', CT_SHOTS=os.path.join(d, 'p'),
@@ -193,8 +193,8 @@ def main():
             return 1
     P.TMP = WORK
     os.makedirs(WORK, exist_ok=True)
-    SEEDS.update((st, P.wram_of(st)) for st in need if not st.endswith('.srm'))
-    with ThreadPoolExecutor(8) as ex:
+    SEEDS.update((st, (P.wram_of(st), P.load_fade_env(st))) for st in need if not st.endswith('.srm'))
+    with ThreadPoolExecutor(14) as ex:
         rows = list(ex.map(run, [n for n in names if n in CASES]))
         wins = list(ex.map(lambda k: window(k, WINDOW[k]), [n for n in WINDOW if not sys.argv[1:] or n in names]))
     for lines in rows:
