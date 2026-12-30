@@ -57689,7 +57689,7 @@
           "file": "src/field_wide.c",
           "find": "    if (!v0) return NULL; }",
           "replace": "    }",
-          "why": "margins with no cell let the view go past the room's edge, where they draw nothing (1D9)"
+          "why": "margins with no cell let the view go past the room's edge, where they draw nothing (1E1)"
         },
         {
           "file": "src/field_wide.c",
@@ -59061,7 +59061,7 @@
         {
           "file": "src/battle_effects.c",
           "find": "  if (R->sideOn >> w & 1) {",
-          "replace": "  if (0) {   // MUT",
+          "replace": "  if (R->sideOn >> w & 4) {   // MUT",
           "why": "the sides take the view's nearest column again: both shapes run flat to the picture's edge"
         },
         {

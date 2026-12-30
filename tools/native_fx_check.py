@@ -39,7 +39,7 @@ pattern of its own (margins_file: nothing of the Steam release's):
         past the edge, over margins on that one plane: BG1's low tiles, the high ones (over the figure), BG2's, BG3's
   omen  scene 107 (loc 06B): the row where the glow gives way to the air's band, in the room's own picture
   past-edge   what stands past the edge takes the room's colour math (margin_math): the fog halved with the void (0D3), the
-        waves the sub screen adds (1D3), the fixed colour (01F); margins with no cell are none (1D9), short ones go on (149)
+        waves the sub screen adds (1D3), the fixed colour (01F); margins with no cell are none (1E1), short ones go on (149)
   margin-walk   scene 113, the lead walking off both edges, halfway between two frames: the ROM's figure against the same art
         drawn again as an art pack's, whose drawer keeps the margin under a figure by itself (walk)
   margin-gone   scene 112, the lead walking until the camera has carried a margin out of the picture, on each side: the outer
@@ -175,7 +175,7 @@ def past_edge():
     out = []
     for name, scene, x, y, margins in (('fog', 211, 128, 432, {}), ('waves', 467, 128, 180, {'h': 32}), ('fixed', 31, 128, 300, {'h': 27})):
         pic = shot(scene, x, y, **margins); out.append('%s %.1f past the edge, %.1f inside' % (name, level(pic, -16, 0), level(pic, 0, 16)))
-    pics = [shot(473, 10, 128), shot(473, 10, 128, w=44, h=16, cell=0), shot(329, 246, 488, h=32), shot(329, 246, 488, h=31)]
+    pics = [shot(481, 10, 128), shot(481, 10, 128, w=44, h=16, cell=0), shot(329, 246, 488, h=32), shot(329, 246, 488, h=31)]
     out.append('margins with no cell %s' % ('as none' if pics[0] == pics[1] else 'DIFFER from none'))
     out.append('margins one row short %s' % ('as whole ones' if pics[2] == pics[3] else 'DIFFER from whole ones'))
     return 'native-fx: past-edge: ' + '; '.join(out)
