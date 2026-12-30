@@ -57832,8 +57832,8 @@
       "mutations": [
         {
           "file": "src/world_pic.c",
-          "find": "      row[bg] = owMapRow(mp, vw, bg, wx + (bg == 2 ? wave : 0), ",
-          "replace": "      row[bg] = owMapRow(mp, vw, bg, wx + (bg == 2 ? wave : 1), /* MUT: the map a column off */ ",
+          "find": "      row[bg] = owMapRow(mp, bg < 2 ? vw->land : NULL, bg, wx + (bg == 2 ? wave : 0), ",
+          "replace": "      row[bg] = owMapRow(mp, bg < 2 ? vw->land : NULL, bg, wx + (bg == 2 ? wave : 1), /* MUT: the map a column off */ ",
           "why": "The native overworld drawer places each layer by its own scroll at t; a map one column off differs from the composed frame at t = 256."
         }
       ]
