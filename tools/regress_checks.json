@@ -57485,6 +57485,54 @@
       ]
     },
     {
+      "name": "frames-between-margins-leaving-and-a-fights-fog",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/native_fx_check.py",
+        "margin-gone",
+        "fog"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/native_fx_check.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "native-fx: margin-gone: a margin leaves the picture on the left (1) and on the right (1); 0 rows of the outer columns off",
+        "native-fx: fog: 400 frames of a fight, 375 with the arena's layers, 0 differ, 0 px; the fog moved in 29 of 29 pictures between"
+      ],
+      "pin": [
+        "^native-fx: "
+      ],
+      "timeout_s": 240,
+      "note_pass": "between two frames (mods), a Steam margin the camera has just carried out of the picture is still there, and a fight's fog glides as the field's does",
+      "notes": "2026-12-30 (MODS, outside the ROM mandate). margin-gone: at the frame the camera carries a margin past the picture's edge, the native drawer took the edge column from that frame alone, where a room pixel stands: one column of backdrop or black for a frame (01C, 013, 070, 188). It now asks the last frame (CtMotFrame.shown). The margins file is the check's own. fog: a fight's arena was one still picture between frames, so 0D7's fog stepped a pixel every 8 frames; its lines are now drawn from the map's layers at t (CtMotFrame.arena) unless something else changes the arena. Graded at the frame's own places (nativecheck-fight) and by the arena beside the view at t = 128, new in every picture. Not graded: the other fights (the route's 65, 91, 95, 137, 157 and 159 were run by hand: 0 differ).",
+      "mutations": [
+        {
+          "file": "src/fieldnative.c",
+          "find": "else if (gone && (!worldRow || fxT[X] < 0) &&",
+          "replace": "else if (0 && (!worldRow || fxT[X] < 0) &&",
+          "why": "the last frame is not asked for the margin that left (margin-gone)"
+        },
+        {
+          "file": "src/motion.c",
+          "find": "  if (glide) arenaDraw(",
+          "replace": "  if (0) arenaDraw(",
+          "why": "the arena as composed: the fog steps with the frames (fog)"
+        },
+        {
+          "file": "src/field_bcompose.c",
+          "find": "m.ox[2] = o[2]; m.oy[2] = o[3];",
+          "replace": "m.ox[2] = o[2]; m.oy[2] = o[3] + 1;",
+          "why": "BG3 a line off its place (fog)"
+        }
+      ]
+    },
+    {
       "name": "field-native-frames-between-over-the-steam-margins",
       "tier": "full",
       "argv": [

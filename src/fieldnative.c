@@ -53,6 +53,21 @@ static int planeArt(SprPlane* s, CtHdFrame* h, int at, int upTo, int k) {
 
 static int marginsUnder(const uint8_t* world, int n) { for (int i = 0; i < n; i++) if (world[i] & CT_MOT_UNDER) return 1; return 0; }
 
+// The margins' pixel of plane `place` (CtMotFrame.world) the last frame showed at its column x, row y, under this frame's
+// brightness, into `out`. Returns its world byte, 0: none there.
+static int lastMargin(const CtMotFrame* prev, long x, long y, int place, int bright, uint8_t* out) {
+  if (x < 0 || x >= prev->w || y < 0 || y >= CT_MOT_H) return 0;
+  const size_t q = (size_t)y * prev->w + x;
+  const int mw = prev->world[q];
+  if ((mw & CT_MOT_PLACE) != place) return 0;
+  if (mw & CT_MOT_UNDER) { for (int z = 0; z < 3; z++) out[z] = dimc(prev->under[q * 3 + z], bright); return mw; }
+  for (int z = 0; z < 3; z++) {
+    const int c = prev->shown[q * 3 + z], v = prev->bright == bright ? c : prev->bright <= 0 ? 0 : c * bright / prev->bright;
+    out[z] = (uint8_t)(v > 255 ? 255 : v);
+  }
+  return mw;
+}
+
 int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w, int t, int k, uint8_t* out) {
   const CtSceneLayers* L = (const CtSceneLayers*)cur->native;
   if (!L || !cur->valid || !prev || !prev->valid || cur->scene != prev->scene || cur->w != w || prev->w != w || k < 1) return 0;
@@ -137,7 +152,7 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
   if (hd) planeArt(&plane, hd, artAt, CT_MOT_SPR + CT_MOT_MAXSPR, k);
   const int mainT = L->mainT, subT = L->subT, blend = L->blendEn, fgT = mainT | subT;
   static const uint8_t bitOf[6] = { BL3, BL2, BL1, BL2, BL1, BL3 };
-  const int bright = cur->bright, wide = w > 256;
+  const int bright = cur->bright, wide = w > 256, gone = wide && prev->shownOk;
   int act[6];
   for (int i = 0; i < 6; i++) act[i] = ((mainT | subT) & bitOf[i]) != 0;
   // the widescreen margins of this frame with no sprite over them (CtMotFrame.world): their colours as shown
@@ -253,12 +268,18 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
     for (int X = 0; X < W; X++, o += 3) {
       int x1 = x1T[X];
       // the widescreen's margins: their pixel here, and what of them (CtMotFrame.world) decides against a sprite
-      const uint8_t* mp = NULL; int mw = 0;
+      const uint8_t* mp = NULL; int mw = 0; uint8_t last[3];
       #define PLACE(row, x) ((row)[x] & CT_MOT_PLACE)
       if (worldRow && fxT[X] >= 0 && PLACE(worldRow, fxT[X]) == 1) { mp = fbWorld + fxT[X] * 3; mw = worldRow[fxT[X]]; }
       else if (world2Row && fx2T[X] >= 0 && PLACE(world2Row, fx2T[X]) == 2) { mp = fbWorld2 + fx2T[X] * 3; mw = world2Row[fx2T[X]]; }
       else if (ownRow[x1] == CT_MOT_FIXED && !worldHere[x1]) { memcpy(o, fbRow + x1 * 3, 3); continue; }
       else if (inT[X]) ;
+      // (a place the camera has carried out of this frame: the last one showed it. Its nearest column here may be the room's)
+      else if (gone && (!worldRow || fxT[X] < 0) &&
+               (mw = lastMargin(prev, fdiv(camXk + X, k) - prev->camX, ys + cur->camY - prev->camY, 1, bright, last)) != 0) mp = last;
+      else if (gone && (!world2Row || fx2T[X] < 0) &&
+               (mw = lastMargin(prev, fdiv(offXk[1] + X, k) - prev->camX - prev->o2x, ys2 + cur->camY + cur->o2y - prev->camY - prev->o2y,
+                                2, bright, last)) != 0) mp = last;
       else if (worldRow && fxT[X] < 0 && PLACE(worldRow, fcT[X]) == 1) { mp = fbWorld + fcT[X] * 3; mw = worldRow[fcT[X]]; }
       else if (world2Row && (fx2T[X] < 0 || PLACE(world2Row, fx2T[X]) != 2) && PLACE(world2Row, fc2T[X]) == 2) { mp = fbWorld2 + fc2T[X] * 3; mw = world2Row[fc2T[X]]; }
       else if (worldHere[x1]) { mp = marRow + x1 * 3; mw = worldHere[x1]; }   // (where the two planes meet: the frame's own)

@@ -14,6 +14,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - F1 has *Restart the game*, the console's RESET button: back to the title, after a question. Saves stay; what was not saved is
   lost. Where the game cannot restart at once it says it is about to, and does so within two seconds.
 
+### Widescreen and frames between
+- With the frames between on, the thin line of sky or black that blinked at the very edge of the wide picture, as a room's side
+  left it, is gone.
+- With the frames between on, the fog of a fight glides as it does in the room: it moved a whole pixel every eight frames.
+
 ### Battle
 - As a fight of the demo opens, the time bars of the second and third characters are empty, as on the cartridge: they stood full
   and grey for four frames.

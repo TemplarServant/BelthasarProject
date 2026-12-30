@@ -1356,6 +1356,7 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
   CtMotFrame* cur = &g_motBuf[g_motIdx];
   if (!motion || cur->w != w) cur->valid = 0;
   if (!hostPauseHold(cur, &g_motBuf[g_motIdx ^ 1])) CtMotFit(cur);   // the self-scrolling layers' continuous offsets
+  CtMotKeep(cur, fb);
   { static int nc = -1; static long ncFrames, ncBad, ncPx; static int ncDumped;   // CT_NATIVECHECK=1 (check): the native
     static int ncFrom;                                                         //   drawer at t = 256, 1x == the frame
     if (nc < 0) { const char* e = getenv("CT_NATIVECHECK"); nc = e != NULL; e = e ? strchr(e, '@') : NULL; ncFrom = e ? atoi(e + 1) : 0; }
@@ -1378,13 +1379,14 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
             printf("native-census: f%d scene %X field %d overworld %d reprojected %d still %d\n", frameNo, sc[q], cnt[q][0], cnt[q][1], cnt[q][2], cnt[q][3]);
           memset(cnt, 0, sizeof cnt); ns = 0; } } }
     if (getenv("CT_NATIVE_BENCH") && cur->valid) {   // (probe) a frame between at 4x, ms a draw, field and overworld apart
-      static uint8_t* big; static double ms[2]; static long n[2];
+      static uint8_t* big; static double ms[4]; static long n[4];
       if (!big) big = (uint8_t*)malloc((size_t)FIELD_WMAX * 4 * CAMH * 4 * 3);
       double t0 = hostNowMs(); int kind = -1;
       if (big && cur->native && CtFieldRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 128, 4, big)) kind = 0;
       else if (big && cur->owNative && owRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 128, 4, big)) kind = 1;
+      else if (big && cur->scene == CT_MOT_FIGHT) { kind = cur->arena.row ? 3 : 2; CtMotRaster(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 128, 4, big); }
       if (kind >= 0) { ms[kind] += hostNowMs() - t0;
-        if (++n[kind] % 200 == 0) printf("native-bench: %s %d wide, %.2f ms a draw (%ld draws)\n", kind ? "overworld" : "field", w, ms[kind] / n[kind], n[kind]); }
+        if (++n[kind] % 200 == 0) printf("native-bench: %s %d wide, %.2f ms a draw (%ld draws)\n", ((const char*[]){ "field", "overworld", "fight, its arena still", "fight, its arena's layers" })[kind], w, ms[kind] / n[kind], n[kind]); }
     }
     if (ncOn) g_ctMotNoFrac = 1;                    // (the drawers' own fidelity: the frame's whole places, no continuous ones)
     if (ncOn && cur->valid && !cur->native && cur->owNative && owRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 256, 1, nb)) {
@@ -1397,6 +1399,18 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
         pf = fopen("build/_native_ow_fb.ppm", "wb");
         if (pf) { fprintf(pf, "P6 %d %d 255 ", w, CAMH); fwrite(fb, 1, (size_t)w * CAMH * 3, pf); fclose(pf); } }
       if (owFrames % 100 == 0) printf("nativecheck-ow: %ld frames, %ld differ, %ld px\n", owFrames, owBad, owPx);
+    }
+    if (ncOn && cur->valid && cur->scene == CT_MOT_FIGHT) {   // (a fight: its arena drawn from the layers at their own places)
+      static long fights, drawn, bad, off; long d = 0; const int o[4] = { cur->o2x, cur->o2y, cur->o3x, cur->o3y };
+      fights++; drawn += cur->arena.row != NULL;
+      for (int y = 0; y < CAMH && cur->arena.row; y++) {
+        cur->arena.row(cur->arena.from, cur->arena.x, cur->arena.y + y, w, o, nb);
+        for (int x = 0, i = y * w; x < w; x++, i++)
+          if ((cur->own[i] == CT_MOT_BG1 || cur->own[i] == CT_MOT_BG1F) && memcmp(nb + x * 3, fb + i * 3, 3)) d++;
+      }
+      bad += d != 0; off += d;
+      if (d && getenv("CT_NATIVECHECK")[0] == '2') printf("nativediff-fight: f%d px %ld\n", frameNo, d);
+      if (fights % 100 == 0) printf("nativecheck-fight: %ld frames, %ld with the arena's layers, %ld differ, %ld px\n", fights, drawn, bad, off);
     }
     if (ncOn && cur->valid && cur->native && CtFieldRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 256, 1, nb)) {
       long d = 0; for (int i = 0; i < w * CAMH; i++) if (memcmp(nb + i * 3, fb + i * 3, 3)) d++;
@@ -3959,6 +3973,7 @@ int main(int argc, char** argv) {
             memset(fm->mot->own + at, CT_MOT_FIXED, CAMW); memset(fm->mot->world + at, 0, CAMW);
           }
       if (fm->mot->valid) CtMotSettle(fm->mot, g_motPic, shown, g_frameScreen.motLevel);
+      if (g_frameScreen.motLevel != 15) fm->mot->arena.row = NULL;   // (a fight fading: its arena as composed)
       if (fieldTallPresented(fm) && shownW == hostWideW()) {   // (the field's own picture: its extra lines, a mod -- R2; a fight's, R6)
         g_tallNext = fieldTallRows(fm, &g_frameMap, &g_frameWin, shown, shownW);
       } else if (g_seqTallW && g_seqTallW == shownW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))
