@@ -267,7 +267,7 @@ PICTURES = {
     'corpse-level-ships-in-packets': dict(leg='137_lavos_spawns_summit', at=0, frames=9000, own=True),
     # Leg 91 (loc 0A9's fight, from f42586), the enemy's action `$9877` 7B: cmb 3 jumps with an afterimage (`A4`), four
     # copies of its cells at the recorded points behind the body, every other frame.
-    'enemy-afterimage-is-drawn': dict(leg='91_flea', at=42300, frames=27600, own=True),
+    'enemy-afterimage-is-drawn': dict(leg='91_flea', at=0, frames=69900, own=True),
     # Leg 157 (the first replica's fight): program op C9 flips `$9F46` on f4240 and E1 swaps the palette rows on f4241 --
     # the shadow's attribute is the compose's, a frame behind the byte (battle_enemy_cells.md), on the cartridge's clock.
     # The picture stands still for four frames but for the shadow: graded at the port's own frame (`lag`).
@@ -284,10 +284,10 @@ PICTURES = {
     # Leg 150 (Spekkio's fight at the End of Time): the sweep's light is BG3 less the sub screen, halved, and where the
     # sub screen is its backdrop the fixed colour, not halved -- the arena's coverage under the view at the row's own
     # battle scroll, as the arena is drawn (f7500: the white rim past the room's edge, 82 px two pixels narrow).
-    'effect-sub-backdrop-follows-the-arena-rows': dict(leg='150_omen_restock_e', at=3400, frames=4100, own=True, clock=True),
+    'effect-sub-backdrop-follows-the-arena-rows': dict(leg='150_omen_restock_e', at=0, frames=7500, own=True, clock=True),
     # The same leg, f27600 (two flames round Magus, mover mode 5): the depth the orbit's mover writes is the compose's
     # on the same picture, like the point it moves -- the second flame's first step is behind him.
-    'orbit-depth-is-the-movers-on-its-own-picture': dict(leg='150_omen_restock_e', at=23900, frames=3700, own=True, clock=True),
+    'orbit-depth-is-the-movers-on-its-own-picture': dict(leg='150_omen_restock_e', at=0, frames=27600, own=True, clock=True),
     # Leg 137v (loc 10C, the Mother Brain and her three Displays): a line under a damage number holds 35 slivers, one more than
     # the PPU fetches, and the lowest entry in range is the number's first digit (C1/5BFF-5CAB lays the row in ascending
     # entries from left to right): its rows are lost, not the last digit's.
@@ -316,7 +316,7 @@ PICTURES = {
     'world-falling-rocks-native-places-and-steps': dict(leg='122_golem_twins_lavos', at=0, frames=79500, own=True, clock=True),
     # Leg 114 (Mt. Woe's summit after Giga Gaia): the fight's return re-decodes $0BD7 = 13 while channel 4 keeps shipping
     # `$7F:1520` = 12 -- BG1, the boss's body, stays off the screen (f68700).
-    'field-screens-are-channel-4s-not-the-shadow': dict(leg='114_giga_gaia', at=38200, frames=30500, own=True, clock=True),
+    'field-screens-are-channel-4s-not-the-shadow': dict(leg='114_giga_gaia', at=0, frames=68700, own=True, clock=True),
     # Leg 114 (the 12000 B.C. world after Mt. Woe): C6/E2B5 steps the BG3 camera `$24` / `$2A` -- the blizzard's
     # streaks (f70800).
     'world-far-call-steps-the-bg3-camera': dict(leg='114_giga_gaia', at=0, frames=70800, own=True, clock=True),
@@ -325,7 +325,7 @@ PICTURES = {
     'party-leaver-is-no-follower': dict(leg='104_black_tyrano', at=86500, frames=4700, own=True, clock=True),
     # Leg 114 (Giga Gaia's fight): a corpse's dissolve and its $CCEA wait call CD/04AA after each frame's CD/3E75, so the
     # top box types two characters a frame there -- Haste's description closes when the cartridge's does (f65995).
-    'dissolve-types-twice-a-frame': dict(leg='114_giga_gaia', at=38200, frames=27795, own=True, clock=True),
+    'dissolve-types-twice-a-frame': dict(leg='114_giga_gaia', at=0, frames=65995, own=True, clock=True),
     # Leg 107 (the Keepers' Dome's mutants, the fight booted on f9823): until a group is first shipped (CF/E3F8 on `$A4`)
     # its enemies show the tiles VRAM held -- the eye the field left shut on cmb 7 to f9904.
     'enemy-tiles-are-vrams': dict(leg='107_keepers_dome', at=0, frames=9850, own=True, clock=True),
@@ -336,7 +336,7 @@ PICTURES = {
     'glass-shows-the-loads-tail': dict(leg='137af_yakra_xiii', at=0, frames=5040, own=True, clock=True),
     # Leg 114 (Giga Gaia's hands back, `$96F5` 7 / 9 on f63095): the compose's draw list reads presence as the previous
     # main loop left it, so the hands reach the picture after its upload (f63098), not as the byte rises.
-    'presence-is-the-composes': dict(leg='114_giga_gaia', at=38200, frames=24896, own=True, clock=True),
+    'presence-is-the-composes': dict(leg='114_giga_gaia', at=0, frames=63096, own=True, clock=True),
     # Leg 104 (the Black Tyrano's fight, Azala's death): the corpse that dissolves is the tiles its VRAM holds, laid out
     # from `$9907` as the compose lays it -- not the pose the port latched at the death.
     'corpse-is-its-vram': dict(leg='104_black_tyrano', at=43000, frames=12321, own=True, clock=True),
@@ -346,13 +346,13 @@ PICTURES = {
     'world-window-two-masks-the-map': dict(leg='104_black_tyrano', at=0, frames=91676, own=True, clock=True),
     # Leg 114 (Giga Gaia's hands): a script's teleport writes the foot after the frame's NMI movers, so the compose's copy
     # keeps the foot the movers left (the left hand at 111, not the frame's start).
-    'teleport-keeps-the-movers-foot': dict(leg='114_giga_gaia', at=38200, frames=24900, own=True, clock=True),
+    'teleport-keeps-the-movers-foot': dict(leg='114_giga_gaia', at=0, frames=63100, own=True, clock=True),
     # Leg 102 (the Reptites' fight): a corpse's dissolve ships its whole region, but only its own tiles were dithered --
     # cmb 4's, in the same run, stay (the Volcano at the left after cmb 3's death).
     'dissolve-keeps-the-neighbours-tiles': dict(leg='102_nizbel', at=0, frames=12300, own=True, clock=True),
     # Leg 92 (the Flea's Magic): a pose published on the frame the action's last track ends still ships its tiles --
     # CF/E481 is the NMI's, every frame, with the interpreter off too.
-    'last-pose-ships-after-the-script': dict(leg='92_slash', at=30300, frames=43500, own=True, clock=True),
+    'last-pose-ships-after-the-script': dict(leg='92_slash', at=0, frames=73800, own=True, clock=True),
     # Leg 154 (the Black Omen's shop): a sale's close (C2/D6AD) zeroes the scrollbar's blink bit; the buy's does not.
     'shop-sale-restarts-the-scrollbar-blink': dict(leg='154_omen_restock_f', at=33000, frames=2100, own=True, clock=True),
     # Leg 143 (Marle's Tech list, Aura cast from f23623 to the B on f23851): the target overlay's C2/B466 `STZ $00D0`
@@ -397,7 +397,7 @@ PICTURES = {
     'linked-object-keeps-the-pre-teleport-point': dict(leg='143_omen_circuit_c', at=46950, frames=4275, own=True, clock=True),
     # Leg 159 (the Core, an effect teardown f64124): CD/048F stages the arena's shadows after a wait, so D1/E7AF copies
     # them a frame later -- BG2 stays off until the palette record has blacked it (f64125).
-    'teardown-stages-the-shadows-after-its-wait': dict(leg='159_lavos_inner_form_core_fair', at=40000, frames=24125, own=True, clock=True),
+    'teardown-stages-the-shadows-after-its-wait': dict(leg='159_lavos_inner_form_core_fair', at=0, frames=64125, own=True, clock=True),
     # Leg 157 (fight 2, Lavos's death counter f8860-f8896): CF/FE20's stores for a corpse with no routine wait for the
     # counter's whole action, so Crono's Lightning2 opens its target select on him (f8892).
     'death-scan-after-the-counters-action': dict(leg='157_day_of_lavos_nine_fights', at=6900, frames=1992, own=True, clock=True),
@@ -408,13 +408,13 @@ PICTURES = {
     'wave-bg3-on-the-shown-camera': dict(leg='122_golem_twins_lavos', at=69900, frames=75, own=True, clock=True),
     # Leg 122 (a box's opening band, f72975): WOBJSEL 20 / CGWSEL 12 -- the colour window 1 on channel 5's edges, math
     # prevented outside it -- so the band's last line shows its own record, the window's raw colours.
-    'box-band-takes-the-colour-window': dict(leg='122_golem_twins_lavos', at=72000, frames=975, own=True, clock=True),
+    'box-band-takes-the-colour-window': dict(leg='122_golem_twins_lavos', at=0, frames=72975, own=True, clock=True),
     # Leg 157 (fight 2's exit tail, f8920 on): D1/F4C0 stores the scroll counters before its drift, so the water's
     # palette steps alone on f8930 and its scroll on the next picture.
     'tail-shows-the-counters-before-the-drift': dict(leg='157_day_of_lavos_nine_fights', at=6900, frames=2030, own=True, clock=True),
     # Leg 159 (the Core's collapse, TM 11 TS 02 CGADSUB 01): BG2 on the sub screen alone is scrolled by its own line
     # records (the effect program's sines) as the sub pixel of BG1's math (f104175).
-    'sub-screen-bg2-takes-its-own-wave': dict(leg='159_lavos_inner_form_core_fair', at=40000, frames=64175, own=True, clock=True),
+    'sub-screen-bg2-takes-its-own-wave': dict(leg='159_lavos_inner_form_core_fair', at=0, frames=104175, own=True, clock=True),
     # Leg 17 (loc 07A, the queen's room): Crono's `AA 17` returns to his B0 on f6090; the lead's C0/9E84 keeps the
     # script's animeset there (its idle chain writes nothing with `$0158` past 02FF), so he nods to the leg's end.
     'lead-b0-keeps-the-scripts-animeset': dict(leg='17_queen', at=0, frames=6130, own=True, clock=True),
@@ -429,7 +429,7 @@ PICTURES = {
     'world-full-spawn-restarts-the-last-block': dict(leg='44_day_of_lavos', at=0, frames=1520, own=True, clock=True),
     # Leg 159 (the Core's effect): TM 15 TS 02 with CGWSEL 00 -- BG1's math takes the fixed colour, not the sub screen, so
     # BG2 and its line wave are nowhere in the picture.
-    'sub-screen-unused-without-cgwsel-bit-1': dict(leg='159_lavos_inner_form_core_fair', at=40000, frames=40425, own=True, clock=True),
+    'sub-screen-unused-without-cgwsel-bit-1': dict(leg='159_lavos_inner_form_core_fair', at=0, frames=80425, own=True, clock=True),
     # Leg 134 (Death Peak, f40306): the followers' A26B / A2CE roll the random cursor inside their own visits, before obj 11's
     # op 7F draws -- the object stays where the cartridge's does.
     'followers-roll-in-their-own-visits': dict(leg='134_death_peak_wind', at=0, frames=40455, own=True, clock=True),
@@ -445,10 +445,10 @@ PICTURES = {
     # Leg 125 (the Blackbird, the bag confiscated, $0D7E = FF): B from the Item screen back to the ribbon (f67892); the
     # exit C2/ADC3 restores the bag but nothing rebuilds the rows, and the ribbon's Item builder C2/AD50 skips C2/AE43 while
     # $0D7E is set -- the window stays empty under the ribbon until Right (f67924).
-    'confiscated-bag-item-preview-has-no-rows': dict(leg='125_blackbird_wing', at=67000, frames=912, own=True, clock=True),
+    'confiscated-bag-item-preview-has-no-rows': dict(leg='125_blackbird_wing', at=0, frames=67912, own=True, clock=True),
     # Leg 125 (the Blackbird, weapons confiscated, f67400): the party panel's ATK icon is tile 0x20 | the character id
     # (C2/A1EF), not the weapon's, and an empty slot's name is its all-EF record (C2/F2DC): blank, no id in hex.
-    'panel-icon-is-the-characters': dict(leg='125_blackbird_wing', at=67000, frames=400, own=True, clock=True),
+    'panel-icon-is-the-characters': dict(leg='125_blackbird_wing', at=0, frames=67400, own=True, clock=True),
     # Leg 07 (the fountain on loc 005 after the shop, f1075-f1076): the menu's reload C0/01A5 -> C0/0960 DMAs the location's
     # characters to VRAM $2000 again, so the animated slots show the tileset's own graphics until their next step (f1077).
     'menu-reload-resets-the-animated-tiles': dict(leg='07_merchant', at=0, frames=1075, own=True, clock=True),
@@ -460,7 +460,7 @@ PICTURES = {
     'park-keeps-the-shipped-colour-math': dict(leg='104_black_tyrano', at=86500, frames=3030, own=True, clock=True),
     # Leg 92 (the Flea's orbit around Frog, f85775): op 2B zeroes both draw offsets in the main loop after the frame's
     # compose, so the orbit's last offsets stay on the picture one more frame.
-    'offset-reset-after-the-compose': dict(leg='92_slash', at=30300, frames=55475, own=True, clock=True, lag=-1),
+    'offset-reset-after-the-compose': dict(leg='92_slash', at=0, frames=85775, own=True, clock=True, lag=-1),
     # Leg 54 (loc 0E6, the R-series before the fight, f6283): the lead's B0 visit runs C0/9E84 in the frame whose `E3 01`
     # set `$011F` -- one run a visit, whatever the flag reads by then -- so his idle strip and with it the anim drain's
     # order stay in step; the robots' frames otherwise go a step apart (855 px of this frame).
@@ -541,7 +541,7 @@ PICTURES = {
     # Leg 93 (Ozzie's hall, after its fights): FD/C0D7's $210B = 11 puts BG1/BG2 characters 0-127 at VRAM word $1000,
     # where CD/3ED2 shipped the fight's last effect OBJ sheets (CD:1308's words, from $7E:2D00): a tilemap word with a
     # character below 256 draws them (the x=0 column, 52 px at f54706).
-    'fight-sheets-are-low-bg-characters': dict(leg='93_ozzie_way', at=25300, frames=29406, lag=-2, own=True, clock=True),
+    'fight-sheets-are-low-bg-characters': dict(leg='93_ozzie_way', at=0, frames=54706, lag=-2, own=True, clock=True),
     # Leg 93 (Ozzie's hall, after its fights): BG2's word $7E:D0BE = 1C00, the tail of a column's 32-word DMA, holds from
     # before the fights on; the hall's fights leave it as it was, so it stays known (move.c CtVmBgKnownFightLeave).
     'fight-leaves-bg-words-known': dict(leg='93_ozzie_way', at=49800, frames=4834, lag=-2, own=True, clock=True),
@@ -560,13 +560,13 @@ PICTURES = {
     'fx-object-keeps-its-own-priority': dict(leg='125_blackbird_wing', at=0, frames=752, own=True, clock=True),
     # Leg 159 (the Core's fight): the afterimage's copies are the last OAM of their combatant's own entry (CF/E909 after
     # the shadow) -- a front combatant's included, whose cells the FE entry drew at the list's head.
-    'afterimage-is-its-own-entrys-last-oam': dict(leg='159_lavos_inner_form_core_fair', at=40000, frames=42350, own=True, clock=True),
+    'afterimage-is-its-own-entrys-last-oam': dict(leg='159_lavos_inner_form_core_fair', at=0, frames=82350, own=True, clock=True),
     # Leg 159 (the Core's fight): the target hand (OAM 0, priority 3) over an enemy of priority 0 keeps its own
     # priority on its pixels -- the effect layer's BG3 pass leaves it plain.
-    'hand-keeps-its-own-priority': dict(leg='159_lavos_inner_form_core_fair', at=40000, frames=13550, own=True, clock=True),
+    'hand-keeps-its-own-priority': dict(leg='159_lavos_inner_form_core_fair', at=0, frames=53550, own=True, clock=True),
     # Leg 125 (the Blackbird's wing, after a fight of two enemies): CF/E3F8 shipped the boot-zeroed mirror of the absent
     # combatants' slots over the robot's tiles -- blank until the field drain uploads its next frame (f92253).
-    'fight-ships-whole-runs-of-the-zeroed-mirror': dict(leg='125_blackbird_wing', at=90450, frames=1794, own=True, clock=True),
+    'fight-ships-whole-runs-of-the-zeroed-mirror': dict(leg='125_blackbird_wing', at=0, frames=92244, own=True, clock=True),
     # Leg 143 (the Black Omen's 135: a type-2 corpse at combatant 6): a dissolve level ships in two $400 packets, and the
     # cells' tiles are where their OAM names put them -- cells 4-7's bottom halves in the second packet (f12600, the
     # frame between the two).
@@ -579,17 +579,17 @@ PICTURES = {
     # f76200 -- the era background under BG2's line wave (its record at -1 on the top line: that row is the tilemap's
     # far side, field_bg_tilemap.md) and the Core in pose 2B, its face cell on sheet tiles 2DF-2E6
     # (battle_enemy_cells.md): 496 px with neither, 240 with the face alone;
-    'core-wave-top-rows-and-face': dict(leg='159_lavos_inner_form_core_fair', at=40000, frames=36200, own=True, clock=True),
+    'core-wave-top-rows-and-face': dict(leg='159_lavos_inner_form_core_fair', at=0, frames=76200, own=True, clock=True),
     # f65380 -- the second call: the two enemies at OBJ priority 0 behind BG1's own tiles (TM 11, no window yet): not on
     # the picture until the discs open;
-    'core-revive-enemies-behind-bg1': dict(leg='159_lavos_inner_form_core_fair', at=40000, frames=25380, own=True, clock=True),
+    'core-revive-enemies-behind-bg1': dict(leg='159_lavos_inner_form_core_fair', at=0, frames=65380, own=True, clock=True),
     # f41200 -- the speed lines: TM 15 TS 13 CGADSUB 04, BG3's streaks add a sub screen with one BG layer more;
-    'core-speed-lines-add-the-sub-screen': dict(leg='159_lavos_inner_form_core_fair', at=40000, frames=1200, own=True, clock=True),
+    'core-speed-lines-add-the-sub-screen': dict(leg='159_lavos_inner_form_core_fair', at=0, frames=41200, own=True, clock=True),
     # f53600 -- the bits called back: TM 15 TS 10 with W12SEL's windows on BG1 alone (two discs on the backdrop and
     # BG3's stars), the two enemies in OBJ palette 4 while it fades up, OBJ priority 0 behind BG3's priority tiles;
-    'core-revive-discs-and-fading-enemies': dict(leg='159_lavos_inner_form_core_fair', at=40000, frames=13600, own=True, clock=True),
+    'core-revive-discs-and-fading-enemies': dict(leg='159_lavos_inner_form_core_fair', at=0, frames=53600, own=True, clock=True),
     # f103900 -- the collapse: TM 13 TS 02, window 1 on BG1 alone: BG2's vortex inside the growing disc.
-    'core-collapse-disc-shows-bg2': dict(leg='159_lavos_inner_form_core_fair', at=40000, frames=63900, own=True, clock=True),
+    'core-collapse-disc-shows-bg2': dict(leg='159_lavos_inner_form_core_fair', at=0, frames=103900, own=True, clock=True),
     # Leg 95 (Magus's fight), action `$9877` 9F: Magus's shadow in OBJ palette 5 (`$9F46` bit 3, CD/1B8B), f14400.
     'shadow-in-palette-5-is-drawn': dict(leg='95_magus', at=0, frames=14400, own=True),
     # The same fight, Magus's fire (f17340-f17406): lines 0-160 run TM 17 TS 13 TMW 17 TSW 00 CGWSEL 02 CGADSUB 04 with no
@@ -718,13 +718,13 @@ PICTURES = {
     # Leg 105, the Blackbird's deck after Dalton's Golem beats the party (a fight the story loses: `$7F01EC` = 1 with
     # `$2A1F` bit 5): C0/0298 `BIT #20 / BNE ->0304` joins the won fight's tail, whose C0/0715 dead-marks the Golem's
     # object and puts the party back on its battle cells in its last battle frames before C0/0738 stages the fallen pose.
-    'lost-fight-that-continues-runs-the-return-epilogue': dict(leg='105_zeal', at=32000, frames=11200, own=True, lag=-2),
+    'lost-fight-that-continues-runs-the-return-epilogue': dict(leg='105_zeal', at=0, frames=43200, own=True, lag=-2),
     # Leg 115, the Comb row opened on Dalton's Golem (f4500-f4503): the open C1/12BC runs no grey pass and no resolver;
     # the next pass head does, so a combo's partner hands come up one menu pass (four frames) after the A.
     'tech-open-resolves-on-the-next-pass': dict(leg='115_dalton', at=0, frames=4501, own=True, lag=-1),
     # Leg 110, Mt. Woe's summit: `10 45` parks the loop on f26097-f26100 with BG1 / BG2 a step behind their counters and
     # the fog (BG3) not moving: each layer is drawn at ITS shown word (BG3's stood a pixel off, taken back by BG1's lag).
-    'park-shows-each-layers-own-word': dict(leg='110_mt_woe_summit', at=12800, frames=13299, own=True, lag=-2),
+    'park-shows-each-layers-own-word': dict(leg='110_mt_woe_summit', at=0, frames=26099, own=True, lag=-2),
     # Leg 105, the second gate of the leg (`FF 81`, the jump on f3106): C0/3FD3's quiesce, the JML and FD/DB97's setup run in
     # the frame whose head found `$19` at 0, so the tunnel's pictures are the stage's own P+1 (they sat a frame late).
     'gate-warp-opens-on-the-jumps-frame': dict(leg='105_zeal', at=0, frames=3300, own=True, lag=-1),
