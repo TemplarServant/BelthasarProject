@@ -14,6 +14,8 @@ typedef struct {
 typedef struct {
   int out;                       // 1: no picture past the view this frame
   int x, y, moving, facing;      // else: where its picture stands, whether it walks, and how it faces ($1600,X)
+  int whole;                     // 1: that is its only picture, in the view too: the ROM's own sprites of it are left out
+  int wx;                        // ...and its place in sixteenths of a pixel, for the frames between
 } WideScenePic;
 
 void fieldWideScenesReset(void);                              // a location's load

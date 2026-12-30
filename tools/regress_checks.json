@@ -59281,6 +59281,7 @@
         "home",
         "launch",
         "tank",
+        "door",
         "sea"
       ],
       "inputs": [
@@ -59294,14 +59295,15 @@
         "wide-scenes: home loc 070: 0 pops; 12 pictures, 0 without the game's own 256 columns; the game's run: same",
         "wide-scenes: launch loc 0F3: 0 pops; 11 pictures, 0 without the game's own 256 columns; the game's run: same",
         "wide-scenes: tank: 24 pictures, 0 without its body, 0 without its wheel",
+        "wide-scenes: door: 286 pictures, 0 with the tank over the tower (263 with the option off), 0 steps back or over a pixel; rolls 9 px; 0 unlike the game's once it stands there; 0 pops; the game's run: same",
         "wide-scenes: sea: 0 px of the sides are not the sea"
       ],
       "pin": [
         "^wide-scenes: "
       ],
       "timeout_s": 600,
-      "note_pass": "the widescreen (a mod): Truce Canyon's bird stays hidden in the view on the way back, the Epoch's launch shows its shaft, the Dragon Tank rolls in with its body and its wheel, and the winged Epoch has the sea alone at both sides",
-      "notes": "2026-12-30, four defects of the widescreen the owner's reports led to. The vanilla picture runs none of it. disasm/notes/wide_side_scenes.md sec. 8.",
+      "note_pass": "the widescreen (a mod): Truce Canyon's bird stays hidden in the view on the way back, the Epoch's launch shows its shaft, the Dragon Tank rolls in with its body and its wheel -- from past the tower's door with the scene adjustments --, and the winged Epoch has the sea alone at both sides",
+      "notes": "2026-12-30, four defects of the widescreen the owner's reports led to, and the place the tank waits at (his wish: no sprite of it over the door). The vanilla picture runs none of it. disasm/notes/wide_side_scenes.md sec. 8.",
       "mutations": [
         {
           "file": "src/field_wide_scenes.c",
@@ -59338,6 +59340,30 @@
           "find": "(hostWideW() > CAMW && fieldWideSceneFront(f->loc))",
           "replace": "0",
           "why": "The sea ends at the room's edge."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "{ 0x01C, 15, SIDE_AHEAD, 14, 0, TO_RIGHT, 0, 0, 0x04, 0x09, 159, 168 }",
+          "replace": "{ 0x01C, 15, SIDE_AHEAD, 14, 0, TO_RIGHT, 0, 0, 0x04, 0x09, 72, 168 }",
+          "why": "The wheel waits over the door, without its tank."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "if (!shown || lx >= x1 ||",
+          "replace": "if (!shown || ax >= x1 ||",
+          "why": "The body is the game's a frame before the head, which goes behind it."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "|| !CtSettingsGet()->sceneAdjust) st->on = 0;",
+          "replace": "|| !CtSettingsGet()) st->on = 0;",
+          "why": "The tank waits farther along with the option off."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "if (g_fieldObjs.e[e].owner == o) g_fieldObjs",
+          "replace": "if (g_fieldObjs.e[e].owner == -2) g_fieldObjs",
+          "why": "The game's own tank rolls behind it."
         }
       ]
     },

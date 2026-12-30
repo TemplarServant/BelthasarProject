@@ -22,6 +22,13 @@ Epoch, its first frames; what stands in the sides is the 256 picture's sea, whic
     wide-scenes: tank: <n> pictures, <b> without its body, <w> without its wheel
     wide-scenes: sea: <p> px of the sides are not the sea
 
+door: the same tank with the option scene_adjustments, from the party's stop to its own: it waits clear of the tower and rolls
+from there to the game's place, and the game is the same game. Each picture's tower is looked for among those with the tank past
+it, and the snout's column (less the shake of the screen) is set against the picture's before:
+
+    wide-scenes: door: <n> pictures, <t> with the tank over the tower (<o> with the option off), <s> steps back or over a pixel;
+    rolls <p> px; <d> unlike the game's once it stands there; <q> pops; the game's run: <same|differs>
+
 disasm/notes/wide_side_scenes.md has the scenes (checks `wide-side-scenes-*`).
 """
 import concurrent.futures
@@ -51,6 +58,9 @@ CASES = {
     'rain': ('44_day_of_lavos', '1F7', 3816, 3700, 29),          # 1999's rain of fire falls beside the view too (RAIN)
 }
 TANK = ('35_dragon_tank', '01C', 1050, 1027, 1)
+DOOR = ('35_dragon_tank', '01C', 1245, 960, 1)
+DOOR_STOP = 1237                                             # the tank is at its own place from here on
+DOOR_CLEAR = 1200                                            # ...and past the tower, wherever it waited
 
 # The rain of fire lands at a random one of the view's 256 columns; the sides show the same fire 256 columns on. Each of its
 # colours is brighter than anything on the map; the sides' columns next to the view are not looked at (a blast across the edge
@@ -62,16 +72,16 @@ RAIN = ('rain',)
 BOX = {'bones': range(21665, 21750)}
 
 
-def play(case, wide):
+def play(case, wide, adjust=0):
     """One run of the case: (its pops, {frame: picture}, the graded cells' timeline)."""
-    leg, loc, frames, first, step = TANK if case == 'tank' else CASES[case]
+    leg, loc, frames, first, step = {'tank': TANK, 'door': DOOR}.get(case) or CASES[case]
     import playthrough as P
     d = tempfile.mkdtemp(prefix='wide_scenes_')
     try:
         ini = os.path.join(d, 's.ini')
         with open(ini, 'w') as f:
             f.write('[video]\nvsync=0\nwindow_scale=1\nscale=integer\naspect=pixel\nfilter=nearest\n' +
-                    ('widescreen=16:9\n' if wide else ''))
+                    ('widescreen=16:9\n' if wide else '') + ('scene_adjustments=1\n' if adjust else ''))
         os.environ.update(CT_SETTINGS=ini, CT_OVERLAY_SHOT=os.path.join(d, 'o.bmp') + '@99999999:9', CT_WIDEPOP='1',
                           CT_WIDESHOTS=os.path.join(d, 'w'), CT_WIDESHOTS_FROM=str(first), CT_WIDESHOTS_EVERY=str(step))
         P.TMP = d
@@ -114,6 +124,25 @@ def tank():
         r, g, b = r[60:145, :60], g[60:145, :60], b[60:145, :60]
         wheel += int(((abs(r - g) < 20) & (abs(g - b) < 30) & (r > 70) & (r < 180)).sum()) < 200
     return 'wide-scenes: tank: %d pictures, %d without its body, %d without its wheel' % (len(pics), body, wheel)
+
+
+def door():
+    pops, on, tl = play('door', 1, 1)
+    _, off, tl0 = play('door', 1)
+    clear = {on[f][40:200, :56].tobytes() for f in on if f >= DOOR_CLEAR}   # (the screen shakes: one for each of its places)
+    wall = on[1240][60:98, 2:40]
+    over, was = (sum(p[f][40:200, :56].tobytes() not in clear for f in p) for p in (on, off))
+    at = []
+    for f in sorted(on):
+        shift = min(((dx, dy) for dx in (0, -1, 1) for dy in (0, -1, 1)),    # (...how far, by the wall behind the tank)
+                    key=lambda s: int((on[f][60 + s[1]:98 + s[1], 2 + s[0]:40 + s[0]] != wall).sum()))
+        r, g, b = (on[f][60:100, 58:185].astype(int)[..., k] for k in range(3))
+        at.append(int(np.nonzero(((r > g + 30) & (g >= b) & (r > 90)).any(0))[0].max()) - shift[0])
+    steps = sum(not 0 <= y - x <= 1 for x, y in zip(at, at[1:]))
+    unlike = sum(not np.array_equal(on[f], off[f]) for f in on if f >= DOOR_STOP)
+    return 'wide-scenes: door: %d pictures, %d with the tank over the tower (%d with the option off), %d steps back or over a pixel; rolls %d px; ' \
+           '%d unlike the game\'s once it stands there; %d pops; the game\'s run: %s' % (
+               len(on), over, was, steps, at[-1] - at[0], unlike, len(pops), 'same' if tl and tl == tl0 else 'differs')
 
 
 def sea():
@@ -165,17 +194,17 @@ def first_difference(a, b):
 
 
 def main():
-    names = [a for a in sys.argv[1:] if not a.startswith('-j')] or list(CASES) + ['tank', 'sea']
+    names = [a for a in sys.argv[1:] if not a.startswith('-j')] or list(CASES) + ['tank', 'door', 'sea']
     jobs = ([int(a[2:]) for a in sys.argv[1:] if a.startswith('-j')] or [2])[0]
     for n in names:
-        if n not in CASES and n not in ('tank', 'sea'):
-            print('wide-scenes: no case %s (%s tank sea)' % (n, ' '.join(CASES)))
+        if n not in CASES and n not in ('tank', 'door', 'sea'):
+            print('wide-scenes: no case %s (%s tank door sea)' % (n, ' '.join(CASES)))
             return 1
     os.chdir(ROOT)
     bad = 0
     with concurrent.futures.ProcessPoolExecutor(jobs, max_tasks_per_child=1) as ex:
         runs = {(n, w): ex.submit(play, n, w) for n in names if n in CASES for w in (1, 0)}
-        looks = [ex.submit(f) for n, f in (('tank', tank), ('sea', sea)) if n in names]
+        looks = [ex.submit(f) for n, f in (('tank', tank), ('door', door), ('sea', sea)) if n in names]
         for n in [x for x in names if x in CASES]:
             pops, on, tl = runs[n, 1].result()
             _, off, tl0 = runs[n, 0].result()

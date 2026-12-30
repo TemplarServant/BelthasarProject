@@ -28,6 +28,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   corners at the bottom, and Spekkio's room is black all round.
 - Truce Canyon: the bird that carries an imp no longer hangs in the picture on the way back, nor stays there after the fight.
 - The Dragon Tank rolls in whole: its body vanished for ten frames as it began to move, and its wheel for one.
+- With *Scene adjustments* on, the Dragon Tank waits on the bridge, clear of the tower's door, and rolls into the fight from
+  there: its head and its body stood drawn over the door and the wall.
 - The Epoch's first take-off shows the shaft it runs down, as on the SNES: pieces of the hangar and black bars jumped past.
 - The winged Epoch over the sea has water at both sides, and no second pair of wings to its right.
 - The sides, *Fill the bottom lines* and the taller picture no longer show pieces of another room of the same map: the cells
