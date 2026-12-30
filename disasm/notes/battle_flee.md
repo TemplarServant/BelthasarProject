@@ -430,7 +430,7 @@ size the blocks are the arena composite's -- priority tiles included: a canopy i
 covers the sprites wherever its block's first pixel is a canopy's. The sprites are never in a block. (Measured where a
 fighter stands under the trees: leg 74's first flee, 934 frames in, 0 px from the cartridge.)
 
-**The port.** `CtBattleMosaicRows` (battle.c) walks channel 6's table as the effect layer's compose walks the others,
+**The port.** `CtBattleLinesFill` (battle_effects.c) walks channel 6's table with the other seven,
 the line cuts' copies above each cut, and gives each picture row its block size and the row its BG pixels come from
 (-1 = the line above the picture, which field.c draws from the canvas at the top row's scroll under the frame's
 brightness). `battleMosaicApply` (field.c) replaces each BG pixel by its block's first on the anchored row, before the
@@ -493,7 +493,7 @@ is never in blocks), so an arena drawn on them took block size 1.
 
 Such a row goes on with the block grid -- the size and the anchor -- of the arena row nearest it, towards the screen's
 middle first: the rule the mods already use for its scroll and its colour math (`battleMosaicArenaRows`; which rows are
-the band's comes from CtBattleMosaicRows' `band`). The view's own rows keep the table's values, but for the rows a lowered
+the band's comes from CtBattleLinesFill's `mosBand`). The view's own rows keep the table's values, but for the rows a lowered
 box leaves. An extra line goes on with the grid of the view's edge row (`fieldTallMosaic`; `battleMosaicTop` for the
 lines the held picture shows above line 0). The line above the picture, which the first row of blocks reads, is the map's
 in the sides as in the view.
@@ -509,7 +509,7 @@ Check: `wide-flee-mosaic-covers-the-mods-arena` (tools/wide_sides_cmp.py flee).
 Comment blocks that stood in `src/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it
 stood (the "port left / drew" sentences are the history of the fix the block documented).
 
-* **The MOSAIC register row by row (CtBattleMosaicRows).**
+* **The MOSAIC register row by row (CtBattleMosaicRows, since 2026-12-25 part of CtBattleLinesFill).**
 
   ```
   The MOSAIC register row by row. $2106 has no CPU store in the battle code: HDMA channel 6 feeds it (CD/0A91-0A9B: `$4360
@@ -560,7 +560,7 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
   drawn here: the arena is baked with the battle's CGRAM itself, word by word (main's `battlePhase` leg:
   CtFieldSceneSetCgram(liveHost.fxCgram)).
     Mosaic: the program's op 90 (CD/2EF7) keeps $BE9A, the $2106 shadow (size-1 in the high nibble, the BG enables in
-    the low one), and HDMA channel 6 feeds the register from it on the arena's lines (CtBattleMosaicRows: the size and
+    the low one), and HDMA channel 6 feeds the register from it on the arena's lines (CtBattleLinesFill: the size and
     the anchor row of each fb row, g_bMosSize / g_bMosSrc). The PPU applies it per BG before priority: every BG pixel of
     a block is the block's first column's on the anchored row. Every value the programs write enables BG1, BG2 and BG3
     together (x7, xF), so the blocks are the composite's -- and a block's priority tile covers the sprites over the

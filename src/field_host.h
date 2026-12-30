@@ -24,6 +24,7 @@ void hostNoticeBrief(const char* text);   // ...or three, never over a longer on
 void hostNotice(const char* text);   // src/field.c: a few lines over the picture for ten seconds
 void CtHostPaceReanchor(void);   // src/field.c: the frame pacing starts again from the next frame
 extern CtFrameWindows g_frameWin;            // this frame's windows (frame.h; field_window.c)
+extern CtFrameFight g_frameFight;            // this frame's fight, line by line (frame.h; field_frames.c)
 extern CtFrameScreen g_frameScreen;          // this frame's screen level (frame.h; field_frames.c): main()'s compose, the overworld's frame
 extern CtFramePalette g_framePalette;        // the field's CGRAM as shipped (frame.h; field_frames.c): wherever g_fieldCgram is written
 extern CtFrameTextBox g_frameTextBox;        // this frame's text box lines (frame.h; host_text.c): the window's HDMA rows (field_window.c)

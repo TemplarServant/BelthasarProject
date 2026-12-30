@@ -496,10 +496,35 @@ void fieldColdResetFrame(FieldMain* fm) {
   }
 }
 
+// CT_FIGHT_LINES_DUMP=<file>: every picture's lines in ct --peek's PEEK_LINES format (tools/fight_lines_cmp.py).
+static void fightLinesDump(const CtFrameFight* F, int frameNo) {
+  static FILE* f = NULL; static int asked = 0;
+  if (!asked) { asked = 1; const char* p = getenv("CT_FIGHT_LINES_DUMP"); f = p && *p ? fopen(p, "wb") : NULL; }
+  if (!f || !F->on) return;
+  uint16_t rec[CT_FIGHT_LINES][11]; const uint32_t n = (uint32_t)frameNo;
+  for (int l = 0; l < CT_FIGHT_LINES; l++) {
+    const CtFrameFightRegs* R = &F->regs[l]; uint16_t* r = rec[l];
+    for (int k = 0; k < 4; k++) r[k] = (uint16_t)((F->words[k] + F->scroll[l][k]) & 0x3FF);
+    r[4] = (uint16_t)F->mosSrc[l]; r[5] = (uint16_t)(R->fixR | (R->fixG << 5) | (R->fixB << 10));
+    r[6] = (uint16_t)((R->cgwsel & 0xFF) | ((R->cgadsub & 0xFF) << 8)); r[7] = (uint16_t)((R->TM & 0x1F) | ((R->TS & 0x1F) << 8));
+    r[8] = (uint16_t)(F->fx != 0); r[9] = (uint16_t)(R->hs3 & 0x3FF); r[10] = (uint16_t)(R->vs3 & 0x3FF);
+  }
+  fwrite(&n, 4, 1, f); fwrite(rec, sizeof rec, 1, f); fflush(f);
+}
+// The fight's lines (frame.h CtFrameFight), once a picture and before its first reader: from the tables the picture has -- a
+// window the V-IRQ installed this frame is the next picture's (CtBattlePictureTables).
+void fieldFightLinesFill(FieldMain* fm) {
+  const int fight = fm->f.vm && (fm->battlePhase || (fm->battleTest && fm->btBattleFrame && fm->btBattleFrame == fm->frameNo));
+  if (fight && fm->battlePhase) CtBattlePictureTables(&fm->liveHost, 1);
+  CtBattleLinesFill(&g_frameFight, fight ? CtSceneMem7E(fm->f.vm) : NULL, &fm->liveHost);
+  if (fight && fm->battlePhase) CtBattlePictureTables(&fm->liveHost, 0);
+  fightLinesDump(&g_frameFight, fm->frameNo);
+}
+
 // main()'s frame loop: the battle arena's scroll records. Moved out unchanged (D8).
 void fieldArenaScrollFrame(FieldMain* fm) {
   if (fm->arenaShift) {
-    fieldArenaLines(fm, arenaD, arenaRow);
+    fieldArenaLines(arenaD, arenaRow);
     static int apartSaid = 0;
     // ...unless the room is BG1 over BG2 with BG1's math against a sub screen of BG2 alone (the one setup measured): then
     // a row is BG2's pixel at BG2's place and BG1's own pixel (the main screen before its math) at BG1's, mixed in the

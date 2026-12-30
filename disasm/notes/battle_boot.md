@@ -177,8 +177,8 @@ chain"). D1/F4CE clears it with a long store; D1/F4E2 `JSL C0/0005` builds the f
 The fight's own scroll records ($BC89 / $BD09 / $BD89) are out of it too: CD/06B4 is the fight NMI's, so from the first tail
 frame they stand as the last service filled them while C0/2C41 goes on moving `$2C74`-`$2C7A`. A room whose BG2 drifts
 (`$1D35` bit 1 with a speed) shows it. MEASURED, the demo's 0AD (2026-12-26): records 0568 / 02B4 from f4198 on, the counters
-056A / 02B5 .. 0580 / 02C0 on f4199-f4210; every cartridge picture has the starfield at the counters. CtBattleArenaScrollDelta
-gives no shake while `gBattleTailHdma` is set; before, the difference passed for a shake of BG2 alone and held the stars for
+056A / 02B5 .. 0580 / 02C0 on f4199-f4210; every cartridge picture has the starfield at the counters. CtBattleLinesFill
+takes the scrolls of those frames from the field's channels over `$2C70`-`$2C77`; read from the fight's records, the difference passed for a shake of BG2 alone and held the stars for
 12 pictures. Rooms with fights and a drifting BG2 at their first second (`$1D35`-`$1D3A` read in the port, 235 rooms):
 064 065 06B 07E 0AD 16A 16B 179 1A0 1A6 1A7 1C1 1D3. Check: attract-0ad-fight-exit-the-sky-goes-on-vs-rule-cartridge.
 
@@ -189,7 +189,7 @@ yellow all over (50188 px against the port's): WOBJSEL = 00 and CGWSEL = 02 are 
 frames, the last the CD/044A wait's. Their NUMBER is the SPC handshake's (C0/1BE6; battle_exit_fade_poll.md: the port's
 upload is 14 frames on this exit, so its field comes back a frame later); the colour is register state.
 
-The port: CtBattleTailFrame sets `gBattleTailHdma`: 2 on the poll's frames (btFxRead runs no channel: the registers its
+The port: CtBattleTailFrame sets `gBattleTailHdma`: 2 on the poll's frames (CtBattleLinesFill runs no channel: the registers its
 last picture left, BG3's scroll from the words the NMI stored), 1 with DB = 0 (it walks the field's tables through the bits
 of `$28` instead of the fight's, and the arena's bake takes TM / TS and CGADSUB from the same place, field_nmi.c). Leg 137v
 f11004-f11042 are the cartridge's, 0 px. **The port draws no picture of the one CD/0446 wait after the song**: its upload is a
