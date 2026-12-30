@@ -19,6 +19,9 @@
 > others; raw offsets 6,406 -> 5,178). The per-object rows (`$0A00-$1C81,X`) keep their numbers there unless
 > `field_vm.h` names the byte: they are named with P2's slice of the field objects. `lz.c` (the data layer) keeps its
 > numbers.
+> The window wipe and four stages (2026-12-26): `src/wipe.c` 24 -> 8, `src/seq_entry3.c` 23 -> 1, `src/seq_entry4.c` and
+> `src/seq_entry13.c` to 0, `src/seq_entry4pic.c` and `src/seq_entry7pic.c` 16 -> 1; seventeen names new. The eleven left are
+> scratch: `$00F0-$00F4`, and the caller's bytes the seed C3/02DD folds in, whatever they hold.
 > The sequence stages (2026-12-18): 63 `SR_*` names in the new `src/seq_ram.h`, 400 indexes in `src/seq_*.c` (raw
 > offsets 5,178 -> 4,784). The per-stage work bytes that mean another thing in another stage and the `D = $0300`
 > parameter block the C3 routines share keep their numbers.
