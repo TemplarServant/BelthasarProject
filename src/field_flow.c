@@ -106,6 +106,7 @@
 #include "field_flow.h"
 #include "field_frames.h"
 #include "field_wide_scenes.h"
+#include "field_wide_rooms.h"
 #include "field_sound.h"
 #include "field_state.h"
 #include "field_ram.h"
@@ -460,7 +461,12 @@ void fieldWideLatchFrame(FieldMain* fm) {
 }
 const CtFrameSheetObjs* fieldWideObjs(void) { return &g_sideShown; }
 // This picture's: the last one's where the ROM's own sprites are kept (fieldNmiObjs).
-void fieldWideObjsPlace(const FieldMain* fm) { if (!fm->modObjsHeld) g_sideShown = g_sideObjs; }
+void fieldWideObjsPlace(const FieldMain* fm) {
+  if (fm->modObjsHeld) return;
+  g_sideShown.n = 0;
+  for (int k = 0; k < g_sideObjs.n; k++)             // (none of a room the picture leaves out)
+    if (!fieldRoomsAwayAt(g_sideObjs.e[k].x, g_sideObjs.e[k].y)) g_sideShown.e[g_sideShown.n++] = g_sideObjs.e[k];
+}
 // The animation frame the sides show object `o` in this frame, or -1: not theirs.
 int fieldWideObjFrame(int o) {
   for (int k = 0; k < g_sideObjs.n; k++) if (g_sideObjs.e[k].obj == o) return g_sideObjs.e[k].af;

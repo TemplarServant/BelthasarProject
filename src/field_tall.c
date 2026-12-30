@@ -92,6 +92,7 @@
 #include "field_worldloop.h"
 #include "field_audioloop.h"
 #include "field_wide.h"
+#include "field_wide_rooms.h"
 #include "field_bcompose.h"
 #include "field_worldloop.h"
 #include "field_tall.h"
@@ -295,6 +296,7 @@ void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
       } else if (CtSceneActorCount(fm->f.vm) > 1 && CtSceneActorHidden(fm->f.vm, o)) continue;
       const int sx = ax - cx, sy = ay - by;
       if (sx < -48 || sx >= w + 48 || sy < -8 || sy >= rows + CT_SPR_H) continue;   // (its sprite cannot reach the band)
+      if (fieldRoomsAwayAt(ax, ay)) continue;            // (of a room the picture leaves out)
       int k = fieldWidePaintKey(fm, o, ay), j = n++;
       for (; j > 0 && key[j - 1] > k; j--) { ord[j] = ord[j - 1]; key[j] = key[j - 1]; }
       ord[j] = o; key[j] = k;

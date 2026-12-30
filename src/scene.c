@@ -247,6 +247,8 @@ static const int16_t* gDrawRowDx; static int gDrawRowN, gDrawRowY0;
 // The canvas pixels a layer's VRAM tilemap draws instead of its map (CtFieldSceneSetRing): draw_layer leaves them out
 // and draw_ring puts the tilemap's cells there. NULL = none.
 static const uint8_t* gDrawSkip;
+static const uint8_t* gDrawAway;         // CtFieldSceneSetAway's cells for the layer being drawn (NULL: none), and the metatile there
+static int gDrawAwayTile;
 // A map-built layer is the tilemap C0/794E (BG2) / C0/7CB5 (BG3) fill, not the map: its first 32x32 half is the map's
 // metatiles (0..15, 0..15) and its second half (+$400 words) is, when the map is wider than 16, its columns 16..31 of rows
 // 0..15 (C0/7991 / 7D28, the half to the right: 64x32); else when it is taller, its rows 16..31 of columns 0..15 (C0/79AE /
@@ -267,6 +269,7 @@ static void mapRingCell(int lw, int lh, int mx, int my, int* mr, int* mc) {
                        if (*mr >= lh) *mr %= lh; }       // (a map under 32 rows: C0/79CF reads past it; bounds only)
   else               { *mr = ((my % 16) + 16) % 16; *mc = ((mx % 16) + 16) % 16; }
 }
+enum { AWAY_CELLS = 128 };   // (the largest map, 64 metatiles a side, in 8-px cells)
 static void draw_layer(uint8_t* px, uint8_t* cov, int W, int H, const uint16_t* tiles, int lw, int lh,
                        const Meta* metas, int nmeta, const uint8_t* chips, const uint8_t* present,
                        int nchips, uint8_t pal[128][3], int prio, uint8_t bit, uint8_t* priomask,
@@ -299,6 +302,7 @@ static void draw_layer(uint8_t* px, uint8_t* cov, int W, int H, const uint16_t* 
         // A chip the VRAM still holds from an earlier upload (CtFieldScenePicHold) shows that metatile's corner.
         int tk = ti;
         if (held) { uint16_t hv = held[(mr * 2 + k / 2) * (lw * 2) + mc * 2 + (k & 1)]; if (hv != 0xFFFF) tk = hv; }
+        if (gDrawAway && gDrawAway[(mr * 2 + k / 2) * AWAY_CELLS + mc * 2 + (k & 1)]) tk = gDrawAwayTile;
         if (tk >= nmeta) continue;
         const Corner* c = &metas[tk].c[k];
         if (c->chip >= nchips || !present[c->chip]) continue;
@@ -483,7 +487,8 @@ static void draw_ring(uint8_t* px, uint8_t* cov, int W, int H, const RingOv* o, 
 typedef struct { const uint16_t* tiles; int lw, lh; const Meta* metas; int nmeta;
                  const uint8_t* chips; const uint8_t* present; int nchips;
                  const uint8_t* tprio; int tpw, tph; int sox, soy; int mapRing; const uint16_t* held;
-                 const RingOv* ov; const uint8_t* ovMask; int ovCx, ovCy; } LInfo;
+                 const RingOv* ov; const uint8_t* ovMask; int ovCx, ovCy;
+                 const uint8_t* away; int awayTile; } LInfo;
 
 // The canvas column a still backdrop's column c shows (CtFieldSceneSetStill): the 256 columns from vw show the view's
 // [vx, vx + 256) -- the same columns when the view is in the picture's middle -- and a column past either edge the one
@@ -518,11 +523,11 @@ static void draw_pass(uint8_t* px, uint8_t* cov, int W, int H, int targets, uint
     const int16_t* rows = gDrawRowDx;
     if (order_bit[i] != BL3 || tp) gDrawRowDx = NULL;  // (the rows are BG3's; a still backdrop keeps one offset)
     const uint8_t* skip = (!tp && L->ov && L->ov->n) ? L->ovMask : NULL;   // (a still backdrop, a mod: the map's)
-    gDrawSkip = skip;
+    gDrawSkip = skip; gDrawAway = L->away; gDrawAwayTile = L->awayTile;
     draw_layer(tp ? tp : px, tp ? tc : cov, W, H, L->tiles, L->lw, L->lh, L->metas, L->nmeta,
                L->chips, L->present, L->nchips, pal, order_prio[i], (uint8_t)order_bit[i], tp ? tm : priomask,
                L->tprio, L->tpw, L->tph, L->sox, L->soy, L->mapRing, L->held);
-    gDrawSkip = NULL;
+    gDrawSkip = NULL; gDrawAway = NULL;
     if (skip) draw_ring(px, cov, W, H, L->ov, L->ovCx, L->ovCy, L->chips, L->present, L->nchips, pal, order_prio[i],
                         (uint8_t)order_bit[i], priomask);
     gDrawLvl = lvl;
@@ -614,7 +619,19 @@ typedef struct {
   int ringPad;
   // A layer whose tilemap is 32 columns wide as this frame's lines read it (CtFieldSceneSetRingSize); 0: 64x32.
   int ringNarrow[3];
+  // The cells the picture leaves out (CtFieldSceneSetAway, a mod), AWAY_CELLS a side: these layers (BL1..) show the metatile
+  // of the empty cell (awayX, awayY) there. `awayKey` names what is in it, 0: none.
+  uint8_t* away; uint32_t awayKey; int awayLayers, awayX, awayY;
 } SceneData;
+// What layer L (0..2) shows in those cells: the metatile, or -1: the layer goes on (it is not one of theirs, or its map is not
+// BG1's size, so its cells are not the same places).
+static int sceneAwayTile(const SceneData* sd, int L) {
+  const uint16_t* t = L == 0 ? sd->l1t : L == 1 ? sd->l2t : sd->l3t;
+  const int w = L == 0 ? sd->w1 : L == 1 ? sd->w2 : sd->w3, h = L == 0 ? sd->h1 : L == 1 ? sd->h2 : sd->h3;
+  if (!sd->awayKey || !t || !(sd->awayLayers >> L & 1) || w != sd->w1 || h != sd->h1 || w > AWAY_CELLS / 2 || h > AWAY_CELLS / 2 ||
+      sd->awayX >= w || sd->awayY >= h) return -1;
+  return t[sd->awayY * w + sd->awayX];
+}
 // BG3's characters, empty: the file's `n` first, then room up to the 1024 a tilemap word names.
 static void sceneBg3Room(SceneData* sd, int n) {
   sd->nfile3 = n; sd->nchips3 = n > 0x400 ? n : 0x400;
@@ -633,7 +650,7 @@ static void sceneCanvasCells(const SceneData* sd, int* cw, int* ch) {
 static void CtFreeSceneData(SceneData* sd) {
   free(sd->chips12); free(sd->pres12); free(sd->meta12);
   free(sd->chips3); free(sd->pres3); free(sd->meta3); free(sd->file3);
-  free(sd->l1t); free(sd->l2t); free(sd->l3t); free(sd->tprio);
+  free(sd->l1t); free(sd->l2t); free(sd->l3t); free(sd->tprio); free(sd->away); sd->away = NULL; sd->awayKey = 0;
   for (int i = 0; i < 3; i++) { free(sd->held[i]); sd->held[i] = NULL; sd->heldN[i] = 0; }
   for (int i = 0; i < 3; i++) { free(sd->rovMask[i]); sd->rovMask[i] = NULL; sd->rov[i].n = 0; }
   free(sd->animChips); free(sd->chipAnimDesc); free(sd->palAnimDesc); free(sd->prevChips); free(sd->bakeCov); free(sd->bakeMotCov); free(sd->bakeMain); free(sd->bakeMainLvl); free(sd->bakeSubLvl); free(sd->bakeSub); free(sd->bakeSubCov);
@@ -809,6 +826,7 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
   LInfo li2 = { sd->l2t, sd->w2, sd->h2, sd->meta12, 512, sd->chips12, sd->pres12, 768, NULL, 1, 1, sd->l2ox, sd->l2oy, (sd->mapBuilt & 0x02) != 0, sd->held[1] };
   LInfo li3 = { sd->l3t, sd->w3, sd->h3, sd->meta3, 256, sd->chips3, sd->pres3, sd->nchips3, NULL, 1, 1, sd->l3ox, sd->l3oy, (sd->mapBuilt & 0x04) != 0, sd->held[2] };
   { LInfo* lis[3] = { &li1, &li2, &li3 };                 // the tilemap's own cells (CtFieldSceneSetRing)
+    for (int L = 0; L < 3; L++) { lis[L]->awayTile = sceneAwayTile(sd, L); lis[L]->away = lis[L]->awayTile >= 0 ? sd->away : NULL; }
     for (int L = 0; L < 3; L++)
       if (sd->rov[L].n && sd->rovMask[L] && sd->rovW == CW * 16 && sd->rovH == CH * 16) {
         lis[L]->ov = &sd->rov[L]; lis[L]->ovMask = sd->rovMask[L]; lis[L]->ovCx = sd->rovCx; lis[L]->ovCy = sd->rovCy;
@@ -1336,13 +1354,14 @@ static void gridFill(const SceneData* sd, int L, int gw, int gh, uint32_t* grid,
   const uint16_t* tiles = L == 0 ? sd->l1t : L == 1 ? sd->l2t : sd->l3t;
   const int lw = L == 0 ? sd->w1 : L == 1 ? sd->w2 : sd->w3, lh = L == 0 ? sd->h1 : L == 1 ? sd->h2 : sd->h3;
   const Meta* metas = L == 2 ? sd->meta3 : sd->meta12; const uint8_t* present = L == 2 ? sd->pres3 : sd->pres12;
-  const int nmeta = L == 2 ? 256 : 512, nchips = L == 2 ? sd->nchips3 : 768, mapRing = L && (sd->mapBuilt & (1 << L));
+  const int nmeta = L == 2 ? 256 : 512, nchips = L == 2 ? sd->nchips3 : 768, mapRing = L && (sd->mapBuilt & (1 << L)), awayTile = sceneAwayTile(sd, L);
   for (int y = 0; y < gh; y++)
     for (int x = 0; x < gw; x++) {
       int mr = y / 2, mc = x / 2; const int k = (y & 1) * 2 + (x & 1);
       if (mapRing) mapRingCell(lw, lh, mc, mr, &mr, &mc);
       int tk = tiles[mr * lw + mc];
       if (sd->held[L]) { const uint16_t hv = sd->held[L][(mr * 2 + k / 2) * (lw * 2) + mc * 2 + (k & 1)]; if (hv != 0xFFFF) tk = hv; }
+      if (awayTile >= 0 && sd->away[(mr * 2 + k / 2) * AWAY_CELLS + mc * 2 + (k & 1)]) tk = awayTile;
       grid[(size_t)y * gw + x] = tk < nmeta ? cornerCell(&metas[tk].c[k], present, nchips) : 0;
       if (meta) meta[(size_t)y * gw + x] = (int16_t)(tk < nmeta ? tk : -1);
     }
@@ -1505,10 +1524,12 @@ void CtFieldSceneLayerWhole(void* h, int i, uint8_t* rgb, uint8_t* cov) {
   SceneData* sd = (SceneData*)h; static const int ordLay[6] = { 2, 1, 0, 1, 0, 2 };
   const int L = ordLay[i], W = sd->layW[i], H = sd->layH[i], mapRing = L && (sd->mapBuilt & (1 << L));
   memset(rgb, 0, (size_t)W * H * 3); memset(cov, 0, (size_t)W * H);
+  gDrawAwayTile = sceneAwayTile(sd, L); gDrawAway = gDrawAwayTile >= 0 ? sd->away : NULL;
   if (L == 2 ? sd->has_l3 : 1)
     draw_layer(rgb, cov, W, H, L == 0 ? sd->l1t : L == 1 ? sd->l2t : sd->l3t, L == 0 ? sd->w1 : L == 1 ? sd->w2 : sd->w3, L == 0 ? sd->h1 : L == 1 ? sd->h2 : sd->h3,
                L == 2 ? sd->meta3 : sd->meta12, L == 2 ? 256 : 512, L == 2 ? sd->chips3 : sd->chips12, L == 2 ? sd->pres3 : sd->pres12,
                L == 2 ? sd->nchips3 : 768, sd->pal, i >= 3, L == 0 ? BL1 : L == 1 ? BL2 : BL3, NULL, NULL, 0, 0, 0, 0, mapRing, sd->held[L]);
+  gDrawAway = NULL;
 }
 // CT_MAPVERIFY=3 (map_verify.c mapStir): the scene changed as the game may, by `n`: a cell, a colour, a character, a layer's place.
 // 1, 2 and 3 are put back by the same call again (they swap).
@@ -1790,6 +1811,14 @@ int CtFieldSceneSetGlowBand(void* h, int on) {
   SceneData* sd = (SceneData*)h;
   if (!sd || sd->glowBand == (on != 0)) return 0;
   sd->glowBand = (uint8_t)(on != 0);
+  return 1;
+}
+int CtFieldSceneSetAway(void* h, const uint8_t* cells, uint32_t key, int layers, int emptyX, int emptyY) {
+  SceneData* sd = (SceneData*)h;
+  if (!sd || sd->awayKey == key) return 0;
+  if (key && !sd->away && !(sd->away = (uint8_t*)CtSpare(AWAY_CELLS * AWAY_CELLS, "away"))) return 0;
+  if (key) memcpy(sd->away, cells, AWAY_CELLS * AWAY_CELLS);
+  sd->awayKey = key; sd->awayLayers = layers; sd->awayX = emptyX; sd->awayY = emptyY;
   return 1;
 }
 int CtFieldSceneSetStill(void* h, int bits, int vx, int vw) {

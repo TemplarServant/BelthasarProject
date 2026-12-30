@@ -28,6 +28,9 @@ uint8_t* CtFieldSceneBake(void* h, int* outW, int* outH, uint8_t** outPrioMask);
 // repeated; 0 = the plain bake. Returns 1 when changed (re-bake).
 int CtFieldSceneSetStill(void* h, int bits, int vx, int vw);
 int CtFieldSceneSetGlowBand(void* h, int on);
+// The cells the picture leaves out (field_wide_rooms.c, a mod): 128 x 128 bytes, one an 8-px cell of the map, copied; the layers
+// in `layers` (BG1 1, BG2 2, BG3 4) show the metatile of cell (emptyX, emptyY) there. `key` names the set, 0: none. 1 = re-bake.
+int CtFieldSceneSetAway(void* h, const uint8_t* cells, uint32_t key, int layers, int emptyX, int emptyY);
 // A mod's picture (widext.h): five planes of w x h metatile ids drawn with this scene's palette and the given chip sets,
 // metatile definitions (else this scene's) and pixel sheets into rgb ((16 w) x (16 h) x 3) and cov (BL1 under the
 // sprites, BL2 / BL3 over them, 0 = nothing); 1 = done. steamPal (128 LE BGR555, or NULL): the colours the sheets were
