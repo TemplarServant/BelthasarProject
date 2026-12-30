@@ -590,7 +590,7 @@
       "pin": [
         "title-intro-cmp: swing frame"
       ],
-      "tier": "quick",
+      "tier": "full",
       "timeout_s": 90,
       "mutations": [
         {
@@ -10563,7 +10563,7 @@
       "pin": [
         "^verifyframe: "
       ],
-      "tier": "quick",
+      "tier": "full",
       "timeout_s": 180,
       "notes": "THE OAM-LEVEL DRAW COMPARE, END TO END -- our own draw list through our own OAM production, against the oracle's OAM. The sibling verifyframe-oam-lockstep grades the same pipeline but on the ORACLE's draw list: CtPortRunFrame opens with CtPortCopyWramFromOracle, which pulls the whole 128 KB in, $0E00/$0E80/$0E81 included. So a port whose own list is right but whose OAM builder walks the WRONG list reads clean there -- each piece graded, the composition not, the same shape that hid the dead object-collision path for three commits. WHAT WAS ALREADY COVERED, link by link: $1A81 script visibility (vmdiff-draw-visibility), $0F00 activation (vm-activation-pass-0F00), the draw LIST itself inside vmdiff-framelegs-party3's write mask -- and that ownership is MUTATION-PROVEN, not assumed: forcing the wrong bucket in CtObjListLink takes $0Exx divergences 0 -> 7 and the wmask total 23 -> 36 -- and list -> OAM by --sweepstage2 / --sweepdrain / --checkstage1 / --checkoam. This check is the composition of them. WHY IT LIVES HERE AND NOT IN --vmdiff: that harness's memory model is $7E plus $7F:0000-03FF only, and w8() SILENTLY DROPS $7F:0400+ (counted as gWmDropped), so the staged OAM records at $7F:4BC0 are not addressable there at all. So the list is rebuilt inside this mode instead, by OUR legs in C0/A810's exact loop order: A82D's `JSR C0/A88D / BCC` gate, then A838's AB45 screen position, then A83B's A9CD link, per object, skipping what A81B/A822/A826 skip ($1100 bit7 and class 7). `ourList linked 606` IS THE ANTI-VACUITY ASSERTION and is pinned: the sibling check reads `ourList linked 0`, so the two lines together prove the rebuild ran here and did not run there. It is also what caught my first cut -- omitting the A88D gate linked 109 objects too many (emit 715 vs 606) and produced 28243 mismatches that were the HARNESS's fault, not the port's. A 0-mismatch line with a 0 link count would be meaningless. MUTATIONS, and the split between them is the point. Making CtObjListLink insert itself as the bucket TAIL instead of the head (dropping AA00's `r[$0E00+bucket] = idx`) gives 720 NON-attr mismatches HERE and ZERO in verifyframe-oam-lockstep -- a defect only this check can see, because the sibling is walking the oracle's list. Conversely, forcing the wrong bucket (`bucket ^= 2`) leaves BOTH OAM runs at 0 and is instead caught by vmdiff-framelegs-party3's write mask (0 -> 7 $0Exx divergences, total 23 -> 36). So ORDER is graded here and BUCKET ASSIGNMENT is graded there; neither check subsumes the other and both are needed. Stated because a single green line invites the assumption that one of them is redundant. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (VERIFYFRAME_OURLIST=1 rebuilds the draw list with our legs (src/main.c ~line 13093 CtObjListLink, src/move.c line 6564) before our OAM production. The notes measured this exact mutation: 'dropping AA00's r[$0E00+bucket] = idx gives 720 NON-attr mismatches HERE and ZERO in verifyframe-oam-lockstep'. ).",
       "mutations": [
@@ -13407,7 +13407,7 @@
       "pin": [
         "^hand-page "
       ],
-      "tier": "quick",
+      "tier": "full",
       "timeout_s": 300,
       "mutations": [
         {
@@ -20684,7 +20684,7 @@
     },
     {
       "name": "host-pace-follows-the-screens-refresh",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "python",
         "tools/pace_lock_cmp.py"
@@ -30338,7 +30338,7 @@
       "pin": [
         "^attract-battle-sfx: "
       ],
-      "tier": "quick",
+      "tier": "full",
       "timeout_s": 600,
       "exclusive": true,
       "note_pass": "the demo battle's field-side sound is `70 01` / `70 00` and the driver's SFX set equals the cartridge's during and after",
@@ -30395,7 +30395,7 @@
       "pin": [
         "^slot1-cmp: "
       ],
-      "tier": "quick",
+      "tier": "full",
       "timeout_s": 600,
       "exclusive": true,
       "note_pass": "obj0's slot 1 re-runs after a battle (C0/0330) and a menu (C0/0206) exactly as on the cartridge: the same ops, obj0 untouched, the mailbox in the cartridge's order",
@@ -30446,7 +30446,7 @@
       "pin": [
         "^attract-07d-pcpal: "
       ],
-      "tier": "quick",
+      "tier": "full",
       "timeout_s": 600,
       "exclusive": true,
       "note_pass": "Crono/Frog/Robo in the attract's 07D battle are drawn with their seat slots' CGRAM rows, equal to the cartridge's",
@@ -33123,7 +33123,7 @@
     },
     {
       "name": "attract-world7-colour-math-vs-oracle",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "python",
         "tools/attract_bg_cmp.py",
@@ -35702,7 +35702,7 @@
       "pin": [
         "^artpack-check: "
       ],
-      "tier": "quick",
+      "tier": "full",
       "timeout_s": 240,
       "notes": "An art pack's pictures in colours of their own (docs/ART_PACKS.md). `painted`: every colour says its place in the file, so a pixel shown in the wrong one, or in another colour, tells; the same colours part transparent have to be mixed that much with the picture without the figure, once, though two pieces of the figure lie on each other (31 pixels in frames 3 and 5 of sheet 268). 164, sheet 391: the same between two frames, by the drawer that has the map's layers and (`!`) by the one that moves the frame's pixels. `tinted`: sheet 422 in scene 33 wears other clothes (three of its colours darker or lighter): a colour near one of them goes with it. `85`: sheet 94 cycles its palette, which has equal colours and, in the sheet, a black last three (the weapon's, for the party): unedited art saved in full colour still gives the game's picture. Measured whole on 2026-12-22: every sheet in full colour over the attract demo (1,819 pictures) and the 512 scenes (79,708 figures), 0 differ.",
       "mutations": [
@@ -37486,7 +37486,7 @@
       "pin": [
         "^shotluma: f283[3-6] loc=01C"
       ],
-      "tier": "quick",
+      "tier": "full",
       "timeout_s": 180,
       "note_pass": "the window wipe's first frames stay black and the curtain opens on its own slit, as the cartridge's do -- no lit frame of the whole scene before it",
       "notes": "DERIVED 2026-09-17 (disasm/notes/field_window_wipe.md). USER ITEM (translated from Portuguese): 'the screen blinks before the curtain', with a savestate at the moment (loc 01C, $0119 = 00, $011E = 01, no wipe armed). The port presented ONE fully lit unmasked frame just before the curtain: C0/22D8 writes the mask shadows and `2302 LDA #0F / STA $19` in the same call, and the port took the brightness LIVE while the edge table that frame's HDMA channel 7 reads was built one main loop earlier and so is still empty. MEASURED against the cartridge on loc 01C's FF 93 (CT_SHOTS_LUMA against --peek's own frames): cartridge arm f769 mean 0, f770 mean 0, f771 mean 0, f772 mean 4.6 -- the wipe's first slit -- while the port read 0, 46, 4, 4. 46 is the whole scene. `ct.exe --wipedump build/_pal/w768.state <k>` shows the cartridge's own window is EMPTY on that frame too (call 1: W2 = 0..0 on every visible line, HDMA ch7 disabled; call 2: W2 = 0..235), so what keeps it black is the brightness, which the NMI pushes before the main loop runs. The composite now shows it one pass late (field.c brShown) and the port reads 0, 0, 0, 4. THE SAME CHANGE moved two other pins by a frame with their pictures unchanged: attract-fade-rate-01B-vs-oracle keeps its 50425 / 53248 against the same oracle f1384 one port frame later, and field-gameover-reboots-to-title's ramp samples shift while its reset (f1015) and its loc 1B1 (f1080) do not. | RE-ANCHORED 2026-09-23 (op 0xD4 through C0/394E + the PC loader's $1101/$018D stores): the attract's first hub is 66 frames like the logical oracle's (was 58) and every hub leave ends its visit, so this vehicle's numbering moved +8 here -- measured on the $0100/$0119/$1E00 timeline of the old binary against the new; the content at the new frame is the one pinned before. ==== 2026-09-28 (the count after a load), RE-ANCHORED -6: after a location load the scheduler's countdown $1001,X is the fill's 00 (C0/5786), re-armed only by an fn0 `87` (C0/488B), so the first queue build (C0/59F0 `LDA $01,X / BEQ`) visits EVERY object -- measured on the rule oracle at 16E, 0AD, 0E6, 112 and on loc 468's stairs. The port wrote the period there, so a period-4 object's first visit came 3 frames late; every leg with one now ends up to 3 frames earlier. (Same commit: op 0x0A's kill is only $1100 = 80 and a later load op revives the object; the follower PC arms' $0B8A/$0D00/$1700/$1000 stores; C0/286C's C0/6F79.) The new frame was found by comparing every frame within 5 of the $0100/$0119/$1E00 shift of this check's vehicle. The content at the new frame is the one pinned before.\n\nRE-PIN 2026-09-29: f2807..f2810 = 0, 0, 4, 6. the brightness is no longer held one pass back (field.c brShown is gone): the NMI uploads INIDISP with OAM and CGRAM, and every field fade was one frame late against the P+2 rule (ct-frame-alignment-p2; the Telepod's `FF 80` ramp from the cartridge's own WRAM, gate_warp_fd_family.md sec. 10). The wipe's first frame, which the lag had been kept for, now takes the window the NEXT C0/22D8 call writes, through the set the NMI after the frame programs -- channel 7 reads the data live while that call runs (field_window_wipe.md, last section). MEASURED on the rule's attract (rule_s2700 + 226, loc 01C `FF 93`): call 1 at logic 227 writes $0119 = 0F and $0128 bit 7; thumbnails 228..231 = 0, 4.4, 6.7, 8.9 (228 black, 229 call 2's slit, leftmost lit x 232). The port's f2808..f2811 = 0, 4, 6, 8 -- the same frames on the P+2 rule, one earlier than before, and no lit unmasked frame. The mutation that took the brightness live is gone with the lag; the new one draws this call's table. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): The 01C curtain's first frames, 29 frames later (the attract vehicle: +30 from the first `10 18` priced like the rule's cartridge, -1 at 1F5's world load): the luma sequence f2829-f2840 under the rule is the base's f2800-f2811 value for value (0 .. 0, 0, 0, 4, 6, 8). ==== RE-PINNED 2026-10-21 (the location and world loads walked, disasm/notes/field_load_cost.md sections 9-10): the port's black frames are priced from the ROM now -- every attract world load's stall equals the cartridge's (35/37/33/36/41 frames from the commit to the first play-clock tick, the rule's oracle from power-on), the field loads' commit->ramp agree but four +-1s, and tools/attract_divergence.py (ATTRACT_DIV_STATE=boot) gives every visit the cartridge's length to a frame (HEAD: 1F5 267/271, 1F7 389/392, 1B1 602/609 ...). The port's attract therefore runs 91..87 frames ahead of the cartridge throughout (HEAD drifted 86 -> 61); a frame pinned in a later segment moved by that segment's change. 01C's first lit frames -3 with its segment: the same 0 / 0 / 4 / 6. ==== RE-PINNED 2026-10-21 (b) (the load's sound handshakes against the cartridge's SPC, disasm/notes/field_load_cost.md sec. 11: the load's posts before the frame's SPC slice, the world exit's lead, the song loader's head priced instruction by instruction -- C7/09FD + C7/0A12's cull walk among them -- and the world pass's upload on the world's own background): the route's loads now take the cartridge's frames on 44 of 50 (37 before) and the --boot attract's on all but 1201. The --scene 433 vehicle, whose SPC starts cold inside 1B1 rather than with the cartridge's power-on history, moves +1 from the 01C song upload (f2823) and +2 from 7D00 (f6308; --selftest: from f4083), the --boot vehicle +1 from B101 f7268 to 8700 (f9871, HEAD's -1 at 7324 and +1 at 8700 both gone). Sample frames moved by that delta and the pinned values found again byte for byte; counts and digests re-pinned with their invariants unchanged (0 mismatches, identical). ==== RE-PINNED 2026-10-21 (c) (the attract vehicle plays the power-on, docs/TESTING.md \"The attract vehicle\"): a cold `--scene 433` is now the power-on run on a blank cart (the reset's driver upload, scene 0, 1B1's load and its sound posts) numbered from that run's frame 27, so its SPC carries the cartridge's history and every attract load takes the cartridge's frames but 1201's (before: 1C00 and 7D00 +1). Against (b) it moves 0 before f2824, -1 from f2824, -2 from f6310, -1 from f7243, -2 from f9846 (`--selftest`: -1 from f2824, -2 from f4085, -1 from f7594); sample frames moved by that and the pinned values found again. Counters that start at power-on now include the 27 frames before: the play clock $0400 +22 (the rule's cartridge reads 2601 at the 1F5 commit, as the port now does; it read 1001), gVmTick +17, the visits +1, the sample totals +14,418 (27 x 534); invariants unchanged (0 mismatches, identical). ==== SHARES ITS RUN (2026-10-24, tools/regress_share.py): argv and env are the group's (attract-hub-df-reboot-visits-65mbc, attract-2300ad-fade-in-after-credits-init, attract-palette-rows-vs-oracle, field-scroll-mask-entry-camera-1b0, attract-names-zero-vs-oracle, attract-0db-lead-walk-camera-pan-vs-oracle, attract-credits-opening-cost-vs-oracle, attract-112-drift-duration-vs-oracle, ow-bg3-animator-only-with-its-object, load-ramp-gate-011e-at-entry, field-wipe-close-leaves-the-window-standing, attract-087-ice-sword-damage-vs-oracle, attract-play-clock-ticks-on-every-nmi-latch, ow-native-frames-between-equal-the-composed-frame), proved to grade this check exactly as its own run did (it was: build/Belthasar.exe --assets ct_assets.dat --scene 433 --selftest --frames 2841); tools/regress.py runs the group once. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_state.c; its find is there verbatim, the same edit.",
@@ -37546,7 +37546,7 @@
       "pin": [
         "^shotluma: f(266[89]|267[0-5]) loc=16E"
       ],
-      "tier": "quick",
+      "tier": "full",
       "timeout_s": 180,
       "note_pass": "the curtain shuts and STAYS shut: the window the closing wipe left standing still masks the frame its completion runs on, so nothing flashes after it",
       "notes": "DERIVED 2026-09-17 (disasm/notes/field_window_wipe.md). USER ITEM, second savestate: 'after the curtain closes, there is one more blink' (build/ct_debug.state at loc 16E, $0350 = 01, $0351 = 0C, $013C = 03 -- mid-close). THE ROM: the window registers keep the last value HDMA channel 7 gave them when the channel stops, and TMW ($7F:1522) decides whether the layers are windowed. The OPENING wipes tear it down themselves -- C0/406C (op 92) and C0/40FE (93) are `STZ $39` then `$7F1522 = $7F1523 = 0` and `$0BD9/DA/DB/DD = 0`, and C0/2307 does the same from C0/22D8's else arm but only for `$013C < 2` (`2307 LDA $3C / CMP #02 / BCS ->2329`). The CLOSING ones (94/95, $013C 3 and 2) do NOT: their completion writes `$19 = 0` and `$0139 = 0` and leaves TMW at $17 with the edge fully closed. fieldWipeWindow gated on `$0350` and `$0139 == 3`, so the port threw the window away on the completion frame; with the brightness one pass behind (brShown) that frame drew the whole scene at full brightness -- `shotluma` mean 168 at f2647, where the cartridge holds 0 from f608 on (its own close reads 71.5, 60.2, 47.3, 33.8, 20.6, 6.6, 0.1, 0, 0 ... with no spike). The gate is now TMW alone. Graded here on the close's tail: 7, 7 and then black. ==== 2026-09-18 (d), THE VIRTUAL BEAM (CLAUDE.md's one exception, the zelda3 model; field_window_wipe.md \"The virtual beam\"): the close's tail is the same shape -- the last lit frames 6, 6 (were 7, 7; the cartridge's f606 is 6.6), then 0 on the completion frame and after: the window stays standing -- only the walk the curtain takes changed. ==== 2026-09-19, THE ATTRACT'S FIVE REPORTED DEFECTS (disasm/notes/load_ramp_gate.md 6, battle_hud_band_anim.md 8, field_window_wipe.md, battle_boot_turns.md, ow_player_sprite.md). A sequence's C0/3FD6 stack reset now abandons an in-flight C0/2848 ramp, tail and all, so a `DE` staged inside it leaves $011E = 1 and the next location skips its ramp: 0A5 and 0E6 stay black to their curtain as on the cartridge, and every later frame of the demo comes 8 (0A5 -> 07D) to ~20 frames (1B1 on) earlier. The window wipe's channel reads the table set $0153 names (the sets' pointers never move), a new step every frame, and C0/2848's entry frame flips $0153 once (C0/286C -> C0/0B28 -> FD/C2C1). D1/F83D (the HUD band's COLDATA gradient) and CF/FB7D-FB8C ($EC, the band layout) run at the battle boot; the HUD band is read from HDMA channel 0's table; the overworld lead's pose machine runs only with a $3404 block. This check moved with it. The close now steps every frame: the cartridge's own brightness through it is 84.6 79.2 .. 12.6 6.1 1.6 0.1 0, the port's .. 12 6 1 0 0 (the pairs 6 6 were the every-other-frame cadence); no bright frame after it. | RE-ANCHORED 2026-09-23 (op 0xD4 through C0/394E + the PC loader's $1101/$018D stores): the attract's first hub is 66 frames like the logical oracle's (was 58) and every hub leave ends its visit, so this vehicle's numbering moved +8 here -- measured on the $0100/$0119/$1E00 timeline of the old binary against the new; the content at the new frame is the one pinned before. ==== RE-PIN 2026-09-26 (c): the 16E wipe's seed is now the cartridge's call for call (field-wipe-virtual-beam-walk, graded), so the curtain it draws has the cartridge's shape; these lumas moved with it (the port's own render of that shape -- still a port pin for the picture). ==== 2026-09-28 (the count after a load), RE-ANCHORED -5: after a location load the scheduler's countdown $1001,X is the fill's 00 (C0/5786), re-armed only by an fn0 `87` (C0/488B), so the first queue build (C0/59F0 `LDA $01,X / BEQ`) visits EVERY object -- measured on the rule oracle at 16E, 0AD, 0E6, 112 and on loc 468's stairs. The port wrote the period there, so a period-4 object's first visit came 3 frames late; every leg with one now ends up to 3 frames earlier. (Same commit: op 0x0A's kill is only $1100 = 80 and a later load op revives the object; the follower PC arms' $0B8A/$0D00/$1700/$1000 stores; C0/286C's C0/6F79.) The new frame was found by comparing every frame within 5 of the $0100/$0119/$1E00 shift of this check's vehicle. The same close to the luma: 3, 1, then six black frames (16E's leg ends 3 frames earlier and its wipe 2 more inside it). AND RE-PINNED TO THE CARTRIDGE'S FIVE: after the close the port now holds FIVE black frames on 16E where it held six (f2646-f2650, then 01C at f2651). Rule oracle, the whole-attract capture (build/_divergence/cnt_0928/cache/cart_every1.bin): c2762 luma 4.0, c2763 1.2, c2764-c2768 black on 16E, 01C from c2769 -- five; --monitor 7E0100:2,7E0119:1,7E0350:2 from build/_divergence/audit_0928/fr/rule_s2700.state: $0350 cleared with $0119 = 00 at +66 (C3:023F / C0:40C4), $0100 = 01C at +68 (C0:3B2A). The sixth black frame was the old count's: 16E's DE-staging object made its first visit 3 frames late.\n\nRE-PIN 2026-09-29: the close ends one frame earlier -- f2643 = 3, f2644 = 1, 0 from f2645. the brightness is no longer held one pass back (field.c brShown is gone): the NMI uploads INIDISP with OAM and CGRAM, and every field fade was one frame late against the P+2 rule (ct-frame-alignment-p2; the Telepod's `FF 80` ramp from the cartridge's own WRAM, gate_warp_fd_family.md sec. 10). The wipe's first frame, which the lag had been kept for, now takes the window the NEXT C0/22D8 call writes, through the set the NMI after the frame programs -- channel 7 reads the data live while that call runs (field_window_wipe.md, last section). MEASURED, the rule's 16E close (rule_s2700 + 34, `FF 94` with the screen lit): thumbnails 37..64 = 162.5, 155.0, 148.1, 141.2 ... 10.4, 4.0, 1.2, 0; the port's f2618..f2645 = 162, 155, 148, 141 ... 10, 3, 1, 0, step for step. The window still stands after the close (the TMW gate this check exists for is unchanged): 0 through f2650.\n\nGRADED BY THE TRACE TOO (2026-09-29): with the brightness no longer held back, the completion frame is black by its own $0119 = 00 (C0/40C2), so a dropped window no longer shows in the picture and the mutation survived on the lumas. The window the ROM leaves standing (TMW $17, the edge fully closed) is now pinned from CT_WIPETRACE, which prints while the window stands as well as while a wipe runs: the frame after the close reads `$0350=00 $0139=00 $7F1522=17 ... -> masked l=0 r=255`. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): The 16E closing wipe, 29 frames later (the attract vehicle): side by side the rule's f2672-f2683 shotluma and wipemask lines are the base's f2643-f2654 byte for byte ($0351 1A..1F, the standing window, the 01C load's black), the closing wipe's mask line unchanged. At the old --frames 2655 the run ended mid-scene, before the close. ==== RE-PINNED 2026-10-21 (the location and world loads walked, disasm/notes/field_load_cost.md sections 9-10): the port's black frames are priced from the ROM now -- every attract world load's stall equals the cartridge's (35/37/33/36/41 frames from the commit to the first play-clock tick, the rule's oracle from power-on), the field loads' commit->ramp agree but four +-1s, and tools/attract_divergence.py (ATTRACT_DIV_STATE=boot) gives every visit the cartridge's length to a frame (HEAD: 1F5 267/271, 1F7 389/392, 1B1 602/609 ...). The port's attract therefore runs 91..87 frames ahead of the cartridge throughout (HEAD drifted 86 -> 61); a frame pinned in a later segment moved by that segment's change. The curtain close -4 with 16E (its load one frame longer, the cartridge's d 19): the same luma curve, 3 / 1 / six 0. ==== SHARES ITS RUN (2026-10-24, tools/regress_share.py): argv and env are the group's (attract-hub-df-reboot-visits-65mbc, attract-2300ad-fade-in-after-credits-init, attract-palette-rows-vs-oracle, field-scroll-mask-entry-camera-1b0, attract-names-zero-vs-oracle, attract-0db-lead-walk-camera-pan-vs-oracle, attract-credits-opening-cost-vs-oracle, attract-112-drift-duration-vs-oracle, ow-bg3-animator-only-with-its-object, load-ramp-gate-011e-at-entry, field-wipe-first-frame-not-lit, attract-087-ice-sword-damage-vs-oracle, attract-play-clock-ticks-on-every-nmi-latch, ow-native-frames-between-equal-the-composed-frame), proved to grade this check exactly as its own run did (it was: build/Belthasar.exe --assets ct_assets.dat --scene 433 --selftest --frames 2684); tools/regress.py runs the group once. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
@@ -38950,7 +38950,7 @@
     },
     {
       "name": "attract-07d-frog-squash-colours-vs-oracle",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "python",
         "tools/frame_region_cmp.py",
@@ -39112,7 +39112,7 @@
     },
     {
       "name": "attract-07d-effect-reaches-the-row-above-the-hud-vs-rule-cartridge",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "python",
         "tools/frame_region_cmp.py",
@@ -39274,7 +39274,7 @@
     },
     {
       "name": "attract-0ad-hud-close-no-blink-vs-oracle",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "python",
         "tools/frame_region_cmp.py",
@@ -39448,7 +39448,7 @@
     },
     {
       "name": "attract-1f7-no-lead-sprite-vs-oracle",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "python",
         "tools/frame_region_cmp.py",
@@ -39707,7 +39707,7 @@
     },
     {
       "name": "attract-087-ice-crystal-vs-oracle",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "python",
         "tools/frame_region_cmp.py",
@@ -40467,7 +40467,7 @@
     },
     {
       "name": "attract-087-ice-sword-damage-vs-oracle",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "build/Belthasar.exe",
         "--assets",
@@ -40522,7 +40522,7 @@
     },
     {
       "name": "attract-1f7-lavos-fragments-vs-oracle",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "python",
         "tools/frame_region_cmp.py",
@@ -40684,7 +40684,7 @@
     },
     {
       "name": "attract-1f0-epoch-departure-vs-oracle",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "python",
         "tools/frame_region_cmp.py",
@@ -40858,7 +40858,7 @@
     },
     {
       "name": "attract-1f0-epoch-return-vs-oracle",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "python",
         "tools/frame_region_cmp.py",
@@ -56433,7 +56433,7 @@
         "touch: tall, a notice: 0 px off its colour, 0 px off its box, its text there",
         "touch: tall, a notice over the buttons: 0 px off its colour, 0 px off its box, its text there"
       ],
-      "tier": "quick",
+      "tier": "full",
       "timeout_s": 180,
       "note_pass": "the touch buttons (at rest, pressed, at 45 and 100 % opacity) and a notice with and without them, on a wide and a tall screen: each shape's inside is its colour over the same frame without it, within 5 a channel, borders and labels are there, and nothing else of the picture changes (a build with Dear ImGui)",
       "mutations": [
@@ -56841,7 +56841,7 @@
     },
     {
       "name": "options-no-sprite-limits-gives-back-zombors-thigh",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "python",
         "tools/sprite_limits_check.py"
@@ -58804,7 +58804,7 @@
     },
     {
       "name": "display-picture-size-follows-the-screen",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "python",
         "tools/display_pic_cmp.py"
@@ -60648,7 +60648,7 @@
     },
     {
       "name": "snddrv-lockstep-attract",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "build/Belthasar.exe",
         "--assets",
@@ -60713,7 +60713,7 @@
     },
     {
       "name": "snddrv-lockstep-fuzz",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "build/ct.exe",
         "--snddrvfuzz",
@@ -61237,7 +61237,7 @@
     },
     {
       "name": "keep-music-both-mods-over-the-attract",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "python",
         "tools/keep_music_cmp.py",
@@ -61355,7 +61355,7 @@
       "expect": [
         "genstamp: every state right"
       ],
-      "tier": "quick",
+      "tier": "full",
       "timeout_s": 180,
       "notes": "SRC/DATA FROM AN OLDER GENERATOR (tools/gen_stamp.py, asked by tools/build.py; docs/INFRA.md): git does not track the tables, so a pull that changes a generator leaves the old ones and the build compiled them without a word (2026-12-25: ctEqAyla's 100 words where the code reads 128, on two trees the same day). The check drives the real build.py over a toy project in build/_gen_stamp/ and runs what it builds: a right stamp builds; a changed generator, a changed module of it (a package of tools/ too), a changed generator of a file it reads, a table that is not the one stamped and a make killed half way are refused, naming the table and the command and touching nothing; no stamp warns and builds, unless a table is unlike its tracked shape; no tables, the shapes and a data-free Belthasar are not asked. No ROM.",
       "mutations": [
@@ -61826,7 +61826,7 @@
     },
     {
       "name": "snd-assets-container-equals-rom",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "python",
         "tools/snd_assets_cmp.py",
@@ -61994,7 +61994,7 @@
     },
     {
       "name": "snd-machine-pcm-attract",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "python",
         "tools/snd_machine_cmp.py",
@@ -76153,7 +76153,7 @@
     },
     {
       "name": "display-extra-lines-show-the-room",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "python",
         "tools/display_tall_cmp.py"
@@ -77079,7 +77079,7 @@
         "curtain-intent: a store into the copy: 10 field frames, 0 overworld, 0 lines differ; 21 frames of other lines",
         "curtain-intent: an iris after a closed curtain: 80 field frames, 0 overworld, 0 lines differ; 30 frames of other lines"
       ],
-      "tier": "quick",
+      "tier": "full",
       "timeout_s": 300,
       "note_pass": "the window wipe's lines made again from its direction, its step and the steps' seeds (src/frame.h CtFrameCurtain) are the lines the picture is drawn from, on every frame of the demo's curtains, the field's and the overworld's, of the four ops FF 92-95 and under a text box; one another writer ended has no intent (disasm/notes/field_window_wipe.md, \"The curtain as an intent\")",
       "mutations": [
@@ -77298,7 +77298,7 @@
     },
     {
       "name": "field-map-kept-over-a-change-equals-the-whole-drawn-again",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "python",
         "tools/map_keep_check.py"
@@ -77414,7 +77414,7 @@
     },
     {
       "name": "fight-picture-does-not-depend-on-how-it-is-drawn",
-      "tier": "quick",
+      "tier": "full",
       "argv": [
         "python",
         "tools/fight_rows_check.py"
@@ -77541,7 +77541,7 @@
       "pin": [
         "^tile-ids "
       ],
-      "tier": "quick",
+      "tier": "full",
       "timeout_s": 120,
       "note_pass": "every visible cell of the field's map shows the character its id names, read again from the ROM's packet, or has no id",
       "notes": "docs/DECOUPLING_PLAN.md, P6 step 8; disasm/notes/field_tile_ids.md. CT_TILECHECK compares each visible cell's character with the one its id names (packet, place), each cell of the map with the metatile it says it is a corner of ($F6:2100 / $F6:21C0), and the picture worked out from the packets' characters with the canvas. The cases: animated tiles and the menu's reload, a script's copy at frame 39, a fight (its tiles step a frame late), a tileset that animates tiles without a packet for them (1BF: no id), a caption's BG3 (057: no id). The counts are pinned so a cell that loses its id shows. 'kept' walks from 0AC down to 1BF, whose animated characters are the packet 0AC left at $7F:6000 (C0/6D67 loads nothing for $FF). The three 'sides' cases read the widescreen's sides and the extra lines too (mods), and the background that goes on past the room's edge. 2026-12-24: `copies` counts 242 cells of BG3 more, with no id: loc 01B names characters past the end of its file (disasm/notes/field_bg3_chars_past_file.md sec. 3), and the port draws them from VRAM; that room was compared with the cartridge there (sec. 4: 0 px, $7F:5080-$607F the same). ==== MUTATION [1] RE-TARGETED 2026-12-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
@@ -77767,7 +77767,7 @@
       "pin": [
         "^artmap-check: "
       ],
-      "tier": "quick",
+      "tier": "full",
       "timeout_s": 240,
       "notes": "The scenery of an art pack, a mod (docs/ART_PACKS.md): the tiles of the field and of fights from PNG sheets, on the enlarged picture. `unedited`: the scene's sheets as exported, at 4x, against the plain game enlarged; `noise`: random colours at 2x against the game's own drawing of the same art, one of its four pixels at a time, woven. 12: BG3 over the room; 6: the widescreen's sides and the lines above and below; 75: a still background that goes on mirrored past the view; 12 between frames, by both drawers; 135: a fight, its arena, and at f420 the effect layer over it; 87 and 398: windows; 8: a figure mixed with the scenery, which keeps the game's (`kept`). Measured whole on 2026-12-24 the same way: the 512 scenes in the display's picture, 1,024 pictures, no pixel out of place. 2026-12-24: 135 had 252 and 85 `kept` pixels before the frames between recorded a fighter under an effect's light (#465); they take the pack's art now (the same tree with main just before #465: 252, with it: 0; the plain picture is the same). 197: a sub screen the colour math adds to some layers only; 19 under Lucca's Flare: a fight's effect on the lines above and below. 2026-12-25: 1288061 -> 1288079: #528 closes the Flare's circle in the band of the fight's window; 297 pixels change at frame 900 (480x270), and with btFxRecOn returning 0 the count is 1288061 again.",
       "mutations": [
@@ -77896,7 +77896,7 @@
       "pin": [
         "^artmap-check: "
       ],
-      "tier": "quick",
+      "tier": "full",
       "timeout_s": 240,
       "notes": "The scenery's sheets as files: `--art-export-map <pack> location <n>` writes the sheets the location uses, the lists of locations and sheets agree both ways, every character is shown in the palette row its text names first, a second export leaves what is there; then the sheets `--art-check` refuses, each with its reason, the paint no map shows, names the game never looks for, and the command lines it does not take. `running:433:2400`: the export the options offer, in the middle of the demo and into a pack at 2x whose picture, text, list and pack.ini were edited: the demo's pictures and those four stay as they are, the others come at the pack's 2x.",
       "mutations": [
@@ -77994,7 +77994,7 @@
       "pin": [
         "^artmap-check: "
       ],
-      "tier": "quick",
+      "tier": "full",
       "timeout_s": 240,
       "notes": "Sheets of the scenery in colours of their own, each for one palette row by its name (map/<sheet>.row<r>.png): as exported, saved again as an editor may, the picture is the plain game's in every row; in random colours that are no palette's it is the game's own drawing of the same art, woven (artmap_check.py `noise`), and the cells of the row named show the colours as painted. 6: two rows with a picture each. How a colour follows the palette is tone.h's, which the figures' checks grade. 2026-12-24: 135's 264 `kept` pixels take the pack's art since #465 (art-pack-scenery-lands-pixel-by-pixel's note).",
       "mutations": [
@@ -80472,7 +80472,7 @@
       "pin": [
         "^frame-region-cmp: port f"
       ],
-      "tier": "quick",
+      "tier": "full",
       "timeout_s": 900,
       "mutations": [
         {

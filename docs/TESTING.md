@@ -31,6 +31,21 @@ tools\preflight.ps1                             # Windows wrapper
 Run from anywhere — the script resolves the repo root from its own location and runs
 every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don't fail).
 
+## How much to run (the owner, 2026-12-30: testing took longer than the work)
+
+| When | What | Aim |
+|---|---|---|
+| while working | the checks of what is being changed (`--only`, `tools/check_select.py --run`) | under 2 minutes |
+| before a merge | `--quick`, the change's own full-tier checks and planted faults of the checks it adds or edits | under 15 minutes |
+| ...that moves the pad, a fight, a load or the script machine | also the whole route once, `playthrough.py cmp all -j16 --clock` | about half an hour more |
+| before a release | the full suite once, on the release's tree | overnight at most, never in the way of work |
+
+- The parts run beside each other; the longest starts first. Nothing is graded twice on one tree.
+- A check over 60 seconds is `full`, never `quick`.
+- Speed (`frame_time_ab.py`) is measured only when what runs in every frame changed.
+- A run far over its aim is stopped and looked into. The route took 5.9 hours on 2026-12-30 because the cartridge's kept
+  runs were keyed by the cache's own settings (`playthrough.oracle_env`): setting `CT_ORACLE_CACHE_GB` played all of it again.
+
 ## Speed (2026-10-08, 2026-10-16)
 
 - **The oracle cache** (`tools/ctlib/oracle_cache.py`). A `ct.exe --peek / --monitor / --hdma / --fb` run (--fb without --script) is a pure function

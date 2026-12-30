@@ -1088,6 +1088,13 @@ CART_CACHE = os.path.join(ROOT, 'build', '_playthrough_cart')
 _SHA = {}
 
 
+def oracle_env(env):
+    """The environment that changes what the cartridge plays. Where the oracle cache is and how large it may grow
+    (CT_ORACLE_CACHE*, _VERIFY, _FRESH) changes nothing: in the key it had every leg of the route played again."""
+    return sorted((k, v) for k, v in env.items() if k.startswith(('CT_ORACLE', 'PEEK_')) and
+                  not k.startswith('CT_ORACLE_CACHE') and k not in ('CT_ORACLE_VERIFY', 'CT_ORACLE_FRESH'))
+
+
 def _cart_key(kind, start, pad, extra=''):
     path = _cart_key_under(kind, start, pad, extra, None)
     if path and not os.path.exists(path) and os.environ.get('PT_ORACLE_KEY') != 'exe':
@@ -1113,7 +1120,7 @@ def _cart_key_under(kind, start, pad, extra, oracle_sha):
             _SHA[st] = hashlib.sha1(f.read()).hexdigest()
     h = hashlib.sha1()
     for part in (kind, btnscript(pad), extra, oracle_sha or _SHA['oracle'], _SHA[st],
-                 repr(sorted((k, v) for k, v in RULE.items() if k.startswith(('CT_ORACLE', 'PEEK_'))))):
+                 repr(oracle_env(RULE))):
         h.update(part.encode() + b'|')
     return os.path.join(CART_CACHE, h.hexdigest() + '.' + kind)
 
