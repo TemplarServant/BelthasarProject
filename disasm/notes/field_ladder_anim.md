@@ -89,3 +89,24 @@ not survive a door. Pinned: `field-ladder-climb-anim`, `field-ladder-arrival-til
 **Known gap (asset, not port):** `fieldTileFetch` reconstructs prop1 from the packed collision plane and
 carries only bits 4 and 6, so `9D6E`'s conveyor selector `$5A & 0x0C` is always 0 and `$1D34` can never
 get its **bit 3**. The `$E5` arm is therefore unreachable in this host. Flagged, not faked.
+
+## 6. Standing on the rungs in a RUN, and the menu's way back (2026-12-30)
+
+Player report: *"Crono's animation breaks when he stands on the ladder (the factory of the future)"*, with a snapshot: loc 0E6, the
+lead at (167,840) on the top tile of the ladder down to 0EB, `$1D34` 04, the intent 0000, `$1680,X` 06, `$1681,X` 01, `$0F01,X` 3B.
+
+**The pose is the cartridge's.** `9EA4` leaves `$1680`, so whoever enters the tile SIDEWAYS keeps the walk (01) or the run (06) and
+its first frame: the phase is zeroed on every visit and the ticker takes it to 1 again. He holds it standing, and through left / right
+within the tile, until an up / down (`$1B`) or a step off the tile. MEASURED on the rule's cartridge two ways: driven there from the
+playthrough's 52_factory_floor.state (frame 3B from f295 to the end, 899 frames in the longest drive), and with the snapshot's WRAM spliced
+into a cartridge state of 0E6. The port is byte-equal on the party's animation bytes and positions, and pixel-equal (P+2).
+
+**The menu clears it.** C0/01CC `JSR C0/7F7E` zeroes the whole `$1D` page on the way back to the field (menu_shell_timing.md sec. 12)
+and the arrival C0/9DC3 is not run again, so `$1D34` is 00 until the next accepted step: the lead's first visit after the fade
+takes the direction table's idle arm and he STANDS on the rungs. The port cleared the scene's WRAM, but the controller's page
+(`g_collRam`) kept its own 04 and the lead stayed frozen. `fieldPlayerCollide` now takes the byte from the scene's WRAM, as it does the
+momentum `$1D2A`, and `fieldArrivalTileMode` stores it there. The same line brings it back with F9 and with a seed (both lost
+it), and holds it at 00 through a load's fade as the cartridge does (leg 137h: 08 at f12131 on both sides, the port was at f12119).
+A fight gives the page back whole (C0/0905, both sides by the code; no fight on a ladder was measured).
+
+Checks: `ladder-pose-run-on-vs-cartridge`, `ladder-pose-menu-return-vs-cartridge` (tools/ladder_pose_cmp.py).
