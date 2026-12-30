@@ -977,6 +977,13 @@ static uint8_t s_actOut[2 * 192];
 static void btFxOutMake(void) {
   for (int i = 0; i < 2 * 192; i++) { int v = (i % 192 - 64) >> (i / 192); v = v < 0 ? 0 : v > 31 ? 31 : v; s_actOut[i] = (uint8_t)(v << 3 | v >> 2); }
 }
+// The windows' edges as column xs of a side meets them: the shape's own where they are known; else the column is in or out of
+// the window as the view's nearest column is (a flash that fills the view fills the sides).
+static void btFxSideEdges(const CtFrameFightRegs* R, int xs, int w, int* left, int* right) {
+  if (R->sideOn >> w & 1) { *left = R->side[w][0]; *right = R->side[w][1]; return; }
+  const int near = xs < 0 ? 0 : 255, in = *left <= near && near <= *right;
+  *left = in ? xs : xs + 1; *right = xs;
+}
 // What the line does to a pixel of column x whose arena layer is `layer` (0 BG1, 1 BG2, 2 BG3, 5 the backdrop), whatever the
 // arena's colour there: s_actOut[mul * arena + add], 5 bits a channel; and what it marks (the view's).
 static void btFxAct(const CtBattleFxLine* c, int x, int layer, CtBattleFxAct* o) {
@@ -999,7 +1006,8 @@ static void btFxAct(const CtBattleFxLine* c, int x, int layer, CtBattleFxAct* o)
     #define BT_FX_PENDING() ((uint32_t)r | (uint32_t)g << 5 | (uint32_t)b << 10 | (uint32_t)subtract << 15 | (uint32_t)half << 16 \
                              | (uint32_t)fixR << 17 | (uint32_t)fixG << 22 | (uint32_t)fixB << 27)
     memset(o, 0, sizeof *o);
-      const int xs = x - c->x0, xw = xs < 0 ? 0 : xs > 255 ? 255 : xs;   // (the view's column; its nearest, for a window)
+      const int xs = x - c->x0;                                    // (the view's column)
+      if (xs < 0 || xs > 255) { btFxSideEdges(R, xs, 0, &w1l, &w1r); btFxSideEdges(R, xs, 1, &w2l, &w2r); }
       const int xb = !c->mir3 ? xs : xs < 0 ? (-1 - xs) & 0xFF : xs > 255 ? (511 - xs) & 0xFF : xs;   // (BG3's column: mirrored beside the view)
       const int far3 = xs < -once || xs >= 256 + once;
       int w3 = -1, px3 = -1, front = 0, low3 = 0, r3 = 0, g3 = 0, b3 = 0;
@@ -1008,8 +1016,8 @@ static void btFxAct(const CtBattleFxLine* c, int x, int layer, CtBattleFxAct* o)
       // (CtBattleFxLayerAlone) or the backdrop's. battle_effect_orbit.md, "one arena layer behind a window".
       if (layer < 2 && c->oneWin && !wide && xs >= 0 && xs < 256 && line < 256) {
         const int wl = ((TMW & 1) && (ws[0] & 0x0A)) ? 1 : 2;      // the layer its window takes away
-        const int in = wl == 1 ? battleFxWinState((ws[0] >> 1) & 1, ws[0] & 1, (ws[0] >> 3) & 1, (ws[0] >> 2) & 1, ws[3] & 3, xw, w1l, w1r, w2l, w2r)
-                               : battleFxWinState((ws[0] >> 5) & 1, (ws[0] >> 4) & 1, (ws[0] >> 7) & 1, (ws[0] >> 6) & 1, (ws[3] >> 2) & 3, xw, w1l, w1r, w2l, w2r);
+        const int in = wl == 1 ? battleFxWinState((ws[0] >> 1) & 1, ws[0] & 1, (ws[0] >> 3) & 1, (ws[0] >> 2) & 1, ws[3] & 3, xs, w1l, w1r, w2l, w2r)
+                               : battleFxWinState((ws[0] >> 5) & 1, (ws[0] >> 4) & 1, (ws[0] >> 7) & 1, (ws[0] >> 6) & 1, (ws[3] >> 2) & 3, xs, w1l, w1r, w2l, w2r);
         if (in) {
           const uint8_t* e = gBattleFxAlone[2 - wl] + ((size_t)line * 256 + xs) * 4;
           if (e[3] & 1) { mul = 0; r = e[0] >> 3; g = e[1] >> 3; b = e[2] >> 3; layer = 2 - wl; }
@@ -1018,8 +1026,8 @@ static void btFxAct(const CtBattleFxLine* c, int x, int layer, CtBattleFxAct* o)
         }
       }
       if (layer < 2 && c->arenaWin) {
-        int in1 = !(tmA & 1) || battleFxWinState((ws[0] >> 1) & 1, ws[0] & 1, (ws[0] >> 3) & 1, (ws[0] >> 2) & 1, ws[3] & 3, xw, w1l, w1r, w2l, w2r);
-        int in2 = !(tmA & 2) || battleFxWinState((ws[0] >> 5) & 1, (ws[0] >> 4) & 1, (ws[0] >> 7) & 1, (ws[0] >> 6) & 1, (ws[3] >> 2) & 3, xw, w1l, w1r, w2l, w2r);
+        int in1 = !(tmA & 1) || battleFxWinState((ws[0] >> 1) & 1, ws[0] & 1, (ws[0] >> 3) & 1, (ws[0] >> 2) & 1, ws[3] & 3, xs, w1l, w1r, w2l, w2r);
+        int in2 = !(tmA & 2) || battleFxWinState((ws[0] >> 5) & 1, (ws[0] >> 4) & 1, (ws[0] >> 7) & 1, (ws[0] >> 6) & 1, (ws[3] >> 2) & 3, xs, w1l, w1r, w2l, w2r);
         if (in1 && in2) {
           int wv = h->fxCgram[0] | (h->fxCgram[1] << 8);
           mul = 0; r = wv & 0x1F; g = (wv >> 5) & 0x1F; b = (wv >> 10) & 0x1F; layer = 5;
@@ -1027,7 +1035,7 @@ static void btFxAct(const CtBattleFxLine* c, int x, int layer, CtBattleFxAct* o)
         }
       }
       if ((layer == 5 || bg3Top) && bg3Main) {                     // the backdrop: BG3 shows through on the main screen --
-        w3 = battleFxWinState(e31, i31, e32, i32, l3, xw, w1l, w1r, w2l, w2r);   // or, in actMode 8, its priority tiles
+        w3 = battleFxWinState(e31, i31, e32, i32, l3, xs, w1l, w1r, w2l, w2r);   // or, in actMode 8, its priority tiles
         if (!(win3M && w3) && !far3) {                             //   in front of the arena's BG1/BG2
           int pri3 = 0;
           px3 = battleFxBg3PixelP(h, xb, ly + 1, reg[0x09], hs3, vs3, big3, &pri3);
@@ -1040,7 +1048,7 @@ static void btFxAct(const CtBattleFxLine* c, int x, int layer, CtBattleFxAct* o)
           }
         }
       }
-      int cw = battleFxWinState(e51, i51, e52, i52, l5, xw, w1l, w1r, w2l, w2r);
+      int cw = battleFxWinState(e51, i51, e52, i52, l5, xs, w1l, w1r, w2l, w2r);
       if (clip == 3 || (clip == 2 && cw) || (clip == 1 && !cw)) mul = r = g = b = 0;
       int math = ((cgadsub >> layer) & 1) && !(prevent == 3 || (prevent == 2 && cw) || (prevent == 1 && !cw));
       if (math && layer == 2 && px3 > 0 && subArena) {             // the arena under BG3, sprite or not (the pixel in the
@@ -1076,7 +1084,7 @@ static void btFxAct(const CtBattleFxLine* c, int x, int layer, CtBattleFxAct* o)
       if (math) {
         int sr = fixR, sg = fixG, sb = fixB, subLayer = 5;
         if (addSub && sub3) {
-          if (w3 < 0) w3 = battleFxWinState(e31, i31, e32, i32, l3, xw, w1l, w1r, w2l, w2r);
+          if (w3 < 0) w3 = battleFxWinState(e31, i31, e32, i32, l3, xs, w1l, w1r, w2l, w2r);
           if (!(win3S && w3) && !far3) {
             int p = battleFxBg3Pixel(h, xb, ly + 1, reg[0x09], hs3, vs3, big3);
             if (p) { int wv = h->fxCgram[p * 2] | (h->fxCgram[p * 2 + 1] << 8);
@@ -1166,7 +1174,39 @@ static int btFxEdgesKept(const uint8_t* rd, int buf, int w, int line, uint16_t* 
   *edges = line < t->from + t->n ? t->row[line - t->from] : BT_FX_NO_EDGES;
   return 1;
 }
+// A window edge is a byte: a shape that goes on past the view's 256 columns has it cut at 0 or FF, and the line buffer does not
+// tell where the shape ends. The ops that work an edge out in more bits leave it here too, for the widescreen's sides (a mod),
+// by buffer, window and line. `edges`: the bytes the line got, by which a reader knows the buffer still holds that shape; an op
+// that fills lines without a shape forgets them. The game reads none of this.
+typedef struct { uint8_t on; uint16_t edges; int16_t left, right; } BtFxSide;
+static BtFxSide s_fxSide[2][2][BT_FX_KEPT];
+static void btFxSideKeep(int buf, int w, int line, uint16_t edges, int left, int right) {
+  if (line >= 0 && line < BT_FX_KEPT) s_fxSide[buf][w][line] = (BtFxSide){ 1, edges, (int16_t)left, (int16_t)right };
+}
+// ...and the shape's edges on the lines above the buffer's first, for the display's taller picture (line -1 - k at row k), while
+// line 0 still has the edges `first`.
+typedef struct { uint8_t on; uint16_t first; int16_t row[CT_FIGHT_UNDER][2]; } BtFxAbove;
+static BtFxAbove s_fxAbove[2][2];
+static uint16_t btFxCut(int left, int right) {      // the edges as the line buffer would have them
+  return left > 255 || right < 0 || left > right ? BT_FX_NO_EDGES : (uint16_t)((left < 0 ? 0 : left) | (right > 255 ? 255 : right) << 8);
+}
+static int btFxDrawn(const uint8_t* s) { return s[BR_NMI_FRAME_COUNT] & 1; }   // the line buffer being drawn
+static void btFxSidesForget(const uint8_t* s, int w) {
+  memset(s_fxSide[btFxDrawn(s)][w], 0, sizeof s_fxSide[0][0]); s_fxAbove[btFxDrawn(s)][w].on = 0;
+}
+void battleFxSidesForgetAll(void) { memset(s_fxSide, 0, sizeof s_fxSide); memset(s_fxAbove, 0, sizeof s_fxAbove); }
 static int btFxInLineBuffers(uint16_t at) { return at >= BR_FX_LINE_BUFFER_A && at < BR_FX_LINE_BUFFER_B + 4 * BT_FX_LINES; }
+// The edges past the view of the windows R has from line `line` of the buffer the record `at` stands in.
+static void btFxSidesTake(CtFrameFightRegs* R, uint16_t at, int line) {
+  R->sideOn = 0;
+  if (!btFxInLineBuffers(at)) return;
+  for (int w = 0; w < 2; w++) {
+    const BtFxSide* const e = &s_fxSide[at >= BR_FX_LINE_BUFFER_B][w][line];
+    if (!e->on || e->edges != (R->reg[0x26 + 2 * w] | (R->reg[0x27 + 2 * w] << 8))) continue;
+    R->sideOn |= (uint8_t)(1 << w); R->side[w][0] = e->left; R->side[w][1] = e->right;
+  }
+}
+static int btFxRecLine(uint16_t at) { return (at - (at >= BR_FX_LINE_BUFFER_B ? BR_FX_LINE_BUFFER_B : BR_FX_LINE_BUFFER_A)) / 4; }
 // Every table of the fight ends after line 211 (each preset at CE:F58E is 212 lines long): no line below reads a record.
 enum { BT_FX_LAST_READ = 211, BT_FX_LAST_EDGE = 0xDE };   // (...and the last line a circle's edges are written for)
 static uint16_t s_fxRec[CT_FIGHT_LINES][3];        // the record the line's BG3 scroll, colour math and window edges were read from, or 0
@@ -1191,6 +1231,7 @@ static CtFrameFightRegs btFxBandRow(const CtFrameFight* o, const uint8_t* mem, i
     uint16_t edges;
     if (btFxEdgesKept(rd, p >= BR_FX_LINE_BUFFER_B, w, line, &edges)) { R.reg[0x26 + 2 * w] = (uint8_t)edges; R.reg[0x27 + 2 * w] = (uint8_t)(edges >> 8); }
   }
+  if (p) btFxSidesTake(&R, p, line);
   return R;
 }
 #define BT_FX_SIG(R) (((R).TM & 0xFF) | (((R).cgwsel & 0xFF) << 8) | (((R).cgadsub & 0xFF) << 16))
@@ -1214,6 +1255,15 @@ static void btFxUnderTake(CtFrameFight* o, const uint8_t* mem, uint16_t at) {
       uint16_t edges;
       if (btFxEdgesKept(mem, at >= BR_FX_LINE_BUFFER_B, w, CT_FIGHT_LINES + k, &edges)) { R->reg[0x26 + 2 * w] = (uint8_t)edges; R->reg[0x27 + 2 * w] = (uint8_t)(edges >> 8); }
     }
+    btFxSidesTake(R, at, CT_FIGHT_LINES + k);
+  }
+}
+// ...and of the lines above it: the windows' edges alone, the rest is edge[0]'s.
+static void btFxAboveTake(CtFrameFight* o, uint16_t at) {
+  for (int w = 0; w < 2 && btFxInLineBuffers(at); w++) {
+    const BtFxAbove* const t = &s_fxAbove[at >= BR_FX_LINE_BUFFER_B][w];
+    if (!t->on || t->first != (o->edge[0].reg[0x26 + 2 * w] | (o->edge[0].reg[0x27 + 2 * w] << 8))) continue;
+    o->aboveOn |= (uint8_t)(1 << w); memcpy(o->above[w], t->row, sizeof o->above[w]);
   }
 }
 // The fight's eight channels: 0, 3-7 the effect layer's (battle_effect_orbit.md sec. 8.4, 9, 10), 1 and 2 the arena's scroll
@@ -1222,7 +1272,7 @@ enum { BT_CH_BASES, BT_CH_BG3, BT_CH_SCREENS, BT_CH_MATH, BT_CH_MODE, BT_CH_WIN,
 void CtBattleLinesFill(CtFrameFight* o, const uint8_t* mem, const CtBattleHost* h) {
   if (!s_actOut[191]) btFxOutMake();
   const int H = CT_FIGHT_LINES;
-  o->on = mem != NULL; o->fx = mem && h && h->mvInited; o->mosaics = 0; o->edgeOn[0] = o->edgeOn[1] = 0;
+  o->on = mem != NULL; o->fx = mem && h && h->mvInited; o->mosaics = 0; o->edgeOn[0] = o->edgeOn[1] = 0; o->aboveOn = 0;
   if (!mem) return;
   static const uint16_t tblFight[BT_CHANNELS] = { 0xC867, 0xC8EE, 0xC91B, 0xC948, 0xC975, 0, 0xC894, 0xC8C1 };
   static const int unitFight[BT_CHANNELS] = { 4, 4, 4, 4, 2, 4, 4, 4 };
@@ -1345,6 +1395,7 @@ void CtBattleLinesFill(CtFrameFight* o, const uint8_t* mem, const CtBattleHost* 
     o->hud[line] = from[2] == 0xC02B || from[2] == 0xC02F || from[3] == 0xC02B || from[3] == 0xC02F;
     R->TM = TM; R->TS = TS; R->TMW = TMW; R->TSW = TSW; R->cgwsel = cgwsel; R->cgadsub = cgadsub;
     R->fixR = fixR; R->fixG = fixG; R->fixB = fixB; R->hs3 = hs3; R->vs3 = vs3; memcpy(R->reg, reg, sizeof R->reg);
+    btFxSidesTake(R, tail ? 0 : rec[2], btFxRecLine(rec[2]));
     if (tail) memset(s_fxRec[line], 0, sizeof s_fxRec[line]); else memcpy(s_fxRec[line], rec, sizeof rec);
   }
   if (!o->fx) return;
@@ -1376,9 +1427,9 @@ void CtBattleLinesFill(CtFrameFight* o, const uint8_t* mem, const CtBattleHost* 
     const int edge = e ? H - 1 : 0;
     if (best <= BT_FX_LAST_READ && btFxRecOn(s_fxRec[best][2], edge - best)) {   // (a line past it has its own already)
       const CtFrameFightRegs R = btFxBandRow(o, mem, best, edge);
-      memcpy(o->edge[e].reg + 0x26, R.reg + 0x26, 4);
+      memcpy(o->edge[e].reg + 0x26, R.reg + 0x26, 4); o->edge[e].sideOn = R.sideOn; memcpy(o->edge[e].side, R.side, sizeof R.side);
     }
-    if (e) btFxUnderTake(o, mem, s_fxRec[best][2]);
+    if (e) btFxUnderTake(o, mem, s_fxRec[best][2]); else btFxAboveTake(o, btFxRecOn(s_fxRec[best][2], -best));
   }
   for (int line = 0; line < H; line++) {
     // (the band's rows, and its border lines: an arena row touching the band whose layer set is not the arena's -- the
@@ -1572,6 +1623,7 @@ void CtBattleFxLineMem(uint8_t* mem, int n, int k) {
 static void battleFxWinClear(uint8_t* s) {
   long b = (s[0x7C] & 1) ? 0xC4E1 : 0xC161;
   for (long x = 0; x < 0x380; x += 2) { s[b + x] = 0xFF; s[b + x + 1] = 0x00; }
+  btFxSidesForget(s, 0); btFxSidesForget(s, 1);
 }
 // Program op B2 k (CD/20D3 -> CE/E000): window k's pair of the first 216 lines (8 x 27) carried from the buffer on
 // screen into the one being drawn, so a frame that rasterizes only the other window keeps this one.
@@ -1590,6 +1642,7 @@ static void battleFxWinCarry(uint8_t* s, int k) {
     if (!btFxEdgesKept(s, !drawn, w, line, &to->row[line - from]))
       to->row[line - from] = btFxEdges(s, !drawn, w, line < BT_FX_LINES ? line : BT_FX_LINES - 1);
   to->from = from; to->n = BT_FX_KEPT - from; to->last = btFxEdges(s, drawn, w, from - 1);
+  memcpy(s_fxSide[drawn][w], s_fxSide[!drawn][w], sizeof s_fxSide[0][0]); s_fxAbove[drawn][w] = s_fxAbove[!drawn][w];
 }
 // ---- The shape window: program ops 8A (set), 89 (step), AB (centre on a bound point) and 8B (draw) ----
 // Two shape records k = 0 / 1 (centre $CAA6+k / $CAA8+k, radius $CAA4+k, shape $CAD1+k); op 8B draws record k into
@@ -1628,6 +1681,13 @@ static void battleFxShapeAt(uint8_t* s, int b) {
 // bank $7F, s + 0x10000 in the port's flat image).
 static void battleFxShapePut16(uint8_t* s, long a, int w) { s[a & 0x1FFFF] = (uint8_t)w; s[(a + 1) & 0x1FFFF] = (uint8_t)(w >> 8); }
 static int battleFxShapeGet16(const uint8_t* s, long a) { return s[a & 0x1FFFF] | (s[(a + 1) & 0x1FFFF] << 8); }
+// The shape op's row table (BR_FX_SHAPE_ROWS) before the cut to 0..FF, a left / right pair a row, and its row at a word's
+// address as a line of a window: `x` = the line's offset in the buffer, the window's pair in it.
+static int16_t s_fxShapeRow[256][2];
+static void battleFxShapeSide(const uint8_t* s, long word, int x) {
+  const int row = (int)((word - BR_FX_SHAPE_ROWS) >> 1) & 0xFF;
+  btFxSideKeep(btFxDrawn(s), (x >> 1) & 1, x >> 2, (uint16_t)battleFxShapeGet16(s, word), s_fxShapeRow[row][0], s_fxShapeRow[row][1]);
+}
 // CD/3616, the placers' copy through the unrolled CE/E1C7..E7C7 block: word k of the table to line k of the window,
 // k = d/2 - 1 .. 0. Returns 1 when the entry falls outside the block (d above 512, or "negative"): the ROM would run
 // code that is not the copy, so it is reported as a stop and nothing is guessed.
@@ -1637,8 +1697,10 @@ static int battleFxShapeCopy(uint8_t* s, int y, int e, int x) {   // CD/3640 JSL
   long base = (s[0x7C] & 1) ? 0xC4E1 : 0xC161;                     // D362D-3632 / D3636-3651
   long src = (0xB900 + y) & 0xFFFF, dst = (base + x) & 0xFFFF;     // `TYA / CLC / ADC #B900 / TAY`: 16-bit registers (the
                                                                    //   pairs' `$2k,Y` / `$4k,X` then carry into bank $7F)
-  for (int k = d / 2 - 1; k >= 0; k--)                             // CE/E7C7 - 6(k+1): `LDA $2k,Y / STA $4k,X`
+  for (int k = d / 2 - 1; k >= 0; k--) {                           // CE/E7C7 - 6(k+1): `LDA $2k,Y / STA $4k,X`
     battleFxShapePut16(s, dst + 4 * k, battleFxShapeGet16(s, src + 2 * k));
+    battleFxShapeSide(s, src + 2 * k, x + 4 * k);
+  }
   return 0;
 }
 // The rows [row, end) of the shape's table the bottom trim leaves out, `lines` lines each, from line `line` on.
@@ -1648,7 +1710,23 @@ static void battleFxShapeBelow(const uint8_t* s, int w, int line, int row, int e
   if (line < 1 || line > BT_FX_LINES || row <= 0) return;
   t->from = line; t->last = (uint16_t)battleFxShapeGet16(s, BR_FX_SHAPE_ROWS + 2L * (row - 1));
   for (; row < end; row++)
-    for (int i = 0; i < lines && line + t->n < BT_FX_KEPT; i++) t->row[t->n++] = (uint16_t)battleFxShapeGet16(s, BR_FX_SHAPE_ROWS + 2L * row);
+    for (int i = 0; i < lines && line + t->n < BT_FX_KEPT; i++) {
+      battleFxShapeSide(s, BR_FX_SHAPE_ROWS + 2L * row, 4 * (line + t->n) + 2 * w);
+      t->row[t->n++] = (uint16_t)battleFxShapeGet16(s, BR_FX_SHAPE_ROWS + 2L * row);
+    }
+}
+// The shape's rows the top trim leaves out, `lines` lines each: down from `row`, the one on line 0 (when `top`, the shape's
+// first line, is 0), to `end`, and no edges past it.
+static void battleFxShapeAbove(const uint8_t* s, int w, int top, int row, int end, int lines) {
+  BtFxAbove* t = &s_fxAbove[btFxDrawn(s)][w];
+  if (end < 0) end = 0;                                            // (a radius past 7F: the table begins at row 0)
+  t->on = top == 0 && row >= end && row < 256;
+  if (!t->on) return;
+  t->first = (uint16_t)battleFxShapeGet16(s, BR_FX_SHAPE_ROWS + 2L * row);
+  for (int k = 0; k < CT_FIGHT_UNDER; k++) {
+    const int r = row - 1 - k / lines;
+    t->row[k][0] = r >= end ? s_fxShapeRow[r][0] : 1; t->row[k][1] = r >= end ? s_fxShapeRow[r][1] : 0;
+  }
 }
 // Op 8B k (CD/2FB7 `LDA [$40] / JMP CD/3189`): `STA $CAAA`, CD/31AA's half-chords (nothing drawn when `$CAA4,k & 7F` is
 // 0), then one of six shapes through CD:319E, each a table builder and a placer. Returns 1 when the ROM would leave
@@ -1680,10 +1758,13 @@ static int battleFxShapeDraw(CtBattleHost* h, int k) {
   int cx = s[BR_FX_SHAPE_CENTRE_X + k], xi = 0xFE, a4F = 0xFF;
   int wide = (shape == 4 || shape == 5), alt = (shape == 1 || shape == 2);
   #define SHAPE_ROW(hw) do {                                                                     \
-      int l_ = cx - (hw); if (l_ < 0) l_ = 0;                                                     \
-      int r_ = (hw) + cx; if (r_ > 0xFF) r_ = 0xFF;                                               \
-      int both_ = 1;                                                                              \
+      int l_ = cx - (hw), r_ = (hw) + cx, both_ = 1;                                              \
       if (alt) { a4F = (a4F + 1) & 0xFF; both_ = !(a4F & 1); }     /* D3288-328E / D32ED-32F3 */  \
+      for (int half_ = 0; half_ <= both_; half_++) {               /* (the row in each half) */   \
+        int16_t* side_ = s_fxShapeRow[(half_ ? (wm - BR_FX_SHAPE_ROWS) >> 1 : xi >> 1) & 0xFF];   \
+        side_[0] = (int16_t)l_; side_[1] = (int16_t)r_; }                                         \
+      if (l_ < 0) l_ = 0;                                                                         \
+      if (r_ > 0xFF) r_ = 0xFF;                                                                   \
       s[BR_FX_SHAPE_ROWS + xi] = (uint8_t)l_; if (both_) { s[wm & 0x1FFFF] = (uint8_t)l_; wm++; }          \
       s[BR_FX_SHAPE_ROWS + 1 + xi] = (uint8_t)r_; if (both_) { s[wm & 0x1FFFF] = (uint8_t)r_; wm++; }          \
       xi = (xi - 2) & 0xFF;                                                                       \
@@ -1721,6 +1802,7 @@ static int battleFxShapeDraw(CtBattleHost* h, int k) {
     int Y = (a49u << 1) & 0xFFFF; a4Bu = (a4Bu << 1) & 0xFFFF;     // D35F8-35FC
     int X = ((a4Fu << 2) + w2) & 0xFFFF;                           // D35FE-360E
     battleFxShapeBelow(s, k & 1, (int)a4Fu + (int)(a4Bu >> 1) - (int)a49u, (int)(a4Bu >> 1), 0x80 + R, 1);
+    battleFxShapeAbove(s, k & 1, (int)a4Fu, (int)a49u, 0x80 - R, 1);
     return battleFxShapeCopy(s, Y, a4Bu, X);                       // D360F JSR CD/3616 (always: d = 0 is the RTS)
   }
   if (shape == 1 || shape == 2) {                                  // CD/352D / CD/347D: the lower half at half height,
@@ -1732,12 +1814,13 @@ static int battleFxShapeDraw(CtBattleHost* h, int k) {
     int Y = (a49u << 1) & 0xFFFF; a4Bu = (a4Bu << 1) & 0xFFFF;     // D3583-3587 / D34D3-34D7
     int X = ((a4Fu << 2) + w2) & 0xFFFF;                           // D3589-3599 / D34D9-34E9
     battleFxShapeBelow(s, k & 1, (int)a4Fu + (int)(a4Bu >> 1) - (int)a49u, (int)(a4Bu >> 1), 0x80 + (R >> 1), 1);
+    battleFxShapeAbove(s, k & 1, shape == 1 ? (int)a4Fu : -1, (int)a49u, 0x80 - R, 1);   // (2: the row of its middle, all the way up)
     if (Y != (int)a4Bu && battleFxShapeCopy(s, Y, a4Bu, X)) return 1;   // D359A-359E / D34EA-34EE `CPY $4B / BEQ`
     if (shape == 1) return 0;                                      // D35A1 RTS
     // CD/34F1 (shape 2): lines 0 .. cy-1 take the equator row, the word at $BA00. A do-while to X = cy*4 + w2 (with
     // cy = 0 the 16-bit X goes all the way round, as the ROM's does).
     int end = ((cy << 2) + w2) & 0xFFFF, X2 = w2, w = battleFxShapeGet16(s, 0xBA00);   // D34F1-3502, D350B / D351B
-    do { battleFxShapePut16(s, buf + X2, w); X2 = (X2 + 4) & 0xFFFF; } while (X2 != end);   // D350E-3517 / D351E-3527
+    do { battleFxShapePut16(s, buf + X2, w); battleFxShapeSide(s, BR_FX_SHAPE_ROWS + 0x100, X2); X2 = (X2 + 4) & 0xFFFF; } while (X2 != end);   // D350E-3517 / D351E-3527
     return 0;
   }
   // CD/33D9 (shapes 3 5): every table row onto two lines, rows 80-r .. 80+r from line cy - 2r.
@@ -1750,10 +1833,12 @@ static int battleFxShapeDraw(CtBattleHost* h, int k) {
   int Y = (a49u << 1) & 0xFFFF; a4Bu = (a4Bu << 1) & 0xFFFF;       // D342F-3433
   int X = ((a4Fu << 2) + w2) & 0xFFFF;                             // D3435-3445
   battleFxShapeBelow(s, k & 1, (int)a4Fu + 2 * ((int)(a4Bu >> 1) - (int)a49u), (int)(a4Bu >> 1), 0x80 + R, 2);
+  battleFxShapeAbove(s, k & 1, (int)a4Fu, (int)a49u, 0x80 - R, 2);
   do {                                                             // D344D-3460 / D3464-3477 (a do-while: Y = $4B at the
                                                                    //   start runs the 16-bit Y all the way round, as the ROM)
     int w = battleFxShapeGet16(s, 0xB900 + (long)Y);
     battleFxShapePut16(s, buf + X, w); battleFxShapePut16(s, buf + 4 + X, w);
+    battleFxShapeSide(s, BR_FX_SHAPE_ROWS + (long)Y, X); battleFxShapeSide(s, BR_FX_SHAPE_ROWS + (long)Y, X + 4);
     Y = (Y + 2) & 0xFFFF; X = (X + 8) & 0xFFFF;
   } while (Y != (int)a4Bu);
   return 0;
@@ -1808,6 +1893,26 @@ static uint32_t battleFxOp8F(CtBattleHost* h, const uint8_t* rom, uint32_t p) {
   if ((s[BR_ARENA_KIND] & 0x7F) == 1) { s[BR_FX_LINE_WAVE_LAYER] = 0; s[BR_FX_LINE_WAVE_LAYER + 1] = 0; }   // CD/2651-265C
   return p + 2;                                                    // CD/264B-264F
 }
+// The half-plane's line past the view: the ROM draws it from the view's rim to the centre and turns that half about the centre
+// for the other, so here it goes on both ways through ($4F,$51) with the segment's slope; also above the buffer's first line and
+// under its last.
+static void battleFxHalfPlaneSides(const uint8_t* s, int w, int x4f, int y51) {
+  const int buf = btFxDrawn(s), dy = s[BR_FX_LINE_SEGMENT + 7], leftOf = s[BR_FX_LINE_ANGLE] & 0x80;
+  const int dx = s[BR_FX_LINE_SEGMENT + 4] & 0x80 ? -s[BR_FX_LINE_SEGMENT + 6] : s[BR_FX_LINE_SEGMENT + 6];
+  btFxSidesForget(s, w);
+  if (!dy) return;                                                 // (level: whole lines in or out, the sides as the view)
+  BtFxBelow* t = &s_fxBelow[buf][w];
+  t->from = BT_FX_LINES; t->n = BT_FX_KEPT - BT_FX_LINES; t->last = btFxEdges(s, buf, w, BT_FX_LINES - 1);
+  BtFxAbove* above = &s_fxAbove[buf][w];
+  above->on = 1; above->first = btFxEdges(s, buf, w, 0);
+  for (int line = -CT_FIGHT_UNDER; line < BT_FX_KEPT; line++) {
+    int at = x4f + (line - y51) * dx / dy; at = at < -0x4000 ? -0x4000 : at > 0x4000 ? 0x4000 : at;   // (nearly level: far off)
+    const int left = leftOf ? INT16_MIN : at, right = leftOf ? at : INT16_MAX;
+    if (line < 0) { above->row[-1 - line][0] = (int16_t)left; above->row[-1 - line][1] = (int16_t)right; continue; }
+    if (line >= BT_FX_LINES) t->row[line - BT_FX_LINES] = btFxCut(left, right);
+    btFxSideKeep(buf, w, line, line < BT_FX_LINES ? btFxEdges(s, buf, w, line) : t->row[line - BT_FX_LINES], left, right);
+  }
+}
 // CE/EA7E, JSL'd by op 97 with A = b2 & 7F and the segment's top point in $4F/$51: window w's half-plane, the side of
 // the segment ($CA9B,$CA9C)-($CA9D,$CA9E) the angle $CAA3 faces, into the buffer being drawn. `a & 2` picks W2.
 // Step by step: battle_fx_program_census.md, "The half-plane (op 97, CD/30BE -> CE/EA7E)".
@@ -1853,6 +1958,7 @@ static void battleFxHalfPlane(uint8_t* s, int a, int x4f, int y51) {
   }
   #undef HR
   #undef HP
+  battleFxHalfPlaneSides(s, sel >> 1, x4f, y51);
 }
 // 97 b0 b1 b2 (CD/30BE): the rotating half-plane. X = the slot, +1 with b2 bit 1. b2 bit 7: the angle `$CA77,X := b0`
 // and nothing else. Else the angle += b1 into $CA77,X and $CAA3; the segment is CE:F28E[angle] -> the screen's centre
@@ -2103,6 +2209,7 @@ int CtBattleFxOpMem(uint8_t* mem, int X, int op, const uint8_t* b) {
 static void battleFxWinPairOff(uint8_t* s, int pair) {
   long b = ((s[0x7C] & 1) ? 0xC4E1 : 0xC161) + pair * 2;
   for (long x = 0; x < 0x380; x += 4) { s[b + x] = 0xFF; s[b + x + 1] = 0x00; }
+  btFxSidesForget(s, pair);
 }
 // Program op 88 03 (CD/29DA -> D1/FBD2[3] = D1/FBDA): FC38's twin with `LDA #FF00`, the W1 pair of the buffer being
 // drawn set to `00 FF` on lines 0-223 (window 1 covering the whole line). No PC action's program reaches it; ct
@@ -2110,6 +2217,7 @@ static void battleFxWinPairOff(uint8_t* s, int pair) {
 static void battleFxWinPairFull(uint8_t* s) {
   long b = (s[0x7C] & 1) ? 0xC4E1 : 0xC161;
   for (long x = 0; x < 0x380; x += 4) { s[b + x] = 0x00; s[b + x + 1] = 0xFF; }
+  btFxSidesForget(s, 0);
 }
 // D1/FBCE's sub-op `sub` (0-3: FCF4 FC38 FC96 FBDA) on a bare $7E page, as CD/29DA reaches it; 0 = done, -1 = past the
 // table's four entries (the ROM would jump through the code that follows it). ct --sweepfxops.
@@ -2509,6 +2617,7 @@ static int battleFxOpsMisc(CtBattleHost* h, int X, int op, int* pp) {
       int c = s[BR_FX_BAND_HALF_HEIGHT];
       unsigned x = (unsigned)((0x6A - c) & 0xFF) << 2, end = (unsigned)((c + 0x6A) & 0xFF) << 2;   // D1/FB84-FB9E
       s[0x45] = (uint8_t)end; s[0x46] = (uint8_t)(end >> 8);
+      btFxSidesForget(s, 0);
       long base = (s[0x7C] & 1) ? 0xC4E1 : 0xC161;                 // D1/FBA4-FBA9
       while (x != end) {                                           // D1/FBA0 CPX $45 / BEQ, D1/FBB4 / FBC6 CPX $45 / BNE
         s[(base + (long)x) & 0x1FFFF] = s[0x49]; s[(base + (long)x + 1) & 0x1FFFF] = s[0x4A];
@@ -2555,6 +2664,7 @@ static int battleFxOpsMisc(CtBattleHost* h, int X, int op, int* pp) {
       // 0..211 (`INC $CD3A` while < 8); b != 0: lines $5DA1 -+ $CD3B get W2 = full width (`INC $CD3B` while < 9).
       // battle_fx_program_census.md, source notes.
       long odd = s[0x7C] & 1;
+      btFxSidesForget(s, MB(0) != 0);
       if (MB(0) == 0) {
         int l = s[BR_ASC_BOUND_POINT] - s[0xCD3A], r = s[BR_ASC_BOUND_POINT] + s[0xCD3A];  // D1/EDD1-EDE8
         if (l < 0) l = 0;
@@ -3292,6 +3402,15 @@ int CtBattleFxBandLine(CtBattleFxLine* c, int W, const CtFrameFight* F, const Ct
   edge = edge != 0;
   if (!h || !F->fx || !F->edgeOn[edge]) return 0;
   const CtFrameFightRegs* R = edge && line >= BT_FX_LINES && line < BT_FX_KEPT ? &F->under[line - BT_FX_LINES] : &F->edge[edge];   // (`c` keeps it)
+  if (!edge && F->aboveOn && line < 0 && line >= -CT_FIGHT_UNDER) {
+    c->own = *R; R = &c->own;
+    for (int w = 0; w < 2; w++) {
+      if (!(F->aboveOn >> w & 1)) continue;
+      const int16_t* const at = F->above[w][-1 - line]; const uint16_t cut = btFxCut(at[0], at[1]);
+      c->own.reg[0x26 + 2 * w] = (uint8_t)cut; c->own.reg[0x27 + 2 * w] = (uint8_t)(cut >> 8);
+      c->own.sideOn |= (uint8_t)(1 << w); c->own.side[w][0] = at[0]; c->own.side[w][1] = at[1];
+    }
+  }
   if (btFxAloneNone(R) || !btFxLineOf(c, h, W, x0, 1, line, R, 1)) return 0;
   memset(c->have, 0, sizeof c->have); return 1;
 }

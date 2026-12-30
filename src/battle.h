@@ -931,6 +931,7 @@ typedef struct CtBattleFxAct { int8_t mul; uint8_t keep, mark, off; int16_t add[
 typedef struct CtBattleFxLine {
   const CtBattleHost* h; const CtFrameFightRegs* R;
   int W, x0, wide, line, subRest, subObj, subArena, subMore, arenaWin, oneWin, ly, once, mir3, marks;
+  CtFrameFightRegs own;       // R's, of a line above the picture with a shape's edges of its own
   uint8_t have[4][CT_BATTLE_FX_W]; CtBattleFxAct act[4][CT_BATTLE_FX_W];
 } CtBattleFxLine;
 int CtBattleFxWideLine(CtBattleFxLine* c, int W, const CtFrameFight* F, const CtBattleHost* h, int x0, int line);

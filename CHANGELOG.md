@@ -10,6 +10,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Widescreen
+- The shapes of battle techs keep their form at the sides of the picture: Aura Whirl's ring, the Flare's disc and the other
+  circles stay round, and the beams of Lightning 2 go on along their own line. They turned into flat bars past the game's own
+  picture. In the taller picture they close above the game's own lines too.
+
 ### Options
 - F1 has *Restart the game*, the console's RESET button: back to the title, after a question. Saves stay; what was not saved is
   lost. Where the game cannot restart at once it says it is about to, and does so within two seconds.

@@ -58871,20 +58871,60 @@
         "tools/wide_fx_cmp.py"
       ],
       "expect": [
-        "wide-fx: flare f918 398x224: seam rows 88 of 143 (inner 75); the side's mean R G B 204 92 45, the view's 226 106 54"
+        "wide-fx: flare f918 398x224: seam rows 88 of 143 (inner 75); the side's mean R G B 125 87 41, the view's 226 106 54"
       ],
       "pin": [
         "^wide-fx: flare "
       ],
       "timeout_s": 300,
       "note_pass": "the widescreen (a mod): the Flare's fire goes on beside the view -- BG3's own map is blank there, so the view's columns are mirrored at its edges",
-      "notes": "2026-12-12 (docs/ROADMAP.md X5, issue #47; a MOD, outside the ROM mandate: the vanilla picture runs none of this). Surveyed all 56 single techs in the forest's fight at 16:9 for a seam at the view's edge; the Flare (Lucca's tech 7) was the one whose layer stopped there: its BG3 uses 16-pixel tiles on a 512-wide map and the effect fills only the view's 256 columns, so the side's own samples are blank. btFxRowPixels now mirrors the view's BG3 columns beside the view on a line with no BG3 pixel of its own out there (a line that has some keeps them). Before: seam rows 133 of 143, the side's mean 84 85 38 (the forest); after: 88 (inner 75), 204 92 45. The window's shape still follows the view's nearest column (the older rule).",
+      "notes": "2026-12-12 (docs/ROADMAP.md X5, issue #47; a MOD, outside the ROM mandate: the vanilla picture runs none of this). Surveyed all 56 single techs in the forest's fight at 16:9 for a seam at the view's edge; the Flare (Lucca's tech 7) was the one whose layer stopped there: its BG3 uses 16-pixel tiles on a 512-wide map and the effect fills only the view's 256 columns, so the side's own samples are blank. btFxRowPixels now mirrors the view's BG3 columns beside the view on a line with no BG3 pixel of its own out there (a line that has some keeps them). Before: seam rows 133 of 143, the side's mean 84 85 38 (the forest); after: 88 (inner 75), 204 92 45. ==== 2026-12-30: the disc's own edge goes on in the side (wide-battle-fx-shapes-keep-their-form-in-the-sides), so the forest shows past it: the side's mean 204 92 45 -> 125 87 41, the seam rows the same.",
       "mutations": [
         {
           "file": "src/battle_effects.c",
           "find": "      mir3 = 1;\n",
           "replace": "      mir3 = 0;\n",
           "why": "No mirror beside the view: the Flare's fire stops at column 255 again (seam on 133 of 143 lines, the side keeps the forest's colours)."
+        }
+      ]
+    },
+    {
+      "name": "wide-battle-fx-shapes-keep-their-form-in-the-sides",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "edges"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/wide_fx_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "wide-fx: edges beams f708: lit lines at column 250 39-141, 300 10-150, 350 8-150, 390 8-150",
+        "wide-fx: edges disc f964: lit lines at column 250 38-150, 300 70-150, 350 none, 390 none"
+      ],
+      "pin": [
+        "^wide-fx: edges "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen (a mod): a battle effect's shape cut at the view's edge goes on in the sides with its own edges -- Lightning 2's turning beams keep their slope, the Flare's disc stays round",
+      "notes": "2026-12-30 (two player reports: Aura Whirl's ring turned into flat bars in the sides, lightning's beams into a flat band; a MOD, outside the ROM mandate). A window's edge is a byte, cut at 0 or FF, and the sides took the state of the view's nearest column. The shape op 8B (CD/31FE, CD/3273, CD/3337) and the half-plane op 97 (CE/EA7E) now keep the edges before the cut beside each line of the buffer (battle_effects.c s_fxSide); btFxSideEdges tests a side's column against them. Before: beams 39-141, then 36-143 at 300, 350 and 390; disc 38-150, then 41-150 at all three. The polygon ops (D1/F9AF, CD/3685, CD/3952) have 8-bit corners, so nothing of them goes past the view.",
+      "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "  if (R->sideOn >> w & 1) {",
+          "replace": "  if (0) {   // MUT",
+          "why": "the sides take the view's nearest column again: both shapes run flat to the picture's edge"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "x4f + (line - y51) * dx / dy;",
+          "replace": "x4f + (line - y51) * dx * 2 / dy;   /* MUT */",
+          "why": "the beams' line leans twice as much past the view: they bend at its edge"
         }
       ]
     },
@@ -76272,7 +76312,7 @@
         "tools/display_tall_cmp.py"
       ],
       "expect": [
-        "display-tall: fight-narrow 256x341: the effects change 15754 px of the 117 extra lines and 0 px of the view; against the 332-wide picture, from its column 0, 0 px of the extra lines and 0 px of the view above the HUD differ",
+        "display-tall: fight-narrow 256x341: the effects change 5839 px of the 117 extra lines and 0 px of the view; against the 332-wide picture, from its column 0, 0 px of the extra lines and 0 px of the view above the HUD differ",
         "display-tall: flee-narrow 256x341: the effects change 25560 px of the 117 extra lines and 0 px of the view; against the 332-wide picture, from its column 0, 0 px of the extra lines and 0 px of the view above the HUD differ"
       ],
       "pin": [
@@ -76280,8 +76320,14 @@
       ],
       "timeout_s": 300,
       "note_pass": "a fight in a window taller than wide (a mod, \"The display's\" picture): a tech's fire and the run-away mosaic go on into the extra lines at 256 columns too",
-      "notes": "2026-12-23 (issue #446; a MOD, outside the ROM mandate). 768 x 1024 gives a picture of 256 x 341. The extra lines of a fight take their effects from the widescreen's compose of the arena (field_bcompose.c), which ran only for a picture wider than 256: here they kept the plain arena (0 px of effects, 15754 and 25560 px against the 332-wide picture). It runs for a taller picture too. In this room every extra line stands above the view: the lines below it are not covered at this width.",
+      "notes": "2026-12-23 (issue #446; a MOD, outside the ROM mandate). 768 x 1024 gives a picture of 256 x 341. The extra lines of a fight take their effects from the widescreen's compose of the arena (field_bcompose.c), which ran only for a picture wider than 256: here they kept the plain arena (0 px of effects, 15754 and 25560 px against the 332-wide picture). It runs for a taller picture too. In this room every extra line stands above the view: the lines below it are not covered at this width. ==== 2026-12-30: the Flare's disc closes above the view instead of going up as a column of its first line's width (battle_effects.c s_fxAbove): 15754 -> 5839 px; in display-extra-lines-show-the-room's fight-flare-column 6195 -> 5031.",
       "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "  if (!edge && F->aboveOn && line < 0",
+          "replace": "  if (0 && line < 0",
+          "why": "the lines above the view repeat its first line's edges: the disc goes up as a column"
+        },
         {
           "file": "src/field_bcompose.c",
           "find": "const int bwTall = fm->battlePhase && hostPicH() > CAMH;",
@@ -76327,7 +76373,7 @@
         "display-tall: world 480x270: the view from row 23, 901 px differ from it without R6 (the era placard moved); extra 46 lines, 0 black px (without R6 22080), fnv 6998F686",
         "display-tall: fight 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv D9DDA015; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 0 px",
         "display-tall: fight-flare 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv BC63A17F; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 0 px",
-        "display-tall: fight-flare-column 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv F707437F; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 6195 px",
+        "display-tall: fight-flare-column 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv 03CFCCBF; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 5031 px",
         "display-tall: gate 480x270: the view from row 23, 0 px differ from it without R6; extra 46 lines, 7450 black px (without R6 22080), 960 of 960 columns go on from the view's edge lines, fnv 73BFBFCE",
         "display-tall: stage 480x270: the view from row 23, 0 px differ from it without R6; extra 46 lines, 9764 black px (without R6 22080), 579 of 960 columns go on from the view's edge lines, fnv 35B13196",
         "display-tall: title 480x270: the view from row 23, 0 px differ from it without R6; extra 46 lines, 69 px drawn (without R6 0), fnv 08EC1AAD"
