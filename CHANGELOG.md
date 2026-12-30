@@ -10,9 +10,21 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Options
+- F1 has *Restart the game*, the console's RESET button: back to the title, after a question. Saves stay; what was not saved is
+  lost. Where the game cannot restart at once it says it is about to, and does so within two seconds.
+
 ### Battle
 - As a fight of the demo opens, the time bars of the second and third characters are empty, as on the cartridge: they stood full
   and grey for four frames.
+
+### Field
+- L + R + Select + Start pressed in the opening starts it from its beginning again: the game went on to the demo instead.
+- L + R + Select + Start does nothing in the last frames of a fight nor as the Bekkler race opens, as on the cartridge: it reset
+  the game there.
+- L + R + Select + Start, or Start alone, pressed on the very frame a room begins to load does nothing, as on the cartridge: it reset
+  the game, or paused it in the next room.
+- After a reset from the Load screen, the demo's scenes have their black lines at the bottom again.
 
 ### Docs
 - The project has a Ko-fi page, <https://ko-fi.com/templarservant>: linked from the README and the repository's Sponsor button.

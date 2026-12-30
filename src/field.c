@@ -1638,6 +1638,7 @@ static int fieldOptionsModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
     if (ch & CT_OVL_VIDEO) hostApplyVideo(pr);
     if (ch & CT_OVL_CLOSE) open = 0;
     if (ch & CT_OVL_QUIT) { quit = 1; open = 0; }
+    if (ch & CT_OVL_RESET) { fieldResetAsk(); open = 0; }
     hostDrawPicture(pr);
     CtOverlayRender();
     CtPresentSwap(pr);
@@ -2111,6 +2112,7 @@ int main(int argc, char** argv) {
     if (CtMacTakeSettingsRequest() && CtOverlayAvailable()) fm->optionsReq = 1;
 #endif
     if (fm->optionsReq && fieldOptionsModal(fm->pr, fm->audioDev)) fm->running = 0;
+    fieldResetAskFrame(fm);
     // CT_ART_EXPORT_AT=<frame>:<folder> (probe): the options' Export the scenery, as the game runs.
     { static const char* ex; static int asked; if (!asked) { asked = 1; ex = getenv("CT_ART_EXPORT_AT"); }
       const char* to = ex ? strchr(ex, ':') : NULL; int kept = 0;
@@ -2528,15 +2530,9 @@ int main(int argc, char** argv) {
     }
 
     fieldLockOracleFrame(fm);   // the lockstep oracle's frame.
-    // C0/EC15's pad latch (the field's NMI): after the compare, before the field's tick. A native $C3 stage has its own
-    // (C3/08D0: the pad into `$02` alone, C3/0A99), so while one is open the field's latch does not run and
-    // `$00F0-$00FF` are the stage's scratch (entry 5's RNG C3/02DD folds `$F0` / `$F2` / `$F4` in). sequence_table.md
-    // sec. 17.
     fm->padNew = fm->padHeld = 0;                        // $F6 | $F7 << 8 and $F8 | $F9 << 8 as this frame's loop reads them
-    if (!(fm->seqOpen > 0 && (fm->raceOn || fm->endOn))) {
-      if (fm->battlePhase && CtBattleNmiDeaf(&fm->liveHost)) fieldPadNmiDeaf(fm->padSerial);
-      else fieldPadNmi(fm->padSerial);
-      fieldSoftResetUnheard(fm);
+    fieldPadFrame(fm);                                   // the NMI's pad read: after the compare, before the field's tick
+    if (fm->seqOpen <= 0) {                              // (a $C3 stage reads none of them: C3/0A8E, `$02` alone)
       // C0/2848's ramp calls C0/881E alone (its d-pad gate shut: C0/284F `LDA $1F / PHA / STZ $1F`): no A handler, no box
       // flip, no decision reads the pad there.
       const uint8_t* pw = CtWramSys(fieldWram());

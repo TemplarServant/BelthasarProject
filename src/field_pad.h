@@ -25,6 +25,7 @@ extern SDL_GameController* g_pad;                 // the player's controller, th
 extern uint16_t g_padAutoRead;         // the battle's $4218 | $4219 << 8: the previous frame's controller
 extern uint16_t g_padNow;              // (CT_WS_BATTLE_LEAD=1) this frame's word
 extern int g_padSoftReset;             // C2/851B's soft reset: the latch met L+R+Select+Start alone
+extern int g_padResetAsk;              // the options' "Restart the game" waits for that latch: the frames so far, 0 = not asked
 
 uint16_t fieldStickPad(void);
 uint16_t fieldTouchPad(void);

@@ -1,6 +1,7 @@
 // field_flow.c - field.c main()'s frame-loop blocks for the field's flow: the X press that opens the menu, a text box's
 // open, the wide latch, a resume's end, the door, the move, the transfer consumer, the fades, a $C3 sequence's steps and
 // the menu phase. Moved out of field.c unchanged (docs/ROADMAP.md D8).
+#include "seq_ram.h"
 #include "rom_verify.h"
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)
 #include "SDL.h"
@@ -498,29 +499,91 @@ void fieldMenuAbandon(FieldMain* fm) {
   fm->menuPhase = 0; fm->menuT = 0; mbClose();
   fm->menuStashOw = -1; fm->menuOwStashT = -1; fm->menuBagHidden = 0;
   fm->menuShopOn = 0; fm->menuSavePtOn = 0; fm->menuNameOn = 0; fm->menuNameOut = 0; fm->menuLoaderOn = 0; fm->ldrRebootPend = -2;
+  fm->ldrCur = -1; fm->ldrPendSlot = -1;                 // (the save list)
+  fm->menuItemInfo = -1; fm->menuMemSlide = 0; fm->menuEqListFall = 0;   // (an item's panel, the short slides)
   fieldMenuExchDone(fm);
   mSave.valid = 0;
+}
+
+// ...and what else the machine's reset (C0/FF00 -> C0/000E) cuts short: a fight up to its return's last wait, op FF's fade, a
+// gate warp, a stage of bank C3, a change of room this very frame's pass committed (the NMI jumped out before the main loop
+// took it). The cold init cleared the WRAM they ran on and the boot goes on from location 0: nothing of them may reach a later
+// frame. reset.md.
+void fieldVisitsAbandon(FieldMain* fm) {
+  fm->battlePhase = 0; fm->battleExitPoll = 0; fm->battleTailLeft = 0; fm->battleBootPostAt = -1;
+  fm->battleReturnHold = 0; fm->battleReturnWait = -1; fm->battleReturnStall = 0;
+  fm->ffPro = 0; fm->ffGo = 0;
+  if (fm->seqOpen > 0) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); }   // (a stage's VRAM is not the field's tilemaps)
+  fm->gwN = NULL; fm->gwNState = 0; fm->gwPhase = 0; fm->gwId = -1;
+  fm->seqOpen = 0; fm->seqHold = 0; fm->seqBri0 = 0; fm->seqId = -1; fm->e5FieldWaits = 0;
+  fm->raceOn = 0; fm->raceEnded = 0; fm->endOn = 0; fm->endEnded = 0;
+  fm->pendWorld = -1; fm->rebootReq = 0;
+  fm->pendStateLoc = -1; fm->f9Until = -1;               // (the debug F9's entry, or its wait)
+  if (!fm->f.vm) return;
+  CtSceneSequenceDone(fm->f.vm); CtSceneGateWarpDone(fm->f.vm);
+  CtScenePollLocChange(fm->f.vm, NULL, NULL, NULL, NULL, NULL);
+}
+
+// The options' "Restart the game" (F1): the console's RESET button, `$00:FF00`, which is where L+R+Select+Start ends too. The
+// request waits for the first NMI that hears the combo (fieldPadFrame, the world's, the menus', a stage's own) and is taken there
+// as the combo is. When none has heard within RESET_ASK_FRAMES the machine is reset all the same: the button of the console asks
+// no program. The limit is the port's own, not the cartridge's: above the deaf stretches that end soon (measured: a race's opening
+// 43 frames, a fight's 55, the title's first ones 111), so only a long one meets it -- a gate warp, `$0396` in the ending, a boot
+// that stopped. A location's load is not cut: it always ends. Counted in the loop's frames, which go on when the game's
+// logic stands. disasm/notes/reset.md.
+enum { RESET_ASK_FRAMES = 120 };
+static int resetAskLate(void) { return g_padResetAsk > RESET_ASK_FRAMES; }
+void fieldResetAsk(void) { if (!g_padResetAsk) g_padResetAsk = 1; }        // (a second request changes nothing)
+void fieldResetAskFrame(FieldMain* fm) {
+  // CT_RESET_ASK_AT=<frame>[,<frame>...] (probe): asked as the window asks
+  for (const char* q = getenv("CT_RESET_ASK_AT"); q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL)
+    if (fm->frameNo == atoi(q)) { printf("reset: asked at f%d\n", fm->frameNo); fieldResetAsk(); }
+  if (!g_padResetAsk) return;
+  if (++g_padResetAsk == 3) hostNoticeBrief("The game restarts in a moment.");
+  // a native stage of bank C3: its NMI's own test (C3/0A9E, shut by `$0396`), left by the exit its combo takes
+  if (fm->seqOpen > 0 && fm->seqHold <= 0 && (fm->raceOn || fm->endOn) && !CtWramSys(fieldWram())[SR_SOFT_RESET_LOCK])
+    *(fm->raceOn ? &fm->raceEnded : &fm->endEnded) = 2;
 }
 
 // C2/851B, from this frame's pad latch: L+R+Select+Start alone -> `JML C0:FF00`, in whatever module the NMI found (the field,
 // the world, the menus' C2/8420, the fight's CD/091A). `nmiOff`: no NMI ran in this frame, so no latch looked. Returns 1 when
 // the machine was reset.
 int fieldSoftReset(FieldMain* fm, int nmiOff) {
-  if (!g_padSoftReset) return 0;
+  const int late = resetAskLate();
+  if (!g_padSoftReset && !late) return 0;
   g_padSoftReset = 0;
   // (no latch while the NMI is off: the reset's own C0/000E and a location's load, to the load's last frame)
-  if (nmiOff || fm->coldResetReq || fm->coldResetHold || fm->fade == 3 || fm->loadAtTop) return 0;
-  // (in a fight the battle NMI's latch, CD/091A -> C2/84D2, jumps out of the module as CF/E702 does)
-  fm->battlePhase = 0; fm->coldResetReq = 1; fm->coldResetWhy = "C2/851B L+R+Select+Start JML C0:FF00";
+  if (fm->coldResetReq || fm->fade == 3 || fm->loadAtTop) return 0;
+  if (!late && (nmiOff || fm->coldResetHold)) return 0;
+  if (fm->coldResetHold && fm->pendKind) return 0;         // (the reset's own boot, about to load)
+  fm->haltColour = 0;                                      // (a boot that stopped, C0/2E1E or C2/0021: left only by the options' request)
+  fm->coldResetReq = 1;
+  fm->coldResetWhy = g_padResetAsk ? "the options' Restart, 00:FF00"
+                   : fm->seqOpen > 0 && !fm->e5FieldWaits ? "C3/0AB5 L+R+Select+Start JML 00:FF00" : "C2/851B L+R+Select+Start JML C0:FF00";
   fieldColdResetFrame(fm);
   return 1;
 }
 
-// The NMIs that are not the field's, for the combo this frame's latch met: the gate warp's (FD/DE15) reads no pad, nor does the
-// one a $C3 stage opens behind (C3/0548, to $7E:3019's `STA $4200 = A1`); the title's (C3/08B3) resets unless $0396 is set
-// (C3/0AA5). The stages of seq_stage.c answer for themselves (fieldStageEndReboot). disasm/notes/reset.md.
-void fieldSoftResetUnheard(FieldMain* fm) {
-  if (fm->gwPhase == 3 || (fm->seqOpen > 0 && (fm->seqHold > 0 || titleIntro.resetLock))) g_padSoftReset = 0;
+// The pad at this frame's head, read by the NMI that is installed. C2/84D2, the latch that fills `$00F0-$00FF` and resets the
+// machine on L+R+Select+Start, is the field's (C0/EC15), the world's, the menus' and the fight's service's (CD/091A, CD/09C6).
+// Deaf, the bytes stand and nothing resets: the fight's boot (`$7E` = 0: CD/09F1), its exit tail (D1/F4C0, installed at
+// CD/0418) and the gate warp (FD/DE15). No NMI at all from op FF's jump (C0/3FD3 `JSR C0/0B4E`, `$4200` = 0) until its stage
+// has opened. A stage of bank C3 reads the pad into `$02` alone and has its own test (C3/0A9E, shut by `$0396`): the native
+// ones run it themselves (seq_stage.c), this runs the title's. Entry 5 opens from C0/260E with the field's NMI still on through
+// two waits: that latch hears. reset.md.
+void fieldPadFrame(FieldMain* fm) {
+  const int seq = fm->f.vm ? CtSceneSequence(fm->f.vm) : -1;
+  const int jumped = seq >= 0 && !fm->seqOpen && !CtEntry5StageHas((uint8_t)seq)
+                     && (fm->ffPro == 2 || (!fm->ffPro && !CtSceneFfFading(fm->f.vm)));
+  const int fightDeaf = fm->battlePhase && (fm->battleExitPoll || fm->battleTailLeft > 0 || CtBattleNmiDeaf(&fm->liveHost));
+  // A change of room committed on the frame before (C0/0C9A) loads from this frame on: C0/0B86 has the NMI off.
+  const int loadFirst = !fm->inWorld && fm->pendKind && fm->fade == 1 && fm->fadeBri <= 0;
+  if (fm->seqOpen > 0) {
+    const int stageHears = !fm->raceOn && !fm->endOn && fm->seqHold <= 0 && !titleIntro.resetLock;
+    fieldPadNmiDeaf(fm->padSerial);
+    if ((stageHears || fm->e5FieldWaits > 0) && (CtJoypadPort(fm->padSerial) == 0x3030 || g_padResetAsk)) g_padSoftReset = 1;
+  } else if (jumped || fightDeaf || loadFirst || fm->gwPhase == 3) fieldPadNmiDeaf(fm->padSerial);
+  else fieldPadNmi(fm->padSerial);
 }
 
 // main()'s frame loop: C0/2824's end of the field's return from the menu (C0/2842-2844). Moved out unchanged (D8).
@@ -809,7 +872,7 @@ void fieldFadeFrame(FieldMain* fm) {
         (void)fm->pendHasFlags; (void)fm->pendFlags;
         if (fm->pendStateLoc >= 0) {                         // (the debug F9: what it leaves is closed first)
           if (fm->seqOpen) fieldStageDrop(fm);
-          if (fm->inWorld) { fieldWorldAbandon(fm); fm->owVehicleModule = fm->owEventModule = 0; }
+          if (fm->inWorld) fieldWorldAbandon(fm);
         }
         // Nothing to carry across the door: the active party ($2980-82), the packed battle-mode config
         // byte ($2990 bit6) and the live char sheet ($2600) are plain $7E, and $7E outlives the scene.

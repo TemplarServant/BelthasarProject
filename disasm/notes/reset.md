@@ -54,6 +54,9 @@ L+R+Select+Start is read by the NMI, and the NMI is whoever wrote `$0500`. Every
 | C3/0548 a $C3 stage's opening | C3/0018 | **deaf**: the brightness and an RTI, until the stage's `STA $4200 = A1` |
 | C3/08B3 a $C3 stage | C3/0941 | C3/0A9E: `JML $00FF00` unless `$0396` is set |
 | FD/DE15 the gate warp | FD/EAF4 | **deaf**: no pad at all |
+| D1/F4C0 the fight's exit tail | CD/0418-0420 (`$0501` = F4C0, `$0503` = D1) | **deaf**: 11F4C0 to its RTI at 11F558 calls CD/09CE, C0/0005, CD/0C89 and FD/FFF7, and reads no pad |
+| none | C0/3FD3 `JSR C0/0B4E` (op FF's jump: 0B5A `STA $4200` = 0) | nothing looks until the stage's opening |
+| C0/EA63, still the field's | C0/260E's two C0/EC60 waits (2625, 262E), before `JML C3/0000` with `$DF` = 85 | the field's latch: resets |
 
 `$0396` is 0 from the common init ($7E:3063) and set in two places: the title's script (`5B11 F1 0396 01`, before its first NMI)
 until its task 5D4A clears it on `$72` = 3C, with START, 50 frames in; and the ending (870B) until "The End" (9303, 9441). The
@@ -64,6 +67,27 @@ it also reset inside the gate warp and in the title's opening.
 Measured with the combo held from inside each stretch, so the first frame that hears it resets (`tools/soft_reset_cmp.py`): the
 title f231 and f231, the race's opening f53 and f53, mid-race f201 and f201, the ending, the gate warp and the fight's boot none
 and none. Not driven: the panorama, the fall, the Epoch's dives and "The End" (the same C3/0A9E code in the port, seq_stage.c).
+
+The port keeps the table in `fieldPadFrame`, by the NMI that is installed. The reset ends whatever was on the screen
+(`fieldMenuAbandon`, `fieldWorldAbandon`, `fieldVisitsAbandon`), a change of room committed by that very frame's pass included: the
+NMI jumps out before the main loop takes it. Where a tap resets and where none looks: `tools/soft_reset_visits.py`, 19 places.
+The first derivation of these rows is commit 3d966e63's (2026-12-23); the addresses above were read again in the ROM on 2026-12-25.
+
+The first frame of a room's load hears nothing either (C0/0B86 has the NMI off from the commit C0/0C9A of the frame before): the
+port latched the pad there, and a Start held through it paused the next room.
+
+## The F1 options' "Restart the game" (2026-12-25)
+
+An option of the port. The console's RESET button runs the same `$00:FF00` the combo jumps to, so the option goes through the
+combo's path: `fieldResetAsk` puts the request up, and the first NMI that hears the combo by the table above takes it. When none
+has heard within RESET_ASK_FRAMES the machine is reset all the same, since the button of the console asks no program. That limit is the port's
+own number, 120 frames, above the deaf stretches that end soon (a race's opening 43, a fight's 55, the title's first frames 111);
+it is met only where nothing would hear for long: a gate warp, `$0396` in the ending, a boot that stopped (C0/2E1E, C2/0021). A location's load is never cut. A line on the picture says the request was taken.
+The combo itself is as on the cartridge: where nothing hears it, it does nothing and is not kept.
+
+A save is written whole inside one frame and the options open between frames, so none is cut. RESET in the middle of a save, which
+the cartridge can lose a slot to, is not reproduced. The real RESET line also resets the sound processor; here the driver is
+uploaded again (C0/0053), as after the combo.
 
 ## Source notes (moved out of the source, 2026-12-10)
 

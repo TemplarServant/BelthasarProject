@@ -31,6 +31,21 @@ tools\preflight.ps1                             # Windows wrapper
 Run from anywhere — the script resolves the repo root from its own location and runs
 every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don't fail).
 
+## How much to run (the owner, 2026-12-30: testing took longer than the work)
+
+| When | What | Aim |
+|---|---|---|
+| while working | the checks of what is being changed (`--only`, `tools/check_select.py --run`) | under 2 minutes |
+| before a merge | `--quick`, the change's own full-tier checks and planted faults of the checks it adds or edits | under 15 minutes |
+| ...that moves the pad, a fight, a load or the script machine | also the whole route once, `playthrough.py cmp all -j16 --clock` | about half an hour more |
+| before a release | the full suite once, on the release's tree | overnight at most, never in the way of work |
+
+- The parts run beside each other; the longest starts first. Nothing is graded twice on one tree.
+- A check over 60 seconds is `full`, never `quick`.
+- Speed (`frame_time_ab.py`) is measured only when what runs in every frame changed.
+- A run far over its aim is stopped and looked into. The route took 5.9 hours on 2026-12-30 because the cartridge's kept
+  runs were keyed by the cache's own settings (`playthrough.oracle_env`): setting `CT_ORACLE_CACHE_GB` played all of it again.
+
 ## Speed (2026-10-08, 2026-10-16)
 
 - **The oracle cache** (`tools/ctlib/oracle_cache.py`). A `ct.exe --peek / --monitor / --hdma / --fb` run (--fb without --script) is a pure function
@@ -1559,6 +1574,12 @@ the light goes down before them, lit again after, and inside the stretches with 
 with the world map up, followed into the demo. Then the combo inside the Start pause, and held through each stretch another NMI
 owns: the title's opening, a race's and the race, the ending, the fight's boot, the gate warp (disasm/notes/reset.md). The frames
 of the reset and of the boot's first location are the cartridge's.
+
+### soft-reset-ends-every-visit-vs-cartridge (`tools/soft_reset_visits.py`)
+
+One tap of the four buttons in 17 more places, and two other taps on the title: whether the machine resets, the boot's locations
+(one frame allowed, and printed) and the picture 300-2600 frames later, 0 px, so nothing of what was interrupted is left. Where
+each NMI hears or not is in disasm/notes/reset.md. Re-pin only when a state's recipe changes.
 
 ### ow-party-exchange-comes-up-as-the-cartridges (`tools/ow_exch_open_cmp.py`)
 
@@ -3522,6 +3543,13 @@ location load listed. Graded: the same six loads in the same order, 6/38/16/31/3
 free, the free run reaching the last load 158 frames sooner. What free drops: the song uploads that park the field's
 scripts, a load's and the menu reload's black, the battle's boot / exit / in-fight upload stalls, the overworld's inline
 sound JSL -- the SNES's busy time, not anything the game does.
+
+### options-restart-goes-to-the-title-with-no-dump (`python tools/reset_ask_check.py`)
+
+The F1 options' *Restart the game*, with `ct_assets.dat` alone: asked for in every kind of place the game has (and twice in a row), among them those where
+L+R+Select+Start is not heard, each run must reach the title, with the title's light coming up as after every other reset. Where
+the combo is heard it must give the same frames. Then the window itself, worked by a virtual controller: Yes resets; No, the back
+button and the options button do not. The reset is graded against the cartridge by `field-soft-reset-lrselstart-vs-cartridge`.
 
 ### options-overlay-reads-the-settings-file (`python tools/options_overlay_check.py`)
 

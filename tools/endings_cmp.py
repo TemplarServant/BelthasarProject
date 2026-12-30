@@ -190,7 +190,7 @@ def cart_hashes(state, pokes, pad, last):
     h = hashlib.sha1()
     for part in (open(state, 'rb').read(), poke_env(pokes).encode(), repr(pad).encode(), b'%d' % last,
                  hashlib.sha1(open(os.path.realpath(CT), 'rb').read()).digest(),
-                 repr(sorted((k, v) for k, v in RULE.items() if k.startswith(('CT_ORACLE', 'PEEK_')))).encode()):
+                 repr(P.oracle_env(RULE)).encode()):
         h.update(part + b'|')
     path = os.path.join(CACHE, h.hexdigest() + '.json')
     if os.path.exists(path):

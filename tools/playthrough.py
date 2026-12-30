@@ -1088,6 +1088,13 @@ CART_CACHE = os.path.join(ROOT, 'build', '_playthrough_cart')
 _SHA = {}
 
 
+def oracle_env(env):
+    """The environment that changes what the cartridge plays. Where the oracle cache is and how large it may grow
+    (CT_ORACLE_CACHE*, _VERIFY, _FRESH) changes nothing: in the key it had every leg of the route played again."""
+    return sorted((k, v) for k, v in env.items() if k.startswith(('CT_ORACLE', 'PEEK_')) and
+                  not k.startswith('CT_ORACLE_CACHE') and k not in ('CT_ORACLE_VERIFY', 'CT_ORACLE_FRESH'))
+
+
 def _cart_key(kind, start, pad, extra=''):
     path = _cart_key_under(kind, start, pad, extra, None)
     if path and not os.path.exists(path) and os.environ.get('PT_ORACLE_KEY') != 'exe':
@@ -1113,7 +1120,7 @@ def _cart_key_under(kind, start, pad, extra, oracle_sha):
             _SHA[st] = hashlib.sha1(f.read()).hexdigest()
     h = hashlib.sha1()
     for part in (kind, btnscript(pad), extra, oracle_sha or _SHA['oracle'], _SHA[st],
-                 repr(sorted((k, v) for k, v in RULE.items() if k.startswith(('CT_ORACLE', 'PEEK_'))))):
+                 repr(oracle_env(RULE))):
         h.update(part.encode() + b'|')
     return os.path.join(CART_CACHE, h.hexdigest() + '.' + kind)
 
@@ -1247,9 +1254,9 @@ def load_fade_env(seed):
     return {'CT_SEED_LOADFADE': '1'} if seed_in_load_fade(st, lake.wram(st)) else {}
 
 
-def port_timeline(start, pad, first=0):
+def port_timeline(start, pad, first=0, battery=None):
     """The port's graded bytes on change, and its pictures around the leg's last frame ({offset: rgb bytes}).
-    `first` is the pad of the frame before `pad` begins (walkscript)."""
+    `first` is the pad of the frame before `pad` begins (walkscript); `battery` a .srm the port starts with (none: erased)."""
     boot = start == 'boot'                                   # the route's first leg: power-on, an erased cartridge
     if not boot:
         w = wram_of(start)
@@ -1265,6 +1272,9 @@ def port_timeline(start, pad, first=0):
                # left in the tree's ct_sram.srm would change the port's legs), and a save a leg makes lands in its own
                # scratch, never over the player's file
                CT_SRAM_FRESH='1', CT_SRAM=os.path.join(TMP, 'port.srm'))
+    if battery:
+        del env['CT_SRAM_FRESH']
+        shutil.copyfile(battery, env['CT_SRAM'])
     if boot:
         env.pop('CT_AUDIO_SEEDSTATE', None)              # (the port's own power-on: its SPC boots as the cartridge's does)
     if not boot and seed_in_load_fade(start, w):
