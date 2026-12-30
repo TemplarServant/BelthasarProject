@@ -1,5 +1,5 @@
 {
-  "about": "tools/demo_exact.py: the demo's pictures known to differ from the rule's cartridge. This list only shrinks: a fix takes its entry out, and nothing new goes in. lag: port frame = cartridge frame + lag, from that frame on. A step of one frame is a load or a way in or out that is a frame longer or shorter on one side; every step but f2144's stands where the picture holds still, so no picture shows it.",
+  "about": "tools/demo_exact.py: the demo's pictures known to differ from the rule's cartridge. This list only shrinks: a fix takes its entry out, and nothing new goes in. A known limit is only a picture shown twice or passed over at the change between a room and a fight: a wrong point in a picture that is shown is a defect. lag: port frame = cartridge frame + lag, from that frame on. A step of one frame is a load or a way in or out that is a frame longer or shorter on one side; every step but f2144's stands where the picture holds still, so no picture shows it.",
   "lag": [
     {"from": 1, "lag": 2067, "loc": "1B1"},
     {"from": 333, "lag": 2066, "loc": "1F5"},
@@ -24,7 +24,7 @@
   ],
   "differences": [
     {"from": 2144, "to": 2144, "loc": "0AD", "port": ["94CA60D5"],
-     "why": "OPEN DEFECT. The way back from the Magus fight: the port shows a fight's picture one frame behind its memory and the field's with it, so each hand-back passes over one picture; everywhere else that picture stands still (disasm/notes/battle_end.md, 'The attract's last event')"},
+     "why": "KNOWN LIMIT OF THE DRAWING. The way back from the Magus fight: the port shows a fight's picture one frame further from its memory than a room's, so where a fight begins one picture shows twice and where it ends one is passed over; no state, roll or length differs (docs/DECISIONS.md, 2026-12-26; disasm/notes/battle_boot.md, 'THE PICTURE AT THE CHANGE'; battle_picture_lags.md, sec. 3)"},
     {"from": 7773, "to": 7773, "loc": "087", "port": ["233543EA"],
      "why": "the fight's exit upload (C0/1BE6) takes 13 frames in the port and 12 on the cartridge, so the room's colour cycle ($0520, 12 frames a step) is one step on: a song's upload that parks the main loop, timing accepted by the owner's decision of 2026-10-09 (CLAUDE.md, 'No emulation'; battle_end.md, the same section)"},
     {"from": 7785, "to": 7785, "loc": "087", "port": ["F26815F1"],
