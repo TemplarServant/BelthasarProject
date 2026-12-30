@@ -41,6 +41,9 @@
 > The stages (2026-12-22): 23 more names (`SR_*` entry 5's mosaic, the VRAM DMA helpers' parameters, the stars, the race's
 > result; `B7_GW_*` the gate warp's HDMA tables and the story page it puts aside), 95 indexes in eight files. The page
 > `$00F0-$00FB` is a scratch of every routine: only the DMA helpers' uses of it carry the names.
+> Three of their files again (2026-12-26): `src/seq_entry5.c` (39 -> 11), `src/seq_stage.c` (38 -> 4), `src/seq_gwarp.c`
+> (31 -> 0), fourteen names new. The gate warp's direct page `$0500` has its cells by name in the file (`GW_*`). The fifteen
+> left are that scratch page, `$00F0-$00FA`, which the seed C3/02DD folds in.
 > The VM's window effects (2026-12-25): `src/ct_vm_window.c` reads by name (raw offsets 169 -> 6), one name new
 > (`FR_IRIS_RADIUS`). The `ct_vm*.c` files read a named byte with `ram8` / `ram16` and write it with
 > `setRam8` / `setRam16`; `WRAM_AT(name)` is its 24-bit address, where one is kept or added to. The six left are the
