@@ -37,10 +37,13 @@ import sys
 import threading
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ctlib.workdir import run_folder  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CT = os.path.join(ROOT, 'build', 'ct.exe')
 FIELD = os.environ.get('ENDINGS_PORT') or os.path.join(ROOT, 'build', 'Belthasar.exe')
-OUT = os.path.join(ROOT, 'build', '_endings', str(os.getpid()))        # (its own: the suite runs checks side by side)
+OUT = os.path.join(ROOT, run_folder('_endings'))        # (its own: the suite runs checks side by side)
 CACHE = os.path.join(ROOT, 'build', '_endings', 'cart')
 STATE = os.path.join(ROOT, 'saves', 'ending_re', 'ending_052_f1745.state')
 RULE = dict(os.environ, CT_ORACLE_LOGICAL='1')
