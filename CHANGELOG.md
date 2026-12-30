@@ -14,6 +14,12 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - As a fight of the demo opens, the time bars of the second and third characters are empty, as on the cartridge: they stood full
   and grey for four frames.
 
+### Field
+- L + R + Select + Start pressed in the opening starts it from its beginning again: the game went on to the demo instead.
+- L + R + Select + Start does nothing in the last frames of a fight nor as the Bekkler race opens, as on the cartridge: it reset
+  the game there.
+- After a reset from the Load screen, the demo's scenes have their black lines at the bottom again.
+
 ### Docs
 - The project has a Ko-fi page, <https://ko-fi.com/templarservant>: linked from the README and the repository's Sponsor button.
 
