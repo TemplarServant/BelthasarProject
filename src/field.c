@@ -3376,14 +3376,15 @@ int main(int argc, char** argv) {
       int pw = hostWideW(), vx = fm->battlePhase ? fieldWideViewX(&fm->f, pw, fm->camx) : fm->wideX;
       g_wideStill = fieldWideStillBits(pg); g_wideStillVx = fm->camx; g_wideStillVw = fm->camx - vx + (pw - CAMW) / 2;
     }
+    if (fm->f.sd && fm->wideW > CAMW && fieldWideSceneFront(fm->f.loc)) fm->bgDirty |= CtFieldSceneCutFront(fm->f.sd, fieldWideSceneFront(fm->f.loc));
     if (fm->f.sd) fm->bgDirty |= CtFieldSceneSetStill(fm->f.sd, g_wideStill, g_wideStillVx, g_wideStillVw);
     if (fm->f.sd) {                                  // (the glow's lowest row, the band's: a mod, fieldWideExtGlowEnd)
       fm->bgDirty |= CtFieldSceneSetGlowBand(fm->f.sd, !fm->battlePhase && hostWideW() > CAMW && fieldWideGlowBand(&fm->f));
     }
     // The tilemaps' own cells (scene.c RingOv): each layer's scroll is its counter ($1D87.. / $1D8B.. / $1D8F..) as the
     // picture shows it -- the camera's lag behind the HDMA set and the +1 line above, the same for the three -- and the
-    // canvas pixel under the screen's first is the camera. The field's picture only, 256 wide (the widescreen, a mod,
-    // draws the map past the tilemap's 256 columns and keeps the map in the middle too).
+    // canvas pixel under the screen's first is the camera. The field's picture only; in the widescreen (a mod) its 256
+    // columns, and the sides are the map's.
     if (fm->f.sd) {
       fieldPictureFrame(fm);   // the field picture's frame (moved out of main() unchanged, D8)
     }
@@ -3643,12 +3644,13 @@ int main(int argc, char** argv) {
     // OAM built: the map alone).
     const CtFrameObjs* const fo = &g_fieldObjs;              // (the frame's sprite part: all the pass reads)
     if (oamOn && hd) fieldHdFrame(fm, map, hd, fo, viewX);
-    fieldWideObjsDraw(fm, map, &g_frameWin, &oStenSrc, hd);
+    fieldWideObjsDraw(fm, map, &g_frameWin, &oStenSrc, hd, 0);
     if (oamOn) {
       fieldSpriteOwners(fm);
       fieldObjIdCheck(fo, &fm->assets, fm->frameNo, fm->scene);
       CtObjCensus cen = { CtSceneActorCount(fm->f.vm) > 1 ? fm->pObj : -1 };
       fieldOamDraw(fo, fm->fb, fm->front, viewX, fm->fillHold - 1, fm->winOn, &oStenSrc, fm->mot, &g_frameWin, &cen, hd);
+      fieldWideObjsDraw(fm, map, &g_frameWin, &oStenSrc, hd, 1);
       fm->occlCut = cen.cut; fm->occlWin = cen.win; fm->occlDrawn = cen.drawn;
       if (dbg.actDbg && cen.lead >= 0) fieldLeadPrioTrace(fm, CtSceneActorPrio(fm->f.vm, fm->pObj), cen.leadLow, cen.leadShown > 0);
     }

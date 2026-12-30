@@ -6,7 +6,8 @@ the same game.
 
 A script that places, shows or hides an object just past the 256 columns does it off the original screen; the widescreen's
 sides show the place, and the object popped there (issue #50). Each case plays a leg of the route (tools/playthrough.py, the
-port alone) up to the scene, at 16:9 and with the option off:
+port alone) up to the scene, at 16:9 and with the option off (home: the bird is not in the view where the game hides it;
+launch: the Epoch's shaft, drawn from BG2's tilemap in the 256 columns):
 
     wide-scenes: <case> loc <L>: <n> pops; <p> pictures, <d> without the game's own 256 columns; the game's run: <same|differs>
 
@@ -14,12 +15,20 @@ port alone) up to the scene, at 16:9 and with the option off:
 jumps more than 16 px in a frame); the pictures are the scene's, every one looked for whole in the wide picture of its frame; the
 run is what the playthrough grades (location, story, places, party, clock ...), frame by frame.
 
+Two more look at the wide picture alone. tank: the Dragon Tank comes in from the left side, and no picture lacks its body (its
+sprite's class stands on frame 0) or its wheel (latched a frame after the body), by their colours. sea: the room of the winged
+Epoch, its first frames; what stands in the sides is the 256 picture's sea, which repeats every 256 columns:
+
+    wide-scenes: tank: <n> pictures, <b> without its body, <w> without its wheel
+    wide-scenes: sea: <p> px of the sides are not the sea
+
 disasm/notes/wide_side_scenes.md has the scenes (checks `wide-side-scenes-*`).
 """
 import concurrent.futures
 import os
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 
@@ -37,7 +46,10 @@ CASES = {
     'cave': ('58_heckran_cave', '02F', 10560, 10340, 12),        # four enemies come in from the left, one after another
     'bones': ('63_zombor', '087', 21850, 20880, 30),             # four of Zombor's come flying in from the right; Ozzie runs off
     'visit': ('61_zenan_supplies', '087', 18880, 18760, 8),      # the first visit: a knight walks out, and does not vanish midway
+    'home': ('29_gate_home', '070', 780, 560, 20),               # the way back: the bird is hidden in the view, before the fight
+    'launch': ('109_mt_woe_climb', '0F3', 11900, 11800, 10),     # BG2 driven on its own: rows of the tilemap, not of the map
 }
+TANK = ('35_dragon_tank', '01C', 1050, 1027, 1)
 
 # A text box is centred in the wide picture; the bridge's view stands at column 28 of it while Ozzie speaks, so his box is not
 # where the 256 picture has it. Those frames' pictures are not compared (their pops are counted).
@@ -46,7 +58,7 @@ BOX = {'bones': range(21665, 21750)}
 
 def play(case, wide):
     """One run of the case: (its pops, {frame: picture}, the graded cells' timeline)."""
-    leg, loc, frames, first, step = CASES[case]
+    leg, loc, frames, first, step = TANK if case == 'tank' else CASES[case]
     import playthrough as P
     d = tempfile.mkdtemp(prefix='wide_scenes_')
     try:
@@ -87,6 +99,44 @@ def holds(wide, own):
     return wide.shape[0] == own.shape[0] and any(np.array_equal(wide[:, x:x + w], own) for x in range(wide.shape[1] - w + 1))
 
 
+def tank():
+    _, pics, _ = play('tank', 1)
+    body = wheel = 0
+    for p in pics.values():
+        r, g, b = (p[60:210, :140].astype(int)[..., k] for k in range(3))
+        body += int(((r > g + 30) & (g >= b)).sum()) < 1200
+        r, g, b = r[60:145, :60], g[60:145, :60], b[60:145, :60]
+        wheel += int(((abs(r - g) < 20) & (abs(g - b) < 30) & (r > 70) & (r < 180)).sum()) < 200
+    return 'wide-scenes: tank: %d pictures, %d without its body, %d without its wheel' % (len(pics), body, wheel)
+
+
+def sea():
+    d = tempfile.mkdtemp(prefix='wide_scenes_')
+    try:
+        pic = []
+        for tag, w in (('wide', '16:9'), ('own', 'off')):
+            at = os.path.join(d, tag)
+            with open(at + '.ini', 'w') as f:
+                f.write('[video]\nvsync=0\nwindow_scale=1\nscale=integer\naspect=pixel\nfilter=nearest\nwidescreen=%s\n' % w)
+            env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOAUDIO='1', CT_NOPACE='1',
+                       CT_SETTINGS=at + '.ini', CT_WIDESHOTS=at, CT_WIDESHOTS_FROM='60', CT_WIDESHOTS_EVERY='60',
+                       CT_OVERLAY_SHOT=at + '.bmp@62:9')
+            subprocess.run([os.path.join(ROOT, 'build', 'Belthasar.exe'), '--assets', 'ct_assets.dat', '--scene', str(0x1D9),
+                            '--at', '8', '8'], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+            b = open(at + '_f60.raw', 'rb').read()
+            n, h = struct.unpack('<II', b[:8])
+            pic.append(np.frombuffer(b, np.uint8, n * h * 3, 8).reshape(h, n, 3))
+        wide, own = pic
+        m = (wide.shape[1] - 256) // 2                       # (the view in the middle: the room has no edge)
+        want = np.concatenate([own[:, 256 - m:], own, own[:, :m]], 1)
+        ship = np.zeros(want.shape[1], bool)                 # (the columns the Epoch stands in, 256 from a side's)
+        ship[:m] = np.arange(256 - m, 256) < 200
+        ship[256 + m:] = np.arange(m) > 56
+        return 'wide-scenes: sea: %d px of the sides are not the sea' % int((want != wide).any(2)[:, ~ship].sum())
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def first_difference(a, b):
     """Where two runs' graded cells ([(frame, {cell: value})] on change) part: a line for a check that fails."""
     for (f, x), (g, y) in zip(a, b):
@@ -96,17 +146,18 @@ def first_difference(a, b):
 
 
 def main():
-    names = [a for a in sys.argv[1:] if not a.startswith('-j')] or list(CASES)
+    names = [a for a in sys.argv[1:] if not a.startswith('-j')] or list(CASES) + ['tank', 'sea']
     jobs = ([int(a[2:]) for a in sys.argv[1:] if a.startswith('-j')] or [2])[0]
     for n in names:
-        if n not in CASES:
-            print('wide-scenes: no case %s (%s)' % (n, ' '.join(CASES)))
+        if n not in CASES and n not in ('tank', 'sea'):
+            print('wide-scenes: no case %s (%s tank sea)' % (n, ' '.join(CASES)))
             return 1
     os.chdir(ROOT)
     bad = 0
     with concurrent.futures.ProcessPoolExecutor(jobs, max_tasks_per_child=1) as ex:
-        runs = {(n, w): ex.submit(play, n, w) for n in names for w in (1, 0)}
-        for n in names:
+        runs = {(n, w): ex.submit(play, n, w) for n in names if n in CASES for w in (1, 0)}
+        looks = [ex.submit(f) for n, f in (('tank', tank), ('sea', sea)) if n in names]
+        for n in [x for x in names if x in CASES]:
             pops, on, tl = runs[n, 1].result()
             _, off, tl0 = runs[n, 0].result()
             lost = [f for f in off if f not in on or not holds(on[f], off[f])]
@@ -120,6 +171,8 @@ def main():
             if lost:
                 print('  first without them: f%d' % lost[0])
             bad |= bool(pops or lost or not same or not off)
+        for q in looks:
+            print(q.result(), flush=True)
     return bad
 
 

@@ -321,7 +321,10 @@ void fieldArenaLines(int16_t* d, uint8_t* row) {
 
 // main()'s frame loop, the block under `if (fm->f.sd)`: moved out unchanged (D8).
 void fieldPictureFrame(FieldMain* fm) {
-  int ringOn = fm->f.vm && !fm->inWorld && (!fm->menuPhase || fm->fieldHeld) && !fm->gameOver && fm->wideW <= CAMW;
+  int ringOn = fm->f.vm && !fm->inWorld && (!fm->menuPhase || fm->fieldHeld) && !fm->gameOver;
+  // In the widescreen the 256 columns take the tilemap's cells too, as on the cartridge (the Epoch's launch, 0F3: BG2 driven on its
+  // own, each row built from the camera's bottom one); its sides are the map's.
+  const int wide = fm->wideW > CAMW;
   if (fm->inWorld) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldCharsKnown(0); }   // (another program's VRAM; the field menu's is the image's
                                                          //  own: fieldRingMenuOpen, the menu block's FC4C mark)
   int rb[3] = { 0x6000, 0x6800, 0x7000 }, rs[6] = { 0, 0, 0, 0, 0, 0 };
@@ -374,6 +377,7 @@ void fieldPictureFrame(FieldMain* fm) {
       && CtFieldSceneBg3Chars(fm->f.sd, g_fieldVram, g_bg3CharKnown, g_ringKnown)) fm->bgDirty = 1;
   g_ctRingLowKnown = g_lowKnown;
   CtFieldSceneSetRingSize(fm->f.sd, ringSize);
+  CtFieldSceneSetRingWide(fm->f.sd, wide);
   if (CtFieldSceneSetRing(fm->f.sd, g_fieldVram, g_ringKnown, rb, rs, fm->camx, fm->camy, ringOn, ringMargin,
                           ringSides ? ringL : -1, ringSides ? ringR : -1)) {
     fm->bgDirty = 1;

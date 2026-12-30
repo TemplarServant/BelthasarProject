@@ -55643,12 +55643,12 @@
       ],
       "timeout_s": 240,
       "note_pass": "on a clear's frame what the widescreen, the extra lines and the frames between draw stands with the ROM's own sprites",
-      "notes": "The port alone: the vanilla picture keeps the frame before's sprites on a clear's frame (field-sprites-on-a-caption-clear-vs-rule-cartridge), so the mods' must not step either (disasm/notes/field_caption_plane.md sec. 11). 02C at 16:9: a figure walking in beside the view on a clear that changes nothing else; 0FC on a 1920 x 1080 screen: a figure across the view's last line, its lower part in the extra lines; and 02C's frame after a clear, put back by the recorded owners (CT_MOTCHECK): a figure whose place on the clear was the pass's would be put back wrong. F9 at f700 onto a snapshot of f123, the frame before a clear: the extra lines' figures are the restored pass's.",
+      "notes": "The port alone: the vanilla picture keeps the frame before's sprites on a clear's frame (field-sprites-on-a-caption-clear-vs-rule-cartridge), so the mods' must not step either (disasm/notes/field_caption_plane.md sec. 11). 02C at 16:9: a figure walking in beside the view on a clear that changes nothing else; 0FC on a 1920 x 1080 screen: a figure across the view's last line, its lower part in the extra lines; and 02C's frame after a clear, put back by the recorded owners (CT_MOTCHECK): a figure whose place on the clear was the pass's would be put back wrong. F9 at f700 onto a snapshot of f123, the frame before a clear: the extra lines' figures are the restored pass's. ==== MUTATION [0] RE-TARGETED 2026-12-30 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
           "file": "src/field_flow.c",
-          "find": "void fieldWideObjsPlace(const FieldMain* fm) { if (!fm->modObjsHeld) g_sideShown = g_sideObjs; }",
-          "replace": "void fieldWideObjsPlace(const FieldMain* fm) { (void)fm; g_sideShown = g_sideObjs; }",
+          "find": "void fieldWideObjsPlace(const FieldMain* fm) { if (!fm->modObjsHeld) { g_sideShown = g_sideObjs; g_sideFrontShown = g_sideFront; } }",
+          "replace": "void fieldWideObjsPlace(const FieldMain* fm) { (void)fm; { g_sideShown = g_sideObjs; g_sideFrontShown = g_sideFront; } }",
           "why": "the sides' figures step on the clear, beside sprites that stand"
         },
         {
@@ -57437,7 +57437,7 @@
       "expect": [
         "native-fx: moon: effects 200 frames, 0 differ, 0 px (BG3 window)",
         "native-fx: disc: effects 500 frames, 0 differ, 0 px (BG3 window); every field frame 500, 0 differ, 0 px",
-        "native-fx: circle: effects 200 frames, 0 differ, 0 px (iris); every field frame 500, 0 differ, 0 px"
+        "native-fx: circle: effects 300 frames, 0 differ, 0 px (iris); every field frame 500, 0 differ, 0 px"
       ],
       "pin": [
         "^native-fx: "
@@ -59016,8 +59016,8 @@
         },
         {
           "file": "src/field_wide_scenes.c",
-          "find": "      return alive && !vis;",
-          "replace": "      return 0;   /* MUT: no standing picture */",
+          "find": "      return alive && !vis && ",
+          "replace": "      return 0 && ",
           "why": "The bird appears when the lead comes near."
         },
         {
@@ -59043,6 +59043,75 @@
           "find": "      if (own) { ax = own->x; ay = own->y; fa = own->facing; }\n",
           "replace": "      if (own) { fa = own->facing; }   /* MUT: drawn at the object's own place */\n",
           "why": "The picture stands where the script keeps the hidden object, and jumps to the place."
+        }
+      ]
+    },
+    {
+      "name": "wide-scenes-stand-whole",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_side_scenes_cmp.py",
+        "home",
+        "launch",
+        "tank",
+        "sea"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/wide_side_scenes_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "wide-scenes: home loc 070: 0 pops; 12 pictures, 0 without the game's own 256 columns; the game's run: same",
+        "wide-scenes: launch loc 0F3: 0 pops; 11 pictures, 0 without the game's own 256 columns; the game's run: same",
+        "wide-scenes: tank: 24 pictures, 0 without its body, 0 without its wheel",
+        "wide-scenes: sea: 0 px of the sides are not the sea"
+      ],
+      "pin": [
+        "^wide-scenes: "
+      ],
+      "timeout_s": 600,
+      "note_pass": "the widescreen (a mod): Truce Canyon's bird stays hidden in the view on the way back, the Epoch's launch shows its shaft, the Dragon Tank rolls in with its body and its wheel, and the winged Epoch has the sea alone at both sides",
+      "notes": "2026-12-30, four defects of the widescreen the owner's reports led to. The vanilla picture runs none of it. disasm/notes/wide_side_scenes.md sec. 8.",
+      "mutations": [
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "CAMH + 2 * SIDE_BODY) st->on = 1;",
+          "replace": "CAMH + 2 * SIDE_BODY) st->on = 0;",
+          "why": "The bird stands in the view where the game hides it."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "[FV_OBJ_CLASS + o * 2] & 3) == 3) return 0;",
+          "replace": "[FV_OBJ_CLASS + o * 2] & 3) == 9) return 0;",
+          "why": "The tank's body walks through its empty frame."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "g_sideFront |= 1ull << o;",
+          "replace": "g_sideFront |= 0;",
+          "why": "The tank's body, latched first, covers its wheel."
+        },
+        {
+          "file": "src/field_frameloop.c",
+          "find": "(!fm->menuPhase || fm->fieldHeld) && !fm->gameOver;\n",
+          "replace": "(!fm->menuPhase || fm->fieldHeld) && !fm->gameOver && fm->wideW <= CAMW;\n",
+          "why": "The launch shows pieces of the hangar's map."
+        },
+        {
+          "file": "src/scene.c",
+          "find": "for (int x = c0; x < sd->w1; x++) sd->l1t[y * sd->w1 + x] = 0xFFFF;",
+          "replace": "for (int x = c0; x < sd->w1; x++) if (0) sd->l1t[y * sd->w1 + x] = 0xFFFF;",
+          "why": "A second pair of wings stands in the right side."
+        },
+        {
+          "file": "src/field_wide.c",
+          "find": "(hostWideW() > CAMW && fieldWideSceneFront(f->loc))",
+          "replace": "0",
+          "why": "The sea ends at the room's edge."
         }
       ]
     },

@@ -26,6 +26,12 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   the game, or paused it in the next room.
 - After a reset from the Load screen, the demo's scenes have their black lines at the bottom again.
 
+### Widescreen
+- Truce Canyon: the bird that carries an imp no longer hangs in the picture on the way back, nor stays there after the fight.
+- The Dragon Tank rolls in whole: its body vanished for ten frames as it began to move, and its wheel for one.
+- The Epoch's first take-off shows the shaft it runs down, as on the SNES: pieces of the hangar and black bars jumped past.
+- The winged Epoch over the sea has water at both sides, and no second pair of wings to its right.
+
 ### Docs
 - The project has a Ko-fi page, <https://ko-fi.com/templarservant>: linked from the README and the repository's Sponsor button.
 

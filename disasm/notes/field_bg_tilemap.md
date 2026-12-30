@@ -159,7 +159,7 @@ flag bytes are spent. An NMI that takes a `$46` arm (EAD1: a style's tilemap, th
 - scene.c `CtFieldSceneSetRing` (RingOv): every frame, the cells of each tilemap that are on the 256x224 screen, known,
   and whose word is not the one the map puts there (draw_layer's own law, the held chips included) are drawn from the
   word; the bake leaves the map's pixels out there. No such cell, no difference from before. The widescreen (a mod)
-  keeps the map; the frames between fall back to reprojection on such a frame.
+  takes them in its 256 columns when they stand inside the screen, not only at its edge (docs/WIDESCREEN.md); the frames between fall back to reprojection on such a frame.
 
 MEASURED (tools/field_ring_cmp.py, checks `field-ring-camera-columns-vs-cartridge` and
 `field-ring-half-camera-edge-vs-cartridge`): from the cartridge's state at f15100

@@ -20,8 +20,8 @@ be the composed frame (CT_NATIVECHECK). The runs:
         script does the same (`FF 99`), 200 frames; the player stands on the part of the moon the window hides
   disc  the same window from C0/2589 (`$0139` = 09, `FF 9A`): BG3 stands outside it alone, the rest on the sub screen.
         Poked in loc 005 from tools/field_colcircle_cmp.py's state, 500 frames: a figure walks through the circle late
-  circle  window 1 on BG1 alone (issue #438), C0/264F's circle (`$0139` = 0C, `FF 9E`): BG2 stands inside it. Poked four times
-        in loc 005 from the same state, 540 frames, in the widescreen: at 256 columns this drawer is not used there (BG2
+  circle  window 1 on BG1 alone (issue #438), C0/264F's circle (`$0139` = 0C, `FF 9E`): BG2 stands inside it. Poked five times
+        in loc 005 from the same state, 660 frames, in the widescreen: at 256 columns this drawer is not used there (BG2
         scrolls a line at a time). `FF 9E`'s own room, loc 0AC, cannot show it: its BG2 has the backdrop's colour there
 
 and the light over the figures (issue #422), each from the start of a leg of the playthrough's route (LEGS):
@@ -199,11 +199,12 @@ def case(name):
         d = os.path.join(ROOT, 'build', '_nfx_wide'); ini = os.path.join(d, 'wide.ini')
         os.makedirs(d, exist_ok=True)
         open(ini, 'w').write('[video]\nvsync=0\nwindow_scale=1\nscale=integer\naspect=pixel\nfilter=nearest\nwidescreen=16:9\n')
+        # (After a circle BG2 stays at the scroll it left, where the tilemap is not the map's: the reprojection's frames, not counted.)
         # (CT_OVERLAY_SHOT lets a hidden run take the options; its frame is never reached)
-        return (['--assets', 'ct_assets.dat', '--scene', R.SCENE, '--loadwram', R.LAKEWRAM, '--walkscript', '.:560'],
+        return (['--assets', 'ct_assets.dat', '--scene', R.SCENE, '--loadwram', R.LAKEWRAM, '--walkscript', '.:680'],
                 {'CT_AUDIO_SEEDSTATE': R.STATE, 'CT_SETTINGS': ini, 'CT_OVERLAY_SHOT': os.path.join(d, 'end.bmp') + '@99999:9',
-                 'CT_POKEWRAM_LIST': ';'.join('%d:7E0139=0C' % f for f in (30, 150, 270, 390)),
-                 'CT_SHOTS': os.path.join(ROOT, 'build', '_nfx'), 'CT_SHOTS_AT': '540', 'CT_SHOTS_EXIT': '1'})
+                 'CT_POKEWRAM_LIST': ';'.join('%d:7E0139=0C' % f for f in (30, 150, 270, 390, 510)),
+                 'CT_SHOTS': os.path.join(ROOT, 'build', '_nfx'), 'CT_SHOTS_AT': '660', 'CT_SHOTS_EXIT': '1'})
     if name == 'line':
         import tutorial_cmp as T
         _, lw = T.ensure_seed('line')

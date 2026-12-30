@@ -16,7 +16,8 @@ const uint8_t* fieldWideObjRow(int o);
 int fieldWideObjPal(const FieldMain* fm, int o);
 int fieldWidePaintKey(const FieldMain* fm, int o, int ay);
 void fieldWideReset(void);                               // another scene or a restored state: what the sides remember goes
-void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const CtStencilSrc* sten, CtHdFrame* hd);
+void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const CtStencilSrc* sten, CtHdFrame* hd, int front);
+int fieldFarObjFrame(FieldMain* fm, AnimPlay* play, int o, int sp, int moving, int facing, int none);
 void fieldResumeEnd(FieldMain* fm);
 void fieldMenuExchDone(FieldMain* fm);   // a mode-5 visit (the party exchange) is over
 void fieldDoorFrame(FieldMain* fm);

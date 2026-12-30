@@ -124,8 +124,21 @@ changed.
 Some scripts count on the 256 columns: they place an object just past them and walk it in, or walk it out and hide it there. In
 the sides it appeared or vanished in the open. Those scenes have a row each in `src/field_wide_scenes.c` (issue #50): the soldiers
 of the arrest and the enemies of Heckran's cave and Zenan Bridge come in from the picture's edge; a knight and Ozzie on
-the bridge and the figure on Denadoro's ledge walk out of it; Truce Canyon's bird stands there from the start. Picture only, on
+the bridge and the figure on Denadoro's ledge walk out of it; Truce Canyon's bird stands there from the start -- until the view has shown its
+tile empty, or the fight there removes the object that would show it. Picture only, on
 with the widescreen; the scenes and their numbers are in disasm/notes/wide_side_scenes.md.
+
+Two more of the ROM's rules hold there. A sprite of class 3 (`$1201,X` & 3) never goes through the anim drain and keeps frame 0
+(C0/47DC -> C0/E12A), as in the view: the Dragon Tank's body has an empty frame in its walk and vanished in the sides for ten
+frames as it began to roll. And where the ROM latches the parts of one figure over some frames, the part still the sides' is painted
+over the parts already the ROM's when its place in the draw list is there (`sideObjFront`) and it does not reach the 256 columns.
+
+The 256 columns of the wide picture are the map's but where a layer's tilemap holds something else inside the screen: there they take
+its cells, as the cartridge does (scene.c `CtFieldSceneSetRingWide`; the Epoch's launch, 0F3, whose shaft is in no map). A column or a row
+that is only late at the screen's edge is left out: it would stand in the middle of the wide picture. The sides stay the room's end.
+
+The room of the winged Epoch (1D9) has the sea, which repeats every 256 columns, under a map that holds a second pair of wings beside
+the ship. Its row in `kOpenRooms` lets the sea go on at both sides and leaves that part of the front out.
 
 An object a script recolours (op 0x88) keeps its colours past the 256 columns (issue #404). The ROM gives an object an OBJ palette
 row as it comes near its picture and takes it back as it leaves (C0/7170, C0/734C), and the sides drew an object without one in its
@@ -465,7 +478,7 @@ reader and facts derived from an analysis (the 41 locations of `kSteamCovers`); 
 | `tools/wide_attract_087_cmp.py` | the attract's Zombor at 16:9: his entry by the left side and the fight's shake beside the view (check `wide-attract-087-zombor-side-hold-and-shake-margin`) |
 | `tools/wide_fx_cmp.py` | a battle effect's layer at 16:9: does it reach the sides or stop at the view (check `wide-battle-fx-flare-reaches-the-sides`) |
 | `tools/wide_sides_cmp.py` | the sides by the view's rules: an off-view object's priorities, an effect's figure drawn once, a flee's mosaic beside the HUD and past the view (checks `wide-side-object-keeps-its-halves-priorities`, `wide-battle-fx-figure-is-drawn-once`, `wide-flee-mosaic-covers-the-mods-arena`) |
-| `tools/wide_side_scenes_cmp.py` | the scenes adjusted one by one: no pop beside the view, and the game the same with the option off (checks `wide-side-scenes-*`) |
+| `tools/wide_side_scenes_cmp.py` | the scenes adjusted one by one: no pop beside the view, and the game the same with the option off (checks `wide-side-scenes-*`); the Dragon Tank whole, the Epoch's shaft and sea (check `wide-scenes-stand-whole`) |
 | `tools/wide_side_colours_cmp.py` | an object a script recolours keeps its colours past the game's own picture (check `wide-side-colours`) |
 | `tools/wide_side_light_cmp.py` | a figure past the game's own picture takes the scene's light, and stands before or behind another, as in it (check `wide-side-light`) |
 | `tools/display_pic_cmp.py` | "The display's" picture size for a screen (check `display-picture-size-follows-the-screen`) |

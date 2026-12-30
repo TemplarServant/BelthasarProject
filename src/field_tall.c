@@ -307,10 +307,7 @@ void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
                                                        //  colours the sides draw it in, fieldWideObjRow)
       if (af < 0 && pl) af = o == fm->pObj ? (w7[0x0F01 + o * 2] != 0xFF ? w7[0x0F01 + o * 2] : 0) : fm->actorAf[o];
       if (af < 0) {                                    // (outside the ROM's window: picture only)
-        int am, ai, ail, alp, ast, agen = CtSceneActorAnim(fm->f.vm, o, &am, &ai, &ail, &alp, &ast);
-        uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)sp, &al);
-        af = an ? animTickActor(&fm->tallPlay[o], an, al, am, ai, ail, alp, ast, agen, CtSceneActorMoving(fm->f.vm, o), 0,
-                                CtSceneActorMoveAnim(fm->f.vm, o), fa, NULL) : 0;
+        af = fieldFarObjFrame(fm, &fm->tallPlay[o], o, sp, CtSceneActorMoving(fm->f.vm, o), fa, 0);
       } else memset(&fm->tallPlay[o], 0, sizeof fm->tallPlay[o]);
       const int tp = (w7[0x0C00 + o * 2] >> 4) & 3, bp = (w7[0x0C01 + o * 2] >> 4) & 3;
       g_tallObjs[side].e[g_tallObjs[side].n++] = (CtFrameSheetObj){ (int16_t)o, (int16_t)sp, (int16_t)af, (int16_t)ax, (int16_t)ay,

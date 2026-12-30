@@ -91,6 +91,7 @@
 #include "field_menuloop.h"
 #include "field_worldloop.h"
 #include "field_wide.h"
+#include "field_wide_scenes.h"
 
 // The widescreen's sides (a mod) end at the room's horizontal scroll mask: past it are tiles the camera never shows
 // (other rooms; Crono's house 002 is a 1024-wide map, the room 256..512). A room as wide as its whole map ends at its
@@ -100,7 +101,7 @@
 void fieldWideMask(const Field* f, int w, int* x0, int* x1) {
   (void)w;
   int roomW = f->mx1 - f->mx0;
-  if (roomW > f->W) { *x0 = -(1 << 30); *x1 = 1 << 30; }
+  if (roomW > f->W || (hostWideW() > CAMW && fieldWideSceneFront(f->loc))) { *x0 = -(1 << 30); *x1 = 1 << 30; }
   else { *x0 = f->mx0; *x1 = f->mx1; }
 }
 // The widescreen's camera (a mod) is the Steam release's (docs/WIDESCREEN.md, "The camera"; ROADMAP X4): where the 256
