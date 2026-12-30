@@ -81776,6 +81776,66 @@
           "why": "a record without its `fx` has no BG3 scroll and no colours of its own: the tool grades neither, so the count of ungraded lines is what fails"
         }
       ]
+    },
+    {
+      "name": "wide-rooms-table-is-the-maps",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_rooms.py",
+        "check"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "wide-rooms: the table is what the maps give (56 locations, 170 rectangles)"
+      ],
+      "timeout_s": 120,
+      "note_pass": "the table of a map's separate rooms (the widescreen and the filled bottom lines leave the others out) is the one the maps give",
+      "mutations": [
+        {
+          "file": "src/field_wide_rooms.c",
+          "find": "{14,10,76,41, 0, 0x1}",
+          "replace": "{14,10,70,41, 0, 0x1}",
+          "why": "a rectangle short of its room: the room would lose six columns"
+        }
+      ],
+      "notes": "2026-12-30, a MOD (outside the ROM mandate). tools/wide_rooms.py derives the rooms of the 56 tabled locations again from their maps, scroll masks and collision, and compares the C text. docs/WIDESCREEN.md, 'The other rooms of a map'."
+    },
+    {
+      "name": "wide-rooms-other-rooms-are-left-out",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/wide_rooms.py",
+        "pictures"
+      ],
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "wide-rooms: 048, the sides: 8319 px of the other rooms, 0 drawn; its own room is there",
+        "wide-rooms: 129, the bottom lines: 1088 px of the other rooms, 0 drawn; its own room is there"
+      ],
+      "timeout_s": 120,
+      "note_pass": "the widescreen's sides (048) and the filled bottom lines (129) show the map's empty colour where another room of the same map stands, and the lead's own room whole",
+      "mutations": [
+        {
+          "file": "src/scene.c",
+          "find": "tk = awayTile;",
+          "replace": "tk = tk;",
+          "why": "the map's picture is baked with every room in it, as it was"
+        },
+        {
+          "file": "src/field_wide_rooms.c",
+          "find": "how == ROOMS_LINES ? ROOM_LINES_SEEN :",
+          "replace": "how == ROOMS_LINES ? 0 :",
+          "why": "with the bottom lines alone every room counts as in the view"
+        }
+      ],
+      "notes": "2026-12-30 (the review of the mods: the prison 047 / 048 / 01C in the sides; 0D7, 100, 129, 12C in the bottom lines), a MOD. Two runs of Belthasar without a window, --at a place the lead can stand; before the fix 6810 px and 361 px of the other rooms were drawn. src/field_wide_rooms.c, src/scene.c CtFieldSceneSetAway."
     }
   ],
   "excluded": [

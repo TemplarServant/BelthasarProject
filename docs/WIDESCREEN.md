@@ -112,6 +112,24 @@ short at 16:9).
 Under mode 7 (the time gauge, the world map screen, the turning map after a defeat by Lavos) the sides are black, and
 there are no frames between: the frame itself is shown (disasm/notes/lavos_defeat_map.md).
 
+## The other rooms of a map
+
+Many maps pack several rooms with a few empty cells between them, under one scroll mask. The SNES's 256 columns and 211 lines
+never reach the next one; the sides, the filled bottom lines and the taller picture did (the prison's cells 047 / 048, the
+bridge 01C whose map is drawn four times over, the top of another room under 0D7, 100, 129, 12C). `src/field_wide_rooms.c` has
+the rooms of those maps as rectangles, and which of them the SNES shows together; the ones the view is not in are left out of
+the map's own picture (`CtFieldSceneSetAway`: their cells show the map's empty cell), so everything made from that picture
+follows, and the objects standing in them are not drawn past the view. The picture is made again only when the set of rooms
+changes; no pixel costs more.
+
+The table is derived, not written by hand: `tools/wide_rooms.py write`, whose text has the rule. A room is a group of touching
+cells that are not the empty colour; from every place the lead can stand the ROM's camera gives the views, and another group
+those views show by 24 px or more both ways goes with the room. Rooms the SNES does show together stay (07A, 083: the same
+neighbours are in the game's own 256 columns a few steps away). With the widescreen or the taller picture on, a border of a
+neighbour that the SNES itself shows (under 24 px, at a few places of 047, 0AB, 0EB) is left out too, or it would stand alone in
+the picture's middle; with the bottom lines alone on, what the SNES's own view shows of a room by 8 px or more stays.
+Checks `wide-rooms-table-is-the-maps`, `wide-rooms-other-rooms-are-left-out`.
+
 ## Objects in the sides
 
 The ROM latches and draws an object only inside its camera window (C0/A88D: two tiles past the 256 columns). An object
@@ -491,6 +509,7 @@ reader and facts derived from an analysis (the 41 locations of `kSteamCovers`); 
 |---|---|
 | `tools/steam_wide.py` | the Steam copy's margins -> `ct_wide.dat` (`--find`: where the copy is; `--list`: the locations) |
 | `tools/steam_bgcover.py` | per room and side, whether the Steam release draws over the background: kSteamCovers' lines |
+| `tools/wide_rooms.py` | the separate rooms of each map -> the table in `src/field_wide_rooms.c` (checks `wide-rooms-*`) |
 | `tools/widescreen_check.py` | the 16:9 picture's middle against the 256 one (check `options-widescreen-view-equals-the-256-picture`) |
 | `tools/wide_attract_087_cmp.py` | the attract's Zombor at 16:9: his entry by the left side and the fight's shake beside the view (check `wide-attract-087-zombor-side-hold-and-shake-margin`) |
 | `tools/wide_fx_cmp.py` | a battle effect's layer at 16:9: does it reach the sides or stop at the view (check `wide-battle-fx-flare-reaches-the-sides`) |

@@ -41,6 +41,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The Dragon Tank rolls in whole: its body vanished for ten frames as it began to move, and its wheel for one.
 - The Epoch's first take-off shows the shaft it runs down, as on the SNES: pieces of the hangar and black bars jumped past.
 - The winged Epoch over the sea has water at both sides, and no second pair of wings to its right.
+- The sides, *Fill the bottom lines* and the taller picture no longer show pieces of another room of the same map: the cells
+  beside the prison's, a second bridge under the prison's, the top of the next room in the Geno Dome and in the Arris Dome.
 
 ### Docs
 - The project has a Ko-fi page, <https://ko-fi.com/templarservant>: linked from the README and the repository's Sponsor button.

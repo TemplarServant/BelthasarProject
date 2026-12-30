@@ -104,6 +104,7 @@
 #include "field_winrom.h"
 #include "field_collide.h"
 #include "field_wide.h"
+#include "field_wide_rooms.h"
 #include "field_sprite.h"
 #include "field_tilecopy.h"
 #include "field_load.h"
@@ -3382,9 +3383,9 @@ int main(int argc, char** argv) {
     // (the bake waits for the widescreen's camera: the still backdrop is held to the picture, fieldWideStill -- the field's,
     //  or in a fight the arena's, as wide as the host's)
     g_wideStill = 0; g_wideBg = 0;
-    if (fm->f.sd && fm->f.vm && hostWideW() > CAMW) {
-      const uint8_t* pg = CtSceneMem7E(fm->f.vm);
-      if (fm->battlePhase && g_battleObjSaved) pg = pg + 0x12000 - 0x0920;
+    const uint8_t* pg = fm->f.sd && fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;   // (the field's page; in a fight the one it saved)
+    if (pg && fm->battlePhase && g_battleObjSaved) pg = pg + 0x12000 - 0x0920;
+    if (pg && hostWideW() > CAMW) {
       g_wideBg = (pg[FR_LAYER_MAP_BUILT] | pg[FR_LAYER_DETACHED]) & 0x06;
       if (!fm->battlePhase) g_wideBg &= ~fieldHiddenBg(&fm->f, g_wideBg, fieldWideStillBits(pg));   // (one the room covers everywhere: no sky)
       int pw = hostWideW(), vx = fm->battlePhase ? fieldWideViewX(&fm->f, pw, fm->camx) : fm->wideX;
@@ -3392,6 +3393,11 @@ int main(int argc, char** argv) {
     }
     if (fm->f.sd && fm->wideW > CAMW && fieldWideSceneFront(fm->f.loc)) fm->bgDirty |= CtFieldSceneCutFront(fm->f.sd, fieldWideSceneFront(fm->f.loc));
     if (fm->f.sd) fm->bgDirty |= CtFieldSceneSetStill(fm->f.sd, g_wideStill, g_wideStillVx, g_wideStillVw);
+    if (pg) {                                        // (the map's other rooms, left out of a larger picture: field_wide_rooms.h)
+      const int more = hostWideW() > CAMW || fieldTallOn(fm) || fieldTallBattle(fm);
+      const int lines = g_hostInteractive && CtSettingsGet()->fillBottomLines;
+      fm->bgDirty |= fieldRoomsApply(&fm->f, pg, fm->romCamX, fm->romCamY, more ? ROOMS_PICTURE : lines ? ROOMS_LINES : ROOMS_ALL);
+    }
     if (fm->f.sd) {                                  // (the glow's lowest row, the band's: a mod, fieldWideExtGlowEnd)
       fm->bgDirty |= CtFieldSceneSetGlowBand(fm->f.sd, !fm->battlePhase && hostWideW() > CAMW && fieldWideGlowBand(&fm->f));
     }
