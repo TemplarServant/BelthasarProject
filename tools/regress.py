@@ -41,6 +41,7 @@ manifest (when a pin is recorded). See docs/TESTING.md and tools/regress_inputs.
 
 import argparse
 import concurrent.futures
+import errno
 import hashlib
 import json
 import os
@@ -311,6 +312,43 @@ def stop_checks_on_signals():
     for num in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         if signal.getsignal(num) is not signal.SIG_IGN:      # (nohup, or a shell's background job)
             signal.signal(num, stop)
+
+
+SUITE_LOCK = None         # (kept open while the suite runs: the system frees the lock with the process, however it ends)
+
+
+def one_suite_per_tree(root=ROOT, labs=False):
+    """Refuse to start while another suite runs in this tree: the checks of both would write the same files (their
+    captures, build/_regress_sram). The lock is the system's, on build/_regress.lock: a suite that died holds nothing.
+    labs: a --mutate that works in the mutation labs, which are trees of their own: it runs beside a suite, and only
+    another one in the same labs keeps it out (build/_mutlabs.lock)."""
+    global SUITE_LOCK
+    os.makedirs(os.path.join(root, "build"), exist_ok=True)
+    f = open(os.path.join(root, "build", "_mutlabs.lock" if labs else "_regress.lock"), "a+", encoding="utf-8", errors="replace")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            f.seek(1 << 30)                  # (far past the text: nobody reads across a locked byte)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as e:
+        if e.errno not in (errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK, errno.EDEADLK):
+            print("regress: this file system locks no file (%s): two suites here would not be told apart" % e)
+            f.close()
+            return
+        f.seek(0)
+        print("regress: another %s (%s): %s" % ("--mutate is running in this tree's labs" if labs else
+                                               "suite is running in this tree", root, f.readline().strip()))
+        print("regress: wait for it, stop it, or use another worktree")
+        f.close()
+        sys.exit(2)
+    f.seek(0)
+    f.truncate()
+    f.write("process %d: %s\n" % (os.getpid(), " ".join(sys.argv[1:]) or "the full suite"))
+    f.flush()
+    SUITE_LOCK = f
 
 
 def run_key(check):
@@ -751,9 +789,13 @@ def do_mutate(data, names, jobs=0):
     before returning.
     """
     by_name = {c["name"]: c for c in data["checks"]}
+    picked = {}                            # NAME@0,2: only those mutations (the ones a change touched); None: all of them
+    for n in names:                        # (a name given twice is one check: NAME@0 NAME@2 is NAME@0,2)
+        n, _, only = n.partition("@")
+        only = {int(i) for i in only.split(",")} if only else None
+        picked[n] = None if only is None or picked.get(n, only) is None else picked.get(n, set()) | only
     todo = []
-    for n in names:
-        n, _, only = n.partition("@")      # NAME@0,2: only those mutations (the ones a change touched)
+    for n, only in picked.items():
         c = by_name.get(n)
         if not c:
             print("mutate: no such check '%s'" % n)
@@ -761,7 +803,7 @@ def do_mutate(data, names, jobs=0):
         if not c.get("mutations"):
             print("mutate: check '%s' declares no mutations -- nothing to prove" % n)
             return 2
-        todo.append((c, {int(i) for i in only.split(",")} if only else None))
+        todo.append((c, only))
     if jobs > 0:
         return _mutate_in_labs(todo, jobs)
 
@@ -1149,7 +1191,7 @@ def main():
     global ORACLE_CACHE
     cache_dir = os.path.join(ROOT, "build", "_oracle_cache")
     if args.clear_oracle_cache:
-        import shutil
+        one_suite_per_tree()                 # (a suite that runs writes in it)
         shutil.rmtree(cache_dir, ignore_errors=True)
         print("regress: emptied %s" % cache_dir)
         sys.exit(0)
@@ -1163,6 +1205,8 @@ def main():
         sys.exit(do_summary(data))
     if args.repin_failed:
         sys.exit(do_repin_failed(data))
+    if not (args.list or args.ran):          # (those two run nothing)
+        one_suite_per_tree(labs=bool((args.mutate or args.mutate_all) and args.mutate_jobs > 0 and not args.pin))
     if args.pin:
         sys.exit(do_pin(data, args.pin, args.jobs))
 

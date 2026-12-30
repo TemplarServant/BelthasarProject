@@ -3438,6 +3438,14 @@ explicitly as an input dimension instead.
   `argv` exact in the JSON anyway.
 - Timeouts (`timeout_s`) are set at roughly 5x the observed runtime (minimum 30 s);
   a TIMEOUT is reported as FAIL.
+- One suite at a time in a tree: a second `regress.py` there (`--only` and `--pin` too) says who is running and
+  exits with 2, because both would write the same captures. `--mutate` works in its labs, trees of their own, so it runs
+  beside a suite; two of them are refused, and so is `--mutate-jobs 0`, which edits the tree itself, beside a suite.
+  `--list` and `--ran` run nothing and are never refused. The lock is the system's and goes with the process
+  (`tests/test_regress_lock.py`). To run two, use two worktrees.
+  A suite killed outright (`kill -9`, the Task Manager) frees the lock but leaves the programs it had started, which go on
+  writing the same captures: before the next suite, look for the Belthasar and ct processes with no parent and stop those
+  whose path is in this tree, and no others.
 - A check stopped by its limit, or by Ctrl+C or a signal to the suite, is killed with every program it started
   (`tests/test_regress_stop.py`; before 2026-12-25 Linux and macOS killed the check alone, and a Belthasar.exe writing
   pictures went on until the disk was full).
