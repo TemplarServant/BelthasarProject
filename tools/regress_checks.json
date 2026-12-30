@@ -62756,7 +62756,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 882 check(s) read 315 state file(s): 252 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 891 check(s) read 317 state file(s): 252 made by recipes, 65 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -76590,7 +76590,7 @@
         "tools/map_layers_check.py"
       ],
       "expect": [
-        "map-layers attract: plain 4663, cells 24; 0 px differ, 0 frames with another canvas",
+        "map-layers attract: plain 4664, cells 23; 0 px differ, 0 frames with another canvas",
         "map-layers waves: bg3rows 501, cells 301, bg2lines 104; 0 px differ, 0 frames with another canvas",
         "map-layers backdrop: plain 61; 0 px differ, 0 frames with another canvas",
         "map-layers fight: cells 61; 0 px differ, 0 frames with another canvas",

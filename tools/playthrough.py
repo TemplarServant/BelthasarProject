@@ -467,7 +467,14 @@ PICTURE_ONLY = {'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04': 'src4:901be8bed
 #   port's functions so; the oracle uses none of it. Proof, as above: from 36fbfbba and from 686d05f1, the same file.
 #   2026-12-26: src/world.h (#626) drops the port's second copy of the map's cursors; the oracle never used it. Proof, as
 #   above: from a2cc867a and from 06c6e510, the same file.
-SAME_PROGRAM = {'src4:9675b09f74fe466a56facc667a7596ef279600e5': 'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04',
+#   2026-12-30 (#643): the world map's drawing; the oracle uses none of it. Proof: 8 states made again, the same bytes.
+#   2026-12-30 (#593, #632): snes/ppu.c also keeps each line's scrolls, screens and mosaic row for `ct --peek` PEEK_LINES, and
+#   nothing of the emulation reads them. ct_oracle.exe is NOT the same file here, so the proof is by play: 13 legs (field,
+#   fights, world map, Magus, the shops, the Epoch, the Black Omen, the end) on both programs from the same states, their end
+#   states and last pictures the same bytes.
+SAME_PROGRAM = {'src4:3cc8199d5d4bc40ba8d8ed04b4e7b50c1960cb42': 'src4:b488b216ab8eebb2eece52c5ec60b74f2f857509',
+                'src4:b488b216ab8eebb2eece52c5ec60b74f2f857509': 'src4:e270133093c5f1a8a5fe26018122d84b1c91f1cd',
+                'src4:9675b09f74fe466a56facc667a7596ef279600e5': 'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04',
                 'src4:f3007eba08790fb2a860a4a2f549a9caf16932b2': 'src4:9675b09f74fe466a56facc667a7596ef279600e5',
                 'src4:e270133093c5f1a8a5fe26018122d84b1c91f1cd': 'src4:f3007eba08790fb2a860a4a2f549a9caf16932b2'}
 
