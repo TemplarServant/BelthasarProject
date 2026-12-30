@@ -19,11 +19,14 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ctlib.workdir import run_folder  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CT = os.path.join(ROOT, 'build', 'ct.exe')
 ROM = os.path.join(ROOT, 'Chrono_Trigger_USA_SNES.sfc')
 STATE = os.path.join(ROOT, 'saves', 'race_re', 'race_user.state')
-OUT = os.path.join(ROOT, 'build', '_racestep')
+OUT = os.path.join(ROOT, run_folder('_racestep'))
 
 # Per-frame pad words in LakeSnes order (B=1, Y=2, Sel=4, St=8, Up=10, Dn=20, L=40, R=80, A=100, X=200, L=400, R=800).
 def drive(name, total):
@@ -175,7 +178,7 @@ def main():
     TASK[0] = a.task.upper()
     os.makedirs(OUT, exist_ok=True)
     if a.poked:
-        st = os.path.join(OUT, 'poke_%d.state' % os.getpid()); raw = os.path.join(OUT, 'poke_%d.raw' % os.getpid())
+        st, raw = os.path.join(OUT, 'poke.state'), os.path.join(OUT, 'poke.raw')
         run(['--peek', STATE, raw, '--btnscript', btnscript(drive('idle', 1500))], {'PEEK_SAVE': st})
         poked_cases(st, raw + '.wram')
     for name in [d for d in a.drives.split(',') if d]:
@@ -184,8 +187,8 @@ def main():
         f = a.start
         while f <= a.to:
             seg = btnscript(pads[at:f])
-            st = os.path.join(OUT, '%s_%d.state' % (name, os.getpid()))
-            raw = os.path.join(OUT, '%s_%d.raw' % (name, os.getpid()))
+            st = os.path.join(OUT, name + '.state')
+            raw = os.path.join(OUT, name + '.raw')
             run(['--peek', state, raw, '--btnscript', seg], {'PEEK_SAVE': st + '.next'})
             os.replace(st + '.next', st)
             state, at = st, f

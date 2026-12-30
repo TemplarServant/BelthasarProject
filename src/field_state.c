@@ -109,6 +109,7 @@
 #include "field_scene.h"
 #include "field_state.h"
 #include "field_ram.h"
+#include "bank7f_ram.h"
 #include "battle_ram.h"
 #include "menu_ram.h"    // the battery's bytes by name
 
@@ -339,17 +340,17 @@ int fieldWipeWindow(const uint8_t* wram, const uint8_t* tab, int setA, int line,
   // The mask outlives the wipe: TMW ($7F:1522) decides whether the layers are windowed. The opening wipes clear it
   // (C0/406C, C0/40FE, C0/2307); the closing ones (94/95) leave TMW at $17 with the edge closed, so the screen stays
   // black. field_window_wipe.md.
-  if (!wram || !(CtVmHdmaAhead(wram, 0x1522) & 0x17)) return 0;   // (TMW as this picture's lines read it: ct_vm.c CtVmHdmaAhead)
+  if (!wram || !(CtVmHdmaAhead(wram, FV_TMW_SHADOW - 0x10000) & 0x17)) return 0;   // (TMW as this picture's lines read it: ct_vm.c CtVmHdmaAhead)
   // ...and only window 2's. The wipe hands window 2 to every layer (C0/22D8: $0BD9/$0BDA/$0BDB = $88); the iris (C0/2214)
   // arms TMW = $17 too, but with W12SEL = $22 (window 1 on BG1/BG2) and tables of (left, right) pairs.
   if (!(wram[FR_W12SEL_SHADOW] & 0x88)) return 0;
   // Which table the channel reads this frame: read after this frame's C0/00C7, $0153 bit 0 set -> set A ($7F:11E1,
   // data $18A8), clear -> set B ($7F:1499, data $17C8); the calls write $17C8 on an odd $0351 and $18A8 on an even
   // one, so the channel shows each call's table one frame later. field_window_wipe.md.
-  const uint8_t* t = tab + 0x10000 + (setA ? 0x18A8 : 0x17C8);
+  const uint8_t* t = tab + B7_IMAGE(B7_FIELD_HDMA_WINDOW) + (setA ? 0xE0 : 0);
   int i = line - 1; if (i < 0) i = 0; if (i > 211) i = 211;                          // E4 (100) + F0 (112) lines, then held
   int v = t[i];
-  if (wram[0x013C] & 1) { *l = wram[FR_WH2_SHADOW]; *r = v; }                                // FD/C233 BIT #01 -> $2129 (WH3, right)
+  if (wram[FV_WIPE_EDGE] & 1) { *l = wram[FR_WH2_SHADOW]; *r = v; }                          // FD/C233 BIT #01 -> $2129 (WH3, right)
   else                  { *l = v; *r = wram[FR_WH3_SHADOW]; }                                //                 -> $2128 (WH2, left)
   return 1;
 }
@@ -407,20 +408,20 @@ void fieldWipeFill(CtFrameWindows* fw, const uint8_t* wram, const CtFramePalette
   if (wram) CtWipeStoryStands(&story, wram);
   int l, r;
   const uint8_t* tab = wram;
-  if (wram && wram[FR_WINDOW_FX_STATE] == 3 && wram[0x0350]) {             // the next C0/22D8 steps C3/01E4 (22D8's first arm)
+  if (wram && wram[FR_WINDOW_FX_STATE] == 3 && wram[FV_WIPE_MODE]) {       // the next C0/22D8 steps C3/01E4 (22D8's first arm)
     long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
     memcpy(g_wipeNext, wram, sizeof g_wipeNext);
     if (CtWipePeek(rom, rl, g_wipeNext, CT_WIPE_FIELD_X, CT_WIPE_FIELD_DB) == 0) { tab = g_wipeNext; CtWipeStoryStep(&story, g_wipeNext); }
   }
   int setA = wram && !(wram[FR_HDMA_BUILD_FLAGS] & 1);
   { static int tr = -1; if (tr < 0) tr = getenv("CT_WIPETRACE") ? 1 : 0;      // why a frame is (not) masked
-    if (tr && wram && (wram[0x0350] || (wram[0x11522] & 0x17)))   // a wipe runs, or its window still stands
+    if (tr && wram && (wram[FV_WIPE_MODE] || (wram[FV_TMW_SHADOW] & 0x17)))   // a wipe runs, or its window still stands
       { int on = fieldWipeWindow(wram, tab, setA, 1, &l, &r);
         printf("wipemask: $0350=%02X $0139=%02X $7F1522=%02X $013C=%02X $0119=%02X $0351=%02X $0153=%02X $0386=%02X "
                "17C8=%02X,%02X,%02X 18A8=%02X,%02X,%02X -> %s l=%d r=%d\n",
-               wram[0x0350], wram[FR_WINDOW_FX_STATE], wram[0x11522], wram[0x013C], wram[FR_INIDISP_SHADOW], wram[0x0351], wram[FR_HDMA_BUILD_FLAGS], wram[FR_C3_SEED],
-               wram[0x117C8], wram[0x117C8 + 60], wram[0x117C8 + 120],
-               wram[0x118A8], wram[0x118A8 + 60], wram[0x118A8 + 120],
+               wram[FV_WIPE_MODE], wram[FR_WINDOW_FX_STATE], wram[FV_TMW_SHADOW], wram[FV_WIPE_EDGE], wram[FR_INIDISP_SHADOW], wram[FV_WIPE_STEP], wram[FR_HDMA_BUILD_FLAGS], wram[FR_C3_SEED],
+               wram[B7_IMAGE(B7_FIELD_HDMA_WINDOW)], wram[B7_IMAGE(B7_FIELD_HDMA_WINDOW) + 60], wram[B7_IMAGE(B7_FIELD_HDMA_WINDOW) + 120],
+               wram[B7_IMAGE(B7_FIELD_HDMA_WINDOW) + 0xE0], wram[B7_IMAGE(B7_FIELD_HDMA_WINDOW) + 0xE0 + 60], wram[B7_IMAGE(B7_FIELD_HDMA_WINDOW) + 0xE0 + 120],
                on ? "masked" : "NOT masked", on ? l : -1, on ? r : -1); } }
   if (!fieldWipeWindow(wram, tab, setA, 1, &l, &r)) return;
   curtainFrom(&fw->curtain, &story, !setA);

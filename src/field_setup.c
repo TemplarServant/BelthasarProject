@@ -526,8 +526,6 @@ void fieldWorldCaptureStart(FieldMain* fm) {
       //  the dust wave's phase, which the placement began afresh -- leg 132, seeded on 2300 A.D.'s world: `$24` F4DC on
       //  the cartridge's row f0 and FFFC in the port, the dust 3668-4003 px off on every picture)
       CtWorldCamSeed(&fm->wd.cam, hw);
-      fm->wd.mv.posX = fm->wd.mv.probeX = (uint16_t)wpx; fm->wd.mv.posY = fm->wd.mv.probeY = (uint16_t)wpy;   // the exact pixel (the
-                                                                                                   //   entry rounds to the 8-px cell)
       { uint8_t sc[12]; memcpy(sc, hw + WR_BG1HOFS_SHADOW, sizeof sc);        // (and the camera's: the rebuild puts it on a cell)
         CtWorldTilemapBuild(&fm->wd.stm, hw);
         memcpy(hw + WR_BG1HOFS_SHADOW, sc, sizeof sc); }

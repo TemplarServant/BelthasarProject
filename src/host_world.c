@@ -505,7 +505,8 @@ static void worldLoadObjFromRom(World* w) {
 void worldEnterAt(World* w, int px, int py) {   // the C2 loader placement (CtWorldEnter)
   { const char* at = getenv("CT_OWAT");                // test hook: enter at a chosen 8px cell instead,
     if (at) { int x = 0, y = 0;                        // so a region boundary can be reached on foot --
-      if (sscanf(at, "%d,%d", &x, &y) == 2) { px = x * 8; py = y * 8; } } }   // world 0's terrain does not
+      if (sscanf(at, "%d,%d", &x, &y) == 2) { px = x * 8; py = y * 8;
+        w->wram[MR_FIELD_LEAD_TILE_X] = (uint8_t)x; w->wram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)y; } } }   // world 0's terrain does not
   memset(&w->cam, 0, sizeof w->cam);                   // let the player walk out of the Truce pocket
   w->haveShow = 0;                                     // no NMI has latched this entry's camera yet
   // CT_MAILTRACE: the world tilemap's signature at entry. It shares $7E:5800..6FFF with the battle's stat blocks
@@ -550,7 +551,7 @@ void worldEnterAt(World* w, int px, int py) {   // the C2 loader placement (CtWo
   owLatchShow(w);
   w->wram[WR_TM_SHADOW] = 0x17;                              // C2/0155 TM = BG1+BG2+BG3+OBJ
   w->wram[WR_TS_SHADOW] = 0x13;                              // C2/0159 TS = BG1+BG2+OBJ
-  CtWorldEnter(w->wram, &w->mv, px >> 3, py >> 3);
+  CtWorldEnter(w->wram, px >> 3, py >> 3);
   if (!g_owCaptureStart) worldEnterSong(w, px >> 3, py >> 3);   // a capture's song is already playing on its seeded SPC
   worldClearHdmaArea(w->wram);                         // C2/2C7A JSR C2/2BFB, before C2/09C5's two maps
   // (the cursors `$E3,X` / `$E7,X` CtWorldEnter placed are what the rebuild takes the camera from; `$0027` is the fight
@@ -969,34 +970,19 @@ OwLeadSlot g_owLead;
 void owLeadSlotVisit(void* ctx) {
   OwLeadSlot* L = (OwLeadSlot*)ctx;
   World* w = L->wd;
-  if (!w || !w->wram || L->hostRan) return;
+  if (!w || !w->wram) return;
   uint8_t* ram = w->wram;
   int wdx = 0, wdy = 0;
-  // After an event the mover restarts where its script left the lead; stepping out of a vehicle, where C2/34AD left it
-  // (`$0283` / `$0285`): the frame `$027E` comes back to 0 the lead's phase is 0 (C2/340E's compare against `$027F`) and
-  // its handler runs the init C2/34F8 from that spot. The mover restarts there, at rest, on the cell boundary.
-  if (*L->eventModule) {
-    *L->eventModule = 0;
-    w->mv.posX = w->mv.probeX = (uint16_t)(ram[WR_PARTY_X] | (ram[WR_PARTY_X + 1] << 8));
-    w->mv.posY = w->mv.probeY = (uint16_t)(ram[WR_PARTY_Y] | (ram[WR_PARTY_Y + 1] << 8));
-    w->mv.velX = w->mv.velY = 0; w->mv.phase = 1; w->mv.moving = 0;
-  }
-  if (*L->vehicleModule) {
-    *L->vehicleModule = 0;
-    w->mv.posX = w->mv.probeX = (uint16_t)(ram[WR_PARTY_X] | (ram[WR_PARTY_X + 1] << 8));
-    w->mv.posY = w->mv.probeY = (uint16_t)(ram[WR_PARTY_Y] | (ram[WR_PARTY_Y + 1] << 8));
-    w->mv.velX = w->mv.velY = 0; w->mv.phase = 1; w->mv.moving = 0;
-    uint8_t* LB = ram + CtWorldLeadBlock(ram);
-    LB[OWOBJ_XPOS] = ram[WR_PARTY_X]; LB[OWOBJ_XPOS + 1] = ram[WR_PARTY_X + 1];
-    LB[OWOBJ_YPOS] = ram[WR_PARTY_Y]; LB[OWOBJ_YPOS + 1] = ram[WR_PARTY_Y + 1];
-    CtWorldLeadReinit(ram);
-  }
-  uint8_t ph0 = w->mv.phase;
+  uint8_t* LB = ram + CtWorldLeadBlock(ram);
+  // (After an event, or stepping out of a vehicle, the pass has just run the block's init, C2/34F8 -- phase 0: C2/340E's and
+  // 3419's compares -- from the spot the script or C2/34AD left in `$0283` / `$0285`.)
+  *L->eventModule = *L->vehicleModule = 0;
+  uint8_t ph0 = LB[2];     // +02: 1 = the input frame C2/3567, 2 = the step C2/36ED
   // C2/3567 `LDA $027C / CMP #01 / BNE C2/35E0`: the pad is read in free roam only -- `$027C` as it stands in this slot.
   const int gate = ram[MR_WORLD_LOOP_STATE] == 1 && !L->fade && !L->menuPhase && !L->exitWait;
   int up = gate && L->up, down = gate && L->down, left = gate && L->left, right = gate && L->right;
   L->gate = gate;
-  // C2/3567's other arms (menu2_overworld_entry.md sec. 2.3): on the input frame (the mover's phase 1) of free roam the
+  // C2/3567's other arms (menu2_overworld_entry.md sec. 2.3): on the input frame (phase 1) of free roam the
   // lead reads the held word $00F8 -- A (0x0080, unless `$1B32` is negative: C2/35E5) first, then X (0x0040) -> `$027C =
   // 5` (C2/35F3), then Y (0x0001) with the storyline >= 0x49 -> `$027C = 9` (C2/3605-3614), then Select (0x0004) ->
   // `$027C = 6` (C2/35FC), then the d-pad. The three stores branch to the idle path C2/35B3. Inside a step (phase 2)
@@ -1019,7 +1005,7 @@ void owLeadSlotVisit(void* ctx) {
       if (to) { ram[MR_WORLD_LOOP_STATE] = to; up = down = left = right = 0; }
     }
   }
-  CtWorldMoverFrame(&w->mv, ram, up, down, left, right, &wdx, &wdy);
+  CtWorldMoverFrame(ram, LB, up, down, left, right, &wdx, &wdy);
   CtWorldStreamApply(&w->stm, ram, wdx, wdy);       // C2/36F7, the camera apply of the step
   if (wdx || wdy) {                                          // C2/3725-372E: the lead's +1C / +20 into $1BF1 / $1BF3
     ram[WR_CAM_STEP_X] = (uint8_t)wdx; ram[WR_CAM_STEP_X + 1] = (uint8_t)(wdx >> 8);
@@ -1030,24 +1016,17 @@ void owLeadSlotVisit(void* ctx) {
   // ROM's d-pad priority Up > Down > Left > Right (C2/3593-35B0); with `$027C` != 1 the handler only ticks (C2/356C).
   { int dir = up ? 0 : down ? 1 : left ? 2 : right ? 3 : -1;
     if (!gate) dir = -2;
-    int blocked = (ph0 == 1 && dir >= 0 && w->mv.phase == 1 && w->mv.velX == 0 && w->mv.velY == 0);
-    // The lead's position lives in its block (+14/+18: C2/0F38 moves them) and that is what C2/0B53 copies into the
-    // draw list: the block is given the mover's pixel before the tick that enqueues it -- the ROM's C2/3731 order --
-    // and its phase byte +02 with it (1 = the input frame C2/3567, 2 = the step C2/36ED; C2/36EA's INC, C2/3757's
-    // return).
-    uint8_t* LB = ram + CtWorldLeadBlock(ram);
-    LB[OWOBJ_XPOS] = (uint8_t)w->mv.posX; LB[OWOBJ_XPOS + 1] = (uint8_t)(w->mv.posX >> 8);
-    LB[OWOBJ_YPOS] = (uint8_t)w->mv.posY; LB[OWOBJ_YPOS + 1] = (uint8_t)(w->mv.posY >> 8);
-    LB[2] = (uint8_t)w->mv.phase;
+    int blocked = (ph0 == 1 && dir >= 0 && LB[2] == 1);   // (a step taken leaves phase 2)
     CtWorldLeadAnimFrame(ram, dir, ph0, blocked);
-    // C2/3745-3757: the frame the step arrives (the mover's phase 2 -> 1), the handler pushes the lead's position onto
+    // C2/3745-3757: the frame the step arrives (phase 2 -> 1), the handler pushes the lead's position onto
     // its trail ring -- after its tick (3731), before the followers' blocks read it in the pass.
-    if (ph0 == 2 && w->mv.phase == 1) { CtWorldLeadRingPush(ram); CtWorldLeadArrive(ram); }
+    if (ph0 == 2 && LB[2] == 1) { CtWorldLeadRingPush(ram); CtWorldLeadArrive(ram); }
   }
   // The commit arms' mirrors (C2/34F3, 352D, 3742, 384F, 38EF): the live position into $0283 / $0285, then C2/3ACB's
   // 8-pixel cells into $0102 / $0103 (the save's record).
-  ram[WR_PARTY_X] = (uint8_t)w->mv.posX; ram[WR_PARTY_X + 1] = (uint8_t)(w->mv.posX >> 8);
-  ram[WR_PARTY_Y] = (uint8_t)w->mv.posY; ram[WR_PARTY_Y + 1] = (uint8_t)(w->mv.posY >> 8);
-  ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(w->mv.posX >> 3);
-  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(w->mv.posY >> 3);
+  uint16_t x = (uint16_t)(LB[OWOBJ_XPOS] | (LB[OWOBJ_XPOS + 1] << 8)), y = (uint16_t)(LB[OWOBJ_YPOS] | (LB[OWOBJ_YPOS + 1] << 8));
+  ram[WR_PARTY_X] = (uint8_t)x; ram[WR_PARTY_X + 1] = (uint8_t)(x >> 8);
+  ram[WR_PARTY_Y] = (uint8_t)y; ram[WR_PARTY_Y + 1] = (uint8_t)(y >> 8);
+  ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(x >> 3);
+  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(y >> 3);
 }

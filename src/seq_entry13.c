@@ -27,7 +27,7 @@ static int entry13Call(uint8_t* w, unsigned page, unsigned tgt, const CtRaceIo* 
       if (w[0x6A]) wr(w, page + 0x20, 0x9415);                        // 9977 LDA #9415 / STA $20 (+ 2, the op's own)
       return 0;
     case 0x9FA9:                                                      // colour animation $0520: "The End" from white
-      wr(w, 0x0527, 0x00E0); wr(w, 0x0520, 0x0040); wr(w, 0x0521, 0x0F11); wr(w, 0x0523, 0x0001); wr(w, 0x0525, 0x0001); return 0;
+      wr(w, BR_OBJSLOT_REC + 7, 0x00E0); wr(w, BR_OBJSLOT_REC, 0x0040); wr(w, BR_OBJSLOT_REC + 1, 0x0F11); wr(w, BR_OBJSLOT_REC + 3, 0x0001); wr(w, BR_OBJSLOT_REC + 5, 0x0001); return 0;
     default: return -1;
   }
 }
@@ -50,7 +50,7 @@ static unsigned task9897(uint8_t* w, unsigned slot, const CtRaceIo* io) {
   return 0x98AC;                                                      // 98A6 LDX #98AC / JMP $39B1
 }
 static void task98AC(uint8_t* w, unsigned slot, const CtRaceIo* io) {
-  static const uint16_t r[3] = { 0x0B02, 0x0B04, 0x0B00 };
+  static const uint16_t r[3] = { SR_PAGE_B_REG + 2, SR_PAGE_B_REG + 4, SR_PAGE_B_REG };
   Draw d = { 0x98AC, slot, 0 };
   for (unsigned k = 0; k < 3; k++) {
     unsigned n = (rd(w, 0x58 + 2 * k) - 1) & 0xFFFF; wr(w, 0x58 + 2 * k, n);   // 98AC DEC $58 / BNE
@@ -58,11 +58,11 @@ static void task98AC(uint8_t* w, unsigned slot, const CtRaceIo* io) {
     draw98E3(w, &d, io);
     wr(w, r[k], d.x); wr(w, 0x58 + 2 * k, d.a);                       // 98B3 STX $0B02 / STA $58
   }
-  if (!rd(w, 0x0B02) && !rd(w, 0x0B04) && !rd(w, 0x0B00)) wr(w, 0x0B00, 1);   // 98D0 .. 98DF INC $0B00
+  if (!rd(w, SR_PAGE_B_REG + 2) && !rd(w, SR_PAGE_B_REG + 4) && !rd(w, SR_PAGE_B_REG)) wr(w, SR_PAGE_B_REG, 1);   // 98D0 .. 98DF INC $0B00
 }
 
 static unsigned entry13Hook(uint8_t* w, unsigned slot, unsigned h, const CtRaceIo* io) {
-  if (h == 0x8C05) { memset(w + 0x0900, 0, 0x20); return h; }         // 8C05 MVN $00,$D2: the OAM's high table cleared
+  if (h == 0x8C05) { memset(w + BR_OAM_HIGH_TABLE, 0, 0x20); return h; }   // 8C05 MVN $00,$D2: the OAM's high table cleared
   return io && io->pic ? g_ctEntry13Pic.hook(io->pic, w, slot, h, io) : h;   // 380B 3843 388B 9EFC: the picture's
 }
 static unsigned entry13Task(uint8_t* w, unsigned slot, unsigned t, const CtRaceIo* io) {
@@ -90,13 +90,13 @@ int CtEntry13StageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   w[BR_SOUND_CMD] = 0xF6; w[BR_SOUND_CMD + 1] = 0x01;                 // 8EA8 .. 8EB2 JSR $377E
   if (io && io->sfx) io->sfx(io->ctx, 0xF6, 0x01, w[BR_SOUND_CMD + 2]);
   w[0xAD]++;                                                          // 8EB5 INC $00AD: the text a line a frame, 8 px a frame
-  wr(w, 0x0B00, 0xFFF9);                                              // 8EB8: the stars' speed
+  wr(w, SR_PAGE_B_REG, 0xFFF9);                                       // 8EB8: the stars' speed
   CtSeqStars5777(w, 0xF6, 1);                                         // 8EBE JSR $5777: A = the echo $377E compared, the carry its CMP's
   for (unsigned y = 0; y < 0x90; y += 0x0C) w[BR_OBJSLOT_REC + y] = 0;   // 8EC1 JSL $FD:FFEE -> FD/E275: the colour animations off
   if (io && io->pic) g_ctEntry13Pic.setupA(io->pic, w, io);              // 8EC5-8F7D: the picture's loads
   w[SR_HDMAEN_SHADOW] = 0x01;                                         // 8F80 LDA #01 / STA $038C
   wr(w, SR_OVL_STARS_FAR_BRANCH_OP, 0x0080);                          // 8F8B JSR $5640: the far stars' `BMI` a `BRA`
-  wr(w, 0x0A20, 0x93E3);                                              // 8F8E LDX #93E3 / STX $0A20
+  wr(w, SR_PAGE_A_IP, 0x93E3);                                        // 8F8E LDX #93E3 / STX $0A20
   if (CtSeqScript(w, 0x0A00, io, entry13Call) < 0) return -1;         // 8F94 JSR $3749: page A's first visit
   w[SR_OVL_TEXT_SCROLL_REG_LO] = w[SR_OVL_TEXT_SCROLL_REG_HI] = 0x12; // 8F99 LDA #12: the hook $9EFC scrolls BG3, not BG2
   if (io && io->pic) g_ctEntry13Pic.setupB(io->pic);                     // 8FA2-8FD2: the layers
@@ -109,7 +109,7 @@ int CtEntry13StageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   if (io && io->pic) g_ctEntry13Pic.cgram(io->pic, w);                      // 300D JSR $388B
   CtSeqStageNmiHooks(w, 0, io, entry13Hook, entry13Task);
   g_ctRaceOpenNmi = 0;
-  wr(w, 0x0000, 0); wr(w, 0x0392, 0);
+  wr(w, SR_STAGE_END, 0); wr(w, SR_PAUSED, 0);
   return 0;
 }
 

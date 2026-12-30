@@ -35,10 +35,14 @@ every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don
 
 - **The oracle cache** (`tools/ctlib/oracle_cache.py`). A `ct.exe --peek / --monitor / --hdma / --fb` run (--fb without --script) is a pure function
   of the binary, its arguments, its environment and the CONTENT of every file an argument or an env
-  value names (+ the ROM); its outputs are enumerated (`--peek`'s OUT + .wram/.vram/.oam, `--fb`'s OUT + .wram, PEEK_SAVE, PEEK_THUMBS,
+  value names (+ the ROM); its outputs are enumerated (`--peek`'s OUT + .wram/.vram/.oam, `--fb`'s OUT + .wram, PEEK_SAVE, PEEK_THUMBS, PEEK_HASHES,
   PEEK_PCM, PEEK_ARAM, CT_DSP_RAWPCM, PEEK_SHOTS' frames). regress.py keys every such run of a check -- its own argv and
   its python tools' (`tools/oracle_cache_site/sitecustomize.py` on PYTHONPATH, CT_ORACLE_CACHE) -- in
   `build/_oracle_cache`, zlib-compressed, LRU-capped at `CT_ORACLE_CACHE_GB` (default 24; it was 8 and sat full).
+  The path of a file the run READS is in the key, so a state or a battery a tool makes for it goes in the folder
+  `tools/ctlib/workdir.py` `run_folder(kind)` names after the run (the tool's arguments and the CT_* settings), never after the
+  process's number, the time or a random name: until 2026-12-25 seven tools did, and their cartridge side ran again on every
+  suite and left another entry. Outputs may have any name.
   A run writes in a folder of its own (`build/_oracle_cache/_run`); the entry is made from there, and the files then move
   to the paths the call named (`tests/test_oracle_cache.py`). Before 2026-12-25 it wrote at those paths and the entry was read
   back from them: two suites in one tree stored a picture file half written, right in size, and a sound check failed from
@@ -97,6 +101,13 @@ every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don
   checks run in 893 processes; 31 `--scene 433` checks in 4 runs (615 s -> 106 s) and 16 attract frame_region_cmp
   checks in 1 port run; the quick tier 16.4 -> 10.0 minutes. The 89 mutations of the 46 regrouped checks: every one the
   checks killed before is killed after (3 survived and 14 were STALE before as well).
+- **A few legs, graded on the whole route's run** (2026-12-26). `playthrough.py cmp all` plays each leg as its own
+  `cmp <leg>`, and fifteen checks of a few legs asked for the lines the two whole-route checks ask for, on the same clock:
+  their legs were played twice. Such a check names the whole-route check in `"route_run"`. When one suite runs both, what
+  its own command would print is taken out of the route's output and graded by the same whole lines, and its row says
+  `graded on the route's output`. It runs its own command alone (`--only`, `--mutate`, `--pin`), and whenever the route's
+  run does not hold its legs: a time limit, an error, a leg with no verdict, a program, the game's data (by their sums) or
+  another input (by size and date) that changed since the route started. Nothing is read from another night's run. tests/test_regress_route.py.
 - **The cache keys on what the oracle reads** (2026-10-24). A run's key held every environment variable but the
   operating system's own (a list that grew one volatile variable at a time: WT_SESSION, VSCODE_GIT_IPC_HANDLE ...), so a
   variable only the port reads (CT_AUDIO_LOCKSTEP, CT_SHOTS ...) split the same cartridge run into several entries, and
@@ -117,6 +128,32 @@ contains no per-check logic. An optional `env_rule` object is laid over `env` ON
 infinitely fast CPU's migration switches are both set (`CT_ORACLE_NMION_HOLD=1` and
 `CT_ORACLE_IFAST=1`, CLAUDE.md): for a check whose premise changes under them (the gate
 cutscene's lockstep needs its oracle under the rule then). Without both switches it is not read.
+
+## The checks of one area, and the ones nobody ran (`--area`, `--ran`; 2026-12-26)
+
+A list of checks written by hand leaves some out and nothing says so (42 of the world map's, once). The areas of the game
+are in `tools/regress_areas.json`: map, fight, room, sound, menu, stage, display, save, route, tools.
+
+```
+python tools/regress.py --area map --list                  # which they are
+python tools/regress.py --quick > quick.txt
+python tools/regress.py --area map > map.txt               # run them (--area map sound: of either)
+python tools/regress.py --area map --ran quick.txt map.txt # which of them ran in neither: NOT RUN <name>, and exit 1
+```
+
+- A check is in every area one of whose patterns is found in its name, its command or the files its planted faults edit, or
+  that names it (`also`); when in doubt it is in both. The patterns came first, then every check was read for what they
+  missed. `tests/test_regress_areas.py` fails on a check with no area; that a new check is in ALL its areas is for its
+  author to see (`--area X --list`).
+- An area can hold a check that plays the whole route (`map` and `menu` do: a planted fault of it edits their code). It
+  takes an hour: leave it out with `--list` and `--only` when the route is a step of its own.
+- Not run: in no output, a SKIP, a time limit, a command that could not start. A FAIL did run, and is listed as FAILED; the
+  exit code is about what did not run (the run that failed has said so with its own).
+- Every run prints the tree it is made from (`regress: tree ...`, the git tree and a sum of the changes not committed), and
+  again at its end if it changed. Outputs of two trees, or with a verdict outside a run that names its tree, are refused
+  (exit 2). A run cut short, with no last line, does not count: its code may have been edited meanwhile. A list of single
+  checks (`10:49 PASS ow-mover 12s` a line) names no tree. `--ran result.log@<commit>` takes the word of who ran it for
+  both, and says so.
 
 ## Selecting the checks a change can reach (`tools/covmap.py`, `tools/check_select.py`; 2026-12-17)
 
@@ -3691,6 +3728,14 @@ cartridge's WRAM where its RTL lands, every byte but the 32 dead stack bytes bel
 fills, ends and registers (1015 calls). Byte-for-byte against the cartridge: re-pin only when the attract's call count
 moves for an oracle-verified reason, never for a difference. disasm/notes/field_window_wipe.md, "Native".
 
+### build-refuses-tables-of-an-older-generator (`python tools/gen_stamp_cmp.py`)
+
+`tools/build.py` compiles `src/data/*.h` only when today's generators made them (`tools/gen_stamp.py`). The check makes a
+toy project in `build/_gen_stamp/` (five generators, one C file) and drives the real `build.py` through each state:
+no tables, shapes, no stamp, a right stamp, a changed generator, a changed module two generators share, a changed
+generator of a file another reads, a table that is not the one stamped, a `make` killed half way. What must build is compiled and run; what must be refused has to name the table and the command and
+leave the folder as it was. No ROM needed.
+
 ### gen-shapes-match-generated (`python tools/gen/shapes.py check`)
 
 Pins the fresh clone's bootstrap: the shapes in `tools/gen/shapes/` must still declare everything today's generated
@@ -3833,6 +3878,16 @@ Running away closes the command menu (disasm/notes/battle_flee.md, "The menu und
 run away from, 136 frames into the run-off action. The run-off's loops call the menu pass C1/10FA like any action's,
 and with no chooser left the first pass repaints the strip without the command list, the hand and the bracket.
 `0 px differ at port +0`; with no pass under the run-off, 1007 px at every lag. One mutation.
+
+### fight-lines-are-the-cartridges-registers (`tools/fight_lines_cmp.py`)
+
+A fight is drawn from one record of its 224 lines (src/frame.h `CtFrameFight`), read once a picture from the HDMA tables
+(battle_effects.c `CtBattleLinesFill`). The check compares the record with the registers the cartridge's PPU drew each line
+with, over lines 0-210, in four fights: the Lavos Core felling a party at 1 HP (windows opening and closing, then the exit's
+tail, whose lines come from the FIELD's channels), the demo's Frog Squash (a colour ramp that goes on under the V-IRQ's blank),
+the forest's flee (the mosaic, the line cuts) and Death Peak's (BG3 with a scroll of its own a line, in the one room whose field
+has it). 0 of 597,763 lines unlike. Four mutations: the tail read from the fight's tables, a window's tables a picture early,
+the mosaic's anchor, the line cuts. A picture check does not see a wrong register whose layer shows nothing there.
 
 ### battle-picture-seq-forest-flee-vs-cartridge (`tools/battle_picture_seq_cmp.py forest-flee`)
 

@@ -26,6 +26,8 @@
 #define OWOBJ_CLASS_MAP_ERA     0x68A3
 #define OWOBJ_CLASS_GAUGE_ERA   0x7143 // the time gauge's era markers (ow_time_gauge.md)
 #define OWOBJ_SLOT       0x24     // word: a follower's place in the party (the classes that carry one)
+#define OWOBJ_WIPE_MODE  0x22     // byte: the window object's wipe, 1 or 2 (C6/E26A LDA $0022,X / STA $0350)
+#define OWOBJ_WIPE_TABLE 0x24     // word: ...and the address of its HDMA lines in $7E (C6/E273 LDY $0024,X / STY $0352)
 #define OWOBJ_GOSUB      0x05     // word: one-deep gosub return pc (op 0x36 call / 0x37 return)
 #define OWOBJ_PC         0x07     // word: script pc (bank $7F)
 #define OWOBJ_WAIT       0x0A     // byte: wait/frame counter (ops 0x31/0x32/0x38/0x39)

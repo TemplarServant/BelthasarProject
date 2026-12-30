@@ -185,6 +185,10 @@ loads them at startup from the table pack the setup makes from your dump: inside
   stamp (0.35.0), then at each release whose extractor changed. A developer's build and the
   headless runs do not ask. `ct.exe --datastamp <file>` answers for any container. Not in the hash: the oracle's
   source and the recipes the captures come from.
+- **The tables' own stamp, for a developer's tree.** `src/data/*.h` stay in place when a pull changes a generator, and
+  a build with the tables compiled in used to take the old ones without a word. `src/data/gen_stamp.json` (untracked)
+  records which generator made each table, and `tools/build.py` refuses a table that another version made, naming it and
+  the command: `python tools/gen_stamp.py make` runs only the generators that changed. See [INFRA.md](INFRA.md#build).
 - **The proof.** `python tools/gen/tables_proof.py` (a tree that holds the generated headers) packs `src/data/*.h`,
   loads the pack into the data-free storage with the loader the data-free `Belthasar` links, and compares every table
   with the same table compiled from the real header, byte for byte and padding included (a pointer by its string), and

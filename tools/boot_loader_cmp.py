@@ -75,9 +75,10 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vwf_cost_proto  # noqa: E402  (slot_sum: FF/FBE7's checksum)
 from ctlib import fb, lake, peekshots  # noqa: E402
+from ctlib.workdir import run_folder  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DIR = os.environ.get('BOOTLDR_TMP') or 'build/_bootldr/%d' % os.getpid()   # a folder a run: the suite plays several at once
+DIR = os.environ.get('BOOTLDR_TMP') or run_folder('_bootldr')   # a folder a run: the suite plays several at once
 O0, P0 = 257, 325            # the settled list: the cartridge's frames after its f120 state, the port's from power-on
 STEP = 10                    # frames between two presses of the walk
 SHIFT = O0 + 3 - P0          # the port's frame p of the walk is the cartridge's p + SHIFT: the settled frames, the pad latch

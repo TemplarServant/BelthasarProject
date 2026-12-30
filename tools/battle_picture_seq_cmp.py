@@ -107,6 +107,14 @@ SEQUENCES = {
     'core-eras-0-3-1': dict(state='saves/lavos_re/core_arrival.state', pad=[], poke=CORE_HP, vram=1, a=234, b=2100, lag=-1),
     'core-era-2': dict(state='saves/lavos_re/core_arrival.state', pad=[], poke=CORE_HP, vram=1, a=3700, b=3900, lag=-1),
     'core-attacked': dict(state='saves/lavos_re/core_arrival.state', pad=[(0x100, 2), (0, 18)] * 90, vram=1, a=234, b=1700, lag=-1),
+    # The Core's techs 99 and 7A, its two seats' own first turns set (`$B1D4` / `$B1E4`) or won to: the frame their lines first ask the
+    # sub screen for one arena layer the main screen has not (TM 15, TS 13: f980, f3164). battle_effect_orbit.md, "The sub screen with one
+    # more BG layer".
+    'core-tech-99': dict(state='saves/lavos_re/core_arrival.state', pad=[], vram=1, a=234, b=1290, lag=-1,
+                         poke='330:5E30=E7,5E31=03,5EB0=E7,5EB1=03,5F30=E7,5F31=03,B1D4=B5,B1D5=BD,B1E4=B5,B1E5=BD'),
+    'core-tech-7a': dict(state='saves/lavos_re/core_arrival.state', vram=1, a=3120, b=3260, lag=-1,
+                         pad=[(0, 640)] + [(0x100, 2), (0x0, 12), (0x20, 2), (0x0, 12), (0x100, 2), (0x0, 32)] * 10,
+                         poke='330:5E30=E7,5E31=03,5EB0=E7,5EB1=03,5F30=E7,5F31=03,61B0=01,61B1=00'),
 }
 
 

@@ -47,7 +47,24 @@ static uint8_t rom8(const CtGwarp* g, uint32_t a) {           // a 24-bit addres
   return CtRomByte(g->rom, g->romLen, o);                     // (its tables: CT_ASSET_TABLE, romview.h)
 }
 static uint32_t wa(uint32_t a24) { return (((a24 >> 16) & 1) << 16) | (a24 & 0xFFFF); }   // $7E/$7F:xxxx in the image
-#define DP(o) w[0x0500 + (o)]
+// The program's direct page (FD/DB9C `LDX #0500 / PHX / PLD`) and what its cells hold; the rest of $0508-$0519 is a scratch of
+// every routine, and $08 a word that stays 0 (DBB3).
+enum {
+  GW_PAGE          = 0x0500,
+  GW_FRAME         = 0x1B,   // word: the frames shown (FD/DE6E `LDX $1B / INX / STX $1B`); the routines' bands and end are in it
+  GW_NMI_DONE      = 0x1E,   // the NMI has run (FD/DE73 `INC $1E`): the loop's wait FD/EAEB clears it and spins on it
+  GW_DISC_X        = 0x1F,   // the disc's centre, 80 (FD/EB8D)
+  GW_DISC_Y        = 0x21,   // ...and its line, 80 (FD/EB8F)
+  GW_DISC_RADIUS   = 0x23,   // the disc's radius, 0 none (FD/EBAB `LDA $23 / STA $0A`)
+  GW_WINDOW_TABLE  = 0x24,   // bit 0: the window table built last (FD/EB91 `INC $24 / LDA $24 / LSR`; the NMI's DE3C)
+  GW_PLOT_SET      = 0x25,   // [x & 7] the plot's bit to set, from $FD:ED79 (FD/DBC1, read at ED0C..)
+  GW_PLOT_CLEAR    = 0x2D,   // [x & 7] the plot's bits to keep, from $FD:ED81
+  GW_PULSE_FINE    = 0x35,   // the brightness pulse's fraction, + 98 a frame (FD/DB27)
+  GW_PULSE_STEP    = 0x36,   // the brightness pulse's place in $FD:DDF5, 0..1F
+  GW_RING          = BR_CGRAM_BASE + 0x102,   // OBJ palette 0's colours 1-15, turned left by two a frame (FD/DD65-DD8C)
+};
+#define DP(o) w[GW_PAGE + (o)]
+#define GWT(table, n) (0x7F0000 + (table) + 3 * (n) + 1)   // an indirect HDMA table's n-th pointer (its entries: a count and a pointer)
 static unsigned dp16(const uint8_t* w, unsigned o) { return (unsigned)(DP(o) | (DP(o + 1) << 8)); }
 static void dpw16(uint8_t* w, unsigned o, unsigned v) { DP(o) = (uint8_t)v; DP(o + 1) = (uint8_t)(v >> 8); }
 static unsigned l16(const uint8_t* w, uint32_t a24) { return (unsigned)(w[wa(a24)] | (w[wa(a24 + 1)] << 8)); }
@@ -88,13 +105,13 @@ static void ec80(CtGwarp* g, uint8_t* w, uint16_t ret, int x8) {
 // multiplier: q = $0100 / r, then x walks down from r as y walks up (EBDF-EC00), into $7F:702C + y.
 static void eb8b(CtGwarp* g, uint8_t* w, uint16_t ret) {
   jsr(g, w, ret);
-  setA(g, 0x80); DP(0x1F) = 0x80; DP(0x21) = 0x80;                             // EB8B-EB8F
-  DP(0x24)++;                                                                   // EB91 INC $24
-  setA(g, DP(0x24));
+  setA(g, 0x80); DP(GW_DISC_X) = 0x80; DP(GW_DISC_Y) = 0x80;                   // EB8B-EB8F
+  DP(GW_WINDOW_TABLE)++;                                                        // EB91 INC $24
+  setA(g, DP(GW_WINDOW_TABLE));
   int odd = A8 & 1; setA(g, A8 >> 1);                                           // EB93 LDA $24 / LSR A
-  g->x = odd ? 0x72AC : 0x70AC; wmSet(g, g->x);                                 // EB98 / EBA0
+  g->x = odd ? B7_GW_WINDOW_LINES + 0x200 : B7_GW_WINDOW_LINES; wmSet(g, g->x);   // EB98 / EBA0
   setA(g, 0x7F); wmBank(g, 0x7F);                                               // EBA6
-  setA(g, DP(0x23)); DP(0x0A) = A8;                                             // EBAB LDA $23 / STA $0A
+  setA(g, DP(GW_DISC_RADIUS)); DP(0x0A) = A8;                                   // EBAB LDA $23 / STA $0A
   if (!A8) {                                                                    // EBAF BNE
     setA(g, 0xFF); ec80(g, w, 0xEBB5, 0);                                       // EBB1 LDA #FF / JSR EC80
     rts(g); return;
@@ -111,18 +128,18 @@ static void eb8b(CtGwarp* g, uint8_t* w, uint16_t ret) {
     g->c = (uint16_t)(dp16(w, 0x14) - g->mulRes); dpw16(w, 0x14, g->c);         // EBE4 LDA $14 / SEC / SBC $4216 / STA $14
     if (g->c & 0x8000) break;                                                   // EBEC BMI
     g->c = (uint16_t)((g->c >> 8) | (g->c << 8));                               // EBEE XBA
-    lw16(w, 0x7F702Cu + g->x, g->c);                                            // EBEF STA $7F702C,X
+    lw16(w, 0x7F0000u + B7_GW_DISC_HALF_WIDTHS + g->x, g->c);                   // EBEF STA $7F702C,X
     g->y = DP(0x15); mulB(g, (uint8_t)g->y);                                    // EBF3 LDY $15 / STY $4203
     g->c = (uint16_t)(dp16(w, 0x16) + g->mulRes); dpw16(w, 0x16, g->c);         // EBF8 LDA $16 / CLC / ADC $4216 / STA $16
   }
   g->c = 0;                                                                     // EC02 LDA #0000 / SEP #$20
-  setA(g, (uint8_t)(DP(0x21) - DP(0x0A)));                                      // EC07 LDA $21 / SEC / SBC $0A
-  if (DP(0x21) >= DP(0x0A)) ec80(g, w, 0xEC10, 1);                              // EC0C BCC / EC0E JSR EC80
-  g->y = DP(0x1F); g->x = DP(0x0A);                                             // EC11 LDY $1F / EC13 LDX $0A
-  if (g->x >= DP(0x21)) g->x = DP(0x21);                                        // EC15 CPX $21 / BCC / EC19 LDX $21
+  setA(g, (uint8_t)(DP(GW_DISC_Y) - DP(0x0A)));                                 // EC07 LDA $21 / SEC / SBC $0A
+  if (DP(GW_DISC_Y) >= DP(0x0A)) ec80(g, w, 0xEC10, 1);                         // EC0C BCC / EC0E JSR EC80
+  g->y = DP(GW_DISC_X); g->x = DP(0x0A);                                        // EC11 LDY $1F / EC13 LDX $0A
+  if (g->x >= DP(GW_DISC_Y)) g->x = DP(GW_DISC_Y);                              // EC15 CPX $21 / BCC / EC19 LDX $21
   g->x = (uint8_t)(g->x - 1);                                                   // EC1B DEX
   do {                                                                          // EC1C-EC36: the upper half, r-1 down to 1
-    uint8_t h = w[wa(0x7F702Cu + g->x)];
+    uint8_t h = w[wa(0x7F0000u + B7_GW_DISC_HALF_WIDTHS + g->x)];
     unsigned d = (unsigned)(g->y & 0xFF) - h;
     if (d & 0x100) g->c = 0x0500; else setA(g, d);                              // EC1E SBC / EC22 BCS / EC24 TDC
     wmPut(g, w, A8);                                                            // EC25 STA $2180
@@ -131,22 +148,22 @@ static void eb8b(CtGwarp* g, uint8_t* w, uint16_t ret) {
     wmPut(g, w, A8);
     g->x = (uint8_t)(g->x - 1);                                                 // EC35 DEX / EC36 BNE
   } while (g->x);
-  g->y = DP(0x1F); g->x = DP(0x0A);                                             // EC38 LDY $1F / EC3A LDX $0A
-  setA(g, DP(0x21));
+  g->y = DP(GW_DISC_X); g->x = DP(0x0A);                                        // EC38 LDY $1F / EC3A LDX $0A
+  setA(g, DP(GW_DISC_Y));
   if (A8 < 0xFF) {                                                              // EC3E CMP #FF / EC40 BCS -> EC7D
     setA(g, A8 + DP(0x0A));                                                     // EC42 CLC / ADC $0A
-    if (A8 >= 0xFF) { setA(g, 0xFF - DP(0x21)); g->x = A8; }                    // EC45 CMP #FF / BCC; EC49-EC4E
+    if (A8 >= 0xFF) { setA(g, 0xFF - DP(GW_DISC_Y)); g->x = A8; }               // EC45 CMP #FF / BCC; EC49-EC4E
     DP(0x18) = (uint8_t)g->x;                                                   // EC4F STX $18
     g->x = DP(0x08);                                                            // EC51 LDX $08
     do {                                                                        // EC53-EC70: the lower half, 0 up
-      uint8_t h = w[wa(0x7F702Cu + g->x)];
+      uint8_t h = w[wa(0x7F0000u + B7_GW_DISC_HALF_WIDTHS + g->x)];
       unsigned d = (unsigned)(g->y & 0xFF) - h;
       setA(g, (d & 0x100) ? 0 : d); wmPut(g, w, A8);                            // EC55 SBC / EC59 BCS / EC5B LDA #00
       unsigned u = (unsigned)(g->y & 0xFF) + h;
       setA(g, u > 0xFF ? 0xFF : u); wmPut(g, w, A8);                            // EC62 ADC / EC66 BCC / EC68 LDA #FF
       g->x = (uint8_t)(g->x + 1);                                               // EC6D INX / CPX $18 / BNE
     } while (g->x != DP(0x18));
-    setA(g, (uint8_t)(0 - DP(0x0A) - DP(0x21)));                                // EC72 LDA #00 / SEC / SBC $0A / SEC / SBC $21
+    setA(g, (uint8_t)(0 - DP(0x0A) - DP(GW_DISC_Y)));                           // EC72 LDA #00 / SEC / SBC $0A / SEC / SBC $21
     ec80(g, w, 0xEC7C, 1);                                                      // EC7A JSR EC80
   }
   rts(g);                                                                       // EC7D REP #$10 / RTS
@@ -192,8 +209,8 @@ static void ecd5(CtGwarp* g, uint8_t* w, uint16_t ret) {
   static const uint16_t plane[4] = { 0x0000, 0x0001, 0x0010, 0x0011 };          // ED0C / ED28 / ED44 / ED60
   for (int i = 0; i < 4; i++) {
     int cy = DP(0x0A) & 1; DP(0x0A) >>= 1;                                      // LSR $0A
-    uint32_t a = 0x7F4000u + plane[i] + g->x;
-    setA(g, cy ? (w[wa(a)] | DP(0x25 + g->y)) : (w[wa(a)] & DP(0x2D + g->y)));  // ORA $0525,Y / AND $052D,Y
+    uint32_t a = 0x7F0000u + B7_GW_SPRITE_TILES + plane[i] + g->x;
+    setA(g, cy ? (w[wa(a)] | DP(GW_PLOT_SET + g->y)) : (w[wa(a)] & DP(GW_PLOT_CLEAR + g->y)));   // ORA $0525,Y / AND $052D,Y
     w[wa(a)] = A8;
   }
   rts(g);
@@ -227,8 +244,8 @@ static void setup(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp) {
   for (g->x = 0; g->x < 0x200; g->x++) { setA(g, w[B7_IMAGE(g->x)]); w[B7_IMAGE(B7_GW_STORY_SAVE) + g->x] = A8; }
   rts(g);
   for (g->x = 0; g->x < 8; g->x++) {                                            // DBC1-DBD5: the plot's bit masks
-    setA(g, rom8(g, 0xFDED79u + g->x)); DP(0x25 + g->x) = A8;
-    setA(g, rom8(g, 0xFDED81u + g->x)); DP(0x2D + g->x) = A8;
+    setA(g, rom8(g, 0xFDED79u + g->x)); DP(GW_PLOT_SET + g->x) = A8;
+    setA(g, rom8(g, 0xFDED81u + g->x)); DP(GW_PLOT_CLEAR + g->x) = A8;
   }
   // DBD7-DBF0: the mode-7 characters -- VMAIN $80, the high bytes of words 0-3FFF: character n is 64 pixels of colour n
   setA(g, 0x80); sp->vmain = 0x80; g->y = 0; sp->vaddr = 0;
@@ -262,9 +279,9 @@ static void setupMap(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp) {
   // FD/EF6F: the colours into $7E:2000 -- cleared, then 64 BG words from $FD:F001 | $FD:F081 << 2 (bytes swapped: red and
   // green, the blue kept) and 128 OBJ words from $FD:F101 (blue)
   jsr(g, w, 0xDBF7);
-  wmSet(g, 0x2000); setA(g, 0x7E); wmBank(g, 0x7E);
+  wmSet(g, BR_CGRAM_BASE); setA(g, 0x7E); wmBank(g, 0x7E);
   for (g->y = 0x200; g->y; g->y--) wmPut(g, w, 0);                              // EF7A-EF81
-  g->x = 0x2000; wmSet(g, 0x2000); setA(g, 0x7E); wmBank(g, 0x7E);
+  g->x = BR_CGRAM_BASE; wmSet(g, BR_CGRAM_BASE); setA(g, 0x7E); wmBank(g, 0x7E);
   g->c = (uint16_t)dp16(w, 0x08); dpw16(w, 0x0C, g->c);                         // EF91 REP #$20 / LDA $08 / STA $0C
   for (g->y = 0x40; g->y; g->y--) {
     g->x = (uint16_t)((dp16(w, 0x0C) & 0x3F) << 1);
@@ -276,7 +293,7 @@ static void setupMap(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp) {
     dpw16(w, 0x0C, dp16(w, 0x0C) + 1);                                          // EFBF INC $0C
   }
   g->c = 0;                                                                     // EFC4 LDA #0000 / SEP #$20
-  g->x = 0x2100; wmSet(g, 0x2100); setA(g, 0x7E); wmBank(g, 0x7E);
+  g->x = BR_CGRAM_BASE + 0x100; wmSet(g, BR_CGRAM_BASE + 0x100); setA(g, 0x7E); wmBank(g, 0x7E);
   g->c = (uint16_t)dp16(w, 0x08); dpw16(w, 0x0C, g->c);
   for (g->y = 0x80; g->y; g->y--) {
     g->x = (uint16_t)((dp16(w, 0x0C) & 0x0F) << 1);
@@ -301,7 +318,7 @@ static void setupMap(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp) {
   rts(g);
   // FD/ECC0: the sprite picture cleared, $7F:4000-5FFF
   jsr(g, w, 0xDC1D);
-  wmSet(g, 0x4000); setA(g, 0x7F); wmBank(g, 0x7F);
+  wmSet(g, B7_GW_SPRITE_TILES); setA(g, 0x7F); wmBank(g, 0x7F);
   for (g->x = 0x2000; g->x; g->x--) wmPut(g, w, 0);
   rts(g);
   // DC1E-DCA0: 65 rays out of the picture's corner, angle x = 0..$40 -- direction ($F800[x], $F800[x + $40]) in 1/256 px a
@@ -337,30 +354,30 @@ static void setupMap(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp) {
   // FD/EC91: the sprite picture, $7F:4000 x $2000 to VRAM $4000 (OBSEL $82's base)
   jsr(g, w, 0xDCA5);
   sp->vmain = 0x80; g->x = 0x4000; sp->vaddr = 0x4000;
-  CtSeqStagePicDma(sp, w, 0x41, 0x18, 0x14000, 0x2000); setA(g, 0x01);
+  CtSeqStagePicDma(sp, w, 0x41, 0x18, B7_IMAGE(B7_GW_SPRITE_TILES), 0x2000); setA(g, 0x01);
   rts(g);
-  DP(0x24) = 0; DP(0x23) = 0;                                                   // DCA6 STZ $24 / STZ $23
+  DP(GW_WINDOW_TABLE) = 0; DP(GW_DISC_RADIUS) = 0;                              // DCA6 STZ $24 / STZ $23
   eb8b(g, w, 0xDCAC);                                                           // DCAA JSR EB8B
-  DP(0x24)++;                                                                   // DCAD INC $24
+  DP(GW_WINDOW_TABLE)++;                                                        // DCAD INC $24
   eb8b(g, w, 0xDCB1);                                                           // DCAF JSR EB8B
   // FD/ED89: the HDMA -- channels 1-4 indirect, mode 3 (M7A/B, M7C/D, M7X/Y, BG1 H/V), channel 5 indirect mode 1 (WH0/WH1)
   jsr(g, w, 0xDCB4);
   static const CtSeqPicHdma ch[6] = { { 0, 0, 0, 0, 0 },
-    { 0x43, 0x1B, 0x6000, 0x7F, 0x7F }, { 0x43, 0x1D, 0x6007, 0x7F, 0x7F }, { 0x43, 0x1F, 0x600E, 0x7F, 0x7F },
-    { 0x43, 0x0D, 0x6015, 0x7F, 0x7F }, { 0x41, 0x26, 0x74AC, 0x7F, 0x7F } };   // ED89-EDFE
+    { 0x43, 0x1B, B7_GW_HDMA_M7AB, 0x7F, 0x7F }, { 0x43, 0x1D, B7_GW_HDMA_M7CD, 0x7F, 0x7F }, { 0x43, 0x1F, B7_GW_HDMA_CENTER, 0x7F, 0x7F },
+    { 0x43, 0x0D, B7_GW_HDMA_SCROLL, 0x7F, 0x7F }, { 0x41, 0x26, B7_GW_HDMA_WINDOW, 0x7F, 0x7F } };   // ED89-EDFE
   for (int i = 1; i <= 5; i++) sp->ch[i] = ch[i];
   setA(g, 0xF0);                                                                // EE01-EE17: the tables' line counts
   w[B7_IMAGE(B7_GW_HDMA_M7AB)] = w[B7_IMAGE(B7_GW_HDMA_M7AB) + 3] = w[B7_IMAGE(B7_GW_HDMA_M7CD)] = w[B7_IMAGE(B7_GW_HDMA_M7CD) + 3] = w[B7_IMAGE(B7_GW_HDMA_WINDOW)] = w[B7_IMAGE(B7_GW_HDMA_WINDOW) + 3] = 0xF0;
   w[B7_IMAGE(B7_GW_HDMA_CENTER)] = w[B7_IMAGE(B7_GW_HDMA_CENTER) + 3] = w[B7_IMAGE(B7_GW_HDMA_SCROLL)] = w[B7_IMAGE(B7_GW_HDMA_SCROLL) + 3] = 0x70;
   w[B7_IMAGE(B7_GW_HDMA_M7AB) + 6] = w[B7_IMAGE(B7_GW_HDMA_M7CD) + 6] = w[B7_IMAGE(B7_GW_HDMA_CENTER) + 6] = w[B7_IMAGE(B7_GW_HDMA_SCROLL) + 6] = w[B7_IMAGE(B7_GW_HDMA_WINDOW) + 6] = 0x00;
-  lw16(w, 0x7F6001, 0x605C); lw16(w, 0x7F6004, 0x621C); lw16(w, 0x7F6008, 0x685C); lw16(w, 0x7F600B, 0x6A1C);   // EE43-EE87
-  lw16(w, 0x7F600F, 0x701C); lw16(w, 0x7F6012, 0x7020); lw16(w, 0x7F6016, 0x7024); lw16(w, 0x7F6019, 0x7028);
-  lw16(w, 0x7F74AD, 0x70CC); lw16(w, 0x7F74B0, 0x71AC);
+  lw16(w, GWT(B7_GW_HDMA_M7AB, 0), B7_GW_M7AB_LINES + 4 * 16); lw16(w, GWT(B7_GW_HDMA_M7AB, 1), B7_GW_M7AB_LINES + 4 * 128); lw16(w, GWT(B7_GW_HDMA_M7CD, 0), B7_GW_M7CD_LINES + 4 * 16); lw16(w, GWT(B7_GW_HDMA_M7CD, 1), B7_GW_M7CD_LINES + 4 * 128);   // EE43-EE87
+  lw16(w, GWT(B7_GW_HDMA_CENTER, 0), B7_GW_CENTER); lw16(w, GWT(B7_GW_HDMA_CENTER, 1), B7_GW_CENTER + 4); lw16(w, GWT(B7_GW_HDMA_SCROLL, 0), B7_GW_SCROLL); lw16(w, GWT(B7_GW_HDMA_SCROLL, 1), B7_GW_SCROLL + 4);
+  lw16(w, GWT(B7_GW_HDMA_WINDOW, 0), B7_GW_WINDOW_LINES + 2 * 16); lw16(w, GWT(B7_GW_HDMA_WINDOW, 1), B7_GW_WINDOW_LINES + 2 * 128);
   g->c = 0;                                                                     // EE8B LDA #0000 / SEP #$20
   // EE90-EF22: the per-line scale, 256 lines -- d = $F0 - (|line| * 2 * $E0 >> 8) (|line| = the line, or its complement
   // past $7F), q = $FFFF / d, the value $FF * q >> 6 -- as M7A (and M7B 0) from $7F:601C, as M7D (M7C 0) from $7F:681C
   for (int pass = 0; pass < 2; pass++) {
-    g->x = pass ? 0x681C : 0x601C; wmSet(g, g->x); setA(g, 0x7F); wmBank(g, 0x7F);
+    g->x = pass ? B7_GW_M7CD_LINES : B7_GW_M7AB_LINES; wmSet(g, g->x); setA(g, 0x7F); wmBank(g, 0x7F);
     if (!pass) { g->x = 0xFFFF; g->divA = 0xFFFF; }                             // EE9B LDX #FFFF / STX $4204
     for (g->x = dp16(w, 0x08); g->x != 0x0100; g->x++) {
       setA(g, g->x);                                                            // EEA3 TXA
@@ -397,15 +414,15 @@ static void nmi(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp, uint8_t p) {
   sp->hdmaen = 0;                                                               // DE2B / DE2E STZ $420B / $420C
   reg(sp, 0x00, 0x80);                                                          // DE31 INIDISP $80
   jsr(g, w, 0xDE38);                                                            // DE36 JSR F266: CGRAM <- $7E:2000 x $200
-  sp->cgadd = 0; CtSeqStagePicDma(sp, w, 0x42, 0x22, 0x02000, 0x200);
+  sp->cgadd = 0; CtSeqStagePicDma(sp, w, 0x42, 0x22, BR_CGRAM_BASE, 0x200);
   rts(g);
   jsr(g, w, 0xDE3B);                                                            // DE39 JSR FD/F222: OAM <- $00:0700 x $220
-  reg(sp, 0x02, 0x00); CtSeqStagePicDma(sp, w, 0x40, 0x04, 0x00700, 0x220);
+  reg(sp, 0x02, 0x00); CtSeqStagePicDma(sp, w, 0x40, 0x04, WR_OAM_SHADOW, 0x220);
   rts(g);
-  if (DP(0x24) & 1) { lw16(w, 0x7F74AD, 0x72CC); lw16(w, 0x7F74B0, 0x73AC); }   // DE3C LDA $0524 / LSR / BCS: the window
-  else { lw16(w, 0x7F74AD, 0x70CC); lw16(w, 0x7F74B0, 0x71AC); }                 // table EB8B built last
-  dpw16(w, 0x1B, dp16(w, 0x1B) + 1);                                            // DE6E LDX $1B / INX / STX $1B
-  DP(0x1E)++;                                                                   // DE73 INC $1E
+  if (DP(GW_WINDOW_TABLE) & 1) { lw16(w, GWT(B7_GW_HDMA_WINDOW, 0), B7_GW_WINDOW_LINES + 0x200 + 2 * 16); lw16(w, GWT(B7_GW_HDMA_WINDOW, 1), B7_GW_WINDOW_LINES + 0x200 + 2 * 128); }   // DE3C LDA $0524 / LSR / BCS: the window
+  else { lw16(w, GWT(B7_GW_HDMA_WINDOW, 0), B7_GW_WINDOW_LINES + 2 * 16); lw16(w, GWT(B7_GW_HDMA_WINDOW, 1), B7_GW_WINDOW_LINES + 2 * 128); }   // table EB8B built last
+  dpw16(w, GW_FRAME, dp16(w, GW_FRAME) + 1);                                    // DE6E LDX $1B / INX / STX $1B
+  DP(GW_NMI_DONE)++;                                                            // DE73 INC $1E
   sp->hdmaen = 0x3E;                                                            // DE75 HDMAEN $3E (channels 1-5)
   reg(sp, 0x00, 0x0F);                                                          // DE7A INIDISP $0F
   g->s += 9 + 4;                                                                // DE7F PLD / PLB / PLY / PLX / PLA / RTI
@@ -417,19 +434,19 @@ static void dcbd(CtGwarp* g, uint8_t* w) {
   jsr(g, w, kR[g->entry].jDcbd);
   setA(g, 0x80); w[B7_IMAGE(B7_GW_CENTER)] = w[B7_IMAGE(B7_GW_CENTER) + 4] = 0x80;                                 // DCBD-DCC3: M7X = $0080 (both bands)
   setA(g, 0x00); w[B7_IMAGE(B7_GW_CENTER) + 1] = w[B7_IMAGE(B7_GW_CENTER) + 5] = w[B7_IMAGE(B7_GW_SCROLL)] = w[B7_IMAGE(B7_GW_SCROLL) + 1] = w[B7_IMAGE(B7_GW_SCROLL) + 4] = w[B7_IMAGE(B7_GW_SCROLL) + 5] = 0;   // DCC7-DCDD: HOFS 0
-  setA(g, DP(0x1B));
-  g->c = (uint16_t)((g->c << 2) & 0x01FF); lw16(w, 0x7F7026, g->c);              // DCE3 REP #$20 / ASL / ASL / AND #01FF
-  g->c = (uint16_t)(g->c + 0x70); lw16(w, 0x7F701E, g->c);                       // DCEE CLC / ADC #0070: M7Y, band 1
+  setA(g, DP(GW_FRAME));
+  g->c = (uint16_t)((g->c << 2) & 0x01FF); lw16(w, 0x7F0000 + B7_GW_SCROLL + 2, g->c);   // DCE3 REP #$20 / ASL / ASL / AND #01FF
+  g->c = (uint16_t)(g->c + 0x70); lw16(w, 0x7F0000 + B7_GW_CENTER + 2, g->c);    // DCEE CLC / ADC #0070: M7Y, band 1
   g->c = 0;                                                                     // DCF6 LDA #0000 / SEP #$20
-  setA(g, DP(0x1B) ^ 0xFF);                                                     // DCFB LDA $1B / EOR #FF
-  g->c = (uint16_t)(((g->c << 2) - 0x70) & 0x01FF); lw16(w, 0x7F702A, g->c);     // DCFF ASL / ASL / SEC / SBC #70 / AND
-  g->c = (uint16_t)(g->c + 0x70); lw16(w, 0x7F7022, g->c);                       // DD0E CLC / ADC #0070: M7Y, band 2
+  setA(g, DP(GW_FRAME) ^ 0xFF);                                                 // DCFB LDA $1B / EOR #FF
+  g->c = (uint16_t)(((g->c << 2) - 0x70) & 0x01FF); lw16(w, 0x7F0000 + B7_GW_SCROLL + 4 + 2, g->c);   // DCFF ASL / ASL / SEC / SBC #70 / AND
+  g->c = (uint16_t)(g->c + 0x70); lw16(w, 0x7F0000 + B7_GW_CENTER + 4 + 2, g->c);   // DD0E CLC / ADC #0070: M7Y, band 2
   g->c = 0;                                                                     // DD16 LDA #0000 / SEP #$20, DD1B BRA DD65
   g->x = (uint16_t)dp16(w, 0x08);                                               // DD65 LDX $08
-  g->c = (uint16_t)l16(w, 0x7E2102); dpw16(w, 0x0C, g->c);
-  g->c = (uint16_t)l16(w, 0x7E2104); dpw16(w, 0x0E, g->c);
-  for (; g->x != 0x1A; g->x += 2) { g->c = (uint16_t)l16(w, 0x7E2106u + g->x); lw16(w, 0x7E2102u + g->x, g->c); }
-  lw16(w, 0x7E211C, dp16(w, 0x0C)); lw16(w, 0x7E211E, dp16(w, 0x0E));
+  g->c = (uint16_t)l16(w, 0x7E0000 + GW_RING); dpw16(w, 0x0C, g->c);
+  g->c = (uint16_t)l16(w, 0x7E0000 + GW_RING + 2); dpw16(w, 0x0E, g->c);
+  for (; g->x != 0x1A; g->x += 2) { g->c = (uint16_t)l16(w, 0x7E0000u + GW_RING + 4 + g->x); lw16(w, 0x7E0000u + GW_RING + g->x, g->c); }
+  lw16(w, 0x7E0000 + GW_RING + 2 * 13, dp16(w, 0x0C)); lw16(w, 0x7E0000 + GW_RING + 2 * 14, dp16(w, 0x0E));
   g->c = 0;                                                                     // DD90 LDA #0000 / SEP #$20
   rts(g);
 }
@@ -439,11 +456,11 @@ static void dcbd(CtGwarp* g, uint8_t* w) {
 static void f123(CtGwarp* g, uint8_t* w) {
   jsr(g, w, kR[g->entry].jF123);
   for (g->x = (uint16_t)dp16(w, 0x08); g->x != 0x40; g->x += 2) {
-    setA(g, DP(0x1B)); g->y = g->c;                                             // F125 LDA $1B / TAY
+    setA(g, DP(GW_FRAME)); g->y = g->c;                                         // F125 LDA $1B / TAY
     setA(g, (uint8_t)(rom8(g, 0x00F800u + g->y) + 0x80)); g->mulA = A8;         // F128 LDA $F800,Y / CLC / ADC #80 / STA $4202
     setA(g, rom8(g, 0xFDF181u + g->x)); mulB(g, A8);                            // F131 LDA $FDF181,X / STA $4203
     setA(g, g->mulRes >> 8); DP(0x0E) = A8; DP(0x0F) = 0;                       // F13B LDA $4217 / STA $0E / STZ $0F
-    setA(g, DP(0x1B) ^ 0xFF); g->y = g->c;                                      // F142 LDA $1B / EOR #FF / TAY
+    setA(g, DP(GW_FRAME) ^ 0xFF); g->y = g->c;                                  // F142 LDA $1B / EOR #FF / TAY
     uint8_t s = rom8(g, 0x00F800u + g->y);
     g->v = (s & 0x80) != 0;                                                     // F14B ADC #80: V = the sine's sign
     setA(g, (uint8_t)(s + 0x80)); g->mulA = A8;
@@ -451,8 +468,8 @@ static void f123(CtGwarp* g, uint8_t* w) {
     setA(g, g->mulRes >> 8);                                                    // F15A LDA $4217
     g->c = (uint16_t)((g->c >> 8) | (g->c << 8));                               // F15D XBA
     g->c = (uint16_t)((g->c >> 3) | dp16(w, 0x0E)); dpw16(w, 0x0E, g->c);        // F15E REP #$20 / LSR x3 / ORA $0E / STA $0E
-    g->c = (uint16_t)((l16(w, 0x7E2020u + g->x) & 0x7C00) | g->c);               // F167 LDA $7E2020,X / AND #7C00 / ORA $0E
-    lw16(w, 0x7E2020u + g->x, g->c);
+    g->c = (uint16_t)((l16(w, 0x7E0000u + BR_CGRAM_BASE + 2 * 16 + g->x) & 0x7C00) | g->c);   // F167 LDA $7E2020,X / AND #7C00 / ORA $0E
+    lw16(w, 0x7E0000u + BR_CGRAM_BASE + 2 * 16 + g->x, g->c);
     g->c = 0;                                                                   // F174 LDA #0000 / SEP #$20
   }
   rts(g);
@@ -481,32 +498,32 @@ int CtGwarpFrame(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp, uint8_t* rgb) {
     // wait (STZ $1E, the spin) -- the flags at the spin: Z (LDA $1E), C = 1 from ED89's last CPX, V from its last EF23's ADC
     setA(g, 0x00); reg(sp, 0x00, 0x00);
     rts(g);
-    DP(0x1B) = 0; DP(0x1C) = 0;
+    DP(GW_FRAME) = 0; DP(0x1C) = 0;
     rts(g);
-    if (g->entry == 3) { DP(0x35) = 0; DP(0x36) = 0; }
-    jsr(g, w, R->jEaeb); DP(0x1E) = 0; setA(g, DP(0x1E));
+    if (g->entry == 3) { DP(GW_PULSE_FINE) = 0; DP(GW_PULSE_STEP) = 0; }
+    jsr(g, w, R->jEaeb); DP(GW_NMI_DONE) = 0; setA(g, DP(GW_NMI_DONE));
     g->cy = 1;
   } else if (g->frames > GW_SETUP_FRAMES + 1) {
     nmi(g, w, sp, (uint8_t)(0x22 | (g->v << 6) | g->cy));                      // P = N0 V M1 X0 D0 I0 Z1 C
     g->cy = 0;                                                                  // (every later spin: C = 0 from CPY #end)
-    setA(g, DP(0x1E)); DP(0x1E) = 0; rts(g);                                     // EAED LDA $1E / BEQ, EAF1 STZ $1E / RTS
+    setA(g, DP(GW_NMI_DONE)); DP(GW_NMI_DONE) = 0; rts(g);                       // EAED LDA $1E / BEQ, EAF1 STZ $1E / RTS
     if (g->entry == 3) {                                                        // DB27-DB3B: the brightness pulse
-      unsigned s = DP(0x35) + 0x98u; DP(0x35) = (uint8_t)s;
-      setA(g, (DP(0x36) + (s >> 8)) & 0x1F); DP(0x36) = A8; g->x = g->c;        // ADC #00 / AND #1F / STA $36 / TAX
+      unsigned s = DP(GW_PULSE_FINE) + 0x98u; DP(GW_PULSE_FINE) = (uint8_t)s;
+      setA(g, (DP(GW_PULSE_STEP) + (s >> 8)) & 0x1F); DP(GW_PULSE_STEP) = A8; g->x = g->c;   // ADC #00 / AND #1F / STA $36 / TAX
       setA(g, rom8(g, 0xFDDDF5u + g->x)); reg(sp, 0x00, A8);                    // LDA $FDDDF5,X / STA $2100
     }
     dcbd(g, w);
-    g->y = (uint16_t)dp16(w, 0x1B);                                             // DA09 LDY $1B
+    g->y = (uint16_t)dp16(w, GW_FRAME);                                         // DA09 LDY $1B
     uint8_t sel;
     if (g->y < R->band1 || (g->y >= R->band2 && g->y < R->band3)) {             // the opening and the closing: W1 on BG1
-      setA(g, DP(0x1B) & 0x1F); g->x = g->c;                                    // LDA $1B / AND #1F / TAX
-      setA(g, rom8(g, 0xFDDD96u + g->x)); DP(0x23) = A8;                         // LDA $FDDD96,X / STA $23: the radius
+      setA(g, DP(GW_FRAME) & 0x1F); g->x = g->c;                                // LDA $1B / AND #1F / TAX
+      setA(g, rom8(g, 0xFDDD96u + g->x)); DP(GW_DISC_RADIUS) = A8;               // LDA $FDDD96,X / STA $23: the radius
       sel = g->y < R->band1 ? 0x03 : 0x02;                                      // inverted (outside the disc), then plain
-    } else { DP(0x23) = 0; sel = g->y < R->band2 ? 0x00 : 0x08; }               // no window; then W2 (00-FF: all of BG1 off)
+    } else { DP(GW_DISC_RADIUS) = 0; sel = g->y < R->band2 ? 0x00 : 0x08; }     // no window; then W2 (00-FF: all of BG1 off)
     setA(g, sel); reg(sp, 0x23, sel);                                           // STA $2123
     eb8b(g, w, R->jEb8b);
     f123(g, w);
-    g->y = (uint16_t)dp16(w, 0x1B);                                             // DA4B LDY $1B / CPY #end
+    g->y = (uint16_t)dp16(w, GW_FRAME);                                         // DA4B LDY $1B / CPY #end
     if (g->y == R->end) {
       jsr(g, w, R->jEac8);                                                      // FD/EAC8: blank, HDMA and the NMI off
       sp->hdmaen = 0; setA(g, 0x80); reg(sp, 0x00, 0x80); setA(g, 0x00);
@@ -517,7 +534,7 @@ int CtGwarpFrame(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp, uint8_t* rgb) {
       g->done = 1;                                                              // JML $C0:0000
       return 1;
     }
-    jsr(g, w, R->jEaeb); DP(0x1E) = 0; setA(g, DP(0x1E));                        // JMP -> JSR EAEB: STZ $1E, the spin
+    jsr(g, w, R->jEaeb); DP(GW_NMI_DONE) = 0; setA(g, DP(GW_NMI_DONE));          // JMP -> JSR EAEB: STZ $1E, the spin
   }
   CtSeqStagePicFrame(sp, w, rgb);
   return 0;

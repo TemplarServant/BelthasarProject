@@ -10,6 +10,24 @@ The binding text of the rules is in [CLAUDE.md](../CLAUDE.md). The timing model 
 
 ---
 
+## 2026-12-26: One picture more or less where a room and a fight change places
+
+**Decision (the coordinating session's, under the owner's decision of 2026-10-09 on synchronisation).** Where a fight begins the
+port shows one picture for two frames, and where it ends it passes over one. That is a known limit of the drawing and stays.
+Every picture shown is the cartridge's, and no state, roll or length differs. In the demo only the way back from Magus's fight
+shows it (cartridge f2144); elsewhere the picture stands still there.
+- **The cause.** What a frame computes is on the cartridge's screen two pictures later, but for what HDMA reads live in a fight
+  (the mosaic, the bands), which is one. The port shows a room in the frame that computed it, and a fight one frame later, so that
+  the sprites stand behind those lines as on the cartridge.
+- **A, the fight as near as the room: not possible.** The live lines would come from a frame not computed yet.
+- **B, the room a frame later: not taken.** The player's pad would answer 17 ms later in every room.
+- **C, the missing picture shown at the exit: not taken.** The game would stand a frame at each fight and grow longer than the
+  cartridge, or the entry would have to run two frames in one.
+- **The limit is only this.** A picture shown twice or passed over at that change. A wrong point in a picture that is shown is a defect.
+
+**Where.** disasm/notes/battle_boot.md, "THE PICTURE AT THE CHANGE"; battle_picture_lags.md sec. 3; battle_end.md, "The attract's
+last event"; tools/demo_known_differences.json; the check `battle-picture-seq-party-falls-return-vs-cartridge`.
+
 ## 2026-12-24: A save an earlier version damaged is repaired as it is loaded
 
 **Decision (delegated by the owner).** Played without a ROM file, versions up to 0.37.0 lost data the cartridge keeps: from

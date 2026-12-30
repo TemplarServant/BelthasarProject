@@ -19,6 +19,7 @@
 
 #include <stdint.h>
 #include "sound_port.h"
+#include "frame.h"
 
 // The enemy action-window animation length in render frames (battle_actionfx.md A3.1: GATO's rear-up, 49 f).
 // Shared by battle.c (gates h->fxEnemyRearup: rel < this -> animating, else idle for the rest of the frozen
@@ -893,7 +894,10 @@ int CtBattleFxProgOpMem(uint8_t* mem, int X, int opAddr);
 int CtBattleFxOp88Mem(uint8_t* mem, int sub);
 void CtBattleShakeNmiMem(uint8_t* mem);   // ct --sweepshake: CD/06B4 + CD/0B51 (the scroll records, the screen shake, CD/0C48)
 const uint8_t* CtBattleArenaFillWords(const uint8_t* mem);   // $2C70..$2C7B as the scroll records were last filled from them (NULL: none yet)
-void CtBattleArenaScrollDelta(const uint8_t* mem, int H, int16_t* d, uint8_t* arena);   // per fb row: BG1 dx dy, BG2 dx dy (HDMA ch1/ch2 - staged); arena = which rows read CD/06B4's records
+// The picture's lines (frame.h CtFrameFight): every HDMA channel of the fight, walked once a picture over the tables in `mem`
+// ($7E's plane, $7F behind it) as the picture has them (CtBattlePictureTables). It carries the fixed colour to the next
+// picture, so once a picture and no more. h NULL: the scroll and the mosaic alone.
+void CtBattleLinesFill(CtFrameFight* o, const uint8_t* mem, const CtBattleHost* h);
 // Around a fight's compose: the layout tables the picture shows (a side installed this frame is on screen the next).
 void CtBattlePictureTables(CtBattleHost* h, int begin);
 // The combatants as the NMI uploaded them: the fight's state at the last compose the NMI shipped (battle.c
@@ -911,34 +915,29 @@ int CtBattleNmiUploads(const CtBattleHost* h);
 int CtBattlePaused(const CtBattleHost* h);   // the Start pause stands ($CD02)
 int CtBattleNmiDeaf(const CtBattleHost* h);        // the fight's NMI of the frame about to run reads no pad (`$7E` = 0)
 int CtBattleBootArmFrame(const CtBattleHost* h);   // the frame the fight's own NMI / frame service start on (the band's arm)
-// The MOSAIC register per fb row (HDMA channel 6's table $7E:C975, the line cuts): size[r] the block size (1 = none),
-// src[r] the fb row the row's BG pixels are taken from (-1 = the line above the picture). Returns the rows with one.
-int CtBattleMosaicRows(const uint8_t* mem, int H, uint8_t* size, int16_t* src, uint8_t* band);
-// The battle effect layer over an arena composite `fb` (W x H RGB888, row y = PPU line y+1): the HDMA tables in `mem`,
+// The battle effect layer over an arena composite `fb` (W x H RGB888, row y = PPU line y+1): the lines `F`,
 // BG3 from h->fxBg3Map/fxBg3Chr, windows + colour math. field.c draws it before the sprites; ct --sweepfxcompose grades it.
-void CtBattleFxLayerCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uint8_t* mem, const CtBattleHost* h);
+void CtBattleFxLayerCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const CtFrameFight* F, const CtBattleHost* h);
 // The bottom lines drawn (a mod): rows a lowered HUD or message window leaves to the arena (field.c fillBoxArenaRows); the
 // view's compose gives them the nearest arena row's effect. All zero otherwise.
 extern uint8_t gBattleFxArenaRows[256];
 // The widescreen's arena (a mod): the same compose over a wider picture whose view starts at column x0 -- see battle.c.
-void CtBattleFxLayerComposeWide(uint8_t* fb, int W, int H, const uint8_t* cov, const uint8_t* mem, const CtBattleHost* h, int x0);
-// ...in its two parts, for several pictures of one frame: the lines' registers (0: no effect layer), and line `line` under them
-// -- 0 when they leave the arena as it is. CtBattleFxLineDo then draws the line of a picture, n points a column in `rgb`, each
+void CtBattleFxLayerComposeWide(uint8_t* fb, int W, int H, const uint8_t* cov, const CtFrameFight* F, const CtBattleHost* h, int x0);
+// ...a line at a time, for several pictures of one frame: line `line` under its registers -- 0 when they leave the arena as it is. CtBattleFxLineDo then draws the line of a picture, n points a column in `rgb`, each
 // with its arena layer in `cov`: what the line does to a column is worked out once for all of them. A line takes nothing of
 // another's, on any core.
 enum { CT_BATTLE_FX_W = 544 };                     // (motion.h CT_MOT_W, the widest picture)
 typedef struct CtBattleFxAct { int8_t mul; uint8_t keep, mark, off; int16_t add[3]; uint32_t math; } CtBattleFxAct;
 typedef struct CtBattleFxLine {
-  const CtBattleHost* h; const struct BtFxRegs* R;
+  const CtBattleHost* h; const CtFrameFightRegs* R;
   int W, x0, wide, line, subRest, subObj, subArena, subMore, arenaWin, oneWin, ly, once, mir3, marks;
   uint8_t have[4][CT_BATTLE_FX_W]; CtBattleFxAct act[4][CT_BATTLE_FX_W];
 } CtBattleFxLine;
-int CtBattleFxWideRead(int H, const uint8_t* mem, const CtBattleHost* h);
-int CtBattleFxWideLine(CtBattleFxLine* c, int W, const CtBattleHost* h, int x0, int line);
+int CtBattleFxWideLine(CtBattleFxLine* c, int W, const CtFrameFight* F, const CtBattleHost* h, int x0, int line);
 void CtBattleFxLineDo(CtBattleFxLine* c, uint8_t* rgb, const uint8_t* cov, int n);
 // The taller picture's line `line` past the screen (< 0 above, >= 224 below; a mod: field.c fieldTallRows): the effect of
-// the arena row nearest its edge (0 the top, 1 the bottom), as this frame's widescreen compose read it.
-int CtBattleFxBandLine(CtBattleFxLine* c, int W, const CtBattleHost* h, int x0, int line, int edge);
+// the arena row nearest its edge (0 the top, 1 the bottom).
+int CtBattleFxBandLine(CtBattleFxLine* c, int W, const CtFrameFight* F, const CtBattleHost* h, int x0, int line, int edge);
 // ...and after the sprites: BG3's front pixels come back from `atCompose` (the fb as the compositor left it), and those
 // whose colour math adds the sub screen (the main screen less BG3) are finished against the pixel now under them, those
 // whose sub screen is the sprites alone against the sprite drawn there (`objPal` != FF; NULL = none) or the fixed colour.

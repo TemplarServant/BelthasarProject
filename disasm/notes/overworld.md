@@ -205,9 +205,27 @@ rebuild takes the camera from the cursors, `$E3,X` x8 into `$20,X` and `$E7,X` x
 latched of the words (C2/01DA-0211). Two starts put the words back after their rebuild, because the pan is between two cells
 there: the new game's captured pan and a capture of a world.
 
-Still kept twice: the cursors in `CtWorldStream`, the lead's place, phase, velocity and probe,
-and the drift's fractions. The staging ring `$7E:F000` and the tilemap (the picture reads only the C side) may follow one
+The fourth group is the lead and the BG3 drift, each in its object's block. The lead (class $3404): +02 the phase, +14 / +18 the
+place, +1A..+20 the velocity, +22..+25 the properties C2/39D5 read for the step, +2A / +2C the step's target. The init
+C2/34F8 leaves +2A / +2C alone, so after a ride they still hold what the vehicle wrote. The drift (C2/7702, 77F2): +02 visited, +12..+18
+the place with its fractions, +1A..+20 the velocity armed on the first visit; a spawned block's fractions start as its parent's
+(C2/048A). The other two drifts (C2/75C3, 75FD) count in +22.
+
+Still kept twice: the phase of the per-line wave (C2/7759, 7652). The staging ring `$7E:F000` and the tilemap (the picture reads only the C side) may follow one
 day; no date.
+
+## The party's place on a world with no lead (2026-12-26)
+
+The world's load stores the place itself, C2/2703-271D: `$0283 = $0102 * 8`, `$0285 = $0103 * 8`, with no test for a lead.
+After it only three things store the words: the lead's handler (class $3404), a vehicle's module and an event. On a world
+whose script has spawned no lead -- a cutscene's -- they keep the load's values.
+
+The port ran its own mover there as well, and stored that mover's place on the first frame. It is normally the same place. After
+a vehicle, the mover restarted from the `$0283` / `$0285` of the world before: ch24, loc 1DD back to 1F6 at the cell
+(145,53) -- the cartridge has `$0285` = 01A8 from its f494, the port 0198, with `$0103` turned from 35 into 33, on all 999
+frames of the visit after its load. The place shows nowhere on such a world: 122 pictures of the three visits (119 with something on them) were
+the cartridge's before the fix and after it. The port now stores the two words in the load (`CtWorldEnter`) and has no mover
+without a lead. Check: `ow-party-place-on-a-world-with-no-lead-vs-cartridge`.
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 

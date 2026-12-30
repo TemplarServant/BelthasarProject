@@ -46,6 +46,8 @@ def main():
     os.chdir(root)
     env = dict(os.environ, CT_AUDIO_FIFOTRACE='1', CT_AUDIO_LOCKSTEP='1', CT_SHOTS=os.path.join('build', '_audlat'),
                CT_SHOTS_AT=str(END), CT_SHOTS_EXIT='1', SDL_AUDIODRIVER='dummy')
+    # the options at their defaults, not the player's ct_settings.ini (tools/regress.py names its own missing file)
+    env.setdefault('CT_SETTINGS', os.path.join('build', '_audlat', 'no_options.ini'))
     r = subprocess.run([os.path.abspath('build/Belthasar.exe'), '--assets', 'ct_assets.dat', '--scene', '433'],
                        env=env, capture_output=True, text=True, errors='replace')
     q, lost, short = {}, 0, []

@@ -1,0 +1,318 @@
+{
+  "_comment": "The areas of the game a check belongs to, for tools/regress.py --area. A check is in EVERY area one of whose patterns (regular expressions, searched) is found in its name, its command (argv and env, joined by spaces) or a file its planted faults edit: when in doubt it is in both. 'also' names checks no pattern tells. A check in no area fails tests/test_regress_areas.py. docs/TESTING.md, 'The checks of one area'.",
+  "areas": {
+    "map": {
+      "what": "the world map: walking, the Epoch, the Dactyls, the ferry, the time gauge, its objects, weather, way in and out",
+      "names": [
+        "(^|-)(ow|overworld|world|epoch|dactyls?|ferry|flyover|worldtest|omen|blackbird)(-|$|\\d)",
+        "time-gauge",
+        "world-?map",
+        "place-name",
+        "era-placard",
+        "map-(entry|exit|event|dust|mist|edges)",
+        "whirlpool",
+        "newgame-pan"
+      ],
+      "argv": [
+        "--worldtest",
+        "--checkow",
+        "--owop",
+        "tools/(ow|owwin|epoch|ferry|world|defeat_map|black_omen|newgame_pan)_",
+        "\\bow_"
+      ],
+      "files": [
+        "src/(world|host_world|field_worldloop|harness_ow)"
+      ],
+      "also": [
+        "attract-2300ad-fade-in-after-credits-init",
+        "attract-audit-from-boot-one-timing-event-vs-rule-cartridge",
+        "attract-hub-df-reboot-visits-65mbc",
+        "attract-song-held-vs-oracle",
+        "boot-load-save-sound-sequence",
+        "boot-natural-load-a-save",
+        "curtain-from-its-intent-equals-the-lines",
+        "debug-keys-f5-f9-in-each-mode",
+        "debug-keys-f5-f9-in-the-storys-stages",
+        "debug-keys-f5-f9-through-the-demo",
+        "field-motion-owners-explain-the-attract-motion",
+        "field-newgame-kitchen-exit-no-replay",
+        "field-picture-dust-begins-on-the-loaders-byte-vs-cartridge",
+        "field-soft-reset-lrselstart-vs-cartridge",
+        "frames-between-only-what-moves-is-the-whole-redraw",
+        "lavos-lost-final-battle-reaches-1dc-in-the-port",
+        "menu-boot-loader-any-slot-vs-oracle",
+        "menu-save-overwrite-prompt-frames-vs-oracle",
+        "menu-save-screen-no-leader-vs-oracle",
+        "menu-save-slot-colours-and-post-save-frames-vs-oracle",
+        "menu-save-summary-renamed-characters-vs-oracle",
+        "menu-shell-open-close-vs-logical-oracle",
+        "no-host-clock-or-rng-in-the-game",
+        "no-memory-tells-the-player",
+        "options-free-sync-skips-the-hardware-waits",
+        "panorama-story-ff23-plays-through-in-the-port",
+        "rom-census-attract",
+        "rom-free-container-equals-rom",
+        "rom-free-no-dump-gate",
+        "rooms-open-with-no-dump",
+        "wipe-native-every-call-vs-cartridge"
+      ]
+    },
+    "fight": {
+      "what": "fights: commands, enemies, techs, items, their pictures, their way in and out",
+      "names": [
+        "battle|fight|enem(y|ies)|boss|lavos|gato|zombor|yakra|naga|tech(s)?(-|$)|combat|victory|flee|xstrike|cyclone|gauge(s)?(-|$)|zeal|magus|flea|corpse|target|dissolve|effect|(^|-)core(-|$)"
+      ],
+      "argv": [
+        "--battle",
+        "tools/(battle|enemy|fight|gato|zombor|yakra|naga|fxobj|caster|radius|target_nav|roly|crit|xstrike|pc_|cyclone|attract_battle|attract_flea|attract_fx|animeng)",
+        "battle_re/",
+        "CT_BATTLE"
+      ],
+      "files": [
+        "src/(battle|field_battle|field_bcompose|field_bpieces|fight_)"
+      ],
+      "also": [
+        "art-pack-scenery-lands-pixel-by-pixel",
+        "attract-audit-from-boot-one-timing-event-vs-rule-cartridge",
+        "charm-arm-physical-headers-census",
+        "debug-keys-f5-f9-in-the-storys-stages",
+        "debug-keys-f5-f9-through-the-demo",
+        "field-map-from-its-layers-equals-the-canvas",
+        "field-map-kept-over-a-change-equals-the-whole-drawn-again",
+        "field-op-ff96-reboot-vs-cartridge",
+        "field-op-ff96-reboot-with-no-dump",
+        "field-picture-a-number-over-a-covered-pc-keeps-its-pixels-vs-cartridge",
+        "field-picture-an-item-is-not-the-swing-vs-cartridge",
+        "field-picture-field-screens-are-channel-4s-not-the-shadow-vs-cartridge",
+        "field-picture-low-priority-sprite-is-the-sub-pixel-vs-cartridge",
+        "field-picture-map-image-tail-seeds-the-strip-counter-vs-cartridge",
+        "field-picture-priority-tiles-shake-with-the-arena-vs-cartridge",
+        "field-picture-return-waits-out-the-songs-poll-vs-cartridge",
+        "field-picture-starfield-drifts-with-the-records-vs-cartridge",
+        "field-picture-sub-screen-bg2-takes-its-own-wave-vs-cartridge",
+        "field-picture-sub-screen-unused-without-cgwsel-bit-1-vs-cartridge",
+        "field-picture-tape-prices-the-c7-teardown-vs-cartridge",
+        "field-soft-reset-lrselstart-vs-cartridge",
+        "field-tile-ids-name-the-art-on-the-screen",
+        "field-tile-ids-through-the-era-backgrounds",
+        "field-window-colours-with-no-dump-vs-cartridge",
+        "frames-between-only-what-moves-is-the-whole-redraw",
+        "no-memory-tells-the-player",
+        "rom-census-attract",
+        "rom-free-no-dump-gate",
+        "rom-free-picture-reward-names",
+        "start-pause-under-the-widescreen-and-the-frames-between",
+        "sweep-bganim-white-submodes"
+      ]
+    },
+    "room": {
+      "what": "rooms: scripts, walkers, camera, collision, windows of text, doors, the picture of a room",
+      "names": [
+        "^(field|vm|vmdiff|sweep|collision|camera|stairs|actor|follower|move|player|lockstep|wipe|curtain|oam|rooms|m0|render|sprite)",
+        "(^|-)(room|scene|door|follower|text-?box|dialogue|treasure|chest|gate|inn|leader|lead)(-|s|$)"
+      ],
+      "argv": [
+        "--scene (?!433)",
+        "--(vm|vmdiff|sweep)",
+        "tools/(field_|textbox|leg_window|gate_|door|inn_|oam_)"
+      ],
+      "files": [
+        "src/(ct_vm|move|player|collision|scene|oam|objslot|wipe|collide|host_text|field_(collide|scene|sprite|window|treasure|flow|frameloop|nmi|setup|load|state|frames|tilecopy|caption))",
+        "src/(field|map_layers|vwf|hdma_table|lz)\\.c"
+      ],
+      "also": [
+        "art-pack-own-colours-land-mix-and-follow-the-palette",
+        "display-extra-lines-draw-objects-not-latched",
+        "frames-between-only-what-moves-is-the-whole-redraw",
+        "leg-cells-world-exit-load-starts-at-the-worlds-nmi-off-vs-cartridge",
+        "no-host-clock-or-rng-in-the-game",
+        "options-free-sync-skips-the-hardware-waits",
+        "rom-free-container-equals-rom"
+      ]
+    },
+    "sound": {
+      "what": "music and effects: requests, the driver, the mixer, songs kept or cut",
+      "names": [
+        "audio|sound|song|music|(^|-)(snd|sfx|spc|apu|mixer|snddrv|tape)(-|\\d|$)|instant|silent|keep-"
+      ],
+      "argv": [
+        "tools/(\\w*(sound|music|audio|sfx|song|snd|mixer)\\w*)",
+        "--(audio|mix|snd|sfx)",
+        "CT_AUDIO"
+      ],
+      "files": [
+        "src/(sound/|audio|field_(sound|sfx|audioloop)|harness_audio)"
+      ],
+      "also": [
+        "debug-keys-f5-f9-in-each-mode",
+        "debug-keys-f5-f9-in-the-storys-stages",
+        "debug-keys-f5-f9-through-the-demo",
+        "field-battle-flee-counter-forest",
+        "field-battle-flee-end-forest",
+        "field-drive-forest-exit-to-overworld",
+        "field-menu-config-toggle-and-pack",
+        "field-menu-equip-commit",
+        "field-menu-item-mp-cap",
+        "field-menu-item-target-validity",
+        "field-menu-tech-tabs",
+        "leg-cells-load-post-counts-its-own-wall-time-vs-cartridge",
+        "leg-cells-load-post-follows-the-runners-heads-vs-cartridge",
+        "leg-cells-load-upload-runs-on-the-quiet-background-vs-cartridge",
+        "leg-cells-world-exit-load-upload-runs-on-the-quiet-background-vs-cartridge",
+        "lockstep-forest-projections-clean",
+        "ow-ambient-object-vm",
+        "rom-free-no-dump-gate",
+        "slot1-runner-battle-menu-vs-oracle",
+        "start-pause-on-the-field-vs-rule-cartridge"
+      ]
+    },
+    "menu": {
+      "what": "the menus: equipment, techs, items, Config, exchange, shops, names, the Load screen",
+      "names": [
+        "menu|shop|equip|naming|exchange|config|(^|-)(load|name)-screen|party-exchange|tech-(list|target|menu)|item-|bag"
+      ],
+      "argv": [
+        "tools/(menu|shop|naming|ow_menu|ow_exch|window_colours|load_any)"
+      ],
+      "files": [
+        "src/(menu|field_menu)"
+      ],
+      "also": [
+        "button-map-on-the-field-vs-rule-cartridge",
+        "debug-keys-f5-f9-in-each-mode",
+        "field-atbsel-cursor-sfx-throttled",
+        "field-picture-entry-fade-first-frame-shows-the-live-page-vs-cartridge",
+        "field-picture-entry-fade-shows-the-live-page-vs-cartridge",
+        "field-picture-respawn-keeps-the-visit-countdown-vs-cartridge",
+        "field-savepoint-a-opens-the-save-screen-vs-rule-cartridge",
+        "field-soft-reset-lrselstart-vs-cartridge",
+        "ocean-palace-aftermath-chain-vs-oracle",
+        "save-repair-only-whole-saves"
+      ]
+    },
+    "stage": {
+      "what": "the title, the demo, the race, the sequences and the endings",
+      "names": [
+        "^(attract|seq|ending|race|title|entry\\d|stage|boot|newgame|new-game|start|fair)|(^|-)(title|race|ending|endings|sequence|stage|stages|demo|attract|iris|epilogue|credits|day-of-lavos|gwarp)(-|$)"
+      ],
+      "argv": [
+        "--scene 433",
+        "tools/(attract|seq|ending|race|title|boot|entry|stage|newgame|gwarp|ff96|slot1)"
+      ],
+      "files": [
+        "src/(seq_|title|boot)"
+      ],
+      "also": [
+        "curtain-from-its-intent-equals-the-lines",
+        "debug-keys-f5-f9-in-each-mode",
+        "field-caption-plane-staff-roll-vs-rule-cartridge",
+        "field-caption-under-the-colour-window-vs-rule-cartridge",
+        "field-f8-cursor-seeds-from-power-on-vs-rule-cartridge",
+        "field-gate-op-on-a-black-screen-jumps-in-its-visit-vs-cartridge",
+        "field-gate-transition-vs-cartridge-from-its-wram",
+        "field-map-from-its-layers-equals-the-canvas",
+        "field-map-kept-over-a-change-equals-the-whole-drawn-again",
+        "field-picture-gate-warp-opens-on-the-jumps-frame-vs-cartridge",
+        "field-scene8-gate-warp-flow",
+        "frames-between-only-what-moves-is-the-whole-redraw",
+        "lavos-epoch-ff26-plays-through-in-the-port",
+        "leg-window-vortex-opens-after-three-field-frames-vs-cartridge",
+        "menu-x-refused-off-the-field-main-loop",
+        "options-free-sync-skips-the-hardware-waits",
+        "options-widescreen-ff2d-names-and-the-end-stand-once",
+        "panorama-story-ff23-plays-through-in-the-port",
+        "rom-free-container-equals-rom",
+        "rom-free-no-dump-gate",
+        "tyranno-ff24-chain-plays-through-in-the-port",
+        "wipe-native-every-call-vs-cartridge"
+      ]
+    },
+    "display": {
+      "what": "what the F1 overlay offers and the window itself: widescreen, resolution, frames between, art packs, Tall, buttons",
+      "names": [
+        "^(wide|display|art|artpack|options|frames|keep|instant|button|hd)|wide(screen)?|frames-between|motion|tall|hdart|art-?pack|native-|under-the-mods|quad|resolution|overlay|settings|scale"
+      ],
+      "argv": [
+        "tools/(wide|hdart|artpack|artmap|motion|display|native|quad|iris_intent|curtain_intent|tile_ids|button_map|keep_music|seq_between|fight_light|stage_lines|ow_own)",
+        "CT_(WIDE|MOT|HD|NATIVE|TALL)"
+      ],
+      "files": [
+        "src/(motion|artpack|artmap|hdraster|settings|field_(tall|wide|hd|maphd)|battle_hd|tile_ids|fieldnative|overlay|art/|png)"
+      ],
+      "also": [
+        "android-file-screen-asks-the-starts-checks",
+        "field-draw-list-answers-for-no-room-but-its-own",
+        "field-draw-list-is-empty-after-a-cold-reset",
+        "host-pace-follows-the-screens-refresh",
+        "menu-erase-a-save-one-controller-option",
+        "old-steam-margins-file-is-said",
+        "ow-map-edges-wrap-the-same-in-every-view",
+        "two-controllers-and-the-options-window",
+        "two-controllers-connect-and-disconnect",
+        "world-0-defeat-map-vs-cartridge"
+      ]
+    },
+    "save": {
+      "what": "battery saves: writing, reading, repairing, going on from them",
+      "names": [
+        "save|sram|jackie|new-game-plus|continue"
+      ],
+      "argv": [
+        "tools/(save|jackie|new_game_plus|load_any)",
+        "--loadsram|CT_SRAM"
+      ],
+      "files": [
+        "src/(save|menu_save|menu_load)"
+      ],
+      "also": [
+        "button-map-on-the-field-vs-rule-cartridge",
+        "menu-boot-loader-a-with-direction-vs-oracle",
+        "menu-erase-one-controller-seen-as-two-vs-oracle"
+      ]
+    },
+    "route": {
+      "what": "the story played from New Game to The End, whole legs or moments of them",
+      "names": [
+        "^(playthrough|leg)-"
+      ],
+      "argv": [
+        "tools/(playthrough|leg_\\w+|field_picture_cmp|field_ring_cmp|battle_wram_cmp|battle_msg_window_cmp)\\.py"
+      ],
+      "files": [
+        "tools/playthrough"
+      ]
+    },
+    "tools": {
+      "what": "the programs around the game: setup, the player's data, no-ROM starts, the launcher, Android, the harness and the oracle itself",
+      "names": [
+        "^(tables|data|setup|datverify|check|oracle|harness|crash|rom|no|every|layer|android|verifyframe|porttick|portrun|playerframe|joypad)-|rom-free|no-(rom|dump)|selftest|launcher"
+      ],
+      "argv": [
+        "tools/(gen/|check_select|mutation|android|player_files|data_stamp|setup|no_|rom_free|rooms_no|stages_no|layer_check|peekshots|input_prov|release/|vm_shared)"
+      ],
+      "files": [
+        "^(tools|android|assets|snes)/|src/(romview|launcher|player_files|assets|android|crash_report|ct_cpu_infra|datapack)"
+      ],
+      "also": [
+        "black-omen-after-zeal-vs-cartridge",
+        "changelog-released-text-stands",
+        "field-newgame-char-sheets-vs-cartridge",
+        "field-picture-held-key-is-one-press-vs-cartridge",
+        "field-picture-seeded-object-keeps-its-sprite-vs-cartridge",
+        "field-picture-tape-prices-the-c7-teardown-vs-cartridge",
+        "field-picture-world-capture-seeds-the-dust-vs-cartridge",
+        "leg-window-seed-inside-the-load-fade-vs-cartridge",
+        "lz-assets-data-identical",
+        "menu-boot-loader-any-slot-vs-oracle",
+        "menu-erase-prompt-without-the-rom-vs-oracle",
+        "menu-naming-window-colour-6-vs-oracle",
+        "old-steam-margins-file-is-said",
+        "snd-assets-container-equals-rom",
+        "snd-assets-data-identical",
+        "state-roundtrip-image",
+        "touch-buttons-and-a-notice-over-the-picture",
+        "world-0-defeat-map-vs-cartridge"
+      ]
+    }
+  }
+}

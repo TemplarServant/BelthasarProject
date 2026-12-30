@@ -175,7 +175,7 @@ static void drawField(const Job* j, CtMapHdPic* p) {
     memset(art, 0, sizeof art);
     edgeOf(j, &j->line[r], &e);
     CtBattleFxLine fx;                                         // (field_tall.c fieldTallRows)
-    const int lit = j->fx && CtBattleFxBandLine(&fx, p->w, &j->fm->liveHost, g_bwX, j->extra == 2 ? CAMH + r : r - p->rows, j->extra == 2);
+    const int lit = j->fx && CtBattleFxBandLine(&fx, p->w, &g_frameFight, &j->fm->liveHost, g_bwX, j->extra == 2 ? CAMH + r : r - p->rows, j->extra == 2);
     if (fast) {
       const CtMapSub game = { 1, 0, 0, gameArt };
       for (int k = 0; k < n && (!k || any); k++) {
@@ -239,14 +239,14 @@ void fieldMapHdFight(FieldMain* fm, const CtFrameMap* map, int w, int x0, const 
   CtMapHdLine line[CAMH]; CtMapHdInks inks; int y, art = 0;
   for (y = 0; y < CAMH; y++) line[y] = (CtMapHdLine){ fm->camx - x0 + rowD[y * step], fm->camy + y + rowD[y * step + 1], y };
   const Job j = { map, &h->m, NULL, fm, line, CtMapHdInksMake(&h->m, &inks) ? &inks : NULL, w, 0, 0 };
-  const int fx = map->cov && CtBattleFxWideRead(CAMH, CtSceneMem7E(fm->f.vm), &fm->liveHost);   // (one reading for the n * n + 1 pictures)
+  const int fx = map->cov && g_frameFight.fx;
   const int count = fx && counting(); int points = 0;
   #pragma omp parallel for schedule(dynamic, 8) reduction(|: art) reduction(+: points)
   for (y = 0; y < CAMH; y++) {
     uint8_t* const has = p->has + (size_t)y * w; Edge e; int any = 0;
     edgeOf(&j, &line[y], &e);
     CtBattleFxLine fxl;
-    const int lit = fx && y >= up && CtBattleFxWideLine(&fxl, w, &fm->liveHost, x0, y - up);
+    const int lit = fx && y >= up && CtBattleFxWideLine(&fxl, w, &g_frameFight, &fm->liveHost, x0, y - up);
     for (int k = 0; k <= n && (!k || any); k++) {              // (the last: the game's art, one point)
       const int own = k < n, m = own ? n : 1; const CtMapSub s = { m, 0, own ? k : 0, own ? CtMapArtTile : gameArt };
       uint8_t* const to = own ? p->hi + (size_t)(y * n + k) * w * n * 3 : p->lo + (size_t)y * w * 3;

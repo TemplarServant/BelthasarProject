@@ -24,8 +24,10 @@ enum {
   B7_SONG_HELD                = 0x01ED,   // non-zero: the song in $7E:29AE goes on across a location or a world -- the field's load (C0/1B53) and the overworld's loader, zoning object and play-song op keep it (C2/2F0F, C2/2FAE, C2/18F3); set by C6/E63F, cleared by C6/E645
   B7_BATTLE_KILLED_SLOTS      = 0x01EE,   // bit k: enemy slot k's death was on record at the fight's end (FD/AAB0-AACE from DEATH_LATCHED), the list the field keeps
   B7_TEXT_ARGS                = 0x0200,   // [0..] the text engine's arguments in bank $7F: the item id a treasure's message names (C0/1E69), a battle message's (C1/BC28)
+  B7_SEQ_PACKET               = 0x0200,   // a sequence's packet as it unpacks, on its way to VRAM (the setups' `$0303 = 0200` with bank $7F: 53F7, 624D)
   B7_HDMA_WINDOW_PARITY       = 0x0351,   // bit 0 picks the table HDMA channel 7's records point at (`LDA $0351` with DB = $7F, FD/C439 and FD/C477); not the wipe's step $7E:0351
   B7_WORLD_SCRIPTS            = 0x0400,   // the world's packets as they are unpacked: the triggers C6:FFC0[+15] (C2/2A44, their tables copied out from C2/2A7E on), then over them the scripts C6:FFE0[+16] (C2/2A16) the objects run from
+  B7_TILEANIM_STEPS           = 0x0400,   // [$20 * record + 2 * slot] the animated tiles' eight steps a record, + $10 their eight sources (FD/DE98 lays them, FD/E022 adds `$7F0400,X`)
   B7_LOAD_CLEARED             = 0x0580,   // a location's load clears bank $7F from here to B7_LOAD_CLEARED_END (C0/58CA): the objects' pages of the event programs, the party's velocity ring and the field's HDMA tables
   B7_FIELD_HDMA_TABLES        = 0x0F80,   // [$57 * channel] the field's eight HDMA tables, set A; set B's lie $2B8 further (FD/C2C1's two mode tables FD:C2DF / C2E5, programmed by FD/C1EE)
   B7_FIELD_HDMA_BGSC          = 0x14F0,   // the field HDMA channel 0's record: BG1SC .. BG4SC ($2107-$210A), FD/C129-C14C
@@ -59,8 +61,10 @@ enum {
   B7_MENU_STASH_WINDOW_WAVE   = 0x1D26,   // ...the window wave's switch $1DF9 (C0/019D-01A0; back at C0/01FF)
   B7_FIELD_HDMA_WAVE          = 0x1D27,   // [4 * line] the wave's sixteen lines, set A: BG3's scroll X, Y a line -- for BG2 too, when it has the wave --, then the same again (FD/C5E2)
   B7_FIELD_HDMA_WAVE_B        = 0x1DA7,   // [4 * line] the wave's lines, set B (FD/C732)
+  B7_BATTLE_STASH_FIELD       = 0x2000,   // the copy itself, $14E0 bytes of the field's $0920-$1DFF: C0/0918 `LDX #0920 / LDY #2000 / MVN`, back by C0/0905
   B7_BATTLE_STASH_CGADSUB     = 0x22C0,   // the field's $0BE0 in the copy of $0920-$1DFF a fight's start keeps at $7F:2000 (C0/0918), which channel 6 takes in the builds made with bit 7 of $53, a fight's entry (C0/1899) and its end (C0/0B0D; FD/C42E)
   B7_BATTLE_STASH_SCROLL      = 0x3467,   // [2 * k] the field's six scroll words $1D87..$1D91 in the same copy (FD/C403-C424)
+  B7_GW_SPRITE_TILES          = 0x4000,   // the gate warp's sprite picture, 0x2000 bytes: 128 x 128 pixels as 4bpp tiles, 16 a row (cleared by FD/ECC0, drawn by FD/ECD5, sent by FD/EC91)
   B7_OBJ_PIECES_STAGED        = 0x4802,   // [$1700,X + 8 * piece] the pieces of an object's pose, 8 bytes each: X and Y offsets (words), tile, attribute; the anim drain writes them (C0/CCB6-CDBE)
   B7_OBJ_HIGH_PAIR_C          = 0x4B40,   // [2 * obj] B7_OBJ_HIGH_PAIR_A's third and fourth bytes
   B7_OBJ_PIECES_LIVE          = 0x4BC0,   // [$1700,X + 8 * piece] the object's OAM records: X and Y on the screen, tile, attribute at +0, +1, +6, +7 (C0/B798 builds them, C0/B36E copies them to the OAM mirror)
@@ -70,12 +74,17 @@ enum {
   B7_GW_HDMA_M7CD             = 0x6007,   // the gate warp's HDMA table of channel 2 (M7C / M7D): `F0 p F0 p 00`
   B7_GW_HDMA_CENTER           = 0x600E,   // the gate warp's HDMA table of channel 3 (M7X / M7Y): `70 p 70 p 00`
   B7_GW_HDMA_SCROLL           = 0x6015,   // the gate warp's HDMA table of channel 4 (BG1's scroll): `70 p 70 p 00`
+  B7_GW_M7AB_LINES            = 0x601C,   // [4 * line] the gate warp's M7A and M7B a line, 256 lines (FD/EE90-EEDF)
+  B7_GW_M7CD_LINES            = 0x681C,   // [4 * line] the gate warp's M7C and M7D a line (FD/EEDF-EF22)
   B7_GW_CENTER                = 0x701C,   // [4 * band] the gate warp's mode-7 centre, X then Y a word each, two bands (FD/DCBD: X = 0080)
   B7_GW_SCROLL                = 0x7024,   // [4 * band] the gate warp's BG1 scroll, H then V a word each, two bands (FD/DCC7-DCE3)
+  B7_GW_DISC_HALF_WIDTHS      = 0x702C,   // [lines from the centre] the gate warp's disc, half its width a line (FD/EBEF `STA $7F702C,X`; read back at EC1C, EC53)
+  B7_GW_WINDOW_LINES          = 0x70AC,   // [0x200 * table + 2 * line] the gate warp's window, WH0 / WH1 a line, two tables taken in turn (FD/EB98 `LDX #70AC`, EBA0 `LDX #72AC`)
   B7_GW_HDMA_WINDOW           = 0x74AC,   // the gate warp's HDMA table of channel 5 (WH0 / WH1): `F0 p F0 p 00`
   B7_GW_STORY_SAVE            = 0x74B3,   // the story page $7F:0000-01FF while the gate warp uses it as scratch (FD/EAA6), put back at the end
   B7_WORLD_COLOURS            = 0x8C00,   // [2 * colour] the overworld's 256 colours as unpacked, copied to the CGRAM shadow $7E:0920 (C2/2D2E; the time gauge's C2/73F5)
   B7_WORLD_UNPACK             = 0x9000,   // where the overworld's tile and map packets are unpacked before they go to VRAM (C2/2768-27DE and C2/2CC4-2D0D; the time gauge's C2/7389, C2/7361)
+  B7_SEQ_TILES_LEFT           = 0xFFFE,   // the tiles left of the list entry 4's setup sends (word; 54FC `STX $FFFE`, 551E `DEC $FFFE`)
 };
 
 #endif

@@ -1024,10 +1024,8 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
   down 1 per tick (C1/8267) and stays at 0 = ready; a ready enemy opens an action window as soon as no window is open,
   whatever PC menu is up; a ready PC enqueues into $A6D9 (head $A6DD / tail $A6DE), and the queue head is the current
   actor $95D5, whose command window opens while no action animates. CtBattleTick also runs the HUD's ATB mirror,
-  C1/8290: `LDA $AFAB / STA $99DD` (and $AFAC/$AFAD) -- the three PC seats' timers copied once per battle frame, after
-  the frame's ATB decrement. The gauge builder C1/0700 reads only $99DD,X (the fill at C1/0703, the palette at
-  C1/0754). It runs on every path out of the tick, because the ROM's copy sits in the main loop and none of the body's
-  early returns skips it. ---- Idle-tick cursor walk, the per-combatant cursor $9841
+  C1/8290: `LDA $AFAB / STA $99DD` (and $AFAC/$AFAD), right after the timer pass and only then: "The gauges' copy", below.
+  The gauge builder C1/0700 reads only $99DD,X (the fill at C1/0703, the palette at C1/0754). ---- Idle-tick cursor walk, the per-combatant cursor $9841
   (disasm/notes/battle_facing_engine.md, "THE `$A4` GROUP SCHEDULER" and the per-slot walk C1/333D-3489 after it) ----
   One pass does two things: (1) the $5E0D / $974A split (battle_enemy_move_modes.md V19): a requested move mode goes
   live, and its sprite assembly is rebuilt, only when the cursor reaches it; (2) the enemy idle animation: the dwell
@@ -1104,3 +1102,25 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
   C1/83BB-83CF and C1/8425-8434 put back $5E32/$5EB2/$5F32 from $B316/$B318/$B31A (battleMaxHpRestore: the victory's
   in CtBattleVictoryRewards, the common exit's in battleModuleTail).
   ```
+
+## The gauges' copy (2026-12-26)
+
+C1/8290-829F copies the three seats' timers `$AFAB..AD` to the HUD's cells `$99DD..DF`. Nothing jumps to it: it is reached
+only by falling out of the timer pass C1/8231-828E. What leaves the iteration before it:
+
+| where | when | goes to |
+|---|---|---|
+| C1/8133-8164 | nobody of the party left (defeat) | C1/8423 |
+| C1/8167-818B | no enemy left (victory) | C1/8423 |
+| C1/81CA | `$99E0` != 0: the Wait mode's freeze | C1/8345 |
+| C1/81F3 | `$99CD` != 0 and `$2989` bit 5 clear: the flight | C1/8423 |
+| C1/8226 | `$AF25` != 0 | C1/8345; never taken, the only write to `$AF25` in the fight's code is a zero (FD/B740) |
+
+The boot has a copy of its own: FD/B93B-B953 writes `$99DD,X` and `$9F22,X` := `$AFAB,X` for the three seats, so a fight opens
+with the bars empty. The loops of the opening (C1/8461's callers before C1/8120 comes round) do not copy.
+
+The port copied at the end of every tick. In a fight of the demo (`$2989` bit 5: 0AD, 07D, 086, 087; no other scene of the
+game sets it) C1/80FB puts 01 in the timers of the seats behind the first, and those reached the HUD two frames before the
+loop's first pass: full grey gauges for four pictures (cartridge f1837-1840, f4521-4524, f7300-7303). With the copy in its place
+the port's `$99DD..DF` at the three openings are the cartridge's (01 1F 0D / 01 0D 2B / 01 2B 1F after the first pass) and so are
+the twelve pictures. The code had been so since the first public tree. Checks: `demo-is-the-cartridges-picture-by-picture`.

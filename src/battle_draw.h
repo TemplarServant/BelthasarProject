@@ -34,7 +34,7 @@ int ctEnemyStageSelfcheck(void);
 // ---- State the host sets or reads around the drawers ----
 extern const uint8_t* g_bFieldOam;      // the field's OAM the fight's picture draws under it (NULL: none this frame)
 extern int g_bNoPopups;                 // the defeat's hold draws no popup
-extern uint8_t g_bMosSize[CAMH];        // the flee mosaic per row (CtBattleMosaicRows): block size, source row, on
+extern uint8_t g_bMosSize[CAMH];        // the flee mosaic per row (CtBattleLinesFill): block size, source row, on
 extern int16_t g_bMosSrc[CAMH];
 extern int g_bMosOn;
 extern uint8_t g_bMosArenaSize[CAMH];   // ...and for an arena drawn on the HUD band's rows (battleMosaicArenaRows)
