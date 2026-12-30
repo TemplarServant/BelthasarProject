@@ -48,7 +48,7 @@ pattern of its own (margins_file: nothing of the Steam release's):
 and fog: the first fight of leg 42 (0D7), whose BG3 fog drifts a pixel every 8 frames. The arena drawn from its layers is the
 composed one where the frame has them, and halfway between two frames every picture has the fog at a new place (fog).
 arrow: Marle's arrow in the same fight, the picture 256 wide: its line is in every picture between (arrow). void: the clouds
-of 1BF past the room's edge over margins of one tile: no pixel of the pictures between is a colour the frame has not (void).
+of 1BF past the room's edge over margins of one flat tile: no picture between is blacker than its frame (void).
 
 Each prints the drawer's own counts:
 
@@ -125,9 +125,9 @@ MARGINS = {'margin-low': (27, 2, 47, 2, 0, 0), 'margin-high': (27, 253, 47, 0, 1
            'margin-bg3': (27, 253, 47, 4, 0, 0), 'omen': (107, 128, 128, 2, 0, 4)}
 
 
-def margins_file(path, loc, plane, prio, flags, w=28, h=64, cell=1):     # (w: the room's 16 columns and six a side)
-    """A ct_wide.dat (tools/steam_wide.py has the format) of one location: a chip of diagonal stripes on every cell of a plane."""
-    chip = bytes(1 + (x + y) // 2 % 3 for y in range(8) for x in range(8))
+def margins_file(path, loc, plane, prio, flags, w=28, h=64, cell=1, flat=0):     # (w: the room's 16 columns and six a side)
+    """A ct_wide.dat (tools/steam_wide.py has the format) of one location: a chip of diagonal stripes on every cell of a plane (`flat`: of one ink)."""
+    chip = bytes(flat or 1 + (x + y) // 2 % 3 for y in range(8) for x in range(8))
     planes = [0] * (5 * w * h)
     planes[plane * w * h:(plane + 1) * w * h] = [cell] * (w * h)
     corner = struct.pack('<HBB', 0, 2, 4 * prio)
@@ -258,9 +258,8 @@ def between(name, ini, first, last):
         env = {'CT_SETTINGS': os.path.join(d, 'settings.ini'), 'CT_OVERLAY_SHOT': os.path.join(d, 'o.bmp') + '@99999:9',
                'CT_UPSHOTS': os.path.join(d, 'u'), 'CT_UPSHOTS_EVERY': '0', 'CT_UPSHOTS_T': '128',
                'CT_UPSHOTS_AT': ','.join(map(str, range(first, last))), 'CT_WIDESHOTS': os.path.join(d, 'w'),
-               'CT_WIDESHOTS_EVERY': '1', 'CT_WIDESHOTS_FROM': str(first)}
-        if name == 'void':                               # (the fill: one opaque tile everywhere, its colour the room's own)
-            env['CT_WIDE_DAT'] = os.path.join(d, 'm.dat'); margins_file(env['CT_WIDE_DAT'], 0x1BF, 2, 0, 0)
+               'CT_WIDESHOTS_EVERY': '1', 'CT_WIDESHOTS_FROM': str(first), 'CT_WIDE_DAT': os.path.join(d, 'm.dat')}
+        margins_file(env['CT_WIDE_DAT'], 0x1BF, 2, 0, 0, w=72, h=32, flat=1)   # (a fill: one tile, the room 60 cells wide)
         os.environ.update(env)
         try:
             leg(name)
@@ -281,13 +280,12 @@ def arrow():
 
 
 def void():
-    frames, mid = between('void', 'widescreen=16:9\n', 70, 86)
-    key = lambda p: set(np.unique(p.reshape(-1, 3) @ np.array([65536, 256, 1])).tolist())
     side = lambda p, k: np.concatenate([p[:, :71 * k], p[:, -71 * k:]], 1)
-    off = sum(bool(key(side(b, 4)) - key(a)) for a, b in zip(frames, mid))
-    moved = sum((np.repeat(np.repeat(side(a, 1), 4, 0), 4, 1) != side(b, 4)).any() for a, b in zip(frames, mid))
-    return "native-fx: void: %d pictures between, %d with the clouds at a place of their own, %d with a colour the frame has not" % (
-        len(mid), moved, off)
+    n = moved = off = 0
+    for a, b in zip(*between('void', 'widescreen=16:9\nsteam_margins=1\n', 70, 86)):
+        a, b = np.repeat(np.repeat(side(a, 1), 4, 0), 4, 1), side(b, 4)
+        n += 1; moved += (a != b).any(); off += (b.max(2) == 0).sum() > (a.max(2) == 0).sum()
+    return 'native-fx: void: %d pictures between, %d with the clouds at a place of their own, %d blacker than the frame' % (n, moved, off)
 
 
 def fog():
