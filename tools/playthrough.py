@@ -474,7 +474,10 @@ PICTURE_ONLY = {'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04': 'src4:901be8bed
 #   states and last pictures the same bytes.
 #   2026-12-30: src/frame.h (the title's figures) changes a struct of the port's picture; the oracle uses none of it. Proof:
 #   built in one folder before and after, ct_oracle.exe differs in the 69 bytes of its link identity alone (_exe_sha: equal).
-SAME_PROGRAM = {'src4:6ecea0dc445e9fce01808066ba1aba05d5b01c51': 'src4:3cc8199d5d4bc40ba8d8ed04b4e7b50c1960cb42',
+#   2026-12-30: scene.h, world.h, battle.h, field_vm.h and frame.h (the widescreen's sides, the frames between) declare the
+#   port's own; the oracle uses none of it. Proof: the ct_oracle.exe of the two sources, _exe_sha equal (e072f08c...).
+SAME_PROGRAM = {'src4:bdd719857f0e2c07c850960be683ecd97397bd7a': 'src4:6ecea0dc445e9fce01808066ba1aba05d5b01c51',
+                'src4:6ecea0dc445e9fce01808066ba1aba05d5b01c51': 'src4:3cc8199d5d4bc40ba8d8ed04b4e7b50c1960cb42',
                 'src4:3cc8199d5d4bc40ba8d8ed04b4e7b50c1960cb42': 'src4:b488b216ab8eebb2eece52c5ec60b74f2f857509',
                 'src4:b488b216ab8eebb2eece52c5ec60b74f2f857509': 'src4:e270133093c5f1a8a5fe26018122d84b1c91f1cd',
                 'src4:9675b09f74fe466a56facc667a7596ef279600e5': 'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04',

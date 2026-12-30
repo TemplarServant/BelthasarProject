@@ -55694,8 +55694,8 @@
       "mutations": [
         {
           "file": "src/field_flow.c",
-          "find": "void fieldWideObjsPlace(const FieldMain* fm) { if (!fm->modObjsHeld) { g_sideShown = g_sideObjs; g_sideFrontShown = g_sideFront; } }",
-          "replace": "void fieldWideObjsPlace(const FieldMain* fm) { (void)fm; { g_sideShown = g_sideObjs; g_sideFrontShown = g_sideFront; } }",
+          "find": "void fieldWideObjsPlace(const FieldMain* fm) {\n  if (fm->modObjsHeld) return;",
+          "replace": "void fieldWideObjsPlace(const FieldMain* fm) {\n  (void)fm;",
           "why": "the sides' figures step on the clear, beside sprites that stand"
         },
         {
@@ -63321,7 +63321,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 893 check(s) read 317 state file(s): 252 made by recipes, 65 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 895 check(s) read 317 state file(s): 252 made by recipes, 65 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
