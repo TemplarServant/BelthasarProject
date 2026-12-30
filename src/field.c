@@ -104,6 +104,7 @@
 #include "field_winrom.h"
 #include "field_collide.h"
 #include "field_wide.h"
+#include "field_wide_rooms.h"
 #include "field_sprite.h"
 #include "field_tilecopy.h"
 #include "field_load.h"
@@ -1356,6 +1357,7 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
   CtMotFrame* cur = &g_motBuf[g_motIdx];
   if (!motion || cur->w != w) cur->valid = 0;
   if (!hostPauseHold(cur, &g_motBuf[g_motIdx ^ 1])) CtMotFit(cur);   // the self-scrolling layers' continuous offsets
+  CtMotKeep(cur, fb);
   { static int nc = -1; static long ncFrames, ncBad, ncPx; static int ncDumped;   // CT_NATIVECHECK=1 (check): the native
     static int ncFrom;                                                         //   drawer at t = 256, 1x == the frame
     if (nc < 0) { const char* e = getenv("CT_NATIVECHECK"); nc = e != NULL; e = e ? strchr(e, '@') : NULL; ncFrom = e ? atoi(e + 1) : 0; }
@@ -1378,13 +1380,14 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
             printf("native-census: f%d scene %X field %d overworld %d reprojected %d still %d\n", frameNo, sc[q], cnt[q][0], cnt[q][1], cnt[q][2], cnt[q][3]);
           memset(cnt, 0, sizeof cnt); ns = 0; } } }
     if (getenv("CT_NATIVE_BENCH") && cur->valid) {   // (probe) a frame between at 4x, ms a draw, field and overworld apart
-      static uint8_t* big; static double ms[2]; static long n[2];
+      static uint8_t* big; static double ms[4]; static long n[4];
       if (!big) big = (uint8_t*)malloc((size_t)FIELD_WMAX * 4 * CAMH * 4 * 3);
       double t0 = hostNowMs(); int kind = -1;
       if (big && cur->native && CtFieldRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 128, 4, big)) kind = 0;
       else if (big && cur->owNative && owRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 128, 4, big)) kind = 1;
+      else if (big && cur->scene == CT_MOT_FIGHT) { kind = cur->arena.row ? 3 : 2; CtMotRaster(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 128, 4, big); }
       if (kind >= 0) { ms[kind] += hostNowMs() - t0;
-        if (++n[kind] % 200 == 0) printf("native-bench: %s %d wide, %.2f ms a draw (%ld draws)\n", kind ? "overworld" : "field", w, ms[kind] / n[kind], n[kind]); }
+        if (++n[kind] % 200 == 0) printf("native-bench: %s %d wide, %.2f ms a draw (%ld draws)\n", ((const char*[]){ "field", "overworld", "fight, its arena still", "fight, its arena's layers" })[kind], w, ms[kind] / n[kind], n[kind]); }
     }
     if (ncOn) g_ctMotNoFrac = 1;                    // (the drawers' own fidelity: the frame's whole places, no continuous ones)
     if (ncOn && cur->valid && !cur->native && cur->owNative && owRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 256, 1, nb)) {
@@ -1397,6 +1400,18 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
         pf = fopen("build/_native_ow_fb.ppm", "wb");
         if (pf) { fprintf(pf, "P6 %d %d 255 ", w, CAMH); fwrite(fb, 1, (size_t)w * CAMH * 3, pf); fclose(pf); } }
       if (owFrames % 100 == 0) printf("nativecheck-ow: %ld frames, %ld differ, %ld px\n", owFrames, owBad, owPx);
+    }
+    if (ncOn && cur->valid && cur->scene == CT_MOT_FIGHT) {   // (a fight: its arena drawn from the layers at their own places)
+      static long fights, drawn, bad, off; long d = 0; const int o[4] = { cur->o2x, cur->o2y, cur->o3x, cur->o3y };
+      fights++; drawn += cur->arena.row != NULL;
+      for (int y = 0; y < CAMH && cur->arena.row; y++) {
+        cur->arena.row(cur->arena.from, cur->arena.x, cur->arena.y + y, w, o, nb);
+        for (int x = 0, i = y * w; x < w; x++, i++)
+          if ((cur->own[i] == CT_MOT_BG1 || cur->own[i] == CT_MOT_BG1F) && memcmp(nb + x * 3, fb + i * 3, 3)) d++;
+      }
+      bad += d != 0; off += d;
+      if (d && getenv("CT_NATIVECHECK")[0] == '2') printf("nativediff-fight: f%d px %ld\n", frameNo, d);
+      if (fights % 100 == 0) printf("nativecheck-fight: %ld frames, %ld with the arena's layers, %ld differ, %ld px\n", fights, drawn, bad, off);
     }
     if (ncOn && cur->valid && cur->native && CtFieldRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 256, 1, nb)) {
       long d = 0; for (int i = 0; i < w * CAMH; i++) if (memcmp(nb + i * 3, fb + i * 3, 3)) d++;
@@ -3368,22 +3383,28 @@ int main(int argc, char** argv) {
     // (the bake waits for the widescreen's camera: the still backdrop is held to the picture, fieldWideStill -- the field's,
     //  or in a fight the arena's, as wide as the host's)
     g_wideStill = 0; g_wideBg = 0;
-    if (fm->f.sd && fm->f.vm && hostWideW() > CAMW) {
-      const uint8_t* pg = CtSceneMem7E(fm->f.vm);
-      if (fm->battlePhase && g_battleObjSaved) pg = pg + 0x12000 - 0x0920;
+    const uint8_t* pg = fm->f.sd && fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;   // (the field's page; in a fight the one it saved)
+    if (pg && fm->battlePhase && g_battleObjSaved) pg = pg + 0x12000 - 0x0920;
+    if (pg && hostWideW() > CAMW) {
       g_wideBg = (pg[FR_LAYER_MAP_BUILT] | pg[FR_LAYER_DETACHED]) & 0x06;
-      if (!fm->battlePhase) g_wideBg &= ~fieldHiddenBg(&fm->f, g_wideBg);   // (one the room covers everywhere: no sky)
+      if (!fm->battlePhase) g_wideBg &= ~fieldHiddenBg(&fm->f, g_wideBg, fieldWideStillBits(pg));   // (one the room covers everywhere: no sky)
       int pw = hostWideW(), vx = fm->battlePhase ? fieldWideViewX(&fm->f, pw, fm->camx) : fm->wideX;
       g_wideStill = fieldWideStillBits(pg); g_wideStillVx = fm->camx; g_wideStillVw = fm->camx - vx + (pw - CAMW) / 2;
     }
+    if (fm->f.sd && fm->wideW > CAMW && fieldWideSceneFront(fm->f.loc)) fm->bgDirty |= CtFieldSceneCutFront(fm->f.sd, fieldWideSceneFront(fm->f.loc));
     if (fm->f.sd) fm->bgDirty |= CtFieldSceneSetStill(fm->f.sd, g_wideStill, g_wideStillVx, g_wideStillVw);
+    if (pg) {                                        // (the map's other rooms, left out of a larger picture: field_wide_rooms.h)
+      const int more = hostWideW() > CAMW || fieldTallOn(fm) || fieldTallBattle(fm);
+      const int lines = g_hostInteractive && CtSettingsGet()->fillBottomLines;
+      fm->bgDirty |= fieldRoomsApply(&fm->f, pg, fm->romCamX, fm->romCamY, more ? ROOMS_PICTURE : lines ? ROOMS_LINES : ROOMS_ALL);
+    }
     if (fm->f.sd) {                                  // (the glow's lowest row, the band's: a mod, fieldWideExtGlowEnd)
       fm->bgDirty |= CtFieldSceneSetGlowBand(fm->f.sd, !fm->battlePhase && hostWideW() > CAMW && fieldWideGlowBand(&fm->f));
     }
     // The tilemaps' own cells (scene.c RingOv): each layer's scroll is its counter ($1D87.. / $1D8B.. / $1D8F..) as the
     // picture shows it -- the camera's lag behind the HDMA set and the +1 line above, the same for the three -- and the
-    // canvas pixel under the screen's first is the camera. The field's picture only, 256 wide (the widescreen, a mod,
-    // draws the map past the tilemap's 256 columns and keeps the map in the middle too).
+    // canvas pixel under the screen's first is the camera. The field's picture only; in the widescreen (a mod) its 256
+    // columns, and the sides are the map's.
     if (fm->f.sd) {
       fieldPictureFrame(fm);   // the field picture's frame (moved out of main() unchanged, D8)
     }
@@ -3643,12 +3664,13 @@ int main(int argc, char** argv) {
     // OAM built: the map alone).
     const CtFrameObjs* const fo = &g_fieldObjs;              // (the frame's sprite part: all the pass reads)
     if (oamOn && hd) fieldHdFrame(fm, map, hd, fo, viewX);
-    fieldWideObjsDraw(fm, map, &g_frameWin, &oStenSrc, hd);
+    fieldWideObjsDraw(fm, map, &g_frameWin, &oStenSrc, hd, 0);
     if (oamOn) {
       fieldSpriteOwners(fm);
       fieldObjIdCheck(fo, &fm->assets, fm->frameNo, fm->scene);
       CtObjCensus cen = { CtSceneActorCount(fm->f.vm) > 1 ? fm->pObj : -1 };
       fieldOamDraw(fo, fm->fb, fm->front, viewX, fm->fillHold - 1, fm->winOn, &oStenSrc, fm->mot, &g_frameWin, &cen, hd);
+      fieldWideObjsDraw(fm, map, &g_frameWin, &oStenSrc, hd, 1);
       fm->occlCut = cen.cut; fm->occlWin = cen.win; fm->occlDrawn = cen.drawn;
       if (dbg.actDbg && cen.lead >= 0) fieldLeadPrioTrace(fm, CtSceneActorPrio(fm->f.vm, fm->pObj), cen.leadLow, cen.leadShown > 0);
     }
@@ -3687,6 +3709,7 @@ int main(int argc, char** argv) {
         motLayers[g_motIdx] = *map->layers;            // (its own copy: the host's fields below, and the last frame's kept)
         fm->mot->native = &motLayers[g_motIdx]; fm->mot->glow = !fm->battlePhase && fm->wideW > CAMW && fieldWideGlowBand(&fm->f);
         motLayers[g_motIdx].beyond = fm->wideW > CAMW ? map->edge.bgL | (map->edge.bgR << 8) : 0;
+        fieldPastVoid(&map->edge, motLayers[g_motIdx].past);
         motLayers[g_motIdx].cut = fm->wideW > CAMW ? map->edge.cut : 0;
         motLayers[g_motIdx].cutL = map->edge.cutL; motLayers[g_motIdx].cutR = map->edge.cutR;
         motLayers[g_motIdx].still = fm->wideW > CAMW ? g_wideStill : 0; motLayers[g_motIdx].viewX = fm->wideX;
@@ -3892,9 +3915,9 @@ int main(int argc, char** argv) {
       // translated stage's bus).
       if (fm->gwNState == 0) {
         stageWideBegin(0, 0, NULL);                    // (the widescreen's sides and the taller picture's lines: a mod)
-        g_seqPicWideSubTexture = 1;                    // (the tunnel: sprites on the sub screen alone, a texture over it)
+        g_seqPicTunnel = CtGwarpTunnel(fm->gwN);       // (the tunnel past the edge, and its disc in a frame between: mods)
         fm->gwNState = CtGwarpFrame(fm->gwN, g_gwWram, &g_stagePic, g_gwPic);
-        stageWideEnd(); g_seqPicWideSubTexture = 0;
+        stageWideEnd(); g_seqPicTunnel = NULL;
       }
       memcpy(fm->fb, g_gwPic, sizeof g_gwPic);
     }
@@ -3959,6 +3982,7 @@ int main(int argc, char** argv) {
             memset(fm->mot->own + at, CT_MOT_FIXED, CAMW); memset(fm->mot->world + at, 0, CAMW);
           }
       if (fm->mot->valid) CtMotSettle(fm->mot, g_motPic, shown, g_frameScreen.motLevel);
+      if (g_frameScreen.motLevel != 15) fm->mot->arena.row = NULL;   // (a fight fading: its arena as composed)
       if (fieldTallPresented(fm) && shownW == hostWideW()) {   // (the field's own picture: its extra lines, a mod -- R2; a fight's, R6)
         g_tallNext = fieldTallRows(fm, &g_frameMap, &g_frameWin, shown, shownW);
       } else if (g_seqTallW && g_seqTallW == shownW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))

@@ -216,6 +216,9 @@ enum { CT_FIGHT_LINES = 224, CT_FIGHT_IRQ_LINE = 211, CT_FIGHT_UNDER = 256 };
 typedef struct CtFrameFightRegs {
   int TM, TS, TMW, TSW, cgwsel, cgadsub, fixR, fixG, fixB, hs3, vs3;   // (hs3 / vs3: BG3's scroll)
   uint8_t reg[0x40];            // the registers $2100-$213F the channels write (the windows' edges, the map bases, $2105)
+  // The two windows' left and right edges before the cut at the view's columns 0 and 255 (bit w of sideOn: known), for the
+  // widescreen's sides. The view goes by reg.
+  uint8_t sideOn; int16_t side[2][2];
 } CtFrameFightRegs;
 typedef struct CtFrameFight {
   int on;                       // 0: no fight's picture this frame, nothing below counts
@@ -237,6 +240,7 @@ typedef struct CtFrameFight {
   CtFrameFightRegs band[CT_FIGHT_LINES];
   CtFrameFightRegs edge[2]; int edgeOn[2];   // the arena's first and last line's, for the lines past the screen
   CtFrameFightRegs under[CT_FIGHT_UNDER];    // the lines under the picture, for the taller one: edge[1]'s, a circle going on
+  uint8_t aboveOn; int16_t above[2][CT_FIGHT_UNDER][2];   // ...and above it (line -1 - k): edge[0]'s, a window's edges going on (bit w: known)
 } CtFrameFight;
 
 // The canvas pixel (an index into rgb and the planes) at canvas (x, y), wrapped; and the one under picture pixel (x, y).
@@ -372,6 +376,7 @@ typedef struct CtFrameWorldFig {
   int key;                       // its object's block, for as long as the object lives (a copy: a key of its own)
   uint8_t first, count;          // its OAM entries
   uint8_t pieces;                // how many pieces it has without the 256 view's cut (CtFrameWorldObjs.piece)
+  uint8_t randomPlace;           // its place is a random one of the 256 columns: the widescreen's sides repeat it (a mod)
 } CtFrameWorldFig;
 typedef struct CtFrameWorldFigs { CtFrameWorldFig e[CT_WORLD_FIG_MAX]; int n, list; } CtFrameWorldFigs;   // list: the ROM's; the copies after
 

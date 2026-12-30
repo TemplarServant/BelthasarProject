@@ -13,8 +13,28 @@ void CtMotBegin(CtMotFrame* m, int w) {
   m->nspx = 0; m->native = NULL; m->owNative = NULL; m->nativeFx = NULL; m->hd = NULL; m->map = NULL;
   m->valid = 0; m->w = w < 1 ? 1 : w > CT_MOT_W ? CT_MOT_W : w; m->mx0 = -(1 << 30); m->mx1 = 1 << 30; m->nspr = 0; m->canvas = NULL; m->cW = m->cH = 0; m->bright = 15;
   m->camX = m->camY = m->bg3X = m->bg3Y = 0; m->o2x = m->o2y = m->o3x = m->o3y = 0; m->canvasX0 = m->canvasY0 = 0;
-  m->camE = 0; m->w7 = NULL;
+  m->camE = 0; m->w7 = NULL; m->shownOk = 0; m->arena.row = NULL;
   memset(m->own, CT_MOT_FIXED, sizeof m->own); memset(m->world, 0, sizeof m->world);
+}
+
+void CtMotKeep(CtMotFrame* m, const uint8_t* fb) {
+  // (a fight's arena is redrawn between frames only where the frame shows the layers alone: an effect that lit, covered or
+  //  moved a pixel of it leaves the whole arena still)
+  if (m->valid && m->arena.row && !m->arena.asShown) {
+    const int o[4] = { m->o2x, m->o2y, m->o3x, m->o3y };
+    int same = 1, y;
+    #pragma omp parallel for schedule(static) reduction(&:same)
+    for (y = 0; y < CT_MOT_H; y++) {
+      uint8_t row[CT_MOT_W * 3]; const uint8_t* const own = m->own + (size_t)y * m->w; const uint8_t* const s = fb + (size_t)y * m->w * 3;
+      if (!same) continue;
+      m->arena.row(m->arena.from, m->arena.x, m->arena.y + y, m->w, o, row);
+      for (int x = 0; x < m->w && same; x++)
+        if ((own[x] == CT_MOT_BG1 || own[x] == CT_MOT_BG1F) && memcmp(row + x * 3, s + x * 3, 3)) same = 0;
+    }
+    if (same) m->arena.asShown = 1; else m->arena.row = NULL;
+  }
+  if (!m->valid || !m->native || m->w <= 256 || m->shownOk) return;
+  memcpy(m->shown, fb, (size_t)m->w * CT_MOT_H * 3); m->shownOk = 1;
 }
 
 void CtMotEngine(CtMotFrame* m, const uint8_t* w7, int camWX, int camWY) {
@@ -373,6 +393,46 @@ static int knotFind(const CtMotFrame* cur, int w, int k, const int* sx, const in
   return g_knotCells;
 }
 
+// The places of a fight's BG2 and BG3 at tt (0..1), in 1/k pixels. Returns 0 where they are the frame's own: the arena stays.
+static int arenaPlaces(const CtMotFrame* cur, const CtMotFrame* prev, double tt, int k, int at[4]) {
+  if (!cur->arena.row) return 0;
+  const int frac = cur->qFrac && prev->qFrac && !g_ctMotNoFrac;
+  const int o[4] = { cur->o2x, cur->o2y, cur->o3x, cur->o3y }, po[4] = { prev->o2x, prev->o2y, prev->o3x, prev->o3y };
+  const double q[4] = { cur->q2x, cur->q2y, cur->q3x, cur->q3y }, pq[4] = { prev->q2x, prev->q2y, prev->q3x, prev->q3y };
+  int moved = 0;
+  for (int i = 0; i < 4; i++) {
+    const double p = abs(o[i] - po[i]) > 32 ? o[i] : frac ? pq[i] + (q[i] - pq[i]) * tt : o[i] - (1.0 - tt) * (o[i] - po[i]);
+    at[i] = (int)floor(p * k + 1e-9);
+    moved |= at[i] != o[i] * k;
+  }
+  return moved;
+}
+// ...and the arena there, where it shows (`depth`: its own pixels, and those a combatant uncovered). An offset between two
+// whole ones splits each pixel of the game's in two, so a line of it takes at most three pictures across and three down.
+static void arenaDraw(const CtMotFrame* cur, int w, int k, const int at[4], const uint8_t* depth, uint8_t* out) {
+  const int W = w * k;
+  int base[4], part[4], y;
+  for (int i = 0; i < 4; i++) { base[i] = floorDiv(at[i], k); part[i] = at[i] - base[i] * k; }
+  #pragma omp parallel for schedule(dynamic, 8)
+  for (y = 0; y < CT_MOT_H; y++) {
+    uint8_t rows[4][CT_MOT_W * 3]; int have[4] = { -1, -1, -1, -1 };   // (by the columns' step: BG2's 1, BG3's 2)
+    for (int j = 0; j < k; j++) {
+      const uint8_t* const dp = depth + (size_t)(y * k + j) * W; uint8_t* const to = out + (size_t)(y * k + j) * W * 3;
+      const int down = (j + part[1] >= k) | (j + part[3] >= k) << 1;
+      for (int i = 0; i < k; i++) {
+        const int across = (i + part[0] >= k) | (i + part[2] >= k) << 1;
+        if (have[across] != down) {
+          const int o[4] = { base[0] + (across & 1), base[1] + (down & 1), base[2] + (across >> 1), base[3] + (down >> 1) };
+          cur->arena.row(cur->arena.from, cur->arena.x, cur->arena.y + y, w, o, rows[across]); have[across] = down;
+        }
+        const uint8_t* s = rows[across];
+        for (int x = i; x < W; x += k, s += 3)
+          if (dp[x] == CT_MOT_BG1 || dp[x] == CT_MOT_BG1F || dp[x] == OWN_EMPTY) memcpy(to + (size_t)x * 3, s, 3);
+      }
+    }
+  }
+}
+
 #define JUMP 32                                          // a step this long is a cut, not a motion
 
 void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w, int t, int k, uint8_t* out) {
@@ -432,8 +492,11 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
     sx[CT_MOT_SPR + i] = shiftOf(dx, t, k); sy[CT_MOT_SPR + i] = shiftOf(dy, t, k);
   }
   #undef RK
+  if (cur->scene == CT_MOT_FIGHT)                         // (its arena is one picture: no pixel is BG2's or BG3's)
+    for (int i = CT_MOT_BG2; i <= CT_MOT_BG3T; i++) sx[i] = sy[i] = 0;
   for (int i = 0; i < 128; i++) any |= sx[i] | sy[i];
-  if (!any && !g_ctMotAll) { still(cur, fb, w, k, out); return; }
+  int layers[4]; const int glide = arenaPlaces(cur, prev, t / 256.0, k, layers);
+  if (!any && !glide && !g_ctMotAll) { still(cur, fb, w, k, out); return; }
 
   int W = w * k, H = CT_MOT_H * k;
   static uint8_t* depth; static size_t depthN;
@@ -558,7 +621,10 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
       if (dp[X] != OWN_EMPTY) continue;
       uint8_t* q = d + (size_t)X * 3;
       int ux = cur->canvasX0 + floorDiv(X - bx, k);
-      if (!crow || ux < cur->mx0 || ux >= cur->mx1) { q[0] = q[1] = q[2] = 0; continue; }
+      if (!crow || ux < cur->mx0 || ux >= cur->mx1) {          // (past the room's edge: what stands under its backgrounds)
+        for (int z = 0; z < 3; z++) q[z] = crow ? dim(cur->past[ux >= cur->mx0][z], cur->bright) : 0;
+        continue;
+      }
       int cx = ux % cur->cW; if (cx < 0) cx += cur->cW;
       const uint8_t* s = crow + (size_t)cx * 3;
       q[0] = dim(s[0], cur->bright); q[1] = dim(s[1], cur->bright); q[2] = dim(s[2], cur->bright);
@@ -567,6 +633,7 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
         mapDot(map, (size_t)py * w + px, k, X - bx - px * k, Y - by - py * k, cur->bright, q);
     }
   }
+  if (glide) arenaDraw(cur, w, k, layers, depth, out);
   if (hd) {
     MotPut to = { out, depth, W, H, cur->bright, sx, sy };
     // (a replaced figure's, and the ROM's sprites that move with it: a fight's sparks over a combatant are its own, in front)

@@ -2,6 +2,7 @@
 #include "seq_pic.h"
 #include "obj_limits.h"   // the PPU's sprite limits of a line
 #include <string.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #ifdef _OPENMP
@@ -104,6 +105,7 @@ typedef struct {
   uint8_t objPix[256], objPri[256];
   uint8_t lum[32];                  // a 5-bit channel at the line's brightness, as 8 bits (shade)
   int m7Fine, m7Part[4];            // (the frames between, a mod) mode 7's centre and scroll finer than a step: + m7Part / 256
+  double discRadius;                // the tunnel's disc (g_seqPicTunnel), 0 = none
   int fixFine, fixLo[3], fixFrac[3]; // (the frames between, a mod) the fixed colour part of the way: fixLo + fixFrac / 256
 } Line;
 
@@ -143,12 +145,13 @@ uint8_t* g_seqPicWideOut = NULL;
 int g_seqPicTallTop = 0, g_seqPicTallBottom = 0;
 uint8_t* g_seqPicTallOut = NULL;
 CtSeqPicArtFn g_seqPicArt = NULL;
-int g_seqPicWideSubTexture = 0;
+const CtSeqPicTunnel* g_seqPicTunnel = NULL;
 // x inside the window's span [l, r]: the hardware's test, or -- while the widescreen's sides are drawn -- snes/ppu.c
 // ppu_winTest's (a narrow band at an edge is no window; a wide span's edge within 16 columns of the screen's runs on to the
 // picture's; a curtain, one edge on the screen's edge, has its moving edge scaled to the picture).
 static int winTest(int x, int l, int r) {
   if (g_seqPicWideSide <= 0) return x >= l && x <= r;
+  if (g_seqPicTunnel) return (x >= l && x <= r) || (l <= 0 && r >= 255);   // (the gate warp's disc stays round)
   if ((r >= 255 && l >= 240) || (l <= 0 && r <= 15)) return 0;
   if (r - l < 16) return x >= l && x <= r;
   if ((r >= 255) != (l <= 0)) {
@@ -158,6 +161,17 @@ static int winTest(int x, int l, int r) {
   }
   int lo = l <= 16 ? -(1 << 20) : l, hi = r >= 239 ? (1 << 20) : r;
   return x >= lo && x <= hi;
+}
+
+// The tunnel's disc: its radius, from the line through its centre, and window 1 as its edges on the picture's row.
+static int discRadius(const CtSeqPicRecLine* line) {
+  const uint8_t* r = line[113].r;
+  return r[0x27] > r[0x26] && (r[0x23] & 0x02) ? r[0x27] - 128 : 0;
+}
+static void discEdges(uint8_t* r, double radius, int row) {
+  const double dy = row - 112, h2 = radius * radius - dy * dy;
+  const int h = h2 >= 0 ? (int)sqrt(h2) : -1;
+  r[0x26] = (uint8_t)(h < 0 ? 255 : 128 - h); r[0x27] = (uint8_t)(h < 0 ? 0 : h > 127 ? 255 : 128 + h);
 }
 
 static int winState(const CtSeqPic* p, const Line* L, int layer, int x) {
@@ -340,6 +354,11 @@ static int bgLayer(const CtSeqPic* p, const Line* L, int x, int y, int cl, int c
   }
   return px;
 }
+// The texture past the screen, at the picture's column and row (row 0 is line 1).
+static int tunnelRay(const CtSeqPicTunnel* t, int col, int row) {
+  const int dx = col < 128 ? 127 - col : col - 128, dy = row < 112 ? 111 - row : row - 112;
+  return dx < CT_SEQ_TUNNEL_W && dy < CT_SEQ_TUNNEL_H ? t->rays[dy][dx] : 0;
+}
 // The colour of one screen (main or sub) at x: the first opaque layer in the mode's order; returns its layer (0-3 a BG, 4 an
 // OBJ of palettes 4-7, 6 one of palettes 0-3, 5 the backdrop).
 static int pixel(const CtSeqPic* p, const Line* L, int x, int y, int sub, int* rr, int* gg, int* bb) {
@@ -355,9 +374,8 @@ static int pixel(const CtSeqPic* p, const Line* L, int x, int y, int sub, int* r
     if (cl < 4) {
       px = bgLayer(p, L, x, y, cl, cp, sub);
     } else {                                                           // (a widescreen column has no sprite: ppu.c's rule;
-      int ox = x;                                                      //  the sub screen's texture repeated 256 along if set)
-      if ((x < 0 || x > 255) && sub && !L->main[4] && g_seqPicWideSubTexture) ox = x & 255;
-      px = (ox >= 0 && ox < 256 && L->objPri[ox] == cp) ? L->objPix[ox] : 0;
+      if (x >= 0 && x <= 255 && y >= 1 && y <= 224) px = L->objPri[x] == cp ? L->objPix[x] : 0;   // the sub screen's texture)
+      else px = sub && !L->main[4] && g_seqPicTunnel ? tunnelRay(g_seqPicTunnel, x, y - 1) : 0;
     }
     if (px > 0) { layer = cl; break; }
   }
@@ -390,21 +408,20 @@ static void linePrep(CtSeqPic* p, Line* L, int line) {
 // The taller picture's extra lines (a mod, the display's picture: seq_pic.h g_seqPicTallTop): above line 1 and below line
 // 224, the layers at their own place past the screen's top and bottom, under the nearest line's registers (its scroll, mode,
 // windows, colour math and brightness -- what an HDMA table set for it), as wide as the sides; no sprite, as in the sides
-// (but a sub-screen texture, g_seqPicWideSubTexture: the screen's, 224 lines along).
+// (but a sub-screen texture, g_seqPicTunnel).
 static void tallRows(CtSeqPic* p, const Line* L, int line) {
   const int side = g_seqPicWideOut ? g_seqPicWideSide : 0, w = 256 + 2 * side;
   const int n = line == 1 ? g_seqPicTallTop : g_seqPicTallBottom;
   Line B = *L; memset(B.objPix, 0, sizeof B.objPix);
-  const int tex = g_seqPicWideSubTexture && !L->main[4];               // (sprites on the sub screen alone: a texture)
   for (int r = 0; r < n; r++) {
     const int y = line == 1 ? r - n + 1 : 225 + r;                       // (the line it would be: <= 0 above, >= 225 below)
     uint8_t* row = g_seqPicTallOut + (size_t)(line == 1 ? r : g_seqPicTallTop + r) * w * 3;
-    if (B.mode == 7) m7Start(p, &B, y);
-    if (tex) {                                                           // (...repeated 224 lines along, as the sides repeat
-      const int over = p->rangeOver, time = p->timeOver;                //  it 256 columns along; the STAT flags kept)
-      sprites(p, &B, ((y - 1) % 224 + 224) % 224);
-      p->rangeOver = over; p->timeOver = time;
+    if (g_seqPicTunnel) {                                                // (the tunnel goes on: its own scale, its disc)
+      const int fromCentre = y - 1 < 112 ? 112 - y : y - 113;
+      if (fromCentre < CT_SEQ_TUNNEL_H) p->m7[0] = p->m7[3] = g_seqPicTunnel->scale[fromCentre];
+      if (L->discRadius > 0) discEdges(p->r, L->discRadius, y - 1);
     }
+    if (B.mode == 7) m7Start(p, &B, y);
     for (int x = -side; x < 256 + side; x++) shade(p, &B, x, y, row + (x + side) * 3);
   }
 }
@@ -591,10 +608,11 @@ void CtSeqPicFrame(CtSeqPic* p, const CtFrameStageLines* t, uint8_t* rgb) {
   if (g_seqPicRec) {                                                   // (the frames between, a mod: what this frame drew from)
     CtSeqPicRec* rc = g_seqPicRec;
     rc->valid = rgb != NULL; rc->side = g_seqPicWideOut ? g_seqPicWideSide : 0; rc->skip = g_seqPicWideSkip;
-    rc->skipModes = g_seqPicWideSkipModes; rc->subTexture = g_seqPicWideSubTexture; rc->art = g_seqPicWideSide > 0 ? g_seqPicArt : NULL;
+    rc->skipModes = g_seqPicWideSkipModes; rc->tunnel = g_seqPicTunnel; rc->art = g_seqPicWideSide > 0 ? g_seqPicArt : NULL;
     memcpy(rc->oam, p->oam, sizeof p->oam); memcpy(rc->highOam, p->highOam, sizeof p->highOam);
   }
   frameWalk(p, t, Ls, regs);
+  if (g_seqPicTunnel) Ls[1].discRadius = Ls[224].discRadius = discRadius(regs);   // (the taller picture's lines)
   const int sides = g_seqPicWideSide > 0 && g_seqPicWideOut;
   if (rgb || sides || g_seqPicTallOut)
     linesDraw(p, Ls, regs, rgb, sides && rgb ? everyCore() : 1);       // (every core for the widescreen's picture, a mod)
@@ -638,11 +656,17 @@ static int betweenAt(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRe
       q->highOam[i >> 2] = (uint8_t)((q->highOam[i >> 2] & ~(1 << ((i & 3) * 2))) | ((x >> 8) << ((i & 3) * 2)));
     }
   }
-  const int saveSide = g_seqPicWideSide, saveSkip = g_seqPicWideSkip, saveModes = g_seqPicWideSkipModes, saveTex = g_seqPicWideSubTexture;
+  const int saveSide = g_seqPicWideSide, saveSkip = g_seqPicWideSkip, saveModes = g_seqPicWideSkipModes;
+  const CtSeqPicTunnel* const saveTex = g_seqPicTunnel;
   uint8_t* const saveOut = g_seqPicWideOut; const CtSeqPicArtFn saveArt = g_seqPicArt; CtSeqPicRec* const saveRec = g_seqPicRec;
   uint8_t* const saveTall = g_seqPicTallOut; g_seqPicTallOut = NULL;   // (the extra lines stay the drawn frame's)
+  double disc = 0;                                                     // (the tunnel's disc part of the way: a circle again)
+  if (prev && cur->tunnel && t < 256 && discRadius(prev->line)) {
+    disc = discRadius(cur->line);
+    if (disc > 0) disc += (discRadius(prev->line) - disc) * (256 - t) / 256.0;
+  }
   g_seqPicWideSide = cur->side; g_seqPicWideSkip = cur->skip; g_seqPicWideSkipModes = cur->skipModes;
-  g_seqPicWideSubTexture = cur->subTexture; g_seqPicWideOut = cur->side > 0 ? out : NULL; g_seqPicArt = cur->art; g_seqPicRec = NULL;
+  g_seqPicTunnel = cur->tunnel; g_seqPicWideOut = cur->side > 0 ? out : NULL; g_seqPicArt = cur->art; g_seqPicRec = NULL;
   for (int line = 1; line <= 224; line++) {
     CtSeqPicRecLine g = cur->line[line];
     const CtSeqPicRecLine* h = prev ? &prev->line[line] : NULL;
@@ -675,7 +699,8 @@ static int betweenAt(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRe
         }
         else cut = 1;
       }
-      for (int i = 0x26; i <= 0x29; i++) {                             // the windows' edges
+      if (disc > 0) { moved = 1; discEdges(g.r, disc, line - 1); }
+      else for (int i = 0x26; i <= 0x29; i++) {                        // the windows' edges
         int d = g.r[i] - h->r[i];
         if (d && d <= reach && d >= -reach) { moved = 1; g.r[i] = (uint8_t)(g.r[i] - lerpBack(d, t)); }
       }
@@ -721,7 +746,7 @@ static int betweenAt(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRe
   }
   if (cur->art)                                                        // (what the art keeps from the lines: the frame's again)
     for (int line = 1; line <= 224; line++) { int z = line; regsPut(q, &cur->line[line]); cur->art(q, -2, &z, 0, 0); }
-  g_seqPicWideSide = saveSide; g_seqPicWideSkip = saveSkip; g_seqPicWideSkipModes = saveModes; g_seqPicWideSubTexture = saveTex;
+  g_seqPicWideSide = saveSide; g_seqPicWideSkip = saveSkip; g_seqPicWideSkipModes = saveModes; g_seqPicTunnel = saveTex;
   g_seqPicWideOut = saveOut; g_seqPicArt = saveArt; g_seqPicRec = saveRec; g_seqPicTallOut = saveTall;
   return 1;
 }

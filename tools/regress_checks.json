@@ -26855,12 +26855,12 @@
       ],
       "timeout_s": 600,
       "note_pass": "the sequence stages' frames between (a mod, X1) with the stage's own art past the edge: the Blackbird's 581 frames at 16:9 redrawn at t = 256 are the frames, sides and all, and nothing else on the screen changes",
-      "notes": "docs/ROADMAP.md X1 (#43), 2026-12-23; disasm/notes/seq_picture.md 'The art past the edge'. A mod (settings.h interpolate and the widescreen): nothing of it runs in the vanilla game. tools/seq_between_art.py plays the story's run into the stage at 16:9 twice through the port's own present, with CT_SEQBETWEENCHECK and without: every stage frame redrawn at t = 256 is the frame shown, sides included, and the pictures of the two runs are the same (asking the art between leaves nothing behind). Entry 3 (`FF 23`), with the scene adjustments. The Steam margins are not graded: they need the player's own ct_wide.dat (--steam).",
+      "notes": "docs/ROADMAP.md X1 (#43), 2026-12-23; disasm/notes/seq_picture.md 'The art past the edge'. A mod (settings.h interpolate and the widescreen): nothing of it runs in the vanilla game. tools/seq_between_art.py plays the story's run into the stage at 16:9 twice through the port's own present, with CT_SEQBETWEENCHECK and without: every stage frame redrawn at t = 256 is the frame shown, sides included, and the pictures of the two runs are the same (asking the art between leaves nothing behind). Entry 3 (`FF 23`), with the scene adjustments. The Steam margins are not graded: they need the player's own ct_wide.dat (--steam). ==== MUTATION [0] RE-TARGETED 2026-12-30 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
           "file": "src/seq_pic.c",
-          "find": "    rc->skipModes = g_seqPicWideSkipModes; rc->subTexture = g_seqPicWideSubTexture; rc->art = g_seqPicWideSide > 0 ? g_seqPicArt : NULL;",
-          "replace": "    rc->skipModes = g_seqPicWideSkipModes; rc->subTexture = g_seqPicWideSubTexture; rc->art = NULL;",
+          "find": "    rc->skipModes = g_seqPicWideSkipModes; rc->tunnel = g_seqPicTunnel; rc->art = g_seqPicWideSide > 0 ? g_seqPicArt : NULL;",
+          "replace": "    rc->skipModes = g_seqPicWideSkipModes; rc->tunnel = g_seqPicTunnel; rc->art = NULL;",
           "why": "the frame between asks the art the frame drew its sides with; without it the sides are the repeated layers"
         },
         {
@@ -26900,12 +26900,12 @@
       ],
       "timeout_s": 600,
       "note_pass": "the same for entry 6 (the Epoch into Lavos's shell): 697 frames at 16:9, 0 different at t = 256",
-      "notes": "docs/ROADMAP.md X1 (#43), 2026-12-23; disasm/notes/seq_picture.md 'The art past the edge'. A mod (settings.h interpolate and the widescreen): nothing of it runs in the vanilla game. tools/seq_between_art.py plays the story's run into the stage at 16:9 twice through the port's own present, with CT_SEQBETWEENCHECK and without: every stage frame redrawn at t = 256 is the frame shown, sides included, and the pictures of the two runs are the same (asking the art between leaves nothing behind). Entry 6 (`FF 26`), whose sides ask the art in any widescreen. The first stage run whose fixed colour changes from one frame to the next (one frame).",
+      "notes": "docs/ROADMAP.md X1 (#43), 2026-12-23; disasm/notes/seq_picture.md 'The art past the edge'. A mod (settings.h interpolate and the widescreen): nothing of it runs in the vanilla game. tools/seq_between_art.py plays the story's run into the stage at 16:9 twice through the port's own present, with CT_SEQBETWEENCHECK and without: every stage frame redrawn at t = 256 is the frame shown, sides included, and the pictures of the two runs are the same (asking the art between leaves nothing behind). Entry 6 (`FF 26`), whose sides ask the art in any widescreen. The first stage run whose fixed colour changes from one frame to the next (one frame). ==== MUTATION [0] RE-TARGETED 2026-12-30 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
           "file": "src/seq_pic.c",
-          "find": "    rc->skipModes = g_seqPicWideSkipModes; rc->subTexture = g_seqPicWideSubTexture; rc->art = g_seqPicWideSide > 0 ? g_seqPicArt : NULL;",
-          "replace": "    rc->skipModes = g_seqPicWideSkipModes; rc->subTexture = g_seqPicWideSubTexture; rc->art = NULL;",
+          "find": "    rc->skipModes = g_seqPicWideSkipModes; rc->tunnel = g_seqPicTunnel; rc->art = g_seqPicWideSide > 0 ? g_seqPicArt : NULL;",
+          "replace": "    rc->skipModes = g_seqPicWideSkipModes; rc->tunnel = g_seqPicTunnel; rc->art = NULL;",
           "why": "the frame between asks the art the frame drew its sides with; without it the sides are the repeated layers"
         },
         {
@@ -47357,6 +47357,53 @@
       ]
     },
     {
+      "name": "seq-gwarp-82-the-widescreen-s-tunnel",
+      "tier": "quick",
+      "argv": [
+        "build/ct.exe",
+        "--gwarpcmp",
+        "saves/field_re/scene8_gate_warp_f2300.state",
+        "300"
+      ],
+      "env": {
+        "PEEK_POKE": "7F269C=82",
+        "GWARPCMP_SIDES": "1"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/scene8_gate_warp_f2300.state"
+      ],
+      "expect": [
+        "gwarpcmp: FF 82 sides: rays inside the screen's quarter 0 px unlike the sprites', 9601 px past it, 0 line scales unlike the table's; 29 opening frames, 0 side lines lit; 31 closing, 0 dark; 0 middles unlike the screen's; pictures 614ED11F"
+      ],
+      "pin": [
+        "^gwarpcmp: FF 82 sides: "
+      ],
+      "timeout_s": 60,
+      "note_pass": "in the widescreen (a mod) the gate warp's rays go on past the screen as the sprites' own, its disc stays round and the middle is the screen's picture",
+      "notes": "The rays past the screen are DC1E-DCA0's drawn on past the 128 x 128 picture (src/seq_gwarp.c CtGwarpTunnel): inside it they must be the sprites' own pixels and the line scales the program's own words. The opening disc leaves the sides black and the closing one lit on every line up to its last radius ($7F), whose window [1,255] was once read as a curtain. The hash is the port's own: the look past the edge has no cartridge to be compared with. docs/WIDESCREEN.md.",
+      "mutations": [
+        {
+          "file": "src/seq_pic.c",
+          "find": "  if (g_seqPicTunnel) return (x >= l && x <= r) || (l <= 0 && r >= 255);",
+          "replace": "  if (0) return 0;   /* MUT */",
+          "why": "the disc's last radius reads as a curtain: a band across the whole picture"
+        },
+        {
+          "file": "src/seq_gwarp.c",
+          "find": "      if (gain < 0 && ((x >> 8) >= 128 || (y >> 8) >= 128)) continue;",
+          "replace": "      if (gain < 0) continue;   /* MUT */",
+          "why": "the colour's step stops inside the sprites' picture: not its own pixels any more"
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "tunnelRay(g_seqPicTunnel, x, y - 1) : 0;",
+          "replace": "tunnelRay(g_seqPicTunnel, x & 255, y - 1) : 0;",
+          "why": "the rays fold back at the screen's edges, as they did"
+        }
+      ]
+    },
+    {
       "name": "seq-gwarp-83-native-vs-oracle",
       "tier": "quick",
       "argv": [
@@ -52270,8 +52317,8 @@
         },
         {
           "file": "src/world.c",
-          "find": "                 obPutW(B + OWOBJ_YPOS, (uint16_t)(op[3] | (op[4] << 8))); obPutW(B + OWOBJ_YFRAC, 0); adv = 5; break;",
-          "replace": "                 obPutW(B + OWOBJ_YPOS, (uint16_t)(op[3] | (op[4] << 8))); adv = 5; break;   /* MUT */",
+          "find": "                 obPutW(B + OWOBJ_YPOS, (uint16_t)(op[3] | (op[4] << 8))); obPutW(B + OWOBJ_YFRAC, 0);\n",
+          "replace": "                 obPutW(B + OWOBJ_YPOS, (uint16_t)(op[3] | (op[4] << 8)));   /* MUT */\n",
           "why": "C2/15C3: op 2C clears the fractions with the place -- 600 A.D.'s second arc lands a pixel lower without it"
         },
         {
@@ -55643,12 +55690,12 @@
       ],
       "timeout_s": 240,
       "note_pass": "on a clear's frame what the widescreen, the extra lines and the frames between draw stands with the ROM's own sprites",
-      "notes": "The port alone: the vanilla picture keeps the frame before's sprites on a clear's frame (field-sprites-on-a-caption-clear-vs-rule-cartridge), so the mods' must not step either (disasm/notes/field_caption_plane.md sec. 11). 02C at 16:9: a figure walking in beside the view on a clear that changes nothing else; 0FC on a 1920 x 1080 screen: a figure across the view's last line, its lower part in the extra lines; and 02C's frame after a clear, put back by the recorded owners (CT_MOTCHECK): a figure whose place on the clear was the pass's would be put back wrong. F9 at f700 onto a snapshot of f123, the frame before a clear: the extra lines' figures are the restored pass's.",
+      "notes": "The port alone: the vanilla picture keeps the frame before's sprites on a clear's frame (field-sprites-on-a-caption-clear-vs-rule-cartridge), so the mods' must not step either (disasm/notes/field_caption_plane.md sec. 11). 02C at 16:9: a figure walking in beside the view on a clear that changes nothing else; 0FC on a 1920 x 1080 screen: a figure across the view's last line, its lower part in the extra lines; and 02C's frame after a clear, put back by the recorded owners (CT_MOTCHECK): a figure whose place on the clear was the pass's would be put back wrong. F9 at f700 onto a snapshot of f123, the frame before a clear: the extra lines' figures are the restored pass's. ==== MUTATION [0] RE-TARGETED 2026-12-30 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
           "file": "src/field_flow.c",
-          "find": "void fieldWideObjsPlace(const FieldMain* fm) { if (!fm->modObjsHeld) g_sideShown = g_sideObjs; }",
-          "replace": "void fieldWideObjsPlace(const FieldMain* fm) { (void)fm; g_sideShown = g_sideObjs; }",
+          "find": "void fieldWideObjsPlace(const FieldMain* fm) {\n  if (fm->modObjsHeld) return;",
+          "replace": "void fieldWideObjsPlace(const FieldMain* fm) {\n  (void)fm;",
           "why": "the sides' figures step on the clear, beside sprites that stand"
         },
         {
@@ -57437,7 +57484,7 @@
       "expect": [
         "native-fx: moon: effects 200 frames, 0 differ, 0 px (BG3 window)",
         "native-fx: disc: effects 500 frames, 0 differ, 0 px (BG3 window); every field frame 500, 0 differ, 0 px",
-        "native-fx: circle: effects 200 frames, 0 differ, 0 px (iris); every field frame 500, 0 differ, 0 px"
+        "native-fx: circle: effects 300 frames, 0 differ, 0 px (iris); every field frame 500, 0 differ, 0 px"
       ],
       "pin": [
         "^native-fx: "
@@ -57481,6 +57528,96 @@
           "find": "fx->irisOff = g_frameWin.bgMask;",
           "replace": "fx->irisOff = 0;",
           "why": "the drawer is told which layer the window takes: BG1's tiles come back inside the circle"
+        }
+      ]
+    },
+    {
+      "name": "frames-between-margins-leaving-and-a-fights-fog",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/native_fx_check.py",
+        "margin-gone",
+        "fog"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/native_fx_check.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "native-fx: margin-gone: a margin leaves the picture on the left (1) and on the right (1); 0 rows of the outer columns off",
+        "native-fx: fog: 400 frames of a fight, 377 with the arena's layers, 0 differ, 0 px; the fog moved in 29 of 29 pictures between"
+      ],
+      "pin": [
+        "^native-fx: "
+      ],
+      "timeout_s": 240,
+      "note_pass": "between two frames (mods), a Steam margin the camera has just carried out of the picture is still there, and a fight's fog glides as the field's does",
+      "notes": "2026-12-30 (MODS, outside the ROM mandate). margin-gone: at the frame the camera carries a margin past the picture's edge, the native drawer took the edge column from that frame alone, where a room pixel stands: one column of backdrop or black for a frame (01C, 013, 070, 188). It now asks the last frame (CtMotFrame.shown). The margins file is the check's own. fog: a fight's arena was one still picture between frames, so 0D7's fog stepped a pixel every 8 frames; its lines are now drawn from the map's layers at t (CtMotFrame.arena) unless something else changes the arena. Graded at the frame's own places (nativecheck-fight) and by the arena beside the view at t = 128, new in every picture. Not graded: the other fights (the route's 65, 91, 95, 137, 157 and 159 were run by hand: 0 differ).",
+      "mutations": [
+        {
+          "file": "src/fieldnative.c",
+          "find": "else if (gone && (!worldRow || fxT[X] < 0) &&",
+          "replace": "else if (0 && (!worldRow || fxT[X] < 0) &&",
+          "why": "the last frame is not asked for the margin that left (margin-gone)"
+        },
+        {
+          "file": "src/motion.c",
+          "find": "  if (glide) arenaDraw(",
+          "replace": "  if (0) arenaDraw(",
+          "why": "the arena as composed: the fog steps with the frames (fog)"
+        },
+        {
+          "file": "src/field_bcompose.c",
+          "find": "m.ox[2] = o[2]; m.oy[2] = o[3];",
+          "replace": "m.ox[2] = o[2]; m.oy[2] = o[3] + 1;",
+          "why": "BG3 a line off its place (fog)"
+        }
+      ]
+    },
+    {
+      "name": "frames-between-arrow-and-past-the-edge",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/native_fx_check.py",
+        "arrow",
+        "void"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/native_fx_check.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "native-fx: arrow: the line in 6 frames, 6 of its pictures between have as much of it",
+        "native-fx: void: 16 pictures between, 16 with the clouds at a place of their own, 0 blacker than the frame"
+      ],
+      "pin": [
+        "^native-fx: "
+      ],
+      "timeout_s": 120,
+      "note_pass": "between two frames (mods), a fight's line effect stays in the picture and a cloud past the room's edge leaves the room's void behind it, not black",
+      "notes": "2026-12-30 (MODS, outside the ROM mandate), both found by the review of the player reports' fixes. arrow: leg 42, the only option on is the frames between, the picture 256 wide: the arena drawn from the map's layers painted over Marle's arrow, which flickered; CtMotKeep now lets the layers stand for the arena only where they are the picture shown. void: leg 95 (1BF), 16:9, over a margins file of the check's own (one flat tile): what a cloud uncovers past the edge was black, an outline round each cloud (CtMotFrame.past). Not graded: the same colour in the layers' drawer (fieldnative.c), which these frames do not use.",
+      "mutations": [
+        {
+          "file": "src/motion.c",
+          "find": "if (same) m->arena.asShown = 1;",
+          "replace": "if (same || 1) m->arena.asShown = 1;",
+          "why": "the arena is drawn over an effect (arrow)"
+        },
+        {
+          "file": "src/motion.c",
+          "find": "q[z] = crow ? dim(cur->past[ux >= cur->mx0][z], cur->bright) : 0;",
+          "replace": "q[z] = 0;",
+          "why": "black behind a cloud past the edge (void)"
         }
       ]
     },
@@ -57552,6 +57689,55 @@
           "find": "return h->world[p] & CT_MOT_PLACE ? h->world[p] | CT_MOT_UNDER : 0;",
           "replace": "return 0;",
           "why": "an art pack's figure takes the margin away with it (walk)"
+        }
+      ]
+    },
+    {
+      "name": "widescreen-past-the-edge-takes-the-rooms-math",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/native_fx_check.py",
+        "past-edge"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "tools/native_fx_check.py"
+      ],
+      "expect": [
+        "native-fx: past-edge: fog 26.7 past the edge, 28.0 inside; waves 136.3 past the edge, 135.8 inside; fixed 139.4 past the edge, 99.2 inside; margins with no cell as none; margins one row short as whole ones"
+      ],
+      "pin": [
+        "^native-fx: "
+      ],
+      "timeout_s": 120,
+      "note_pass": "the widescreen (a mod) composes what stands past a room's edge as the PPU composes the room: the domes' fog halved with the void, Lavos's waves with the sub screen's, a fixed colour over all; margins with no cell are none and short ones go on to the room's end",
+      "notes": "2026-12-30 (MODS, outside the ROM mandate). src/field_wide.c fieldPastEdge / fieldPastEdgeMath, one rule for the frame's sides, the extra lines, a fight's arena and an art pack's scenery. The margins file is made by the check (a plain pattern; no data of the Steam release): 'fixed' is that pattern under 01F's fixed colour, so its level is the pattern's, not the room's. Before: fog 56.5 (the fog raw, twice as bright as in the room), waves 106.0, fixed 162.5, both margins cases DIFFER. About 6 s.",
+      "mutations": [
+        {
+          "file": "src/field_wide.c",
+          "find": "  if (L && q->hasSub == 1 && ",
+          "replace": "  if (0 && L && q->hasSub == 1 && ",
+          "why": "the backgrounds past the edge raw, without the sub screen (fog, waves)"
+        },
+        {
+          "file": "src/field_wide.c",
+          "find": "  else if (fw && fw->colFixMap && ",
+          "replace": "  else if (0 && fw && fw->colFixMap && ",
+          "why": "the fixed colour (a flash, a tint) stops at the room's edge (fixed)"
+        },
+        {
+          "file": "src/field_wide.c",
+          "find": "    if (!v0) return NULL; }",
+          "replace": "    }",
+          "why": "margins with no cell let the view go past the room's edge, where they draw nothing (1E1)"
+        },
+        {
+          "file": "src/field_wide.c",
+          "find": "my < (H < p->my1 ? p->my1 : H)",
+          "replace": "my < H",
+          "why": "margins shorter than the room end above its last row (149)"
         }
       ]
     },
@@ -57646,8 +57832,8 @@
       "mutations": [
         {
           "file": "src/world_pic.c",
-          "find": "      row[bg] = owMapRow(mp, vw, bg, wx + (bg == 2 ? wave : 0), ",
-          "replace": "      row[bg] = owMapRow(mp, vw, bg, wx + (bg == 2 ? wave : 1), /* MUT: the map a column off */ ",
+          "find": "      row[bg] = owMapRow(mp, bg < 2 ? vw->land : NULL, bg, wx + (bg == 2 ? wave : 0), ",
+          "replace": "      row[bg] = owMapRow(mp, bg < 2 ? vw->land : NULL, bg, wx + (bg == 2 ? wave : 1), /* MUT: the map a column off */ ",
           "why": "The native overworld drawer places each layer by its own scroll at t; a map one column off differs from the composed frame at t = 256."
         }
       ]
@@ -58871,20 +59057,60 @@
         "tools/wide_fx_cmp.py"
       ],
       "expect": [
-        "wide-fx: flare f918 398x224: seam rows 88 of 143 (inner 75); the side's mean R G B 204 92 45, the view's 226 106 54"
+        "wide-fx: flare f918 398x224: seam rows 88 of 143 (inner 75); the side's mean R G B 125 87 41, the view's 226 106 54"
       ],
       "pin": [
         "^wide-fx: flare "
       ],
       "timeout_s": 300,
       "note_pass": "the widescreen (a mod): the Flare's fire goes on beside the view -- BG3's own map is blank there, so the view's columns are mirrored at its edges",
-      "notes": "2026-12-12 (docs/ROADMAP.md X5, issue #47; a MOD, outside the ROM mandate: the vanilla picture runs none of this). Surveyed all 56 single techs in the forest's fight at 16:9 for a seam at the view's edge; the Flare (Lucca's tech 7) was the one whose layer stopped there: its BG3 uses 16-pixel tiles on a 512-wide map and the effect fills only the view's 256 columns, so the side's own samples are blank. btFxRowPixels now mirrors the view's BG3 columns beside the view on a line with no BG3 pixel of its own out there (a line that has some keeps them). Before: seam rows 133 of 143, the side's mean 84 85 38 (the forest); after: 88 (inner 75), 204 92 45. The window's shape still follows the view's nearest column (the older rule).",
+      "notes": "2026-12-12 (docs/ROADMAP.md X5, issue #47; a MOD, outside the ROM mandate: the vanilla picture runs none of this). Surveyed all 56 single techs in the forest's fight at 16:9 for a seam at the view's edge; the Flare (Lucca's tech 7) was the one whose layer stopped there: its BG3 uses 16-pixel tiles on a 512-wide map and the effect fills only the view's 256 columns, so the side's own samples are blank. btFxRowPixels now mirrors the view's BG3 columns beside the view on a line with no BG3 pixel of its own out there (a line that has some keeps them). Before: seam rows 133 of 143, the side's mean 84 85 38 (the forest); after: 88 (inner 75), 204 92 45. ==== 2026-12-30: the disc's own edge goes on in the side (wide-battle-fx-shapes-keep-their-form-in-the-sides), so the forest shows past it: the side's mean 204 92 45 -> 125 87 41, the seam rows the same.",
       "mutations": [
         {
           "file": "src/battle_effects.c",
           "find": "      mir3 = 1;\n",
           "replace": "      mir3 = 0;\n",
           "why": "No mirror beside the view: the Flare's fire stops at column 255 again (seam on 133 of 143 lines, the side keeps the forest's colours)."
+        }
+      ]
+    },
+    {
+      "name": "wide-battle-fx-shapes-keep-their-form-in-the-sides",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "edges"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/wide_fx_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "wide-fx: edges beams f708: lit lines at column 250 39-141, 300 10-150, 350 8-150, 390 8-150",
+        "wide-fx: edges disc f964: lit lines at column 250 38-150, 300 70-150, 350 none, 390 none"
+      ],
+      "pin": [
+        "^wide-fx: edges "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen (a mod): a battle effect's shape cut at the view's edge goes on in the sides with its own edges -- Lightning 2's turning beams keep their slope, the Flare's disc stays round",
+      "notes": "2026-12-30 (two player reports: Aura Whirl's ring turned into flat bars in the sides, lightning's beams into a flat band; a MOD, outside the ROM mandate). A window's edge is a byte, cut at 0 or FF, and the sides took the state of the view's nearest column. The shape op 8B (CD/31FE, CD/3273, CD/3337) and the half-plane op 97 (CE/EA7E) now keep the edges before the cut beside each line of the buffer (battle_effects.c s_fxSide); btFxSideEdges tests a side's column against them. Before: beams 39-141, then 36-143 at 300, 350 and 390; disc 38-150, then 41-150 at all three. The polygon ops (D1/F9AF, CD/3685, CD/3952) have 8-bit corners, so nothing of them goes past the view.",
+      "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "  if (R->sideOn >> w & 1) {",
+          "replace": "  if (R->sideOn >> w & 4) {",
+          "why": "the sides take the view's nearest column again: both shapes run flat to the picture's edge"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "x4f + (line - y51) * dx / dy;",
+          "replace": "x4f + (line - y51) * dx * 2 / dy;   /* MUT */",
+          "why": "the beams' line leans twice as much past the view: they bend at its edge"
         }
       ]
     },
@@ -59016,8 +59242,8 @@
         },
         {
           "file": "src/field_wide_scenes.c",
-          "find": "      return alive && !vis;",
-          "replace": "      return 0;   /* MUT: no standing picture */",
+          "find": "      return alive && !vis && ",
+          "replace": "      return 0 && ",
           "why": "The bird appears when the lead comes near."
         },
         {
@@ -59043,6 +59269,75 @@
           "find": "      if (own) { ax = own->x; ay = own->y; fa = own->facing; }\n",
           "replace": "      if (own) { fa = own->facing; }   /* MUT: drawn at the object's own place */\n",
           "why": "The picture stands where the script keeps the hidden object, and jumps to the place."
+        }
+      ]
+    },
+    {
+      "name": "wide-scenes-stand-whole",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_side_scenes_cmp.py",
+        "home",
+        "launch",
+        "tank",
+        "sea"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/wide_side_scenes_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "wide-scenes: home loc 070: 0 pops; 12 pictures, 0 without the game's own 256 columns; the game's run: same",
+        "wide-scenes: launch loc 0F3: 0 pops; 11 pictures, 0 without the game's own 256 columns; the game's run: same",
+        "wide-scenes: tank: 24 pictures, 0 without its body, 0 without its wheel",
+        "wide-scenes: sea: 0 px of the sides are not the sea"
+      ],
+      "pin": [
+        "^wide-scenes: "
+      ],
+      "timeout_s": 600,
+      "note_pass": "the widescreen (a mod): Truce Canyon's bird stays hidden in the view on the way back, the Epoch's launch shows its shaft, the Dragon Tank rolls in with its body and its wheel, and the winged Epoch has the sea alone at both sides",
+      "notes": "2026-12-30, four defects of the widescreen the owner's reports led to. The vanilla picture runs none of it. disasm/notes/wide_side_scenes.md sec. 8.",
+      "mutations": [
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "CAMH + 2 * SIDE_BODY) st->on = 1;",
+          "replace": "CAMH + 2 * SIDE_BODY) st->on = 0;",
+          "why": "The bird stands in the view where the game hides it."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "[FV_OBJ_CLASS + o * 2] & 3) == 3) return 0;",
+          "replace": "[FV_OBJ_CLASS + o * 2] & 3) == 9) return 0;",
+          "why": "The tank's body walks through its empty frame."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "g_sideFront |= 1ull << o;",
+          "replace": "g_sideFront |= 0;",
+          "why": "The tank's body, latched first, covers its wheel."
+        },
+        {
+          "file": "src/field_frameloop.c",
+          "find": "(!fm->menuPhase || fm->fieldHeld) && !fm->gameOver;\n",
+          "replace": "(!fm->menuPhase || fm->fieldHeld) && !fm->gameOver && fm->wideW <= CAMW;\n",
+          "why": "The launch shows pieces of the hangar's map."
+        },
+        {
+          "file": "src/scene.c",
+          "find": "for (int x = c0; x < sd->w1; x++) sd->l1t[y * sd->w1 + x] = 0xFFFF;",
+          "replace": "for (int x = c0; x < sd->w1; x++) if (0) sd->l1t[y * sd->w1 + x] = 0xFFFF;",
+          "why": "A second pair of wings stands in the right side."
+        },
+        {
+          "file": "src/field_wide.c",
+          "find": "(hostWideW() > CAMW && fieldWideSceneFront(f->loc))",
+          "replace": "0",
+          "why": "The sea ends at the room's edge."
         }
       ]
     },
@@ -59154,6 +59449,87 @@
           "find": "way > 16 && ax == s->tx",
           "replace": "way > 999 && ax == s->tx",
           "why": "The knight vanishes midway across the side."
+        }
+      ]
+    },
+    {
+      "name": "wide-side-scenes-rain-of-fire",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_side_scenes_cmp.py",
+        "rain"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/wide_side_scenes_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "wide-scenes: rain loc 1F7: 0 pops; 5 pictures, 0 without the game's own 256 columns; the game's run: same",
+        "wide-scenes: rain: 368 px of fire beside the view, 0 unlike its own"
+      ],
+      "pin": [
+        "^wide-scenes: "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen (a mod): 1999's rain of fire falls beside the view as thickly as in it, and the game's run is the same",
+      "notes": "C2/7A0C and C2/7A31 place each needle and its blast at a random one of the 256 columns, so the rain fell in the middle alone. The figures so placed are drawn again 256 columns to each side; no random number and no object more. docs/WIDESCREEN.md.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "  CtWorldRandomPlace(ram, child, i >= 0 && g_owRandomPlace[i]);",
+          "replace": "  CtWorldRandomPlace(ram, child, 0);   /* MUT */",
+          "why": "the needles come from a block started by the one that drew the place: the rain stays in the middle"
+        }
+      ]
+    },
+    {
+      "name": "wide-crowd-moves-with-the-rooms",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_crowd_check.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "tools/wide_crowd_check.py"
+      ],
+      "expect": [
+        "wide-crowd: at rest 27 pictures, 27 as without the adjustments; the room's moves on 24, the sides' on 24, together on 24 (0 without them); 0 pixels a head's drop does not explain, 0 of the middle changed"
+      ],
+      "pin": [
+        "^wide-crowd: "
+      ],
+      "timeout_s": 120,
+      "note_pass": "the widescreen (a mod): the courtroom's public past the room's edge moves on the pictures the room's own public moves on, rests when it rests, and leaves no hole",
+      "notes": "2026-12-30 (the owner: \"the public of the widescreen does not move\"; a MOD, outside the ROM mandate). The Steam margins hold one still picture of the crowd; src/field_wide_crowd.c makes the second one from it at run time. The check writes a ct_wide.dat of its own (a flat crowd, a colour a row), so it needs no Steam copy; the room's tile records are set going by CT_POKEWRAM_LIST. docs/WIDESCREEN.md, \"Scene adjustments\".",
+      "mutations": [
+        {
+          "file": "src/field_wide_crowd.c",
+          "find": "from + 2 * i + 1) & 0xFFFF] << 8)) return 1;\n  return 0;",
+          "replace": "from + 2 * i + 1) & 0xFFFF] << 8)) return 0;   /* MUT */\n  return 0;",
+          "why": "No record ever leaves its rest: the sides stand still beside the room's crowd, the report itself."
+        },
+        {
+          "file": "src/field_wide_crowd.c",
+          "find": "y < t + drop ? over : still",
+          "replace": "y < t + drop ? (CrowdPx){ 0, 0 } : still",
+          "why": "What a lowered head uncovers is a hole down to the room's background."
+        },
+        {
+          "file": "src/field_wide_crowd.c",
+          "find": "  if (moved == shown) return;",
+          "replace": "  if (!moved || moved == shown) return;",
+          "why": "The crowd keeps its last pose when the room's comes to rest."
+        },
+        {
+          "file": "src/field_wide_crowd.c",
+          "find": "for (int k = 0; on && k < c->nheads; k++)",
+          "replace": "for (int k = 0; k < c->nheads; k++)",
+          "why": "The scene adjustments off must leave the margins as the Steam release draws them."
         }
       ]
     },
@@ -62987,7 +63363,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 893 check(s) read 317 state file(s): 252 made by recipes, 65 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 895 check(s) read 317 state file(s): 252 made by recipes, 65 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -76272,7 +76648,7 @@
         "tools/display_tall_cmp.py"
       ],
       "expect": [
-        "display-tall: fight-narrow 256x341: the effects change 15754 px of the 117 extra lines and 0 px of the view; against the 332-wide picture, from its column 0, 0 px of the extra lines and 0 px of the view above the HUD differ",
+        "display-tall: fight-narrow 256x341: the effects change 5839 px of the 117 extra lines and 0 px of the view; against the 332-wide picture, from its column 0, 0 px of the extra lines and 0 px of the view above the HUD differ",
         "display-tall: flee-narrow 256x341: the effects change 25560 px of the 117 extra lines and 0 px of the view; against the 332-wide picture, from its column 0, 0 px of the extra lines and 0 px of the view above the HUD differ"
       ],
       "pin": [
@@ -76280,8 +76656,14 @@
       ],
       "timeout_s": 300,
       "note_pass": "a fight in a window taller than wide (a mod, \"The display's\" picture): a tech's fire and the run-away mosaic go on into the extra lines at 256 columns too",
-      "notes": "2026-12-23 (issue #446; a MOD, outside the ROM mandate). 768 x 1024 gives a picture of 256 x 341. The extra lines of a fight take their effects from the widescreen's compose of the arena (field_bcompose.c), which ran only for a picture wider than 256: here they kept the plain arena (0 px of effects, 15754 and 25560 px against the 332-wide picture). It runs for a taller picture too. In this room every extra line stands above the view: the lines below it are not covered at this width.",
+      "notes": "2026-12-23 (issue #446; a MOD, outside the ROM mandate). 768 x 1024 gives a picture of 256 x 341. The extra lines of a fight take their effects from the widescreen's compose of the arena (field_bcompose.c), which ran only for a picture wider than 256: here they kept the plain arena (0 px of effects, 15754 and 25560 px against the 332-wide picture). It runs for a taller picture too. In this room every extra line stands above the view: the lines below it are not covered at this width. ==== 2026-12-30: the Flare's disc closes above the view instead of going up as a column of its first line's width (battle_effects.c s_fxAbove): 15754 -> 5839 px; in display-extra-lines-show-the-room's fight-flare-column 6195 -> 5031.",
       "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "  if (!edge && F->aboveOn && line < 0",
+          "replace": "  if (0 && line < 0",
+          "why": "the lines above the view repeat its first line's edges: the disc goes up as a column"
+        },
         {
           "file": "src/field_bcompose.c",
           "find": "const int bwTall = fm->battlePhase && hostPicH() > CAMH;",
@@ -76327,8 +76709,8 @@
         "display-tall: world 480x270: the view from row 23, 901 px differ from it without R6 (the era placard moved); extra 46 lines, 0 black px (without R6 22080), fnv 6998F686",
         "display-tall: fight 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv D9DDA015; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 0 px",
         "display-tall: fight-flare 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv BC63A17F; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 0 px",
-        "display-tall: fight-flare-column 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv F707437F; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 6195 px",
-        "display-tall: gate 480x270: the view from row 23, 0 px differ from it without R6; extra 46 lines, 7450 black px (without R6 22080), 960 of 960 columns go on from the view's edge lines, fnv 73BFBFCE",
+        "display-tall: fight-flare-column 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv 03CFCCBF; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 5031 px",
+        "display-tall: gate 480x270: the view from row 23, 0 px differ from it without R6; extra 46 lines, 8463 black px (without R6 22080), 469 of 960 columns go on from the view's edge lines, fnv 5ADF822A",
         "display-tall: stage 480x270: the view from row 23, 0 px differ from it without R6; extra 46 lines, 9764 black px (without R6 22080), 579 of 960 columns go on from the view's edge lines, fnv 35B13196",
         "display-tall: title 480x270: the view from row 23, 0 px differ from it without R6; extra 46 lines, 69 px drawn (without R6 0), fnv 08EC1AAD"
       ],
@@ -76453,9 +76835,9 @@
         },
         {
           "file": "src/seq_pic.c",
-          "find": "    if (tex) {",
+          "find": "    if (g_seqPicTunnel) {                                                // (the tunnel goes on: its own scale, its disc)",
           "replace": "    if (0) {   /* MUT */",
-          "why": "the tunnel's sub-screen sprite texture goes on into the extra lines (224 lines along), as it goes on into the sides"
+          "why": "the tunnel goes on into the extra lines at its own scale and with its own disc, as it goes on into the sides"
         },
         {
           "file": "src/field.c",
@@ -76477,7 +76859,7 @@
         }
       ],
       "note_pass": "the field's extra lines in the display's picture (a mod, R2 of X13): the room's map above and below the game's 224 lines, the view held inside the room as the widescreen's sides hold it, past a room's top or bottom what the sides show past an edge (or black, the option); the objects drawn there too (R3), and the per-line effects (BG3's line scroll, the windows, the colour math) taken from the nearest line (R4); the dialogue boxes placed in proportion of the taller picture (R5); the world map's rows above and below the view and its era placard at the picture's bottom (R6); a fight's arena past the view, its HUD strip in proportion and its spell effects going on there (R6); a native stage's layers past the screen's top and bottom (R6, entry 3's Blackbird; the gate warp's tunnel with its sub-screen texture); the title's mode-7 plane past them (R6, the pendulum's rod); the game's own lines untouched",
-      "notes": "docs/ROADMAP.md X13 R2 (issue #53). tools/display_tall_cmp.py runs seven field scenes at 1920x1080 (480 x 270 at 4x) in the hidden window of CT_OVERLAY_SHOT_SIZE, with widescreen=display (extra_lines_past_edge sides and black) and with the widescreen off, and finds where the 256 picture's lines 0-210 stand in the taller one. src/field.c fieldTallRows draws the lines from the baked canvas (no objects: R3), fieldTallViewY places the view, hostPadH shows them. Scene 8 (a room 224 lines tall) differs 13063 px: \"Fill the bottom lines\"' hold, which the extra lines turn on, moves its world one line under the boxes; scene 28 differs 10742 px: the skywalk's still sky is held to the wide picture's middle (fieldWideStillBits), as in every widescreen. The option `black` changes none of these cases: none has a background past its top or bottom. The fill past a room's top and bottom is the open decision's recommended option (asked 2026-12-13): the sides' rule by default, black as an option. ==== 2026-12-13 R3 (the objects in the extra lines, fieldTallSprites): each line adds 'objects N px', the extra lines' pixels that differ from a run with CT_TALL_NOOBJ (the lines without objects). Scene 5: 476 px -- the girl whose feet stood on the view's top line drawn whole above it, an NPC in the lines below; the other cases have no object there. Every value pinned before is unchanged. R4 (issue #55): scenes 423 and 246 scroll BG3 a line at a time in rooms taller than the picture; `effects` counts what the per-line effects change in the extra lines against a run with CT_TALL_NOFX. R5 (issue #56): box-top / box-bottom load saves/field_re/wide_box_07a.state (the Queen's chamber) and press A to open the cutscene's boxes; the box is found as the rows the run with CT_TALL_NOBOX (the box at the SNES's lines in the view) shows elsewhere. Scene 8's 256-picture difference grows (13063 -> 20081 px) because its Taban box left the view for the picture's bottom. R6 (issue #57), the world map: case `world` loads saves/field_re/ow_w0.lakewram (1000 A.D.) and compares with a run with CT_TALL_NOWORLD (black bands); the extra lines are pinned by FNV-1a (a mod, no cartridge truth: looked at). R6, the fights: cases fight / fight-flare (saves/battle_re/forest_pre_wrapped.lakewram, the Flare poked as wide_fx_cmp.py does) against CT_TALL_NOBATTLE (black bands) and CT_TALL_NOBOX (the HUD at its SNES lines). ==== 2026-12-14 R6 (the special sequences): case `stage` runs entry 3's story (saves/blackbird_re/ff23_story_f18.*, from its recipe) to f200 against CT_TALL_NOSTAGE's black bands: seq_pic.c draws the layers past line 1 and line 224 under the nearest line's registers, the stage's one-screen BG1 left out as in the sides; the planet and the sea go on (579 of the 960 columns next to the view keep its edge line's colour; the rest is space or the planet's curve). The top rows show the sea's map from its bottom (a 32-row map wraps), as the sides repeat a 256-wide layer. ==== 2026-12-14 R6 (the title): case `title` boots fresh to f450 (the pendulum swinging) and reads the screen itself (CT_OVERLAY_SHOT's BMP at 1x: the host draws the title, CtTitleIntroRenderTall, so the game frame CT_WIDESHOTS writes is not it), against CT_TALL_NOTITLE: the rod goes on above the screen's top (69 px); only mode 7's plane goes on past the top and bottom, the tiled modes (the logo) stay black there as past the sides. ==== 2026-12-14 R6 (the gate warp): case `gate` runs field-scene8-gate-warp-flow's Telepod warp (saves/field_re/telepod_entry09.flags, from its recipe) to f2900 against CT_TALL_NOSTAGE: the warp's native picture now has the widescreen's sides (before: a 256 picture, black sides) and the taller picture's lines, its sub-screen sprite texture taken 256 columns along into the sides and 224 lines along into the extra lines (seq_pic.c g_seqPicWideSubTexture). ==== 2026-12-14 R6 (a fight's own effects in the bands): each fight case adds 'effects N px', the extra lines' pixels that differ from a run with CT_TALL_NOFX. New case fight-flare-column (f940: the Flare's fire a column of the screen's whole height): 6195 px -- the column goes on above and below, each band under the arena row nearest its edge as this frame's widescreen compose read it (battle_effects.c CtBattleFxBandRow), BG3's fire mirrored at the screen's edge where its map has nothing past it (as the sides mirror it). f918 (the fire a band of rows inside the view) and f400 change nothing there. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [3] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [4] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_frameloop.c; its find is there verbatim, the same edit. ==== MUTATION [5] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [7] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [8] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_worldloop.c; its find is there verbatim, the same edit. ==== MUTATION [9] RE-TARGETED 2026-12-15 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it; file moved: src/field.c -> src/field_tall.c. ==== MUTATION [20] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. 2026-12-22: scene 5's objects 476 -> 621 px. A girl in the bottom left corner showed only the top of her head, in the sides' rows: the ROM had not latched her, and the extra lines skipped such objects (display-extra-lines-draw-objects-not-latched). 2026-12-24, the frame numbers one lower, the cartridge measured: from saves/field_re/scene8_gate_c2200.state with $0119 = 00 (`PEEK_POKE=7E0119=00 --hookpc 3FAF` / `3FD3`, logical frames) op FF 80 is reached on f102, four after the DD (f98), and C0/3FD3 jumps in that visit; the port from the same WRAM opens the warp on f102 (it was f103), and with the screen lit both on f117. This drive enters the room cold, $0119 = 00: the `gate` case reads f2899, the picture f2900 was. ==== 2026-12-24: the case `stage` starts inside C0/2848's ramp and says so now (playthrough.load_fade_env), which puts the panorama 4 frames later: its frame is 204 (the cartridge's f205, entry3-story-picture-in-the-port-vs-oracle) where it was 200. Every pinned value is the same, the fnv too."
+      "notes": "docs/ROADMAP.md X13 R2 (issue #53). tools/display_tall_cmp.py runs seven field scenes at 1920x1080 (480 x 270 at 4x) in the hidden window of CT_OVERLAY_SHOT_SIZE, with widescreen=display (extra_lines_past_edge sides and black) and with the widescreen off, and finds where the 256 picture's lines 0-210 stand in the taller one. src/field.c fieldTallRows draws the lines from the baked canvas (no objects: R3), fieldTallViewY places the view, hostPadH shows them. Scene 8 (a room 224 lines tall) differs 13063 px: \"Fill the bottom lines\"' hold, which the extra lines turn on, moves its world one line under the boxes; scene 28 differs 10742 px: the skywalk's still sky is held to the wide picture's middle (fieldWideStillBits), as in every widescreen. The option `black` changes none of these cases: none has a background past its top or bottom. The fill past a room's top and bottom is the open decision's recommended option (asked 2026-12-13): the sides' rule by default, black as an option. ==== 2026-12-13 R3 (the objects in the extra lines, fieldTallSprites): each line adds 'objects N px', the extra lines' pixels that differ from a run with CT_TALL_NOOBJ (the lines without objects). Scene 5: 476 px -- the girl whose feet stood on the view's top line drawn whole above it, an NPC in the lines below; the other cases have no object there. Every value pinned before is unchanged. R4 (issue #55): scenes 423 and 246 scroll BG3 a line at a time in rooms taller than the picture; `effects` counts what the per-line effects change in the extra lines against a run with CT_TALL_NOFX. R5 (issue #56): box-top / box-bottom load saves/field_re/wide_box_07a.state (the Queen's chamber) and press A to open the cutscene's boxes; the box is found as the rows the run with CT_TALL_NOBOX (the box at the SNES's lines in the view) shows elsewhere. Scene 8's 256-picture difference grows (13063 -> 20081 px) because its Taban box left the view for the picture's bottom. R6 (issue #57), the world map: case `world` loads saves/field_re/ow_w0.lakewram (1000 A.D.) and compares with a run with CT_TALL_NOWORLD (black bands); the extra lines are pinned by FNV-1a (a mod, no cartridge truth: looked at). R6, the fights: cases fight / fight-flare (saves/battle_re/forest_pre_wrapped.lakewram, the Flare poked as wide_fx_cmp.py does) against CT_TALL_NOBATTLE (black bands) and CT_TALL_NOBOX (the HUD at its SNES lines). ==== 2026-12-14 R6 (the special sequences): case `stage` runs entry 3's story (saves/blackbird_re/ff23_story_f18.*, from its recipe) to f200 against CT_TALL_NOSTAGE's black bands: seq_pic.c draws the layers past line 1 and line 224 under the nearest line's registers, the stage's one-screen BG1 left out as in the sides; the planet and the sea go on (579 of the 960 columns next to the view keep its edge line's colour; the rest is space or the planet's curve). The top rows show the sea's map from its bottom (a 32-row map wraps), as the sides repeat a 256-wide layer. ==== 2026-12-14 R6 (the title): case `title` boots fresh to f450 (the pendulum swinging) and reads the screen itself (CT_OVERLAY_SHOT's BMP at 1x: the host draws the title, CtTitleIntroRenderTall, so the game frame CT_WIDESHOTS writes is not it), against CT_TALL_NOTITLE: the rod goes on above the screen's top (69 px); only mode 7's plane goes on past the top and bottom, the tiled modes (the logo) stay black there as past the sides. ==== 2026-12-14 R6 (the gate warp): case `gate` runs field-scene8-gate-warp-flow's Telepod warp (saves/field_re/telepod_entry09.flags, from its recipe) to f2900 against CT_TALL_NOSTAGE: the warp's native picture now has the widescreen's sides (before: a 256 picture, black sides) and the taller picture's lines, its sub-screen sprite texture taken 256 columns along into the sides and 224 lines along into the extra lines (seq_pic.c). ==== 2026-12-14 R6 (a fight's own effects in the bands): each fight case adds 'effects N px', the extra lines' pixels that differ from a run with CT_TALL_NOFX. New case fight-flare-column (f940: the Flare's fire a column of the screen's whole height): 6195 px -- the column goes on above and below, each band under the arena row nearest its edge as this frame's widescreen compose read it (battle_effects.c CtBattleFxBandRow), BG3's fire mirrored at the screen's edge where its map has nothing past it (as the sides mirror it). f918 (the fire a band of rows inside the view) and f400 change nothing there. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [3] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [4] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_frameloop.c; its find is there verbatim, the same edit. ==== MUTATION [5] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [7] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [8] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_worldloop.c; its find is there verbatim, the same edit. ==== MUTATION [9] RE-TARGETED 2026-12-15 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it; file moved: src/field.c -> src/field_tall.c. ==== MUTATION [20] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. 2026-12-22: scene 5's objects 476 -> 621 px. A girl in the bottom left corner showed only the top of her head, in the sides' rows: the ROM had not latched her, and the extra lines skipped such objects (display-extra-lines-draw-objects-not-latched). 2026-12-24, the frame numbers one lower, the cartridge measured: from saves/field_re/scene8_gate_c2200.state with $0119 = 00 (`PEEK_POKE=7E0119=00 --hookpc 3FAF` / `3FD3`, logical frames) op FF 80 is reached on f102, four after the DD (f98), and C0/3FD3 jumps in that visit; the port from the same WRAM opens the warp on f102 (it was f103), and with the screen lit both on f117. This drive enters the room cold, $0119 = 00: the `gate` case reads f2899, the picture f2900 was. ==== 2026-12-24: the case `stage` starts inside C0/2848's ramp and says so now (playthrough.load_fade_env), which puts the panorama 4 frames later: its frame is 204 (the cartridge's f205, entry3-story-picture-in-the-port-vs-oracle) where it was 200. Every pinned value is the same, the fnv too. ==== 2026-12-30: the gate warp's tunnel goes on by its own rays, scale and disc (g_seqPicTunnel) instead of the texture repeated: the `gate` case's extra lines changed, looked at."
     },
     {
       "name": "seq-frames-between-entry4-in-the-port",
@@ -80507,7 +80889,8 @@
       ],
       "expect": [
         "owedge: 3600 frames, 40 edges crossed, 0 frames differ (0 lines, 0 cells), pictures 73656F66",
-        "owedge: 720 frames again under a wave, 0 lines differ"
+        "owedge: 720 frames again under a wave, 0 lines differ",
+        "owedge: 120 frames of static, 0 lines differ"
       ],
       "pin": [
         "^owedge: "
@@ -80515,7 +80898,7 @@
       "tier": "quick",
       "timeout_s": 120,
       "note_pass": "over the four edges and a corner of all eight worlds, the 256 view, the widescreen's middle and the taller picture's bands show the same map",
-      "notes": "The overworld is a torus: C2/0568 wraps the camera at $600 across and C2/066C at $400 down (world.c stepWrap). The demo crosses one (world 3's top, f9929); this walks the camera over each one in every world, two pixels a frame, with the map streamed as in play. The 256 view is drawn from the streamed cells; the wide view and the bands from the whole world as one map (CtFrameWorldLand), a second road to the same picture. `differ` compares the two pictures, and `cells` the cells the 224 lines show. The second line is every fifth frame again under a wave on both layers, its words cut to the PPU's ten bits as an HDMA table's are, compared 8 pixels in from the view's edges: the ROM streams no cell past the 256 x 224. The pictures' hash is the port's own, measured on b3fd7d8 before the overworld's frame became one struct (CtFrameWorld): it says the move changed no pixel, not that the cartridge shows it.",
+      "notes": "The overworld is a torus: C2/0568 wraps the camera at $600 across and C2/066C at $400 down (world.c stepWrap). The demo crosses one (world 3's top, f9929); this walks the camera over each one in every world, two pixels a frame, with the map streamed as in play. The 256 view is drawn from the streamed cells; the wide view and the bands from the whole world as one map (CtFrameWorldLand), a second road to the same picture. `differ` compares the two pictures, and `cells` the cells the 224 lines show. The second line is every fifth frame again under a wave on both layers, its words cut to the PPU's ten bits as an HDMA table's are, compared 8 pixels in from the view's edges: the ROM streams no cell past the 256 x 224. The third line is the static of 1999's record (C2/7A56) made by hand: every line of both layers at its own place among the 512; the wide view's first and last 256 columns must be the 256 view with every line moved as far. The pictures' hash is the port's own, measured on b3fd7d8 before the overworld's frame became one struct (CtFrameWorld): it says the move changed no pixel, not that the cartridge shows it.",
       "mutations": [
         {
           "file": "src/world_pic.c",
@@ -80531,13 +80914,13 @@
         },
         {
           "file": "src/world_pic.c",
-          "find": "vw->land->camX[bg] + ((h - vw->land->camX[bg] + 256) & 511) - 256 : h;",
+          "find": "ld->camX[bg] + ((h - ld->camX[bg] + 256) & 511) - 256 : h;",
           "replace": "h : h;",
           "why": "a line's own scroll counts the PPU's ten bits, not the world's pixels: across"
         },
         {
           "file": "src/world_pic.c",
-          "find": "vw->land->camY[bg] + ((v - vw->land->camY[bg] + 128) & 255) - 128 : v;",
+          "find": "ld->camY[bg] + ((v - ld->camY[bg] + 128) & 255) - 128 : v;",
           "replace": "v : v;",
           "why": "...and down"
         },
@@ -80552,6 +80935,12 @@
           "find": "if (gridRow >= 0x1800) gridRow = 0; }\n    owStageWrite(",
           "replace": "if (gridRow >= 0x1800) gridRow = 0x17A0; }\n    owStageWrite(",
           "why": "a streamed column stays on the map's last row past the bottom edge"
+        },
+        {
+          "file": "src/world_pic.c",
+          "find": "*land = ld = NULL;",
+          "replace": "*land = ld;",
+          "why": "the record's static reads the whole world instead of the streamed cells: another picture in the sides"
         }
       ]
     },
@@ -81610,6 +81999,66 @@
           "why": "a record without its `fx` has no BG3 scroll and no colours of its own: the tool grades neither, so the count of ungraded lines is what fails"
         }
       ]
+    },
+    {
+      "name": "wide-rooms-table-is-the-maps",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_rooms.py",
+        "check"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "wide-rooms: the table is what the maps give (56 locations, 170 rectangles)"
+      ],
+      "timeout_s": 120,
+      "note_pass": "the table of a map's separate rooms (the widescreen and the filled bottom lines leave the others out) is the one the maps give",
+      "mutations": [
+        {
+          "file": "src/field_wide_rooms.c",
+          "find": "{14,10,76,41, 0, 0x1}",
+          "replace": "{14,10,70,41, 0, 0x1}",
+          "why": "a rectangle short of its room: the room would lose six columns"
+        }
+      ],
+      "notes": "2026-12-30, a MOD (outside the ROM mandate). tools/wide_rooms.py derives the rooms of the 56 tabled locations again from their maps, scroll masks and collision, and compares the C text. docs/WIDESCREEN.md, 'The other rooms of a map'."
+    },
+    {
+      "name": "wide-rooms-other-rooms-are-left-out",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/wide_rooms.py",
+        "pictures"
+      ],
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "wide-rooms: 048, the sides: 8319 px of the other rooms, 0 drawn; its own room is there",
+        "wide-rooms: 129, the bottom lines: 1088 px of the other rooms, 0 drawn; its own room is there"
+      ],
+      "timeout_s": 120,
+      "note_pass": "the widescreen's sides (048) and the filled bottom lines (129) show the map's empty colour where another room of the same map stands, and the lead's own room whole",
+      "mutations": [
+        {
+          "file": "src/scene.c",
+          "find": "tk = awayTile;",
+          "replace": "tk = tk;",
+          "why": "the map's picture is baked with every room in it, as it was"
+        },
+        {
+          "file": "src/field_wide_rooms.c",
+          "find": "how == ROOMS_LINES ? ROOM_LINES_SEEN :",
+          "replace": "how == ROOMS_LINES ? 0 :",
+          "why": "with the bottom lines alone every room counts as in the view"
+        }
+      ],
+      "notes": "2026-12-30 (the review of the mods: the prison 047 / 048 / 01C in the sides; 0D7, 100, 129, 12C in the bottom lines), a MOD. Two runs of Belthasar without a window, --at a place the lead can stand; before the fix 6810 px and 361 px of the other rooms were drawn. src/field_wide_rooms.c, src/scene.c CtFieldSceneSetAway."
     }
   ],
   "excluded": [

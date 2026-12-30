@@ -688,7 +688,9 @@ static uint8_t  g_owShown[OW_DRAWLIST_N];       // 1 = on the list this frame
 #define OWL_FREE WR_DRAW_FREE_HEAD
 static uint16_t owlW(const uint8_t* ram, uint16_t a) { return (uint16_t)(ram[a] | (ram[a + 1] << 8)); }
 static void owlPut(uint8_t* ram, uint16_t a, uint16_t v) { ram[a] = (uint8_t)v; ram[a + 1] = (uint8_t)(v >> 8); }
+static void owRandomPlaceClear(void);
 void CtWorldDrawListInit(uint8_t* ram) {        // C2/0BF6, the world load (C2:23AE): the template at $B400
+  owRandomPlaceClear();
   if (!ram) return;
   owlPut(ram, WR_DRAW_LINKS_FREE, OWL_FREE);    // 0BFD: node 0's prev is the free-list head
   for (int i = 1; i < 64; i++) owlPut(ram, (uint16_t)(WR_DRAW_LINKS_FREE + i * 4), (uint16_t)(WR_DRAW_NODES + (i - 1) * 0x10));
@@ -707,15 +709,27 @@ void CtWorldDrawListReset(uint8_t* ram) {       // C2/0C4D, at C2/032B
   }
   ram[0x08] = 0; ram[0x09] = 0;                 // 0C73 `LDA #0008 / STA $08` .. 0CE4 `DEC $08 / BNE`: eight rows, 0000 left
 }
+// (the widescreen's picture; the game reads none of it) the blocks whose place is a random one over the 256 columns
+// (C2/7A0C, C2/7A31): 1999's rain of fire. A child started from one stands at its place, so it is one too.
+static uint8_t g_owRandomPlace[64];
 static int owBlockIndex(const uint8_t* ram, const uint8_t* B) {
   if (!ram || !B) return -1;
   ptrdiff_t off = B - (ram + OWOBJ_BASE);
   if (off < 0 || off >= (OWOBJ_END - OWOBJ_BASE) || (off % OWOBJ_STRIDE)) return -1;
   return (int)(off / OWOBJ_STRIDE);
 }
+static void owRandomPlaceClear(void) { memset(g_owRandomPlace, 0, sizeof g_owRandomPlace); }
+void CtWorldRandomPlace(const uint8_t* ram, const uint8_t* B, int on) {
+  const int i = owBlockIndex(ram, B);
+  if (i >= 0) g_owRandomPlace[i] = (uint8_t)on;
+}
+static void owRandomPlaceToChild(const uint8_t* ram, const uint8_t* B, const uint8_t* child) {
+  const int i = owBlockIndex(ram, B);
+  CtWorldRandomPlace(ram, child, i >= 0 && g_owRandomPlace[i]);
+}
 // (the picture's record) what each list node was filled from: its block, and that block's class and place in the party then
 // -- a script may end, and the block go to another object, before the list is drawn.
-static struct { int16_t blk; uint16_t cls; uint8_t slot; } g_owNode[CT_WORLD_LIST_MAX];
+static struct { int16_t blk; uint16_t cls; uint8_t slot, randomPlace; } g_owNode[CT_WORLD_LIST_MAX];
 static int g_owOamLost;
 int CtWorldOamLost(void) { return g_owOamLost; }
 static uint8_t owPartySlot(const uint8_t* B) {
@@ -732,6 +746,7 @@ static void owDrawListEnqueue(uint8_t* ram, const uint8_t* B, uint16_t desc) {  
   if (x >= WR_DRAW_NODES && x < WR_DRAW_LINKS_FREE) {
     const int k = (x - WR_DRAW_NODES) >> 4;
     g_owNode[k].blk = (int16_t)i; g_owNode[k].cls = obW(B); g_owNode[k].slot = owPartySlot(B);
+    g_owNode[k].randomPlace = g_owRandomPlace[i];
   }
   uint16_t y = owlW(ram, x);                               // 0B62 LDY $0000,X   (its prev)
   owlPut(ram, (uint16_t)(y + 2), owlW(ram, (uint16_t)(x + 2)));   // 0B65 prev.next = x.next
@@ -837,7 +852,7 @@ void CtWorldOamBuild(uint8_t* ram) {
     *fig = (CtFrameWorldFig){ .cls = nodeIx >= 0 ? g_owNode[nodeIx].cls : 0, .slot = nodeIx >= 0 ? g_owNode[nodeIx].slot : 0,
                               .descBank = bank, .desc = desc, .base = owlW(ram, (uint16_t)(n + 0x09)), .attr = ram[n + 0x08],
                               .x = (int16_t)cx, .y = (int16_t)cy, .key = blk >= 0 ? blk : 64 + (nodeIx & 63),
-                              .first = (uint8_t)(ram[0x4D] & 0x7F) };
+                              .first = (uint8_t)(ram[0x4D] & 0x7F), .randomPlace = nodeIx >= 0 && g_owNode[nodeIx].randomPlace };
     for (int k = 0; k < count; k++) {
       const uint8_t* q = owAnimPtr(ram, bank, (uint16_t)(desc + 1 + k * 4));
       if (!q) break;
@@ -1724,6 +1739,7 @@ void CtWorldSpawnVm(uint8_t* ram, uint8_t bank, uint16_t pc) {
     obPutW(C, OWOBJ_CLASS_VM); C[2] = 0; C[3] = 0; C[4] = 0;
     if ((long)par + 0x40 <= 0x10000) memmove(C + OWOBJ_GOSUB, ram + par + OWOBJ_GOSUB, 0x3B);
     obPutW(C + OWOBJ_PC, pc); C[0x09] = bank; C[OWOBJ_WAIT] = 0;
+    CtWorldRandomPlace(ram, C, 0);
     return;
   }
   // A full table: C2/048A falls out at 04A2 with X = $1B30 (past the last block) and writes nothing, and 04E3-04F7's
@@ -1742,6 +1758,7 @@ void obAllocNative(uint8_t* ram, const uint8_t* B, uint16_t cls) {
     if (obW(C)) continue;
     obPutW(C, cls); C[2] = 0; C[3] = 0; C[4] = 0;
     memmove(C + OWOBJ_GOSUB, B + OWOBJ_GOSUB, 0x3B);
+    owRandomPlaceToChild(ram, B, C);
     return;
   }
 }
@@ -1839,6 +1856,7 @@ int obRun(uint8_t* ram, uint8_t* B) {
           C = K;
           obPutW(C, OWOBJ_CLASS_VM); C[2] = C[3] = C[4] = 0;
           memcpy(C + OWOBJ_GOSUB, B + OWOBJ_GOSUB, 0x3B);
+          owRandomPlaceToChild(ram, B, C);
           break;
         }
         if (!C) C = ram + base + (count - 1) * OWOBJ_STRIDE;
@@ -1935,7 +1953,8 @@ int obRun(uint8_t* ram, uint8_t* B) {
       // C2/15C3: the place, `STA $0014,X / STZ $0012,X` and `STA $0018,X / STZ $0016,X` -- the fractions cleared with it (the
       // 600 A.D. event's second arc lands a pixel lower with the last arc's fraction kept).
       case 0x2C: obPutW(B + OWOBJ_XPOS, (uint16_t)(op[1] | (op[2] << 8))); obPutW(B + OWOBJ_XFRAC, 0);
-                 obPutW(B + OWOBJ_YPOS, (uint16_t)(op[3] | (op[4] << 8))); obPutW(B + OWOBJ_YFRAC, 0); adv = 5; break;
+                 obPutW(B + OWOBJ_YPOS, (uint16_t)(op[3] | (op[4] << 8))); obPutW(B + OWOBJ_YFRAC, 0);
+                 CtWorldRandomPlace(ram, B, 0); adv = 5; break;
       // C2/15E3 (op 2E) / C2/15F9 (op 2F): the velocity words
       case 0x2E: obPutW(B + OWOBJ_VELXF, (uint16_t)(op[1] | (op[2] << 8))); obPutW(B + OWOBJ_VELXI, (uint16_t)(op[3] | (op[4] << 8))); adv = 5; break;
       case 0x2F: obPutW(B + OWOBJ_VELYF, (uint16_t)(op[1] | (op[2] << 8))); obPutW(B + OWOBJ_VELYI, (uint16_t)(op[3] | (op[4] << 8))); adv = 5; break;

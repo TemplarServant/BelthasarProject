@@ -25,6 +25,7 @@ extern OwNat* g_owNatRec;
 
 // The curtain a wide picture draws at its assembly: into the frame's windows, once a frame after the line records and the map.
 void owWipeRowsFill(CtFrameWindows* fw, const CtFrameWorld* fr);
+int CtWorldLineScrambled(const CtFrameWorldLand* ld, int bg, uint16_t h);   // a line of the record's static: the streamed cells'
 void worldComposeAt(uint8_t* fb, const CtFrameWorld* fr, const CtFrameWorldView* vw);   // the land, on one of the frame's views
 void worldComposeGauge(uint8_t* fb, const CtFrameWorld* fr);
 void worldComposeMap(uint8_t* fb, const CtFrameWorld* fr);

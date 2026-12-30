@@ -28,6 +28,9 @@ uint8_t* CtFieldSceneBake(void* h, int* outW, int* outH, uint8_t** outPrioMask);
 // repeated; 0 = the plain bake. Returns 1 when changed (re-bake).
 int CtFieldSceneSetStill(void* h, int bits, int vx, int vw);
 int CtFieldSceneSetGlowBand(void* h, int on);
+// The cells the picture leaves out (field_wide_rooms.c, a mod): 128 x 128 bytes, one an 8-px cell of the map, copied; the layers
+// in `layers` (BG1 1, BG2 2, BG3 4) show the metatile of cell (emptyX, emptyY) there. `key` names the set, 0: none. 1 = re-bake.
+int CtFieldSceneSetAway(void* h, const uint8_t* cells, uint32_t key, int layers, int emptyX, int emptyY);
 // A mod's picture (widext.h): five planes of w x h metatile ids drawn with this scene's palette and the given chip sets,
 // metatile definitions (else this scene's) and pixel sheets into rgb ((16 w) x (16 h) x 3) and cov (BL1 under the
 // sprites, BL2 / BL3 over them, 0 = nothing); 1 = done. steamPal (128 LE BGR555, or NULL): the colours the sheets were
@@ -55,10 +58,21 @@ typedef struct CtSceneLayers {
   int objMain;                             // OBJ is on the main screen (TM bit 4)
   uint8_t backdrop[3];
   int beyond;                              // (host, widescreen) layers drawn past the room's edge (field.c fieldBeyondLayers): left side in bits 0-7, right in 8-15
+  uint8_t past[3];                         // (host, widescreen) the void there, on the sub screen: field_wide.c fieldPastVoid
   int still, viewX;                        // (host, widescreen) the still backdrop's layers and the 256 view's picture column
   int cut, cutL, cutR;                     // (host, widescreen) `beyond` ends on the left (cut bit 0) left of map column
                                            //   cutL, on the right (bit 1) from cutR on: field.c fieldSteamCovers past the margins
 } CtSceneLayers;
+// The colour math of two pixels, as the PPU's: s added to d or subtracted, halved or not (five bits a channel).
+static inline void CtLayerMix(uint8_t* d, const uint8_t* s, int subtract, int half) {
+  for (int k = 0; k < 3; k++) {
+    int r = subtract ? (d[k] >> 3) - (s[k] >> 3) : (d[k] >> 3) + (s[k] >> 3);
+    if (half) r >>= 1;
+    if (r < 0) r = 0;
+    if (r > 31) r = 31;
+    d[k] = (uint8_t)((r << 3) | (r >> 2));
+  }
+}
 int CtFieldSceneLayers(void* h, CtSceneLayers* out);   // 1 = filled (built on demand, what changed of them again after each bake)
 void CtFieldSceneLayerWhole(void* h, int i, uint8_t* rgb, uint8_t* cov);   // (a check's: picture i drawn apart, all of it)
 void CtFieldSceneStir(void* h, int kind, unsigned n);

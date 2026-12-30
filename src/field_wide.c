@@ -23,6 +23,7 @@
 #include "battle.h"      // the battle module (the op 0xD8 handoff)
 #include "objslot.h"     // FD/E292, FD/E39C: the location's colour animation records
 #include "settings.h"    // player options (ct_settings.ini)
+#include "field_wide_crowd.h"
 #include "overlay.h"     // the F1 options overlay (a stub without third_party/imgui)
 #include "touchpad.h"    // on-screen gamepad (on by default on Android only)
 #ifdef __ANDROID__
@@ -91,16 +92,17 @@
 #include "field_menuloop.h"
 #include "field_worldloop.h"
 #include "field_wide.h"
+#include "field_wide_scenes.h"
 
 // The widescreen's sides (a mod) end at the room's horizontal scroll mask: past it are tiles the camera never shows
 // (other rooms; Crono's house 002 is a 1024-wide map, the room 256..512). A room as wide as its whole map ends at its
-// edge too. What goes on past the edge is a background (fieldBeyondPixel), the Steam margins, or black
+// edge too. What goes on past the edge is a background (fieldPastEdge), the Steam margins, or black
 // (docs/WIDESCREEN.md, "Past a room's edge"). [x0, x1) = the columns the sides may show. A mask wider than the map is
 // the ROM's camera wrapping the map itself (1B1's 0..1024 over a 256 map): no edge.
 void fieldWideMask(const Field* f, int w, int* x0, int* x1) {
   (void)w;
   int roomW = f->mx1 - f->mx0;
-  if (roomW > f->W) { *x0 = -(1 << 30); *x1 = 1 << 30; }
+  if (roomW > f->W || (hostWideW() > CAMW && fieldWideSceneFront(f->loc))) { *x0 = -(1 << 30); *x1 = 1 << 30; }
   else { *x0 = f->mx0; *x1 = f->mx1; }
 }
 // The widescreen's camera (a mod) is the Steam release's (docs/WIDESCREEN.md, "The camera"; ROADMAP X4): where the 256
@@ -149,22 +151,37 @@ int fieldWideBg2Dy(void) {
 // carry past the room's edge) but that the room's front layers cover everywhere is no sky; the SNES shows it only
 // through a window (the Telepod's warp in 008: its BG3 swirl shows where the gate's iris takes BG1 and BG2 off). Returns
 // the bits (2 BG2, 4 BG3) of `bits` the front layers cover over the whole scroll mask, sampled every 4 pixels.
+// Covered is not hidden for a BG3 with priority-1 tiles, which stand in front of BG1/BG2 (Death Peak's snow, 104; Mt. Woe's
+// light, 188) -- but a still one in a room of one view is a picture painted for its 256 columns (Lavos's shell, 15A) --, nor
+// for a layer the sub screen adds to the one that covers it (the waves round the shell, 1D3).
 // Kept per room (location, scene, scroll mask, bits): a re-bake re-reads only what can have changed cheaply. A layer seen
 // is re-checked at the one sample that showed it (a rescan when that sample is covered now: a map still streaming in);
 // a layer hidden is kept, and rescanned every 64th bake. A room that re-bakes every frame (Death Peak 0F4/0F5, the
 // wind's tile copies) paid the whole scan each frame -- a quarter of the frame in 16:9 (issue #66). "The same bake" is the
 // bake's generation (CtFieldSceneBakeGen), not the canvas's address: a new canvas can be allocated where the freed one was.
-int fieldHiddenCovered(const CtSceneLayers* L, int front, int mx, int my, int o2x, int o2y) {
+static int hiddenCovered(const CtSceneLayers* L, int screen, int front, int mx, int my, int o2x, int o2y) {
   static const int bitOf[6] = { 4, 2, 1, 2, 1, 4 };
   for (int i = 0; i < 6; i++) {
-    if (!(bitOf[i] & front) || !(L->mainT & bitOf[i]) || !L->cov[i] || L->w[i] <= 0 || L->h[i] <= 0) continue;
+    if (!(bitOf[i] & front & screen) || !L->cov[i] || L->w[i] <= 0 || L->h[i] <= 0) continue;
     int ox = bitOf[i] == 2 ? o2x : 0, oy = bitOf[i] == 2 ? o2y : 0;
     int lx = ((mx + ox) % L->w[i] + L->w[i]) % L->w[i], ly = ((my + oy) % L->h[i] + L->h[i]) % L->h[i];
     if (L->cov[i][(size_t)ly * L->w[i] + lx] != 0) return 1;
   }
   return 0;
 }
-int fieldHiddenBg(const Field* f, int bits) {
+// Is layer `b` (2 BG2, 4 BG3) seen at map pixel (mx, my): on the main screen, or added to it by the sub screen's?
+static int hiddenSeen(const CtSceneLayers* L, int b, int mx, int my, int o2x, int o2y) {
+  const int front = b == 4 ? 3 : 1;                // (the layers in front of it)
+  const int added = (L->subT & b) && (L->blendEn & L->mainT & ~b);
+  return !hiddenCovered(L, L->mainT, front, mx, my, o2x, o2y) || (added && !hiddenCovered(L, L->subT, front, mx, my, o2x, o2y));
+}
+static int hasFrontBg3(const CtSceneLayers* L) {   // (BG3 on the main screen with a priority-1 pixel)
+  if (!(L->mainT & 4) || !L->cov[5]) return 0;
+  for (int y = 0; y < L->h[5]; y += 2)
+    for (int x = 0; x < L->w[5]; x += 2) if (L->cov[5][(size_t)y * L->w[5] + x]) return 1;
+  return 0;
+}
+int fieldHiddenBg(const Field* f, int bits, int still) {
   static const void* lastSd; static uint32_t lastGen; static int lastLoc = -1, lastBits = -1, lastHid;
   static int lastMask[4], wit[2][2], age;          // (wit: per layer, the uncovered sample that showed it)
   if (!f->sd || !(bits & 6)) return 0;
@@ -181,15 +198,16 @@ int fieldHiddenBg(const Field* f, int bits) {
   int hid = 0;
   for (int b = 2; b <= 4; b += 2) {
     if (!(bits & b)) continue;
-    const int front = b == 4 ? 3 : 1, k = b >> 2;  // (the layers in front of it on the main screen)
+    const int k = b >> 2;
     if (sameRoom && (lastHid & b) && !rescanHidden) { hid |= b; continue; }
-    if (sameRoom && !(lastHid & b) && wit[k][0] >= 0 && !fieldHiddenCovered(&L, front, wit[k][0], wit[k][1], o2x, o2y))
+    if (b == 4 && (!(still & 4) || f->mx1 - f->mx0 > CAMW) && hasFrontBg3(&L)) { wit[k][0] = -1; continue; }
+    if (sameRoom && !(lastHid & b) && wit[k][0] >= 0 && hiddenSeen(&L, b, wit[k][0], wit[k][1], o2x, o2y))
       continue;                                    // (still seen where it was)
     int covered = x1 > x0 && y1 > y0;
     wit[k][0] = wit[k][1] = -1;
     for (int my = y0; covered && my < y1; my += 4)
       for (int mx = x0; covered && mx < x1; mx += 4)
-        if (!fieldHiddenCovered(&L, front, mx, my, o2x, o2y)) { covered = 0; wit[k][0] = mx; wit[k][1] = my; }
+        if (hiddenSeen(&L, b, mx, my, o2x, o2y)) { covered = 0; wit[k][0] = mx; wit[k][1] = my; }
     if (covered) hid |= b;
   }
   if (!sameRoom) age = 0;
@@ -218,21 +236,32 @@ int fieldSteamCovers(int loc) {
 // release draws there, from the player's own ct_wide.dat, baked once per location with the Steam release's tiles and the
 // room's palette (CtFieldSceneBakeExt). Its column c is the room's metatile column c - xo. NULL: the option off, or no
 // margins here. A fill (one tile everywhere, 266 of the 412 locations: the dark around an interior, the black of space)
-// is not scenery: where the room has something of its own past the edge (fieldBeyondPixel) that shows, and the fill
-// stands only where the side would be black. Plane 3 is BG2's low tiles, which the Steam release scrolls with BG2, so it
-// is baked apart (rgb2/cov2) and read at BG2's own scroll (fieldWideExtPixel's o2x / o2y); plane 4, BG3's, likewise
+// is not scenery: where the room has something of its own past the edge (fieldPastEdge) that shows, and the fill
+// stands only where the side would be black; a room that ends in the backdrop itself (Spekkio's, 1D1: a
+// black one, the fill green) goes on in it. Plane 3 is BG2's low tiles, which the Steam release scrolls with BG2, so it
+// is baked apart (rgb2/cov2) and read at BG2's own scroll (extPixels); plane 4, BG3's, likewise
 // (rgb3/cov3, o3x / o3y).
+// Does the room itself end in the backdrop, no tile of BG1/BG2 down both edges of its scroll mask?
+static int endsInBackdrop(const Field* f) {
+  CtSceneLayers L; int o2x, o2y, o3x, o3y;
+  if (!CtFieldSceneLayers(f->sd, &L) || !CtFieldSceneLayerOffsetsBaked(f->sd, &o2x, &o2y, &o3x, &o3y) || !(L.mainT & 3)) return 0;
+  for (int y = f->my0; y < f->my1; y += 4)
+    if (hiddenCovered(&L, L.mainT, 3, f->mx0, y, o2x, o2y) || hiddenCovered(&L, L.mainT, 3, f->mx1 - 1, y, o2x, o2y)) return 0;
+  return 1;
+}
 const FieldWideExtPic* fieldWideExtPic(const Field* f) {
-  static FieldWideExtPic p;
+  static FieldWideExtPic p; static uint32_t bakes;
   if (!CtSettingsGet()->wideSteamMargins || !f->sd) return NULL;
   if (p.sd == f->sd && p.loc == f->loc) return p.rgb ? &p : NULL;
   free(p.rgb); free(p.cov); free(p.rgb2); free(p.cov2); free(p.rgb3); free(p.cov3); memset(&p, 0, sizeof p);
-  p.sd = f->sd; p.loc = f->loc;
+  p.sd = f->sd; p.loc = f->loc; p.bake = ++bakes;
   CtWideExt e;
   if (!CtWideExtGet(f->loc, &e)) return NULL;
   p.w = e.w; p.h = e.h; p.xo = (e.w - f->mx1 / 16) / 2; p.mx0 = f->mx0; p.mx1 = f->mx1; p.bg3Flags = e.bg3Flags;
+  p.my1 = f->my1;
   { int v0 = 0; p.fill = 1;                         // (one tile in every drawn cell of every plane)
-    for (int i = 0; i < 5 * e.w * e.h && p.fill; i++) { int v = e.planes[i]; if (v) { if (!v0) v0 = v; else if (v != v0) p.fill = 0; } } }
+    for (int i = 0; i < 5 * e.w * e.h && p.fill; i++) { int v = e.planes[i]; if (v) { if (!v0) v0 = v; else if (v != v0) p.fill = 0; } }
+    if (!v0) return NULL; }                           // (no cell at all, 1D8 / 1D9 / 1E1: no margins here)
   size_t px = (size_t)e.w * 16 * e.h * 16;
   p.rgb = (uint8_t*)malloc(px * 3); p.cov = (uint8_t*)malloc(px); p.rgb2 = (uint8_t*)malloc(px * 3); p.cov2 = (uint8_t*)malloc(px);
   p.rgb3 = (uint8_t*)malloc(px * 3); p.cov3 = (uint8_t*)malloc(px);
@@ -243,7 +272,16 @@ const FieldWideExtPic* fieldWideExtPic(const Field* f) {
     free(p.rgb); free(p.cov); free(p.rgb2); free(p.cov2); free(p.rgb3); free(p.cov3);
     p.rgb = p.cov = p.rgb2 = p.cov2 = p.rgb3 = p.cov3 = NULL; return NULL;
   }
+  // (a fill is one flat colour: its ink, or the backdrop's, 0)
+  for (size_t q = 0; p.fill && q < px; q++) if ((p.cov[q] | p.cov2[q] | p.cov3[q])) { p.fillInk = p.cov[q] ? p.rgb[q * 3] : p.cov2[q] ? p.rgb2[q * 3] : p.rgb3[q * 3]; break; }
+  if (p.fill && endsInBackdrop(f)) p.fillInk = 0;
   return &p;
+}
+const FieldWideExtPic* fieldWideExtFrame(const Field* f) {
+  const FieldWideExtPic* p = fieldWideExtPic(f);
+  if (p && f->vm)
+    fieldWideCrowdStep(p->loc, p->bake, CtSceneMem7E(f->vm), g_fieldVram, CtSettingsGet()->sceneAdjust, p->rgb, p->cov, p->w * 16, p->h * 16);
+  return p;
 }
 // The backdrop, CGRAM 0 (the field's last upload, C0/712E: the frame's palette part), as RGB: what shows under the
 // margins where nothing is drawn.
@@ -256,7 +294,7 @@ void fieldBackdropRgb(uint8_t* out) {
 // margins' array is laid from the map's column 0, so a room that does not begin at the map's left edge has the map's
 // other rooms in it on its left. (*lo: the left side's first map column of them, *hi: the right side's first past them.)
 void fieldWideExtCols(const FieldWideExtPic* p, int* lo, int* hi) {
-  static int dx = -99999, dxl, dxr;                 // (fieldWideExtPixel's study knobs, the same place)
+  static int dx = -99999, dxl, dxr;                 // (extPixels' study knobs, the same place)
   if (dx == -99999) { dx = getenv("CT_WIDE_EXT_DX") ? atoi(getenv("CT_WIDE_EXT_DX")) : 0;
                       dxl = getenv("CT_WIDE_EXT_DXL") ? atoi(getenv("CT_WIDE_EXT_DXL")) : 0;
                       dxr = getenv("CT_WIDE_EXT_DXR") ? atoi(getenv("CT_WIDE_EXT_DXR")) : 0; }
@@ -273,51 +311,41 @@ int fieldWideExtSpan(const Field* f, int* lo, int* hi) {
   fieldWideExtCols(p, lo, hi);
   return 1;
 }
-// The margins' pixel at map pixel (mx, my) -- BG2's plane at (mx + o2x, my + o2y), under the rest, unless bg2 is 0; BG3's
-// at (mx + o3x, my + o3y), under that, unless bg3 is 0 (the Steam release's BG3 is its bottom layer: drawn opaque, as in
-// the Blackbird's rooms, it would hide the rest otherwise). Returns its layer (scene.c CtFieldSceneBakeExt: 1 under the
-// sprites, 2 over them; 8 = BG2's plane and 16 = BG3's, under them too, which a fight's colour math takes as BG2 / BG3),
-// 0 = nothing. A BG2 or BG3 the ROM marks a background (fieldBeyondLayers) is drawn live instead: the margins hold one
-// still picture of it, and it moves.
-int fieldWideExtPixel(const FieldWideExtPic* p, int mx, int my, int o2x, int o2y, int bg2, int o3x, int o3y, int bg3,
-                      uint8_t* out) {
+static int wrapTo(int v, int n) { return (unsigned)v < (unsigned)n ? v : (v % n + n) % n; }
+// The margins' pixels at map pixel (mx, my), a column of theirs (fieldWideExtInCols): c[1] BG1's planes (at[1]: 1 a low tile,
+// under the sprites, 2 a high one, over them; scene.c CtFieldSceneBakeExt), and at their layers' scroll `o`, wrapping down
+// the map's height as the layers do, c[2] BG2's (at[2]) and c[3] BG3's (at[3]: 4, 12 for a priority-1 tile, 32 for the
+// colour 0 of an opaque cell); 0 = nothing. A BG2 or BG3 the ROM marks a background (`live`, fieldBeyondLayers) is drawn
+// live instead: the margins hold one still picture of it, and it moves.
+static void extPixels(const FieldWideExtPic* p, int mx, int my, const int o[4], int live, uint8_t c[4][3], int at[4]) {
   static int dx = -99999, dy, dxl, dxr;            // CT_WIDE_EXT_DX / _DY (+ _DXL / _DXR per side): pixels added to the
   if (dx == -99999) { dx = getenv("CT_WIDE_EXT_DX") ? atoi(getenv("CT_WIDE_EXT_DX")) : 0;    //   margins' place (study knobs)
                       dy = getenv("CT_WIDE_EXT_DY") ? atoi(getenv("CT_WIDE_EXT_DY")) : 0;
                       dxl = getenv("CT_WIDE_EXT_DXL") ? atoi(getenv("CT_WIDE_EXT_DXL")) : 0;
                       dxr = getenv("CT_WIDE_EXT_DXR") ? atoi(getenv("CT_WIDE_EXT_DXR")) : 0; }
-  if (!fieldWideExtInCols(p, mx)) return 0;         // (past its own columns: nothing of the margins)
-  mx -= dx + (mx < p->mx0 ? dxl : dxr); my -= dy;
-  int ex = mx + p->xo * 16, W = p->w * 16, H = p->h * 16;
+  at[1] = at[2] = at[3] = 0;
   const uint8_t* pal = CtFieldScenePalette(p->sd);   // (a pixel holds its CGRAM index: the live palette colours it)
-  if (!pal) return 0;
-  if (p->cov && ex >= 0 && ex < W && my >= 0 && my < H) {
-    size_t q = (size_t)my * W + ex;
-    if (p->cov[q]) { memcpy(out, pal + p->rgb[q * 3] * 3, 3); return p->cov[q]; }
+  if (!pal) return;
+  mx -= dx + (mx < p->mx0 ? dxl : dxr); my -= dy;
+  const int ex = mx + p->xo * 16, W = p->w * 16, H = p->h * 16;
+  if (ex >= 0 && ex < W && my >= 0 && my < (H < p->my1 ? p->my1 : H)) {
+    const size_t q = (size_t)(my < H ? my : H - 16 + (my & 15)) * W + ex;   // (margins shorter than the room, 149: their last row again)
+    if (p->cov[q]) { memcpy(c[1], pal + p->rgb[q * 3] * 3, 3); at[1] = p->cov[q]; }
   }
-  for (int k = 0; k < 2; k++) {                      // (BG2's plane, then BG3's, each at its layer's scroll, wrapping
-    if (!(k ? bg3 : bg2)) continue;                  //  down the map's height as the layer does)
-    int lx = ex + (k ? o3x : o2x), ly = my + (k ? o3y : o2y);
-    ly = ((ly % H) + H) % H;
-    if (lx < 0 || lx >= W) continue;
-    size_t q = (size_t)ly * W + lx;
-    const uint8_t* c = k ? p->cov3 : p->cov2;
-    if (!c[q]) continue;
-    memcpy(out, pal + (k ? p->rgb3 : p->rgb2)[q * 3] * 3, 3); return k ? 16 : 8;
+  if (!(live & 2) && ex + o[0] >= 0 && ex + o[0] < W) {
+    const size_t q = (size_t)wrapTo(my + o[1], H) * W + ex + o[0];
+    if (p->cov2[q]) { memcpy(c[2], pal + p->rgb2[q * 3] * 3, 3); at[2] = 4; }
   }
-  return 0;
-}
-// The margins' BG3 plane alone at map pixel (mx, my), at BG3's scroll: 1 and its colour in out, or 0 (what lies under
-// the margins' other planes, for fieldWideExtBg3Under).
-int fieldWideExtBg3Px(const FieldWideExtPic* p, int mx, int my, int o3x, int o3y, uint8_t* out) {
-  FieldWideExtPic q = *p; q.cov = NULL;              // (fieldWideExtPixel with its main and BG2 planes left out)
-  return fieldWideExtPixel(&q, mx, my, 0, 0, 0, o3x, o3y, 1, out) == 16;
+  if (!(live & 4) && ex + o[2] >= 0 && ex + o[2] < W) {
+    const size_t q = (size_t)wrapTo(my + o[3], H) * W + ex + o[2];
+    if (p->cov3[q]) { memcpy(c[3], pal + p->rgb3[q * 3] * 3, 3); at[3] = p->cov3[q] == 1 ? 32 : (p->cov3[q] & 8) ? 12 : 4; }
+  }
 }
 // The glow's lowest row gives way to the air's band (a mod, the Steam margins' look of the Black Omen's exterior, 06B: the
 // owner, 2026-12-15, as the panorama's sides draw it -- src/scene_art.c horizonPx, 2026-10-25): where a location's BG3
 // plane is a table the Steam executable draws see-through (CT_WIDEXT_BG3_PLANE2: 06B's band), a pixel of the margins'
 // priority planes (the glow) with none of them under it is drawn as the band over what lies below -- the glow's dark
-// last row stood as a pixel's gap between its white line and the band. 1 = that pixel (the caller takes the BG3 plane's).
+// last row stood as a pixel's gap between its white line and the band. 1 = that pixel (fieldPastEdge takes the BG3 plane's).
 int fieldWideExtGlowEnd(const FieldWideExtPic* p, int mx, int my) {
   if (!(p->bg3Flags & CT_WIDEXT_BG3_PLANE2) || !fieldWideExtInCols(p, mx)) return 0;
   int ex = mx + p->xo * 16, W = p->w * 16, H = p->h * 16;
@@ -353,68 +381,9 @@ int fieldStillCol(int bit, int mx) {
   int s = ((mx - g_wideStillVw) % 512 + 512) % 512;
   return g_wideStillVx + (s < 256 ? s : 511 - s);
 }
-// ...and over them the room's BG3 (the fog, the snow, a light), as the bake composes it (fieldnative.c, the same rules): the
-// margins stand for BG1/BG2 on both screens; each screen takes its top layer -- BG3 priority 1, then BG1/BG2, then BG3
-// priority 0 -- and where the main one is in the colour math (CGADSUB) the sub one is added or subtracted, halved or not
-// (Death Peak's snow: BG3 priority 1 over a sub screen of BG1/BG2, averaged). BG3 is sampled at its own offset, past the
-// edge as in it -- only when it is a background (fieldBeyondLayers: Death Peak's snow, $1D35 bit 2). A BG3 that
-// scrolls with the map is the map's, and past the room's edge it belongs to other rooms, as BG1/BG2 do. The Steam
-// release draws BG3 inside the room's scroll mask only (0x4DE2F0's BG3 layer, 0x4DF5D0 over the mask). (Layer bits:
-// BG1 1, BG2 2, BG3 4.)
 // BG3's scroll a line at a time (HDMA channel 3; set where the layer offsets are, each frame): canvas row g_bg3RowY0 + r
 // shows BG3 g_bg3RowDx[r] pixels further along than its offset.
 int16_t g_bg3RowDx[CAMH]; int g_bg3RowOn, g_bg3RowY0;
-void fieldWideExtBg3(const CtSceneLayers* L, int mx, int my, int o3x, int o3y, uint8_t* d) {
-  if (g_bg3RowOn && my >= g_bg3RowY0 && my - g_bg3RowY0 < CAMH) o3x += g_bg3RowDx[my - g_bg3RowY0];
-  const uint8_t* b[2] = { NULL, NULL };            // [0] BG3 priority 0, [1] priority 1 (CtSceneLayers 0 and 5)
-  for (int k = 0; k < 2; k++) {
-    int i = k ? 5 : 0;
-    if (!L->rgb[i] || L->w[i] <= 0 || L->h[i] <= 0) continue;
-    int lx = ((fieldStillCol(4, mx) + o3x) % L->w[i] + L->w[i]) % L->w[i], ly = ((my + o3y) % L->h[i] + L->h[i]) % L->h[i];
-    size_t q = (size_t)ly * L->w[i] + lx;
-    if (L->cov[i][q]) b[k] = L->rgb[i] + q * 3;
-  }
-  uint8_t ext[3]; memcpy(ext, d, 3);
-  const uint8_t* m = NULL; int mb = 0;
-  if ((L->mainT & 4) && b[1]) { m = b[1]; mb = 4; }
-  else if (L->mainT & 3) { m = ext; mb = L->mainT & 3; }
-  else if ((L->mainT & 4) && b[0]) { m = b[0]; mb = 4; }
-  const uint8_t* sb = NULL;
-  if ((L->subT & 4) && b[1]) sb = b[1];
-  else if (L->subT & 3) sb = ext;
-  else if ((L->subT & 4) && b[0]) sb = b[0];
-  if (!m) { if (sb) memcpy(d, sb, 3); return; }
-  memcpy(d, m, 3);
-  if (!sb || !(mb & L->blendEn)) return;
-  for (int ch = 0; ch < 3; ch++) {
-    int c = d[ch] >> 3, v = sb[ch] >> 3, r = L->subOp ? c - v : c + v;
-    if (L->half) r >>= 1;
-    if (r < 0) r = 0; if (r > 31) r = 31;
-    d[ch] = (uint8_t)((r << 3) | (r >> 2));
-  }
-}
-// The margins' own BG3 plane (fieldWideExtPixel's 16) over what lies under it there -- the room's BG2 going on
-// (fieldBeyondPixel), or the margins' other planes -- of layer ul (1 BG1, 2 BG2), or nothing (under = NULL: the backdrop)
-// -- with the room's colour math, as the layers compose in the room: each screen takes its top layer (that one, then BG3), and where the main one is in CGADSUB the sub one is added
-// or subtracted, halved or not. Drawn alone it hid the planet in 06B's sides (its BG3 is the air's band, which the room
-// ADDS to the planet: docs/WIDESCREEN.md, the band).
-void fieldWideExtBg3Under(const CtSceneLayers* L, const uint8_t* under, int ul, const uint8_t* bg3, uint8_t* d) {
-  uint8_t bd[3]; fieldBackdropRgb(bd);
-  const uint8_t* m = NULL; int mb = 0x20;             // (nothing on the main screen: the backdrop, CGADSUB bit 5)
-  if (under && (L->mainT & ul)) { m = under; mb = ul; }
-  else if (L->mainT & 4) { m = bg3; mb = 4; }
-  const uint8_t* sb = NULL;
-  if (under && (L->subT & ul)) sb = under;
-  else if (L->subT & 4) sb = bg3;
-  memcpy(d, m ? m : bd, 3);
-  if (!sb || sb == m || !(mb & L->blendEn)) return;
-  for (int ch = 0; ch < 3; ch++) {
-    int c = d[ch] >> 3, v = sb[ch] >> 3, r = L->subOp ? c - v : c + v;
-    if (L->half) r >>= 1;
-    if (r < 0) r = 0; if (r > 31) r = 31;
-    d[ch] = (uint8_t)((r << 3) | (r >> 2));
-  }
-}
 // Past a room's edge (the widescreen, where fieldWideMask keeps the edge): the map there holds other rooms, but a
 // background -- a layer the ROM detaches from the camera or scrolls at a speed of its own -- goes on past the edge. The
 // ROM marks them: C0/A33B's layer decode sets $1D36 (detached: bit 1 BG2, bit 2 BG3 -- the skywalk's sky 01C, Flea's
@@ -424,15 +393,102 @@ void fieldWideExtBg3Under(const CtSceneLayers* L, const uint8_t* under, int ul, 
 // Bits as the bake's (BL2 2, BL3 4); g_wideBg is this frame's (the field's page, or the fight's saved one).
 int g_wideBg;
 int fieldBeyondLayers(void) { return g_wideBg; }
-int fieldBeyondPixel(const CtSceneLayers* L, int det, int mx, int my, int o2x, int o2y, int o3x, int o3y, uint8_t* out) {
-  static const int bitOf[6] = { 4, 2, 1, 2, 1, 4 };
-  for (int i = 5; i >= 0; i--) {
-    if (!(det & bitOf[i]) || !(L->mainT & bitOf[i]) || !L->rgb[i] || L->w[i] <= 0 || L->h[i] <= 0) continue;
-    int ox = bitOf[i] == 2 ? o2x : o3x, oy = bitOf[i] == 2 ? o2y : o3y;
-    int lx = ((fieldStillCol(bitOf[i], mx) + ox) % L->w[i] + L->w[i]) % L->w[i], ly = ((my + oy) % L->h[i] + L->h[i]) % L->h[i];
-    size_t q = (size_t)ly * L->w[i] + lx;
-    if (!L->cov[i][q]) continue;
-    memcpy(out, L->rgb[i] + q * 3, 3); return bitOf[i];
+// A layer that goes on past the edge (bit 2 BG2, 4 BG3), at map pixel (mx, my): 0 nothing, 4 a pixel, 12 one of a
+// priority-1 tile.
+static int beyondPx(const CtSceneLayers* L, int bit, int mx, int my, int ox, int oy, uint8_t* out) {
+  if (bit == 4 && g_bg3RowOn && my >= g_bg3RowY0 && my - g_bg3RowY0 < CAMH) ox += g_bg3RowDx[my - g_bg3RowY0];
+  const int col = fieldStillCol(bit, mx) + ox;
+  for (int k = 1; k >= 0; k--) {
+    const int i = bit == 2 ? 1 + 2 * k : 5 * k;    // (CtSceneLayers' order: BG2 1 / 3, BG3 0 / 5)
+    if (!L->rgb[i] || L->w[i] <= 0 || L->h[i] <= 0) continue;
+    const size_t q = (size_t)wrapTo(my + oy, L->h[i]) * L->w[i] + wrapTo(col, L->w[i]);
+    if (L->cov[i][q]) { memcpy(out, L->rgb[i] + q * 3, 3); return k ? 12 : 4; }
   }
-  memcpy(out, L->backdrop, 3); return 0;
+  return 0;
+}
+// The room's own map past its edge, for the colour math: its void is tiles of BG1/BG2, or nothing (the backdrop). The map's
+// layer at the edge, on that row, tells.
+int fieldPastEdgeLayer(const CtFrameMap* m, int mx, int my) {
+  const CtFrameEdge* e = &m->edge;
+  if (!m->cov || m->covW <= 0 || m->covH <= 0) return 1;
+  const int x = mx < e->x0 ? e->x0 : mx >= e->x1 ? e->x1 - 1 : mx, y = my < e->y0 ? e->y0 : my >= e->y1 ? e->y1 - 1 : my;
+  return m->cov[(size_t)((y % m->covH + m->covH) % m->covH) * m->covW + (size_t)((x % m->covW + m->covW) % m->covW)];
+}
+// The room's void past its edge: black, or the margins' fill.
+void fieldPastVoid(const CtFrameEdge* e, uint8_t* out) {
+  const FieldWideExtPic* p = e->ext;
+  if (!p || !p->fill) memset(out, 0, 3);
+  else if (!p->fillInk) fieldBackdropRgb(out);
+  else memcpy(out, CtFieldScenePalette(p->sd) + p->fillInk * 3, 3);
+}
+// One pixel past the room's edge, composed as the PPU composes one in the room (field_wide.h FieldPastPx): what stands
+// there -- the margins' planes, the backgrounds going on (`backs`), the room's void -- is put on the main screen and on the
+// sub screen by TM / TS, each takes its top layer, and fieldPastEdgeMath then does the colour math. The room's void is
+// black, opaque BG1/BG2 (a margin of one tile everywhere, a fill, is its picture): a background of the main screen goes on
+// over it, and on the sub screen it is what that background is halved with (the domes' fog, 0DA). `inY`: inside the
+// mask's rows, where the margins are; `o`: BG2's and BG3's offsets there (o2x, o2y, o3x, o3y).
+int fieldPastEdge(const CtFrameMap* map, const int o[4], int mx, int my, int backs, int inY, FieldPastPx* q) {
+  static const CtSceneLayers noL;
+  const CtFrameEdge* e = &map->edge; const CtSceneLayers* L = map->layers ? map->layers : &noL;
+  const FieldWideExtPic* p = e->ext && inY && fieldWideExtInCols(e->ext, mx) ? e->ext : NULL;
+  uint8_t c[4][3] = { { 0 } };                     // the void's colour, BG1's (or a high tile's), BG2's, BG3's
+  int c1 = 0, c2 = 0, c3 = 0, fill = 0;            // ...and what of each is there: c1 2 = a high tile, c3 4 / 12 as beyondPx
+  if (inY) fieldPastVoid(e, c[0]);
+  if (p) {
+    int at[4]; extPixels(p, mx, my, o, e->bgX, c, at);
+    c1 = at[1]; c2 = at[2]; c3 = at[3];
+    if (c1 == 2 && c3 && fieldWideExtGlowEnd(p, mx, my)) c1 = 0;   // (the glow's lowest row: the band's)
+    if (p->fill && (c1 | c2 | c3)) { fill = c2 && !c1 ? 2 : 1; if (p->fillInk) memcpy(c[0], c[c1 ? 1 : c2 ? 2 : 3], 3); c1 = c2 = c3 = 0; }
+  }
+  const int drawn = c1 | c2 | c3, live = drawn ? (e->bg & 4) | (e->bgX & 2) : backs;
+  if (c1 && (L->mainT & 1)) c2 = 0;                // (the margins' BG2 under their BG1 is drawn to be hidden: no sub pixel)
+  if (c3 == 32) c3 = 0;
+  int going = 0;
+  if (!c2 && (live & 2)) going = c2 = beyondPx(L, 2, mx, my, o[0], o[1], c[2]);
+  // (the room's BG2 going on under the margins where they draw nothing of theirs, or only what the main screen does not hold)
+  else if (!c2 && p && !fill && (drawn ? !c1 || !(L->mainT & 1) : !backs) && (L->mainT & 2)) going = c2 = beyondPx(L, 2, mx, my, o[0], o[1], c[2]);
+  if (!c3 && (live & 4) && (!drawn || (e->bgX & 4) || e->wrapX)) c3 = beyondPx(L, 4, mx, my, o[2], o[3], c[3]);
+  const int lay1 = c1 == 2 && !(L->mainT & 1) ? 2 : 1;   // (a high tile is BG1's or BG2's: the margins do not say which)
+  int top[2]; const int T[2] = { L->mainT, L->subT };
+  for (int s = 0; s < 2; s++)
+    top[s] = (T[s] & 4) && (c3 & 8) ? 3 : c1 && (T[s] & lay1) ? 1 : c2 && (T[s] & 2) ? 2 : (T[s] & 4) && c3 ? 3 : 0;
+  if (!top[0] && top[1] == 1 && !(live & L->mainT)) { top[0] = 1; top[1] = 0; }   // (a margin the main screen does not hold)
+  const int voidHere = !drawn;
+  if (voidHere && (T[1] & 3) && top[1] == 3 && !(c3 & 8)) top[1] = 0;             // (the void is over BG3's low tiles there)
+  q->hasSub = top[1] ? 1 : voidHere && (T[1] & 3) ? (top[0] ? 1 : 2) : 0;
+  q->subLay = (uint8_t)(top[1] == 1 ? lay1 : top[1] == 2 ? 2 : top[1] ? 4 : 0);
+  memcpy(q->sub, c[top[1]], 3);
+  if (top[0]) {
+    memcpy(q->rgb, c[top[0]], 3);
+    q->lay = q->fixLay = (uint8_t)(top[0] == 1 ? lay1 : top[0] == 2 ? 2 : 4);
+  } else {
+    if (fill && !((backs & 4) && !(T[0] & 3))) memcpy(q->rgb, c[0], 3);
+    else if (backs) memcpy(q->rgb, L->backdrop, 3);
+    else if (p) fieldBackdropRgb(q->rgb);
+    else memset(q->rgb, 0, 3);
+    q->lay = (uint8_t)((T[0] & 3) ? (T[0] & 3) : 0x20);
+    q->fixLay = fieldPastEdgeLayer(map, mx, my) ? q->lay : 0x20;
+  }
+  if (drawn) return q->from = c1 == 2 ? PAST_HIGH : !c1 && c2 && !going ? PAST_LOW2 : PAST_LOW;
+  if (top[0]) return q->from = top[0] == 2 && !(live & 2) ? PAST_GOING : PAST_LIVE;
+  return q->from = fill ? fill == 2 ? PAST_LOW2 : PAST_LOW : p && !backs ? PAST_BACKDROP : PAST_VOID;
+}
+// The colour math of that pixel, as a pixel of the room gets it from the bake and from fieldColWindowApply: the sub
+// screen's pixel, or the fixed colour (a flash, a tint) where there is none, inside the colour window when one is up.
+// `fw` NULL: the bake's alone (a fight's picture takes its own math after). x: the picture's column; line: the window's row.
+void fieldPastEdgeMath(const CtFrameMap* map, const CtFrameWindows* fw, int x, int line, FieldPastPx* q) {
+  const CtSceneLayers* L = map->layers;
+  if (fw && fw->colOn) {
+    const int l = (fw->colL[line] < 0 ? 0 : fw->colL[line]) + g_fx, r = (fw->colR[line] >= CAMW ? CAMW - 1 : fw->colR[line]) + g_fx;
+    const int in = x >= l && x <= r, useSub = fw->colAddSub && q->hasSub;
+    if (fw->colPrevent == 3 || (fw->colPrevent == 1 && !in) || (fw->colPrevent == 2 && in) || !(fw->colMath & q->fixLay)) return;
+    const uint8_t fix[3] = { (uint8_t)(fw->colFix[0] << 3), (uint8_t)(fw->colFix[1] << 3), (uint8_t)(fw->colFix[2] << 3) };
+    CtLayerMix(q->rgb, useSub ? q->sub : fix, fw->colMath & 0x80, useSub ? fw->colMath & 0x40 : fw->colHalf);
+    return;
+  }
+  if (L && q->hasSub == 1 && (q->lay == 0x20 ? L->backEn : q->lay & L->blendEn)) CtLayerMix(q->rgb, q->sub, L->subOp, L->half);
+  else if (fw && fw->colFixMap && (fw->colMath & q->fixLay) && !(fw->colAddSub && (q->hasSub || !map->subRgb))) {
+    const uint8_t fix[3] = { (uint8_t)(fw->colFix[0] << 3), (uint8_t)(fw->colFix[1] << 3), (uint8_t)(fw->colFix[2] << 3) };
+    CtLayerMix(q->rgb, fix, fw->colMath & 0x80, fw->colHalf);
+  }
 }

@@ -326,8 +326,9 @@ extern "C" int CtOverlayFrame(void) {
                           "in the sky, not three, and the planet mirrored past the original 256 columns instead of\n"
                           "repeated. Magus's castle's sky is drawn 5 lines higher, so the band of grey over it stays off\n"
                           "the screen. Past 1999 A.D.'s world map (a patch of the world) the sides show 600 A.D.'s\n"
-                          "geography in 1999's own tiles (the map editor can pick another era). Nothing else in the\n"
-                          "game changes.");
+                          "geography in 1999's own tiles (the map editor can pick another era). In the trial, the public\n"
+                          "the Steam margins draw past the room bobs with the room's own. Nothing else in the game\n"
+                          "changes.");
       bool ip = s->interpolate != 0;
       if (ImGui::Checkbox("Frames between (60+ fps)", &ip)) s->interpolate = ip;
       if (ImGui::IsItemHovered())

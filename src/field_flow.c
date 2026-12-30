@@ -106,6 +106,7 @@
 #include "field_flow.h"
 #include "field_frames.h"
 #include "field_wide_scenes.h"
+#include "field_wide_rooms.h"
 #include "field_sound.h"
 #include "field_state.h"
 #include "field_ram.h"
@@ -282,6 +283,7 @@ void fieldTextboxOpenFrame(FieldMain* fm) {
 // main()'s frame loop: the widescreen's off-view anim latch (C0/A902). Moved out unchanged (D8).
 static CtFrameSheetObjs g_sideObjs;      // the objects the sides draw this frame
 static CtFrameSheetObjs g_sideShown;     // ...and those the picture shows (fieldWideObjsPlace)
+static uint64_t g_sideFront, g_sideFrontShown;   // ...bit o: object o is painted after the ROM's own sprites (sideObjFront)
 // The colours of an object the mods draw past the ROM's window: its OBJ palette row ($0F81,X), which a script may have
 // recoloured (op 0x88) and which holds what its sheet does not (C2/8358's weapon colours). The ROM frees the row as the
 // latch falls (C0/734C: another object may take it, a fight or a menu write over it) and gives the object its own colours
@@ -409,10 +411,37 @@ int fieldWidePaintKey(const FieldMain* fm, int o, int ay) {
   const int link = tail && o * 2 == w[FV_PARTY_LEAD] ? 65 : tail && o * 2 == w[FV_PARTY_MEMBER2] ? 64 : o;
   return (fieldPrioLayer(CtSceneActorPrio(fm->f.vm, o)) * 1024 + band) * 128 + link;
 }
+// The frame the mods show object `o` in where the ROM draws none of it. A class-3 sprite never reaches the anim drain: it
+// keeps frame 0, staged as it loaded (C0/47DC -> C0/E12A), as in the view (fieldAnimTickFrame). The Dragon Tank's body has an
+// empty frame 1 in its walk.
+int fieldFarObjFrame(FieldMain* fm, AnimPlay* play, int o, int sp, int moving, int facing, int none) {
+  if (o != fm->pObj && (CtSceneMem7E(fm->f.vm)[FV_OBJ_CLASS + o * 2] & 3) == 3) return 0;
+  int mode, id, idle, loop, frame; const int gen = CtSceneActorAnim(fm->f.vm, o, &mode, &id, &idle, &loop, &frame);
+  uint32_t len = 0; const uint8_t* anim = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)sp, &len);
+  return anim ? animTickActor(play, anim, len, mode, id, idle, loop, frame, gen, moving, 0, CtSceneActorMoveAnim(fm->f.vm, o), facing, NULL) : none;
+}
+// An object of the sides that stands before every one of the ROM's own near it, and past the 256 columns, which stay the ROM's.
+// The ROM latches a figure made of several objects over some frames (the Dragon Tank: its body a frame before its wheel), and
+// the part still the sides' would go behind the parts already the ROM's.
+static int sideObjFront(FieldMain* fm, int spr, int frame, int ax, int ay, int key) {
+  int near = 0;
+  for (int r = 0; r < fm->nact && r < 64; r++) {
+    if (!CtFieldDrawn(r)) continue;
+    int pl, sp, rx, ry, fa; CtSceneActor(fm->f.vm, r, &pl, &sp, &rx, &ry, &fa);
+    if (abs(rx - ax) >= 64 || abs(ry - ay) >= 64) continue;     // (figures of the usual sizes do not touch)
+    if (fieldWidePaintKey(fm, r, ry) > key) return 0;
+    near = 1;
+  }
+  uint32_t len = 0; const uint8_t* sheet = near && spr >= 0 ? CtAssetGet(&fm->assets, CT_ASSET_SPRITE, (uint32_t)spr, &len) : NULL;
+  int box[4];                                                   // (its opaque pixels: x0, y0, x1, y1)
+  if (!sheet || !CtComposeSpriteHalves(sheet, len, frame, fm->sidx, fm->spal, box, NULL)) return 0;
+  const int left = ax - fm->camx - CT_SPR_OX;
+  return left + box[2] < fm->wideX || left + box[0] >= fm->wideX + CAMW;
+}
 void fieldWideLatchFrame(FieldMain* fm) {
   if (fm->f.vm && !fm->battleCompose) CtDrawListAskCheck(fm->seqOpen > 0 ? NULL : CtSceneMem7E(fm->f.vm), fm->frameNo);   // (a sequence has the page for its own data)
   if (fm->menuPhase == MENU_PHASE_PAUSE) return;    // (the Start pause holds the loop: the sides' objects stand as they were)
-  g_sideObjs.n = 0;
+  g_sideObjs.n = 0; g_sideFront = 0;
   static int mods;                                 // (an option was on: turned off, the rows are not followed. A fight only stops them)
   if (hostWideW() <= CAMW && hostPicH() <= CAMH) { if (mods) objRowsReset(); mods = 0; }
   else mods = 1;
@@ -423,7 +452,7 @@ void fieldWideLatchFrame(FieldMain* fm) {
     int romList[64];
     for (int o = 0; o < 64; o++) romList[o] = CtFieldDrawn(o);
     for (int k = 0; k < fm->n; k++) if (fm->sten[k] && fm->order[k] >= 0 && fm->order[k] < 64) romList[fm->order[k]] = 0;
-    const WideSceneView view = { fm->f.loc, fm->frameNo, fm->camx, fm->wideX, fm->wideW };
+    const WideSceneView view = { fm->f.loc, fm->frameNo, fm->camx, fm->wideX, fm->wideW, fm->camy };
     fieldWideScenesStep(fm->f.vm, &view, romList);
     int key[64];                                   // (their paint order)
     for (int o = 0; o < fm->nact && o < 64; o++) {   // (the lead too: a scene walks it out of the window like any object --
@@ -445,14 +474,13 @@ void fieldWideLatchFrame(FieldMain* fm) {
       if (sx > fm->wideX - 24 && sx < fm->wideX + CAMW + 24 && !shown && !own) continue;
       if (sx < -48 || sx >= fm->wideW + 48 || sy < -16 || sy >= CAMH + 64) continue;
       const int tp = (w7[FV_OBJ_PRIO + o * 2] >> 4) & 3, bp = (w7[FV_OBJ_PRIO + 1 + o * 2] >> 4) & 3;   // each half's OBJ priority
-      int am, ai, ail, alp, ast, agen = CtSceneActorAnim(fm->f.vm, o, &am, &ai, &ail, &alp, &ast);
-      uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)sp, &al);
-      int af = an ? animTickActor(&fm->sidePlay[o], an, al, am, ai, ail, alp, ast, agen, own ? own->moving : CtSceneActorMoving(fm->f.vm, o), 0,
-                                  CtSceneActorMoveAnim(fm->f.vm, o), fa, NULL) : (fm->actorAf[o] < 0 ? 0 : fm->actorAf[o]);
+      const int af = fieldFarObjFrame(fm, &fm->sidePlay[o], o, sp, own ? own->moving : CtSceneActorMoving(fm->f.vm, o), fa,
+                                      fm->actorAf[o] < 0 ? 0 : fm->actorAf[o]);
       int j = g_sideObjs.n++;
       const int k = fieldWidePaintKey(fm, o, ay);
       for (; j > 0 && key[j - 1] > k; j--) { g_sideObjs.e[j] = g_sideObjs.e[j - 1]; key[j] = key[j - 1]; }
       key[j] = k;
+      if (sideObjFront(fm, sp, af, ax, ay, k)) g_sideFront |= 1ull << o;
       g_sideObjs.e[j] = (CtFrameSheetObj){ (int16_t)o, (int16_t)sp, (int16_t)af, (int16_t)ax, (int16_t)ay, (uint8_t)tp, (uint8_t)bp, -1 };
       fm->sideShown[o] = 1;
     }
@@ -460,19 +488,27 @@ void fieldWideLatchFrame(FieldMain* fm) {
 }
 const CtFrameSheetObjs* fieldWideObjs(void) { return &g_sideShown; }
 // This picture's: the last one's where the ROM's own sprites are kept (fieldNmiObjs).
-void fieldWideObjsPlace(const FieldMain* fm) { if (!fm->modObjsHeld) g_sideShown = g_sideObjs; }
+void fieldWideObjsPlace(const FieldMain* fm) {
+  if (fm->modObjsHeld) return;
+  g_sideShown.n = 0;
+  for (int k = 0; k < g_sideObjs.n; k++)             // (none of a room the picture leaves out)
+    if (!fieldRoomsAwayAt(g_sideObjs.e[k].x, g_sideObjs.e[k].y)) g_sideShown.e[g_sideShown.n++] = g_sideObjs.e[k];
+  g_sideFrontShown = g_sideFront;
+}
 // The animation frame the sides show object `o` in this frame, or -1: not theirs.
 int fieldWideObjFrame(int o) {
   for (int k = 0; k < g_sideObjs.n; k++) if (g_sideObjs.e[k].obj == o) return g_sideObjs.e[k].af;
   return -1;
 }
-// ...and their drawing, behind the ROM's own sprites, by the view's rules: each half at its OBJ priority, a half of
-// priority 0 / 1 behind the map (`sten`, the view's) -- for an object standing in the room; past its edge there is no map.
-// `hd`: the replaced figures (field_hd.h), or NULL.
-void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const CtStencilSrc* sten, CtHdFrame* hd) {
+// ...and their drawing, behind the ROM's own sprites or (`front`: sideObjFront) over them, by the view's rules: each half at
+// its OBJ priority, a half of priority 0 / 1 behind the map (`sten`, the view's) -- for an object standing in the room; past its edge there is no map.
+// `hd`: the replaced figures (field_hd.h), or NULL; with them, all go behind (their order is fieldHdDecide's).
+void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const CtStencilSrc* sten, CtHdFrame* hd, int front) {
   const CtFrameEdge* edge = &map->edge;
+  if (front && (hd || !g_sideFrontShown)) return;
   for (int k = 0; k < g_sideShown.n; k++) {
     const CtFrameSheetObj* q = &g_sideShown.e[k];
+    if (!hd && (int)(g_sideFrontShown >> q->obj & 1) != front) continue;
     g_motOwn = CtMotSprite(fm->mot, q->obj, q->x, q->y);
     const CtStencilSrc* st = edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL;
     g_bObjPalCur = fieldWideObjPal(fm, q->obj);

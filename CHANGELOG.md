@@ -14,6 +14,31 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - F1 has *Restart the game*, the console's RESET button: back to the title, after a question. Saves stay; what was not saved is
   lost. Where the game cannot restart at once it says it is about to, and does so within two seconds.
 
+### Widescreen and frames between
+- The shapes of battle techs keep their form at the sides of the picture: Aura Whirl's ring, the Flare's disc and the other
+  circles stay round, and the beams of Lightning 2 go on along their own line. They turned into flat bars past the game's own
+  picture. In the taller picture they close above the game's own lines too.
+- With the frames between on, the thin line of sky or black that blinked at the very edge of the wide picture, as a room's side
+  left it, is gone.
+- With the frames between on, the fog of a fight glides as it does in the room: it moved a whole pixel every eight frames.
+- What stands past a room's edge has the room's own light and tint: the fog of the ruined domes and of the Denadoro Mountains,
+  the snow of Death Peak, the light of Mt. Woe and the waves round Lavos no longer change at the edge.
+- A flash of the whole screen, as when Marle vanishes in the castle, reaches the sides too: they stayed black.
+- With the Steam margins, the flying Epoch's rooms have no plain strip beside the water, the room in Zeal's palace has no black
+  corners at the bottom, and Spekkio's room is black all round.
+- Truce Canyon: the bird that carries an imp no longer hangs in the picture on the way back, nor stays there after the fight.
+- The Dragon Tank rolls in whole: its body vanished for ten frames as it began to move, and its wheel for one.
+- The Epoch's first take-off shows the shaft it runs down, as on the SNES: pieces of the hangar and black bars jumped past.
+- The winged Epoch over the sea has water at both sides, and no second pair of wings to its right.
+- The sides, *Fill the bottom lines* and the taller picture no longer show pieces of another room of the same map: the cells
+  beside the prison's, a second bridge under the prison's, the top of the next room in the Geno Dome and in the Arris Dome.
+- In the gate's tunnel the rays go on into the sides, and above and below the picture: they folded back at the edges of the old
+  picture. The tunnel opens and closes as a circle to the end: its last frame was a band from side to side. Between two frames
+  the circle is round as well.
+- On the Day of Lavos the rain of fire falls in the sides too, and the static that ends the record covers the whole picture.
+- In the trial, with *Steam margins* and *Scene adjustments* on, the public past the room's edge moves with the public in the room:
+  it sat still while the others jumped.
+
 ### Battle
 - As a fight of the demo opens, the time bars of the second and third characters are empty, as on the cartridge: they stood full
   and grey for four frames.

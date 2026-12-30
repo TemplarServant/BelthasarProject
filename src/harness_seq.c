@@ -435,7 +435,6 @@ int runRacePicCmp(const char* romPath, const char* statePath, const char* btns, 
     static uint8_t wide[(256 + 2 * 256) * 224 * 3]; int wside = getenv("RACEPICCMP_WIDE") ? atoi(getenv("RACEPICCMP_WIDE")) : 0;
     if (wside > 0 && wside <= 256) { g_seqPicWideSide = wside; g_seqPicWideOut = wide;
                                      g_seqPicWideSkip = getenv("RACEPICCMP_SKIP") ? (int)strtol(getenv("RACEPICCMP_SKIP"), NULL, 16) : 0;
-                                     g_seqPicWideSubTexture = getenv("RACEPICCMP_SUBTEX") != NULL;
                                      g_seqPicWideSkipModes = getenv("RACEPICCMP_SKIPMODES") ? (int)strtol(getenv("RACEPICCMP_SKIPMODES"), NULL, 16) : 0;
                                      if (getenv("RACEPICCMP_E6")) { CtSceneArtEntry6Set(getenv("RACEPICCMP_STEAM") != NULL); g_seqPicArt = CtSceneArtEntry6; }
                                      else if (getenv("RACEPICCMP_ART") || getenv("RACEPICCMP_STEAM")) {
@@ -446,7 +445,7 @@ int runRacePicCmp(const char* romPath, const char* statePath, const char* btns, 
       if (e5) CtEntry5PicIrq(&sp, rgb);                              // (its V-IRQ blanks the bottom lines)
       if (getenv("RACEPICCMP_BENCH")) { benchT += (double)(clock() - t0) / CLOCKS_PER_SEC; benchN++;
         if (benchN % 100 == 0) printf("racepiccmp: bench %d frames, %.2f ms a frame\n", benchN, 1000.0 * benchT / benchN); } }
-    g_seqPicWideSide = 0; g_seqPicWideOut = NULL; g_seqPicArt = NULL; g_seqPicWideSkip = 0; g_seqPicWideSkipModes = 0; g_seqPicWideSubTexture = 0;
+    g_seqPicWideSide = 0; g_seqPicWideOut = NULL; g_seqPicArt = NULL; g_seqPicWideSkip = 0; g_seqPicWideSkipModes = 0;
     uint32_t fr = s->frames;
     while (!s->inVblank && fr == s->frames) rpcOp(s, k);
     // (entry 5: the map the port sends is the one the cartridge's hook sent: rpc5Op copies it at $7E:783C)
@@ -536,8 +535,49 @@ int runRacePicCmp(const char* romPath, const char* statePath, const char* btns, 
 // state); its WRAM, VRAM and CGRAM there open the native stage. At the start of each vblank WRAM, VRAM / CGRAM / OAM and
 // the picture are compared; memory from the poll's frame on (before it the NMI-off setup is still in progress). At the
 // `JML $C0:0000` the WRAM handed to the reboot is compared. GWARPCMP_WRAMAT=<k>: the differing WRAM ranges at frame k.
+// GWARPCMP_SIDES=1: the widescreen's sides of the same warp (a mod), against what they must be: gwarpSides.
 // GWARPCMP_NODUMP=<ct_assets.dat>: the native warp gets an empty image and the container's tables (a player's run).
 #include "seq_gwarp.h"
+#include "bank7f_ram.h"
+// The warp's sides, a frame at a time on a copy of its picture. The rays past the edge are the sprites' own inside it; the
+// opening disc leaves the sides black and the closing one leaves them lit, on every line, up to its last radius; the middle
+// is the screen's own picture.
+typedef struct { int rayDiff, rayPast, scaleDiff, midDiff, opening, openingLit, closing, closingDark; uint32_t hash; } GwarpSides;
+static void gwarpSides(GwarpSides* q, const CtGwarp* g, const CtSeqStagePic* sp, const uint8_t* w, const uint8_t* rgb) {
+  enum { SIDE = 71, W = 256 + 2 * SIDE, TILE_ROW = 16 * 32, RADIUS = 0x0500 + 0x23 };
+  static CtSeqStagePic copy; static uint8_t mid[256 * 224 * 3], wide[W * 224 * 3];
+  const CtSeqPicTunnel* tunnel = CtGwarpTunnel(g);
+  if (!q->hash) {
+    q->hash = 2166136261u;
+    for (int y = 0; y < CT_SEQ_TUNNEL_H; y++) for (int x = 0; x < CT_SEQ_TUNNEL_W; x++) {
+      if (x >= 128 || y >= 128) { q->rayPast += tunnel->rays[y][x] != 0; continue; }
+      const uint8_t* t = w + B7_IMAGE(B7_GW_SPRITE_TILES) + (y >> 3) * TILE_ROW + (x >> 3) * 32 + (y & 7) * 2;
+      const int b = 7 - (x & 7), v = (t[0] >> b & 1) | (t[1] >> b & 1) << 1 | (t[16] >> b & 1) << 2 | (t[17] >> b & 1) << 3;
+      q->rayDiff += tunnel->rays[y][x] != (v ? 0x80 | v : 0);
+    }
+  }
+  for (int i = 0; i < 224; i++) {                                      // (the scale: the table's words for the 224 lines)
+    const uint8_t* m = w + B7_IMAGE(B7_GW_M7AB_LINES) + 4 * (16 + i);
+    q->scaleDiff += (int16_t)(m[0] | m[1] << 8) != tunnel->scale[i < 112 ? 111 - i : i - 112];
+  }
+  copy = *sp;
+  g_seqPicWideSide = SIDE; g_seqPicWideOut = wide; g_seqPicTunnel = tunnel;
+  CtSeqStagePicFrame(&copy, w, mid);
+  g_seqPicWideSide = 0; g_seqPicWideOut = NULL; g_seqPicTunnel = NULL;
+  q->midDiff += memcmp(mid, rgb, sizeof mid) != 0;
+  const int disc = w[RADIUS] != 0, opening = disc && (sp->p.r[0x23] & 1), closing = disc && !opening;   // (W12SEL: inverted, then plain)
+  q->opening += opening; q->closing += closing;
+  for (int y = 0; y < 224; y++) {
+    int lit = 0;
+    for (int x = 0; x < W; x++) {
+      if (x == SIDE) x += 256;
+      const uint8_t* o = wide + (y * W + x) * 3;
+      lit += (o[0] | o[1] | o[2]) != 0;
+      for (int i = 0; i < 3; i++) q->hash = (q->hash ^ o[i]) * 16777619u;
+    }
+    q->openingLit += opening && lit; q->closingDark += closing && !lit;
+  }
+}
 int runGwarpCmp(const char* romPath, const char* statePath, int frames) {
   uint8_t* rom = NULL;
   Snes* s = ctLoadStateOracle(romPath, statePath, &rom);
@@ -568,7 +608,7 @@ int runGwarpCmp(const char* romPath, const char* statePath, int frames) {
   memcpy(sp.p.oam, s->ppu->oam, sizeof sp.p.oam); memcpy(sp.p.highOam, s->ppu->highOam, sizeof sp.p.highOam);   // (the field's, until the first NMI's DMA)
   seqPicFromPpu(&q, s->ppu);
   printf("gwarpcmp: the registers the warp never writes, on the cartridge at the hand-off: M7SEL $211A=%02X\n", q.r[0x1A]);
-  static CtGwarp gw;
+  static CtGwarp gw; GwarpSides sides = { 0 };
   if (CtGwarpOpen(&gw, w, op, &sp, romImg, romLen) < 0) { printf("gwarpcmp: open failed\n"); return 1; }
   int firstW = -1, firstS = -1, firstP = -1, badW = 0, badS = 0, badP = 0, graded = 0, gradedR = 0, badR = 0, firstR = -1, litFrames = 0, firstLit = -1, exitK = -1, wramAt = getenv("GWARPCMP_WRAMAT") ? atoi(getenv("GWARPCMP_WRAMAT")) : -1;
   for (int k = 1; k <= frames; k++) {
@@ -639,6 +679,7 @@ int runGwarpCmp(const char* romPath, const char* statePath, int frames) {
       if (pb) { badP++; if (firstP < 0) { firstP = k; printf("gwarpcmp: frame %d: %d px differ\n", k, pb); } }
       int lit = 0; for (int i = 0; i < 256 * 224 * 3; i++) if (rgb[i]) { lit = 1; break; }
       litFrames += lit; if (lit && firstLit < 0) firstLit = k;
+      if (lit && getenv("GWARPCMP_SIDES")) gwarpSides(&sides, &gw, &sp, w, rgb);
     }
     if (getenv("GWARPCMP_VERBOSE")) printf("gwarpcmp: f%d $051B=%04X wram %d vram %d cgram %d oam %d\n", k, w[FR_GWARP_NMI_COUNT] | (w[FR_GWARP_NMI_COUNT + 1] << 8), wb, vb, cb, ob);
     if (st) break;
@@ -648,6 +689,9 @@ int runGwarpCmp(const char* romPath, const char* statePath, int frames) {
          exitK > 0 ? "native JML C0:0000" : "no exit", graded, badW, badS, firstW, firstS, gradedR, badR, firstR, badP, firstP,
          (exitK > 0 && !badW && !badS && !badR && !badP) ? " -- IDENTICAL" : "");
   if (exitK > 0) printf("gwarpcmp: FF %02X exits at frame %d; %d frames lit, the first %d\n", op, exitK, litFrames, firstLit);
+  if (sides.hash)
+    printf("gwarpcmp: FF %02X sides: rays inside the screen's quarter %d px unlike the sprites', %d px past it, %d line scales unlike the table's; %d opening frames, %d side lines lit; "
+           "%d closing, %d dark; %d middles unlike the screen's; pictures %08X\n", op, sides.rayDiff, sides.rayPast, sides.scaleDiff, sides.opening, sides.openingLit, sides.closing, sides.closingDark, sides.midDiff, sides.hash);
   CtOracleDestroy(s); free(rom);
   return 0;
 }

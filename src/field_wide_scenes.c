@@ -9,7 +9,8 @@ enum {
   SIDE_ENTERS,        // placed beside the view, then walks in: its picture has walked there from the frame's edge
   SIDE_LEAVES,        // walks out and is hidden beside the view: its picture walks on, out of the frame
   SIDE_GOES,          // walks beside the view and is then set farther along, on a tile: its picture walks there
-  SIDE_STAYS,         // hidden until the lead comes near, always shown on one tile: its picture stands there meanwhile
+  SIDE_STAYS,         // hidden until the lead comes near, always shown on one tile: its picture stands there meanwhile. Not once
+                      //  the view has shown the tile empty, nor when the object that shows it (`who`) is gone
   SIDE_WAITS,         // shown beside the view for what comes after the next fight: no picture until then
 };
 enum { TO_LEFT = -1, TO_RIGHT = 1, FACE_LEFT = 2, FACE_RIGHT = 3 };
@@ -35,8 +36,8 @@ static const SideScene kSideScenes[] = {
   { 0x02F, 15, SIDE_ENTERS, 0, 0x03D1, TO_RIGHT, 32, 32, 0x28, 0x32 },
   { 0x02F, 16, SIDE_ENTERS, 0, 0x03D5, TO_RIGHT, 32, 32, 0x28, 0x32 },
   { 0x02F, 17, SIDE_ENTERS, 0, 0x03D9, TO_RIGHT, 32, 32, 0x28, 0x32 },
-  // Truce Canyon: the bird by the ledge.
-  { 0x070, 11, SIDE_STAYS, 0, 0, 0, 0, 0, 0x0B, 0x04 },
+  // Truce Canyon: the bird by the ledge. Object 10 shows it by the lead's place, until the fight there removes object 10.
+  { 0x070, 11, SIDE_STAYS, 10, 0, 0, 0, 0, 0x0B, 0x04 },
   // Zenan Bridge, the first visit: a knight walks off to the left.
   { 0x087, 21, SIDE_GOES, 0, 0, TO_LEFT, 32, 0, 0x26, 0x08 },
   // The second: the three fallen knights, set aside for after the fight; then Zombor's bones, flying in one by one.
@@ -67,6 +68,15 @@ static const struct { uint16_t loc; uint8_t obj, op[5]; } kTinted[] = {
 const uint8_t* fieldWideSceneTint(int loc, int o) {
   for (int k = 0; k < (int)(sizeof kTinted / sizeof kTinted[0]); k++) if (kTinted[k].loc == loc && kTinted[k].obj == o) return kTinted[k].op;
   return NULL;
+}
+// A room whose camera never moves from its first 256 columns, over backgrounds that repeat every 256: they go on at both sides,
+// and what its front (BG1) has past column `front` -- parts the scene never shows -- is left out.
+static const struct { uint16_t loc, front; } kOpenRooms[] = {
+  { 0x1D9, 256 },   // the winged Epoch over the sea: a second pair of wings stood to its right
+};
+int fieldWideSceneFront(int loc) {
+  for (int k = 0; k < (int)(sizeof kOpenRooms / sizeof kOpenRooms[0]); k++) if (kOpenRooms[k].loc == loc) return kOpenRooms[k].front;
+  return 0;
 }
 enum { SIDE_SCENES = sizeof kSideScenes / sizeof kSideScenes[0] };
 
@@ -120,7 +130,10 @@ static int sideSceneStep(const CtScene* vm, const WideSceneView* v, const SideSc
       return 1; }
     case SIDE_STAYS:
       q->x = s->tx * 16 + 8; q->y = s->ty * 16 + 15; q->moving = 0; q->facing = fa;
-      return alive && !vis;
+      if (vis) st->on = 0;
+      else if (q->x > v->camx + v->wideX - SIDE_BODY && q->x < v->camx + v->wideX + CAMW + SIDE_BODY &&
+               q->y > v->camy && q->y < v->camy + CAMH + 2 * SIDE_BODY) st->on = 1;     // (on: seen empty)
+      return alive && !vis && !st->on && !(w[FV_OBJ_STATE + s->who * 2] & 0x80);
     default:                                                                         // SIDE_WAITS
       if (now) st->on = 1;
       q->out = 1;

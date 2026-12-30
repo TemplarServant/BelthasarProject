@@ -657,6 +657,22 @@ static int owPlacardFig(const CtFrameWorldFigs* fg) {
     if (fg->e[i].cls == OWOBJ_CLASS_VM && fg->e[i].descBank == 0xC3 && CtWorldAnimIdForDesc(fg->e[i].desc, 0x75, 0x7B) >= 0) return i;
   return -1;
 }
+// What falls at a random one of the 256 columns (1999's rain of fire, its blasts with it) falls in the widescreen's sides
+// as thickly: the same figure again 256 columns to each side, where it stands wholly out of the SNES's columns. No draw of
+// the random numbers and no object of the game: more pieces of the picture. They move as the figure they repeat.
+static void owRandomPlacesInSides(CtFrameWorldObjs* fo, const CtFrameWorldFigs* fg) {
+  enum { REACH = 24 };                                         // (the largest blast's half)
+  for (int k = 0, n = fo->pieceN; k < n; k++) {
+    const CtFrameWorldFig* f = &fg->e[fo->piece[k].fig];
+    if (!f->randomPlace) continue;
+    for (int dx = -CAMW; dx <= CAMW; dx += 2 * CAMW) {
+      if (f->x + dx > -REACH && f->x + dx < CAMW + REACH) continue;
+      if (fo->pieceN >= CT_FRAME_FREE_MAX) return;
+      CtFrameObjFree* q = &fo->piece[fo->pieceN++];
+      *q = fo->piece[k]; q->x = (int16_t)(q->x + dx);
+    }
+  }
+}
 // The world's sprite part and its figures, once a frame: after the pass, before the first compose. In a picture of W x H
 // past the SNES's (a mod) the era placard keeps its place against the picture's left and bottom edges.
 static void owFrameObjsFill(CtFrameWorldObjs* fo, CtFrameWorldFigs* fg, const World* w, const CtFramePalette* fp, int W, int H) {
@@ -678,6 +694,7 @@ static void owFrameObjsFill(CtFrameWorldObjs* fo, CtFrameWorldFigs* fg, const Wo
     q->pal = (uint8_t)((P->word & 0x0E00) >> 9); q->prio = (uint8_t)((P->word & 0x3000) >> 12);
     q->fig = P->fig;
   }
+  if (W > CAMW) owRandomPlacesInSides(fo, fg);
 }
 
 // ---- the overworld's WINDOW 1 (op 4E -> $C6:E241, field_window_wipe.md sec. 6) ----
