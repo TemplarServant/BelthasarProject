@@ -217,6 +217,15 @@ def run_check(check, root=ROOT, extra_env=None):
         if os.path.exists(sram):
             os.remove(sram)
         env["CT_SRAM"] = sram
+    # Nor are the player's options (ct_settings.ini beside the executable, src/settings.c CtSettingsPath), which an
+    # interactive run reads -- the attract's checks (--scene 433) are such runs: every check plays the game with its
+    # options at their defaults, whatever the shell names, unless it names a file itself.
+    if "CT_SETTINGS" not in (check.get("env") or {}):
+        options = os.path.join(root, "build", "_regress_options", check["name"] + ".ini")
+        os.makedirs(os.path.dirname(options), exist_ok=True)
+        if os.path.exists(options):
+            os.remove(options)
+        env["CT_SETTINGS"] = options
     # "env_rule": what a check needs only under the infinitely fast CPU's switches (CT_ORACLE_NMION_HOLD=1 and
     # CT_ORACLE_IFAST=1, CLAUDE.md) because its premise changes there, e.g. a lockstep whose port runs the rule's clock
     # needs the oracle under the rule too. Without both switches it is not read: the check runs as declared.
