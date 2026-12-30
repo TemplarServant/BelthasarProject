@@ -33,10 +33,14 @@ static inline int owMosY(const CtFrameWorldView* vw, int y, int n) { int l = y +
 // tile's row) or for a tile (its word, the turn at the map's edge) is worked out once, never at a pixel. `buf` holds
 // OW_ROWMAX; the line is where the return points. overworld.md, "Host drawing notes".
 #define OW_PRI 0x80
+// The whole world as the layer's map; NULL where the picture shows the streamed cells instead.
+static inline const CtFrameWorldLand* owLandOf(const CtFrameWorldView* vw, int bg) {
+  return bg < 2 && vw->land && !vw->land->scrambled[bg] ? vw->land : NULL;
+}
 #define OW_ROWMAX (OW_WMAX + 32)            // (a mosaic's pixels before the line, and a tile cut at each end)
 _Static_assert(OW_WMAX == CT_MOT_W, "a line holds the widest picture there is");
 static uint8_t* owMapRow(const CtFrameWorldMap* mp, const CtFrameWorldView* vw, int bg, int wx, int wy, int n, uint8_t* buf) {
-  const CtFrameWorldLand* ld = bg < 2 ? vw->land : NULL;
+  const CtFrameWorldLand* ld = owLandOf(vw, bg);
   const uint8_t (*px)[64] = bg < 2 ? mp->px : mp->px3;
   int c = wx >> 3, r = wy >> 3, cols = 64;
   const uint16_t* row = NULL; const uint8_t* blocks = NULL; const uint16_t* defs = NULL;
@@ -60,10 +64,12 @@ static uint8_t* owMapRow(const CtFrameWorldMap* mp, const CtFrameWorldView* vw, 
 // A layer's scroll on a line as the view's map wants it. The register counts pixels of the 64 x 32 cells the ROM streams
 // round the camera, 512 x 256 that repeat; on the whole world the same line starts at the place nearest the camera.
 static inline int owLandH(const CtFrameWorldView* vw, int bg, uint16_t h) {
-  return vw->land ? vw->land->camX[bg] + ((h - vw->land->camX[bg] + 256) & 511) - 256 : h;
+  const CtFrameWorldLand* ld = owLandOf(vw, bg);
+  return ld ? ld->camX[bg] + ((h - ld->camX[bg] + 256) & 511) - 256 : h;
 }
 static inline int owLandV(const CtFrameWorldView* vw, int bg, uint16_t v) {
-  return vw->land ? vw->land->camY[bg] + ((v - vw->land->camY[bg] + 128) & 255) - 128 : v;
+  const CtFrameWorldLand* ld = owLandOf(vw, bg);
+  return ld ? ld->camY[bg] + ((v - ld->camY[bg] + 128) & 255) - 128 : v;
 }
 // The row of an OAM entry a line shows: the PPU's 8-bit difference, so an entry near line 255 comes in at the top. A placard's
 // piece moved placardDy lower has its place in the picture, not in the OAM: no wrap (issue #446).
@@ -690,6 +696,20 @@ void worldComposeAt(uint8_t* fb, const CtFrameWorld* fr, const CtFrameWorldView*
 // The frame between two overworld frames at `t` (/256), k x k output pixels a picture pixel, drawn from what the
 // frame is made of (OwNat) in worldComposeAt's own order; the screen-fixed pixels come from the frame. 0 = cannot
 // (the caller reprojects). overworld.md, "Host drawing notes".
+// Does the frame hold what owRasterNative does not draw: a line table that moves BG1 or BG2 (the record's static, the waves),
+// or a sub screen added to more than BG3 (the record's green grid) or unlike the main one (the Black Omen's rising)?
+static int owRasterCannot(const CtFrameWorldMap* mp, const CtFrameLines* fl) {
+  if ((fl->cgwsel & 0x02) && ((fl->cgadsub & 0x33) || ((fl->cgadsub & 0x04) && ((fl->ts ^ fl->tm) & 0x13)))) return 1;
+  static const uint8_t scroll[4] = { CT_OWLN_BG1H, CT_OWLN_BG2H, CT_OWLN_BG2V, CT_OWLN_BG1V };
+  const uint16_t plain[4] = { mp->bg1h, mp->bg2h, mp->bg2v, mp->bg1v };
+  if (fl->hdmaen & 0x0E)
+    for (int k = 0; k < 4; k++) {
+      if (!(fl->hdmaen & (k == 3 ? 0x08 : 0x06))) continue;
+      for (int y = 0; y < CAMH; y++)
+        if ((fl->have[y] & (1u << scroll[k])) && ((fl->word[scroll[k]][y] ^ plain[k]) & 0x3FF)) return 1;
+    }
+  return 0;
+}
 static long owFdiv(long a, long b) { long q = a / b; if ((a % b) && ((a < 0) != (b < 0))) q--; return q; }
 static int owWrapD(int d, int n) { d %= n; if (d > n / 2) d -= n; if (d < -n / 2) d += n; return d; }
 int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w1, int t, int k, uint8_t* out) {
@@ -701,6 +721,7 @@ int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t*
   if (abs(dcx) > 32 || abs(dcy) > 32) return 0;
   // (a mosaic's blocks are the screen's, not the map's: this drawer has none, so the caller moves the frame as it was drawn)
   if (owMosaicOn(&N->world->lines, 0) || owMosaicOn(&N->world->lines, 1) || owMosaicOn(&N->world->lines, 2)) return 0;
+  if (owRasterCannot(mp, &N->world->lines)) return 0;               // (...nor these)
   const double tt = t / 256.0, back = 1.0 - tt;
   const int W = w1 * k, H = CAMH * k, X0k = vw->X0 * k;
   double o2x = cur->o2x - back * (cur->o2x - prev->o2x), o2y = cur->o2y - back * (cur->o2y - prev->o2y);

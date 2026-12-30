@@ -48,8 +48,14 @@ CASES = {
     'visit': ('61_zenan_supplies', '087', 18880, 18760, 8),      # the first visit: a knight walks out, and does not vanish midway
     'home': ('29_gate_home', '070', 780, 560, 20),               # the way back: the bird is hidden in the view, before the fight
     'launch': ('109_mt_woe_climb', '0F3', 11900, 11800, 10),     # BG2 driven on its own: rows of the tilemap, not of the map
+    'rain': ('44_day_of_lavos', '1F7', 3816, 3700, 29),          # 1999's rain of fire falls beside the view too (RAIN)
 }
 TANK = ('35_dragon_tank', '01C', 1050, 1027, 1)
+
+# The rain of fire lands at a random one of the view's 256 columns; the sides show the same fire 256 columns on. Each of its
+# colours is brighter than anything on the map; the sides' columns next to the view are not looked at (a blast across the edge
+# is not drawn twice).
+RAIN = ('rain',)
 
 # A text box is centred in the wide picture; the bridge's view stands at column 28 of it while Ozzie speaks, so his box is not
 # where the 256 picture has it. Those frames' pictures are not compared (their pops are counted).
@@ -137,6 +143,19 @@ def sea():
         shutil.rmtree(d, ignore_errors=True)
 
 
+def fire_beside(pics):
+    """(fire pixels in the sides, those not standing 256 columns from the view's own)."""
+    n = unlike = 0
+    for w in pics.values():
+        fire = (w[..., 0] > 200) & (w[..., 1] > 160)
+        side = (w.shape[1] - 256) // 2
+        for a, b in ((fire[:, :side - 48], fire[:, 256:256 + side - 48]),
+                     (fire[:, side + 256 + 48:], fire[:, side + 48:side + side])):
+            n += int(a.sum())
+            unlike += int((a != b).sum())
+    return n, unlike
+
+
 def first_difference(a, b):
     """Where two runs' graded cells ([(frame, {cell: value})] on change) part: a line for a check that fails."""
     for (f, x), (g, y) in zip(a, b):
@@ -164,6 +183,10 @@ def main():
             same = bool(tl) and tl == tl0
             print('wide-scenes: %s loc %s: %d pops; %d pictures, %d without the game\'s own 256 columns; the game\'s run: %s' % (
                 n, CASES[n][1], len(pops), len(off), len(lost), 'same' if same else 'differs'), flush=True)
+            if n in RAIN:
+                fire, unlike = fire_beside(on)
+                print('wide-scenes: %s: %d px of fire beside the view, %d unlike its own' % (n, fire, unlike), flush=True)
+                bad |= not fire or bool(unlike)
             if not same:
                 print('  the cells, on | off: ' + first_difference(tl, tl0))
             for s in pops[:4]:

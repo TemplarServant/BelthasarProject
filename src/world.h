@@ -166,6 +166,8 @@ int CtWorldOamFromFigs(const uint8_t* ram, const CtFrameWorldFigs* figs, uint8_t
 int CtWorldOamBlock(int blk, uint8_t* out);                         // (the widescreen's ghosts) block blk as the last build drew
                                                                     //   it (64 bytes into out); 1 = its script stood on op 0x31
 int CtWorldGhostStep(uint8_t* B, uint16_t scrollH, uint16_t scrollV, CtWorldPiece* out, int max, CtFrameWorldFig* fig);
+void CtWorldRandomPlace(const uint8_t* ram, const uint8_t* B, int on);  // (the widescreen's sides) block B stands at a random
+                                                                    //   one of the 256 columns, and its children do
 int CtWorldOamWide(const CtWorldPiece** out);                       // the last build's pieces, their count
 int  CtWorldObjShown(int blockAddr);        // != 0 iff that block enqueued a frame this frame
 // The lead block's animation: C2/3404's C2/1CDA installs (stand every idle frame, walk on a press, the

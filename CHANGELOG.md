@@ -43,6 +43,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The winged Epoch over the sea has water at both sides, and no second pair of wings to its right.
 - The sides, *Fill the bottom lines* and the taller picture no longer show pieces of another room of the same map: the cells
   beside the prison's, a second bridge under the prison's, the top of the next room in the Geno Dome and in the Arris Dome.
+- In the gate's tunnel the rays go on into the sides, and above and below the picture: they folded back at the edges of the old
+  picture. The tunnel opens and closes as a circle to the end: its last frame was a band from side to side. Between two frames
+  the circle is round as well.
+- On the Day of Lavos the rain of fire falls in the sides too, and the static that ends the record covers the whole picture.
 
 ### Docs
 - The project has a Ko-fi page, <https://ko-fi.com/templarservant>: linked from the README and the repository's Sponsor button.
