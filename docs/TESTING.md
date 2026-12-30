@@ -35,7 +35,7 @@ every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don
 
 - **The oracle cache** (`tools/ctlib/oracle_cache.py`). A `ct.exe --peek / --monitor / --hdma / --fb` run (--fb without --script) is a pure function
   of the binary, its arguments, its environment and the CONTENT of every file an argument or an env
-  value names (+ the ROM); its outputs are enumerated (`--peek`'s OUT + .wram/.vram/.oam, `--fb`'s OUT + .wram, PEEK_SAVE, PEEK_THUMBS,
+  value names (+ the ROM); its outputs are enumerated (`--peek`'s OUT + .wram/.vram/.oam, `--fb`'s OUT + .wram, PEEK_SAVE, PEEK_THUMBS, PEEK_HASHES,
   PEEK_PCM, PEEK_ARAM, CT_DSP_RAWPCM, PEEK_SHOTS' frames). regress.py keys every such run of a check -- its own argv and
   its python tools' (`tools/oracle_cache_site/sitecustomize.py` on PYTHONPATH, CT_ORACLE_CACHE) -- in
   `build/_oracle_cache`, zlib-compressed, LRU-capped at `CT_ORACLE_CACHE_GB` (default 24; it was 8 and sat full).

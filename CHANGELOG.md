@@ -10,6 +10,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Battle
+- As a fight of the demo opens, the time bars of the second and third characters are empty, as on the cartridge: they stood full
+  and grey for four frames.
+
 ### Docs
 - The project has a Ko-fi page, <https://ko-fi.com/templarservant>: linked from the README and the repository's Sponsor button.
 

@@ -1613,12 +1613,13 @@ static void battleCombatStart(CtBattleHost* h) {
   int atbBase = (atbMin >= 0x100) ? 0 : atbMin - 1;       // (min-1); no present combatant -> nothing to load
   for (int i = 0; i < 11; i++) {
     if (!battlePresent(s, i)) continue;
-    if (s[BR_ROSTER_ID + i] == 0xFF) { s[BR_ATB_TIMER + i] = 0xFF; if (battleIsPc(i)) s[BR_ATB_BAR_MAX + i] = 0xFF; continue; }   // (left out: C1/FBDD's FF)
+    if (s[BR_ROSTER_ID + i] == 0xFF) { s[BR_ATB_TIMER + i] = 0xFF; continue; }   // (left out: C1/FBDD's FF)
     int rel  = s[BR_ATB_RELOAD + i];
     int load = (rel > atbBase) ? rel - atbBase : 0;        // FD/B92F `SEC / SBC $00` -- clamp keeps it >= 0
     s[BR_ATB_TIMER + i] = (uint8_t)load;
-    if (battleIsPc(i)) s[BR_ATB_BAR_MAX + i] = (uint8_t)load;   // $9F22 = bar max (sec. A); enemies have no bar
-  }                                                     //   (FD:B935 mirrors PCs only)
+  }
+  // FD/B93B-B953: the three seats' gauges start empty, `$99DD,X` (the HUD's copy) and `$9F22,X` (the bar's max) := `$AFAB,X`.
+  for (int i = 0; i < 3; i++) s[BR_ATB_GAUGE_TIMER + i] = s[BR_ATB_BAR_MAX + i] = s[BR_ATB_TIMER + i];
   // The AI's initial eval is C1/80E8 `JSR C1/8C09`, after the two shuffles and before C1/80EB puts the demo bit
   // back, so its draws run with bit 5 still clear and every one advances $26 (AF22's `BIT #20` exit is not taken).
   // C1/8C09 walks $B252 = 0..7: an enemy that is present ($AF02,X != FF, or $AF15,X bit 7) and not yet evaluated
@@ -4373,8 +4374,8 @@ void CtBattleBegin(CtBattleHost* h) {
 // One module frame (CtBattleTick / battleTickBody, below), on the live field scene: the ATB scheduler after the intro,
 // ended by victory ($7F01EC = 0, C1/817A), defeat ($7F01EC = 1, C1/813F) or the ROM's debug end C1/8357; returns 1 on
 // the frame the battle ends. Timers $AFAB+idx count down at C1/8267; a ready PC enqueues into $A6D9 and the queue head
-// is the actor $95D5. CtBattleTick also runs the HUD's ATB mirror C1/8290 ($AFAB.. -> $99DD.., read by the gauge
-// builder C1/0700) on every path out. The idle-tick cursor walk ($9841, C1/10A9 -> C1/2D9F, C1/333D-3489) is
+// is the actor $95D5. The HUD's ATB mirror C1/8290 ($AFAB.. -> $99DD.., read by the gauge builder
+// C1/0700) follows the timer pass (battleIterAfterSweep). The idle-tick cursor walk ($9841, C1/10A9 -> C1/2D9F, C1/333D-3489) is
 // battleIdleWalk. battle_loop.md, battle_facing_engine.md.
 // CF/E510-E589, the tail every path of the upload service falls into: `LDA $A118 / BEQ / DEC $A118 / BNE`, and at 0 group
 // 0's two runs go up (CC:F957 / F95F at X = 0), whatever `$A013`, `$E5` and `$A4` hold. The action's close (C1/41AF) is what
@@ -5414,7 +5415,6 @@ int CtBattleTick(CtBattleHost* h, int endRequest) {
   if (h && h->mem) battleFxObjTrace(h);                        // the effect objects' animation state, the same side
   if (h && h->mem) {
     uint8_t* m = h->mem;
-    m[BR_ATB_GAUGE_TIMER] = m[BR_ATB_TIMER]; m[BR_ATB_GAUGE_TIMER + 1] = m[BR_ATB_TIMER + 1]; m[BR_ATB_GAUGE_TIMER + 2] = m[BR_ATB_TIMER + 2];   // C1/8290-829F
     // (The menu pass, C1/10C6 / C1/10FA consuming $993A, runs inside the body, where its loops are: battleMenuPass. The
     //  boot's loops before the first turn never test the request.)
     // The strip's VRAM: the next frame's NMI uploads what this tick posted (battleStripNmiUpload). The images themselves
@@ -6016,6 +6016,9 @@ static int battleIterAfterSweep(CtBattleHost* h) {
   }
   if (!s[BR_ATB_WAIT_FREEZE]) {                                              // C1/81CA LDA $99E0 / BEQ ->81EC
     battleTimerPass(s);                                          // C1/8231-828E, all thirteen arrays
+    // C1/8290-829F: the gauges' copy, reached only by falling out of the timer pass (the Wait gate C1/81CA, the flee and
+    // the fight's end leave before it). The boot's loops never run it: battle_loop.md, "The gauges' copy".
+    for (int i = 0; i < 3; i++) s[BR_ATB_GAUGE_TIMER + i] = s[BR_ATB_TIMER + i];
     if (s[BR_MAIN_LOOP_ITERATION] & 1) {                                         // C1/82A2 / C1/8313: odd iterations only
       battleCursorPass(s);                                       // C1/82A2-8311, all thirteen arrays
       battleStatusDispatch(h, 0);                                // C1/8313-8340: the status handlers, then C1/8461
