@@ -26,6 +26,8 @@ int   CtFieldSceneSetBg2Lines(void* h, const int16_t* hofs, const int16_t* vofs,
 // scene.c: the layers' tilemap sizes for CtFieldSceneSetRing -- size[L] = the BGnSC size bits as this frame's lines read
 // them, NULL / -1: 64x32 (a 32-wide tilemap wraps every 256 pixels across). Returns 1 when one changed.
 int  CtFieldSceneSetRingSize(void* h, const int* size);
+int  CtFieldSceneCutFront(void* h, int x1);        // the widescreen's: BG1 ends at that map column; 1 = it changed
+void CtFieldSceneSetRingWide(void* h, int on);     // the widescreen's: no cells that are only late at the screen's edge
 struct CtBattleHost;
 int  CtBattleFightNmiOn(const struct CtBattleHost* h);       // the fight's NMI installed (D1/F1B0, the third tick)
 int  CtBattleBootSheetFrame(const struct CtBattleHost* h);   // the frame CC/E1B0 ships the fight's OBJ sheet to word $1800

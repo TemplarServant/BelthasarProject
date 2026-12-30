@@ -23,6 +23,7 @@ the objects' words, frame by frame, over the route's legs (tools/playthrough); s
 - **Leaves.** Hidden beside the view while walking out: the picture walks on at its pace until it is out of the frame.
 - **Goes.** Set farther along the same side after walking there: the picture walks to the new place.
 - **Stays.** Hidden from the load until the lead comes near, then always shown on one tile: the picture stands there from the load.
+  Not once the 256 view has shown that tile with the object hidden, and not when the object whose script shows it is gone (sec. 8).
 - **Waits.** Shown beside the view for what comes after the next fight: not drawn until that fight.
 
 Two frames with the sides not drawn between them (a fight, a menu) end whatever was under way.
@@ -35,7 +36,7 @@ Two frames with the sides not drawn between them (a fight, a menu) end whatever 
 | | 29, 30 | enters, left | object 16's `AD 1E` at 0EE6; 66. Tile (2B,34) |
 | 02F Heckran's cave (leg 58) | 14 | enters, right | object 0's `D9 B9 35 BA 37 BA 32` at 03C7, the party's walk; 84 on that leg. The walk's length follows where the party stood, so the table says 68: early is a wait on the tile, late would be a jump |
 | | 15, 16, 17 | enters, right | the `BA` before each call (03D1, 03D5, 03D9); 32. Tile (28,32), one every 32 frames |
-| 070 the bird (leg 14) | 11 | stays | hidden from the load; shown on tile (0B,04) at f293, by the lead's place |
+| 070 the bird (leg 14) | 11 | stays | hidden from the load; shown on tile (0B,04) at f293, by the lead's place (object 10's loop, 008D-00C6: calls fn4 / fn5) |
 | 087 Zenan Bridge, the first visit (leg 61) | 21, a knight | goes, left | its script walks it to tile (2B,09) and sets it on (26,08) in the same visit (09F8, 09FB): 83 px at f18820, out of the picture (the view stands at its column 142) |
 | 087, the second (leg 63) | 21, 22, 23 | waits | the fallen knights: they blink out in the view, then are shown aside at f1715 (0A39, 0ADC, 0B72), two of them in the left side; the fight begins at f2021 |
 | | 25 | enters, left | object 1's `E7 04 01` at 0493, the camera's move; 68. Tile (16,08) |
@@ -188,3 +189,20 @@ At 16:9, frames 200-700: 126 of 501 pictures had wrong pixels, 2504 in all. In t
 twelve pictures of a figure of the left side; 13 and 12 for two of the taller picture's; 312 over eight pictures of figures the view never comes near; 123
 over eight of the lines above the view; 121 for the pair in 050 opened by itself. Not graded: the row foreseen for a figure that was never near the view where the ROM
 gives out the rows. No such room of the route lights one.
+
+## 8. Four pictures put right (2026-12-30)
+
+- **070, the way back (leg 29).** The party comes from the west: the bird's tile is in the 256 view, and the bird hidden, long before
+  the lead is near. The row drew it there (f600-760), and again after the fight, which removes object 10 (`$1114` = 80 at f8011): nothing
+  shows the bird any more. The row now names object 10, and a tile the view has shown empty keeps no picture until the ROM shows
+  the bird. The first visit (leg 14) is as before: it stands from the load.
+- **01C, the Dragon Tank (leg 35).** Objects 13 (body, class 3), 14 (wheel) and 15 (head). The body walks on from f1028, unlatched, and its
+  walk begins on frame 1, which is empty; the ROM never steps a class 3. At f1046 the ROM latches 13 and 15, at f1047 14: the wheel
+  was painted behind the body on f1046. The grey head of f1046-1048 is the cartridge's own and stands in the 256 columns: left.
+- **0F3, the Epoch's launch (leg 109).** BG2 is driven 7 px a frame under a still camera, each row built from the camera's bottom one
+  (field_bg_tilemap.md sec. 7). The widescreen drew the map. Now 0 px of its 256 columns differ from the picture with the option off but on
+  the launch's first two frames, 8 lines at the bottom: rows at the edge are taken for late ones. In 0EB (leg 54) they are the cartridge's
+  too, but for some 240 px on the frames with 16 cells or fewer inside. Such a frame's in-betweens are the reprojection's, as in the 256
+  picture. The sides are black, or the hangar's grey with the Steam margins.
+- **1D9, the winged Epoch (leg 140).** BG1 is 512 wide: the ship, and at 262-378 another pair of wings. BG2 (flat) and BG3 (the waves, on
+  the sub screen) are 256 wide. The camera stands at 0 on every frame of legs 131 and 140.

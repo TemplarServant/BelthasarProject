@@ -433,6 +433,17 @@ static int ring_cell_screens(const RingOv* o, int i, int sx[3], int* sy) {
   *sy = y;
   return n;
 }
+// Are such cells inside the screen, past the columns and rows at its edges that may only be late, and more than the few
+// metatiles a script left behind another layer (16 cells at most, as in the hall of Guardia Castle)? Drawing them costs the
+// frames between their layers.
+static int ring_inside(const RingOv* o) {
+  int sx[3], sy, inside = 0;
+  for (int i = 0; i < 64 * 32; i++)
+    if (o->on[i])
+      for (int n = ring_cell_screens(o, i, sx, &sy); n > 0; n--)
+        if (sx[n - 1] >= 16 && sx[n - 1] < 256 - 24 && sy >= 16 && sy < 224 - 24 && ++inside > 16) return 1;
+  return 0;
+}
 // The cells' pixels on a canvas whose pixel (ocx, ocy) is the screen's first (the canvas wraps, as the field reads it).
 static void draw_ring(uint8_t* px, uint8_t* cov, int W, int H, const RingOv* o, int ocx, int ocy, const uint8_t* chips,
                       const uint8_t* present, int nchips, uint8_t pal[128][3], int prio, uint8_t bit, uint8_t* priomask) {
@@ -613,7 +624,7 @@ typedef struct {
   // earlier upload left there), where the port drew the screen's right edge (240 px at f1125).
   int ringPad;
   // A layer whose tilemap is 32 columns wide as this frame's lines read it (CtFieldSceneSetRingSize); 0: 64x32.
-  int ringNarrow[3];
+  int ringNarrow[3], ringWide;
 } SceneData;
 // BG3's characters, empty: the file's `n` first, then room up to the 1024 a tilemap word names.
 static void sceneBg3Room(SceneData* sd, int n) {
@@ -1678,6 +1689,7 @@ int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, con
         if (rLow && !rNone) nv.lowOn = 1;
       }
     }
+    if (nv.n && sd->ringWide && (nv.lines || !ring_inside(&nv))) memset(&nv, 0, sizeof nv);
     if (nv.lowOn) memcpy(nv.low, lowNow, sizeof nv.low);
     RingOv* cur = &sd->rov[L];
     if (nv.n != cur->n) changed = 1;
@@ -1722,6 +1734,16 @@ int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, con
   }
   return 1;
 }
+// The widescreen's (a mod): BG1 has nothing from map column `x1` on (fieldWideSceneFront). Returns 1 when it had (re-bake).
+int CtFieldSceneCutFront(void* h, int x1) {
+  SceneData* sd = (SceneData*)h; const int c0 = x1 / 16;
+  if (!sd || !sd->l1t || c0 >= sd->w1 || sd->l1t[c0] == 0xFFFF) return 0;   // (no such metatile: draw_layer passes it over)
+  for (int y = 0; y < sd->h1; y++) for (int x = c0; x < sd->w1; x++) sd->l1t[y * sd->w1 + x] = 0xFFFF;
+  return 1;
+}
+// The widescreen's (a mod): a layer's cells are drawn only when they stand inside the screen (ring_inside). A column or a row that is
+// late at the 256 view's edge would stand in the middle of its picture, where the map goes on past it.
+void CtFieldSceneSetRingWide(void* h, int on) { if (h) ((SceneData*)h)->ringWide = on; }
 // The layers' tilemap sizes for CtFieldSceneSetRing (field_vm.h): size[L] = the BGnSC size bits as this frame's lines
 // read them, or NULL / -1: 64x32 (the field's FD/C0D7). A fight ships its own (HDMA channel 0 from `$BC85`: CD/0CA1-0CBF,
 // `$2A21` bit 0 clears BG2SC's bit 0); size bit 0 clear is a tilemap 32 columns wide (RingOv narrow). Returns 1 when a

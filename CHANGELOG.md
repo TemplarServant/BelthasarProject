@@ -32,6 +32,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - A flash of the whole screen, as when Marle vanishes in the castle, reaches the sides too: they stayed black.
 - With the Steam margins, the flying Epoch's rooms have no plain strip beside the water, the room in Zeal's palace has no black
   corners at the bottom, and Spekkio's room is black all round.
+- Truce Canyon: the bird that carries an imp no longer hangs in the picture on the way back, nor stays there after the fight.
+- The Dragon Tank rolls in whole: its body vanished for ten frames as it began to move, and its wheel for one.
+- The Epoch's first take-off shows the shaft it runs down, as on the SNES: pieces of the hangar and black bars jumped past.
+- The winged Epoch over the sea has water at both sides, and no second pair of wings to its right.
 
 ### Docs
 - The project has a Ko-fi page, <https://ko-fi.com/templarservant>: linked from the README and the repository's Sponsor button.
