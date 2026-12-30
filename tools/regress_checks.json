@@ -62350,6 +62350,7 @@
     },
     {
       "name": "playthrough-leg-whose-party-falls-names-the-fall",
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "argv": [
         "python",
         "tools/playthrough.py",
@@ -63442,6 +63443,7 @@
     },
     {
       "name": "playthrough-leg-00-vs-rule-cartridge-on-its-clock",
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "argv": [
         "python",
         "tools/playthrough.py",
@@ -63478,6 +63480,7 @@
     },
     {
       "name": "playthrough-leg-122-vs-rule-cartridge-on-its-clock",
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "argv": [
         "python",
         "tools/playthrough.py",
@@ -63557,6 +63560,7 @@
     },
     {
       "name": "playthrough-branch-tech-menu-vs-rule-cartridge",
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "argv": [
         "python",
         "tools/playthrough.py",
@@ -63615,6 +63619,7 @@
     },
     {
       "name": "playthrough-branch-side-quest-ozzies-fort-vs-rule-cartridge",
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "argv": [
         "python",
         "tools/playthrough.py",
@@ -63654,6 +63659,7 @@
     },
     {
       "name": "playthrough-branch-side-quest-ozzies-fort-last-party-vs-rule-cartridge",
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "argv": [
         "python",
         "tools/playthrough.py",
@@ -63695,6 +63701,7 @@
     },
     {
       "name": "playthrough-branch-side-quest-fiona-vs-rule-cartridge",
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "argv": [
         "python",
         "tools/playthrough.py",
@@ -63732,6 +63739,7 @@
     },
     {
       "name": "playthrough-branch-sunken-desert-on-the-cartridges-clock",
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "argv": [
         "python",
         "tools/playthrough.py",
@@ -63769,6 +63777,7 @@
     },
     {
       "name": "playthrough-branch-retinite-vs-rule-cartridge",
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "argv": [
         "python",
         "tools/playthrough.py",
@@ -63805,6 +63814,7 @@
     },
     {
       "name": "playthrough-branch-retinite-on-the-cartridges-clock",
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "argv": [
         "python",
         "tools/playthrough.py",
@@ -63842,6 +63852,7 @@
     },
     {
       "name": "playthrough-branch-fiona-robo-stays-vs-rule-cartridge",
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "argv": [
         "python",
         "tools/playthrough.py",
@@ -63878,6 +63889,7 @@
     },
     {
       "name": "playthrough-branch-fiona-robo-stays-on-the-cartridges-clock",
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "argv": [
         "python",
         "tools/playthrough.py",
@@ -63949,6 +63961,7 @@
     },
     {
       "name": "playthrough-branch-fiona-shrine-and-red-gate-vs-rule-cartridge",
+      "route_run": "playthrough-legs-vs-rule-cartridge",
       "argv": [
         "python",
         "tools/playthrough.py",
@@ -63986,6 +63999,7 @@
     },
     {
       "name": "playthrough-branch-fiona-shrine-and-red-gate-on-the-cartridges-clock",
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "argv": [
         "python",
         "tools/playthrough.py",
@@ -74926,6 +74940,7 @@
     },
     {
       "name": "playthrough-end-legs-fight-logic-vs-rule-cartridge",
+      "route_run": "playthrough-legs-on-the-cartridges-clock",
       "argv": [
         "python",
         "tools/playthrough.py",
