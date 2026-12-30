@@ -141,7 +141,7 @@ PICTURES = {
     # hold the counter of the frame before (`$2C74` 0DE4 / 0DE6 / 0DE8 and `$BD09` 0DE2 / 0DE4 / 0DE6 on rows
     # f37196-98). The port placed the layer on the live counter: the stars one step (2,1) ahead of the sprites, 4362 px
     # of this frame at the fight's lag (442 px, Flea alone, a lag further).
-    'starfield-drifts-with-the-records': dict(leg='92_slash', at=0, frames=37200, own=True),
+    'starfield-drifts-with-the-records': dict(leg='92_slash', at=30300, frames=6900, own=True),
     # Death Peak's summit, playthrough leg 137 from its start, f9300: Magus on seat 1, 133 frames after the entrance
     # ladder. A PC's cells are the tiles its seat has in VRAM, which the NMI's group upload CF/E3F8 sends (`$E5` set, no
     # action; group 0 = the seats), not the builder C1/1C4A; the ladder's 64th and last call is a build pass with no
@@ -274,13 +274,13 @@ PICTURES = {
     'shadow-attribute-is-the-composes': dict(leg='157_day_of_lavos_nine_fights', at=0, frames=4241, own=True, clock=True, lag=0),
     # Leg 154 (Spekkio's fight, Marle felled): the fallen pose D1:5F42 is published by the action close's walk of the
     # doomed seats (C1/414E-41AC), not by the HP write -- f24300 is a picture between the two.
-    'fallen-pose-is-the-action-closes': dict(leg='154_omen_restock_f', at=0, frames=24300, own=True, clock=True),
+    'fallen-pose-is-the-action-closes': dict(leg='154_omen_restock_f', at=18200, frames=6100, own=True, clock=True),
     # Leg 141 (the Tech screen's target overlay, Marle's `Heal` on herself): the caster panel is C2/BA2F's, drawn with
     # the overlay -- its HP stays what it was while the number rises (f50100). A still screen: `lag`.
-    'tech-caster-panel-keeps-its-drawn-hp': dict(leg='141_omen_circuit_b', at=0, frames=50100, own=True, clock=True, lag=-2),
+    'tech-caster-panel-keeps-its-drawn-hp': dict(leg='141_omen_circuit_b', at=49300, frames=800, own=True, clock=True, lag=-2),
     # Leg 155 (the Tech screen's target overlay, Marle's `Heal`): HDMA channel 2 writes TM 02 on lines 1-16 -- no OBJ --
     # so the rows of her cast pose above the windows are not on the picture. A still screen: `lag`.
-    'tech-screen-lines-without-obj': dict(leg='155_omen_circuit_k', at=0, frames=28800, own=True, clock=True, lag=-1),
+    'tech-screen-lines-without-obj': dict(leg='155_omen_circuit_k', at=27700, frames=1100, own=True, clock=True, lag=-1),
     # Leg 150 (Spekkio's fight at the End of Time): the sweep's light is BG3 less the sub screen, halved, and where the
     # sub screen is its backdrop the fixed colour, not halved -- the arena's coverage under the view at the row's own
     # battle scroll, as the arena is drawn (f7500: the white rim past the room's edge, 82 px two pixels narrow).
@@ -354,11 +354,11 @@ PICTURES = {
     # CF/E481 is the NMI's, every frame, with the interpreter off too.
     'last-pose-ships-after-the-script': dict(leg='92_slash', at=0, frames=73800, own=True, clock=True),
     # Leg 154 (the Black Omen's shop): a sale's close (C2/D6AD) zeroes the scrollbar's blink bit; the buy's does not.
-    'shop-sale-restarts-the-scrollbar-blink': dict(leg='154_omen_restock_f', at=0, frames=35100, own=True, clock=True),
+    'shop-sale-restarts-the-scrollbar-blink': dict(leg='154_omen_restock_f', at=33000, frames=2100, own=True, clock=True),
     # Leg 143 (Marle's Tech list, Aura cast from f23623 to the B on f23851): the target overlay's C2/B466 `STZ $00D0`
     # parks the scrollbar task (slot 4) and C2/B4BA `INC $D0` restarts it -- the blink's count holds across the casts,
     # so the up arrow is still lit on f23900. A blink fits other lags too: `lag`.
-    'tech-target-parks-the-scrollbar-blink': dict(leg='143_omen_circuit_c', at=0, frames=23900, own=True, clock=True, lag=-2),
+    'tech-target-parks-the-scrollbar-blink': dict(leg='143_omen_circuit_c', at=22900, frames=1000, own=True, clock=True, lag=-2),
     # Leg 63 (Zombor): the selection bracket's entry 0 is OAM's first -- on a crowded line it is the one that loses its
     # slivers.
     'bracket-entry-zero-is-in-front': dict(leg='63_zombor', at=0, frames=25200, own=True, clock=True),
@@ -467,9 +467,9 @@ PICTURES = {
     'one-lead-animation-a-visit': dict(leg='54_r_series', at=0, frames=6283, own=True, clock=True),
     # Leg 158 (the exchange screen before the Lavos shell, f34775): its build is the Form's (C2/CAF3 -> C2/CB0A `JSR C2/F5A7`),
     # so the members' OBJ colours 13-15 are their weapons' -- a pixel of Crono's pose in colour 13, white (1 px of this frame).
-    'exchange-loads-the-weapon-colours': dict(leg='158_lavos_shell_form_to_1da', at=0, frames=34775, own=True, clock=True),
+    'exchange-loads-the-weapon-colours': dict(leg='158_lavos_shell_form_to_1da', at=33000, frames=1775, own=True, clock=True),
     # Leg 113 (`Got 1 Lapis!`, then op C8's shop): C0/0CCE's fade holds the main loop, so the box types nothing (f47030).
-    'menu-entry-fade-stops-the-typewriter': dict(leg='113_algetty_shop', at=0, frames=47030, own=True, clock=True),
+    'menu-entry-fade-stops-the-typewriter': dict(leg='113_algetty_shop', at=46800, frames=230, own=True, clock=True),
     # Leg 119 (the elevator's fight, Ice Sword): C1/180F writes attribute 32 on the partners' hands at every rebuild (f23025).
     'partner-hands-take-palette-1': dict(leg='119_elevator', at=0, frames=23025, own=True, clock=True),
     # Leg 107 (the 2300 A.D. map, A on an entrance as a step arrives): C2/3567 takes it on the lead's next input frame;
@@ -494,7 +494,7 @@ PICTURES = {
     # Leg 122: C0/00BF runs the palette records (FD/FFF7) before the visibility pass C0/A810's palette upload C0/7170.
     'palette-claimed-after-the-fade-record': dict(leg='122_golem_twins_lavos', at=0, frames=2346, own=True, clock=True),
     # Leg 95 (Magus's castle, after the fight): FF 9E parks on C0/264F's 106 waits -- the BG2 wave and the window circle.
-    'ff9e-wave-and-window-circle': dict(leg='95_magus', at=0, frames=83008, own=True, clock=True),
+    'ff9e-wave-and-window-circle': dict(leg='95_magus', at=82600, frames=408, own=True, clock=True),
     # Leg 137 (the frozen scene, loc 1A7): op A8 in the init pass is C0/55A0's body on the tiles as they stand.
     'face-target-in-the-init-pass': dict(leg='137_lavos_spawns_summit', at=62500, frames=143, own=True, clock=True),
     # Leg 82 (Config, A on Battle Mode while the value types): C2/F988 restarts the value only on an idle task slot.
@@ -504,7 +504,7 @@ PICTURES = {
     # Leg 100 (the ribbon moved away from Item): C2/9A4D zeroes the list's memory, the tilemap stays two frames.
     'ribbon-move-keeps-the-old-hover': dict(leg='100_lair_grind', at=0, frames=23352, own=True, clock=True),
     # Leg 156 (the menu's exit with a changed party): C0/1A99-1AA9 puts the follower ring's cursors back.
-    'menu-exit-restores-the-ring-cursors': dict(leg='156_out_to_the_bucket', at=0, frames=38033, own=True, clock=True),
+    'menu-exit-restores-the-ring-cursors': dict(leg='156_out_to_the_bucket', at=37500, frames=533, own=True, clock=True),
     # Leg 134 (the 2300 A.D. map entered twice): C2/7759's dust phase is the WRAM word $7E:01E2.
     'world-dust-phase-is-kept-in-wram': dict(leg='134_death_peak_wind', at=0, frames=1267, own=True, clock=True),
     # Leg 136 (Death Peak's snow, the fight from f804): C0/1899-18A0 build the fight's entry with $53 bit 7 set, so the wave's phase $1DFB does not step.
@@ -520,7 +520,7 @@ PICTURES = {
     # Leg 80 (Ayla's gauge): C1/40A3 JSR C1/10FA -- the pass, then the step -- before C1/40A6 INC $A013.
     'action-open-passes-before-a013': dict(leg='80_lair_to_122', at=0, frames=1592, lag=-1, own=True, clock=True),
     # Leg 65 (Denadoro, a counter behind a close): C1/4058's INC takes $A0FD 01 -> 02; CD/0453 entered, no step that frame.
-    'counter-open-behind-a-close': dict(leg='65_denadoro', at=0, frames=37954, lag=-1, own=True, clock=True),
+    'counter-open-behind-a-close': dict(leg='65_denadoro', at=37000, frames=954, lag=-1, own=True, clock=True),
     # Leg 93 (Ozzie's way): C0/881E runs before the event runner; off B0 the lead's collision goes to C0/3040 -> 9E29.
     'lead-step-deferred-off-b0': dict(leg='93_ozzie_way', at=25300, frames=1386, lag=-2, own=True, clock=True),
     # Leg 134 (Death Peak's white flash): an OBJ pixel that is the sub operand under BG3 is mixed once, not again by the window.
@@ -532,7 +532,7 @@ PICTURES = {
     # Leg 137 (a dead enemy): CD/010A blanks the two runs of CE:F192 + type*8; CD/3ED2 ships them.
     'death-dissolve-blanks-the-type-runs': dict(leg='137_lavos_spawns_summit', at=0, frames=34547, lag=-1, own=True, clock=True),
     # Leg 137 (C0/21E1 entries 7/8, C0/2514): BG3 window 1 by W34SEL $0BDA and TMW $7F:1522, rows from HDMA channel 5.
-    'fixed-circle-masks-bg3': dict(leg='137_lavos_spawns_summit', at=0, frames=60196, lag=-2, own=True, clock=True),
+    'fixed-circle-masks-bg3': dict(leg='137_lavos_spawns_summit', at=59500, frames=696, lag=-2, own=True, clock=True),
     'hidden-enemies-leave-oam-a-frame-after': dict(leg='107_keepers_dome', at=0, frames=14761, lag=-1, own=True, clock=True),
     'tape-prices-the-c7-teardown': dict(leg='121_switches_bridge', at=23900, frames=561, lag=-1, own=True, clock=True),
     # Leg 121 (loc 19C): Marle's and Lucca's `AA 00` returns onto their B0 (f48736) keep the looping mode $1780 = 01; the
@@ -548,8 +548,8 @@ PICTURES = {
     # The shared indirect HDMA bytes ($7F:1520-1523 TM/TS/TMW/TSW, $7F:14F0-14F3) are read live by the PPU, so picture N
     # shows them as pass N+1 leaves them (ct_vm.c CtSceneHdmaAheadFrame: the whole next pass on a copy). Leg 137: the
     # first picture after the FF 9A store (a box x97-159 y59-187, 2668 px); leg 95: a window box (x74-165 y7-109).
-    'ff9a-first-picture-reads-the-next-pass': dict(leg='137_lavos_spawns_summit', at=0, frames=66667, lag=-2, own=True, clock=True),
-    'window-box-reads-the-next-pass': dict(leg='95_magus', at=0, frames=83008, lag=-2, own=True, clock=True),
+    'ff9a-first-picture-reads-the-next-pass': dict(leg='137_lavos_spawns_summit', at=66300, frames=367, lag=-2, own=True, clock=True),
+    'window-box-reads-the-next-pass': dict(leg='95_magus', at=82600, frames=408, lag=-2, own=True, clock=True),
     # Leg 57 (the Medina inn's yes/no, after a fight with no load since): the decision hand is BG3 characters FC-FF in
     # palette 2 -- CGRAM 9-11, which the fight's CC/E6B7 left at 1483 / 4A51 / 7FFF (f4875).
     'decision-hand-takes-the-text-palette': dict(leg='57_medina_inn', at=0, frames=4875, own=True, clock=True),
@@ -735,15 +735,15 @@ PICTURES = {
     # Leg 133, Crono's kitchen (loc 001, from f44864): object 10 is a cat not yet won, never placed -- its words are the
     # init's FF00 -- running `B5 12`. C0/5215 has no "not placed" exit: every fourth frame its issue finds walls at tile
     # (FF, FF), draws at C0/AE27 (`$01F8` + 1) and stalls. The placed cats' wall bounces take their angles from that cursor.
-    'unplaced-chaser-draws-its-rolls': dict(leg='133_clone', at=0, frames=45300, own=True, lag=-2),
+    'unplaced-chaser-draws-its-rolls': dict(leg='133_clone', at=44500, frames=800, own=True, lag=-2),
     # Leg 95, Magus (f17096-f17100): his cells 042 / 044 index colour 15 of his OBJ row; the enemy palette record holds
     # colours 1-12 only, the last three are the live page's (7FFF, the pulsing grey, 14A5) -- not black.
     'enemy-colours-13-15-are-the-live-rows': dict(leg='95_magus', at=0, frames=17100, own=True, lag=-1),
     # Leg 65, a description typed while the main loop takes an effect program down (CD/0009 -> CD/0453, f43170-f43191):
     # the frame CD/0453 is entered makes no step (its first wait comes before CD/04DB) and the frame its last wait returns
     # in makes two (CD/3E89's, then CD/04DB's). f43176: the box a glyph ahead in the port; f43200: a glyph behind.
-    'teardown-entry-types-nothing': dict(leg='65_denadoro', at=0, frames=43176, own=True, lag=-1),
-    'teardown-return-types-twice': dict(leg='65_denadoro', at=0, frames=43200, own=True, lag=-1),
+    'teardown-entry-types-nothing': dict(leg='65_denadoro', at=40200, frames=2976, own=True, lag=-1),
+    'teardown-return-types-twice': dict(leg='65_denadoro', at=40200, frames=3000, own=True, lag=-1),
     # Leg 127, the same wing: op `EA 29` parks the main loop on f714 (the song's upload, to f754), after that iteration's
     # head stepped the clouds' counter (`$1D8D` F988 -> F987) and before FD/C2C1 built a table set from it -- the screen
     # keeps the set it had (`$7F:1514` = F988) for the whole park. f730: the clouds a line on with the counter read live
