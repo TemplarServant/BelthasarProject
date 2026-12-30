@@ -70,8 +70,24 @@ and none. Not driven: the panorama, the fall, the Epoch's dives and "The End" (t
 
 The port keeps the table in `fieldPadFrame`, by the NMI that is installed. The reset ends whatever was on the screen
 (`fieldMenuAbandon`, `fieldWorldAbandon`, `fieldVisitsAbandon`), a change of room committed by that very frame's pass included: the
-NMI jumps out before the main loop takes it. Where a tap resets and where none looks: `tools/soft_reset_visits.py`, 18 places.
+NMI jumps out before the main loop takes it. Where a tap resets and where none looks: `tools/soft_reset_visits.py`, 19 places.
 The first derivation of these rows is commit 3d966e63's (2026-12-23); the addresses above were read again in the ROM on 2026-12-25.
+
+The first frame of a room's load hears nothing either (C0/0B86 has the NMI off from the commit C0/0C9A of the frame before): the
+port latched the pad there, and a Start held through it paused the next room.
+
+## The F1 options' "Restart the game" (2026-12-25)
+
+An option of the port. The console's RESET button runs the same `$00:FF00` the combo jumps to, so the option goes through the
+combo's path: `fieldResetAsk` puts the request up, and the first NMI that hears the combo by the table above takes it. When none
+has heard within RESET_ASK_FRAMES the machine is reset all the same, since the button of the console asks no program. That limit is the port's
+own number, 120 frames, above the deaf stretches that end soon (a race's opening 41, a fight's 55, the title's first frames 111);
+it is met only where nothing would hear for long: a gate warp, `$0396` in the ending, a boot that stopped (C0/2E1E, C2/0021). A location's load is never cut. A line on the picture says the request was taken.
+The combo itself is as on the cartridge: where nothing hears it, it does nothing and is not kept.
+
+A save is written whole inside one frame and the options open between frames, so none is cut. RESET in the middle of a save, which
+the cartridge can lose a slot to, is not reproduced. The real RESET line also resets the sound processor; here the driver is
+uploaded again (C0/0053), as after the combo.
 
 ## Source notes (moved out of the source, 2026-12-10)
 

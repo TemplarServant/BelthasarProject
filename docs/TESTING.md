@@ -1562,7 +1562,7 @@ of the reset and of the boot's first location are the cartridge's.
 
 ### soft-reset-ends-every-visit-vs-cartridge (`tools/soft_reset_visits.py`)
 
-One tap of the four buttons in 16 more places, and two other taps on the title: whether the machine resets, the boot's locations
+One tap of the four buttons in 17 more places, and two other taps on the title: whether the machine resets, the boot's locations
 (one frame allowed, and printed) and the picture 300-2600 frames later, 0 px, so nothing of what was interrupted is left. Where
 each NMI hears or not is in disasm/notes/reset.md. Re-pin only when a state's recipe changes.
 
@@ -3528,6 +3528,13 @@ location load listed. Graded: the same six loads in the same order, 6/38/16/31/3
 free, the free run reaching the last load 158 frames sooner. What free drops: the song uploads that park the field's
 scripts, a load's and the menu reload's black, the battle's boot / exit / in-fight upload stalls, the overworld's inline
 sound JSL -- the SNES's busy time, not anything the game does.
+
+### options-restart-goes-to-the-title-with-no-dump (`python tools/reset_ask_check.py`)
+
+The F1 options' *Restart the game*, with `ct_assets.dat` alone: asked for in every kind of place the game has (and twice in a row), among them those where
+L+R+Select+Start is not heard, each run must reach the title, with the title's light coming up as after every other reset. Where
+the combo is heard it must give the same frames. Then the window itself, worked by a virtual controller: Yes resets; No, the back
+button and the options button do not. The reset is graded against the cartridge by `field-soft-reset-lrselstart-vs-cartridge`.
 
 ### options-overlay-reads-the-settings-file (`python tools/options_overlay_check.py`)
 
