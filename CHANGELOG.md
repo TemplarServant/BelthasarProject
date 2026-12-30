@@ -14,6 +14,18 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - As a fight of the demo opens, the time bars of the second and third characters are empty, as on the cartridge: they stood full
   and grey for four frames.
 
+### Docs
+- The project has a Ko-fi page, <https://ko-fi.com/templarservant>: linked from the README and the repository's Sponsor button.
+
+## [0.40.1-preview] - 2026-12-26
+
+A fix to the speed of the world map. Coming from 0.39.0, 0.39.1 or 0.40.0, nothing is asked and nothing has to be made again:
+the game's data does not change. Your saves are not touched.
+
+### World map
+- The world map takes less time to draw than in 0.39.1, in the game's own shape and in the widescreen: 0.40.0 had made it slower.
+  The picture is the same.
+
 ## [0.40.0-preview] - 2026-12-26
 
 Fixes to the fights, the Android app and the F9 key. The game's data does not change: coming from 0.39.0 or 0.39.1, nothing is
@@ -764,7 +776,8 @@ Make the game data again: `ct_assets.dat` gains the characters' names for the ba
 
 - First tagged version in this changelog. Earlier history is in the git log.
 
-[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.40.0-preview...HEAD
+[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.40.1-preview...HEAD
+[0.40.1-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.40.0-preview...v0.40.1-preview
 [0.40.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.1-preview...v0.40.0-preview
 [0.39.1-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.0-preview...v0.39.1-preview
 [0.39.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.38.0-preview...v0.39.0-preview

@@ -299,9 +299,13 @@ typedef struct CtFrameWorldMap {
 #define CT_LAND_COLS 192
 #define CT_LAND_ROWS 128
 typedef struct CtFrameWorldLand {
-  uint16_t cell[2][CT_LAND_COLS * CT_LAND_ROWS];   // BG1 / BG2, row by row: the tile word as CtFrameWorldMap's
+  uint8_t block[2][(CT_LAND_COLS / 2) * (CT_LAND_ROWS / 2)];   // BG1 / BG2, row by row: a block is 2 x 2 cells
+  uint16_t def[2][256][4];      // the blocks: top left, top right, bottom left, bottom right, the tile word as CtFrameWorldMap's
   int camX[2], camY[2];         // the pixel of it at the view's top left, per layer
 } CtFrameWorldLand;
+static inline uint16_t CtLandCell(const CtFrameWorldLand* ld, int bg, int r, int c) {   // (on the map: no turn at its edges)
+  return ld->def[bg][ld->block[bg][(r >> 1) * (CT_LAND_COLS / 2) + (c >> 1)]][(r & 1) * 2 + (c & 1)];
+}
 
 // One picture of the world: its width, the column where the SNES's 256 stand, and the map it is drawn from.
 typedef struct CtFrameWorldView {

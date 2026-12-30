@@ -420,16 +420,13 @@ void CtWorldTilemapBuild(CtWorldStream* st, uint8_t* ram) {
   // rebuilds leave their direct-page words (owRebuildScratch), the second over the first.
   if (ram) { owRebuildScratch(ram, 0); owRebuildScratch(ram, 1); }
 }
-// The whole world from its block grids: each block's four chip words at their places. Read-only on the RAM.
-void CtWorldLandCells(const uint8_t* ram, const uint8_t* const ext[2], uint16_t (*cell)[CT_WORLD_COLS * CT_WORLD_ROWS]) {
-  for (int bg = 0; bg < 2; bg++)
-    for (int o = 0; o < 96 * 64; o++) {
-      int block = ram[OW_GRID[bg] + o];
-      if (ext[bg] && !ram[OW_GRID[1] + o]) block = ext[bg][o];   // (past the map's patch: the extension's)
-      uint16_t* d = cell[bg] + (o / 96) * 2 * CT_WORLD_COLS + (o % 96) * 2;
-      d[0] = owDefWord(ram, bg, block, 0); d[1] = owDefWord(ram, bg, block, 2);
-      d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 4); d[CT_WORLD_COLS + 1] = owDefWord(ram, bg, block, 6);
-    }
+// The whole world: its block grids and the blocks' four chip words. Read-only on the RAM.
+void CtWorldLandBlocks(const uint8_t* ram, const uint8_t* const ext[2], uint8_t (*block)[CT_WORLD_COLS / 2 * CT_WORLD_ROWS / 2], uint16_t (*def)[256][4]) {
+  for (int bg = 0; bg < 2; bg++) {
+    memcpy(block[bg], ram + OW_GRID[bg], 96 * 64);
+    if (ext[bg]) for (int o = 0; o < 96 * 64; o++) if (!ram[OW_GRID[1] + o]) block[bg][o] = ext[bg][o];   // (past the map's patch: the extension's)
+    for (int b = 0; b < 256; b++) for (int k = 0; k < 4; k++) def[bg][b][k] = owDefWord(ram, bg, b, k * 2);
+  }
 }
 static void owTilemapBuildBg(CtWorldStream* st, uint8_t* ram, int bg) {
   {

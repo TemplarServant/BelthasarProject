@@ -57186,8 +57186,8 @@
       "mutations": [
         {
           "file": "src/world_pic.c",
-          "find": "        int wx = (int)owFdiv((bg ? c2x : c1x) + X - X0k, k), wy = bg ? wy2 : wy1;",
-          "replace": "        int wx = (int)owFdiv((bg ? c2x : c1x) + X - X0k + k, k), wy = bg ? wy2 : wy1;   /* MUT: the map a column off */",
+          "find": "      row[bg] = owMapRow(mp, vw, bg, wx + (bg == 2 ? wave : 0), ",
+          "replace": "      row[bg] = owMapRow(mp, vw, bg, wx + (bg == 2 ? wave : 1), /* MUT: the map a column off */ ",
           "why": "The native overworld drawer places each layer by its own scroll at t; a map one column off differs from the composed frame at t = 256."
         }
       ]
@@ -62545,7 +62545,7 @@
         "tools/changelog_released.py"
       ],
       "expect": [
-        "changelog: released text from [0.40.0-preview] down: 5c706d4ab2af4d82"
+        "changelog: released text from [0.40.1-preview] down: 4c7d2f0486185d0e"
       ],
       "pin": [
         "^changelog: released text"
@@ -71685,7 +71685,7 @@
       "mutations": [
         {
           "file": "src/world_pic.c",
-          "find": "          if (in2) continue;",
+          "find": "          if (in2) p[x] = 0;",
           "replace": "          (void)in2; /* MUT: no window 2 mask */",
           "why": "the map drawn inside window 2"
         }
@@ -79623,8 +79623,8 @@
         },
         {
           "file": "src/world.c",
-          "find": "d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 4);",
-          "replace": "d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 2);",
+          "find": "def[bg][b][k] = owDefWord(ram, bg, b, k * 2);",
+          "replace": "def[bg][b][k] = owDefWord(ram, bg, b, (k == 2 ? 1 : k) * 2);",
           "why": "a block's lower left word is its third"
         }
       ]
@@ -79664,8 +79664,8 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 4);",
-          "replace": "d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 2);",
+          "find": "def[bg][b][k] = owDefWord(ram, bg, b, k * 2);",
+          "replace": "def[bg][b][k] = owDefWord(ram, bg, b, (k == 2 ? 1 : k) * 2);",
           "why": "a block's lower left word is its third"
         },
         {
@@ -79730,8 +79730,8 @@
         },
         {
           "file": "src/world.c",
-          "find": "d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 4);",
-          "replace": "d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 2);",
+          "find": "def[bg][b][k] = owDefWord(ram, bg, b, k * 2);",
+          "replace": "def[bg][b][k] = owDefWord(ram, bg, b, (k == 2 ? 1 : k) * 2);",
           "why": "a block's lower left word is its third"
         },
         {
