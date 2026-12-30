@@ -7,6 +7,8 @@ already-built binaries in build/ and the oracle inputs in the repo root.
     python tools/regress.py               # full suite, min(12, CPUs-2) parallel jobs
     python tools/regress.py --quick       # tier "quick" only
     python tools/regress.py --list        # list checks without running
+    python tools/regress.py --area map    # the checks of an area of the game (tools/regress_areas.json)
+    python tools/regress.py --area map --ran quick.txt map.txt   # those of them that ran in neither saved output
     python tools/regress.py --only vm-512-scene-actors vmdiff-bedslide
     python tools/check_select.py --run     # only the checks this change can reach (tools/covmap.py's map)
     python tools/regress.py --jobs 8
@@ -56,6 +58,7 @@ LAST_JSON = os.path.join(ROOT, "build", "_regress_last.json")     # the last run
 ORACLE_CACHE = None      # set by main() unless --no-oracle-cache: build/_oracle_cache
 
 sys.path.insert(0, os.path.join(ROOT, "tools", "ctlib"))
+import checkareas  # noqa: E402
 import oracle_cache  # noqa: E402
 import mutlabs  # noqa: E402
 sys.path.pop(0)
@@ -959,6 +962,10 @@ def main():
                     help="print the suite's counts (checks, tiers, excluded, mutations) from the JSON and exit")
     ap.add_argument("--quick", action="store_true", help="tier 'quick' checks only")
     ap.add_argument("--only", nargs="+", metavar="NAME", help="run only these checks")
+    ap.add_argument("--area", nargs="+", metavar="AREA", help="only the checks of these areas of the game "
+                    "(tools/regress_areas.json); with --list, which they are")
+    ap.add_argument("--ran", nargs="+", metavar="OUTPUT", help="run nothing: name the checks (of --area, or all) that ran "
+                    "in none of these saved outputs of one tree, a SKIP and a time limit being no run; exits 1 if any")
     ap.add_argument("--only-from", metavar="FILE",
                     help="run only the checks named in FILE, one a line (tools/check_select.py --run)")
     # Default parallelism: the checks are independent subprocesses, so the suite is bound by the
@@ -1021,6 +1028,21 @@ def main():
     if args.pin:
         sys.exit(do_pin(data, args.pin, args.jobs))
 
+    if args.ran:
+        try:
+            sys.exit(1 if checkareas.report(ROOT, args.area, args.ran) else 0)
+        except (checkareas.Refused, OSError) as e:
+            print("regress: refused: %s" % e)
+            sys.exit(2)
+    if args.area:
+        with open(os.path.join(ROOT, checkareas.AREAS), encoding="utf-8") as f:
+            areas = json.load(f)["areas"]
+        try:
+            checks = checkareas.pick(checks, areas, args.area)
+        except checkareas.Refused as e:
+            print("regress: %s" % e)
+            sys.exit(2)
+
     if args.mutate or args.mutate_all:
         names = args.mutate if args.mutate else [c["name"] for c in checks if c.get("mutations")]
         if not names:
@@ -1065,6 +1087,8 @@ def main():
     if args.build and not do_build():
         sys.exit(1)
 
+    tree = checkareas.tree_id(ROOT)
+    print(checkareas.tree_line(tree), flush=True)
     t0 = time.time()
     results = {}
     # Longest first (the last run's durations, build/_regress_times.json; a check never timed counts as long): the wall
@@ -1136,6 +1160,9 @@ def main():
                 missing[p] = missing.get(p, 0) + 1
     for line in skip_advice(missing):
         print(line)
+    now = checkareas.tree_id(ROOT)
+    if now != tree:                      # (edited meanwhile: its verdicts are of no one tree, and --ran refuses it)
+        print(checkareas.tree_line(now))
     print("regress: %d pass, %d fail, %d skip in %.1fs" % (npass, nfail, nskip, total))
     sys.exit(1 if nfail else 0)
 

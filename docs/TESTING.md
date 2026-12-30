@@ -118,6 +118,32 @@ infinitely fast CPU's migration switches are both set (`CT_ORACLE_NMION_HOLD=1` 
 `CT_ORACLE_IFAST=1`, CLAUDE.md): for a check whose premise changes under them (the gate
 cutscene's lockstep needs its oracle under the rule then). Without both switches it is not read.
 
+## The checks of one area, and the ones nobody ran (`--area`, `--ran`; 2026-12-26)
+
+A list of checks written by hand leaves some out and nothing says so (42 of the world map's, once). The areas of the game
+are in `tools/regress_areas.json`: map, fight, room, sound, menu, stage, display, save, route, tools.
+
+```
+python tools/regress.py --area map --list                  # which they are
+python tools/regress.py --quick > quick.txt
+python tools/regress.py --area map > map.txt               # run them (--area map sound: of either)
+python tools/regress.py --area map --ran quick.txt map.txt # which of them ran in neither: NOT RUN <name>, and exit 1
+```
+
+- A check is in every area one of whose patterns is found in its name, its command or the files its planted faults edit, or
+  that names it (`also`); when in doubt it is in both. The patterns came first, then every check was read for what they
+  missed. `tests/test_regress_areas.py` fails on a check with no area; that a new check is in ALL its areas is for its
+  author to see (`--area X --list`).
+- An area can hold a check that plays the whole route (`map` and `menu` do: a planted fault of it edits their code). It
+  takes an hour: leave it out with `--list` and `--only` when the route is a step of its own.
+- Not run: in no output, a SKIP, a time limit, a command that could not start. A FAIL did run, and is listed as FAILED; the
+  exit code is about what did not run (the run that failed has said so with its own).
+- Every run prints the tree it is made from (`regress: tree ...`, the git tree and a sum of the changes not committed), and
+  again at its end if it changed. Outputs of two trees, or with a verdict outside a run that names its tree, are refused
+  (exit 2). A run cut short, with no last line, does not count: its code may have been edited meanwhile. A list of single
+  checks (`10:49 PASS ow-mover 12s` a line) names no tree. `--ran result.log@<commit>` takes the word of who ran it for
+  both, and says so.
+
 ## Selecting the checks a change can reach (`tools/covmap.py`, `tools/check_select.py`; 2026-12-17)
 
 The full suite is ~630 timed checks and ~48 CPU-hours cold; most changes reach a small part of it. The selection runs
