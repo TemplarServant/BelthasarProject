@@ -441,6 +441,7 @@ int choiceOptions(const char* s, int start, int end) {
 // window, its lines as VRAM holds them, and the decision's pointing hand. While a ramp runs only the band's rows show,
 // of the window and of the text alike (tbBg3Clip).
 void drawTextBox(uint8_t* fb, const uint8_t* font, const CtFrameTextBox* tb) {
+  if (g_picUnseen) return;
   drawCtWindow(fb, tb);
   if (!font || !tb->str) return;
   drawTbSlots(fb, font, tb);

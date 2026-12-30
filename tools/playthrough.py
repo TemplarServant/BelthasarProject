@@ -1254,9 +1254,14 @@ def load_fade_env(seed):
     return {'CT_SEED_LOADFADE': '1'} if seed_in_load_fade(st, lake.wram(st)) else {}
 
 
-def port_timeline(start, pad, first=0, battery=None):
+PAINT_NEAR = 60                 # frames painted before each shot, where the caller lets the others go unpainted (`near`)
+
+
+def port_timeline(start, pad, first=0, battery=None, also=(), near=False):
     """The port's graded bytes on change, and its pictures around the leg's last frame ({offset: rgb bytes}).
-    `first` is the pad of the frame before `pad` begins (walkscript); `battery` a .srm the port starts with (none: erased)."""
+    `near`: only the frames before a shot are painted (CT_DRAW_NEAR): the game's RAM is the same, in a third of the time. A
+    caller whose picture then differs asks again without it. Never with no ROM: what the painting reads is graded there.
+    `also`: more frames to shoot, from the end as SHOTS are. `first` is the pad of the frame before `pad` begins (walkscript); `battery` a .srm the port starts with (none: erased)."""
     boot = start == 'boot'                                   # the route's first leg: power-on, an erased cartridge
     if not boot:
         w = wram_of(start)
@@ -1264,7 +1269,7 @@ def port_timeline(start, pad, first=0, battery=None):
         open(lw, 'wb').write(b'#lakewram\nRAM:131072:' + w)
         loc = (w[0x100] | (w[0x101] << 8)) & 0x1FF
     end = sum(n for _, n in pad)
-    at = [end + k for k in SHOTS if end + k > 0]
+    at = sorted({end + k for k in (*SHOTS, *also) if end + k > 0})
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_AUDIO_LOCKSTEP='1',
                CT_AUDIO_SEEDSTATE=start, CT_WS_BATTLE_LEAD='1', CT_FIELD_MEMMON=','.join('%s:%d' % (p, n) for _, _, p, n in MON),
                CT_SHOTS=os.path.join(TMP, 'p'), CT_SHOTS_AT=','.join(map(str, at)), CT_SHOTS_EXIT='1',
@@ -1272,6 +1277,8 @@ def port_timeline(start, pad, first=0, battery=None):
                # left in the tree's ct_sram.srm would change the port's legs), and a save a leg makes lands in its own
                # scratch, never over the player's file
                CT_SRAM_FRESH='1', CT_SRAM=os.path.join(TMP, 'port.srm'))
+    if near and not os.environ.get('CT_NO_ROM'):
+        env['CT_DRAW_NEAR'] = str(PAINT_NEAR)
     if battery:
         del env['CT_SRAM_FRESH']
         shutil.copyfile(battery, env['CT_SRAM'])
@@ -1419,7 +1426,62 @@ def uncovered_reads(path):
     return ['%02X:%04X' % (0xC0 + (o >> 16), o & 0xFFFF) for o in sorted(offs)]
 
 
-def cmp_leg(legs, i, verbose):
+def leg_pictures(legs, i):
+    """{name: its entry} of the field pictures (tools/field_picture_cmp.py) this very run of the leg shows: from the leg's
+    start, under the leg's own pad, on the same clock. `cmp --pictures` grades them here, so nothing plays the leg again."""
+    from field_picture_cmp import PICTURES
+    end, name = sum(n for _, n in legs[i]['pad']), legs[i]['name']
+    return {n: d for n, d in PICTURES.items() if d.get('leg') == name and d.get('own') and not d.get('at') and not d.get('state')
+            and bool(d.get('clock')) == CLOCK and d['frames'] <= end}
+
+
+def oracle_pictures(start, pad, frames):
+    """{frame: the cartridge's picture there}: the kept ones, and the others in one pass, each from the last one's state."""
+    from field_picture_cmp import span
+    got, cur, done = {}, start, 0
+    keys = {f: _cart_key('picture', start, span(pad, 0, f)) for f in frames}
+    for f, ck in keys.items():
+        if ck and os.path.exists(ck):
+            with open(ck, 'rb') as fh:
+                got[f] = fh.read()
+    for f in sorted(set(frames) - set(got)):
+        got[f] = oracle_picture(cur, span(pad, done, f - done))
+        cur, done = os.path.join(TMP, 'pictures.state'), f
+        shutil.copyfile(os.path.join(TMP, 'cmp_end.state'), cur)
+        _cart_put(keys[f], got[f])
+    return got
+
+
+def grade_pictures(legs, i, start, entries, pics):
+    """The line field_picture_cmp.py prints for each picture, from the port's pictures of this run."""
+    pad = legs[i]['pad']
+    end = sum(n for _, n in pad)
+    cart = oracle_pictures(start, pad, sorted({d['frames'] for d in entries.values()}))
+    for name, d in sorted(entries.items(), key=lambda t: t[1]['frames']):
+        mine = {k: pics[d['frames'] - end + k] for k in SHOTS if d['frames'] - end + k in pics}
+        if 'lag' in d:
+            mine = {k: p for k, p in mine.items() if k == d['lag']}
+        k, px = picture_grade(cart[d['frames']], mine)
+        if k is not None:                                    # (none drawn: no line, and the check runs its own command)
+            print("fieldpicture: %s leg %s +%d frames of the leg's pad: %d px differ at port %+d" % (
+                name, legs[i]['name'].split('_')[0], d['frames'], px, k))
+
+
+def cmp_leg(legs, i, verbose, pictures=False):
+    """The leg's verdict. Played first with only the pictures' own frames painted; a leg that is not SAME so is played again
+    with every frame painted, and that is the one told."""
+    import contextlib
+    import io
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        same = cmp_leg_once(legs, i, verbose, pictures, True)
+    if same is False or re.search(r'^fieldpicture: .*: [1-9]\d* px differ', said.getvalue(), re.M):
+        return cmp_leg_once(legs, i, verbose, pictures, False)
+    sys.stdout.write(said.getvalue())
+    return same
+
+
+def cmp_leg_once(legs, i, verbose, pictures, near):
     lg = legs[i]
     start = start_of(legs, i)
     if lg['oracle_only']:
@@ -1439,7 +1501,11 @@ def cmp_leg(legs, i, verbose):
         if os.path.exists(path):
             os.remove(path)
         os.environ[v] = path
-    ptl, pics = port_timeline(start, lg['pad'], last_key(legs, i))
+    entries = leg_pictures(legs, i) if pictures else {}
+    end = sum(n for _, n in lg['pad'])
+    ptl, shown = port_timeline(start, lg['pad'], last_key(legs, i),
+                               also=[d['frames'] - end + k for d in entries.values() for k in SHOTS], near=near)
+    pics = {k: p for k, p in shown.items() if k in SHOTS}
     cut = port_unfinished(pics)
     if cut:
         print('playthrough: %s NOT FINISHED -- %s; its last change is at f%d of %d' % (
@@ -1478,6 +1544,8 @@ def cmp_leg(legs, i, verbose):
         for k2 in o:
             print('  %-5s cartridge %s' % (k2, ' '.join('%s@%d' % (v, f) for f, v in o[k2])))
             print('  %-5s port      %s' % (k2, ' '.join('%s@%d' % (v, f) for f, v in p[k2])))
+    if entries:
+        grade_pictures(legs, i, start, entries, shown)
     return same
 
 
@@ -1646,7 +1714,7 @@ def main():
                 env = dict(os.environ, PT_TMP=os.path.join(TMP, 'j%d' % todo[k]), PT_CLOCK='1' if CLOCK else '0')
                 os.makedirs(env['PT_TMP'], exist_ok=True)
                 r = subprocess.run([sys.executable, os.path.abspath(__file__), 'cmp', legs[todo[k]]['name']] +
-                                   (['-v'] if '-v' in a else []), cwd=ROOT, env=env, capture_output=True,
+                                   [x for x in ('-v', '--pictures') if x in a], cwd=ROOT, env=env, capture_output=True,
                                    text=True, errors='replace')
                 return r.stdout, r.returncode, r.stderr
             res = cmp_many([legs[i]['name'] for i in todo], one, jobs[0],
@@ -1654,13 +1722,13 @@ def main():
         elif len(todo) > 1:
             def one(k):                                   # in this process, one after the other; a leg that stops stops alone
                 try:
-                    r = cmp_leg(legs, todo[k], '-v' in a)
+                    r = cmp_leg(legs, todo[k], '-v' in a, '--pictures' in a)
                 except SystemExit as e:
                     return '', 1, str(e.code)
                 return 'playthrough: %d/%d legs SAME\n' % (bool(r), r is not None), 0, ''
             res = cmp_many([legs[i]['name'] for i in todo], one, 1)
         else:
-            res = [cmp_leg(legs, i, '-v' in a) for i in todo]
+            res = [cmp_leg(legs, i, '-v' in a, '--pictures' in a) for i in todo]
         graded = [r for r in res if r is not None]
         print('playthrough: %d/%d legs SAME' % (sum(graded), len(graded)))
     else:

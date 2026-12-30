@@ -38,6 +38,7 @@ import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import playthrough as P  # noqa: E402
 from ctlib.workdir import run_folder  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -195,8 +196,11 @@ def cart_hashes(state, pokes, pad, last):
     path = os.path.join(CACHE, h.hexdigest() + '.json')
     if os.path.exists(path):
         d = json.load(open(path))
-        return {int(k): v for k, v in d['got'].items()}, [tuple(x) for x in d['locs']]
+        if len(d['got']) == last:
+            return {int(k): v for k, v in d['got'].items()}, [tuple(x) for x in d['locs']]
     got, locs = cart_run(state, pokes, pad, range(1, last + 1), {})
+    if len(got) != last:                                     # (a run stopped half way is never kept)
+        sys.exit('endings_cmp: the cartridge made %d of %d frames' % (len(got), last))
     os.makedirs(CACHE, exist_ok=True)
     with open(path + '.%d' % os.getpid(), 'w') as f:
         json.dump(dict(got=got, locs=locs), f)

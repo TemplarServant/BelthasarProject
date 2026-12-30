@@ -601,6 +601,14 @@ void fieldWaitEC60(uint8_t* w) {
   int c = ((w[BR_FIELD_IDLE_COUNTER] | (w[BR_FIELD_IDLE_COUNTER + 1] << 8)) + 1) & 0x83FF;
   w[BR_FIELD_IDLE_COUNTER] = (uint8_t)c; w[BR_FIELD_IDLE_COUNTER + 1] = (uint8_t)(c >> 8);
 }
+// CT_DRAW_NEAR=<n>: a frame is painted only when a CT_SHOTS_AT frame is at most n frames ahead (1 always without it).
+static int fieldShotNear(int frameNo) {
+  static const char* at = (const char*)1; static int near;
+  if (at == (const char*)1) { near = getenv("CT_DRAW_NEAR") ? atoi(getenv("CT_DRAW_NEAR")) : 0; at = near > 0 ? getenv("CT_SHOTS_AT") : NULL; }
+  if (!at) return 1;
+  for (const char* q = at; *q; ) { char* e; const long f = strtol(q, &e, 10); if (f >= frameNo && f - frameNo <= near) return 1; if (e == q) break; q = *e == ',' ? e + 1 : e; }
+  return 0;
+}
 void presentShot(const uint8_t* fb, int w, int h, int frameNo, int loc, const char* mode) {
   static const char* pre = (const char*)1; static const char* at; static int every, luma;
   if (pre == (const char*)1) { pre = getenv("CT_SHOTS"); at = getenv("CT_SHOTS_AT");
@@ -1691,6 +1699,7 @@ static int fieldFrontOwner(const CtFrameMap* map, size_t bo, size_t i, int bg3) 
 // What the PPU draws over the sprites, and the colour window's math, on fm->fb. `cover` (NULL: not kept) takes
 // what lies over a sprite there (hdraster.h).
 static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cover) {
+    if (g_picUnseen) return;
     // (In a fight the pixel under a screen position is the map's at that row's scroll records -- arenaD, the shake: the
     //  map above is drawn through it, and the priority tiles are the same layers' on the same lines.
     //  battle_fx_streamer.md.)
@@ -2084,6 +2093,7 @@ int main(int argc, char** argv) {
   fieldStateInit(fm);                             // the frame loop's state, before the first frame (D8: fieldStateInit)
   CtCrashSetSaver(fieldCrashSave, fm);
   while (fm->running && !g_shotsExit) {
+    g_picUnseen = !fieldShotNear(fm->frameNo);
     fieldCrashContext(fm);
     fm->fieldIrqPreFlip = 0;                             // set by this frame's return-chain wait, if any (the battle's ack)
     fm->fieldIrqCommit = 0;
@@ -3432,7 +3442,7 @@ int main(int argc, char** argv) {
     // (the offsets the canvas was baked at -- the picture's -- not the VM's of this moment: a self-scrolling layer moved since)
     if (fm->f.sd) { fm->mot->o2x = map->o2x; fm->mot->o2y = map->o2y; fm->mot->o3x = map->o3x; fm->mot->o3y = map->o3y; }
     else if (fm->f.vm) CtSceneLayerOffsets(fm->f.vm, &fm->mot->o2x, &fm->mot->o2y, &fm->mot->o3x, &fm->mot->o3y);
-    for (int y = 0; y < map->ch; y++)
+    for (int y = 0; y < map->ch && !g_picUnseen; y++)
       for (int x = 0; x < map->cw; x++)
         memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, map->rgb + ctFrameMapAt(map, x, y) * 3, 3);
     fieldArenaApartFrame(fm, map);   // the arena rows whose two layers move apart.
@@ -3505,7 +3515,7 @@ int main(int argc, char** argv) {
             memcpy(g_objSubRgb + i * 3, mainPre + bi * 3, 3);
           }
       } }
-    for (int y = 0; y < map->ch; y++)                    // the map, behind everything that follows: each pixel its layer
+    for (int y = 0; y < map->ch && !g_picUnseen; y++)                    // the map, behind everything that follows: each pixel its layer
       for (int x = 0; x < map->cw; x++)                  // (at the camera alone: the fight's line records not taken)
         fm->mot->own[y * g_fw + x] = (uint8_t)CtMotMapOwner(map->motCov ? map->motCov[ctFrameMapWrap(map, map->camX + x, map->camY + y)] : 1, 0);
     // The caption plane (fieldVramSink, fieldBg3PlaneRow): BG3 from the VRAM image while its tilemap is the WRAM the NMI

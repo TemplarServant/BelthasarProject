@@ -147,6 +147,19 @@ class RouteOutput(unittest.TestCase):
         (self.root / "build" / "Belthasar.exe").write_text("the port, later")
         self.assertEqual(self.suite([self.PAIR, self.ALL])[1], ["all -j8"])
 
+    def test_a_picture_is_graded_on_the_route(self):
+        line = "fieldpicture: %s leg 10 +5 frames of the leg's pad: %d px differ at port -2"
+        (self.root / "tools" / "playthrough.py").write_text(PLAYTHROUGH.replace("n = 0\n", "n = 0\nprint(open('pictures').read())\n", 1))
+        (self.root / "tools" / "field_picture_cmp.py").write_text("import sys\nopen('runs/p', 'w').write('picture ' + sys.argv[1])\nprint(%r)\n" % (line % ("hill", 0)))
+        whole = check("all", "all", "-j8", "--pictures")
+        pic = dict(check("pic", "10_a", route="all"), argv=["python", "tools/field_picture_cmp.py", "hill"], expect=[line % ("hill", 0)])
+        for shown, status, runs in ((line % ("hill", 0), "PASS", ["all -j8 --pictures"]), (line % ("hill", 7), "FAIL", ["all -j8 --pictures"]),
+                                    (line % ("lake", 0), "PASS", ["all -j8 --pictures", "picture hill"])):
+            with self.subTest(shown):
+                (self.root / "pictures").write_text(shown)
+                result, ran = self.suite([pic, whole])
+                self.assertEqual((result["pic"][0], ran), (status, runs))
+
     def test_a_route_on_another_clock(self):
         pair = check("pair", "10_a,30_c", "--clock", route="all")
         result, runs = self.suite([pair, self.ALL])
@@ -171,6 +184,9 @@ class RouteOutput(unittest.TestCase):
                 self.assertIn(whole["name"], ROUTES)
                 self.assertTrue(regress.route_run_fits(c, whole))
                 self.assertFalse(c.get("exclusive"))
+                if regress.route_pictures(c):                              # (a picture of a leg: the route's run prints its line)
+                    self.assertEqual(len(regress.route_pictures(c)), len(c["expect"]))
+                    continue
                 legs = regress.route_legs(c)
                 wants = [w for w in c["expect"] if not re.match(r"playthrough: \d+/\d+ legs SAME$", w)]
                 self.assertEqual({w.split()[1] for w in wants}, set(legs))

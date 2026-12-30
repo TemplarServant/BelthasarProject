@@ -126,6 +126,10 @@ static inline void CtMotSpriteHole(CtMotFrame* m, int x, int y, int own) {   // 
 }
 // The picture after the compositor (`pic`, RGB w x 224) against the final frame (`fb`, after the overlays and the
 // brightness `bright`): a pixel that no longer holds its owner's colour was drawn over by something screen-fixed.
+// CT_DRAW_NEAR (a harness's switch, docs/DEBUG_SURFACE.md): nobody looks at this frame's picture, so the passes that only
+// paint are left out. What the game keeps -- its RAM, VRAM, CGRAM, OAM, sound -- is made as ever. (menu.c: every program that
+// paints links it.)
+extern int g_picUnseen;
 void CtMotSettle(CtMotFrame* m, const uint8_t* pic, const uint8_t* fb, int bright);
 // Draw `fb` (this frame, RGB w x 224) at scale k (1..8) into `out` (RGB, wk x 224k) at position t (0..256) between
 // `prev` and `cur`. With no usable motion (either frame invalid or of another width, another location, a jump) it is

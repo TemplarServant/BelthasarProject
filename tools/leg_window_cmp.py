@@ -392,6 +392,8 @@ def port_timeline(state, prev, pad, cells, work, no_rom=False):
     env['CT_SEED_VRAM'] = raw + '.vram'                      # (the cut state's VRAM: a WRAM image carries none)
     if no_rom:
         env['CT_NO_ROM'] = '1'
+    else:                                                    # (the game's RAM alone is graded: no frame painted but the last)
+        env['CT_DRAW_NEAR'] = '1'
     r = subprocess.run([P.FIELD, '--assets', 'ct_assets.dat', '--scene', str(loc), '--loadwram', lw,
                         '--walkscript', port_keys(prev, pad)], cwd=ROOT, env=env, capture_output=True, text=True,
                        errors='replace')

@@ -464,6 +464,7 @@ int fieldOamX(const CtFrameObj* q, int viewX) {
 int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, int viewY, int winOn,
                         const CtStencilSrc* sten, CtMotFrame* mot, const CtFrameWindows* fw, CtObjCensus* cen, CtHdFrame* hd) {
   static uint8_t idx[CT_SPR_W * CT_SPR_H], lit[CT_SPR_W * 16];   // (lit: the pixels the line limits leave an entry)
+  if (g_picUnseen) return 0;
   if (hd && !hd->on) hd = NULL;                            // (a mod: no replaced figure this frame)
   int nplot = 0, leadN = 0, leadLowN = 0;
   g_lowCut = g_lowWin = 0;

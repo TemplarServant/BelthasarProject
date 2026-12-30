@@ -242,8 +242,10 @@ const uint8_t* mChromeInk(const uint8_t (*pal)[16][3], int pl, int v) {
 // Save list use it.
 uint8_t mHalfBand[MH];
 uint8_t* mChromeZero;   // when set, mChromeTMPal2L marks the pixels its tiles leave at colour 0 (the layers below show)
+int g_picUnseen;        // this frame's picture is not looked at (motion.h)
 void mChromeTMPal2L(uint8_t* fb, const uint16_t* tm, int mode, const uint8_t (*pal)[16][3],
                            const int8_t* d5, int csTone) {
+  if (g_picUnseen) return;
   // d5 = the per-line 5-bit COLDATA delta mWinGrad() generated for this screen's window list.
   // csTone is unused (the member boxes' tone comes from C2/9E76's palette rows).
   (void)csTone;
