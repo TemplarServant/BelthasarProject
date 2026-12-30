@@ -57,8 +57,8 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEED = 'saves/battle_re/forest_pre_wrapped.lakewram'
-# char, tech, a frame before the effect, the effect's frames, one on which the figure passes the view's edge
-FIGURES = {'frog-squash': (4, 7, 940, range(966, 1222, 4), 1138), 'iceberg': (1, 5, 760, range(780, 868, 4), 792)}
+# char, tech, a frame before the figure (its opening ring gone too), the effect's frames, one on which the figure passes the view's edge
+FIGURES = {'frog-squash': (4, 7, 940, range(966, 1222, 4), 1138), 'iceberg': (1, 5, 772, range(780, 868, 4), 792)}
 FLEE_AT, FLEE_BLOCK = 892, 12
 
 

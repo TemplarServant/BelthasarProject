@@ -16,6 +16,17 @@ seam on most lines and a side that keeps the arena's colours.
 
 flare: Lucca's Flare (char 2, tech 7), frame 918 -- BG3's fire over the whole picture. docs/ROADMAP.md X5.
 
+    python tools/wide_fx_cmp.py edges               # a shape whose edge crosses the view's: does it keep its form?
+
+A window's edge is a byte, so the game cuts a shape at the view's columns 0 and 255; the sides go on with its own edges.
+Two shapes, one of each kind of writer that goes past the view: Crono's Lightning 2 (its turning beams, op 97) and the
+Flare's opening disc (a wide circle, op 8B). Prints the lines 8..150 each lights at a column of the view and at three of
+the side:
+
+    wide-fx: edges <case> f<N>: lit lines at column 250 <a-b>, 300 <a-b>, 350 <a-b>, 390 <a-b>
+
+A side that repeats the view's last column has the same lines at all of them.
+
     python tools/wide_fx_cmp.py combo <hex id> ...   # a dual / triple tech (39-74), every second frame of it
 
 A combo case casts the dual or triple tech `id` (tools/battle_ab.py combo_pokes: its participants as the party, only its
@@ -52,10 +63,12 @@ import battle_ab as B
 
 SEED = 'saves/battle_re/forest_pre_wrapped.lakewram'
 CASES = {'flare': (2, 7, 918)}                 # name: (char, its k-th tech, the presented frame)
+EDGES = {'beams': (0, 4, 708, lambda r, g, b: r > 200 and g > 200 and b < 150),
+         'disc': (2, 7, 964, lambda r, g, b: r > 200 and b < 100)}   # ...and what the shape lights
 
 
-def run(name, d):
-    c, k, frame = CASES[name]
+def shot_of(name, c, k, frame, d):
+    """The presented frame `frame` of char c's k-th tech: (w, h, pixels), or None."""
     b = bytearray(open(SEED, 'rb').read())
     o = b.index(b'RAM:131072:') + 11
     for a, v in B.tech_pokes(c, k).items():
@@ -77,10 +90,33 @@ def run(name, d):
                     '--loadwram', lw], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
     shot = '%s_f%d.raw' % (pre, frame)
     if not os.path.exists(shot):
-        print('wide-fx: %s: no frame %d' % (name, frame)); return
+        print('wide-fx: %s: no frame %d' % (name, frame)); return None
     data = open(shot, 'rb').read()
-    w, h = struct.unpack('<II', data[:8])
-    px = data[8:]
+    for f in glob.glob(pre + '*'):
+        os.remove(f)
+    return struct.unpack('<II', data[:8]) + (data[8:],)
+
+
+def run_edges(name, d):
+    c, k, frame, lit = EDGES[name]
+    shot = shot_of(name, c, k, frame, d)
+    if not shot:
+        return
+    w, _, px = shot
+
+    def lines(x):
+        ys = [y for y in range(8, 151) if lit(*px[(y * w + x) * 3:(y * w + x) * 3 + 3])]
+        return '%d-%d' % (ys[0], ys[-1]) if ys else 'none'
+    print('wide-fx: edges %s f%d: lit lines at column 250 %s, 300 %s, 350 %s, 390 %s'
+          % ((name, frame) + tuple(lines(x) for x in (250, 300, 350, 390))), flush=True)
+
+
+def run(name, d):
+    c, k, frame = CASES[name]
+    shot = shot_of(name, c, k, frame, d)
+    if not shot:
+        return
+    w, h, px = shot
 
     def at(x, y):
         i = (y * w + x) * 3
@@ -94,8 +130,6 @@ def run(name, d):
         return tuple(sum(at(x, y)[ch] for y in range(8, 151) for x in range(x0, x1)) // n for ch in range(3))
     print('wide-fx: %s f%d %dx%d: seam rows %d of 143 (inner %d); the side\'s mean R G B %d %d %d, the view\'s %d %d %d'
           % ((name, frame, w, h, jump(255, 256), jump(253, 254)) + mean(256, w) + mean(0, 256)))
-    for f in glob.glob(pre + '*'):
-        os.remove(f)
 
 
 def seam_excess(px, w):
@@ -195,6 +229,10 @@ def main():
     if sys.argv[1:2] == ['enemy']:
         for a in sys.argv[2:] or ['%02X' % t for t in range(0x00, 0x100)]:
             run_enemy(int(a, 16), d)
+        return 0
+    if sys.argv[1:2] == ['edges']:
+        for name in sys.argv[2:] or list(EDGES):
+            run_edges(name, d)
         return 0
     for name in sys.argv[1:] or ['flare']:
         run(name, d)

@@ -4013,6 +4013,7 @@ static void battleBootHdmaInit(CtBattleHost* h) {
     if (!(m[BR_BATTLE_FLAGS_3] & 0x02))
       for (int x = 0; x < 0x60; x += 0x0C) if (m[BR_OBJSLOT_REC + 1 + x] & 0x80) m[BR_OBJSLOT_REC + x] = 0;
     for (int x = 0; x < 0x380; x += 2) { m[BR_FX_LINE_BUFFER_A + x] = 0xFF; m[BR_FX_LINE_BUFFER_A + 1 + x] = 0x00; m[BR_FX_LINE_BUFFER_B + x] = 0xFF; m[BR_FX_LINE_BUFFER_B + 1 + x] = 0x00; }
+    battleFxSidesForgetAll();
     memset(m + 0xBB05, 0, 0x180);
     memcpy(m + 0xCCEE, m + 0x2030, 0x10);
     battleHdmaPreset(m, 8);

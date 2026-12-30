@@ -194,7 +194,13 @@ picture round the battle's own 256 view, its colour math and the HUD's bands by 
 fills BG3's map only across the view (the Flare's fire) goes on in the sides with the view's own columns mirrored at its
 edges, on the lines where BG3 has no pixel of its own beside the view -- unless the effect's program has placed or moved
 it: such a figure (Frog Squash's frog, an iceberg, a bolt) stands in one place and is drawn once
-(disasm/notes/battle_effect_orbit.md sec. 13). A flee's mosaic covers the arena beside the HUD, on the rows a lowered box
+(disasm/notes/battle_effect_orbit.md sec. 13). An effect's shape goes on in the sides with its own edges: a window's
+edge is a byte, cut at the view's columns 0 and 255, so the ops whose shapes go past them -- the circles of op 8B (Aura
+Whirl's ring, the Flare's disc) and the half-planes of op 97 (Lightning 2's beams) -- keep the edges before the cut for
+the sides alone (`s_fxSide`, `btFxSideEdges`; check `wide-battle-fx-shapes-keep-their-form-in-the-sides`). The display's
+taller picture closes them above line 0 and under line 223 the same way (`s_fxAbove`, `s_fxBelow`). A line filled
+without a shape (a flash) still takes the view's nearest column, so it covers the sides. A flee's mosaic covers the
+arena beside the HUD, on the rows a lowered box
 leaves and on the extra lines with the block grid of the nearest arena row (battle_flee.md sec. 13)
 (`src/battle_effects.c`; the dual and triple
 techs, the enemies' techs and the row shakes are not surveyed yet: ROADMAP X5). A line record that
@@ -523,7 +529,7 @@ reader and facts derived from an analysis (the 41 locations of `kSteamCovers`); 
 | `tools/wide_rooms.py` | the separate rooms of each map -> the table in `src/field_wide_rooms.c` (checks `wide-rooms-*`) |
 | `tools/widescreen_check.py` | the 16:9 picture's middle against the 256 one (check `options-widescreen-view-equals-the-256-picture`) |
 | `tools/wide_attract_087_cmp.py` | the attract's Zombor at 16:9: his entry by the left side and the fight's shake beside the view (check `wide-attract-087-zombor-side-hold-and-shake-margin`) |
-| `tools/wide_fx_cmp.py` | a battle effect's layer at 16:9: does it reach the sides or stop at the view (check `wide-battle-fx-flare-reaches-the-sides`) |
+| `tools/wide_fx_cmp.py` | a battle effect's layer at 16:9: does it reach the sides or stop at the view (check `wide-battle-fx-flare-reaches-the-sides`); `edges`: does a shape keep its form there (check `wide-battle-fx-shapes-keep-their-form-in-the-sides`) |
 | `tools/wide_sides_cmp.py` | the sides by the view's rules: an off-view object's priorities, an effect's figure drawn once, a flee's mosaic beside the HUD and past the view (checks `wide-side-object-keeps-its-halves-priorities`, `wide-battle-fx-figure-is-drawn-once`, `wide-flee-mosaic-covers-the-mods-arena`) |
 | `tools/wide_side_scenes_cmp.py` | the scenes adjusted one by one: no pop beside the view, and the game the same with the option off (checks `wide-side-scenes-*`); the Dragon Tank whole, the Epoch's shaft and sea (check `wide-scenes-stand-whole`) |
 | `tools/wide_side_colours_cmp.py` | an object a script recolours keeps its colours past the game's own picture (check `wide-side-colours`) |
