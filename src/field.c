@@ -3372,7 +3372,7 @@ int main(int argc, char** argv) {
       const uint8_t* pg = CtSceneMem7E(fm->f.vm);
       if (fm->battlePhase && g_battleObjSaved) pg = pg + 0x12000 - 0x0920;
       g_wideBg = (pg[FR_LAYER_MAP_BUILT] | pg[FR_LAYER_DETACHED]) & 0x06;
-      if (!fm->battlePhase) g_wideBg &= ~fieldHiddenBg(&fm->f, g_wideBg);   // (one the room covers everywhere: no sky)
+      if (!fm->battlePhase) g_wideBg &= ~fieldHiddenBg(&fm->f, g_wideBg, fieldWideStillBits(pg));   // (one the room covers everywhere: no sky)
       int pw = hostWideW(), vx = fm->battlePhase ? fieldWideViewX(&fm->f, pw, fm->camx) : fm->wideX;
       g_wideStill = fieldWideStillBits(pg); g_wideStillVx = fm->camx; g_wideStillVw = fm->camx - vx + (pw - CAMW) / 2;
     }
@@ -3687,6 +3687,7 @@ int main(int argc, char** argv) {
         motLayers[g_motIdx] = *map->layers;            // (its own copy: the host's fields below, and the last frame's kept)
         fm->mot->native = &motLayers[g_motIdx]; fm->mot->glow = !fm->battlePhase && fm->wideW > CAMW && fieldWideGlowBand(&fm->f);
         motLayers[g_motIdx].beyond = fm->wideW > CAMW ? map->edge.bgL | (map->edge.bgR << 8) : 0;
+        fieldPastVoid(&map->edge, motLayers[g_motIdx].past);
         motLayers[g_motIdx].cut = fm->wideW > CAMW ? map->edge.cut : 0;
         motLayers[g_motIdx].cutL = map->edge.cutL; motLayers[g_motIdx].cutR = map->edge.cutR;
         motLayers[g_motIdx].still = fm->wideW > CAMW ? g_wideStill : 0; motLayers[g_motIdx].viewX = fm->wideX;

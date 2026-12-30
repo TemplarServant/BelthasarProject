@@ -265,7 +265,7 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
       #undef PLACE
       if (mp && (!spfRow[X] || (mw & CT_MOT_TOP) || ((mw & CT_MOT_HIGH) && spfRow[X] != 2))) { memcpy(o, mp, 3); continue; }
       if (!mp && !inT[X]) {                              // the widescreen's sides end at the scroll mask -- but for the layers
-        uint8_t c[3] = { 0, 0, 0 };                      //   scrolling on their own (field.c fieldBeyondPixel)
+        uint8_t c[3] = { 0, 0, 0 };                      //   scrolling on their own, composed as field_wide.c fieldPastEdge
         const long mx = fdiv(camXk + X, k);           // (left side's, right's -- none past the margins it ends at: L->cut)
         const int bey = mx < cur->mx0 ? ((L->cut & 1) && mx < L->cutL ? 0 : L->beyond & 0xFF)
                                       : ((L->cut & 2) && mx >= L->cutR ? 0 : (L->beyond >> 8) & 0xFF);
@@ -273,6 +273,17 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
           int i = 5;
           for (; i >= 0; i--) if ((bey & bitOf[i]) && (mainT & bitOf[i]) && act[i] && crow[i][tab[i * W + X]]) break;
           if (i >= 0) memcpy(c, lrow[i] + tab[i * W + X] * 3, 3); else memcpy(c, L->backdrop, 3);
+          int st = 5;                                    // (the sub screen's: the room's void is over BG3's low tiles there)
+          for (; st >= 0; st--) if ((bey & bitOf[st]) && (subT & bitOf[st]) && act[st] && crow[st][tab[st * W + X]]) break;
+          const int voidSub = (subT & 3) && st <= 0, lay = i >= 0 ? bitOf[i] : 0x20;
+          const int colOn = fx && fx->colOn && y1 < 224, xv = colOn ? x1 - fx->viewX : 0, colIn = colOn && xv >= 0 && xv < 256 && xv >= fx->colL[y1] && xv <= fx->colR[y1];
+          if (!(fx && fx->colOn && !colIn)) {
+            if (voidSub ? i >= 0 : st >= 0) { if (i >= 0 ? blend & lay : L->backEn) CtLayerMix(c, voidSub ? L->past : lrow[st] + tab[st * W + X] * 3, L->subOp, L->half); }
+            else if (colIn && !voidSub && (fx->colMath & lay)) {
+              const uint8_t fix[3] = { (uint8_t)(fx->colFix[0] << 3), (uint8_t)(fx->colFix[1] << 3), (uint8_t)(fx->colFix[2] << 3) };
+              CtLayerMix(c, fix, fx->colMath & 0x80, fx->colHalf);
+            }
+          }
         }
         o[0] = dimc(c[0], bright); o[1] = dimc(c[1], bright); o[2] = dimc(c[2], bright);
         continue;

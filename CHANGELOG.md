@@ -26,6 +26,13 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   the game, or paused it in the next room.
 - After a reset from the Load screen, the demo's scenes have their black lines at the bottom again.
 
+### Widescreen
+- What stands past a room's edge has the room's own light and tint: the fog of the ruined domes and of the Denadoro Mountains,
+  the snow of Death Peak, the light of Mt. Woe and the waves round Lavos no longer change at the edge.
+- A flash of the whole screen, as when Marle vanishes in the castle, reaches the sides too: they stayed black.
+- With the Steam margins, the flying Epoch's rooms have no plain strip beside the water, the room in Zeal's palace has no black
+  corners at the bottom, and Spekkio's room is black all round.
+
 ### Docs
 - The project has a Ko-fi page, <https://ko-fi.com/templarservant>: linked from the README and the repository's Sponsor button.
 

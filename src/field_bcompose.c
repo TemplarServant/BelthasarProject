@@ -310,8 +310,6 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
       g_bwXc = bx0;
       if (bwW > CAMW) bx0 = fieldWideViewX(fq, bwW, fm->camx);   // (the widescreen's camera, as the field's: inside the room)
       static uint8_t bcov[FIELD_WMAX * CAMH];
-      static const CtSceneLayers noL;                    // (no layers: nothing of theirs is drawn)
-      const CtSceneLayers* L = map->layers ? map->layers : &noL;
       const FieldWideExtPic* bext = edge->ext;   // (the Steam margins, a mod: the fight's sides as the field's)
       const int bdet = edge->bgX;                        // (both sides: the fight's do not ask what Steam covers)
       // The row's battle scroll (the shake, a line wave). The HUD band's rows carry no arena records (arenaRow != 3: the
@@ -335,28 +333,15 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
         for (int x = 0; x < bwW; x++) {
           int ux = fm->camx - bx0 + x, sy = fm->camy + y; size_t i = (size_t)y * bwW + x;
           int ax = ux + bwD[y * 2], ay = sy + bwD[y * 2 + 1];   // (the map moves under the room's edge with the shake)
-          if (bext && (ax < edge->x0 || ax >= edge->x1) && !(bext->fill && edge->wrapX)) {   // (the Steam margins
-            uint8_t bp[3]; int b = (bdet & 2) ?                                               //  past the room's edge:
-              fieldBeyondPixel(L, bdet & 2, ax, ay, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, bp) : 0;   // a BG2 background
-            if (b) { memcpy(g_bwFb + i * 3, bp, 3); bcov[i] = (uint8_t)b; continue; }   // first -- its layer takes the fight's
-            int bel = fieldWideExtPixel(bext, ax, ay, fm->mot->o2x, fm->mot->o2y, !(bdet & 2), fm->mot->o3x, fm->mot->o3y,
-                                        !(bdet & 4), g_bwFb + i * 3);
-            if (bel && (bdet & 4))                   // (the room's BG3 over them as the field's bake composes it,
-              fieldWideExtBg3(L, ax, ay, fm->mot->o3x, fm->mot->o3y, g_bwFb + i * 3);   //  the arena's fq->base)
-            if (bel) {
-                                                     // (its layer for the fight's colour math: the room's own at its
-              int ex = ax < edge->x0 ? edge->x0 : edge->x1 - 1;   //  edge on that row -- the margins go on from it)
-              bcov[i] = (cvs && cvW > 0 && cvH > 0)
-                ? cvs[(size_t)((sy % cvH + cvH) % cvH) * cvW + (size_t)((ex % cvW + cvW) % cvW)] : (uint8_t)(bel == 8 ? 2 : bel == 16 ? 4 : 1);
+          if ((ax < edge->x0 || ax >= edge->x1) && !(edge->wrapX && (!bext || bext->fill))) {   // (past the room's edge, as the
+            FieldPastPx q; const int from = fieldPastEdge(map, fm->mot, ax, ay, bdet, 1, &q);   //  field's sides: fieldWideSides)
+            if (!edge->wrapX || from >= PAST_LOW) {
+              fieldPastEdgeMath(map, NULL, 0, 0, &q);
+              memcpy(g_bwFb + i * 3, q.rgb, 3);
+              // (its layer for the fight's colour math, which reaches it as it reaches that layer in the view: a background's
+              //  own; the margins and the void go on from the room's own pixel at its edge on that row)
+              bcov[i] = (uint8_t)(q.from == PAST_LIVE ? q.lay : fieldPastEdgeLayer(map, ax, ay));
               continue; } }
-            // (colour math as in the view)
-          if (!edge->wrapX && (ax < edge->x0 || ax >= edge->x1)) {             // the room's end (its self-scrolling layers go on: fieldBeyondPixel)
-            // ...and its coverage is the layer drawn there (1 BG1, 2 BG2, 4 BG3, 0 the backdrop), so the fight's colour
-            // math reaches it as it reaches that layer in the view.
-            if (bdet) bcov[i] = (uint8_t)fieldBeyondPixel(L, bdet, ax, ay, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, g_bwFb + i * 3);
-            else if (bext) { fieldBackdropRgb(g_bwFb + i * 3); bcov[i] = 0; }   // (the backdrop under
-            else { memset(g_bwFb + i * 3, 0, 3); bcov[i] = 0; }                                       //  the margins)
-            continue; }
           memcpy(g_bwFb + i * 3, map->rgb + ctFrameMapWrap(map, ax, ay) * 3, 3);
           // (the arena's layer there, wrapping as the map does -- past a room as wide as its map is the map again)
           //  (unshifted by the row's battle scroll, as the view's own lookup above)

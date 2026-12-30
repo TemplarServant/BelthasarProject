@@ -52,15 +52,15 @@ static CtMapRow planes(RowBuf* b, uint8_t* art) {
   return (CtMapRow){ b->rgb, b->pre, b->sub, b->cov, b->subCov, b->a, b->b, b->prio, b->mot, art };
 }
 
-// Past the room's edge the backgrounds `det` go on by themselves (field_wide.c fieldBeyondPixel): at canvas (x, y), `count`
+// Past the room's edge the backgrounds `det` go on by themselves (field_wide.c fieldPastEdge): on `screen` (TM or TS), at canvas (x, y), `count`
 // points of the art from sub->i on. `cov` (or NULL): each one's layer.
-static void beyond(const CtMapLayers* m, const CtMapSub* sub, int count, int det, int x, int y, uint8_t* rgb, uint8_t* cov, uint8_t* art) {
+static void beyond(const CtMapLayers* m, const CtMapSub* sub, int count, int det, int screen, int x, int y, uint8_t* rgb, uint8_t* cov, uint8_t* art) {
   static const uint8_t layOf[6] = { 2, 1, 0, 1, 0, 2 };
   int left = (1 << count) - 1;
   if (cov) memset(cov, 0, (size_t)count);
   for (int i = 5; i >= 0 && left; i--) {
     const int L = layOf[i], bit = 1 << L;
-    if (!(det & bit) || !(m->s.mainT & bit)) continue;
+    if (!(det & screen & bit)) continue;
     int px, py, meta, corner; CtMapTile t;
     const uint32_t c = CtMapCellBeyond(m, L, x, y, &px, &py, &meta, &corner);
     if (!(c & CT_CELL_ON) || ((c & CT_CELL_PRIO) != 0) != (i >= 3)) continue;
@@ -77,8 +77,8 @@ static void beyond(const CtMapLayers* m, const CtMapSub* sub, int count, int det
 }
 // The pixels of a line past the room's edge: which backgrounds go on there (`det`), or EDGE_BLACK where the map does not
 // (the Steam margins, black); 0 = the room's own. first..end: the columns between the first of the room's own and the last.
-enum { EDGE_BLACK = 8 };
-typedef struct Edge { uint8_t what[CT_MOT_W]; int any, first, end; } Edge;
+enum { EDGE_BLACK = 8, POINTS_MAX = 31 };   // (POINTS_MAX: what beyond counts in an int)
+typedef struct Edge { uint8_t what[CT_MOT_W]; FieldPastPx px[CT_MOT_W]; int any, first, end; } Edge;
 static void edgeOf(const Job* j, const CtMapHdLine* l, Edge* o) {
   const CtFrameEdge* e = &j->map->edge; const CtMotFrame* mot = j->fm->mot;
   const int inY = !j->extra || e->wrapY || (l->y >= e->y0 && l->y < e->y1);
@@ -90,12 +90,10 @@ static void edgeOf(const Job* j, const CtMapHdLine* l, Edge* o) {
     const int ux = l->x + x;
     if (inY && ((ux >= e->x0 && ux < e->x1) || (j->extra && e->wrapX))) { if (e->x1 - ux > 0 && !e->wrapX) x += (e->x1 - ux < j->w - x ? e->x1 - ux : j->w - x) - 1; continue; }
     int det = !inY ? detV : j->extra || j->fw ? ux < e->x0 ? e->bgL : e->bgR : e->bgX;
-    if (inY && !j->extra && j->fw && (ux < e->x0 ? ux < e->cutL : ux >= e->cutR)) det = 0;
-    uint8_t ext[3];
-    const int margin = e->ext && inY && !(e->ext->fill && det) &&
-                       fieldWideExtPixel(e->ext, ux, l->y, mot->o2x, mot->o2y, !(e->bgX & 2), mot->o3x, mot->o3y, !(e->bgX & 4), ext);
-    if (!margin && e->wrapX && inY) continue;                  // (the map wrapping)
-    o->what[x] = margin || !det ? EDGE_BLACK : (uint8_t)det; o->any = 1;
+    if (inY && (j->extra || j->fw) && (ux < e->x0 ? ux < e->cutL : ux >= e->cutR)) det = 0;
+    const int from = fieldPastEdge(j->map, mot, ux, l->y, det, inY, &o->px[x]);
+    if (from < PAST_LOW && e->wrapX && inY) continue;          // (the map wrapping)
+    o->what[x] = from == PAST_LIVE ? (uint8_t)det : EDGE_BLACK; o->any = 1;
   }
   if (!o->any) return;
   while (o->first < o->end && o->what[o->first]) o->first++;
@@ -107,7 +105,17 @@ static void edges(const Job* j, const CtMapSub* sub, int count, const CtMapHdLin
     if (!e->what[x]) continue;
     uint8_t* const d = rgb + (size_t)x * count * 3, * const c = cov ? cov + (size_t)x * count : NULL;
     if (e->what[x] == EDGE_BLACK) { art[x] = 2; memset(d, 0, (size_t)count * 3); if (c) memset(c, 0, (size_t)count); }
-    else { art[x] = 0; beyond(j->m, sub, count, e->what[x], l->x + x, l->y, d, c, art + x); }
+    else {
+      const CtSceneLayers* const st = &j->m->s; FieldPastPx q = e->px[x]; uint8_t lay[POINTS_MAX], under[POINTS_MAX * 3];
+      art[x] = 0; beyond(j->m, sub, count, e->what[x], st->mainT, l->x + x, l->y, d, lay, art + x);
+      if (q.subLay) beyond(j->m, sub, count, q.subLay, st->subT, l->x + x, l->y, under, NULL, art + x);
+      for (int p = 0; p < count; p++) {                        // (each point through the edge pixel's own math)
+        memcpy(q.rgb, d + p * 3, 3); if (q.subLay) memcpy(q.sub, under + p * 3, 3);
+        q.lay = q.fixLay = lay[p] ? lay[p] : 0x20;
+        fieldPastEdgeMath(j->map, j->fw, x, l->win, &q); memcpy(d + p * 3, q.rgb, 3);
+      }
+      if (c) memcpy(c, lay, (size_t)count);
+    }
   }
 }
 // The layers window 1 takes off at column x of the line, and how many columns on from it that is so.

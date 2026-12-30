@@ -1188,9 +1188,11 @@ const uint8_t* CtFieldSceneScreens(void* h, const uint8_t** subCov, const uint8_
 // priority 4 at metaCorners + 16 i) and its pixel sheets in pageSheet (256 x 256 CGRAM indices, 0 = nothing).
 // A cell v is tile v - 1, page (v - 1) >> 8 (the Steam drawer 0x54FD5C); 0 draws nothing. Drawn bottom up: planes 3
 // (BG2 low) and 2 (BG1 low) mark cov BL1, under the sprites; planes 1 and 0 (priority 1) mark BL2, over them; plane 4,
-// BG3's, marks BL3: its rows stop at BG3's height (0x54FD35; none without a BG3, 0x4DE38D), and with bg3Flags'
-// CT_WIDEXT_BG3_OPAQUE a cell is drawn opaque (colour 0 first, 0x550260), with CT_WIDEXT_BG3_WIDTH only in BG3's own
-// columns (0x550190). Only planes in planeMask are drawn; rgb and cov are cleared first.
+// BG3's, marks BL3 (| 8 for a priority-1 tile, over BG1/BG2): its rows stop at BG3's height (0x54FD35; none without a BG3,
+// 0x4DE38D), and with bg3Flags' CT_WIDEXT_BG3_OPAQUE a cell is drawn opaque (colour 0 first, 0x550260: cov 1), with
+// CT_WIDEXT_BG3_WIDTH only in BG3's own columns (0x550190). Its page 2, where no sheet stands for it, is the room's own BG3
+// metatiles: 091's plane is the ROM's BG3 map going on (739 of its 836 cells the same). Only planes in planeMask are drawn;
+// rgb and cov are cleared first.
 // A pixel's first byte is its CGRAM index (0..127), which the caller colours with the live palette.
 // The sheets' indices as the room's (steamPal): the sheets were painted with the Steam palette, which can make two
 // ROM indices one colour. At the room's edge columns, a sheet pixel beside a room pixel of the same Steam colour
@@ -1272,6 +1274,7 @@ int CtFieldSceneBakeExt(void* h, const uint16_t* planes, int w, int hgt, const u
     if (!(planeMask & (1 << k))) continue;
     const uint16_t* pl = planes + (size_t)k * n;
     uint8_t imap[128]; extIndexMap(sd, pl, w, hgt, pageSheet, steamPal, k, imap);
+    const int ownBg3 = k == 4 && sd->has_l3 && sd->meta3 && !(pageSheet && pageSheet[2]);   // (page 2: the room's BG3)
     for (int i = 0; i < n; i++) {
       int v = pl[i];
       if (k == 4 && (!sd->has_l3 || i / w >= sd->h3 || ((bg3Flags & CT_WIDEXT_BG3_WIDTH) && i % w >= sd->w3))) v = 0;
@@ -1281,7 +1284,7 @@ int CtFieldSceneBakeExt(void* h, const uint16_t* planes, int w, int hgt, const u
       int x0 = (i % w) * 16, y0 = (i / w) * 16;
       if (k == 4 && (bg3Flags & CT_WIDEXT_BG3_OPAQUE))   // opaque: colour 0 under the tile
         for (int y = 0; y < 16; y++)
-          for (int x = 0; x < 16; x++) { size_t q = (size_t)(y0 + y) * W + x0 + x; memcpy(rgb + q * 3, ipal[0], 3); cov[q] = bit; }
+          for (int x = 0; x < 16; x++) { size_t q = (size_t)(y0 + y) * W + x0 + x; memcpy(rgb + q * 3, ipal[0], 3); cov[q] = 1; }
       const uint8_t* s = pageSheet && pg < 8 ? pageSheet[pg] : NULL;
       if (!s) continue;
       int tt = (v - 1) & 255, sx = (tt & 15) * 16, sy = (tt >> 4) * 16;
@@ -1295,6 +1298,11 @@ int CtFieldSceneBakeExt(void* h, const uint16_t* planes, int w, int hgt, const u
     }
     for (int prio = 0; prio < 2; prio++)
       draw_layer(rgb, cov, W, H, t, w, hgt, metas, 512, chips, pres, 768, ipal, prio, bit, NULL, NULL, 0, 0, 0, 0, 0, NULL);
+    if (!ownBg3) continue;
+    for (int i = 0; i < n; i++) t[i] = pl[i] && (pl[i] - 1) >> 8 == 2 && i / w < sd->h3 ? (uint16_t)((pl[i] - 1) & 255) : 0xFFFF;
+    for (int prio = 0; prio < 2; prio++)
+      draw_layer(rgb, cov, W, H, t, w, hgt, sd->meta3, 256, sd->chips3, sd->pres3, sd->nchips3, ipal, prio,
+                 (uint8_t)(prio ? bit | 8 : bit), NULL, NULL, 0, 0, 0, 0, 0, NULL);
   }
   free(t); free(chips); free(pres); free(metas);
   return 1;

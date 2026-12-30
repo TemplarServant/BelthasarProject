@@ -52,7 +52,7 @@ What the sides show where the room ends, in order:
    (`Game/field/mapext_bin/mapext_<location>.bin`: four planes plus an optional fifth, drawn with the Steam release's
    tiles in the ROM's palette). Plane 3 is BG2's low layer and scrolls with BG2; planes 2 / 1-0 are BG1's low / high
    layers; the fifth is BG3's: it scrolls with BG3, under every other layer, opaque in the rooms the builder fills,
-   and it takes the room's colour math with what lies over or under it (`fieldWideExtBg3Under`): 06B's band is added
+   and it takes the room's colour math with what lies over or under it: 06B's band is added
    to the planet, as in the room, not drawn over it. There the glow's lowest row gives way to the band, in the margins
    and in the room's own picture (`fieldWideExtGlowEnd`, `CtFieldSceneSetGlowBand`; Steam margins on), as the panorama
    (sequence entry 3) draws it: the dark last row of the glow stood as a pixel's gap between its white line and the
@@ -65,7 +65,9 @@ What the sides show where the room ends, in order:
    1A6/1A7, 1C1, 1D3, 1D8/1D9, 1DD, 1E1), 16C's priority planes 16 cells right (0x4DEE43), and the Blackbird's BG3
    filled with metatile 0 (0x550190: 16F, 172-177, 1BA-1BD). Left out: the cases the event code switches at run time
    (`[this + 0xBC]`: 050/051, 16F/174/176-178, 1BC/1BD's tables, 1DB), 0AD's priority pass, 1B0's own path. A margin of one cell everywhere (266 of 412 locations: the dark around an
-   interior) is a fill and yields to the room's own continuation. The margins have 4 to 6 columns a side; past them
+   interior) is a fill and yields to the room's own continuation, or to the backdrop where the
+   room itself ends in it (1D1). Page 2 of the BG3 plane, where no sheet stands for it, is the room's own BG3 tiles (091's
+   fog). Margins with no cell at all (1D8, 1D9, 1E1) are none; ones shorter than the room (149) repeat their last row. The margins have 4 to 6 columns a side; past them
    (a 16:9 side is 71 px: the fair's 005 has 64) the side goes on as below, never as the room's own layers again.
    The tiles the Steam release added (`cgext*` sheets, 25 locations) were painted with its own recoloured palette
    (`palette_bin/plt<id>.bin`), which the port never draws (the owner, 2026-10-28). `ct_wide.dat` keeps it as a key
@@ -83,7 +85,8 @@ What the sides show where the room ends, in order:
    A still backdrop (detached, no speed: the skywalk's 01C sky) is painted for 256 columns and is **mirrored** about the
    view, not repeated (X4b). Four exceptions:
    - a background the room's front layers **cover everywhere** is no sky -- the SNES shows it only through a window: the
-     Telepod's warp swirl in 008 (`fieldHiddenBg`);
+     Telepod's warp swirl in 008 (`fieldHiddenBg`). Not so for one the colour math adds to what covers it (1D3's waves), nor
+     for a BG3 in front of the room (104's snow, 188's light) unless it is a still picture in a room of one view (15A's shell);
    - **without the Steam margins drawn**, a side where the Steam release draws scenery over the background ends black:
      `kSteamCovers` in `src/field_wide.c`, 41 locations, location numbers and sides only, printed by
      `tools/steam_bgcover.py` from a Steam copy (the skywalk past its tower wall, 01C);
@@ -92,6 +95,11 @@ What the sides show where the room ends, in order:
    - Magus's castle (0A5): its BG2 map begins with 32 flat grey rows over the sky, 5 lines of which show at the top of
      the pan; with the scene adjustments on (below) the sky is drawn 5 lines higher.
 3. Otherwise **black**, as the room's own end.
+
+All three are composed by one rule, `fieldPastEdge` and `fieldPastEdgeMath` (`src/field_wide.c`): each thing goes on the main
+and the sub screen by TM / TS, as in the room, and then takes the frame's colour math -- the domes' fog halved with the void,
+a flash's or a tint's fixed colour. The frame's sides, the extra lines, a fight's arena, an art pack's scenery and the frames
+between follow it. Check `widescreen-past-the-edge-takes-the-rooms-math`.
 
 Past a world map's own patch see the scene adjustments (1999 A.D.). The world map's sides are composed from the whole world's cells (`CtFrameWorldLand`, frame.h):
 the streamed 64-column ring (512 px) is narrower than a 21:9 picture, whose left edge showed the far side of the ring.

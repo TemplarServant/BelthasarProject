@@ -55,10 +55,21 @@ typedef struct CtSceneLayers {
   int objMain;                             // OBJ is on the main screen (TM bit 4)
   uint8_t backdrop[3];
   int beyond;                              // (host, widescreen) layers drawn past the room's edge (field.c fieldBeyondLayers): left side in bits 0-7, right in 8-15
+  uint8_t past[3];                         // (host, widescreen) the void there, on the sub screen: field_wide.c fieldPastVoid
   int still, viewX;                        // (host, widescreen) the still backdrop's layers and the 256 view's picture column
   int cut, cutL, cutR;                     // (host, widescreen) `beyond` ends on the left (cut bit 0) left of map column
                                            //   cutL, on the right (bit 1) from cutR on: field.c fieldSteamCovers past the margins
 } CtSceneLayers;
+// The colour math of two pixels, as the PPU's: s added to d or subtracted, halved or not (five bits a channel).
+static inline void CtLayerMix(uint8_t* d, const uint8_t* s, int subtract, int half) {
+  for (int k = 0; k < 3; k++) {
+    int r = subtract ? (d[k] >> 3) - (s[k] >> 3) : (d[k] >> 3) + (s[k] >> 3);
+    if (half) r >>= 1;
+    if (r < 0) r = 0;
+    if (r > 31) r = 31;
+    d[k] = (uint8_t)((r << 3) | (r >> 2));
+  }
+}
 int CtFieldSceneLayers(void* h, CtSceneLayers* out);   // 1 = filled (built on demand, what changed of them again after each bake)
 void CtFieldSceneLayerWhole(void* h, int i, uint8_t* rgb, uint8_t* cov);   // (a check's: picture i drawn apart, all of it)
 void CtFieldSceneStir(void* h, int kind, unsigned n);

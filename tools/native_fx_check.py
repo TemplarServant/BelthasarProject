@@ -38,6 +38,8 @@ pattern of its own (margins_file: nothing of the Steam release's):
   margin-low, -high, -bg2, -bg3   scene 27, the lead on the room's first (low, bg2) or last column, half of the figure
         past the edge, over margins on that one plane: BG1's low tiles, the high ones (over the figure), BG2's, BG3's
   omen  scene 107 (loc 06B): the row where the glow gives way to the air's band, in the room's own picture
+  past-edge   what stands past the edge takes the room's colour math (margin_math): the fog halved with the void (0D3), the
+        waves the sub screen adds (1D3), the fixed colour (01F); margins with no cell are none (1D9), short ones go on (149)
   margin-walk   scene 113, the lead walking off both edges, halfway between two frames: the ROM's figure against the same art
         drawn again as an art pack's, whose drawer keeps the margin under a figure by itself (walk)
 
@@ -114,12 +116,11 @@ MARGINS = {'margin-low': (27, 2, 47, 2, 0, 0), 'margin-high': (27, 253, 47, 0, 1
            'margin-bg3': (27, 253, 47, 4, 0, 0), 'omen': (107, 128, 128, 2, 0, 4)}
 
 
-def margins_file(path, loc, plane, prio, flags):
+def margins_file(path, loc, plane, prio, flags, w=28, h=64, cell=1):
     """A ct_wide.dat (tools/steam_wide.py has the format) of one location: a chip of diagonal stripes on every cell of a plane."""
-    w, h = 28, 64                                    # (the room's 16 columns and six a side)
     chip = bytes(1 + (x + y) // 2 % 3 for y in range(8) for x in range(8))
     planes = [0] * (5 * w * h)
-    planes[plane * w * h:(plane + 1) * w * h] = [1] * (w * h)
+    planes[plane * w * h:(plane + 1) * w * h] = [cell] * (w * h)         # (w: the room's 16 columns and six a side)
     corner = struct.pack('<HBB', 0, 2, 4 * prio)
     with open(path, 'wb') as f:
         f.write(b'CTWD' + struct.pack('<IIII', 4, 1, 1, 0) + b'\0' + chip * 128)
@@ -140,6 +141,37 @@ def margin(name):
                     'CT_OVERLAY_SHOT': os.path.join(d, 'o.bmp') + '@510:9'})[1]
     finally:
         shutil.rmtree(d, ignore_errors=True)
+
+
+def past_edge():
+    """Pictures at frame 60 of rooms with the lead at an edge: the mean level (0-255) of the 16 columns past the room's edges
+    against the 16 inside them, which the same math reaches; and two pairs of margins that must draw one picture."""
+    def shot(scene, x, y, **margins):
+        d = tempfile.mkdtemp(prefix='native_fx_')
+        try:
+            margins_file(os.path.join(d, 'wide.dat'), scene, 2, 0, 0, **margins)
+            with open(os.path.join(d, 'settings.ini'), 'w') as f:
+                f.write('[video]\nvsync=0\nwidescreen=16:9\nsteam_margins=%d\ninterpolation=0\n' % bool(margins))
+            run(['--assets', 'ct_assets.dat', '--scene', str(scene), '--at', str(x), str(y), '--walkscript', '.:80'],
+                {'CT_NOAUDIO': '1', 'CT_WIDE_DAT': os.path.join(d, 'wide.dat'), 'CT_SETTINGS': os.path.join(d, 'settings.ini'),
+                 'CT_OVERLAY_SHOT': os.path.join(d, 'o.bmp') + '@63:9', 'CT_WIDESHOTS': os.path.join(d, 'r'),
+                 'CT_WIDESHOTS_EVERY': '60', 'CT_WIDESHOTS_FROM': '60'})
+            with open(os.path.join(d, 'r_f60.raw'), 'rb') as f:
+                return f.read()
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def level(pic, lo, hi):
+        w, h = struct.unpack('<II', pic[:8]); side = (w - 256) // 2
+        px = [pic[8 + (y * w + x) * 3 + c] for y in range(h) for k in range(lo, hi) for x in (side + k, w - 1 - side - k) for c in range(3)]
+        return sum(px) / len(px)
+    out = []
+    for name, scene, x, y, margins in (('fog', 211, 128, 432, {}), ('waves', 467, 128, 180, {'h': 32}), ('fixed', 31, 128, 300, {'h': 27})):
+        pic = shot(scene, x, y, **margins); out.append('%s %.1f past the edge, %.1f inside' % (name, level(pic, -16, 0), level(pic, 0, 16)))
+    pics = [shot(473, 10, 128), shot(473, 10, 128, w=44, h=16, cell=0), shot(329, 246, 488, h=32), shot(329, 246, 488, h=31)]
+    out.append('margins with no cell %s' % ('as none' if pics[0] == pics[1] else 'DIFFER from none'))
+    out.append('margins one row short %s' % ('as whole ones' if pics[2] == pics[3] else 'DIFFER from whole ones'))
+    return 'native-fx: past-edge: ' + '; '.join(out)
 
 
 def walk():
@@ -217,7 +249,9 @@ def case(name):
 
 
 def main():
-    for name in sys.argv[1:] or ['roll', 'line', 'gate', 'lit', 'people', 'moon', 'disc', 'circle', *LEGS, *MARGINS, 'margin-walk']:
+    for name in sys.argv[1:] or ['roll', 'line', 'gate', 'lit', 'people', 'moon', 'disc', 'circle', *LEGS, *MARGINS, 'past-edge', 'margin-walk']:
+        if name == 'past-edge':
+            print(past_edge()); continue
         if name == 'margin-walk':
             print(walk()); continue
         if name in MARGINS:

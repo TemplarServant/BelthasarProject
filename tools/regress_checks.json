@@ -57556,6 +57556,55 @@
       ]
     },
     {
+      "name": "widescreen-past-the-edge-takes-the-rooms-math",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/native_fx_check.py",
+        "past-edge"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "tools/native_fx_check.py"
+      ],
+      "expect": [
+        "native-fx: past-edge: fog 26.7 past the edge, 28.0 inside; waves 136.3 past the edge, 135.8 inside; fixed 139.4 past the edge, 99.2 inside; margins with no cell as none; margins one row short as whole ones"
+      ],
+      "pin": [
+        "^native-fx: "
+      ],
+      "timeout_s": 120,
+      "note_pass": "the widescreen (a mod) composes what stands past a room's edge as the PPU composes the room: the domes' fog halved with the void, Lavos's waves with the sub screen's, a fixed colour over all; margins with no cell are none and short ones go on to the room's end",
+      "notes": "2026-12-30 (MODS, outside the ROM mandate). src/field_wide.c fieldPastEdge / fieldPastEdgeMath, one rule for the frame's sides, the extra lines, a fight's arena and an art pack's scenery. The margins file is made by the check (a plain pattern; no data of the Steam release): 'fixed' is that pattern under 01F's fixed colour, so its level is the pattern's, not the room's. Before: fog 56.5 (the fog raw, twice as bright as in the room), waves 106.0, fixed 162.5, both margins cases DIFFER. About 6 s.",
+      "mutations": [
+        {
+          "file": "src/field_wide.c",
+          "find": "  if (L && q->hasSub == 1 && ",
+          "replace": "  if (0 && L && q->hasSub == 1 && ",
+          "why": "the backgrounds past the edge raw, without the sub screen (fog, waves)"
+        },
+        {
+          "file": "src/field_wide.c",
+          "find": "  else if (fw && fw->colFixMap && ",
+          "replace": "  else if (0 && fw && fw->colFixMap && ",
+          "why": "the fixed colour (a flash, a tint) stops at the room's edge (fixed)"
+        },
+        {
+          "file": "src/field_wide.c",
+          "find": "    if (!v0) return NULL; }",
+          "replace": "    }",
+          "why": "margins with no cell let the view go past the room's edge, where they draw nothing (1D9)"
+        },
+        {
+          "file": "src/field_wide.c",
+          "find": "my < (H < p->my1 ? p->my1 : H)",
+          "replace": "my < H",
+          "why": "margins shorter than the room end above its last row (149)"
+        }
+      ]
+    },
+    {
       "name": "battle-motion-owners-explain-the-fight",
       "tier": "full",
       "argv": [

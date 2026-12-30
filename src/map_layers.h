@@ -99,7 +99,7 @@ typedef struct CtMapPixel {
 // Layer L's cell at canvas pixel (x, y), wrapped, whatever its priority (0 = none), the pixel inside it, and which
 // corner (0-3, two a row) of which metatile it is (-1: a word of the tilemap's own, or none).
 uint32_t CtMapCellAt(const CtMapLayers* m, int L, int x, int y, int* px, int* py, int* meta, int* corner);
-// ...past the room's edge, where a background goes on by itself (a mod, field_wide.c fieldBeyondPixel): the layer's own map,
+// ...past the room's edge, where a background goes on by itself (a mod, field_wide.c fieldPastEdge): the layer's own map,
 // repeated, with no tilemap words and no scroll a line at a time.
 uint32_t CtMapCellBeyond(const CtMapLayers* m, int L, int x, int y, int* px, int* py, int* meta, int* corner);
 // Canvas pixel (x, y), wrapped, with the layers `off` (bits) taken off both screens.
