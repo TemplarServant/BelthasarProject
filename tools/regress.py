@@ -277,6 +277,23 @@ def run_check(check, root=ROOT, extra_env=None):
     return grade(check, out, time.time() - t0)
 
 
+def debug_captures():
+    """The player's F5 captures at the root (ct_debug*, the slot his F9 loads among them), each with its last write."""
+    with os.scandir(ROOT) as d:
+        return {e.name: e.stat().st_mtime for e in d if e.name.startswith("ct_debug")}
+
+
+def captures_touched(before, spans):
+    """What a run did to those files, one line a file: no check may write them (one that presses F5 or F9 runs the game in
+    a folder of its own). spans: name -> (began, ended); the checks running at the write are named. Not a failure: the
+    player may have pressed F5 in this very folder meanwhile."""
+    after = debug_captures()
+    return ["regress: WARNING: %s %s, while these ran: %s"
+            % (f, "was written" if f in after else "was removed",
+               ", ".join(n for n, (a, b) in spans.items() if f not in after or a - 2 <= after[f] <= b + 2) or "none")
+            for f in sorted(set(before) | set(after)) if before.get(f) != after.get(f)]
+
+
 # The checks running now, each with every process it started. On Linux and macOS a check runs in a session of its own, so one
 # signal reaches all of it; for the same reason neither the terminal's Ctrl+C nor `timeout`'s signal reaches it by itself,
 # and stop_checks_on_signals passes them on. On Windows taskkill finds the tree and the console tells every process.
@@ -1288,6 +1305,7 @@ def main():
     tree = checkareas.tree_id(ROOT)
     print(checkareas.tree_line(tree), flush=True)
     t0 = time.time()
+    captures, spans = debug_captures(), {}
     results = {}
     # Longest first (the last run's durations, build/_regress_times.json; a check never timed counts as long): the wall
     # time of a parallel batch is bound below by its slowest check, and a slow check submitted last would run alone at
@@ -1311,6 +1329,7 @@ def main():
     def report(pairs):
         for c, r in pairs:
             results[c["name"]] = r
+            spans[c["name"]] = (time.time() - r["secs"], time.time())
             print("%-4s %s (%.1fs)" % (r["status"], c["name"], r["secs"]), flush=True)
 
     # The exclusive lane: the exclusive checks run one at a time, in their declared order, in one worker of the pool,
@@ -1355,6 +1374,8 @@ def main():
             for p in missing_inputs(c) or results[c["name"]].get("missing", []):
                 missing[p] = missing.get(p, 0) + 1
     for line in skip_advice(missing):
+        print(line)
+    for line in captures_touched(captures, spans):
         print(line)
     now = checkareas.tree_id(ROOT)
     if now != tree:                      # (edited meanwhile: its verdicts are of no one tree, and --ran refuses it)
