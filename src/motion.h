@@ -35,6 +35,17 @@ static inline int CtMotMapOwner(int layerBit, int front) {
   return front ? CT_MOT_BG1F : CT_MOT_BG1;
 }
 
+enum { CT_MOT_FIGHT = 0x20000 };          // CtMotFrame.scene in a fight
+
+// A fight's arena, which its record holds as one still picture (own BG1), drawn again from the map's layers: `row` puts `w`
+// pixels of map row `y` from column `x` into `rgb`, BG2 and BG3 at the whole offsets o (o2x, o2y, o3x, o3y); it may run on
+// several threads. row NULL: the arena stays as composed.
+typedef struct CtMotArena {
+  void (*row)(const void* from, int x, int y, int w, const int o[4], uint8_t* rgb);
+  const void* from;
+  int x, y;                               // the map pixel under the picture's (0, 0)
+} CtMotArena;
+
 typedef struct CtMotFrame {
   int valid;                              // a field frame composed with its owners (else: the frame is screen-fixed)
   int w;                                  // the picture's width (256, or the widescreen field's); 224 lines
@@ -47,6 +58,9 @@ typedef struct CtMotFrame {
   // | CT_MOT_UNDER: a sprite stands over it (own is the sprite's), its colour, before the brightness, is in `under`.
   uint8_t world[CT_MOT_W * CT_MOT_H];
   uint8_t under[CT_MOT_W * CT_MOT_H * 3];
+  // The wide picture as shown (CtMotKeep), for the next frame's in-betweens: a margin's column the camera has just carried
+  // out of the picture is in this one alone. shownOk 0: not kept.
+  int shownOk; uint8_t shown[CT_MOT_W * CT_MOT_H * 3];
   int camX, camY;                         // the map canvas pixel the screen's (0,0) shows
   int o2x, o2y, o3x, o3y;                 // BG2's and BG3's own scroll on top of it (canvas pixel p shows BGn pixel p + o)
   int bg3X, bg3Y;                         // the caption plane's scroll
@@ -83,6 +97,7 @@ typedef struct CtMotFrame {
   int glow;                               // the glow's lowest row is the band's (a mod, scene.h CtFieldSceneSetGlowBand)
   const void* nativeFx;                   // the field's iris / colour window / caption plane for the native drawer (fieldnative.h)
   const void* owNative;                   // the overworld's own (field.c OwNat) when it can be drawn natively, else NULL
+  CtMotArena arena;                       // a fight's arena, when nothing but its own scrolling layers changes it
   struct CtHdFrame* hd;                   // the figures that take other art (hdraster.h, a mod), or NULL
   struct CtMapHd* map;                    // the scenery in other art (maphd.h, a mod), or NULL
 } CtMotFrame;
@@ -94,6 +109,7 @@ void CtMotEngine(CtMotFrame* m, const uint8_t* w7, int camWX, int camWY);
 // The continuous offsets of the self-scrolling layers for `cur` (the frame just composed), from a fit over the last frames
 // of the same location (a history kept here). A layer whose recent offsets are not one steady slope keeps its own.
 void CtMotFit(CtMotFrame* cur);
+void CtMotKeep(CtMotFrame* m, const uint8_t* fb);   // `fb` (the frame as shown) into m->shown, where the native drawer may ask it
 extern int g_ctMotAll;                    // (CT_MOTSTILL, field.c) 1 = CtMotRaster redraws a frame where nothing moved too, 2 = every pixel of it
 extern int g_ctMotNoFrac;                 // 1 = CtMotRaster ignores the continuous offsets (the owners' check)
 // Between prev and cur at tt (0..1): the camera's place less cur's (dx, dy) and object i's (j its index in prev) less where

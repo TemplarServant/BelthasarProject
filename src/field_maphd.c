@@ -86,12 +86,13 @@ static void edgeOf(const Job* j, const CtMapHdLine* l, Edge* o) {
   if (!j->map->layers || (inY && e->wrapX && (!e->ext || e->ext->fill || j->extra))) return;
   const int detV = CtSettingsGet()->tallEdgeBlack ? 0 : e->bg;
   memset(o->what, 0, (size_t)j->w);
+  const int off[4] = { mot->o2x, mot->o2y, mot->o3x, mot->o3y };
   for (int x = 0; x < j->w; x++) {
     const int ux = l->x + x;
     if (inY && ((ux >= e->x0 && ux < e->x1) || (j->extra && e->wrapX))) { if (e->x1 - ux > 0 && !e->wrapX) x += (e->x1 - ux < j->w - x ? e->x1 - ux : j->w - x) - 1; continue; }
     int det = !inY ? detV : j->extra || j->fw ? ux < e->x0 ? e->bgL : e->bgR : e->bgX;
     if (inY && (j->extra || j->fw) && (ux < e->x0 ? ux < e->cutL : ux >= e->cutR)) det = 0;
-    const int from = fieldPastEdge(j->map, mot, ux, l->y, det, inY, &o->px[x]);
+    const int from = fieldPastEdge(j->map, off, ux, l->y, det, inY, &o->px[x]);
     if (from < PAST_LOW && e->wrapX && inY) continue;          // (the map wrapping)
     o->what[x] = from == PAST_LIVE ? (uint8_t)det : EDGE_BLACK; o->any = 1;
   }

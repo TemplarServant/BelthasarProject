@@ -4,7 +4,7 @@ sprites' colour math.
 
     python tools/native_fx_check.py [roll] [line] [gate] [lit] [people] [moon] [disc] [circle] [fair] [burrow] [sunkeep] [epoch] [square]
                                     [margin-low] [margin-high] [margin-bg2] [margin-bg3] [omen]
-                                    [margin-walk]     # default: all
+                                    [margin-walk] [margin-gone] [fog]     # default: all
 
 The native drawer (src/fieldnative.c, a mod: the frames between at 60+ fps) redraws a field frame from the map's layers,
 the sprites' own pixels, and the window and the captions composed over them (CtFieldNativeFx). At t = 256 and 1x it must
@@ -42,8 +42,13 @@ pattern of its own (margins_file: nothing of the Steam release's):
         waves the sub screen adds (1D3), the fixed colour (01F); margins with no cell are none (1D9), short ones go on (149)
   margin-walk   scene 113, the lead walking off both edges, halfway between two frames: the ROM's figure against the same art
         drawn again as an art pack's, whose drawer keeps the margin under a figure by itself (walk)
+  margin-gone   scene 112, the lead walking until the camera has carried a margin out of the picture, on each side: the outer
+        column of the pictures at t = 0 against the frames on both sides of them (gone)
 
-and each prints the drawer's own counts:
+and fog: the first fight of leg 42 (0D7), whose BG3 fog drifts a pixel every 8 frames. The arena drawn from its layers is the
+composed one where the frame has them, and halfway between two frames every picture has the fog at a new place (fog).
+
+Each prints the drawer's own counts:
 
   native-fx: roll: effects 1300 frames, 0 differ, 0 px (caption); every field frame 1000, 0 differ, 0 px
 
@@ -58,13 +63,15 @@ import subprocess
 import sys
 import tempfile
 
+import numpy as np
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 # case: the leg, how many of its frames, the present the comparison starts at
 LEGS = {'fair': ('160_fair_farewells_the_end', 620, 0), 'burrow': ('71_melchior', 1020, 0), 'sunkeep': ('98_tyrano_lair_door', 720, 0),
-        'epoch': ('128_epoch_d2', 320, 0), 'square': ('160_fair_farewells_the_end', 15720, 15300)}
+        'epoch': ('128_epoch_d2', 320, 0), 'fog': ('42_arris_beyond', 730, 0), 'square': ('160_fair_farewells_the_end', 15720, 15300)}
 
 
 def leg(name):
@@ -116,11 +123,11 @@ MARGINS = {'margin-low': (27, 2, 47, 2, 0, 0), 'margin-high': (27, 253, 47, 0, 1
            'margin-bg3': (27, 253, 47, 4, 0, 0), 'omen': (107, 128, 128, 2, 0, 4)}
 
 
-def margins_file(path, loc, plane, prio, flags, w=28, h=64, cell=1):
+def margins_file(path, loc, plane, prio, flags, w=28, h=64, cell=1):     # (w: the room's 16 columns and six a side)
     """A ct_wide.dat (tools/steam_wide.py has the format) of one location: a chip of diagonal stripes on every cell of a plane."""
     chip = bytes(1 + (x + y) // 2 % 3 for y in range(8) for x in range(8))
     planes = [0] * (5 * w * h)
-    planes[plane * w * h:(plane + 1) * w * h] = [cell] * (w * h)         # (w: the room's 16 columns and six a side)
+    planes[plane * w * h:(plane + 1) * w * h] = [cell] * (w * h)
     corner = struct.pack('<HBB', 0, 2, 4 * prio)
     with open(path, 'wb') as f:
         f.write(b'CTWD' + struct.pack('<IIII', 4, 1, 1, 0) + b'\0' + chip * 128)
@@ -200,6 +207,71 @@ def walk():
     return 'native-fx: margin-walk: %d pictures between frames, %d of them new, %d differ from the art drawn again' % (n, moved, off)
 
 
+def raws(pre, frames):
+    out = []
+    for n in frames:
+        with open('%s_f%d.raw' % (pre, n), 'rb') as f:
+            b = f.read()
+        w, h = struct.unpack('<II', b[:8])
+        out.append(np.frombuffer(b, np.uint8, w * h * 3, 8).reshape(h, w, 3).astype(int))
+    return out
+
+
+def gone():
+    """The lead of 112 walks right by the room's left edge, and left by its right one, until the camera has carried that
+    edge's margin out of the picture. Counted: the rows of the outer columns at t = 0 with a colour that neither the frame
+    before nor the frame itself has at that edge."""
+    crossed, off, first, last = [], 0, 5, 100
+    for x, y, pad, col in ((180, 200, 'r', 0), (330, 80, 'l', -1)):
+        d = tempfile.mkdtemp(prefix='native_fx_')
+        try:
+            margins_file(os.path.join(d, 'wide.dat'), 112, 2, 0, 0, 44)
+            with open(os.path.join(d, 'settings.ini'), 'w') as f:
+                f.write('[video]\nvsync=0\nwidescreen=16:9\nsteam_margins=1\ninterpolation=0\nrender_scale=2\n')
+            up, frame = os.path.join(d, 'u'), os.path.join(d, 'w')
+            run(['--assets', 'ct_assets.dat', '--scene', '112', '--at', str(x), str(y), '--walkscript', '.:10,%s:100' % pad],
+                {'CT_NOAUDIO': '1', 'CT_WIDE_DAT': os.path.join(d, 'wide.dat'), 'CT_SETTINGS': os.path.join(d, 'settings.ini'),
+                 'CT_OVERLAY_SHOT': os.path.join(d, 'o.bmp') + '@%d:9' % (last + 5), 'CT_OVERLAY_SHOT_SIZE': '1920x1080',
+                 'CT_WIDESHOTS': frame, 'CT_WIDESHOTS_EVERY': '1', 'CT_WIDESHOTS_FROM': str(first - 1),
+                 'CT_UPSHOTS': up, 'CT_UPSHOTS_EVERY': '0', 'CT_UPSHOTS_T': '0', 'CT_UPSHOTS_AT': ','.join(map(str, range(first, last)))})
+            frames, between = raws(frame, range(first - 1, last)), raws(up, range(first, last))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+        art = {tuple(c) for c in frames[0][:200, col]}    # (the pattern alone stands there at first)
+        margin = [sum(tuple(c) in art for c in p[:200, col]) == 200 for p in frames]
+        crossed.append(sum(p and not q for p, q in zip(margin, margin[1:])))
+        for before, now, half in zip(frames, frames[1:], between):
+            edges = [p[:, c] for p in (before, now) for c in ((0, 1) if col == 0 else (-1, -2))]
+            off += int((np.min([np.abs(half[::2, col] - e).max(1) for e in edges], 0) > 0).sum())
+    return 'native-fx: margin-gone: a margin leaves the picture on the left (%d) and on the right (%d); %d rows of the outer columns off' % (
+        *crossed, off)
+
+
+def fog():
+    d = tempfile.mkdtemp(prefix='native_fx_')
+    first, last = 690, 720                           # (the party stands; the first fog steps of the fight are behind)
+    try:
+        with open(os.path.join(d, 'settings.ini'), 'w') as f:
+            f.write('[video]\nvsync=0\nwidescreen=16:9\ninterpolation=1\nrender_scale=4\n')
+        up = os.path.join(d, 'u')
+        env = {'CT_SETTINGS': os.path.join(d, 'settings.ini'), 'CT_OVERLAY_SHOT': os.path.join(d, 'o.bmp') + '@99999:9',
+               'CT_OVERLAY_SHOT_SIZE': '1920x1080', 'CT_UPSHOTS': up, 'CT_UPSHOTS_EVERY': '0', 'CT_UPSHOTS_T': '128',
+               'CT_UPSHOTS_AT': ','.join(map(str, range(first, last)))}
+        os.environ.update(env)
+        try:
+            out = leg('fog')
+        finally:
+            for k in env:
+                del os.environ[k]
+        side = [p[60 * 4:180 * 4, :60 * 4] for p in raws(up, range(first, last))]   # (the arena alone, beside the view)
+        new = sum((a != b).any() for a, b in zip(side, side[1:]))
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    n, drawn, bad, px = re.findall(r"nativecheck-fight: (\d+) frames, (\d+) with the arena's layers, (\d+) differ, (\d+) px", out)[-1]
+    return "native-fx: fog: %s frames of a fight, %s with the arena's layers, %s differ, %s px; the fog moved in %d of %d pictures between" % (
+        n, drawn, bad, px, new, len(side) - 1)
+
+
 def counts(out):
     fx = re.findall(r'nativecheck-fx: (\d+) frames \(iris (\d) bg3 (\d) colour (\d) caption (\d) sprites (\d) now\), (\d+) differ, (\d+) px', out)
     al = re.findall(r'nativecheck: (\d+) frames, (\d+) differ, (\d+) px', out)
@@ -249,12 +321,13 @@ def case(name):
     return argv, dict(chk.get('env', {}))
 
 
+OWN = {'past-edge': past_edge, 'margin-walk': walk, 'margin-gone': gone, 'fog': fog}
+
+
 def main():
-    for name in sys.argv[1:] or ['roll', 'line', 'gate', 'lit', 'people', 'moon', 'disc', 'circle', *LEGS, *MARGINS, 'past-edge', 'margin-walk']:
-        if name == 'past-edge':
-            print(past_edge()); continue
-        if name == 'margin-walk':
-            print(walk()); continue
+    for name in sys.argv[1:] or ['roll', 'line', 'gate', 'lit', 'people', 'moon', 'disc', 'circle', *LEGS, *MARGINS, 'past-edge', 'margin-walk', 'margin-gone']:
+        if name in OWN:
+            print(OWN[name]()); continue
         if name in MARGINS:
             print('native-fx: %s: every field frame %s, %s differ, %s px' % (name, *(margin(name) or ('0', '?', '?')))); continue
         fx, al = counts(leg(name)) if name in LEGS else counts(people()) if name == 'people' else run(*case(name))

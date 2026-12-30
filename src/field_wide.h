@@ -57,6 +57,6 @@ enum { PAST_VOID, PAST_BACKDROP,            // nothing: black, or the backdrop u
        PAST_LOW, PAST_LOW2, PAST_HIGH };    // the margins: under the sprites (LOW2: BG2's plane), over them
 int fieldPastEdgeLayer(const CtFrameMap* m, int mx, int my);   // the layer of the room's own last pixel on that row (0 the backdrop)
 void fieldPastVoid(const CtFrameEdge* e, uint8_t* out);
-int fieldPastEdge(const CtFrameMap* map, const CtMotFrame* o, int mx, int my, int backs, int inY, FieldPastPx* q);
+int fieldPastEdge(const CtFrameMap* map, const int o[4], int mx, int my, int backs, int inY, FieldPastPx* q);
 void fieldPastEdgeMath(const CtFrameMap* map, const CtFrameWindows* fw, int x, int line, FieldPastPx* q);
 #endif

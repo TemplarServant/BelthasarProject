@@ -310,7 +310,7 @@ static int wrapTo(int v, int n) { return (unsigned)v < (unsigned)n ? v : (v % n 
 // the map's height as the layers do, c[2] BG2's (at[2]) and c[3] BG3's (at[3]: 4, 12 for a priority-1 tile, 32 for the
 // colour 0 of an opaque cell); 0 = nothing. A BG2 or BG3 the ROM marks a background (`live`, fieldBeyondLayers) is drawn
 // live instead: the margins hold one still picture of it, and it moves.
-static void extPixels(const FieldWideExtPic* p, int mx, int my, const CtMotFrame* o, int live, uint8_t c[4][3], int at[4]) {
+static void extPixels(const FieldWideExtPic* p, int mx, int my, const int o[4], int live, uint8_t c[4][3], int at[4]) {
   static int dx = -99999, dy, dxl, dxr;            // CT_WIDE_EXT_DX / _DY (+ _DXL / _DXR per side): pixels added to the
   if (dx == -99999) { dx = getenv("CT_WIDE_EXT_DX") ? atoi(getenv("CT_WIDE_EXT_DX")) : 0;    //   margins' place (study knobs)
                       dy = getenv("CT_WIDE_EXT_DY") ? atoi(getenv("CT_WIDE_EXT_DY")) : 0;
@@ -325,12 +325,12 @@ static void extPixels(const FieldWideExtPic* p, int mx, int my, const CtMotFrame
     const size_t q = (size_t)(my < H ? my : H - 16 + (my & 15)) * W + ex;   // (margins shorter than the room, 149: their last row again)
     if (p->cov[q]) { memcpy(c[1], pal + p->rgb[q * 3] * 3, 3); at[1] = p->cov[q]; }
   }
-  if (!(live & 2) && ex + o->o2x >= 0 && ex + o->o2x < W) {
-    const size_t q = (size_t)wrapTo(my + o->o2y, H) * W + ex + o->o2x;
+  if (!(live & 2) && ex + o[0] >= 0 && ex + o[0] < W) {
+    const size_t q = (size_t)wrapTo(my + o[1], H) * W + ex + o[0];
     if (p->cov2[q]) { memcpy(c[2], pal + p->rgb2[q * 3] * 3, 3); at[2] = 4; }
   }
-  if (!(live & 4) && ex + o->o3x >= 0 && ex + o->o3x < W) {
-    const size_t q = (size_t)wrapTo(my + o->o3y, H) * W + ex + o->o3x;
+  if (!(live & 4) && ex + o[2] >= 0 && ex + o[2] < W) {
+    const size_t q = (size_t)wrapTo(my + o[3], H) * W + ex + o[2];
     if (p->cov3[q]) { memcpy(c[3], pal + p->rgb3[q * 3] * 3, 3); at[3] = p->cov3[q] == 1 ? 32 : (p->cov3[q] & 8) ? 12 : 4; }
   }
 }
@@ -419,8 +419,8 @@ void fieldPastVoid(const CtFrameEdge* e, uint8_t* out) {
 // sub screen by TM / TS, each takes its top layer, and fieldPastEdgeMath then does the colour math. The room's void is
 // black, opaque BG1/BG2 (a margin of one tile everywhere, a fill, is its picture): a background of the main screen goes on
 // over it, and on the sub screen it is what that background is halved with (the domes' fog, 0DA). `inY`: inside the
-// mask's rows, where the margins are.
-int fieldPastEdge(const CtFrameMap* map, const CtMotFrame* o, int mx, int my, int backs, int inY, FieldPastPx* q) {
+// mask's rows, where the margins are; `o`: BG2's and BG3's offsets there (o2x, o2y, o3x, o3y).
+int fieldPastEdge(const CtFrameMap* map, const int o[4], int mx, int my, int backs, int inY, FieldPastPx* q) {
   static const CtSceneLayers noL;
   const CtFrameEdge* e = &map->edge; const CtSceneLayers* L = map->layers ? map->layers : &noL;
   const FieldWideExtPic* p = e->ext && inY && fieldWideExtInCols(e->ext, mx) ? e->ext : NULL;
@@ -437,10 +437,10 @@ int fieldPastEdge(const CtFrameMap* map, const CtMotFrame* o, int mx, int my, in
   if (c1 && (L->mainT & 1)) c2 = 0;                // (the margins' BG2 under their BG1 is drawn to be hidden: no sub pixel)
   if (c3 == 32) c3 = 0;
   int going = 0;
-  if (!c2 && (live & 2)) going = c2 = beyondPx(L, 2, mx, my, o->o2x, o->o2y, c[2]);
+  if (!c2 && (live & 2)) going = c2 = beyondPx(L, 2, mx, my, o[0], o[1], c[2]);
   // (the room's BG2 going on under the margins where they draw nothing of theirs, or only what the main screen does not hold)
-  else if (!c2 && p && !fill && (drawn ? !c1 || !(L->mainT & 1) : !backs) && (L->mainT & 2)) going = c2 = beyondPx(L, 2, mx, my, o->o2x, o->o2y, c[2]);
-  if (!c3 && (live & 4) && (!drawn || (e->bgX & 4) || e->wrapX)) c3 = beyondPx(L, 4, mx, my, o->o3x, o->o3y, c[3]);
+  else if (!c2 && p && !fill && (drawn ? !c1 || !(L->mainT & 1) : !backs) && (L->mainT & 2)) going = c2 = beyondPx(L, 2, mx, my, o[0], o[1], c[2]);
+  if (!c3 && (live & 4) && (!drawn || (e->bgX & 4) || e->wrapX)) c3 = beyondPx(L, 4, mx, my, o[2], o[3], c[3]);
   const int lay1 = c1 == 2 && !(L->mainT & 1) ? 2 : 1;   // (a high tile is BG1's or BG2's: the margins do not say which)
   int top[2]; const int T[2] = { L->mainT, L->subT };
   for (int s = 0; s < 2; s++)

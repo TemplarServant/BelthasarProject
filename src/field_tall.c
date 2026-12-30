@@ -427,6 +427,7 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
   const int detV = CtSettingsGet()->tallEdgeBlack ? 0 : e->bg;
   uint8_t bd[3]; fieldBackdropRgb(bd);
   for (int c = 0; c < 3; c++) bd[c] = (uint8_t)(bright >= 15 ? bd[c] : bright <= 0 ? 0 : bd[c] * bright / 15);
+  const int off[4] = { fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y };
   const int bcvW = map->covW, bcvH = map->covH; const uint8_t* bcvs = bt ? map->cov : NULL;   // (a fight's: the
   if (bcvs && (bcvW <= 0 || bcvH <= 0)) bcvs = NULL;                                                          //  arena's layers)
   for (int r = 0; r < H; r++) {
@@ -445,7 +446,7 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
                         memcpy(d, win ? wp.rgb : map->rgb + bo * 3, 3); }
       else {
         const int dS = !inY ? detV : ux < wm0 ? (ux < e->cutL ? 0 : detL) : (ux >= e->cutR ? 0 : detR);
-        FieldPastPx q; fieldPastEdge(map, fm->mot, ux, uy, dS, inY, &q);
+        FieldPastPx q; fieldPastEdge(map, off, ux, uy, dS, inY, &q);
         fieldPastEdgeMath(map, bt || tallNoFx() ? NULL : fw, x, ny, &q);
         memcpy(d, q.rgb, 3);
         if (bt) g_tallCov[(size_t)r * w + x] = (uint8_t)(q.from == PAST_LIVE ? q.lay : fieldPastEdgeLayer(map, ux, uy));
@@ -516,7 +517,7 @@ void fieldWideSides(FieldMain* fm, const CtFrameMap* map, uint8_t* cover) {
   const FieldWideExtPic* wext = e->ext;          // (the Steam margins, a mod: they take the room's edge back)
   // A room as wide as its map (it wraps) keeps the map going where the margins draw nothing: their pixels go over it, as
   // over the black of a room inside a larger map.
-  const int wrapRoom = e->wrapX;
+  const int wrapRoom = e->wrapX, off[4] = { fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y };
   for (int y = 0; y < map->ch; y++)
     for (int x = 0; x < map->wideW; x++) {
       if (x == map->wideX) x += CAMW;
@@ -526,7 +527,7 @@ void fieldWideSides(FieldMain* fm, const CtFrameMap* map, uint8_t* cover) {
       const size_t p = (size_t)y * map->wideW + x;
       // (a 16:9 side ends inside the margins' columns, a 21:9 one goes past them: cutL / cutR)
       const int backs = ux < wm0 ? (ux < e->cutL ? 0 : e->bgL) : (ux >= e->cutR ? 0 : e->bgR);
-      FieldPastPx q; const int from = fieldPastEdge(map, fm->mot, ux, map->camY + y, backs, 1, &q);
+      FieldPastPx q; const int from = fieldPastEdge(map, off, ux, map->camY + y, backs, 1, &q);
       if (wrapRoom && from < PAST_LOW) continue;   // (the map wrapping, as the composition drew it)
       fieldPastEdgeMath(map, &g_frameWin, x, y, &q);
       uint8_t* d = fm->fb + p * 3;

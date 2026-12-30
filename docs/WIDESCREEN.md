@@ -456,6 +456,15 @@ scene's light over the figures (`CtFieldNativeFx`; `tools/native_fx_check.py`).
   (`CT_MOT_UNDER`, `CtMotFrame.under`), so the figure is drawn whole at `t` and the margin where it leaves; under the high
   layer it is hidden (`CT_MOT_HIGH`), as in the frame. In 06B the glow's lowest row is the band's here too
   (`CtMotFrame.glow`). Check `field-native-frames-between-over-the-steam-margins`, with a margins file of its own.
+- A margin's column the camera has just carried out of the picture is in the last frame alone, so the native drawer reads it
+  there (`CtMotFrame.shown`, `lastMargin`). Taken from the new frame's nearest column it was a room pixel's place, and the
+  picture's outer column showed the backdrop or black for one frame.
+- A fight's arena is one still picture in its record (`CtMotFrame.own` BG1): the fighters are reprojected over it. When it is
+  exactly the map as its layers make it, `battleArenaPublish` hands over its layers (`CtMotFrame.arena`) and `CtMotRaster`
+  draws the arena again with BG2 / BG3 at their places at `t`, the sides past the room's edge included (`battleSidePixel`,
+  the same as the frame's): the fog of 0D7 glides in the fight as in the room. An effect, a flash, a shake, a mosaic, a
+  window on the arena or an art pack's scenery leaves it still, as composed. Cost, measured at 4x and 398 columns on one PC: 1.4 ms
+  a picture against 0.2 (the field's drawer: 2.4). Check `frames-between-margins-leaving-and-a-fights-fog`.
 - `CT_NATIVECHECK=1` grades the drawers at the frame's whole places (`g_ctMotNoFrac`): the native picture at t = 256
   equals the composed frame, 0 px, through the attract, widescreen included.
 
