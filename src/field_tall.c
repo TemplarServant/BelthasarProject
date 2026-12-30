@@ -425,7 +425,7 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
       for (int k = 0; k < CAMH; k++) { const int y = side ? CAMH - 1 - k : k;
         if (arenaRow[y] == 3) { shk[side][0] = arenaD[y * 4]; shk[side][1] = arenaD[y * 4 + 1]; break; } }
   const CtFrameEdge* e = &map->edge; const int wm0 = e->x0, wm1 = e->x1;
-  const int detL = e->bgL, detR = e->bgR;   // (past a side: the layers scrolling on their own)
+  const int detL = e->bgL, detR = e->bgR;   // (past a side: the layers scrolling on their own; a fight's do not ask what Steam covers, as battleSidePixel)
   const int detV = CtSettingsGet()->tallEdgeBlack ? 0 : e->bg;
   uint8_t bd[3]; fieldBackdropRgb(bd);
   for (int c = 0; c < 3; c++) bd[c] = (uint8_t)(bright >= 15 ? bd[c] : bright <= 0 ? 0 : bd[c] * bright / 15);
@@ -447,7 +447,7 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
                         CtMapPixel wp; const int win = winOn && bgWinIn(fw, x, ny); if (win) bgWinPixel(fw, bo, &wp);
                         memcpy(d, win ? wp.rgb : map->rgb + bo * 3, 3); }
       else {
-        const int dS = !inY ? detV : ux < wm0 ? (ux < e->cutL ? 0 : detL) : (ux >= e->cutR ? 0 : detR);
+        const int dS = !inY ? detV : bt ? e->bgX : ux < wm0 ? (ux < e->cutL ? 0 : detL) : (ux >= e->cutR ? 0 : detR);
         FieldPastPx q; fieldPastEdge(map, off, ux, uy, dS, inY, &q);
         fieldPastEdgeMath(map, bt || tallNoFx() ? NULL : fw, x, ny, &q);
         memcpy(d, q.rgb, 3);
@@ -552,6 +552,13 @@ void fieldWideSides(FieldMain* fm, const CtFrameMap* map, uint8_t* cover) {
     }
   #undef OVER
   if (cover) return;
+  // (...and what shows there where no layer does, as fieldPastEdge has it: the margins' one tile, the backdrop, or black)
+  for (int s = 0; s < 2; s++) {
+    const int backs = s ? e->bgR : e->bgL, main = map->layers ? map->layers->mainT : 0;
+    if (wext && wext->fill && !((backs & 4) && !(main & 3))) fieldPastVoid(e, fm->mot->past[s]);
+    else if (backs && map->layers) memcpy(fm->mot->past[s], map->layers->backdrop, 3);
+    else memset(fm->mot->past[s], 0, 3);
+  }
   fm->mot->mx0 = wrapRoom ? -(1 << 30) : wm0; fm->mot->mx1 = wrapRoom ? 1 << 30 : wm1;   // (the frames between: no edge in a
                                                                                     //  wrapping room, the margins fixed)
   for (int y = 0; y < fm->ch; y++) memcpy(fm->fbView + (size_t)y * CAMW * 3, fm->fb + ((size_t)y * fm->wideW + fm->wideX) * 3, (size_t)CAMW * 3);

@@ -18,6 +18,21 @@ void CtMotBegin(CtMotFrame* m, int w) {
 }
 
 void CtMotKeep(CtMotFrame* m, const uint8_t* fb) {
+  // (a fight's arena is redrawn between frames only where the frame shows the layers alone: an effect that lit, covered or
+  //  moved a pixel of it leaves the whole arena still)
+  if (m->valid && m->arena.row && !m->arena.asShown) {
+    const int o[4] = { m->o2x, m->o2y, m->o3x, m->o3y };
+    int same = 1, y;
+    #pragma omp parallel for schedule(static) reduction(&:same)
+    for (y = 0; y < CT_MOT_H; y++) {
+      uint8_t row[CT_MOT_W * 3]; const uint8_t* const own = m->own + (size_t)y * m->w; const uint8_t* const s = fb + (size_t)y * m->w * 3;
+      if (!same) continue;
+      m->arena.row(m->arena.from, m->arena.x, m->arena.y + y, m->w, o, row);
+      for (int x = 0; x < m->w && same; x++)
+        if ((own[x] == CT_MOT_BG1 || own[x] == CT_MOT_BG1F) && memcmp(row + x * 3, s + x * 3, 3)) same = 0;
+    }
+    if (same) m->arena.asShown = 1; else m->arena.row = NULL;
+  }
   if (!m->valid || !m->native || m->w <= 256 || m->shownOk) return;
   memcpy(m->shown, fb, (size_t)m->w * CT_MOT_H * 3); m->shownOk = 1;
 }
@@ -606,7 +621,10 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
       if (dp[X] != OWN_EMPTY) continue;
       uint8_t* q = d + (size_t)X * 3;
       int ux = cur->canvasX0 + floorDiv(X - bx, k);
-      if (!crow || ux < cur->mx0 || ux >= cur->mx1) { q[0] = q[1] = q[2] = 0; continue; }
+      if (!crow || ux < cur->mx0 || ux >= cur->mx1) {          // (past the room's edge: what stands under its backgrounds)
+        for (int z = 0; z < 3; z++) q[z] = crow ? dim(cur->past[ux >= cur->mx0][z], cur->bright) : 0;
+        continue;
+      }
       int cx = ux % cur->cW; if (cx < 0) cx += cur->cW;
       const uint8_t* s = crow + (size_t)cx * 3;
       q[0] = dim(s[0], cur->bright); q[1] = dim(s[1], cur->bright); q[2] = dim(s[2], cur->bright);

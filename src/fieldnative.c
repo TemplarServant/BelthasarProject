@@ -293,7 +293,7 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
         if (bey) {
           int i = 5;
           for (; i >= 0; i--) if ((bey & bitOf[i]) && (mainT & bitOf[i]) && act[i] && crow[i][tab[i * W + X]]) break;
-          if (i >= 0) memcpy(c, lrow[i] + tab[i * W + X] * 3, 3); else memcpy(c, L->backdrop, 3);
+          if (i >= 0) memcpy(c, lrow[i] + tab[i * W + X] * 3, 3); else memcpy(c, cur->past[mx >= cur->mx0], 3);
           int st = 5;                                    // (the sub screen's: the room's void is over BG3's low tiles there)
           for (; st >= 0; st--) if ((bey & bitOf[st]) && (subT & bitOf[st]) && act[st] && crow[st][tab[st * W + X]]) break;
           const int voidSub = (subT & 3) && st <= 0, lay = i >= 0 ? bitOf[i] : 0x20;

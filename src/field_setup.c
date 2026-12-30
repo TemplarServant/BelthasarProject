@@ -749,7 +749,6 @@ static long owEdgeStatic(void) {
   enum { SIDE = (OWE_W - CAMW) / 2 };
   static CtFrameWorld fr; static uint16_t place[2][CAMH];
   fr = g_owFrame; fr.objs.pieceN = 0; fr.lines.tm &= 3; fr.lines.ts &= 3; fr.lines.hdmaen = 0x06;
-  fr.land.scrambled[0] = fr.land.scrambled[1] = 0;
   for (int y = 0; y < CAMH; y++) {
     place[0][y] = (uint16_t)(y * 173 & 511); place[1][y] = (uint16_t)(y * 89 & 511);
     fr.lines.have[y] = 1u << CT_OWLN_BG1H | 1u << CT_OWLN_BG2H;
@@ -761,9 +760,11 @@ static long owEdgeStatic(void) {
       fr.lines.word[CT_OWLN_BG1H][y] = (uint16_t)(place[0][y] + dx) & 0x3FF;
       fr.lines.word[CT_OWLN_BG2H][y] = (uint16_t)(place[1][y] + dx) & 0x3FF;
     }
-    if (!pass) { owFrameScrambled(&fr.land, &fr.lines); worldComposeAt(oweWide, &fr, &(CtFrameWorldView){ .land = &fr.land, .W = OWE_W, .X0 = SIDE }); continue; }
+    if (!pass) { worldComposeAt(oweWide, &fr, &(CtFrameWorldView){ .land = &fr.land, .W = OWE_W, .X0 = SIDE }); continue; }
     worldComposeAt(oweSnes, &fr, &fr.view[CT_WORLD_VIEW_SNES]);
-    for (int y = 0; y < CAMH; y++) n += memcmp(oweSnes + y * CAMW * 3, oweWide + (y * OWE_W + SIDE + dx) * 3, CAMW * 3) != 0;
+    for (int y = 0; y < CAMH; y++)                             // (a line that fell near the camera shows the whole world)
+      if (CtWorldLineScrambled(&fr.land, 0, place[0][y]) && CtWorldLineScrambled(&fr.land, 1, place[1][y]))
+        n += memcmp(oweSnes + y * CAMW * 3, oweWide + (y * OWE_W + SIDE + dx) * 3, CAMW * 3) != 0;
   }
   return n;
 }

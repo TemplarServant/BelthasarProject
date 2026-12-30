@@ -82,6 +82,7 @@ typedef struct Edge { uint8_t what[CT_MOT_W]; FieldPastPx px[CT_MOT_W]; int any,
 static void edgeOf(const Job* j, const CtMapHdLine* l, Edge* o) {
   const CtFrameEdge* e = &j->map->edge; const CtMotFrame* mot = j->fm->mot;
   const int inY = !j->extra || e->wrapY || (l->y >= e->y0 && l->y < e->y1);
+  const int asked = !j->fm->battlePhase && (j->extra || j->fw);   // (do its sides ask what Steam covers? A fight's do not)
   o->any = 0; o->first = 0; o->end = j->w;
   if (!j->map->layers || (inY && e->wrapX && (!e->ext || e->ext->fill || j->extra))) return;
   const int detV = CtSettingsGet()->tallEdgeBlack ? 0 : e->bg;
@@ -90,8 +91,8 @@ static void edgeOf(const Job* j, const CtMapHdLine* l, Edge* o) {
   for (int x = 0; x < j->w; x++) {
     const int ux = l->x + x;
     if (inY && ((ux >= e->x0 && ux < e->x1) || (j->extra && e->wrapX))) { if (e->x1 - ux > 0 && !e->wrapX) x += (e->x1 - ux < j->w - x ? e->x1 - ux : j->w - x) - 1; continue; }
-    int det = !inY ? detV : j->extra || j->fw ? ux < e->x0 ? e->bgL : e->bgR : e->bgX;
-    if (inY && (j->extra || j->fw) && (ux < e->x0 ? ux < e->cutL : ux >= e->cutR)) det = 0;
+    int det = !inY ? detV : asked ? ux < e->x0 ? e->bgL : e->bgR : e->bgX;
+    if (inY && asked && (ux < e->x0 ? ux < e->cutL : ux >= e->cutR)) det = 0;
     const int from = fieldPastEdge(j->map, off, ux, l->y, det, inY, &o->px[x]);
     if (from < PAST_LOW && e->wrapX && inY) continue;          // (the map wrapping)
     o->what[x] = from == PAST_LIVE ? (uint8_t)det : EDGE_BLACK; o->any = 1;

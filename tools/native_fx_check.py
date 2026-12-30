@@ -47,6 +47,8 @@ pattern of its own (margins_file: nothing of the Steam release's):
 
 and fog: the first fight of leg 42 (0D7), whose BG3 fog drifts a pixel every 8 frames. The arena drawn from its layers is the
 composed one where the frame has them, and halfway between two frames every picture has the fog at a new place (fog).
+arrow: Marle's arrow in the same fight, the picture 256 wide: its line is in every picture between (arrow). void: the clouds
+of 1BF past the room's edge over margins of one tile: no pixel of the pictures between is a colour the frame has not (void).
 
 Each prints the drawer's own counts:
 
@@ -71,7 +73,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # case: the leg, how many of its frames, the present the comparison starts at
 LEGS = {'fair': ('160_fair_farewells_the_end', 620, 0), 'burrow': ('71_melchior', 1020, 0), 'sunkeep': ('98_tyrano_lair_door', 720, 0),
-        'epoch': ('128_epoch_d2', 320, 0), 'fog': ('42_arris_beyond', 730, 0), 'square': ('160_fair_farewells_the_end', 15720, 15300)}
+        'epoch': ('128_epoch_d2', 320, 0), 'fog': ('42_arris_beyond', 730, 0), 'arrow': ('42_arris_beyond', 1360, 0), 'void': ('95_magus', 90, 0), 'square': ('160_fair_farewells_the_end', 15720, 15300)}
 
 
 def leg(name):
@@ -247,6 +249,47 @@ def gone():
         *crossed, off)
 
 
+def between(name, ini, first, last):
+    """A leg's frames first..last-1 under the options `ini`, and the 4x pictures halfway before each."""
+    d = tempfile.mkdtemp(prefix='native_fx_')
+    try:
+        with open(os.path.join(d, 'settings.ini'), 'w') as f:
+            f.write('[video]\nvsync=0\ninterpolation=1\nrender_scale=4\n' + ini)
+        env = {'CT_SETTINGS': os.path.join(d, 'settings.ini'), 'CT_OVERLAY_SHOT': os.path.join(d, 'o.bmp') + '@99999:9',
+               'CT_UPSHOTS': os.path.join(d, 'u'), 'CT_UPSHOTS_EVERY': '0', 'CT_UPSHOTS_T': '128',
+               'CT_UPSHOTS_AT': ','.join(map(str, range(first, last))), 'CT_WIDESHOTS': os.path.join(d, 'w'),
+               'CT_WIDESHOTS_EVERY': '1', 'CT_WIDESHOTS_FROM': str(first)}
+        if name == 'void':                               # (the fill: one opaque tile everywhere, its colour the room's own)
+            env['CT_WIDE_DAT'] = os.path.join(d, 'm.dat'); margins_file(env['CT_WIDE_DAT'], 0x1BF, 2, 0, 0)
+        os.environ.update(env)
+        try:
+            leg(name)
+        finally:
+            for k in env:
+                del os.environ[k]
+        return raws(os.path.join(d, 'w'), range(first, last)), raws(os.path.join(d, 'u'), range(first, last))
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def arrow():
+    frames, mid = between('arrow', '', 1349, 1355)
+    line = lambda p: int(((p[95:180, 120:200, :2] > 150).all(2) & (p[95:180, 120:200, 2] < 80)).sum())
+    f, m = [line(p) for p in frames], [line(p[2::4, 2::4]) for p in mid]
+    return 'native-fx: arrow: the line in %d frames, %d of its pictures between have as much of it' % (
+        sum(n > 60 for n in f), sum(a > 60 and b >= a for a, b in zip(f, m)))
+
+
+def void():
+    frames, mid = between('void', 'widescreen=16:9\n', 70, 86)
+    key = lambda p: set(np.unique(p.reshape(-1, 3) @ np.array([65536, 256, 1])).tolist())
+    side = lambda p, k: np.concatenate([p[:, :71 * k], p[:, -71 * k:]], 1)
+    off = sum(bool(key(side(b, 4)) - key(a)) for a, b in zip(frames, mid))
+    moved = sum((np.repeat(np.repeat(side(a, 1), 4, 0), 4, 1) != side(b, 4)).any() for a, b in zip(frames, mid))
+    return "native-fx: void: %d pictures between, %d with the clouds at a place of their own, %d with a colour the frame has not" % (
+        len(mid), moved, off)
+
+
 def fog():
     d = tempfile.mkdtemp(prefix='native_fx_')
     first, last = 690, 720                           # (the party stands; the first fog steps of the fight are behind)
@@ -321,7 +364,7 @@ def case(name):
     return argv, dict(chk.get('env', {}))
 
 
-OWN = {'past-edge': past_edge, 'margin-walk': walk, 'margin-gone': gone, 'fog': fog}
+OWN = {'past-edge': past_edge, 'margin-walk': walk, 'margin-gone': gone, 'fog': fog, 'arrow': arrow, 'void': void}
 
 
 def main():

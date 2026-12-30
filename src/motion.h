@@ -44,6 +44,7 @@ typedef struct CtMotArena {
   void (*row)(const void* from, int x, int y, int w, const int o[4], uint8_t* rgb);
   const void* from;
   int x, y;                               // the map pixel under the picture's (0, 0)
+  int asShown;                            // CtMotKeep found the picture shown to be these layers under the combatants
 } CtMotArena;
 
 typedef struct CtMotFrame {
@@ -88,6 +89,7 @@ typedef struct CtMotFrame {
   const uint8_t* canvas; int cW, cH;      // the map canvas (RGB, wrapped) the uncovered pixels come from
   int canvasX0, canvasY0;                 // ...the canvas pixel under the screen's (0,0) (the field's: the camera)
   int mx0, mx1;                           // ...inside the scroll mask's columns (outside them: black, the widescreen's sides)
+  uint8_t past[2][3];                     // ...and past them, left and right, where no layer shows (field_tall.c fieldWideSides)
   // Every pixel each sprite put down (before the brightness), including those later covered by another sprite or
   // the foreground: what a sprite moving off another uncovers is that other sprite, not the map.
   int nspx;

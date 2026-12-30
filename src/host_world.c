@@ -826,30 +826,13 @@ static void owFrameM7Fill(CtFrameWorldM7* m7, const World* w, int gauge, const C
   owObjsDecode(&m7->objs.o, w, gauge ? OW_OBSEL_GAUGE : OW_OBSEL_MAP, fp);
   m7->objs.placard = -1;
 }
-// A layer whose line table sends a line farther off the camera than the ROM streams cells for: the waves stay within a few
-// pixels, the record's static (C2/7A56) takes any place of the 512.
-static int owLinesScrambled(const CtFrameLines* fl, int word, int cam) {
-  enum { NEAR_CAMERA = 64 };
-  if (!(fl->hdmaen & 0x06)) return 0;
-  for (int y = 0; y < CAMH; y++) {
-    if (!(fl->have[y] & (1u << word))) continue;
-    const int d = ((fl->word[word][y] - cam + 256) & 511) - 256;
-    if (d > NEAR_CAMERA || d < -NEAR_CAMERA) return 1;
-  }
-  return 0;
-}
-void owFrameScrambled(CtFrameWorldLand* ld, const CtFrameLines* fl) {
-  ld->scrambled[0] = (uint8_t)owLinesScrambled(fl, CT_OWLN_BG1H, ld->camX[0]);
-  ld->scrambled[1] = (uint8_t)owLinesScrambled(fl, CT_OWLN_BG2H, ld->camX[1]);
-}
 // The whole world as the frame's map (frame.h CtFrameWorldLand), under the camera the picture is drawn at.
-static void owFrameLandFill(CtFrameWorldLand* ld, const World* w, const uint8_t* const ext[2], const CtFrameLines* fl) {
+static void owFrameLandFill(CtFrameWorldLand* ld, const World* w, const uint8_t* const ext[2]) {
   _Static_assert(CT_LAND_COLS == CT_WORLD_COLS && CT_LAND_ROWS == CT_WORLD_ROWS, "the frame's land is the world's grid");
   if (!w->wram) return;
   const CtWorldShow show = owPicCam(w), *cs = &show;
   CtWorldLandBlocks(w->wram, ext, ld->block, ld->def);
   ld->camX[0] = cs->bg1h; ld->camX[1] = cs->bg2h; ld->camY[0] = cs->bg1v; ld->camY[1] = cs->bg2v;
-  owFrameScrambled(ld, fl);
 }
 // The streamed cells the 224 lines show against the whole world's: how many are not the same.
 long owLandCompare(const CtFrameWorld* fr) {
@@ -874,7 +857,7 @@ void owFrameFill(CtFrameWorld* fr, const World* w, const CtFrameWindows* win, co
   const uint8_t* ext[2] = { NULL, NULL };
   if (ask->ext && fr->W > CAMW) owExtGrids(w, ext);    // (past 1999's patch: another era's map, a mod)
   const int land = fr->W > CAMW || fr->H > CAMH || ask->land;   // (the game without the mods draws none of it)
-  if (land) owFrameLandFill(&fr->land, w, ext, &fr->lines);
+  if (land) owFrameLandFill(&fr->land, w, ext);
   const int X0 = (fr->W - CAMW) / 2, top = (fr->H - CAMH) / 2;
   const CtFrameWorldLand* ld = land ? &fr->land : NULL;
   fr->view[CT_WORLD_VIEW_SNES]   = (CtFrameWorldView){ .W = CAMW };

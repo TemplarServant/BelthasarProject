@@ -346,7 +346,6 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
       CtBattleFxLayerCompose(fb, CAMW, CAMH, cvwin, F, &fm->liveHost);   // BG3 through the windows + colour math
       memcpy(fxFrontFb, fb, sizeof fxFrontFb); fxFrontOn = 1;   // BG3's priority pixels come back after the sprites
     } }
-  int sidesPlain = 1;
   const int16_t* rowD = arenaD; int rowStep = 4;   // (the arena's place line by line, in the picture shown)
   { int bwW = fm->battlePhase ? hostWideW() : CAMW;   // the widescreen's arena (g_bwFb above)
     const int bwTall = fm->battlePhase && hostPicH() > CAMH;   // (...and a taller picture's, 256 wide too: its extra lines
@@ -406,11 +405,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
         battleMosaicTop(bwRaiseTop, fm->bRaise, bwW, bx0);
         memcpy(g_bMosWideLast, g_bwFb + bwRow * (size_t)(CAMH - 1 - fm->bRaise), bwRow);   // (for the lines below: fieldTallMosaic)
       }
-      static uint8_t bwPlain[FIELD_WMAX * CAMH * 3];
-      const int keepPlain = cvs && F->fx && hostBetween(fm->pr);   // (do the sides stay the map's own? battleArenaPublish)
-      if (keepPlain) memcpy(bwPlain, g_bwFb, bwRow * CAMH);
       if (cvs) CtBattleFxLayerComposeWide(g_bwFb, bwW, CAMH, bcov, F, &fm->liveHost, bx0);
-      if (keepPlain && memcmp(bwPlain, g_bwFb, bwRow * CAMH)) sidesPlain = 0;
       if (fm->bRaise) {
         memmove(g_bwFb + bwRow * (size_t)fm->bRaise, g_bwFb, bwRow * (size_t)(CAMH - fm->bRaise));
         memcpy(g_bwFb, bwRaiseTop, bwRow * (size_t)fm->bRaise);
@@ -443,7 +438,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
     fm->mot->map = scenery;
     if (!fm->defeatHold) fieldMapHdFight(fm, map, rowStep == 2 ? g_bwW : CAMW, rowStep == 2 ? g_bwX : 0, rowD, rowStep, g_bMosOn);
     fm->mot->o2x = o[0]; fm->mot->o2y = o[1]; fm->mot->o3x = o[2]; fm->mot->o3y = o[3];
-    if (fm->battlePhase && sidesPlain) battleArenaPublish(fm, map, fb);
+    if (fm->battlePhase) battleArenaPublish(fm, map, fb);
   }
   // (the combatants as the NMI uploaded them: the last compose's -- until a fight's first upload, the live ones)
   const uint8_t* bOamMem = bmem;

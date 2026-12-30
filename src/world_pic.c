@@ -33,14 +33,16 @@ static inline int owMosY(const CtFrameWorldView* vw, int y, int n) { int l = y +
 // tile's row) or for a tile (its word, the turn at the map's edge) is worked out once, never at a pixel. `buf` holds
 // OW_ROWMAX; the line is where the return points. overworld.md, "Host drawing notes".
 #define OW_PRI 0x80
-// The whole world as the layer's map; NULL where the picture shows the streamed cells instead.
-static inline const CtFrameWorldLand* owLandOf(const CtFrameWorldView* vw, int bg) {
-  return bg < 2 && vw->land && !vw->land->scrambled[bg] ? vw->land : NULL;
+// Does scroll `h` send a line of BG1 / BG2 farther off the camera than the ROM streams cells for? The waves stay within a few
+// pixels; the record's static (C2/7A56) takes any place of the 512, and such a line shows the streamed cells in the sides too.
+int CtWorldLineScrambled(const CtFrameWorldLand* ld, int bg, uint16_t h) {
+  enum { NEAR_CAMERA = 64 };
+  const int d = ((h - ld->camX[bg] + 256) & 511) - 256;
+  return d > NEAR_CAMERA || d < -NEAR_CAMERA;
 }
 #define OW_ROWMAX (OW_WMAX + 32)            // (a mosaic's pixels before the line, and a tile cut at each end)
 _Static_assert(OW_WMAX == CT_MOT_W, "a line holds the widest picture there is");
-static uint8_t* owMapRow(const CtFrameWorldMap* mp, const CtFrameWorldView* vw, int bg, int wx, int wy, int n, uint8_t* buf) {
-  const CtFrameWorldLand* ld = owLandOf(vw, bg);
+static uint8_t* owMapRow(const CtFrameWorldMap* mp, const CtFrameWorldLand* ld, int bg, int wx, int wy, int n, uint8_t* buf) {
   const uint8_t (*px)[64] = bg < 2 ? mp->px : mp->px3;
   int c = wx >> 3, r = wy >> 3, cols = 64;
   const uint16_t* row = NULL; const uint8_t* blocks = NULL; const uint16_t* defs = NULL;
@@ -63,12 +65,17 @@ static uint8_t* owMapRow(const CtFrameWorldMap* mp, const CtFrameWorldView* vw, 
 }
 // A layer's scroll on a line as the view's map wants it. The register counts pixels of the 64 x 32 cells the ROM streams
 // round the camera, 512 x 256 that repeat; on the whole world the same line starts at the place nearest the camera.
-static inline int owLandH(const CtFrameWorldView* vw, int bg, uint16_t h) {
-  const CtFrameWorldLand* ld = owLandOf(vw, bg);
+// NULL in `*land`: the line shows the streamed cells instead (CtWorldLineScrambled); a taller picture's own lines, which no
+// table entry is for, stay at the camera's place.
+static inline int owLandH(const CtFrameWorldView* vw, int bg, int y, uint16_t h, const CtFrameWorldLand** land) {
+  const CtFrameWorldLand* ld = *land = vw->land;
+  if (ld && CtWorldLineScrambled(ld, bg, h)) {
+    if (owRowY(vw, y) != owLineY(vw, y)) return ld->camX[bg];
+    *land = ld = NULL;
+  }
   return ld ? ld->camX[bg] + ((h - ld->camX[bg] + 256) & 511) - 256 : h;
 }
-static inline int owLandV(const CtFrameWorldView* vw, int bg, uint16_t v) {
-  const CtFrameWorldLand* ld = owLandOf(vw, bg);
+static inline int owLandV(const CtFrameWorldLand* ld, int bg, uint16_t v) {
   return ld ? ld->camY[bg] + ((v - ld->camY[bg] + 128) & 255) - 128 : v;
 }
 // The row of an OAM entry a line shows: the PPU's 8-bit difference, so an entry near line 255 comes in at the top. A placard's
@@ -246,7 +253,7 @@ static void owWindow1Pass(uint8_t* fb, const uint8_t* sub, const CtFrameWorldVie
     if (r >= CAMW) r = X0 > 0 ? W - X0 - 1 : CAMW - 1;
     if (X0 > 0 && l <= 0) l = -X0;
     uint8_t rowBuf[OW_ROWMAX]; const uint8_t* row3 = NULL;
-    if (!mBg3 && mp->haveBg3 && (fl->tm & 0x04)) row3 = owMapRow(mp, vw, 2, fl->bg3h[owLineY(vw, y)] + l, mp->bg3v + owRowY(vw, y) + OW_BG_VLINE, r - l + 1, rowBuf) - l;
+    if (!mBg3 && mp->haveBg3 && (fl->tm & 0x04)) row3 = owMapRow(mp, NULL, 2, fl->bg3h[owLineY(vw, y)] + l, mp->bg3v + owRowY(vw, y) + OW_BG_VLINE, r - l + 1, rowBuf) - l;
     uint8_t* dst = fb + ((size_t)y * W + X0) * 3; const uint8_t* sb = sub + ((size_t)y * W + X0) * 3;
     for (int x = l; x <= r; x++) {
       if (g_mot && x + X0 >= 0 && x + X0 < W) g_mot->own[y * W + x + X0] = CT_MOT_FIXED;   // (a window: screen-fixed)
@@ -279,9 +286,9 @@ static inline int owMosaicOn(const CtFrameLines* fl, int bg) { return fl->on && 
 static inline int owMosaicX(int x, int X0, int n) { int s = x - X0; return x - ((s % n) + n) % n; }
 // A layer's line of the picture (row y, W pixels), its mosaic with it: scroll h, v. The mosaic takes the line's own scroll and
 // the block's first pixel.
-static uint8_t* owLayerRow(const CtFrameWorldView* vw, const CtFrameWorldMap* mp, const CtFrameLines* fl, int bg, int h, int v, int y, uint8_t* buf) {
+static uint8_t* owLayerRow(const CtFrameWorldView* vw, const CtFrameWorldMap* mp, const CtFrameWorldLand* ld, const CtFrameLines* fl, int bg, int h, int v, int y, uint8_t* buf) {
   const int n = owMosaicOn(fl, bg) ? owMosaicSize(fl) : 1;
-  uint8_t* p = owMapRow(mp, vw, bg, h - vw->X0 - (n - 1), v + (n > 1 ? owMosY(vw, y, n) : owRowY(vw, y)) + OW_BG_VLINE, vw->W + n - 1, buf) + (n - 1);
+  uint8_t* p = owMapRow(mp, ld, bg, h - vw->X0 - (n - 1), v + (n > 1 ? owMosY(vw, y, n) : owRowY(vw, y)) + OW_BG_VLINE, vw->W + n - 1, buf) + (n - 1);
   if (n > 1) for (int x = vw->W - 1; x >= 0; x--) p[x] = p[owMosaicX(x, vw->X0, n)];   // (from the end: its sources stand before it)
   return p;
 }
@@ -302,12 +309,13 @@ static void owComposeSub(const CtFrameWorldView* vw, const CtFrameWorldMap* mp, 
       if (owLn(fl, CT_OWLN_BG2V, ly + OW_HDMA_LINE, &hv)) v2 = hv;
     }
     if ((hdmaEn & 0x08) && owLn(fl, CT_OWLN_BG1V, ly + OW_HDMA_LINE, &hv)) v1 = hv;
-    const int lineH[2] = { owLandH(vw, 0, h1), owLandH(vw, 1, h2) }, lineV[2] = { owLandV(vw, 0, v1), owLandV(vw, 1, v2) };
+    const CtFrameWorldLand* land[2];
+    const int lineH[2] = { owLandH(vw, 0, y, h1, &land[0]), owLandH(vw, 1, y, h2, &land[1]) }, lineV[2] = { owLandV(land[0], 0, v1), owLandV(land[1], 1, v2) };
     if (tsub & 0x10) owObjLineAt(fo, vw, y, opix, opri, oidx, NULL, 0); else memset(opix, 0, (size_t)W);
     uint8_t* d = owSubScr + (size_t)y * W * 3;
     uint8_t rowBuf[3][OW_ROWMAX]; const uint8_t* row[3] = { owNoRow, owNoRow, owNoRow };
-    for (int bg = 0; bg < 2; bg++) if (tsub & (1 << bg)) row[bg] = owLayerRow(vw, mp, fl, bg, lineH[bg], lineV[bg], y, rowBuf[bg]);
-    if ((tsub & 0x04) && mp->haveBg3) row[2] = owLayerRow(vw, mp, fl, 2, fl->bg3h[ly], mp->bg3v, y, rowBuf[2]);
+    for (int bg = 0; bg < 2; bg++) if (tsub & (1 << bg)) row[bg] = owLayerRow(vw, mp, land[bg], fl, bg, lineH[bg], lineV[bg], y, rowBuf[bg]);
+    if ((tsub & 0x04) && mp->haveBg3) row[2] = owLayerRow(vw, mp, NULL, fl, 2, fl->bg3h[ly], mp->bg3v, y, rowBuf[2]);
     for (int x = 0; x < W; x++) {
       int ci[2][2] = { { -1, -1 }, { -1, -1 } };                     // [bg][prio]
       for (int bg = 0; bg < 2; bg++) { const int v = row[bg][x]; if (v) ci[bg][v >> 7] = v & ~OW_PRI; }
@@ -492,11 +500,12 @@ void worldComposeAt(uint8_t* fb, const CtFrameWorld* fr, const CtFrameWorldView*
       if (owLn(fl, CT_OWLN_BG2H, ly + OW_HDMA_LINE, &hv)) bg2hL = hv;
       if (owLn(fl, CT_OWLN_BG2V, ly + OW_HDMA_LINE, &hv)) bg2vL = hv; }
     if (hdmaEn & 0x08) { uint16_t hv; if (owLn(fl, CT_OWLN_BG1V, ly + OW_HDMA_LINE, &hv)) bg1vL = hv; }
-    const int lineH[2] = { owLandH(vw, 0, bg1hL), owLandH(vw, 1, bg2hL) }, lineV[2] = { owLandV(vw, 0, bg1vL), owLandV(vw, 1, bg2vL) };
+    const CtFrameWorldLand* land[2];
+    const int lineH[2] = { owLandH(vw, 0, y, bg1hL, &land[0]), owLandH(vw, 1, y, bg2hL, &land[1]) }, lineV[2] = { owLandV(land[0], 0, bg1vL), owLandV(land[1], 1, bg2vL) };
     uint8_t rowBuf[3][OW_ROWMAX]; const uint8_t* row[3] = { owNoRow, owNoRow, owNoRow };
     for (int bg = 0; bg < 2; bg++) {
       if (!(tmain & (1 << bg))) continue;             // $212C bit0 BG1 / bit1 BG2
-      uint8_t* p = owLayerRow(vw, mp, fl, bg, lineH[bg], lineV[bg], y, rowBuf[bg]);
+      uint8_t* p = owLayerRow(vw, mp, land[bg], fl, bg, lineH[bg], lineV[bg], y, rowBuf[bg]);
       row[bg] = p;
       // Window 2 masks the layer on the main screen: W12SEL $38 (bit 3 / 7: window 2 on BG1 / BG2, bit 2 / 6 inverts it)
       // and TMW $43 (bit 0 / 1). Its edges: channel 2's WH2 / WH3 (C2/7957's DMAP 41 over $2128) on line y, else the
@@ -510,7 +519,7 @@ void worldComposeAt(uint8_t* fb, const CtFrameWorld* fr, const CtFrameWorldView*
         }
       }
     }
-    if (mp->haveBg3 && (tmain & 0x04)) row[2] = owLayerRow(vw, mp, fl, 2, fl->bg3h[ly], mp->bg3v, y, rowBuf[2]);   // ($212C bit2)
+    if (mp->haveBg3 && (tmain & 0x04)) row[2] = owLayerRow(vw, mp, NULL, fl, 2, fl->bg3h[ly], mp->bg3v, y, rowBuf[2]);   // ($212C bit2)
     for (int x = 0; x < W; x++) {
       int p0 = -1, p1 = -1, p0bg = 5, p1bg = 5;
       bgCover[y * W + x] = 0;
@@ -615,7 +624,7 @@ void worldComposeAt(uint8_t* fb, const CtFrameWorld* fr, const CtFrameWorldView*
   if (mp->haveBg3 && (tmain & 0x04))                    // $212C bit2
     for (int y = 0; y < CAMH; y++) {
       uint8_t* dst = fb + (size_t)y * W * 3;
-      uint8_t rowBuf[OW_ROWMAX]; const uint8_t* row = owLayerRow(vw, mp, fl, 2, fl->bg3h[owLineY(vw, y)], mp->bg3v, y, rowBuf);
+      uint8_t rowBuf[OW_ROWMAX]; const uint8_t* row = owLayerRow(vw, mp, NULL, fl, 2, fl->bg3h[owLineY(vw, y)], mp->bg3v, y, rowBuf);
       for (int x = 0; x < W; x++) {
         if (row[x] < OW_PRI) continue;
         const int v3 = row[x] & ~OW_PRI;
@@ -800,7 +809,7 @@ int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t*
       if (bg < 2 ? !(tmain & (1 << bg)) : !bg3On) continue;
       const long left = (bg == 0 ? c1x : bg == 1 ? c2x : c3x) - X0k; const int wx = (int)owFdiv(left, k);
       cut[bg] = (int)(left - (long)wx * k);
-      row[bg] = owMapRow(mp, vw, bg, wx + (bg == 2 ? wave : 0), bg == 0 ? wy1 : bg == 1 ? wy2 : wy3, w1 + 1, rowBuf[bg]);
+      row[bg] = owMapRow(mp, bg < 2 ? vw->land : NULL, bg, wx + (bg == 2 ? wave : 0), bg == 0 ? wy1 : bg == 1 ? wy2 : wy3, w1 + 1, rowBuf[bg]);
     }
     for (int x1 = 0; x1 < w1; x1++) for (int i = 0; i < k; i++, o += 3) {
       const int X = x1 * k + i;

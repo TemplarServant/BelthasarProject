@@ -338,8 +338,6 @@ typedef struct CtFrameWorldLand {
   uint8_t block[2][(CT_LAND_COLS / 2) * (CT_LAND_ROWS / 2)];   // BG1 / BG2, row by row: a block is 2 x 2 cells
   uint16_t def[2][256][4];      // the blocks: top left, top right, bottom left, bottom right, the tile word as CtFrameWorldMap's
   int camX[2], camY[2];         // the pixel of it at the view's top left, per layer
-  uint8_t scrambled[2];         // per layer: its lines scroll far off the camera (the record's static), where the 256 view
-                                // shows whatever the streamed cells hold: the sides show those too, not the land
 } CtFrameWorldLand;
 static inline uint16_t CtLandCell(const CtFrameWorldLand* ld, int bg, int r, int c) {   // (on the map: no turn at its edges)
   return ld->def[bg][ld->block[bg][(r >> 1) * (CT_LAND_COLS / 2) + (c >> 1)]][(r & 1) * 2 + (c & 1)];

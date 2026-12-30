@@ -107,7 +107,7 @@ the streamed 64-column ring (512 px) is narrower than a 21:9 picture, whose left
 The Day of Lavos (1999 A.D.) has two pictures made for 256 columns. The rain of fire takes a random one of them for each
 needle (C2/7A0C, C2/7A31): the sides show the same needles and blasts 256 columns on (`owRandomPlacesInSides`), with no
 random number and no object more. The static of the record that ends it (C2/7A56) scrolls each line to any place of the
-512: such a layer is drawn from the streamed cells, which repeat, in the sides too (`CtFrameWorldLand.scrambled`). Between
+512: such a line is drawn from the streamed cells, which repeat, in the sides too (`CtWorldLineScrambled`). Between
 two frames the static, the waves and a sub screen of its own are the drawn frame's, moved (`owRasterCannot`).
 
 The Steam release has no margins for the world maps (they are the SNES's own size) nor for the special sequences but

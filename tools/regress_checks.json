@@ -57550,7 +57550,7 @@
       ],
       "expect": [
         "native-fx: margin-gone: a margin leaves the picture on the left (1) and on the right (1); 0 rows of the outer columns off",
-        "native-fx: fog: 400 frames of a fight, 375 with the arena's layers, 0 differ, 0 px; the fog moved in 29 of 29 pictures between"
+        "native-fx: fog: 400 frames of a fight, 377 with the arena's layers, 0 differ, 0 px; the fog moved in 29 of 29 pictures between"
       ],
       "pin": [
         "^native-fx: "
@@ -57576,6 +57576,48 @@
           "find": "m.ox[2] = o[2]; m.oy[2] = o[3];",
           "replace": "m.ox[2] = o[2]; m.oy[2] = o[3] + 1;",
           "why": "BG3 a line off its place (fog)"
+        }
+      ]
+    },
+    {
+      "name": "frames-between-arrow-and-past-the-edge",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/native_fx_check.py",
+        "arrow",
+        "void"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/native_fx_check.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "native-fx: arrow: the line in 6 frames, 6 of its pictures between have as much of it",
+        "native-fx: void: 16 pictures between, 16 with the clouds at a place of their own, 0 with a colour the frame has not"
+      ],
+      "pin": [
+        "^native-fx: "
+      ],
+      "timeout_s": 120,
+      "note_pass": "between two frames (mods), a fight's line effect stays in the picture and a cloud past the room's edge leaves the room's void behind it, not black",
+      "notes": "2026-12-30 (MODS, outside the ROM mandate), both found by the review of the player reports' fixes. arrow: leg 42, the only option on is the frames between, the picture 256 wide: the arena drawn from the map's layers painted over Marle's arrow, which flickered; CtMotKeep now lets the layers stand for the arena only where they are the picture shown. void: leg 95 (1BF), 16:9, over a margins file of the check's own: what a cloud uncovers past the edge was black, an outline round each cloud (CtMotFrame.past).",
+      "mutations": [
+        {
+          "file": "src/motion.c",
+          "find": "if (same) m->arena.asShown = 1;",
+          "replace": "if (same || 1) m->arena.asShown = 1;",
+          "why": "the arena is drawn over an effect (arrow)"
+        },
+        {
+          "file": "src/motion.c",
+          "find": "q[z] = crow ? dim(cur->past[ux >= cur->mx0][z], cur->bright) : 0;",
+          "replace": "q[z] = 0;",
+          "why": "black behind a cloud past the edge (void)"
         }
       ]
     },
@@ -80896,8 +80938,8 @@
         },
         {
           "file": "src/world_pic.c",
-          "find": "return bg < 2 && vw->land && !vw->land->scrambled[bg] ? vw->land : NULL;",
-          "replace": "return bg < 2 && vw->land ? vw->land : NULL;",
+          "find": "*land = ld = NULL;",
+          "replace": "*land = ld;",
           "why": "the record's static reads the whole world instead of the streamed cells: another picture in the sides"
         }
       ]
