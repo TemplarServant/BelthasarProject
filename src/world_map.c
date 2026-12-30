@@ -750,8 +750,7 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
         if (ram[WR_EVENT_MODE] != ram[WR_EVENT_MODE_SEEN]) B[2] = 0;                          // 3419-3421
         if (B[2] == 0) {
           B[2] = 1;                                                        // 34FC INC $0002,X
-          obPutW(B + OWOBJ_XPOS, obW(ram + WR_PARTY_X)); obPutW(B + OWOBJ_YPOS, obW(ram + WR_PARTY_Y));   // 3515-351E
-          owVelZero(B);                                                    // 3521-352A
+          CtWorldLeadStart(ram, B);                                        // 3515-352A
           owLeadCells(ram);                                                // 352D JSR C2/3ACB
           leadInit(ram, B);
         }
@@ -801,7 +800,7 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
       // The deltas the visit consumes are the WRAM words `$1BF1` / `$1BF3`, whoever stored them, and the visit zeroes them
       // there (C2/75E5-75F8, 7617-7646, 7737-7754); a visit `$0294 & 10` skips leaves them standing for the next one.
       // disasm/notes/ow_bg3_animator.md (leg 131).
-      if (c) owBg3Drift(c, ram, cls, B + 0x22);
+      if (c) owBg3Drift(c, ram, cls, B);
       int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8);
       continue;
     }
@@ -839,16 +838,12 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
   owVehTrace(ram, 1);
 }
 
-void CtWorldEnter(uint8_t* ram, CtWorldMover* m, int cell8x, int cell8y) {
-  m->posX = (uint16_t)(cell8x * 8);
-  m->posY = (uint16_t)(cell8y * 8);
-  m->velX = m->velY = 0;
-  m->probeX = m->posX;
-  m->probeY = m->posY;
-  m->phase = 1;
-  m->moving = 0;
-  int camX = m->posX - 128; if (camX < 0) camX += 0x600;
-  int camY = m->posY - 112; if (camY < 0) camY += 0x400;
+void CtWorldEnter(uint8_t* ram, int cell8x, int cell8y) {
+  const uint16_t px = (uint16_t)(cell8x * 8), py = (uint16_t)(cell8y * 8);
+  // C2/2703: the party's place, the arrival cell ($0102 / $0103) in pixels.
+  obPutW(ram + WR_PARTY_X, px); obPutW(ram + WR_PARTY_Y, py);
+  int camX = px - 128; if (camX < 0) camX += 0x600;
+  int camY = py - 112; if (camY < 0) camY += 0x400;
   for (int bg = 0; bg < 2; bg++) {
     obPutW(ram + WR_VIEW_COL + bg * 2, (uint16_t)(camX >> 3)); obPutW(ram + WR_VIEW_ROW + bg * 2, (uint16_t)(camY >> 3));
     obPutW(ram + WR_BG1HOFS_SHADOW + bg * 2, (uint16_t)camX); obPutW(ram + WR_BG1VOFS_SHADOW + bg * 2, (uint16_t)camY);

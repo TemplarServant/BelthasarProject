@@ -51,7 +51,7 @@ int obPalRow(uint8_t* ram, uint8_t* B);
 int obRowFade(uint8_t* ram, uint8_t* B);
 int obVramUp(uint8_t* ram, uint8_t* B);
 void owScrollWord(uint8_t* ram, int bg, int vert, int step);
-int owBg3Drift(CtWorldCam* c, uint8_t* ram, uint16_t cls, uint8_t* ctrW);
+int owBg3Drift(CtWorldCam* c, uint8_t* ram, uint16_t cls, uint8_t* B);
 void owBg3WaveTick(CtWorldCam* c, const uint8_t* ram, uint8_t* wr);
 void owDispatchScratch(uint8_t* ram, int bg, int step);
 int owSine(int i);
