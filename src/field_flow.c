@@ -474,8 +474,9 @@ void fieldWideLatchFrame(FieldMain* fm) {
       if (sx > fm->wideX - 24 && sx < fm->wideX + CAMW + 24 && !shown && !own) continue;
       if (sx < -48 || sx >= fm->wideW + 48 || sy < -16 || sy >= CAMH + 64) continue;
       const int tp = (w7[FV_OBJ_PRIO + o * 2] >> 4) & 3, bp = (w7[FV_OBJ_PRIO + 1 + o * 2] >> 4) & 3;   // each half's OBJ priority
-      const int af = fieldFarObjFrame(fm, &fm->sidePlay[o], o, sp, own ? own->moving : CtSceneActorMoving(fm->f.vm, o), fa,
-                                      fm->actorAf[o] < 0 ? 0 : fm->actorAf[o]);
+      const int romAf = own && own->whole && pl ? fm->actorAf[o] : -1;   // (in the ROM's place: the frame it has there)
+      const int af = romAf >= 0 ? romAf : fieldFarObjFrame(fm, &fm->sidePlay[o], o, sp, own ? own->moving : CtSceneActorMoving(fm->f.vm, o), fa,
+                                                          fm->actorAf[o] < 0 ? 0 : fm->actorAf[o]);
       int j = g_sideObjs.n++;
       const int k = fieldWidePaintKey(fm, o, ay);
       for (; j > 0 && key[j - 1] > k; j--) { g_sideObjs.e[j] = g_sideObjs.e[j - 1]; key[j] = key[j - 1]; }
@@ -487,12 +488,21 @@ void fieldWideLatchFrame(FieldMain* fm) {
   }
 }
 const CtFrameSheetObjs* fieldWideObjs(void) { return &g_sideShown; }
+// The ROM's own sprites of an object whose picture stands elsewhere, in the view too (WideScenePic.whole): out of this picture.
+static void sideObjsWhole(void) {
+  for (int k = 0; k < g_sideShown.n; k++) {
+    const int o = g_sideShown.e[k].obj; const WideScenePic* own = fieldWideScenePic(o);
+    if (!own || !own->whole) continue;
+    for (int e = 0; e < 128; e++) if (g_fieldObjs.e[e].owner == o) g_fieldObjs.e[e].y = CAMH;   // (where the emitters park one)
+  }
+}
 // This picture's: the last one's where the ROM's own sprites are kept (fieldNmiObjs).
 void fieldWideObjsPlace(const FieldMain* fm) {
   if (fm->modObjsHeld) return;
   g_sideShown.n = 0;
   for (int k = 0; k < g_sideObjs.n; k++)             // (none of a room the picture leaves out)
     if (!fieldRoomsAwayAt(g_sideObjs.e[k].x, g_sideObjs.e[k].y)) g_sideShown.e[g_sideShown.n++] = g_sideObjs.e[k];
+  sideObjsWhole();
   g_sideFrontShown = g_sideFront;
 }
 // The animation frame the sides show object `o` in this frame, or -1: not theirs.
@@ -510,6 +520,8 @@ void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindow
     const CtFrameSheetObj* q = &g_sideShown.e[k];
     if (!hd && (int)(g_sideFrontShown >> q->obj & 1) != front) continue;
     g_motOwn = CtMotSprite(fm->mot, q->obj, q->x, q->y);
+    const WideScenePic* own = fieldWideScenePic(q->obj);
+    if (own && own->whole && g_motOwn >= CT_MOT_SPR) fm->mot->sprWx[g_motOwn - CT_MOT_SPR] = own->wx;   // (its picture's own pace)
     const CtStencilSrc* st = edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL;
     g_bObjPalCur = fieldWideObjPal(fm, q->obj);
     if (!fieldHdSide(hd, k, fm->fb, fm->front, NULL, st, fw))
