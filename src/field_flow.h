@@ -13,7 +13,8 @@ const CtFrameSheetObjs* fieldWideObjs(void);
 void fieldWideObjsPlace(const FieldMain* fm);
 int fieldWideObjFrame(int o);
 const uint8_t* fieldWideObjRow(int o);
-int fieldWideObjPal(const FieldMain* fm, int o);
+int fieldWideObjPal(int o);
+void fieldWideObjTintsFill(const FieldMain* fm);
 int fieldWidePaintKey(const FieldMain* fm, int o, int ay);
 void fieldWideReset(void);                               // another scene or a restored state: what the sides remember goes
 void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const CtStencilSrc* sten, CtHdFrame* hd, int front);

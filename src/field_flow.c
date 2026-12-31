@@ -387,15 +387,26 @@ static void objRowsStep(FieldMain* fm) {
   memcpy(g_objRowRecs, w + BR_OBJSLOT_REC, sizeof g_objRowRecs);
   if (put) fieldFramePaletteFill(&g_framePalette, g_fieldCgram);   // (the frame's palette part stays that image)
 }
-const uint8_t* fieldWideObjRow(int o) { return g_objRow[o].have ? g_objRow[o].row : NULL; }
 // The number of that row, 0-7: the one the object had, else the one it would get now; with none free, the one $0F81,X still says
 // (C0/72B2 writes nothing). The PPU's colour math takes the sprites of rows 4-7 alone, and a sprite's pixel is never the map's
 // (fieldColWindowApply).
-int fieldWideObjPal(const FieldMain* fm, int o) {
+static int sideObjPal(const FieldMain* fm, int o) {
   const uint8_t* w = CtSceneMem7E(fm->f.vm);
   const int r = g_objRow[o].slot ? g_objRow[o].slot - 1 : objRowNext(w, o);
   return r < 0 ? (w[FV_OBJ_PALETTE + o * 2] >> 1) & 7 : r;
 }
+// The colours of the objects the mods draw this frame, beside the view and in the extra lines (frame.h CtFrameObjTint).
+static CtFrameObjTint g_objTint[64];
+void fieldWideObjTintsFill(const FieldMain* fm) {
+  for (int o = 0; o < 64; o++) {
+    g_objTint[o].have = g_objRow[o].have != 0;
+    if (g_objTint[o].have) memcpy(g_objTint[o].row, g_objRow[o].row, sizeof g_objTint[o].row);
+  }
+  const CtFrameSheetObjs* l[3] = { &g_sideShown, fieldTallObjs(0), fieldTallObjs(1) };
+  for (int i = 0; i < 3; i++) for (int k = 0; k < l[i]->n; k++) g_objTint[l[i]->e[k].obj].pal = (uint8_t)sideObjPal(fm, l[i]->e[k].obj);
+}
+const uint8_t* fieldWideObjRow(int o) { return g_objTint[o].have ? g_objTint[o].row : NULL; }
+int fieldWideObjPal(int o) { return g_objTint[o].pal; }
 // Where an object past the view comes in the paint order: where the ROM's draw list would have it (field_draw_list_order.md).
 // First the OAM priority group; then the band of four lines its foot is on ($0A80,X, eight bits: C0/A9D6); inside a band the
 // one linked last is in front: by number, then the party's $0199 and $0197 -- C0/A846's tail, which the ROM passes by where the
@@ -520,7 +531,7 @@ void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindow
     const WideScenePic* own = fieldWideScenePic(q->obj);
     if (own && own->whole && g_motOwn >= CT_MOT_SPR) fm->mot->sprWx[g_motOwn - CT_MOT_SPR] = own->wx;   // (its picture's own pace)
     const CtStencilSrc* st = edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL;
-    g_bObjPalCur = fieldWideObjPal(fm, q->obj);
+    g_bObjPalCur = fieldWideObjPal(q->obj);
     if (!fieldHdSide(hd, k, fm->fb, fm->front, NULL, st, fw))
       drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, q->spr, q->af, q->x - map->camX, q->y - map->camY, fm->front, q->topPrio, q->botPrio,
                  NULL, fieldWideObjRow(q->obj), st, fw);

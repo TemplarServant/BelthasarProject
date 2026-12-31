@@ -55,6 +55,9 @@ typedef struct CtFrameSheetObj {
   int8_t pal;                // its OBJ palette row, or -1: the colours the mod keeps for it (fieldWideObjRow), else the sheet's
 } CtFrameSheetObj;
 typedef struct CtFrameSheetObjs { CtFrameSheetObj e[64]; int n; } CtFrameSheetObjs;
+// The colours one of them is drawn in: the row the mod keeps for it (BGR555, 16 colours; have 0: its sheet's own), and the
+// row's number, 0-7 -- the colour math takes the sprites of rows 4-7 alone.
+typedef struct CtFrameObjTint { uint8_t have, pal, row[32]; } CtFrameObjTint;
 
 // The overworld's sprites this frame: the entries as the OAM holds them, and what the options read beside them -- whose
 // figure each entry is (CtFrameWorldFigs; the frames between move it with that), and the same build's pieces without the
@@ -125,6 +128,7 @@ typedef struct CtFrameWindows {
   const struct CtMapLayers* map;    // NULL: no window on the map, or no bake
   int mapOff;                   // the layers taken off there (BL1 1, BL2 2, BL3 4)
   int mapPart;                  // BG1 or BG2 stands there: the sprites meet it, its priority tiles are drawn over them
+  int bare;                     // window 1 on BG3 leaves the backdrop alone there, over every sprite too (fieldBg3WindowBare)
   int line;                     // 0: a row is the view's; n: every row takes the view's line n - 1 (the extra lines, a mod)
   int16_t colL[256], colR[256]; // the colour window's edges per line
   int colOn;                    // the colour window is drawn (window 1, math inside it)
@@ -170,6 +174,10 @@ typedef struct CtFrameEdge {
   int bgL, bgR;                 // ...each side's: without the margins, none on a side the Steam release draws over
   int cut, cutL, cutR;          // with them, such a side's (bit 0 left, 1 right) end at the margins' own columns
   uint8_t dark[3];              // the black past it as a flash of the arena's palettes leaves it (a fight; else 0)
+  const uint8_t* pal;           // the bake's palette (RGB888): the margins' pixels are colour numbers
+  int still, stillVx, stillVw;  // the backgrounds that never move (bits as `bg`): the 256 view's map column, and that of the
+                                //   picture's middle 256 (field_wide.c fieldStillCol)
+  const int16_t* bg3Dx; int bg3Y0;   // BG3's scroll a line at a time, from canvas row bg3Y0, CAMH rows; NULL: none
 } CtFrameEdge;
 
 typedef struct CtFrameMap {
@@ -189,6 +197,8 @@ typedef struct CtFrameMap {
   int o2x, o2y, o3x, o3y;       // BG2's / BG3's offsets from BG1 the bake drew at
   const struct CtSceneLayers* layers;   // the map's six layers apart (scene.h), back to front, of the same bake; NULL unless
                                 //   a mod asks for them (the sides, the extra lines, the frames between)
+  const struct CtMapLayers* cells;      // the map as cells (map_layers.h), of the same bake; NULL when it is not the canvas's size
+  int ring;                     // cells of it are the tilemap ring's, not the map's (scene.h CtFieldSceneRingCells)
   CtFrameEdge edge;             // what lies past the room's edge; filled under the same condition, else all 0
   // The colour math as the picture takes it: one value for the whole picture (the per-line screens of HDMA channels 4
   // and 6 reach the sprites only, CtFrameWindows.objOffRow).
@@ -268,6 +278,7 @@ typedef struct CtFrameScreen {
                   //   15 when none -- the port draws a fight over a frozen field picture, so a field frame has two stages
   int over;       // what levelOver is: 0 none, 1 the defeat's wait (after the fight's sprites), 2 a fight (its $2100)
   int blankFrom;  // the first line the V-IRQ force-blanks (C0/ECCC: 211), or 224 when none this frame
+  int halt;       // the boot stopped (C0/2E1E, no layer on): the backdrop's BGR555 word, all 224 lines; 0 = none
   int motLevel;   // the level the frames between and the mods dim what they redraw with (the field's, or a fight's)
 } CtFrameScreen;
 

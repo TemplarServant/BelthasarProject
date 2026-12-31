@@ -313,15 +313,14 @@ static int wrapTo(int v, int n) { return (unsigned)v < (unsigned)n ? v : (v % n 
 // under the sprites, 2 a high one, over them; scene.c CtFieldSceneBakeExt), and at their layers' scroll `o`, wrapping down
 // the map's height as the layers do, c[2] BG2's (at[2]) and c[3] BG3's (at[3]: 4, 12 for a priority-1 tile, 32 for the
 // colour 0 of an opaque cell); 0 = nothing. A BG2 or BG3 the ROM marks a background (`live`, fieldBeyondLayers) is drawn
-// live instead: the margins hold one still picture of it, and it moves.
-static void extPixels(const FieldWideExtPic* p, int mx, int my, const int o[4], int live, uint8_t c[4][3], int at[4]) {
+// live instead: the margins hold one still picture of it, and it moves. `pal`: a pixel holds its colour's number.
+static void extPixels(const FieldWideExtPic* p, const uint8_t* pal, int mx, int my, const int o[4], int live, uint8_t c[4][3], int at[4]) {
   static int dx = -99999, dy, dxl, dxr;            // CT_WIDE_EXT_DX / _DY (+ _DXL / _DXR per side): pixels added to the
   if (dx == -99999) { dx = getenv("CT_WIDE_EXT_DX") ? atoi(getenv("CT_WIDE_EXT_DX")) : 0;    //   margins' place (study knobs)
                       dy = getenv("CT_WIDE_EXT_DY") ? atoi(getenv("CT_WIDE_EXT_DY")) : 0;
                       dxl = getenv("CT_WIDE_EXT_DXL") ? atoi(getenv("CT_WIDE_EXT_DXL")) : 0;
                       dxr = getenv("CT_WIDE_EXT_DXR") ? atoi(getenv("CT_WIDE_EXT_DXR")) : 0; }
   at[1] = at[2] = at[3] = 0;
-  const uint8_t* pal = CtFieldScenePalette(p->sd);   // (a pixel holds its CGRAM index: the live palette colours it)
   if (!pal) return;
   mx -= dx + (mx < p->mx0 ? dxl : dxr); my -= dy;
   const int ex = mx + p->xo * 16, W = p->w * 16, H = p->h * 16;
@@ -373,10 +372,10 @@ int fieldWideStillBits(const uint8_t* pg) {
 }
 // The map column layer `bit` is sampled at for map column mx: a still backdrop's, held to the picture's middle and
 // mirrored past it.
-int fieldStillCol(int bit, int mx) {
-  if (!(g_wideStill & bit)) return mx;
-  int s = ((mx - g_wideStillVw) % 512 + 512) % 512;
-  return g_wideStillVx + (s < 256 ? s : 511 - s);
+static int fieldStillCol(const CtFrameEdge* e, int bit, int mx) {
+  if (!(e->still & bit)) return mx;
+  int s = ((mx - e->stillVw) % 512 + 512) % 512;
+  return e->stillVx + (s < 256 ? s : 511 - s);
 }
 // BG3's scroll a line at a time (HDMA channel 3; set where the layer offsets are, each frame): canvas row g_bg3RowY0 + r
 // shows BG3 g_bg3RowDx[r] pixels further along than its offset.
@@ -392,9 +391,9 @@ int g_wideBg;
 int fieldBeyondLayers(void) { return g_wideBg; }
 // A layer that goes on past the edge (bit 2 BG2, 4 BG3), at map pixel (mx, my): 0 nothing, 4 a pixel, 12 one of a
 // priority-1 tile.
-static int beyondPx(const CtSceneLayers* L, int bit, int mx, int my, int ox, int oy, uint8_t* out) {
-  if (bit == 4 && g_bg3RowOn && my >= g_bg3RowY0 && my - g_bg3RowY0 < CAMH) ox += g_bg3RowDx[my - g_bg3RowY0];
-  const int col = fieldStillCol(bit, mx) + ox;
+static int beyondPx(const CtFrameEdge* e, const CtSceneLayers* L, int bit, int mx, int my, int ox, int oy, uint8_t* out) {
+  if (bit == 4 && e->bg3Dx && my >= e->bg3Y0 && my - e->bg3Y0 < CAMH) ox += e->bg3Dx[my - e->bg3Y0];
+  const int col = fieldStillCol(e, bit, mx) + ox;
   for (int k = 1; k >= 0; k--) {
     const int i = bit == 2 ? 1 + 2 * k : 5 * k;    // (CtSceneLayers' order: BG2 1 / 3, BG3 0 / 5)
     if (!L->rgb[i] || L->w[i] <= 0 || L->h[i] <= 0) continue;
@@ -437,7 +436,7 @@ void fieldPastVoid(const CtFrameEdge* e, uint8_t* out) {
   const FieldWideExtPic* p = e->ext;
   if (!p || !p->fill) memcpy(out, e->dark, 3);
   else if (!p->fillInk) fieldBackdropRgb(out);
-  else memcpy(out, CtFieldScenePalette(p->sd) + p->fillInk * 3, 3);
+  else memcpy(out, e->pal + p->fillInk * 3, 3);
 }
 // One pixel past the room's edge, composed as the PPU composes one in the room (field_wide.h FieldPastPx): what stands
 // there -- the margins' planes, the backgrounds going on (`backs`), the room's void -- is put on the main screen and on the
@@ -453,7 +452,7 @@ int fieldPastEdge(const CtFrameMap* map, const int o[4], int mx, int my, int bac
   int c1 = 0, c2 = 0, c3 = 0, fill = 0;            // ...and what of each is there: c1 2 = a high tile, c3 4 / 12 as beyondPx
   if (inY) fieldPastVoid(e, c[0]);
   if (p) {
-    int at[4]; extPixels(p, mx, my, o, e->bgX, c, at);
+    int at[4]; extPixels(p, e->pal, mx, my, o, e->bgX, c, at);
     c1 = at[1]; c2 = at[2]; c3 = at[3];
     if (c1 == 2 && c3 && fieldWideExtGlowEnd(p, mx, my)) c1 = 0;   // (the glow's lowest row: the band's)
     if (p->fill && (c1 | c2 | c3)) { fill = c2 && !c1 ? 2 : 1; if (p->fillInk) memcpy(c[0], c[c1 ? 1 : c2 ? 2 : 3], 3); c1 = c2 = c3 = 0; }
@@ -462,10 +461,10 @@ int fieldPastEdge(const CtFrameMap* map, const int o[4], int mx, int my, int bac
   if (c1 && (L->mainT & 1)) c2 = 0;                // (the margins' BG2 under their BG1 is drawn to be hidden: no sub pixel)
   if (c3 == 32) c3 = 0;
   int going = 0;
-  if (!c2 && (live & 2)) going = c2 = beyondPx(L, 2, mx, my, o[0], o[1], c[2]);
+  if (!c2 && (live & 2)) going = c2 = beyondPx(e, L, 2, mx, my, o[0], o[1], c[2]);
   // (the room's BG2 going on under the margins where they draw nothing of theirs, or only what the main screen does not hold)
-  else if (!c2 && p && !fill && (drawn ? !c1 || !(L->mainT & 1) : !backs) && (L->mainT & 2)) going = c2 = beyondPx(L, 2, mx, my, o[0], o[1], c[2]);
-  if (!c3 && (live & 4) && (!drawn || (e->bgX & 4) || e->wrapX)) c3 = beyondPx(L, 4, mx, my, o[2], o[3], c[3]);
+  else if (!c2 && p && !fill && (drawn ? !c1 || !(L->mainT & 1) : !backs) && (L->mainT & 2)) going = c2 = beyondPx(e, L, 2, mx, my, o[0], o[1], c[2]);
+  if (!c3 && (live & 4) && (!drawn || (e->bgX & 4) || e->wrapX)) c3 = beyondPx(e, L, 4, mx, my, o[2], o[3], c[3]);
   const int lay1 = c1 == 2 && !(L->mainT & 1) ? 2 : 1;   // (a high tile is BG1's or BG2's: the margins do not say which)
   int top[2]; const int T[2] = { L->mainT, L->subT };
   for (int s = 0; s < 2; s++)

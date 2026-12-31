@@ -7,6 +7,7 @@
 void fieldSpriteOrder(FieldMain* fm);
 void fieldLocChangeFrame(FieldMain* fm, int lc, int lx, int ly, int lf, int lst);
 void fieldLeadAnimFrame(FieldMain* fm);
+void fieldSpriteOwnersFill(FieldMain* fm);
 void fieldSpriteOwners(FieldMain* fm);
 void fieldNmiObjs(FieldMain* fm);
 void fieldNmiObjsLoad(FieldMain* fm);

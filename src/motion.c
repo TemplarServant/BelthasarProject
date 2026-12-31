@@ -13,7 +13,7 @@ void CtMotBegin(CtMotFrame* m, int w) {
   m->nspx = 0; m->native = NULL; m->owNative = NULL; m->nativeFx = NULL; m->hd = NULL; m->map = NULL;
   m->valid = 0; m->w = w < 1 ? 1 : w > CT_MOT_W ? CT_MOT_W : w; m->mx0 = -(1 << 30); m->mx1 = 1 << 30; m->nspr = 0; m->canvas = NULL; m->cW = m->cH = 0; m->bright = 15;
   m->camX = m->camY = m->bg3X = m->bg3Y = 0; m->o2x = m->o2y = m->o3x = m->o3y = 0; m->canvasX0 = m->canvasY0 = 0;
-  m->camE = 0; m->w7 = NULL; m->shownOk = 0; m->arena.row = NULL;
+  m->camE = 0; m->shownOk = 0; m->arena.row = NULL;
   memset(m->own, CT_MOT_FIXED, sizeof m->own); memset(m->world, 0, sizeof m->world);
 }
 
@@ -40,7 +40,11 @@ void CtMotKeep(CtMotFrame* m, const uint8_t* fb) {
 void CtMotEngine(CtMotFrame* m, const uint8_t* w7, int camWX, int camWY) {
   static int on = -1; if (on < 0) on = !(getenv("CT_MOTENGINE") && !strcmp(getenv("CT_MOTENGINE"), "0"));   // (=0: measure
   if (!m || !w7 || !on) return;                                                                            //  the fit alone)
-  m->w7 = w7; m->camE = 1;
+  m->camE = 1;
+  for (int o = 0; o < 0x40; o++) {
+    m->objW[o][0] = w7[MR_FIELD_OBJ_X + o * 2] | (w7[MR_FIELD_OBJ_X + 1 + o * 2] << 8);
+    m->objW[o][1] = w7[MR_FIELD_OBJ_Y + o * 2] | (w7[MR_FIELD_OBJ_Y + 1 + o * 2] << 8);
+  }
   m->camEW[0] = camWX; m->camEX[0] = camWX * 16 + (int8_t)w7[FR_SCROLL_FRAC];   // (the remainder: a signed nibble, C0/92CA)
   m->camEW[1] = camWY; m->camEX[1] = camWY * 16 + (int8_t)w7[FR_SCROLL_FRAC + 1];
 }
@@ -49,10 +53,7 @@ int CtMotSprite(CtMotFrame* m, int key, int x, int y) {
   if (!m || m->nspr >= CT_MOT_MAXSPR) return CT_MOT_FIXED;
   m->sprKey[m->nspr] = key; m->sprX[m->nspr] = x; m->sprY[m->nspr] = y;
   m->sprWx[m->nspr] = m->sprWy[m->nspr] = -1;
-  if (m->w7 && key >= 0 && key < 0x40) {           // (a field object: its 12.4 words)
-    m->sprWx[m->nspr] = m->w7[MR_FIELD_OBJ_X + key * 2] | (m->w7[MR_FIELD_OBJ_X + 1 + key * 2] << 8);
-    m->sprWy[m->nspr] = m->w7[MR_FIELD_OBJ_Y + key * 2] | (m->w7[MR_FIELD_OBJ_Y + 1 + key * 2] << 8);
-  }
+  if (m->camE && key >= 0 && key < 0x40) { m->sprWx[m->nspr] = m->objW[key][0]; m->sprWy[m->nspr] = m->objW[key][1]; }   // (a field object)
   return CT_MOT_SPR + m->nspr++;
 }
 

@@ -208,6 +208,9 @@ static void fieldFrameEdgeFill(CtFrameEdge* e, const Field* f, int haveLayers) {
   const int cv = fieldSteamCovers(f->loc);
   e->bgL = !e->ext && (cv & 1) ? 0 : e->bgX; e->bgR = !e->ext && (cv & 2) ? 0 : e->bgX;
   e->cutL = -(1 << 30); e->cutR = 1 << 30;
+  e->pal = CtFieldScenePalette(f->sd);
+  e->still = g_wideStill; e->stillVx = g_wideStillVx; e->stillVw = g_wideStillVw;
+  e->bg3Dx = g_bg3RowOn ? g_bg3RowDx : NULL; e->bg3Y0 = g_bg3RowY0;
   if (e->ext) {
     int lo, hi; fieldWideExtCols(e->ext, &lo, &hi);
     e->cut = cv & 3; if (cv & 1) e->cutL = lo; if (cv & 2) e->cutR = hi;
@@ -251,6 +254,9 @@ void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm) {
     CtFieldSceneLayerOffsetsBaked(sd, &m->o2x, &m->o2y, &m->o3x, &m->o3y);
     CtFieldSceneScreenLayers(sd, &m->mainT, &m->subT, &m->mathEn);
     m->mathByte = CtFieldSceneMathByte(sd);
+    static CtMapLayers cells;
+    if (m->rgb && CtFieldSceneMapLayers(sd, &cells) && cells.W == m->W && cells.H == m->H) m->cells = &cells;
+    m->ring = CtFieldSceneRingCells(sd, NULL) != 0;
     // The six layers apart are built on demand, after each bake: only when a mod's picture takes them -- the field's sides or
     // a fight's (whose wideW stays 256), the extra lines, the frames between.
     static CtSceneLayers layers;
@@ -270,16 +276,9 @@ void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm) {
   if (sd) { fieldMapNeed(m, fm); CtMapVerify(sd, fm->frameNo, fm->f.loc); }
 }
 
-// The layers of the frame's map, for the passes that work a pixel out from them (map_layers.h); NULL when there is no
-// bake or it is not the map's size. Built when first asked for after a bake.
-const CtMapLayers* fieldMapLayers(const FieldMain* fm, const CtFrameMap* map) {
-  static CtMapLayers ml;
-  if (!fm->f.sd || !map->rgb || !CtFieldSceneMapLayers(fm->f.sd, &ml) || ml.W != map->W || ml.H != map->H) return NULL;
-  return &ml;
-}
 // The map inside window 1 (frame.h CtFrameWindows.map), once the window's rows are known: BG1 / BG2's window, or BG3's.
-void fieldWindowMapFill(CtFrameWindows* fw, const FieldMain* fm, const CtFrameMap* map) {
-  fw->map = (fw->bgOn || fw->bg3On) ? fieldMapLayers(fm, map) : NULL;
+void fieldWindowMapFill(CtFrameWindows* fw, const CtFrameMap* map) {
+  fw->map = (fw->bgOn || fw->bg3On) ? map->cells : NULL;
   if (!fw->map) fw->bg3On = 0;
   fw->mapOff = !fw->map ? 0 : fw->bg3On ? 0x04 : fw->bgMask;
   fw->mapPart = fw->map && fw->mapOff != 0x03;
@@ -309,7 +308,7 @@ void fieldArenaApartFrame(FieldMain* fm, const CtFrameMap* map) {
       const uint8_t* mcov = map->cov;
       const int apartTm = map->mainT;
       const int apartBk = map->mathByte & 0x20;                            // CGADSUB bit 5: the backdrop's math
-      const CtMapLayers* ml = fieldMapLayers(fm, map); CtMapLayers sub;
+      const CtMapLayers* ml = map->cells; CtMapLayers sub;
       const int apartOff = (apartTm & 0x02) ? 0x05 : 0;                    // BG2 alone: on the main screen,
       if (ml && !apartOff) { CtMapLayersAlone(ml, 0x02, &sub); ml = &sub; }   //   or the sub's only
       if (mainPre && mcov && ml && map->covW == map->W && map->covH == map->H)
@@ -686,8 +685,9 @@ void fieldLoaderFrame(FieldMain* fm) {
   } else if (fm->ldrArg < 0) fm->ldrDone = 0;                     // the shell closed -> re-arm for the next one
 }
 
-// main()'s frame loop: the BG3 caption plane (field_caption_plane.md). Moved out unchanged (D8).
-void fieldBg3PlaneFrame(FieldMain* fm) {
+// The BG3 caption plane's part (frame.h CtFrameCaption): field_caption_plane.md.
+void fieldBg3PlaneFill(FieldMain* fm) {
+  g_frameCaption = (CtFrameCaption){ 0 };
   if (g_bg3Plane && fm->f.sd && fm->f.vm && !fm->battlePhase) {
     int mt = 0, st = 0, me = 0;
     CtFieldSceneScreenLayers(fm->f.sd, &mt, &st, &me);
@@ -709,19 +709,21 @@ void fieldBg3PlaneFrame(FieldMain* fm) {
       if (((st & 0x04) || ((me & 0x04) && !win)) && !mathSaid) { mathSaid = 1;
         fprintf(stderr, "caption plane: BG3 is on the sub screen or under colour math here (TS %X, math %X) -- drawn "
                         "as a plain main-screen layer, the math is not modelled\n", st, me); }
-      const CtMapCanvas* cv = CtMapCanvasOf(fm->f.sd); const int cvW = cv ? cv->W : 0;
-      for (int y = 0; y < fm->ch; y++) {
-        const uint8_t* row = NULL;
-        if (cv) row = cv->cov + (fieldBaseAt(&fm->f, 0, fm->camy + y) / (size_t)fm->f.W) * (size_t)fm->f.W;
-        fieldBg3PlaneRow(fm->fb, y, 0, cap, &g_framePalette, row, cvW, fm->camx);
-      }
     }
+  }
+}
+// ...and its cells of one priority: 0 behind the sprites, where the map shows its backdrop, 1 over them.
+void fieldBg3PlaneDraw(FieldMain* fm, const CtFrameMap* map, int pr) {
+  if (!g_frameCaption.on) return;
+  for (int y = 0; y < fm->ch; y++) {
+    const uint8_t* row = !pr && map->cov ? map->cov + ctFrameMapWrap(map, 0, map->camY + y) : NULL;
+    fieldBg3PlaneRow(fm->fb, y, pr, &g_frameCaption, &g_framePalette, row, row ? map->covW : 0, row ? map->camX : 0);
   }
 }
 
 // The frame's text box (frame.h CtFrameTextBox) from the box machine's state: the side, the open band, the window's four
 // lines as VRAM holds them (the text shrinks away with the window on the close: its slots stay) and the decision's hand.
-static void fieldTextBoxFill(const FieldMain* fm, CtFrameTextBox* tb) {
+void fieldTextBoxFill(const FieldMain* fm, CtFrameTextBox* tb) {
   tb->on = fm->tbActive || fm->tbClose;              // tbClose: the window survives the VM's flag for the ramp
   if (!tb->on) return;
   tb->top = fm->tbTop;
@@ -740,8 +742,7 @@ static void fieldTextBoxFill(const FieldMain* fm, CtFrameTextBox* tb) {
 
 // main()'s frame loop: the text box, a dialogue's or a decision's.
 void fieldTextBoxDraw(FieldMain* fm) {
-  CtFrameTextBox* tb = &g_frameTextBox;
-  fieldTextBoxFill(fm, tb);
+  const CtFrameTextBox* tb = &g_frameTextBox;
   if (!tb->on) return;
   int fdy = fillBoxBegin(fm->fb, tb->top, TB_H);
   drawTextBox(fm->fb, fm->font, tb);

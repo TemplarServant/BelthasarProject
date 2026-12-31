@@ -268,8 +268,8 @@ static void battleArenaRow(const void* from, int x, int y, int w, const int o[4]
 // an effect, a flash, a shake, a mosaic or a window on it leaves it one still picture.
 static void battleArenaPublish(FieldMain* fm, const CtFrameMap* map, const uint8_t* arena, const uint8_t* top) {
   static BattleArenaLayers rec[2]; static int at;
-  const CtMapLayers* const ml = map->layers && hostBetween(fm->pr) ? fieldMapLayers(fm, map) : NULL;
-  if (!ml || fm->mot->map || CtFieldSceneRingCells(fm->f.sd, NULL)) return;
+  const CtMapLayers* const ml = map->layers && hostBetween(fm->pr) ? map->cells : NULL;
+  if (!ml || fm->mot->map || map->ring) return;
   for (int y = 0; y < CAMH; y++)                   // (`top`: the lines above a raised picture's)
     for (int x = 0; x < CAMW; ) {
       const size_t from = ctFrameMapWrap(map, fm->camx + x, fm->camy + y);
@@ -408,7 +408,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
         if ((mt & 0x03) == 0x03 && w1 != w2) need |= w1 ? 2 : 1; }
       for (int ex = 1; ex <= 2; ex++) {
         if (!(need & ex)) continue;
-        const CtMapLayers* ml = fieldMapLayers(fm, map); CtMapLayers own;
+        const CtMapLayers* ml = map->cells; CtMapLayers own;
         if (ml) CtMapLayersAlone(ml, ex, &own);
         const uint8_t* mcov = map->cov;
         if (ml && mcov && map->covW == map->W && map->covH == map->H) {

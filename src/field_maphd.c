@@ -209,10 +209,11 @@ static void drawField(const Job* j, CtMapHdPic* p) {
   }
 }
 
-static CtMapHd* begin(FieldMain* fm, CtMapHd* h) {
+static CtMapHd* begin(const CtFrameMap* map, CtMapHd* h) {
   static int init; if (!init) { init = 1; if (getenv("CT_ART_PACK")) atexit(report); }
   for (int i = 0; i < 3; i++) h->part[i].w = 0;
-  if (!fm->f.sd || !CtFieldSceneMapLayers(fm->f.sd, &h->m)) return NULL;
+  if (!map->cells) return NULL;
+  h->m = *map->cells;
   h->n = CtHdGet() && CtHdGet()->ref ? 0 : CtMapArtFor(&h->m);
   return h->n ? h : NULL;
 }
@@ -227,7 +228,7 @@ static void census(const CtMapHdPic* p, const uint8_t* fb, const uint8_t* own) {
 }
 
 void fieldMapHdFrame(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw) {
-  CtMapHd* const h = begin(fm, &s_hd[g_motIdx]);
+  CtMapHd* const h = begin(map, &s_hd[g_motIdx]);
   const int w = fm->mot->w;
   if (!h || fm->arenaShift || w != map->cw || !CtMapHdRoom(&h->part[0], w, map->ch, h->n)) return;
   CtMapHdLine line[CAMH];
@@ -242,7 +243,7 @@ void fieldMapHdFrame(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows*
 }
 
 void fieldMapHdFight(FieldMain* fm, const CtFrameMap* map, int w, int x0, const int16_t* rowD, int step, int mosaic) {
-  CtMapHd* const h = begin(fm, &s_hd[g_motIdx]);
+  CtMapHd* const h = begin(map, &s_hd[g_motIdx]);
   if (!h || mosaic || w > CT_MOT_W || !CtMapHdRoom(&h->part[0], w, CAMH, h->n)) return;
   CtMapHdPic* const p = &h->part[0]; const int up = fm->bRaise, n = h->n;   // (the effects stand on the SNES's lines, `up` higher)
   CtMapHdLine line[CAMH]; CtMapHdInks inks; int y, art = 0;

@@ -274,9 +274,10 @@ void fieldLeadAnimFrame(FieldMain* fm) {
             fm->f.vm ? CtSceneActorScripted(fm->f.vm, fm->pObj) : -1, am, ai, agen, pfa, af, fm->ctlLocked, fm->nSten);
 }
 
-// The draw order's objects in the frame's motion record, before fieldOamDraw draws them from the OAM; and the order's own
-// traces, CT_DRAWDBG and CT_PDBG. (An occluder -- $0F80's priority 0 / 1 -- shows only where a window is open.)
-void fieldSpriteOwners(FieldMain* fm) {
+// Where the draw order's objects stand this frame, for the motion record (fieldSpriteOwners); and the order's own traces, CT_DRAWDBG and CT_PDBG. (An occluder -- $0F80's priority 0 / 1 -- shows only where a window is open.)
+static struct { int n; struct { int16_t obj; int x, y; } e[80]; } g_objPlaces;
+void fieldSpriteOwnersFill(FieldMain* fm) {
+  g_objPlaces.n = 0;
   const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
   for (int i = 0; i < fm->n; i++) {
     const int lead = fm->order[i] < 0, o = lead ? fm->pObj : fm->order[i];
@@ -305,8 +306,13 @@ void fieldSpriteOwners(FieldMain* fm) {
     // (the lead too stands where the VM has him, the place his OAM entries carry -- fieldFrameObjsFill. fm->px / py part from
     // it on the frame a script puts him elsewhere, and the record would hold him at two places.)
     int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
-    g_motOwn = CtMotSprite(fm->mot, o, ax, ay);
+    const int k = g_objPlaces.n++;
+    g_objPlaces.e[k].obj = (int16_t)o; g_objPlaces.e[k].x = ax; g_objPlaces.e[k].y = ay;
   }
+}
+// ...and their entry in it, before fieldOamDraw draws them from the OAM.
+void fieldSpriteOwners(FieldMain* fm) {
+  for (int k = 0; k < g_objPlaces.n; k++) g_motOwn = CtMotSprite(fm->mot, g_objPlaces.e[k].obj, g_objPlaces.e[k].x, g_objPlaces.e[k].y);
 }
 
 // The sprites of this picture (g_fieldObjs): the field NMI that shows it ships the pass's OAM (C0/EB89 JSR C0/ECA3) and OBJ
