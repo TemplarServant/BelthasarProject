@@ -1298,8 +1298,9 @@ static void btFxRampOn(CtFrameFight* o, const uint8_t* mem, int sig) {
   if (o->edgeOn[0]) for (int k = 0; k < CT_FIGHT_PAST; k++) btFxRampAt(&o->over[k], top, rec, -1 - k - at);
   if (o->edgeOn[1]) for (int k = 0; k < CT_FIGHT_PAST; k++) btFxRampAt(&o->under[k], mem, rec, CT_FIGHT_LINES + k - at);
 }
-// Under a circle that goes on, the first lines too: until the ramp has set each of the three they hold what the last picture ended
-// with, and the game's own circle is gone by the time its ramp turns.
+// Under a circle that goes on, and where a mod shows lines over the screen's first, the first lines too: until the ramp has set
+// each of the three they hold what the last picture ended with. The game's own circle is gone by the time its ramp turns, and the
+// lines above have the ramp's colours: the first ones would be a band of another colour between.
 static void btFxRampTop(CtFrameFight* o, const uint8_t* mem) {
   const uint8_t* const rd = gBattleFxCutN ? gBattleFxCutSnap[0] : mem;
   for (int l = 0, left = 7; l < BT_FX_RAMP && left && o->own[l]; l++) {
@@ -1484,7 +1485,8 @@ void CtBattleLinesFill(CtFrameFight* o, const uint8_t* mem, const CtBattleHost* 
   if (!tail) btFxRampOn(o, mem, sigBulk);
   uint8_t lines[CT_FIGHT_LINES];                                   // (the widescreen's circles that go on, a mod)
   for (int line = 0; line < H; line++) lines[line] = (uint8_t)btFxInLineBuffers(s_fxRec[line > BT_FX_LAST_READ ? BT_FX_LAST_READ : line][2]);
-  if (!tail && battleFxGoOnApply(o, mem, h->frames, lines)) btFxRampTop(o, mem);
+  const int goOn = !tail && battleFxGoOnApply(o, mem, h->frames, lines);
+  if (goOn || (!tail && battleFxPictureAbove())) btFxRampTop(o, mem);
 }
 // The registers a line is drawn from, or NULL: nobody's. The view: its own; a band row it shows as arena (a mod: a lowered HUD
 // or message window leaves the top of its band to the arena, host_text.c fillBoxArenaRows), the nearest arena row's.

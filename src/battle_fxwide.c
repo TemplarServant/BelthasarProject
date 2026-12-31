@@ -32,6 +32,7 @@ static int s_pic[4];
 
 void CtBattleFxPicture(int x0, int y0, int x1, int y1) { s_pic[0] = x0; s_pic[1] = y0; s_pic[2] = x1; s_pic[3] = y1; }
 int battleFxPictureWide(void) { return s_pic[2] - s_pic[0] > 256; }
+int battleFxPictureAbove(void) { return s_pic[1] < 0; }
 void battleFxGoOnForget(void) { memset(s_c, 0, sizeof s_c); memset(&s_now, 0, sizeof s_now); memset(&s_was, 0, sizeof s_was); }
 
 static void setOf(const uint8_t* s, uint8_t* set) {

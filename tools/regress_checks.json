@@ -59379,6 +59379,8 @@
       "expect": [
         "wide-fx: joins flare 480x270: 15 pictures with the disc over the view's first line, 0 with that line plain",
         "wide-fx: joins flare 398x224: 16 pictures with the disc over the view's first line, 0 with that line plain",
+        "wide-fx: joins frog 480x270: 60 pictures with the frog over the view's first line, 0 with a band under it",
+        "wide-fx: joins frog 398x224: 60 pictures with the frog over the view's first line, 0 with a band under it",
         "wide-fx: joins combo 39 480x270: 23 lines above the view and 23 under it with the ring, 0 of another colour than 96 lines in"
       ],
       "pin": [
@@ -59386,7 +59388,7 @@
       ],
       "timeout_s": 300,
       "note_pass": "the widescreen and the bottom lines (mods): a tech's disc has no plain line where the view begins, and Aura Whirl's colour bands go on above and below the view",
-      "notes": "2026-12-30 (the owner: one unlit line across the Flare's disc; a MOD, outside the ROM mandate). At a room's bottom the picture is held a line lower (fillHold / bRaise: 'Fill the bottom lines' and the display's picture), so its first line is the SNES's line -1: the compose drew the effect on the SNES's lines alone and put that line back as the plain arena, and the extra lines counted from the view's first row, a line off. Those lines now take the effect as the extra lines do (field_bcompose.c battleRaisedLine, CtBattleFxBandLine by the SNES's own line). The registers past the picture's edge are counted on from the arena's row there (battle_effects.c btFxPastTake): the colour ramp at $BB05 (CD/2D51) is 96 records that go round, and the extra lines held the last line's colour, a flat black end of the ring. Before: 15 and 16 pictures with a plain line, 26 lines of another colour.",
+      "notes": "2026-12-30 (the owner: one unlit line across the Flare's disc; a MOD, outside the ROM mandate). At a room's bottom the picture is held a line lower (fillHold / bRaise: 'Fill the bottom lines' and the display's picture), so its first line is the SNES's line -1: the compose drew the effect on the SNES's lines alone and put that line back as the plain arena, and the extra lines counted from the view's first row, a line off. Those lines now take the effect as the extra lines do (field_bcompose.c battleRaisedLine, CtBattleFxBandLine by the SNES's own line). The registers past the picture's edge are counted on from the arena's row there (battle_effects.c btFxPastTake): the colour ramp at $BB05 (CD/2D51) is 96 records that go round, and the extra lines held the last line's colour, a flat black end of the ring. Before: 15 and 16 pictures with a plain line, 26 lines of another colour. 2026-12-31: Frog Squash's body takes the ramp, whose first entries set one channel each, so the game's own first 1-4 lines keep the last picture's colours: under the lines a mod shows above them they were a bright band (btFxRampTop). Before: 2 pictures of 55 in each.",
       "mutations": [
         {
           "file": "src/field_bcompose.c",
@@ -59399,6 +59401,12 @@
           "find": "btFxRampAt(&o->under[k], mem, rec, CT_FIGHT_LINES + k - at);",
           "replace": "btFxRampAt(&o->under[k], mem, rec, CT_FIGHT_LINES - at);",
           "why": "the lines under the view hold its last line's colour: the ring ends in one flat colour"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "  if (goOn || (!tail && battleFxPictureAbove())) btFxRampTop(o, mem);",
+          "replace": "  if (goOn) btFxRampTop(o, mem);",
+          "why": "the frog has a band of the last picture's colours under its first line"
         }
       ]
     },

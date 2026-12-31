@@ -428,6 +428,10 @@ def run_past(d):
 CANYON = 'saves/battle_re/loc070_imps_roly_pre.lakewram'
 
 
+def still_of(pics):
+    return pics[min(pics)]
+
+
 def run_joins(d):
     import numpy as np
     for wide in ('display', '16:9'):
@@ -445,6 +449,22 @@ def run_joins(d):
             plain += int(red[y][by].sum() < by.sum() // 2)
         print('wide-fx: joins flare %dx%d: %d pictures with the disc over the view\'s first line, %d with that line plain'
               % (w, h, n, plain), flush=True)
+    # (Frog Squash: its body's colours come from the ramp, whose first entries set one channel each: the game's own first lines
+    #  hold the last picture's until then, a band under the lines a mod shows over them)
+    for wide in ('display', '16:9'):
+        pics = display_shots(d, 'squash', 19, SEED, B.tech_pokes(4, 7), 7, 300, range(920, 1074), wide)
+        n = band = 0
+        for p in pics.values():
+            h, w = p.shape[:2]
+            y = h - 224
+            up, first, under = p[y], p[y + 1], p[y + 6]
+            body = (abs(up - under).max(1) < 64) & (abs(up - still_of(pics)[y]).max(1) > 32)
+            if body.sum() < 40:
+                continue
+            n += 1
+            band += int((abs(first - up).max(1)[body] > 96).sum() >= 24)
+        print('wide-fx: joins frog %dx%d: %d pictures with the frog over the view\'s first line, %d with a band under it'
+              % (w, h, n, band), flush=True)
     # (the ring's centre: the bound points $5DA0, which op AB takes; from f798 the ramp turns, and the game's own lines over its
     #  cut at line 64 are a record behind the ones below)
     mid = {'CT_POKEWRAM_LIST': ';'.join('%d:5DA0=80,5DA1=90,5DA2=80,5DA3=90' % n for n in range(690, 760))}

@@ -8,6 +8,7 @@
 // nothing goes on.
 void CtBattleFxPicture(int x0, int y0, int x1, int y1);
 int battleFxPictureWide(void);          // it is wider than the game's 256 columns
+int battleFxPictureAbove(void);         // it shows lines over the screen's first
 // What the effect program does to the windows: op 8B draws shape record k (slot X's program), a window is emptied (`hard`: or
 // takes something that is no circle).
 void battleFxGoOnDrawn(const uint8_t* s, int frame, int X, int k);
