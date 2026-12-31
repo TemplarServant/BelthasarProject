@@ -6,7 +6,7 @@
 #include "menu.h"
 #include "tables/menu_chrome.h"       // the BG2 chrome's tiles and colours
 #include "tables/menu_opt0.h"         // the detail's type icons
-#include "tables/menu_itemdetail.h"   // the item cursor's colours
+#include "tables/menu_saveform.h"     // the grey palettes (ctMenuChromeSavePal)
 #include "tables/menu_loader.h"       // the description line's colours (ctLoaderVwfTone)
 #include "menu_priv.h"
 
@@ -105,10 +105,10 @@ static void mDetailDraw(const CtMenuHost* h, uint8_t* fb, const CtFrameEquipDeta
   mDetailArt(h, fb, o->charId);
   mText(h, fb, o->name, 176, 48);                    // name (below the plaque)
   mText(h, fb, "LEVEL", 176, 64);  mStatCap(h, fb, o->lv, 7, 232, 64);   // string 04: code 0C cap 7
-  // On the Equip screen the non-cursor rows dim the type icon too: its sixteen colours are the item cursor's (itemCursorPal).
+  // On the Equip screen the non-cursor rows dim the type icon too: its colours are the Save screen's grey palette 3.
   uint32_t eqIconDimPal[16] = { 0 };                 // (colour 0 is clear)
   for (int c = 1; c < 16; c++) {
-    const unsigned char* rgb = itemCursorPal + 3 * c;
+    const uint8_t* rgb = ctMenuChromeSavePal[3][c];
     eqIconDimPal[c] = 0xFF000000u | ((uint32_t)rgb[2] << 16) | ((uint32_t)rgb[1] << 8) | rgb[0];
   }
   for (int i = 0; i < 4; i++) {
