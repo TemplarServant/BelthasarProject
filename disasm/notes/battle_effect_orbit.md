@@ -556,6 +556,29 @@ Ice 2, Lightning 2 and Hypno Wave. Not told apart: a figure whose program never 
 
 Check: `wide-battle-fx-figure-is-drawn-once` (tools/wide_sides_cmp.py figure).
 
+**What a picture of the screen is made of (2026-12-30).** Several are figures drawn into the map: Antipode 3's discs
+(program 00), Fire 2's blasts (1C), Shock's bolts (22), Lightning 2's and Supervolt's (02, 48), Dino Tail's tail (0E), which the
+line scroll swings. The point stays 0, so they were mirrored with the rest and showed copies. All of them use 16-pixel cells on a
+512-wide map (`$2109` = 7C, BGMODE bit 6) and stand on 256 columns of it, the half the offset names (0 or 0100); the other half
+is blank. So nothing in the ROM says what is past the edge, and the map's own cells are what there is to go by
+(src/battle_fxpic.c):
+
+* most drawn lines cover all 256 columns, or are one cell all across (the hearts of combo 60): a picture, its own mirror past
+  its columns. Counted from the map's columns, not the view's: a flood waved by the line scroll (59, 58, 1A, 28, 39, 18) has a few
+  pixels of its own beside the view (its math is on the sprites alone, CGADSUB 10: only a sprite past the view shows it);
+* else each figure alone. The discs are built of flipped cells (`3824 3824 7824 7824`: bit 14), so the row at the edge gives the
+  disc's axis and the cells the edge cut are the flipped ones across it; a row another disc covers takes the axis of the nearest
+  row and stops at the disc's border. A figure with no axis (a bolt) goes on as its mirror from the edge, itself alone (the
+  pixels joined to the edge); a figure whose edge cell stands elsewhere on the map with nothing beside it only touches the
+  edge, and ends;
+* the other half is not shown: with the offset at 0100 combo 41 hides its bolts there, and the sides showed them.
+
+**Op 97 at angle 0** writes the right edges of the lines over the level alone (CE/E89B); their left edges stay those the buffer
+had two frames before, so the game shows a thin leftover wedge for a frame. The sides had no edges for that line and lit up whole;
+they keep the leftover's now (btFxHalfPlaneLevel).
+
+Checks: `wide-battle-fx-discs-stand-once` (tools/wide_fx_cmp.py discs), `wide-battle-fx-shapes-keep-their-form-in-the-sides`.
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Comment blocks that stood in `src/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it
