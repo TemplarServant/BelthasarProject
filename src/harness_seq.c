@@ -612,7 +612,8 @@ int runGwarpCmp(const char* romPath, const char* statePath, int frames) {
   if (CtGwarpOpen(&gw, w, op, &sp, romImg, romLen) < 0) { printf("gwarpcmp: open failed\n"); return 1; }
   int firstW = -1, firstS = -1, firstP = -1, badW = 0, badS = 0, badP = 0, graded = 0, gradedR = 0, badR = 0, firstR = -1, litFrames = 0, firstLit = -1, exitK = -1, wramAt = getenv("GWARPCMP_WRAMAT") ? atoi(getenv("GWARPCMP_WRAMAT")) : -1;
   for (int k = 1; k <= frames; k++) {
-    int st = CtGwarpFrame(&gw, w, &sp, rgb);
+    int st = CtGwarpFrame(&gw, w, &sp);
+    if (st == 0) CtSeqStagePicDraw(&sp, rgb);
     if (st) {                                                           // the JML: the oracle to C0:0000, the WRAM it hands over
       for (long n = 0; n < 50000000L && (((uint32_t)s->cpu->k << 16) | s->cpu->pc) != 0xC00000; n++) cpu_runOpcode(s->cpu);
       exitK = k;

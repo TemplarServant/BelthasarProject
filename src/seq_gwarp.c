@@ -513,7 +513,7 @@ int CtGwarpOpen(CtGwarp* g, uint8_t* w, uint8_t op, CtSeqStagePic* sp, const uin
   return 0;
 }
 
-int CtGwarpFrame(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp, uint8_t* rgb) {
+int CtGwarpFrame(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp) {
   if (g->done) return 1;
   g->frames++;
   const Routine* R = &kR[g->entry];
@@ -563,6 +563,5 @@ int CtGwarpFrame(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp, uint8_t* rgb) {
     jsr(g, w, R->jEaeb); DP(GW_NMI_DONE) = 0; setA(g, DP(GW_NMI_DONE));          // JMP -> JSR EAEB: STZ $1E, the spin
   }
   CtSeqStagePicStep(sp, w);
-  CtSeqStagePicDraw(sp, rgb);
   return 0;
 }
