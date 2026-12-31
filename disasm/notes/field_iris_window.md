@@ -254,6 +254,26 @@ Nothing draws from it yet.
   picture's, and `tools/iris_intent_check.py` runs every entry, the box at both sides, the gate as the game opens it, and all
   the entries in each of the 512 locations.
 
+## 13. The gate of 0E3 and the frames between (2026-12-30, the owner's F5: "is the portal's iris the right size?")
+
+The disc is the cartridge's. MEASURED on the rule's cartridge against the port, the hash of the whole 256x224 picture on
+every frame, port P = cartridge P + 2: the arrival in 0E3 (leg 107, `$013A` = 7E 47, open f3904, close f3992-f4025), the story's
+departure (leg 54, f30200-f30840: the close at f30491 is cut by a second open at f30499), the plain departure (the pillar's
+question answered from leg 107 f4060: open +120, close +168), 008 and 071 (leg 12), 014 and 0D0 (leg 37), 024 (leg 56), 110 (leg
+73): 0 pictures differ. 1D0 and 1D1 run no circle: `$0139` stays 0 through legs 55, 56 and 73 there.
+
+* `$013D` = 20, but the largest circle built is radius 1F (C0/2263 builds target - 1): 63 columns on the centre's row.
+* The rim at the largest radii, white at the top and the bottom and black on the left, is on the cartridge too: the window
+  reaches past the swirl's sprite there (sec. 3, sec. 11).
+* The party is cut by the disc while its OBJ priority is 0 (`8E`): the map hides what is outside.
+* 0E3 at f3904: `$013C` stays 0 for 11 frames before it grows. The port's does too.
+
+With the player's options the middle 256 columns are the same picture (a line lower with *Fill the bottom lines*, disc and room
+alike). The frames between (a mod) had this frame's circle from t = 0 on. Now each row goes from the last frame's edges to this
+one's (src/fieldnative.c, `was`): same centre, radii at most 2 apart, the same text box run. A sprite pixel BG1 / BG2
+beats is recorded with its colour (motion.h `low`; an art pack's: hdraster.h) and shown where the circle of that moment is. Check
+`frames-between-the-gates-disc-glides`.
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 From `src/field.c` (the window rows).

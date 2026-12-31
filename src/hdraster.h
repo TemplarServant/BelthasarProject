@@ -49,7 +49,7 @@ typedef struct CtHdSprite {
   const uint8_t* pal;                      // ...its colours
   CtHdPiece piece;                         // a replaced figure's art
   uint8_t px[256];                         // the ROM's pixels as they stand on the screen (a test source's: its art)
-  uint8_t vis[256];
+  uint8_t vis[256], low[256];              // (low: motion.h, CtMotFrame.spx's)
 } CtHdSprite;
 enum { CT_HD_PIXELS = CT_MOT_W * CT_MOT_H };
 typedef struct CtHdFrame {
@@ -100,7 +100,8 @@ static inline int CtHdTakes(const CtHdFrame* h, int own) {   // is it a pixel of
 enum { CT_HD_AWAY = 0xFE };
 void CtHdWithout(CtHdFrame* h, const CtMotFrame* m, const uint8_t* fb, int k);
 // Every pixel of a sprite's art (a replaced one's; the ROM's of another), covered or not, on the picture k times the size, where the frame has it. `hole`: the
-// map's pixel, which wins over the sprite and over those behind it (2: where the priority foreground covers it too).
-typedef struct CtHdDot { int X, Y, alpha, own, hole; const uint8_t* rgb; } CtHdDot;
+// map's pixel, which wins over the sprite and over those behind it (2: where the priority foreground covers it too). `low`: seen inside the iris alone
+// (CtMotFrame.spx's), `art` its own colour, hole or not.
+typedef struct CtHdDot { int X, Y, alpha, own, hole; const uint8_t* rgb; int low; const uint8_t* art; } CtHdDot;
 void CtHdEach(CtHdFrame* h, const CtHdSprite* s, int k, void (*put)(void* to, const CtHdDot* d), void* to);
 #endif

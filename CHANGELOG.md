@@ -20,6 +20,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   picture. In the taller picture they close above the game's own lines too.
 - With the frames between on, the thin line of sky or black that blinked at the very edge of the wide picture, as a room's side
   left it, is gone.
+- With the frames between on, a gate's disc opens and closes smoothly, at the pace of the figures inside it: its edge moved a whole
+  pixel at a time, ahead of them.
 - With the frames between on, the fog of a fight glides as it does in the room: it moved a whole pixel every eight frames.
 - What stands past a room's edge has the room's own light and tint: the fog of the ruined domes and of the Denadoro Mountains,
   the snow of Death Peak, the light of Mt. Woe and the waves round Lavos no longer change at the edge.

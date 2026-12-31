@@ -137,6 +137,15 @@ uint8_t* fieldReadLakeWram(const char* path) {
 // the unit (0 top -> topPrio, 1 bottom -> botPrio, 2 a fixed priority 2; NULL: every pixel topPrio); pixel (x, y) lands
 // on the frame at (ox + x, oy + y). Returns the pixels it put on screen.
 static int g_lowCut, g_lowWin;   // (fieldOamDraw's census: priority-0/1 pixels a BG pixel beat, and drawn inside the window)
+// Is it a `low` pixel (motion.h CtMotFrame.spx)? A circle is up that takes BG1 and BG2 away, and past it the map hides an OBJ
+// pixel of priority p here.
+int fieldSpriteLow(const CtFrameWindows* fw, const CtStencilSrc* sten, int px, int py, int p) {
+  if (p >= 2 || !fw->bgOn || fw->mapPart || !sten || px < 0 || px >= sten->cw || py < 0 || py >= sten->ch) return 0;
+  int mx = (sten->camX + px) % sten->W, my = (sten->camY + py) % sten->H;
+  if (mx < 0) mx += sten->W;
+  if (my < 0) my += sten->H;
+  return !sten->lvl || sten->lvl[(size_t)my * sten->W + mx] > p;
+}
 int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t* pal, const uint8_t* half,
                         int topPrio, int botPrio, int ox, int oy, uint8_t* front, int winClip, uint8_t* allMask,
                         const CtStencilSrc* sten, const CtFrameWindows* fw) {
@@ -180,6 +189,7 @@ int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t*
           if (g_bObjPalMask) g_bObjPalMask[(size_t)py * g_fw + px] = 0xFF;
           CtMotTag(g_mot, px, py, g_motOwn);                         // (the map's pixel, the occluder's: it covers)
           CtMotSpriteHole(g_mot, px, py, g_motOwn);
+          if (fw->bgOn && !fw->mapPart) CtMotSpriteLow(g_mot, px, py, pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2], g_bObjPalCur < 0 ? 0xFF : g_bObjPalCur & 7);
         }
         continue;
       }
@@ -206,6 +216,9 @@ int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t*
       if (px >= 0 && px < g_fw && py >= 0 && py < CAMH) {
         nplot++;
         if (p < 2 && win) g_lowWin++;
+        if (p < 2 && win && g_mot && g_mot->nspx && fieldSpriteLow(fw, sten, px, py, p)) {   // (its colours: as just recorded)
+          const int n = g_mot->nspx - 1;
+          CtMotSpriteLow(g_mot, px, py, g_mot->spx[n].r, g_mot->spx[n].g, g_mot->spx[n].b, g_mot->spx[n].pal); }
         // The pixel that wins OBJ-vs-OBJ carries its priority against the BG: a priority-2 unit drawn over an
         // earlier priority-3 one goes behind the foreground again (the mask is per pixel, not a latch).
         if (front) {

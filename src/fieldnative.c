@@ -35,6 +35,8 @@ static void planePut(void* to, const CtHdDot* d) {
   if ((unsigned)X >= (unsigned)s->W || (unsigned)Y >= (unsigned)s->H) return;
   const size_t q = (size_t)Y * s->W + X;
   const int behind = (s->what[q] ? s->alpha[q] : 0) * (255 - d->alpha) / 255;   // (what still shows of the sprite there)
+  if (d->low && !behind) {                                 // (seen inside the iris alone, wherever its edge is then)
+    memcpy(s->rgb + q * 3, d->art, 3); s->what[q] = 3; s->alpha[q] = (uint8_t)d->alpha; s->pal[q] = (uint8_t)s->palNow; return; }
   if (d->hole) { s->alpha[q] = (uint8_t)behind; if (!behind) s->what[q] = 0; return; }
   const int all = d->alpha + behind;
   for (int z = 0; z < 3; z++) s->rgb[q * 3 + z] = (uint8_t)((d->rgb[z] * d->alpha + s->rgb[q * 3 + z] * behind + all / 2) / all);
@@ -118,7 +120,8 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
     }
   }
   #undef FLK
-  // the sprites, in paint order, into their own plane: 0 none, 1 a sprite pixel, 2 one in front of the foreground
+  // the sprites, in paint order, into their own plane: 0 none, 1 a sprite pixel, 2 one in front of the foreground, 3 one
+  // seen inside the iris alone (motion.h, `low`)
   static uint8_t* sp; static uint8_t* spf; static uint8_t* spp; static uint8_t* spa; static size_t spN;
   if (spN < (size_t)W * H) {
     free(sp); free(spf); free(spp); free(spa);
@@ -135,7 +138,7 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
     int own = cur->spx[n].own, o = own & 0x7F;
     if (hd) { artAt = planeArt(&plane, hd, artAt, o, k); if (CtHdTakes(hd, own)) continue; }
     int X0 = cur->spx[n].x * k + sx[o], Y0 = cur->spx[n].y * k + sy[o];
-    uint8_t f = cur->spx[n].hole ? 0 : (own & CT_MOT_FRONT) ? 2 : 1;
+    uint8_t f = cur->spx[n].low ? 3 : cur->spx[n].hole ? 0 : (own & CT_MOT_FRONT) ? 2 : 1;
     for (int j = 0; j < k; j++) {
       int Y = Y0 + j; if ((unsigned)Y >= (unsigned)H) continue;
       for (int i = 0; i < k; i++) {
@@ -203,6 +206,12 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
   }
   // the iris, the colour window, the caption plane (the frame's own; the caption plane at its scroll at t)
   const CtFieldNativeFx* fx = (const CtFieldNativeFx*)cur->nativeFx;
+  // C0/21E1's circle opens or closes a pixel or two of radius a frame: at t each of its rows ends between where the two frames
+  // have it, as the figures inside it stand (a row one of them does not have opens from the centre). Another circle, a radius
+  // that starts again or a text box moving over the rows: the frame's own.
+  const CtFieldNativeFx* was = (const CtFieldNativeFx*)prev->nativeFx;
+  if (!(fx && was && fx->irisOn && was->irisOn && fx->circOn && was->circOn && fx->circX == was->circX && fx->circY == was->circY &&
+        abs(fx->circR - was->circR) <= 2 && fx->circBox == was->circBox && fx->viewX == was->viewX)) was = NULL;
   long capXk = 0, capYk = 0;
   if (fx && fx->capOn) {
     double bx = cur->bg3X - back * (cur->bg3X - prev->bg3X), by = cur->bg3Y - back * (cur->bg3Y - prev->bg3Y);
@@ -257,6 +266,17 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
     const int* const tab = own1 ? same : cols;
     const uint8_t* spRow = sp + (size_t)Y * W * 3; const uint8_t* spfRow = spf + (size_t)Y * W; const uint8_t* sppRow = spp + (size_t)Y * W;
     const uint8_t* spaRow = hd ? spa + (size_t)Y * W : NULL;
+    long irisA = 0, irisB = 0;                         // (the iris's row: from irisA to before irisB, in 1/k view pixels)
+    if (fx && fx->irisOn && y1 < 224) {
+      irisA = (long)fx->irisL[y1] * k; irisB = (fx->irisR[y1] + 1L) * k;
+      if (was) {
+        const long mid = (2L * fx->circX + 1) * k / 2;
+        long a = (long)was->irisL[y1] * k, b = (was->irisR[y1] + 1L) * k;
+        if (b <= a) a = b = mid;
+        if (irisB <= irisA) irisA = irisB = mid;
+        irisA = a + fdiv((irisA - a) * t + 128, 256); irisB = b + fdiv((irisB - b) * t + 128, 256);
+      }
+    }
     const int capY = fx && fx->capOn ? wrapi(fdiv(capYk + Y, k), fx->capH) : 0;
     const long ys = fdiv(camYk + Y, k) - cur->camY;    // (the frame's row showing this one's map row at t: the world pixels)
     const uint8_t* worldRow = ys >= 0 && ys < CT_MOT_H ? world + (size_t)ys * w : NULL;
@@ -267,6 +287,10 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
     const uint8_t* fbWorld2 = world2Row ? margins + (size_t)ys2 * w * 3 : NULL;
     for (int X = 0; X < W; X++, o += 3) {
       int x1 = x1T[X];
+      // the iris: window 1 takes BG1 and BG2 off the screen inside its row, or one of them (C0/264F's circle: BG1)
+      const long xk = fx ? X - (long)fx->viewX * k : 0;
+      const int iris = xk >= irisA && xk < irisB;
+      const int spf1 = spfRow[X] == 3 ? iris : spfRow[X];
       // the widescreen's margins: their pixel here, and what of them (CtMotFrame.world) decides against a sprite
       const uint8_t* mp = NULL; int mw = 0; uint8_t last[3];
       #define PLACE(row, x) ((row)[x] & CT_MOT_PLACE)
@@ -284,7 +308,7 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
       else if (world2Row && (fx2T[X] < 0 || PLACE(world2Row, fx2T[X]) != 2) && PLACE(world2Row, fc2T[X]) == 2) { mp = fbWorld2 + fc2T[X] * 3; mw = world2Row[fc2T[X]]; }
       else if (worldHere[x1]) { mp = marRow + x1 * 3; mw = worldHere[x1]; }   // (where the two planes meet: the frame's own)
       #undef PLACE
-      if (mp && (!spfRow[X] || (mw & CT_MOT_TOP) || ((mw & CT_MOT_HIGH) && spfRow[X] != 2))) { memcpy(o, mp, 3); continue; }
+      if (mp && (!spf1 || (mw & CT_MOT_TOP) || ((mw & CT_MOT_HIGH) && spf1 != 2))) { memcpy(o, mp, 3); continue; }
       if (!mp && !inT[X]) {                              // the widescreen's sides end at the scroll mask -- but for the layers
         uint8_t c[3] = { 0, 0, 0 };                      //   scrolling on their own, composed as field_wide.c fieldPastEdge
         const long mx = fdiv(camXk + X, k);           // (left side's, right's -- none past the margins it ends at: L->cut)
@@ -312,9 +336,7 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
       int cv[6];
       for (int i = 0; i < 6; i++) cv[i] = act[i] ? crow[i][tab[i * W + X]] : 0;
       const int xv = fx ? x1 - fx->viewX : 0, inView = xv >= 0 && xv < 256;
-      // the iris: window 1 takes BG1 and BG2 off the screen inside its row, or one of them (C0/264F's circle: BG1)
-      const int iris = fx && fx->irisOn && y1 < 224 && xv >= fx->irisL[y1] && xv <= fx->irisR[y1];
-      // ...or BG3 (the fixed circles, C0/2514 and C0/2589)
+      // window 1 on BG3 (the fixed circles, C0/2514 and C0/2589)
       const int noBg3 = fx && fx->bg3M && y1 < 224 && fx->bg3M[(size_t)y1 * w + x1];
       const int off = iris ? fx->irisOff : noBg3 ? BL3 : 0, mT = mainT & ~off, sT = subT & ~off;
       // the colour window: the math, the sum with the sub screen included, inside its row alone (field_window.c)
@@ -370,9 +392,9 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
       // its backdrop alone and that takes no math (field.c, C0/2589's disc).
       const int bare = noBg3 && !L->objMain && !mc && !(fx->colMath & 0x20);
       int sprPal = 0xFF, capFront = 0, part = 0, spr = 0;   // (part: a pixel of other art that lets some of the map show)
-      if (spfRow[X] && !bare && !(L->objMain && (mT & BL3) && cv[5]) && !(colOut && !L->objMain)) {
+      if (spf1 && !bare && !(L->objMain && (mT & BL3) && cv[5]) && !(colOut && !L->objMain)) {
         const int fgN = fgT & ~off, fg = !glow && (((fgN & BL1) && cv[4]) || ((fgN & BL2) && cv[3]));
-        if (spfRow[X] == 2 || !fg) {
+        if (spf1 == 2 || !fg) {
           spr = 1;
           if (spaRow && spaRow[X] < 255) part = spaRow[X];
           else { memcpy(c, spRow + X * 3, 3); sprPal = sppRow[X]; }
