@@ -185,7 +185,7 @@ static void drawField(const Job* j, CtMapHdPic* p) {
     memset(art, 0, sizeof art);
     edgeOf(j, &j->line[r], &e);
     CtBattleFxLine fx;                                         // (field_tall.c fieldTallRows)
-    const int lit = j->fx && CtBattleFxBandLine(&fx, p->w, &g_frameFight, &j->fm->liveHost, g_bwX, j->extra == 2 ? CAMH + r : r - p->rows, j->extra == 2);
+    const int lit = j->fx && CtBattleFxBandLine(&fx, p->w, &g_frameFight, &j->fm->liveHost, g_bwX, (j->extra == 2 ? CAMH + r : r - p->rows) - j->fm->bRaise, j->extra == 2);
     if (fast) {
       const CtMapSub game = { 1, 0, 0, gameArt };
       for (int k = 0; k < n && (!k || any); k++) {
@@ -244,8 +244,7 @@ void fieldMapHdFrame(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows*
 void fieldMapHdFight(FieldMain* fm, const CtFrameMap* map, int w, int x0, const int16_t* rowD, int step, int mosaic) {
   CtMapHd* const h = begin(fm, &s_hd[g_motIdx]);
   if (!h || mosaic || w > CT_MOT_W || !CtMapHdRoom(&h->part[0], w, CAMH, h->n)) return;
-  CtMapHdPic* const p = &h->part[0]; const int up = fm->bRaise, n = h->n;   // (the effects stand on the SNES's lines, `up` higher;
-                                                               //  the lines above theirs take none)
+  CtMapHdPic* const p = &h->part[0]; const int up = fm->bRaise, n = h->n;   // (the effects stand on the SNES's lines, `up` higher)
   CtMapHdLine line[CAMH]; CtMapHdInks inks; int y, art = 0;
   for (y = 0; y < CAMH; y++) line[y] = (CtMapHdLine){ fm->camx - x0 + rowD[y * step], fm->camy + y + rowD[y * step + 1], y };
   const Job j = { map, &h->m, NULL, fm, line, CtMapHdInksMake(&h->m, &inks) ? &inks : NULL, w, 0, 0 };
@@ -256,7 +255,8 @@ void fieldMapHdFight(FieldMain* fm, const CtFrameMap* map, int w, int x0, const 
     uint8_t* const has = p->has + (size_t)y * w; Edge e; int any = 0;
     edgeOf(&j, &line[y], &e);
     CtBattleFxLine fxl;
-    const int lit = fx && y >= up && CtBattleFxWideLine(&fxl, w, &g_frameFight, &fm->liveHost, x0, y - up);
+    const int lit = fx && (y >= up ? CtBattleFxWideLine(&fxl, w, &g_frameFight, &fm->liveHost, x0, y - up)
+                                   : CtBattleFxBandLine(&fxl, w, &g_frameFight, &fm->liveHost, x0, y - up, 0));
     for (int k = 0; k <= n && (!k || any); k++) {              // (the last: the game's art, one point)
       const int own = k < n, m = own ? n : 1; const CtMapSub s = { m, 0, own ? k : 0, own ? CtMapArtTile : gameArt };
       uint8_t* const to = own ? p->hi + (size_t)(y * n + k) * w * n * 3 : p->lo + (size_t)y * w * 3;

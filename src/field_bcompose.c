@@ -436,6 +436,12 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
         }
       }
       CtBattleFxLayerCompose(fb, CAMW, CAMH, cvwin, F, &fm->liveHost);   // BG3 through the windows + colour math
+      // (a picture held a line lower, a mod: its lines over the SNES's first, as the sides')
+      for (int r = 0; cvW == map->W && cvH == map->H && r < fm->bRaise; r++) {
+        static CtBattleFxLine fx; uint8_t top[CAMW];
+        for (int x = 0; x < CAMW; x++) top[x] = cvs[ctFrameMapWrap(map, fm->camx + x + arenaD[0], fm->camy + r + arenaD[1])];
+        if (CtBattleFxBandLine(&fx, CAMW, F, &fm->liveHost, 0, r - fm->bRaise, 0)) CtBattleFxLineDo(&fx, bRaiseTop + bRow * (size_t)r, top, 1);
+      }
       memcpy(fxFrontFb, fb, sizeof fxFrontFb); fxFrontOn = 1;   // BG3's priority pixels come back after the sprites
     } }
   const int16_t* rowD = arenaD; int rowStep = 4;   // (the arena's place line by line, in the picture shown)
@@ -478,10 +484,11 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
           //  (unshifted by the row's battle scroll, as the view's own lookup above)
           bcov[i] = (cvs && cvW > 0 && cvH > 0) ? cvs[(size_t)((sy % cvH + cvH) % cvH) * cvW + (size_t)((ux % cvW + cvW) % cvW)] : 0;
         }
+      static uint8_t bwTopCov[FIELD_WMAX * 16];
       static uint8_t bwRaiseTop[FIELD_WMAX * 16 * 3];   // (the held picture, a mod: the effects on the SNES's lines --
       const size_t bwRow = (size_t)bwW * 3;              //  raised as the view is above, lowered back below)
       if (fm->bRaise) {
-        memcpy(bwRaiseTop, g_bwFb, bwRow * (size_t)fm->bRaise);
+        memcpy(bwRaiseTop, g_bwFb, bwRow * (size_t)fm->bRaise); memcpy(bwTopCov, bcov, (size_t)bwW * fm->bRaise);
         memmove(g_bwFb, g_bwFb + bwRow * (size_t)fm->bRaise, bwRow * (size_t)(CAMH - fm->bRaise));
         memmove(bcov, bcov + (size_t)bwW * fm->bRaise, (size_t)bwW * (CAMH - fm->bRaise));
       }
@@ -498,6 +505,10 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
         memcpy(g_bMosWideLast, g_bwFb + bwRow * (size_t)(CAMH - 1 - fm->bRaise), bwRow);   // (for the lines below: fieldTallMosaic)
       }
       if (cvs) CtBattleFxLayerComposeWide(g_bwFb, bwW, CAMH, bcov, F, &fm->liveHost, bx0);
+      for (int r = 0; cvs && r < fm->bRaise; r++) {
+        static CtBattleFxLine fx;
+        if (CtBattleFxBandLine(&fx, bwW, F, &fm->liveHost, bx0, r - fm->bRaise, 0)) CtBattleFxLineDo(&fx, bwRaiseTop + bwRow * (size_t)r, bwTopCov + (size_t)r * bwW, 1);
+      }
       if (fm->bRaise) {
         memmove(g_bwFb + bwRow * (size_t)fm->bRaise, g_bwFb, bwRow * (size_t)(CAMH - fm->bRaise));
         memcpy(g_bwFb, bwRaiseTop, bwRow * (size_t)fm->bRaise);

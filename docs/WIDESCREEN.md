@@ -204,8 +204,12 @@ the sides alone (`s_fxSide`, `btFxSideEdges`; check `wide-battle-fx-shapes-keep-
 taller picture closes them above line 0 and under line 223 the same way (`s_fxAbove`, `s_fxBelow`). A line filled
 without a shape (a flash) still takes the view's nearest column, so it covers the sides. The lines beside the battle windows
 take the registers of the nearest arena row, but the colour ramp their own line's: read on from that row under the arena, back
-from the line over it (`btFxBandRow`; check `wide-battle-fx-colours-beside-the-windows-at-the-top`). Aura Whirl's ring stops
-at a radius of 160 because its program does, on the SNES too (op 8B; its hole catches up). The fight's sprites are the game's
+from the line over it (`btFxBandRow`; check `wide-battle-fx-colours-beside-the-windows-at-the-top`). The ramp goes on
+past its table's end too: under the bottom windows and past the picture's first and last line. A circle the game stops
+growing at the limit of its own screen goes on, at its pace and as thick, until it has left the wide picture -- Aura Whirl's
+ring, Slurp Kiss, Ice 2, Fire 2, Cure Wave (`src/battle_fxwide.c`; battle_fx_program_census.md, "A circle past the game's own
+screen"; check `wide-battle-fx-ring-leaves-the-picture`); it is faster than the game's when the effect would end first. The
+frames between hold a shape as they hold every effect of a fight: it moves once a game frame. The fight's sprites are the game's
 OAM entries; the part of one past the view's 256 columns is drawn in the sides (`battleSideSprites`, field_bcompose.c), under
 the arena's priority tiles and the line's effect there; a sprite the game leaves out of OAM, wholly past the screen, is not
 (check `wide-battle-sprites-past-the-view-are-drawn-whole`). A flee's mosaic covers the

@@ -110,6 +110,7 @@
 #include "field_ram.h"
 #include "maphd.h"
 #include "battle_ram.h"
+#include "battle_fxwide.h"
 #include "menu_ram.h"
 
 // main()'s frame loop: the lockstep oracle's frame. Moved out unchanged (D8).
@@ -517,6 +518,9 @@ static void fightLinesDump(const CtFrameFight* F, int frameNo) {
 // window the V-IRQ installed this frame is the next picture's (CtBattlePictureTables).
 void fieldFightLinesFill(FieldMain* fm) {
   const int fight = fm->f.vm && (fm->battlePhase || (fm->battleTest && fm->btBattleFrame && fm->btBattleFrame == fm->frameNo));
+  { const int w = hostWideW(), H = hostPicH(), wide = fight && fm->battlePhase && w > CAMW;   // (a mod: the picture its circles leave)
+    const int left = wide ? fieldWideViewX(&fm->f, w, fm->camx) : 0, up = (wide && H > CAMH ? fieldTallViewYOf(fm, H) : 0) + fm->bRaise;
+    CtBattleFxPicture(-left, -up, wide ? w - left : -left, H - up); }
   if (fight && fm->battlePhase) CtBattlePictureTables(&fm->liveHost, 1);
   CtBattleLinesFill(&g_frameFight, fight ? CtSceneMem7E(fm->f.vm) : NULL, &fm->liveHost);
   if (fight && fm->battlePhase) CtBattlePictureTables(&fm->liveHost, 0);

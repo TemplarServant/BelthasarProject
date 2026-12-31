@@ -59245,7 +59245,7 @@
         "tools/battle_ab.py"
       ],
       "expect": [
-        "wide-fx: hud combo 39: 10 frames with the ring beside the windows, 0 pixels change with the windows at the top"
+        "wide-fx: hud combo 39: 18 frames with the ring beside the windows, 0 pixels change with the windows at the top"
       ],
       "pin": [
         "^wide-fx: hud "
@@ -59256,9 +59256,57 @@
       "mutations": [
         {
           "file": "src/battle_effects.c",
-          "find": "left = 7; line < best && left",
-          "replace": "left = 7; line < best - 999 && left",
+          "find": "if (line < best) btFxRampAt(&R, rd,",
+          "replace": "if (line < best - 999) btFxRampAt(&R, rd,",
           "why": "the lines over the arena keep the colour of its first row: a flat wedge beside the windows"
+        }
+      ]
+    },
+    {
+      "name": "wide-battle-fx-ring-leaves-the-picture",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "ring"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "saves/battle_re/gato_wait.lakewram",
+        "tools/wide_fx_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "wide-fx: ring combo 39: 30-31 columns thick, 2/3 a frame past the cap, last seen on line 130 at f1051",
+        "wide-fx: ring colours forest: 0 of 1655 lines broken",
+        "wide-fx: ring colours GATO: 0 of 1235 lines broken"
+      ],
+      "pin": [
+        "^wide-fx: ring "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen (a mod): Aura Whirl's ring goes on past the game's own screen, as thick as it was, until it has left the picture, and its colours run on over the first line and beside the windows",
+      "notes": "2026-12-30 (the owner: the ring must keep growing until it is out of the wide picture; one of its lines was broken; a MOD, outside the ROM mandate). Program 03's loops stop the ring at a radius of 80 (160 columns) and its hole closes it there: 12 columns thick at the least and gone at f1002 before. src/battle_fxwide.c follows op 8B's circles and goes on with them at their pace (battle_fx_program_census.md, \"A circle past the game's own screen\"). The broken lines were two: the first line of a picture held a line lower (Fill the bottom lines) took no effect at all, and the lines under the bottom windows held one colour of the ramp (56 of 1184 lines in GATO's room before). A jump of two records stands at line 64, where the battle NMI's cut falls while the ramp turns: the game's own.",
+      "mutations": [
+        {
+          "file": "src/battle_fxwide.c",
+          "find": "s_now.on[w] = c->live && c->dR > 0",
+          "replace": "s_now.on[w] = 0 && c->live && c->dR > 0",
+          "why": "no circle goes on: the ring thins and vanishes inside the wide picture"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "o->side[l] = 1; btFxRampAt(&o->band[l]",
+          "replace": "o->side[l] = 1; if (l < 0) btFxRampAt(&o->band[l]",
+          "why": "the lines past the ramp's table hold its last colour beside the bottom windows"
+        },
+        {
+          "file": "src/field_bcompose.c",
+          "find": "CtBattleFxBandLine(&fx, bwW, F, &fm->liveHost, bx0, r - fm->bRaise, 0)",
+          "replace": "r > 99 && CtBattleFxBandLine(&fx, bwW, F, &fm->liveHost, bx0, r - fm->bRaise, 0)",
+          "why": "the raised picture's first line takes no effect: a broken line across the ring"
         }
       ]
     },
@@ -59941,7 +59989,7 @@
         "wide-sides: figure frog-squash: 64 pictures, 0 with the figure mirrored (most 0 blocks); f1138: 416 px of its own beside the view",
         "wide-sides: figure iceberg: 22 pictures, 0 with the figure mirrored (most 0 blocks); f792: 6110 px of its own beside the view",
         "wide-sides: figure frog-squash 21:9 522x224: f1072: 0 px right of column 384",
-        "wide-sides: figure frog-squash display 480x270: f1098: 17982 px above the view; f1170: 76 px above the view"
+        "wide-sides: figure frog-squash display 480x270: f1098: 17962 px above the view; f1170: 36 px above the view"
       ],
       "pin": [
         "^wide-sides: "
@@ -60066,7 +60114,7 @@
         "tools/wide_fx_cmp.py"
       ],
       "expect": [
-        "wide-fx: enemy 25: 676 frames, 3 action(s) B4, worst excess 17 at f334 (seam 66), frames with excess >= 40: 0"
+        "wide-fx: enemy 25: 676 frames, 3 action(s) B4, worst excess 19 at f334 (seam 73), frames with excess >= 40: 0"
       ],
       "pin": [
         "^wide-fx: enemy 25: "
@@ -76867,7 +76915,7 @@
         "tools/display_tall_cmp.py"
       ],
       "expect": [
-        "display-tall: fight-narrow 256x341: the effects change 5839 px of the 117 extra lines and 0 px of the view; against the 332-wide picture, from its column 0, 0 px of the extra lines and 0 px of the view above the HUD differ",
+        "display-tall: fight-narrow 256x341: the effects change 5704 px of the 117 extra lines and 0 px of the view; against the 332-wide picture, from its column 0, 0 px of the extra lines and 0 px of the view above the HUD differ",
         "display-tall: flee-narrow 256x341: the effects change 25560 px of the 117 extra lines and 0 px of the view; against the 332-wide picture, from its column 0, 0 px of the extra lines and 0 px of the view above the HUD differ"
       ],
       "pin": [
@@ -76879,7 +76927,7 @@
       "mutations": [
         {
           "file": "src/battle_effects.c",
-          "find": "  if (!edge && F->aboveOn && line < 0",
+          "find": "  if (!edge && (F->aboveOn || F->aboveFixOn) && line < 0",
           "replace": "  if (0 && line < 0",
           "why": "the lines above the view repeat its first line's edges: the disc goes up as a column"
         },
@@ -76928,9 +76976,9 @@
         "display-tall: world 480x270: the view from row 23, 901 px differ from it without R6 (the era placard moved); extra 46 lines, 0 black px (without R6 22080), fnv 6998F686",
         "display-tall: fight 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv D9DDA015; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 0 px",
         "display-tall: fight-flare 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv BC63A17F; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 0 px",
-        "display-tall: fight-flare-column 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv 03CFCCBF; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 5031 px",
-        "display-tall: gate 480x270: the view from row 23, 0 px differ from it without R6; extra 46 lines, 8463 black px (without R6 22080), 469 of 960 columns go on from the view's edge lines, fnv 5ADF822A",
+        "display-tall: fight-flare-column 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv 79B95CB5; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 4969 px",
         "display-tall: stage 480x270: the view from row 23, 0 px differ from it without R6; extra 46 lines, 9764 black px (without R6 22080), 579 of 960 columns go on from the view's edge lines, fnv 35B13196",
+        "display-tall: gate 480x270: the view from row 23, 0 px differ from it without R6; extra 46 lines, 8463 black px (without R6 22080), 469 of 960 columns go on from the view's edge lines, fnv 5ADF822A",
         "display-tall: title 480x270: the view from row 23, 0 px differ from it without R6; extra 46 lines, 69 px drawn (without R6 0), fnv 08EC1AAD"
       ],
       "pin": [
@@ -77066,7 +77114,7 @@
         },
         {
           "file": "src/field_tall.c",
-          "find": "      if (CtBattleFxBandLine(&fx, w, &g_frameFight, &fm->liveHost, g_bwX, r - vy, r > vy)) CtBattleFxLineDo(&fx, row, g_tallCov + (size_t)r * w, 1);",
+          "find": "      if (CtBattleFxBandLine(&fx, w, &g_frameFight, &fm->liveHost, g_bwX, r - vy - fm->bRaise, r > vy)) CtBattleFxLineDo(&fx, row, g_tallCov + (size_t)r * w, 1);",
           "replace": "      ;   /* MUT */",
           "why": "a fight's own effects (a spell's window and colour math) go on into the extra lines, as into the sides"
         },

@@ -18,6 +18,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The shapes of battle techs keep their form at the sides of the picture: Aura Whirl's ring, the Flare's disc and the other
   circles stay round, and the beams of Lightning 2 go on along their own line. They turned into flat bars past the game's own
   picture. In the taller picture they close above the game's own lines too.
+- A ring or a disc of light that grows goes on until it has left the wide picture: Aura Whirl's stopped, thinned and vanished
+  inside it (Aura Beam, Ice 2, Fire 2, Slurp Kiss, Cure Wave, Rocket Roll, Fire Zone and Frog Flare too). The first line of the
+  picture takes the effects as well, and the ring's colours run on beside the windows: a broken line crossed it.
 - With the battle windows at the top, the rings of light keep their colours beside them: Aura Whirl's was one flat dark patch
   there.
 - A fighter, a weapon or a spark that crosses the edge of the game's own picture in a fight is drawn whole: Crono comes in from

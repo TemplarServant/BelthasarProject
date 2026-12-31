@@ -241,6 +241,7 @@ typedef struct CtFrameFight {
   CtFrameFightRegs edge[2]; int edgeOn[2];   // the arena's first and last line's, for the lines past the screen
   CtFrameFightRegs under[CT_FIGHT_UNDER];    // the lines under the picture, for the taller one: edge[1]'s, a circle going on
   uint8_t aboveOn; int16_t above[2][CT_FIGHT_UNDER][2];   // ...and above it (line -1 - k): edge[0]'s, a window's edges going on (bit w: known)
+  uint8_t aboveFixOn; uint8_t aboveFix[CT_FIGHT_UNDER][3];   // ...with the colour ramp's fixed colour there, R G B
 } CtFrameFight;
 
 // The canvas pixel (an index into rgb and the planes) at canvas (x, y), wrapped; and the one under picture pixel (x, y).

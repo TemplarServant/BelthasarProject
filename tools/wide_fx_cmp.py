@@ -36,6 +36,16 @@ fourth frame of the ring:
 
     wide-fx: hud combo 39: <n> frames with the ring beside the windows, <p> pixels change with the windows at the top
 
+    python tools/wide_fx_cmp.py ring                # Aura Whirl's ring: does it leave the picture?
+
+The game stops the ring at the limit of its own 256 columns and its hole closes it there; in the wide picture it goes on
+(src/battle_fxwide.c). Prints how thick it is on one line, by how many columns its edge moves a frame past that limit, the last
+frame it is seen on, and the lines where its colour ramp breaks, there and in GATO's room (held a line lower by *Fill the
+bottom lines*):
+
+    wide-fx: ring combo 39: <a>-<b> columns thick, <s> a frame past the cap, last seen on line <y> at f<N>
+    wide-fx: ring colours <room>: <k> of <n> lines broken
+
     python tools/wide_fx_cmp.py sprites             # a fighter past the view: drawn whole?
 
 Falcon Hit (dual tech 47): Crono flies in from past the screen's edge. Prints the side's pixels that differ from the same
@@ -83,6 +93,8 @@ EDGES = {'beams': (0, 4, 708, lambda r, g, b: r > 200 and g > 200 and b < 150),
          'disc': (2, 7, 964, lambda r, g, b: r > 200 and b < 100)}   # ...and what the shape lights
 
 HUD = (940, 1012)                              # the frames of Aura Whirl's ring, and the arena still in its tint
+RING, RING_ROW, RING_ON, RING_LINES = (985, 1090), 130, 1012, (1012, 1052, 3)   # frames; a line under no HUD; past the game's cap
+GATO = ('saves/battle_re/gato_wait.lakewram', 6, (1206, 1226, 3))   # a room whose picture is held a line lower
 SPRITES = (927, 940)                          # Crono entering at the right edge; the same side once he is in the view
 
 
@@ -163,16 +175,16 @@ def seam_excess(px, w):
     return s - jump(253, 254), s
 
 
-def combo_frames(t, d, name, first, last, every, wait=600, extra=None):
+def combo_frames(t, d, name, first, last, every, wait=600, extra=None, more='', seed=SEED, scene=19, walk=()):
     """The dual / triple tech `t` cast from frame `wait`: {frame: (w, pixels)} of the frames first..last."""
-    b = bytearray(open(SEED, 'rb').read())
+    b = bytearray(open(seed, 'rb').read())
     o = b.index(b'RAM:131072:') + 11
     for a, v in B.combo_pokes(t).items():
         b[o + a] = v
     lw = os.path.join(d, name + '.lakewram')
     open(lw, 'wb').write(bytes(b))
     ini = os.path.join(d, 'wide.ini')
-    open(ini, 'w').write('[video]\nwindow_scale=1\nscale=integer\naspect=pixel\nfilter=nearest\nwidescreen=16:9\n')
+    open(ini, 'w').write('[video]\nwindow_scale=1\nscale=integer\naspect=pixel\nfilter=nearest\nwidescreen=16:9\n' + more)
     seq = ['n:%d' % wait]
     for x in ['d', 'a'] + ['d'] * 8 + ['a', 'a']:
         seq += ['%s:2' % x, 'n:10']
@@ -182,8 +194,8 @@ def combo_frames(t, d, name, first, last, every, wait=600, extra=None):
                CT_SETTINGS=ini, CT_BATTLE_SCRIPT_ABS='1', CT_BATTLE_SCRIPT=','.join(seq),
                CT_WIDESHOTS=pre, CT_WIDESHOTS_EVERY=str(every), CT_WIDESHOTS_FROM=str(first),
                CT_OVERLAY_SHOT=pre + '.bmp@%d:9' % (last + 1), **(extra or {}))
-    subprocess.run([os.path.abspath('build/Belthasar.exe'), '--assets', 'ct_assets.dat', '--scene', '19',
-                    '--loadwram', lw], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
+    subprocess.run([os.path.abspath('build/Belthasar.exe'), '--assets', 'ct_assets.dat', '--scene', str(scene),
+                    '--loadwram', lw, *walk], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
     res = {}
     for f in glob.glob(pre + '_f*.raw'):
         data = open(f, 'rb').read()
@@ -208,6 +220,54 @@ def run_hud(d):
     ring = [n for n in sorted(set(low) & set(top)) if side_changes(low[n], still, 0, 71, 9, 56) > 50]
     print('wide-fx: hud combo 39: %d frames with the ring beside the windows, %d pixels change with the windows at the top'
           % (len(ring), sum(side_changes(low[n], top[n], 0, 71, 9, 56) for n in ring)), flush=True)
+
+
+def ring_runs(w, px, y):
+    """The runs of 10 columns and more of one colour of the ramp (one of the three at the most) on line y: (first, last, colour)."""
+    runs, x = [], 0
+    while x < w:
+        c, x0 = px[(y * w + x) * 3:(y * w + x) * 3 + 3], x
+        while x < w and px[(y * w + x) * 3:(y * w + x) * 3 + 3] == c:
+            x += 1
+        if x - x0 >= 10 and sum(1 for v in c if v > 7) <= 1:
+            runs.append((x0, x - 1, [v >> 3 for v in c]))
+    return runs
+
+
+def run_ring(d):
+    f = combo_frames(0x39, d, 'ring', RING[0], RING[1], 1, more='fill_bottom_lines=1\n')
+    if len(f) < RING[1] - RING[0]:
+        print('wide-fx: ring: no frames'); return
+    right = {n: ring_runs(w, px, RING_ROW)[-1:] for n, (w, px) in f.items()}
+    width = [r[0][1] - r[0][0] + 1 for n, r in right.items() if r and r[0][1] < f[n][0] - 1]
+    steps = [right[n + 1][0][1] - right[n][0][1] for n in range(RING_ON, RING[1]) if right.get(n) and right.get(n + 1)
+             and right[n + 1][0][1] < f[n + 1][0] - 1]
+    print('wide-fx: ring combo 39: %d-%d columns thick, %s a frame past the cap, last seen on line %d at f%d'
+          % (min(width), max(width), '/'.join(map(str, sorted(set(steps)))), RING_ROW, max(n for n in right if right[n])), flush=True)
+    ring_colours('forest', f, RING_LINES)
+    f = combo_frames(0x39, d, 'gato', GATO[2][0], GATO[2][1], 1, more='fill_bottom_lines=1\nsteam_margins=1\n', seed=GATO[0], scene=GATO[1],
+                     walk=('--walkscript', 'a:8'))
+    ring_colours('GATO', f, GATO[2])
+
+
+def ring_colours(name, f, frames):
+    """Down the picture the ramp goes on by two steps a line, over the first line and beside the HUD too: the lines past the HUD's
+    right edge where it jumps (by more than two lines' worth: the game's cut at line 64 while the ramp turns), stands for four, or
+    is missing from the first line."""
+    seen = broken = 0
+    for n in range(*frames):
+        w, px = f[n]; was = []
+        for y in range(224):
+            r = [q for q in ring_runs(w, px, y) if q[0] >= 330]
+            if not r:
+                was = []; continue
+            c = r[-1][2]
+            if was:
+                seen += 1
+                broken += y == 2 and len(was) == 1             # (none on the first line, over two that have it)
+                broken += max(abs(a - b) for a, b in zip(c, was[-1])) > 4 or (len(was) > 2 and all(v == c for v in was[-3:]))
+            was.append(c)
+    print('wide-fx: ring colours %s: %d of %d lines broken' % (name, broken, seen), flush=True)
 
 
 def run_sprites(d):
@@ -307,6 +367,9 @@ def main():
         return 0
     if sys.argv[1:2] == ['hud']:
         run_hud(d)
+        return 0
+    if sys.argv[1:2] == ['ring']:
+        run_ring(d)
         return 0
     if sys.argv[1:2] == ['sprites']:
         run_sprites(d)

@@ -9,6 +9,7 @@
 #include "romview.h"
 #include "battle.h"
 #include "battle_fxmix.h"
+#include "battle_fxwide.h"
 #include "rom_verify.h"
 #include "rom_census.h"
 #include "lz.h"          // ct_lz_decompress: the effect sheets and the swapped backgrounds
@@ -1193,10 +1194,12 @@ static uint16_t btFxCut(int left, int right) {      // the edges as the line buf
   return left > 255 || right < 0 || left > right ? BT_FX_NO_EDGES : (uint16_t)((left < 0 ? 0 : left) | (right > 255 ? 255 : right) << 8);
 }
 static int btFxDrawn(const uint8_t* s) { return s[BR_NMI_FRAME_COUNT] & 1; }   // the line buffer being drawn
-static void btFxSidesForget(const uint8_t* s, int w) {
+static void btFxSidesDrop(const uint8_t* s, int w, int other) {   // (`other`: something that is no circle's takes the window)
   memset(s_fxSide[btFxDrawn(s)][w], 0, sizeof s_fxSide[0][0]); s_fxAbove[btFxDrawn(s)][w].on = 0;
+  battleFxGoOnEmptied(w, other);
 }
-void battleFxSidesForgetAll(void) { memset(s_fxSide, 0, sizeof s_fxSide); memset(s_fxAbove, 0, sizeof s_fxAbove); }
+static void btFxSidesForget(const uint8_t* s, int w) { btFxSidesDrop(s, w, 1); }
+void battleFxSidesForgetAll(void) { memset(s_fxSide, 0, sizeof s_fxSide); memset(s_fxAbove, 0, sizeof s_fxAbove); battleFxGoOnForget(); }
 static int btFxInLineBuffers(uint16_t at) { return at >= BR_FX_LINE_BUFFER_A && at < BR_FX_LINE_BUFFER_B + 4 * BT_FX_LINES; }
 // The edges past the view of the windows R has from line `line` of the buffer the record `at` stands in.
 static void btFxSidesTake(CtFrameFightRegs* R, uint16_t at, int line) {
@@ -1213,6 +1216,19 @@ static int btFxRecLine(uint16_t at) { return (at - (at >= BR_FX_LINE_BUFFER_B ? 
 enum { BT_FX_LAST_READ = 211, BT_FX_LAST_EDGE = 0xDE };   // (...and the last line a circle's edges are written for)
 static uint16_t s_fxRec[CT_FIGHT_LINES][3];        // the record the line's BG3 scroll, colour math and window edges were read from, or 0
 enum { BT_FX_RAMP = 0x180 / 4 };                    // (the colour ramp's records, a line each: the block goes round)
+// The colour the ramp has given the fixed colour by the record `d` lines on from `rec`: each of the three as the last record up
+// to there set it. 0: `rec` is not the ramp's.
+static int btFxRampAt(CtFrameFightRegs* R, const uint8_t* rd, uint16_t rec, int d) {
+  if (rec < BR_COLRAMP_REC || rec >= BR_COLRAMP_REC + 4 * BT_FX_RAMP) return 0;
+  for (int l = d, left = 7; left && l > d - BT_FX_RAMP; l--) {
+    const uint8_t v = rd[btFxRecOn(rec, l) + 2]; const int now = (v >> 5) & left;
+    if (now & 4) R->fixB = v & 0x1F;
+    if (now & 2) R->fixG = v & 0x1F;
+    if (now & 1) R->fixR = v & 0x1F;
+    left &= ~now;
+  }
+  return 1;
+}
 static CtFrameFightRegs btFxBandRow(const CtFrameFight* o, const uint8_t* mem, int best, int line) {
   CtFrameFightRegs R = o->regs[best];
   const uint8_t* rd = mem;
@@ -1228,14 +1244,7 @@ static CtFrameFightRegs btFxBandRow(const CtFrameFight* o, const uint8_t* mem, i
     if (v & 0x40) R.fixG = v & 0x1F;
     if (v & 0x20) R.fixR = v & 0x1F;
   }
-  for (int l = line, left = 7; line < best && left && l > line - BT_FX_RAMP; l--) {   // (the band over the arena: each of the
-    if (!(p = btFxRecOn(s_fxRec[best][1], l - best))) break;                        //  three as the last record up to the line set it)
-    const uint8_t v = rd[p + 2]; const int now = (v >> 5) & left;
-    if (now & 4) R.fixB = v & 0x1F;
-    if (now & 2) R.fixG = v & 0x1F;
-    if (now & 1) R.fixR = v & 0x1F;
-    left &= ~now;
-  }
+  if (line < best) btFxRampAt(&R, rd, s_fxRec[best][1], line - best);   // (the band over the arena)
   p = btFxRecOn(s_fxRec[best][2], (line > BT_FX_LAST_EDGE ? BT_FX_LAST_EDGE : line) - best);
   if (p) memcpy(R.reg + 0x26, rd + p, 4);
   for (int w = 0; w < 2 && line > BT_FX_LAST_READ && btFxInLineBuffers(p); w++) {
@@ -1277,13 +1286,45 @@ static void btFxAboveTake(CtFrameFight* o, uint16_t at) {
     o->aboveOn |= (uint8_t)(1 << w); memcpy(o->above[w], t->row, sizeof o->above[w]);
   }
 }
+// The colour ramp goes on where the tables leave it, for the lines a mod shows: under the bottom windows (the table's last entry
+// is one record, held to the end), and past the screen's first and last line.
+static void btFxRampOn(CtFrameFight* o, const uint8_t* mem, int sig) {
+  int at = -1;
+  for (int l = 0; l <= BT_FX_LAST_READ; l++)
+    if (o->own[l] && BT_FX_SIG(o->regs[l]) == sig && s_fxRec[l][1] >= BR_COLRAMP_REC && s_fxRec[l][1] < BR_COLRAMP_REC + 4 * BT_FX_RAMP) at = l;
+  if (at < 0) return;
+  const uint16_t rec = s_fxRec[at][1];
+  for (int l = at + 1; l < CT_FIGHT_LINES; l++) {
+    if (!o->own[l] || s_fxRec[l][1] || BT_FX_SIG(o->regs[l]) != sig) continue;
+    o->band[l] = o->regs[l]; o->side[l] = 1; btFxRampAt(&o->band[l], mem, rec, l - at);
+    if (l > BT_FX_LAST_READ) o->regs[l] = o->band[l];            // (under the screen's last the game shows none: a mod's, as the sides')
+  }
+  const uint8_t* const top = gBattleFxCutN ? gBattleFxCutSnap[0] : mem;   // (the lines over the first cut)
+  if (o->edgeOn[0]) for (int k = 0; k < CT_FIGHT_UNDER; k++) {
+    CtFrameFightRegs R = o->edge[0]; btFxRampAt(&R, top, rec, -1 - k - at);
+    o->aboveFix[k][0] = (uint8_t)R.fixR; o->aboveFix[k][1] = (uint8_t)R.fixG; o->aboveFix[k][2] = (uint8_t)R.fixB; o->aboveFixOn = 1;
+  }
+  if (!o->edgeOn[1]) return;
+  btFxRampAt(&o->edge[1], mem, rec, CT_FIGHT_LINES - 1 - at);
+  for (int k = 0; k < CT_FIGHT_UNDER; k++) btFxRampAt(&o->under[k], mem, rec, CT_FIGHT_LINES + k - at);
+}
+// Under a circle that goes on, the first lines too: until the ramp has set each of the three they hold what the last picture ended
+// with, and the game's own circle is gone by the time its ramp turns.
+static void btFxRampTop(CtFrameFight* o, const uint8_t* mem) {
+  const uint8_t* const rd = gBattleFxCutN ? gBattleFxCutSnap[0] : mem;
+  for (int l = 0, left = 7; l < BT_FX_RAMP && left && o->own[l]; l++) {
+    const uint16_t rec = s_fxRec[l][1];
+    if (!btFxRampAt(&o->regs[l], rd, rec, 0)) return;
+    left &= ~(rd[rec + 2] >> 5);
+  }
+}
 // The fight's eight channels: 0, 3-7 the effect layer's (battle_effect_orbit.md sec. 8.4, 9, 10), 1 and 2 the arena's scroll
 // (tables CD/09F1 sets up; sec. 8.3), 6 $2105 and the MOSAIC. In the order of `BT_CH_*`, not the DMA's.
 enum { BT_CH_BASES, BT_CH_BG3, BT_CH_SCREENS, BT_CH_MATH, BT_CH_MODE, BT_CH_WIN, BT_CH_BG1, BT_CH_BG2, BT_CHANNELS };
 void CtBattleLinesFill(CtFrameFight* o, const uint8_t* mem, const CtBattleHost* h) {
   if (!s_actOut[191]) btFxOutMake();
   const int H = CT_FIGHT_LINES;
-  o->on = mem != NULL; o->fx = mem && h && h->mvInited; o->mosaics = 0; o->edgeOn[0] = o->edgeOn[1] = 0; o->aboveOn = 0;
+  o->on = mem != NULL; o->fx = mem && h && h->mvInited; o->mosaics = 0; o->edgeOn[0] = o->edgeOn[1] = 0; o->aboveOn = o->aboveFixOn = 0;
   if (!mem) return;
   static const uint16_t tblFight[BT_CHANNELS] = { 0xC867, 0xC8EE, 0xC91B, 0xC948, 0xC975, 0, 0xC894, 0xC8C1 };
   static const int unitFight[BT_CHANNELS] = { 4, 4, 4, 4, 2, 4, 4, 4 };
@@ -1453,6 +1494,10 @@ void CtBattleLinesFill(CtFrameFight* o, const uint8_t* mem, const CtBattleHost* 
     o->near[line] = best >= 0; o->side[line] = (uint8_t)(band && best >= 0);
     if (best >= 0) o->band[line] = btFxBandRow(o, mem, best, line);
   }
+  if (!tail) btFxRampOn(o, mem, sigBulk);
+  uint8_t lines[CT_FIGHT_LINES];                                   // (the widescreen's circles that go on, a mod)
+  for (int line = 0; line < H; line++) lines[line] = (uint8_t)btFxInLineBuffers(s_fxRec[line > BT_FX_LAST_READ ? BT_FX_LAST_READ : line][2]);
+  if (!tail && battleFxGoOnApply(o, mem, h->frames, lines)) btFxRampTop(o, mem);
 }
 // The registers a line is drawn from, or NULL: nobody's. The view: its own; a band row it shows as arena (a mod: a lowered HUD
 // or message window leaves the top of its band to the arena, host_text.c fillBoxArenaRows), the nearest arena row's.
@@ -1665,11 +1710,12 @@ void CtBattleFxLineMem(uint8_t* mem, int n, int k) {
 static void battleFxWinClear(uint8_t* s) {
   long b = (s[0x7C] & 1) ? 0xC4E1 : 0xC161;
   for (long x = 0; x < 0x380; x += 2) { s[b + x] = 0xFF; s[b + x + 1] = 0x00; }
-  btFxSidesForget(s, 0); btFxSidesForget(s, 1);
+  btFxSidesDrop(s, 0, 0); btFxSidesDrop(s, 1, 0);
 }
 // Program op B2 k (CD/20D3 -> CE/E000): window k's pair of the first 216 lines (8 x 27) carried from the buffer on
 // screen into the one being drawn, so a frame that rasterizes only the other window keeps this one.
 static void battleFxWinCarry(uint8_t* s, int k) {
+  battleFxGoOnCarried(k & 1);
   const int drawn = s[0x7C] & 1, w = k & 1;
   BtFxBelow* to = &s_fxBelow[drawn][w]; const BtFxBelow* was = &s_fxBelow[!drawn][w];
   const int from = was->n && was->from < BT_FX_CARRIED ? was->from : BT_FX_CARRIED;
@@ -2251,7 +2297,7 @@ int CtBattleFxOpMem(uint8_t* mem, int X, int op, const uint8_t* b) {
 static void battleFxWinPairOff(uint8_t* s, int pair) {
   long b = ((s[0x7C] & 1) ? 0xC4E1 : 0xC161) + pair * 2;
   for (long x = 0; x < 0x380; x += 4) { s[b + x] = 0xFF; s[b + x + 1] = 0x00; }
-  btFxSidesForget(s, pair);
+  btFxSidesDrop(s, pair, 0);
 }
 // Program op 88 03 (CD/29DA -> D1/FBD2[3] = D1/FBDA): FC38's twin with `LDA #FF00`, the W1 pair of the buffer being
 // drawn set to `00 FF` on lines 0-223 (window 1 covering the whole line). No PC action's program reaches it; ct
@@ -3155,7 +3201,7 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
     case 0x8A: battleFxShapeSet(s, PB(0), PB(1), PB(2), PB(3)); *pp = (int)p + 3; break;    // CD/2FED (5 bytes)
     case 0x89: battleFxShapeStep(s, PB(0), PB(1), PB(2), PB(3)); *pp = (int)p + 3; break;   // CD/2FBC (5 bytes)
     case 0xAB: battleFxShapeAt(s, PB(0)); break;                                             // CD/24F3
-    case 0x8B: return battleFxShapeDraw(h, PB(0));                                           // CD/2FB7
+    case 0x8B: battleFxGoOnDrawn(s, h->frames, X, PB(0)); return battleFxShapeDraw(h, PB(0));   // CD/2FB7
     case 0x87:                                                     // CD/2687: `LDA [$40] / STA $CA25 / INC $CA24`
       s[BR_HDMA_PRESET_BASE] = PB(0); s[BR_TILEMAP_UPLOAD_REQ]++; break;                       //   the staged byte and its request counter
     case 0xC2: {                                                   // CD/1D56 (X = a, 16-bit): object a's three radii stepped
@@ -3444,8 +3490,9 @@ int CtBattleFxBandLine(CtBattleFxLine* c, int W, const CtFrameFight* F, const Ct
   edge = edge != 0;
   if (!h || !F->fx || !F->edgeOn[edge]) return 0;
   const CtFrameFightRegs* R = edge && line >= BT_FX_LINES && line < BT_FX_KEPT ? &F->under[line - BT_FX_LINES] : &F->edge[edge];   // (`c` keeps it)
-  if (!edge && F->aboveOn && line < 0 && line >= -CT_FIGHT_UNDER) {
+  if (!edge && (F->aboveOn || F->aboveFixOn) && line < 0 && line >= -CT_FIGHT_UNDER) {
     c->own = *R; R = &c->own;
+    if (F->aboveFixOn) { const uint8_t* const f = F->aboveFix[-1 - line]; c->own.fixR = f[0]; c->own.fixG = f[1]; c->own.fixB = f[2]; }
     for (int w = 0; w < 2; w++) {
       if (!(F->aboveOn >> w & 1)) continue;
       const int16_t* const at = F->above[w][-1 - line]; const uint16_t cut = btFxCut(at[0], at[1]);
