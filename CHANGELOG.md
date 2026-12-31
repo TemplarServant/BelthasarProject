@@ -18,6 +18,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The shapes of battle techs keep their form at the sides of the picture: Aura Whirl's ring, the Flare's disc and the other
   circles stay round, and the beams of Lightning 2 go on along their own line. They turned into flat bars past the game's own
   picture. In the taller picture they close above the game's own lines too.
+- With the battle windows at the top, the rings of light keep their colours beside them: Aura Whirl's was one flat dark patch
+  there.
+- A fighter, a weapon or a spark that crosses the edge of the game's own picture in a fight is drawn whole: Crono comes in from
+  the side in Falcon Hit, where he was cut at the edge.
 - With the frames between on, the thin line of sky or black that blinked at the very edge of the wide picture, as a room's side
   left it, is gone.
 - With the frames between on, the fog of a fight glides as it does in the room: it moved a whole pixel every eight frames.

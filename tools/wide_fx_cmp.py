@@ -27,6 +27,22 @@ the side:
 
 A side that repeats the view's last column has the same lines at all of them.
 
+    python tools/wide_fx_cmp.py hud                 # beside the windows at the top: the arena's own lines?
+
+Aura Whirl (dual tech 39: a ring lit by a colour ramp, a colour a line) cast twice, the battle windows at the bottom and
+at the top ($EC, as the target hand moves them). Prints how many pixels beside them (columns 0-70: the camera is at the room's
+edge, the windows at the picture's middle) on lines 9..55 differ, over every
+fourth frame of the ring:
+
+    wide-fx: hud combo 39: <n> frames with the ring beside the windows, <p> pixels change with the windows at the top
+
+    python tools/wide_fx_cmp.py sprites             # a fighter past the view: drawn whole?
+
+Falcon Hit (dual tech 47): Crono flies in from past the screen's edge. Prints the side's pixels that differ from the same
+side once he is gone, in the first three columns past the view's edge and past them:
+
+    wide-fx: sprites combo 47 f<N>: <a> pixels at columns 256-258, <b> past them
+
     python tools/wide_fx_cmp.py combo <hex id> ...   # a dual / triple tech (39-74), every second frame of it
 
 A combo case casts the dual or triple tech `id` (tools/battle_ab.py combo_pokes: its participants as the party, only its
@@ -65,6 +81,9 @@ SEED = 'saves/battle_re/forest_pre_wrapped.lakewram'
 CASES = {'flare': (2, 7, 918)}                 # name: (char, its k-th tech, the presented frame)
 EDGES = {'beams': (0, 4, 708, lambda r, g, b: r > 200 and g > 200 and b < 150),
          'disc': (2, 7, 964, lambda r, g, b: r > 200 and b < 100)}   # ...and what the shape lights
+
+HUD = (940, 1012)                              # the frames of Aura Whirl's ring, and the arena still in its tint
+SPRITES = (927, 940)                          # Crono entering at the right edge; the same side once he is in the view
 
 
 def shot_of(name, c, k, frame, d):
@@ -142,6 +161,62 @@ def seam_excess(px, w):
         return n
     s = jump(255, 256)
     return s - jump(253, 254), s
+
+
+def combo_frames(t, d, name, first, last, every, wait=600, extra=None):
+    """The dual / triple tech `t` cast from frame `wait`: {frame: (w, pixels)} of the frames first..last."""
+    b = bytearray(open(SEED, 'rb').read())
+    o = b.index(b'RAM:131072:') + 11
+    for a, v in B.combo_pokes(t).items():
+        b[o + a] = v
+    lw = os.path.join(d, name + '.lakewram')
+    open(lw, 'wb').write(bytes(b))
+    ini = os.path.join(d, 'wide.ini')
+    open(ini, 'w').write('[video]\nwindow_scale=1\nscale=integer\naspect=pixel\nfilter=nearest\nwidescreen=16:9\n')
+    seq = ['n:%d' % wait]
+    for x in ['d', 'a'] + ['d'] * 8 + ['a', 'a']:
+        seq += ['%s:2' % x, 'n:10']
+    seq.append('n:3000')
+    pre = os.path.join(d, name)
+    env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOAUDIO='1', CT_NOPACE='1',
+               CT_SETTINGS=ini, CT_BATTLE_SCRIPT_ABS='1', CT_BATTLE_SCRIPT=','.join(seq),
+               CT_WIDESHOTS=pre, CT_WIDESHOTS_EVERY=str(every), CT_WIDESHOTS_FROM=str(first),
+               CT_OVERLAY_SHOT=pre + '.bmp@%d:9' % (last + 1), **(extra or {}))
+    subprocess.run([os.path.abspath('build/Belthasar.exe'), '--assets', 'ct_assets.dat', '--scene', '19',
+                    '--loadwram', lw], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
+    res = {}
+    for f in glob.glob(pre + '_f*.raw'):
+        data = open(f, 'rb').read()
+        res[int(f.rsplit('_f', 1)[1][:-4])] = (struct.unpack('<II', data[:8])[0], data[8:])
+    for f in glob.glob(pre + '*'):
+        os.remove(f)
+    return res
+
+
+def side_changes(a, b, x0, x1, y0, y1):
+    """The pixels of columns x0..x1-1, lines y0..y1-1 whose colour differs between two frames by more than 8."""
+    w, p = a
+    q = b[1]
+    return sum(1 for y in range(y0, y1) for x in range(x0, min(x1, w))
+               if max(abs(p[(y * w + x) * 3 + k] - q[(y * w + x) * 3 + k]) for k in range(3)) > 8)
+
+
+def run_hud(d):
+    ec = lambda v: {'CT_POKEWRAM_LIST': '650:00EC=%02X' % v}
+    low, top = (combo_frames(0x39, d, 'hud%d' % v, HUD[0], HUD[1], 4, extra=ec(v)) for v in (1, 0))
+    still = low.get(HUD[1])
+    ring = [n for n in sorted(set(low) & set(top)) if side_changes(low[n], still, 0, 71, 9, 56) > 50]
+    print('wide-fx: hud combo 39: %d frames with the ring beside the windows, %d pixels change with the windows at the top'
+          % (len(ring), sum(side_changes(low[n], top[n], 0, 71, 9, 56) for n in ring)), flush=True)
+
+
+def run_sprites(d):
+    at, gone = SPRITES
+    f = combo_frames(0x47, d, 'spr', at, gone, gone - at)
+    if at not in f or gone not in f:
+        print('wide-fx: sprites: no frames'); return
+    print('wide-fx: sprites combo 47 f%d: %d pixels at columns 256-258, %d past them'
+          % (at, side_changes(f[at], f[gone], 256, 259, 8, 151), side_changes(f[at], f[gone], 259, 400, 8, 151)), flush=True)
 
 
 def run_combo(t, d, wait=600, span=1100, every=2):
@@ -229,6 +304,12 @@ def main():
     if sys.argv[1:2] == ['enemy']:
         for a in sys.argv[2:] or ['%02X' % t for t in range(0x00, 0x100)]:
             run_enemy(int(a, 16), d)
+        return 0
+    if sys.argv[1:2] == ['hud']:
+        run_hud(d)
+        return 0
+    if sys.argv[1:2] == ['sprites']:
+        run_sprites(d)
         return 0
     if sys.argv[1:2] == ['edges']:
         for name in sys.argv[2:] or list(EDGES):

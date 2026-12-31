@@ -39692,7 +39692,7 @@
         },
         {
           "file": "src/battle_effects.c",
-          "find": "    const int back = !obj && !extra && (mark == 3 || (mark == 2 ? cov && !(cov[i] & 3) : !mb));",
+          "find": "    const int back = !obj && !extra && (mark == 3 || (mark == 2 ? !arena : !mb));",
           "replace": "    const int back = 1;   /* MUT: the sub screen read as the backdrop */",
           "why": "the sub-screen pixel is the arena (and the sprites) under the crystal; the fixed colour (0 here) leaves the crystal opaque"
         },
@@ -59111,6 +59111,72 @@
           "find": "x4f + (line - y51) * dx / dy;",
           "replace": "x4f + (line - y51) * dx * 2 / dy;   /* MUT */",
           "why": "the beams' line leans twice as much past the view: they bend at its edge"
+        }
+      ]
+    },
+    {
+      "name": "wide-battle-fx-colours-beside-the-windows-at-the-top",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "hud"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/wide_fx_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "wide-fx: hud combo 39: 10 frames with the ring beside the windows, 0 pixels change with the windows at the top"
+      ],
+      "pin": [
+        "^wide-fx: hud "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen (a mod): beside the battle windows at the top, Aura Whirl's ring has each line's own colour, as with the windows at the bottom",
+      "notes": "2026-12-30 (the owner: the skills' effects still do not go on in the sides, Aura Whirl; a MOD, outside the ROM mandate). The lines beside the windows take the effect's registers of the nearest arena row (btFxBandRow), and the colour ramp's records (channel 3, one line each, a record sets some of the three channels and the rest hold) were walked from that row down only: right under the arena (windows at the bottom), but with the windows at the top every line beside them kept the colour of the arena's first row, a flat dark wedge in the ring. They are now read backwards from the line itself, each channel as the last record up to it set it. The case casts the tech twice in the forest, $EC poked as the target hand moves the windows (C1/1A60). Before: 10472 pixels.",
+      "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "left = 7; line < best && left",
+          "replace": "left = 7; line < best - 999 && left",
+          "why": "the lines over the arena keep the colour of its first row: a flat wedge beside the windows"
+        }
+      ]
+    },
+    {
+      "name": "wide-battle-sprites-past-the-view-are-drawn-whole",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "sprites"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/wide_fx_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "wide-fx: sprites combo 47 f927: 45 pixels at columns 256-258, 212 past them"
+      ],
+      "pin": [
+        "^wide-fx: sprites "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen (a mod): a fight's sprites that stand past the game's own 256 columns are drawn there: Falcon Hit's Crono comes in whole",
+      "notes": "2026-12-30 (the owner: the skills' effects still do not go on in the sides; a MOD, outside the ROM mandate). The fight's OAM entries were plotted into the 256 view alone, so a fighter or an effect's sprite at its edge was cut there. battleSideSprites (src/field_bcompose.c) draws the rest of each entry in the sides, under the arena's priority tiles and the line's effect (CtBattleFxSideSpriteMix); battleMotWiden hands the pixels to the frames between. What the game itself does not write to OAM (a sprite wholly past the screen) stays out. Before: 0 and 0 pixels. Compared over the 116 techs in GATO's fight and 38 fights of the playthrough: no pixel of the 256 view changes.",
+      "mutations": [
+        {
+          "file": "src/field_bcompose.c",
+          "find": "x = x9 >= SIDE_WRAP ? x9 - 512 : x9;",
+          "replace": "x = p->x;   /* MUT */",
+          "why": "an entry past column 255 is taken for one at the far left: nothing of Crono at the right edge"
         }
       ]
     },

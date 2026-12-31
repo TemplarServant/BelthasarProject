@@ -15,4 +15,6 @@ void CtFramePiecesDraw(const CtFramePieces* fp, const CtFrameObjs* fo, int from,
 // `p` with its pixels in hand: a CT_PIECE_SRC_OBJS piece takes its entry's pixels, colours, palette, flips and priority
 // into px / rgb and becomes CT_PIECE_SRC_OWN (the pieces check reads pieces that way).
 void CtFramePieceResolve(CtFramePiece* out, const CtFramePiece* p, const CtFrameObjs* fo);
+// The colour of the piece's pixel (dx, dy) on the screen, or NULL: none there.
+const uint8_t* CtFramePieceColour(const CtFramePiece* p, const CtFrameObjs* fo, int dx, int dy);
 #endif

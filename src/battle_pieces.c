@@ -27,6 +27,12 @@ static int pieceIdx(const CtFramePiece* p, const CtFrameObjs* fo, int dx, int dy
   *rgb = fo->pal[e->pal];
   return fo->tilePx[n][(sy & 7) * 8 + (sx & 7)];
 }
+const uint8_t* CtFramePieceColour(const CtFramePiece* p, const CtFrameObjs* fo, int dx, int dy) {
+  const uint8_t* rgb;
+  if (p->src == CT_PIECE_SRC_OBJS && !fo) return NULL;
+  const int v = pieceIdx(p, fo, dx, dy, &rgb);
+  return v ? rgb + v * 3 : NULL;
+}
 static void piecePlot(uint8_t* fb, const CtFramePiece* p, const CtFrameObjs* fo, int dx, int dy) {
   const uint8_t* rgb;
   const int v = pieceIdx(p, fo, dx, dy, &rgb);
