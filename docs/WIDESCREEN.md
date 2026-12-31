@@ -193,11 +193,13 @@ box alone (`CT_OBJ_OFF_BOX`, field.c; check `wide-box-keeps-what-stands-beside-i
 The `$C3` stages (the race, the panoramas, the ending) draw their sides from their own layers at their own scroll
 (`seq_pic.c`, `g_seqPicWideSide`); a stage's scene layer whose map is one screen wide is left out of the sides instead
 of repeated (`g_seqPicWideSkip`: the Black Omen panorama's machinery). A fight's arena is composed as wide as the
-picture round the battle's own 256 view, its colour math and the HUD's bands by line (`CtBattleLinesFill`). An effect that
-fills BG3's map only across the view (the Flare's fire) goes on in the sides with the view's own columns mirrored at its
-edges, on the lines where BG3 has no pixel of its own beside the view -- unless the effect's program has placed or moved
-it: such a figure (Frog Squash's frog, an iceberg, a bolt) stands in one place and is drawn once
-(disasm/notes/battle_effect_orbit.md sec. 13). An effect's shape goes on in the sides with its own edges: a window's
+picture round the battle's own 256 view, its colour math and the HUD's bands by line (`CtBattleLinesFill`). An effect whose
+picture covers BG3 from side to side (the Flare's fire, a flood) goes on in the sides as its own mirror. One that scatters
+figures over the screen (Antipode 3's discs, Fire 2's blasts) scatters more past it, by the same life, pace and spacing and at places
+of their own (`src/battle_fxscatter.c`; battle_effect_orbit.md sec. 14). Any other figure (a bolt, a tail) shows once: clear of the
+edge it is not repeated, cut by the edge it goes on alone (`src/battle_fxpic.c`; checks
+`wide-battle-fx-scatter-spreads-over-the-sides`, `wide-battle-fx-flare-reaches-the-sides`). A figure the effect's program has placed or
+moved (Frog Squash's frog, an iceberg) stands in one place and is drawn once (disasm/notes/battle_effect_orbit.md sec. 13). An effect's shape goes on in the sides with its own edges: a window's
 edge is a byte, cut at the view's columns 0 and 255, so the ops whose shapes go past them -- the circles of op 8B (Aura
 Whirl's ring, the Flare's disc) and the half-planes of op 97 (Lightning 2's beams) -- keep the edges before the cut for
 the sides alone (`s_fxSide`, `btFxSideEdges`; check `wide-battle-fx-shapes-keep-their-form-in-the-sides`). The display's
@@ -339,7 +341,8 @@ shows the row `camy + 1` on line 0, so with the ROM's camera at a room's bottom 
 (the next room, or the map wrapping to its top). In the field the option holds the picture's origin there instead: the
 room's last row stays on line 223, and the camera's last pixel down moves the objects on the screen, not the picture
 (2026-10-25; until then the line repeated the room's last row, which read as a doubled line). A fight there holds it the
-same way (its arena is the field's picture at the camera it began on); held to the SNES's origin, the picture went up a
+same way (its arena is the field's picture at the camera it began on), and an effect goes on over the lines so shown above the
+SNES's first (`battleRaisedLine`, field_bcompose.c; check `wide-battle-fx-crosses-the-views-first-and-last-line`); held to the SNES's origin, the picture went up a
 line as the fight began and down as it ended (the owner, 2026-10-25).
 What the ROM places on the screen in the field moves with the held picture too: the iris's and the colour window's rows
 (`fillWinRowsHold`; the gate's iris stood a line above its gate). A lowered text box leaves the top of its band to the
@@ -457,8 +460,9 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   The HUD strip and the message window are R5's boxes (several a frame: `g_tallBoxN`; a fight's box rows are the whole
   rows it drew, `g_bBoxRow`) placed in proportion, and the lines they leave take the nearest arena line's effects
   (`fillBoxArenaRows`). No fighter is drawn in the bands (the battle's sprites are the view's
-  there). A fight's own effects (a spell's window, its colour math, BG3's fire) go on into the bands as into the sides: each band
-  under the arena row nearest its edge as the frame's widescreen compose read it (`CtBattleFxBandLine`), BG3 mirrored at
+  there). A fight's own effects (a spell's window, its colour math, BG3's fire) go on into the bands as into the sides: a line's
+  registers are counted on from the arena row nearest the edge (`btFxPastTake`: the colour ramp's 96 records go round, so Aura
+  Whirl's bands go on; `CtBattleFxBandLine`), BG3 mirrored at
   the screen's edge where its map has nothing past it, the crit flash over them; `CT_TALL_NOFX` leaves them out. That
   compose runs for a taller picture 256 columns wide too (a window taller than wide, issue #446; check
   `display-extra-lines-fight-in-a-tall-window`). `CT_TALL_NOBATTLE` (measurement) leaves a fight's bands black.
@@ -554,7 +558,7 @@ reader and facts derived from an analysis (the 41 locations of `kSteamCovers`); 
 | `tools/wide_rooms.py` | the separate rooms of each map -> the table in `src/field_wide_rooms.c` (checks `wide-rooms-*`) |
 | `tools/widescreen_check.py` | the 16:9 picture's middle against the 256 one (check `options-widescreen-view-equals-the-256-picture`) |
 | `tools/wide_attract_087_cmp.py` | the attract's Zombor at 16:9: his entry by the left side and the fight's shake beside the view (check `wide-attract-087-zombor-side-hold-and-shake-margin`) |
-| `tools/wide_fx_cmp.py` | a battle effect's layer at 16:9: does it reach the sides or stop at the view (check `wide-battle-fx-flare-reaches-the-sides`); `edges`: does a shape keep its form there (check `wide-battle-fx-shapes-keep-their-form-in-the-sides`); `hud`: the colours beside the windows at the top; `sprites`: a fighter past the view (checks `wide-battle-fx-colours-beside-the-windows-at-the-top`, `wide-battle-sprites-past-the-view-are-drawn-whole`) |
+| `tools/wide_fx_cmp.py` | a battle effect's layer at 16:9: does it reach the sides or stop at the view (check `wide-battle-fx-flare-reaches-the-sides`); `edges`: does a shape keep its form there (check `wide-battle-fx-shapes-keep-their-form-in-the-sides`); `hud`: the colours beside the windows at the top; `sprites`: a fighter past the view (checks `wide-battle-fx-colours-beside-the-windows-at-the-top`, `wide-battle-sprites-past-the-view-are-drawn-whole`); `joins`: an effect over the view's first and last lines (check `wide-battle-fx-crosses-the-views-first-and-last-line`) |
 | `tools/wide_sides_cmp.py` | the sides by the view's rules: an off-view object's priorities, an effect's figure drawn once, a flee's mosaic beside the HUD and past the view (checks `wide-side-object-keeps-its-halves-priorities`, `wide-battle-fx-figure-is-drawn-once`, `wide-flee-mosaic-covers-the-mods-arena`) |
 | `tools/wide_side_scenes_cmp.py` | the scenes adjusted one by one: no pop beside the view, and the game the same with the option off (checks `wide-side-scenes-*`); the Dragon Tank whole, its head clear of the tower's wall, also from a snapshot, the Epoch's shaft and sea (check `wide-scenes-stand-whole`) |
 | `tools/wide_side_colours_cmp.py` | an object a script recolours keeps its colours past the game's own picture (check `wide-side-colours`) |

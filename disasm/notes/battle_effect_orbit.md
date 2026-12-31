@@ -556,6 +556,61 @@ Ice 2, Lightning 2 and Hypno Wave. Not told apart: a figure whose program never 
 
 Check: `wide-battle-fx-figure-is-drawn-once` (tools/wide_sides_cmp.py figure).
 
+**What a picture of the screen is made of (2026-12-30).** Several are figures drawn into the map: Antipode 3's discs
+(program 00), Fire 2's blasts (1C), Shock's bolts (22), Lightning 2's and Supervolt's (02, 48), Dino Tail's tail (0E), which the
+line scroll swings. The point stays 0, so they were mirrored with the rest and showed copies. All of them use 16-pixel cells on a
+512-wide map (`$2109` = 7C, BGMODE bit 6) and stand on 256 columns of it, the half the offset names (0 or 0100); the other half
+is blank. So nothing in the ROM says what is past the edge, and the map's own cells are what there is to go by
+(src/battle_fxpic.c):
+
+* most drawn lines cover all 256 columns, or are one cell all across (the hearts of combo 60): a picture, its own mirror past
+  its columns. Counted from the map's columns, not the view's: a flood waved by the line scroll (59, 58, 1A, 28, 39, 18) has a few
+  pixels of its own beside the view (its math is on the sprites alone, CGADSUB 10: only a sprite past the view shows it);
+* figures scattered over the screen (Antipode 3, Fire 2 and three enemy effects) are scattered past it too: sec. 14;
+* else each figure alone. One the edge cuts (a bolt) goes on as its mirror from the edge, itself alone (the pixels joined to the
+  edge); a figure whose edge cell stands elsewhere on the map with nothing beside it only touches the edge, and ends;
+* the other half is not shown: with the offset at 0100 combo 41 hides its bolts there, and the sides showed them.
+
+**Op 97 at angle 0** writes the right edges of the lines over the level alone (CE/E89B); their left edges stay those the buffer
+had two frames before, so the game shows a thin leftover wedge for a frame. The sides had no edges for that line and lit up whole;
+they keep the leftover's now (btFxHalfPlaneLevel).
+
+Checks: `wide-battle-fx-bolt-stands-once` (tools/wide_fx_cmp.py bolts), `wide-battle-fx-shapes-keep-their-form-in-the-sides`.
+
+## 14. Figures scattered over the screen (2026-12-30; for the widescreen)
+
+**What the ROM does.** Nothing is rolled. A BG3 effect is a flip-book: CD/107D builds the pages of the effect's layout (row
+`D1:A233[fx*6]`: byte 0 & 3F the pages, CD/1097; byte 5 the rows; the layout `D1:A575`) at `$7E:D000 + 0200 * n`, over CD/1052's
+fill 00EE, 16 x 16 cells of 16 pixels; the program's ops 00-7E (CD/1674) name a page and CD/0607 uploads it (`$CD20` the last
+source, `$CD1F` the last quadrant). In a scatter every page moves every figure one stage on in one same life, at one place. So
+the place and the moment of each figure are the table's, the pace is the program's waits between pages, and the order over one
+another is the birth's (the newer in front).
+
+| effect | who | pages | stages of the life | births | placed by the program |
+|---|---|---|---|---|---|
+| 00, 66 | Antipode 3 (combo 4A); enemy tech 49 | 19 (18 = a flash, one cell all over) | 7: 10, 8, 6, 4, 2, 2, 2 cells square | 8 (2 from stage 1) | no |
+| 1C | Fire 2 (Lucca's, Magus's; enemy tech 9D) | 13 | 8 of 2 x 2 | 29, none over another | no |
+| 3F, 77 | enemy techs 43, 9A (Lavos' "Destruction rains from the heavens!") | 13 | 8 of 2 x 2 | 22, on the lower rows | 77: 32 px, back and forth |
+
+The other effects of the 139 are not scatters: the rings of 0F, 44, 68, 69, 71 and 43 are a few at one target, on pages of 6 or 7
+rows the anchor puts there; the bolts of 02, 3E, 22 (Shock) and 48 (Supervolt) are drawn once each, with no life they share; 0E
+(Dino Tail) is one page and one tail, swung by the line scroll; 67 is pillars, on 15 rows. These stay as sec. 13 has them.
+
+**What the mod adds** (src/battle_fxscatter.c). An effect is a scatter when its pages have 16 rows and one life of three stages or
+more with six births or more gives back 15 of every 16 cells. The life and the births are read from the pages, not listed. Around
+the page the mod sets births of its own: as many a cell as the page has, each with the moment, first stage and turn of one of the
+game's; the place from a generator of the mod's, seeded by the effect's number, on the cell grid and the rows the game's are on,
+clear of the page, no nearer the others nor over more of them than the game's are to one another. The page on the screen says
+which stage each is at, so the game's RNG, RAM and timing are untouched, and a run or a reload shows the same. The figures the
+page's edge cuts are finished from the life. While the program moves the page (77) a figure of the mod's that the screen's edge
+would cut is left out.
+
+Read back, the pages differ in 68 of 262295 pixels (00, 66), 8 of 97260 (1C) and 388 of 70160 (3F, 77): cells the pages give to one
+of two figures that meet. The 256 columns are BG3's own all the same.
+
+Checks: `battle-fx-scatters-read-back` (`ct --sweepfxscatter`, all 139 effects), `wide-battle-fx-scatter-spreads-over-the-sides`
+(tools/wide_fx_cmp.py discs).
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Comment blocks that stood in `src/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it

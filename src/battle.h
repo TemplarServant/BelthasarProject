@@ -930,15 +930,15 @@ enum { CT_BATTLE_FX_W = 544 };                     // (motion.h CT_MOT_W, the wi
 typedef struct CtBattleFxAct { int8_t mul; uint8_t keep, mark, off; int16_t add[3]; uint32_t math; } CtBattleFxAct;
 typedef struct CtBattleFxLine {
   const CtBattleHost* h; const CtFrameFightRegs* R;
-  int W, x0, wide, line, subRest, subObj, subArena, subMore, arenaWin, oneWin, ly, once, mir3, marks;
-  CtFrameFightRegs own;       // R's, of a line above the picture with a shape's edges of its own
+  int W, x0, wide, line, subRest, subObj, subArena, subMore, arenaWin, oneWin, ly, once, marks;
+  int pic, whole, top, page0, row;   // BG3 a picture of the screen (battle_fxpic.h)
   uint8_t have[4][CT_BATTLE_FX_W]; CtBattleFxAct act[4][CT_BATTLE_FX_W];
 } CtBattleFxLine;
 int CtBattleFxWideLine(CtBattleFxLine* c, int W, const CtFrameFight* F, const CtBattleHost* h, int x0, int line);
 void CtBattleFxLineDo(CtBattleFxLine* c, uint8_t* rgb, const uint8_t* cov, int n);
-// The taller picture's line `line` past the screen (< 0 above, >= 224 below; a mod: field.c fieldTallRows): the effect of
-// the arena row nearest its edge (0 the top, 1 the bottom).
-int CtBattleFxBandLine(CtBattleFxLine* c, int W, const CtFrameFight* F, const CtBattleHost* h, int x0, int line, int edge);
+// ...the arena's line `line`, on the screen or past it (< 0 above, >= 224 below; a mod: field_tall.c fieldTallRows, and a held
+// picture's first lines, field_bcompose.c): there the effect goes on from the arena row nearest the edge.
+int CtBattleFxBandLine(CtBattleFxLine* c, int W, const CtFrameFight* F, const CtBattleHost* h, int x0, int line);
 // ...and after the sprites: BG3's front pixels come back from `atCompose` (the fb as the compositor left it), and those
 // whose colour math adds the sub screen (the main screen less BG3) are finished against the pixel now under them, those
 // whose sub screen is the sprites alone against the sprite drawn there (`objPal` != FF; NULL = none) or the fixed colour.

@@ -162,14 +162,9 @@ int battleFxGoOnApply(CtFrameFight* o, const uint8_t* s, int frame, const uint8_
     if (o->near[line] || o->side[line]) put(n, &o->band[line], line);
   }
   if (!any) return 0;
-  for (int e = 0; e < 2; e++) if (o->edgeOn[e]) put(n, &o->edge[e], e ? CT_FIGHT_LINES - 1 : 0);
-  for (int k = 0; k < CT_FIGHT_UNDER; k++) {
-    put(n, &o->under[k], CT_FIGHT_LINES + k);
-    for (int w = 0; w < 2; w++) {
-      if (!n->on[w]) continue;
-      int l, r; edgesAt(n, w, -1 - k, &l, &r);
-      o->aboveOn |= (uint8_t)(1 << w); o->above[w][k][0] = (int16_t)l; o->above[w][k][1] = (int16_t)r;
-    }
+  for (int k = 0; k < CT_FIGHT_PAST; k++) {
+    if (o->edgeOn[0]) put(n, &o->over[k], -1 - k);
+    if (o->edgeOn[1]) put(n, &o->under[k], CT_FIGHT_LINES + k);
   }
   return 1;
 }

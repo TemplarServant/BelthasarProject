@@ -146,6 +146,7 @@ typedef struct MainArgs {
   int doSweepOwRegion;
   int doSweepOwMusic;
   int doSweepAiTarget;
+  int doSweepFxScatter;
   int doSweepAiEval;
   int doSweepTechPass;
   int doSweepBand25A3;
