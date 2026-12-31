@@ -3,6 +3,9 @@
 #include "field_wide_scenes.h"
 #include "field_vm.h"
 #include "field_canvas.h"
+#include "menu_ram.h"
+#include "bank7f_ram.h"
+#include "settings.h"
 #include <string.h>
 
 enum {
@@ -12,16 +15,20 @@ enum {
   SIDE_STAYS,         // hidden until the lead comes near, always shown on one tile: its picture stands there meanwhile. Not once
                       //  the view has shown the tile empty, nor when the object that shows it (`who`) is gone
   SIDE_WAITS,         // shown beside the view for what comes after the next fight: no picture until then
+  SIDE_AHEAD,         // waits on one tile and rolls to another: its picture waits farther along and rolls the rest of the way
+                      //  meanwhile, in the view too. Art direction, not a pop: with the option scene_adjustments
 };
 enum { TO_LEFT = -1, TO_RIGHT = 1, FACE_LEFT = 2, FACE_RIGHT = 3 };
 #define SIDE_BODY 20  // this far past the frame's edge, a figure has no pixel in the picture
 
 typedef struct {
   uint16_t loc; uint8_t obj, kind;
-  uint8_t who; uint16_t ip;     // the moment: the object whose script comes to the op at `ip`
+  uint8_t who; uint16_t ip;     // the moment: the object whose script comes to the op at `ip`. AHEAD: the figure's last part to
+                                //  arrive, and the $7F byte that tells another visit by a bit of `pace`
   int8_t dir; uint8_t pace;     // ENTERS, LEAVES, GOES: which way it walks, 1/16 px a frame
   uint8_t frames;               // ENTERS: from that moment until it walks on from the tile the script places it on
-  uint8_t tx, ty;               // ENTERS, GOES, STAYS: that tile
+  uint8_t tx, ty;               // ENTERS, GOES, STAYS, AHEAD: that tile
+  uint8_t from, to;             // AHEAD: the map column its picture waits at, and the one where it is the ROM's again
 } SideScene;
 
 static const SideScene kSideScenes[] = {
@@ -52,6 +59,11 @@ static const SideScene kSideScenes[] = {
   { 0x087, 10, SIDE_LEAVES, 1, 0x04C9, TO_LEFT, 32, 0, 0, 0 },
   // Denadoro: the figure on the ledge walks off to the left.
   { 0x091, 9, SIDE_LEAVES, 9, 0x0308, TO_LEFT, 32, 0, 0, 0 },
+  // The bridge of the Dragon Tank: its body, head and wheel wait over the tower's door. At 100 the head stands clear of the
+  // tower's wall, and the body still comes out of the door ($7F:0057 bit 2: the attract's visit, 0486).
+  { 0x01C, 13, SIDE_AHEAD, 14, 0x0057, TO_RIGHT, 0x04, 0, 0x04, 0x09, 100, 168 },
+  { 0x01C, 14, SIDE_AHEAD, 14, 0x0057, TO_RIGHT, 0x04, 0, 0x04, 0x09, 100, 168 },
+  { 0x01C, 15, SIDE_AHEAD, 14, 0x0057, TO_RIGHT, 0x04, 0, 0x04, 0x09, 100, 168 },
 };
 // The objects whose own loop recolours them at every pass. Until the ROM latches them they have no row of their own
 // ($0F81,X is 0: the op works on OBJ row 0), and they came near in other colours than the ones they have in the view.
@@ -102,7 +114,7 @@ static int sideSceneStep(const CtScene* vm, const WideSceneView* v, const SideSc
   const int sx = st->x - v->camx, beside = was && (sx < v->wideX - 12 || sx >= v->wideX + CAMW + 12);
   const int left = v->camx - SIDE_BODY, right = v->camx + v->wideW + SIDE_BODY;
   st->known = 1; st->ip = ip;
-  *q = (WideScenePic){ 0, ax, ay, 1, s->dir > 0 ? FACE_RIGHT : FACE_LEFT };
+  *q = (WideScenePic){ .x = ax, .y = ay, .moving = 1, .facing = s->dir > 0 ? FACE_RIGHT : FACE_LEFT };
   switch (s->kind) {
     case SIDE_ENTERS: {
       if (now) { st->on = 1; st->t = 0; }
@@ -134,6 +146,16 @@ static int sideSceneStep(const CtScene* vm, const WideSceneView* v, const SideSc
       else if (q->x > v->camx + v->wideX - SIDE_BODY && q->x < v->camx + v->wideX + CAMW + SIDE_BODY &&
                q->y > v->camy && q->y < v->camy + CAMH + 2 * SIDE_BODY) st->on = 1;     // (on: seen empty)
       return alive && !vis && !st->on && !(w[FV_OBJ_STATE + s->who * 2] & 0x80);
+    case SIDE_AHEAD: {
+      const int x0 = s->tx * 16 + 8, from = s->from, x1 = s->to;
+      int lp, ls, lx, ly, lf; CtSceneActor(vm, s->who, &lp, &ls, &lx, &ly, &lf);
+      // (Told from this frame alone, so a snapshot loaded in the middle of the roll finds it. `who`: all the parts are the
+      // ROM's again in one frame, for they cover one another. `pace` at $7F:`ip`: the attract's visit sets it down elsewhere.)
+      if (!shown || ax < x0 || lx >= x1 || ay != s->ty * 16 + 15 || (w[B7_IMAGE(s->ip)] & s->pace) || !CtSettingsGet()->sceneAdjust) return 0;
+      const int at = w[MR_FIELD_OBJ_X + s->obj * 2] | w[MR_FIELD_OBJ_X + 1 + s->obj * 2] << 8;   // (its place, 12.4)
+      q->wx = at >= x1 * 16 ? at : from * 16 + (at - x0 * 16) * (x1 - from) / (x1 - x0);
+      q->x = q->wx >> 4; q->moving = CtSceneActorMoving(vm, s->obj); q->facing = fa; q->whole = 1;
+      return 1; }
     default:                                                                         // SIDE_WAITS
       if (now) st->on = 1;
       q->out = 1;
@@ -149,7 +171,7 @@ void fieldWideScenesStep(const CtScene* vm, const WideSceneView* v, const int* r
     const SideScene* s = &kSideScenes[k];
     if (s->loc != v->loc || s->obj >= CtSceneActorCount(vm)) continue;
     WideScenePic q;
-    if (!sideSceneStep(vm, v, s, &g_state[k], rom[s->obj], &q) || (rom[s->obj] && !q.out)) continue;   // (never beside the ROM's own)
+    if (!sideSceneStep(vm, v, s, &g_state[k], rom[s->obj], &q) || (rom[s->obj] && !q.out && !q.whole)) continue;   // (never beside the ROM's own)
     g_has[s->obj] = 1; g_pic[s->obj] = q;
   }
 }

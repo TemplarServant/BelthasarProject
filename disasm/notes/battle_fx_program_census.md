@@ -736,6 +736,33 @@ seats: D4, the Guardian (CC/BFF9 `02 1A 01 2B 2C`: seats 7 and 8, the Bits of 0D
 2B 2D`: seats 7 and 9, DC and DD of 1D3). No other enemy's tech has the effect (11). The copy, staged with DC and DD at 1D3's
 places: the same triangle, centre (84,75), and every picture the cartridge's (1,227).
 
+## A circle past the game's own screen (the widescreen, a mod; 2026-12-30)
+
+Op 8B (CD/2FB7 -> CD/3189) draws shape record k's circle. The radius it draws is 7 bits (CD/31AA `AND #7F`); shapes 4 and 5
+are twice as wide as it, so a radius of 64 is the screen's 256 columns. Nothing compares the radius with the screen: a program
+stops a circle with its counted loops (ops 83 / 84). Program 03 (Aura Whirl, Aura Beam; D1:646C + 6), shape 5, both records at 0:
+
+| loop | op 89 steps | what is seen |
+|---|---|---|
+| `83 07` | record 1 +2 every 2 frames | the disc opens |
+| `83 1F` | both +2 | the ring grows, 32 columns thick, to a radius of 80 (160 columns) |
+| `83 07` | record 0 +2, record 1 drawn where it stands | the hole closes the ring |
+
+then `88 00` clears the windows, 64 idle frames keep the tint, and the common teardown (D1/A208) runs. On the SNES the ring is out
+of the screen by then, for a caster near its middle.
+
+`src/battle_fxwide.c` (the wide picture alone; no game state, nothing by program or tech number) follows each circle as op 8B
+draws it. One of shape 4 or 5 whose radius was growing and has reached 64 goes on at its pace once it stands; of a ring (the two
+windows' circles, one centre and shape, both growing) both do, also over the clear. When a circle reaches 64 the program is read
+ahead (loops, calls, the length law) for the frames left until its setup ends; if the pace does not take it past the picture's
+farthest corner by then, the pace is raised from there on. It ends with the setup: another shape in the record, other staged
+screens, windows or math.
+
+The player's techs that meet the rule (all 116 cast in GATO's fight, 2026-12-30): programs 03 (Aura Whirl, Aura Beam), 76 (Slurp Kiss),
+63 (Ice 2), 77 (Ice Water), 65 (Heal Beam, Cure Touch, Cure Wave), 1F (Fire 2), 19 (Rocket Roll), 18 (Fire Zone), 2B (Frog Flare),
+89 (tech 71). The Flare's disc (0F) is shape 0, as wide as its radius, and fades out before its limit.
+Of the 256 enemies' own first turns (the forest's fight, 1500 frames each) two do: enemy 25's ring and E3's Ice 2.
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Comment blocks that stood in `src/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it

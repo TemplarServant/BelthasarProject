@@ -120,7 +120,8 @@ int fieldTileFetch(uint8_t* ram, uint8_t* b0, uint8_t* b1, uint8_t* b2) {
 // (no collision plane, a tile off the map): the load's own 01 (C0/0C4C) stands.
 int fieldArrivalTileMode(const Coll* c, double px, double py, CtScene* vm) {
   uint8_t* d = g_collRam + 0x1D00;
-  d[0x34] = 0;
+  uint8_t* const mw = vm ? CtSceneMem7E(vm) : NULL;       // (fieldPlayerCollide takes the byte from the scene's WRAM)
+  d[0x34] = 0; if (mw) mw[FV_LEAD_SHAPE] = 0;
   if (!c || !c->shp) { CtSceneArrivalPriorities(vm, 0, 0, 0, 0); return -1; }
   g_fc = c; g_fcWram = vm ? CtSceneMem7E(vm) : NULL; fieldCollMasks(d, c);
   int X = ((int)(px * 16.0 + 0.5)) & 0xFFFF;              // the lead's words $1800/$1880 (px, py = word/16);
@@ -132,7 +133,7 @@ int fieldArrivalTileMode(const Coll* c, double px, double py, CtScene* vm) {
   d[0x58] = b0; d[0x5A] = b1; d[0x5C] = b2;
   CtCollisionShapeDecode(g_collRam);                      // 9DF5 JSR C0/9AD3
   CtSceneArrivalPriorities(vm, 1, d[0x6A], d[0x6E], d[0x6F]);   // 9DF8-9E1D: $0155 and the three PCs' OAM priority pairs
-  d[0x34] = d[0x5E];                                      // 9E20 LDA $5E / 9E22 STA $1D34
+  d[0x34] = d[0x5E]; if (mw) mw[FV_LEAD_SHAPE] = d[0x5E]; // 9E20 LDA $5E / 9E22 STA $1D34
   return d[0x6A] ? d[0x6A] : 1;                           // 9DF8-9DFE
 }
 
@@ -153,6 +154,10 @@ int fieldPlayerCollide(const Coll* c, CtScene* vm, int playerObj, int* pz, doubl
   // hands it back below.
   uint8_t* const mw = vm ? CtSceneMem7E(vm) : NULL;
   if (mw) { d[0x2A] = mw[FR_CONVEYOR_VEL_X]; d[0x2B] = mw[FR_CONVEYOR_VEL_Y]; }
+  // The tile mode $1D34 too: only an accepted step (C0/9D6A) and an arrival (C0/9E22) write it, but the menu's way back
+  // clears its page (C0/01CC -> C0/7F7E) and does not run the arrival again, so a lead who opened the menu on a ladder
+  // stands up when it closes. F9 and a seed bring theirs in the image. field_ladder_anim.md sec. 6.
+  if (mw) d[0x34] = mw[FV_LEAD_SHAPE];
   // g_fieldExitDue: C0/0C76 runs at C0/00A4, ahead of C0/881E, and a drained $0119 leaves the main loop there (CtSceneExitCommit); this
   // host runs the controller before its tick. MEASURED, leg 20: one more commit on row 30 armed the conveyor momentum $1D2A the
   // cartridge never sets, and the idle lead took a step in the next location.

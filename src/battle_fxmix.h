@@ -13,4 +13,10 @@ int CtBattleFxSpriteMix(int x, int y, int prio, int pal, const uint8_t* cov, con
 // The 256x224 picture `fb` with no sprite on it, finished as CtBattleFxFrontApply does (which still runs later, unchanged).
 // `front`: 1 where BG3 stands in front of every sprite.
 void CtBattleFxNoSprites(uint8_t* fb, const uint8_t* cov, uint8_t* front);
+// The widescreen's sides (a mod): line `line` (W columns, the view's first at x0) as a sprite past the view asks it. 0: the
+// line has no effect. Then what the line does to the sprite's pixel at column x (`kind` = what the call above gave, `cov` the
+// arena's layers there): as CtBattleFxSpriteMix, or -1 where BG3 stands in front of every sprite. `off`: the line's windows
+// take the arena away there, its priority tiles with it.
+int CtBattleFxSideLine(CtBattleFxLine* c, int W, const CtFrameFight* F, const CtBattleHost* h, int x0, int line);
+int CtBattleFxSideSpriteMix(const CtBattleFxLine* c, int kind, int x, int prio, int pal, int cov, CtFrameMix* out, int* off);
 #endif

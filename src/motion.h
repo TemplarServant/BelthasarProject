@@ -93,8 +93,9 @@ typedef struct CtMotFrame {
   // Every pixel each sprite put down (before the brightness), including those later covered by another sprite or
   // the foreground: what a sprite moving off another uncovers is that other sprite, not the map.
   int nspx;
-  struct { int16_t x, y; uint8_t r, g, b, own, hole, pal, prio; } spx[CT_MOT_MAXSPX];
-  // (hole: an occluder's, the map shows; pal: its OBJ palette; prio: its OBJ priority, in a fight; 0xFF: none)
+  struct { int16_t x, y; uint8_t r, g, b, own, hole, pal, prio, low; } spx[CT_MOT_MAXSPX];
+  // (hole: an occluder's, the map shows; pal: its OBJ palette; prio: its OBJ priority, in a fight; 0xFF: none; low: a
+  //  pixel BG1 / BG2 would hide, seen inside the circle that takes them away and nowhere else: a hole keeps its colour)
   const void* native;                     // the map's layers when the frame can be drawn natively (fieldnative.c), else NULL
   int glow;                               // the glow's lowest row is the band's (a mod, scene.h CtFieldSceneSetGlowBand)
   const void* nativeFx;                   // the field's iris / colour window / caption plane for the native drawer (fieldnative.h)
@@ -133,14 +134,20 @@ static inline void CtMotSpritePixel(CtMotFrame* m, int x, int y, int r, int g, i
   if (!m || m->nspx >= CT_MOT_MAXSPX || (own & 0x7F) < CT_MOT_SPR) return;
   m->spx[m->nspx].x = (int16_t)x; m->spx[m->nspx].y = (int16_t)y;
   m->spx[m->nspx].r = (uint8_t)r; m->spx[m->nspx].g = (uint8_t)g; m->spx[m->nspx].b = (uint8_t)b; m->spx[m->nspx].own = (uint8_t)own;
-  m->spx[m->nspx].hole = 0; m->spx[m->nspx].pal = m->spx[m->nspx].prio = 0xFF;
+  m->spx[m->nspx].hole = m->spx[m->nspx].low = 0; m->spx[m->nspx].pal = m->spx[m->nspx].prio = 0xFF;
   m->nspx++;
 }
 static inline void CtMotSpriteHole(CtMotFrame* m, int x, int y, int own) {   // an occluder's pixel: what is under it goes
   if (!m || m->nspx >= CT_MOT_MAXSPX || (own & 0x7F) < CT_MOT_SPR) return;
-  m->spx[m->nspx].x = (int16_t)x; m->spx[m->nspx].y = (int16_t)y; m->spx[m->nspx].own = (uint8_t)own; m->spx[m->nspx].hole = 1;
+  m->spx[m->nspx].x = (int16_t)x; m->spx[m->nspx].y = (int16_t)y; m->spx[m->nspx].own = (uint8_t)own; m->spx[m->nspx].hole = 1; m->spx[m->nspx].low = 0;
   m->spx[m->nspx].r = m->spx[m->nspx].g = m->spx[m->nspx].b = 0; m->spx[m->nspx].pal = m->spx[m->nspx].prio = 0xFF;
   m->nspx++;
+}
+// The pixel just recorded at (x, y) is a `low` one of these colours.
+static inline void CtMotSpriteLow(CtMotFrame* m, int x, int y, int r, int g, int b, int pal) {
+  if (!m || !m->nspx || m->spx[m->nspx - 1].x != x || m->spx[m->nspx - 1].y != y) return;
+  m->spx[m->nspx - 1].r = (uint8_t)r; m->spx[m->nspx - 1].g = (uint8_t)g; m->spx[m->nspx - 1].b = (uint8_t)b;
+  m->spx[m->nspx - 1].pal = (uint8_t)pal; m->spx[m->nspx - 1].low = 1;
 }
 // The picture after the compositor (`pic`, RGB w x 224) against the final frame (`fb`, after the overlays and the
 // brightness `bright`): a pixel that no longer holds its owner's colour was drawn over by something screen-fixed.

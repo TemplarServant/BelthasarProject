@@ -146,6 +146,9 @@ typedef struct MainArgs {
   int doSweepOwRegion;
   int doSweepOwMusic;
   int doSweepAiTarget;
+#ifndef CT_ORACLE_ONLY
+  int doSweepFxScatter;
+#endif
   int doSweepAiEval;
   int doSweepTechPass;
   int doSweepBand25A3;

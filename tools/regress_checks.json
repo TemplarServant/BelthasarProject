@@ -7859,7 +7859,7 @@
         "--loadstate",
         "saves/field_re/yakra_defeat_039.state",
         "--walkscript",
-        "n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:400"
+        "n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:1700"
       ],
       "env": {
         "SDL_VIDEODRIVER": "dummy",
@@ -7869,7 +7869,7 @@
         "CT_POKEWRAM_AT": "2",
         "CT_FIELD_MEMMON": "1600:8,2278:2",
         "CT_FIELDSHOT": "build/_yakdefeat.raw",
-        "CT_FIELDSHOT_AT": "2966"
+        "CT_FIELDSHOT_AT": "3976"
       },
       "inputs": [
         "ct_assets.dat",
@@ -7877,8 +7877,8 @@
         "saves/field_re/yakra_defeat_039.state"
       ],
       "expect": [
-        "battle: GAME OVER (party defeated, $2A1F bit5 clear) -- C0/02A0 defeat sequence\nfmemmon f2678 loc=0C6  1600=0000000101020004*  2278=1700\nfmemmon f2683 loc=0C6  1600=0000000101020004  2278=1F00*\nfmemmon f2690 loc=0C6  1600=0000000101020004  2278=1700*\nfmemmon f2697 loc=0C6  1600=0000000101020004  2278=1000*",
-        "fieldshot: f2966 camx=0 camy=80 fnv=627E3062"
+        "battle: GAME OVER (party defeated, $2A1F bit5 clear) -- C0/02A0 defeat sequence\nfmemmon f3688 loc=0C6  1600=0000000201020005*  2278=1700\nfmemmon f3691 loc=0C6  1600=0000000201020005  2278=1F00*\nfmemmon f3698 loc=0C6  1600=0000000201020005  2278=1700*\nfmemmon f3705 loc=0C6  1600=0000000201020005  2278=1000*",
+        "fieldshot: f3976 camx=0 camy=96 fnv=F0FC9D0E"
       ],
       "pin": [],
       "mutations": [
@@ -7910,7 +7910,7 @@
       "tier": "quick",
       "timeout_s": 120,
       "note_pass": "a lost fight's defeat wait (C0/02A0) keeps the room still with the fight's last sprites -- the party fallen -- until the press, as on the cartridge",
-      "notes": "The user, 2026-10-12 (translated from Portuguese): 'in the battle against Yakra, on LOSING the battle, the game behaved as if I had won ... the game continues with the scene as if I had won, and then goes to the title screen' (their F5 ct_debug_039: loc 0C6, the Chancellor about to become Yakra; a CTFS image, tied to sizeof(CtScene)). C0/0283 sends `$7F01EC = 1` with `$2A1F` bit 5 clear to the defeat sequence C0/02A0, whose passes are `JSR C0/00EB` (C0/881E, C0/00DE, the NMI wait) until a button edge, then the fade: no C0/00BF, so no script, no mover, no drain, no draw pass -- the NMI keeps uploading the fight's last OAM less the four entries C0/B262 hides. MEASURED on the rule's cartridge: the owner's magus_scene capture teleported to loc 0C6 (`--teleport 198 7 13 0 --method jmp --frames 60`), PEEK_POKE every PC's HP to 1, A every 30 frames: the fight from f2042, `$7F01EC = 01` f3949, the ack f4067, the party fallen and the room still until the press at f4078, `$0119` 0E..00 f4079-4093, `$0100 = 0` f4094; its OAM at f4040 (the fight) and f4074 (the wait) differ in entries 0-3 only. The port ticked the VM through the wait (the scene went on: `$1600` moving from f2428) and drew the field's objects (the party standing). Now: the VM frozen while gameOver is set (no `$1600` line between the ack f2412 and the shot), and the battle compose draws the combatants alone (no effect layer, cursor, numbers, results or HUD) -- the frame at f2700 pinned by its FNV. The HP poke is the port's side of the cartridge's PEEK_POKE (the fight is lost in ~2300 frames either way). ==== 2026-10-12 RE-PINNED (fnv 4A29BE50 -> 8CA4B2AF): the wait's passes run what C0/00EB runs -- the camera, FD/C2C1 and FD/E39C (CtSceneReturnWaitFrame; the fade's C0/881E + FD/FFF7, CtSceneDefeatFadeFrame) -- so the room's own colour animation goes on through the wait, as on the cartridge (loc 0C6's records 0/1, mode 1: `$7E:2200..` changes at c4067, c4068 and c4076 of the wait); and the fight itself now runs FD/E39C's colour modes (battle.c battleObjSlotFrame). The objects stay still (no `$1600` line between the ack and the shot). ==== 2026-10-12 (2): the wait's C0/00EB from the ack's next frame -- the port held C0/0304's reload (battleReturnHold, ~15 frames) after a defeat too, which C0/0289 never reaches; graded on loc 0C6's record 0 (CGRAM $3C, `$2278`, a step every 7 frames from the ack: 1700 1000 0800 0000, the cartridge's cadence). The wait's PICTURE does not show that colour: the battle compose draws the arena with the fight's last palette (OPEN -- the cartridge's light shafts keep animating through the wait), so the shot's FNV does not grade it. || MOVED 2026-10-22 TO A RECIPE TWIN (saves/field_re/yakra_defeat_039.state = the port's own CtScene state, CT_SAVESTATE_AT 1, from tools/recipes/fxr_yakra_scene.json: the playthrough's leg 26 cut in loc 0C6 between the Chancellor's first two boxes -- a moment with no box up, which a CtScene snapshot carries whole; the owner's F5 snapshot is retired). With every PC at 1 HP the fight is lost and the defeat sequence acks at f2678 (the snapshot's f2412: this drive reaches Yakra later); the shot moves with it to f2966 (ack + 288, as before). From the ack the VM stays frozen ($1600 never changes again: one value, 0000000101020004) and loc 0C6's record 0 goes on stepping $2278 every 7 frames. The rule's cartridge from the same recipe state (PEEK_POKE every PC's HP to 1, A every 30 frames): $7F01EC = 01 at c4084, $1600 still through the wait, $2278 stepping every 7 frames (0800 0000 0800 1000 1700 1F00 ...) until the press's fade -- the same cadence; its fight comes later (the battle song's load holds the cartridge where this CtScene start, with no sound state, does not), which the port's own frames do not depend on. ==== MUTATION [1] RE-TARGETED 2026-12-15 (FieldMain rename): the same edit with its locals as `fm->` members. ==== MUTATION(S) [3] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [2] RE-TARGETED 2026-12-16 (D8 splits: the line the code became, found by similarity, the same edit); verified KILLED by --mutate on the owner's PC."
+      "notes": "The user, 2026-10-12 (translated from Portuguese): 'in the battle against Yakra, on LOSING the battle, the game behaved as if I had won ... the game continues with the scene as if I had won, and then goes to the title screen' (their F5 ct_debug_039: loc 0C6, the Chancellor about to become Yakra; a CTFS image, tied to sizeof(CtScene)). C0/0283 sends `$7F01EC = 1` with `$2A1F` bit 5 clear to the defeat sequence C0/02A0, whose passes are `JSR C0/00EB` (C0/881E, C0/00DE, the NMI wait) until a button edge, then the fade: no C0/00BF, so no script, no mover, no drain, no draw pass -- the NMI keeps uploading the fight's last OAM less the four entries C0/B262 hides. MEASURED on the rule's cartridge: the owner's magus_scene capture teleported to loc 0C6 (`--teleport 198 7 13 0 --method jmp --frames 60`), PEEK_POKE every PC's HP to 1, A every 30 frames: the fight from f2042, `$7F01EC = 01` f3949, the ack f4067, the party fallen and the room still until the press at f4078, `$0119` 0E..00 f4079-4093, `$0100 = 0` f4094; its OAM at f4040 (the fight) and f4074 (the wait) differ in entries 0-3 only. The port ticked the VM through the wait (the scene went on: `$1600` moving from f2428) and drew the field's objects (the party standing). Now: the VM frozen while gameOver is set (no `$1600` line between the ack f2412 and the shot), and the battle compose draws the combatants alone (no effect layer, cursor, numbers, results or HUD) -- the frame at f2700 pinned by its FNV. The HP poke is the port's side of the cartridge's PEEK_POKE (the fight is lost in ~2300 frames either way). ==== 2026-10-12 RE-PINNED (fnv 4A29BE50 -> 8CA4B2AF): the wait's passes run what C0/00EB runs -- the camera, FD/C2C1 and FD/E39C (CtSceneReturnWaitFrame; the fade's C0/881E + FD/FFF7, CtSceneDefeatFadeFrame) -- so the room's own colour animation goes on through the wait, as on the cartridge (loc 0C6's records 0/1, mode 1: `$7E:2200..` changes at c4067, c4068 and c4076 of the wait); and the fight itself now runs FD/E39C's colour modes (battle.c battleObjSlotFrame). The objects stay still (no `$1600` line between the ack and the shot). ==== 2026-10-12 (2): the wait's C0/00EB from the ack's next frame -- the port held C0/0304's reload (battleReturnHold, ~15 frames) after a defeat too, which C0/0289 never reaches; graded on loc 0C6's record 0 (CGRAM $3C, `$2278`, a step every 7 frames from the ack: 1700 1000 0800 0000, the cartridge's cadence). The wait's PICTURE does not show that colour: the battle compose draws the arena with the fight's last palette (OPEN -- the cartridge's light shafts keep animating through the wait), so the shot's FNV does not grade it. || MOVED 2026-10-22 TO A RECIPE TWIN (saves/field_re/yakra_defeat_039.state = the port's own CtScene state, CT_SAVESTATE_AT 1, from tools/recipes/fxr_yakra_scene.json: the playthrough's leg 26 cut in loc 0C6 between the Chancellor's first two boxes -- a moment with no box up, which a CtScene snapshot carries whole; the owner's F5 snapshot is retired). With every PC at 1 HP the fight is lost and the defeat sequence acks at f2678 (the snapshot's f2412: this drive reaches Yakra later); the shot moves with it to f2966 (ack + 288, as before). From the ack the VM stays frozen ($1600 never changes again: one value, 0000000101020004) and loc 0C6's record 0 goes on stepping $2278 every 7 frames. The rule's cartridge from the same recipe state (PEEK_POKE every PC's HP to 1, A every 30 frames): $7F01EC = 01 at c4084, $1600 still through the wait, $2278 stepping every 7 frames (0800 0000 0800 1000 1700 1F00 ...) until the press's fade -- the same cadence; its fight comes later (the battle song's load holds the cartridge where this CtScene start, with no sound state, does not), which the port's own frames do not depend on. ==== MUTATION [1] RE-TARGETED 2026-12-15 (FieldMain rename): the same edit with its locals as `fm->` members. ==== MUTATION(S) [3] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [2] RE-TARGETED 2026-12-16 (D8 splits: the line the code became, found by similarity, the same edit); verified KILLED by --mutate on the owner's PC. ==== RE-PINNED 2026-12-30: --loadstate no longer runs the location's camera and tilemaps over the snapshot (camy 96, its own, where the entry gave 80), so the same drive's fight goes another way and is lost later: the ack at f3688, the shot at f3976 (ack + 288, as before). The still $1600 and the 7-frame cadence are as before."
     },
     {
       "name": "battle-hypno-wave-rings-rotate-vs-rule-cartridge",
@@ -22507,6 +22507,76 @@
       "notes": "THE LADDER CLIMB (user report 2026-08-29 (translated from Portuguese): 'in scene 112, when moving on the ladder, crono should change animation'). Collision shape 30 is the LADDER: C0/9BDD stores `LDA #04 / STA $5E` for it (and clamps that frame's step to +/-$10), C0/9D6A publishes $5E into $1D34, and C0/9E84's FIRST arm (9E88 `LDA $1D34` / 9E8D `BIT #04`) hands the lead anim mode $1B through the A254 tail before the $9FF7 direction table is ever consulted. Scene 112's ladder is the 7 tiles (28,9-11) + (8,19-22); this drive walks Crono up the second one. ORACLE (`--teleport 112 8 23 0` then `--monitor 1D34:1,1682:1,1683:1,0F03:1 --btnscript 10:90`): $1D34 00->04 and $1680,X 01->1B on the frame the foot enters the ladder tile, the drawn frame $0F01,X cycling 69/6A/6B/68 with a 10-frame dwell, both reverting at the top. af=107 = $6B, the third step. The free-roam selector in field.c had no $1D34 arm at all, so the ROM byte was computed and then ignored. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_nmi.c; its find is there verbatim, the same edit."
     },
     {
+      "name": "ladder-pose-menu-return-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/ladder_pose_cmp.py",
+        "menu"
+      ],
+      "env": {},
+      "expect": [
+        "ladder-pose: menu f602-f666: 65 frames, 0 differ, the lead ends on mode 00 frame 01, $1D34 00"
+      ],
+      "pin": [
+        "^ladder-pose: menu "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/ladder_pose_cmp.py",
+        "tools/leg_window_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a lead who opened the menu on a ladder stands up when it closes, as on the cartridge",
+      "mutations": [
+        {
+          "file": "src/field_collide.c",
+          "find": "  if (mw) d[0x34] = mw[FV_LEAD_SHAPE];",
+          "replace": "  /* MUT: the controller keeps its own copy of the tile mode */",
+          "why": "C0/01CC's JSR C0/7F7E clears $1D34 in the scene's WRAM; a copy that survives it keeps the lead in the frozen run (mode 06 frame 3B) after the menu, the port's fault until 2026-12-30"
+        }
+      ],
+      "notes": "Found while testing the spot of the owner's capture 017 (loc 0E6, the lead at (167,840) on the top of the ladder), which is not this fault: see ladder-pose-run-on-vs-cartridge. C0/9E84's ladder arm leaves $1680 alone for a pad that is not vertical; $1D34 is written by an accepted step (C0/9D6A) and an arrival (C0/9E22) only, and the menu's way back clears its page without an arrival. Both sides from saves/playthrough/52_factory_floor.state. disasm/notes/field_ladder_anim.md sec. 6."
+    },
+    {
+      "name": "ladder-pose-run-on-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/ladder_pose_cmp.py",
+        "run-on"
+      ],
+      "env": {},
+      "expect": [
+        "ladder-pose: run-on f209-f378: 170 frames, 0 differ, the lead ends on mode 06 frame 3B, $1D34 04"
+      ],
+      "pin": [
+        "^ladder-pose: run-on "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/ladder_pose_cmp.py",
+        "tools/leg_window_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a lead who runs onto a ladder sideways holds the first frame of his run there, as on the cartridge",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "      if (r[FV_LEAD_PREADJ_X + 1] == 0) { r[FV_OBJ_ANIM_PHASE + y] = 0; r[FV_OBJ_ANIM_TIMER + y] = 0; return; }      // 9EA4-9EAE",
+          "replace": "      if (r[FV_LEAD_PREADJ_X + 1] == 0) { ctAnimMode(r, y, 0); return; }      /* MUT: he stands instead */",
+          "why": "C0/9EA4-9EAE zeroes $1681 and $1601 and leaves $1680: a lead who stands up on the rungs is not the cartridge's"
+        }
+      ],
+      "notes": "The pose of the owner's capture 017 (2026-12-30): it is the cartridge's own. disasm/notes/field_ladder_anim.md sec. 6."
+    },
+    {
       "name": "field-ladder-arrival-tile-mode",
       "argv": [
         "build/Belthasar.exe",
@@ -22537,12 +22607,12 @@
           "edits": [
             {
               "file": "src/field_collide.c",
-              "find": "  d[0x34] = 0;\n  if (!c || !c->shp) { CtSceneArrivalPriorities(vm, 0, 0, 0, 0); return -1; }",
+              "find": "  d[0x34] = 0; if (mw) mw[FV_LEAD_SHAPE] = 0;\n  if (!c || !c->shp) { CtSceneArrivalPriorities(vm, 0, 0, 0, 0); return -1; }",
               "replace": "  /* MUT: $1D34 not cleared */\n  if (!c || !c->shp) { CtSceneArrivalPriorities(vm, 0, 0, 0, 0); return -1; }"
             },
             {
               "file": "src/field_collide.c",
-              "find": "  d[0x34] = d[0x5E];                                      // 9E20 LDA $5E / 9E22 STA $1D34",
+              "find": "  d[0x34] = d[0x5E]; if (mw) mw[FV_LEAD_SHAPE] = d[0x5E]; // 9E20 LDA $5E / 9E22 STA $1D34",
               "replace": "  /* MUT: the arrival tile's mode is never stored */"
             }
           ],
@@ -39692,7 +39762,7 @@
         },
         {
           "file": "src/battle_effects.c",
-          "find": "    const int back = !obj && !extra && (mark == 3 || (mark == 2 ? cov && !(cov[i] & 3) : !mb));",
+          "find": "    const int back = !obj && !extra && (mark == 3 || (mark == 2 ? !arena : !mb));",
           "replace": "    const int back = 1;   /* MUT: the sub screen read as the backdrop */",
           "why": "the sub-screen pixel is the arena (and the sprites) under the crystal; the fixed colour (0 here) leaves the crystal opaque"
         },
@@ -54389,7 +54459,7 @@
         "tools/inn_wake_cmp.py"
       ],
       "expect": [
-        "inn-wake: first lit c191 p316; 800 frames compared, 0 differ"
+        "inn-wake: first lit c191 p324; 800 frames compared, 0 differ"
       ],
       "pin": [
         "^inn-wake: "
@@ -54405,7 +54475,7 @@
       "tier": "full",
       "timeout_s": 600,
       "note_pass": "the 600 A.D. inn's bedroom with Crono and Lucca: 800 frames identical to the cartridge's (the party-slot calls 05/06/07 target $0197 + slot)",
-      "notes": "USER REPORT 2026-10-04 (translated from Portuguese): 'when sleeping at the inn with lucca in the party, there was a bug' (saves/field_re/inn_lucca_007.state, the port's CTFS state at the 600 A.D. inn's 'Register? Yes'). The bedroom (loc 0x75) wakes the party with obj0's `05 00 13` / `07 02 13`, the PARTY-SLOT calls C0/61E9 / 6214: `LDA $7F2001,X / TAX / LDA $97,X` takes the target from $0197 + slot (the object hosting that member, an X offset) and `BRL`s into op 0x02 / 0x04's bodies; an empty slot (BMI) skips the op (ip + 3, SEC). move.c's graded runner had it; ct_vm.c's live runner took 1 + slot / 2, so with Crono + Lucca ($0197 = 02 06 80) the call woke obj2 -- Marle's empty object -- and Lucca (obj3) never ran her fn3: she vanished from her bed at +60, and op 0xDA's release walked her from it. Measured: with the fix 800 frames identical from the first lit frame (the sit-up, the walk out, the walk back to Crono at op 0xDA, control at its `E3 01`); without it 733 differ from +67. The SPC is seeded under the rule (CT_AUDIO_SEEDSTATE) because the cold driver priced obj0's `EA 02` (song load, JSL C7/0004) at 4 frames where the cartridge's SPC takes 44, and the port's own seeded SPC 44. || MOVED 2026-10-22 TO RECIPE TWINS ON BOTH SIDES (the cartridge's saves/field_re/inn600_tele/inn600_yesno.state = tools/recipes/fxr_inn600_*.json from the recipe chain's Cathedral door; the port's saves/field_re/inn_lucca_007.state = the port's own CtScene state, CT_SAVESTATE_AT 1, from tools/recipes/fxr_inn600_prompt.json -- the same inn, the 'Register? Yes' prompt waiting; the owner's F5 snapshot is retired): 800 frames compared from each side's first lit frame of loc 075, 0 differ. Only the port's first lit frame moved (p314 -> p316: the run starts from a fresh seed's prompt, not the snapshot's). ==== MUTATION RE-TARGETED 2026-12-16 (F11, the scheduler in one body, PR #280): the code it edited is gone -- the slot lookup is CtVmSchedFamily's (move.c) now; the same old convention there."
+      "notes": "USER REPORT 2026-10-04 (translated from Portuguese): 'when sleeping at the inn with lucca in the party, there was a bug' (saves/field_re/inn_lucca_007.state, the port's CTFS state at the 600 A.D. inn's 'Register? Yes'). The bedroom (loc 0x75) wakes the party with obj0's `05 00 13` / `07 02 13`, the PARTY-SLOT calls C0/61E9 / 6214: `LDA $7F2001,X / TAX / LDA $97,X` takes the target from $0197 + slot (the object hosting that member, an X offset) and `BRL`s into op 0x02 / 0x04's bodies; an empty slot (BMI) skips the op (ip + 3, SEC). move.c's graded runner had it; ct_vm.c's live runner took 1 + slot / 2, so with Crono + Lucca ($0197 = 02 06 80) the call woke obj2 -- Marle's empty object -- and Lucca (obj3) never ran her fn3: she vanished from her bed at +60, and op 0xDA's release walked her from it. Measured: with the fix 800 frames identical from the first lit frame (the sit-up, the walk out, the walk back to Crono at op 0xDA, control at its `E3 01`); without it 733 differ from +67. The SPC is seeded under the rule (CT_AUDIO_SEEDSTATE) because the cold driver priced obj0's `EA 02` (song load, JSL C7/0004) at 4 frames where the cartridge's SPC takes 44, and the port's own seeded SPC 44. || MOVED 2026-10-22 TO RECIPE TWINS ON BOTH SIDES (the cartridge's saves/field_re/inn600_tele/inn600_yesno.state = tools/recipes/fxr_inn600_*.json from the recipe chain's Cathedral door; the port's saves/field_re/inn_lucca_007.state = the port's own CtScene state, CT_SAVESTATE_AT 1, from tools/recipes/fxr_inn600_prompt.json -- the same inn, the 'Register? Yes' prompt waiting; the owner's F5 snapshot is retired): 800 frames compared from each side's first lit frame of loc 075, 0 differ. Only the port's first lit frame moved (p314 -> p316: the run starts from a fresh seed's prompt, not the snapshot's). ==== MUTATION RE-TARGETED 2026-12-16 (F11, the scheduler in one body, PR #280): the code it edited is gone -- the slot lookup is CtVmSchedFamily's (move.c) now; the same old convention there. ==== RE-PINNED 2026-12-30 (p316 -> p324): --loadstate no longer runs the location's camera and tilemaps over the snapshot; the 800 frames are the cartridge's as before."
     },
     {
       "name": "ow-party-follower-walks-the-trail-vs-rule-cartridge",
@@ -56777,8 +56847,8 @@
         },
         {
           "file": "src/battle_effects.c",
-          "find": "      if (btFxEdgesKept(mem, at >=",
-          "replace": "      if (0 && btFxEdgesKept(mem, at >=",
+          "find": "    if (btFxEdgesKept(rd, p >=",
+          "replace": "    if (line < CT_FIGHT_LINES && btFxEdgesKept(rd, p >=",
           "why": "the display's taller picture: under the screen the disc goes on as a column"
         }
       ]
@@ -57236,8 +57306,8 @@
       "mutations": [
         {
           "file": "src/fieldnative.c",
-          "find": "      const int iris = fx && fx->irisOn && y1 < 224 && xv >= fx->irisL[y1] && xv <= fx->irisR[y1];",
-          "replace": "      const int iris = fx && fx->irisOn && y1 < 224 && xv >= fx->irisL[y1] && xv < fx->irisR[y1];   /* MUT: the iris row's right edge exclusive */",
+          "find": "irisB = (fx->irisR[y1] + 1L) * k;",
+          "replace": "irisB = fx->irisR[y1] * (long)k;   /* MUT: the iris row's right edge exclusive */",
           "why": "window 1's span is inclusive of both edges (the PPU's x >= left && x <= right); the native drawer's iris row excluding its right edge leaves BG1/BG2 on at one column of every iris row the composed frame masks"
         },
         {
@@ -57285,7 +57355,7 @@
         "tools/playthrough/route.txt"
       ],
       "expect": [
-        "motion-still: chancellor: 2961 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 115825, over all 0; seen through 3590568, hidden 0; at two places 0",
+        "motion-still: chancellor: 2961 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 115825, over all 0; seen through 3008856, hidden 0; at two places 0",
         "motion-still: trees: 3773 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 0, over all 32026; seen through 0, hidden 0; at two places 0",
         "motion-still: hall: 207 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 0, over all 0; seen through 0, hidden 0; at two places 0",
         "motion-still: pillars: 301 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 0, over all 0; seen through 570284, hidden 0; at two places 0",
@@ -57300,7 +57370,7 @@
       ],
       "timeout_s": 900,
       "note_pass": "the frames between (a mod) redraw a frame from its own owners as the frame itself, with sprites behind BG3's priority 1 and seen through the light and the snow, and one sprite over another of another priority",
-      "notes": "disasm/notes/field_bg3_wave_and_obj_under_bg.md sec. 9. The owner's report: the Chancellor over his table with the frames between on. `placed`, `placed-1d9`: the lead put elsewhere by a script (leg 31's f3513, leg 131's f3784, as fourteen more legs'); the frame's list held him at two places.",
+      "notes": "disasm/notes/field_bg3_wave_and_obj_under_bg.md sec. 9. The owner's report: the Chancellor over his table with the frames between on. `placed`, `placed-1d9`: the lead put elsewhere by a script (leg 31's f3513, leg 131's f3784, as fourteen more legs'); the frame's list held him at two places. ==== RE-PINNED 2026-12-30 (chancellor, seen through 3590568 -> 3008856): --loadstate starts with the snapshot's own camera; still 0 differ, 0 hidden.",
       "mutations": [
         {
           "file": "src/field.c",
@@ -57501,8 +57571,8 @@
         },
         {
           "file": "src/fieldnative.c",
-          "find": "if (spfRow[X] && !bare && ",
-          "replace": "if (spfRow[X] && ",
+          "find": "if (spf1 && !bare && ",
+          "replace": "if (spf1 && ",
           "why": "a sprite of the sub screen shows through the disc"
         },
         {
@@ -57528,6 +57598,51 @@
           "find": "fx->irisOff = g_frameWin.bgMask;",
           "replace": "fx->irisOff = 0;",
           "why": "the drawer is told which layer the window takes: BG1's tiles come back inside the circle"
+        }
+      ]
+    },
+    {
+      "name": "frames-between-the-gates-disc-glides",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/native_fx_check.py",
+        "glide"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/native_fx_check.py",
+        "saves/field_re/telepod_entry09.flags"
+      ],
+      "expect": [
+        "native-fx: glide: opening: 29 frames, 29 move the edge, 29 start at the last frame's, 26 of them in its colour, 29 are halfway; closing: 29 frames, 28 move the edge, 29 start at the last frame's, 24 of them in its colour, 29 are halfway"
+      ],
+      "pin": [
+        "^native-fx: "
+      ],
+      "timeout_s": 300,
+      "note_pass": "between two frames (a mod) the gate's disc is between the sizes the two frames give it, as the figures inside it are, and its swirl reaches its edge",
+      "notes": "2026-12-30 (the owner's F5 in 0E3: is the gate's disc the right size? A MOD, outside the ROM mandate). The frame's disc is the cartridge's to the pixel (disasm/notes/field_iris_window.md sec. 13); the pictures between two frames had this frame's disc from t = 0 on, a pixel of radius ahead of the figures. Its rows now go from the last frame's to this one's. What is seen inside the circle alone (a priority-0 / 1 sprite pixel BG1 / BG2 beats: the swirl, and the party while it is under the map) is recorded as such with its colour (CtMotFrame.spx.low), since the edge at t is not the frame's. Before: 0 start at the last frame's, 0 halfway. Not every first column has the last frame's colour: the swirl turns between them.",
+      "mutations": [
+        {
+          "file": "src/fieldnative.c",
+          "find": "abs(fx->circR - was->circR) <= 2",
+          "replace": "0",
+          "why": "the drawer of before: the disc has this frame's size at every moment"
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": "cur->spx[n].low ? 3 : ",
+          "replace": "",
+          "why": "the swirl stands past the edge while the disc opens"
+        },
+        {
+          "file": "src/field_sprite.c",
+          "find": "if (fw->bgOn && !fw->mapPart) CtMotSpriteLow(",
+          "replace": "if (0) CtMotSpriteLow(",
+          "why": "what the frame's own circle hides has no colour: BG3 shows in the rim while the disc closes"
         }
       ]
     },
@@ -57662,13 +57777,13 @@
         },
         {
           "file": "src/fieldnative.c",
-          "find": "if (mp && (!spfRow[X] || ",
+          "find": "if (mp && (!spf1 || ",
           "replace": "if (mp && (1 || ",
           "why": "the drawer of before: the margins over every figure (low, bg2, bg3)"
         },
         {
           "file": "src/fieldnative.c",
-          "find": "((mw & CT_MOT_HIGH) && spfRow[X] != 2)",
+          "find": "((mw & CT_MOT_HIGH) && spf1 != 2)",
           "replace": "0",
           "why": "a figure over the margins' high layer (high)"
         },
@@ -59067,9 +59182,9 @@
       "notes": "2026-12-12 (docs/ROADMAP.md X5, issue #47; a MOD, outside the ROM mandate: the vanilla picture runs none of this). Surveyed all 56 single techs in the forest's fight at 16:9 for a seam at the view's edge; the Flare (Lucca's tech 7) was the one whose layer stopped there: its BG3 uses 16-pixel tiles on a 512-wide map and the effect fills only the view's 256 columns, so the side's own samples are blank. btFxRowPixels now mirrors the view's BG3 columns beside the view on a line with no BG3 pixel of its own out there (a line that has some keeps them). Before: seam rows 133 of 143, the side's mean 84 85 38 (the forest); after: 88 (inner 75), 204 92 45. ==== 2026-12-30: the disc's own edge goes on in the side (wide-battle-fx-shapes-keep-their-form-in-the-sides), so the forest shows past it: the side's mean 204 92 45 -> 125 87 41, the seam rows the same.",
       "mutations": [
         {
-          "file": "src/battle_effects.c",
-          "find": "      mir3 = 1;\n",
-          "replace": "      mir3 = 0;\n",
+          "file": "src/battle_fxpic.c",
+          "find": "  if (c->whole) { x &= 511;",
+          "replace": "  if (c->whole) { if (x < 0 || x > 255) return CT_FXPIC_NOTHING; x &= 511;   /* MUT */",
           "why": "No mirror beside the view: the Flare's fire stops at column 255 again (seam on 133 of 143 lines, the side keeps the forest's colours)."
         }
       ]
@@ -59091,6 +59206,7 @@
       ],
       "expect": [
         "wide-fx: edges beams f708: lit lines at column 250 39-141, 300 10-150, 350 8-150, 390 8-150",
+        "wide-fx: edges level f735: lit lines at column 250 104-110, 300 106-108, 350 92-111, 390 89-108",
         "wide-fx: edges disc f964: lit lines at column 250 38-150, 300 70-150, 350 none, 390 none"
       ],
       "pin": [
@@ -59111,6 +59227,300 @@
           "find": "x4f + (line - y51) * dx / dy;",
           "replace": "x4f + (line - y51) * dx * 2 / dy;   /* MUT */",
           "why": "the beams' line leans twice as much past the view: they bend at its edge"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "  if (!dy && !s[BR_FX_LINE_ANGLE]) { btFxHalfPlaneLevel(s, buf, w); return; }\n",
+          "replace": "  if (0) btFxHalfPlaneLevel(s, buf, w);   /* MUT */\n",
+          "why": "the frame a beam passes the horizontal has no edges for the sides: the whole side lights up over it (level)"
+        }
+      ]
+    },
+    {
+      "name": "wide-battle-fx-scatter-spreads-over-the-sides",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "discs"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/wide_fx_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "wide-fx: discs combo 4A: 34 frames, 34 with a disc past column 300; covered: view 24%, side 35%, of it the view's mirror 31%; f1028: lines at column 250 0-59, 256 0-54, 264 0-84, 280 0-112"
+      ],
+      "pin": [
+        "^wide-fx: discs "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen (a mod): an effect that scatters figures over the screen (Antipode 3's discs) scatters more past it by its own life, moments and spacing -- no mirror of the view's, and the disc the view's edge cuts is whole",
+      "notes": "2026-12-30 (a MOD, outside the ROM mandate; the owner's decision: spread over the sides, not as a reflection, by the same scattering logic). Such an effect is a flip-book of BG3 pages (CD/107D's layout, a page an op of the program's CD/1674 -> CD/0607): src/battle_fxscatter.c reads the one life its figures share and their births back from the pages and gives the sides births of their own. disasm/notes/battle_effect_orbit.md sec. 14. The mirror's share is what chance gives at that cover (a copy reads 100%). Before: the view's discs alone, 0 frames past column 300; before that their mirrored copies.",
+      "mutations": [
+        {
+          "file": "src/battle_fxpic.c",
+          "find": "  s_pic.scatter = h && CtBattleFxScatterMake(h, x, y);\n",
+          "replace": "  s_pic.scatter = 0;   /* MUT: no effect is a scatter */\n",
+          "why": "the discs stand on the view alone: none past column 300"
+        },
+        {
+          "file": "src/battle_fxscatter.c",
+          "find": "    if (i < b->from || i >= s_stages) continue;\n",
+          "replace": "    if (i < b->from || i >= s_stages || b->h) continue;   /* MUT: the game's own alone */\n",
+          "why": "the births around the page are never drawn: the side keeps only the discs the edge cuts"
+        }
+      ]
+    },
+    {
+      "name": "wide-battle-fx-bolt-stands-once",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "bolts"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/wide_fx_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "wide-fx: bolts f815: 489 pixels in the side",
+        "wide-fx: bolts f845: 0 pixels in the side"
+      ],
+      "pin": [
+        "^wide-fx: bolts "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen (a mod): a figure drawn once into BG3's map (Shock's bolts) stands once -- not repeated in the side when it is clear of the view's edge, going on alone when the edge cuts it",
+      "notes": "2026-12-30 (a MOD, outside the ROM mandate). Effect 22's bolts are single drawings with no life they share, so they are no scatter (disasm/notes/battle_effect_orbit.md sec. 13 and 14): src/battle_fxpic.c mirrors only the pixels joined to the map's edge. Before: every bolt mirrored in the side.",
+      "mutations": [
+        {
+          "file": "src/battle_fxpic.c",
+          "find": "  return (s_pic.px[c->row][x] & cut) == cut ? x + c->page0 : CT_FXPIC_NOTHING;\n",
+          "replace": "  return x + c->page0;   /* MUT: every figure mirrored */\n",
+          "why": "the bolt clear of the edge comes back mirrored in the side"
+        },
+        {
+          "file": "src/battle_fxpic.c",
+          "find": "  if (!ringCloses(CUT_RIGHT)) markCut(CUT_RIGHT, open);\n",
+          "replace": "  /* MUT: no figure is cut by the right edge */\n",
+          "why": "the bolt the edge cuts stops there"
+        }
+      ]
+    },
+    {
+      "name": "battle-fx-scatters-read-back",
+      "tier": "quick",
+      "argv": [
+        "build/ct.exe",
+        "--sweepfxscatter"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "fxscatter effect 00: 19 pages, 7 stages, 8 births on the page and 31 around it (0 reach into it); 68 of the page's 262295 pixels drawn otherwise",
+        "fxscatter effect 1C: 13 pages, 8 stages, 29 births on the page and 112 around it (0 reach into it); 8 of the page's 97260 pixels drawn otherwise",
+        "fxscatter effect 3F: 13 pages, 8 stages, 22 births on the page and 56 around it (0 reach into it); 388 of the page's 70160 pixels drawn otherwise",
+        "fxscatter effect 66: 19 pages, 7 stages, 8 births on the page and 31 around it (0 reach into it); 68 of the page's 262295 pixels drawn otherwise",
+        "fxscatter effect 77: 13 pages, 8 stages, 22 births on the page and 56 around it (0 reach into it); 388 of the page's 70160 pixels drawn otherwise",
+        "sweepfxscatter: 5 of 139 effects are scatters"
+      ],
+      "pin": [
+        "^fxscatter ",
+        "^sweepfxscatter:"
+      ],
+      "timeout_s": 60,
+      "note_pass": "of the 139 battle effects' BG3 pages the five that scatter one figure's life over the screen are told apart, read back to the pixel but for figures that meet, and none of the births around the page reaches into it",
+      "notes": "2026-12-30 (the widescreen's scatter, a MOD: the vanilla picture runs none of this). Builds every effect's pages as CD/107D does and reads them with src/battle_fxscatter.c. Effects 00 / 66 (Antipode 3; an enemy's 49), 1C (Fire 2), 3F / 77 (enemy techs 43, 9A). The pixels drawn otherwise are cells the game's pages give to one of two figures that meet. disasm/notes/battle_effect_orbit.md sec. 14.",
+      "mutations": [
+        {
+          "file": "src/battle_fxscatter.c",
+          "find": "      if (at[j].page == at[i].page + 1 && ",
+          "replace": "      if (at[j].page == at[i].page + 2 && ",
+          "why": "a stage is followed by the one a page later: read two pages apart, the life loses its stages"
+        },
+        {
+          "file": "src/battle_fxscatter.c",
+          "find": "up = y0 <= 2 ? ABOVE : 0,",
+          "replace": "up = ABOVE,",
+          "why": "Lavos' rain falls on the page's lower rows only: blasts would stand above rows the game leaves free"
+        },
+        {
+          "file": "src/battle_fxscatter.c",
+          "find": "        while (b.y + h > 0 && b.y - h < 2 * N && b.x + w > 0 && b.x - w < 2 * N);\n",
+          "replace": "        while (0);   /* MUT: anywhere */\n",
+          "why": "a birth of the sides reaches into the page, where the 256 columns must stay the game's"
+        }
+      ]
+    },
+    {
+      "name": "wide-battle-fx-crosses-the-views-first-and-last-line",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "joins"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "saves/battle_re/loc070_imps_roly_pre.lakewram",
+        "tools/wide_fx_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "wide-fx: joins flare 480x270: 15 pictures with the disc over the view's first line, 0 with that line plain",
+        "wide-fx: joins flare 398x224: 16 pictures with the disc over the view's first line, 0 with that line plain",
+        "wide-fx: joins frog 480x270: 60 pictures with the frog over the view's first line, 0 with a band under it",
+        "wide-fx: joins frog 398x224: 60 pictures with the frog over the view's first line, 0 with a band under it",
+        "wide-fx: joins combo 39 480x270: 23 lines above the view and 23 under it with the ring, 0 of another colour than 96 lines in"
+      ],
+      "pin": [
+        "^wide-fx: joins "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen and the bottom lines (mods): a tech's disc has no plain line where the view begins, and Aura Whirl's colour bands go on above and below the view",
+      "notes": "2026-12-30 (the owner: one unlit line across the Flare's disc; a MOD, outside the ROM mandate). At a room's bottom the picture is held a line lower (fillHold / bRaise: 'Fill the bottom lines' and the display's picture), so its first line is the SNES's line -1: the compose drew the effect on the SNES's lines alone and put that line back as the plain arena, and the extra lines counted from the view's first row, a line off. Those lines now take the effect as the extra lines do (field_bcompose.c battleRaisedLine, CtBattleFxBandLine by the SNES's own line). The registers past the picture's edge are counted on from the arena's row there (battle_effects.c btFxPastTake): the colour ramp at $BB05 (CD/2D51) is 96 records that go round, and the extra lines held the last line's colour, a flat black end of the ring. Before: 15 and 16 pictures with a plain line, 26 lines of another colour. 2026-12-31: Frog Squash's body takes the ramp, whose first entries set one channel each, so the game's own first 1-4 lines keep the last picture's colours: under the lines a mod shows above them they were a bright band (btFxRampTop). Before: 2 pictures of 55 in each.",
+      "mutations": [
+        {
+          "file": "src/field_bcompose.c",
+          "find": "  if (CtBattleFxBandLine(&fx, W, &g_frameFight, &fm->liveHost, x0, y - fm->bRaise)) ",
+          "replace": "  if (0 && CtBattleFxBandLine(&fx, W, &g_frameFight, &fm->liveHost, x0, y - fm->bRaise)) ",
+          "why": "the held picture's first line stays the plain arena: a line across the disc"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "btFxRampAt(&o->under[k], mem, rec, CT_FIGHT_LINES + k - at);",
+          "replace": "btFxRampAt(&o->under[k], mem, rec, CT_FIGHT_LINES - at);",
+          "why": "the lines under the view hold its last line's colour: the ring ends in one flat colour"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "  if (goOn || (!tail && battleFxPictureAbove())) btFxRampTop(o, mem);",
+          "replace": "  if (goOn) btFxRampTop(o, mem);",
+          "why": "the frog has a band of the last picture's colours under its first line"
+        }
+      ]
+    },
+    {
+      "name": "wide-battle-fx-colours-beside-the-windows-at-the-top",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "hud"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/wide_fx_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "wide-fx: hud combo 39: 18 frames with the ring beside the windows, 0 pixels change with the windows at the top"
+      ],
+      "pin": [
+        "^wide-fx: hud "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen (a mod): beside the battle windows at the top, Aura Whirl's ring has each line's own colour, as with the windows at the bottom",
+      "notes": "2026-12-30 (the owner: the skills' effects still do not go on in the sides, Aura Whirl; a MOD, outside the ROM mandate). The lines beside the windows take the effect's registers of the nearest arena row (btFxBandRow), and the colour ramp's records (channel 3, one line each, a record sets some of the three channels and the rest hold) were walked from that row down only: right under the arena (windows at the bottom), but with the windows at the top every line beside them kept the colour of the arena's first row, a flat dark wedge in the ring. They are now read backwards from the line itself, each channel as the last record up to it set it. The case casts the tech twice in the forest, $EC poked as the target hand moves the windows (C1/1A60). Before: 10472 pixels.",
+      "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "if (line < best) btFxRampAt(&R, rd,",
+          "replace": "if (line < best - 999) btFxRampAt(&R, rd,",
+          "why": "the lines over the arena keep the colour of its first row: a flat wedge beside the windows"
+        }
+      ]
+    },
+    {
+      "name": "wide-battle-fx-ring-leaves-the-picture",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "ring"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "saves/battle_re/gato_wait.lakewram",
+        "tools/wide_fx_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "wide-fx: ring combo 39: 30-31 columns thick, 2/3 a frame past the cap, last seen on line 130 at f1051",
+        "wide-fx: ring colours forest: 0 of 1655 lines broken",
+        "wide-fx: ring colours GATO: 0 of 1235 lines broken"
+      ],
+      "pin": [
+        "^wide-fx: ring "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen (a mod): Aura Whirl's ring goes on past the game's own screen, as thick as it was, until it has left the picture, and its colours run on over the first line and beside the windows",
+      "notes": "2026-12-30 (the owner: the ring must keep growing until it is out of the wide picture; one of its lines was broken; a MOD, outside the ROM mandate). Program 03's loops stop the ring at a radius of 80 (160 columns) and its hole closes it there: 12 columns thick at the least and gone at f1002 before. src/battle_fxwide.c follows op 8B's circles and goes on with them at their pace (battle_fx_program_census.md, \"A circle past the game's own screen\"). The broken lines were two: the first line of a picture held a line lower (Fill the bottom lines) took no effect at all, and the lines under the bottom windows held one colour of the ramp (56 of 1184 lines in GATO's room before). A jump of two records stands at line 64, where the battle NMI's cut falls while the ramp turns: the game's own.",
+      "mutations": [
+        {
+          "file": "src/battle_fxwide.c",
+          "find": "s_now.on[w] = c->live && c->dR > 0",
+          "replace": "s_now.on[w] = 0 && c->live && c->dR > 0",
+          "why": "no circle goes on: the ring thins and vanishes inside the wide picture"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "o->side[l] = 1; btFxRampAt(&o->band[l]",
+          "replace": "o->side[l] = 1; if (l < 0) btFxRampAt(&o->band[l]",
+          "why": "the lines past the ramp's table hold its last colour beside the bottom windows"
+        },
+        {
+          "file": "src/field_bcompose.c",
+          "find": "        battleRaisedLine(fm, bwRaiseTop, bwW, bx0, y, bwTopCov",
+          "replace": "        if (y > 99) battleRaisedLine(fm, bwRaiseTop, bwW, bx0, y, bwTopCov",
+          "why": "the raised picture's first line takes no effect: a broken line across the ring"
+        }
+      ]
+    },
+    {
+      "name": "wide-battle-sprites-past-the-view-are-drawn-whole",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "sprites"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/wide_fx_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "wide-fx: sprites combo 47 f927: 50 pixels at columns 256-258, 488 past them"
+      ],
+      "pin": [
+        "^wide-fx: sprites "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen (a mod): a fight's sprites that stand past the game's own 256 columns are drawn there: Falcon Hit's Crono comes in whole",
+      "notes": "2026-12-30 (the owner: the skills' effects still do not go on in the sides; a MOD, outside the ROM mandate). The fight's OAM entries were plotted into the 256 view alone, so a fighter or an effect's sprite at its edge was cut there. battleSideSprites (src/field_bcompose.c) draws the rest of each entry in the sides, under the arena's priority tiles and the line's effect (CtBattleFxSideSpriteMix); battleMotWiden hands the pixels to the frames between. What the game itself does not write to OAM (a sprite wholly past the screen) stays out. Before: 0 and 0 pixels (45 and 212 with it; since 2026-12-31 the later frame has the trail in the side too). Compared over the 116 techs in GATO's fight and 38 fights of the playthrough: no pixel of the 256 view changes.",
+      "mutations": [
+        {
+          "file": "src/field_bcompose.c",
+          "find": "x = p->placed ? p->atX : x9 >= SIDE_WRAP ? x9 - 512 : x9, top",
+          "replace": "x = p->x, top",
+          "why": "an entry past column 255 is taken for one at the far left: nothing of Crono at the right edge"
         }
       ]
     },
@@ -59281,6 +59691,7 @@
         "home",
         "launch",
         "tank",
+        "door",
         "sea"
       ],
       "inputs": [
@@ -59294,14 +59705,15 @@
         "wide-scenes: home loc 070: 0 pops; 12 pictures, 0 without the game's own 256 columns; the game's run: same",
         "wide-scenes: launch loc 0F3: 0 pops; 11 pictures, 0 without the game's own 256 columns; the game's run: same",
         "wide-scenes: tank: 24 pictures, 0 without its body, 0 without its wheel",
+        "wide-scenes: door: 286 pictures, 0 with the head over the tower (100 with the option off), 0 steps back or over a pixel; rolls 68 px; 0 without the wheel in its place; 0 unlike the game's once it stands there; a snapshot in the wait and one in the roll, loaded: 40 pictures, 0 unlike the run's; 0 pops; the game's run: same",
         "wide-scenes: sea: 0 px of the sides are not the sea"
       ],
       "pin": [
         "^wide-scenes: "
       ],
       "timeout_s": 600,
-      "note_pass": "the widescreen (a mod): Truce Canyon's bird stays hidden in the view on the way back, the Epoch's launch shows its shaft, the Dragon Tank rolls in with its body and its wheel, and the winged Epoch has the sea alone at both sides",
-      "notes": "2026-12-30, four defects of the widescreen the owner's reports led to. The vanilla picture runs none of it. disasm/notes/wide_side_scenes.md sec. 8.",
+      "note_pass": "the widescreen (a mod): Truce Canyon's bird stays hidden in the view on the way back, the Epoch's launch shows its shaft, the Dragon Tank rolls in with its body and its wheel -- with its head clear of the tower's wall under the scene adjustments, also from a snapshot --, and the winged Epoch has the sea alone at both sides",
+      "notes": "2026-12-30, four defects of the widescreen the owner's reports led to, and the place the tank waits at (his choice, from pictures: map column 100, its head clear of the tower's wall and its body still in the door), which a snapshot loaded in the wait or in the roll finds again. The vanilla picture runs none of it. disasm/notes/wide_side_scenes.md sec. 8 and 9.",
       "mutations": [
         {
           "file": "src/field_wide_scenes.c",
@@ -59338,6 +59750,42 @@
           "find": "(hostWideW() > CAMW && fieldWideSceneFront(f->loc))",
           "replace": "0",
           "why": "The sea ends at the room's edge."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "{ 0x01C, 15, SIDE_AHEAD, 14, 0x0057, TO_RIGHT, 0x04, 0, 0x04, 0x09, 100, 168 }",
+          "replace": "{ 0x01C, 15, SIDE_AHEAD, 14, 0x0057, TO_RIGHT, 0x04, 0, 0x04, 0x09, 72, 168 }",
+          "why": "The wheel waits over the door, without its tank."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "ax < x0 || lx >= x1 ||",
+          "replace": "ax < x0 || ax >= x1 ||",
+          "why": "The body is the game's a frame before the head, which goes behind it."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "|| !CtSettingsGet()->sceneAdjust) return 0;",
+          "replace": "|| !CtSettingsGet()) return 0;",
+          "why": "The tank waits farther along with the option off."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "if (g_fieldObjs.e[e].owner == o) g_fieldObjs",
+          "replace": "if (g_fieldObjs.e[e].owner == -2) g_fieldObjs",
+          "why": "The game's own tank rolls behind it."
+        },
+        {
+          "file": "src/field_setup.c",
+          "find": "if (!fm->stateRestored) CtSceneLoadCameraEntry(",
+          "replace": "CtSceneLoadCameraEntry(",
+          "why": "A snapshot starts with the camera a location's entry gives it, not its own."
+        },
+        {
+          "file": "src/field_setup.c",
+          "find": "if (fm->stateRestored) g_fieldVramFillPending = 0;",
+          "replace": "if (0) g_fieldVramFillPending = 0;",
+          "why": "The entry's tilemaps are built over the snapshot's camera: a strip of the drawbridge is missing."
         }
       ]
     },
@@ -59704,6 +60152,67 @@
       ]
     },
     {
+      "name": "wide-battle-fx-goes-on-past-the-games-screen",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "past"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.lakewram",
+        "tools/wide_fx_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "wide-fx: past trail combo 47 f1017: columns 0-397, 398 lit of 0-397",
+        "wide-fx: past cone tech 4C f515: lines at column 120 37-174, 72 22-188, 40 13-149, 1 1-161",
+        "wide-fx: past wedge tech 92 f466: lines at column 150 7-89, 112 7-65, 80 7-46, 40 7-21; f494 (no wedge): 16 white pixels in the sides",
+        "wide-fx: past thrown tech 6D f498-558: 11 pictures, 0 with a figure in the lower half of the sides",
+        "wide-fx: past closed tech 23 f568: over 5000 pixels of the ring in the view, 0 in the sides",
+        "wide-fx: past dark tech 4C f509 522x224: the last column's mean 211, the room's beside it 233"
+      ],
+      "pin": [
+        "^wide-fx: past "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen (a mod): a beam, a cone and a trail go on past the game's own 256 columns with their form, a figure thrown over the top does not come in again below, and the black past a room flashes with it",
+      "notes": "2026-12-31 (the audit of every tech in the wide picture; a MOD, outside the ROM mandate). A polygon's corners are bytes kept inside the screen (CD/1B42: x 08..F8; D1/F9AF, CD/3685, CD/3952), so a shape that leaves it ends on an upright side there: its edges go on past it (battle_effects.c btFxPolySides). The OAM entry's line is a byte (CF/EB60): the sides place a piece by the compose's own sums (frame.h CtFramePiece atX / atY). A ring as wide as the screen touches the map's edge and is whole (battle_fxpic.c ringCloses). A palette flash has no black to light past the room (field_wide.c fieldFightDark). Before: columns 79-319, 241 lit; cone 22-139 at columns 40 and 1; wedge 7-65 at 80 and 40, 3601 pixels with no wedge; 2 pictures with a figure below; 4574 pixels of a mirrored ring; last column's mean 0.",
+      "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "    if (e->reach && battleFxPictureWide()) {",
+          "replace": "    if (0 && e->reach && battleFxPictureWide()) {",
+          "why": "Falcon Hit's trail keeps the game's gap of 8 columns at each edge of the view, with the trail on both sides of it"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "  if (!any) return;\n  BtFxAbove* const above",
+          "replace": "  if (any >= 0) return;\n  BtFxAbove* const above",
+          "why": "the cone and the wedge go on as flat bars, the view's edge column repeated"
+        },
+        {
+          "file": "src/field_bcompose.c",
+          "find": "x = p->placed ? p->atX : x9 >= SIDE_WRAP ? x9 - 512 : x9, top = p->placed ? p->atY : p->y;",
+          "replace": "x = x9 >= SIDE_WRAP ? x9 - 512 : x9, top = p->y;",
+          "why": "the figure thrown over the top comes in again at the bottom of the sides"
+        },
+        {
+          "file": "src/battle_fxpic.c",
+          "find": "  if (!ringCloses(CUT_LEFT)) markCut(CUT_LEFT, open);",
+          "replace": "  markCut(CUT_LEFT, open);",
+          "why": "the shock ring at its widest has an arc of its mirror beside it"
+        },
+        {
+          "file": "src/field_frames.c",
+          "find": "fieldFightDark(CtFieldScenePalette(sd), fm->battlePhase != 0, m->edge.dark);",
+          "replace": "fieldFightDark(CtFieldScenePalette(sd), 0, m->edge.dark);",
+          "why": "a flash of the arena's palettes ends in black bars at the room's edge"
+        }
+      ]
+    },
+    {
       "name": "wide-battle-fx-figure-is-drawn-once",
       "tier": "full",
       "argv": [
@@ -59722,7 +60231,7 @@
         "wide-sides: figure frog-squash: 64 pictures, 0 with the figure mirrored (most 0 blocks); f1138: 416 px of its own beside the view",
         "wide-sides: figure iceberg: 22 pictures, 0 with the figure mirrored (most 0 blocks); f792: 6110 px of its own beside the view",
         "wide-sides: figure frog-squash 21:9 522x224: f1072: 0 px right of column 384",
-        "wide-sides: figure frog-squash display 480x270: f1098: 17982 px above the view; f1170: 76 px above the view"
+        "wide-sides: figure frog-squash display 480x270: f1098: 17962 px above the view; f1170: 36 px above the view"
       ],
       "pin": [
         "^wide-sides: "
@@ -59738,15 +60247,15 @@
           "why": "Frog Squash's anchor is 0: its frog is moved by the offset `$CA5E` alone, and comes back mirrored in the sides."
         },
         {
-          "file": "src/battle_effects.c",
-          "find": "    if (past && (bg3Main || sub3) && !gBattleFxBg3Placed) {\n",
-          "replace": "    if (past && (bg3Main || sub3)) {   /* MUT: mirrored above the view */\n",
+          "file": "src/battle_fxpic.c",
+          "find": "  if (!h || placed || s_pic.scatter) { s_pic.on = 0; return; }\n",
+          "replace": "  if (!h || s_pic.scatter) { s_pic.on = 0; return; }   /* MUT: a placed figure taken for a picture */\n",
           "why": "The taller picture's extra lines mirror the frog upside down above the view (f1170)."
         },
         {
-          "file": "src/battle_effects.c",
-          "find": "      const int far3 = xs < -once || xs >= 256 + once;\n",
-          "replace": "      const int far3 = 0; (void)once;   /* MUT: every copy of the map */\n",
+          "file": "src/battle_fxpic.c",
+          "find": "  if (!c->pic) return xs < -c->once || xs >= 256 + c->once ? CT_FXPIC_NOTHING : xs;\n",
+          "replace": "  if (!c->pic) return xs;   /* MUT: every copy of the map */\n",
           "why": "BG3's 512-column map comes round: the frog's left end shows again past column 384 of a 21:9 picture (f1072)."
         }
       ]
@@ -59847,7 +60356,7 @@
         "tools/wide_fx_cmp.py"
       ],
       "expect": [
-        "wide-fx: enemy 25: 676 frames, 3 action(s) B4, worst excess 17 at f334 (seam 66), frames with excess >= 40: 0"
+        "wide-fx: enemy 25: 676 frames, 3 action(s) B4, worst excess 32 at f1162 (seam 97), frames with excess >= 40: 0"
       ],
       "pin": [
         "^wide-fx: enemy 25: "
@@ -59857,9 +60366,9 @@
       "notes": "2026-12-13 (docs/ROADMAP.md X5, issue #47; a MOD, outside the ROM mandate). Surveyed every enemy id 00-FF in the forest's fight at 16:9 (tools/wide_fx_cmp.py enemy, every second frame 150-1500; 714 enemy actions, 108 distinct attacks / techs): no frame with an excess of 40, worst 30. Enemy 25's B4 is the one whose BG3 layer leans on btFxRowPixels' mirror beside the view (the Flare's fix): without it 27 frames reach 40 (worst 141).",
       "mutations": [
         {
-          "file": "src/battle_effects.c",
-          "find": "      mir3 = 1;\n",
-          "replace": "      mir3 = 0;\n",
+          "file": "src/battle_fxpic.c",
+          "find": "  if (c->whole) { x &= 511;",
+          "replace": "  if (c->whole) { if (x < 0 || x > 255) return CT_FXPIC_NOTHING; x &= 511;   /* MUT */",
           "why": "No mirror beside the view: enemy 25's B4 stops at column 255 (27 frames with an excess of 40 or more, worst 141)."
         }
       ]
@@ -63363,7 +63872,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 895 check(s) read 317 state file(s): 252 made by recipes, 65 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 903 check(s) read 317 state file(s): 252 made by recipes, 65 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -76648,7 +77157,7 @@
         "tools/display_tall_cmp.py"
       ],
       "expect": [
-        "display-tall: fight-narrow 256x341: the effects change 5839 px of the 117 extra lines and 0 px of the view; against the 332-wide picture, from its column 0, 0 px of the extra lines and 0 px of the view above the HUD differ",
+        "display-tall: fight-narrow 256x341: the effects change 5704 px of the 117 extra lines and 0 px of the view; against the 332-wide picture, from its column 0, 0 px of the extra lines and 0 px of the view above the HUD differ",
         "display-tall: flee-narrow 256x341: the effects change 25560 px of the 117 extra lines and 0 px of the view; against the 332-wide picture, from its column 0, 0 px of the extra lines and 0 px of the view above the HUD differ"
       ],
       "pin": [
@@ -76660,8 +77169,8 @@
       "mutations": [
         {
           "file": "src/battle_effects.c",
-          "find": "  if (!edge && F->aboveOn && line < 0",
-          "replace": "  if (0 && line < 0",
+          "find": "if (!t->on || t->first != (first.reg",
+          "replace": "if (1 || t->first != (first.reg",
           "why": "the lines above the view repeat its first line's edges: the disc goes up as a column"
         },
         {
@@ -76709,9 +77218,9 @@
         "display-tall: world 480x270: the view from row 23, 901 px differ from it without R6 (the era placard moved); extra 46 lines, 0 black px (without R6 22080), fnv 6998F686",
         "display-tall: fight 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv D9DDA015; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 0 px",
         "display-tall: fight-flare 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv BC63A17F; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 0 px",
-        "display-tall: fight-flare-column 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv 03CFCCBF; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 5031 px",
-        "display-tall: gate 480x270: the view from row 23, 0 px differ from it without R6; extra 46 lines, 8463 black px (without R6 22080), 469 of 960 columns go on from the view's edge lines, fnv 5ADF822A",
+        "display-tall: fight-flare-column 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv 79B95CB5; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 4969 px",
         "display-tall: stage 480x270: the view from row 23, 0 px differ from it without R6; extra 46 lines, 9764 black px (without R6 22080), 579 of 960 columns go on from the view's edge lines, fnv 35B13196",
+        "display-tall: gate 480x270: the view from row 23, 0 px differ from it without R6; extra 46 lines, 8463 black px (without R6 22080), 469 of 960 columns go on from the view's edge lines, fnv 5ADF822A",
         "display-tall: title 480x270: the view from row 23, 0 px differ from it without R6; extra 46 lines, 69 px drawn (without R6 0), fnv 08EC1AAD"
       ],
       "pin": [
@@ -76847,14 +77356,14 @@
         },
         {
           "file": "src/field_tall.c",
-          "find": "      if (CtBattleFxBandLine(&fx, w, &g_frameFight, &fm->liveHost, g_bwX, r - vy, r > vy)) CtBattleFxLineDo(&fx, row, g_tallCov + (size_t)r * w, 1);",
+          "find": "      if (CtBattleFxBandLine(&fx, w, &g_frameFight, &fm->liveHost, g_bwX, r - vy - fm->bRaise)) CtBattleFxLineDo(&fx, row, g_tallCov + (size_t)r * w, 1);",
           "replace": "      ;   /* MUT */",
           "why": "a fight's own effects (a spell's window and colour math) go on into the extra lines, as into the sides"
         },
         {
-          "file": "src/battle_effects.c",
-          "find": "      if (!own) ly = line < 0 ? -1 - line : 447 - line;",
-          "replace": "      ;   /* MUT */",
+          "file": "src/battle_fxpic.c",
+          "find": "== LINE_WHOLE) *ly = in;",
+          "replace": "== LINE_WHOLE) {}   /* MUT */",
           "why": "a line past the screen with no BG3 of its own takes the screen's line mirrored at its edge"
         }
       ],
@@ -77848,7 +78357,7 @@
         "map-keep light: 301 frames, 226 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep still: 201 frames, 42 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep margins: 201 frames, 82 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
-        "map-keep pack: 201 frames, 68 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared; the pack on 201 frames, 21561344 of its pixels",
+        "map-keep pack: 201 frames, 69 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared; the pack on 201 frames, 21561344 of its pixels",
         "map-keep stir-206: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep stir-19: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep stir-12: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
@@ -77957,7 +78466,7 @@
       ],
       "expect": [
         "fight-rows cores: 468 pictures, 0 differ",
-        "fight-rows pack: 321 pictures, 0 differ; the effect on 75 frames, 4602084 points",
+        "fight-rows pack: 321 pictures, 0 differ; the effect on 75 frames, 4201092 points",
         "fight-rows again: 669 pictures, 0 differ",
         "fight-rows asked: 468 pictures, 0 differ"
       ],
@@ -78289,7 +78798,7 @@
         "artmap-check: 87:20 noise ok: 3 pictures of 3, 432356 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
         "artmap-check: 398:20 noise ok: 3 pictures of 3, 600562 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
         "artmap-check: 197:20 noise ok: 3 pictures of 3, 582891 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
-        "artmap-check: 19:902+flare@display noise ok: 3 pictures of 3, 1288080 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
+        "artmap-check: 19:902+flare@display noise ok: 3 pictures of 3, 1288158 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
       ],
       "pin": [
         "^artmap-check: "

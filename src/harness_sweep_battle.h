@@ -19,6 +19,7 @@ int runSweepFx3d(const char* romPath);
 int runSweepBgAnim(const char* romPath);
 int runSweepShake(const char* romPath);
 int runSweepArenaScroll(const char* romPath, const char* statePath, int f0, int f1);
+int runSweepFxScatter(const char* romPath);
 int runSweepFxCompose(const char* romPath, const char* statePath, int f0, int f1);
 int runSweepAiTarget(const char* romPath);
 int runSweepAiEval(const char* romPath);

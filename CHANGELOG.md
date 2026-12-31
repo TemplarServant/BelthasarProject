@@ -18,8 +18,27 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The shapes of battle techs keep their form at the sides of the picture: Aura Whirl's ring, the Flare's disc and the other
   circles stay round, and the beams of Lightning 2 go on along their own line. They turned into flat bars past the game's own
   picture. In the taller picture they close above the game's own lines too.
+- A ring or a disc of light that grows goes on until it has left the wide picture: Aura Whirl's stopped, thinned and vanished
+  inside it (Aura Beam, Ice 2, Fire 2, Slurp Kiss, Cure Wave, Rocket Roll, Fire Zone and Frog Flare too). The first line of the
+  picture takes the effects as well, and the ring's colours run on beside the windows: a broken line crossed it.
+- A tech's light has no unlit line across it where the game's own picture begins, as the Flare's disc had in the forest, and the
+  colours of Aura Whirl's ring go on above and below that picture: they ended in black there.
+- The discs of Antipode 3 and the blasts of Fire 2 spread over the sides of the picture too, with places of their own: the sides
+  showed copies of the game's. One that crosses the edge of the game's own picture is whole there.
+- The bolts of Shock and Supervolt and the tail of Dino Tail stand once; the sides showed copies of them. Fire and hearts that
+  cover the screen still cover the sides.
+- The beams of the enemies' techs keep their slope to the edge of the wide picture, Falcon Hit's trail crosses all of it, a fighter
+  thrown over the top no longer shows at the bottom of the sides, and the black past a narrow room takes the light of a tech as
+  the room does. The widest of the enemies' shock rings no longer has arcs of its mirror beside it.
+- For one frame of Lightning 2, where a beam passes the level, the whole side lit up; it no longer does.
+- With the battle windows at the top, the rings of light keep their colours beside them: Aura Whirl's was one flat dark patch
+  there.
+- A fighter, a weapon or a spark that crosses the edge of the game's own picture in a fight is drawn whole: Crono comes in from
+  the side in Falcon Hit, where he was cut at the edge.
 - With the frames between on, the thin line of sky or black that blinked at the very edge of the wide picture, as a room's side
   left it, is gone.
+- With the frames between on, a gate's disc opens and closes smoothly, at the pace of the figures inside it: its edge moved a whole
+  pixel at a time, ahead of them.
 - With the frames between on, the fog of a fight glides as it does in the room: it moved a whole pixel every eight frames.
 - What stands past a room's edge has the room's own light and tint: the fog of the ruined domes and of the Denadoro Mountains,
   the snow of Death Peak, the light of Mt. Woe and the waves round Lavos no longer change at the edge.
@@ -28,6 +47,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   corners at the bottom, and Spekkio's room is black all round.
 - Truce Canyon: the bird that carries an imp no longer hangs in the picture on the way back, nor stays there after the fight.
 - The Dragon Tank rolls in whole: its body vanished for ten frames as it began to move, and its wheel for one.
+- With *Scene adjustments* on, the Dragon Tank waits a little farther out on the bridge, its head clear of the tower's wall, and
+  rolls into the fight from there: its head stood drawn over the wall.
 - The Epoch's first take-off shows the shaft it runs down, as on the SNES: pieces of the hangar and black bars jumped past.
 - The winged Epoch over the sea has water at both sides, and no second pair of wings to its right.
 - The sides, *Fill the bottom lines* and the taller picture no longer show pieces of another room of the same map: the cells
@@ -44,6 +65,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   and grey for four frames.
 
 ### Field
+- A leader who opens the menu on a ladder stands up when it closes, as on the cartridge: he stayed frozen in his last step, or in
+  the middle of a run.
 - L + R + Select + Start pressed in the opening starts it from its beginning again: the game went on to the demo instead.
 - L + R + Select + Start does nothing in the last frames of a fight nor as the Bekkler race opens, as on the cartridge: it reset
   the game there.

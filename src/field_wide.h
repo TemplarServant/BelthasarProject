@@ -56,6 +56,7 @@ typedef struct FieldPastPx {
 enum { PAST_VOID, PAST_BACKDROP,            // nothing: black, or the backdrop under the margins' own columns
        PAST_LIVE, PAST_GOING,               // a background going on by itself; the room's BG2 going on under the margins
        PAST_LOW, PAST_LOW2, PAST_HIGH };    // the margins: under the sprites (LOW2: BG2's plane), over them
+void fieldFightDark(const uint8_t* pal, int fight, uint8_t* out);   // that black in a fight whose arena flashes
 int fieldPastEdgeLayer(const CtFrameMap* m, int mx, int my);   // the layer of the room's own last pixel on that row (0 the backdrop)
 void fieldPastVoid(const CtFrameEdge* e, uint8_t* out);
 int fieldPastEdge(const CtFrameMap* map, const int o[4], int mx, int my, int backs, int inY, FieldPastPx* q);

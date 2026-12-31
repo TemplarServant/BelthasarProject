@@ -97,6 +97,7 @@
 #include "battle_ram.h"
 #include "menu_ram.h"
 #include "world_ram.h"
+#include "field_scene.h"
 
 // main()'s state before the first frame (D8): the frame loop's buffers, the animation, menu, textbox, battle, world
 // and fade machines' starting values.
@@ -866,17 +867,15 @@ void fieldFreshEntry(FieldMain* fm) {
   { int L = CtScenePlayerObj(fm->f.vm);                    // (--at is the harness's own placement and wins)
     if (fm->atX >= 0 || !CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py))
       CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }            // the ROM's C0/5709 lead placement
-  if (!fm->stateRestored)                                  // a fresh load: the C0/7506 entry law alone (C0/A385-A4FB's BG2/BG3
-    CtSceneLoadCameraEntry(fm->f.vm, arrTX, arrTY);        //   scroll was decoded in fieldLoad, before the init, with the map)
-  else {                                               // a --loadstate snapshot: the $1D page re-cleared and re-decoded
-    CtSceneCameraEntry(fm->f.vm, arrTX, arrTY);            //   over the restored one, as this entry always did for it
-    uint8_t m1, m2, m3; CtFieldSceneMapHeader(fm->f.sd, &m1, &m2, &m3);
-    CtSceneLayerScrollLoad(fm->f.vm, m1, m2, m3);
-  }
+  // The C0/7506 entry law alone (C0/A385-A4FB's BG2/BG3 scroll was decoded in fieldLoad, before the init, with the map). Not
+  // over a restored F5 snapshot, whose camera is where the room had scrolled to: the lead's tile rounded put it a tile off. Nor
+  // the tilemaps built for that camera, below: the picture is the restored WRAM's map's (fieldMapFromWram), as after F9.
+  if (!fm->stateRestored) CtSceneLoadCameraEntry(fm->f.vm, arrTX, arrTY);
   fieldDoorListApply("load", g_sndTraceFrame);         // C0/286C's first JSR (the list C0/28AA just emptied)
   fieldPaletteText(CtWramSys(fieldWram()));            // C0/2887 JSR C0/70E9: the text palette and the page copy
   fieldChestPrebumpWram(CtWramSys(fieldWram()), CtWramGlb(fieldWram()), fm->scene, fm->f.C.cw, fm->f.C.ch);   // ...then 0A50 -> A712
-  fieldEntryTilemapFill(&fm->f, fm->scene);                    // C0/0A73-0AC0: the entry builds the tilemaps and DMAs them
+  if (fm->stateRestored) g_fieldVramFillPending = 0;
+  else fieldEntryTilemapFill(&fm->f, fm->scene);               // C0/0A73-0AC0: the entry builds the tilemaps and DMAs them
                                                       //   clamp((arrTile-8)*16, mask), 16-aligned. The
                                                       //   arrival tile = the spawn tile (foot = tile*16+8/+16).
   fieldPassObjSlots();                                 // C0/2872 JSR C0/6F79

@@ -1554,6 +1554,13 @@ Op D5 in its only two scenes, the port with no ROM (CT_NO_ROM=1; `no_rom` in a w
 step by step against the cartridge. The rest of the windows run with the dump beside ct_assets.dat, where a table missing from
 the container is read from the ROM and nothing shows. disasm/notes/field_party_gate_family.md.
 
+### ladder-pose-run-on-vs-cartridge / ladder-pose-menu-return-vs-cartridge (`tools/ladder_pose_cmp.py run-on` / `menu`)
+
+The lead on a ladder's tile (loc 0E6, from the playthrough's 52_factory_floor.state): he runs onto the rungs sideways and holds the
+first frame of his run there (C0/9EA4 leaves `$1680`), and after the menu he stands up (C0/01CC -> C0/7F7E cleared `$1D34`). The
+party's animation bytes and positions and `$1D34`, every frame, on the same frame number. disasm/notes/field_ladder_anim.md sec. 6.
+Full tier (~6 s each).
+
 ### leg-window-hazard-wrap-vs-cartridge (`tools/leg_window_cmp.py hazard-wrap`)
 
 A WINDOW of a playthrough leg: where the legs grade the bytes that say the story went the same way, a window grades one
