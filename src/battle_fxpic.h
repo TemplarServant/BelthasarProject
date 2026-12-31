@@ -3,7 +3,7 @@
 // Such a picture stands on 256 columns of a map of 512 whose other half is blank: nothing says what is beside it. Where most of
 // its lines are covered from side to side (the Flare's fire, a flood) or tile one cell (the hearts of a kiss) they go on as their
 // own mirror. Figures the effect scatters over the screen are scattered past it too (battle_fxscatter.h). Any other line is made
-// of figures drawn once (a bolt, a tail): one that stands clear of the map's edge is whole, one the edge cuts goes on alone, as its
+// of figures drawn once (a bolt, a tail): one that stands clear of the map's edge, or closes at it (a ring as wide as the screen), is whole, one the edge cuts goes on alone, as its
 // own mirror from the edge.
 // battle_effect_orbit.md sec. 13.
 #ifndef CT_BATTLE_FXPIC_H

@@ -59309,7 +59309,7 @@
         },
         {
           "file": "src/battle_fxpic.c",
-          "find": "  markCut(CUT_RIGHT, open);\n",
+          "find": "  if (!ringCloses(CUT_RIGHT)) markCut(CUT_RIGHT, open);\n",
           "replace": "  /* MUT: no figure is cut by the right edge */\n",
           "why": "the bolt the edge cuts stops there"
         }
@@ -59396,8 +59396,8 @@
         },
         {
           "file": "src/battle_effects.c",
-          "find": "o->under[k] = btFxBandRow(o, mem, from, CT_FIGHT_LINES + k);",
-          "replace": "o->under[k] = btFxBandRow(o, mem, from, CT_FIGHT_LINES);",
+          "find": "btFxRampAt(&o->under[k], mem, rec, CT_FIGHT_LINES + k - at);",
+          "replace": "btFxRampAt(&o->under[k], mem, rec, CT_FIGHT_LINES - at);",
           "why": "the lines under the view hold its last line's colour: the ring ends in one flat colour"
         }
       ]
@@ -59499,19 +59499,19 @@
         "tools/battle_ab.py"
       ],
       "expect": [
-        "wide-fx: sprites combo 47 f927: 45 pixels at columns 256-258, 212 past them"
+        "wide-fx: sprites combo 47 f927: 50 pixels at columns 256-258, 488 past them"
       ],
       "pin": [
         "^wide-fx: sprites "
       ],
       "timeout_s": 300,
       "note_pass": "the widescreen (a mod): a fight's sprites that stand past the game's own 256 columns are drawn there: Falcon Hit's Crono comes in whole",
-      "notes": "2026-12-30 (the owner: the skills' effects still do not go on in the sides; a MOD, outside the ROM mandate). The fight's OAM entries were plotted into the 256 view alone, so a fighter or an effect's sprite at its edge was cut there. battleSideSprites (src/field_bcompose.c) draws the rest of each entry in the sides, under the arena's priority tiles and the line's effect (CtBattleFxSideSpriteMix); battleMotWiden hands the pixels to the frames between. What the game itself does not write to OAM (a sprite wholly past the screen) stays out. Before: 0 and 0 pixels. Compared over the 116 techs in GATO's fight and 38 fights of the playthrough: no pixel of the 256 view changes.",
+      "notes": "2026-12-30 (the owner: the skills' effects still do not go on in the sides; a MOD, outside the ROM mandate). The fight's OAM entries were plotted into the 256 view alone, so a fighter or an effect's sprite at its edge was cut there. battleSideSprites (src/field_bcompose.c) draws the rest of each entry in the sides, under the arena's priority tiles and the line's effect (CtBattleFxSideSpriteMix); battleMotWiden hands the pixels to the frames between. What the game itself does not write to OAM (a sprite wholly past the screen) stays out. Before: 0 and 0 pixels (45 and 212 with it; since 2026-12-31 the later frame has the trail in the side too). Compared over the 116 techs in GATO's fight and 38 fights of the playthrough: no pixel of the 256 view changes.",
       "mutations": [
         {
           "file": "src/field_bcompose.c",
-          "find": "x = x9 >= SIDE_WRAP ? x9 - 512 : x9;",
-          "replace": "x = p->x;   /* MUT */",
+          "find": "x = p->placed ? p->atX : x9 >= SIDE_WRAP ? x9 - 512 : x9, top",
+          "replace": "x = p->x, top",
           "why": "an entry past column 255 is taken for one at the far left: nothing of Crono at the right edge"
         }
       ]
@@ -60140,6 +60140,67 @@
           "find": "for (; j > 0 && key[j - 1] > k; j--)",
           "replace": "for (; 0 && key[j - 1] > k; j--)",
           "why": "the sides paint by object number (pair)"
+        }
+      ]
+    },
+    {
+      "name": "wide-battle-fx-goes-on-past-the-games-screen",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "past"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.lakewram",
+        "tools/wide_fx_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "wide-fx: past trail combo 47 f1017: columns 0-397, 398 lit of 0-397",
+        "wide-fx: past cone tech 4C f515: lines at column 120 37-174, 72 22-188, 40 13-149, 1 1-161",
+        "wide-fx: past wedge tech 92 f466: lines at column 150 7-89, 112 7-65, 80 7-46, 40 7-21; f494 (no wedge): 16 white pixels in the sides",
+        "wide-fx: past thrown tech 6D f498-558: 11 pictures, 0 with a figure in the lower half of the sides",
+        "wide-fx: past closed tech 23 f568: over 5000 pixels of the ring in the view, 0 in the sides",
+        "wide-fx: past dark tech 4C f509 522x224: the last column's mean 211, the room's beside it 233"
+      ],
+      "pin": [
+        "^wide-fx: past "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen (a mod): a beam, a cone and a trail go on past the game's own 256 columns with their form, a figure thrown over the top does not come in again below, and the black past a room flashes with it",
+      "notes": "2026-12-31 (the audit of every tech in the wide picture; a MOD, outside the ROM mandate). A polygon's corners are bytes kept inside the screen (CD/1B42: x 08..F8; D1/F9AF, CD/3685, CD/3952), so a shape that leaves it ends on an upright side there: its edges go on past it (battle_effects.c btFxPolySides). The OAM entry's line is a byte (CF/EB60): the sides place a piece by the compose's own sums (frame.h CtFramePiece atX / atY). A ring as wide as the screen touches the map's edge and is whole (battle_fxpic.c ringCloses). A palette flash has no black to light past the room (field_wide.c fieldFightDark). Before: columns 79-319, 241 lit; cone 22-139 at columns 40 and 1; wedge 7-65 at 80 and 40, 3601 pixels with no wedge; 2 pictures with a figure below; 4574 pixels of a mirrored ring; last column's mean 0.",
+      "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "    if (e->reach && battleFxPictureWide()) {",
+          "replace": "    if (0 && e->reach && battleFxPictureWide()) {",
+          "why": "Falcon Hit's trail keeps the game's gap of 8 columns at each edge of the view, with the trail on both sides of it"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "  if (!any) return;\n  BtFxAbove* const above",
+          "replace": "  if (any >= 0) return;\n  BtFxAbove* const above",
+          "why": "the cone and the wedge go on as flat bars, the view's edge column repeated"
+        },
+        {
+          "file": "src/field_bcompose.c",
+          "find": "x = p->placed ? p->atX : x9 >= SIDE_WRAP ? x9 - 512 : x9, top = p->placed ? p->atY : p->y;",
+          "replace": "x = x9 >= SIDE_WRAP ? x9 - 512 : x9, top = p->y;",
+          "why": "the figure thrown over the top comes in again at the bottom of the sides"
+        },
+        {
+          "file": "src/battle_fxpic.c",
+          "find": "  if (!ringCloses(CUT_LEFT)) markCut(CUT_LEFT, open);",
+          "replace": "  markCut(CUT_LEFT, open);",
+          "why": "the shock ring at its widest has an arc of its mirror beside it"
+        },
+        {
+          "file": "src/field_frames.c",
+          "find": "fieldFightDark(CtFieldScenePalette(sd), fm->battlePhase != 0, m->edge.dark);",
+          "replace": "fieldFightDark(CtFieldScenePalette(sd), 0, m->edge.dark);",
+          "why": "a flash of the arena's palettes ends in black bars at the room's edge"
         }
       ]
     },

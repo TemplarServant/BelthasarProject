@@ -260,6 +260,7 @@ void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm) {
     if (fm->wideW > CAMW || (fm->battlePhase && hostWideW() > CAMW) || hostPicH() > CAMH || hostBetween(fm->pr)) {
       if (CtFieldSceneLayers(sd, &layers)) { m->layers = &layers; CtMapHdRef(sd, &layers); }
       fieldFrameEdgeFill(&m->edge, &fm->f, m->layers != NULL);
+      fieldFightDark(CtFieldScenePalette(sd), fm->battlePhase != 0, m->edge.dark);
     }
   }
   m->camX = fm->camx; m->camY = fm->camy; m->cw = fm->cw; m->ch = fm->ch;

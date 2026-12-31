@@ -37,6 +37,20 @@ edge cuts has at four columns:
 
     wide-fx: discs combo 4A: <n> frames, <a> with a disc past column 300; covered: view <v>%, side <s>%, of it the view's mirror <m>%; f<N>: lines at column 250 <a-b>, ..
 
+    python tools/wide_fx_cmp.py past                # what else ended with the game's screen: does it go on?
+
+In GATO's room, whose view stands in the middle of the picture. Falcon Hit's trail (op D9 keeps a line's ends at x 08..F8: a
+polygon with an upright side there goes on level), the cone of enemy tech 4C and the wedge of 92 (their sides go on with their
+slope, over the picture's first line too; 92's frame with no wedge leaves none), the figure tech 6D throws over the top (its line
+is a byte: it came in again below, beside the view), the last ring of tech 23 (BG3's, as wide as the screen: whole), and the black past the room at 21:9 under a flash of the arena's palettes:
+
+    wide-fx: past trail combo 47 f<N>: columns <a-b>, <n> lit of 0-<w>
+    wide-fx: past cone tech 4C f<N>: lines at column 120 <a-b>, ..
+    wide-fx: past wedge tech 92 f<N>: lines at column 150 <a-b>, ..; f<N> (no wedge): <p> white pixels in the sides
+    wide-fx: past thrown tech 6D f<A>-<B>: <n> pictures, <k> with a figure in the lower half of the sides
+    wide-fx: past closed tech 23 f<N>: <n> pixels of the ring in the view, <n> in the sides
+    wide-fx: past dark tech 4C f<N> <w>x<h>: the last column's mean <v>, the room's beside it <v>
+
     python tools/wide_fx_cmp.py bolts               # any other figure on BG3: once?
 
 Shock (Robo's tech 7): the bolt's pixels in the side when the view's edge cuts one, and when it stands clear of the edge:
@@ -124,6 +138,8 @@ DISCS = (994, 1060, 1028)                      # the discs' frames, and one with
 BOLTS = (815, 845)                             # one of Shock's bolts over the view's edge, one clear of it
 HUD = (940, 1012)                              # the frames of Aura Whirl's ring, and the arena still in its tint
 RING, RING_ROW, RING_ON, RING_LINES = (985, 1090), 130, 1012, (1012, 1052, 3)   # frames; a line under no HUD; past the game's cap
+PAST = 'saves/battle_re/gato_wait.lakewram'       # a room narrower than 21:9, the view in the middle of the picture
+TRAIL, CONE, WEDGE, THROWN, RING_LAST = 1017, 515, 466, (498, 558), 568
 GATO = ('saves/battle_re/gato_wait.lakewram', 6, (1206, 1226, 3))   # a room whose picture is held a line lower
 SPRITES = (927, 940)                          # Crono entering at the right edge; the same side once he is in the view
 
@@ -309,7 +325,7 @@ def run_sprites(d):
           % (at, side_changes(f[at], f[gone], 256, 259, 8, 151), side_changes(f[at], f[gone], 259, 400, 8, 151)), flush=True)
 
 
-def display_shots(d, name, scene, seed, pokes, downs, wait, at, wide, walk=None, extra=None):
+def display_shots(d, name, scene, seed, pokes, downs, wait, at, wide, walk=None, extra=None, more=''):
     """The cast's presented pictures at the frames `at` (a range), as numpy arrays by frame."""
     import numpy as np
     b = bytearray(open(seed, 'rb').read())
@@ -319,14 +335,15 @@ def display_shots(d, name, scene, seed, pokes, downs, wait, at, wide, walk=None,
     lw, ini, pre = (os.path.join(d, name + x) for x in ('.lakewram', '.ini', ''))
     open(lw, 'wb').write(bytes(b))
     open(ini, 'w').write('[video]\nwindow_scale=1\nscale=integer\naspect=pixel\nfilter=nearest\nvsync=0\ninterpolation=0\n'
-                         'fill_bottom_lines=1\nextra_lines_past_edge=sides\nwidescreen=%s\n' % wide)
+                         'fill_bottom_lines=1\nextra_lines_past_edge=sides\nwidescreen=%s\n' % wide + more)
     seq = ['n:%d' % wait]
     for x in ['d', 'a'] + ['d'] * downs + ['a', 'a']:
         seq += ['%s:2' % x, 'n:10']
     seq.append('n:3000')
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOAUDIO='1', CT_NOPACE='1', CT_SETTINGS=ini,
                CT_BATTLE_SCRIPT_ABS='1', CT_BATTLE_SCRIPT=','.join(seq), CT_WIDESHOTS=pre, CT_WIDESHOTS_EVERY=str(at.step),
-               CT_WIDESHOTS_FROM=str(at.start), CT_OVERLAY_SHOT=pre + '.bmp@%d:9' % (at.stop + 1), **(extra or {}))
+               CT_WIDESHOTS_FROM=str(at.start), CT_OVERLAY_SHOT=pre + '.bmp@%d:9' % (at.stop + 1))
+    env.update(extra or {})
     if wide == 'display':
         env['CT_OVERLAY_SHOT_SIZE'] = '1920x1080'
     subprocess.run([os.path.abspath('build/Belthasar.exe'), '--assets', 'ct_assets.dat', '--scene', str(scene), '--loadwram', lw]
@@ -338,6 +355,74 @@ def display_shots(d, name, scene, seed, pokes, downs, wait, at, wide, walk=None,
         res[int(f.rsplit('_f', 1)[1][:-4])] = np.frombuffer(data[8:], np.uint8).reshape(h, w, 3).astype(int)
         os.remove(f)
     return res
+
+
+def past_shots(d, name, tech, at, wide):
+    """GATO's room, the picture's frames `at`: a dual tech ('c47'), or GATO's turn with the enemy tech ('e4C'; his script at CC/A780)."""
+    if tech[0] == 'c':
+        b, extra = B.combo_pokes(int(tech[1:], 16)), {}
+        seq = ['n:420']
+        for x in ['d', 'a'] + ['d'] * 8 + ['a', 'a']:
+            seq += ['%s:2' % x, 'n:10']
+        extra['CT_BATTLE_SCRIPT'] = ','.join(seq + ['n:3000'])
+    else:
+        b = B.pokes_for([0, 1, 2])
+        for c in range(7):                         # (the party's HP and its maximum 999: it stands through the turns)
+            for k, v in zip((3, 4, 5, 6), (0xE7, 3, 0xE7, 3)):
+                b[0x2600 + c * 0x50 + k] = v
+        extra = dict(CT_BATTLE_SCRIPT='n:4000', CT_ROM_MEMPATCH='CA780=02%s05000000FEFFFF' % tech[1:])
+    return display_shots(d, name, 6, PAST, b, 0, 0, at, wide, 'a:8', extra,
+                         'steam_margins=1\n\n[timing]\nsync=free\ninstant_sound_uploads=1\n')
+
+
+def run_past(d):
+    import numpy as np
+
+    def runs(on):                                  # the lines of a column that are lit
+        ys = np.flatnonzero(on)
+        return '%d-%d' % (ys[0], ys[-1]) if len(ys) else 'none'
+    p = past_shots(d, 'trail', 'c47', range(TRAIL, TRAIL + 1), '16:9').get(TRAIL)
+    if p is None:
+        print('wide-fx: past trail: no frame')
+    else:
+        blue = (p[:, :, 2] > 200) & (p[:, :, 0] < 40) & (p[:, :, 1] < 40)
+        xs = np.flatnonzero(blue[int(blue.sum(1).argmax())])
+        print('wide-fx: past trail combo 47 f%d: columns %s of 0-%d'
+              % (TRAIL, '%d-%d, %d lit' % (xs[0], xs[-1], len(xs)) if len(xs) else 'none', p.shape[1] - 1), flush=True)
+    p = past_shots(d, 'cone', 'e4C', range(CONE, CONE + 1), '16:9').get(CONE)
+    if p is None:
+        print('wide-fx: past cone: no frame')
+    else:
+        print('wide-fx: past cone tech 4C f%d: lines at column %s'
+              % (CONE, ', '.join('%d %s' % (x, runs((p[:, x] >= 248).all(1))) for x in (120, 72, 40, 1))), flush=True)
+    f = past_shots(d, 'wedge', 'e92', range(WEDGE, WEDGE + 29, 14), 'display')
+    if len(f) < 3:
+        print('wide-fx: past wedge: no frames')
+    else:
+        print('wide-fx: past wedge tech 92 f%d: lines at column %s; f%d (no wedge): %d white pixels in the sides'
+              % (WEDGE, ', '.join('%d %s' % (x, runs((f[WEDGE][:120, x] >= 240).all(1))) for x in (150, 112, 80, 40)), WEDGE + 28,
+                 (f[WEDGE + 28][:60, :110] >= 200).all(2).sum()), flush=True)
+    f = past_shots(d, 'thrown', 'e6D', range(THROWN[0], THROWN[1] + 1, 6), '16:9')
+    if len(f) < 3:
+        print('wide-fx: past thrown: no frames')
+    else:
+        still = np.median(np.stack(list(f.values())), 0)
+        low = [int((abs(q - still).max(2) > 24)[112:, np.r_[0:71, 327:398]].sum()) for q in f.values()]
+        print('wide-fx: past thrown tech 6D f%d-%d: %d pictures, %d with a figure in the lower half of the sides'
+              % (THROWN[0], THROWN[1], len(low), sum(v > 8 for v in low)), flush=True)
+    p = past_shots(d, 'closed', 'e23', range(RING_LAST, RING_LAST + 1), '16:9').get(RING_LAST)
+    if p is None:
+        print('wide-fx: past closed: no frame')
+    else:
+        blue = p[:, :, 2] > p[:, :, 0] + 40
+        print('wide-fx: past closed tech 23 f%d: %s pixels of the ring in the view, %d in the sides'
+              % (RING_LAST, 'over 5000' if blue[:, 71:327].sum() > 5000 else blue[:, 71:327].sum(), blue[:, np.r_[0:71, 327:398]].sum()), flush=True)
+    p = past_shots(d, 'dark', 'e4C', range(CONE - 6, CONE - 5), '21:9').get(CONE - 6)
+    if p is None:
+        print('wide-fx: past dark: no frame')
+    else:
+        print('wide-fx: past dark tech 4C f%d %dx%d: the last column\'s mean %d, the room\'s beside it %d'
+              % (CONE - 6, p.shape[1], p.shape[0], p[:, -1].mean(), p[:, -80:-60].mean()), flush=True)
 
 
 CANYON = 'saves/battle_re/loc070_imps_roly_pre.lakewram'
@@ -518,6 +603,9 @@ def main():
         return 0
     if sys.argv[1:2] == ['discs']:
         run_discs(d)
+        return 0
+    if sys.argv[1:2] == ['past']:
+        run_past(d)
         return 0
     if sys.argv[1:2] == ['bolts']:
         run_bolts(d)

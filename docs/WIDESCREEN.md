@@ -197,12 +197,14 @@ picture round the battle's own 256 view, its colour math and the HUD's bands by 
 picture covers BG3 from side to side (the Flare's fire, a flood) goes on in the sides as its own mirror. One that scatters
 figures over the screen (Antipode 3's discs, Fire 2's blasts) scatters more past it, by the same life, pace and spacing and at places
 of their own (`src/battle_fxscatter.c`; battle_effect_orbit.md sec. 14). Any other figure (a bolt, a tail) shows once: clear of the
-edge it is not repeated, cut by the edge it goes on alone (`src/battle_fxpic.c`; checks
+edge it is not repeated, cut by the edge it goes on alone, and a ring that closes at the edge is whole (`src/battle_fxpic.c`; checks
 `wide-battle-fx-scatter-spreads-over-the-sides`, `wide-battle-fx-flare-reaches-the-sides`). A figure the effect's program has placed or
 moved (Frog Squash's frog, an iceberg) stands in one place and is drawn once (disasm/notes/battle_effect_orbit.md sec. 13). An effect's shape goes on in the sides with its own edges: a window's
 edge is a byte, cut at the view's columns 0 and 255, so the ops whose shapes go past them -- the circles of op 8B (Aura
 Whirl's ring, the Flare's disc) and the half-planes of op 97 (Lightning 2's beams) -- keep the edges before the cut for
-the sides alone (`s_fxSide`, `btFxSideEdges`; check `wide-battle-fx-shapes-keep-their-form-in-the-sides`). The display's
+the sides alone (`s_fxSide`, `btFxSideEdges`; check `wide-battle-fx-shapes-keep-their-form-in-the-sides`). A polygon's corners are
+bytes the ROM keeps inside its screen (CD/1B42: x 08..F8), so one that leaves it ends there on an upright side: the two edges that meet
+that side go on (`btFxPolySides`: a cone widens, Falcon Hit's trail stays level). The display's
 taller picture closes them above line 0 and under line 223 the same way (`s_fxAbove`, `s_fxBelow`). A line filled
 without a shape (a flash) still takes the view's nearest column, so it covers the sides. The lines beside the battle windows
 take the registers of the nearest arena row, but the colour ramp their own line's: read on from that row under the arena, back
@@ -213,7 +215,10 @@ ring, Slurp Kiss, Ice 2, Fire 2, Cure Wave (`src/battle_fxwide.c`; battle_fx_pro
 screen"; check `wide-battle-fx-ring-leaves-the-picture`); it is faster than the game's when the effect would end first. The
 frames between hold a shape as they hold every effect of a fight: it moves once a game frame. The fight's sprites are the game's
 OAM entries; the part of one past the view's 256 columns is drawn in the sides (`battleSideSprites`, field_bcompose.c), under
-the arena's priority tiles and the line's effect there; a sprite the game leaves out of OAM, wholly past the screen, is not
+the arena's priority tiles and the line's effect there, at the place the compose worked out and not the entry's bytes, by which a figure
+thrown over the top came in again below (`CtFramePiece` atX / atY). The black past a room goes to white with the arena's palettes in a
+flash (`fieldFightDark`), as the effects are drawn over it too (check `wide-battle-fx-goes-on-past-the-games-screen`). An effect's object wholly past the screen is drawn there too
+(`CT_PIECE_PAST`); a fighter's the game leaves out of OAM, wholly past the screen, is not
 (check `wide-battle-sprites-past-the-view-are-drawn-whole`). A flee's mosaic covers the
 arena beside the HUD, on the rows a lowered box
 leaves and on the extra lines with the block grid of the nearest arena row (battle_flee.md sec. 13)

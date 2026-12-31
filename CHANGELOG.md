@@ -27,6 +27,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   showed copies of the game's. One that crosses the edge of the game's own picture is whole there.
 - The bolts of Shock and Supervolt and the tail of Dino Tail stand once; the sides showed copies of them. Fire and hearts that
   cover the screen still cover the sides.
+- The beams of the enemies' techs keep their slope to the edge of the wide picture, Falcon Hit's trail crosses all of it, a fighter
+  thrown over the top no longer shows at the bottom of the sides, and a flash lights the black past a room too. The widest of the enemies' shock rings no longer has arcs of its mirror beside it.
 - For one frame of Lightning 2, where a beam passes the level, the whole side lit up; it no longer does.
 - With the battle windows at the top, the rings of light keep their colours beside them: Aura Whirl's was one flat dark patch
   there.

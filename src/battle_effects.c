@@ -1,5 +1,6 @@
 // battle_effects.c - the battle's effect layer: the effect program (bank CD) and its ops, the effect's sprites, the
 // screen shake, the per-line scroll records, the palette fades, the windows and the colour math.
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -682,12 +683,14 @@ static int battleFxSlope(int xend, int xstart, int dy) {
 // D1/F9AF: fill quad n's window pair from the eight corner bytes at $CD0D+n.. ($CD0D x0 $CD0F y0 $CD11 x1 $CD13 y1
 // $CD15 x2 $CD17 y2 $CD19 x3 $CD1B y3), through the WRAM port $2180 (the high byte of each 16-bit `STA $217F`; the low
 // byte goes to APU port 3, and two `LDA $217F` reads step the port over the other window's pair).
+static void btFxPolySides(const uint8_t* s, int w, const int* x, const int* y, int n, int wedge);
 static void battleFxRaster(CtBattleHost* h, int n) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom) return;
   s[BR_FX_WINDOW_PAIR] = (uint8_t)n;                                          // D1/F9B0
   int px[4], py[4];
   for (int k = 0; k < 4; k++) { px[k] = s[BR_FX_QUAD_X + n + k * 4]; py[k] = s[BR_FX_QUAD_Y + n + k * 4]; }   // D1/F9B3-F9D9
+  int cx[4], cy[4]; for (int k = 0; k < 4; k++) { cx[k] = px[k]; cy[k] = py[k]; }   // (round the shape: 0-1, 1-3, 3-2, 2-0)
   #define SWAP(i, j) do { int t_ = px[i]; px[i] = px[j]; px[j] = t_; t_ = py[i]; py[i] = py[j]; py[j] = t_; } while (0)
   for (int pass = 0; pass < 4; pass++)                             // D1/F8EB: four passes, `CMP / BCC` = swap on >=
     for (int k = 0; k < 3; k++) if (py[k] >= py[k + 1]) SWAP(k, k + 1);
@@ -738,6 +741,7 @@ static void battleFxRaster(CtBattleHost* h, int n) {
   s[0x45] = s[0x46] = 0;
   if (mode == 0) { s[0x47] = (uint8_t)((s[0x7C] & 1) * 2); s[0x48] = 0; }
   else s[0x47] = s[0x48] = s[0x49] = s[0x4A] = 0;
+  btFxPolySides(s, n & 1, cx, cy, 4, 0);
 }
 // CD/2466-2493, the shared arms: `LDA $5D8E / TAY` (the half-width w), `$45 = $CD08 - 40`, `$47 = $45 + 80`, and with
 // SEP #10 the four signed products of CD/3BFD / CD/3C00: c[0] = $49 = 3BFD($45) (+40: the cosine), c[1] = $4B = 3C00($45),
@@ -1168,10 +1172,11 @@ static int btFxEdgesKept(const uint8_t* rd, int buf, int w, int line, uint16_t* 
 // tell where the shape ends. The ops that work an edge out in more bits leave it here too, for the widescreen's sides (a mod),
 // by buffer, window and line. `edges`: the bytes the line got, by which a reader knows the buffer still holds that shape; an op
 // that fills lines without a shape forgets them. The game reads none of this.
-typedef struct { uint8_t on; uint16_t edges; int16_t left, right; } BtFxSide;
+// `reach`: the shape ends short of the view's own edge, at the column the ROM keeps its points inside (btFxPolySides).
+typedef struct { uint8_t on, reach; uint16_t edges; int16_t left, right; } BtFxSide;
 static BtFxSide s_fxSide[2][2][BT_FX_KEPT];
 static void btFxSideKeep(int buf, int w, int line, uint16_t edges, int left, int right) {
-  if (line >= 0 && line < BT_FX_KEPT) s_fxSide[buf][w][line] = (BtFxSide){ 1, edges, (int16_t)left, (int16_t)right };
+  if (line >= 0 && line < BT_FX_KEPT) s_fxSide[buf][w][line] = (BtFxSide){ 1, 0, edges, (int16_t)left, (int16_t)right };
 }
 // ...and the shape's edges on the lines above the buffer's first, for the display's taller picture (line -1 - k at row k), while
 // line 0 still has the edges `first`.
@@ -1196,6 +1201,7 @@ static void btFxSidesTake(CtFrameFightRegs* R, uint16_t at, int line) {
     const BtFxSide* const e = &s_fxSide[at >= BR_FX_LINE_BUFFER_B][w][line];
     if (!e->on || e->edges != (R->reg[0x26 + 2 * w] | (R->reg[0x27 + 2 * w] << 8))) continue;
     R->sideOn |= (uint8_t)(1 << w); R->side[w][0] = e->left; R->side[w][1] = e->right;
+    if (e->reach && battleFxPictureWide()) { const uint16_t cut = btFxCut(e->left, e->right); R->reg[0x26 + 2 * w] = (uint8_t)cut; R->reg[0x27 + 2 * w] = (uint8_t)(cut >> 8); }
   }
 }
 static int btFxRecLine(uint16_t at) { return (at - (at >= BR_FX_LINE_BUFFER_B ? BR_FX_LINE_BUFFER_B : BR_FX_LINE_BUFFER_A)) / 4; }
@@ -2112,6 +2118,76 @@ static int battleFxTriSlope(int xend, int xstart, int dy, int* neg) {
   *neg = (xend & 0xFF) < (xstart & 0xFF);
   return battleFxSlope(xend & 0xFF, xstart & 0xFF, dy & 0xFF);
 }
+// A polygon's corners are bytes, and the ROM keeps its points inside the screen (CD/1B42: x 08..F8): a shape that leaves the
+// view stands on one of its edges with an upright side there. Past it (a mod) the two edges that meet that side go on: a beam
+// widens as it does in the view, a level trail stays level. The same above the screen's first line for a side lying on it, and
+// for the band over a `wedge` (corners 0-1 its level side, 2 the point), whose slope goes on where the ROM fills straight up.
+// `x`, `y`: the corners, in the order 0-1, 1-3, 3-2, 2-0 (n = 4) or any (n = 3).
+enum { BT_FX_POLY_NEAR = 0x08, BT_FX_POLY_FAR = 0xF8 };
+static int btFxPolyNext(int n, int i, int j) {      // the corner beside i that is not j
+  static const uint8_t beside[4][2] = { { 1, 2 }, { 0, 3 }, { 0, 3 }, { 1, 2 } };
+  return n == 3 ? 3 - i - j : beside[i][0] == j ? beside[i][1] : beside[i][0];
+}
+static int btFxFar(double v) { return v < -0x4000 ? -0x4000 : v > 0x4000 ? 0x4000 : (int)floor(v + 0.5); }
+static void btFxPolySides(const uint8_t* s, int w, const int* x, const int* y, int n, int wedge) {
+  const int buf = btFxDrawn(s);
+  btFxSidesForget(s, w);
+  static int16_t row[CT_FIGHT_PAST + BT_FX_KEPT][2]; static uint8_t has[CT_FIGHT_PAST + BT_FX_KEPT];   // (from line -CT_FIGHT_PAST)
+  int any = 0, reach = 0;
+  memset(has, 0, sizeof has);
+  #define ROWS for (int at = 0, line = -CT_FIGHT_PAST; line < BT_FX_KEPT; at++, line++)
+  #define VIEW(l) ((l) < BT_FX_LINES ? btFxEdges(s, buf, w, (l) < 0 ? 0 : (l)) : BT_FX_NO_EDGES)
+  int flat = 1;                                                    // (all corners in one column: a line of the ROM's fill, no shape)
+  for (int k = 1; k < n; k++) flat &= x[k] == x[0];
+  if (flat) ROWS if (line >= 0 && line < BT_FX_LINES && VIEW(line) != BT_FX_NO_EDGES) { row[at][0] = 1; row[at][1] = 0; has[at] = 1; any = 1; }
+  if (wedge && y[0] == y[1] && y[2] > y[0]) {
+    const int k = x[0] == x[2] ? 1 : 0, out = x[k];                // (the slope's end; the other corner stands over the point)
+    if (x[!k] == x[2] && (out <= BT_FX_POLY_NEAR || out >= BT_FX_POLY_FAR))
+      ROWS if (line < y[0]) {
+        const int e = btFxFar(out + (double)(line - y[0]) * (x[2] - out) / (y[2] - y[0])), left = out < x[2];
+        row[at][0] = (int16_t)(left ? e : x[2]); row[at][1] = (int16_t)(left ? x[2] : e); has[at] = 1; any = 1; reach |= out != 0 && out != 255;
+      }
+  }
+  for (int i = 0; i < n && !flat; i++)
+    for (int j = 0; j < n; j++) {
+      if (i == j || (n == 4 && i + j == 3)) continue;              // (a diagonal)
+      const int a = btFxPolyNext(n, i, j), b = btFxPolyNext(n, j, i);
+      if (x[i] == x[j] && y[i] < y[j] && (x[i] <= BT_FX_POLY_NEAR || x[i] >= BT_FX_POLY_FAR)) {
+        const int out = x[i], dir = out <= BT_FX_POLY_NEAR ? -1 : 1;
+        if ((x[a] - out) * dir >= 0 || (x[b] - out) * dir >= 0) continue;
+        // (d columns out: from y[i] + up * d to y[j] + down * d)
+        const double up = (double)(y[a] - y[i]) / (x[a] - out) * dir, down = (double)(y[b] - y[j]) / (x[b] - out) * dir;
+        ROWS {
+          double d0 = 0, d1 = 1e6;
+          if (up < 0) d0 = fmax(d0, (line - y[i]) / up); else if (line < y[i]) continue; else if (up > 0) d1 = fmin(d1, (line - y[i]) / up);
+          if (down > 0) d0 = fmax(d0, (line - y[j]) / down); else if (line >= y[j]) continue; else if (down < 0) d1 = fmin(d1, (line - y[j]) / down);
+          if (d0 > d1) continue;
+          const uint16_t v = VIEW(line); const int in = d0 <= 0, near = btFxFar(out + dir * d0), far_ = btFxFar(out + dir * d1);
+          if (!has[at]) { row[at][0] = (int16_t)(in ? v & 0xFF : near); row[at][1] = (int16_t)(in ? v >> 8 : near); }
+          row[at][dir > 0] = (int16_t)far_; has[at] = 1; any = 1; reach |= out != 0 && out != 255;
+        }
+      }
+      if (y[i] == y[j] && !y[i] && x[i] < x[j] && y[a] > 0 && y[b] > 0)
+        ROWS if (line < 0) {
+          row[at][0] = (int16_t)btFxFar(x[i] + (double)line * (x[a] - x[i]) / y[a]); row[at][1] = (int16_t)btFxFar(x[j] + (double)line * (x[b] - x[j]) / y[b]);
+          has[at] = 1; any = 1;
+        }
+    }
+  if (!any) return;
+  BtFxAbove* const above = &s_fxAbove[buf][w]; BtFxBelow* const below = &s_fxBelow[buf][w];
+  above->on = 1; above->first = btFxEdges(s, buf, w, 0);
+  below->from = BT_FX_LINES; below->n = BT_FX_KEPT - BT_FX_LINES; below->last = btFxEdges(s, buf, w, BT_FX_LINES - 1);
+  ROWS {
+    const int left = has[at] ? row[at][0] : 1, right = has[at] ? row[at][1] : 0;   // (none)
+    if (line < 0) { above->row[-1 - line][0] = (int16_t)left; above->row[-1 - line][1] = (int16_t)right; continue; }
+    if (line >= BT_FX_LINES) below->row[line - BT_FX_LINES] = btFxCut(left, right);
+    if (!has[at]) continue;
+    btFxSideKeep(buf, w, line, line < BT_FX_LINES ? btFxEdges(s, buf, w, line) : below->row[line - BT_FX_LINES], left, right);
+    s_fxSide[buf][w][line].reach = (uint8_t)reach;
+  }
+  #undef VIEW
+  #undef ROWS
+}
 // CD/3685 (JSR from CD/367C): fill the window pair `$CC64 & 1` of the buffer being drawn with the triangle v = $12..$17
 // (x0 y0 x1 y1 x2 y2). `wedge` = CD/3952 (op B8's fill). battle_fx_program_census.md, "The triangle fill".
 static void battleFxTriRasterV(CtBattleHost* h, uint8_t v[6], int wedge) {
@@ -2123,6 +2199,7 @@ static void battleFxTriRasterV(CtBattleHost* h, uint8_t v[6], int wedge) {
     if (v[1] < v[3]) { v[5] = v[1]; v[4] = v[2]; }                 //   y0 < y1: $17 := y0, $16 := x1
     else             { v[5] = v[3]; v[4] = v[0]; }                 //   else:    $17 := y1, $16 := x0
   }
+  const int cx[3] = { v[0], v[2], v[4] }, cy[3] = { v[1], v[3], v[5] };
   if (v[1] >= v[3]) TSW(0, 1);                                     // CD/3685-3691
   if (v[3] >= v[5]) TSW(1, 2);                                     // CD/3693-369F
   if (v[1] >= v[3]) TSW(0, 1);                                     // CD/36A1-36AD
@@ -2189,6 +2266,11 @@ static void battleFxTriRasterV(CtBattleHost* h, uint8_t v[6], int wedge) {
       if (port + 1 >= 0 && port + 1 < 0x10000) s[port + 1] = (uint8_t)(Y >> 8);
       port += 4;
     }
+  }
+  if (!wedge) btFxPolySides(s, s[BR_FX_WINDOW_PAIR] & 1, cx, cy, 3, 0);
+  else {                                                           // (the level side first: v[4], v[5] made corner 2 level with 0 or 1)
+    const int p = cy[0] == cy[2] ? 0 : 1, q = !p;
+    btFxPolySides(s, s[BR_FX_WINDOW_PAIR] & 1, (const int[3]){ cx[p], cx[2], cx[q] }, (const int[3]){ cy[p], cy[2], cy[q] }, 3, 1);
   }
 }
 static void battleFxTriRaster(CtBattleHost* h, uint8_t v[6]) { battleFxTriRasterV(h, v, 0); }   // CD/3685

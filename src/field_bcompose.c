@@ -174,7 +174,8 @@ static int battleSidePixel(const CtFrameMap* map, int ax, int ay, const int o[4]
 }
 
 // The pieces' pixels past the view's 256 columns, into the wide picture's sides (g_bwFb; `up`: the picture is lowered by so
-// many lines). An entry's place is 9 bits: past 256 it is the right side's until the left's comes round. As the view has it:
+// many lines). A piece stands where its figure is (`atX`, `atY`), else at its entry's 9 bits: past 256 it is the right side's
+// until the left's comes round. As the view has it:
 // the last piece is on top, the arena's priority tiles stand over the combatants (the pieces before nCmb), then the rows'
 // effect takes the sprite's pixel.
 enum { SIDE_WRAP = 384 };                          // (half-way between the two: 256 + 128)
@@ -187,13 +188,13 @@ static void battleSideSprites(const FieldMain* fm, const CtFrameMap* map, const 
     const CtFramePiece* p = &fp->e[i];
     if (p->kind == CT_PIECE_SNAP) { mark = -1; for (int k = i + 1; k < fp->n; k++) if (fp->e[k].kind == CT_PIECE_STAMP) { mark = fp->e[k].prio; break; } continue; }
     if (p->kind == CT_PIECE_STAMP) { mark = -1; continue; }
-    const int x9 = p->x & 0x1FF, x = x9 >= SIDE_WRAP ? x9 - 512 : x9;
+    const int x9 = p->x & 0x1FF, x = p->placed ? p->atX : x9 >= SIDE_WRAP ? x9 - 512 : x9, top = p->placed ? p->atY : p->y;
     if (x >= 0 && x + p->size <= CAMW) continue;
     const CtFrameObj* en = p->src == CT_PIECE_SRC_OBJS && fo ? &fo->e[p->obj] : NULL;
     if (p->src == CT_PIECE_SRC_OBJS && !en) continue;
     for (int r = 0; r < p->size; r++)
       for (int c = 0; c < p->size; c++) {
-        const int vx = x + c, y = p->y + r, wx = vx + x0;
+        const int vx = x + c, y = top + r, wx = vx + x0;
         if ((vx >= 0 && vx < CAMW) || wx < 0 || wx >= W || y < 0 || y + up >= CAMH) continue;
         const uint8_t* rgb = CtFramePieceColour(p, fo, c, r);
         if (!rgb) continue;

@@ -414,10 +414,31 @@ int fieldPastEdgeLayer(const CtFrameMap* m, int mx, int my) {
   const int x = mx < e->x0 ? e->x0 : mx >= e->x1 ? e->x1 - 1 : mx, y = my < e->y0 ? e->y0 : my >= e->y1 ? e->y1 - 1 : my;
   return m->cov[(size_t)((y % m->covH + m->covH) % m->covH) * m->covW + (size_t)((x % m->covW + m->covW) % m->covW)];
 }
+// A fight's flash is written into the arena's colours (its CGRAM rows 2-7: ops 80 1A, 80 1C and the fades back), which the black
+// past the room has none of: a room gone white ended in black bars, with the beam or the ring that is math still on them. The
+// black goes as far to white as every row has gone since the fight began (the least of the rows: one row's own glow is not a flash).
+void fieldFightDark(const uint8_t* pal, int fight, uint8_t* out) {
+  static uint8_t rest[8][3]; static int kept;
+  memset(out, 0, 3);
+  if (!fight || !pal) { kept = 0; return; }
+  uint8_t low[8][3]; memset(low, 0xFF, sizeof low);
+  for (int i = 2 * 16; i < 8 * 16; i++) for (int k = 0; k < 3; k++) if ((i & 15) && pal[i * 3 + k] < low[i >> 4][k]) low[i >> 4][k] = pal[i * 3 + k];
+  if (!kept) { memcpy(rest, low, sizeof rest); kept = 1; }
+  for (int k = 0; k < 3; k++) {
+    int least = 31;
+    for (int r = 2; r < 8; r++) {
+      const int from = rest[r][k] >> 3, up = (low[r][k] >> 3) - from;
+      if (from >= 31) continue;
+      const int v = up <= 0 ? 0 : 31 * up / (31 - from);
+      if (v < least) least = v;
+    }
+    out[k] = (uint8_t)(least << 3 | least >> 2);
+  }
+}
 // The room's void past its edge: black, or the margins' fill.
 void fieldPastVoid(const CtFrameEdge* e, uint8_t* out) {
   const FieldWideExtPic* p = e->ext;
-  if (!p || !p->fill) memset(out, 0, 3);
+  if (!p || !p->fill) memcpy(out, e->dark, 3);
   else if (!p->fillInk) fieldBackdropRgb(out);
   else memcpy(out, CtFieldScenePalette(p->sd) + p->fillInk * 3, 3);
 }
@@ -465,7 +486,7 @@ int fieldPastEdge(const CtFrameMap* map, const int o[4], int mx, int my, int bac
     if (fill && !((backs & 4) && !(T[0] & 3))) memcpy(q->rgb, c[0], 3);
     else if (backs) memcpy(q->rgb, L->backdrop, 3);
     else if (p) fieldBackdropRgb(q->rgb);
-    else memset(q->rgb, 0, 3);
+    else memcpy(q->rgb, e->dark, 3);
     q->lay = (uint8_t)((T[0] & 3) ? (T[0] & 3) : 0x20);
     q->fixLay = fieldPastEdgeLayer(map, mx, my) ? q->lay : 0x20;
   }

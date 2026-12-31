@@ -7,6 +7,7 @@
 // The picture the next fill is for, in the view's columns and the effects' lines: [x0, x1) x [y0, y1). x0 >= x1: the SNES's own,
 // nothing goes on.
 void CtBattleFxPicture(int x0, int y0, int x1, int y1);
+int battleFxPictureWide(void);          // it is wider than the game's 256 columns
 // What the effect program does to the windows: op 8B draws shape record k (slot X's program), a window is emptied (`hard`: or
 // takes something that is no circle).
 void battleFxGoOnDrawn(const uint8_t* s, int frame, int X, int k);

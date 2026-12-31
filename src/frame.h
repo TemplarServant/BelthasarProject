@@ -169,6 +169,7 @@ typedef struct CtFrameEdge {
   int bgX;                      // past a side: 0 where the room wraps
   int bgL, bgR;                 // ...each side's: without the margins, none on a side the Steam release draws over
   int cut, cutL, cutR;          // with them, such a side's (bit 0 left, 1 right) end at the margins' own columns
+  uint8_t dark[3];              // the black past it as a flash of the arena's palettes leaves it (a fight; else 0)
 } CtFrameEdge;
 
 typedef struct CtFrameMap {
@@ -456,6 +457,7 @@ typedef struct CtFrameCaption {
 // fight with no image. A backend (battle_pieces.c) draws the list through plot() from those two parts and nothing else.
 enum { CT_PIECE_OBJ = 0,     // one OAM entry
        CT_PIECE_SNAP = 1,    // the painter's priority pass: remember the picture as it stands
+       CT_PIECE_PAST = 3,    // an entry with no pixel on the screen: the widescreen's sides alone (a mod) read it
        CT_PIECE_STAMP = 2 }; // ...and give the pixels changed since the SNAP the OBJ priority `prio`
 enum { CT_PIECE_SRC_OWN = 0,   // the piece's own px / rgb (the painter's)
        CT_PIECE_SRC_OBJS = 1 }; // its entry `obj` of the fight's CtFrameObjs (tilePx, pal; prio when prio >= 0)
@@ -469,6 +471,8 @@ typedef struct CtFramePiece {
   int8_t prio;               // the OBJ priority its pixels take (0..3; -1: not a battle sprite's); a STAMP's priority
   int8_t pal;                // its OBJ palette (0..7; -1: none)
   int16_t x, y;              // the entry's top-left on screen (rows already wrapped at 256)
+  uint8_t placed;            // (atX, atY): the sums its two bytes were cut from, where the figure really is (the sides' too)
+  int16_t atX, atY;
   int32_t owner;             // the frames between's owner of its pixels
   int16_t sheet;             // the sheet whose art it is, as CtFrameObj.sheet (-1: not a combatant's cell) ...
   uint8_t frame, unit;       // ...the frame and the unit of it that its tiles hold

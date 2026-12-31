@@ -28,6 +28,7 @@
 #include "tables/animeng_sheet_pc.h"  // sheets: Crono $D272C0, Marle $D40000 (uncompressed in ROM)
 #include "tables/animeng_e4_pc.h"     // pose selections: idle cycle, attack ladder, foot origins
 #include "field_canvas.h"
+int hostWideW(void);                // field_host.h: the columns of the picture shown (a mod's; else CAMW or 0)
 int hostPicH(void);                 // field_worldloop.h: the lines of the picture shown (CAMH, or a taller one's)
 #include "battle_draw.h"
 #include "battle_pieces_cmp.h"   // (the pieces check: the classes and the VRAM image it reads)
@@ -262,10 +263,18 @@ static void bpFigure(CtFramePieces* fp, int sheet, int frame, int unit) {
 // last rows on the first lines. The piece is placed there once, whatever the blitter's sum: its pixels move with it.
 // In a picture taller than the 224 lines (a mod) a sum below 0 stays above it and one from 0 up below it, where the fighter is.
 static int g_bRecDy;                                // (the blitter's y - the piece's)
+// ...and where the figure really is, which the entry's bytes do not say: the compose's sums before the cut (CF/EB4F-EB7F,
+// CF/EF42-EF8A). A cell over the picture's top (Y under FFF0) stands on a line of its low byte with X bit 8 set, out of the
+// screen's columns; the widescreen's sides show those, so they place a piece by the sums (field_bcompose.c battleSideSprites).
+static struct { int on; int16_t x, y; } g_bAt;      // the next piece's, from a blitter that cuts them itself
 static void bpBegin(CtFramePieces* fp, int x, int y, int size, int order, int hf, int vf, const uint16_t* palw) {
   CtFramePiece* p = g_bRecCur = bpNew(fp, CT_PIECE_OBJ);
   if (!p) return;
   { const int raw = y & 0xFF, at = raw >= CAMH && (y < 0 || (raw > 256 - size && hostPicH() <= CAMH)) ? raw - 256 : raw;
+    p->placed = 1; p->atX = (int16_t)x; p->atY = (int16_t)(y < 0 ? y : at);
+    if (g_bAt.on) { p->atX = g_bAt.x; if (g_bAt.y < 0) p->atY = g_bAt.y; }
+    if (p->atX >= 384) p->atX -= 512;                 // (a word that is the entry's own 9 bits)
+    g_bAt.on = 0;
     g_bRecDy = y - at; y = at; }
   p->x = (int16_t)x; p->y = (int16_t)y; p->size = (uint8_t)size; p->order = (uint8_t)order;
   p->hflip = (uint8_t)(hf != 0); p->vflip = (uint8_t)(vf != 0);
@@ -958,7 +967,9 @@ static void battleBlitCellEB60(CtFramePieces* fp, const uint8_t (*tiles)[32], in
                                const uint16_t* palw) {
   const int xl = X & 0xFF, yl = Y & 0xFF;
   const int x8 = ((Y >> 8) & 0xFF) ? yl < 0xF0 : ((X >> 8) & 0xFF) != 0;
+  g_bAt.on = 1; g_bAt.x = (int16_t)X; g_bAt.y = (int16_t)Y;
   battleBlitCell(fp, tiles, ntile, tile, x8 ? xl - 256 : xl, yl > 256 - 16 ? yl - 256 : yl, palw, 0, 0);   // (rows wrap at 256)
+  g_bAt.on = 0;
 }
 static void ctAnimengPcBlitOn(CtFramePieces* fp, int charId, int idx, int lay, int footX, int footY, const uint16_t* palw) {
   static uint8_t win[0x40][32];
@@ -1810,10 +1821,9 @@ static void battleFxDrawOam(CtFramePieces* fp, const CtBattleHost* h, int x, int
   int keepPr = g_bObjSubPrio; if (g_bObjPrioMask) g_bObjSubPrio = (attr >> 4) & 3;
   uint16_t palw[16];                                                // its row of the uploaded CGRAM
   for (int v = 0; v < 16; v++) { const int ci = 128 + 16 * pal + v; palw[v] = (uint16_t)(h->fxCgram[ci * 2] | (h->fxCgram[ci * 2 + 1] << 8)); }
-  bpBegin(fp, x, (y & 0xFF) > 256 - size ? (y & 0xFF) - 256 : (y & 0xFF), size, CT_PIECE_ROWS, hf, vf, palw);   // (rows wrap at 256)
+  const int y0 = (y & 0xFF) > 256 - size ? (y & 0xFF) - 256 : (y & 0xFF);   // (rows wrap at 256)
+  bpBegin(fp, x, y0, size, CT_PIECE_ROWS, hf, vf, palw);
   for (int r = 0; r < size; r++) {
-    int fy = (y + r) & 0xFF;
-    if (fy >= CAMH) continue;
     int row = vf ? size - 1 - r : r;
     for (int col = 0; col < size; col += 8) {
       int usedCol = hf ? size - 1 - col : col;
@@ -1826,9 +1836,7 @@ static void battleFxDrawOam(CtFramePieces* fp, const CtBattleHost* h, int x, int
         int sh = hf ? px : 7 - px;
         int v = ((pl1 >> sh) & 1) | (((pl1 >> (8 + sh)) & 1) << 1) | (((pl2 >> sh) & 1) << 2) | (((pl2 >> (8 + sh)) & 1) << 3);
         if (!v) continue;
-        int sx = x + col + px;
-        if (sx < 0 || sx >= CAMW) continue;
-        bpPix(sx, fy, v);
+        bpPix(x + col + px, y0 + r, v);                // (past the screen's columns too: the sides')
       }
     }
   }
@@ -1861,10 +1869,14 @@ static void battleFxObjRender(CtFramePieces* fp, const CtBattleHost* h, int cmb,
       int xlo = xx & 0xFF, xhi = xx >> 8, ylo = yy & 0xFF, yhi = yy >> 8;
       int msb = yhi ? (ylo < 0xF0) : (xhi != 0);                  // CF/EF70-EF8A
       int x9 = xlo | (msb << 8); if (x9 > 255) x9 -= 512;
-      if (x9 <= -16) continue;
+      if (x9 <= -16 && hostWideW() <= CAMW) continue;
       int attr = (cell[3] & 0xCF) | h->fxObjShown[o].attr;       // CF/EF66-EF6D
       g_bRunSlot = k; g_bRunAt = c;
+      g_bAt.on = 1; g_bAt.x = (int16_t)xx; g_bAt.y = (int16_t)yy;
+      const int was = fp->n;
       battleFxDrawOam(fp, h, x9, ylo, cell[2], attr, 16);
+      g_bAt.on = 0;
+      if (x9 <= -16 && fp->n > was) fp->e[was].kind = CT_PIECE_PAST;
     }
   }
   g_bRunSlot = 0;

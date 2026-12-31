@@ -50,6 +50,32 @@ static void markCut(int bit, const uint8_t* open) {                // the figure
       }
   }
 }
+// A ring as wide as the screen touches the map's edge and is whole: on every row it stands there, what is behind it is a hole it
+// closes, wider than half the map. (A figure the edge cuts leaves its inside open to it.)
+static int ringCloses(int bit) {
+  static uint8_t out[ROWS * 16][256]; static uint32_t todo[ROWS * 16 * 256]; int n = 0, rows = 0;
+  memset(out, 0, sizeof out);
+  #define OUT(y, x) do { if (!s_pic.px[y][x] && !out[y][x]) { out[y][x] = 1; todo[n++] = (uint32_t)((y) << 8 | (x)); } } while (0)
+  for (int y = 0; y < ROWS * 16; y++) { OUT(y, 0); OUT(y, 255); }
+  for (int x = 0; x < 256; x++) { OUT(0, x); OUT(ROWS * 16 - 1, x); }
+  while (n) {
+    const int at = (int)todo[--n], y = at >> 8, x = at & 255;
+    if (y) OUT(y - 1, x);
+    if (y < ROWS * 16 - 1) OUT(y + 1, x);
+    if (x) OUT(y, x - 1);
+    if (x < 255) OUT(y, x + 1);
+  }
+  #undef OUT
+  for (int y = 0; y < ROWS * 16; y++) {
+    const int d = bit == CUT_LEFT ? 1 : -1; int x = bit == CUT_LEFT ? 0 : 255, hole = 0;
+    if (!s_pic.px[y][x]) continue;
+    while (x >= 0 && x < 256 && s_pic.px[y][x]) x += d;
+    for (; x >= 0 && x < 256 && !s_pic.px[y][x] && !out[y][x]; x += d) hole++;
+    if (hole < 96) return 0;                                       // (half of it, on a row a figure in the ring's middle parts)
+    rows++;
+  }
+  return rows > 0;
+}
 void CtBattleFxPicMake(const CtBattleHost* h, int placed, int x, int y) {
   s_pic.scatter = h && CtBattleFxScatterMake(h, x, y);
   if (!h || placed || s_pic.scatter) { s_pic.on = 0; return; }
@@ -72,9 +98,9 @@ void CtBattleFxPicMake(const CtBattleHost* h, int placed, int x, int y) {
   if (2 * whole < drawn)                                           // (discs side by side may fill a line too)
     for (int y = 0; y < ROWS * 16; y++) if (s_pic.line[y]) s_pic.line[y] = LINE_FIGURES;
   for (int r = 0; r < ROWS; r++) open[r] = cell[r][0] != BLANK && !cellEnds(cell, cell[r][0], 0, -1);
-  markCut(CUT_LEFT, open);
+  if (!ringCloses(CUT_LEFT)) markCut(CUT_LEFT, open);
   for (int r = 0; r < ROWS; r++) open[r] = cell[r][COLS - 1] != BLANK && !cellEnds(cell, cell[r][COLS - 1], 0, 1);
-  markCut(CUT_RIGHT, open);
+  if (!ringCloses(CUT_RIGHT)) markCut(CUT_RIGHT, open);
   for (int c = 0; c < COLS; c++) open[c] = cell[0][c] != BLANK && !cellEnds(cell, cell[0][c], -1, 0);
   markCut(CUT_TOP, open);
 }

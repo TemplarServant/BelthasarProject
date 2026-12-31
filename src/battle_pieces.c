@@ -68,6 +68,7 @@ void CtFramePiecesDraw(const CtFramePieces* fp, const CtFrameObjs* fo, int from,
           if (memcmp(prevFb + q * 3, fb + q * 3, 3)) g_bObjPrioMask[q] = (uint8_t)p->prio;
       for (int n = snapPx; g_mot && n < g_mot->nspx; n++) g_mot->spx[n].prio = (uint8_t)p->prio;
       continue; }
+    if (p->kind == CT_PIECE_PAST) continue;
     const CtFrameObj* en = (p->src == CT_PIECE_SRC_OBJS && fo) ? &fo->e[p->obj] : NULL;
     if (p->src == CT_PIECE_SRC_OBJS && !en) continue;
     g_bObjSubPrio = (en && p->prio >= 0) ? en->prio : p->prio; g_bObjPalCur = en ? en->pal : p->pal; g_motOwn = p->owner;
