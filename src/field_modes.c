@@ -251,7 +251,6 @@ int fieldModeTitleFigs(int argc, char** argv, int i) {
   return (bad + titleLimits(&m.pic)) != 0;
 }
 
-// The --seqstage mode.
 // --seqspritelimits: the mod "No sprite limits" (obj_limits.h) and a stage's random numbers. C3/02DD's 16-bit entry reads STAT77,
 // whose flags say the last frame had a line past 32 sprites or 34 slivers; no stage reaches either limit while it draws
 // numbers, so the frame here is made up: a row of sprites past one limit, stepped and drawn with the mod off and on. The
@@ -290,6 +289,7 @@ int fieldModeSeqSpriteLimits(void) {
   return ok == 2 ? 0 : 1;
 }
 
+// The --seqstage mode.
 int fieldModeSeqStage(int argc, char** argv, int i) {
   // --seqstage <entry> <frames> [page]: run one entry of the $C3 sequence table standalone ($7E:3000's common
   // init, `JSR ($3043,X)`, then <frames> NMIs) and dump the frame to CT_SEQSHOT, to diff a stage against the

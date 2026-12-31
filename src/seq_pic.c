@@ -195,14 +195,17 @@ static int spriteX(const CtSeqPic* p, int idx) {
 // The sprites a line meets, from OAM word `idx` round: the first `most` into `list`. Returns how many were kept; *over = 1
 // when there was one more.
 static int spritesOnLine(const CtSeqPic* p, int objSize, int idx, int line, int most, uint8_t* list, int* over) {
+  const int tallest = kObjSize[objSize][1];
   int found = 0;
   *over = 0;
   for (int i = 0; i < 128; i++) {
     const uint8_t y = (uint8_t)(p->oam[idx] >> 8), row = (uint8_t)(line - y);
-    const int size = spriteSize(p, objSize, idx);
-    if (row < size && spriteX(p, idx) > -size) {
-      if (found == most) { *over = 1; break; }
-      list[found++] = (uint8_t)idx;
+    if (row < tallest) {                                               // (most sprites are far from the line: no size looked up)
+      const int size = spriteSize(p, objSize, idx);
+      if (row < size && spriteX(p, idx) > -size) {
+        if (found == most) { *over = 1; break; }
+        list[found++] = (uint8_t)idx;
+      }
     }
     idx = (idx + 2) & 0xFF;
   }
