@@ -21,7 +21,6 @@
 #include "world.h"
 #include "field_cost.h"
 #include "title_intro.h"
-#include "seq_xlat.h"
 #include "seq_race.h"
 // The PC pose engine, Crono and Marle (battle_anim_engine.md sec. B.3); the same builder as GATO.
 #include "tables/animeng_e3_pc.h"     // sprite-assembly records: Crono $DC27B0, Marle $DC9AD8 (sparse)
