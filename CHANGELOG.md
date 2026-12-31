@@ -3,17 +3,34 @@
 All notable changes to BelthasarProject are listed here, newest first.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow
-[Semantic Versioning](https://semver.org/) with a `-preview` suffix until the game is verified playable from New Game
-to "The End" (see "Versions and the changelog" in CONTRIBUTING.md).
+[Semantic Versioning](https://semver.org/). The versions before 1.0.0 carry a `-preview` suffix: 1.0 is the main story verified from
+New Game to "The End" (see "Versions and the changelog" in CONTRIBUTING.md).
 
 Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, `menu:`, `world:`, `audio:`, ...).
 
 ## [Unreleased]
 
+## [1.0.0] - 2027-01-01
+
+The main story plays from New Game to "The End" as on the cartridge: one route of 161 parts and 62 side branches was played on both
+and compared, picture by picture where each part ends. The game's data does not change: coming from 0.39.0 or later, nothing is
+asked and nothing has to be made again. Your saves and options are kept.
+
 ### Options
 - An option is saved as you change it, not only when the options' menu closes. On Android, an app swiped away with the menu open
   keeps the last change.
 - The options' file is replaced whole: a stop in the middle of a write no longer leaves it cut.
+
+### Under the hood
+- The game decides each picture first and draws it afterwards, in rooms, fights, the world map, the special scenes and the menus.
+  Nothing looks or plays differently: it makes the drawing easier to change, for art packs and mods to come.
+
+### Known
+- Side quests, other parties and the other endings were compared with the cartridge in part, not all of them.
+- After some fights the game goes on a frame or two away from the cartridge, and the dice fall differently from there, as they do
+  between two plays on the console.
+- In widescreen, the widest shock rings of some enemies end where the game's own picture does.
+- With the frames between on, Aura Whirl's ring grows at the game's own pace, not in between.
 
 ## [0.41.0-preview] - 2026-12-31
 
@@ -858,7 +875,8 @@ Make the game data again: `ct_assets.dat` gains the characters' names for the ba
 
 - First tagged version in this changelog. Earlier history is in the git log.
 
-[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.41.0-preview...HEAD
+[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/TemplarServant/BelthasarProject/compare/v0.41.0-preview...v1.0.0
 [0.41.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.40.1-preview...v0.41.0-preview
 [0.40.1-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.40.0-preview...v0.40.1-preview
 [0.40.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.1-preview...v0.40.0-preview

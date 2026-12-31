@@ -49,7 +49,7 @@ The rules behind this, and the decisions that shaped them, are in [docs/METHODOL
 
 ## Play it
 
-Preview releases for **Windows** (x64), **Linux** (x64) and **Android** are on the
+Releases for **Windows** (x64), **Linux** (x64) and **Android** are on the
 [releases page](https://github.com/TemplarServant/BelthasarProject/releases). They contain none of the game: you need your
 own dump ([docs/ROM.md](docs/ROM.md)).
 
@@ -122,7 +122,7 @@ The game boots like the cartridge does: the title sequence, the attract demo, th
 Crono's bedroom. From there the field, battles, menus, shops, the overworld and the music run on the C engine. The
 project's owner plays it, reports what looks wrong, and each report is traced back to the ROM before it is fixed.
 One route through the game is graded against the cartridge from New Game to "The End", and seven side quests off it to their
-own end (below); the game is **not yet verified playable from start to finish** on every route.
+own end (below). That is what 1.0 stands for; the other side quests, parties and endings are compared in part.
 
 | Area | State | Notes |
 |---|---|---|
@@ -148,7 +148,7 @@ own end (below); the game is **not yet verified playable from start to finish** 
 - **One playthrough is graded from New Game to "The End".** `tools/playthrough.py` grades one route against the
   cartridge leg by leg: 161 legs from power-on to the end (4.8 million frames) and 62 branch legs off them. On the
   cartridge's clock -- the port's sound processor fed at the cartridge's cycles -- all 223 are the cartridge's; on the
-  port's own clock 33 of them part from it where a fight's exit lands a frame or two away and the rolls its clock seeds
+  port's own clock 34 of them part from it where a fight's exit lands a frame or two away and the rolls its clock seeds
   move with it (the timing class above), each traced in
   [disasm/notes/playthrough_leg_ledger.md](disasm/notes/playthrough_leg_ledger.md).
 - **Side quests, parties and endings are graded in part.** Seven side quests are played to their end: Ozzie's Fort,

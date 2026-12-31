@@ -110,8 +110,8 @@ run the full suite. Any cached oracle output, including your own tools' caches, 
 
 ## Versions and the changelog
 
-- Versions follow [Semantic Versioning](https://semver.org/) with a `-preview` suffix (`v0.30.0-preview`) until the
-  game is verified playable from New Game to "The End"; that is 1.0. A minor version is a batch of changes; a patch
+- Versions follow [Semantic Versioning](https://semver.org/) (`v1.0.0`). Up to 0.41.0 they carried a `-preview`
+  suffix; 1.0 is the main story verified from New Game to "The End". A version with a suffix is published as a prerelease. A minor version is a batch of changes; a patch
   version is an urgent fix to the last release.
 - Each version is a tag and a GitHub release (docs/RELEASE.md). Its notes are the version's section of
   [CHANGELOG.md](CHANGELOG.md): at release time `[Unreleased]` becomes the version's heading, with the date, and the check

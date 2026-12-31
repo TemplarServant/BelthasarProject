@@ -41,7 +41,7 @@ in that tree (always data-free, `android/CMakeLists.cmake`), signed with the rel
 `.github/workflows/release.yml`, started by hand (Actions > Release > Run workflow), builds and publishes a release in
 two runs, so nothing is published that was not scanned against the ROM, and the ROM never comes near GitHub:
 
-1. **`mode=build`, `version=vX.Y.Z-...`**: the Windows and Linux packages and the APK, from the shapes, with
+1. **`mode=build`, `version=vX.Y.Z`**: the Windows and Linux packages and the APK, from the shapes, with
    `--no-scan`, as the run's artifacts. The APK is signed with the repository's secrets `ANDROID_KEYSTORE_BASE64` (the
    `.jks`, base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`; `apksigner verify` prints
    the certificate (`apk-signer.txt` in the artifact). Keep a copy of the `.jks` outside GitHub: a secret cannot be
@@ -53,7 +53,7 @@ two runs, so nothing is published that was not scanned against the ROM, and the 
    Then update from the release before, on Windows, Linux and Android ([below](#updating-from-the-release-before)).
    Then the other proofs of [Before publishing](#before-publishing).
 3. **`mode=publish`, `version`, `run_id` (the build run), `title`, `notes`**: those artifacts, byte for byte, as a
-   prerelease tagged `version` at the build run's commit.
+   release tagged `version` at the build run's commit (a prerelease when the version has a suffix, `v1.1.0-preview`).
 
 ## Before publishing
 

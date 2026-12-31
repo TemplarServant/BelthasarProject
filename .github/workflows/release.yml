@@ -4,7 +4,7 @@
 #                 no ROM, so they are built with --no-scan: someone with the ROM downloads them and runs the leak scan
 #                 (and the package checks) before anything is published.
 #   mode=publish  the artifacts of the build run `run_id`, byte for byte, as a GitHub release `version` at that run's
-#                 commit (a prerelease), with `notes` as its text.
+#                 commit (a prerelease when the version has a suffix, as v1.1.0-preview), with `notes` as its text.
 name: Release
 
 on:
@@ -16,7 +16,7 @@ on:
         options: [build, publish]
         default: build
       version:
-        description: the release's version and tag, e.g. v0.5.0-preview
+        description: the release's version and tag, e.g. v1.0.0
         required: true
       run_id:
         description: (publish) the build run whose artifacts to publish
@@ -167,5 +167,6 @@ jobs:
           ls -l dist
           (cd dist && sha256sum *)
           printf '%s\n' "$NOTES" > notes.md
-          gh release create "$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$sha" --prerelease \
+          pre=""; case "$VERSION" in *-*) pre=--prerelease;; esac
+          gh release create "$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$sha" $pre \
             --title "${TITLE:-$VERSION}" --notes-file notes.md
