@@ -88,6 +88,12 @@ void        CtSettingsDefaults(CtSettings* s);
 int         CtSettingsLoad(int interactive);
 int         CtSettingsSet(const char* assign);   // "section.key=value", read as the file's line is; 0 = not of that form
 int         CtSettingsSave(void);                // writes the file it loaded from (or the default path); 1 = written
+// The options window writes what the player changes while it is open: a phone may end the process then, with no close. `Keep`
+// once a frame writes an option that has rested CT_SETTINGS_REST_MS (a slider under a finger waits), at once when `leaving`.
+enum { CT_SETTINGS_REST_MS = 300 };
+typedef struct { CtSettings file, seen; uint32_t sinceMs; } CtSettingsKept;
+void        CtSettingsKeepBegin(CtSettingsKept* k);
+int         CtSettingsKeep(CtSettingsKept* k, uint32_t ms, int leaving);   // 1 = the file was written
 const char* CtSettingsPath(void);
 const char* CtSettingsButtonName(int btn);        // "Up" .. "Start"
 // "Ignore the SNES's limits" (the overlay's switch): the free sync, the instant uploads, the music that keeps its voices, the

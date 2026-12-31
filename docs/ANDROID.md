@@ -123,7 +123,7 @@ adb pull /sdcard/Android/data/org.belthasar.ct/files/ct_sram.srm
   can slide from one button to the next, and two fingers hold two buttons. The buttons feed the same pad word as the
   keyboard and a controller (`field.c` `fieldKeyPad`). Their presses give the same edges a controller button gives.
 - **MENU** (under Select) or the phone's **Back** button opens the options (the desktop's F1 overlay). Back closes them
-  again. *Controls* has the on-screen gamepad switch, its opacity and its size. They are saved in `ct_settings.ini`
+  again. *Controls* has the on-screen gamepad switch, its opacity and its size. They are saved as you change them, in `ct_settings.ini`
   under `[touch]` (`virtual_pad`, `opacity`, `size`).
 - **A controller** (Bluetooth / USB): it works as on the desktop (the *Controls* tab binds it). The on-screen gamepad
   hides as soon as a controller button or stick is used, and comes back at the next touch. It does not hide merely

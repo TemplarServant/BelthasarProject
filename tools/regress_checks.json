@@ -57023,6 +57023,50 @@
       ]
     },
     {
+      "name": "options-changed-are-kept-with-the-window-open",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/options_kept_check.py"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "tools/options_kept_check.py"
+      ],
+      "expect": [
+        "options-kept: changed, then a second with the window open: window open, no_sprite_limits=1 volume=40, the file whole",
+        "options-kept: changed, and to the background two frames later: window open, no_sprite_limits=1 volume=40, the file whole",
+        "options-kept: nothing changed: window open, no_sprite_limits=0 volume=40, the file as it was"
+      ],
+      "pin": [
+        "^options-kept: "
+      ],
+      "timeout_s": 60,
+      "note_pass": "an option changed in F1 is in the file though the process ends with the window open: after a rest, and at once when the app goes to the background",
+      "notes": "2026-12-31. On Android an app swiped away with the options open lost the last change (9 of 24 kept, 0.40.0): the file was written at the window's close only. No cartridge here: the options are the port's own.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "    CtSettingsKeep(&kept, SDL_GetTicks(), 0);\n",
+          "replace": "    /* MUT: written at the close alone */\n",
+          "why": "a changed option that rests is written with the window open"
+        },
+        {
+          "file": "src/field.c",
+          "find": "e.type == SDL_APP_TERMINATING) CtSettingsKeep(&kept, SDL_GetTicks(), 1);",
+          "replace": "e.type == SDL_APP_TERMINATING) CtSettingsKeep(&kept, SDL_GetTicks(), 0);   /* MUT */",
+          "why": "going to the background does not wait for the rest"
+        },
+        {
+          "file": "src/settings.c",
+          "find": "  if (!memcmp(s, &k->file, sizeof *s)) return 0;\n",
+          "replace": "  /* MUT: written though nothing changed */\n",
+          "why": "a window opened and left alone does not write the file"
+        }
+      ]
+    },
+    {
       "name": "options-snes-limits-switch-sets-the-five",
       "tier": "quick",
       "argv": [
@@ -57067,8 +57111,8 @@
         },
         {
           "file": "src/settings.c",
-          "find": "  fprintf(f, \"\\n[timing]\\nsync=%s\\ninstant_sound_uploads=%d\\n\", s->sync == CT_SYNC_FREE ? \"free\" : \"frame_perfect\",",
-          "replace": "  fprintf(f, \"\\n[timing]\\nsync=%s\\ninstant_sound_uploads=%d\\n\", s->sync == CT_SYNC_FREE ? \"Free\" : \"frame_perfect\",   /* MUT */",
+          "find": "  put(&t, \"\\n[timing]\\nsync=%s\\ninstant_sound_uploads=%d\\n\", s->sync == CT_SYNC_FREE ? \"free\" : \"frame_perfect\",",
+          "replace": "  put(&t, \"\\n[timing]\\nsync=%s\\ninstant_sound_uploads=%d\\n\", s->sync == CT_SYNC_FREE ? \"Free\" : \"frame_perfect\",   /* MUT */",
           "why": "the file is written with the names it is read with"
         }
       ]
@@ -63227,7 +63271,7 @@
       ],
       "env": {},
       "expect": [
-        "nodrift: 15 host clock / RNG calls in src/, all in the 10 allowed host places"
+        "nodrift: 17 host clock / RNG calls in src/, all in the 10 allowed host places"
       ],
       "pin": [
         "^nodrift: "

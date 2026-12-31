@@ -10,6 +10,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Options
+- An option is saved as you change it, not only when the options' menu closes. On Android, an app swiped away with the menu open
+  keeps the last change.
+- The options' file is replaced whole: a stop in the middle of a write no longer leaves it cut.
+
 ## [0.41.0-preview] - 2026-12-31
 
 The techs of a fight fill the whole wide picture, the sides of many rooms are put right, and F1 can restart the game. The game's
