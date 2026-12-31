@@ -1640,6 +1640,7 @@ extern int g_ctLogicalHoldApu;                   // snes/snes.c: the APU through
 static int fieldOptionsModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
   if (dev) SDL_PauseAudioDevice(dev, 1);
   int open = 1, quit = 0;
+  CtSettingsKept kept; CtSettingsKeepBegin(&kept);
   g_hostInOptions = 1; CtTouchPadReset();            // the overlay takes the fingers (no button stays held)
   SDL_ShowCursor(SDL_ENABLE);                        // the overlay is clicked
   while (open) {
@@ -1647,6 +1648,8 @@ static int fieldOptionsModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
     fieldPadTest(1);
     while (SDL_PollEvent(&e)) {
       if (e.type == SDL_QUIT) { quit = 1; open = 0; }
+      // (Android: SDL stops this thread once the queue is empty, and an app swiped away never runs again: written here)
+      else if (e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_TERMINATING) CtSettingsKeep(&kept, SDL_GetTicks(), 1);
       else if (fieldPadEvent(&e)) continue;          // a controller came or went, or it is controller 2's button
       if (CtOverlayProcessEvent(&e)) continue;       // a binding being captured, a widget typing
       if (e.type == SDL_KEYDOWN && !e.key.repeat && (e.key.keysym.sym == SDLK_F1 || e.key.keysym.sym == SDLK_ESCAPE)) open = 0;
@@ -1656,6 +1659,7 @@ static int fieldOptionsModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
       if (e.type == SDL_CONTROLLERBUTTONDOWN && e.cbutton.button == CT_PAD_OPTIONS_BUTTON) open = 0;
     }
     int ch = CtOverlayFrame();
+    CtSettingsKeep(&kept, SDL_GetTicks(), 0);
     hostObjLimits();
     if (ch & CT_OVL_VIDEO) hostApplyVideo(pr);
     if (ch & CT_OVL_CLOSE) open = 0;

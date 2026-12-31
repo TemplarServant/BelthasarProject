@@ -145,6 +145,8 @@ void fieldPadTest(int inOptions) {
       for (int i = SDL_NumJoysticks() - 1; i >= 0; i--)
         if (SDL_JoystickGetDeviceInstanceID(i) == vid[n]) { SDL_JoystickDetachVirtual(i); vid[n] = -1; break; }
     } else if (sscanf(q, "%u:%x@%d:%d", &n, &mask, &f, &len) == 4 && n < 4 && frameNo >= f && frameNo < f + len) hold[n] |= mask;
+    else if (sscanf(q, "bg@%d", &f) == 1 && f == frameNo) { SDL_Event e = { SDL_APP_WILLENTERBACKGROUND }; SDL_PushEvent(&e); }
+    else if (sscanf(q, "end@%d", &f) == 1 && f == frameNo) _Exit(0);
     while (*q && *q != ',') q++;
     if (*q == ',') q++;
   }

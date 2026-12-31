@@ -1,7 +1,9 @@
 // settings.c - see settings.h. A plain INI: `[section]` lines and `key=value` lines; keys and buttons by SDL's own
 // names (SDL_GetScancodeName / SDL_GameControllerGetStringForButton), so the file stays readable and editable by hand.
 #include "settings.h"
+#include "save_repair.h"
 #include "SDL.h"
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -166,12 +168,21 @@ int CtSettingsLoad(int interactive) {
   return 1;
 }
 
+typedef struct { char s[16384]; int n; } Text;           // the file being made (n past its end = it did not fit)
+static void put(Text* t, const char* fmt, ...) {
+  if (t->n >= (int)sizeof t->s) return;
+  va_list a; va_start(a, fmt);
+  const int n = vsnprintf(t->s + t->n, sizeof t->s - (size_t)t->n, fmt, a);
+  va_end(a);
+  t->n = n < 0 ? (int)sizeof t->s : t->n + n;
+}
+
+// Put in place whole (CtSaveRepairSwapIn), as a save is: a process killed on the way leaves the file it had.
 int CtSettingsSave(void) {
   const CtSettings* s = CtSettingsGet();
-  FILE* f = fopen(CtSettingsPath(), "w");
-  if (!f) return 0;
-  fprintf(f, "; Belthasar -- options. Edited by the F1 overlay; safe to edit by hand.\n\n");
-  fprintf(f, "[video]\nbackend=%s\nfullscreen=%d\nwindow_scale=%d\nscale=%s\naspect=%s\nfilter=%s\nwidescreen=%s\nsteam_margins=%d\nextra_lines_past_edge=%s\nfill_bottom_lines=%d\nno_sprite_limits=%d\nscene_adjustments=%d\nrender_scale=%d\ninterpolation=%d\nart_pack=%s\nvsync=%d\ndisplay_sync=%d\nrender_driver=%s\n\n",
+  Text t = { { 0 }, 0 };
+  put(&t, "; Belthasar -- options. Edited by the F1 overlay; safe to edit by hand.\n\n");
+  put(&t, "[video]\nbackend=%s\nfullscreen=%d\nwindow_scale=%d\nscale=%s\naspect=%s\nfilter=%s\nwidescreen=%s\nsteam_margins=%d\nextra_lines_past_edge=%s\nfill_bottom_lines=%d\nno_sprite_limits=%d\nscene_adjustments=%d\nrender_scale=%d\ninterpolation=%d\nart_pack=%s\nvsync=%d\ndisplay_sync=%d\nrender_driver=%s\n\n",
           s->backend == 1 ? "opengl" : s->backend == 2 ? "vulkan" : "sdl", s->fullscreen, s->windowScale,
           s->scaleMode == CT_SCALE_INTEGER ? "integer" : s->scaleMode == CT_SCALE_STRETCH ? "stretch"
           : s->scaleMode == CT_SCALE_OVERSCAN ? "overscan" : "fit",
@@ -179,17 +190,27 @@ int CtSettingsSave(void) {
           s->widescreen == CT_WIDE_16_9 ? "16:9" : s->widescreen == CT_WIDE_16_10 ? "16:10" : s->widescreen == CT_WIDE_21_9 ? "21:9" : s->widescreen == CT_WIDE_DISPLAY ? "display" : "off",
           s->wideSteamMargins, s->tallEdgeBlack ? "black" : "sides", s->fillBottomLines, s->noSpriteLimits, s->sceneAdjust, s->renderScale, s->interpolate, s->artPack, s->vsync, s->displaySync,
           s->renderDriver);
-  fprintf(f, "[sound]\nvolume=%d\nmute=%d\nmusic_keeps_voices=%d\n\n", s->volume, s->mute, s->keepMusic);
-  fprintf(f, "[controls]\npad_stick=%d\nerase_save_one_controller=%d\n", s->padStick, s->eraseOnePad);
+  put(&t, "[sound]\nvolume=%d\nmute=%d\nmusic_keeps_voices=%d\n\n", s->volume, s->mute, s->keepMusic);
+  put(&t, "[controls]\npad_stick=%d\nerase_save_one_controller=%d\n", s->padStick, s->eraseOnePad);
   for (int b = 0; b < CT_BTN_COUNT; b++) {
-    fprintf(f, "key_%s=%s\n", BTN_KEY[b], s->keys[b][0] ? SDL_GetScancodeName((SDL_Scancode)s->keys[b][0]) : "");
-    fprintf(f, "key2_%s=%s\n", BTN_KEY[b], s->keys[b][1] ? SDL_GetScancodeName((SDL_Scancode)s->keys[b][1]) : "");
+    put(&t, "key_%s=%s\n", BTN_KEY[b], s->keys[b][0] ? SDL_GetScancodeName((SDL_Scancode)s->keys[b][0]) : "");
+    put(&t, "key2_%s=%s\n", BTN_KEY[b], s->keys[b][1] ? SDL_GetScancodeName((SDL_Scancode)s->keys[b][1]) : "");
     const char* pn = s->pad[b] >= 0 ? SDL_GameControllerGetStringForButton((SDL_GameControllerButton)s->pad[b]) : NULL;
-    fprintf(f, "pad_%s=%s\n", BTN_KEY[b], pn ? pn : "");
+    put(&t, "pad_%s=%s\n", BTN_KEY[b], pn ? pn : "");
   }
-  fprintf(f, "\n[touch]\nvirtual_pad=%d\nopacity=%d\nsize=%d\n", s->touchPad, s->touchOpacity, s->touchScale);
-  fprintf(f, "\n[timing]\nsync=%s\ninstant_sound_uploads=%d\n", s->sync == CT_SYNC_FREE ? "free" : "frame_perfect",
+  put(&t, "\n[touch]\nvirtual_pad=%d\nopacity=%d\nsize=%d\n", s->touchPad, s->touchOpacity, s->touchScale);
+  put(&t, "\n[timing]\nsync=%s\ninstant_sound_uploads=%d\n", s->sync == CT_SYNC_FREE ? "free" : "frame_perfect",
           s->instantUploads);
-  fclose(f);
-  return 1;
+  return t.n < (int)sizeof t.s && CtSaveRepairSwapIn(CtSettingsPath(), (const uint8_t*)t.s, t.n);
+}
+
+void CtSettingsKeepBegin(CtSettingsKept* k) { k->file = k->seen = *CtSettingsGet(); k->sinceMs = 0; }
+
+int CtSettingsKeep(CtSettingsKept* k, uint32_t ms, int leaving) {
+  const CtSettings* s = CtSettingsGet();
+  if (memcmp(s, &k->seen, sizeof *s)) { k->seen = *s; k->sinceMs = ms; }
+  if (!memcmp(s, &k->file, sizeof *s)) return 0;
+  if (!leaving && ms - k->sinceMs < CT_SETTINGS_REST_MS) return 0;
+  k->file = *s;
+  return CtSettingsSave();
 }
