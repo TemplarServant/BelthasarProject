@@ -25,8 +25,8 @@ void CtEntry5PicMosaic(CtSeqStagePic* sp, uint8_t v);
 int CtEntry5PicTask(CtSeqStagePic* sp, uint8_t* w, unsigned t, const CtRaceIo* io);
 // The vblank hooks: 783C (the warp's upload), 7868 (a record's tiles), 78AB (the colour cycle) and the common three.
 unsigned CtEntry5PicHook(CtSeqStagePic* sp, uint8_t* w, unsigned hook);
-// The V-IRQ (C3/0529): the frame just drawn is blank from line 212 down; INIDISP = 80 until the next NMI.
-void CtEntry5PicIrq(CtSeqStagePic* sp, uint8_t* rgb);
+// The V-IRQ (C3/0529), the end of the frame's step: blank from line 212 down; INIDISP = 80 until the next NMI.
+void CtEntry5PicIrq(CtSeqStagePic* sp);
 // $7E:7441 -- one pass of the main loop's renderer: the room's tilemap ($0C00) through the matrix into $1400, `INC $3B`.
 void CtEntry5PicRender(uint8_t* w);
 

@@ -441,8 +441,9 @@ int runRacePicCmp(const char* romPath, const char* statePath, const char* btns, 
                                        CtSceneArtEntry3Set(getenv("RACEPICCMP_STEAM") != NULL, getenv("RACEPICCMP_ART") != NULL);
                                        g_seqPicArt = CtSceneArtEntry3; } }
     { static double benchT; static int benchN; clock_t t0 = clock();   // (RACEPICCMP_BENCH: the compositor's time a frame)
-      CtSeqStagePicStep(&sp, w); CtSeqStagePicDraw(&sp, rgb);
-      if (e5) CtEntry5PicIrq(&sp, rgb);                              // (its V-IRQ blanks the bottom lines)
+      CtSeqStagePicStep(&sp, w);
+      if (e5) CtEntry5PicIrq(&sp);                                   // (its V-IRQ blanks the bottom lines)
+      CtSeqStagePicDraw(&sp, rgb);
       if (getenv("RACEPICCMP_BENCH")) { benchT += (double)(clock() - t0) / CLOCKS_PER_SEC; benchN++;
         if (benchN % 100 == 0) printf("racepiccmp: bench %d frames, %.2f ms a frame\n", benchN, 1000.0 * benchT / benchN); } }
     g_seqPicWideSide = 0; g_seqPicWideOut = NULL; g_seqPicArt = NULL; g_seqPicWideSkip = 0; g_seqPicWideSkipModes = 0;
@@ -468,7 +469,7 @@ int runRacePicCmp(const char* romPath, const char* statePath, const char* btns, 
         rp.ch[i].dmap = (uint8_t)((c->indirect ? 0x40 : 0) | (c->mode & 7)); rp.ch[i].bAdr = c->bAdr; rp.ch[i].aAdr = c->aAdr;
         rp.ch[i].aBank = c->aBank; rp.ch[i].indBank = c->indBank; }
       rp.hdmaen = q5en;
-      CtSeqStagePicStep(&rp, q5w); CtSeqStagePicDraw(&rp, rgb2); CtEntry5PicIrq(&rp, rgb2);
+      CtSeqStagePicStep(&rp, q5w); CtEntry5PicIrq(&rp); CtSeqStagePicDraw(&rp, rgb2);
       int rpx = 0; for (int i = 0; i < 256 * 224 * 3; i += 3) rpx += memcmp(rgb + i, rgb2 + i, 3) != 0;
       if (rpx) { rulePicBad += rpx; rulePicFrames++;
                  if (firstRulePic < 0) { firstRulePic = k; printf("racepiccmp: frame %d: %d px differ from the cartridge's state drawn by the rule\n", k, rpx); } }

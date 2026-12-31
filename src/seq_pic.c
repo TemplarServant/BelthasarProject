@@ -572,6 +572,7 @@ static void regsPut(CtSeqPic* q, const CtSeqPicRecLine* g) {
   memcpy(q->fix, g->fix, sizeof q->fix); q->mosaicStart = g->mosaicStart; q->oamAdr = g->oamAdr;
 }
 void CtSeqPicStep(CtSeqPic* p, const CtFrameStageLines* t, CtSeqPicWalked* walked) {
+  walked->blankFrom = 224;
   p->mosaicStart = 1;                                                  // (the frame's start: a vblank write counts from line 1)
   p->rangeOver = p->timeOver = 0;                                      // (and the sprite flags cleared: ppu.c handleFrameStart)
   recLine(p, &walked->line[0]);
@@ -638,6 +639,11 @@ void CtSeqPicDraw(const CtSeqPic* p, const CtSeqPicWalked* walked, uint8_t* rgb)
   }
   if (g_seqPicTunnel) Ls[1].discRadius = Ls[224].discRadius = discRadius(walked->line);   // (the taller picture's lines)
   linesDraw(p, Ls, walked->line, rgb, sides && rgb ? everyCore() : 1); // (every core for the widescreen's picture, a mod)
+  if (walked->blankFrom < 224) {                                       // (it runs on below the picture; the sides keep their lines)
+    const size_t tallRow = (size_t)(256 + (sides ? 2 * g_seqPicWideSide : 0)) * 3;
+    if (rgb) memset(rgb + (size_t)walked->blankFrom * 256 * 3, 0, (size_t)(224 - walked->blankFrom) * 256 * 3);
+    if (g_seqPicTallOut) memset(g_seqPicTallOut + g_seqPicTallTop * tallRow, 0, g_seqPicTallBottom * tallRow);
+  }
 }
 
 // ---- The frames between (a mod; seq_pic.h) ----

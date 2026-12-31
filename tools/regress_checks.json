@@ -31708,8 +31708,8 @@
       "mutations": [
         {
           "file": "src/field_frameloop.c",
-          "find": "      else if (stagePic) { CtSeqStagePicStep(&g_stagePic, CtWramSys(fieldWram()));\n                           CtSeqStagePicDraw(&g_stagePic, fb);",
-          "replace": "      else if (stagePic) { /* MUT: entry 3 drawn black */",
+          "find": "                           CtSeqStagePicDraw(&g_stagePic, fb); }\n",
+          "replace": "                           /* MUT: entry 3 drawn black */ }\n",
           "why": "the field draws entry 3's native picture after each of its NMIs"
         },
         {

@@ -973,9 +973,8 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
                           : CtEndingStageFrame(CtWramSys(fieldWram()), joy, &rio);
       if (st) fm->endEnded = st;
       else if (stagePic) { CtSeqStagePicStep(&g_stagePic, CtWramSys(fieldWram()));
-                           CtSeqStagePicDraw(&g_stagePic, fb);
-                           if (fm->endOn == 6) { CtEntry5PicIrq(&g_stagePic, fb);   // (its blank runs on below the picture)
-                             if (g_seqTallW) memset(g_seqTall + (size_t)g_seqTallTop * g_seqTallW * 3, 0, (size_t)g_seqTallBottom * g_seqTallW * 3); } }   // (entry 5: the field's V-IRQ, line 211)
+                           if (fm->endOn == 6) CtEntry5PicIrq(&g_stagePic);   // (entry 5: the field's V-IRQ, line 211)
+                           CtSeqStagePicDraw(&g_stagePic, fb); }
       else g_seqWideW = g_seqTallW = 0;                 // (a stage without a picture: no sides, no extra lines)
       if (getenv("CT_STAGEPIC_TRACE")) { long sum = 0; for (int i = 0; i < CAMW * CAMH * 3; i++) sum += fb[i];
         fprintf(stderr, "stagepic: f%d end=%d st=%d INIDISP=%02X TM=%02X hdmaen=%02X sum=%ld cg1=%04X\n", fm->frameNo, fm->endOn, st,

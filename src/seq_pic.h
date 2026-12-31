@@ -57,6 +57,7 @@ typedef struct CtSeqPicRecLine {
 // What one frame's step hands to its drawing: line 0 = the registers before the HDMA's first transfer, then lines 1-224.
 typedef struct CtSeqPicWalked {
   CtSeqPicRecLine line[225];
+  int blankFrom;            // the picture's first row (0-223) an interrupt blanked, down to the last; 224 = none
 } CtSeqPicWalked;
 // The frame's step, no pixels: the HDMA's first transfer, then lines 1..224, each with its sprites counted and followed by
 // its transfer, all from `lines` (NULL: no HDMA). It leaves p as the stage's code reads it (the registers, STAT77's flags,
