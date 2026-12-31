@@ -1057,14 +1057,15 @@ def peek_wram(state, raw, btn='0:0', frames=None):
         return f.read()
 
 
-def oracle_play(start, pad, out_state, png=None):
+def oracle_play(start, pad, out_state, png=None, keep=None):
     """Play pad from start ('boot' = power-on, erased cartridge); write the end state (and its picture). True when the
     cartridge wrote it. The state is written beside out_state and moved there at the end, so start and out_state may be the
-    same file; when the run fails, what an earlier one left at out_state goes too: it would pass for this run's."""
+    same file; when the run fails, what an earlier one left at out_state goes too: it would pass for this run's. `keep`:
+    where the last frame's picture and memory stay for the caller."""
     need_state(start)
     os.makedirs(os.path.dirname(out_state), exist_ok=True)
     os.makedirs(TMP, exist_ok=True)
-    raw = os.path.join(TMP, 'end.raw')
+    raw = keep or os.path.join(TMP, 'end.%d.raw' % os.getpid())       # (its own: two runs may remake states at once)
     part = '%s.%d.part' % (out_state, os.getpid())
     for p in [part] + [raw + ext for ext in ('', '.wram', '.vram', '.oam')]:
         if os.path.exists(p):
@@ -1083,6 +1084,9 @@ def oracle_play(start, pad, out_state, png=None):
     if png:
         subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'ct.py'), 'fb2png', raw, png], cwd=ROOT,
                        capture_output=True)
+    for ext in ('', '.wram', '.vram', '.oam') if not keep else ():
+        if os.path.exists(raw + ext):
+            os.remove(raw + ext)
     return True
 
 
@@ -1338,7 +1342,7 @@ def oracle_picture(start, pad, cache=False):
     if ck and os.path.exists(ck):
         with open(ck, 'rb') as f:
             return f.read()
-    if not oracle_play(start, pad, os.path.join(TMP, 'cmp_end.state')):
+    if not oracle_play(start, pad, os.path.join(TMP, 'cmp_end.state'), keep=os.path.join(TMP, 'end.raw')):
         sys.exit('playthrough: no picture of the cartridge from %s' % start)
     o = open(os.path.join(TMP, 'end.raw'), 'rb').read()
     px = bytearray()
