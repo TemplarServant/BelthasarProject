@@ -10,6 +10,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+## [0.41.0-preview] - 2026-12-31
+
+The techs of a fight fill the whole wide picture, the sides of many rooms are put right, and F1 can restart the game. The game's
+data does not change: coming from 0.39.0 or later, nothing is asked and nothing has to be made again. Your saves are not touched.
+
 ### Options
 - F1 has *Restart the game*, the console's RESET button: back to the title, after a question. Saves stay; what was not saved is
   lost. Where the game cannot restart at once it says it is about to, and does so within two seconds.
@@ -76,6 +81,18 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ### Docs
 - The project has a Ko-fi page, <https://ko-fi.com/templarservant>: linked from the README and the repository's Sponsor button.
+
+### Known, to be fixed in a later version
+- In widescreen, the widest shock rings of some enemies end where the game's own picture does.
+- With the frames between on, Aura Whirl's ring grows at the game's own pace, not in between.
+- On Android, close the options' menu before you swipe the app away from the recent apps: with the menu still open, the last
+  option changed can be lost. The save is not touched.
+
+### Coming from 0.38.0 or earlier
+The game's data changes. On Windows and Linux the setup screen opens by itself the first time, says why, and asks for your ROM
+file. On Android the screen that chooses the files opens and asks for the new `ct_assets.dat`: make it on a computer with this
+version's Windows or Linux package, and copy it to the phone. **Do not uninstall the app or clear its storage: that erases your
+save.**
 
 ## [0.40.1-preview] - 2026-12-26
 
@@ -836,7 +853,8 @@ Make the game data again: `ct_assets.dat` gains the characters' names for the ba
 
 - First tagged version in this changelog. Earlier history is in the git log.
 
-[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.40.1-preview...HEAD
+[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.41.0-preview...HEAD
+[0.41.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.40.1-preview...v0.41.0-preview
 [0.40.1-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.40.0-preview...v0.40.1-preview
 [0.40.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.1-preview...v0.40.0-preview
 [0.39.1-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.0-preview...v0.39.1-preview

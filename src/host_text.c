@@ -24,6 +24,8 @@
 #include "wipe.h"
 #include "vwf.h"
 #include "datapack.h"
+#include "tables/menu_chrome.h"       // (menu_shop.h takes the chrome's sizes)
+#include "tables/menu_shop.h"         // the menus' text colours (ctShopTextPal)
 #include "field_host.h"
 #include "host_text.h"
 
@@ -585,29 +587,24 @@ static void drawFontGlyphP(const uint8_t* font, uint8_t* fb, int code, int x, in
 static void drawMenuGlyphP(uint8_t* fb, int code, int x, int y, const uint8_t pal[4][3]) {
   drawFontGlyphP(menuFontC2 ? menuFontC2 : menuFont, fb, code, x, y, pal);
 }
+// The menus' text palettes are ctShopTextPal's (the shop's BG3 palettes 0-7, decoded from the cartridge's CGRAM): each is
+// {-, shadow, anti-alias, body}, 5-bit -> 8-bit as (v<<3)|(v>>2). The colours come with the player's data, never from here.
+enum { TEXT_PAL_BRIGHT = 0, TEXT_PAL_SAVE = 1, TEXT_PAL_CYAN = 2, TEXT_PAL_DIM = 4, TEXT_PAL_DIM2 = 7 };
 void drawMenuGlyph(uint8_t* fb, int code, int x, int y) {
-  // CGRAM row 0, 5-bit -> 8-bit as (v<<3)|(v>>2): shadow / anti-alias / white (the oracle's white 255,255,255;
-  // shadow 24,33,41).
-  static const uint8_t PAL[4][3] = {{0,0,0},{24,33,41},{140,148,148},{255,255,255}};
-  drawMenuGlyphP(fb, code, x, y, PAL);
+  drawMenuGlyphP(fb, code, x, y, ctShopTextPal[TEXT_PAL_BRIGHT]);
 }
-// Dim variant = BG palette 4 (CGRAM 65/66/67): the non-focused party member's panel is dim grey (body 123,123,123).
+// Dim variant = BG palette 4 (CGRAM 65/66/67): the non-focused party member's panel is dim grey.
 void drawMenuGlyphDim(uint8_t* fb, int code, int x, int y) {
-  static const uint8_t PAL[4][3] = {{0,0,0},{8,16,16},{66,74,74},{123,123,123}};
-  drawMenuGlyphP(fb, code, x, y, PAL);
+  drawMenuGlyphP(fb, code, x, y, ctShopTextPal[TEXT_PAL_DIM]);
 }
-// A lighter, low-contrast dim: the Equip screen's non-selected gear names (oracle-measured): body 140,148,148 (the
-// bright glyph's AA tone), AA 90,107,107, shadow 49,66,74.
+// A lighter, low-contrast dim: the Equip screen's non-selected gear names. Its body is the bright glyph's anti-alias tone.
 void drawMenuGlyphDim2(uint8_t* fb, int code, int x, int y) {
-  static const uint8_t PAL[4][3] = {{0,0,0},{49,66,74},{90,107,107},{140,148,148}};
-  drawMenuGlyphP(fb, code, x, y, PAL);
+  drawMenuGlyphP(fb, code, x, y, ctShopTextPal[TEXT_PAL_DIM2]);
 }
 // Cyan = BG palette 2, the colour C2/A5E7 gives a stat the previewed equipment raises (row code $08 -> palette 2;
-// $1C, a stat it lowers, is palette 7 = drawMenuGlyphDim2's three tones). The same palette the shop's panel digits
-// use for "better" (ctShopTextPal[1], measured): shadow 0,33,33 / mid 0,148,148 / body 0,255,255.
+// $1C, a stat it lowers, is palette 7 = drawMenuGlyphDim2's three tones); the shop's panel digits use it for "better".
 void drawMenuGlyphCyan(uint8_t* fb, int code, int x, int y) {
-  static const uint8_t PAL[4][3] = {{0,0,0},{0,33,33},{0,148,148},{0,255,255}};
-  drawMenuGlyphP(fb, code, x, y, PAL);
+  drawMenuGlyphP(fb, code, x, y, ctShopTextPal[TEXT_PAL_CYAN]);
 }
 // Yellow variant = the ROM item-menu palette #2 (usable-item text). CGRAM ramp from ROM FF/CBB4
 // (words 0000/0084/0131/03FF, BGR555->RGB888 (v<<3)|(v>>2)): shadow 33,33,0 / anti-alias 140,74,0 /
@@ -616,11 +613,9 @@ void drawMenuGlyphYellow(uint8_t* fb, int code, int x, int y) {
   static const uint8_t PAL[4][3] = {{0,0,0},{33,33,0},{140,74,0},{255,255,0}};
   drawMenuGlyphP(fb, code, x, y, PAL);
 }
-// Save-screen text = the Save screen's BG3 palette 4 (menu_open_items.md 4.2), decoded from the oracle's CGRAM:
-// shadow 24,24,24 / mid 49,49,49 / body 231,231,231.
+// Save-screen text = the Save screen's BG3 palette 4 (menu_open_items.md 4.2): the same three tones as the shop's palette 1.
 void drawMenuGlyphSave(uint8_t* fb, int code, int x, int y) {
-  static const uint8_t PAL[4][3] = {{0,0,0},{24,24,24},{49,49,49},{231,231,231}};
-  drawMenuGlyphP(fb, code, x, y, PAL);
+  drawMenuGlyphP(fb, code, x, y, ctShopTextPal[TEXT_PAL_SAVE]);
 }
 // (The non-cursor rows' 115/24/8 dim is not a palette but the PPU's windowed half colour math, applied by
 //  CtMenuDrawSave as a band halve.)

@@ -2,6 +2,7 @@
 r"""The search finer than scan_rom_leaks.py's: small tables of the game written in the programs or in the source.
 
     python tools/release/fine_search.py programs <exe>... --corpus ct_assets.dat [--rom ROM] [--jobs 4]
+        (the ct_assets.dat a package's own setup made: a developer's has no tables, and so no colours turned into RGB)
     python tools/release/fine_search.py source [src]      [--rom ROM]
     python tools/release/fine_search.py selftest          (planted cases in made-up data; no ROM)
 
@@ -117,6 +118,23 @@ def shared_runs(b, corpora):
                 continue
             got.setdefault(r, (i - s, name, q - s))
     return got
+
+
+def table_data(c):
+    """A CTAS container with our own words in it blanked, every place kept: the names, sizes and layout hashes that go before
+    each generated table (tools/gen/pack_tables.py, entries 64-67). A program holds the same names; the tables' data stays."""
+    if c[:4] != b'CTAS':
+        return c
+    out = bytearray(c)
+    for k in range(struct.unpack_from('<I', c, 8)[0]):
+        kind, _, at, size = struct.unpack_from('<IIII', c, 12 + 16 * k)
+        if kind in (64, 67):
+            out[at:at + size] = bytes(size)
+        elif kind == 65:
+            head = (1 + c[at] + 3) & ~3
+            head += 16 + 4 * struct.unpack_from('<I', c, at + head + 12)[0]
+            out[at:at + head] = bytes(head)
+    return bytes(out)
 
 
 def data_sections(b):
@@ -368,6 +386,12 @@ def selftest():
     known = {name_of('run', a[:16]): 'read'}
     say(report('selftest', [(name_of('run', a[:16]), 'here', a[:16])], known, False) == 0
         and report('selftest', [(name_of('run', a[:17]), 'here', a[:17])], known, False) == 1, 'one byte more is another finding')
+    name, body = b'ctSomeTableOfOurOwn', bytes((7 * k * k + 3) & 255 for k in range(40))
+    head = bytes([len(name)]) + name + struct.pack('<IQI', len(body), 0x0123456789ABCDEF, 0)
+    pack = b'CTAS' + struct.pack('<II', 3, 1) + struct.pack('<IIII', 65, 0, 28, len(head) + len(body)) + head + body
+    clean = table_data(pack)
+    say(len(clean) == len(pack) and name not in clean and clean.endswith(body), "a table's name is ours, its data is searched")
+    say(table_data(body) == body, 'a corpus that is no container is searched whole')
     print('fine_search selftest: ' + ('FAIL' if fails else 'OK'))
     return 1 if fails else 0
 
@@ -390,7 +414,7 @@ def main():
         return 1 if report('source', source(a.path[0] if a.path else os.path.join(HERE, '..', '..', 'src'), rom), known, a.show) else 0
     if not a.path or not a.corpus:
         ap.error('programs needs the programs and --corpus ct_assets.dat (the scripts are compressed in the ROM)')
-    corpora = [('ROM', rom)] + [(os.path.basename(c), open(c, 'rb').read()) for c in a.corpus]
+    corpora = [('ROM', rom)] + [(os.path.basename(c), table_data(open(c, 'rb').read())) for c in a.corpus]
     return 1 if report('programs', programs(a.path, corpora, a.jobs), known, a.show) else 0
 
 
