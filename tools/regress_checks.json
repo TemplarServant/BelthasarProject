@@ -56847,8 +56847,8 @@
         },
         {
           "file": "src/battle_effects.c",
-          "find": "      if (btFxEdgesKept(mem, at >=",
-          "replace": "      if (0 && btFxEdgesKept(mem, at >=",
+          "find": "    if (btFxEdgesKept(rd, p >=",
+          "replace": "    if (line < CT_FIGHT_LINES && btFxEdgesKept(rd, p >=",
           "why": "the display's taller picture: under the screen the disc goes on as a column"
         }
       ]
@@ -59230,6 +59230,47 @@
       ]
     },
     {
+      "name": "wide-battle-fx-crosses-the-views-first-and-last-line",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "joins"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "saves/battle_re/loc070_imps_roly_pre.lakewram",
+        "tools/wide_fx_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "wide-fx: joins flare 480x270: 15 pictures with the disc over the view's first line, 0 with that line plain",
+        "wide-fx: joins flare 398x224: 16 pictures with the disc over the view's first line, 0 with that line plain",
+        "wide-fx: joins combo 39 480x270: 4 lines above the view and 23 under it with the ring, 0 of another colour than 96 lines in"
+      ],
+      "pin": [
+        "^wide-fx: joins "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen and the bottom lines (mods): a tech's disc has no plain line where the view begins, and Aura Whirl's colour bands go on above and below the view",
+      "notes": "2026-12-30 (the owner: one unlit line across the Flare's disc; a MOD, outside the ROM mandate). At a room's bottom the picture is held a line lower (fillHold / bRaise: 'Fill the bottom lines' and the display's picture), so its first line is the SNES's line -1: the compose drew the effect on the SNES's lines alone and put that line back as the plain arena, and the extra lines counted from the view's first row, a line off. Those lines now take the effect as the extra lines do (field_bcompose.c battleRaisedLine, CtBattleFxBandLine by the SNES's own line). The registers past the picture's edge are counted on from the arena's row there (battle_effects.c btFxPastTake): the colour ramp at $BB05 (CD/2D51) is 96 records that go round, and the extra lines held the last line's colour, a flat black end of the ring. Before: 15 and 16 pictures with a plain line, 26 lines of another colour.",
+      "mutations": [
+        {
+          "file": "src/field_bcompose.c",
+          "find": "  if (CtBattleFxBandLine(&fx, W, &g_frameFight, &fm->liveHost, x0, y - fm->bRaise)) ",
+          "replace": "  if (0 && CtBattleFxBandLine(&fx, W, &g_frameFight, &fm->liveHost, x0, y - fm->bRaise)) ",
+          "why": "the held picture's first line stays the plain arena: a line across the disc"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "o->under[k] = btFxBandRow(o, mem, from, CT_FIGHT_LINES + k);",
+          "replace": "o->under[k] = btFxBandRow(o, mem, from, CT_FIGHT_LINES);",
+          "why": "the lines under the view hold its last line's colour: the ring ends in one flat colour"
+        }
+      ]
+    },
+    {
       "name": "wide-battle-fx-colours-beside-the-windows-at-the-top",
       "tier": "full",
       "argv": [
@@ -59941,7 +59982,7 @@
         "wide-sides: figure frog-squash: 64 pictures, 0 with the figure mirrored (most 0 blocks); f1138: 416 px of its own beside the view",
         "wide-sides: figure iceberg: 22 pictures, 0 with the figure mirrored (most 0 blocks); f792: 6110 px of its own beside the view",
         "wide-sides: figure frog-squash 21:9 522x224: f1072: 0 px right of column 384",
-        "wide-sides: figure frog-squash display 480x270: f1098: 17982 px above the view; f1170: 76 px above the view"
+        "wide-sides: figure frog-squash display 480x270: f1098: 17962 px above the view; f1170: 36 px above the view"
       ],
       "pin": [
         "^wide-sides: "
@@ -76867,7 +76908,7 @@
         "tools/display_tall_cmp.py"
       ],
       "expect": [
-        "display-tall: fight-narrow 256x341: the effects change 5839 px of the 117 extra lines and 0 px of the view; against the 332-wide picture, from its column 0, 0 px of the extra lines and 0 px of the view above the HUD differ",
+        "display-tall: fight-narrow 256x341: the effects change 5704 px of the 117 extra lines and 0 px of the view; against the 332-wide picture, from its column 0, 0 px of the extra lines and 0 px of the view above the HUD differ",
         "display-tall: flee-narrow 256x341: the effects change 25560 px of the 117 extra lines and 0 px of the view; against the 332-wide picture, from its column 0, 0 px of the extra lines and 0 px of the view above the HUD differ"
       ],
       "pin": [
@@ -76879,8 +76920,8 @@
       "mutations": [
         {
           "file": "src/battle_effects.c",
-          "find": "  if (!edge && F->aboveOn && line < 0",
-          "replace": "  if (0 && line < 0",
+          "find": "if (!t->on || t->first != (first.reg",
+          "replace": "if (1 || t->first != (first.reg",
           "why": "the lines above the view repeat its first line's edges: the disc goes up as a column"
         },
         {
@@ -76928,9 +76969,9 @@
         "display-tall: world 480x270: the view from row 23, 901 px differ from it without R6 (the era placard moved); extra 46 lines, 0 black px (without R6 22080), fnv 6998F686",
         "display-tall: fight 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv D9DDA015; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 0 px",
         "display-tall: fight-flare 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv BC63A17F; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 0 px",
-        "display-tall: fight-flare-column 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv 03CFCCBF; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 5031 px",
-        "display-tall: gate 480x270: the view from row 23, 0 px differ from it without R6; extra 46 lines, 8463 black px (without R6 22080), 469 of 960 columns go on from the view's edge lines, fnv 5ADF822A",
+        "display-tall: fight-flare-column 480x270: the view from row 46; extra 46 lines, 0 black px (without R6 11040), fnv 79B95CB5; the HUD on rows 218-265 (without R5 206-253), 0 px differ; effects 4969 px",
         "display-tall: stage 480x270: the view from row 23, 0 px differ from it without R6; extra 46 lines, 9764 black px (without R6 22080), 579 of 960 columns go on from the view's edge lines, fnv 35B13196",
+        "display-tall: gate 480x270: the view from row 23, 0 px differ from it without R6; extra 46 lines, 8463 black px (without R6 22080), 469 of 960 columns go on from the view's edge lines, fnv 5ADF822A",
         "display-tall: title 480x270: the view from row 23, 0 px differ from it without R6; extra 46 lines, 69 px drawn (without R6 0), fnv 08EC1AAD"
       ],
       "pin": [
@@ -77066,7 +77107,7 @@
         },
         {
           "file": "src/field_tall.c",
-          "find": "      if (CtBattleFxBandLine(&fx, w, &g_frameFight, &fm->liveHost, g_bwX, r - vy, r > vy)) CtBattleFxLineDo(&fx, row, g_tallCov + (size_t)r * w, 1);",
+          "find": "      if (CtBattleFxBandLine(&fx, w, &g_frameFight, &fm->liveHost, g_bwX, r - vy - fm->bRaise)) CtBattleFxLineDo(&fx, row, g_tallCov + (size_t)r * w, 1);",
           "replace": "      ;   /* MUT */",
           "why": "a fight's own effects (a spell's window and colour math) go on into the extra lines, as into the sides"
         },
@@ -78176,7 +78217,7 @@
       ],
       "expect": [
         "fight-rows cores: 468 pictures, 0 differ",
-        "fight-rows pack: 321 pictures, 0 differ; the effect on 75 frames, 4197228 points",
+        "fight-rows pack: 321 pictures, 0 differ; the effect on 75 frames, 4201092 points",
         "fight-rows again: 669 pictures, 0 differ",
         "fight-rows asked: 468 pictures, 0 differ"
       ],
@@ -78508,7 +78549,7 @@
         "artmap-check: 87:20 noise ok: 3 pictures of 3, 432356 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
         "artmap-check: 398:20 noise ok: 3 pictures of 3, 600562 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
         "artmap-check: 197:20 noise ok: 3 pictures of 3, 582891 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
-        "artmap-check: 19:902+flare@display noise ok: 3 pictures of 3, 1288155 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
+        "artmap-check: 19:902+flare@display noise ok: 3 pictures of 3, 1288158 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
       ],
       "pin": [
         "^artmap-check: "

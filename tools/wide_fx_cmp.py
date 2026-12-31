@@ -43,6 +43,17 @@ side once he is gone, in the first three columns past the view's edge and past t
 
     wide-fx: sprites combo 47 f<N>: <a> pixels at columns 256-258, <b> past them
 
+    python tools/wide_fx_cmp.py joins               # the view's first and last lines: does the effect cross them?
+
+The forest's camera stands at the room's bottom, so the picture is held a line lower than the SNES's and its first line is one
+the SNES has no records for. Lucca's Flare there, at 480 x 270 (the extra lines above) and at 398 x 224: the pictures where the
+disc's red stands on the lines around the view's first one and not on it. Then Aura Whirl in Truce Canyon (scene 112: extra
+lines above and below the view), its ring put in the view's middle: the colour ramp comes round every 96 lines, so a line past
+the view has the ring's colour of the line 96 further in:
+
+    wide-fx: joins flare <w>x<h>: <n> pictures with the disc over the view's first line, <p> with that line plain
+    wide-fx: joins combo 39 <w>x<h>: <a> lines above the view and <b> under it with the ring, <c> of another colour than 96 lines in
+
     python tools/wide_fx_cmp.py combo <hex id> ...   # a dual / triple tech (39-74), every second frame of it
 
 A combo case casts the dual or triple tech `id` (tools/battle_ab.py combo_pokes: its participants as the party, only its
@@ -219,6 +230,81 @@ def run_sprites(d):
           % (at, side_changes(f[at], f[gone], 256, 259, 8, 151), side_changes(f[at], f[gone], 259, 400, 8, 151)), flush=True)
 
 
+def display_shots(d, name, scene, seed, pokes, downs, wait, at, wide, walk=None, extra=None):
+    """The cast's presented pictures at the frames `at` (a range), as numpy arrays by frame."""
+    import numpy as np
+    b = bytearray(open(seed, 'rb').read())
+    o = b.index(b'RAM:131072:') + 11
+    for a, v in pokes.items():
+        b[o + a] = v
+    lw, ini, pre = (os.path.join(d, name + x) for x in ('.lakewram', '.ini', ''))
+    open(lw, 'wb').write(bytes(b))
+    open(ini, 'w').write('[video]\nwindow_scale=1\nscale=integer\naspect=pixel\nfilter=nearest\nvsync=0\ninterpolation=0\n'
+                         'fill_bottom_lines=1\nextra_lines_past_edge=sides\nwidescreen=%s\n' % wide)
+    seq = ['n:%d' % wait]
+    for x in ['d', 'a'] + ['d'] * downs + ['a', 'a']:
+        seq += ['%s:2' % x, 'n:10']
+    seq.append('n:3000')
+    env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOAUDIO='1', CT_NOPACE='1', CT_SETTINGS=ini,
+               CT_BATTLE_SCRIPT_ABS='1', CT_BATTLE_SCRIPT=','.join(seq), CT_WIDESHOTS=pre, CT_WIDESHOTS_EVERY=str(at.step),
+               CT_WIDESHOTS_FROM=str(at.start), CT_OVERLAY_SHOT=pre + '.bmp@%d:9' % (at.stop + 1), **(extra or {}))
+    if wide == 'display':
+        env['CT_OVERLAY_SHOT_SIZE'] = '1920x1080'
+    subprocess.run([os.path.abspath('build/Belthasar.exe'), '--assets', 'ct_assets.dat', '--scene', str(scene), '--loadwram', lw]
+                   + (['--walkscript', walk] if walk else []), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
+    res = {}
+    for f in glob.glob(pre + '_f*.raw'):
+        data = open(f, 'rb').read()
+        w, h = struct.unpack('<II', data[:8])
+        res[int(f.rsplit('_f', 1)[1][:-4])] = np.frombuffer(data[8:], np.uint8).reshape(h, w, 3).astype(int)
+        os.remove(f)
+    return res
+
+
+CANYON = 'saves/battle_re/loc070_imps_roly_pre.lakewram'
+
+
+def run_joins(d):
+    import numpy as np
+    for wide in ('display', '16:9'):
+        pics = display_shots(d, 'join', 19, SEED, B.tech_pokes(2, 7), 7, 300, range(860, 1010, 2), wide)
+        still = pics[min(pics)]
+        h, w = still.shape[:2]
+        y = h - 224                                # (the view at the picture's bottom, the camera at the room's)
+        n = plain = 0
+        for p in pics.values():
+            red = (p - still)[:, :, 0] - (p - still)[:, :, 1] > 16
+            by = red[y + 1:y + 3].all(0) & (red[y - 1] if y else True)
+            if by.sum() < 40:                      # (at 224 lines nothing stands above: a disc whose top is lower is narrow)
+                continue
+            n += 1
+            plain += int(red[y][by].sum() < by.sum() // 2)
+        print('wide-fx: joins flare %dx%d: %d pictures with the disc over the view\'s first line, %d with that line plain'
+              % (w, h, n, plain), flush=True)
+    # (the ring's centre: the bound points $5DA0, which op AB takes)
+    mid = {'CT_POKEWRAM_LIST': ';'.join('%d:5DA0=80,5DA1=90,5DA2=80,5DA3=90' % n for n in range(690, 760))}
+    pics = display_shots(d, 'ring', 112, CANYON, B.combo_pokes(0x39), 8, 250, range(736, 802, 6), 'display', 'd:60', mid)
+    h, w = next(iter(pics.values())).shape[:2]
+    top = (h - 224) // 2
+    lines = [set(), set()]
+    other = set()
+
+    def ring(p, y):                                # the ring's colour on a line: the ramp's, two channels black at least
+        q = p[y][(np.sort(p[y], 1)[:, 1] == 0)]
+        c, k = np.unique(q, axis=0, return_counts=True) if len(q) else ([], [0])
+        return tuple(int(v) for v in c[k.argmax()]) if max(k) >= 12 else None
+    for p in pics.values():
+        for y in list(range(0, top)) + list(range(top + 224, h)):
+            a, b = ring(p, y), ring(p, y + 96 if y < top else y - 96)
+            if a is None or b is None:
+                continue
+            lines[y >= top].add(y)
+            if a != b:
+                other.add(y)
+    print('wide-fx: joins combo 39 %dx%d: %d lines above the view and %d under it with the ring, %d of another colour than 96 lines in'
+          % (w, h, len(lines[0]), len(lines[1]), len(other)), flush=True)
+
+
 def run_combo(t, d, wait=600, span=1100, every=2):
     b = bytearray(open(SEED, 'rb').read())
     o = b.index(b'RAM:131072:') + 11
@@ -307,6 +393,9 @@ def main():
         return 0
     if sys.argv[1:2] == ['hud']:
         run_hud(d)
+        return 0
+    if sys.argv[1:2] == ['joins']:
+        run_joins(d)
         return 0
     if sys.argv[1:2] == ['sprites']:
         run_sprites(d)

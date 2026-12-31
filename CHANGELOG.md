@@ -18,6 +18,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The shapes of battle techs keep their form at the sides of the picture: Aura Whirl's ring, the Flare's disc and the other
   circles stay round, and the beams of Lightning 2 go on along their own line. They turned into flat bars past the game's own
   picture. In the taller picture they close above the game's own lines too.
+- A tech's light has no unlit line across it where the game's own picture begins, as the Flare's disc had in the forest, and the
+  colours of Aura Whirl's ring go on above and below that picture: they ended in black there.
 - With the battle windows at the top, the rings of light keep their colours beside them: Aura Whirl's was one flat dark patch
   there.
 - A fighter, a weapon or a spark that crosses the edge of the game's own picture in a fight is drawn whole: Crono comes in from
