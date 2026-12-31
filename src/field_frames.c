@@ -106,6 +106,7 @@
 #include "field_frames.h"
 #include "field_ram.h"
 #include "maphd.h"
+#include "field_fight.h"
 #include "battle_ram.h"
 #include "battle_fxwide.h"
 #include "menu_ram.h"
@@ -518,9 +519,9 @@ void fieldFightLinesFill(FieldMain* fm) {
   { const int w = hostWideW(), H = hostPicH(), wide = fight && fm->battlePhase && w > CAMW;   // (a mod: the picture its circles leave)
     const int left = wide ? fieldWideViewX(&fm->f, w, fm->camx) : 0, up = (wide && H > CAMH ? fieldTallViewYOf(fm, H) : 0) + fm->bRaise;
     CtBattleFxPicture(-left, -up, wide ? w - left : -left, H - up); }
-  if (fight && fm->battlePhase) CtBattlePictureTables(&fm->liveHost, 1);
-  CtBattleLinesFill(&g_frameFight, fight ? CtSceneMem7E(fm->f.vm) : NULL, &fm->liveHost);
-  if (fight && fm->battlePhase) CtBattlePictureTables(&fm->liveHost, 0);
+  if (fight) fieldFightPageFill(&fm->liveHost, CtSceneMem7E(fm->f.vm));
+  CtBattleLinesFill(&g_frameFight, fight ? g_fightPic.page : NULL,
+                    fight ? CtBattleArenaFillWords(CtSceneMem7E(fm->f.vm)) : NULL, fight ? &g_fightPic.host : &fm->liveHost);
   fightLinesDump(&g_frameFight, fm->frameNo);
 }
 
@@ -754,14 +755,14 @@ void fieldBattleHudFrame(FieldMain* fm) {
   if (fm->battlePhase) {
     // The strip is drawn from its VRAM image (what the battle NMI uploaded, CtBattleStripVram); the band from the
     // live HDMA tables.
-    uint8_t* bs2 = CtSceneMem7E(fm->f.vm);
+    const uint8_t* bs2 = g_fightPic.page;
     // With a field shot armed, measure the iris band on this compose the same way the --renderwram
     // path does -- snapshot, draw, report which rows changed -- so the shot's line names the band and
     // therefore the arm frame, instead of hiding both inside a whole-frame hash.
     uint8_t* bpre = getenv("CT_BATTLESHOT_FIELD") ? (uint8_t*)malloc((size_t)CAMW * CAMH * 3) : NULL;
     if (bpre) memcpy(bpre, fm->fb, (size_t)CAMW * CAMH * 3);
     int fdy = fillBoxBegin(fm->fb, CT_BHUD_Y0 + (battleWindowsBottom(bs2) ? 0 : (CT_BHUD_Y0_TOP - CT_BHUD_Y0)), CT_BHUD_H);
-    CtBattleHudRender(fm->fb, bs2, g_bStripOn ? g_bStripShown : CtBattleStripVram(&fm->liveHost));   // (the image the NMI uploaded)
+    CtBattleHudRender(fm->fb, bs2, g_fightPic.strip);   // (the image the NMI uploaded)
     fillBoxEnd(fm->fb, fdy);
     if (bpre) {
       int bt = -1, bb2 = -1;
@@ -787,13 +788,13 @@ void fieldBattleTestShot(FieldMain* fm) {
       // State-driven phase, keyed on $95D5 != 0xFF (battle_hud_render.md addendum 3 sec. D + addendum 4 sec. H: neither
       // gate references $A013), as the live-overlay site above: $95D5 = 0xFF (the DEBUGEND=60 resolve, a real HP-kill
       // victory) -> phase 0; a held no-input command leaves a PC there -> phase 1. CT_BATTLEHUD_PHASE overrides.
-      uint8_t* bs3 = CtSceneMem7E(fm->f.vm);
+      const uint8_t* bs3 = g_fightPic.page;
       int bhPhase = (bs3[BR_CURRENT_CHOOSER] < 3) ? 1 : 0;
       { const char* bp = getenv("CT_BATTLEHUD_PHASE"); if (bp) bhPhase = atoi(bp); }
       // This post-resolve render is a test composition (the ROM draws no strip here): the strip as the battle's
       // last NMI upload left it in VRAM (CtBattleStripVram) -- C0/0905 has already put the field's object page,
       // $0B40 among it, back in WRAM (fieldBattleFinish), which VRAM does not see.
-      CtBattleHudRender(fm->fb, bs3, CtBattleStripVram(&fm->liveHost));
+      CtBattleHudRender(fm->fb, bs3, g_fightPic.strip);
       FILE* of = fopen(bsp, "wb");
       if (of) { uint32_t wh[2] = { (uint32_t)CAMW, (uint32_t)CAMH };
                 fwrite(wh, 4, 2, of); fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, of); fclose(of); }

@@ -5380,7 +5380,6 @@ static int battlePauseFrame(CtBattleHost* h) {
   return 2;
 }
 int CtBattleTick(CtBattleHost* h, int endRequest) {
-  CtBattlePictureTables(h, 0);                                  // (a compose that did not hand the page back)
   const int pause = h && h->mem && h->glb ? battlePauseFrame(h) : 0;
   if (pause == 1) return 0;
   int r = pause ? (gBattleMainDue ? battleTickMain(h, gBattleMainFxTd, gBattleMainFrozen) : gBattleCutResult) : battleTickBody(h, endRequest);

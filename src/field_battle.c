@@ -32,6 +32,7 @@
 #include "field_winrom.h"
 #include "field_load.h"
 #include "field_battle.h"
+#include "field_fight.h"
 #include "field_ram.h"
 #include "battle_ram.h"
 #include "menu_ram.h"
@@ -283,24 +284,23 @@ static int battleShotAtCb(void* ctx0) {
     if (isShot) c->fired = 1;
     uint8_t* buf = (uint8_t*)calloc((size_t)CAMW * CAMH * 3, 1);
     if (buf) {
-      const uint8_t* smem = CtSceneMem7E(c->vm);
-      CtBattlePictureTables(c->h, 1);                                 // (a preset the V-IRQ installed this frame is the NEXT picture's)
+      fieldFightPageFill(c->h, CtSceneMem7E(c->vm));
+      const uint8_t* smem = g_fightPic.page; const CtBattleHost* const ph = &g_fightPic.host;
       static CtFramePieces pcs; CtFramePiecesClear(&pcs);             // (the painter records, battle_pieces.c draws)
-      battleCombatantsRender(&pcs, smem, c->h);       // the ROM's own OAM order (Y sort)
-      battleFxCloudRender(&pcs, c->h);                                // a program's sprite cloud (CD/2BFC), OAM 4-19
-      battleBracketRender(&pcs, smem, c->h);                          // active-PC selection bracket ($9609==0; ADD6)
-      battleTargetCursorRender(&pcs, smem, c->h);                     // target hand if $9609==1 (replaces bracket, P5/A6.4)
+      battleCombatantsRender(&pcs, smem, ph);       // the ROM's own OAM order (Y sort)
+      battleFxCloudRender(&pcs, ph);                                // a program's sprite cloud (CD/2BFC), OAM 4-19
+      battleBracketRender(&pcs, smem, ph);                          // active-PC selection bracket ($9609==0; ADD6)
+      battleTargetCursorRender(&pcs, smem, ph);                     // target hand if $9609==1 (replaces bracket, P5/A6.4)
       CtFramePiecesDraw(&pcs, NULL, 0, pcs.n, buf);
       // CT_BATTLESHOT_HUD: also composite the HUD strip (as the main compose), for the per-PC command-box queue gating
       // (ADDENDUM 3 sec. C) and the target-select layout. Opt-in, so the combatant-only shots stay HUD-free.
-      if (getenv("CT_BATTLESHOT_HUD")) CtBattleHudRender(buf, smem, CtBattleStripVram(c->h));
+      if (getenv("CT_BATTLESHOT_HUD")) CtBattleHudRender(buf, smem, CtBattleStripVram(ph));
       // CT_BATTLESHOT_RESULTS: also composite the victory results box, so a shot anchored on `victory+N` can check the
       // window's onset and per-line close (battle_results_box_timing.md). Opt-in.
       if (getenv("CT_BATTLESHOT_RESULTS")) {
         long rl2 = 0; const uint8_t* rr2 = CtBattleRom(&rl2);
-        battleResultsRender(buf, c->h, g_font, rr2, rl2);
+        battleResultsRender(buf, ph, g_font, rr2, rl2);
       }
-      CtBattlePictureTables(c->h, 0);
       FILE* of = isShot ? fopen(c->path, "wb") : NULL;
       if (of) { uint32_t wh[2] = { (uint32_t)CAMW, (uint32_t)CAMH };
                 fwrite(wh, 4, 2, of); fwrite(buf, (size_t)CAMW * CAMH * 3, 1, of); fclose(of); }

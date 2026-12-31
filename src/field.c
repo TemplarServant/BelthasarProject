@@ -132,6 +132,7 @@
 #include "field_maphd.h"
 #include "field_frames.h"
 #include "field_fill.h"
+#include "field_fight.h"
 #include "map_layers.h"
 #include "tile_ids_check.h"
 #include "crash_report.h"
@@ -3423,7 +3424,6 @@ int main(int argc, char** argv) {
     CtArtPackTrim();
     CtHdFrame* const hd = fm->hd = CtHdGet();              // (the replaced figures, a mod: NULL when off)
     if (hd) hd->on = 0;
-    if (fm->battlePhase) CtBattlePictureTables(&fm->liveHost, 1);   // (a side installed this frame: the picture's tables, to the HUD)
     // In battle the arena's BG1/BG2 scroll is the battle HDMA's (channels 1/2, CtFrameFight.scroll): the shake and any
     // line wave move each row of the field picture by that row's (dx, dy). The field picture is one canvas of both layers,
     // so a row whose two layers move apart cannot be drawn from it: such a row keeps the staged view and is reported once.
@@ -3435,7 +3435,7 @@ int main(int argc, char** argv) {
       g_tallBoxOn = g_hostInteractive && fieldTallPresented(fm) && !tallNoBox();   // (the taller picture: the box at its own
       tallBoxReset();                                                            //  place there, fieldTallBoxPlace -- R5)
       if (g_tallBoxOn) g_fillBoxOn = 0; }
-    fillBoxArenaRows(fm->f.vm && fm->battlePhase ? CtSceneMem7E(fm->f.vm) : NULL, fillArena);
+    fillBoxArenaRows(fm->f.vm && fm->battlePhase ? g_fightPic.page : NULL, fillArena);
     memcpy(gBattleFxArenaRows, fillArena, CAMH);
     // Only while the battle module runs (the interactive battlePhase): the scroll records and the channels are the battle
     // NMI's. The headless --battletest shot is composed after the synchronous run has ended, when they are not.
@@ -3616,36 +3616,24 @@ int main(int argc, char** argv) {
     }
     // ---- Battle combatant stance: the combatant OBJs over the frozen field BG, replacing the suppressed field sprite
     // layer (battle_stance.md part 2), drawn after the brightness fade; the HUD strip (below) draws over its bottom
-    // region. liveHost carries the action-feedback state (battle_actionfx.md). After the ack the page is the field's: the
-    // composition reads the fight's last feet (g_battleEndFeet) for its span.
-    uint8_t endFeetField[sizeof g_battleEndFeet];
-    fm->endFeetSwap = fm->battleCompose && !fm->battlePhase && g_battleEndFeetOn && fm->f.vm;
-    if (fm->endFeetSwap) { uint8_t* ew = CtSceneMem7E(fm->f.vm);
-      memcpy(endFeetField, ew + 0x1D0C, sizeof endFeetField); memcpy(ew + 0x1D0C, g_battleEndFeet, sizeof g_battleEndFeet); }
+    // region. It reads the fight's part (field_fight.h).
     if (fm->battleCompose) {
       fieldBattleCompose(fm, &g_frameWin, &fm->f, map, fm->fb);   // the fight's picture (moved out of main() unchanged, D8)
     }
-    if (fm->endFeetSwap) memcpy(CtSceneMem7E(fm->f.vm) + 0x1D0C, endFeetField, sizeof endFeetField);
 
     // ---- Battle HUD strip overlay (interactive): drawn over the composed (frozen) field from the frame the strip's
     // iris arms (battle_hud_band_anim.md); CtBattleHudRender clips to the band $CA1E/$CA1F describe, which irises about
     // its centre. Phase 1 (command) is state-driven below; CT_BATTLEHUD_PHASE overrides. Never drawn outside battlePhase.
     fieldBattleHudFrame(fm);   // the battle HUD's strip and band.
-    if (fm->battlePhase) CtBattlePictureTables(&fm->liveHost, 0);   // (the page as the tick left it again)
     // ...and the defeat wait's fade (C0/02B5 `DEC $19`) dims the whole picture, the fight's last sprites with the field.
     if (g_frameScreen.over == 1) { const CtFrameScreen* scr = &g_frameScreen;
       if (scr->levelOver <= 0) memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
       else if (scr->levelOver < 15) for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->fb[i] * scr->levelOver / 15);
     }
-    // The battle's screen brightness: $2100 as its NMI wrote it this frame (battleInidisp, latched at the tick),
-    // over everything the battle composes: the PPU scales the whole output (ppu.c: channel * brightness / 15; bit 7
-    // blanks). $BB00 sits at $0F for a whole fight (CD:0D27 at entry, nothing else writes it on the attract's demo
-    // battle); CF/E6F4's reset countdown is what walks it down.
-    if (fm->battlePhase) {
-      int br = (fm->battleInidisp & 0x80) ? 0 : (fm->battleInidisp & 0x0F);
-      g_frameScreen.over = 2; g_frameScreen.levelOver = br;   // (the frame's screen part: the fight's level over all)
+    // The fight's level (fieldBlankFill), over everything it composes.
+    if (g_frameScreen.over == 2) {
+      const int br = g_frameScreen.levelOver;
       if (fm->mot->valid) g_frameScreen.motLevel = br;         // (the frames between dim what they redraw the same way)
-      br = g_frameScreen.levelOver;
       if (br <= 0) memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
       else if (br < 15) for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->fb[i] * br / 15);
       if (g_bwW) {                                     // (the widescreen's arena, the same)
@@ -3803,7 +3791,7 @@ int main(int argc, char** argv) {
         g_tallNext = fieldTallRows(fm, &g_frameMap, &g_frameWin, shown, shownW);
       } else if (g_seqTallW && g_seqTallW == shownW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))
         g_tallNext = fieldTallStageRows(shown, shownW);    // (a stage's: its layers past the screen's top and bottom, R6)
-      g_hostPaused = fm->battlePhase ? CtBattlePaused(&fm->liveHost) : fm->menuPhase == MENU_PHASE_PAUSE;
+      g_hostPaused = fm->battlePhase ? g_fightPic.paused : fm->menuPhase == MENU_PHASE_PAUSE;
       fieldDrawPureEnd(fm);
       hostPresentMot(fm->pr, shown, shownW, fm->mot->valid); }
     // The overlay machine's end, in its own frame. The title's exit fade $7E:34C2 and every other entry's plain fade

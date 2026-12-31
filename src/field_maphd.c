@@ -27,6 +27,7 @@
 #include "field_bcompose.h"
 #include "field_worldloop.h"
 #include "field_maphd.h"
+#include "field_fight.h"
 #include "artmap.h"
 #include "hdraster.h"
 
@@ -185,7 +186,7 @@ static void drawField(const Job* j, CtMapHdPic* p) {
     memset(art, 0, sizeof art);
     edgeOf(j, &j->line[r], &e);
     CtBattleFxLine fx;                                         // (field_tall.c fieldTallRows)
-    const int lit = j->fx && CtBattleFxBandLine(&fx, p->w, &g_frameFight, &j->fm->liveHost, g_bwX, (j->extra == 2 ? CAMH + r : r - p->rows) - j->fm->bRaise);
+    const int lit = j->fx && CtBattleFxBandLine(&fx, p->w, &g_frameFight, &g_fightPic.host, g_bwX, (j->extra == 2 ? CAMH + r : r - p->rows) - j->fm->bRaise);
     if (fast) {
       const CtMapSub game = { 1, 0, 0, gameArt };
       for (int k = 0; k < n && (!k || any); k++) {
@@ -256,7 +257,7 @@ void fieldMapHdFight(FieldMain* fm, const CtFrameMap* map, int w, int x0, const 
     uint8_t* const has = p->has + (size_t)y * w; Edge e; int any = 0;
     edgeOf(&j, &line[y], &e);
     CtBattleFxLine fxl;
-    const int lit = fx && CtBattleFxBandLine(&fxl, w, &g_frameFight, &fm->liveHost, x0, y - up);
+    const int lit = fx && CtBattleFxBandLine(&fxl, w, &g_frameFight, &g_fightPic.host, x0, y - up);
     for (int k = 0; k <= n && (!k || any); k++) {              // (the last: the game's art, one point)
       const int own = k < n, m = own ? n : 1; const CtMapSub s = { m, 0, own ? k : 0, own ? CtMapArtTile : gameArt };
       uint8_t* const to = own ? p->hi + (size_t)(y * n + k) * w * n * 3 : p->lo + (size_t)y * w * 3;

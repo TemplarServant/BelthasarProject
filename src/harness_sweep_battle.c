@@ -1615,7 +1615,7 @@ int runSweepArenaScroll(const char* romPath, const char* statePath, int f0, int 
     sh_free(sv);
     CtOracleRunFrame(s);
     memcpy(w, s->ram, 0x20000);
-    CtBattleLinesFill(&lines, w, NULL);
+    CtBattleLinesFill(&lines, w, CtBattleArenaFillWords(w), NULL);
     const int16_t* d = lines.scroll[0];
     int base[4] = { (w[0x2C70] | (w[0x2C71] << 8)) & 0x3FF, (w[0x2C72] | (w[0x2C73] << 8)) & 0x3FF,
                     (w[0x2C74] | (w[0x2C75] << 8)) & 0x3FF, (w[0x2C76] | (w[0x2C77] << 8)) & 0x3FF };
@@ -1714,7 +1714,7 @@ int runSweepFxCompose(const char* romPath, const char* statePath, int f0, int f1
         for (int c = 0; c < 3; c++) rgb[(y * 256 + x) * 3 + c] = PXR(fbBase, x, y, c);
     { extern uint8_t gBattleFxRowModelled[256]; memset(gBattleFxRowModelled, 0, 256); }
     static CtFrameFight lines;
-    CtBattleLinesFill(&lines, s->ram, &hh);
+    CtBattleLinesFill(&lines, s->ram, CtBattleArenaFillWords(s->ram), &hh);
     CtBattleFxLayerCompose(rgb, 256, 224, covWin, &lines, &hh);
     { extern int gBattleFxCutN; gBattleFxCutN = 0; }
     static uint8_t atc[256 * 224 * 3], rgbO[256 * 224 * 3], objPal[256 * 224];

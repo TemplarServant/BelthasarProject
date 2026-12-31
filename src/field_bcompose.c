@@ -96,6 +96,7 @@
 #include "field_audioloop.h"
 #include "field_wide.h"
 #include "field_bcompose.h"
+#include "field_fight.h"
 #include "field_maphd.h"   // the arena in an art pack's scenery (a mod)
 #include "battle_ram.h"
 
@@ -215,7 +216,7 @@ static void battleSideSprites(const FieldMain* fm, const CtFrameMap* map, const 
       if (x >= W) break;
       const size_t at = (size_t)y * W + x, to = (size_t)ry * W + x;
       if (!px[at].set) continue;
-      if (kind < 0) kind = CtBattleFxSideLine(&fx, W, &g_frameFight, &fm->liveHost, x0, y);
+      if (kind < 0) kind = CtBattleFxSideLine(&fx, W, &g_frameFight, &g_fightPic.host, x0, y);
       uint8_t none[3], c[3]; memcpy(c, px[at].rgb, 3);
       const int ax = fm->camx - x0 + x + s_bwD[ry * 2], ay = fm->camy + ry + s_bwD[ry * 2 + 1];
       const int room = battleSidePixel(map, ax, ay, bo, none) < 0, prio = px[at].prio == 0xFF ? 2 : px[at].prio;
@@ -324,7 +325,7 @@ static void battleBootPieces(CtFramePieces* fp, const CtFrameObjs* fo, CtMotFram
 // The effect on a held picture's line y < bRaise (`top`: those lines, W wide): the SNES's line y - bRaise, above its first.
 static void battleRaisedLine(const FieldMain* fm, uint8_t* top, int W, int x0, int y, const uint8_t* cov) {
   static CtBattleFxLine fx;
-  if (CtBattleFxBandLine(&fx, W, &g_frameFight, &fm->liveHost, x0, y - fm->bRaise)) CtBattleFxLineDo(&fx, top + (size_t)y * W * 3, cov, 1);
+  if (CtBattleFxBandLine(&fx, W, &g_frameFight, &g_fightPic.host, x0, y - fm->bRaise)) CtBattleFxLineDo(&fx, top + (size_t)y * W * 3, cov, 1);
 }
 
 // main()'s frame loop, the block under `if (fm->battleCompose)`: moved out unchanged (D8).
@@ -333,14 +334,11 @@ static void battleRaisedLine(const FieldMain* fm, uint8_t* top, int W, int x0, i
 // fieldWideSides) and the rows' records (arenaD), raised by bRaise. A layer's own pixels (map_layers.h CtMapLayersAlone)
 // and the six layers past the room's edge (CtFieldSceneLayers) are other pictures, not the map's.
 void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, const CtFrameMap* map, uint8_t* fb) {
-  if (g_picUnseen) {                               // (nobody looks: the sheet below is VRAM, the rest paints)
-    if (fm->battlePhase && g_bootHave && fm->liveHost.frames >= CtBattleBootSheetFrame(&fm->liveHost) - 1) fieldBootObjSheet(CtSceneMem7E(fq->vm));
-    g_bFieldOam = NULL;
-    return;
-  }
+  if (g_picUnseen) { g_bFieldOam = NULL; return; }   // (nobody looks)
+  const FieldFightPic* const P = &g_fightPic;
   static uint8_t fxFrontFb[CAMW * CAMH * 3]; int fxFrontOn = 0;
   static uint8_t cvwin[CAMW * CAMH];               // the arena composite's main-screen layer under the camera window
-  const uint8_t* bmem = CtSceneMem7E(fq->vm);
+  const uint8_t* bmem = P->page;
   // The picture held a line lower (the bottom lines drawn, a mod: fillHold above). The arena is drawn at the held
   // origin; what the fight places on the screen (the combatants, the effects' sprites and BG3, the cursors, the
   // numbers) is drawn over the arena raised by bRaise, as the SNES has it, and the whole is lowered back before the
@@ -404,7 +402,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
     if (fq->sd && !fm->defeatHold) {
       int need = st & 0x03 & ~mt;
       if (need == 3) need = 0;
-      { const int w1 = (fm->liveHost.fxWinSel[0] & 0x0A) != 0, w2 = (fm->liveHost.fxWinSel[0] & 0xA0) != 0;
+      { const int w1 = (P->host.fxWinSel[0] & 0x0A) != 0, w2 = (P->host.fxWinSel[0] & 0xA0) != 0;
         if ((mt & 0x03) == 0x03 && w1 != w2) need |= w1 ? 2 : 1; }
       for (int ex = 1; ex <= 2; ex++) {
         if (!(need & ex)) continue;
@@ -440,7 +438,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
           cvwin[y * CAMW + x] = (sx >= 0 && sy >= 0 && sx < cvW && sy < cvH) ? cvs[(size_t)sy * cvW + sx] : 0;
         }
       }
-      CtBattleFxLayerCompose(fb, CAMW, CAMH, cvwin, F, &fm->liveHost);   // BG3 through the windows + colour math
+      CtBattleFxLayerCompose(fb, CAMW, CAMH, cvwin, F, &P->host);   // BG3 through the windows + colour math
       for (int y = 0; y < fm->bRaise; y++) {                   // (...and on the lines above them)
         uint8_t cov[CAMW];
         for (int x = 0; x < CAMW; x++) {
@@ -512,7 +510,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
         battleMosaicTop(bwRaiseTop, fm->bRaise, bwW, bx0);
         memcpy(g_bMosWideLast, g_bwFb + bwRow * (size_t)(CAMH - 1 - fm->bRaise), bwRow);   // (for the lines below: fieldTallMosaic)
       }
-      if (cvs) CtBattleFxLayerComposeWide(g_bwFb, bwW, CAMH, bcov, F, &fm->liveHost, bx0);
+      if (cvs) CtBattleFxLayerComposeWide(g_bwFb, bwW, CAMH, bcov, F, &P->host, bx0);
       for (int y = 0; cvs && y < fm->bRaise; y++) {  // (the lines above theirs; the view's columns of them are these)
         battleRaisedLine(fm, bwRaiseTop, bwW, bx0, y, bwTopCov + (size_t)y * bwW);
         if (!fm->defeatHold) memcpy(bRaiseTop + bRow * (size_t)y, bwRaiseTop + bwRow * (size_t)y + (size_t)bx0 * 3, bRow);
@@ -552,11 +550,10 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
     if (fm->battlePhase) battleArenaPublish(fm, map, fb, bRaiseTop);
   }
   // (the combatants as the NMI uploaded them: the last compose's -- until a fight's first upload, the live ones)
-  const uint8_t* bOamMem = bmem;
   // (the wide picture the view stands in, a mod: the arena's own, or the field's while a defeat is held)
   const int held = fm->defeatHold && fm->wideW > CAMW, wideW = held ? fm->wideW : g_bwW, wideX = held ? fm->wideX : g_bwW ? g_bwX : 0;
   uint8_t* const wide = held ? g_wfb : g_bwW ? g_bwPre : NULL;
-  const int bOam = fm->battlePhase && CtBattleOamShown(&fm->liveHost, &g_bOamHost, &bOamMem);
+  const int bOam = P->oam;
   // (the arena as it stands under the sprites -- its tiles under the rows' colour math, the mosaic, a flash: what a
   //  BG1 / BG2 priority tile shows where it covers a sprite, below)
   static uint8_t bArenaFb[CAMW * CAMH * 3];
@@ -566,39 +563,25 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   // (the rising numbers are OAM too, each in its combatant's entry: CF/E781 animates them in the frame service,
   //  ahead of the compose -- the mirror's)
   g_bNoPopups = fm->defeatHold;
-  // (...and before the fight's first compose is uploaded, the field's OAM: battleFieldOamOrder. The compose shown is
-  //  the one of the frame before the picture's; the first is the band's arm frame's.)
-  g_bFieldOam = (fm->battlePhase && g_battleObjSaved
-                 && (bOam ? g_bOamHost.frames : fm->liveHost.frames) < CtBattleBootArmFrame(&fm->liveHost)) ? bmem : NULL;
+  g_bFieldOam = P->before ? bmem : NULL;             // (...and before the fight's first compose is uploaded, the field's OAM)
   g_bCellMode = 0; g_bCellN = 0;
   // The sprites are recorded, one piece per OAM entry (frame.h CtFramePieces), and battle_pieces.c draws them: the
   // combatants here, the cloud, the bracket and the hand after the foreground below. battle_oam_build.md sec. 6.
   static CtFramePieces bPieces;
   CtFramePiecesClear(&bPieces);
-  // (CC/E1B0's sheet is in VRAM from the NMI at the head of the frame before the arm, and a fight's picture is the
-  //  cartridge's of the frame after: the boot's last two pictures)
-  if (fm->battlePhase && g_bootHave && fm->liveHost.frames >= CtBattleBootSheetFrame(&fm->liveHost) - 1) fieldBootObjSheet(bmem);   // (- 1: the fight picture is P + 1)
-  const int bBoot = g_bFieldOam && g_bootHave && fq->vm;   // (the boot's pictures)
   static CtFrameObjs bObjs;
-  // (the sprites off the arena's lines: HDMA channel 4's record there is $BE8D, TM and TS -- no sprite shows on a frame with
-  //  the OBJ bit off TM, unless the sub screen's reach the picture by the math. battle_sprite_zorder.md, "Off the screens".)
-  const int bObjOff = fm->battlePhase && fm->liveHost.frames > 0 && !CtBattleTailHdma() && !(bmem[BR_PPU_HDMA_TM] & 0x10)
-                      && !((bmem[BR_PPU_HDMA_TM + 1] & 0x10) && (bmem[BR_PPU_HDMA_CGWSEL] & 0x02) && (bmem[BR_PPU_HDMA_CGWSEL + 1] & 0x27));
   const CtFrameObjs* bFo = NULL;
-  if (bBoot) {
-    // (the field's last OAM and VRAM, which no NMI of the boot ships again -- but one CGRAM, the page every NMI ships:
-    //  the field's C0/712E on ticks 1-2, the fight's CD/08B4 -> CF/E3C0 from tick 3, the arena's own colours)
-    fieldFrameObjsFill(&bObjs, fq->vm, g_bootOam, g_bootVram, fm->liveHost.fxCgram, 1);
-    battleBootPieces(&bPieces, &bObjs, bMot ? fm->mot : NULL);
-    bFo = &bObjs;
+  if (P->boot) {                                     // (the boot's pictures)
+    battleBootPieces(&bPieces, &P->bootObjs, bMot ? fm->mot : NULL);
+    bFo = &P->bootObjs;
   } else
-  battleCombatantsRender(&bPieces, bOam ? bOamMem : bmem, bOam ? &g_bOamHost : &fm->liveHost);
+  battleCombatantsRender(&bPieces, bOam ? P->oamPage : bmem, bOam ? &P->oamHost : &P->host);
   int nCmbPieces = bPieces.n;
   { void* const km = g_mot; g_mot = NULL;              // (the cloud, the bracket and the hand: as drawn below)
     if (!fm->defeatHold) {
-      battleFxCloudRender(&bPieces, &fm->liveHost);            // a program's sprite cloud (CD/2BFC), OAM 4-19
-      battleBracketRender(&bPieces, bmem, &fm->liveHost);      // active-PC selection bracket ($9609==0; battle_stance.md ADD6)
-      battleTargetCursorRender(&bPieces, bmem, &fm->liveHost); // target hand over the enemy (replaces bracket, $9609==1, P5/A6.4)
+      battleFxCloudRender(&bPieces, &P->host);            // a program's sprite cloud (CD/2BFC), OAM 4-19
+      battleBracketRender(&bPieces, bmem, &P->host);      // active-PC selection bracket ($9609==0; battle_stance.md ADD6)
+      battleTargetCursorRender(&bPieces, bmem, &P->host); // target hand over the enemy (replaces bracket, $9609==1, P5/A6.4)
     }
     g_mot = km; g_motOwn = CT_MOT_FIXED; g_bObjPalCur = -1; g_bObjSubPrio = -1; }
   // The pieces take their tiles and colours from the OAM the NMI shipped: it is published as the fight's sprite part
@@ -611,20 +594,20 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
     const int cmp = CtBattlePiecesCmpOn();
     if (cmp) { bPainter.n = bPieces.n; memcpy(bPainter.e, bPieces.e, sizeof bPieces.e[0] * (size_t)bPieces.n); }
     int kept = 0;
-    const int sw = CtBattlePiecesFromOam(&bPieces, &bObjs, CtBattlePieceClasses(), &fm->liveHost, &g_bOamHost, &kept);
+    const int sw = CtBattlePiecesFromOam(&bPieces, &bObjs, CtBattlePieceClasses(), &P->host, &P->oamHost, &kept);
     if (sw) bFo = &bObjs;
     if (cmp) {
       bDrawn.n = bPieces.n;
       for (int i = 0; i < bPieces.n; i++) CtFramePieceResolve(&bDrawn.e[i], &bPieces.e[i], bFo);
-      CtBattlePiecesCmp(&bPainter, &bDrawn, sw, kept, &fm->liveHost, &g_bOamHost);
+      CtBattlePiecesCmp(&bPainter, &bDrawn, sw, kept, &P->host, &P->oamHost);
     }
   }
   fieldPieceIdCheck(&bPieces, bFo, &fm->assets, fm->frameNo);
-  if (bObjOff) bPieces.n = nCmbPieces = 0;
+  if (P->objOff) bPieces.n = nCmbPieces = 0;
   // (THE LINE LIMITS: the entries' list, plot's note)
   if (fm->battlePhase && g_fw == CAMW) CtFramePiecesLimits(&bPieces);
   if (fm->hd) {
-    const BattleHdArena ar = { bArenaFb, cvwin, bLevel, &fm->liveHost, fxFrontOn, fm->bRaise, bRaiseTop,
+    const BattleHdArena ar = { bArenaFb, cvwin, bLevel, &P->host, fxFrontOn, fm->bRaise, bRaiseTop,
                                wide, wideW, wideX, g_bwW && g_bwX != g_bwXc, g_bwBand };
     battleHdFrame(fm->hd, &bPieces, nCmbPieces, bFo, &fm->assets, &ar);
   }
@@ -654,7 +637,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   }
   if ((prioKept || prioCovered) && getenv("CT_BATTLE_PRIOTRACE"))
     fprintf(stderr, "battleprio f%d $A5E3=%02X cells over priority tiles: %d in front (OBJ 3), %d covered\n",
-            fm->liveHost.frames, bmem[BR_OBJ_PRIORITY_BASE], prioKept, prioCovered);
+            P->host.frames, bmem[BR_OBJ_PRIORITY_BASE], prioKept, prioCovered);
   // (their own priorities on the pixels they draw: the effect layer's BG3 pass below reads them, CtBattleFxObjPrio.
   //  MEASURED on the rule's cartridge, playthrough leg 159 (the Core's fight, f53550): the target hand, OAM 0 attribute
   //  32 (priority 3), over an enemy of attribute 08 (priority 0) -- plain on the picture; with the enemy's 0 under it the
@@ -666,7 +649,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   g_bObjPrioMask = NULL;
   g_bCellMode = 0; g_bCellKeep = NULL;
   CtBattleFxObjPrio(objPrio);                     // (the sprites' priorities, now that they are drawn)
-  if (bMot && fxFrontOn) battleMotLight(fm->mot, bMotCanvas, cvwin, &fm->liveHost);
+  if (bMot && fxFrontOn) battleMotLight(fm->mot, bMotCanvas, cvwin, &P->host);
   static uint8_t scenery[CAMW * CAMH * 3];          // (an art pack's arena, a mod: fieldMapHdFront)
   if (fxFrontOn && bMot && fm->mot->map) memcpy(scenery, fb, sizeof scenery);
   if (fxFrontOn)                                  // mode 1 + $2105 bit 3 (ppu.c actMode 8): BG3's priority tiles are
@@ -674,8 +657,8 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
                                                    // and the Ice crystal's are added to what is under them
   if (fxFrontOn && bMot && fm->mot->map) fieldMapHdFront(fm, scenery, fb, objPal);
   if (fxFrontOn) {                                 // ...and the sprites' own share of the rows' colour math: the clip,
-    long nm = CtBattleFxObjMath(fb, CAMW, CAMH, objPal, &fm->liveHost);   // and CGADSUB bit 4 on OBJ palettes 4-7
-    if (nm && getenv("CT_BATTLE_OBJMATHTRACE")) fprintf(stderr, "battleobjmath f%d %ld px\n", fm->liveHost.frames, nm);
+    long nm = CtBattleFxObjMath(fb, CAMW, CAMH, objPal, &P->host);   // and CGADSUB bit 4 on OBJ palettes 4-7
+    if (nm && getenv("CT_BATTLE_OBJMATHTRACE")) fprintf(stderr, "battleobjmath f%d %ld px\n", P->host.frames, nm);
   }
   g_bObjPalMask = NULL; g_bObjPalCur = -1;
   if (fm->bRaise) {                                    // (lowered back: the held picture, its top rows the arena's)
@@ -699,6 +682,6 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   memset(g_bBoxRow, 0, sizeof g_bBoxRow);
   { long rl = 0; const uint8_t* rr = CtBattleRom(&rl);
     int fdy = fm->defeatHold ? 0 : fillBoxBegin(fb, battleWindowsBottom(bmem) ? CT_BRESULT_Y_TOP : CT_BRESULT_Y_BOTTOM, CT_BRESULT_H);
-    if (!fm->defeatHold) battleResultsRender(fb, &fm->liveHost, fm->font, rr, rl);   // battle_results_window.md sec. V: victory results box (top)
+    if (!fm->defeatHold) battleResultsRender(fb, &P->host, fm->font, rr, rl);   // battle_results_window.md sec. V: victory results box (top)
     fillBoxEnd(fb, fdy); }
 }

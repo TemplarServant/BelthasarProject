@@ -489,7 +489,6 @@ typedef struct FieldMain {
   int defeatHold;
   int battleCompose;
   int fgSkipped;
-  int endFeetSwap;
   double px;
   double py;
   int pz;

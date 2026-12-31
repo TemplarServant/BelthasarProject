@@ -94,6 +94,7 @@
 #include "field_worldloop.h"
 #include "field_tall.h"
 #include "field_maphd.h"
+#include "field_fight.h"
 #include "hdraster.h"
 #include "field_flow.h"      // fieldWideObjFrame: the frame the sides show an object in
 
@@ -459,7 +460,7 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
       if (r == vy) { r += CAMH - 1; continue; }
       uint8_t* row = g_tallPic + (size_t)r * w * 3;
       CtBattleFxLine fx;
-      if (CtBattleFxBandLine(&fx, w, &g_frameFight, &fm->liveHost, g_bwX, r - vy - fm->bRaise)) CtBattleFxLineDo(&fx, row, g_tallCov + (size_t)r * w, 1);
+      if (CtBattleFxBandLine(&fx, w, &g_frameFight, &g_fightPic.host, g_bwX, r - vy - fm->bRaise)) CtBattleFxLineDo(&fx, row, g_tallCov + (size_t)r * w, 1);
     }
   }
   if (bright > 0 && !bt)                            // the objects over them (R3), before the brightness (a fight's: not yet)

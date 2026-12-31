@@ -107,6 +107,7 @@
 #include "field_ram.h"
 #include "bank7f_ram.h"
 #include "maphd.h"
+#include "field_fight.h"
 #include "field_wide_scenes.h"
 #include "draw_list.h"
 #include "battle_ram.h"
@@ -333,6 +334,46 @@ static void fieldBlankFill(FieldMain* fm) {
     if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frameScreen.blankFrom = 211;
   }
   g_frameScreen.halt = fm->haltColour;
+  // The battle's screen brightness: $2100 as its NMI wrote it this frame (battleInidisp, latched at the tick),
+  // over everything the battle composes: the PPU scales the whole output (ppu.c: channel * brightness / 15; bit 7
+  // blanks). $BB00 sits at $0F for a whole fight (CD:0D27 at entry, nothing else writes it on the attract's demo
+  // battle); CF/E6F4's reset countdown is what walks it down.
+  if (fm->battlePhase) { g_frameScreen.over = 2; g_frameScreen.levelOver = (fm->battleInidisp & 0x80) ? 0 : (fm->battleInidisp & 0x0F); }
+}
+
+FieldFightPic g_fightPic;
+void fieldFightPageFill(const CtBattleHost* h, const uint8_t* m7) {
+  FieldFightPic* const P = &g_fightPic;
+  memcpy(P->page, m7, CtBattleTailHdma() ? 0x20000 : 0x10000);
+  CtBattlePictureTables(h, P->page);
+  P->host = *h; P->host.mem = P->page;
+}
+// The fight's part. Its page was copied before its lines were read (fieldFightLinesFill); the host's palette is newer.
+static void fieldFightFill(FieldMain* fm) {
+  FieldFightPic* const P = &g_fightPic;
+  const CtBattleHost* const h = &fm->liveHost;
+  if (!fm->battleCompose) return;
+  // (CC/E1B0's sheet is in VRAM from the NMI at the head of the frame before the arm, and a fight's picture is the
+  //  cartridge's of the frame after: the boot's last two pictures)
+  if (fm->battlePhase && g_bootHave && h->frames >= CtBattleBootSheetFrame(h) - 1) fieldBootObjSheet(CtSceneMem7E(fm->f.vm));
+  if (fm->defeatHold) fieldFightPageFill(h, CtSceneMem7E(fm->f.vm)); else { P->host = *h; P->host.mem = P->page; }
+  // (after the ack the page is the field's: the composition reads the fight's last feet)
+  if (!fm->battlePhase && g_battleEndFeetOn) memcpy(P->page + BR_FOOT_X, g_battleEndFeet, sizeof g_battleEndFeet);
+  P->paused = fm->battlePhase && CtBattlePaused(h);
+  P->strip = fm->battlePhase && g_bStripOn ? g_bStripShown : P->host.stripVram;
+  P->oam = fm->battlePhase && CtBattleOamShown(h, &P->oamHost, &P->oamPage);
+  // (before the fight's first compose is uploaded, the field's OAM: battleFieldOamOrder. The compose shown is
+  //  the one of the frame before the picture's; the first is the band's arm frame's.)
+  P->before = fm->battlePhase && g_battleObjSaved && (P->oam ? P->oamHost.frames : h->frames) < CtBattleBootArmFrame(h);
+  // (the field's last OAM and VRAM, which no NMI of the boot ships again -- but one CGRAM, the page every NMI ships:
+  //  the field's C0/712E on ticks 1-2, the fight's CD/08B4 -> CF/E3C0 from tick 3, the arena's own colours)
+  P->boot = P->before && g_bootHave && !g_picUnseen;
+  if (P->boot) fieldFrameObjsFill(&P->bootObjs, fm->f.vm, g_bootOam, g_bootVram, h->fxCgram, 1);
+  // (the sprites off the arena's lines: HDMA channel 4's record there is $BE8D, TM and TS -- no sprite shows on a frame with
+  //  the OBJ bit off TM, unless the sub screen's reach the picture by the math. battle_sprite_zorder.md, "Off the screens".)
+  const uint8_t* const m = P->page;
+  P->objOff = fm->battlePhase && h->frames > 0 && !CtBattleTailHdma() && !(m[BR_PPU_HDMA_TM] & 0x10)
+              && !((m[BR_PPU_HDMA_TM + 1] & 0x10) && (m[BR_PPU_HDMA_CGWSEL] & 0x02) && (m[BR_PPU_HDMA_CGWSEL + 1] & 0x27));
 }
 
 void fieldFrameFill(FieldMain* fm, const CtFrameMap* map) {
@@ -340,6 +381,7 @@ void fieldFrameFill(FieldMain* fm, const CtFrameMap* map) {
   fieldBg3PlaneFill(fm);                                   // the BG3 caption plane (field_caption_plane.md)
   fieldWindowsFill(fm, map);
   fieldActorsFill(fm);
+  fieldFightFill(fm);
   fieldSpritesFill(fm, map);
   fieldBoxFill(fm);
   fieldWipeFill(&g_frameWin, CtWramSys(fieldWram()), &g_framePalette);
