@@ -880,7 +880,8 @@ uint32_t gBattleFxFrontMath[256 * 256];
 // colour registers, window positions and BG3's scroll/map. `on` = the row is the compositor's; every compose rewrites
 // all rows.
 typedef struct {
-  uint8_t on, cgwsel, cgadsub, ts, tsw, bg3sc, big3, fix[3], w[4];
+  uint8_t on, cgwsel, cgadsub, ts, tsw, bg3sc, big3, fix[3];
+  int16_t w[4];                                                    // (a side's column may ask past the screen's 0-255)
   uint16_t hs3, vs3;
 } BtFxRow;
 static BtFxRow gBattleFxRow[256];
@@ -1061,10 +1062,11 @@ static void btFxAct(const CtBattleFxLine* c, int x, int layer, CtBattleFxAct* o)
         else BT_FX_MATH(0, (e[0] >> 3), (e[1] >> 3), (e[2] >> 3), half)
         goto done;
       }
-      if (math && front && subMore && c->marks) {   // in front of the sprites: finished once they
+      if (math && front && subMore && c->marks == 1) {   // in front of the sprites: finished once they
         o->mark = (uint8_t)(3 + (TS & 0x03 & ~TM));   //   are drawn (CtBattleFxFrontApply): 4 BG1, 5 BG2
         o->math = BT_FX_PENDING(); o->keep = 1; return;
       }
+      if (math && front && (subRest || subMore) && c->marks == 2) { o->mark = 2; o->math = BT_FX_PENDING(); o->keep = 1; return; }   // (a side's sprite)
       if (math && front && (subRest || subMore) && wide) {         // (the sides: no sprite here -- CtBattleFxFrontApply's
         if (back) BT_FX_MATH(0, fixR, fixG, fixB, 0) else BT_FX_MATH(1, 0, 0, 0, half)   //  math against the arena's pixel, now)
         goto done;
@@ -1074,7 +1076,7 @@ static void btFxAct(const CtBattleFxLine* c, int x, int layer, CtBattleFxAct* o)
         o->math = BT_FX_PENDING(); o->keep = 1; return;            // the fb keeps the arena's pixel for now
       }
       if (math && front && subObj) {                               // the sub screen is the sprites alone: the sprite under
-        if (wide) {                                                //   this pixel, or the fixed colour (no halving) where
+        if (wide && c->marks != 2) {                               //   this pixel, or the fixed colour (no halving) where
           BT_FX_MATH(0, fixR, fixG, fixB, 0)                       //   there is none -- the sides have no sprite
           goto done;
         }
@@ -1210,6 +1212,7 @@ static int btFxRecLine(uint16_t at) { return (at - (at >= BR_FX_LINE_BUFFER_B ? 
 // Every table of the fight ends after line 211 (each preset at CE:F58E is 212 lines long): no line below reads a record.
 enum { BT_FX_LAST_READ = 211, BT_FX_LAST_EDGE = 0xDE };   // (...and the last line a circle's edges are written for)
 static uint16_t s_fxRec[CT_FIGHT_LINES][3];        // the record the line's BG3 scroll, colour math and window edges were read from, or 0
+enum { BT_FX_RAMP = 0x180 / 4 };                    // (the colour ramp's records, a line each: the block goes round)
 static CtFrameFightRegs btFxBandRow(const CtFrameFight* o, const uint8_t* mem, int best, int line) {
   CtFrameFightRegs R = o->regs[best];
   const uint8_t* rd = mem;
@@ -1224,6 +1227,14 @@ static CtFrameFightRegs btFxBandRow(const CtFrameFight* o, const uint8_t* mem, i
     if (v & 0x80) R.fixB = v & 0x1F;
     if (v & 0x40) R.fixG = v & 0x1F;
     if (v & 0x20) R.fixR = v & 0x1F;
+  }
+  for (int l = line, left = 7; line < best && left && l > line - BT_FX_RAMP; l--) {   // (the band over the arena: each of the
+    if (!(p = btFxRecOn(s_fxRec[best][1], l - best))) break;                        //  three as the last record up to the line set it)
+    const uint8_t v = rd[p + 2]; const int now = (v >> 5) & left;
+    if (now & 4) R.fixB = v & 0x1F;
+    if (now & 2) R.fixG = v & 0x1F;
+    if (now & 1) R.fixR = v & 0x1F;
+    left &= ~now;
   }
   p = btFxRecOn(s_fxRec[best][2], (line > BT_FX_LAST_EDGE ? BT_FX_LAST_EDGE : line) - best);
   if (p) memcpy(R.reg + 0x26, rd + p, 4);
@@ -1461,6 +1472,12 @@ static void btFxDraw(const CtFrameFight* F, uint8_t* fb, int W, int H, const uin
     if (R) btFxRowPixels(fb + (size_t)line * W * 3, W, cov + (size_t)line * W, h, x0, wide, line, R, 0);
   }
 }
+static void btFxRowOf(const CtFrameFightRegs* R, BtFxRow* rw) {
+  rw->on = 1; rw->cgwsel = (uint8_t)R->cgwsel; rw->cgadsub = (uint8_t)R->cgadsub; rw->ts = (uint8_t)R->TS; rw->tsw = (uint8_t)R->TSW;
+  rw->bg3sc = R->reg[0x09]; rw->big3 = (R->reg[0x05] & 0x40) != 0; rw->hs3 = (uint16_t)R->hs3; rw->vs3 = (uint16_t)R->vs3;
+  rw->fix[0] = (uint8_t)R->fixR; rw->fix[1] = (uint8_t)R->fixG; rw->fix[2] = (uint8_t)R->fixB;
+  for (int k = 0; k < 4; k++) rw->w[k] = R->reg[0x26 + k];
+}
 void CtBattleFxLayerCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const CtFrameFight* F, const CtBattleHost* h) {
   if (H > CT_FIGHT_LINES) H = CT_FIGHT_LINES;
   if (W > 0 && H > 0 && W <= 256) memset(gBattleFxFront, 0, (size_t)W * H);
@@ -1471,10 +1488,7 @@ void CtBattleFxLayerCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const
     const CtFrameFightRegs* R = btFxViewRegs(F, line); BtFxRow* rw = &gBattleFxRow[line];
     gBattleFxRowModelled[line] = F->own[line] && R;
     if (!R) continue;
-    rw->on = 1; rw->cgwsel = (uint8_t)R->cgwsel; rw->cgadsub = (uint8_t)R->cgadsub; rw->ts = (uint8_t)R->TS; rw->tsw = (uint8_t)R->TSW;
-    rw->bg3sc = R->reg[0x09]; rw->big3 = (R->reg[0x05] & 0x40) != 0; rw->hs3 = (uint16_t)R->hs3; rw->vs3 = (uint16_t)R->vs3;
-    rw->fix[0] = (uint8_t)R->fixR; rw->fix[1] = (uint8_t)R->fixG; rw->fix[2] = (uint8_t)R->fixB;
-    memcpy(rw->w, R->reg + 0x26, 4);
+    btFxRowOf(R, rw);
   }
   btFxDraw(F, fb, W, H, cov, h, 0, 0);
 }
@@ -1492,10 +1506,8 @@ void CtBattleFxLayerComposeWide(uint8_t* fb, int W, int H, const uint8_t* cov, c
 // added instead, without halving.
 // fxFrontMix: what becomes of the pixel the compositor marked 2-8, as math on the colour that stands there now. `obj`: a
 // sprite's, of OBJ priority `prio`. 0: it stays.
-static int fxFrontMix(int i, int obj, int prio, const uint8_t* cov, CtFrameMix* o) {
-  const int mark = gBattleFxFront[i];
-  if (mark < 2 || mark > 8) return 0;
-  const uint32_t m = gBattleFxFrontMath[i];
+// (fxMarkMix: by the mark and its math, `e` the extra BG layer's pixel or NULL, `arena`: BG1 or BG2 is there.)
+static int fxMarkMix(int mark, uint32_t m, const uint8_t* e, int arena, int obj, int prio, CtFrameMix* o) {
   const int main[3] = { m & 0x1F, (m >> 5) & 0x1F, (m >> 10) & 0x1F }, minus = (m >> 15) & 1;
   const int fix[3] = { (m >> 17) & 0x1F, (m >> 22) & 0x1F, (m >> 27) & 0x1F };
   int sub[3] = { 0, 0, 0 }, under = 0;                             // the sub screen's pixel: `under`, the one there now, or this
@@ -1504,14 +1516,12 @@ static int fxFrontMix(int i, int obj, int prio, const uint8_t* cov, CtFrameMix* 
     if (!obj || prio != 0) return 0;                               // (any other sprite is in front of it: its own pixel)
     if (mark == 6) half = 0; else if (mark == 8) under = 1; else memcpy(sub, fix, sizeof sub);
   } else {
-    const uint8_t* al = mark >= 4 ? gBattleFxAlone[mark - 4] : NULL;   // the sub screen has one BG layer more (battleFxSubMore)
-    const uint8_t* e = al ? al + (size_t)i * 4 : NULL;
-    const int ec = e && (e[3] & 1), ep = e ? (e[3] >> 1) & 1 : 0, mb = e ? (e[3] >> 2) & 1 : (cov && (cov[i] & 3)),
+    const int ec = e && (e[3] & 1), ep = e ? (e[3] >> 1) & 1 : 0, mb = e ? (e[3] >> 2) & 1 : arena,
               mp = e ? (e[3] >> 3) & 1 : 0, e1 = e ? (e[3] >> 4) & 1 : 0;
     // (a sprite on the main screen is on the sub screen too, unless the extra layer is in front of it. 3: the sub screen is
     //  the sprites alone)
     const int extra = ec && (obj ? (ep ? prio <= 2 : prio <= 1) : !mb || ep > mp || (ep == mp && e1));
-    const int back = !obj && !extra && (mark == 3 || (mark == 2 ? cov && !(cov[i] & 3) : !mb));
+    const int back = !obj && !extra && (mark == 3 || (mark == 2 ? !arena : !mb));
     if (back) { memcpy(sub, fix, sizeof sub); half = 0; }
     else if (extra) for (int z = 0; z < 3; z++) sub[z] = e[z] >> 3;
     else under = 1;
@@ -1519,6 +1529,12 @@ static int fxFrontMix(int i, int obj, int prio, const uint8_t* cov, CtFrameMix* 
   o->a = (int8_t)(under ? minus ? -1 : 1 : 0); o->half = (uint8_t)half;
   for (int z = 0; z < 3; z++) o->b[z] = (int8_t)(mark == 6 ? main[z] : minus ? main[z] - sub[z] : main[z] + sub[z]);
   return 1;
+}
+static int fxFrontMix(int i, int obj, int prio, const uint8_t* cov, CtFrameMix* o) {
+  const int mark = gBattleFxFront[i];
+  if (mark < 2 || mark > 8) return 0;
+  const uint8_t* al = mark == 4 || mark == 5 ? gBattleFxAlone[mark - 4] : NULL;   // the sub screen has one BG layer more (battleFxSubMore)
+  return fxMarkMix(mark, gBattleFxFrontMath[i], al ? al + (size_t)i * 4 : NULL, cov ? (cov[i] & 3) != 0 : mark == 2, obj, prio, o);
 }
 void CtBattleFxFrontApply(uint8_t* fb, int W, int H, const uint8_t* atCompose, const uint8_t* cov, const uint8_t* objPal) {
   if (!fb || !atCompose || W != 256 || H <= 0 || H > 256) return;
@@ -1545,10 +1561,10 @@ void CtBattleFxNoSprites(uint8_t* fb, const uint8_t* cov, uint8_t* front) {
 // ppu_handlePixel's rule for an OBJ pixel (clip, math for palettes 4-7 with CGADSUB bit 4, sub pixel or fixed colour),
 // applied after the port's sprite pass. `objPal` = per pixel the OBJ palette (0-7) of the sprite drawn on top, 0xFF =
 // none; pixels BG3 took back in front (gBattleFxFront) are not the sprite's. Returns the pixels it changed.
-// fxObjMix: what it makes of a sprite's pixel of palette `pal` at column x of row y. 0: nothing.
-static int fxObjMix(const CtBattleHost* h, int x, int y, int pal, CtFrameMix* o) {
+// fxObjMix: what it makes of a sprite's pixel of palette `pal` at column x of row y, of registers `rw`; `xb` BG3's column
+// there (< -1000: it has none). 0: nothing.
+static int fxObjMix(const CtBattleHost* h, const BtFxRow* rw, int x, int xb, int y, int pal, CtFrameMix* o) {
   const uint8_t* ws = h->fxWinSel;                                 // $2123 $2124 $2125 $212A $212B
-  const BtFxRow* rw = &gBattleFxRow[y];
   if (!rw->on) return 0;
   const int clip = (rw->cgwsel >> 6) & 3, prevent = (rw->cgwsel >> 4) & 3, addSub = (rw->cgwsel & 0x02) != 0;
   const int minus = (rw->cgadsub & 0x80) != 0, objMath = (rw->cgadsub & 0x10) != 0 && (pal & 7) >= 4;
@@ -1564,7 +1580,7 @@ static int fxObjMix(const CtBattleHost* h, int x, int y, int pal, CtFrameMix* o)
   if (addSub && (rw->ts & 0x04)) {
     const int w3 = battleFxWinState((ws[1] >> 1) & 1, ws[1] & 1, (ws[1] >> 3) & 1, (ws[1] >> 2) & 1, (ws[3] >> 4) & 3,
                                     x, rw->w[0], rw->w[1], rw->w[2], rw->w[3]);
-    const int p = (rw->tsw & 0x04) && w3 ? 0 : battleFxBg3Pixel(h, x, y + 1, rw->bg3sc, rw->hs3, rw->vs3, rw->big3);
+    const int p = ((rw->tsw & 0x04) && w3) || xb < -1000 ? 0 : battleFxBg3Pixel(h, xb, y + 1, rw->bg3sc, rw->hs3, rw->vs3, rw->big3);
     if (p) { const int wv = h->fxCgram[p * 2] | (h->fxCgram[p * 2 + 1] << 8);
              sub[0] = wv & 0x1F; sub[1] = (wv >> 5) & 0x1F; sub[2] = (wv >> 10) & 0x1F; back = 0; }
   }
@@ -1580,7 +1596,7 @@ long CtBattleFxObjMath(uint8_t* fb, int W, int H, const uint8_t* objPal, const C
     for (int x = 0; x < W; x++) {
       const int i = y * W + x;
       uint8_t* d = fb + (size_t)i * 3; uint8_t was[3]; CtFrameMix m;
-      if (objPal[i] == 0xFF || gBattleFxFront[i] || !fxObjMix(h, x, y, objPal[i], &m)) continue;
+      if (objPal[i] == 0xFF || gBattleFxFront[i] || !fxObjMix(h, &gBattleFxRow[y], x, x, y, objPal[i], &m)) continue;
       memcpy(was, d, 3); ctFrameMixApply(&m, d, d);
       if (was[0] >> 3 == d[0] >> 3 && was[1] >> 3 == d[1] >> 3 && was[2] >> 3 == d[2] >> 3) memcpy(d, was, 3);
       else changed++;
@@ -1592,7 +1608,33 @@ int CtBattleFxSpriteMix(int x, int y, int prio, int pal, const uint8_t* cov, con
   const int i = y * 256 + x, mark = gBattleFxFront[i];
   if (pal == 0xFF && mark != 2) return fxFrontMix(i, 0, prio, cov, out);   // (as CtBattleFxFrontApply tells such a sprite)
   if (fxFrontMix(i, 1, prio, cov, out)) return 1;
-  return pal != 0xFF && (!mark || mark >= 6) && fxObjMix(h, x, y, pal, out) ? 2 : 0;
+  return pal != 0xFF && (!mark || mark >= 6) && fxObjMix(h, &gBattleFxRow[y], x, x, y, pal, out) ? 2 : 0;
+}
+// The widescreen's sides (a mod): a sprite that stands past the view (battle_fxmix.h).
+int CtBattleFxSideLine(CtBattleFxLine* c, int W, const CtFrameFight* F, const CtBattleHost* h, int x0, int line) {
+  const CtFrameFightRegs* R = F->fx ? btFxSideRegs(F, line) : NULL;
+  if (!R) return 0;
+  const int full = btFxLineOf(c, h, W, x0, 1, line, R, 0);
+  if (!full) { c->h = h; c->R = R; c->W = W; c->x0 = x0; c->line = line; c->mir3 = 0; c->once = 1 << 20; }
+  c->marks = 2;
+  return full ? 2 : 1;
+}
+int CtBattleFxSideSpriteMix(const CtBattleFxLine* c, int kind, int x, int prio, int pal, int cov, CtFrameMix* out, int* off) {
+  *off = 0;
+  if (!kind) return 0;
+  CtBattleFxAct a; memset(&a, 0, sizeof a);
+  if (kind == 2) btFxAct(c, x, btFxLayerAt(cov), &a);
+  *off = a.off;
+  if (a.mark == 1) return -1;
+  if (a.mark >= 2 && fxMarkMix(a.mark, a.math, NULL, (cov & 3) != 0, 1, prio, out)) return 1;
+  if (pal == 0xFF || (a.mark && a.mark < 6)) return 0;
+  const CtFrameFightRegs* R = c->R; const int xs = x - c->x0;
+  BtFxRow rw; btFxRowOf(R, &rw);
+  int l[2] = { rw.w[0], rw.w[2] }, r[2] = { rw.w[1], rw.w[3] };
+  for (int w = 0; w < 2; w++) if (xs < 0 || xs > 255) btFxSideEdges(R, xs, w, &l[w], &r[w]);
+  const int xb = xs < -c->once || xs >= 256 + c->once ? -4096 : !c->mir3 ? xs : xs < 0 ? (-1 - xs) & 0xFF : xs > 255 ? (511 - xs) & 0xFF : xs;
+  rw.w[0] = l[0]; rw.w[1] = r[0]; rw.w[2] = l[1]; rw.w[3] = r[1];
+  return fxObjMix(c->h, &rw, xs, xb, c->line, pal, out) ? 2 : 0;
 }
 // The colour registers the last compose evaluated for fb row y (1 = the row is the compositor's): ct --sweepfxcompose
 // sets them beside the PPU's own per-line fields.
