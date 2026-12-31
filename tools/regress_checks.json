@@ -7859,7 +7859,7 @@
         "--loadstate",
         "saves/field_re/yakra_defeat_039.state",
         "--walkscript",
-        "n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:400"
+        "n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:28,a:2,n:1700"
       ],
       "env": {
         "SDL_VIDEODRIVER": "dummy",
@@ -7869,7 +7869,7 @@
         "CT_POKEWRAM_AT": "2",
         "CT_FIELD_MEMMON": "1600:8,2278:2",
         "CT_FIELDSHOT": "build/_yakdefeat.raw",
-        "CT_FIELDSHOT_AT": "2966"
+        "CT_FIELDSHOT_AT": "3976"
       },
       "inputs": [
         "ct_assets.dat",
@@ -7877,8 +7877,8 @@
         "saves/field_re/yakra_defeat_039.state"
       ],
       "expect": [
-        "battle: GAME OVER (party defeated, $2A1F bit5 clear) -- C0/02A0 defeat sequence\nfmemmon f2678 loc=0C6  1600=0000000101020004*  2278=1700\nfmemmon f2683 loc=0C6  1600=0000000101020004  2278=1F00*\nfmemmon f2690 loc=0C6  1600=0000000101020004  2278=1700*\nfmemmon f2697 loc=0C6  1600=0000000101020004  2278=1000*",
-        "fieldshot: f2966 camx=0 camy=80 fnv=627E3062"
+        "battle: GAME OVER (party defeated, $2A1F bit5 clear) -- C0/02A0 defeat sequence\nfmemmon f3688 loc=0C6  1600=0000000201020005*  2278=1700\nfmemmon f3691 loc=0C6  1600=0000000201020005  2278=1F00*\nfmemmon f3698 loc=0C6  1600=0000000201020005  2278=1700*\nfmemmon f3705 loc=0C6  1600=0000000201020005  2278=1000*",
+        "fieldshot: f3976 camx=0 camy=96 fnv=F0FC9D0E"
       ],
       "pin": [],
       "mutations": [
@@ -7910,7 +7910,7 @@
       "tier": "quick",
       "timeout_s": 120,
       "note_pass": "a lost fight's defeat wait (C0/02A0) keeps the room still with the fight's last sprites -- the party fallen -- until the press, as on the cartridge",
-      "notes": "The user, 2026-10-12 (translated from Portuguese): 'in the battle against Yakra, on LOSING the battle, the game behaved as if I had won ... the game continues with the scene as if I had won, and then goes to the title screen' (their F5 ct_debug_039: loc 0C6, the Chancellor about to become Yakra; a CTFS image, tied to sizeof(CtScene)). C0/0283 sends `$7F01EC = 1` with `$2A1F` bit 5 clear to the defeat sequence C0/02A0, whose passes are `JSR C0/00EB` (C0/881E, C0/00DE, the NMI wait) until a button edge, then the fade: no C0/00BF, so no script, no mover, no drain, no draw pass -- the NMI keeps uploading the fight's last OAM less the four entries C0/B262 hides. MEASURED on the rule's cartridge: the owner's magus_scene capture teleported to loc 0C6 (`--teleport 198 7 13 0 --method jmp --frames 60`), PEEK_POKE every PC's HP to 1, A every 30 frames: the fight from f2042, `$7F01EC = 01` f3949, the ack f4067, the party fallen and the room still until the press at f4078, `$0119` 0E..00 f4079-4093, `$0100 = 0` f4094; its OAM at f4040 (the fight) and f4074 (the wait) differ in entries 0-3 only. The port ticked the VM through the wait (the scene went on: `$1600` moving from f2428) and drew the field's objects (the party standing). Now: the VM frozen while gameOver is set (no `$1600` line between the ack f2412 and the shot), and the battle compose draws the combatants alone (no effect layer, cursor, numbers, results or HUD) -- the frame at f2700 pinned by its FNV. The HP poke is the port's side of the cartridge's PEEK_POKE (the fight is lost in ~2300 frames either way). ==== 2026-10-12 RE-PINNED (fnv 4A29BE50 -> 8CA4B2AF): the wait's passes run what C0/00EB runs -- the camera, FD/C2C1 and FD/E39C (CtSceneReturnWaitFrame; the fade's C0/881E + FD/FFF7, CtSceneDefeatFadeFrame) -- so the room's own colour animation goes on through the wait, as on the cartridge (loc 0C6's records 0/1, mode 1: `$7E:2200..` changes at c4067, c4068 and c4076 of the wait); and the fight itself now runs FD/E39C's colour modes (battle.c battleObjSlotFrame). The objects stay still (no `$1600` line between the ack and the shot). ==== 2026-10-12 (2): the wait's C0/00EB from the ack's next frame -- the port held C0/0304's reload (battleReturnHold, ~15 frames) after a defeat too, which C0/0289 never reaches; graded on loc 0C6's record 0 (CGRAM $3C, `$2278`, a step every 7 frames from the ack: 1700 1000 0800 0000, the cartridge's cadence). The wait's PICTURE does not show that colour: the battle compose draws the arena with the fight's last palette (OPEN -- the cartridge's light shafts keep animating through the wait), so the shot's FNV does not grade it. || MOVED 2026-10-22 TO A RECIPE TWIN (saves/field_re/yakra_defeat_039.state = the port's own CtScene state, CT_SAVESTATE_AT 1, from tools/recipes/fxr_yakra_scene.json: the playthrough's leg 26 cut in loc 0C6 between the Chancellor's first two boxes -- a moment with no box up, which a CtScene snapshot carries whole; the owner's F5 snapshot is retired). With every PC at 1 HP the fight is lost and the defeat sequence acks at f2678 (the snapshot's f2412: this drive reaches Yakra later); the shot moves with it to f2966 (ack + 288, as before). From the ack the VM stays frozen ($1600 never changes again: one value, 0000000101020004) and loc 0C6's record 0 goes on stepping $2278 every 7 frames. The rule's cartridge from the same recipe state (PEEK_POKE every PC's HP to 1, A every 30 frames): $7F01EC = 01 at c4084, $1600 still through the wait, $2278 stepping every 7 frames (0800 0000 0800 1000 1700 1F00 ...) until the press's fade -- the same cadence; its fight comes later (the battle song's load holds the cartridge where this CtScene start, with no sound state, does not), which the port's own frames do not depend on. ==== MUTATION [1] RE-TARGETED 2026-12-15 (FieldMain rename): the same edit with its locals as `fm->` members. ==== MUTATION(S) [3] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [2] RE-TARGETED 2026-12-16 (D8 splits: the line the code became, found by similarity, the same edit); verified KILLED by --mutate on the owner's PC."
+      "notes": "The user, 2026-10-12 (translated from Portuguese): 'in the battle against Yakra, on LOSING the battle, the game behaved as if I had won ... the game continues with the scene as if I had won, and then goes to the title screen' (their F5 ct_debug_039: loc 0C6, the Chancellor about to become Yakra; a CTFS image, tied to sizeof(CtScene)). C0/0283 sends `$7F01EC = 1` with `$2A1F` bit 5 clear to the defeat sequence C0/02A0, whose passes are `JSR C0/00EB` (C0/881E, C0/00DE, the NMI wait) until a button edge, then the fade: no C0/00BF, so no script, no mover, no drain, no draw pass -- the NMI keeps uploading the fight's last OAM less the four entries C0/B262 hides. MEASURED on the rule's cartridge: the owner's magus_scene capture teleported to loc 0C6 (`--teleport 198 7 13 0 --method jmp --frames 60`), PEEK_POKE every PC's HP to 1, A every 30 frames: the fight from f2042, `$7F01EC = 01` f3949, the ack f4067, the party fallen and the room still until the press at f4078, `$0119` 0E..00 f4079-4093, `$0100 = 0` f4094; its OAM at f4040 (the fight) and f4074 (the wait) differ in entries 0-3 only. The port ticked the VM through the wait (the scene went on: `$1600` moving from f2428) and drew the field's objects (the party standing). Now: the VM frozen while gameOver is set (no `$1600` line between the ack f2412 and the shot), and the battle compose draws the combatants alone (no effect layer, cursor, numbers, results or HUD) -- the frame at f2700 pinned by its FNV. The HP poke is the port's side of the cartridge's PEEK_POKE (the fight is lost in ~2300 frames either way). ==== 2026-10-12 RE-PINNED (fnv 4A29BE50 -> 8CA4B2AF): the wait's passes run what C0/00EB runs -- the camera, FD/C2C1 and FD/E39C (CtSceneReturnWaitFrame; the fade's C0/881E + FD/FFF7, CtSceneDefeatFadeFrame) -- so the room's own colour animation goes on through the wait, as on the cartridge (loc 0C6's records 0/1, mode 1: `$7E:2200..` changes at c4067, c4068 and c4076 of the wait); and the fight itself now runs FD/E39C's colour modes (battle.c battleObjSlotFrame). The objects stay still (no `$1600` line between the ack and the shot). ==== 2026-10-12 (2): the wait's C0/00EB from the ack's next frame -- the port held C0/0304's reload (battleReturnHold, ~15 frames) after a defeat too, which C0/0289 never reaches; graded on loc 0C6's record 0 (CGRAM $3C, `$2278`, a step every 7 frames from the ack: 1700 1000 0800 0000, the cartridge's cadence). The wait's PICTURE does not show that colour: the battle compose draws the arena with the fight's last palette (OPEN -- the cartridge's light shafts keep animating through the wait), so the shot's FNV does not grade it. || MOVED 2026-10-22 TO A RECIPE TWIN (saves/field_re/yakra_defeat_039.state = the port's own CtScene state, CT_SAVESTATE_AT 1, from tools/recipes/fxr_yakra_scene.json: the playthrough's leg 26 cut in loc 0C6 between the Chancellor's first two boxes -- a moment with no box up, which a CtScene snapshot carries whole; the owner's F5 snapshot is retired). With every PC at 1 HP the fight is lost and the defeat sequence acks at f2678 (the snapshot's f2412: this drive reaches Yakra later); the shot moves with it to f2966 (ack + 288, as before). From the ack the VM stays frozen ($1600 never changes again: one value, 0000000101020004) and loc 0C6's record 0 goes on stepping $2278 every 7 frames. The rule's cartridge from the same recipe state (PEEK_POKE every PC's HP to 1, A every 30 frames): $7F01EC = 01 at c4084, $1600 still through the wait, $2278 stepping every 7 frames (0800 0000 0800 1000 1700 1F00 ...) until the press's fade -- the same cadence; its fight comes later (the battle song's load holds the cartridge where this CtScene start, with no sound state, does not), which the port's own frames do not depend on. ==== MUTATION [1] RE-TARGETED 2026-12-15 (FieldMain rename): the same edit with its locals as `fm->` members. ==== MUTATION(S) [3] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [2] RE-TARGETED 2026-12-16 (D8 splits: the line the code became, found by similarity, the same edit); verified KILLED by --mutate on the owner's PC. ==== RE-PINNED 2026-12-30: --loadstate no longer runs the location's camera and tilemaps over the snapshot (camy 96, its own, where the entry gave 80), so the same drive's fight goes another way and is lost later: the ack at f3688, the shot at f3976 (ack + 288, as before). The still $1600 and the 7-frame cadence are as before."
     },
     {
       "name": "battle-hypno-wave-rings-rotate-vs-rule-cartridge",
@@ -54389,7 +54389,7 @@
         "tools/inn_wake_cmp.py"
       ],
       "expect": [
-        "inn-wake: first lit c191 p316; 800 frames compared, 0 differ"
+        "inn-wake: first lit c191 p324; 800 frames compared, 0 differ"
       ],
       "pin": [
         "^inn-wake: "
@@ -54405,7 +54405,7 @@
       "tier": "full",
       "timeout_s": 600,
       "note_pass": "the 600 A.D. inn's bedroom with Crono and Lucca: 800 frames identical to the cartridge's (the party-slot calls 05/06/07 target $0197 + slot)",
-      "notes": "USER REPORT 2026-10-04 (translated from Portuguese): 'when sleeping at the inn with lucca in the party, there was a bug' (saves/field_re/inn_lucca_007.state, the port's CTFS state at the 600 A.D. inn's 'Register? Yes'). The bedroom (loc 0x75) wakes the party with obj0's `05 00 13` / `07 02 13`, the PARTY-SLOT calls C0/61E9 / 6214: `LDA $7F2001,X / TAX / LDA $97,X` takes the target from $0197 + slot (the object hosting that member, an X offset) and `BRL`s into op 0x02 / 0x04's bodies; an empty slot (BMI) skips the op (ip + 3, SEC). move.c's graded runner had it; ct_vm.c's live runner took 1 + slot / 2, so with Crono + Lucca ($0197 = 02 06 80) the call woke obj2 -- Marle's empty object -- and Lucca (obj3) never ran her fn3: she vanished from her bed at +60, and op 0xDA's release walked her from it. Measured: with the fix 800 frames identical from the first lit frame (the sit-up, the walk out, the walk back to Crono at op 0xDA, control at its `E3 01`); without it 733 differ from +67. The SPC is seeded under the rule (CT_AUDIO_SEEDSTATE) because the cold driver priced obj0's `EA 02` (song load, JSL C7/0004) at 4 frames where the cartridge's SPC takes 44, and the port's own seeded SPC 44. || MOVED 2026-10-22 TO RECIPE TWINS ON BOTH SIDES (the cartridge's saves/field_re/inn600_tele/inn600_yesno.state = tools/recipes/fxr_inn600_*.json from the recipe chain's Cathedral door; the port's saves/field_re/inn_lucca_007.state = the port's own CtScene state, CT_SAVESTATE_AT 1, from tools/recipes/fxr_inn600_prompt.json -- the same inn, the 'Register? Yes' prompt waiting; the owner's F5 snapshot is retired): 800 frames compared from each side's first lit frame of loc 075, 0 differ. Only the port's first lit frame moved (p314 -> p316: the run starts from a fresh seed's prompt, not the snapshot's). ==== MUTATION RE-TARGETED 2026-12-16 (F11, the scheduler in one body, PR #280): the code it edited is gone -- the slot lookup is CtVmSchedFamily's (move.c) now; the same old convention there."
+      "notes": "USER REPORT 2026-10-04 (translated from Portuguese): 'when sleeping at the inn with lucca in the party, there was a bug' (saves/field_re/inn_lucca_007.state, the port's CTFS state at the 600 A.D. inn's 'Register? Yes'). The bedroom (loc 0x75) wakes the party with obj0's `05 00 13` / `07 02 13`, the PARTY-SLOT calls C0/61E9 / 6214: `LDA $7F2001,X / TAX / LDA $97,X` takes the target from $0197 + slot (the object hosting that member, an X offset) and `BRL`s into op 0x02 / 0x04's bodies; an empty slot (BMI) skips the op (ip + 3, SEC). move.c's graded runner had it; ct_vm.c's live runner took 1 + slot / 2, so with Crono + Lucca ($0197 = 02 06 80) the call woke obj2 -- Marle's empty object -- and Lucca (obj3) never ran her fn3: she vanished from her bed at +60, and op 0xDA's release walked her from it. Measured: with the fix 800 frames identical from the first lit frame (the sit-up, the walk out, the walk back to Crono at op 0xDA, control at its `E3 01`); without it 733 differ from +67. The SPC is seeded under the rule (CT_AUDIO_SEEDSTATE) because the cold driver priced obj0's `EA 02` (song load, JSL C7/0004) at 4 frames where the cartridge's SPC takes 44, and the port's own seeded SPC 44. || MOVED 2026-10-22 TO RECIPE TWINS ON BOTH SIDES (the cartridge's saves/field_re/inn600_tele/inn600_yesno.state = tools/recipes/fxr_inn600_*.json from the recipe chain's Cathedral door; the port's saves/field_re/inn_lucca_007.state = the port's own CtScene state, CT_SAVESTATE_AT 1, from tools/recipes/fxr_inn600_prompt.json -- the same inn, the 'Register? Yes' prompt waiting; the owner's F5 snapshot is retired): 800 frames compared from each side's first lit frame of loc 075, 0 differ. Only the port's first lit frame moved (p314 -> p316: the run starts from a fresh seed's prompt, not the snapshot's). ==== MUTATION RE-TARGETED 2026-12-16 (F11, the scheduler in one body, PR #280): the code it edited is gone -- the slot lookup is CtVmSchedFamily's (move.c) now; the same old convention there. ==== RE-PINNED 2026-12-30 (p316 -> p324): --loadstate no longer runs the location's camera and tilemaps over the snapshot; the 800 frames are the cartridge's as before."
     },
     {
       "name": "ow-party-follower-walks-the-trail-vs-rule-cartridge",
@@ -57285,7 +57285,7 @@
         "tools/playthrough/route.txt"
       ],
       "expect": [
-        "motion-still: chancellor: 2961 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 115825, over all 0; seen through 3590568, hidden 0; at two places 0",
+        "motion-still: chancellor: 2961 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 115825, over all 0; seen through 3008856, hidden 0; at two places 0",
         "motion-still: trees: 3773 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 0, over all 32026; seen through 0, hidden 0; at two places 0",
         "motion-still: hall: 207 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 0, over all 0; seen through 0, hidden 0; at two places 0",
         "motion-still: pillars: 301 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 0, over all 0; seen through 570284, hidden 0; at two places 0",
@@ -57300,7 +57300,7 @@
       ],
       "timeout_s": 900,
       "note_pass": "the frames between (a mod) redraw a frame from its own owners as the frame itself, with sprites behind BG3's priority 1 and seen through the light and the snow, and one sprite over another of another priority",
-      "notes": "disasm/notes/field_bg3_wave_and_obj_under_bg.md sec. 9. The owner's report: the Chancellor over his table with the frames between on. `placed`, `placed-1d9`: the lead put elsewhere by a script (leg 31's f3513, leg 131's f3784, as fourteen more legs'); the frame's list held him at two places.",
+      "notes": "disasm/notes/field_bg3_wave_and_obj_under_bg.md sec. 9. The owner's report: the Chancellor over his table with the frames between on. `placed`, `placed-1d9`: the lead put elsewhere by a script (leg 31's f3513, leg 131's f3784, as fourteen more legs'); the frame's list held him at two places. ==== RE-PINNED 2026-12-30 (chancellor, seen through 3590568 -> 3008856): --loadstate starts with the snapshot's own camera; still 0 differ, 0 hidden.",
       "mutations": [
         {
           "file": "src/field.c",
@@ -59295,15 +59295,15 @@
         "wide-scenes: home loc 070: 0 pops; 12 pictures, 0 without the game's own 256 columns; the game's run: same",
         "wide-scenes: launch loc 0F3: 0 pops; 11 pictures, 0 without the game's own 256 columns; the game's run: same",
         "wide-scenes: tank: 24 pictures, 0 without its body, 0 without its wheel",
-        "wide-scenes: door: 286 pictures, 0 with the tank over the tower (263 with the option off), 0 steps back or over a pixel; rolls 9 px; 0 unlike the game's once it stands there; 0 pops; the game's run: same",
+        "wide-scenes: door: 286 pictures, 0 with the head over the tower (100 with the option off), 0 steps back or over a pixel; rolls 68 px; 0 without the wheel in its place; 0 unlike the game's once it stands there; a snapshot in the wait and one in the roll, loaded: 40 pictures, 0 unlike the run's; 0 pops; the game's run: same",
         "wide-scenes: sea: 0 px of the sides are not the sea"
       ],
       "pin": [
         "^wide-scenes: "
       ],
       "timeout_s": 600,
-      "note_pass": "the widescreen (a mod): Truce Canyon's bird stays hidden in the view on the way back, the Epoch's launch shows its shaft, the Dragon Tank rolls in with its body and its wheel -- from past the tower's door with the scene adjustments --, and the winged Epoch has the sea alone at both sides",
-      "notes": "2026-12-30, four defects of the widescreen the owner's reports led to, and the place the tank waits at (his wish: no sprite of it over the door). The vanilla picture runs none of it. disasm/notes/wide_side_scenes.md sec. 8.",
+      "note_pass": "the widescreen (a mod): Truce Canyon's bird stays hidden in the view on the way back, the Epoch's launch shows its shaft, the Dragon Tank rolls in with its body and its wheel -- with its head clear of the tower's wall under the scene adjustments, also from a snapshot --, and the winged Epoch has the sea alone at both sides",
+      "notes": "2026-12-30, four defects of the widescreen the owner's reports led to, and the place the tank waits at (his choice, from pictures: map column 100, its head clear of the tower's wall and its body still in the door), which a snapshot loaded in the wait or in the roll finds again. The vanilla picture runs none of it. disasm/notes/wide_side_scenes.md sec. 8 and 9.",
       "mutations": [
         {
           "file": "src/field_wide_scenes.c",
@@ -59343,20 +59343,20 @@
         },
         {
           "file": "src/field_wide_scenes.c",
-          "find": "{ 0x01C, 15, SIDE_AHEAD, 14, 0, TO_RIGHT, 0, 0, 0x04, 0x09, 159, 168 }",
-          "replace": "{ 0x01C, 15, SIDE_AHEAD, 14, 0, TO_RIGHT, 0, 0, 0x04, 0x09, 72, 168 }",
+          "find": "{ 0x01C, 15, SIDE_AHEAD, 14, 0x0057, TO_RIGHT, 0x04, 0, 0x04, 0x09, 100, 168 }",
+          "replace": "{ 0x01C, 15, SIDE_AHEAD, 14, 0x0057, TO_RIGHT, 0x04, 0, 0x04, 0x09, 72, 168 }",
           "why": "The wheel waits over the door, without its tank."
         },
         {
           "file": "src/field_wide_scenes.c",
-          "find": "if (!shown || lx >= x1 ||",
-          "replace": "if (!shown || ax >= x1 ||",
+          "find": "ax < x0 || lx >= x1 ||",
+          "replace": "ax < x0 || ax >= x1 ||",
           "why": "The body is the game's a frame before the head, which goes behind it."
         },
         {
           "file": "src/field_wide_scenes.c",
-          "find": "|| !CtSettingsGet()->sceneAdjust) st->on = 0;",
-          "replace": "|| !CtSettingsGet()) st->on = 0;",
+          "find": "|| !CtSettingsGet()->sceneAdjust) return 0;",
+          "replace": "|| !CtSettingsGet()) return 0;",
           "why": "The tank waits farther along with the option off."
         },
         {
@@ -59364,6 +59364,18 @@
           "find": "if (g_fieldObjs.e[e].owner == o) g_fieldObjs",
           "replace": "if (g_fieldObjs.e[e].owner == -2) g_fieldObjs",
           "why": "The game's own tank rolls behind it."
+        },
+        {
+          "file": "src/field_setup.c",
+          "find": "if (!fm->stateRestored) CtSceneLoadCameraEntry(",
+          "replace": "CtSceneLoadCameraEntry(",
+          "why": "A snapshot starts with the camera a location's entry gives it, not its own."
+        },
+        {
+          "file": "src/field_setup.c",
+          "find": "if (fm->stateRestored) g_fieldVramFillPending = 0;",
+          "replace": "if (0) g_fieldVramFillPending = 0;",
+          "why": "The entry's tilemaps are built over the snapshot's camera: a strip of the drawbridge is missing."
         }
       ]
     },

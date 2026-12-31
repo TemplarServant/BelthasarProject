@@ -207,7 +207,7 @@ gives out the rows. No such room of the route lights one.
 - **1D9, the winged Epoch (leg 140).** BG1 is 512 wide: the ship, and at 262-378 another pair of wings. BG2 (flat) and BG3 (the waves, on
   the sub screen) are 256 wide. The camera stands at 0 on every frame of legs 131 and 140.
 
-## 9. The Dragon Tank waits clear of the door (2026-12-30, with `scene_adjustments`)
+## 9. The Dragon Tank waits with its head clear of the tower (2026-12-30, with `scene_adjustments`)
 
 The owner, with the widescreen on: the tank should start farther right, "so that there are no overlapped sprites on the door". Art
 direction, not a pop, so it is the option's; the other rows are the widescreen's.
@@ -215,18 +215,27 @@ direction, not a pop, so it is the option's; the other rows are the widescreen's
 - **The ROM.** Objects 13, 14 and 15 load at tile (4,9), x 72 (04A8, 04E1, 0525), and object 5's fn4 (02AF) calls their fn3, `96 0A 09`:
   to x 168. On leg 35 the lead stops at x 235 (f959), the shake begins, the tank walks from f1027 at 7/16 px a frame, the last 8 px at a
   pixel, and stands at f1237 (13 and 15; f1238 for 14, called a frame later). The fight's op (D8, 02F1) comes after. The attract's branch
-  (`$7F0057`, 0486) loads them at tile (8,9), x 136: never at 72, so the row does not take them.
+  (`$7F0057` bit 2, 0486) loads them at tile (8,9), x 136, and never rolls them: the row leaves that visit alone by the same bit.
 - **The place.** At x the tank's pixels are the columns x - 61 to x + 48. The tower's last column is 96 (the parapet's post); the hook
-  over the bridge hangs above the tank's lines. 159 is the first place with no pixel over the tower. The snout then ends at 207, and
-  Crono stops with his place at 235. Seen and refused: 112 (the head clear, the body over the door), 136 (the attract's place: the tail
-  over the parapet and the Chancellor's sleeve), 152 (the tail's tip over the post).
-- **The roll.** Each part goes through one function of its own 12.4 word: 159 + (x - 72) * 9 / 96. It never goes back, needs no
-  clock, and is the ROM's place at 168. 9 px are what is left of the 96; the wheel turns as the ROM turns it. The words so moved are
+  over the bridge hangs above the tank's lines. The owner chose 100 from pictures: the head, whose horn begins 7 columns past x,
+  stands clear of the tower's wall (its last dark column is 82), the snout ends at 148, and the body still comes out of the door. That
+  the tail and the body are over the door, and the Chancellor behind them at first, he accepted. The horn's tip crosses the hook's end.
+  159, the first place with no pixel over the tower, was tried and refused: too far right.
+- **The roll.** Each part goes through one function of its own 12.4 word: 100 + (x - 72) * 68 / 96. It never goes back, needs no
+  clock, and is the ROM's place at 168. 68 px are what is left of the 96; the wheel turns as the ROM turns it. The words so moved are
   what the frames between take (`sprWx`).
 - **One drawer.** The parts cover one another by the draw list's order, so all three are the sides' until the last has arrived
   (`who`, 14). With each handed back at its own arrival, the head went behind the neck on f1237.
 - **What is seen besides.** The Chancellor (object 10, tile (4,9)) stands in the door from the load, behind the ROM's tank until it has
-  rolled away; now he is seen as soon as the door is. At 21:9 the tank's head is at the picture's edge while Lucca asks "What was that?" (f337); at 16:9 it comes in at f790.
+  rolled away; now he comes into sight sooner. The snout enters the picture's edge at f850 at 16:9 and at f788 at 21:9.
+- **From a snapshot (2026-12-30).** The picture is told from the frame alone (the place, the last part's place, the attract's bit), so F9
+  or `--loadstate` in the wait or in the roll shows what the run shows: 0 pixels apart at f450, 650, 1000, 1100, 1180 and 1236. The
+  first version remembered having seen the tank on its tile and lost it in the roll. `--loadstate` had an older defect, in every room:
+  the location's entry (C0/7506's camera from the lead's tile, C0/0A73's tilemaps) ran over the restored WRAM, so the room started up to
+  a tile off (8 px here: the snout of the tank at the picture's left edge) and later timings with it. It runs no more, as after F9.
+  Left open: the rows that follow a script's moment (the arrest's soldiers, the bones) remember it, and a snapshot does not hold that:
+  loaded in the middle of such a walk, a figure beside the view may miss until the game's own shows (loc 015 at f4650: 170 px apart).
 
-**Graded** by case `door` of `tools/wide_side_scenes_cmp.py` (check `wide-scenes-stand-whole`): f960-1245, 0 pictures with the tank over the
-tower (263 with the option off), no step back, 0 pictures unlike the option's off from f1237, the same run.
+**Graded** by case `door` of `tools/wide_side_scenes_cmp.py` (check `wide-scenes-stand-whole`): f960-1245, 0 pictures with the head over the
+tower's wall (100 with the option off), no step back, 68 px in all, 0 pictures unlike the option's off from f1237, the same run, and
+the first 20 pictures from a snapshot at f1000 and at f1100 the run's own.

@@ -239,8 +239,9 @@ art direction for the wide picture, scene by scene, where what the sides show by
   heads that go on inside the room, whose half there stands still, stand still too. The pixels are remade only when a record
   steps, and only in a location the table names. Check `wide-crowd-moves-with-the-rooms`.
 - **The Dragon Tank's bridge (01C):** the tank waits 96 px short of its place, past the 256 columns, and the sides showed it over
-  the tower's door and wall. Its picture (three objects) waits 9 px short instead, the first column where no part of it is over the
-  tower, and rolls those 9 px while the game's tank rolls its 96; from its stop on it is the ROM's. The picture is drawn whole at that place,
+  the tower's door and wall. Its picture (three objects) waits 68 px short instead (the owner's choice, from pictures): the head
+  stands clear of the tower's wall and the body still comes out of the door. It rolls those 68 px while the game's tank rolls its
+  96; from its stop on it is the ROM's. It is told from the frame alone, so F9 or `--loadstate` in the middle finds it. The picture is drawn whole at that place,
   in the view too, and the ROM's own sprites of the three are left out meanwhile (`WideScenePic.whole`). `SIDE_AHEAD` in
   `src/field_wide_scenes.c`; the attract's tank, which stands elsewhere, is as it was. Check `wide-scenes-stand-whole`.
 - **The machine rising over the planet (sequence entry 3: `FF 23` after the Blackbird, `FF 63` in the attract):** its
@@ -545,7 +546,7 @@ reader and facts derived from an analysis (the 41 locations of `kSteamCovers`); 
 | `tools/wide_attract_087_cmp.py` | the attract's Zombor at 16:9: his entry by the left side and the fight's shake beside the view (check `wide-attract-087-zombor-side-hold-and-shake-margin`) |
 | `tools/wide_fx_cmp.py` | a battle effect's layer at 16:9: does it reach the sides or stop at the view (check `wide-battle-fx-flare-reaches-the-sides`); `edges`: does a shape keep its form there (check `wide-battle-fx-shapes-keep-their-form-in-the-sides`) |
 | `tools/wide_sides_cmp.py` | the sides by the view's rules: an off-view object's priorities, an effect's figure drawn once, a flee's mosaic beside the HUD and past the view (checks `wide-side-object-keeps-its-halves-priorities`, `wide-battle-fx-figure-is-drawn-once`, `wide-flee-mosaic-covers-the-mods-arena`) |
-| `tools/wide_side_scenes_cmp.py` | the scenes adjusted one by one: no pop beside the view, and the game the same with the option off (checks `wide-side-scenes-*`); the Dragon Tank whole and clear of the tower's door, the Epoch's shaft and sea (check `wide-scenes-stand-whole`) |
+| `tools/wide_side_scenes_cmp.py` | the scenes adjusted one by one: no pop beside the view, and the game the same with the option off (checks `wide-side-scenes-*`); the Dragon Tank whole, its head clear of the tower's wall, also from a snapshot, the Epoch's shaft and sea (check `wide-scenes-stand-whole`) |
 | `tools/wide_side_colours_cmp.py` | an object a script recolours keeps its colours past the game's own picture (check `wide-side-colours`) |
 | `tools/wide_side_light_cmp.py` | a figure past the game's own picture takes the scene's light, and stands before or behind another, as in it (check `wide-side-light`) |
 | `tools/display_pic_cmp.py` | "The display's" picture size for a screen (check `display-picture-size-follows-the-screen`) |

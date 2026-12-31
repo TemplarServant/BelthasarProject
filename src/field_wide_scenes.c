@@ -4,6 +4,7 @@
 #include "field_vm.h"
 #include "field_canvas.h"
 #include "menu_ram.h"
+#include "bank7f_ram.h"
 #include "settings.h"
 #include <string.h>
 
@@ -22,7 +23,8 @@ enum { TO_LEFT = -1, TO_RIGHT = 1, FACE_LEFT = 2, FACE_RIGHT = 3 };
 
 typedef struct {
   uint16_t loc; uint8_t obj, kind;
-  uint8_t who; uint16_t ip;     // the moment: the object whose script comes to the op at `ip`; AHEAD: the figure's last part to arrive
+  uint8_t who; uint16_t ip;     // the moment: the object whose script comes to the op at `ip`. AHEAD: the figure's last part to
+                                //  arrive, and the $7F byte that tells another visit by a bit of `pace`
   int8_t dir; uint8_t pace;     // ENTERS, LEAVES, GOES: which way it walks, 1/16 px a frame
   uint8_t frames;               // ENTERS: from that moment until it walks on from the tile the script places it on
   uint8_t tx, ty;               // ENTERS, GOES, STAYS, AHEAD: that tile
@@ -57,11 +59,11 @@ static const SideScene kSideScenes[] = {
   { 0x087, 10, SIDE_LEAVES, 1, 0x04C9, TO_LEFT, 32, 0, 0, 0 },
   // Denadoro: the figure on the ledge walks off to the left.
   { 0x091, 9, SIDE_LEAVES, 9, 0x0308, TO_LEFT, 32, 0, 0, 0 },
-  // The bridge of the Dragon Tank: its body, head and wheel wait over the tower's door. At 159 its tail is clear of the
-  // tower, whose last column is 96; the snout stands 20 columns short of the party's stop.
-  { 0x01C, 13, SIDE_AHEAD, 14, 0, TO_RIGHT, 0, 0, 0x04, 0x09, 159, 168 },
-  { 0x01C, 14, SIDE_AHEAD, 14, 0, TO_RIGHT, 0, 0, 0x04, 0x09, 159, 168 },
-  { 0x01C, 15, SIDE_AHEAD, 14, 0, TO_RIGHT, 0, 0, 0x04, 0x09, 159, 168 },
+  // The bridge of the Dragon Tank: its body, head and wheel wait over the tower's door. At 100 the head stands clear of the
+  // tower's wall, and the body still comes out of the door ($7F:0057 bit 2: the attract's visit, 0486).
+  { 0x01C, 13, SIDE_AHEAD, 14, 0x0057, TO_RIGHT, 0x04, 0, 0x04, 0x09, 100, 168 },
+  { 0x01C, 14, SIDE_AHEAD, 14, 0x0057, TO_RIGHT, 0x04, 0, 0x04, 0x09, 100, 168 },
+  { 0x01C, 15, SIDE_AHEAD, 14, 0x0057, TO_RIGHT, 0x04, 0, 0x04, 0x09, 100, 168 },
 };
 // The objects whose own loop recolours them at every pass. Until the ROM latches them they have no row of their own
 // ($0F81,X is 0: the op works on OBJ row 0), and they came near in other colours than the ones they have in the view.
@@ -146,13 +148,14 @@ static int sideSceneStep(const CtScene* vm, const WideSceneView* v, const SideSc
       return alive && !vis && !st->on && !(w[FV_OBJ_STATE + s->who * 2] & 0x80);
     case SIDE_AHEAD: {
       const int x0 = s->tx * 16 + 8, from = s->from, x1 = s->to;
-      if (shown && ax == x0 && ay == s->ty * 16 + 15) st->on = 1;       // (the attract sets it down elsewhere)
       int lp, ls, lx, ly, lf; CtSceneActor(vm, s->who, &lp, &ls, &lx, &ly, &lf);
-      if (!shown || lx >= x1 || !CtSettingsGet()->sceneAdjust) st->on = 0;   // (all the parts in one frame: they cover one another)
+      // (Told from this frame alone, so a snapshot loaded in the middle of the roll finds it. `who`: all the parts are the
+      // ROM's again in one frame, for they cover one another. `pace` at $7F:`ip`: the attract's visit sets it down elsewhere.)
+      if (!shown || ax < x0 || lx >= x1 || ay != s->ty * 16 + 15 || (w[B7_IMAGE(s->ip)] & s->pace) || !CtSettingsGet()->sceneAdjust) return 0;
       const int at = w[MR_FIELD_OBJ_X + s->obj * 2] | w[MR_FIELD_OBJ_X + 1 + s->obj * 2] << 8;   // (its place, 12.4)
       q->wx = at >= x1 * 16 ? at : from * 16 + (at - x0 * 16) * (x1 - from) / (x1 - x0);
       q->x = q->wx >> 4; q->moving = CtSceneActorMoving(vm, s->obj); q->facing = fa; q->whole = 1;
-      return st->on; }
+      return 1; }
     default:                                                                         // SIDE_WAITS
       if (now) st->on = 1;
       q->out = 1;

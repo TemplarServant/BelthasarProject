@@ -327,8 +327,8 @@ extern "C" int CtOverlayFrame(void) {
                           "repeated. Magus's castle's sky is drawn 5 lines higher, so the band of grey over it stays off\n"
                           "the screen. Past 1999 A.D.'s world map (a patch of the world) the sides show 600 A.D.'s\n"
                           "geography in 1999's own tiles (the map editor can pick another era). In the trial, the public\n"
-                          "the Steam margins draw past the room bobs with the room's own. The Dragon Tank waits on the\n"
-                          "bridge, clear of the tower's door, and not over it. Nothing else in the game changes.");
+                          "the Steam margins draw past the room bobs with the room's own. The Dragon Tank waits a\n"
+                          "little farther out on the bridge: its head stands clear of the tower's wall. Nothing else in the game changes.");
       bool ip = s->interpolate != 0;
       if (ImGui::Checkbox("Frames between (60+ fps)", &ip)) s->interpolate = ip;
       if (ImGui::IsItemHovered())

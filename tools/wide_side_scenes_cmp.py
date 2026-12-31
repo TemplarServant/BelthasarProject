@@ -22,12 +22,13 @@ Epoch, its first frames; what stands in the sides is the 256 picture's sea, whic
     wide-scenes: tank: <n> pictures, <b> without its body, <w> without its wheel
     wide-scenes: sea: <p> px of the sides are not the sea
 
-door: the same tank with the option scene_adjustments, from the party's stop to its own: it waits clear of the tower and rolls
-from there to the game's place, and the game is the same game. Each picture's tower is looked for among those with the tank past
-it, and the snout's column (less the shake of the screen) is set against the picture's before:
+door: the same tank with the option scene_adjustments, from the party's stop to its own: its head waits clear of the
+tower's wall, it rolls from there to the game's place, and the game is the same game; a snapshot taken in the wait or in the roll
+goes on as the run does. Each picture's wall, at the head's lines, is looked for among those with the tank far past it, and the snout's column (less the shake of the screen) is set against the picture's before:
 
-    wide-scenes: door: <n> pictures, <t> with the tank over the tower (<o> with the option off), <s> steps back or over a pixel;
-    rolls <p> px; <d> unlike the game's once it stands there; <q> pops; the game's run: <same|differs>
+    wide-scenes: door: <n> pictures, <t> with the head over the tower (<o> with the option off), <s> steps back or over a pixel;
+    rolls <p> px; <w> without the wheel in its place; <d> unlike the game's once it stands there; a snapshot in the wait and one in the roll, loaded: <l> pictures,
+    <u> unlike the run's; <q> pops; the game's run: <same|differs>
 
 disasm/notes/wide_side_scenes.md has the scenes (checks `wide-side-scenes-*`).
 """
@@ -60,7 +61,8 @@ CASES = {
 TANK = ('35_dragon_tank', '01C', 1050, 1027, 1)
 DOOR = ('35_dragon_tank', '01C', 1245, 960, 1)
 DOOR_STOP = 1237                                             # the tank is at its own place from here on
-DOOR_CLEAR = 1200                                            # ...and past the tower, wherever it waited
+DOOR_CLEAR = 1200                                            # ...and its head far past the tower, wherever it waited
+DOOR_WAITS, DOOR_ROLLS = 1000, 1100                          # a snapshot in the wait and one in the middle of the roll
 
 # The rain of fire lands at a random one of the view's 256 columns; the sides show the same fire 256 columns on. Each of its
 # colours is brighter than anything on the map; the sides' columns next to the view are not looked at (a blast across the edge
@@ -72,7 +74,7 @@ RAIN = ('rain',)
 BOX = {'bones': range(21665, 21750)}
 
 
-def play(case, wide, adjust=0):
+def play(case, wide, adjust=0, save=None):
     """One run of the case: (its pops, {frame: picture}, the graded cells' timeline)."""
     leg, loc, frames, first, step = {'tank': TANK, 'door': DOOR}.get(case) or CASES[case]
     import playthrough as P
@@ -84,6 +86,10 @@ def play(case, wide, adjust=0):
                     ('widescreen=16:9\n' if wide else '') + ('scene_adjustments=1\n' if adjust else ''))
         os.environ.update(CT_SETTINGS=ini, CT_OVERLAY_SHOT=os.path.join(d, 'o.bmp') + '@99999999:9', CT_WIDEPOP='1',
                           CT_WIDESHOTS=os.path.join(d, 'w'), CT_WIDESHOTS_FROM=str(first), CT_WIDESHOTS_EVERY=str(step))
+        for k in ('CT_SAVESTATE_AT', 'CT_SAVESTATE'):
+            os.environ.pop(k, None)
+        if save:
+            os.environ.update(CT_SAVESTATE_AT=str(save[0]), CT_SAVESTATE=save[1])
         P.TMP = d
         legs = P.route()
         i = P.find(legs, leg)
@@ -126,23 +132,61 @@ def tank():
     return 'wide-scenes: tank: %d pictures, %d without its body, %d without its wheel' % (len(pics), body, wheel)
 
 
+def loaded(state, frames):
+    """The first pictures of a run that starts from a snapshot (--loadstate), in the widescreen with the option on."""
+    d = tempfile.mkdtemp(prefix='wide_scenes_')
+    try:
+        at = os.path.join(d, 'l')
+        with open(at + '.ini', 'w') as f:
+            f.write('[video]\nvsync=0\nwindow_scale=1\nscale=integer\naspect=pixel\nfilter=nearest\nwidescreen=16:9\nscene_adjustments=1\n')
+        env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOAUDIO='1', CT_NOPACE='1', CT_SETTINGS=at + '.ini',
+                   CT_WIDESHOTS=at, CT_WIDESHOTS_FROM='0', CT_WIDESHOTS_EVERY='1', CT_OVERLAY_SHOT=at + '.bmp@%d:9' % (frames + 2))
+        for k in ('CT_SAVESTATE_AT', 'CT_SAVESTATE'):
+            env.pop(k, None)
+        subprocess.run([os.path.join(ROOT, 'build', 'Belthasar.exe'), '--assets', 'ct_assets.dat', '--loadstate', state,
+                        '--walkscript', '.:%d' % (frames + 20)], cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=120)
+        pics = []
+        for f in range(frames):
+            fn = at + '_f%d.raw' % f
+            if os.path.exists(fn):
+                b = open(fn, 'rb').read()
+                w, h = struct.unpack('<II', b[:8])
+                pics.append(np.frombuffer(b, np.uint8, w * h * 3, 8).reshape(h, w, 3))
+        return pics
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def door():
-    pops, on, tl = play('door', 1, 1)
-    _, off, tl0 = play('door', 1)
-    clear = {on[f][40:200, :56].tobytes() for f in on if f >= DOOR_CLEAR}   # (the screen shakes: one for each of its places)
-    wall = on[1240][60:98, 2:40]
-    over, was = (sum(p[f][40:200, :56].tobytes() not in clear for f in p) for p in (on, off))
-    at = []
+    d = tempfile.mkdtemp(prefix='wide_scenes_')
+    try:
+        roll, wait = os.path.join(d, 'roll.state'), os.path.join(d, 'wait.state')
+        pops, on, tl = play('door', 1, 1, (DOOR_ROLLS, roll))
+        _, off, tl0 = play('door', 1, 0, (DOOR_WAITS, wait))         # (a snapshot holds the game, which is the same one)
+        again = [(p, on[f + k]) for f, s in ((DOOR_WAITS, wait), (DOOR_ROLLS, roll)) for k, p in enumerate(loaded(s, 20))]
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    other = sum(not np.array_equal(p, q) for p, q in again)
+    head = np.s_[62:78, :52]                                 # (the tower's wall at the lines of the tank's head)
+    clear = {on[f][head].tobytes() for f in on if f >= DOOR_CLEAR}   # (the screen shakes: one for each of its places)
+    wall = on[1240][60:84, 2:40]
+    over, was = (sum(p[f][head].tobytes() not in clear for f in p) for p in (on, off))
+    at, wheel = [], 0
     for f in sorted(on):
         shift = min(((dx, dy) for dx in (0, -1, 1) for dy in (0, -1, 1)),    # (...how far, by the wall behind the tank)
-                    key=lambda s: int((on[f][60 + s[1]:98 + s[1], 2 + s[0]:40 + s[0]] != wall).sum()))
+                    key=lambda s: int((on[f][60 + s[1]:84 + s[1], 2 + s[0]:40 + s[0]] != wall).sum()))
         r, g, b = (on[f][60:100, 58:185].astype(int)[..., k] for k in range(3))
-        at.append(int(np.nonzero(((r > g + 30) & (g >= b) & (r > 90)).any(0))[0].max()) - shift[0])
+        snout = int(np.nonzero(((r > g + 30) & (g >= b) & (r > 90)).any(0))[0].max())
+        at.append(snout - shift[0])
+        r, g, b = (on[f][118:142, snout - 4:snout + 26].astype(int)[..., k] for k in range(3))      # (its greys, 62 to 32 columns back)
+        wheel += int(((abs(r - g) < 20) & (abs(g - b) < 30) & (r > 70) & (r < 180)).sum()) < 230
     steps = sum(not 0 <= y - x <= 1 for x, y in zip(at, at[1:]))
     unlike = sum(not np.array_equal(on[f], off[f]) for f in on if f >= DOOR_STOP)
-    return 'wide-scenes: door: %d pictures, %d with the tank over the tower (%d with the option off), %d steps back or over a pixel; rolls %d px; ' \
-           '%d unlike the game\'s once it stands there; %d pops; the game\'s run: %s' % (
-               len(on), over, was, steps, at[-1] - at[0], unlike, len(pops), 'same' if tl and tl == tl0 else 'differs')
+    return 'wide-scenes: door: %d pictures, %d with the head over the tower (%d with the option off), %d steps back or over a pixel; rolls %d px; %d without the wheel in its place; ' \
+           '%d unlike the game\'s once it stands there; a snapshot in the wait and one in the roll, loaded: %d pictures, %d unlike the run\'s; ' \
+           '%d pops; the game\'s run: %s' % (
+               len(on), over, was, steps, at[-1] - at[0], wheel, unlike, len(again), other, len(pops), 'same' if tl and tl == tl0 else 'differs')
 
 
 def sea():
