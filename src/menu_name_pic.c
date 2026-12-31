@@ -42,10 +42,9 @@ void CtMenuDrawName(const CtMenuHost* host, uint8_t* fb, const CtFrameNaming* f)
   memset(fb, 0, (size_t)MW * MH * 3);
   static uint16_t tm[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];
   memset(tm, 0, sizeof tm);
-  CtMenuWindowColourLoad(h, f->windowColour, -1);          // C2/C511: the colour's 20 tiles and eight inks
   for (int i = 0; i < NAME_WIN_N; i++)
-    mRomWindowCells(h, tm, nameWin[i], f->windowColour);
-  mChromeTMPal2L(fb, tm, 2, ctMenuChromePal, mWinGrad(NAME_RAMP), 0);
+    mRomWindowCells(h, tm, nameWin[i], f->windows.colour);
+  mChromeTM(&(MenuChromeLook){ .h = h, .windows = &f->windows }, fb, tm, 2, ctMenuChromePal, mWinGrad(NAME_RAMP));
   const uint8_t* keys = CtRomPtr(h->rom, h->romLen, NAME_KEYS, 80);
   for (int k = 0; k < 80; k++) h->drawGlyph(fb, keys[k], NAME_KEY_X + k % 10 * NAME_PITCH, NAME_KEY_Y + k / 10 * NAME_PITCH);
   // The portrait, C2/EC38 on the id `$0D46`: the seven party members' and, for id 7, the Epoch's -- its own 36 tiles

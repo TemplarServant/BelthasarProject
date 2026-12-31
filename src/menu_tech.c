@@ -194,7 +194,7 @@ static void mTechPartyFill(const CtMenuHost* h, const CtMenuTechState* s, CtFram
   f->slide = s->slideDir > 0 ? s->slideO : -s->slideO;
   for (int k = 0; k < (f->slide ? 4 : 3); k++) {
     CtFrameTechMember* o = &f->member[k];
-    if (!mPanelFill(h->mem, mWindowSlot(h->mem, h->mem[MR_TECH_MEMBER_SCROLL], f->slide > 0 ? k - 1 : k), &o->panel)) continue;
+    if (!mPanelFill(h->mem, mWindowSlot(h->mem, s->memberScroll, f->slide > 0 ? k - 1 : k), &o->panel)) continue;
     o->spr = mTechSpr(o->panel.charId, CtMenuSprShown(o->panel.charId), MP_SPR_CX_TECH, 56 + k * MP_PITCH);
   }
 }
@@ -239,6 +239,9 @@ static void mTechOverlayFill(const CtMenuHost* h, const CtMenuTechState* s, int 
 // frame.h.
 void CtMenuTechFill(const CtMenuHost* h, const CtMenuTechState* s, CtFrameTechMenu* f) {
   memset(f, 0, sizeof *f);
+  if (h) f->windows = h->windows;
+  if (h && h->weapons) f->weapons = *h->weapons;
+  f->preview = s->preview;
   for (int k = 0; k < 4; k++) f->member[k].mpUsed = -1;
   for (int k = 0; k < 3; k++) f->target[k].pop = -1;
   f->need = -1;

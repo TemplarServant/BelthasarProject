@@ -78,7 +78,7 @@ The X-menu is NOT a scene/loc transition: the field mainloop itself (C0/18D9 bra
   gold helpers), C1/D0B3/D0DB/D11B STA (battle reward) — while the OTHER 400-valued candidate
   $7E27F6 has ZERO ROM references (it is inside charid-6's $2600-block sheet image, a save-data
   copy). Both mm_menu (400G on screen) and mm_fair_menu3 read 400 at $2C53.
-- C port: src/menu.c (CtMenuPanelData/CtMenuRender/CtMenuClockTick) + the field.c menu phase
+- C port: src/menu.c (CtMenuPanelData/CtMenuDrawRibbon/CtMenuClockTick) + the field.c menu phase
   machine (entry gates C0/192F, save C0/011B, restore C0/1A03, both fades frozen-synchronous per
   C0/193E + C0/2824); selfcheck `Belthasar --menutest` (regress: field-menutest-gato).
 

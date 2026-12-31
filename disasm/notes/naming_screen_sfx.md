@@ -791,8 +791,8 @@ Bit 7 of the first byte makes the base tile 3DC (C2/EDD3): the window colour's o
 shell's init, C2/983F `LDA $2991 / AND #07 / STA $0D8C / JMP C2/C511` (the tiles from FF/9E10 + colour x $0280, the inks
 from FF/B210 + colour x 16). The ramp is the list's `$9D99` = FF:BC48 through C2/86DD (C2/E4CD): lines 8-71 and 72-215.
 
-The port draws the first two with the menu's own drawers (`mRomWindowCells`, `mChromeTMPal2L`, menu_name_pic.c), their six bytes
-written out there: ct_assets.dat does not hold the list, and a copy without the ROM file has nothing else to read it from; `CtFrameNaming.windowColour` is `$2991 & 7` as C2/983F read it. The baked picture of them
+The port draws the first two with the menu's own drawers (`mRomWindowCells`, `mChromeTM`, menu_name_pic.c), their six bytes
+written out there: ct_assets.dat does not hold the list, and a copy without the ROM file has nothing else to read it from; `CtFrameNaming.windows.colour` is `$2991 & 7` as C2/983F read it. The baked picture of them
 (CT_ASSET_NAMEWIN, colour 0) stays in ct_assets.dat and is not read.
 
 The prompt's box is a bake in colour 0 (CT_ASSET_NAMEMSG), and 0 is the only colour the game can show it in: C2/E52A opens it

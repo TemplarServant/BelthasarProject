@@ -423,9 +423,11 @@ void fieldMenuCloseFrame(FieldMain* fm) {
     if (fm->menuLoaderOn) fm->ldrFadeF++;
     // Screen $07's close is C2/CC0E's own fade (C2/83CA), not C2/82B2's: no task is killed until the song is back,
     // so BG3's wave (FF/F716) and C2/F643's sprite blocks go on under the fade. menu2_form_screen.md.
-    if (fm->menuExchOn && fm->menuExchMhOk) {
-      CtMenuSprTick(&menuExchMh);
-      fieldMenuExchDraw(fm, &menuExchMh, fm->menuFrozen);
+    if (fm->menuExchOn && fm->menuExchDrawn) {
+      CtMenuHost mh;
+      fieldMenuHost(fm, &mh);
+      CtMenuSprTick(&mh);
+      fieldMenuExchDraw(fm, &mh, fm->menuFrozen);
     }
     g_frameScreen = (CtFrameScreen){ .level = fm->menuBri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menuBri };   // (the frame's screen part)
     for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFrozen[i] * g_frameScreen.level / 15);

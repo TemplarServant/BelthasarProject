@@ -28,13 +28,28 @@ void mBarVwf(const CtMenuHost* h, uint8_t* fb, const char* s, int x, int y,
   if (h->vwfDraw) { h->vwfDraw(fb, s, x, y, tone); return; }
   mText(h, fb, s, x, y);            // no VWF on this host -> the 8x8 menu font
 }
-// Config (opt3), over the BG2 chrome the caller laid: left = a 2 x 5 grid of 16x16 setting icons with checkboxes,
+// The columns of each line that the ribbon's window 2 keeps out of the colour math (C2/9B92, the table at FF/BAAA): its
+// command box, x 64..191 on lines 96..143. 0 without the ROM. menu2_config_toggles.md.
+static int cfgRibbonWindow(const CtMenuHost* h, int16_t w[MH][2]) {
+  if (!h->rom || h->romLen < 0x3FBAAAL + 64) return 0;
+  for (int y = 0; y < MH; y++) { w[y][0] = 1; w[y][1] = 0; }
+  long a = 0x3FBAAAL; int line = 0;
+  for (int g = 0; g < 16 && CtRomByte(h->rom, h->romLen, a); g++, a += 5) {
+    int n = CtRomByte(h->rom, h->romLen, a) & 0x7F, l = CtRomByte(h->rom, h->romLen, a + 3), r = CtRomByte(h->rom, h->romLen, a + 4);
+    for (int k = 0; k < n && line < MH; k++, line++) { w[line][0] = (int16_t)l; w[line][1] = (int16_t)r; }
+  }
+  return 1;
+}
+// Config (opt3), its background too: left = a 2 x 5 grid of 16x16 setting icons with checkboxes,
 // right = the value panel. The bottom bar: C2/C4BC -> C2/F943 renders the name through the VWF and the value after it,
 // yellow. menu_phase2.md.
 void CtMenuDrawConfig(const CtMenuHost* host, uint8_t* fb, const CtFrameConfigMenu* f) {
   if (!host || !fb) return;
   CtMenuHost art = *host; art.mem = NULL;                    // (the text and the art alone)
   const CtMenuHost* h = &art;
+  { int16_t box[MH][2];
+    const int out = f->ribbonWindow && cfgRibbonWindow(h, box);
+    CtMenuChrome(&(MenuChromeLook){ .h = h, .windows = &f->windows, .noMath = out ? (const int16_t (*)[2])box : NULL }, fb, f->preview ? 0 : 4, 3, 0); }
   // -- left grid: 10 cells (cursors 0-9). Col A icon x24/box x40, col B icon x72/box x88; rows y{24..152}.
   static const int rowY[5] = { 24, 56, 88, 120, 152 };
   for (int c = 0; c < 10; c++) {
@@ -110,7 +125,7 @@ void CtMenuDrawAtbSel(const CtMenuHost* host, uint8_t* fb, const CtFrameAtbSel* 
   static uint16_t tm[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];
   memset(tm, 0, sizeof tm);
   mRomWindowCells(h, tm, CtRomPtr(h->rom, h->romLen, 0x3FC436L, 6), f->windowColour);
-  mChromeTMPal2L(fb, tm, 2, ctMenuChromePal, mWinGrad(9), 0);
+  mChromeTM(&(MenuChromeLook){ .h = h, .windows = &f->windows }, fb, tm, 2, ctMenuChromePal, mWinGrad(9));
   // BG1: the string's cells at the VOFS of $FF:BA1B's HDMA (lines 0-79 FFFF, then 0003).
   static uint16_t map[32][32];
   asBg1Map(h, map);

@@ -1691,7 +1691,6 @@ const int FADE_STEP = 1;   // main(): brightness levels per frame of the fade (s
 CtTitleIntro titleIntro;   // main(): the title's intro stage (file scope since the loop's blocks moved out, D8)
 int g_bDriftAdj[4];   // a fight's drifting layers: the records' counter less the live one
 CtMenuShop menuShop;   // the shop (screen $0C), menu.c
-CtMenuHost menuExchMh;   // the exchange's last host (its close's fade redraws with it)
 void fieldMenuTestFrame(FieldMain* fm, CtMenuHost* mhp, int* closeReqp);
 
 // main()'s frame loop's own statics, at file scope so the loop's blocks can move into functions (D8).

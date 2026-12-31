@@ -1373,7 +1373,7 @@ Yes -- f100-f730 0 differ); checks `menu-save-slot-colours-and-post-save-frames-
   save's own $2991); C2/D329 draws the slot with `$0D8C` = that colour: C2/ECDB -> C2/EDD3 `$0D47` = colour * 20 (the open's
   C2/9724 lays all eight colour sets as tiles 0x300 + 20 v), the palette row slot + 1, C2/ED08 putting FF/B210 + 16 v on
   its colours 8-15. MEASURED: `$0D79` 00 -> 03 after the save. Port: menu_save.c `mSaveSlotsFill` (from the SRAM
-  image each frame, into the screen's part), menu.c `mSaveSlotColours`, `mSlotGlyph` / `mChromeInk`.
+  image each frame, into the screen's part), menu.c `mChromeArt` / `mChromeTile`.
 * **The save's frames.** C2/CF37 = the jingle, `$0D49,X` = FF, `JSL FF/F9FB` (the write), `JSR C2/821E` (a frame),
   C2/D19F, `JMP C2/821E` (another); then C2/CF21 queues the rows' uploads (FC0D: BG2 rows, CF30: BG3 glyphs) and C2/D32C
   redraws the summary panel. MEASURED: the A at 520 -> the row (title and colour) at f523, the panel at f524 -- two and

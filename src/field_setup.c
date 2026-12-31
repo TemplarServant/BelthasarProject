@@ -183,12 +183,12 @@ void fieldStateInit(FieldMain* fm) {
   fm->menuOwStashT = -1;
   fm->menuOpt = 0; fm->prevLBtn = 0; fm->prevRBtn = 0;   // the ribbon: selected option 0..5
   fm->menuEnterPending = 0; fm->menuEnterFirst = 0;              // C2/9A77's screen (built next frame) / its first E984 call
-  fm->menuOptShown = 0; fm->menuRibbonWait = 0;                  // the hover on screen while C2/9B54 builds the new tab
+  fm->menuRibbonWait = 0;                  // the hover on screen while C2/9B54 builds the new tab
   // ...and what that hover was BUILT from: the screens' cursor cells $0412-$041A as they stood at the move, before
   // C2/9A4D-9A62's STZs ($0415 $0416 $0412 $0413 $0417 $0418 $0419 $041A), with the port's own mirrors of them (the Equip
   // hover's bright member, the Save hover's panel). The move rebuilds nothing of the old tab, so its picture stays as
   // built for the builder's yields: the Item list's top row, the Tech tab, the member windows.
-  memset(fm->menuHoverCells, 0, sizeof fm->menuHoverCells); fm->menuHoverStat0412 = 0; fm->menuHoverSavePanel = -1;
+  fm->menuHover = (CtMenuRibbonState){ .savePanel = -1 };
   // 1 = this frame's handler reaches no C2/F28D (the clock into the tilemap, $7E:3390): the TIME cells on screen are the
   // last build's. Its four callers (C2/9A3A, A0B7, A238, D3AA) and the frames that skip them: menu_shell_timing.md.
   fm->menuClockKept = 0;
@@ -352,7 +352,7 @@ void fieldStateInit(FieldMain* fm) {
   fm->menuFormAnimReq = 0;                                   // C2/C805 ran this frame: its C2/C840 JSR C2/C973;
                                                              //   -1 = C2/C6E7's STZ $1811 for all seven (all still)
   fm->menuSprBuiltAtP = 0;                                  // the exchange's build played the blocks at P (C2/F643)
-  fm->menuExchMhOk = 0;      // the exchange's last host (its close's fade redraws with it)
+  fm->menuExchDrawn = 0;
   fm->menuExchFig = 0;       // the exchange prompt's figure on screen (from P, when the task C2/F657 uploads its tiles)
   fm->menuItemAAFF = 0;                                      // C2/AAFF yielded: the next frame redraws the rows, $68 := 2
   fm->menuFb = (uint8_t*)malloc((size_t)CAMW * CAMH * 3);

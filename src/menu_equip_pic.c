@@ -234,12 +234,17 @@ static void mSlotLabel(const CtMenuHost* h, uint8_t* fb, int slot, int y) {
     if (r[k] != 0xFF && r[k] != 0xEF) h->drawGlyph(fb, r[k], 24 + 8 * k, y);
   }
 }
+static MenuChromeLook mEquipLook(const CtMenuHost* h, const CtFrameEquipMenu* f) {
+  return (MenuChromeLook){ .h = h, .windows = &f->windows };
+}
 // The gear's column with its top on line `gearTop`: BG2 rows 40-57 = the built panel's rows 8-25, BG1 rows 41-42 =
 // C2/A38B's copy of the label rows 9-10. It never shows above line 64: risen with the list, it goes under the member's
 // box line by line.
-static void mGearColumn(const CtMenuHost* h, uint8_t* fb, int gearTop, int slot) {
+static void mGearColumn(const CtMenuHost* h, uint8_t* fb, const CtFrameEquipMenu* f) {
+  const MenuChromeLook look = mEquipLook(h, f);
+  const int gearTop = f->gearTop, slot = f->slot;
   const int top = gearTop > EQ_GEAR_TOP ? gearTop : EQ_GEAR_TOP;
-  mChromeRowsTM(fb, ctMenuChromeEquipTM, 8, 25, 2, 13, gearTop - EQ_GEAR_TOP, -1, top, CT_MENU_EQUIP_MARBLE_Y);
+  mChromeRowsTM(&look, fb, ctMenuChromeEquipTM, 8, 25, 2, 13, gearTop - EQ_GEAR_TOP, -1, top, CT_MENU_EQUIP_MARBLE_Y);
   mSlideTxtClear();
   mSlotLabel(h, mSlideTxt, slot, 80);
   mSlideTxtBlit(fb, EQ_GEAR_TOP - gearTop, top, CT_MENU_EQUIP_MARBLE_Y);
@@ -263,19 +268,21 @@ static void mEquipHand(const CtMenuHost* h, uint8_t* fb, const CtFrameHand* o) {
 // ---- The views ----
 static uint16_t mColTM[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];     // the party column's own map while it moves
 static void mSelectDraw(const CtMenuHost* h, uint8_t* fb, const CtFrameEquipMenu* f) {
-  mChromeMembers(fb, f->preview, f->brightRow);
+  const MenuChromeLook look = mEquipLook(h, f);
+  mChromeMembers(&look, fb, f->preview, f->brightRow);
   mMembersDraw(h, fb, f, 0);
   mTimeGold(h, fb, f);
   mDetailDraw(h, fb, &f->detail);
 }
 // C2/9DAF: the column moved over the old window and the incoming member, lines 16-159, screen columns 2-13.
 static void mMemberSlideDraw(const CtMenuHost* h, uint8_t* fb, const CtFrameEquipMenu* f) {
+  const MenuChromeLook look = mEquipLook(h, f);
   const int d = f->columnUp, below = f->incomingRow > 0;   // fb(y) = the strip (y + d)
-  mChromeMembers(fb, 0, f->brightRow);
+  mChromeMembers(&look, fb, 0, f->brightRow);
   // BG2: the three boxes as C2/9E76 left them, and the incoming one (dim) past the end the column moves towards
   const uint16_t* cs = mChromeApplyCharSel(ctMenuChromeEnteredTM[0], mColTM, f->brightRow);
-  mChromeRowsTM(fb, cs, 2, 19, 2, 13, -d, -1, 16, 160);
-  mChromeRowsTM(fb, cs, 2, 7, 2, 13, (below ? 144 : -48) - d, 1, 16, 160);
+  mChromeRowsTM(&look, fb, cs, 2, 19, 2, 13, -d, -1, 16, 160);
+  mChromeRowsTM(&look, fb, cs, 2, 7, 2, 13, (below ? 144 : -48) - d, 1, 16, 160);
   // BG1: the old window's panels and the incoming member's (row 3 below, row -1 above), drawn apart and moved
   mSlideTxtClear();
   int base = below ? 0 : MP_PITCH;                     // (an Up's row -1 would sit above the layer: all one row lower)
@@ -287,36 +294,39 @@ static void mMemberSlideDraw(const CtMenuHost* h, uint8_t* fb, const CtFrameEqui
 }
 // C2/A71E + C2/A7B7: the member select as it stands, without its hand, under the offset-per-tile band.
 static void mEntryDraw(const CtMenuHost* h, uint8_t* fb, const CtFrameEquipMenu* f) {
+  const MenuChromeLook look = mEquipLook(h, f);
   mSelectDraw(h, fb, f);
   if (f->columnUp > 0) {                                // the party column, lines 16 .. 16+$22: its own map moved up
     const int bot = f->gearTop < 160 ? f->gearTop : 160;
     const uint16_t* cs = mChromeApplyCharSel(ctMenuChromeEnteredTM[0], mColTM, f->brightRow);
-    mChromeRowsTM(fb, cs, 2, 19, 2, 13, -f->columnUp, -1, 16, bot);
+    mChromeRowsTM(&look, fb, cs, 2, 19, 2, 13, -f->columnUp, -1, 16, bot);
     mSlideTxtClear();
     mMembersDraw(h, mSlideTxt, f, 0);
     mSlideTxtBlit(fb, f->columnUp, 16, bot);
   }
-  mGearColumn(h, fb, f->gearTop, f->slot);
+  mGearColumn(h, fb, f);
 }
 // C2/A85C: over the gear panel's chrome, the party's column above gearTop and the gear's below.
 static void mExitDraw(const CtMenuHost* h, uint8_t* fb, const CtFrameEquipMenu* f) {
-  CtMenuChromeEquip(fb);
+  const MenuChromeLook look = mEquipLook(h, f);
+  CtMenuChromeEquip(&look, fb);
   mDetailDraw(h, fb, &f->detail);
   // the party column: BG2 rows 2-25 as BE5B + C2/9E76 (over panels 0-2, rows 2-19, BG1 and BG2) left them
   static uint16_t tm[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];
   memcpy(tm, ctMenuChromeEquipTM, sizeof tm);
   for (int r = 8; r <= 25; r++)
     for (int c = 2; c < 14; c++) tm[r * CT_MENU_CHROME_TMW + c] = tm[(2 + (r - 2) % 6) * CT_MENU_CHROME_TMW + c];
-  mChromeRowsTM(fb, mChromeApplyCharSel(tm, mColTM, f->brightRow), 2, 25, 2, 13, -f->columnUp, -1, 16, f->gearTop);
+  mChromeRowsTM(&look, fb, mChromeApplyCharSel(tm, mColTM, f->brightRow), 2, 25, 2, 13, -f->columnUp, -1, 16, f->gearTop);
   mSlideTxtClear();
   mMembersDraw(h, mSlideTxt, f, 0);
   mTimeGold(h, mSlideTxt, f);
   mSlideTxtBlit(fb, f->columnUp, 16, f->gearTop);
-  mGearColumn(h, fb, f->gearTop, f->slot);
+  mGearColumn(h, fb, f);
 }
 // The gear select: only the picked member's panel (others collapsed) and no TIME/G box, unlike the char select.
 static void mGearDraw(const CtMenuHost* h, uint8_t* fb, const CtFrameEquipMenu* f) {
-  CtMenuChromeEquip(fb);
+  const MenuChromeLook look = mEquipLook(h, f);
+  CtMenuChromeEquip(&look, fb);
   mMemberDraw(h, fb, 8, &f->picked, 0);
   mSlotLabel(h, fb, f->slot, 80);                        // the slot-type label (C2/A38B)
   mEquipRows(h, fb, f);
@@ -325,9 +335,9 @@ static void mGearDraw(const CtMenuHost* h, uint8_t* fb, const CtFrameEquipMenu* 
 // The description bar, under its line (C2/A44A -> C2/F2F3): the candidate list chrome's tile rows 22-25 (C2/A41A's
 // $FF:BEEC block copy puts them there from the off-screen backup), climbing from the window's bottom, its top at 176 + (32 - rise); once the loop has exited
 // (rise = 32) the bar has its own ramp (mWinGradEquipList).
-static void mListBar(uint8_t* fb, int rise) {
+static void mListBar(const MenuChromeLook* look, uint8_t* fb, int rise) {
   if (rise >= CT_MENU_EQ_LIST_RISE_PX) mChromeRowsGrad = mWinGradEquipList();
-  mChromeRowsTM(fb, ctMenuChromeEquipListTM, 22, 25, 2, 29, CT_MENU_EQ_LIST_RISE_PX - rise, -1, 16, CT_MENU_EQUIP_MARBLE_Y);
+  mChromeRowsTM(look, fb, ctMenuChromeEquipListTM, 22, 25, 2, 29, CT_MENU_EQ_LIST_RISE_PX - rise, -1, 16, CT_MENU_EQUIP_MARBLE_Y);
   mChromeRowsGrad = 0;
 }
 // The list risen, or the climb there and back (C2/A4AF, C2/A697), over the gear panel's chrome. The settled list is the
@@ -336,15 +346,16 @@ static void mListBar(uint8_t* fb, int rise) {
 // at chrome tile row 21 (y168..175), see ctMenuChromeEquipListTM.
 #define CT_MENU_EQ_LIST_DETAIL_BOT (22 * 8)
 static void mListDraw(const CtMenuHost* h, uint8_t* fb, const CtFrameEquipMenu* f) {
+  const MenuChromeLook look = mEquipLook(h, f);
   const int rise = EQ_GEAR_TOP - f->gearTop, open = rise >= CT_MENU_EQ_LIST_RISE_PX;
-  CtMenuChromeEquip(fb);
-  mGearColumn(h, fb, f->gearTop, f->slot);
-  if (open) mListBar(fb, rise);
+  CtMenuChromeEquip(&look, fb);
+  mGearColumn(h, fb, f);
+  if (open) mListBar(&look, fb, rise);
   mMemberDraw(h, fb, 8, &f->picked, 0);                  // the picked member's box on top; the detail stays put,
   if (open) mClipBot = CT_MENU_EQ_LIST_DETAIL_BOT;       //   clipped to the shortened box
   mDetailDraw(h, fb, &f->detail);
   mClipBot = MH;
-  if (!open) mListBar(fb, rise);                         // (climbing, it goes over the detail's last rows)
+  if (!open) mListBar(&look, fb, rise);                         // (climbing, it goes over the detail's last rows)
   mEquipRows(h, fb, f);
 }
 // The Equip/Status screen, its background too.

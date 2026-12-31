@@ -44,7 +44,9 @@ static void mItemRow(const CtMenuHost* h, uint8_t* fb, const CtFrameItemRow* r, 
 }
 // C2/AFB5's offset-per-tile window ($FF:C0A6 at (2,32) 14 x 16, shown at map x = (x + 144) & 255, map y = y + 176 over
 // x 128..231, y 80..207): the target overlay's and the equipment info panel's (C2/AE91 starts with the same JSR).
-static void mItemOverlayWindow(uint8_t* fb) {
+static void mItemOverlayWindow(const MenuChromeLook* look, uint8_t* fb) {
+  MenuChromeArt art;
+  mChromeArt(look, ctMenuChromePal, &art);
   const int8_t* d5 = mWinGrad(1);                           // the Item screen's window list (C2/86DD, option 1)
   for (int y = 80; y < 208; y++) {
     int my = y + 176, r = (my >> 3) - 32;
@@ -55,8 +57,8 @@ static void mItemOverlayWindow(uint8_t* fb) {
       uint16_t e = ctItemOverlayWinTM[r][c];
       int ti = (e & 0x3FF) - CT_MENU_CHROME_TILE0;
       if (ti < 0 || ti >= CT_MENU_CHROME_NTILE) continue;
-      int v = mChromeGlyph(ti)[(my & 7) * 8 + (mx & 7)];
-      const uint8_t* P = mChromeInk(ctMenuChromePal, (e >> 10) & 7, v);
+      const int pl = (e >> 10) & 7;
+      const uint8_t* P = art.ink[pl][mChromeTile(&art, ti, pl)[(my & 7) * 8 + (mx & 7)]];
       int c0 = (P[0] >> 3) + d5[y], c1 = (P[1] >> 3) + d5[y], c2 = (P[2] >> 3) + d5[y];   // a window tile: the ramp
       c0 = c0 < 0 ? 0 : c0 > 31 ? 31 : c0; c1 = c1 < 0 ? 0 : c1 > 31 ? 31 : c1; c2 = c2 < 0 ? 0 : c2 > 31 ? 31 : c2;
       uint8_t* d = fb + ((size_t)y * MW + x) * 3;
@@ -69,7 +71,7 @@ static void mItemOverlayWindow(uint8_t* fb) {
 #define IIX(c) ((8 * (c) - 144) & 255)
 #define IIY(r) ((8 * (r) - 176) & 255)
 static void mItemInfo(const CtMenuHost* h, uint8_t* fb, const CtFrameItemMenu* f) {
-  mItemOverlayWindow(fb);
+  mItemOverlayWindow(&(MenuChromeLook){ .h = h, .windows = &f->windows }, fb);
   mText(h, fb, "Can be used", IIX(4), IIY(2));
   mText(h, fb, "by", IIX(4), IIY(3));
   mGlyph(h, fb, 0x2D, IIX(6), IIY(3));
@@ -83,7 +85,7 @@ static void mItemInfo(const CtMenuHost* h, uint8_t* fb, const CtFrameItemMenu* f
 // y + 176): the window $FF:C0A6 built and C2/AFED's three member panels. The party's sprites stand at C2:B045's words.
 // menu2_item_rest.md.
 static void mItemOverlay(const CtMenuHost* h, uint8_t* fb, const CtFrameItemMenu* f) {
-  mItemOverlayWindow(fb);
+  mItemOverlayWindow(&(MenuChromeLook){ .h = h, .windows = &f->windows }, fb);
   for (int k = 0; k < 3; k++) {                             // BG1: C2/AFED's panels
     const CtFrameMenuPanel* o = &f->member[k].panel;
     if (!o->on) continue;
@@ -95,7 +97,7 @@ static void mItemOverlay(const CtMenuHost* h, uint8_t* fb, const CtFrameItemMenu
   // character id covers the higher -- drawn here from the highest id down.
   for (int c = 6; c >= 0; c--) for (int k = 0; k < 3; k++) {
     const CtFrameItemMember* o = &f->member[k];
-    if (o->panel.on && o->panel.charId == c) mBlitPartySprPose(h, fb, c, o->pose, o->cx, o->feetY, 0);
+    if (o->panel.on && o->panel.charId == c) mBlitPartySprPose(h, fb, c, o->pose, o->cx, o->feetY, 0, mWeapon(&f->weapons, c));
   }
   for (int k = 0; k < 3; k++) mHand(fb, &f->member[k].hand);
   mHand(fb, &f->nav);                                       // the nav hand (prio 3)
@@ -104,11 +106,12 @@ static void mItemOverlay(const CtMenuHost* h, uint8_t* fb, const CtFrameItemMenu
     if (o->pop >= 0) mItemPopDigits(h, fb, o->pop, f->popDigits, o->popX, o->popY, f->popPal);
   }
 }
-// The Item screen, over the BG2 chrome the caller laid.
+// The Item screen, its background too.
 void CtMenuDrawItem(const CtMenuHost* host, uint8_t* fb, const CtFrameItemMenu* f) {
   if (!host || !fb) return;
   CtMenuHost art = *host; art.mem = NULL;                   // (the text and the art alone)
   const CtMenuHost* h = &art;
+  CtMenuChrome(&(MenuChromeLook){ .h = h, .windows = &f->windows }, fb, f->preview ? 0 : 2, 1, 0);
   // The header window: the selected (orange) Item ribbon icon at (24,24) and the two action labels, "Use/Move" (the
   // list/move context) and "Organize" (the sort). Both labels stay white; the hand marks the selected one.
   mBlitIcon(fb, ctMenuIconSel[1], MI_HX + 16, MI_HY + 16);

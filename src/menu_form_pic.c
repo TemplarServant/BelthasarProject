@@ -1,6 +1,5 @@
 // menu_form_pic.c - the drawers of the Form screen (menu screen 5) and the exchange (screen $07)
 // (docs/DECOUPLING_PLAN.md, phase P3). They read their frame parts (frame.h) alone, filled once a frame by menu_form.c.
-// The exchange's wave and prompt come as borrowed tile buffers (CtFrameExchMenu), good for the frame they were filled in.
 #include <string.h>
 #include "menu.h"
 #include "scene.h"         // CT_SPR_OX / CT_SPR_OY: the sprite composer's canvas origin (the exchange's figure)
@@ -52,7 +51,7 @@ static void mExchWave(uint8_t* fb, const CtFrameExchMenu* f, const uint8_t* zero
       int t = e & 0x3FF, pl = (e >> 10) & 7, fx = bx & 7, fy = by & 7;
       if (e & 0x4000) fx = 7 - fx;
       if (e & 0x8000) fy = 7 - fy;
-      if (t * 16 + 16 > 0x5000) continue;
+      if (t * 16 + 16 > CT_EXCH_WAVE_CHR_BYTES) continue;
       const uint8_t* g = f->waveChr + t * 16 + fy * 2;
       int ci = ((g[0] >> (7 - fx)) & 1) | (((g[1] >> (7 - fx)) & 1) << 1);
       if (!ci) continue;
@@ -68,7 +67,7 @@ static void mExchPrompt(uint8_t* fb, const CtFrameExchMenu* f) {
   for (int r = 21; r <= 24; r++)
     for (int c = 6; c <= 13; c++) {
       int e = f->promptCell[r - 21][c - 6], t = e & 0x3FF, pl = (e >> 10) & 7;
-      if (t < 0x100 || t >= 0x140) continue;
+      if (t < 0x100 || t >= 0x100 + CT_EXCH_PROMPT_TILES) continue;
       const uint8_t* g = f->promptChr + (t - 0x100) * 32;
       for (int yy = 0; yy < 8; yy++)
         for (int xx = 0; xx < 8; xx++) {
@@ -109,22 +108,22 @@ void CtMenuDrawExch(const CtMenuHost* host, uint8_t* fb, const CtFrameExchMenu* 
     mFormWindows(ctMenuChromeExchTM, scratch, f->active, 2, 15);
     static uint8_t zero[MW * MH];
     memset(zero, 1, sizeof zero); mChromeZero = zero;                 // (a cell BG2 does not draw is transparent too)
-    mChromeTMPal2L(fb, scratch, 0, ctMenuChromePal, mWinGrad(0), 0);
+    mChromeTM(&(MenuChromeLook){ .h = h, .windows = &f->windows }, fb, scratch, 0, ctMenuChromePal, mWinGrad(0));
     mChromeZero = NULL;
     if (f->wave) mExchWave(fb, f, zero); }
-  if (f->promptChr) mExchPrompt(fb, f);
+  mExchPrompt(fb, f);
   if (f->figure) mExchFigure(h, fb);
   for (int r = 0; r < 3; r++) {                                       // the actives, C2/C784 column 3
     const CtFrameFormMember* o = &f->active[r];
     if (!o->panel.on) continue;
     mFormPanel(h, fb, o, r, 3 * 8);
-    mBlitPartySprPose(h, fb, o->panel.charId, o->pose, 116, 56 + r * MP_PITCH, o->dim);   // C2/CE6E[0 + 2r]
+    mBlitPartySprPose(h, fb, o->panel.charId, o->pose, 116, 56 + r * MP_PITCH, o->dim, mWeapon(&f->weapons, o->panel.charId));   // C2/CE6E[0 + 2r]
   }
   for (int k = 0; k < 4; k++) {                                       // the reserves, column 0x13
     const CtFrameFormMember* o = &f->reserve[k];
     if (!o->panel.on) continue;
     mFormPanel(h, fb, o, k, 0x13 * 8);
-    mBlitPartySprPose(h, fb, o->panel.charId, o->pose, 140, 56 + k * MP_PITCH, o->dim);   // C2/CE6E[6 + 2k]
+    mBlitPartySprPose(h, fb, o->panel.charId, o->pose, 140, 56 + k * MP_PITCH, o->dim, mWeapon(&f->weapons, o->panel.charId));   // C2/CE6E[6 + 2k]
   }
   // The second hand is the OAM entry behind the cursor's ($0774 after $0770), so it is drawn first.
   mExchHand(h, fb, &f->picked, f->pickedFlip);
@@ -132,11 +131,11 @@ void CtMenuDrawExch(const CtMenuHost* host, uint8_t* fb, const CtFrameExchMenu* 
 }
 
 // The Form's windows (C2/CC4F's columns 8..23), under option 4's window list on the ribbon and entered alike.
-static void mFormChrome(uint8_t* fb, const CtFrameFormMenu* f) {
+static void mFormChrome(const CtMenuHost* h, uint8_t* fb, const CtFrameFormMenu* f) {
   static uint16_t scratch[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];
   const uint16_t* tm = f->preview ? ctMenuChromeRibbonTM[4] : ctMenuChromeEnteredTM[4];
   mFormWindows(tm, scratch, f->member, 8, 23);
-  mChromeTMPal2L(fb, scratch, 0, ctMenuChromePal, mWinGrad(4), 0);
+  mChromeTM(&(MenuChromeLook){ .h = h, .windows = &f->windows }, fb, scratch, 0, ctMenuChromePal, mWinGrad(4));
 }
 void CtMenuDrawForm(const CtMenuHost* host, uint8_t* fb, const CtFrameFormMenu* f) {
   if (!host || !fb) return;
@@ -144,7 +143,7 @@ void CtMenuDrawForm(const CtMenuHost* host, uint8_t* fb, const CtFrameFormMenu* 
   const CtMenuHost* h = &art;
   // The Form frame is the ribbon's opt-4 hover minus the icon box. The panel text starts at x 72 (tile col 9) on every
   // panel, the hand left of it; a locked member's is palette 4 (C2/CC4F).
-  mFormChrome(fb, f);
+  mFormChrome(h, fb, f);
   for (int r = 0; r < 3; r++) {
     if (!f->member[r].panel.on) continue;                             // empty panel: nothing drawn
     int tx; CtMenuFormGeom(r, &tx, NULL, NULL);
@@ -154,7 +153,7 @@ void CtMenuDrawForm(const CtMenuHost* host, uint8_t* fb, const CtFrameFormMenu* 
     const CtFrameFormMember* o = &f->member[r];
     if (!o->panel.on) continue;
     int feet, cx; CtMenuFormGeom(r, NULL, &feet, &cx);
-    mBlitPartySprPose(h, fb, o->panel.charId, o->pose, cx, feet, o->dim);
+    mBlitPartySprPose(h, fb, o->panel.charId, o->pose, cx, feet, o->dim, mWeapon(&f->weapons, o->panel.charId));
   }
   // The Exchange icon is the highlight variant of the ribbon's swap-arrows icon (tile base + 0x20), the coloured one.
   // It is a BG widget, at tile column 11 (MI_HX + 80), flush against the text at column 13.
