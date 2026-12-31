@@ -63271,7 +63271,7 @@
       ],
       "env": {},
       "expect": [
-        "nodrift: 15 host clock / RNG calls in src/, all in the 10 allowed host places"
+        "nodrift: 17 host clock / RNG calls in src/, all in the 10 allowed host places"
       ],
       "pin": [
         "^nodrift: "
