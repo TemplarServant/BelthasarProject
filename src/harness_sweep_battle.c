@@ -29,6 +29,7 @@
 #include "harness_util.h"
 #include "battle_ram.h"
 #include "battle_effects.h"
+#include "battle_fxscatter.h"
 
 // C2/62ED, the overworld's per-cell region nibble (the player's position -> music zone, `$1B9B,X` -> song, C2/2F25),
 // micro-executed against CtWorldRegion. The grid is seeded so each byte's two nibbles differ: on world 0's own data
@@ -1813,6 +1814,19 @@ int runSweepFxCompose(const char* romPath, const char* statePath, int f0, int f1
          oRegBad, oRegRows);
   CtOracleDestroy(s); free(rom);
   return (badFrames || oBadFrames || fxPx == 0) ? 1 : 0;
+}
+// --sweepfxscatter: every effect (D1:6240, 00-8A) loaded as a fight loads it, and those the widescreen scatters past the
+// screen (battle_fxscatter.h): what was read of each, and how its own drawing of the pages compares with the game's.
+int runSweepFxScatter(const char* romPath) {
+  static uint8_t ram[0x20000]; static CtBattleHost h; int n = 0;
+  if (!CtBattleLoadRom(romPath)) { printf("FAIL: battle ROM load\n"); return 2; }
+  for (int fx = 0; fx <= 0x8A; fx++) {
+    memset(ram, 0, sizeof ram); memset(&h, 0, sizeof h); h.mem = ram; h.mvInited = 1;
+    battleFxProgramArm(&h, fx);
+    n += CtBattleFxScatterTell(&h, stdout);
+  }
+  printf("sweepfxscatter: %d of 139 effects are scatters\n", n);
+  return 0;
 }
 // (the battle logic sweeps (--sweepaitarget ... --sweepdeadflagpc): AI targeting and eval, tech passes, rolls, stats, RNG, redirect, mul/div, dead flags: harness_sweep_battle_ai.c)
 

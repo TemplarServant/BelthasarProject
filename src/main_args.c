@@ -143,6 +143,7 @@ int mainParseArgs(MainArgs* m, int argc, char** argv) {
     else if (!strcmp(argv[i], "--sweepcad9")) m->doSweepCad9 = 1;
     else if (!strcmp(argv[i], "--sweepdrain")) m->doSweepDrain = 1;
     else if (!strcmp(argv[i], "--sweepaitarget")) m->doSweepAiTarget = 1;
+    else if (!strcmp(argv[i], "--sweepfxscatter")) m->doSweepFxScatter = 1;
     else if (!strcmp(argv[i], "--sweepaieval")) m->doSweepAiEval = 1;
     else if (!strcmp(argv[i], "--sweeptechpass")) m->doSweepTechPass = 1;
     else if (!strcmp(argv[i], "--sweepband25a3")) m->doSweepBand25A3 = 1;

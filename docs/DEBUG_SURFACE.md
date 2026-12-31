@@ -1305,6 +1305,9 @@ the oracle's `$0700` mirror entry byte for byte (`--monitor "7E0770:4,7E0780:4" 
   2304/2304 byte-exact (...); per op: ..`. `CT_SWEEPFX80_REPS=<n>` (default 256); `CT_SWEEPFX80_SEED=<128 KB WRAM>`
   replays one cartridge visit as `CT_SWEEPFXOPS_SEED` does.
 - `FXCOMPOSE_BOX=x0,y0,x1,y1` (with `ct --sweepfxcompose`): prints, per row of the box, each pixel as base/port/oracle RGB and `[layer:cgram]`, the real frame's main layer (0-3 BG, 4/6 OBJ of palette 4-7 / 0-3, 5 backdrop) and its CGRAM index (`(unmodelled)` marks a row the compositor does not own).
+- `ct --sweepfxscatter` — the battle effects whose BG3 pages scatter one figure's life over the screen, of all 139: the pages,
+  the life's stages, the births on the page and those the widescreen adds, and the pixels the life draws otherwise than the page
+  (disasm/notes/battle_effect_orbit.md sec. 14). `CT_BATTLE_FXSCATTER=1` prints the same line to stderr as a fight loads one.
 - `ct --sweepfxcompose <state> <f0> <f1>` — for each frame renders the oracle three times (the base with the
   `g_ppuFxBase` hook in snes/ppu.c: main screen without OBJ or sub screen, no clip or math, each pixel's layer recorded
   in `g_ppuFxCov`; OBJ only; the real frame), runs `CtBattleFxLayerCompose` on the base with the oracle's WRAM/VRAM/window
