@@ -348,7 +348,8 @@ void fieldFightPageFill(const CtBattleHost* h, const uint8_t* m7) {
   CtBattlePictureTables(h, P->page);
   P->host = *h; P->host.mem = P->page;
 }
-// The fight's part. Its page was copied before its lines were read (fieldFightLinesFill); the host's palette is newer.
+// The fight's part. Its page again: the one its lines were read from (fieldFightLinesFill) is older than the colours the
+// frame's own work wrote since.
 static void fieldFightFill(FieldMain* fm) {
   FieldFightPic* const P = &g_fightPic;
   const CtBattleHost* const h = &fm->liveHost;
@@ -356,11 +357,12 @@ static void fieldFightFill(FieldMain* fm) {
   // (CC/E1B0's sheet is in VRAM from the NMI at the head of the frame before the arm, and a fight's picture is the
   //  cartridge's of the frame after: the boot's last two pictures)
   if (fm->battlePhase && g_bootHave && h->frames >= CtBattleBootSheetFrame(h) - 1) fieldBootObjSheet(CtSceneMem7E(fm->f.vm));
-  if (fm->defeatHold) fieldFightPageFill(h, CtSceneMem7E(fm->f.vm)); else { P->host = *h; P->host.mem = P->page; }
+  fieldFightPageFill(h, CtSceneMem7E(fm->f.vm));
   // (after the ack the page is the field's: the composition reads the fight's last feet)
   if (!fm->battlePhase && g_battleEndFeetOn) memcpy(P->page + BR_FOOT_X, g_battleEndFeet, sizeof g_battleEndFeet);
   P->paused = fm->battlePhase && CtBattlePaused(h);
   P->strip = fm->battlePhase && g_bStripOn ? g_bStripShown : P->host.stripVram;
+  P->ship = CtBattleOamShipped(h);
   P->oam = fm->battlePhase && CtBattleOamShown(h, &P->oamHost, &P->oamPage);
   // (before the fight's first compose is uploaded, the field's OAM: battleFieldOamOrder. The compose shown is
   //  the one of the frame before the picture's; the first is the band's arm frame's.)

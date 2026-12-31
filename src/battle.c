@@ -5634,11 +5634,9 @@ static void battleOamUpload(const CtBattleHost* h) {               // CF/E300-E3
 static uint8_t gShipImg[0x220], gShipTag[128];
 static const CtBattleHost* gShipOwner;
 static int gShipF = -1;
-int CtBattleOamShipped(const CtBattleHost* live, const uint8_t** img, const uint8_t** tags) {
-  if (!live || live != gShipOwner || gShipF < 0) return -1;
-  if (img) *img = gShipImg;
-  if (tags) *tags = gShipTag;
-  return gShipF;
+CtBattleOamShip CtBattleOamShipped(const CtBattleHost* live) {
+  if (!live || live != gShipOwner || gShipF < 0) return (CtBattleOamShip){ -1, NULL, NULL };
+  return (CtBattleOamShip){ gShipF, gShipImg, gShipTag };
 }
 static void battleOamBuildCheck(const CtBattleHost* h) {
   static const char* path = (const char*)1; static FILE* fo; static uint8_t img[0x220], tag[128];

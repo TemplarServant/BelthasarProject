@@ -4,12 +4,14 @@
 #ifndef CT_FIELD_FIGHT_H
 #define CT_FIELD_FIGHT_H
 #include "battle.h"
+#include "battle_oam_check.h"
 #include "frame.h"
 typedef struct FieldFightPic {
   uint8_t page[0x20000];        // $7E with the HDMA tables this picture has (CtBattlePictureTables) and, once the fight is over,
                                 //   its last feet; $7F in the exit tail alone
   CtBattleHost host;            // the module's side, on that page
   int oam; CtBattleHost oamHost; const uint8_t* oamPage;   // the combatants as the NMI last uploaded them (0: none yet)
+  CtBattleOamShip ship;         // the sprites' image that NMI sent
   const uint8_t* strip;         // the status strip's tilemap as uploaded
   int before;                   // the fight's first compose is not uploaded yet: the field's OAM shows
   int boot; CtFrameObjs bootObjs;   // ...and these are its sprites

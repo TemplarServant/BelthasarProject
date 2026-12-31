@@ -594,12 +594,12 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
     const int cmp = CtBattlePiecesCmpOn();
     if (cmp) { bPainter.n = bPieces.n; memcpy(bPainter.e, bPieces.e, sizeof bPieces.e[0] * (size_t)bPieces.n); }
     int kept = 0;
-    const int sw = CtBattlePiecesFromOam(&bPieces, &bObjs, CtBattlePieceClasses(), &P->host, &P->oamHost, &kept);
+    const int sw = CtBattlePiecesFromOam(&bPieces, &bObjs, CtBattlePieceClasses(), &P->host, &P->ship, &P->oamHost, &kept);
     if (sw) bFo = &bObjs;
     if (cmp) {
       bDrawn.n = bPieces.n;
       for (int i = 0; i < bPieces.n; i++) CtFramePieceResolve(&bDrawn.e[i], &bPieces.e[i], bFo);
-      CtBattlePiecesCmp(&bPainter, &bDrawn, sw, kept, &P->host, &P->oamHost);
+      CtBattlePiecesCmp(&bPainter, &bDrawn, sw, kept, &P->host, &P->ship, &P->oamHost);
     }
   }
   fieldPieceIdCheck(&bPieces, bFo, &fm->assets, fm->frameNo);

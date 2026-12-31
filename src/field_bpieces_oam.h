@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include "frame.h"
 #include "battle.h"
+#include "battle_oam_check.h"
 
 // The OBJ VRAM word `a` as the fight's sprites read it: the fight's image (battle_draw.c g_bObjVram, `obj`) below word
 // $1800, the field's image (the boot's sheet CC/E1B0 at $1800) above it.
@@ -29,6 +30,6 @@ int CtBattleOamTagClass(uint8_t tag);
 // combatants from. Returns the pieces switched (0: `fo` not filled); *kept = the OBJ pieces left the painter's (NULL: not
 // wanted). CT_BATTLE_PIECES_SRC=painter turns the switch off (a measurement switch: the painter's pieces, as before).
 int CtBattlePiecesFromOam(CtFramePieces* fp, CtFrameObjs* fo, const uint8_t* pcls, const CtBattleHost* live,
-                          const CtBattleHost* shown, int* kept);
+                          const CtBattleOamShip* ship, const CtBattleHost* shown, int* kept);
 int CtBattlePiecesSrcOam(void);
 #endif

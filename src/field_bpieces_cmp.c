@@ -99,10 +99,10 @@ static void layersCmp(long* drawn, long* dc, long* di, long* dp, long* nd) {
 }
 
 void CtBattlePiecesCmp(const CtFramePieces* fp, const CtFramePieces* drawnFp, int switched, int kept, const CtBattleHost* live,
-                       const CtBattleHost* shown) {
+                       const CtBattleOamShip* ship, const CtBattleHost* shown) {
   if (!CtBattlePiecesCmpOn() || !fp || !drawnFp || !live) return;
-  const uint8_t *img = NULL, *tags = NULL;
-  const int of = CtBattleOamShipped(live, &img, &tags);
+  const uint8_t *const img = ship->img, *const tags = ship->tags;
+  const int of = ship->f;
   const uint16_t* obj = CtBattleObjVramImage();
   if (of < 0 || !img) { printf("piecescmp b%d none (no shipped image)\n", live->frames); return; }
   const uint8_t* cg = live->fxCgram;                       // the CGRAM the NMI shipped (CD/08B4 -> CF/E3C0)

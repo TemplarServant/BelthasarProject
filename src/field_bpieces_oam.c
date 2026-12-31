@@ -232,12 +232,12 @@ static void checkImage(const CtBattleHost* live, const uint8_t* img, const uint8
 }
 
 int CtBattlePiecesFromOam(CtFramePieces* fp, CtFrameObjs* fo, const uint8_t* pcls, const CtBattleHost* live,
-                          const CtBattleHost* shown, int* kept) {
+                          const CtBattleOamShip* ship, const CtBattleHost* shown, int* kept) {
   if (kept) *kept = 0;
   if (!fp || !fo || !pcls || !live || !CtBattlePiecesSrcOam()) return 0;
-  const uint8_t *img = NULL, *tags = NULL;
+  const uint8_t *const img = ship->img, *const tags = ship->tags;
   const uint16_t* obj = CtBattleObjVramImage();
-  if (CtBattleOamShipped(live, &img, &tags) < 0 || !img || !obj) return 0;   // (no image: a WRAM seed with no VRAM)
+  if (ship->f < 0 || !img || !obj) return 0;   // (no image: a WRAM seed with no VRAM)
   frameObjsFill(fo, live, img, tags, obj, live->fxCgram);
   static int trace = -1;
   if (trace < 0) { const char* t = getenv("CT_BATTLE_PIECES_SRCTRACE"); trace = (t && *t) ? atoi(t) : 0; }

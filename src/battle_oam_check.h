@@ -12,6 +12,8 @@ enum { CT_BOAMTAG_NONE = 0, CT_BOAMTAG_CELL = 1, CT_BOAMTAG_NUMBER = 2, CT_BOAMT
 const uint8_t* CtBattleOamBuildTags(void);       // battle_oam.c: the last build's tag per entry (128)
 
 // battle.c: the image the last OAM-shipping NMI sent (0x220 bytes, $0700-$091F) and its tags; returns the battle frame
-// of the compose it holds, or -1 when there is none (no fight, or no NMI has shipped one yet).
-int CtBattleOamShipped(const CtBattleHost* live, const uint8_t** img, const uint8_t** tags);
+// of the compose it holds, or -1 when there is none (no fight, or no NMI has shipped one yet). `live` is the running
+// fight's own host, known by its address: a copy of it has no image.
+typedef struct CtBattleOamShip { int f; const uint8_t *img, *tags; } CtBattleOamShip;
+CtBattleOamShip CtBattleOamShipped(const CtBattleHost* live);
 #endif
