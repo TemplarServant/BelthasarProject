@@ -57236,8 +57236,8 @@
       "mutations": [
         {
           "file": "src/fieldnative.c",
-          "find": "      const int iris = fx && fx->irisOn && y1 < 224 && xv >= fx->irisL[y1] && xv <= fx->irisR[y1];",
-          "replace": "      const int iris = fx && fx->irisOn && y1 < 224 && xv >= fx->irisL[y1] && xv < fx->irisR[y1];   /* MUT: the iris row's right edge exclusive */",
+          "find": "irisB = (fx->irisR[y1] + 1L) * k;",
+          "replace": "irisB = fx->irisR[y1] * (long)k;   /* MUT: the iris row's right edge exclusive */",
           "why": "window 1's span is inclusive of both edges (the PPU's x >= left && x <= right); the native drawer's iris row excluding its right edge leaves BG1/BG2 on at one column of every iris row the composed frame masks"
         },
         {
@@ -57501,8 +57501,8 @@
         },
         {
           "file": "src/fieldnative.c",
-          "find": "if (spfRow[X] && !bare && ",
-          "replace": "if (spfRow[X] && ",
+          "find": "if (spf1 && !bare && ",
+          "replace": "if (spf1 && ",
           "why": "a sprite of the sub screen shows through the disc"
         },
         {
@@ -57528,6 +57528,51 @@
           "find": "fx->irisOff = g_frameWin.bgMask;",
           "replace": "fx->irisOff = 0;",
           "why": "the drawer is told which layer the window takes: BG1's tiles come back inside the circle"
+        }
+      ]
+    },
+    {
+      "name": "frames-between-the-gates-disc-glides",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/native_fx_check.py",
+        "glide"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/native_fx_check.py",
+        "saves/field_re/telepod_entry09.flags"
+      ],
+      "expect": [
+        "native-fx: glide: opening: 29 frames, 29 move the edge, 29 start at the last frame's, 26 of them in its colour, 29 are halfway; closing: 29 frames, 28 move the edge, 29 start at the last frame's, 24 of them in its colour, 29 are halfway"
+      ],
+      "pin": [
+        "^native-fx: "
+      ],
+      "timeout_s": 300,
+      "note_pass": "between two frames (a mod) the gate's disc is between the sizes the two frames give it, as the figures inside it are, and its swirl reaches its edge",
+      "notes": "2026-12-30 (the owner's F5 in 0E3: is the gate's disc the right size? A MOD, outside the ROM mandate). The frame's disc is the cartridge's to the pixel (disasm/notes/field_iris_window.md sec. 13); the pictures between two frames had this frame's disc from t = 0 on, a pixel of radius ahead of the figures. Its rows now go from the last frame's to this one's. What is seen inside the circle alone (a priority-0 / 1 sprite pixel BG1 / BG2 beats: the swirl, and the party while it is under the map) is recorded as such with its colour (CtMotFrame.spx.low), since the edge at t is not the frame's. Before: 0 start at the last frame's, 0 halfway. Not every first column has the last frame's colour: the swirl turns between them.",
+      "mutations": [
+        {
+          "file": "src/fieldnative.c",
+          "find": "abs(fx->circR - was->circR) <= 2",
+          "replace": "0",
+          "why": "the drawer of before: the disc has this frame's size at every moment"
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": "cur->spx[n].low ? 3 : ",
+          "replace": "",
+          "why": "the swirl stands past the edge while the disc opens"
+        },
+        {
+          "file": "src/field_sprite.c",
+          "find": "if (fw->bgOn && !fw->mapPart) CtMotSpriteLow(",
+          "replace": "if (0) CtMotSpriteLow(",
+          "why": "what the frame's own circle hides has no colour: BG3 shows in the rim while the disc closes"
         }
       ]
     },
@@ -57662,13 +57707,13 @@
         },
         {
           "file": "src/fieldnative.c",
-          "find": "if (mp && (!spfRow[X] || ",
+          "find": "if (mp && (!spf1 || ",
           "replace": "if (mp && (1 || ",
           "why": "the drawer of before: the margins over every figure (low, bg2, bg3)"
         },
         {
           "file": "src/fieldnative.c",
-          "find": "((mw & CT_MOT_HIGH) && spfRow[X] != 2)",
+          "find": "((mw & CT_MOT_HIGH) && spf1 != 2)",
           "replace": "0",
           "why": "a figure over the margins' high layer (high)"
         },

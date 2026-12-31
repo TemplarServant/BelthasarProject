@@ -3718,6 +3718,8 @@ int main(int argc, char** argv) {
           fx->viewX = fm->wideX; fx->irisOn = g_frameWin.bgOn; fx->irisOff = g_frameWin.bgMask; fx->colOn = g_frameWin.colOn; fx->colObjSub = g_frameWin.colObjSub; fx->capOn = g_frameCaption.on;
           fx->bg3M = g_frameWin.bg3On ? g_bg3WinM : NULL;
           if (g_frameWin.bgOn) for (int y = 0; y < 224; y++) { fx->irisL[y] = g_frameWin.bgL[y]; fx->irisR[y] = g_frameWin.bgR[y]; }
+          fx->circOn = g_frameWin.circle.on; fx->circX = g_frameWin.circle.cx; fx->circY = g_frameWin.circle.cy; fx->circR = g_frameWin.circle.r;
+          fx->circBox = g_frameWin.win1.boxTop << 8 | g_frameWin.win1.boxLines;
           if (g_frameWin.colOn) for (int y = 0; y < 224; y++) { fx->colL[y] = g_frameWin.colL[y]; fx->colR[y] = g_frameWin.colR[y]; }
           fx->colMath = g_frameWin.colMath; fx->colHalf = g_frameWin.colHalf; memcpy(fx->colFix, g_frameWin.colFix, 3);
           fx->objMath = g_frameWin.colObjMath; fx->objPrevent = g_frameWin.colPrevent;

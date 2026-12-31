@@ -4,7 +4,7 @@ sprites' colour math.
 
     python tools/native_fx_check.py [roll] [line] [gate] [lit] [people] [moon] [disc] [circle] [fair] [burrow] [sunkeep] [epoch] [square]
                                     [margin-low] [margin-high] [margin-bg2] [margin-bg3] [omen]
-                                    [margin-walk] [margin-gone] [fog]     # default: all
+                                    [margin-walk] [margin-gone] [fog] [glide]     # default: all
 
 The native drawer (src/fieldnative.c, a mod: the frames between at 60+ fps) redraws a field frame from the map's layers,
 the sprites' own pixels, and the window and the captions composed over them (CtFieldNativeFx). At t = 256 and 1x it must
@@ -49,6 +49,8 @@ and fog: the first fight of leg 42 (0D7), whose BG3 fog drifts a pixel every 8 f
 composed one where the frame has them, and halfway between two frames every picture has the fog at a new place (fog).
 arrow: Marle's arrow in the same fight, the picture 256 wide: its line is in every picture between (arrow). void: the clouds
 of 1BF past the room's edge over margins of one flat tile: no picture between is blacker than its frame (void).
+glide: the arrival's iris in 071 opening and closing a pixel of radius a frame, with the swirl (a priority-0 sprite, seen inside
+it alone): on the centre's row the picture at t = 0 ends where the frame before does, and at t = 128 halfway (glide).
 
 Each prints the drawer's own counts:
 
@@ -313,6 +315,38 @@ def fog():
         n, drawn, bad, px, new, len(side) - 1)
 
 
+def glide():
+    argv, env = case('gate')
+    d = tempfile.mkdtemp(prefix='native_fx_')
+    runs = (range(3467, 3496), range(3617, 3646))    # ($0139 = 1 from f3464, 2 from f3616; the room bare at f3463)
+    row, cols = 103, slice(95, 176)                  # ($013A / $013B = 87 / 67, radius 1F)
+    try:
+        seen = {}
+        for t in ('0', '128'):
+            pre = os.path.join(d, 'u' + t)
+            run(argv, {**env, 'CT_UPSHOTS': pre, 'CT_UPSHOTS_EVERY': '0', 'CT_UPSHOTS_T': t, 'CT_SHOTS': os.path.join(d, 'f'),
+                       'CT_UPSHOTS_AT': ','.join(str(n) for r in runs for n in r),
+                       'CT_SHOTS_AT': ','.join(str(n) for r in runs for n in (3463, r[0] - 1, *r))})
+            seen[t] = [raws(pre, r) for r in runs]
+        bare = raws(os.path.join(d, 'f'), [3463])[0]
+        frames = [raws(os.path.join(d, 'f'), [r[0] - 1, *r]) for r in runs]
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+    def edge(p, k):                                  # (the disc's first and last column on that row, in pixels of the frame)
+        x = np.nonzero((p[row * k + k // 2] != np.repeat(bare[row], k, 0)).any(1)[cols.start * k:cols.stop * k])[0]
+        return (x[0] / k, (x[-1] + 1) / k) if len(x) else None
+    out = []
+    for name, fr, *mid in zip(('opening', 'closing'), frames, seen['0'], seen['128']):
+        e = [edge(p, 1) for p in fr]; at0, half = [[edge(p, 4) for p in m] for m in mid]; pairs = list(zip(e, e[1:], at0, half))
+        rim = sum(a is not None and (m[row * 4 + 2, (cols.start + int(a[0])) * 4 + 1] == p[row, cols.start + int(a[0])]).all()
+                  for a, p, m in zip(e, fr, mid[0]))      # (the first column's own colour: the swirl's, not BG3's behind it)
+        out.append('%s: %d frames, %d move the edge, %d start at the last frame\'s, %d of them in its colour, %d are halfway' % (
+            name, len(pairs), sum(a != b for a, b, *_ in pairs), sum(a == z for a, b, z, h in pairs), rim,
+            sum(h is not None and all(2 * v == p + q for p, q, v in zip(a, b, h)) for a, b, z, h in pairs)))
+    return 'native-fx: glide: ' + '; '.join(out)
+
+
 def counts(out):
     fx = re.findall(r'nativecheck-fx: (\d+) frames \(iris (\d) bg3 (\d) colour (\d) caption (\d) sprites (\d) now\), (\d+) differ, (\d+) px', out)
     al = re.findall(r'nativecheck: (\d+) frames, (\d+) differ, (\d+) px', out)
@@ -362,11 +396,11 @@ def case(name):
     return argv, dict(chk.get('env', {}))
 
 
-OWN = {'past-edge': past_edge, 'margin-walk': walk, 'margin-gone': gone, 'fog': fog, 'arrow': arrow, 'void': void}
+OWN = {'past-edge': past_edge, 'margin-walk': walk, 'margin-gone': gone, 'fog': fog, 'glide': glide, 'arrow': arrow, 'void': void}
 
 
 def main():
-    for name in sys.argv[1:] or ['roll', 'line', 'gate', 'lit', 'people', 'moon', 'disc', 'circle', *LEGS, *MARGINS, 'past-edge', 'margin-walk', 'margin-gone']:
+    for name in sys.argv[1:] or ['roll', 'line', 'gate', 'lit', 'people', 'moon', 'disc', 'circle', *LEGS, *MARGINS, 'past-edge', 'margin-walk', 'margin-gone', 'glide']:
         if name in OWN:
             print(OWN[name]()); continue
         if name in MARGINS:

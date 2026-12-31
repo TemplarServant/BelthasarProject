@@ -35,6 +35,7 @@ uint8_t* fieldReadLakeWram(const char* path);
 int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t* pal, const uint8_t* half,
                  int topPrio, int botPrio, int ox, int oy, uint8_t* front, int winClip, uint8_t* allMask,
                  const CtStencilSrc* sten, const CtFrameWindows* fw);
+int fieldSpriteLow(const CtFrameWindows* fw, const CtStencilSrc* sten, int px, int py, int p);
 int drawSprite(CtAssets* a, uint8_t* fb, uint8_t* idx, uint8_t* pal, int spr, int af, int sx, int sy,
                uint8_t* front, int topPrio, int botPrio, uint8_t* allMask, const uint8_t* shadowRow, const CtStencilSrc* sten,
                const CtFrameWindows* fw);

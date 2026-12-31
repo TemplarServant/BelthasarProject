@@ -176,6 +176,7 @@ void fieldHdMask(CtHdFrame* h, CtHdSprite* s, const uint8_t* lit, int winClip, c
   spritePixels(h->tryFb, lit, box, s->pal, NULL, s->prio, s->prio, s->x, s->y, h->tryFront, winClip, h->tryAll, sten, fw);
   g_mot = mot; g_bObjPalMask = palMask; g_objSubMixed = mixed;
   for (int i = 0; i < 256; i++) {
+    s->low[i] = at[i] >= 0 && fieldSpriteLow(fw, sten, s->x + (i & 15), s->y + (i >> 4), s->prio);
     if (at[i] < 0) continue;
     s->vis[i] = h->tryAll[at[i]] ? (g_objSubOn && g_objSubDone[at[i]] ? CT_HDV_MIXED : CT_HDV_SHOWS)
                                  : h->tryFront[at[i]] == 0 ? CT_HDV_HOLE : CT_HDV_NONE;
