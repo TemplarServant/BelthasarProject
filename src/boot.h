@@ -2,10 +2,7 @@
 #ifndef CT_BOOT_H
 #define CT_BOOT_H
 
-#include "snes.h"
-
-// The boot self-test's copy stub: it copies the oracle's WRAM into g_ram (the game itself boots natively, boot.c).
-void CtBootRunFrame(Snes* oracle);
+#include <stdint.h>
 
 // Hardware register-init callback: receives a 16-bit register address + value.
 typedef void (*CtRegWrite)(void* ctx, uint16_t reg, uint8_t val);

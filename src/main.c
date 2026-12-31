@@ -386,7 +386,7 @@ int main(int argc, char** argv) {
   else { printf("  FAIL: comparator not detecting changes\n"); pass = 0; }
 
   // [5] Port copy-stub wiring: g_ram must equal the oracle's WRAM.
-  CtBootRunFrame(A);
+  CtPortCopyWramFromOracle(A);
   int portMismatch = memcmp(g_ram, A->ram, CT_WRAM_SIZE) ? 1 : 0;
   printf("[5] Port copy-stub wiring: g_ram %s oracle WRAM", portMismatch ? "!=" : "==");
   if (!portMismatch) printf("  PASS\n");

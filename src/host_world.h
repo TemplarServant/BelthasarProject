@@ -1,7 +1,8 @@
 // host_world.h - what the host (field.c) uses from host_world.c. Private to the Belthasar program.
 #ifndef CT_HOST_WORLD_H
 #define CT_HOST_WORLD_H
-#include "field_host.h"
+#include "field_canvas.h"
+#include "frame.h"
 #include "world.h"
 #include "ct_owobj.h"
 

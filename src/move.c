@@ -15,7 +15,6 @@
 #include "field_ram.h"
 #include "menu_ram.h"
 #include "world_ram.h"
-#include "oam.h"   // CtMoveDirAngle (the atan2 heading, C0/ABA2)
 #include "collision.h"   // CtCollisionActorMovable (the 5B95 actor-collision)
 #include "lz.h"          // ct_lz_decompress = the ported JSL C3/0002 the object loader calls
 #include "ct_vbeam.h"    // the anim drain's virtual beam (CtAnimDrainPass, scanline < 0)
@@ -219,6 +218,63 @@ static int ctArriveSnap305D(uint8_t* r, int idx) {
   if (ys != 0xF0) r[FV_OBJ_VEL_Y + idx] = (uint8_t)((ys < 0xF0) ? 0x10 : 0xF0);   // 309B / 30A7
   r[FV_OBJ_STEP_TICKET + idx] = 0x01;                                 // 3092 / 30A0 / 30AE: one frame
   return 1;                                               // SEC
+}
+
+// ---- C0/ABA2, the field heading builder (oam.md "C0/ABA2") ----
+// It reads the four bytes its callers stage ($01F0/$01F1 current X/Y, $01F2/$01F3 target X/Y) and writes $01EE.
+// Note: the quadrant is chosen by an unsigned borrow (`LDA $F3 / SEC / SBC $F1 / BCC`), not a signed compare; at the map
+// wrap the two differ by 180 degrees. Two of the four arms swap $01F6/$01F7 through the B half (XBA), which folds the
+// circle down to one octant of the table. `ct.exe --sweepaba2` checks it.
+int CtMoveDirAngle(uint8_t* r, const uint8_t* rom) {
+  // ABA2 STZ $EF: callers re-read $EE as a 16-bit word, so the heading's high byte must be this zero.
+  r[FV_HEADING + 1] = 0x00;
+  int dy = r[FV_HEADING_TARGET_Y] - r[FV_HEADING_FROM_Y];                          // ABA4/ABA6/ABA7 LDA $F3 / SEC / SBC $F1
+  if (dy >= 0) {                                           // ABA9 BCC ->ABCB  (carry set = no borrow)
+    r[FV_HEADING_DIST_HIGH] = (uint8_t)dy;                 // ABAB STA $F7
+    int dx = r[FV_HEADING_TARGET_X] - r[FV_HEADING_FROM_X];                        // ABAD/ABAF/ABB0
+    if (dx >= 0) {                                         // ABB2 BCC ->ABBA
+      r[FV_HEADING_DIST_LOW] = (uint8_t)dx;                // ABB4 STA $F6
+      r[FV_HEADING] = 0x00;                                    // ABB6 STZ $EE
+    } else {
+      // ABBA-ABC7. `EOR #FF / INC A` negates, `EB XBA` parks it in the B half, $F6 takes the
+      // Y delta and then XBA brings |dX| back for $F7 -- the axes are swapped, not just negated.
+      r[FV_HEADING_DIST_LOW] = (uint8_t)dy;                // ABBE LDA $F7 / ABC0 STA $F6
+      r[FV_HEADING_DIST_HIGH] = (uint8_t)((-dx) & 0xFF);   // ABBA/ABBC then ABC2 XBA / ABC3 STA $F7
+      r[FV_HEADING] = 0x40;                                    // ABC5/ABC7
+    }
+  } else {
+    int ady = (-dy) & 0xFF;                                // ABCB EOR #FF / ABCD INC A
+    r[FV_HEADING_DIST_HIGH] = (uint8_t)ady;                // ABCE STA $F7
+    // ABD0/ABD2/ABD3: dX's first evaluation on this path (ABA9's BCC jumped over ABAD..ABB2).
+    int dx = r[FV_HEADING_TARGET_X] - r[FV_HEADING_FROM_X];
+    if (dx < 0) {                                          // ABD5 BCS ->ABE2
+      r[FV_HEADING_DIST_LOW] = (uint8_t)((-dx) & 0xFF);    // ABD7/ABD9/ABDA
+      r[FV_HEADING] = 0x80;                                    // ABDC/ABDE
+    } else {
+      // ABE2-ABEC, the other swap. Note: $01F7 is written twice on this path, at ABCE with |dY| and
+      // here with dX.
+      r[FV_HEADING_DIST_LOW] = (uint8_t)ady;               // ABE3 LDA $F7 / ABE5 STA $F6
+      r[FV_HEADING_DIST_HIGH] = (uint8_t)dx;               // ABE2 XBA / ABE7 XBA / ABE8 STA $F7
+      r[FV_HEADING] = 0xC0;                                    // ABEA/ABEC
+    }
+  }
+  // ABEE-AC04: the scale selector. `89 40 BIT #$40` is an immediate BIT, which sets only Z (not N
+  // or V), so each `BNE` is a plain "this bit is set" test.
+  int f6 = r[FV_HEADING_DIST_LOW], f7 = r[FV_HEADING_DIST_HIGH], ix;
+  if ((f6 & 0x40) || (f7 & 0x40)) {                        // ABEE/ABF0/ABF2 and ABF4/ABF6/ABF8
+    r[FV_HEADING_INDEX_LOW] = (uint8_t)((f6 & 0x7F) >> 2); r[FV_HEADING_INDEX_LOW + 1] = 0x00;   // AC30 STA $F4 -- a 16-bit store
+    ix = (((f7 & 0x7C) << 3) | ((f6 & 0x7F) >> 2)) & 0xFFFF;     // AC34/AC37 ASL x3 / AC3A ORA $F4
+  } else if ((f6 & 0x20) || (f7 & 0x20)) {                 // ABFA..AC04
+    r[FV_HEADING_INDEX_LOW] = (uint8_t)((f6 & 0x3F) >> 1); r[FV_HEADING_INDEX_LOW + 1] = 0x00;   // AC50
+    ix = (((f7 & 0x3E) << 4) | ((f6 & 0x3F) >> 1)) & 0xFFFF;     // AC54/AC57 ASL x4 / AC5B
+  } else {
+    r[FV_HEADING_INDEX_LOW] = (uint8_t)(f6 & 0x1F); r[FV_HEADING_INDEX_LOW + 1] = 0x00;   // AC0D
+    ix = (((f7 & 0x1F) << 5) | (f6 & 0x1F)) & 0xFFFF;      // AC11/AC14 ASL x5 / AC19
+  }
+  // `AA TAX` follows the index width, and the callers leave X 16-bit, so the full index moves. All
+  // three arms cap the index at $3E0 | $1F = $3FF, so the 1 KB table at $C0:F300 is never overrun.
+  r[FV_HEADING] = (uint8_t)((r[FV_HEADING] + MR(0xF300 + ix)) & 0xFF);  // AC1E/AC21/AC22/AC24 (and AC3F.., AC60..)
+  return r[FV_HEADING];
 }
 
 int ctSweepSnapCall(uint8_t* r, int idx) { return ctArriveSnap305D(r, idx); }

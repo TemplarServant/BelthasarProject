@@ -410,4 +410,12 @@ void CtObjSceneDefaults(uint8_t* ram, const uint8_t* body16, int nobj);
 int CtObjListUnlink(uint8_t* ram, int idx);
 int CtObjListLink(uint8_t* ram, int idx);
 
+// C0/ABA2..AC68 -- the field move heading (0..255 brads, 0x40 = 90 deg). It takes no deltas: it reads the four bytes
+// the caller stages ($01F0 curX, $01F1 curY, $01F2 tgtX, $01F3 tgtY), compares them with an unsigned borrow and writes
+// $01EE (and $01EF, $01F4/$01F5, $01F6, $01F7); returns the heading. A quadrant base from the borrows, an axis swap of
+// the table row/col in two quadrants, then a fine angle from the atan2 table at $C0:F300 with the index folded by a
+// per-bit magnitude dispatch (bit 6 -> >>2, bit 5 -> >>1, else >>0). Callers stage the four bytes first, as C0/5129
+// (5140/5147/514C) and op 0x96 (4F71/4F78/4F7F/4F84) do. `rom` is the raw HiROM image. `ct.exe --sweepaba2` checks it.
+int CtMoveDirAngle(uint8_t* ram, const uint8_t* rom);
+
 #endif

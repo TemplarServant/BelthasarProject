@@ -10508,10 +10508,10 @@
       ],
       "tier": "full",
       "timeout_s": 270,
-      "notes": "Full 0xA0 move chain: target delta -> CtMoveDirAngle -> speed*trig velocity vs the oracle's persistent $1900/$1980. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (CtMoveDirAngle (oam.c:178) is what runCheckDir (main.c:12735) feeds each 0xA0 actor's latched tile delta, then compares speed*$F800[ee] against the oracle's persistent velocity; the deltas are a few tiles (< $20), i.e. this arm, so 'angle-mismatch' must become non-zero).",
+      "notes": "Full 0xA0 move chain: target delta -> CtMoveDirAngle -> speed*trig velocity vs the oracle's persistent $1900/$1980. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (CtMoveDirAngle (oam.c:178) is what runCheckDir (main.c:12735) feeds each 0xA0 actor's latched tile delta, then compares speed*$F800[ee] against the oracle's persistent velocity; the deltas are a few tiles (< $20), i.e. this arm, so 'angle-mismatch' must become non-zero). ==== MUTATION [0] FILE MOVED 2026-12-31 (tools/mutation_retarget.py): file moved: src/oam.c -> src/move.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/oam.c",
+          "file": "src/move.c",
           "find": "    ix = (((f7 & 0x1F) << 5) | (f6 & 0x1F)) & 0xFFFF;      // AC11/AC14 ASL x5 / AC19",
           "replace": "    ix = (((f6 & 0x1F) << 5) | (f7 & 0x1F)) & 0xFFFF;  /* MUT: the $C0:F300 index transposed */",
           "why": "C0/ABA2's small-delta arm indexes the 1 KB atan table at $C0:F300 as ($F7 << 5) | $F6 (AC11-AC19); transposing the two deltas reflects every heading about the diagonal, so a pure-axis pace aims 90 degrees off and its speed*trig velocity no longer matches $1900/$1980."
@@ -16540,43 +16540,43 @@
       "note_pass": "C0/ABA2, the field HEADING builder, byte-exact against micro-execution over the WHOLE 128KB image: 10000/10000 across the cross product of the four staged bytes, PLUS an EXHAUSTIVE second phase at 261121/261121. THIS WAS THE LAST KNOWN DEFECT IN THE MOVER CHAIN -- with it fixed, --sweepops goes 1050/1080 -> 1080/1080, all 18 opcodes 60/60, zero differing addresses. THE DEFECT: the ROM compares the RAW staged bytes with `SEC / SBC / BCC`, an UNSIGNED borrow, and takes NO arguments; the port took SIGNED int8 deltas its caller had computed. At the map wrap the two disagree -- target $00 from current $FF BORROWS in the ROM but truncates to +1 as an int8 -- so they aimed 180 degrees apart, which negated the velocity exactly. It also writes five bytes the old version never touched: $01EF, $01F6, $01F7, the 16-bit pair $01F4/$01F5, and $01EE. Two of the four quadrant arms SWAP $01F6/$01F7 through the accumulator's hidden B half (XBA), and one path writes $01F7 TWICE. SEED GRID: the four bytes swept over {00,01,1F,20,3F,40,7F,80,FE,FF} -- $00/$01 and $FE/$FF straddle the unsigned wrap (the defect itself), $1F/$20 and $3F/$40 straddle the two BIT #$40 / BIT #$20 scale selectors. All four quadrants and all three scale arms are reached, the counts are IN THE PIN, and the mode FAILS if any arm count is zero. NARROWER STACK EXCLUSION THAN --sweepops, ON PURPOSE: that sweep skips [$01F4,$0200) because its opcodes nest calls, but ABA2 contains no JSR and CtOracleRunToPC sets PC directly, so only the fake return address at $01FE/$01FF is touched. Excluding just those two lets this grade $01F4/$01F5 -- and that matters: `AC0D/AC30/AC50 STA $F4` is a SIXTEEN-BIT store, and mutating it to 8-bit drops the score to 2916/10000. ALL SIX DERIVED FACTS MUTATION-TESTED: signed instead of unsigned dy -> 7400/10000 (i.e. this check catches the very defect it was built for), un-swapping quadrant 1 -> 7638, 8-bit STA $F4 -> 2916, mask $7F instead of $7C -> 7684, dropping the STZ $EF -> 0. A no-op control stays at 10000, so the test is not trivially red. PHASE 2 ANSWERS THE COVERAGE QUESTION INSTEAD OF ASSUMING IT. Phase 1 sweeps 10 values per byte, i.e. 10^4 of a 256^4 input space, which on its own proves nothing about reach. It does not have to: every output depends ONLY on the two (delta, borrow) pairs, because the only things read from $01F0-$01F3 are the two `SEC / SBC` results and their carries. Per axis that is 511 reachable combinations -- 256 without a borrow (cur $00, tgt d) and 255 with one (cur $FF, tgt d-1) -- so 511x511 is EXHAUSTIVE BY CONSTRUCTION, not by sampling, and it runs in ~4.5s. Phase 1 having compared the WHOLE 128KB image is what licenses phase 2's narrow 7-byte compare: phase 1 establishes WHICH bytes are written, phase 2 checks their VALUES everywhere. Mutation-checked on both: the signed-delta defect reads 7400/10000 in phase 1 and 130816/261121 in phase 2.",
       "mutations": [
         {
-          "file": "src/oam.c",
+          "file": "src/move.c",
           "find": "  r[FV_HEADING + 1] = 0x00;",
           "replace": "  (void)0;",
           "why": "ABA2's `STZ $EF` is load-bearing, not housekeeping: callers re-read $EE as a SIXTEEN-BIT word, so the heading's high byte has to be the zero this store puts there."
         },
         {
-          "file": "src/oam.c",
+          "file": "src/move.c",
           "find": "  if (dy >= 0) {                                           // ABA9 BCC ->ABCB  (carry set = no borrow)",
           "replace": "  if ((signed char)dy >= 0) {                                           // ABA9 BCC ->ABCB  (carry set = no borrow)",
           "why": "ABA9 branches on the CARRY of `LDA $F3 / SEC / SBC $F1` -- an UNSIGNED borrow, i.e. 'target < current' as bytes. Reading the delta as a signed int8 instead is the exact defect this function's own header records: at the map wrap, target $00 minus current $FF borrows here but truncates to +1 signed, and the two aim 180 degrees apart."
         },
         {
-          "file": "src/oam.c",
+          "file": "src/move.c",
           "find": "      r[FV_HEADING_DIST_LOW] = (uint8_t)dy;                // ABBE LDA $F7 / ABC0 STA $F6",
           "replace": "      r[FV_HEADING_DIST_LOW] = (uint8_t)((-dx) & 0xFF);                // ABBE LDA $F7 / ABC0 STA $F6",
           "why": "ABBA-ABC7 SWAPS the axes through the accumulator's hidden B half (`XBA`), it does not merely negate: $F6 takes the Y delta and $F7 gets |dX|. That swap is what folds the circle onto one octant of the table."
         },
         {
-          "file": "src/oam.c",
+          "file": "src/move.c",
           "find": "      r[FV_HEADING] = 0x40;                                    // ABC5/ABC7",
           "replace": "      r[FV_HEADING] = 0xC0;                                    // ABC5/ABC7",
           "why": "the quadrant BASE added to the table lookup: 00/40/80/C0, one quarter turn each. Any other value rotates every heading in that quadrant by a fixed amount."
         },
         {
-          "file": "src/oam.c",
+          "file": "src/move.c",
           "find": "    ix = (((f7 & 0x1F) << 5) | (f6 & 0x1F)) & 0xFFFF;      // AC11/AC14 ASL x5 / AC19",
           "replace": "    ix = (((f6 & 0x1F) << 5) | (f7 & 0x1F)) & 0xFFFF;      // AC11/AC14 ASL x5 / AC19",
           "why": "the 1 KB table at $C0:F300 is indexed ROW = $F7, COLUMN = $F6 (`ASL A` five times on $F7, then ORA $F4). Swapping them reflects every angle about the 45-degree diagonal -- invisible on any pure-axis or pure-diagonal delta, which is most of the ones a scene actually produces."
         },
         {
-          "file": "src/oam.c",
+          "file": "src/move.c",
           "find": "  } else if ((f6 & 0x20) || (f7 & 0x20)) {                 // ABFA..AC04",
           "replace": "  } else if ((f6 & 0x20)) {                 // ABFA..AC04",
           "why": "the scale selector tests the bit in BOTH deltas (ABEE/ABF0/ABF2 then ABF4/ABF6/ABF8). Testing only $F6 picks the wrong range reduction whenever the Y delta is the large one."
         }
       ],
-      "notes": "SIX MUTATIONS, SIX RED (2026-09-11) -- and declaring them found that this tree carries TWO ports of C0/ABA2. This check micro-executes CtMoveDirAngle (src/oam.c): no arguments, reads the four bytes the ROM's callers stage at $01F0-$01F3, models all five WRAM side effects, branches on an UNSIGNED borrow, and is what move.c calls at seven real ROM sites (516D, 5281/5326/53CA, 4D46, 55E6, 51F1, 54B6, 4FAB). ct_vm.c's mvAngle is the other one, taking precomputed signed deltas in the TILE domain. The first cut of these mutations pointed at mvAngle and all four survived, which is how the duplicate surfaced. ⚠ THAT IS NOT 'mvAngle IS UNGRADED': `--mutate` runs only the named check. Measured properly -- swap mvAngle's table index, rebuild, run the FULL suite -- the suite goes 440 pass to 336 pass / 104 fail. What no check does is compare the two ports to each other over the domain mvAngle is actually fed."
+      "notes": "SIX MUTATIONS, SIX RED (2026-09-11) -- and declaring them found that this tree carries TWO ports of C0/ABA2. This check micro-executes CtMoveDirAngle (src/oam.c): no arguments, reads the four bytes the ROM's callers stage at $01F0-$01F3, models all five WRAM side effects, branches on an UNSIGNED borrow, and is what move.c calls at seven real ROM sites (516D, 5281/5326/53CA, 4D46, 55E6, 51F1, 54B6, 4FAB). ct_vm.c's mvAngle is the other one, taking precomputed signed deltas in the TILE domain. The first cut of these mutations pointed at mvAngle and all four survived, which is how the duplicate surfaced. ⚠ THAT IS NOT 'mvAngle IS UNGRADED': `--mutate` runs only the named check. Measured properly -- swap mvAngle's table index, rebuild, run the FULL suite -- the suite goes 440 pass to 336 pass / 104 fail. What no check does is compare the two ports to each other over the domain mvAngle is actually fed. ==== MUTATION [0] FILE MOVED 2026-12-31 (tools/mutation_retarget.py): file moved: src/oam.c -> src/move.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-31 (tools/mutation_retarget.py): file moved: src/oam.c -> src/move.c; its find is there verbatim, the same edit. ==== MUTATION [2] FILE MOVED 2026-12-31 (tools/mutation_retarget.py): file moved: src/oam.c -> src/move.c; its find is there verbatim, the same edit. ==== MUTATION [3] FILE MOVED 2026-12-31 (tools/mutation_retarget.py): file moved: src/oam.c -> src/move.c; its find is there verbatim, the same edit. ==== MUTATION [4] FILE MOVED 2026-12-31 (tools/mutation_retarget.py): file moved: src/oam.c -> src/move.c; its find is there verbatim, the same edit. ==== MUTATION [5] FILE MOVED 2026-12-31 (tools/mutation_retarget.py): file moved: src/oam.c -> src/move.c; its find is there verbatim, the same edit."
     },
     {
       "name": "wram-lifetime-survives-load",
@@ -64404,12 +64404,12 @@
         {
           "edits": [
             {
-              "file": "src/oam.c",
+              "file": "src/move.c",
               "find": "    int dx = r[FV_HEADING_TARGET_X] - r[FV_HEADING_FROM_X];                        // ABAD/ABAF/ABB0",
               "replace": "    int dx = (int8_t)(r[FV_HEADING_TARGET_X] - r[FV_HEADING_FROM_X]);                        // ABAD/ABAF/ABB0   /* MUT: the signed distance: the pixel's tile, -1 past the edge */"
             },
             {
-              "file": "src/oam.c",
+              "file": "src/move.c",
               "find": "    int dx = r[FV_HEADING_TARGET_X] - r[FV_HEADING_FROM_X];\n    if (dx < 0) {",
               "replace": "    int dx = (int8_t)(r[FV_HEADING_TARGET_X] - r[FV_HEADING_FROM_X]);   /* MUT: the same on the other branch */\n    if (dx < 0) {"
             }
@@ -64435,7 +64435,7 @@
           "why": "C0/305D's Y test (`AND #F0 / CMP #F0`, BCS never taken below F0) steps +1 px to the tile's bottom: upward, an arriving hazard never lands and its op never ends"
         }
       ],
-      "notes": "2026-11-10, playthrough leg 118 (disasm/notes/playthrough_leg_ledger.md): the port left the Ocean Palace's hazards on the wrong side after a fight caught them past the map's left edge -- it took an object's tile from its pixel (-1) where the ROM reads the position's high byte (FF). The window starts both sides from the cartridge's state at f35190 of the leg (made from the route, cached in build/_legwin) and plays the leg's pad; the fight (cartridge f35351-f39421) is not graded, only that both come back on the same value. Re-pin only when the route's pad for leg 118 changes (the step count moves with it); a differing count is a divergence to derive, never to re-pin. ==== MUTATION FILE MOVED 2026-12-15 (D8, ct_vm.c's split): src/ct_vm.c -> src/ct_vm_mover.c; the same edit."
+      "notes": "2026-11-10, playthrough leg 118 (disasm/notes/playthrough_leg_ledger.md): the port left the Ocean Palace's hazards on the wrong side after a fight caught them past the map's left edge -- it took an object's tile from its pixel (-1) where the ROM reads the position's high byte (FF). The window starts both sides from the cartridge's state at f35190 of the leg (made from the route, cached in build/_legwin) and plays the leg's pad; the fight (cartridge f35351-f39421) is not graded, only that both come back on the same value. Re-pin only when the route's pad for leg 118 changes (the step count moves with it); a differing count is a divergence to derive, never to re-pin. ==== MUTATION FILE MOVED 2026-12-15 (D8, ct_vm.c's split): src/ct_vm.c -> src/ct_vm_mover.c; the same edit. ==== MUTATION [0] FILE MOVED 2026-12-31 (tools/mutation_retarget.py): file moved: src/oam.c -> src/move.c; its find is there verbatim, the same edit."
     },
     {
       "name": "leg-window-step-ticket-countdown-vs-cartridge",

@@ -27,6 +27,7 @@
 #include "datapack.h"
 #include "tables/ow_gullmap.h"
 #include "tables/ow_era_placard.h"
+#include "field_host.h"
 #include "host_world.h"
 #include "world_pic.h"
 #include "world_ram.h"

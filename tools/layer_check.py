@@ -70,7 +70,7 @@ LAYERS = {
     'core': [
         'ct_vm', 'ct_vm_camera', 'ct_vm_follow', 'ct_vm_frame', 'ct_vm_mover', 'ct_vm_objload', 'ct_vm_textbox',
         'ct_vm_window', 'ct_vm_wram', 'ct_vm_priv', 'ct_vbeam', 'field_vm',
-        'move', 'draw_list', 'collision', 'player', 'objslot', 'input', 'boot',
+        'move', 'wipe', 'hdma_table', 'draw_list', 'collision', 'player', 'objslot', 'input', 'boot',
         'battle', 'battle_ai', 'battle_command', 'battle_effects', 'battle_fxmix', 'battle_fxpic', 'battle_fxscatter', 'battle_fxwide',
         'battle_formula', 'battle_hud', 'battle_move',
         'battle_pc', 'battle_script', 'battle_status', 'battle_timing', 'battle_victory', 'battle_walk',
@@ -85,8 +85,8 @@ LAYERS = {
     ],
     'data': ['assets', 'ct_need', 'datapack', 'lz', 'romview', 'rom_verify', 'rom_census', 'data_revision', 'tables/*'],
     'render': [
-        'scene', 'sheet', 'oam', 'hdma_table', 'wipe', 'obj_limits', 'seq_pic', 'seq_racepic', 'seq_endingpic', 'seq_entry3pic',
-        'seq_entry4pic', 'seq_entry5pic', 'seq_entry6pic', 'seq_entry7pic', 'seq_entry13pic', 'battle_draw', 'battle_oam', 'battle_pieces', 'battle_pieces_cmp', 'host_text', 'host_world', 'world_pic', 'menu_pic', 'menu_equip_pic', 'menu_tech_pic', 'menu_form_pic', 'menu_config_pic', 'menu_save_pic', 'menu_shop_pic', 'menu_name_pic', 'title_pic',
+        'scene', 'sheet', 'oam', 'obj_limits', 'seq_pic', 'seq_racepic', 'seq_endingpic', 'seq_entry3pic',
+        'seq_entry4pic', 'seq_entry5pic', 'seq_entry6pic', 'seq_entry7pic', 'seq_entry13pic', 'battle_draw', 'battle_oam', 'battle_pieces', 'battle_pieces_cmp', 'host_text', 'world_pic', 'menu_pic', 'menu_equip_pic', 'menu_tech_pic', 'menu_form_pic', 'menu_config_pic', 'menu_save_pic', 'menu_shop_pic', 'menu_name_pic', 'title_pic',
         'field_canvas', 'map_layers', 'map_verify', 'tile_ids', 'tile_ids_check',
     ],
     'audio': ['audio', 'sound/coro', 'sound/driver', 'sound/keep_music', 'sound/machine', 'sound/mixer', 'sound/timing'],
@@ -96,7 +96,7 @@ LAYERS = {
         'macos', 'macos_menu', 'macos_paths', 'macos_window', 'android', 'player_files', 'nx', 'touchpad', 'crash_report',
         'crash_report_nx', 'debug_sections', 'omp_policy',
     ],
-    'host': ['field', 'field_*', 'battle_hd'],
+    'host': ['field', 'field_*', 'host_world', 'battle_hd'],
     'verify': [
         'main', 'main_args', 'harness_*', 'ct_shadow', 'ct_cpu_infra', 'ct_lake_state', 'ct_vm_bridge', 'seq_xlat',
         'seq_ppu', 'viewer', 'ct_world', 'sound/lockstep', 'sound/fuzz', 'sound/keep_check', 'sound/mixer_replay', 'sound/mixer_dsp',
