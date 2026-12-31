@@ -22539,7 +22539,7 @@
           "why": "C0/01CC's JSR C0/7F7E clears $1D34 in the scene's WRAM; a copy that survives it keeps the lead in the frozen run (mode 06 frame 3B) after the menu, the port's fault until 2026-12-30"
         }
       ],
-      "notes": "The owner's report of 2026-12-30, capture 017 (loc 0E6, the lead at (167,840) on the top of the ladder). C0/9E84's ladder arm leaves $1680 alone for a pad that is not vertical; $1D34 is written by an accepted step (C0/9D6A) and an arrival (C0/9E22) only, and the menu's way back clears its page without an arrival. Both sides from saves/playthrough/52_factory_floor.state. disasm/notes/field_ladder_anim.md sec. 6."
+      "notes": "Found while testing the spot of the owner's capture 017 (loc 0E6, the lead at (167,840) on the top of the ladder), which is not this fault: see ladder-pose-run-on-vs-cartridge. C0/9E84's ladder arm leaves $1680 alone for a pad that is not vertical; $1D34 is written by an accepted step (C0/9D6A) and an arrival (C0/9E22) only, and the menu's way back clears its page without an arrival. Both sides from saves/playthrough/52_factory_floor.state. disasm/notes/field_ladder_anim.md sec. 6."
     },
     {
       "name": "ladder-pose-run-on-vs-cartridge",
