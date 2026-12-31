@@ -1694,7 +1694,7 @@ static const uint8_t* mPartyBlob(const CtMenuHost* h, int charId) {
 // Draw a party sprite at its current animation pose: the standing frame's anchor (mSprPlace: ink centre at cx, bottom
 // at feetY-1) plus the difference of the two crops' ink centres and bottoms, as the ROM anchors the OBJ block and lets
 // the art move inside it. With no animator hook, or at the standing frame, the plain anchored blit.
-// `pose` = the assembly frame, given (-1 = the animator's pose on screen): the fills read it, also for a block the ROM drives by
+// `pose` = the assembly frame the fill read (-1 = the animator's now): the animator's, or that of a block the ROM drives by
 // hand, like the Tech caster's block 7 while `$19D1` = 90 holds `$19E1`'s frame (C2/B4E6).
 void mBlitPartySprPose(const CtMenuHost* h, uint8_t* fb, int charId, int pose, int cx, int feetY, int dim,
                        const uint16_t* weapon) {

@@ -501,11 +501,6 @@ typedef struct CtFramePieces {
 } CtFramePieces;
 
 // ---- The menu's widgets ----
-// The Item screen (C2/AA34) as what it shows, not how: the rows of its list, its line of text, its hands, its scroll
-// bar and, over them, the target overlay (C2/AF42) or the equipment's panel (C2/AE91). Filled once a frame by
-// CtMenuItemFill (menu.c) from the WRAM image and the menu's state; its drawer (menu_pic.c) reads it and no WRAM. The
-// ribbon's preview of the screen is the same part with no hand, no bar and no line. The screen's fixed words
-// ("Use/Move" ..), its windows and its art are the drawer's.
 // What the ROM leaves in VRAM and CGRAM across the menu's screens, and every one of them is drawn with.
 typedef struct CtFrameMenuWindows {
   int colour;                   // the windows' colour, 0-7 (C2/C511: their tiles and colours 8-15 of palette 0)
@@ -515,6 +510,11 @@ typedef struct CtFrameMenuWeapons {   // the party sprites' colours 13-15, their
   int on;                       // 0: not loaded yet, the menu's init left them black
   uint16_t colour[7][3];        // BGR555, by character
 } CtFrameMenuWeapons;
+// The Item screen (C2/AA34) as what it shows, not how: the rows of its list, its line of text, its hands, its scroll
+// bar and, over them, the target overlay (C2/AF42) or the equipment's panel (C2/AE91). Filled once a frame by
+// CtMenuItemFill (menu.c) from the WRAM image and the menu's state; its drawer (menu_pic.c) reads it and no WRAM. The
+// ribbon's preview of the screen is the same part with no hand, no bar and no line. The screen's fixed words
+// ("Use/Move" ..), its windows and its art are the drawer's.
 typedef struct CtFrameHand { int on, x, y; } CtFrameHand;      // a hand cursor, its 16x16 picture's top-left
 typedef struct CtFrameMenuPanel {                             // one member's panel: name, LV, HP, MP, attack, defense
   int on;                       // the seat is taken (0: nothing is drawn)

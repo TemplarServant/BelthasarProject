@@ -43847,7 +43847,7 @@
           "file": "src/menu_save.c",
           "find": "    o->colour = valid ? h->sram[CtMenuSaveSlotBase(i) + SV_CONFIG_WINDOW] & 7 : 0;",
           "replace": "    o->colour = 0;   /* MUT */",
-          "why": "the loader reads no slot colour: the saved slot in the default colour (the port's old screen). The read itself, C2/D266's $0591 & 7: mSaveSlotColours in CtMenuDrawLoader is the only place the colours are set for this screen, since 2026-12-22"
+          "why": "the loader reads no slot colour: the saved slot in the default colour (the port's old screen). The read itself, C2/D266's $0591 & 7: the look CtMenuDrawLoader hands the chrome is the only place the colours are taken for this screen, since 2026-12-22"
         },
         {
           "file": "src/menu_save_pic.c",

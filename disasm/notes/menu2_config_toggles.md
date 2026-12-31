@@ -1692,8 +1692,9 @@ all killed. The port drew every menu in colour 0 whatever the setting -- the str
   (C2/A0E2, after its yields), the Form tab's (C2/CA27, before them), the Form screen's build (C2/CB71) and the shop's
   (C2/DB46) -- which are exactly the views whose maps carry palette 4. MEASURED (colour 3): row 4 = row 0 >> 1 from the
   open's Equip build, zero before it (C2/940D's fill); a change inside Config moves row 0, not row 4.
-* The port: `CtMenuWindowColourLoad(h, v, dimV)` decodes the tiles and the two rows from the ROM; field.c keeps
-  `menuWinColour` (the last C2/C511: the open, cell 6) and `menuWinDim` (the last C2/A0E7: the four sites above).
+* The port: menu.c `mWindowSet` decodes a colour's tiles and its two rows from the ROM, `mChromeArt` lays them; the menu keeps
+  `menuWinColour` (the last C2/C511: the open, cell 6) and `menuWinDim` (the last C2/A0E7: the four sites above),
+  and every screen's part carries both (`CtFrameMenuWindows`).
 * Found on the way: through the next tab's builder yields the ribbon keeps the Form hover up, and the port dropped its
   C2/CC4F map (the dim predicate read the NEW tab). Invisible in colour 0; the capture's roster showed in colour 3.
 
