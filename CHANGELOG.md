@@ -44,6 +44,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   and grey for four frames.
 
 ### Field
+- A leader who opens the menu on a ladder stands up when it closes, as on the cartridge: he stayed frozen in his last step, or in
+  the middle of a run.
 - L + R + Select + Start pressed in the opening starts it from its beginning again: the game went on to the demo instead.
 - L + R + Select + Start does nothing in the last frames of a fight nor as the Bekkler race opens, as on the cartridge: it reset
   the game there.

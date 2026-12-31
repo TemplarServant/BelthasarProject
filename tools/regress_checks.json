@@ -22507,6 +22507,76 @@
       "notes": "THE LADDER CLIMB (user report 2026-08-29 (translated from Portuguese): 'in scene 112, when moving on the ladder, crono should change animation'). Collision shape 30 is the LADDER: C0/9BDD stores `LDA #04 / STA $5E` for it (and clamps that frame's step to +/-$10), C0/9D6A publishes $5E into $1D34, and C0/9E84's FIRST arm (9E88 `LDA $1D34` / 9E8D `BIT #04`) hands the lead anim mode $1B through the A254 tail before the $9FF7 direction table is ever consulted. Scene 112's ladder is the 7 tiles (28,9-11) + (8,19-22); this drive walks Crono up the second one. ORACLE (`--teleport 112 8 23 0` then `--monitor 1D34:1,1682:1,1683:1,0F03:1 --btnscript 10:90`): $1D34 00->04 and $1680,X 01->1B on the frame the foot enters the ladder tile, the drawn frame $0F01,X cycling 69/6A/6B/68 with a 10-frame dwell, both reverting at the top. af=107 = $6B, the third step. The free-roam selector in field.c had no $1D34 arm at all, so the ROM byte was computed and then ignored. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_nmi.c; its find is there verbatim, the same edit."
     },
     {
+      "name": "ladder-pose-menu-return-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/ladder_pose_cmp.py",
+        "menu"
+      ],
+      "env": {},
+      "expect": [
+        "ladder-pose: menu f602-f666: 65 frames, 0 differ, the lead ends on mode 00 frame 01, $1D34 00"
+      ],
+      "pin": [
+        "^ladder-pose: menu "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/ladder_pose_cmp.py",
+        "tools/leg_window_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a lead who opened the menu on a ladder stands up when it closes, as on the cartridge",
+      "mutations": [
+        {
+          "file": "src/field_collide.c",
+          "find": "  if (mw) d[0x34] = mw[FV_LEAD_SHAPE];",
+          "replace": "  /* MUT: the controller keeps its own copy of the tile mode */",
+          "why": "C0/01CC's JSR C0/7F7E clears $1D34 in the scene's WRAM; a copy that survives it keeps the lead in the frozen run (mode 06 frame 3B) after the menu, the port's fault until 2026-12-30"
+        }
+      ],
+      "notes": "The owner's report of 2026-12-30, capture 017 (loc 0E6, the lead at (167,840) on the top of the ladder). C0/9E84's ladder arm leaves $1680 alone for a pad that is not vertical; $1D34 is written by an accepted step (C0/9D6A) and an arrival (C0/9E22) only, and the menu's way back clears its page without an arrival. Both sides from saves/playthrough/52_factory_floor.state. disasm/notes/field_ladder_anim.md sec. 6."
+    },
+    {
+      "name": "ladder-pose-run-on-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/ladder_pose_cmp.py",
+        "run-on"
+      ],
+      "env": {},
+      "expect": [
+        "ladder-pose: run-on f209-f378: 170 frames, 0 differ, the lead ends on mode 06 frame 3B, $1D34 04"
+      ],
+      "pin": [
+        "^ladder-pose: run-on "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/ladder_pose_cmp.py",
+        "tools/leg_window_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a lead who runs onto a ladder sideways holds the first frame of his run there, as on the cartridge",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "      if (r[FV_LEAD_PREADJ_X + 1] == 0) { r[FV_OBJ_ANIM_PHASE + y] = 0; r[FV_OBJ_ANIM_TIMER + y] = 0; return; }      // 9EA4-9EAE",
+          "replace": "      if (r[FV_LEAD_PREADJ_X + 1] == 0) { ctAnimMode(r, y, 0); return; }      /* MUT: he stands instead */",
+          "why": "C0/9EA4-9EAE zeroes $1681 and $1601 and leaves $1680: a lead who stands up on the rungs is not the cartridge's"
+        }
+      ],
+      "notes": "The pose of the owner's capture 017 (2026-12-30): it is the cartridge's own. disasm/notes/field_ladder_anim.md sec. 6."
+    },
+    {
       "name": "field-ladder-arrival-tile-mode",
       "argv": [
         "build/Belthasar.exe",
@@ -22537,12 +22607,12 @@
           "edits": [
             {
               "file": "src/field_collide.c",
-              "find": "  d[0x34] = 0;\n  if (!c || !c->shp) { CtSceneArrivalPriorities(vm, 0, 0, 0, 0); return -1; }",
+              "find": "  d[0x34] = 0; if (mw) mw[FV_LEAD_SHAPE] = 0;\n  if (!c || !c->shp) { CtSceneArrivalPriorities(vm, 0, 0, 0, 0); return -1; }",
               "replace": "  /* MUT: $1D34 not cleared */\n  if (!c || !c->shp) { CtSceneArrivalPriorities(vm, 0, 0, 0, 0); return -1; }"
             },
             {
               "file": "src/field_collide.c",
-              "find": "  d[0x34] = d[0x5E];                                      // 9E20 LDA $5E / 9E22 STA $1D34",
+              "find": "  d[0x34] = d[0x5E]; if (mw) mw[FV_LEAD_SHAPE] = d[0x5E]; // 9E20 LDA $5E / 9E22 STA $1D34",
               "replace": "  /* MUT: the arrival tile's mode is never stored */"
             }
           ],
