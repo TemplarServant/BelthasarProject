@@ -59182,9 +59182,9 @@
       "notes": "2026-12-12 (docs/ROADMAP.md X5, issue #47; a MOD, outside the ROM mandate: the vanilla picture runs none of this). Surveyed all 56 single techs in the forest's fight at 16:9 for a seam at the view's edge; the Flare (Lucca's tech 7) was the one whose layer stopped there: its BG3 uses 16-pixel tiles on a 512-wide map and the effect fills only the view's 256 columns, so the side's own samples are blank. btFxRowPixels now mirrors the view's BG3 columns beside the view on a line with no BG3 pixel of its own out there (a line that has some keeps them). Before: seam rows 133 of 143, the side's mean 84 85 38 (the forest); after: 88 (inner 75), 204 92 45. ==== 2026-12-30: the disc's own edge goes on in the side (wide-battle-fx-shapes-keep-their-form-in-the-sides), so the forest shows past it: the side's mean 204 92 45 -> 125 87 41, the seam rows the same.",
       "mutations": [
         {
-          "file": "src/battle_effects.c",
-          "find": "      mir3 = 1;\n",
-          "replace": "      mir3 = 0;\n",
+          "file": "src/battle_fxpic.c",
+          "find": "  if (c->whole) { x &= 511;",
+          "replace": "  if (c->whole) { if (x < 0 || x > 255) return CT_FXPIC_NOTHING; x &= 511;   /* MUT */",
           "why": "No mirror beside the view: the Flare's fire stops at column 255 again (seam on 133 of 143 lines, the side keeps the forest's colours)."
         }
       ]
@@ -59206,6 +59206,7 @@
       ],
       "expect": [
         "wide-fx: edges beams f708: lit lines at column 250 39-141, 300 10-150, 350 8-150, 390 8-150",
+        "wide-fx: edges level f735: lit lines at column 250 104-110, 300 106-108, 350 92-111, 390 89-108",
         "wide-fx: edges disc f964: lit lines at column 250 38-150, 300 70-150, 350 none, 390 none"
       ],
       "pin": [
@@ -59226,6 +59227,51 @@
           "find": "x4f + (line - y51) * dx / dy;",
           "replace": "x4f + (line - y51) * dx * 2 / dy;   /* MUT */",
           "why": "the beams' line leans twice as much past the view: they bend at its edge"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "  if (!dy && !s[BR_FX_LINE_ANGLE]) { btFxHalfPlaneLevel(s, buf, w); return; }\n",
+          "replace": "  if (0) btFxHalfPlaneLevel(s, buf, w);   /* MUT */\n",
+          "why": "the frame a beam passes the horizontal has no edges for the sides: the whole side lights up over it (level)"
+        }
+      ]
+    },
+    {
+      "name": "wide-battle-fx-discs-stand-once",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "discs"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/wide_fx_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "wide-fx: discs combo 4A: 34 frames, 9 with a disc in the side, 0 pixels past column 300; f1028: lines at column 250 0-59, 256 0-54, 264 0-46, 280 0-17"
+      ],
+      "pin": [
+        "^wide-fx: discs "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen (a mod): a battle effect's figures drawn into BG3's map stand once -- no mirrored copy of Antipode 3's discs in the side, and the disc the map's edge cuts is whole there",
+      "notes": "2026-12-30 (a MOD, outside the ROM mandate). The effect's program draws the discs into the map's 256 columns at the screen's own place (slot 0's point stays 0), so the sides took them for a picture of the screen and mirrored them. src/battle_fxpic.c tells a picture that covers its lines from one made of figures, and finishes a cut figure about the axis its flipped cells give. disasm/notes/battle_effect_orbit.md sec. 13. Before: 34 of 34 frames with a disc in the side, 209024 pixels past column 300; f1028: 256 0-55, 264 0-61, 280 0-69.",
+      "mutations": [
+        {
+          "file": "src/battle_fxpic.c",
+          "find": "    if (!axis) cut |= e ? CUT_RIGHT : CUT_LEFT;\n",
+          "replace": "    /* MUT: a figure clear of the edge mirrored too */\n",
+          "why": "every figure comes back mirrored where no axis is known: copies in the side"
+        },
+        {
+          "file": "src/battle_fxpic.c",
+          "find": "    const int axis = own[of], ",
+          "replace": "    const int axis = 0 * own[of], ",
+          "why": "the cut disc is mirrored at the edge instead of finished about its axis: two discs run together"
         }
       ]
     },
@@ -59958,14 +60004,14 @@
         },
         {
           "file": "src/battle_effects.c",
-          "find": "    if (past && (bg3Main || sub3) && !gBattleFxBg3Placed) {\n",
-          "replace": "    if (past && (bg3Main || sub3)) {   /* MUT: mirrored above the view */\n",
+          "find": "  CtBattleFxPicMake(pic && !gBattleFxBg3Placed ? h : NULL, gBattleFxBg3Page);\n",
+          "replace": "  CtBattleFxPicMake(pic ? h : NULL, gBattleFxBg3Page);   /* MUT: a placed figure taken for a picture */\n",
           "why": "The taller picture's extra lines mirror the frog upside down above the view (f1170)."
         },
         {
-          "file": "src/battle_effects.c",
-          "find": "      const int far3 = xs < -once || xs >= 256 + once;\n",
-          "replace": "      const int far3 = 0; (void)once;   /* MUT: every copy of the map */\n",
+          "file": "src/battle_fxpic.c",
+          "find": "  if (!c->pic) return xs < -c->once || xs >= 256 + c->once ? CT_FXPIC_NOTHING : xs;\n",
+          "replace": "  if (!c->pic) return xs;   /* MUT: every copy of the map */\n",
           "why": "BG3's 512-column map comes round: the frog's left end shows again past column 384 of a 21:9 picture (f1072)."
         }
       ]
@@ -60076,9 +60122,9 @@
       "notes": "2026-12-13 (docs/ROADMAP.md X5, issue #47; a MOD, outside the ROM mandate). Surveyed every enemy id 00-FF in the forest's fight at 16:9 (tools/wide_fx_cmp.py enemy, every second frame 150-1500; 714 enemy actions, 108 distinct attacks / techs): no frame with an excess of 40, worst 30. Enemy 25's B4 is the one whose BG3 layer leans on btFxRowPixels' mirror beside the view (the Flare's fix): without it 27 frames reach 40 (worst 141).",
       "mutations": [
         {
-          "file": "src/battle_effects.c",
-          "find": "      mir3 = 1;\n",
-          "replace": "      mir3 = 0;\n",
+          "file": "src/battle_fxpic.c",
+          "find": "  if (c->whole) { x &= 511;",
+          "replace": "  if (c->whole) { if (x < 0 || x > 255) return CT_FXPIC_NOTHING; x &= 511;   /* MUT */",
           "why": "No mirror beside the view: enemy 25's B4 stops at column 255 (27 frames with an excess of 40 or more, worst 141)."
         }
       ]
@@ -77071,9 +77117,9 @@
           "why": "a fight's own effects (a spell's window and colour math) go on into the extra lines, as into the sides"
         },
         {
-          "file": "src/battle_effects.c",
-          "find": "      if (!own) ly = line < 0 ? -1 - line : 447 - line;",
-          "replace": "      ;   /* MUT */",
+          "file": "src/battle_fxpic.c",
+          "find": "== LINE_WHOLE) *ly = in;",
+          "replace": "== LINE_WHOLE) {}   /* MUT */",
           "why": "a line past the screen with no BG3 of its own takes the screen's line mirrored at its edge"
         }
       ],

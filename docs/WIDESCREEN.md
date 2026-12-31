@@ -193,11 +193,12 @@ box alone (`CT_OBJ_OFF_BOX`, field.c; check `wide-box-keeps-what-stands-beside-i
 The `$C3` stages (the race, the panoramas, the ending) draw their sides from their own layers at their own scroll
 (`seq_pic.c`, `g_seqPicWideSide`); a stage's scene layer whose map is one screen wide is left out of the sides instead
 of repeated (`g_seqPicWideSkip`: the Black Omen panorama's machinery). A fight's arena is composed as wide as the
-picture round the battle's own 256 view, its colour math and the HUD's bands by line (`CtBattleLinesFill`). An effect that
-fills BG3's map only across the view (the Flare's fire) goes on in the sides with the view's own columns mirrored at its
-edges, on the lines where BG3 has no pixel of its own beside the view -- unless the effect's program has placed or moved
-it: such a figure (Frog Squash's frog, an iceberg, a bolt) stands in one place and is drawn once
-(disasm/notes/battle_effect_orbit.md sec. 13). An effect's shape goes on in the sides with its own edges: a window's
+picture round the battle's own 256 view, its colour math and the HUD's bands by line (`CtBattleLinesFill`). An effect whose
+picture covers BG3 from side to side (the Flare's fire, a flood) goes on in the sides as its own mirror. One made of figures
+(Antipode 3's discs, Fire 2's blasts, bolts) shows each once: a figure clear of the edge is not repeated, one the edge cuts
+goes on alone, finished about its own axis where its map cells have one (`src/battle_fxpic.c`; checks
+`wide-battle-fx-discs-stand-once`, `wide-battle-fx-flare-reaches-the-sides`). A figure the effect's program has placed or
+moved (Frog Squash's frog, an iceberg) stands in one place and is drawn once (disasm/notes/battle_effect_orbit.md sec. 13). An effect's shape goes on in the sides with its own edges: a window's
 edge is a byte, cut at the view's columns 0 and 255, so the ops whose shapes go past them -- the circles of op 8B (Aura
 Whirl's ring, the Flare's disc) and the half-planes of op 97 (Lightning 2's beams) -- keep the edges before the cut for
 the sides alone (`s_fxSide`, `btFxSideEdges`; check `wide-battle-fx-shapes-keep-their-form-in-the-sides`). The display's
