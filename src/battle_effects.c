@@ -10,6 +10,7 @@
 #include "battle.h"
 #include "battle_fxmix.h"
 #include "battle_fxpic.h"
+#include "battle_fxscatter.h"
 #include "rom_verify.h"
 #include "rom_census.h"
 #include "lz.h"          // ct_lz_decompress: the effect sheets and the swapped backgrounds
@@ -277,7 +278,7 @@ const uint8_t* CtBattleArenaFillWords(const uint8_t* mem) { return (mem && mem =
 // figure the effect's program has placed or moved since it was armed. The shake `$CCAC` is not the program's.
 // battle_effect_orbit.md sec. 13.
 static int gBattleFxBg3Placed;
-static int gBattleFxBg3Page;                 // ...and which 256-column half of the map the picture is on: 0, or 1 (the offset 0100)
+static int gBattleFxBg3At[2];                // ...and the program's own offset of the layer, x and y
 void battleScrollFill(CtBattleHost* h) {
   uint8_t* s = h->mem;
   memcpy(gArenaFillWords, s + 0x2C70, sizeof gArenaFillWords); gArenaFillMem = s;
@@ -289,7 +290,7 @@ void battleScrollFill(CtBattleHost* h) {
   if (var == 0) { v4D = (W(0x2C78) + W(0xCCAC)) & 0xFFFF; v4F = (W(0x2C7A) + W(0xCCAE)) & 0xFFFF; }   // CD/06F4-0704
   else { v4D = (W(0xCA5A) + W(0xCA5E) + W(0xCCAC)) & 0xFFFF; v4F = (W(0xCA5C) + W(0xCA60) + W(0xCCAE)) & 0xFFFF;      // CD/079C-07B4
          if (W(0xCA5A) || (W(0xCA5E) & 0xFF)) gBattleFxBg3Placed = 1; }
-  gBattleFxBg3Page = ((v4D - W(0xCCAC)) >> 8) & 1;
+  gBattleFxBg3At[0] = (int16_t)(v4D - W(0xCCAC)); gBattleFxBg3At[1] = (int16_t)(v4F - W(0xCCAE));
   #define PUT(a, v) do { s[a] = (uint8_t)(v); s[(a) + 1] = (uint8_t)((v) >> 8); } while (0)
   // Note: every variant leaves the six words in the direct page ($45..$4F, 16-bit), and they outlive the NMI (D1/E7A9
   // saves and restores only $00-$2A): the program runner, later in the same service, meets $46 as the high byte of op
@@ -788,6 +789,7 @@ static int battleFxBg3Pixel(const CtBattleHost* h, int x, int line, int bg3sc, i
 }
 // ...and the tile's priority bit (map word bit 13) into *pri when asked.
 static int battleFxBg3PixelP(const CtBattleHost* h, int x, int line, int bg3sc, int hs, int vs, int big, int* pri) {
+  if (x >= CT_FXPIC_COLOUR) { if (pri) *pri = (x & CT_FXSCATTER_FRONT) != 0; return x & (CT_FXSCATTER_FRONT - 1); }   // (a scatter's, past the screen)
   int lx = (x + hs) & 0x3FF, ly = (line + vs) & 0x3FF;
   int tb = big ? 4 : 3, hb = big ? 0x200 : 0x100;
   int wider = bg3sc & 1, higher = (bg3sc >> 1) & 1;
@@ -1402,7 +1404,7 @@ void CtBattleLinesFill(CtFrameFight* o, const uint8_t* mem, const CtBattleHost* 
       if (o->own[line]) o->regs[line] = btFxBandRow(o, mem, BT_FX_LAST_READ, line);
   int pic = 0;                                                     // (BG3 with 16-pixel tiles on a line of the arena's)
   for (int line = 0; line < H && !pic; line++) pic = o->own[line] && ((o->regs[line].TM | o->regs[line].TS) & 0x04) && (o->regs[line].reg[0x05] & 0x40);
-  CtBattleFxPicMake(pic && !gBattleFxBg3Placed ? h : NULL, gBattleFxBg3Page);
+  CtBattleFxPicMake(pic ? h : NULL, gBattleFxBg3Placed, gBattleFxBg3At[0], gBattleFxBg3At[1]);
   // For the mods that show the arena on the HUD band's lines (the widescreen's sides, a lowered window): the arena's effect as
   // the nearest arena row has it (a tech's flash covers the whole screen). The
   // arena's setup is the TM, CGWSEL and CGADSUB most arena rows carry, so a band's edge line with its own setup (the

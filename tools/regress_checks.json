@@ -59237,7 +59237,7 @@
       ]
     },
     {
-      "name": "wide-battle-fx-discs-stand-once",
+      "name": "wide-battle-fx-scatter-spreads-over-the-sides",
       "tier": "full",
       "argv": [
         "python",
@@ -59252,26 +59252,112 @@
         "tools/battle_ab.py"
       ],
       "expect": [
-        "wide-fx: discs combo 4A: 34 frames, 9 with a disc in the side, 0 pixels past column 300; f1028: lines at column 250 0-59, 256 0-54, 264 0-46, 280 0-17"
+        "wide-fx: discs combo 4A: 34 frames, 34 with a disc past column 300; covered: view 24%, side 35%, of it the view's mirror 31%; f1028: lines at column 250 0-59, 256 0-54, 264 0-84, 280 0-112"
       ],
       "pin": [
         "^wide-fx: discs "
       ],
       "timeout_s": 300,
-      "note_pass": "the widescreen (a mod): a battle effect's figures drawn into BG3's map stand once -- no mirrored copy of Antipode 3's discs in the side, and the disc the map's edge cuts is whole there",
-      "notes": "2026-12-30 (a MOD, outside the ROM mandate). The effect's program draws the discs into the map's 256 columns at the screen's own place (slot 0's point stays 0), so the sides took them for a picture of the screen and mirrored them. src/battle_fxpic.c tells a picture that covers its lines from one made of figures, and finishes a cut figure about the axis its flipped cells give. disasm/notes/battle_effect_orbit.md sec. 13. Before: 34 of 34 frames with a disc in the side, 209024 pixels past column 300; f1028: 256 0-55, 264 0-61, 280 0-69.",
+      "note_pass": "the widescreen (a mod): an effect that scatters figures over the screen (Antipode 3's discs) scatters more past it by its own life, moments and spacing -- no mirror of the view's, and the disc the view's edge cuts is whole",
+      "notes": "2026-12-30 (a MOD, outside the ROM mandate; the owner's decision: spread over the sides, not as a reflection, by the same scattering logic). Such an effect is a flip-book of BG3 pages (CD/107D's layout, a page an op of the program's CD/1674 -> CD/0607): src/battle_fxscatter.c reads the one life its figures share and their births back from the pages and gives the sides births of their own. disasm/notes/battle_effect_orbit.md sec. 14. The mirror's share is what chance gives at that cover (a copy reads 100%). Before: the view's discs alone, 0 frames past column 300; before that their mirrored copies.",
       "mutations": [
         {
           "file": "src/battle_fxpic.c",
-          "find": "    if (!axis) cut |= e ? CUT_RIGHT : CUT_LEFT;\n",
-          "replace": "    /* MUT: a figure clear of the edge mirrored too */\n",
-          "why": "every figure comes back mirrored where no axis is known: copies in the side"
+          "find": "  s_pic.scatter = h && CtBattleFxScatterMake(h, x, y);\n",
+          "replace": "  s_pic.scatter = 0;   /* MUT: no effect is a scatter */\n",
+          "why": "the discs stand on the view alone: none past column 300"
+        },
+        {
+          "file": "src/battle_fxscatter.c",
+          "find": "    if (i < b->from || i >= s_stages) continue;\n",
+          "replace": "    if (i < b->from || i >= s_stages || b->h) continue;   /* MUT: the game's own alone */\n",
+          "why": "the births around the page are never drawn: the side keeps only the discs the edge cuts"
+        }
+      ]
+    },
+    {
+      "name": "wide-battle-fx-bolt-stands-once",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_fx_cmp.py",
+        "bolts"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/wide_fx_cmp.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "wide-fx: bolts f815: 489 pixels in the side",
+        "wide-fx: bolts f845: 0 pixels in the side"
+      ],
+      "pin": [
+        "^wide-fx: bolts "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the widescreen (a mod): a figure drawn once into BG3's map (Shock's bolts) stands once -- not repeated in the side when it is clear of the view's edge, going on alone when the edge cuts it",
+      "notes": "2026-12-30 (a MOD, outside the ROM mandate). Effect 22's bolts are single drawings with no life they share, so they are no scatter (disasm/notes/battle_effect_orbit.md sec. 13 and 14): src/battle_fxpic.c mirrors only the pixels joined to the map's edge. Before: every bolt mirrored in the side.",
+      "mutations": [
+        {
+          "file": "src/battle_fxpic.c",
+          "find": "  return (s_pic.px[c->row][x] & cut) == cut ? x + c->page0 : CT_FXPIC_NOTHING;\n",
+          "replace": "  return x + c->page0;   /* MUT: every figure mirrored */\n",
+          "why": "the bolt clear of the edge comes back mirrored in the side"
         },
         {
           "file": "src/battle_fxpic.c",
-          "find": "    const int axis = own[of], ",
-          "replace": "    const int axis = 0 * own[of], ",
-          "why": "the cut disc is mirrored at the edge instead of finished about its axis: two discs run together"
+          "find": "  markCut(CUT_RIGHT, open);\n",
+          "replace": "  /* MUT: no figure is cut by the right edge */\n",
+          "why": "the bolt the edge cuts stops there"
+        }
+      ]
+    },
+    {
+      "name": "battle-fx-scatters-read-back",
+      "tier": "quick",
+      "argv": [
+        "build/ct.exe",
+        "--sweepfxscatter"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "fxscatter effect 00: 19 pages, 7 stages, 8 births on the page and 31 around it (0 reach into it); 68 of the page's 262295 pixels drawn otherwise",
+        "fxscatter effect 1C: 13 pages, 8 stages, 29 births on the page and 112 around it (0 reach into it); 8 of the page's 97260 pixels drawn otherwise",
+        "fxscatter effect 3F: 13 pages, 8 stages, 22 births on the page and 56 around it (0 reach into it); 388 of the page's 70160 pixels drawn otherwise",
+        "fxscatter effect 66: 19 pages, 7 stages, 8 births on the page and 31 around it (0 reach into it); 68 of the page's 262295 pixels drawn otherwise",
+        "fxscatter effect 77: 13 pages, 8 stages, 22 births on the page and 56 around it (0 reach into it); 388 of the page's 70160 pixels drawn otherwise",
+        "sweepfxscatter: 5 of 139 effects are scatters"
+      ],
+      "pin": [
+        "^fxscatter ",
+        "^sweepfxscatter:"
+      ],
+      "timeout_s": 60,
+      "note_pass": "of the 139 battle effects' BG3 pages the five that scatter one figure's life over the screen are told apart, read back to the pixel but for figures that meet, and none of the births around the page reaches into it",
+      "notes": "2026-12-30 (the widescreen's scatter, a MOD: the vanilla picture runs none of this). Builds every effect's pages as CD/107D does and reads them with src/battle_fxscatter.c. Effects 00 / 66 (Antipode 3; an enemy's 49), 1C (Fire 2), 3F / 77 (enemy techs 43, 9A). The pixels drawn otherwise are cells the game's pages give to one of two figures that meet. disasm/notes/battle_effect_orbit.md sec. 14.",
+      "mutations": [
+        {
+          "file": "src/battle_fxscatter.c",
+          "find": "      if (at[j].page == at[i].page + 1 && ",
+          "replace": "      if (at[j].page == at[i].page + 2 && ",
+          "why": "a stage is followed by the one a page later: read two pages apart, the life loses its stages"
+        },
+        {
+          "file": "src/battle_fxscatter.c",
+          "find": "up = y0 <= 2 ? ABOVE : 0,",
+          "replace": "up = ABOVE,",
+          "why": "Lavos' rain falls on the page's lower rows only: blasts would stand above rows the game leaves free"
+        },
+        {
+          "file": "src/battle_fxscatter.c",
+          "find": "        while (b.y + h > 0 && b.y - h < 2 * N && b.x + w > 0 && b.x - w < 2 * N);\n",
+          "replace": "        while (0);   /* MUT: anywhere */\n",
+          "why": "a birth of the sides reaches into the page, where the 256 columns must stay the game's"
         }
       ]
     },
@@ -60003,9 +60089,9 @@
           "why": "Frog Squash's anchor is 0: its frog is moved by the offset `$CA5E` alone, and comes back mirrored in the sides."
         },
         {
-          "file": "src/battle_effects.c",
-          "find": "  CtBattleFxPicMake(pic && !gBattleFxBg3Placed ? h : NULL, gBattleFxBg3Page);\n",
-          "replace": "  CtBattleFxPicMake(pic ? h : NULL, gBattleFxBg3Page);   /* MUT: a placed figure taken for a picture */\n",
+          "file": "src/battle_fxpic.c",
+          "find": "  if (!h || placed || s_pic.scatter) { s_pic.on = 0; return; }\n",
+          "replace": "  if (!h || s_pic.scatter) { s_pic.on = 0; return; }   /* MUT: a placed figure taken for a picture */\n",
           "why": "The taller picture's extra lines mirror the frog upside down above the view (f1170)."
         },
         {

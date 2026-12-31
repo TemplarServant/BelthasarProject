@@ -18,8 +18,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The shapes of battle techs keep their form at the sides of the picture: Aura Whirl's ring, the Flare's disc and the other
   circles stay round, and the beams of Lightning 2 go on along their own line. They turned into flat bars past the game's own
   picture. In the taller picture they close above the game's own lines too.
-- A battle tech's discs, bolts and blasts stand once: Antipode 3, Fire 2, Shock, Dino Tail and Supervolt showed copies of
-  them at the sides of the picture. One that crosses the edge of the game's own picture is whole there. Fire and hearts that
+- The discs of Antipode 3 and the blasts of Fire 2 spread over the sides of the picture too, with places of their own: the sides
+  showed copies of the game's. One that crosses the edge of the game's own picture is whole there.
+- The bolts of Shock and Supervolt and the tail of Dino Tail stand once; the sides showed copies of them. Fire and hearts that
   cover the screen still cover the sides.
 - For one frame of Lightning 2, where a beam passes the level, the whole side lit up; it no longer does.
 - With the battle windows at the top, the rings of light keep their colours beside them: Aura Whirl's was one flat dark patch

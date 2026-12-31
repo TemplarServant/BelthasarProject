@@ -194,10 +194,11 @@ The `$C3` stages (the race, the panoramas, the ending) draw their sides from the
 (`seq_pic.c`, `g_seqPicWideSide`); a stage's scene layer whose map is one screen wide is left out of the sides instead
 of repeated (`g_seqPicWideSkip`: the Black Omen panorama's machinery). A fight's arena is composed as wide as the
 picture round the battle's own 256 view, its colour math and the HUD's bands by line (`CtBattleLinesFill`). An effect whose
-picture covers BG3 from side to side (the Flare's fire, a flood) goes on in the sides as its own mirror. One made of figures
-(Antipode 3's discs, Fire 2's blasts, bolts) shows each once: a figure clear of the edge is not repeated, one the edge cuts
-goes on alone, finished about its own axis where its map cells have one (`src/battle_fxpic.c`; checks
-`wide-battle-fx-discs-stand-once`, `wide-battle-fx-flare-reaches-the-sides`). A figure the effect's program has placed or
+picture covers BG3 from side to side (the Flare's fire, a flood) goes on in the sides as its own mirror. One that scatters
+figures over the screen (Antipode 3's discs, Fire 2's blasts) scatters more past it, by the same life, pace and spacing and at places
+of their own (`src/battle_fxscatter.c`; battle_effect_orbit.md sec. 14). Any other figure (a bolt, a tail) shows once: clear of the
+edge it is not repeated, cut by the edge it goes on alone (`src/battle_fxpic.c`; checks
+`wide-battle-fx-scatter-spreads-over-the-sides`, `wide-battle-fx-flare-reaches-the-sides`). A figure the effect's program has placed or
 moved (Frog Squash's frog, an iceberg) stands in one place and is drawn once (disasm/notes/battle_effect_orbit.md sec. 13). An effect's shape goes on in the sides with its own edges: a window's
 edge is a byte, cut at the view's columns 0 and 255, so the ops whose shapes go past them -- the circles of op 8B (Aura
 Whirl's ring, the Flare's disc) and the half-planes of op 97 (Lightning 2's beams) -- keep the edges before the cut for
