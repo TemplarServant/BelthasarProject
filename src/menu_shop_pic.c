@@ -1,6 +1,5 @@
 // menu_shop_pic.c - the drawer of the shop (screen $0C; docs/DECOUPLING_PLAN.md, phase P3). It reads its frame part
-// (frame.h CtFrameShop) alone, filled once a frame by menu_shop.c's CtMenuShopFill. The part
-// borrows the two tilemaps the machine keeps (CtFrameShop bg1 / bg3): good for the frame they were filled in.
+// (frame.h CtFrameShop) alone, filled once a frame by menu_shop.c's CtMenuShopFill.
 #include <string.h>
 #include "romview.h"
 #include "menu.h"
@@ -168,7 +167,7 @@ static void shopDrawBg3(const CtMenuHost* h, uint8_t* fb, const CtFrameShop* f) 
 }
 
 void CtMenuDrawShop(const CtMenuHost* host, uint8_t* fb, const CtFrameShop* f) {
-  if (!host || !fb || !f->bg1) return;
+  if (!host || !fb) return;
   CtMenuHost art = *host; art.mem = NULL;                   // (the text and the art alone)
   const CtMenuHost* h = &art;
   // The backdrop first (CGRAM 0, black): the chrome's map leaves columns 31-32 transparent, and the PPU shows the

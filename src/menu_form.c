@@ -276,8 +276,8 @@ void CtMenuExchFill(const CtMenuHost* h, const CtMenuExchState* s, CtFrameExchMe
     f->waveV = (m[MR_BG3_VOFS] | (m[MR_BG3_VOFS + 1] << 8)) & 0x3FF;
     uint8_t tbl[32]; mExchWaveTable(m, h->rom, h->romLen, s->waveNext, tbl);
     for (int y = 0; y < 16; y++) f->waveH[y] = (tbl[2 * y] | (tbl[2 * y + 1] << 8)) & 0x3FF;
-    f->waveMap = m + MR_BG3_MAP_BUF;
-    f->waveChr = m + MR_FORM_WAVE_CHR;
+    memcpy(f->waveMap, m + MR_BG3_MAP_BUF, sizeof f->waveMap);
+    memcpy(f->waveChr, m + MR_FORM_WAVE_CHR, sizeof f->waveChr);
     for (int i = 0; i < 32; i++)
       f->wavePal[i >> 2][i & 3] = (uint16_t)(m[MR_CGRAM_SHADOW + i * 2] | (m[MR_CGRAM_SHADOW + 1 + i * 2] << 8));
   }
@@ -288,7 +288,7 @@ void CtMenuExchFill(const CtMenuHost* h, const CtMenuExchState* s, CtFrameExchMe
       int a = MR_BG1_MAP_BUF + ((21 + r) * 32 + 6 + k) * 2;
       f->promptCell[r][k] = (uint16_t)(m[a] | (m[a + 1] << 8));
     }
-  f->promptChr = m + MR_VWF_STRIP_BUF;
+  memcpy(f->promptChr, m + MR_VWF_STRIP_BUF, sizeof f->promptChr);
 }
 
 // The Form screen as its widgets: the ribbon's preview (opt 4) is the same part with no hand. C2/CC4F dims the rows

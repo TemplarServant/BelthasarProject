@@ -994,7 +994,8 @@ void CtMenuShopFill(const CtMenuHost* h, const CtMenuShop* s, CtFrameShop* f) {
     f->statKind = cls == 0 ? 0 : cls <= 2 ? 1 : -1;
     f->stat = (s->curId < 148) ? ctEqPower[s->curId] : 0;                        // C2/DF7C: $7C00[id] -> $0D4D
   }
-  f->bg1 = s->v1; f->bg3 = s->v3;
+  memcpy(f->bg1, s->v1, sizeof f->bg1);
+  memcpy(f->bg3, s->v3, sizeof f->bg3);
   // The description (C2/F2F3 -> C2/FA49; mShopDesc / mShopDescTick): as many characters as the string task has typed.
   if (s->descCur && s->descN > 0 && mItemDesc(s->descCur, f->desc, sizeof f->desc) && s->descN < (int)strlen(f->desc))
     f->desc[s->descN] = 0;

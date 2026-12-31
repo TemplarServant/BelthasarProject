@@ -634,8 +634,6 @@ int CtMenuItemName(const uint8_t* rom, long romLen, int id, char* out, int cap);
 // Opened by event op 0xC8 $80-$BF (the shop number = operand & $3F). The fields carry the ROM's RAM names.
 // Every substate is ported: 0-5 (build, Buy/Sell, buy list, sell list, sell quantity, buy quantity) and the
 // equip sub-mode 6-8 (Up/Down on Buy/Sell -> C2/E017: the party row, the gear rows, the candidate list).
-#define CT_SHOP_BG1_ROWS 48                   // the BG1 buffer rows the shop's DMA records reach ($2E00.., rows 0-47)
-#define CT_SHOP_BG3_ROWS 26                   // the BG3 buffer rows C2:FC1B uploads ($4E00.., rows 0-25)
 typedef struct CtMenuShop {
   int shopNo;                 // $71 (= $0A01)
   int sub;                    // the live substate $7E:00BE
@@ -705,7 +703,7 @@ void CtMenuShopFrame(CtMenuShop* s, uint8_t* mem, const uint8_t* glb, const uint
 // The shell's P frame (C2/D52B spawns the down-arrow task with the fade-in): that task's first step.
 void CtMenuShopSpawnFrame(CtMenuShop* s);
 // The picture: the fill turns the machine and the WRAM image into the frame's part (frame.h), the drawer
-// (menu_shop_pic.c) draws the part, its backdrop and BG2 chrome included. The part points into `s` (its tilemaps).
+// (menu_shop_pic.c) draws the part, its backdrop and BG2 chrome included.
 void CtMenuShopFill(const CtMenuHost* h, const CtMenuShop* s, CtFrameShop* f);
 void CtMenuDrawShop(const CtMenuHost* h, uint8_t* fb, const CtFrameShop* f);
 // The ROM's per-item price rule C2/DB9F (word $7F:01CD multiplier) and the sell price C2/DF51.

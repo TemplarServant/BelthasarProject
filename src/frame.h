@@ -651,21 +651,22 @@ typedef struct CtFrameFormMenu {
   CtFrameFormMember member[3];
   CtFrameHand nav, picked;      // the cursor's hand, and the blinking one on the member picked first
 } CtFrameFormMenu;
-typedef struct CtFrameExchMenu {
+#define CT_EXCH_WAVE_CHR_BYTES 0x5000
+#define CT_EXCH_PROMPT_TILES 0x40
+typedef struct CtFrameExchMenu {   // 26 KB: keep it off the stack
   CtFrameFormMember active[3], reserve[4];   // the party's column and the reserves' rows in view
   CtFrameHand nav, picked;      // as the Form's; on the reserves' column a hand is drawn mirrored
   int navFlip, pickedFlip;
   int figure;                   // the hooded figure beside the prompt is up
-  // The wave behind the windows (BG3): the tilemap and the 2bpp characters are the menu's buffers, borrowed for the
-  // frame.
+  // The wave behind the windows (BG3): its tilemap and its 2bpp characters.
   int wave;                     // it is set up
   int waveV, waveH[16];         // its V scroll, and its H scroll on the picture's line y, [y & 15]
-  const uint8_t* waveMap;       // 32 x 32 cells, a little-endian word each
-  const uint8_t* waveChr;       // 0x5000 bytes, 16 a tile
+  uint8_t waveMap[32 * 32 * 2]; // the cells, a little-endian word each
+  uint8_t waveChr[CT_EXCH_WAVE_CHR_BYTES];   // 16 bytes a tile
   uint16_t wavePal[8][4];       // its palettes' colours, BGR555
-  // The prompt's text, typed by the VWF: 4 rows of 8 cells whose tiles (0x100 on) are in the strip, borrowed as well.
+  // The prompt's text, typed by the VWF: 4 rows of 8 cells whose tiles (0x100 on) are in the strip.
   uint16_t promptCell[4][8];
-  const uint8_t* promptChr;     // 0x40 4bpp tiles, 32 bytes each
+  uint8_t promptChr[CT_EXCH_PROMPT_TILES * 32];   // 4bpp tiles, 32 bytes each
 } CtFrameExchMenu;
 
 // The Config screen (menu screen 4): every setting's place on it, the hand, and the bar that names one of them. Filled
@@ -740,7 +741,9 @@ typedef struct CtFrameSaveMenu {
 // The shop (screen $0C, C2/D52B) as what it shows. Filled once a frame by CtMenuShopFill (menu_shop.c) from the shop's
 // machine and the WRAM image; drawn by menu_shop_pic.c, which reads neither. The party's panels, the equip sub-mode's
 // gear, stat and candidate rows are not told as values: the machine writes them once into its two text buffers and reads
-// them back, as the ROM does, so for those the part is the machine's own copy of what VRAM shows (bg1 / bg3, not copied).
+// them back, as the ROM does, so for those the part holds a copy of what VRAM shows (bg1 / bg3).
+#define CT_SHOP_BG1_ROWS 48     // the BG1 buffer rows the shop's DMA records reach ($2E00.., rows 0-47)
+#define CT_SHOP_BG3_ROWS 26     // the BG3 buffer rows C2:FC1B uploads ($4E00.., rows 0-25)
 enum { CT_SHOP_CHOOSE = 0, CT_SHOP_BUY = 1, CT_SHOP_SELL = 2, CT_SHOP_EQUIP = 3 };
 typedef struct CtFrameShopRow { uint8_t id; int price; } CtFrameShopRow;   // id 0 = a blank row
 typedef struct CtFrameShopMember {
@@ -765,8 +768,8 @@ typedef struct CtFrameShop {
   CtFrameScrollbar bar;
   CtFrameHand hand;
   CtFrameHand arrow;            // the down arrow under the list, on its blink
-  const uint16_t (*bg1)[32];    // tilemap rows as VRAM holds them: 2 (the "E" marks), 24-25 (the panels), 32-47 (the gear)
-  const uint16_t (*bg3)[32];    // the candidate list's
+  uint16_t bg1[CT_SHOP_BG1_ROWS][32];   // tilemap rows as VRAM holds them: 2 (the "E" marks), 24-25 (the panels), 32-47 (the gear)
+  uint16_t bg3[CT_SHOP_BG3_ROWS][32];   // the candidate list's
 } CtFrameShop;
 
 // What HDMA writes into the picture's registers in a sequence stage's frame (the race, entries 3-7, the endings, the gate

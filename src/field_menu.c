@@ -432,7 +432,7 @@ void fieldMenuExchDraw(const FieldMain* fm, const CtMenuHost* mh, uint8_t* fb) {
     .waveNext = fm->menuExchWaveP >= 0 && !((fm->frameNo + 1 - fm->menuExchWaveP) & 1) &&
                 fm->menuExchSong != 2 && !fm->menuExchHold,                  // (the task's next step)
     .figure = fm->menuExchFig };
-  CtFrameExchMenu f;
+  static CtFrameExchMenu f;                                // (26 KB)
   CtMenuExchFill(mh, &st, &f);
   CtMenuDrawExch(mh, fb, &f);
 }
@@ -524,7 +524,7 @@ void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh, int hoverOld
     else memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
   } else
   if (fm->menuScreen == 0x0C) {                                    // the shop (screen $0C)
-    CtFrameShop f;
+    static CtFrameShop f;                                          // (its two tilemaps: 5 KB)
     CtMenuShopFill(mh, &menuShop, &f);
     CtMenuDrawShop(mh, fm->fb, &f);
   }
