@@ -9603,7 +9603,7 @@
       "mutations": [
         {
           "file": "src/menu_config_pic.c",
-          "find": "  if (f->barName[0]) mBarVwf(h, fb, f->barName, MI_HX + 40, 188, ctLoaderVwfTone);\n  if (f->barValue[0]) mBarVwf(h, fb, f->barValue, f->barValueX, 188, ctMenuVwfYellow);",
+          "find": "  if (f->barName[0]) mBarVwf(h, fb, f->barName, MI_HX + 40, 188, ctLoaderVwfTone);\n  if (f->barValue[0]) {\n    uint8_t yellow[4][3];\n    CtMenuYellowPal(h->rom, h->romLen, yellow);\n    mBarVwf(h, fb, f->barValue, f->barValueX, 188, yellow);\n  }",
           "replace": "  // MUT: the 8x8 font, the value right-aligned\n  if (f->barName[0]) mText(h, fb, f->barName, MI_HX + 40, 188);\n  if (f->barValue[0]) mText(h, fb, f->barValue, MI_HX + 230 - 8 * (int)strlen(f->barValue), 188);",
           "why": "puts the bottom bar back on the 8x8 font with the value right-aligned at MI_HX+230, i.e. drops C2/F943's VWF name + (pen & ~7) + 16 value placement and the yellow ramp"
         },
@@ -64124,7 +64124,7 @@
         "tools/changelog_released.py"
       ],
       "expect": [
-        "changelog: released text from [1.0.0] down: 5c59013b60ef3e41"
+        "changelog: released text from [1.0.0] down: fea0e6f8de9f1050"
       ],
       "pin": [
         "^changelog: released text"

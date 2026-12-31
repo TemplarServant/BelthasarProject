@@ -603,12 +603,12 @@ void drawMenuGlyphDim2(uint8_t* fb, int code, int x, int y) {
 void drawMenuGlyphCyan(uint8_t* fb, int code, int x, int y) {
   drawMenuGlyphP(fb, code, x, y, ctShopTextPal[TEXT_PAL_CYAN]);
 }
-// Yellow variant = the ROM item-menu palette #2 (usable-item text). CGRAM ramp from ROM FF/CBB4
-// (words 0000/0084/0131/03FF, BGR555->RGB888 (v<<3)|(v>>2)): shadow 33,33,0 / anti-alias 140,74,0 /
-// body 255,255,0. The item list draws a field-usable item ($7700[id]&0x02) in this palette (C2/AE83).
+// Yellow (FF/CBB4, CtMenuYellowPal): the item list draws a field-usable item ($7700[id]&0x02) in this palette (C2/AE83).
 void drawMenuGlyphYellow(uint8_t* fb, int code, int x, int y) {
-  static const uint8_t PAL[4][3] = {{0,0,0},{33,33,0},{140,74,0},{255,255,0}};
-  drawMenuGlyphP(fb, code, x, y, PAL);
+  uint8_t pal[4][3]; long romLen = 0;
+  const uint8_t* rom = CtBattleRom(&romLen);
+  CtMenuYellowPal(rom, romLen, pal);
+  drawMenuGlyphP(fb, code, x, y, pal);
 }
 // Save-screen text = the Save screen's BG3 palette 4 (menu_open_items.md 4.2): the same three tones as the shop's palette 1.
 void drawMenuGlyphSave(uint8_t* fb, int code, int x, int y) {

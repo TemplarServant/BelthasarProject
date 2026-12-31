@@ -13,8 +13,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ## [1.0.0] - 2027-01-01
 
 The main story plays from New Game to "The End" as on the cartridge: one route of 161 parts and 62 side branches was played on both
-and compared, picture by picture where each part ends. The game's data does not change: coming from 0.39.0 or later, nothing is
-asked and nothing has to be made again. Your saves and options are kept.
+and compared, picture by picture where each part ends.
+
+**The game's data changes.** On Windows and Linux the setup screen opens by itself the first time, says why, and asks for your ROM
+once more (about 10-30 minutes). On Android, copy the new `ct_assets.dat` made by this version to the phone and choose it in the
+app. Your saves and options are kept.
 
 ### Options
 - An option is saved as you change it, not only when the options' menu closes. On Android, an app swiped away with the menu open
@@ -22,6 +25,7 @@ asked and nothing has to be made again. Your saves and options are kept.
 - The options' file is replaced whole: a stop in the middle of a write no longer leaves it cut.
 
 ### Under the hood
+- The last three colours of the menus that were in the program are read from your own game data: the program carries none of them.
 - The game decides each picture first and draws it afterwards, in rooms, fights, the world map, the special scenes and the menus.
   Nothing looks or plays differently: it makes the drawing easier to change, for art packs and mods to come.
 

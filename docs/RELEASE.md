@@ -181,10 +181,9 @@ columns of a struct, against the ROM and the decompressed data) found these in t
 | `C2/8555` | `src/player.c` `MASK` | the WRAM addresses its instructions read |
 | `$7E:5654` | `src/seq_endingpic.c`, `src/seq_entry4pic.c` | the PPU registers its instructions write, in order |
 
-Still to move to the data, with its next revision: `FF/CBB4`, the three colours of a usable item's name
-(`src/host_text.c` `drawMenuGlyphYellow`). It is too short for the search to list.
-To leave the source with the next version, no data needed: `kLuccaLadder` (`src/battle_draw.c`), the eight poses a self-check
-expects.
+Out of the source with 1.0.0: `FF/CBB4`, the yellow of a usable item's name (`src/menu.c` `CtMenuYellowPal` reads it from the
+data; it was too short for the search to list), and the eight poses a self-check of `src/battle_draw.c` expected (it holds
+their hash).
 
 The search is `tools/release/fine_search.py`. It is a required step of every release, on the programs of the three packages.
 Run it on the day's main and on trial packages, before the release is built, not after the route:

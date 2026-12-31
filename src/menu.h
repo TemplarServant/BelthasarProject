@@ -33,7 +33,7 @@ typedef struct CtMenuHost {
   void (*drawGlyph)(uint8_t* fb, int code, int x, int y);    // 8x8 menu-font glyph, CT charset code (bright pal0)
   void (*drawGlyphDim)(uint8_t* fb, int code, int x, int y); // same glyph in the dim pal4 (non-focused party panel)
   void (*drawGlyphDim2)(uint8_t* fb, int code, int x, int y);// a lighter dim (140,148,148): Equip non-selected gear
-  void (*drawGlyphYellow)(uint8_t* fb, int code, int x, int y);// yellow (ROM FF/CBB4): field-usable item names
+  void (*drawGlyphYellow)(uint8_t* fb, int code, int x, int y);// yellow (CtMenuYellowPal): field-usable item names
   void (*drawGlyphCyan)(uint8_t* fb, int code, int x, int y); // BG palette 2 (0,255,255): a stat the previewed gear raises
   void (*drawGlyphSave)(uint8_t* fb, int code, int x, int y); // Save-screen text (entered-Save CGRAM pal4: 231 body;
                              // the non-cursor rows are dimmed by CtMenuDrawSave's half-math band, not a palette)
@@ -726,4 +726,6 @@ int  CtMenuSprShown(int charId);
 // (the menu entry writes $0407 = FF at C0/1946; the field resume clears it, C0/2844).
 void CtMenuClockTick(uint8_t* mem);
 
+// The yellow text's four colours from the game's data, RGB (menu.c).
+void CtMenuYellowPal(const uint8_t* rom, long romLen, uint8_t pal[4][3]);
 #endif
