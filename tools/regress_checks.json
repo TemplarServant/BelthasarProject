@@ -63582,7 +63582,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 895 check(s) read 317 state file(s): 252 made by recipes, 65 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 898 check(s) read 317 state file(s): 252 made by recipes, 65 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -78067,7 +78067,7 @@
         "map-keep light: 301 frames, 226 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep still: 201 frames, 42 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep margins: 201 frames, 82 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
-        "map-keep pack: 201 frames, 68 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared; the pack on 201 frames, 21561344 of its pixels",
+        "map-keep pack: 201 frames, 69 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared; the pack on 201 frames, 21561344 of its pixels",
         "map-keep stir-206: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep stir-19: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep stir-12: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
@@ -78176,7 +78176,7 @@
       ],
       "expect": [
         "fight-rows cores: 468 pictures, 0 differ",
-        "fight-rows pack: 321 pictures, 0 differ; the effect on 75 frames, 4602084 points",
+        "fight-rows pack: 321 pictures, 0 differ; the effect on 75 frames, 4197228 points",
         "fight-rows again: 669 pictures, 0 differ",
         "fight-rows asked: 468 pictures, 0 differ"
       ],
@@ -78508,7 +78508,7 @@
         "artmap-check: 87:20 noise ok: 3 pictures of 3, 432356 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
         "artmap-check: 398:20 noise ok: 3 pictures of 3, 600562 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
         "artmap-check: 197:20 noise ok: 3 pictures of 3, 582891 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
-        "artmap-check: 19:902+flare@display noise ok: 3 pictures of 3, 1288080 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
+        "artmap-check: 19:902+flare@display noise ok: 3 pictures of 3, 1288155 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
       ],
       "pin": [
         "^artmap-check: "
