@@ -239,6 +239,9 @@ static void mTechOverlayFill(const CtMenuHost* h, const CtMenuTechState* s, int 
 // frame.h.
 void CtMenuTechFill(const CtMenuHost* h, const CtMenuTechState* s, CtFrameTechMenu* f) {
   memset(f, 0, sizeof *f);
+  if (h) f->windows = h->windows;
+  if (h && h->weapons) f->weapons = *h->weapons;
+  f->preview = s->preview;
   for (int k = 0; k < 4; k++) f->member[k].mpUsed = -1;
   for (int k = 0; k < 3; k++) f->target[k].pop = -1;
   f->need = -1;

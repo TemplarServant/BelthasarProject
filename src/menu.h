@@ -78,6 +78,10 @@ typedef struct CtMenuHost {
   // The naming screen's art (menu_name_pic.c), NULL = not drawn: the prompt's box ([x][y][w][h] u16 + RGB,
   // CT_ASSET_NAMEMSG) and the eight portraits by naming id ([w u8][h u8] + RGB).
   const uint8_t* nameMsg; const uint8_t* const* namePortrait;
+  // What the menu's screens find loaded, copied into their parts: the windows' colours and the party's weapon colours
+  // (NULL: the init's black).
+  CtFrameMenuWindows windows;
+  const CtFrameMenuWeapons* weapons;
 } CtMenuHost;
 
 // Ribbon cursor step. C2/E9E5 reads the neighbour graph at $7E9380 (+2 Up, +3 Dn, +4 Lf, +5 Rt); for the six-in-a-
@@ -100,13 +104,6 @@ void CtMenuFormGeom(int panel, int* textX, int* feetY, int* centreX);
 // Where a party sprite's opaque box lands for (charId, centre x, feet y), as mBlitSprAnchored blits it. Returns 0
 // when the host has no art for that character.
 int CtMenuSprBox(const CtMenuHost* h, int charId, int cx, int feetY, int* x0, int* x1, int* y0, int* y1);
-// The BG2 menu chrome (marble desktop, the 9-slice window panels, the ribbon box), replayed from the captured
-// tilemap (src/menu_chrome.h). screen 0 = the ribbon (opt 0..5 picks that option's layout), 1..6 = a sub-screen.
-// mode 0 = all but the ribbon box, 1 = only the ribbon box (drawn over the content), 2 = everything.
-void CtMenuChrome(uint8_t* fb, int screen, int opt, int mode);
-// The Equip/Status detail chrome (three-box left column), used for screen 1 sub 1.
-void CtMenuChromeEquip(uint8_t* fb);
-
 // Panel data for party slot 0-2 from the $7E image. Returns 1 when the slot is occupied ($2980+slot bit 7 clear).
 int  CtMenuPanelData(const uint8_t* mem, int slot, CtMenuPanel* out);
 int  CtMenuHpLow(const uint8_t* mem, int charId);    // C2/813C's $0D38[char]
@@ -129,9 +126,10 @@ void CtMenuDrawRibbon(uint8_t* fb, int menuOpt);
 
 // Screen 2 = Item (C2/AA34, builder C2/ADD0): the "Use/Move" header, then a row per held item [icon][name][xN].
 // Inventory = $7E2400 ids (packed, 0-terminated, cap 0xF2) + $7E2500 counts. The fill turns the menu's state and the
-// WRAM image into the frame's part (frame.h), the drawer (menu_pic.c) draws the part and reads no WRAM; the background
-// (the BG2 chrome) is laid by the caller (CtMenuChrome).
+// WRAM image into the frame's part (frame.h), the drawer (menu_pic.c) draws the part and reads no WRAM; its
+// background too.
 typedef struct CtMenuItemState {
+  int preview;                  // the ribbon's preview, not the entered screen
   const uint8_t* bag;           // the ids and, 0x100 on, the counts of the rows on screen (NULL = $7E:2400)
   int cell;                     // the cursor $0054: rows 0x00-0x09, "Use/Move" 0x0A, "Organize" 0x0B, members
                                 //   0x0C..0x0E (the target select); -1 = the ribbon's preview
@@ -253,8 +251,9 @@ int  CtMenuDescTable(int* nonEmptyOut);
 // The screen: the member column, the Single/Double/Triple tabs, the eight-row list (C2/BD73) with the hand, the bottom
 // bar's line and the scroll bar, or the target overlay (substate 4, C2/BE79 / C2/BEDC) in the list's place. The fill
 // turns the menu's state and the WRAM image into the frame's part (frame.h), the drawer (menu_tech_pic.c) draws the
-// part and reads no WRAM; the background (the BG2 chrome) is laid by the caller (CtMenuChrome).
+// part, its background too, and reads no WRAM.
 typedef struct CtMenuTechState {
+  int preview;                  // the ribbon's preview, not the entered screen
   int charId;                   // the member whose list it is
   int tab;                      // $7E:0418
   int row, scroll;              // the highlighted row $0F48 (-1 while the list is not entered) and the list's top $0F4A
@@ -405,8 +404,8 @@ typedef struct CtMenuConfigIO {
 int CtMenuConfigFrame(uint8_t* mem, int* cell, int* substate, CtMenuConfigIO* io);
 
 // The Config screen: CtMenuConfigFill puts the WRAM image and this state into the frame's part (frame.h),
-// CtMenuDrawConfig (menu_config_pic.c) draws the part and reads no WRAM, over the BG2 chrome the caller laid
-// (CtMenuChrome). The bottom bar is for the setting `$0417` describes. The ten checkboxes read the $0F09..$0F12 mirror
+// CtMenuDrawConfig (menu_config_pic.c) draws the part, its background too, and reads no WRAM.
+// The bottom bar is for the setting `$0417` describes. The ten checkboxes read the $0F09..$0F12 mirror
 // with C2/C42F's polarity (slot 0 inverted: Stereo On is 0).
 typedef struct CtMenuConfigState {
   int cell;                     // the cursor $0054 (0..20), its hand placed from that cell's nav record; -1 = the
@@ -417,12 +416,6 @@ typedef struct CtMenuConfigState {
 void CtMenuConfigFill(const CtMenuHost* h, const CtMenuConfigState* s, CtFrameConfigMenu* f);
 void CtMenuDrawConfig(const CtMenuHost* h, uint8_t* fb, const CtFrameConfigMenu* f);
 int  CtMenuConfigBarVal(const CtMenuHost* h, int idx);   // $0DCF of setting idx (C2/C4BC)
-// The ribbon's colour window 2 (FF/BAAA via HDMA channel 1) kept for a build frame that leaves $0D13 alone.
-void CtMenuChromeRibbonWindow(const CtMenuHost* h, int on);
-// The window colour v (0-7) in VRAM/CGRAM: C2/C511 + C2/ED08 (tiles 0x3DC-0x3EF from FF/9E10, row 0 colours 8-15 from
-// FF/B210); dimV = the colour the last C2/A0E7 halved into row 4 (-1: none this session). Cached.
-void CtMenuWindowColourLoad(const CtMenuHost* h, int v, int dimV);
-
 // Screen 5 = Form, the party exchange (C2/C621): the three active-party panels and a picker that swaps two members.
 // The substates ($0068):
 //   picker idle (C2/C65D): Up/Down move over the active slots; A -> first pick (C2/C674: the cursor slot $0F0D ->
@@ -483,7 +476,7 @@ void CtMenuDrawExch(const CtMenuHost* h, uint8_t* fb, const CtFrameExchMenu* f);
 //   CtMenuSprTick       -- one frame of C2/F657 + C2/F69B, over all seven characters
 //   CtMenuSprPose       -- the assembly frame that character is showing right now (block+0x03)
 void CtMenuSprReset(const CtMenuHost* h);
-void CtMenuWeaponPal(const CtMenuHost* h, int on);   // C2/F5A7's weapon colours (OBJ colours 13-15) for the X menu's sprites; 0 = the init's black
+void CtMenuWeaponPal(const CtMenuHost* h, int on, CtFrameMenuWeapons* o);   // C2/F5A7's weapon colours (OBJ colours 13-15) for the X menu's sprites; 0 = the init's black
 void CtMenuSprFormAnims(const CtMenuHost* h, int cursorCell, int pickedCell);
 void CtMenuSprTick(const CtMenuHost* h);
 int  CtMenuSprPose(const CtMenuHost* h, int charId);

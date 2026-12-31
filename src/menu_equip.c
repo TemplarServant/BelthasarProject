@@ -119,6 +119,7 @@ static void mRowsFill(const CtMenuHost* h, const CtMenuEquipState* s, CtFrameEqu
 // The Equip/Status screen (C2/9C29) as its widgets: the state is described in menu.h, the part in frame.h.
 void CtMenuEquipFill(const CtMenuHost* h, const CtMenuEquipState* s, CtFrameEquipMenu* f) {
   memset(f, 0, sizeof *f);
+  if (h) f->windows = h->windows;
   if (!h || !h->mem) return;
   const uint8_t* m = h->mem;
   const int scroll = s->memberScroll, lead = m[BR_PARTY_CHAR_ID] & 7;

@@ -960,6 +960,7 @@ static CtFrameHand shopNode(const CtMenuShop* s, int cell) {
 }
 void CtMenuShopFill(const CtMenuHost* h, const CtMenuShop* s, CtFrameShop* f) {
   memset(f, 0, sizeof *f);
+  if (h) f->windows = h->windows;
   if (!h || !s) return;
   const int sell = (s->sub == 3 || s->sub == 4), qty = (s->sub == 4 || s->sub == 5);
   f->mode = s->sub >= 6 ? CT_SHOP_EQUIP : sell ? CT_SHOP_SELL : (s->sub == 2 || s->sub == 5) ? CT_SHOP_BUY : CT_SHOP_CHOOSE;

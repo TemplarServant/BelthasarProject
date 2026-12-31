@@ -507,10 +507,14 @@ int CtMenuConfigBarVal(const CtMenuHost* h, int idx) {
 // The Config screen this frame: its settings, its hand and its bar, from the WRAM image and `s`.
 void CtMenuConfigFill(const CtMenuHost* h, const CtMenuConfigState* s, CtFrameConfigMenu* f) {
   memset(f, 0, sizeof *f);
+  if (h) f->windows = h->windows;
   // cell < 0 = the ribbon's opt-3 hover: the grid is there, but no hand and no bottom bar (the bar is $0417, and its
   // two strings are staged by C2/C4BC, which the screen's handler runs; the ribbon has not entered it yet). Cell/cursor
   // -1 = no cursor, as on the Item, Form and Save previews.
   int cell = s->cell, hover = (cell < 0);
+  f->preview = hover;
+  // The ribbon's window (HDMA channel 1) goes on through the build frame, which leaves $0D13 alone (C2/C3B5)
+  f->ribbonWindow = s->fresh;
   if (cell < 0) cell = 0;
   else if (cell >= CT_MENU_CONFIG_CELLS) cell = CT_MENU_CONFIG_CELLS - 1;
   // The bottom bar describes $0417, not the cursor: the sub-modes leave it on the cell you came from (5, 7 or 8)

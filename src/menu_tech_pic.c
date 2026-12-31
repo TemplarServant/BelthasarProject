@@ -50,8 +50,8 @@ static void mTechTabs(uint8_t* fb, int active) {
     }
   }
 }
-static void mTechSprite(const CtMenuHost* h, uint8_t* fb, const CtFrameTechSprite* o, int up) {
-  if (o->on) mBlitPartySprPose(h, fb, o->charId, o->pose, o->cx, o->feetY - up, 0);
+static void mTechSprite(const CtMenuHost* h, uint8_t* fb, const CtFrameTechMenu* f, const CtFrameTechSprite* o, int up) {
+  if (o->on) mBlitPartySprPose(h, fb, o->charId, o->pose, o->cx, o->feetY - up, 0, mWeapon(&f->weapons, o->charId));
 }
 // One panel's "MP Used" row (string 0x20's last row; the 4th text row: name/HP/MP at +16/+24/+32): the label and, when
 // a tech is highlighted, that participant's own cost $9890 (C2/BC22, per panel). C2/BA2F sets $0D5E = 4 (BG1 palette 1,
@@ -76,26 +76,27 @@ static void mTechColumn(const CtMenuHost* h, uint8_t* fb, const CtFrameTechMenu*
     for (int k = 0; k < 3; k++) {
       mTechPanel(h, fb, &m[k], 8 + k * MP_PITCH);
       mTechMpUsed(h, fb, &m[k], 8 + k * MP_PITCH);
-      mTechSprite(h, fb, &m[k].spr, 0);
+      mTechSprite(h, fb, f, &m[k].spr, 0);
     }
     return;
   }
   for (int k = 0; k < 3; k++) mTechPanel(h, fb, &m[k], 8 + k * MP_PITCH);
-  for (int k = 0; k < 3; k++) mTechSprite(h, fb, &m[k].spr, up);
+  for (int k = 0; k < 3; k++) mTechSprite(h, fb, f, &m[k].spr, up);
   for (int k = 0; k < 3; k++) mTechMpUsed(h, fb, &m[k], 8 + k * MP_PITCH);
 }
 // The column's one-member slide (C2/B5C8): its text (BG1 only: the offset-per-tile words are 20xx) and the sprites
 // ($0D30) move; the boxes (BG2) stay.
 static void mTechColumnSlide(const CtMenuHost* h, uint8_t* fb, const CtFrameTechMenu* f) {
+  const MenuChromeLook look = { .h = h, .windows = &f->windows };
   const uint16_t* tm = ctMenuChromeEnteredTM[2];
   // The layers' band narrows for the slide: C2/B5C8 switches the HDMA set ($0D13 = 6B), and the TM table it enables
   // shows BG1 and OBJ on lines 24-151 only (TM 17 there, 02 -- BG2 alone -- above and below, against 17 on lines 16-160
   // when settled). So lines 16-23 and 152-159 are the boxes alone, and in between the boxes carry the moved text and
   // sprites.
   const int8_t* gk = mChromeRowsGrad; mChromeRowsGrad = mWinGrad(2);   // (the Tech screen's window ramp: option 2's)
-  mChromeRowsTM(fb, tm, 2, 2, 0, 31, 0, -1, 16, 24);
-  mChromeRowsTM(fb, tm, 18, 19, 0, 31, 0, -1, 152, 160);
-  mChromeRowsTM(fb, tm, 2, 19, 2, 14, 0, -1, 24, 152);
+  mChromeRowsTM(&look, fb, tm, 2, 2, 0, 31, 0, -1, 16, 24);
+  mChromeRowsTM(&look, fb, tm, 18, 19, 0, 31, 0, -1, 152, 160);
+  mChromeRowsTM(&look, fb, tm, 2, 19, 2, 14, 0, -1, 24, 152);
   mChromeRowsGrad = gk;
   // BG1 (columns 3-14: $5D44's twelve words, bit 13 = BG1 only) and the sprites ($0D30 on their OAM Y) move together:
   // the four members, drawn apart
@@ -103,7 +104,7 @@ static void mTechColumnSlide(const CtMenuHost* h, uint8_t* fb, const CtFrameTech
   for (int k = 0; k < 4; k++) {
     mTechPanel(h, mListStrip, &f->member[k], 8 + k * MP_PITCH);
     mTechMpUsed(h, mListStrip, &f->member[k], 8 + k * MP_PITCH);
-    mTechSprite(h, mListStrip, &f->member[k].spr, 0);
+    mTechSprite(h, mListStrip, f, &f->member[k].spr, 0);
   }
   const int off = f->slide + (f->slide < 0 ? MP_PITCH : 0);        // (an Up's incoming member is the strip's first row)
   for (int y = 24; y < 152; y++)
@@ -121,11 +122,12 @@ static void mTechRow(const CtMenuHost* h, uint8_t* fb, const CtFrameTechRow* r, 
   mText(h, fb, r->name, r->magic ? 152 : 144, y);
   mDim = 0;
 }
-// The Tech screen, over the BG2 chrome the caller laid.
+// The Tech screen, its background too.
 void CtMenuDrawTech(const CtMenuHost* host, uint8_t* fb, const CtFrameTechMenu* f) {
   if (!host || !fb) return;
   CtMenuHost art = *host; art.mem = NULL;                          // (the text and the art alone)
   const CtMenuHost* h = &art;
+  CtMenuChrome(&(MenuChromeLook){ .h = h, .windows = &f->windows }, fb, f->preview ? 0 : 3, 2, 0);
   if (f->overlay) mSprRowsOn = mTechObjRows(h);                    // (the screen's TM lines, for every sprite below)
   mTechColumn(h, fb, f);
   if (f->need >= 0) {
@@ -142,7 +144,7 @@ void CtMenuDrawTech(const CtMenuHost* host, uint8_t* fb, const CtFrameTechMenu* 
     if (f->target[k].panel.on) mPanelDraw(h, fb, MP_X + 112, 48 + 32 * k, &f->target[k].panel, 8, 0);
   // the sprites, the OAM's order (C2/F657: the lowest character id on top, as the Item overlay's)
   for (int c = 6; c >= 0; c--) for (int k = 0; k < 3; k++)
-    if (f->target[k].spr.charId == c) mTechSprite(h, fb, &f->target[k].spr, 0);
+    if (f->target[k].spr.charId == c) mTechSprite(h, fb, f, &f->target[k].spr, 0);
   mSprRowsOn = NULL;
   if (f->hand.on) mHandCursor(h, fb, f->hand.x, f->hand.y);
   for (int k = 0; k < 3; k++) {

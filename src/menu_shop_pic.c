@@ -173,7 +173,8 @@ void CtMenuDrawShop(const CtMenuHost* host, uint8_t* fb, const CtFrameShop* f) {
   // The backdrop first (CGRAM 0, black): the chrome's map leaves columns 31-32 transparent, and the PPU shows the
   // backdrop there (where the list's scrollbar arrow reaches x 252 on its off frames).
   memset(fb, 0, (size_t)MW * MH * 3);
-  mChromeTMPal2(fb, f->equipWindows ? ctMenuChromeShopEquipTM : ctMenuChromeShopTM, 2, ctMenuChromePal,
+  mChromeTM(&(MenuChromeLook){ .h = h, .windows = &f->windows }, fb,
+                f->equipWindows ? ctMenuChromeShopEquipTM : ctMenuChromeShopTM, 2, ctMenuChromePal,
                 mWinGrad(CT_MENU_WINLIST_SHOP));                                 // (line y + 256: map rows 32-59)
   static ShopBg1 b; memset(&b, 0, sizeof b);
   // C2/DACA's display list $FF:C213 draws string $3C at (3,6): it includes $36 "Buy  Sell" there, then goes to (3,9)
@@ -221,9 +222,7 @@ void CtMenuDrawShop(const CtMenuHost* host, uint8_t* fb, const CtFrameShop* f) {
   for (int k = 0; k < 7; k++) {
     const CtFrameShopMember* m = &f->member[k];
     if (!m->on) continue;
-    mSprWpn = m->weaponOn ? m->weapon : NULL;
-    mBlitPartySprPose(h, fb, m->charId, m->pose, 0x20 * (k + 1), 0xC0, m->dim);
-    mSprWpn = NULL;
+    mBlitPartySprPose(h, fb, m->charId, m->pose, 0x20 * (k + 1), 0xC0, m->dim, m->weaponOn ? m->weapon : NULL);
   }
   shopDrawBg1(h, fb, f, &b, 1);
   mScrollbar(fb, &f->bar);                                                       // behind the hand and the down arrow

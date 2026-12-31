@@ -216,6 +216,8 @@ void fieldMenuHost(FieldMain* fm, CtMenuHost* mh) {
   mh->partySprFrame = mnPartySprFrame;                           //   compose an arbitrary frame
   mnAssets = &fm->assets; mh->anySprFrame = mnAnySprFrame;            //   ...and any sprite's (C2/F422's blocks)
   { long rl = 0; mh->rom = CtBattleRom(&rl); mh->romLen = rl; }   // $CC item-name table (CT_ROM); NULL ok
+  mh->windows = (CtFrameMenuWindows){ .colour = fm->menuWinColour, .dim = fm->menuWinDim };   // what the last C2/C511 and C2/A0E7 left
+  mh->weapons = &fm->menuWeapons;
   mh->glb = fm->glb;                                        // $7F -- the Form panel array reads $01DF
   mh->sram = fm->menuSaveRowsHold > 0 ? fm->menuSaveShowSram : fieldSram(); mh->sramLen = CT_SRAM_BYTES;   // the cart's 8 KB
   mh->sramPanel = fm->menuSavePanelHold > 0 ? fm->menuSaveShowSram : NULL;   //   (after a save: the rows / panel a save behind),
@@ -261,7 +263,6 @@ void fieldMenuShellFrame(FieldMain* fm) {
   fieldMenuInput(fm);   // the menu's input: the ribbon and every screen's cursor.
   CtMenuHost mh;
   fieldMenuHost(fm, &mh);
-  CtMenuWindowColourLoad(&mh, fm->menuWinColour, fm->menuWinDim);   // what the last C2/C511 and C2/A0E7 left
   // The ribbon (screen 0) is self-contained (chrome + per-option preview + box + icons). Every
   // sub-screen lays its BG2 chrome (marble + panels) first, then draws its content on top (drawWin is
   // NULL, so no extra windows).
@@ -292,12 +293,12 @@ void fieldMenuShellFrame(FieldMain* fm) {
   // ---- Menu sprite animator (C2/F643's task): one tick per menu frame over all seven blocks; only the Form
   // screen asks anyone to move (C2/C973).
   if (fm->menuT <= 1 && !fm->menuSprBuiltAtP) CtMenuSprReset(&mh);   // the blocks are (re)built on menu open (or at P, above)
-  if (fm->menuT <= 1) CtMenuWeaponPal(&mh, 0);                   // the init: colours 13-15 black until a screen's C2/F5A7
+  if (fm->menuT <= 1) CtMenuWeaponPal(&mh, 0, &fm->menuWeapons);                   // the init: colours 13-15 black until a screen's C2/F5A7
   // ...and the exchange (screen 7): C2/C7AC runs the Form's build C2/CAF3, whose C2/CB0A is `JSR C2/F5A7`. MEASURED on the
   // rule's cartridge, playthrough leg 158 (the exchange before the Lavos shell, f34651 / f34683: `$95BA`-`$95BF` and
   // `$95DA`-`$95DF` by C2/F5DC): Crono's pose on f34773 shows colour 13 of his OBJ palette, CGRAM 9D = 7FFF (his
   // weapon's D1:4B00 + 6 * CD:6CEC[0B]); the port drew it black (1 px).
-  else if (fm->menuScreen == 2 || fm->menuScreen == 3 || fm->menuScreen == 5 || fm->menuScreen == 7) CtMenuWeaponPal(&mh, 1);   // C2/AE0A, B8EF, CA21 / CB0A
+  else if (fm->menuScreen == 2 || fm->menuScreen == 3 || fm->menuScreen == 5 || fm->menuScreen == 7) CtMenuWeaponPal(&mh, 1, &fm->menuWeapons);   // C2/AE0A, B8EF, CA21 / CB0A
   if (fm->menuScreen == 3 && fm->menuStatSub >= 1) CtMenuSprBlock7(&mh, fm->menuStatChar);   // C2/BA09: the caster's copy
   if (fm->menuScreen == 5) {
     if (fm->menuFormAnimReq > 0) CtMenuSprFormAnims(&mh, fm->menuFormSlot, fm->menuFormPick);
@@ -454,7 +455,7 @@ void fieldMenuExchDraw(const FieldMain* fm, const CtMenuHost* mh, uint8_t* fb) {
 // $0884`: the edit index, but never past the last letter -- a full name ($0F06 = 5, C2/E341) keeps them over its fifth.
 // Measured on the rule's cartridge, playthrough leg 130 (Magus's name, five letters typed), f9500 to f10800.
 static void fieldNamingFill(const FieldMain* fm, CtFrameNaming* f) {
-  f->windowColour = fm->menuWinColour;                     // C2/983F: $2991 & 7 at the screen's init
+  f->windows = (CtFrameMenuWindows){ .colour = fm->menuWinColour, .dim = -1 };   // C2/983F: $2991 & 7 at the screen's init
   f->charId = fm->menuNameId;
   memcpy(f->name, fm->nmCt, sizeof f->name);
   f->letter = fm->nmPos < 5 ? fm->nmPos : 4;
@@ -524,20 +525,17 @@ static void fieldMenuRibbonDraw(const CtMenuHost* mh, uint8_t* fb, const CtMenuR
       // Item: the list at its kept scroll. No rows while the bag is confiscated: C2/AD91-AD98 `LDA $0D7E / BNE` -> the
       // ribbon's Item builder (C2/AD50) skips the row builder C2/AE43, and the back-to-ribbon exit C2/ADC3 only restores
       // the bag (C2/9121), so the rows stay as C2/ADD0's emptied list left them (leg 125, the Blackbird).
-      const CtMenuItemState st = { .cell = -1, .picked = -1, .info = -1, .scroll = s->itemScroll, .noRows = s->itemNoRows };
+      const CtMenuItemState st = { .preview = 1, .cell = -1, .picked = -1, .info = -1, .scroll = s->itemScroll, .noRows = s->itemNoRows };
       CtFrameItemMenu f;
-      CtMenuChrome(fb, 0, 1, 0);
       CtMenuItemFill(mh, &st, &f); CtMenuDrawItem(mh, fb, &f); break; }
     case 2: {                                                      // Tech: the party and the tabs alone
-      const CtMenuTechState st = { .row = -1, .selSlot = -1, .memberScroll = s->techScroll, .noList = 1, .tgt = -1,
+      const CtMenuTechState st = { .preview = 1, .row = -1, .selSlot = -1, .memberScroll = s->techScroll, .noList = 1, .tgt = -1,
                                    .colRow = -1, .pageTop = -1, .tab = s->techTab };
       CtFrameTechMenu f;
-      CtMenuChrome(fb, 0, 2, 0);
       CtMenuTechFill(mh, &st, &f); CtMenuDrawTech(mh, fb, &f); break; }
     case 3: {                                                      // Config: no bottom bar
       const CtMenuConfigState st = { .cell = -1, .nameN = -1, .valN = -1 };
       CtFrameConfigMenu f;
-      CtMenuChrome(fb, 0, 3, 0);
       CtMenuConfigFill(mh, &st, &f); CtMenuDrawConfig(mh, fb, &f); break; }
     case 4: {                                                      // Form: the entered screen is this and one hand
       const CtMenuFormState st = { .preview = 1, .cursor = -1, .picked = -1 };
@@ -618,7 +616,6 @@ void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh) {
     CtMenuDrawEquip(mh, fm->fb, &f);
   }
   else if (fm->menuScreen == 2) {                                  // Item (C2/AA34): Use/Move/Organize
-    CtMenuChrome(fm->fb, 2, fm->menuOpt, 0);
     CtMenuItemState it = {
       // C2/AB62's sort / C2/AAE0's swap frame: the bag moved but the rows on screen are still the old ones
       .bag = (fm->menuItemOrg == 2 || fm->menuItemAAFF) ? fm->menuItemShowBag : NULL,
@@ -640,7 +637,6 @@ void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh) {
     CtMenuDrawItem(mh, fm->fb, &f);
   }
   else if (fm->menuScreen == 3) {                                  // Tech (screen 3, C2/B353)
-    CtMenuChrome(fm->fb, 3, fm->menuOpt, 0);
     const int sel = fm->menuStatSub == 0;                          // the char select: tabs + list preview + the hand
     CtMenuTechState te = {
       .charId = sel ? fm->s7[BR_PARTY_CHAR_ID + fm->menuStatSlot] & 7 : fm->menuStatChar, .tab = fm->menuTechTab,
@@ -662,13 +658,12 @@ void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh) {
     CtMenuTechFill(mh, &te, &f);
     CtMenuDrawTech(mh, fm->fb, &f);
   }
-  else if (fm->menuScreen == 4) { if (fm->menuCfgFresh) CtMenuChromeRibbonWindow(mh, 1);   // CONFIG
-                              CtMenuChrome(fm->fb, 4, fm->menuOpt, 0); CtMenuChromeRibbonWindow(mh, 0);
-                              CtMenuConfigState cs = { .cell = fm->menuCfgCur, .fresh = fm->menuCfgFresh,
-                                                       .nameN = g_cfgNameN, .valN = g_cfgValN };
-                              CtFrameConfigMenu f;
-                              CtMenuConfigFill(mh, &cs, &f);
-                              CtMenuDrawConfig(mh, fm->fb, &f); }
+  else if (fm->menuScreen == 4) {                                  // Config
+    CtMenuConfigState cs = { .cell = fm->menuCfgCur, .fresh = fm->menuCfgFresh, .nameN = g_cfgNameN, .valN = g_cfgValN };
+    CtFrameConfigMenu f;
+    CtMenuConfigFill(mh, &cs, &f);
+    CtMenuDrawConfig(mh, fm->fb, &f);
+  }
   else if (fm->menuScreen == 0x07 && fm->menuExchOn) {       // Exchange (screen $07)
                               fieldMenuExchDraw(fm, mh, fm->fb); }
   else if (fm->menuScreen == 5) {                                  // Form
@@ -689,7 +684,7 @@ void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh) {
     CtMenuSaveFill(mh, &sv, &f);
     CtMenuDrawSave(mh, fm->fb, &f);
   }
-  else                    { CtMenuChrome(fm->fb, fm->menuScreen, fm->menuOpt, 0); CtMenuRenderPlaceholder(mh, fm->fb, fm->menuScreen); }
+  else CtMenuRenderPlaceholder(mh, fm->fb, fm->menuScreen);
 }
 
 // C2/A051's head (2A054-2A07A), the member window as the Equip tab's builder leaves it: $0FC4 = $85 - 3 (or 0), $0413 <=

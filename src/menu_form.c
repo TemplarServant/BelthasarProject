@@ -250,6 +250,8 @@ static void mFormMemberFill(const uint8_t* mem, uint8_t e, CtFrameFormMember* o)
 // menu.h, the part in frame.h. menu2_form_screen.md; tools/menu_exchange_pic_cmp.py compares it with the oracle's.
 void CtMenuExchFill(const CtMenuHost* h, const CtMenuExchState* s, CtFrameExchMenu* f) {
   memset(f, 0, sizeof *f);
+  if (h) f->windows = h->windows;
+  if (h && h->weapons) f->weapons = *h->weapons;
   if (!h || !h->mem) return;
   const uint8_t* m = h->mem;
   for (int r = 0; r < 3; r++) mFormMemberFill(m, m[MR_FORM_PANEL + r], &f->active[r]);
@@ -296,6 +298,8 @@ void CtMenuExchFill(const CtMenuHost* h, const CtMenuExchState* s, CtFrameExchMe
 // (C2/CD2B), so row r shows roster slot pan[r] & 0x3F. menu2_form_screen.md.
 void CtMenuFormFill(const CtMenuHost* h, const CtMenuFormState* s, CtFrameFormMenu* f) {
   memset(f, 0, sizeof *f);
+  if (h) f->windows = h->windows;
+  if (h && h->weapons) f->weapons = *h->weapons;
   if (!h) return;
   uint8_t pan[9];
   CtMenuFormPanels(h->mem, h->glb, pan);

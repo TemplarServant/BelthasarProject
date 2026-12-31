@@ -348,6 +348,7 @@ void mSaveSummaryFill(const CtMenuHost* h, int slot, CtFrameSaveSummary* o) {
 }
 void CtMenuSaveFill(const CtMenuHost* h, const CtMenuSaveState* s, CtFrameSaveMenu* f) {
   memset(f, 0, sizeof *f);
+  if (h) f->windows = h->windows;
   f->cursor = -1;
   if (!h) return;
   int panelSlot = s->cursor >= 0 ? s->cursor : s->hoverPanel;   // the summary panel's slot (the hover's: the one left)

@@ -261,6 +261,7 @@ typedef struct FieldMain {
   int menuTechFresh;
   int menuWinColour;
   int menuWinDim;
+  CtFrameMenuWeapons menuWeapons;             // the party's weapon colours as the last C2/F5A7 left them
   int menuCfgFresh;
   int menuItemOrg;
   int menuItemTgtBuild;

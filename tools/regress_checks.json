@@ -8978,13 +8978,13 @@
           "edits": [
             {
               "file": "src/menu.c",
-              "find": "  mChromeTMPal2L(fb, tm, mode, pal, mWinGrad(li), 0);",
-              "replace": "  mChromeTMPal2L(fb, tm, mode, pal, mWinGrad(0), 0);   /* MUT: every screen gets the STATUS list */"
+              "find": "  mChromeTM(look, fb, tm, mode, pal, mWinGrad(li));",
+              "replace": "  mChromeTM(look, fb, tm, mode, pal, mWinGrad(0));   /* MUT: every screen gets the STATUS list */"
             },
             {
               "file": "src/menu_form_pic.c",
-              "find": "  mChromeTMPal2L(fb, scratch, 0, ctMenuChromePal, mWinGrad(4), 0);",
-              "replace": "  mChromeTMPal2L(fb, scratch, 0, ctMenuChromePal, mWinGrad(0), 0);"
+              "find": "  mChromeTM(&(MenuChromeLook){ .h = h, .windows = &f->windows }, fb, scratch, 0, ctMenuChromePal, mWinGrad(4));",
+              "replace": "  mChromeTM(&(MenuChromeLook){ .h = h, .windows = &f->windows }, fb, scratch, 0, ctMenuChromePal, mWinGrad(0));"
             }
           ]
         }
@@ -23427,8 +23427,8 @@
       "mutations": [
         {
           "file": "src/menu_equip_pic.c",
-          "find": "  mGearColumn(h, fb, f->gearTop, f->slot);\n  if (open) mListBar(fb, rise);\n",
-          "replace": "  mGearColumn(h, fb, open ? EQ_GEAR_TOP : f->gearTop, f->slot);\n  if (open) mListBar(fb, 0);   /* MUT: reuse the gear-panel chrome */\n",
+          "find": "  mGearColumn(h, fb, f);\n  if (open) mListBar(&look, fb, rise);\n",
+          "replace": "  { CtFrameEquipMenu low = *f; if (open) low.gearTop = EQ_GEAR_TOP; mGearColumn(h, fb, &low); }\n  if (open) mListBar(&look, fb, 0);   /* MUT: reuse the gear-panel chrome */\n",
           "why": "Substate 3 lays a DIFFERENT BG2 map ($FF:BEA4 copies (col2,row12) 12x14 -> (col2,row8); $FF:BEEC restores the description bar) -- the port draws it as the climb's last pass (s = 32) over the gear chrome. Drawn at s = 0 it is the gear chrome reused: the slot-type box back, the y176 description bar lost and EXP/NEXT un-masked -- the original defect."
         },
         {
@@ -23439,8 +23439,8 @@
         },
         {
           "file": "src/menu_equip_pic.c",
-          "find": "  if (!open) mListBar(fb, rise);                         // (climbing, it goes over the detail's last rows)\n  mEquipRows(h, fb, f);",
-          "replace": "  if (!open) mListBar(fb, rise);\n  { CtFrameEquipMenu low = *f; low.gearTop = EQ_GEAR_TOP; mEquipRows(h, fb, &low); } /* MUT: rows not risen */",
+          "find": "  if (!open) mListBar(&look, fb, rise);                         // (climbing, it goes over the detail's last rows)\n  mEquipRows(h, fb, f);",
+          "replace": "  if (!open) mListBar(&look, fb, rise);\n  { CtFrameEquipMenu low = *f; low.gearTop = EQ_GEAR_TOP; mEquipRows(h, fb, &low); } /* MUT: rows not risen */",
           "why": "In substate 3 the rows are at the list box's own y76+row*12 (the user capture and both oracle renders); risen by 32 they fall out of the box."
         }
       ],
@@ -24378,8 +24378,8 @@
         },
         {
           "file": "src/menu_form_pic.c",
-          "find": "    mBlitPartySprPose(h, fb, o->panel.charId, o->pose, cx, feet, o->dim);",
-          "replace": "    mBlitPartySprPose(h, fb, r, -1, cx, feet, o->dim); /* MUT: the sprite reads the ROW, not the entry */",
+          "find": "    mBlitPartySprPose(h, fb, o->panel.charId, o->pose, cx, feet, o->dim, mWeapon(&f->weapons, o->panel.charId));",
+          "replace": "    mBlitPartySprPose(h, fb, r, -1, cx, feet, o->dim, mWeapon(&f->weapons, o->panel.charId)); /* MUT: the sprite reads the ROW, not the entry */",
           "why": "under compaction the panel ROW is not the roster SLOT, so a sprite that indexes $2980 by row draws the wrong character (here row 0 would read the EMPTY slot 0x80 and give Crono)"
         },
         {
@@ -24389,7 +24389,7 @@
           "why": "C2/C6A8 and C2/C6D5 both store $0F0D -- the panel ENTRY under the cursor -- into $0F00/$0F01, and C2/C70F loads X/Y from those. With a leading hole the cursor cells are 0 and 1 while the roster slots are 1 and 2, so swapping cells exchanges the EMPTY slot with Marle instead of Marle with Lucca"
         }
       ],
-      "notes": "C2/CD2B COMPACTS, and the witness is a LEADING EMPTY ACTIVE SLOT. CT_CARRYPARTY=128,1,2 puts 0x80 in $7E:2980 with Marle and Lucca behind it -- the shape field-VM op 0xD6 (C0/3A07) produces, since it writes #80 into a slot IN PLACE with no compaction (the other removal path, op 0xD5 -> C2/8CA2, DOES compact: two ops, two behaviours). The ROM then builds $0F02 = 01 02 80 and draws Marle in panel row 0 and Lucca in row 1, dimming row 2; an index-aligned array would draw them in rows 1 and 2 and dim row 0. C2/CC4F, which paints the dim, loops $0F02,X for X = 0..2, so it dims the wrong panel too. Every capture this repo owns has only TRAILING holes, which is exactly why this needed a fabricated party rather than a state. THE GEOMETRY ON THE LINE IS DERIVED, NOT RESTATED: textx/feetY/cx are printed from CtMenuFormGeom(), the same call the renderer places the text column and the standing sprites with, so moving a constant moves the line. textx 72 is the ROM's tile col 9, measured on the oracle Form capture scratchpad/menu/_av_form1.png (the panel text starts at x = 72 on every panel -- the Tech screen's x = 40 and the status screen's x = 24 are different layouts and both already correct). The sprite anchor is ROM DATA: C2/CDE3 writes each character's menu-object position word from the table at C2/CE6E, and the X-menu index is $12 ($0D36 != 0), giving (0x38,0xA8) (0x68,0xA8) (0x98,0xA8) for panels 0/1/2 -- read as the field engine's own convention (X = centre, Y = feet) that is centre 168 for every panel and feet 56/104/152. CONFIRMED ON ALL THREE PANELS of that capture: the sprite ink spans x 161..174 / 162..174 / 161..175, every one centred on 168, ending at y 55 / 100 / 151 against feet 56 / 104 / 152. THE EXCHANGE ITSELF IS IN THE SCRIPT, and it is the second line: A on panel row 0, Down, A. With panels 01 02 80 the cursor cells 0 and 1 are roster slots 1 and 2, so the ROM swaps $2980[1] with $2980[2] and the party goes 80 01 02 -> 80 02 01, leaving the panel ARRAY unchanged at 01 02 80 with the two characters exchanged between rows. Swapping the CELLS instead would move the empty slot and give 01 80 02. | RE-PINNED 2026-09-24 (the shop work): the menu sprite machine now shows a new pose ONE FRAME after its tick sets it, as the ROM does -- the tiles go out through C2/F75C's NMI DMA queue (oracle: the Form screen's walking Lucca sets poses 0B/0C/0D at logic f117/124/131 of saves/battle_re/party3_field.state + X,R,R,R,R,A and its picture changes at f119/126/133, one frame after an OAM change would; the shop measured the same). The machine also takes at most ONE new pose per frame (the $0D73/$0D75 upload budget, 0x20 per PC block against 1..7). The sprite ink boxes are unchanged; only the pose on this frame moved. | RE-PINNED 2026-09-24 (the menu audit): the picker's first cell. C2/C649 scans the COMPACTED array $0F02 for the first entry without bit 7 or bit 6; the gate-passed branch recomputed it as 'the first occupied SLOT' and used that slot index as a cell -- cell 1 here (slot 0 empty), and a LOCKED Crono on the tour (the cartridge's hand is on Lucca, f1012). The hand now sits on cell 0 (Marle); only the fnv moved. ==== MUTATION [2] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [2] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_menu.c; its find is there verbatim, the same edit. || 2026-12-23: the drive starts in the scene without a new game, so the records at $7E:2C23 are poked with the names the new game's op 0x4E writes (disasm/notes/boot_loader.md sec. 2); the text and the panels read them there, and an empty name moves the lines."
+      "notes": "C2/CD2B COMPACTS, and the witness is a LEADING EMPTY ACTIVE SLOT. CT_CARRYPARTY=128,1,2 puts 0x80 in $7E:2980 with Marle and Lucca behind it -- the shape field-VM op 0xD6 (C0/3A07) produces, since it writes #80 into a slot IN PLACE with no compaction (the other removal path, op 0xD5 -> C2/8CA2, DOES compact: two ops, two behaviours). The ROM then builds $0F02 = 01 02 80 and draws Marle in panel row 0 and Lucca in row 1, dimming row 2; an index-aligned array would draw them in rows 1 and 2 and dim row 0. C2/CC4F, which paints the dim, loops $0F02,X for X = 0..2, so it dims the wrong panel too. Every capture this repo owns has only TRAILING holes, which is exactly why this needed a fabricated party rather than a state. THE GEOMETRY ON THE LINE IS DERIVED, NOT RESTATED: textx/feetY/cx are printed from CtMenuFormGeom(), the same call the renderer places the text column and the standing sprites with, so moving a constant moves the line. textx 72 is the ROM's tile col 9, measured on the oracle Form capture scratchpad/menu/_av_form1.png (the panel text starts at x = 72 on every panel -- the Tech screen's x = 40 and the status screen's x = 24 are different layouts and both already correct). The sprite anchor is ROM DATA: C2/CDE3 writes each character's menu-object position word from the table at C2/CE6E, and the X-menu index is $12 ($0D36 != 0), giving (0x38,0xA8) (0x68,0xA8) (0x98,0xA8) for panels 0/1/2 -- read as the field engine's own convention (X = centre, Y = feet) that is centre 168 for every panel and feet 56/104/152. CONFIRMED ON ALL THREE PANELS of that capture: the sprite ink spans x 161..174 / 162..174 / 161..175, every one centred on 168, ending at y 55 / 100 / 151 against feet 56 / 104 / 152. THE EXCHANGE ITSELF IS IN THE SCRIPT, and it is the second line: A on panel row 0, Down, A. With panels 01 02 80 the cursor cells 0 and 1 are roster slots 1 and 2, so the ROM swaps $2980[1] with $2980[2] and the party goes 80 01 02 -> 80 02 01, leaving the panel ARRAY unchanged at 01 02 80 with the two characters exchanged between rows. Swapping the CELLS instead would move the empty slot and give 01 80 02. | RE-PINNED 2026-09-24 (the shop work): the menu sprite machine now shows a new pose ONE FRAME after its tick sets it, as the ROM does -- the tiles go out through C2/F75C's NMI DMA queue (oracle: the Form screen's walking Lucca sets poses 0B/0C/0D at logic f117/124/131 of saves/battle_re/party3_field.state + X,R,R,R,R,A and its picture changes at f119/126/133, one frame after an OAM change would; the shop measured the same). The machine also takes at most ONE new pose per frame (the $0D73/$0D75 upload budget, 0x20 per PC block against 1..7). The sprite ink boxes are unchanged; only the pose on this frame moved. | RE-PINNED 2026-09-24 (the menu audit): the picker's first cell. C2/C649 scans the COMPACTED array $0F02 for the first entry without bit 7 or bit 6; the gate-passed branch recomputed it as 'the first occupied SLOT' and used that slot index as a cell -- cell 1 here (slot 0 empty), and a LOCKED Crono on the tour (the cartridge's hand is on Lucca, f1012). The hand now sits on cell 0 (Marle); only the fnv moved. ==== MUTATION [2] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [2] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_menu.c; its find is there verbatim, the same edit. || 2026-12-23: the drive starts in the scene without a new game, so the records at $7E:2C23 are poked with the names the new game's op 0x4E writes (disasm/notes/boot_loader.md sec. 2); the text and the panels read them there, and an empty name moves the lines. ==== MUTATION [1] RE-TARGETED 2026-12-31 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it."
     },
     {
       "name": "field-menu-form-panel-dim-rule",
@@ -41380,8 +41380,8 @@
       "mutations": [
         {
           "file": "src/menu_equip_pic.c",
-          "find": "  mChromeRowsTM(fb, ctMenuChromeEquipTM, 8, 25, 2, 13, gearTop - EQ_GEAR_TOP, -1, top, CT_MENU_EQUIP_MARBLE_Y);",
-          "replace": "  mChromeRowsTM(fb, ctMenuChromeEquipTM, 8, 25, 2, 13, gearTop - EQ_GEAR_TOP + 1, -1, top, CT_MENU_EQUIP_MARBLE_Y);   // MUT",
+          "find": "  mChromeRowsTM(&look, fb, ctMenuChromeEquipTM, 8, 25, 2, 13, gearTop - EQ_GEAR_TOP, -1, top, CT_MENU_EQUIP_MARBLE_Y);",
+          "replace": "  mChromeRowsTM(&look, fb, ctMenuChromeEquipTM, 8, 25, 2, 13, gearTop - EQ_GEAR_TOP + 1, -1, top, CT_MENU_EQUIP_MARBLE_Y);   // MUT",
           "why": "the new column's band shows map line 319 at its top instead of 320 (row 40): the offset-per-tile arithmetic one line off"
         },
         {
@@ -41403,7 +41403,7 @@
           "why": "the portrait takes the next character's palette (FF:CE78 misread)"
         }
       ],
-      "notes": "tools/menu_audit_cmp.py drives the same buttons on both sides (the oracle LOGICAL, CT_ORACLE_LOGICAL=1; port frame P = thumbnail P+2, the port's press one frame after the oracle's -- memory ct-frame-alignment-p2) and compares a 128x112 thumbnail of every frame. The window ends before the Item screen (its scrollbar blink phase is a separate item). disasm/notes/menu2_equip_change.md section 6: the entry and the exit are BG mode 2's offset-per-tile, C2/A7B7 / C2/A970 stepping BG3 rows 59/61 and rewriting the channel-6 BG3-V table every frame. ==== MUTATIONS [0], [3] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit. ==== MUTATION(S) [1, 2] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC."
+      "notes": "tools/menu_audit_cmp.py drives the same buttons on both sides (the oracle LOGICAL, CT_ORACLE_LOGICAL=1; port frame P = thumbnail P+2, the port's press one frame after the oracle's -- memory ct-frame-alignment-p2) and compares a 128x112 thumbnail of every frame. The window ends before the Item screen (its scrollbar blink phase is a separate item). disasm/notes/menu2_equip_change.md section 6: the entry and the exit are BG mode 2's offset-per-tile, C2/A7B7 / C2/A970 stepping BG3 rows 59/61 and rewriting the channel-6 BG3-V table every frame. ==== MUTATIONS [0], [3] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit. ==== MUTATION(S) [1, 2] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION [0] RE-TARGETED 2026-12-31 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it."
     },
     {
       "name": "menu-equip-push-member2-vs-oracle",
@@ -41448,10 +41448,24 @@
           "why": "C2:A2C6 ignored: Lucca's Fire plaque becomes Crono's Lightning"
         },
         {
-          "file": "src/menu.c",
-          "find": "  CtMenuChrome(fb, 0, menuOpt, 1);\n",
-          "replace": "  { static uint16_t t[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];   // MUT: the box toned with the panels\n    if (menuOpt) CtMenuChrome(fb, 0, menuOpt, 1);\n    else mChromeTMPal2L(fb, mChromeApplyCharSel(ctMenuChromeRibbonTM[0], t, h->mem[MR_EQUIP_MEMBER_ROW]), 1, ctMenuChromePal, mWinGrad(0), 0); }\n",
-          "why": "$FF:BD2E's box copy after C2/9E76 lost: the box cells in the selected member's rows turn orange"
+          "why": "$FF:BD2E's box copy after C2/9E76 lost: the box cells in the selected member's rows turn orange",
+          "edits": [
+            {
+              "file": "src/menu.c",
+              "find": "void CtMenuDrawRibbon(uint8_t* fb, int menuOpt) {\n",
+              "replace": "int g_mutMemberRow;\nvoid CtMenuDrawRibbon(uint8_t* fb, int menuOpt) {\n"
+            },
+            {
+              "file": "src/menu.c",
+              "find": "  CtMenuChrome(&(MenuChromeLook){ 0 }, fb, 0, menuOpt, 1);",
+              "replace": "  { static uint16_t t[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];   // MUT: the box toned with the panels\n    if (menuOpt) CtMenuChrome(&(MenuChromeLook){ 0 }, fb, 0, menuOpt, 1);\n    else mChromeTM(&(MenuChromeLook){ 0 }, fb, mChromeApplyCharSel(ctMenuChromeRibbonTM[0], t, g_mutMemberRow), 1, ctMenuChromePal, mWinGrad(0)); }"
+            },
+            {
+              "file": "src/field_menu.c",
+              "find": "  CtMenuDrawRibbon(fb, s->opt);\n",
+              "replace": "  { extern int g_mutMemberRow; g_mutMemberRow = s->memberRow; }\n  CtMenuDrawRibbon(fb, s->opt);\n"
+            }
+          ]
         }
       ],
       "notes": "the equip1 drive of tools/menu_audit_cmp.py: X, A (Equip), Down (Lucca), A, B, B, B. ==== MUTATION [2] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (menu.c:2545, mDetailArt: x = C2:A2C6[id] (the element plaque) now read through CtRomByte). ==== MUTATIONS [0], [1], [2] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit."
@@ -41493,10 +41507,24 @@
           "why": "every plaque takes the Lightning palette"
         },
         {
-          "file": "src/menu.c",
-          "find": "  CtMenuChrome(fb, 0, menuOpt, 1);\n",
-          "replace": "  { static uint16_t t[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];   // MUT: the box toned with the panels\n    if (menuOpt) CtMenuChrome(fb, 0, menuOpt, 1);\n    else mChromeTMPal2L(fb, mChromeApplyCharSel(ctMenuChromeRibbonTM[0], t, h->mem[MR_EQUIP_MEMBER_ROW]), 1, ctMenuChromePal, mWinGrad(0), 0); }\n",
-          "why": "$FF:BD2E's box copy after C2/9E76 lost: the box cells in the selected member's rows turn orange"
+          "why": "$FF:BD2E's box copy after C2/9E76 lost: the box cells in the selected member's rows turn orange",
+          "edits": [
+            {
+              "file": "src/menu.c",
+              "find": "void CtMenuDrawRibbon(uint8_t* fb, int menuOpt) {\n",
+              "replace": "int g_mutMemberRow;\nvoid CtMenuDrawRibbon(uint8_t* fb, int menuOpt) {\n"
+            },
+            {
+              "file": "src/menu.c",
+              "find": "  CtMenuChrome(&(MenuChromeLook){ 0 }, fb, 0, menuOpt, 1);",
+              "replace": "  { static uint16_t t[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];   // MUT: the box toned with the panels\n    if (menuOpt) CtMenuChrome(&(MenuChromeLook){ 0 }, fb, 0, menuOpt, 1);\n    else mChromeTM(&(MenuChromeLook){ 0 }, fb, mChromeApplyCharSel(ctMenuChromeRibbonTM[0], t, g_mutMemberRow), 1, ctMenuChromePal, mWinGrad(0)); }"
+            },
+            {
+              "file": "src/field_menu.c",
+              "find": "  CtMenuDrawRibbon(fb, s->opt);\n",
+              "replace": "  { extern int g_mutMemberRow; g_mutMemberRow = s->memberRow; }\n  CtMenuDrawRibbon(fb, s->opt);\n"
+            }
+          ]
         }
       ],
       "notes": "the equip2 drive of tools/menu_audit_cmp.py: X, A (Equip), Down, Down (Frog), A, B, B, B. ==== MUTATION [1] RE-TARGETED 2026-10-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATIONS [0], [1] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit."
@@ -41640,9 +41668,9 @@
       "note_pass": "the Config screen (its build frame under the ribbon's colour window, the bar typed name then value) and the Form screen (the picker past a locked Crono), the Save hover and the close, every frame against the logical oracle",
       "mutations": [
         {
-          "file": "src/field_menu.c",
-          "find": "  else if (fm->menuScreen == 4) { if (fm->menuCfgFresh) CtMenuChromeRibbonWindow(mh, 1);   // CONFIG",
-          "replace": "  else if (fm->menuScreen == 4) { if (0) CtMenuChromeRibbonWindow(mh, 1);   /* MUT */   // CONFIG",
+          "file": "src/menu_config.c",
+          "find": "  f->ribbonWindow = s->fresh;",
+          "replace": "  f->ribbonWindow = 0;   /* MUT */",
           "why": "the Config build frame without the ribbon's colour window 2: its tiles under the command box take the ramp a frame early"
         },
         {
@@ -41922,7 +41950,7 @@
         },
         {
           "file": "src/menu.c",
-          "find": "    if (mWinLoaded && pl == 0) return mWinRow[v - 8];",
+          "find": "    if (w) memcpy(a->ink[0] + 8, w->row, sizeof w->row);",
           "replace": "    (void)0;   // MUT: row 0 keeps the captured colours",
           "why": "C2/ED08 lost: the new colour's tiles over the old colour's CGRAM row"
         },
@@ -41964,14 +41992,14 @@
         },
         {
           "file": "src/menu.c",
-          "find": "    if (mWinDim >= 0 && pl == 4) return mWinDimRow[v - 8];",
-          "replace": "    (void)0;   // MUT: row 4 as captured",
+          "find": "    if (dim) memcpy(a->ink[4] + 8, dim->dimRow, sizeof dim->dimRow);",
+          "replace": "    (void)dim;   // MUT: row 4 as captured",
           "why": "C2/A0E7 lost: the dim panels keep colour 0's half"
         },
         {
           "file": "src/menu.c",
-          "find": "      int w = ((c[2 * i] | (c[2 * i + 1] << 8)) >> 1) & 0x3DEF;",
-          "replace": "      int w = (c[2 * i] | (c[2 * i + 1] << 8));   // MUT: not halved",
+          "find": "half = (w >> 1) & 0x3DEF;",
+          "replace": "half = w;   // MUT: not halved\n   ",
           "why": "C2/A0E7's LSR / AND #3DEF lost: the dim panels as bright as the others"
         },
         {
@@ -41990,8 +42018,8 @@
             },
             {
               "file": "src/menu_form_pic.c",
-              "find": "static void mFormChrome(uint8_t* fb, const CtFrameFormMenu* f) {",
-              "replace": "int g_mutTabBuilds;\nstatic void mFormChrome(uint8_t* fb, const CtFrameFormMenu* f) {"
+              "find": "static void mFormChrome(const CtMenuHost* h, uint8_t* fb, const CtFrameFormMenu* f) {",
+              "replace": "int g_mutTabBuilds;\nstatic void mFormChrome(const CtMenuHost* h, uint8_t* fb, const CtFrameFormMenu* f) {"
             },
             {
               "file": "src/menu_form_pic.c",
@@ -42254,8 +42282,8 @@
         },
         {
           "file": "src/menu_save_pic.c",
-          "find": "    saveHalfBand(f->cursor);\n    CtMenuChrome(fb, 6, 5, 0);",
-          "replace": "    CtMenuChrome(fb, 6, 5, 0);   // MUT: no band",
+          "find": "    saveHalfBand(f->cursor);\n    CtMenuChrome(&look, fb, 6, 5, 0);",
+          "replace": "    CtMenuChrome(&look, fb, 6, 5, 0);   // MUT: no band",
           "why": "the chrome's half band lost: the empty slots' frames halved from the capped sum instead"
         },
         {
@@ -42265,7 +42293,7 @@
           "why": "the band's text halved without the fixed colour: \"No data\" at 14 where the PPU gives 15"
         }
       ],
-      "notes": "tools/menu_audit_cmp.py's owsave drive: X at 80 (the port's --loadwram seed enters the world through a 44-frame load the cartridge's state is past), L (the ribbon wraps to Save), A, B, B. MEASURED on the logical oracle: `$027C` = 5 at f81, the fade object's force blank (`$001C` = 80) at f97, C2/8000 (`$0A00` = 01, C2:8020) at f101, the first menu NMI (`$0D00` = 1) at f117, `$0D10` 02 at f121 .. 0F at f128; --hdma on the Save screen: `math=07 half=1` over the two non-cursor rows' 32 lines, W1 = 16..239. The close (f302 on) is not graded: the overworld's return (C2/2E72 restore + C2/2C93 rebuild) is still unmodelled (menu_shell_timing.md). ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0, 1] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC."
+      "notes": "tools/menu_audit_cmp.py's owsave drive: X at 80 (the port's --loadwram seed enters the world through a 44-frame load the cartridge's state is past), L (the ribbon wraps to Save), A, B, B. MEASURED on the logical oracle: `$027C` = 5 at f81, the fade object's force blank (`$001C` = 80) at f97, C2/8000 (`$0A00` = 01, C2:8020) at f101, the first menu NMI (`$0D00` = 1) at f117, `$0D10` 02 at f121 .. 0F at f128; --hdma on the Save screen: `math=07 half=1` over the two non-cursor rows' 32 lines, W1 = 16..239. The close (f302 on) is not graded: the overworld's return (C2/2E72 restore + C2/2C93 rebuild) is still unmodelled (menu_shell_timing.md). ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0, 1] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION [2] RE-TARGETED 2026-12-31 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it."
     },
     {
       "name": "ow-menu-keeps-the-regions-song-vs-cartridge",
@@ -43491,8 +43519,8 @@
       "mutations": [
         {
           "file": "src/menu.c",
-          "find": "    if (c > 0 && mSlotSetOk[c]) return mSlotRow[c][v - 8];",
-          "replace": "    if (0 && c > 0 && mSlotSetOk[c]) return mSlotRow[c][v - 8];   // MUT",
+          "find": "    memcpy(a->ink[i + 1] + 8, s->row, sizeof s->row);",
+          "replace": "    (void)0;   // MUT: the slot's palette as captured",
           "why": "C2/ED08's per-slot palette lost: the saved slot in the menu's colour, not its own"
         },
         {
@@ -43539,8 +43567,8 @@
       "mutations": [
         {
           "file": "src/menu_save_pic.c",
-          "find": "    mRibbonW2On = 1;",
-          "replace": "    mRibbonW2On = 0;   // MUT",
+          "find": "    look.noMath = (const int16_t (*)[2])w2;",
+          "replace": "    (void)0;   // MUT",
           "why": "the prompt's W2 lost: the Save ramp and band drawn over the prompt"
         },
         {
@@ -43822,9 +43850,9 @@
           "why": "the loader reads no slot colour: the saved slot in the default colour (the port's old screen). The read itself, C2/D266's $0591 & 7: mSaveSlotColours in CtMenuDrawLoader is the only place the colours are set for this screen, since 2026-12-22"
         },
         {
-          "file": "src/menu.c",
-          "find": "  if ((!mPalIs(pal, ctMenuChromeSavePal) && !mPalIs(pal, ctMenuChromeLoaderPal)) || k < 0 || k >= 20 || pl < 1 || pl > 3) return NULL;",
-          "replace": "  if (!mPalIs(pal, ctMenuChromeSavePal)   /* MUT */ || k < 0 || k >= 20 || pl < 1 || pl > 3) return NULL;",
+          "file": "src/menu_save_pic.c",
+          "find": "const uint8_t* g = mChromeTile(&art, ti, pl);   // (a saved slot",
+          "replace": "const uint8_t* g = ctMenuChromeTile[ti];   /* MUT */   // (a saved slot",
           "why": "the colour's tiles (C2/ECDB's 0x300 + 20 v) not taken on the loader's chrome"
         },
         {
@@ -46067,8 +46095,8 @@
       "mutations": [
         {
           "file": "src/field_menu.c",
-          "find": "  f->windowColour = fm->menuWinColour;                     // C2/983F: $2991 & 7 at the screen's init",
-          "replace": "  f->windowColour = 0;   /* MUT */",
+          "find": "  f->windows = (CtFrameMenuWindows){ .colour = fm->menuWinColour, .dim = -1 };",
+          "replace": "  f->windows = (CtFrameMenuWindows){ .colour = 0, .dim = -1 };   /* MUT */",
           "why": "the windows always in colour 0"
         },
         {
@@ -46119,19 +46147,19 @@
       "note_pass": "Marle's naming with Config's window colour at 6 ($2991 poked on both sides): the windows in that colour's tiles and inks through the opening, the keyboard and the close, and without the ROM file (CT_NO_ROM: ct_assets.dat alone)",
       "mutations": [
         {
-          "file": "src/menu_name_pic.c",
-          "find": "  CtMenuWindowColourLoad(h, f->windowColour, -1); ",
-          "replace": "  CtMenuWindowColourLoad(h, f->windowColour & 3, -1);   /* MUT */ ",
+          "file": "src/field_menu.c",
+          "find": "  f->windows = (CtFrameMenuWindows){ .colour = fm->menuWinColour, .dim = -1 };",
+          "replace": "  f->windows = (CtFrameMenuWindows){ .colour = fm->menuWinColour & 3, .dim = -1 };   /* MUT */",
           "why": "the colour cut to two bits: 6 drawn as 2 (3 would not see it)"
         },
         {
           "file": "src/menu_name_pic.c",
-          "find": "    mRomWindowCells(h, tm, nameWin[i], f->windowColour);",
-          "replace": "    mRomWindowCells(h, tm, CtRomPtr(h->rom, h->romLen, 0x3FC3C8L + 7 * i, 6), f->windowColour);   /* MUT */",
+          "find": "    mRomWindowCells(h, tm, nameWin[i], f->windows.colour);",
+          "replace": "    mRomWindowCells(h, tm, CtRomPtr(h->rom, h->romLen, 0x3FC3C8L + 7 * i, 6), f->windows.colour);   /* MUT */",
           "why": "the windows read out of the ROM file: a copy that has ct_assets.dat alone (Android, Switch) draws the naming without windows"
         }
       ],
-      "notes": "tools/naming_cmp.py marle --colour 6 (see menu-naming-marle-direct-vs-oracle): $2991 = 06 in both seeds: C2/983F `LDA $2991 / AND #07 / STA $0D8C / JMP C2/C511`, the windows $FF:C3BC lays (C2/E413). 135 frames as thumbnails, f650 at full size. The second colour: a colour past 3, and the port runs without the ROM file (CT_NO_ROM), as on Android and Switch. All eight colours read 0 of 135 when the check was made. disasm/notes/naming_screen_sfx.md."
+      "notes": "tools/naming_cmp.py marle --colour 6 (see menu-naming-marle-direct-vs-oracle): $2991 = 06 in both seeds: C2/983F `LDA $2991 / AND #07 / STA $0D8C / JMP C2/C511`, the windows $FF:C3BC lays (C2/E413). 135 frames as thumbnails, f650 at full size. The second colour: a colour past 3, and the port runs without the ROM file (CT_NO_ROM), as on Android and Switch. All eight colours read 0 of 135 when the check was made. disasm/notes/naming_screen_sfx.md. ==== MUTATION [1] RE-TARGETED 2026-12-31 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it."
     },
     {
       "name": "menu-open-slot-scan-cycles-vs-oracle",
@@ -65073,7 +65101,7 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "  else if (fm->menuScreen == 2 || fm->menuScreen == 3 || fm->menuScreen == 5 || fm->menuScreen == 7) CtMenuWeaponPal(&mh, 1);   // C2/AE0A, B8EF, CA21 / CB0A",
+          "find": "  else if (fm->menuScreen == 2 || fm->menuScreen == 3 || fm->menuScreen == 5 || fm->menuScreen == 7) CtMenuWeaponPal(&mh, 1, &fm->menuWeapons);   // C2/AE0A, B8EF, CA21 / CB0A",
           "replace": "  /* MUT: the weapon colours stay black */   // C2/AE0A, B8EF, CA21 / CB0A",
           "why": "Marle's crossbow is black: 117b's picture differs"
         },
@@ -75943,12 +75971,12 @@
       "tier": "full",
       "timeout_s": 7200,
       "note_pass": "the exchange screen runs the Form's build, C2/F5A7 among it: the members' OBJ colours 13-15 are their weapons', a pixel of Crono's pose white as on the cartridge",
-      "notes": "THE EXCHANGE'S BUILD IS THE FORM'S. C2/C7AC (screen 7, mode 5) runs C2/CAF3, whose C2/CB0A is `JSR C2/F5A7`: its second loop (C2/F5D4-F5E9, C2/F5ED) puts each character's weapon colours, D1:4B00 + 6 * CD:6CEC[the sheet's +0x29], in colours 13-15 of his OBJ palette ($7E:95BA + 0x20 * k). MEASURED on the rule's cartridge, playthrough leg 158 (the exchange before the Lavos shell): `$95BA`-`$95BF` and `$95DA`-`$95DF` written by C2/F5DC on f34651 and f34683; Crono's pose on f34773 shows a pixel (110, 102) in colour 13 of OBJ palette 1, CGRAM 9D = 7FFF (his weapon 0B: CD:6CEC[0B] = 4, D1:4B18 = 7FFF 6F0B 01FF). The port loaded the weapon colours for screens 2 / 3 / 5 only (C2/AE0A, B8EF, CA21 / CB0A) and drew the pixel black (1 px, f34773 on). f34768-34782 at -2: 15 of 15 at 0 px. On the cartridge's clock. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f33000 of the leg (`at`, made by playing the route) and play 1775 frames, not 34775 from the leg's start; the frame graded (f34775), the count and the port frame are the ones of before, and the fault is still KILLED.",
+      "notes": "THE EXCHANGE'S BUILD IS THE FORM'S. C2/C7AC (screen 7, mode 5) runs C2/CAF3, whose C2/CB0A is `JSR C2/F5A7`: its second loop (C2/F5D4-F5E9, C2/F5ED) puts each character's weapon colours, D1:4B00 + 6 * CD:6CEC[the sheet's +0x29], in colours 13-15 of his OBJ palette ($7E:95BA + 0x20 * k). MEASURED on the rule's cartridge, playthrough leg 158 (the exchange before the Lavos shell): `$95BA`-`$95BF` and `$95DA`-`$95DF` written by C2/F5DC on f34651 and f34683; Crono's pose on f34773 shows a pixel (110, 102) in colour 13 of OBJ palette 1, CGRAM 9D = 7FFF (his weapon 0B: CD:6CEC[0B] = 4, D1:4B18 = 7FFF 6F0B 01FF). The port loaded the weapon colours for screens 2 / 3 / 5 only (C2/AE0A, B8EF, CA21 / CB0A) and drew the pixel black (1 px, f34773 on). f34768-34782 at -2: 15 of 15 at 0 px. On the cartridge's clock. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f33000 of the leg (`at`, made by playing the route) and play 1775 frames, not 34775 from the leg's start; the frame graded (f34775), the count and the port frame are the ones of before, and the fault is still KILLED. ==== MUTATION [0] RE-TARGETED 2026-12-31 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
           "file": "src/field_menu.c",
-          "find": "  else if (fm->menuScreen == 2 || fm->menuScreen == 3 || fm->menuScreen == 5 || fm->menuScreen == 7) CtMenuWeaponPal(&mh, 1);   // C2/AE0A, B8EF, CA21 / CB0A",
-          "replace": "        else if (fm->menuScreen == 2 || fm->menuScreen == 3 || fm->menuScreen == 5) CtMenuWeaponPal(&mh, 1);   /* MUT */",
+          "find": "  else if (fm->menuScreen == 2 || fm->menuScreen == 3 || fm->menuScreen == 5 || fm->menuScreen == 7) CtMenuWeaponPal(&mh, 1, &fm->menuWeapons);   // C2/AE0A, B8EF, CA21 / CB0A",
+          "replace": "        else if (fm->menuScreen == 2 || fm->menuScreen == 3 || fm->menuScreen == 5) CtMenuWeaponPal(&mh, 1, &fm->menuWeapons);   /* MUT */",
           "why": "the exchange without C2/F5A7's weapon colours: colour 13 of Crono's pose black"
         }
       ],
