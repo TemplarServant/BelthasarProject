@@ -943,7 +943,7 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
       int st = CtRaceStageFrame(CtWramSys(fieldWram()), joy, &rio);
       if (g_ruleAudio && g_fieldAudio) CtAudioSetRuleHdma(g_fieldAudio, NULL, 0, 0, 0, -1);   // (back to the mean)
       if (st) fm->raceEnded = st;
-      else CtSeqStagePicFrame(&g_stagePic, CtWramSys(fieldWram()), fb);
+      else { CtSeqStagePicStep(&g_stagePic, CtWramSys(fieldWram())); CtSeqStagePicDraw(&g_stagePic, fb); }
     }
     stageWideEnd();
   } else if (fm->seqOpen > 0 && fm->endOn) {
@@ -972,7 +972,8 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
              : fm->endOn == 6 ? CtEntry5StageFrame(CtWramSys(fieldWram()), joy, &rio)
                           : CtEndingStageFrame(CtWramSys(fieldWram()), joy, &rio);
       if (st) fm->endEnded = st;
-      else if (stagePic) { CtSeqStagePicFrame(&g_stagePic, CtWramSys(fieldWram()), fb);
+      else if (stagePic) { CtSeqStagePicStep(&g_stagePic, CtWramSys(fieldWram()));
+                           CtSeqStagePicDraw(&g_stagePic, fb);
                            if (fm->endOn == 6) { CtEntry5PicIrq(&g_stagePic, fb);   // (its blank runs on below the picture)
                              if (g_seqTallW) memset(g_seqTall + (size_t)g_seqTallTop * g_seqTallW * 3, 0, (size_t)g_seqTallBottom * g_seqTallW * 3); } }   // (entry 5: the field's V-IRQ, line 211)
       else g_seqWideW = g_seqTallW = 0;                 // (a stage without a picture: no sides, no extra lines)

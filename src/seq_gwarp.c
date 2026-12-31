@@ -562,6 +562,7 @@ int CtGwarpFrame(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp, uint8_t* rgb) {
     }
     jsr(g, w, R->jEaeb); DP(GW_NMI_DONE) = 0; setA(g, DP(GW_NMI_DONE));          // JMP -> JSR EAEB: STZ $1E, the spin
   }
-  CtSeqStagePicFrame(sp, w, rgb);
+  CtSeqStagePicStep(sp, w);
+  CtSeqStagePicDraw(sp, rgb);
   return 0;
 }

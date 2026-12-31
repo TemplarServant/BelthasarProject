@@ -150,7 +150,7 @@ int runSeqPicCmp(const char* romPath, const char* statePath, int frames) {
   uint8_t* rom = NULL;
   Snes* s = ctLoadStateOracle(romPath, statePath, &rom);
   if (!s) return 2;
-  static CtSeqPic q;
+  static CtSeqPic q; static CtSeqPicWalked walked;
   static uint8_t rgb[256 * 224 * 3];
   long totalBad = 0; int badFrames = 0, first = -1;
   const int tables = getenv("SEQPICCMP_TABLES") != NULL;
@@ -168,7 +168,7 @@ int runSeqPicCmp(const char* romPath, const char* statePath, int frames) {
     int late = getenv("SEQPICCMP_LATE") != NULL;                      // (the tables as the frame ends: see --seqppucmp)
     static CtFrameStageLines tl;
     if (!late || tables) CtSeqPicLinesFill(&tl, ch, en, seqPpuCmpRead, s);
-    if (!late) CtSeqPicFrame(&q, &tl, rgb);
+    if (!late) { CtSeqPicStep(&q, &tl, &walked); CtSeqPicDraw(&q, &walked, rgb); }
     uint32_t fr = s->frames;
     while (!s->inVblank && fr == s->frames) cpu_runOpcode(s->cpu);
     if (tables) {                                                     // (what the tables give at the picture's end, against its start)
@@ -182,7 +182,7 @@ int runSeqPicCmp(const char* romPath, const char* statePath, int frames) {
       tabWrites += w; tabFrames += w != 0; tabMoved += other;
       if (other) printf("seqpictables: frame %d (INIDISP %02X as it begins): the tables read otherwise at its end\n", k, q.r[0x00]);
     }
-    if (late) { CtSeqPicLinesFill(&tl, ch, en, seqPpuCmpRead, s); CtSeqPicFrame(&q, &tl, rgb); }
+    if (late) { CtSeqPicLinesFill(&tl, ch, en, seqPpuCmpRead, s); CtSeqPicStep(&q, &tl, &walked); CtSeqPicDraw(&q, &walked, rgb); }
     int bad = 0;
     for (int y = 0; y < 224; y++) {
       const uint8_t* b = &s->ppu->pixelBuffer[(y + (s->ppu->evenFrame ? 0 : 239)) * 2048];
@@ -329,7 +329,7 @@ int runRacePicCmp(const char* romPath, const char* statePath, const char* btns, 
     RPC_PAD(); CtOracleRunFrame(s); waited++;
   }
   printf("racepiccmp: the stage's setup made its NMI %d frame(s) after the hand-off\n", waited);
-  CtSeqStagePicFrame(&sp, w, NULL);                                   // (the frame the setup's NMI drew: its HDMA's last writes)
+  CtSeqStagePicStep(&sp, w);                                          // (the frame the setup's NMI drew: its HDMA's last writes)
   int firstState = -1, firstPic = -1, firstWram = -1, stateFrames = 0, lastState = -1, wramFrames = 0, lastWram = -1; long picBad = 0;
   int firstRulePic = -1, rulePicFrames = 0, e5MemFrames = 0; long rulePicBad = 0; uint8_t q5en = 0; static uint8_t q5w[0x20000];   // (entry 5's)
   // Entry 5: the port's frame takes the map the cartridge's hook $783C sends -- `$3B` and $1400-$1BFF as they stand when the
@@ -441,7 +441,7 @@ int runRacePicCmp(const char* romPath, const char* statePath, const char* btns, 
                                        CtSceneArtEntry3Set(getenv("RACEPICCMP_STEAM") != NULL, getenv("RACEPICCMP_ART") != NULL);
                                        g_seqPicArt = CtSceneArtEntry3; } }
     { static double benchT; static int benchN; clock_t t0 = clock();   // (RACEPICCMP_BENCH: the compositor's time a frame)
-      CtSeqStagePicFrame(&sp, w, rgb);
+      CtSeqStagePicStep(&sp, w); CtSeqStagePicDraw(&sp, rgb);
       if (e5) CtEntry5PicIrq(&sp, rgb);                              // (its V-IRQ blanks the bottom lines)
       if (getenv("RACEPICCMP_BENCH")) { benchT += (double)(clock() - t0) / CLOCKS_PER_SEC; benchN++;
         if (benchN % 100 == 0) printf("racepiccmp: bench %d frames, %.2f ms a frame\n", benchN, 1000.0 * benchT / benchN); } }
@@ -468,7 +468,7 @@ int runRacePicCmp(const char* romPath, const char* statePath, const char* btns, 
         rp.ch[i].dmap = (uint8_t)((c->indirect ? 0x40 : 0) | (c->mode & 7)); rp.ch[i].bAdr = c->bAdr; rp.ch[i].aAdr = c->aAdr;
         rp.ch[i].aBank = c->aBank; rp.ch[i].indBank = c->indBank; }
       rp.hdmaen = q5en;
-      CtSeqStagePicFrame(&rp, q5w, rgb2); CtEntry5PicIrq(&rp, rgb2);
+      CtSeqStagePicStep(&rp, q5w); CtSeqStagePicDraw(&rp, rgb2); CtEntry5PicIrq(&rp, rgb2);
       int rpx = 0; for (int i = 0; i < 256 * 224 * 3; i += 3) rpx += memcmp(rgb + i, rgb2 + i, 3) != 0;
       if (rpx) { rulePicBad += rpx; rulePicFrames++;
                  if (firstRulePic < 0) { firstRulePic = k; printf("racepiccmp: frame %d: %d px differ from the cartridge's state drawn by the rule\n", k, rpx); } }
@@ -539,13 +539,13 @@ int runRacePicCmp(const char* romPath, const char* statePath, const char* btns, 
 // GWARPCMP_NODUMP=<ct_assets.dat>: the native warp gets an empty image and the container's tables (a player's run).
 #include "seq_gwarp.h"
 #include "bank7f_ram.h"
-// The warp's sides, a frame at a time on a copy of its picture. The rays past the edge are the sprites' own inside it; the
+// The warp's sides, each frame drawn once more with them. The rays past the edge are the sprites' own inside it; the
 // opening disc leaves the sides black and the closing one leaves them lit, on every line, up to its last radius; the middle
 // is the screen's own picture.
 typedef struct { int rayDiff, rayPast, scaleDiff, midDiff, opening, openingLit, closing, closingDark; uint32_t hash; } GwarpSides;
 static void gwarpSides(GwarpSides* q, const CtGwarp* g, const CtSeqStagePic* sp, const uint8_t* w, const uint8_t* rgb) {
   enum { SIDE = 71, W = 256 + 2 * SIDE, TILE_ROW = 16 * 32, RADIUS = 0x0500 + 0x23 };
-  static CtSeqStagePic copy; static uint8_t mid[256 * 224 * 3], wide[W * 224 * 3];
+  static uint8_t mid[256 * 224 * 3], wide[W * 224 * 3];
   const CtSeqPicTunnel* tunnel = CtGwarpTunnel(g);
   if (!q->hash) {
     q->hash = 2166136261u;
@@ -560,9 +560,8 @@ static void gwarpSides(GwarpSides* q, const CtGwarp* g, const CtSeqStagePic* sp,
     const uint8_t* m = w + B7_IMAGE(B7_GW_M7AB_LINES) + 4 * (16 + i);
     q->scaleDiff += (int16_t)(m[0] | m[1] << 8) != tunnel->scale[i < 112 ? 111 - i : i - 112];
   }
-  copy = *sp;
   g_seqPicWideSide = SIDE; g_seqPicWideOut = wide; g_seqPicTunnel = tunnel;
-  CtSeqStagePicFrame(&copy, w, mid);
+  CtSeqStagePicDraw(sp, mid);
   g_seqPicWideSide = 0; g_seqPicWideOut = NULL; g_seqPicTunnel = NULL;
   q->midDiff += memcmp(mid, rgb, sizeof mid) != 0;
   const int disc = w[RADIUS] != 0, opening = disc && (sp->p.r[0x23] & 1), closing = disc && !opening;   // (W12SEL: inverted, then plain)
@@ -1448,7 +1447,7 @@ int runSeqStage(int argc, char** argv) {
 // two sums' shades blended). Adding, then subtracting with the half; and g_seqPicBetweenFixStill (the measurement) keeps the
 // frame's colour as before 2026-12-15. Prints `seqbetweenfix: <case> ... -> OK|MISMATCH`, then the count.
 static int seqBetweenFixCase(const char* name, uint8_t cgadsub, const int fa[3], const int fb[3], uint16_t backdrop) {
-  static CtSeqPic p; static CtSeqPicRec ra, rb;
+  static CtSeqPic p; static CtSeqPicRec ra, rb; static CtSeqPicWalked walked;
   static uint8_t pa[256 * 224 * 3], pb[256 * 224 * 3], q[256 * 224 * 3];
   CtSeqPicReset(&p);
   p.cgram[0] = backdrop;
@@ -1458,10 +1457,10 @@ static int seqBetweenFixCase(const char* name, uint8_t cgadsub, const int fa[3],
   CtSeqPicRec* const save = g_seqPicRec;
   CtSeqPicWrite(&p, 0x32, (uint8_t)(0x20 | fa[0]), 0); CtSeqPicWrite(&p, 0x32, (uint8_t)(0x40 | fa[1]), 0);
   CtSeqPicWrite(&p, 0x32, (uint8_t)(0x80 | fa[2]), 0);
-  g_seqPicRec = &ra; CtSeqPicFrame(&p, NULL, pa);
+  g_seqPicRec = &ra; CtSeqPicStep(&p, NULL, &walked); CtSeqPicDraw(&p, &walked, pa);
   CtSeqPicWrite(&p, 0x32, (uint8_t)(0x20 | fb[0]), 0); CtSeqPicWrite(&p, 0x32, (uint8_t)(0x40 | fb[1]), 0);
   CtSeqPicWrite(&p, 0x32, (uint8_t)(0x80 | fb[2]), 0);
-  g_seqPicRec = &rb; CtSeqPicFrame(&p, NULL, pb);
+  g_seqPicRec = &rb; CtSeqPicStep(&p, NULL, &walked); CtSeqPicDraw(&p, &walked, pb);
   g_seqPicRec = save;
   const size_t n = sizeof pa;
   int ok = 1;

@@ -26756,8 +26756,8 @@
       "mutations": [
         {
           "file": "src/seq_pic.c",
-          "find": "    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line]);\n    linePrep(",
-          "replace": "    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line < 224 ? line + 1 : line]);   /* MUT */\n    linePrep(",
+          "find": "    memcpy(rc->line, walked->line, sizeof rc->line);\n",
+          "replace": "    for (int k = 0; k < 225; k++) rc->line[k] = walked->line[k < 224 ? k + 1 : k];   /* MUT */\n",
           "why": "a line's record is its registers as that line was drawn, the HDMA's writes of the lines above in: a record a line off redraws another picture at t = 256"
         },
         {
@@ -26806,8 +26806,8 @@
       "mutations": [
         {
           "file": "src/seq_pic.c",
-          "find": "    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line]);\n    linePrep(",
-          "replace": "    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line < 224 ? line + 1 : line]);   /* MUT */\n    linePrep(",
+          "find": "    memcpy(rc->line, walked->line, sizeof rc->line);\n",
+          "replace": "    for (int k = 0; k < 225; k++) rc->line[k] = walked->line[k < 224 ? k + 1 : k];   /* MUT */\n",
           "why": "a line's record is its registers as that line was drawn, the HDMA's writes of the lines above in: a record a line off redraws another picture at t = 256"
         },
         {
@@ -27062,8 +27062,8 @@
         },
         {
           "file": "src/seq_pic.c",
-          "find": "  CtSeqPicFrame(&sp->p, &sp->lines, rgb);\n",
-          "replace": "  CtSeqPicFrame(&sp->p, &sp->lines, rgb);\n  if (sp->hdmaen & 2) ((uint8_t*)w)[((uint32_t)(sp->ch[1].aBank & 1) << 16) | (uint16_t)(sp->ch[1].aAdr + 1)] ^= 1;\n",
+          "find": "  CtSeqPicStep(&sp->p, &sp->lines, &sp->walked);\n",
+          "replace": "  CtSeqPicStep(&sp->p, &sp->lines, &sp->walked);\n  if (sp->hdmaen & 2) ((uint8_t*)w)[((uint32_t)(sp->ch[1].aBank & 1) << 16) | (uint16_t)(sp->ch[1].aAdr + 1)] ^= 1;\n",
           "why": "a store into a table while the picture is drawn is seen."
         }
       ]
@@ -31708,7 +31708,7 @@
       "mutations": [
         {
           "file": "src/field_frameloop.c",
-          "find": "      else if (stagePic) { CtSeqStagePicFrame(&g_stagePic, CtWramSys(fieldWram()), fb);",
+          "find": "      else if (stagePic) { CtSeqStagePicStep(&g_stagePic, CtWramSys(fieldWram()));\n                           CtSeqStagePicDraw(&g_stagePic, fb);",
           "replace": "      else if (stagePic) { /* MUT: entry 3 drawn black */",
           "why": "the field draws entry 3's native picture after each of its NMIs"
         },
@@ -46969,8 +46969,8 @@
         },
         {
           "file": "src/seq_pic.c",
-          "find": "  CtSeqPicLinesFill(&sp->lines, sp->ch, sp->hdmaen, stageRead, (void*)w);\n  CtSeqPicFrame(&sp->p, &sp->lines, rgb);\n",
-          "replace": "  CtSeqPicFrame(&sp->p, &sp->lines, rgb);\n  CtSeqPicLinesFill(&sp->lines, sp->ch, sp->hdmaen, stageRead, (void*)w);   /* MUT */\n",
+          "find": "  CtSeqPicLinesFill(&sp->lines, sp->ch, sp->hdmaen, stageRead, (void*)w);\n  CtSeqPicStep(&sp->p, &sp->lines, &sp->walked);\n",
+          "replace": "  CtSeqPicStep(&sp->p, &sp->lines, &sp->walked);\n  CtSeqPicLinesFill(&sp->lines, sp->ch, sp->hdmaen, stageRead, (void*)w);   /* MUT */\n",
           "why": "the tables are read after the frame's code has run: read before it, the picture has the frame before's"
         }
       ],
@@ -51455,7 +51455,7 @@
       "mutations": [
         {
           "file": "src/field_frameloop.c",
-          "find": "      else CtSeqStagePicFrame(&g_stagePic, CtWramSys(fieldWram()), fb);",
+          "find": "      else { CtSeqStagePicStep(&g_stagePic, CtWramSys(fieldWram())); CtSeqStagePicDraw(&g_stagePic, fb); }",
           "replace": "      /* MUT: the race drawn black */",
           "why": "the field draws the race's native picture after each of its NMIs"
         },
@@ -51516,7 +51516,7 @@
       "mutations": [
         {
           "file": "src/field_frameloop.c",
-          "find": "      else CtSeqStagePicFrame(&g_stagePic, CtWramSys(fieldWram()), fb);",
+          "find": "      else { CtSeqStagePicStep(&g_stagePic, CtWramSys(fieldWram())); CtSeqStagePicDraw(&g_stagePic, fb); }",
           "replace": "      /* MUT: the race drawn black */",
           "why": "the field draws the race's native picture after each of its NMIs"
         }

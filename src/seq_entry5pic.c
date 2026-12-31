@@ -256,7 +256,7 @@ unsigned CtEntry5PicHook(CtSeqStagePic* sp, uint8_t* w, unsigned hook) {
 
 // The V-IRQ. C3:003B's `$4200 = A1` (A's bit 7) leaves the field's V-IRQ armed -- line 211 -- and the stage's vector ($0504:
 // `JML $C3:0529`) acks it, waits for the H-blank and stores INIDISP = 80: every frame is blank from line 212 down (the
-// picture's rows 211-223) until the NMI's own store. `rgb` = the frame CtSeqStagePicFrame has just drawn (256 x 224).
+// picture's rows 211-223) until the NMI's own store. `rgb` = the frame CtSeqStagePicDraw has just drawn (256 x 224).
 void CtEntry5PicIrq(CtSeqStagePic* sp, uint8_t* rgb) {
   if (rgb) memset(rgb + 211 * 256 * 3, 0, 13 * 256 * 3);
   CtSeqPicWrite(&sp->p, 0x00, 0x80, 211);                             // C3/0540 LDA #80 / STA $002100
