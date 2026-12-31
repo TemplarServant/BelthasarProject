@@ -95,6 +95,7 @@
 #include "field_worldloop.h"
 #include "field_tall.h"
 #include "field_frameloop.h"
+#include "field_fill.h"
 #include "field_ram.h"
 #include "battle_ram.h"
 #include "menu_ram.h"
@@ -899,6 +900,7 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
       // before the render, and the render draws the latch.
       seqNmiCount();                                   // C3/090F INC $08, inside the NMI
       CtTitleIntroTick(&titleIntro);
+      fieldDrawPureBegin(fm);
       CtTitleIntroRender(&titleIntro.pic, fb, CAMW, CAMH);
       hostTitleDrew(&titleIntro.pic);
       { static int bt = -1, lastBri = -1; if (bt < 0) bt = getenv("CT_SEQBRITRACE") ? 1 : 0;   // (CT_SEQBRITRACE, the title's)
@@ -942,8 +944,8 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
       }
       int st = CtRaceStageFrame(CtWramSys(fieldWram()), joy, &rio);
       if (g_ruleAudio && g_fieldAudio) CtAudioSetRuleHdma(g_fieldAudio, NULL, 0, 0, 0, -1);   // (back to the mean)
-      if (st) fm->raceEnded = st;
-      else { CtSeqStagePicStep(&g_stagePic, CtWramSys(fieldWram())); CtSeqStagePicDraw(&g_stagePic, fb); }
+      if (st) { fm->raceEnded = st; fieldDrawPureBegin(fm); }
+      else { CtSeqStagePicStep(&g_stagePic, CtWramSys(fieldWram())); fieldDrawPureBegin(fm); CtSeqStagePicDraw(&g_stagePic, fb); }
     }
     stageWideEnd();
   } else if (fm->seqOpen > 0 && fm->endOn) {
@@ -971,10 +973,10 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
              : fm->endOn == 5 ? CtEntry6StageFrame(CtWramSys(fieldWram()), joy, &rio)
              : fm->endOn == 6 ? CtEntry5StageFrame(CtWramSys(fieldWram()), joy, &rio)
                           : CtEndingStageFrame(CtWramSys(fieldWram()), joy, &rio);
-      if (st) fm->endEnded = st;
+      if (st) { fm->endEnded = st; fieldDrawPureBegin(fm); }
       else if (stagePic) { CtSeqStagePicStep(&g_stagePic, CtWramSys(fieldWram()));
                            if (fm->endOn == 6) CtEntry5PicIrq(&g_stagePic);   // (entry 5: the field's V-IRQ, line 211)
-                           CtSeqStagePicDraw(&g_stagePic, fb); }
+                           fieldDrawPureBegin(fm); CtSeqStagePicDraw(&g_stagePic, fb); }
       else g_seqWideW = g_seqTallW = 0;                 // (a stage without a picture: no sides, no extra lines)
       if (getenv("CT_STAGEPIC_TRACE")) { long sum = 0; for (int i = 0; i < CAMW * CAMH * 3; i++) sum += fb[i];
         fprintf(stderr, "stagepic: f%d end=%d st=%d INIDISP=%02X TM=%02X hdmaen=%02X sum=%ld cg1=%04X\n", fm->frameNo, fm->endOn, st,
@@ -989,6 +991,7 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
     else {
       seqNmiCount();                                   // C3/090F INC $08, inside the NMI
       CtTitleIntroTick(&titleIntro);
+      fieldDrawPureBegin(fm);
       CtTitleIntroRender(&titleIntro.pic, fb, CAMW, CAMH);
       hostTitleDrew(&titleIntro.pic);
       // CT_SEQBRITRACE=1: `seqbri: f<N> $038D=<v>` on every change of the entry's brightness (the INIDISP it writes),

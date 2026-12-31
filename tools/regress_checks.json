@@ -14431,6 +14431,53 @@
       "notes": "disasm/notes/silent_gaps.md sec. 5. The first two lines are the ROM's data and do not move with the port. A NEW line names the op or routine and who uses it: port it, or put it in KNOWN with what it costs. `closed` lines ask for a line of KNOWN to go; they do not fail. A renamed dispatcher stops the tool with its name."
     },
     {
+      "name": "drawing-changes-no-game-memory-over-the-attract",
+      "tier": "full",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "433"
+      ],
+      "env": {
+        "CT_DRAWPURE": "1",
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOAUDIO": "1",
+        "CT_NOPACE": "1",
+        "CT_SHOTS": "build/_drawpure",
+        "CT_SHOTS_AT": "9000",
+        "CT_SHOTS_EXIT": "1"
+      },
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "drawpure: room 3610 frames 0 changed, fight 1120 frames 0 changed, stage 3384 frames 0 changed"
+      ],
+      "pin": [
+        "^drawpure: room "
+      ],
+      "timeout_s": 200,
+      "note_pass": "over the attract demo no picture of a room, a fight or a stage changes a byte of the game's 128 KB while it is drawn",
+      "notes": "docs/DECOUPLING_PLAN.md. CT_DRAWPURE compares $7E-$7F as the frame's parts were filled (for a stage, as its step left them) with the same bytes as the picture is presented: a byte that changed is game logic inside the drawing. Before the fights drew from a copy (field_fight.h), 8 of the 1,120 fight frames changed: the HUD's layout tables were swapped into the page and out.",
+      "mutations": [
+        {
+          "file": "src/field_bcompose.c",
+          "find": "  if (g_picUnseen) { g_bFieldOam = NULL; return; }   // (nobody looks)\n",
+          "replace": "  if (g_picUnseen) { g_bFieldOam = NULL; return; }   // (nobody looks)\n  { extern uint8_t* CtSceneMem7E(CtScene*); CtSceneMem7E(fq->vm)[0x1D0C] ^= 1; }   /* MUT */\n",
+          "why": "a fight's composition writes a foot into the game's memory"
+        },
+        {
+          "file": "src/field_frameloop.c",
+          "find": "fieldDrawPureBegin(fm); CtSeqStagePicDraw(&g_stagePic, fb); }\n    }\n    stageWideEnd();\n",
+          "replace": "fieldDrawPureBegin(fm); CtWramSys(fieldWram())[0x08]++; CtSeqStagePicDraw(&g_stagePic, fb); }   /* MUT */\n    }\n    stageWideEnd();\n",
+          "why": "a stage's drawing counts its own frame counter"
+        }
+      ]
+    },
+    {
       "name": "layer-check-ratchet",
       "tier": "quick",
       "argv": [
@@ -31750,7 +31797,7 @@
       "mutations": [
         {
           "file": "src/field_frameloop.c",
-          "find": "                           CtSeqStagePicDraw(&g_stagePic, fb); }\n",
+          "find": "                           fieldDrawPureBegin(fm); CtSeqStagePicDraw(&g_stagePic, fb); }\n",
           "replace": "                           /* MUT: entry 3 drawn black */ }\n",
           "why": "the field draws entry 3's native picture after each of its NMIs"
         },
@@ -51525,8 +51572,8 @@
       "mutations": [
         {
           "file": "src/field_frameloop.c",
-          "find": "      else { CtSeqStagePicStep(&g_stagePic, CtWramSys(fieldWram())); CtSeqStagePicDraw(&g_stagePic, fb); }",
-          "replace": "      /* MUT: the race drawn black */",
+          "find": "      else { CtSeqStagePicStep(&g_stagePic, CtWramSys(fieldWram())); fieldDrawPureBegin(fm); CtSeqStagePicDraw(&g_stagePic, fb); }",
+          "replace": "      /* MUT: the race is drawn black */",
           "why": "the field draws the race's native picture after each of its NMIs"
         },
         {
@@ -51537,7 +51584,7 @@
         }
       ],
       "note_pass": "the story race as the port plays it, mid-race (the road, both bikes, the HUD): the whole frame the cartridge's, pixel for pixel (port P = cartridge P+2, the field's alignment)",
-      "notes": "The field (src/field.c) gives the race its picture (g_stagePic) and draws it after each NMI -- seq_racepic.c over the native compositor. The port runs the user's drive (A at f30) in Lab 32 and presents frame 400; the cartridge (the logical oracle, the same pad) its --peek frame 402: the field's P+2 alignment (ct-frame-alignment). The opening is the cartridge's 73 NMI-off frames since the song $2C's post inside the setup is charged (the SPC time of its JSL C7/0004, 10177261 cycles in this run); before that the port opened 29 frames early. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0, 1] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC."
+      "notes": "The field (src/field.c) gives the race its picture (g_stagePic) and draws it after each NMI -- seq_racepic.c over the native compositor. The port runs the user's drive (A at f30) in Lab 32 and presents frame 400; the cartridge (the logical oracle, the same pad) its --peek frame 402: the field's P+2 alignment (ct-frame-alignment). The opening is the cartridge's 73 NMI-off frames since the song $2C's post inside the setup is charged (the SPC time of its JSL C7/0004, 10177261 cycles in this run); before that the port opened 29 frames early. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0, 1] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION [0] RE-TARGETED 2026-12-31 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it."
     },
     {
       "name": "race-story-picture-finish-in-the-port-vs-oracle",
@@ -51586,13 +51633,13 @@
       "mutations": [
         {
           "file": "src/field_frameloop.c",
-          "find": "      else { CtSeqStagePicStep(&g_stagePic, CtWramSys(fieldWram())); CtSeqStagePicDraw(&g_stagePic, fb); }",
-          "replace": "      /* MUT: the race drawn black */",
+          "find": "      else { CtSeqStagePicStep(&g_stagePic, CtWramSys(fieldWram())); fieldDrawPureBegin(fm); CtSeqStagePicDraw(&g_stagePic, fb); }",
+          "replace": "      /* MUT: the race is drawn black */",
           "why": "the field draws the race's native picture after each of its NMIs"
         }
       ],
       "note_pass": "the story race as the port plays it, after the finish (the markers gone, the score counted down): the whole frame the cartridge's, pixel for pixel (port P = cartridge P+2, the field's alignment)",
-      "notes": "The field (src/field.c) gives the race its picture (g_stagePic) and draws it after each NMI -- seq_racepic.c over the native compositor. The port runs the user's drive (A at f30) in Lab 32 and presents frame 2760; the cartridge (the logical oracle, the same pad) its --peek frame 2762: the field's P+2 alignment (ct-frame-alignment). The opening is the cartridge's 73 NMI-off frames since the song $2C's post inside the setup is charged (the SPC time of its JSL C7/0004, 10177261 cycles in this run); before that the port opened 29 frames early. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC."
+      "notes": "The field (src/field.c) gives the race its picture (g_stagePic) and draws it after each NMI -- seq_racepic.c over the native compositor. The port runs the user's drive (A at f30) in Lab 32 and presents frame 2760; the cartridge (the logical oracle, the same pad) its --peek frame 2762: the field's P+2 alignment (ct-frame-alignment). The opening is the cartridge's 73 NMI-off frames since the song $2C's post inside the setup is charged (the SPC time of its JSL C7/0004, 10177261 cycles in this run); before that the port opened 29 frames early. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION [0] RE-TARGETED 2026-12-31 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it."
     },
     {
       "name": "ending-stage-logic-vs-oracle",

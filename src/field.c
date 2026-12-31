@@ -3720,6 +3720,7 @@ int main(int argc, char** argv) {
         stageWideBegin(0, 0, NULL);                    // (the widescreen's sides and the taller picture's lines: a mod)
         g_seqPicTunnel = CtGwarpTunnel(fm->gwN);       // (the tunnel past the edge, and its disc in a frame between: mods)
         fm->gwNState = CtGwarpFrame(fm->gwN, g_gwWram, &g_stagePic);
+        fieldDrawPureBegin(fm);                            // (the stage's step is done: from here on it is only drawn)
         if (fm->gwNState == 0) CtSeqStagePicDraw(&g_stagePic, g_gwPic);
         stageWideEnd(); g_seqPicTunnel = NULL;
       }

@@ -117,6 +117,21 @@ ALLOWED = {
     'verify': None,   # anything
 }
 
+# The crossings that stay, each with its reason (docs/DECOUPLING_PLAN.md, "What stays"). Any other fails, in the baseline or not.
+_STAGE = 'a stage of bank C3 is a program that ships its own picture in its NMI: it fills that image, a raster record'
+_CHECK = 'a check against the oracle that lives in the game (CT_FIELDLOCK), compiled for the harness'
+ACCEPTED = {
+    'audio.c': 'CT_AUDIO_SPC=ref / lockstep: the vendored sound processor as a reference, never in a player\'s run',
+    'field_lock.c': _CHECK, 'field_lock.h': _CHECK, 'field_tests.c': _CHECK,
+    'seq_ending.c': _STAGE, 'seq_entry3.c': _STAGE, 'seq_entry4.c': _STAGE, 'seq_entry5.c': _STAGE, 'seq_entry6.c': _STAGE,
+    'seq_entry7.c': _STAGE, 'seq_gwarp.h': _STAGE, 'seq_race.c': _STAGE, 'seq_race.h': _STAGE,
+}
+
+# The files that only draw: every render file and these of the host's. None may name the running game's state; what they draw
+# from is handed to them (frame.h's parts, field_fight.h's copy).
+DRAWERS = {'battle_hd', 'field_bcompose', 'field_bpieces_oam', 'field_bpieces_cmp', 'field_hd', 'field_maphd'}
+LIVE = re.compile(r'\b(?:CtSceneMem7E|fieldWram|liveHost|g_ram)\b')
+
 # The forms of a raw WRAM offset (the module's text says what each one is and what stays out). A literal's own value is
 # never judged beyond its size: the check cannot know what a number means, only that a number stands where a name should.
 BANK = re.compile(r'(?<![\w.])0x7[EF](?!0000)[0-9A-Fa-f]{4}[uUlL]*(?!\w)')
@@ -508,6 +523,16 @@ def main():
         new = sorted(set(incs) - set(base['crossings'].get(f, [])))
         if new:
             fails.append('%s crosses the layer rules with %s (not in the baseline)' % (f, ' '.join(new)))
+        if f not in ACCEPTED:
+            fails.append('%s crosses the layer rules with %s and has no reason in ACCEPTED' % (f, ' '.join(incs)))
+    for f in sorted(set(ACCEPTED) - set(cross)):
+        fails.append('%s crosses nothing any more: take it out of ACCEPTED' % f)
+    for p in sources():
+        k = key_of(p)
+        if files.get(k) == 'render' or k in DRAWERS:
+            live = sorted(set(LIVE.findall(strip_comments(open(p, encoding='utf-8', errors='replace').read()))))
+            if live:
+                fails.append('%s only draws, and names the running game (%s): hand it a part of the frame' % (k, ' '.join(live)))
     for f, n in raw.items():
         if n > base['raw'].get(f, 0):
             fails.append('%s writes %d raw WRAM offsets, baseline %d: name the byte (an enum in a *_ram.h) instead'

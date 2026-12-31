@@ -395,8 +395,8 @@ void fieldFrameFill(FieldMain* fm, const CtFrameMap* map) {
   fieldBlankFill(fm);
 }
 
-// CT_DRAWPURE=1 (the decoupling's guard): the game's 128 KB as the parts were filled against the same as the picture is
-// presented. A byte that changed between is game logic inside the drawing. Counted apart for a room, a fight and a stage of
+// CT_DRAWPURE=1 (the decoupling's guard): the game's 128 KB as the parts were filled (for a stage, as its step left them)
+// against the same as the picture is presented. A byte that changed between is game logic inside the drawing. Counted apart for a room, a fight and a stage of
 // bank C3 (the gate warp too), whose program runs in the middle of the frame.
 static struct { int on; uint8_t* w; long frames[3], bad[3], told[3]; } s_pure = { -1, NULL, { 0 }, { 0 }, { 0 } };
 static void drawPureTotals(void) {

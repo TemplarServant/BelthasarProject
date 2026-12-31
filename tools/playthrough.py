@@ -478,7 +478,9 @@ PICTURE_ONLY = {'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04': 'src4:901be8bed
 #   port's own; the oracle uses none of it. Proof: the ct_oracle.exe of the two sources, _exe_sha equal (e072f08c...).
 #   2026-12-31: main.c copies the work RAM without boot.c's stub, and includes nothing used are gone; the emulation is the
 #   same. Proof: ten legs played again from their own starts (field, fights, world map, race, Black Omen), the same bytes.
-SAME_PROGRAM = {'src4:3effe70553dc05969cfd392cb1ccf2537559a992': 'src4:ec8b1ee3e9b214dc1ccd32b7f97ab8dd9c1530ec',
+SAME_PROGRAM = {'src4:78265f8f3f9686046cfbd04f73c8aa429cfe394c': 'src4:0a81da30a630401e9a73c7ca27b223922387419b',
+                'src4:0a81da30a630401e9a73c7ca27b223922387419b': 'src4:3effe70553dc05969cfd392cb1ccf2537559a992',
+                'src4:3effe70553dc05969cfd392cb1ccf2537559a992': 'src4:ec8b1ee3e9b214dc1ccd32b7f97ab8dd9c1530ec',
                 'src4:ec8b1ee3e9b214dc1ccd32b7f97ab8dd9c1530ec': 'src4:6ecea0dc445e9fce01808066ba1aba05d5b01c51',
                 'src4:6ecea0dc445e9fce01808066ba1aba05d5b01c51': 'src4:3cc8199d5d4bc40ba8d8ed04b4e7b50c1960cb42',
                 'src4:3cc8199d5d4bc40ba8d8ed04b4e7b50c1960cb42': 'src4:b488b216ab8eebb2eece52c5ec60b74f2f857509',
