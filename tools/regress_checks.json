@@ -27022,6 +27022,48 @@
       ]
     },
     {
+      "name": "seq-sprite-limits-mod-leaves-the-stage-seed",
+      "tier": "quick",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--seqspritelimits"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy"
+      },
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "seqspritelimits: 40 sprites of 8 px: 384 px more with the mod; STAT77 40, 40 with it; the seed C6E0, C6E0 with it (46E0 with no sprite) -> OK",
+        "seqspritelimits: 20 sprites of 16 px: 288 px more with the mod; STAT77 80, 80 with it; the seed 46DF, 46DF with it (46E0 with no sprite) -> OK",
+        "seqspritelimits: 2/2 cases OK"
+      ],
+      "pin": [
+        "^seqspritelimits: "
+      ],
+      "timeout_s": 60,
+      "note_pass": "the option \"No sprite limits\" (a mod) in a sequence stage draws the missing sprites and leaves STAT77's flags and the random seed $0386 as they were",
+      "notes": "C3/02DD's 16-bit entry reads STAT77 ($213E), whose range-over / time-over bits CtSeqPicStep raises; the option belongs to CtSeqPicDraw. No $C3 stage passes a limit in play, so the frame is made up: 40 sprites of 8 px (past 32 sprites), then 20 of 16 px (past 34 slivers).",
+      "mutations": [
+        {
+          "file": "src/seq_pic.c",
+          "find": "  if (over) p->rangeOver = 1;",
+          "replace": "  if (over && !g_objNoLimits) p->rangeOver = 1;   /* MUT */",
+          "why": "the option reaches STAT77's range-over bit: the seed moves with it"
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "  if (slivers > CT_OBJ_SLIVERS) p->timeOver = 1;",
+          "replace": "  if (slivers > CtObjSliverMax()) p->timeOver = 1;   /* MUT */",
+          "why": "the option reaches STAT77's time-over bit: the seed moves with it"
+        }
+      ]
+    },
+    {
       "name": "stage-tables-read-once-a-frame",
       "argv": [
         "python",

@@ -11,8 +11,9 @@ A stage draws by writing the display registers ($2100-$213F) in its NMI and per 
 CGRAM and OAM. A `CtSeqPic` holds those: the arrays, the last byte written to each register, and the hardware's latches the
 registers are written through (the BG scroll pairs `$210D-$2114` with their two previous bytes, the mode-7 pairs `$211B-$2120`
 with theirs, COLDATA's three channels, the line `$2106` was written on). `CtSeqPicWrite` is the register write;
-`CtSeqPicFrame` walks HDMA as the hardware does (the init and a first transfer before line 1, then a transfer after each line,
-direct and indirect, the eight transfer modes) and composes each line from the registers as they stand then.
+`CtSeqPicStep` walks HDMA as the hardware does (the init and a first transfer before line 1, then a transfer after each line,
+direct and indirect, the eight transfer modes) and keeps each line's registers as they stand then; `CtSeqPicDraw` composes
+the lines from them (sec. 10).
 
 What a line shows is the oracle's PPU's (snes/ppu.c is the picture the port is graded against), written over the register
 bytes with no bus, no ports and no clock: the layer order by mode (with BG3's priority bit and EXTBG), the 2 / 4 / 8 bpp fetch
@@ -93,7 +94,7 @@ survive): a sprite past x 255, a repeated source row (a zoom past 1), a column s
 step's exact value at the finish.
 
 IN PLAY (2026-10-17): the field gives the race its picture (src/field.c g_racePic, reset when the race opens) and draws
-CtSeqStagePicFrame after each NMI. The user's drive in the port is the cartridge's pixel for pixel at the field's alignment
+it after each NMI (CtSeqStagePicStep, then CtSeqStagePicDraw). The user's drive in the port is the cartridge's pixel for pixel at the field's alignment
 (port P = cartridge `--peek` P+2): port f400 / 2760 = cartridge f402 / 2762, 57344 / 57344 each
 (race-story-picture-midrace-in-the-port-vs-oracle, race-story-picture-finish-in-the-port-vs-oracle). That needed the opening
 priced whole: the song $2C's post inside the setup (`JSR $375F`, its JSL C7/0004 with the NMI off) costs the SPC time the
@@ -311,10 +312,16 @@ compared in play (no drive reaches them: the oracle walked the `glb[$6D]` branch
 
 `CtSeqPicLinesFill` walks the HDMA tables as the hardware does and writes down what each line's transfer hands out
 (`CtFrameStageLines`, src/frame.h: the register and the byte, in order; line 0 is the transfer before the first line). It is the
-only reader of the tables. `CtSeqPicFrame` takes that record and no memory of the stage's; the lines' drawing took each line's
-registers from a record already.
+only reader of the tables. `CtSeqPicStep` takes that record and no memory of the stage's.
 
-**When they are read.** After all of the frame's code (the stage's NMI, its hooks and its tasks), as before: `CtSeqStagePicFrame`
+**The step and the drawing.** `CtSeqPicStep` draws nothing: it leaves in the picture what the stage's code reads back (the
+registers, STAT77's flags, the OAM address) and writes each line's registers into `CtSeqPicWalked`, with the first row an
+interrupt blanked (entry 5's V-IRQ, `CtEntry5PicIrq`, whose INIDISP store is the step's last). `CtSeqPicDraw` takes the picture
+as const and that record, and writes pixels only: a frame may go undrawn and the stage's logic is the same. The mods' part (the
+sides, the taller picture, the art past the edge, the record of the frames between, the sprites past the limits) is the
+drawing's.
+
+**When they are read.** After all of the frame's code (the stage's NMI, its hooks and its tasks), as before: `CtSeqStagePicStep`
 is the last thing of a stage's frame. HDMA writes registers and never the WRAM, so reading every line's bytes before the first is
 drawn gives the same bytes. MEASURED:
 - In the port (`CT_STAGELINES=1`, tools/stage_lines_check.py) no frame of any stage has a table written between its reading and the
@@ -351,7 +358,7 @@ them on its own: it prices the DMA against the beam and draws nothing.
 
 Not the cartridge's: a player option (settings.h `interpolate`, off in every headless run), outside the ROM mandate.
 
-- **The record.** While `g_seqPicRec` is set, `CtSeqPicFrame` keeps, for each line 1-224, the registers as they stood when
+- **The record.** While `g_seqPicRec` is set, `CtSeqPicDraw` keeps, for each line 1-224, the registers as they stood when
   the line was drawn (`r[]`, the scroll latches, mode 7's eight words, the fixed colour, the mosaic's start line, the OAM
   address) -- so the HDMA's writes are in the record and the tables need not be walked again -- and the frame's OAM.
 - **The drawer.** `CtSeqPicBetween(p, cur, prev, t, out)` copies the stage's memories, puts each line's registers back and

@@ -37,6 +37,7 @@
 #include "menu_cost.h"         // the menu open's NMI-off stretch, priced
 #include "field_cost.h"        // the reload after a menu close, priced (C0/01A5, C0/286C)
 #include "title_intro.h"        // the X-button menu entry (C0/192F -> C2/8000 mode 1)
+#include "seq_entry6pic.h"      // CtSeqRng02DD16: a stage's random numbers
 #include "title_pic.h"          // the title's drawer
 #include "audio.h"       // sound: driver upload, $2140-43 ports
 #include "wipe.h"        // window wipe C3/01E4, C3/02DD; overworld window object C6/E241
@@ -251,6 +252,44 @@ int fieldModeTitleFigs(int argc, char** argv, int i) {
 }
 
 // The --seqstage mode.
+// --seqspritelimits: the mod "No sprite limits" (obj_limits.h) and a stage's random numbers. C3/02DD's 16-bit entry reads STAT77,
+// whose flags say the last frame had a line past 32 sprites or 34 slivers; no stage reaches either limit while it draws
+// numbers, so the frame here is made up: a row of sprites past one limit, stepped and drawn with the mod off and on. The
+// pictures differ (the mod's own work), the flags and the seed do not; the seed with no sprite at all shows the flags are read.
+static int seqSpriteLimitsCase(const char* name, int sprites, int big) {
+  static CtSeqStagePic sp; static uint8_t w[0x20000], pic[2][256 * 224 * 3];
+  unsigned seed[3]; uint8_t flags[3];
+  const int was = g_objNoLimits;
+  for (int k = 0; k < 3; k++) {                                        // the limits, the mod, no sprite
+    const int shown = k == 2 ? 0 : sprites;
+    memset(&sp, 0, sizeof sp); memset(w, 0, sizeof w); CtSeqPicReset(&sp.p);
+    sp.p.cgram[0x81] = 0x7FFF;                                         // tiles 0-1 and 16-17 of the OBJ: colour 1 all over
+    for (int row = 0; row < 8; row++) { static const int tile[4] = { 0, 1, 16, 17 }; for (int t = 0; t < 4; t++) sp.p.vram[tile[t] * 16 + row] = 0x00FF; }
+    for (int i = 0; i < 128; i++) sp.p.oam[i * 2] = i < shown ? (uint16_t)(100 << 8 | i * 6) : 0xE000;
+    for (int i = 0; i < shown && big; i++) sp.p.highOam[i >> 2] |= (uint8_t)(2 << ((i & 3) * 2));
+    CtSeqPicWrite(&sp.p, 0x2C, 0x10, 0); CtSeqPicWrite(&sp.p, 0x00, 0x0F, 0);   // TM: the OBJ alone; INIDISP: full brightness
+    g_objNoLimits = k == 1;
+    CtSeqStagePicStep(&sp, w);
+    if (k < 2) CtSeqStagePicDraw(&sp, pic[k]);
+    int c = 0;
+    flags[k] = (uint8_t)(sp.p.rangeOver << 6 | sp.p.timeOver << 7);
+    CtSeqRng02DD16(&sp, w, 0x1234, &c, 0x0010);
+    seed[k] = w[FR_C3_SEED] | w[FR_C3_SEED + 1] << 8;
+  }
+  g_objNoLimits = was;
+  int px = 0;
+  for (int i = 0; i < 256 * 224; i++) px += memcmp(pic[0] + i * 3, pic[1] + i * 3, 3) != 0;
+  const int ok = px > 0 && flags[0] && flags[0] == flags[1] && seed[0] == seed[1] && seed[0] != seed[2];
+  printf("seqspritelimits: %s: %d px more with the mod; STAT77 %02X, %02X with it; the seed %04X, %04X with it (%04X with no sprite) -> %s\n",
+         name, px, flags[0], flags[1], seed[0], seed[1], seed[2], ok ? "OK" : "MISMATCH");
+  return ok;
+}
+int fieldModeSeqSpriteLimits(void) {
+  const int ok = seqSpriteLimitsCase("40 sprites of 8 px", 40, 0) + seqSpriteLimitsCase("20 sprites of 16 px", 20, 1);
+  printf("seqspritelimits: %d/2 cases OK\n", ok);
+  return ok == 2 ? 0 : 1;
+}
+
 int fieldModeSeqStage(int argc, char** argv, int i) {
   // --seqstage <entry> <frames> [page]: run one entry of the $C3 sequence table standalone ($7E:3000's common
   // init, `JSR ($3043,X)`, then <frames> NMIs) and dump the frame to CT_SEQSHOT, to diff a stage against the
