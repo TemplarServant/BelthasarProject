@@ -271,7 +271,7 @@ static void pageDraw(int p) {
 }
 static void effectRead(const uint8_t* s, int fx) {
   long len = 0; const uint8_t* rom = CtBattleRom(&len); s_known = 1; s_fx = fx; s_scatter = 0; s_births = s_stages = s_kinds = 0; s_drawn = -1;
-  memcpy(s_pages, s + 0xD000, sizeof s_pages);
+  memcpy(s_pages, s + BR_FX_PAGES, sizeof s_pages);
   if (!rom) return;
   s_n = CtRomByte(rom, 0x400000L, (long)(ROM_FX_LAYOUT_ROW + (uint32_t)fx * 6)) & 0x3F;   // CD/1097
   if (s[BR_FX_LAYOUT_ROW + 5] != N || s_n < 4 || s_n > PAGES) return;       // (a page of fewer rows is a figure's, put at its target)
@@ -283,7 +283,7 @@ static void effectRead(const uint8_t* s, int fx) {
 }
 static void effectTake(const CtBattleHost* h) {
   const uint8_t* s = h->mem; const int fx = s[BR_FX_PROGRAM_ID];
-  if (!s_known || s_fx != fx || memcmp(s_pages, s + 0xD000, sizeof s_pages)) effectRead(s, fx);
+  if (!s_known || s_fx != fx || memcmp(s_pages, s + BR_FX_PAGES, sizeof s_pages)) effectRead(s, fx);
   if (memcmp(s_chr, h->fxBg3Chr, sizeof s_chr)) { memcpy(s_chr, h->fxBg3Chr, sizeof s_chr); s_drawn = -1; }
 }
 int CtBattleFxScatterTell(const CtBattleHost* h, FILE* to) {
@@ -308,7 +308,7 @@ int CtBattleFxScatterMake(const CtBattleHost* h, int x, int y) {
   if (tell < 0) { const char* const e = getenv("CT_BATTLE_FXSCATTER"); tell = e && *e; }
   if (tell && (!s_known || s_fx != s[BR_FX_PROGRAM_ID])) CtBattleFxScatterTell(h, stderr);
   effectTake(h);
-  const int p = ((s[BR_FX_BLOCK_LAST_SRC] | s[BR_FX_BLOCK_LAST_SRC + 1] << 8) - 0xD000) / PAGE_BYTES;
+  const int p = ((s[BR_FX_BLOCK_LAST_SRC] | s[BR_FX_BLOCK_LAST_SRC + 1] << 8) - BR_FX_PAGES) / PAGE_BYTES;
   if (!s_scatter || s[BR_FX_BLOCK_LAST_QUADRANT] || p < 0 || p >= s_n || flash(p)) return 0;
   x = ((x + 256) & 511) - 256; y = ((y + 256) & 511) - 256;        // (the map comes round every 512)
   if (x < -128 || x > 128 || y < -128 || y > 128) return 0;        // (another part of the map: the page is hidden)

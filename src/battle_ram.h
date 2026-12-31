@@ -863,6 +863,7 @@ enum {
   BR_NAME_BOX_ID              = 0xCE17,   // the action-name box's id on show, FF none: a post of the same id does nothing (CD/02A5 CMP / BEQ), = $CE18 once the box is drawn (CD/02C1); FF when its dwell closes it (D1/E7FD) and at the boot (D1/F28D)
   BR_NAME_BOX_ID_POSTED       = 0xCE18,   // the action-name box's id being posted (CD/02AA STA, after the CMP against NAME_BOX_ID); copied to NAME_BOX_ID once the box is drawn (CD/02BE)
   BR_EFFECT_LOCK              = 0xCFFF,   // the effect lock D1/F426 reads: set / cleared by script ops 2D / 2E (C1/58DE, C1/58E4) and program op E6 (CD/18C2); STZ at the boot (D1/F295)
+  BR_FX_PAGES                 = 0xD000,   // [$200 * page] the effect's BG3 pages, 16 x 16 map words each: CD/1052 fills them with EE, CD/107D builds them from the effect's blocks; BLOCK_LAST_SRC points into them
   BR_FX_LINE_BASE             = 0xE500,   // [4 * entry] a line's own X base (word, 212 entries): -0010 a pass once its LINE_PICKS is set (80 16, CD/2AD3-2ADF), zeroed by 80 15 (CD/2AEF); op ED's first base, $E500,Y with Y += 8 (D1/EEC4)
   BR_FX_LINE_PICKS            = 0xE850,   // [4 * entry] the times 80 16 picked the line (word, = LINE_BASE + 0350): INC for C0:FE00[$CD3B++] * 4 (CD/2AAF-2ABF); non-zero lets the line's base drift (CD/2AD3)
 };
