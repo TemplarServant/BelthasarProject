@@ -63157,7 +63157,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "tab-data: 396 tables, 1036059 bytes identical"
+        "tab-data: 396 tables, 1036067 bytes identical"
       ],
       "pin": [
         "^tab-data: "
