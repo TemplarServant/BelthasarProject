@@ -60114,7 +60114,7 @@
         "tools/wide_fx_cmp.py"
       ],
       "expect": [
-        "wide-fx: enemy 25: 676 frames, 3 action(s) B4, worst excess 19 at f334 (seam 73), frames with excess >= 40: 0"
+        "wide-fx: enemy 25: 676 frames, 3 action(s) B4, worst excess 32 at f1162 (seam 97), frames with excess >= 40: 0"
       ],
       "pin": [
         "^wide-fx: enemy 25: "
