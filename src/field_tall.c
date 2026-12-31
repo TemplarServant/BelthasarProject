@@ -17,8 +17,6 @@
 #include "lz.h"          // ct_lz_load_cost: the ROM's cost of a location load
 #include "ct_vm.h"
 #include "field_vm.h"     // ct_vm.c / scene.c calls kept out of the oracle's headers
-#include "ct_cpu_infra.h"    // the oracle, linked in for CT_FIELDLOCK
-#include "ct_lake_state.h"
 #include "battle.h"      // the battle module (the op 0xD8 handoff)
 #include "objslot.h"     // FD/E292, FD/E39C: the location's colour animation records
 #include "settings.h"    // player options (ct_settings.ini)
@@ -42,7 +40,6 @@
 #include "field_cost.h"        // the reload after a menu close, priced (C0/01A5, C0/286C)
 #include "title_intro.h"        // the X-button menu entry (C0/192F -> C2/8000 mode 1)
 #include "audio.h"       // sound: driver upload, $2140-43 ports
-#include "seq_xlat.h"    // $C3 stages translated from the ROM
 #include "wipe.h"        // window wipe C3/01E4, C3/02DD; overworld window object C6/E241
 #include "seq_gwarp.h"   // the gate warp (op 0xFF $80-$8F, bank $FD)
 #include "seq_race.h"    // the race (entry 0, `FF 00` / `FF 09`): logic
@@ -97,6 +94,7 @@
 #include "field_worldloop.h"
 #include "field_tall.h"
 #include "field_maphd.h"
+#include "field_fight.h"
 #include "hdraster.h"
 #include "field_flow.h"      // fieldWideObjFrame: the frame the sides show an object in
 
@@ -317,6 +315,7 @@ void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
     }
   }
 }
+const CtFrameSheetObjs* fieldTallObjs(int side) { return &g_tallObjs[side]; }
 // What of the map covers the sprites at its pixel (ux, uy), column x of the picture (hdraster.h CT_HDC_*): BG3's priority-1
 // pixels all of them, BG1 / BG2's priority tiles those under OBJ priority 3; nothing past the room's edge, and no layer the
 // window took off there (`bw`: the band's; `bare`: fieldBg3WindowBare), as in the view (fieldOverSprites).
@@ -347,7 +346,7 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows
   g_fw = w; g_mot = NULL; g_bObjPalMask = pal; g_objSubOn = 0;
   CtFrameWindows bw = *fw; bw.objOff = 0;            // (window 1 on the map's layers: the view's nearest line's, as the band's map)
   if (fw->map && !tallNoFx()) bw.line = side ? CAMH : 1; else bw.bgOn = bw.bg3On = 0;
-  const int bare = fieldBg3WindowBare(&bw, CtWramSys(fieldWram()));
+  const int bare = bw.bg3On && bw.bare;
   // (the frame's map part: the canvas, its priority tiles and the bake's level map -- frame.h CtFrameMap)
   const uint8_t* ml = (map->cov && map->covW == map->W && map->covH == map->H) ? map->mainLvl : NULL;
   CtStencilSrc st = { map->rgb, map->W, map->H, cx, by, w, rows, ml };
@@ -359,7 +358,7 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows
   }
   for (int q = 0; q < so->n; q++) {
     const CtFrameSheetObj* e = &so->e[q];
-    g_bObjPalCur = e->pal < 0 ? fieldWideObjPal(fm, e->obj) : e->pal;
+    g_bObjPalCur = e->pal < 0 ? fieldWideObjPal(e->obj) : e->pal;
     if (!fieldHdSide(hd, q, band, front, drawn, &st, &bw))
       drawSprite(&fm->assets, band, fm->sidx, fm->spal, e->spr, e->af, e->x - cx, e->y - by, front, e->topPrio, e->botPrio,
                  drawn, e->pal < 0 ? fieldWideObjRow(e->obj) : g_fieldCgram + 0x100 + e->pal * 32, &st, &bw);
@@ -404,7 +403,7 @@ static void fieldTallMosaic(const FieldMain* fm, int w, int H, int vy) {
 int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const uint8_t* shown, int w) {
   const int H = hostPicH();
   if (H <= CAMH || w > FIELD_WMAX || !map->rgb || !fm->f.sd || !fm->mot || map->W <= 0 || map->H <= 0) return 0;
-  if (!g_tallReady) fieldTallObjsFill(fm, map, w);
+  if (!g_tallReady) { fieldTallObjsFill(fm, map, w); fieldWideObjTintsFill(fm); }
   g_tallReady = 0;
   const size_t n = (size_t)w * H * 3;
   if (g_tallN < n) { free(g_tallPic); g_tallPic = (uint8_t*)malloc(n); g_tallN = g_tallPic ? n : 0; }
@@ -461,7 +460,7 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
       if (r == vy) { r += CAMH - 1; continue; }
       uint8_t* row = g_tallPic + (size_t)r * w * 3;
       CtBattleFxLine fx;
-      if (CtBattleFxBandLine(&fx, w, &g_frameFight, &fm->liveHost, g_bwX, r - vy - fm->bRaise)) CtBattleFxLineDo(&fx, row, g_tallCov + (size_t)r * w, 1);
+      if (CtBattleFxBandLine(&fx, w, &g_frameFight, &g_fightPic.host, g_bwX, r - vy - fm->bRaise)) CtBattleFxLineDo(&fx, row, g_tallCov + (size_t)r * w, 1);
     }
   }
   if (bright > 0 && !bt)                            // the objects over them (R3), before the brightness (a fight's: not yet)
@@ -513,7 +512,7 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
 // picture's width and the view's place in it) is the frame's map part's (frame.h CtFrameMap); past the room's edge the
 // pixels are fieldPastEdge's: the six layers' (the map part's too) and the margins' (the part's CtFrameEdge).
 // `cover` (hdraster.h; else NULL): on the picture with no sprite, what they hide of a sprite; the 256 view stays as it was.
-void fieldWideSides(FieldMain* fm, const CtFrameMap* map, uint8_t* cover) {
+void fieldWideSides(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, uint8_t* cover) {
   #define OVER(v) do { if (cover && (cover[p] & CT_HDC_LEVEL) < (v)) cover[p] = (v); } while (0)
   const CtFrameEdge* e = &map->edge; const int wm0 = e->x0, wm1 = e->x1;
   const FieldWideExtPic* wext = e->ext;          // (the Steam margins, a mod: they take the room's edge back)
@@ -531,7 +530,7 @@ void fieldWideSides(FieldMain* fm, const CtFrameMap* map, uint8_t* cover) {
       const int backs = ux < wm0 ? (ux < e->cutL ? 0 : e->bgL) : (ux >= e->cutR ? 0 : e->bgR);
       FieldPastPx q; const int from = fieldPastEdge(map, off, ux, map->camY + y, backs, 1, &q);
       if (wrapRoom && from < PAST_LOW) continue;   // (the map wrapping, as the composition drew it)
-      fieldPastEdgeMath(map, &g_frameWin, x, y, &q);
+      fieldPastEdgeMath(map, fw, x, y, &q);
       uint8_t* d = fm->fb + p * 3;
       if (from >= PAST_LOW) {                      // a sprite stands over the margins' low layer, under the high one
         const int own = fm->mot->own[p], high = from == PAST_HIGH, spr = (own & 0x7F) >= CT_MOT_SPR && (!high || (own & CT_MOT_FRONT));

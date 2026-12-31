@@ -19,8 +19,6 @@
 #include "ct_vm.h"
 #include "field_vm.h"     // ct_vm.c / scene.c calls kept out of the oracle's headers
 #include "bank7f_ram.h"   // the bytes of bank $7F by name
-#include "ct_cpu_infra.h"    // the oracle, linked in for CT_FIELDLOCK
-#include "ct_lake_state.h"
 #include "battle.h"      // the battle module (the op 0xD8 handoff)
 #include "objslot.h"     // FD/E292, FD/E39C: the location's colour animation records
 #include "settings.h"    // player options (ct_settings.ini)
@@ -45,7 +43,6 @@
 #include "field_cost.h"        // the reload after a menu close, priced (C0/01A5, C0/286C)
 #include "title_intro.h"        // the X-button menu entry (C0/192F -> C2/8000 mode 1)
 #include "audio.h"       // sound: driver upload, $2140-43 ports
-#include "seq_xlat.h"    // $C3 stages translated from the ROM
 #include "wipe.h"        // window wipe C3/01E4, C3/02DD; overworld window object C6/E241
 #include "seq_gwarp.h"   // the gate warp (op 0xFF $80-$8F, bank $FD)
 #include "seq_race.h"    // the race (entry 0, `FF 00` / `FF 09`): logic
@@ -426,9 +423,11 @@ void fieldMenuCloseFrame(FieldMain* fm) {
     if (fm->menuLoaderOn) fm->ldrFadeF++;
     // Screen $07's close is C2/CC0E's own fade (C2/83CA), not C2/82B2's: no task is killed until the song is back,
     // so BG3's wave (FF/F716) and C2/F643's sprite blocks go on under the fade. menu2_form_screen.md.
-    if (fm->menuExchOn && fm->menuExchMhOk) {
-      CtMenuSprTick(&menuExchMh);
-      fieldMenuExchDraw(fm, &menuExchMh, fm->menuFrozen);
+    if (fm->menuExchOn && fm->menuExchDrawn) {
+      CtMenuHost mh;
+      fieldMenuHost(fm, &mh);
+      CtMenuSprTick(&mh);
+      fieldMenuExchDraw(fm, &mh, fm->menuFrozen);
     }
     g_frameScreen = (CtFrameScreen){ .level = fm->menuBri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menuBri };   // (the frame's screen part)
     for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFrozen[i] * g_frameScreen.level / 15);

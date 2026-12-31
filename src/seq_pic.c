@@ -96,7 +96,7 @@ typedef struct {
   int mode, actMode, bright, blank;
   int mosaic, mosaicOn[4];
   int big[4], wide[4], high[4], map[4], chr[4];
-  int objSize, objAdr1, objAdr2, objPrioRot, oamIndex;
+  int objSize, objAdr1, objAdr2, oamIndex;
   int m7large, m7fill, m7xflip, m7yflip;
   int main[5], sub[5], mainWin[5], subWin[5];
   int w1en[6], w2en[6], w1inv[6], w2inv[6], logic[6];
@@ -109,12 +109,14 @@ typedef struct {
   int fixFine, fixLo[3], fixFrac[3]; // (the frames between, a mod) the fixed colour part of the way: fixLo + fixFrac / 256
 } Line;
 
+// The sprite a line's evaluation starts from: the first, or under priority rotation the one at the OAM address.
+static int oamFirst(const CtSeqPic* p) { return (p->r[0x03] & 0x80) ? (p->oamAdr & 0xFE) : 0; }
 static void decode(const CtSeqPic* p, Line* L) {
   const uint8_t* r = p->r;
   L->blank = (r[0x00] & 0x80) != 0; L->bright = r[0x00] & 0x0F;
   for (int v = 0; v < 32; v++) L->lum[v] = (uint8_t)(((v << 3) | (v >> 2)) * L->bright / 15);
   L->objSize = r[0x01] >> 5; L->objAdr1 = (r[0x01] & 7) << 13; L->objAdr2 = L->objAdr1 + (((r[0x01] & 0x18) + 8) << 9);
-  L->objPrioRot = (r[0x03] & 0x80) != 0; L->oamIndex = L->objPrioRot ? (p->oamAdr & 0xFE) : 0;   // (the OAM address now)
+  L->oamIndex = oamFirst(p);
   L->mode = r[0x05] & 7;
   L->actMode = L->mode == 1 && (r[0x05] & 8) ? 8 : L->mode == 7 && (r[0x33] & 0x40) ? 9 : L->mode;
   for (int i = 0; i < 4; i++) {
@@ -184,39 +186,62 @@ static int winState(const CtSeqPic* p, const Line* L, int layer, int x) {
   switch (L->logic[layer]) { case 0: return t1 || t2; case 1: return t1 && t2; case 2: return t1 != t2; default: return t1 == t2; }
 }
 
-static void sprites(CtSeqPic* p, Line* L, int line) {
-  memset(L->objPix, 0, sizeof L->objPix);
-  if (L->blank) return;
-  int idx = L->oamIndex, found = 0, tiles = 0;
-  uint8_t list[CT_OBJ_ALL];
-  const int maxObj = CtObjLineMax();                                   // (the flags below stay the PPU's: C3/02DD's seed reads them)
+// A sprite's size and its column (-256..255), by its OAM word index.
+static int spriteSize(const CtSeqPic* p, int objSize, int idx) { return kObjSize[objSize][(p->highOam[idx >> 3] >> ((idx & 7) + 1)) & 1]; }
+static int spriteX(const CtSeqPic* p, int idx) {
+  const int x = (p->oam[idx] & 0xFF) | (((p->highOam[idx >> 3] >> (idx & 7)) & 1) << 8);
+  return x > 255 ? x - 512 : x;
+}
+// The sprites a line meets, from OAM word `idx` round: the first `most` into `list`. Returns how many were kept; *over = 1
+// when there was one more.
+static int spritesOnLine(const CtSeqPic* p, int objSize, int idx, int line, int most, uint8_t* list, int* over) {
+  const int tallest = kObjSize[objSize][1];
+  int found = 0;
+  *over = 0;
   for (int i = 0; i < 128; i++) {
-    uint8_t y = (uint8_t)(p->oam[idx] >> 8), row = (uint8_t)(line - y);
-    int size = kObjSize[L->objSize][(p->highOam[idx >> 3] >> ((idx & 7) + 1)) & 1];
-    if (row < size) {
-      int x = (p->oam[idx] & 0xFF) | (((p->highOam[idx >> 3] >> (idx & 7)) & 1) << 8);
-      if (x > 255) x -= 512;
-      if (x > -size) {
-        if (++found > CT_OBJ_LINE) p->rangeOver = 1;                    // STAT77 bit 6
-        if (found > maxObj) { found = maxObj; break; }
-        list[found - 1] = (uint8_t)idx;
+    const uint8_t y = (uint8_t)(p->oam[idx] >> 8), row = (uint8_t)(line - y);
+    if (row < tallest) {                                               // (most sprites are far from the line: no size looked up)
+      const int size = spriteSize(p, objSize, idx);
+      if (row < size && spriteX(p, idx) > -size) {
+        if (found == most) { *over = 1; break; }
+        list[found++] = (uint8_t)idx;
       }
     }
     idx = (idx + 2) & 0xFF;
   }
+  return found;
+}
+static int sliverShows(int x) { return x > -8 && x < 256; }
+// STAT77's flags as the PPU raises them on a line, whatever the mod "No sprite limits" draws: C3/02DD's seed reads them.
+static void spriteFlags(CtSeqPic* p, int line) {
+  if (p->r[0x00] & 0x80) return;
+  const int objSize = p->r[0x01] >> 5;
+  uint8_t list[CT_OBJ_LINE];
+  int over, slivers = 0;
+  const int found = spritesOnLine(p, objSize, oamFirst(p), line, CT_OBJ_LINE, list, &over);
+  for (int i = 0; i < found; i++) {
+    const int size = spriteSize(p, objSize, list[i]), x = spriteX(p, list[i]);
+    for (int col = 0; col < size; col += 8) slivers += sliverShows(col + x);
+  }
+  if (over) p->rangeOver = 1;                                          // bit 6
+  if (slivers > CT_OBJ_SLIVERS) p->timeOver = 1;                       // bit 7
+}
+
+static void sprites(const CtSeqPic* p, Line* L, int line) {
+  memset(L->objPix, 0, sizeof L->objPix);
+  if (L->blank) return;
+  int tiles = 0, over;
+  uint8_t list[CT_OBJ_ALL];
+  const int found = spritesOnLine(p, L->objSize, L->oamIndex, line, CtObjLineMax(), list, &over);
   for (int i = found; i > 0; i--) {
-    idx = list[i - 1];
+    const int idx = list[i - 1], size = spriteSize(p, L->objSize, idx), x = spriteX(p, idx);
     uint8_t y = (uint8_t)(p->oam[idx] >> 8), row = (uint8_t)(line - y);
-    int size = kObjSize[L->objSize][(p->highOam[idx >> 3] >> ((idx & 7) + 1)) & 1];
-    int x = (p->oam[idx] & 0xFF) | (((p->highOam[idx >> 3] >> (idx & 7)) & 1) << 8);
-    if (x > 255) x -= 512;
-    if (x <= -size) continue;
     uint16_t at = p->oam[idx + 1];
     int tile = at & 0xFF, pal = (at & 0xE00) >> 9, hf = (at & 0x4000) != 0;
     if (at & 0x8000) row = (uint8_t)(size - 1 - row);
     for (int col = 0; col < size; col += 8) {
-      if (col + x <= -8 || col + x >= 256) continue;
-      if (i <= CT_OBJ_LINE && ++tiles > CT_OBJ_SLIVERS) { p->timeOver = 1; if (!g_objNoLimits) break; }   // STAT77 bit 7
+      if (!sliverShows(col + x)) continue;
+      if (++tiles > CtObjSliverMax()) break;
       int uc = hf ? size - 1 - col : col;
       uint8_t t = (uint8_t)((((tile >> 4) + (row / 8)) << 4) | (((tile & 0xF) + (uc / 8)) & 0xF));
       int base = (at & 0x100) ? L->objAdr2 : L->objAdr1;
@@ -228,7 +253,7 @@ static void sprites(CtSeqPic* p, Line* L, int line) {
         if (v && sc >= 0 && sc < 256) { L->objPix[sc] = (uint8_t)(0x80 + 16 * pal + v); L->objPri[sc] = (uint8_t)((at & 0x3000) >> 12); }
       }
     }
-    if (tiles > CT_OBJ_SLIVERS && !g_objNoLimits) break;
+    if (tiles > CtObjSliverMax()) break;
   }
 }
 
@@ -392,10 +417,8 @@ static int pixel(const CtSeqPic* p, const Line* L, int x, int y, int sub, int* r
 }
 
 static void shade(CtSeqPic* p, Line* L, int x, int line, uint8_t* o);
-// A line in two halves: what it takes from the registers as they stand (the layers' setup, the sprites' evaluation -- which
-// advances the OAM address and the overflow flags --, mode 7's start), in the line's order; then its pixels, which read only
-// the registers and the memories, so the pixels can wait for the whole frame's walk (frameWalk, linesDraw).
-static void linePrep(CtSeqPic* p, Line* L, int line) {
+// What a line's pixels start from, under its registers: the layers' setup, its sprites, mode 7's start.
+static void linePrep(const CtSeqPic* p, Line* L, int line) {
   decode(p, L);
   L->m7Fine = 0; L->fixFine = 0;
   if (p->r[0x33] & 0x0B) {                                             // pseudo-hires / interlace / overscan
@@ -549,20 +572,17 @@ static void recLine(const CtSeqPic* p, CtSeqPicRecLine* q) {
 static void regsPut(CtSeqPic* q, const CtSeqPicRecLine* g) {
   memcpy(q->r, g->r, sizeof q->r); memcpy(q->hofs, g->hofs, sizeof q->hofs);
   memcpy(q->vofs, g->vofs, sizeof q->vofs); memcpy(q->m7, g->m7, sizeof q->m7);
-  memcpy(q->fix, g->fix, sizeof q->fix); q->mosaicStart = g->mosaicStart;
+  memcpy(q->fix, g->fix, sizeof q->fix); q->mosaicStart = g->mosaicStart; q->oamAdr = g->oamAdr;
 }
-// The frame's walk, the stage's own side of it: the HDMA's first transfer, then per line its setup (the sprites
-// evaluated) and registers, kept for the drawing (Ls, regs), and the transfer at its end. It leaves in p what the stage's code reads later (the sprite flags of STAT77, the OAM address, the
-// registers as the last transfer left them) and draws nothing.
-static void frameWalk(CtSeqPic* p, const CtFrameStageLines* t, Line* Ls, CtSeqPicRecLine* regs) {
+void CtSeqPicStep(CtSeqPic* p, const CtFrameStageLines* t, CtSeqPicWalked* walked) {
+  walked->blankFrom = 224;
   p->mosaicStart = 1;                                                  // (the frame's start: a vblank write counts from line 1)
   p->rangeOver = p->timeOver = 0;                                      // (and the sprite flags cleared: ppu.c handleFrameStart)
+  recLine(p, &walked->line[0]);
   if (t) lineWrites(p, t, 0);
   for (int line = 1; line <= 224; line++) {
-    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line]);
-    linePrep(p, &Ls[line], line);
-    recLine(p, &regs[line]);
-    if (g_seqPicArt && g_seqPicWideSide > 0) { int z = line; g_seqPicArt(p, -2, &z, 0, 0); }  // (the art sees the line's registers in order)
+    spriteFlags(p, line - 1);
+    recLine(p, &walked->line[line]);
     if (t) lineWrites(p, t, line);
   }
   if (!(p->r[0x00] & 0x80)) { p->oamAdr = p->oamAdrWritten; p->oamInHigh = p->oamInHighWritten; p->oamSecond = 0; }   // the vblank
@@ -602,20 +622,31 @@ static int everyCore(void) {
 #endif
 }
 
-void CtSeqPicFrame(CtSeqPic* p, const CtFrameStageLines* t, uint8_t* rgb) {
-  static Line Ls[225]; static CtSeqPicRecLine regs[225];
-  if (g_seqPicArt && g_seqPicWideSide > 0) { int z = 0; g_seqPicArt(p, -1, &z, 0, 0); } // (the scene adjustments' art: a new frame, a mod)
+void CtSeqPicDraw(const CtSeqPic* p, const CtSeqPicWalked* walked, uint8_t* rgb) {
+  static Line Ls[225]; static CtSeqPic q;                              // (q: the memories, under each line's registers in turn)
   if (g_seqPicRec) {                                                   // (the frames between, a mod: what this frame drew from)
     CtSeqPicRec* rc = g_seqPicRec;
     rc->valid = rgb != NULL; rc->side = g_seqPicWideOut ? g_seqPicWideSide : 0; rc->skip = g_seqPicWideSkip;
     rc->skipModes = g_seqPicWideSkipModes; rc->tunnel = g_seqPicTunnel; rc->art = g_seqPicWideSide > 0 ? g_seqPicArt : NULL;
+    memcpy(rc->line, walked->line, sizeof rc->line);
     memcpy(rc->oam, p->oam, sizeof p->oam); memcpy(rc->highOam, p->highOam, sizeof p->highOam);
   }
-  frameWalk(p, t, Ls, regs);
-  if (g_seqPicTunnel) Ls[1].discRadius = Ls[224].discRadius = discRadius(regs);   // (the taller picture's lines)
-  const int sides = g_seqPicWideSide > 0 && g_seqPicWideOut;
-  if (rgb || sides || g_seqPicTallOut)
-    linesDraw(p, Ls, regs, rgb, sides && rgb ? everyCore() : 1);       // (every core for the widescreen's picture, a mod)
+  const int sides = g_seqPicWideSide > 0 && g_seqPicWideOut, art = g_seqPicArt && g_seqPicWideSide > 0;
+  if (!rgb && !sides && !g_seqPicTallOut) return;
+  memcpy(&q, p, sizeof q);
+  if (art) { int z = 0; regsPut(&q, &walked->line[0]); g_seqPicArt(&q, -1, &z, 0, 0); }   // (the scene adjustments' art: a new frame, a mod)
+  for (int line = 1; line <= 224; line++) {
+    regsPut(&q, &walked->line[line]);
+    linePrep(&q, &Ls[line], line);
+    if (art) { int z = line; g_seqPicArt(&q, -2, &z, 0, 0); }          // (the art sees the line's registers in order)
+  }
+  if (g_seqPicTunnel) Ls[1].discRadius = Ls[224].discRadius = discRadius(walked->line);   // (the taller picture's lines)
+  linesDraw(p, Ls, walked->line, rgb, sides && rgb ? everyCore() : 1); // (every core for the widescreen's picture, a mod)
+  if (walked->blankFrom < 224) {                                       // (it runs on below the picture; the sides keep their lines)
+    const size_t tallRow = (size_t)(256 + (sides ? 2 * g_seqPicWideSide : 0)) * 3;
+    if (rgb) memset(rgb + (size_t)walked->blankFrom * 256 * 3, 0, (size_t)(224 - walked->blankFrom) * 256 * 3);
+    if (g_seqPicTallOut) memset(g_seqPicTallOut + g_seqPicTallTop * tallRow, 0, g_seqPicTallBottom * tallRow);
+  }
 }
 
 // ---- The frames between (a mod; seq_pic.h) ----
@@ -715,7 +746,7 @@ static int betweenAt(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRe
       g_seqPicBetweenStat[cut ? 2 : moved ? 1 : 0]++;
     }
     regs[line] = g;
-    regsPut(q, &g); q->oamAdr = g.oamAdr;
+    regsPut(q, &g);
     linePrep(q, &Ls[line], line);
     if (bri256 >= 0)                                                   // (its channels at that brightness, finer than a step)
       for (int v = 0; v < 32; v++) Ls[line].lum[v] = (uint8_t)(((v << 3) | (v >> 2)) * bri256 / (15 * 256));
@@ -730,7 +761,7 @@ static int betweenAt(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRe
       Ls[line].m7Fine = 1; memcpy(Ls[line].m7Part, m7Part, sizeof m7Part);
       if (Ls[line].mode == 7) m7Start(q, &Ls[line], line);
     }
-    if (cur->art) { int z = line; cur->art(q, -2, &z, 0, 0); }         // (the art past the edge sees the line's registers, as in frameWalk)
+    if (cur->art) { int z = line; cur->art(q, -2, &z, 0, 0); }         // (the art past the edge sees the line's registers, as in CtSeqPicDraw)
   }
   if (sig) {                                                          // (FNV-1a over the places)
     uint64_t hsh = 1469598103934665603ull;
@@ -847,7 +878,7 @@ static uint8_t stageRead(void* ctx, uint32_t adr) {
   uint8_t bank = (uint8_t)(adr >> 16);
   return w[(((uint32_t)bank & 1) << 16) | (adr & 0xFFFF)];
 }
-// CT_STAGELINES=1: how many frames were drawn from records the tables no longer give once the picture is done (somebody wrote
+// CT_STAGELINES=1: how many frames were stepped from records the tables no longer give once the step is done (somebody wrote
 // them meanwhile: the moment of the reading would matter), and how many from other records than the frame before (what reading
 // them a frame early would get wrong).
 static int linesSame(const CtFrameStageLines* a, const CtFrameStageLines* b) {
@@ -872,8 +903,9 @@ static void linesCheck(const CtSeqStagePic* sp, const uint8_t* w) {
   for (int y = 0; y <= 224; y++) { ckWrites += sp->lines.n[y]; if (sp->lines.n[y] > ckMost) ckMost = sp->lines.n[y]; }
   last = sp->lines;
 }
-void CtSeqStagePicFrame(CtSeqStagePic* sp, const uint8_t* w, uint8_t* rgb) {
+void CtSeqStagePicStep(CtSeqStagePic* sp, const uint8_t* w) {
   CtSeqPicLinesFill(&sp->lines, sp->ch, sp->hdmaen, stageRead, (void*)w);
-  CtSeqPicFrame(&sp->p, &sp->lines, rgb);
+  CtSeqPicStep(&sp->p, &sp->lines, &sp->walked);
   if (linesCheckOn()) linesCheck(sp, w);
 }
+void CtSeqStagePicDraw(const CtSeqStagePic* sp, uint8_t* rgb) { CtSeqPicDraw(&sp->p, &sp->walked, rgb); }

@@ -17,8 +17,6 @@
 #include "lz.h"          // ct_lz_load_cost: the ROM's cost of a location load
 #include "ct_vm.h"
 #include "field_vm.h"     // ct_vm.c / scene.c calls kept out of the oracle's headers
-#include "ct_cpu_infra.h"    // the oracle, linked in for CT_FIELDLOCK
-#include "ct_lake_state.h"
 #include "battle.h"      // the battle module (the op 0xD8 handoff)
 #include "objslot.h"     // FD/E292, FD/E39C: the location's colour animation records
 #include "settings.h"    // player options (ct_settings.ini)
@@ -43,7 +41,6 @@
 #include "field_cost.h"        // the reload after a menu close, priced (C0/01A5, C0/286C)
 #include "title_intro.h"        // the X-button menu entry (C0/192F -> C2/8000 mode 1)
 #include "audio.h"       // sound: driver upload, $2140-43 ports
-#include "seq_xlat.h"    // $C3 stages translated from the ROM
 #include "wipe.h"        // window wipe C3/01E4, C3/02DD; overworld window object C6/E241
 #include "seq_gwarp.h"   // the gate warp (op 0xFF $80-$8F, bank $FD)
 #include "seq_race.h"    // the race (entry 0, `FF 00` / `FF 09`): logic
@@ -186,12 +183,12 @@ void fieldStateInit(FieldMain* fm) {
   fm->menuOwStashT = -1;
   fm->menuOpt = 0; fm->prevLBtn = 0; fm->prevRBtn = 0;   // the ribbon: selected option 0..5
   fm->menuEnterPending = 0; fm->menuEnterFirst = 0;              // C2/9A77's screen (built next frame) / its first E984 call
-  fm->menuOptShown = 0; fm->menuRibbonWait = 0;                  // the hover on screen while C2/9B54 builds the new tab
+  fm->menuRibbonWait = 0;                  // the hover on screen while C2/9B54 builds the new tab
   // ...and what that hover was BUILT from: the screens' cursor cells $0412-$041A as they stood at the move, before
   // C2/9A4D-9A62's STZs ($0415 $0416 $0412 $0413 $0417 $0418 $0419 $041A), with the port's own mirrors of them (the Equip
   // hover's bright member, the Save hover's panel). The move rebuilds nothing of the old tab, so its picture stays as
   // built for the builder's yields: the Item list's top row, the Tech tab, the member windows.
-  memset(fm->menuHoverCells, 0, sizeof fm->menuHoverCells); fm->menuHoverStat0412 = 0; fm->menuHoverSavePanel = -1;
+  fm->menuHover = (CtMenuRibbonState){ .savePanel = -1 };
   // 1 = this frame's handler reaches no C2/F28D (the clock into the tilemap, $7E:3390): the TIME cells on screen are the
   // last build's. Its four callers (C2/9A3A, A0B7, A238, D3AA) and the frames that skip them: menu_shell_timing.md.
   fm->menuClockKept = 0;
@@ -355,7 +352,7 @@ void fieldStateInit(FieldMain* fm) {
   fm->menuFormAnimReq = 0;                                   // C2/C805 ran this frame: its C2/C840 JSR C2/C973;
                                                              //   -1 = C2/C6E7's STZ $1811 for all seven (all still)
   fm->menuSprBuiltAtP = 0;                                  // the exchange's build played the blocks at P (C2/F643)
-  fm->menuExchMhOk = 0;      // the exchange's last host (its close's fade redraws with it)
+  fm->menuExchDrawn = 0;
   fm->menuExchFig = 0;       // the exchange prompt's figure on screen (from P, when the task C2/F657 uploads its tiles)
   fm->menuItemAAFF = 0;                                      // C2/AAFF yielded: the next frame redraws the rows, $68 := 2
   fm->menuFb = (uint8_t*)malloc((size_t)CAMW * CAMH * 3);
@@ -1328,6 +1325,7 @@ int fieldParseArgs(FieldMain* fm, int argc, char** argv) {
     else if (!strcmp(argv[i], "--selftest")) { fm->selftest = 1; if (i + 1 < argc && argv[i + 1][0] != '-') fm->shot = argv[++i]; }
     else if (!strcmp(argv[i], "--titlefigs")) return fieldModeTitleFigs(argc, argv, i);
     else if (!strcmp(argv[i], "--seqstage")) return fieldModeSeqStage(argc, argv, i);
+    else if (!strcmp(argv[i], "--seqspritelimits")) return fieldModeSeqSpriteLimits();
     else if (!strcmp(argv[i], "--owop05")) return fieldModeOwOp05(argc, argv, i);
     else if (!strcmp(argv[i], "--wipecall") && i + 2 < argc) return fieldModeWipeCall(argc, argv, i);
     else if (!strcmp(argv[i], "--owwincall") && i + 3 < argc) return fieldModeOwWinCall(argc, argv, i);

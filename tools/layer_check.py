@@ -70,7 +70,7 @@ LAYERS = {
     'core': [
         'ct_vm', 'ct_vm_camera', 'ct_vm_follow', 'ct_vm_frame', 'ct_vm_mover', 'ct_vm_objload', 'ct_vm_textbox',
         'ct_vm_window', 'ct_vm_wram', 'ct_vm_priv', 'ct_vbeam', 'field_vm',
-        'move', 'draw_list', 'collision', 'player', 'objslot', 'input', 'boot',
+        'move', 'wipe', 'hdma_table', 'draw_list', 'collision', 'player', 'objslot', 'input', 'boot',
         'battle', 'battle_ai', 'battle_command', 'battle_effects', 'battle_fxmix', 'battle_fxpic', 'battle_fxscatter', 'battle_fxwide',
         'battle_formula', 'battle_hud', 'battle_move',
         'battle_pc', 'battle_script', 'battle_status', 'battle_timing', 'battle_victory', 'battle_walk',
@@ -85,8 +85,8 @@ LAYERS = {
     ],
     'data': ['assets', 'ct_need', 'datapack', 'lz', 'romview', 'rom_verify', 'rom_census', 'data_revision', 'tables/*'],
     'render': [
-        'scene', 'sheet', 'oam', 'hdma_table', 'wipe', 'obj_limits', 'seq_pic', 'seq_racepic', 'seq_endingpic', 'seq_entry3pic',
-        'seq_entry4pic', 'seq_entry5pic', 'seq_entry6pic', 'seq_entry7pic', 'seq_entry13pic', 'battle_draw', 'battle_oam', 'battle_pieces', 'battle_pieces_cmp', 'host_text', 'host_world', 'world_pic', 'menu_pic', 'menu_equip_pic', 'menu_tech_pic', 'menu_form_pic', 'menu_config_pic', 'menu_save_pic', 'menu_shop_pic', 'menu_name_pic', 'title_pic',
+        'scene', 'sheet', 'oam', 'obj_limits', 'seq_pic', 'seq_racepic', 'seq_endingpic', 'seq_entry3pic',
+        'seq_entry4pic', 'seq_entry5pic', 'seq_entry6pic', 'seq_entry7pic', 'seq_entry13pic', 'battle_draw', 'battle_oam', 'battle_pieces', 'battle_pieces_cmp', 'host_text', 'world_pic', 'menu_pic', 'menu_equip_pic', 'menu_tech_pic', 'menu_form_pic', 'menu_config_pic', 'menu_save_pic', 'menu_shop_pic', 'menu_name_pic', 'title_pic',
         'field_canvas', 'map_layers', 'map_verify', 'tile_ids', 'tile_ids_check',
     ],
     'audio': ['audio', 'sound/coro', 'sound/driver', 'sound/keep_music', 'sound/machine', 'sound/mixer', 'sound/timing'],
@@ -96,7 +96,7 @@ LAYERS = {
         'macos', 'macos_menu', 'macos_paths', 'macos_window', 'android', 'player_files', 'nx', 'touchpad', 'crash_report',
         'crash_report_nx', 'debug_sections', 'omp_policy',
     ],
-    'host': ['field', 'field_*', 'battle_hd'],
+    'host': ['field', 'field_*', 'host_world', 'battle_hd'],
     'verify': [
         'main', 'main_args', 'harness_*', 'ct_shadow', 'ct_cpu_infra', 'ct_lake_state', 'ct_vm_bridge', 'seq_xlat',
         'seq_ppu', 'viewer', 'ct_world', 'sound/lockstep', 'sound/fuzz', 'sound/keep_check', 'sound/mixer_replay', 'sound/mixer_dsp',
@@ -116,6 +116,21 @@ ALLOWED = {
     'host': {'host', 'core', 'data', 'render', 'mod', 'platform', 'audio'},
     'verify': None,   # anything
 }
+
+# The crossings that stay, each with its reason (docs/DECOUPLING_PLAN.md, "What stays"). Any other fails, in the baseline or not.
+_STAGE = 'a stage of bank C3 is a program that ships its own picture in its NMI: it fills that image, a raster record'
+_CHECK = 'a check against the oracle that lives in the game (CT_FIELDLOCK), compiled for the harness'
+ACCEPTED = {
+    'audio.c': 'CT_AUDIO_SPC=ref / lockstep: the vendored sound processor as a reference, never in a player\'s run',
+    'field_lock.c': _CHECK, 'field_lock.h': _CHECK, 'field_tests.c': _CHECK,
+    'seq_ending.c': _STAGE, 'seq_entry3.c': _STAGE, 'seq_entry4.c': _STAGE, 'seq_entry5.c': _STAGE, 'seq_entry6.c': _STAGE,
+    'seq_entry7.c': _STAGE, 'seq_gwarp.h': _STAGE, 'seq_race.c': _STAGE, 'seq_race.h': _STAGE,
+}
+
+# The files that only draw: every render file and these of the host's. None may name the running game's state; what they draw
+# from is handed to them (frame.h's parts, field_fight.h's copy).
+DRAWERS = {'battle_hd', 'field_bcompose', 'field_bpieces_oam', 'field_bpieces_cmp', 'field_hd', 'field_maphd'}
+LIVE = re.compile(r'\b(?:CtSceneMem7E|fieldWram|liveHost|g_ram)\b')
 
 # The forms of a raw WRAM offset (the module's text says what each one is and what stays out). A literal's own value is
 # never judged beyond its size: the check cannot know what a number means, only that a number stands where a name should.
@@ -508,6 +523,16 @@ def main():
         new = sorted(set(incs) - set(base['crossings'].get(f, [])))
         if new:
             fails.append('%s crosses the layer rules with %s (not in the baseline)' % (f, ' '.join(new)))
+        if f not in ACCEPTED:
+            fails.append('%s crosses the layer rules with %s and has no reason in ACCEPTED' % (f, ' '.join(incs)))
+    for f in sorted(set(ACCEPTED) - set(cross)):
+        fails.append('%s crosses nothing any more: take it out of ACCEPTED' % f)
+    for p in sources():
+        k = key_of(p)
+        if files.get(k) == 'render' or k in DRAWERS:
+            live = sorted(set(LIVE.findall(strip_comments(open(p, encoding='utf-8', errors='replace').read()))))
+            if live:
+                fails.append('%s only draws, and names the running game (%s): hand it a part of the frame' % (k, ' '.join(live)))
     for f, n in raw.items():
         if n > base['raw'].get(f, 0):
             fails.append('%s writes %d raw WRAM offsets, baseline %d: name the byte (an enum in a *_ram.h) instead'

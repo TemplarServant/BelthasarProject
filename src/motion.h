@@ -83,7 +83,7 @@ typedef struct CtMotFrame {
   // CtMotFit takes a motion's rate from these where the drawn steps agree, and fits the history otherwise.
   // camE 0 / a word -1: none.
   int camE, camEW[2], camEX[2];
-  const uint8_t* w7;                      // the field's $7E page while the frame composes (CtMotSprite reads it), or NULL
+  int objW[0x40][2];                      // every object's words as the frame began (camE; CtMotSprite)
   int sprWx[CT_MOT_MAXSPR], sprWy[CT_MOT_MAXSPR];
   int bright;                             // 0..15, the brightness applied after the picture (the canvas fill takes it)
   const uint8_t* canvas; int cW, cH;      // the map canvas (RGB, wrapped) the uncovered pixels come from
@@ -106,8 +106,8 @@ typedef struct CtMotFrame {
 } CtMotFrame;
 
 void CtMotBegin(CtMotFrame* m, int w);    // a new frame `w` pixels wide: every pixel screen-fixed, no objects
-// The field's frame: the engine's camera (camWX/camWY, the whole place) and its $7E page, read for the camera's
-// remainder now and for each object's words as CtMotSprite records it (CtMotFrame.camE).
+// The field's frame: the engine's camera (camWX/camWY, the whole place) and its $7E page: the camera's
+// remainder and every object's words are copied now (CtMotFrame.camE, objW).
 void CtMotEngine(CtMotFrame* m, const uint8_t* w7, int camWX, int camWY);
 // The continuous offsets of the self-scrolling layers for `cur` (the frame just composed), from a fit over the last frames
 // of the same location (a history kept here). A layer whose recent offsets are not one steady slope keeps its own.

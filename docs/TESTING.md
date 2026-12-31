@@ -4597,6 +4597,14 @@ layers' phases with it -- 470-593 px on these pictures, none of them behaviour. 
 (a seed inside a fight does not start the port's), so the last one is a replay of 103,900 frames: timeouts 5400-7200 s.
 Mutations: each rule's own line (nine in all).
 
+### seq-sprite-limits-mod-leaves-the-stage-seed (`Belthasar --seqspritelimits`)
+
+A `$C3` stage's random numbers (C3/02DD) read STAT77, whose flags say that the last frame had a line past the PPU's 32 sprites
+or 34 slivers. The option "No sprite limits" draws the missing sprites and must not move those flags. No stage passes a limit
+while it draws numbers, so the frame is made up. Pinned: the pixels the option adds, the flags and the seed with it off and
+on, and the seed with no sprite (another one: the flags are read). `-> OK` never moves. Mutations: each flag made to follow
+the option.
+
 ### stage-tables-read-once-a-frame / stage-tables-read-once-a-frame-every-stage (`python tools/stage_lines_check.py STAGE ...`)
 
 The sequence stages' HDMA tables are read once a frame into per-line records (src/frame.h `CtFrameStageLines`) and the

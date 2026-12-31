@@ -1469,8 +1469,8 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
 * **The Item preview's kept scroll (text continues a trailing comment)** (`src/menu.c`, above `case 2: ...`).
   entered yet), the list at its kept scroll $0416 (C2/9A4D zeroes it on a ribbon move unless $0D88, the cursor memory,
   is set: the ending route's e17 f29700, the list at MaidenSuit under the ribbon). The zeroing rebuilds nothing: the
-  hover that stays up while the next tab builds is the list as it was BUILT (the caller draws it over the cells of
-  before the move, field.c menuHoverCells; playthrough leg 100 f23352, the list still at 'Bike Key', row 8, after the
+  hover that stays up while the next tab builds is the list as it was BUILT (drawn from the ribbon's state kept at
+  the move, `FieldMain.menuHover`; playthrough leg 100 f23352, the list still at 'Bike Key', row 8, after the
   move).
 
 ## The Power Meal (C9), 2026-12-23

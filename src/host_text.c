@@ -14,8 +14,6 @@
 #include "ct_vm.h"
 #include "field_vm.h"
 #include "battle.h"
-#include "settings.h"
-#include "present.h"
 #include "motion.h"
 #include "fieldnative.h"
 #include "widext.h"
@@ -26,7 +24,6 @@
 #include "datapack.h"
 #include "tables/menu_chrome.h"       // (menu_shop.h takes the chrome's sizes)
 #include "tables/menu_shop.h"         // the menus' text colours (ctShopTextPal)
-#include "field_host.h"
 #include "host_text.h"
 
 // ---- Dialogue font (the cGlyph/cGlyphW/cText helpers of main.c runField) ----

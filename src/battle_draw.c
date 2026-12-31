@@ -21,7 +21,6 @@
 #include "world.h"
 #include "field_cost.h"
 #include "title_intro.h"
-#include "seq_xlat.h"
 #include "seq_race.h"
 // The PC pose engine, Crono and Marle (battle_anim_engine.md sec. B.3); the same builder as GATO.
 #include "tables/animeng_e3_pc.h"     // sprite-assembly records: Crono $DC27B0, Marle $DC9AD8 (sparse)
@@ -2103,7 +2102,7 @@ void battleBracketRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHo
 // Battle target cursor (disasm/notes/battle_multitarget_cursor.md): four OAM sprites (entries 0-3), tile 0x000, attr
 // 0x32, built by C1/1979 and dispatched by C1/17DD while $9609 != 0. The picture is the entries as the menu pass last
 // placed them and the next NMI shipped them (h->handOamShown / handVisShown), not the live $9609 / $95D5.
-void battleTargetCursorRender(CtFramePieces* fp, const uint8_t* mem, CtBattleHost* h) {
+void battleTargetCursorRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHost* h) {
   g_bPieceCls = CT_BPCLS_HAND;                              // (the pieces check: what the pieces below are)
   if (!fp || !mem || !h || !h->mvInited || !h->handVisShown) return;
   // The hand's attribute is 32 (C1/19D8 / C1/1AD2 `LDA #32 / STA $0703,X`): OBJ palette 1, colours 13-15 only (the

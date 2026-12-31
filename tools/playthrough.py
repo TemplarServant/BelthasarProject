@@ -476,7 +476,12 @@ PICTURE_ONLY = {'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04': 'src4:901be8bed
 #   built in one folder before and after, ct_oracle.exe differs in the 69 bytes of its link identity alone (_exe_sha: equal).
 #   2026-12-30: scene.h, world.h, battle.h, field_vm.h and frame.h (the widescreen's sides, the frames between) declare the
 #   port's own; the oracle uses none of it. Proof: the ct_oracle.exe of the two sources, _exe_sha equal (e072f08c...).
-SAME_PROGRAM = {'src4:ec8b1ee3e9b214dc1ccd32b7f97ab8dd9c1530ec': 'src4:6ecea0dc445e9fce01808066ba1aba05d5b01c51',
+#   2026-12-31: main.c copies the work RAM without boot.c's stub, and includes nothing used are gone; the emulation is the
+#   same. Proof: ten legs played again from their own starts (field, fights, world map, race, Black Omen), the same bytes.
+SAME_PROGRAM = {'src4:78265f8f3f9686046cfbd04f73c8aa429cfe394c': 'src4:0a81da30a630401e9a73c7ca27b223922387419b',
+                'src4:0a81da30a630401e9a73c7ca27b223922387419b': 'src4:3effe70553dc05969cfd392cb1ccf2537559a992',
+                'src4:3effe70553dc05969cfd392cb1ccf2537559a992': 'src4:ec8b1ee3e9b214dc1ccd32b7f97ab8dd9c1530ec',
+                'src4:ec8b1ee3e9b214dc1ccd32b7f97ab8dd9c1530ec': 'src4:6ecea0dc445e9fce01808066ba1aba05d5b01c51',
                 'src4:6ecea0dc445e9fce01808066ba1aba05d5b01c51': 'src4:3cc8199d5d4bc40ba8d8ed04b4e7b50c1960cb42',
                 'src4:3cc8199d5d4bc40ba8d8ed04b4e7b50c1960cb42': 'src4:b488b216ab8eebb2eece52c5ec60b74f2f857509',
                 'src4:b488b216ab8eebb2eece52c5ec60b74f2f857509': 'src4:e270133093c5f1a8a5fe26018122d84b1c91f1cd',
@@ -1054,14 +1059,15 @@ def peek_wram(state, raw, btn='0:0', frames=None):
         return f.read()
 
 
-def oracle_play(start, pad, out_state, png=None):
+def oracle_play(start, pad, out_state, png=None, keep=None):
     """Play pad from start ('boot' = power-on, erased cartridge); write the end state (and its picture). True when the
     cartridge wrote it. The state is written beside out_state and moved there at the end, so start and out_state may be the
-    same file; when the run fails, what an earlier one left at out_state goes too: it would pass for this run's."""
+    same file; when the run fails, what an earlier one left at out_state goes too: it would pass for this run's. `keep`:
+    where the last frame's picture and memory stay for the caller."""
     need_state(start)
     os.makedirs(os.path.dirname(out_state), exist_ok=True)
     os.makedirs(TMP, exist_ok=True)
-    raw = os.path.join(TMP, 'end.raw')
+    raw = keep or os.path.join(TMP, 'end.%d.raw' % os.getpid())       # (its own: two runs may remake states at once)
     part = '%s.%d.part' % (out_state, os.getpid())
     for p in [part] + [raw + ext for ext in ('', '.wram', '.vram', '.oam')]:
         if os.path.exists(p):
@@ -1080,6 +1086,9 @@ def oracle_play(start, pad, out_state, png=None):
     if png:
         subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'ct.py'), 'fb2png', raw, png], cwd=ROOT,
                        capture_output=True)
+    for ext in ('', '.wram', '.vram', '.oam') if not keep else ():
+        if os.path.exists(raw + ext):
+            os.remove(raw + ext)
     return True
 
 
@@ -1335,7 +1344,7 @@ def oracle_picture(start, pad, cache=False):
     if ck and os.path.exists(ck):
         with open(ck, 'rb') as f:
             return f.read()
-    if not oracle_play(start, pad, os.path.join(TMP, 'cmp_end.state')):
+    if not oracle_play(start, pad, os.path.join(TMP, 'cmp_end.state'), keep=os.path.join(TMP, 'end.raw')):
         sys.exit('playthrough: no picture of the cartridge from %s' % start)
     o = open(os.path.join(TMP, 'end.raw'), 'rb').read()
     px = bytearray()

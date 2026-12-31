@@ -8,6 +8,7 @@ int fieldModeLoadCheck(int argc, char** argv, int i);
 int fieldModeSaveRepair(int argc, char** argv, int i);
 int fieldModeTitleFigs(int argc, char** argv, int i);
 int fieldModeSeqStage(int argc, char** argv, int i);
+int fieldModeSeqSpriteLimits(void);
 int fieldModeOwOp05(int argc, char** argv, int i);
 int fieldModeWipeCall(int argc, char** argv, int i);
 int fieldModeOwWinCall(int argc, char** argv, int i);

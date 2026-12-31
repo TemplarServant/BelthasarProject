@@ -9,17 +9,10 @@
 //   Native vectors: NMI -> $00:FF10 -> JML $00:0500
 //                   IRQ -> $00:FF14 -> JML $00:0504   (handlers relocated to RAM)
 //
-// CtBootRunFrame is the harness's copy stub for main.c's boot self-test (its step [5]): it copies the oracle's WRAM.
 // The game's own power-on and reset (FD:C000 -> C0/000E) run natively: field.c (the power-on load, the cold reset)
 // and ct_vm.c memBoot.
-#include "ct_cpu_infra.h"
 #include "boot.h"
 #include "field_ram.h"
-
-void CtBootRunFrame(Snes* oracle) {
-  // The harness's stub: adopt the oracle's WRAM as the port's state (the game boots natively, see above).
-  CtPortCopyWramFromOracle(oracle);
-}
 
 // $FD:C000..$C0D3. The ROM points the direct page at $4200 then $2100 and uses short stores; these are the
 // equivalent absolute register writes in the same order and values (including the write-twice scroll/Mode-7 regs).

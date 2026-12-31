@@ -16,8 +16,6 @@
 #include "ct_vm.h"
 #include "field_vm.h"
 #include "battle.h"
-#include "settings.h"
-#include "present.h"
 #include "motion.h"
 #include "fieldnative.h"
 #include "widext.h"

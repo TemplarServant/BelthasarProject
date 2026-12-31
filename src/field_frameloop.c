@@ -17,8 +17,6 @@
 #include "lz.h"          // ct_lz_load_cost: the ROM's cost of a location load
 #include "ct_vm.h"
 #include "field_vm.h"     // ct_vm.c / scene.c calls kept out of the oracle's headers
-#include "ct_cpu_infra.h"    // the oracle, linked in for CT_FIELDLOCK
-#include "ct_lake_state.h"
 #include "battle.h"      // the battle module (the op 0xD8 handoff)
 #include "objslot.h"     // FD/E292, FD/E39C: the location's colour animation records
 #include "settings.h"    // player options (ct_settings.ini)
@@ -43,7 +41,6 @@
 #include "title_intro.h"        // the X-button menu entry (C0/192F -> C2/8000 mode 1)
 #include "title_pic.h"          // the title's drawer
 #include "audio.h"       // sound: driver upload, $2140-43 ports
-#include "seq_xlat.h"    // $C3 stages translated from the ROM
 #include "wipe.h"        // window wipe C3/01E4, C3/02DD; overworld window object C6/E241
 #include "seq_gwarp.h"   // the gate warp (op 0xFF $80-$8F, bank $FD)
 #include "seq_race.h"    // the race (entry 0, `FF 00` / `FF 09`): logic
@@ -98,6 +95,7 @@
 #include "field_worldloop.h"
 #include "field_tall.h"
 #include "field_frameloop.h"
+#include "field_fill.h"
 #include "field_ram.h"
 #include "battle_ram.h"
 #include "menu_ram.h"
@@ -902,6 +900,7 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
       // before the render, and the render draws the latch.
       seqNmiCount();                                   // C3/090F INC $08, inside the NMI
       CtTitleIntroTick(&titleIntro);
+      fieldDrawPureBegin(fm);
       CtTitleIntroRender(&titleIntro.pic, fb, CAMW, CAMH);
       hostTitleDrew(&titleIntro.pic);
       { static int bt = -1, lastBri = -1; if (bt < 0) bt = getenv("CT_SEQBRITRACE") ? 1 : 0;   // (CT_SEQBRITRACE, the title's)
@@ -945,8 +944,8 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
       }
       int st = CtRaceStageFrame(CtWramSys(fieldWram()), joy, &rio);
       if (g_ruleAudio && g_fieldAudio) CtAudioSetRuleHdma(g_fieldAudio, NULL, 0, 0, 0, -1);   // (back to the mean)
-      if (st) fm->raceEnded = st;
-      else CtSeqStagePicFrame(&g_stagePic, CtWramSys(fieldWram()), fb);
+      if (st) { fm->raceEnded = st; fieldDrawPureBegin(fm); }
+      else { CtSeqStagePicStep(&g_stagePic, CtWramSys(fieldWram())); fieldDrawPureBegin(fm); CtSeqStagePicDraw(&g_stagePic, fb); }
     }
     stageWideEnd();
   } else if (fm->seqOpen > 0 && fm->endOn) {
@@ -974,10 +973,10 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
              : fm->endOn == 5 ? CtEntry6StageFrame(CtWramSys(fieldWram()), joy, &rio)
              : fm->endOn == 6 ? CtEntry5StageFrame(CtWramSys(fieldWram()), joy, &rio)
                           : CtEndingStageFrame(CtWramSys(fieldWram()), joy, &rio);
-      if (st) fm->endEnded = st;
-      else if (stagePic) { CtSeqStagePicFrame(&g_stagePic, CtWramSys(fieldWram()), fb);
-                           if (fm->endOn == 6) { CtEntry5PicIrq(&g_stagePic, fb);   // (its blank runs on below the picture)
-                             if (g_seqTallW) memset(g_seqTall + (size_t)g_seqTallTop * g_seqTallW * 3, 0, (size_t)g_seqTallBottom * g_seqTallW * 3); } }   // (entry 5: the field's V-IRQ, line 211)
+      if (st) { fm->endEnded = st; fieldDrawPureBegin(fm); }
+      else if (stagePic) { CtSeqStagePicStep(&g_stagePic, CtWramSys(fieldWram()));
+                           if (fm->endOn == 6) CtEntry5PicIrq(&g_stagePic);   // (entry 5: the field's V-IRQ, line 211)
+                           fieldDrawPureBegin(fm); CtSeqStagePicDraw(&g_stagePic, fb); }
       else g_seqWideW = g_seqTallW = 0;                 // (a stage without a picture: no sides, no extra lines)
       if (getenv("CT_STAGEPIC_TRACE")) { long sum = 0; for (int i = 0; i < CAMW * CAMH * 3; i++) sum += fb[i];
         fprintf(stderr, "stagepic: f%d end=%d st=%d INIDISP=%02X TM=%02X hdmaen=%02X sum=%ld cg1=%04X\n", fm->frameNo, fm->endOn, st,
@@ -992,6 +991,7 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
     else {
       seqNmiCount();                                   // C3/090F INC $08, inside the NMI
       CtTitleIntroTick(&titleIntro);
+      fieldDrawPureBegin(fm);
       CtTitleIntroRender(&titleIntro.pic, fb, CAMW, CAMH);
       hostTitleDrew(&titleIntro.pic);
       // CT_SEQBRITRACE=1: `seqbri: f<N> $038D=<v>` on every change of the entry's brightness (the INIDISP it writes),

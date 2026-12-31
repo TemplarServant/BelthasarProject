@@ -5380,7 +5380,6 @@ static int battlePauseFrame(CtBattleHost* h) {
   return 2;
 }
 int CtBattleTick(CtBattleHost* h, int endRequest) {
-  CtBattlePictureTables(h, 0);                                  // (a compose that did not hand the page back)
   const int pause = h && h->mem && h->glb ? battlePauseFrame(h) : 0;
   if (pause == 1) return 0;
   int r = pause ? (gBattleMainDue ? battleTickMain(h, gBattleMainFxTd, gBattleMainFrozen) : gBattleCutResult) : battleTickBody(h, endRequest);
@@ -5635,11 +5634,9 @@ static void battleOamUpload(const CtBattleHost* h) {               // CF/E300-E3
 static uint8_t gShipImg[0x220], gShipTag[128];
 static const CtBattleHost* gShipOwner;
 static int gShipF = -1;
-int CtBattleOamShipped(const CtBattleHost* live, const uint8_t** img, const uint8_t** tags) {
-  if (!live || live != gShipOwner || gShipF < 0) return -1;
-  if (img) *img = gShipImg;
-  if (tags) *tags = gShipTag;
-  return gShipF;
+CtBattleOamShip CtBattleOamShipped(const CtBattleHost* live) {
+  if (!live || live != gShipOwner || gShipF < 0) return (CtBattleOamShip){ -1, NULL, NULL };
+  return (CtBattleOamShip){ gShipF, gShipImg, gShipTag };
 }
 static void battleOamBuildCheck(const CtBattleHost* h) {
   static const char* path = (const char*)1; static FILE* fo; static uint8_t img[0x220], tag[128];

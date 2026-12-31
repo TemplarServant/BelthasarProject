@@ -29,10 +29,10 @@ int CtGwarpHas(uint8_t op);
 // The hand-off (C0/3FE8.. `JML`): `sp` is the stage's picture, its VRAM / CGRAM the field's as the console leaves them.
 // Returns -1 without the ROM.
 int CtGwarpOpen(CtGwarp* g, uint8_t* w, uint8_t op, CtSeqStagePic* sp, const uint8_t* rom, long romLen);
-// One frame, vblank to vblank (as CtXlatStageFrame stops): the program's work under the rule, then its picture into `rgb`
-// (256 x 224 RGB888, may be NULL). Returns 1 on the frame it reaches `JML $C0:0000` -- nothing is drawn then (the program
-// ends inside the vblank: the screen keeps the last frame) -- else 0.
-int CtGwarpFrame(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp, uint8_t* rgb);
+// One frame, vblank to vblank (as CtXlatStageFrame stops): the program's work under the rule, then the picture's
+// step. Returns 0: the caller draws it (CtSeqStagePicDraw); 1 on the frame it reaches `JML $C0:0000`: nothing to draw (the
+// program ends inside the vblank: the screen keeps the last frame).
+int CtGwarpFrame(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp);
 // The tunnel's rays past the screen's edges, for g_seqPicTunnel (a mod). Drawn once, from the ROM's sine.
 const CtSeqPicTunnel* CtGwarpTunnel(const CtGwarp* g);
 

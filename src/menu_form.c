@@ -250,6 +250,8 @@ static void mFormMemberFill(const uint8_t* mem, uint8_t e, CtFrameFormMember* o)
 // menu.h, the part in frame.h. menu2_form_screen.md; tools/menu_exchange_pic_cmp.py compares it with the oracle's.
 void CtMenuExchFill(const CtMenuHost* h, const CtMenuExchState* s, CtFrameExchMenu* f) {
   memset(f, 0, sizeof *f);
+  if (h) f->windows = h->windows;
+  if (h && h->weapons) f->weapons = *h->weapons;
   if (!h || !h->mem) return;
   const uint8_t* m = h->mem;
   for (int r = 0; r < 3; r++) mFormMemberFill(m, m[MR_FORM_PANEL + r], &f->active[r]);
@@ -276,8 +278,8 @@ void CtMenuExchFill(const CtMenuHost* h, const CtMenuExchState* s, CtFrameExchMe
     f->waveV = (m[MR_BG3_VOFS] | (m[MR_BG3_VOFS + 1] << 8)) & 0x3FF;
     uint8_t tbl[32]; mExchWaveTable(m, h->rom, h->romLen, s->waveNext, tbl);
     for (int y = 0; y < 16; y++) f->waveH[y] = (tbl[2 * y] | (tbl[2 * y + 1] << 8)) & 0x3FF;
-    f->waveMap = m + MR_BG3_MAP_BUF;
-    f->waveChr = m + MR_FORM_WAVE_CHR;
+    memcpy(f->waveMap, m + MR_BG3_MAP_BUF, sizeof f->waveMap);
+    memcpy(f->waveChr, m + MR_FORM_WAVE_CHR, sizeof f->waveChr);
     for (int i = 0; i < 32; i++)
       f->wavePal[i >> 2][i & 3] = (uint16_t)(m[MR_CGRAM_SHADOW + i * 2] | (m[MR_CGRAM_SHADOW + 1 + i * 2] << 8));
   }
@@ -288,7 +290,7 @@ void CtMenuExchFill(const CtMenuHost* h, const CtMenuExchState* s, CtFrameExchMe
       int a = MR_BG1_MAP_BUF + ((21 + r) * 32 + 6 + k) * 2;
       f->promptCell[r][k] = (uint16_t)(m[a] | (m[a + 1] << 8));
     }
-  f->promptChr = m + MR_VWF_STRIP_BUF;
+  memcpy(f->promptChr, m + MR_VWF_STRIP_BUF, sizeof f->promptChr);
 }
 
 // The Form screen as its widgets: the ribbon's preview (opt 4) is the same part with no hand. C2/CC4F dims the rows
@@ -296,6 +298,8 @@ void CtMenuExchFill(const CtMenuHost* h, const CtMenuExchState* s, CtFrameExchMe
 // (C2/CD2B), so row r shows roster slot pan[r] & 0x3F. menu2_form_screen.md.
 void CtMenuFormFill(const CtMenuHost* h, const CtMenuFormState* s, CtFrameFormMenu* f) {
   memset(f, 0, sizeof *f);
+  if (h) f->windows = h->windows;
+  if (h && h->weapons) f->weapons = *h->weapons;
   if (!h) return;
   uint8_t pan[9];
   CtMenuFormPanels(h->mem, h->glb, pan);

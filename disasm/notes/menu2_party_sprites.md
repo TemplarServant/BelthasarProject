@@ -196,10 +196,10 @@ VRAM DMA at 2F707 is replaced by composing the frame on the host.
 
 Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
 
-* **The weapon colours of the menu's party sprites** (`src/menu.c`, above `static int g_menuWpnOn = 0; static ...`).
+* **The weapon colours of the menu's party sprites** (`src/menu.c`, above `CtMenuWeaponPal`; the screens' parts carry them).
   ...and the X menu's screens that run C2/F5A7 in their build -- the Item screen (C2/AE0A), the Tech screen (C2/B8EF),
   the Form screen (C2/CA21 / CB0A) -- load them for all seven characters; the menu's init leaves them black again.
-  CtMenuWeaponPal(h, 1) is that second loop of C2/F5A7 (the weapon = the sheet's +0x29 now), (h, 0) the init. MEASURED
+  CtMenuWeaponPal(h, 1, o) is that second loop of C2/F5A7 (the weapon = the sheet's +0x29 now), (h, 0, o) the init. MEASURED
   on the rule's cartridge, the ending route's e02 f13199 (the Tech target overlay, Marle kneeling): CGRAM A0-AF's
   colours 13-15 are D1:4B06's three words (her crossbow: CD:6CEC[12] = 1), where the port drew the bow's stock black
   (17 px).

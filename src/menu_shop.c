@@ -5,7 +5,6 @@
 #include <stdlib.h>   // atoi (config number-strip values)
 #include "menu.h"
 #include "lz.h"            // ct_lz_decompress_bounded: the exchange's BG3 characters (FF/F677's C3/0002)
-#include "scene.h"         // CT_SPR_OX / CT_SPR_OY: the sprite composer's canvas origin (the exchange's figure)
 #include "vwf.h"           // CtVwfBegin / CtVwfRun: C2/57DF / C2/5823, the exchange prompt's proportional text
 #include "tables/menu_icons.h"   // captured OBJ ribbon icons (6 base + 6 selected-highlight, 16x16 RGBA)
 #include "tables/menu_chrome.h"  // BG2 chrome: marble desktop + dark-blue window panels + ribbon box
@@ -961,6 +960,7 @@ static CtFrameHand shopNode(const CtMenuShop* s, int cell) {
 }
 void CtMenuShopFill(const CtMenuHost* h, const CtMenuShop* s, CtFrameShop* f) {
   memset(f, 0, sizeof *f);
+  if (h) f->windows = h->windows;
   if (!h || !s) return;
   const int sell = (s->sub == 3 || s->sub == 4), qty = (s->sub == 4 || s->sub == 5);
   f->mode = s->sub >= 6 ? CT_SHOP_EQUIP : sell ? CT_SHOP_SELL : (s->sub == 2 || s->sub == 5) ? CT_SHOP_BUY : CT_SHOP_CHOOSE;
@@ -995,7 +995,8 @@ void CtMenuShopFill(const CtMenuHost* h, const CtMenuShop* s, CtFrameShop* f) {
     f->statKind = cls == 0 ? 0 : cls <= 2 ? 1 : -1;
     f->stat = (s->curId < 148) ? ctEqPower[s->curId] : 0;                        // C2/DF7C: $7C00[id] -> $0D4D
   }
-  f->bg1 = s->v1; f->bg3 = s->v3;
+  memcpy(f->bg1, s->v1, sizeof f->bg1);
+  memcpy(f->bg3, s->v3, sizeof f->bg3);
   // The description (C2/F2F3 -> C2/FA49; mShopDesc / mShopDescTick): as many characters as the string task has typed.
   if (s->descCur && s->descN > 0 && mItemDesc(s->descCur, f->desc, sizeof f->desc) && s->descN < (int)strlen(f->desc))
     f->desc[s->descN] = 0;

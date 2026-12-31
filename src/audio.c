@@ -20,10 +20,6 @@
 #include "sound/machine.h"
 #include "sound/timing.h"
 #include "snes.h"
-#include "apu.h"
-#include "spc.h"
-#include "dsp.h"
-#include "ppu.h"
 #include "field_ram.h"
 #include "battle_ram.h"
 

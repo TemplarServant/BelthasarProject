@@ -3,8 +3,8 @@
 //
 // A $C3 stage draws by writing the display registers ($2100-$213F) in its NMI and per line through HDMA, and by filling
 // VRAM, CGRAM and OAM. Its port fills a CtSeqPic the same way (the arrays directly, the registers through CtSeqPicWrite
-// with the hardware's latches), and CtSeqPicFrame walks the lines, the HDMA tables rewriting the registers between
-// them, then draws them from what the walk recorded. The composition follows snes/ppu.c, the oracle's PPU (layer order by mode, 2/4/8 bpp, offset per tile, mode 7,
+// with the hardware's latches). CtSeqPicStep walks the lines, the HDMA tables rewriting the registers between them, and
+// keeps each line's registers; CtSeqPicDraw draws the lines from that record and changes nothing. The composition follows snes/ppu.c, the oracle's PPU (layer order by mode, 2/4/8 bpp, offset per tile, mode 7,
 // windows, colour math, the sprites' 32 / 34 limits), over the register bytes with no bus and no clock.
 #ifndef CT_SEQ_PIC_H
 #define CT_SEQ_PIC_H
@@ -50,10 +50,22 @@ void CtSeqPicWrite(CtSeqPic* p, uint8_t adr, uint8_t val, int line);
 uint8_t CtSeqPicReg(CtSeqPic* p, uint8_t adr);
 // The HDMA tables as they stand now, turned into what each line writes. The only reader of the tables.
 void CtSeqPicLinesFill(CtFrameStageLines* out, const CtSeqPicHdma ch[8], uint8_t hdmaen, CtSeqPicRead rd, void* ctx);
-// The frame: the walk (the HDMA's first transfer, then lines 1..224 each evaluated and followed by its transfer, all from
-// `lines`; NULL: no HDMA), which leaves p as the stage's code reads it; then the pixels, which change nothing in p. rgb is
-// 256 x 224 RGB888 (may be NULL).
-void CtSeqPicFrame(CtSeqPic* p, const CtFrameStageLines* lines, uint8_t* rgb);
+// The registers a line is drawn with (the HDMA's writes of the lines above in).
+typedef struct CtSeqPicRecLine {
+  uint8_t r[0x40]; uint16_t hofs[4], vofs[4]; int16_t m7[8]; uint8_t fix[3], mosaicStart, oamAdr;
+} CtSeqPicRecLine;
+// What one frame's step hands to its drawing: line 0 = the registers before the HDMA's first transfer, then lines 1-224.
+typedef struct CtSeqPicWalked {
+  CtSeqPicRecLine line[225];
+  int blankFrom;            // the picture's first row (0-223) an interrupt blanked, down to the last; 224 = none
+} CtSeqPicWalked;
+// The frame's step, no pixels: the HDMA's first transfer, then lines 1..224, each with its sprites counted and followed by
+// its transfer, all from `lines` (NULL: no HDMA). It leaves p as the stage's code reads it (the registers, STAT77's flags,
+// the OAM address) and the lines' registers in `walked`.
+void CtSeqPicStep(CtSeqPic* p, const CtFrameStageLines* lines, CtSeqPicWalked* walked);
+// The frame's pixels, from p's memories (VRAM, CGRAM, OAM) and `walked`. rgb is 256 x 224 RGB888 (NULL: only the mods'
+// buffers below are drawn).
+void CtSeqPicDraw(const CtSeqPic* p, const CtSeqPicWalked* walked, uint8_t* rgb);
 // The widescreen (a host mod, src/settings.h; never set by a grading harness): g_seqPicWideSide > 0 draws that many
 // columns each side of the 256 into g_seqPicWideOut (RGB, 256 + 2 * side wide, row = line - 1; its middle is left to the
 // caller), as snes/ppu.c's g_ppuWideSide does for the vendored PPU: the layers at their own place past the screen's edge (BG
@@ -95,8 +107,8 @@ typedef int (*CtSeqPicArtFn)(const CtSeqPic* p, int layer, int* mx, int my, int 
 extern CtSeqPicArtFn g_seqPicArt;
 
 // The frames between for a stage's picture (a host mod, settings.h interpolate; never set by a grading harness). While
-// g_seqPicRec is set, CtSeqPicFrame records what the frame drew from: each line's registers as that line was drawn (the HDMA's
-// writes in) and the sprites. CtSeqPicBetween redraws the frame of `cur` from p's memories (as CtSeqPicFrame left them) at
+// g_seqPicRec is set, CtSeqPicDraw records what the frame drew from: each line's registers as that line was drawn (the HDMA's
+// writes in) and the sprites. CtSeqPicBetween redraws the frame of `cur` from p's memories (as CtSeqPicDraw read them) at
 // t / 256 of the way from `prev`'s frame: on a line whose picture is the same in both (the mode, the maps, the screens) the
 // layers' scroll, mode 7's matrix, centre and scroll and the windows' edges stand between the two frames' values, and a
 // sprite that kept its entry and its cell stands between its two places -- whole pixels; a change past g_seqPicBetweenReach
@@ -105,9 +117,6 @@ extern CtSeqPicArtFn g_seqPicArt;
 // order, then the pixels -- under the registers between, so it stands with the layer it belongs to; what it keeps from the
 // lines is the frame's again when the call returns (the next frame may have no line that sets it). Returns 0 when it cannot
 // draw the frame (no record).
-typedef struct CtSeqPicRecLine {
-  uint8_t r[0x40]; uint16_t hofs[4], vofs[4]; int16_t m7[8]; uint8_t fix[3], mosaicStart, oamAdr;
-} CtSeqPicRecLine;
 typedef struct CtSeqPicRec {
   int valid, side, skip, skipModes;
   const CtSeqPicTunnel* tunnel;
@@ -135,7 +144,8 @@ typedef struct CtSeqStagePic {
   CtSeqPic p;
   CtSeqPicHdma ch[8];
   uint8_t hdmaen;           // $420C (the stage NMI writes it from $038C, C3/08FD)
-  CtFrameStageLines lines;  // ...and what they wrote in the last frame drawn, line by line
+  CtFrameStageLines lines;  // ...and what they wrote in the last frame stepped, line by line
+  CtSeqPicWalked walked;    // that frame's step, for its drawing
   uint16_t vaddr;           // $2116
   uint8_t vmain;            // $2115
   uint8_t cgadd;            // $2121
@@ -154,8 +164,9 @@ void CtSeqStagePicVramRead(CtSeqStagePic* sp, uint8_t* w, uint32_t dst, unsigned
 // the address when $2116 was written -- refills and the address steps on the read VMAIN bit 7 names ($213A when set, $2139 when
 // clear), so with VMAIN $80 the first word comes twice.
 void CtSeqStagePicVramReadWords(CtSeqStagePic* sp, uint8_t* w, uint32_t dst, unsigned n);
-// The stage's frame: `w`'s HDMA tables read into sp->lines, then drawn from there.
-void CtSeqStagePicFrame(CtSeqStagePic* sp, const uint8_t* w, uint8_t* rgb);
-
+// The stage's frame, in two calls. The step, after the frame's code: `w`'s HDMA tables read into sp->lines, then
+// CtSeqPicStep into sp->walked. The drawing sees no WRAM and leaves sp as it was; a frame may go undrawn.
+void CtSeqStagePicStep(CtSeqStagePic* sp, const uint8_t* w);
+void CtSeqStagePicDraw(const CtSeqStagePic* sp, uint8_t* rgb);
 
 #endif

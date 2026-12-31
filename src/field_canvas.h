@@ -46,6 +46,11 @@ extern int g_bCellN, g_bCellSeq;                  // the entries listed, and the
 void battleObjCellLimits(void);                   // the slivers each listed entry keeps, line by line
 
 // The bottom lines drawn (a mod, settings.h fillBottomLines): the Y offset of the screen-fixed box being drawn.
+extern int g_overscanCutBottom;
+extern CtMotFrame g_motBuf[2];
+extern int g_motIdx;
+extern int g_motViewX;
+extern int g_fillBoxOn;
 extern int g_fillBoxDy;
 
 // The field's VRAM image (word-addressed) and what is known of it.

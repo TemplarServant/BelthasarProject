@@ -896,10 +896,10 @@ void CtBattleShakeNmiMem(uint8_t* mem);   // ct --sweepshake: CD/06B4 + CD/0B51 
 const uint8_t* CtBattleArenaFillWords(const uint8_t* mem);   // $2C70..$2C7B as the scroll records were last filled from them (NULL: none yet)
 // The picture's lines (frame.h CtFrameFight): every HDMA channel of the fight, walked once a picture over the tables in `mem`
 // ($7E's plane, $7F behind it) as the picture has them (CtBattlePictureTables). It carries the fixed colour to the next
-// picture, so once a picture and no more. h NULL: the scroll and the mosaic alone.
-void CtBattleLinesFill(CtFrameFight* o, const uint8_t* mem, const CtBattleHost* h);
+// picture, so once a picture and no more. `words`: CtBattleArenaFillWords of the live page. h NULL: the scroll and the mosaic alone.
+void CtBattleLinesFill(CtFrameFight* o, const uint8_t* mem, const uint8_t* words, const CtBattleHost* h);
 // Around a fight's compose: the layout tables the picture shows (a side installed this frame is on screen the next).
-void CtBattlePictureTables(CtBattleHost* h, int begin);
+void CtBattlePictureTables(const CtBattleHost* h, uint8_t* page);
 // The combatants as the NMI uploaded them: the fight's state at the last compose the NMI shipped (battle.c
 // battleOamCompose). Fills *out (its mem -> *mem) and returns 1; 0 before a fight's first upload: draw the live host.
 int CtBattleOamShown(const CtBattleHost* live, CtBattleHost* out, const uint8_t** mem);

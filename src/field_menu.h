@@ -5,7 +5,8 @@
 #define CT_FIELD_MENU_H
 
 void fieldMenuShellFrame(FieldMain* fm);
-void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh, int hoverOld);
+void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh);
+void fieldMenuHost(FieldMain* fm, CtMenuHost* mh);
 void fieldMenuExchDraw(const FieldMain* fm, const CtMenuHost* mh, uint8_t* fb);
 void menuRibbonMembers(FieldMain* fm);
 void fieldMenuInput(FieldMain* fm);
@@ -21,7 +22,6 @@ void fieldMenuSaveInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
 // field.c's, used here
 #define CT_SRAM_BYTES 0x2000               // the cart's SRAM: 8 KB at $30:6000-7FFF
 extern CtMenuShop menuShop;                // the shop (screen $0C), menu.c
-extern CtMenuHost menuExchMh;              // the exchange's last host
 uint8_t* fieldSram(void);
 void fieldSramStore(void);
 void fieldSaveRepair(int slot, uint8_t* wram);

@@ -20,8 +20,6 @@
 #include "lz.h"          // ct_lz_load_cost: the ROM's cost of a location load
 #include "ct_vm.h"
 #include "field_vm.h"     // ct_vm.c / scene.c calls kept out of the oracle's headers
-#include "ct_cpu_infra.h"    // the oracle, linked in for CT_FIELDLOCK
-#include "ct_lake_state.h"
 #include "battle.h"      // the battle module (the op 0xD8 handoff)
 #include "objslot.h"     // FD/E292, FD/E39C: the location's colour animation records
 #include "settings.h"    // player options (ct_settings.ini)
@@ -46,7 +44,6 @@
 #include "field_cost.h"        // the reload after a menu close, priced (C0/01A5, C0/286C)
 #include "title_intro.h"        // the X-button menu entry (C0/192F -> C2/8000 mode 1)
 #include "audio.h"       // sound: driver upload, $2140-43 ports
-#include "seq_xlat.h"    // $C3 stages translated from the ROM
 #include "wipe.h"        // window wipe C3/01E4, C3/02DD; overworld window object C6/E241
 #include "seq_gwarp.h"   // the gate warp (op 0xFF $80-$8F, bank $FD)
 #include "seq_race.h"    // the race (entry 0, `FF 00` / `FF 09`): logic
@@ -109,6 +106,7 @@
 #include "field_frames.h"
 #include "field_ram.h"
 #include "maphd.h"
+#include "field_fight.h"
 #include "battle_ram.h"
 #include "battle_fxwide.h"
 #include "menu_ram.h"
@@ -211,6 +209,9 @@ static void fieldFrameEdgeFill(CtFrameEdge* e, const Field* f, int haveLayers) {
   const int cv = fieldSteamCovers(f->loc);
   e->bgL = !e->ext && (cv & 1) ? 0 : e->bgX; e->bgR = !e->ext && (cv & 2) ? 0 : e->bgX;
   e->cutL = -(1 << 30); e->cutR = 1 << 30;
+  e->pal = CtFieldScenePalette(f->sd);
+  e->still = g_wideStill; e->stillVx = g_wideStillVx; e->stillVw = g_wideStillVw;
+  e->bg3Dx = g_bg3RowOn ? g_bg3RowDx : NULL; e->bg3Y0 = g_bg3RowY0;
   if (e->ext) {
     int lo, hi; fieldWideExtCols(e->ext, &lo, &hi);
     e->cut = cv & 3; if (cv & 1) e->cutL = lo; if (cv & 2) e->cutR = hi;
@@ -254,6 +255,9 @@ void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm) {
     CtFieldSceneLayerOffsetsBaked(sd, &m->o2x, &m->o2y, &m->o3x, &m->o3y);
     CtFieldSceneScreenLayers(sd, &m->mainT, &m->subT, &m->mathEn);
     m->mathByte = CtFieldSceneMathByte(sd);
+    static CtMapLayers cells;
+    if (m->rgb && CtFieldSceneMapLayers(sd, &cells) && cells.W == m->W && cells.H == m->H) m->cells = &cells;
+    m->ring = CtFieldSceneRingCells(sd, NULL) != 0;
     // The six layers apart are built on demand, after each bake: only when a mod's picture takes them -- the field's sides or
     // a fight's (whose wideW stays 256), the extra lines, the frames between.
     static CtSceneLayers layers;
@@ -273,16 +277,9 @@ void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm) {
   if (sd) { fieldMapNeed(m, fm); CtMapVerify(sd, fm->frameNo, fm->f.loc); }
 }
 
-// The layers of the frame's map, for the passes that work a pixel out from them (map_layers.h); NULL when there is no
-// bake or it is not the map's size. Built when first asked for after a bake.
-const CtMapLayers* fieldMapLayers(const FieldMain* fm, const CtFrameMap* map) {
-  static CtMapLayers ml;
-  if (!fm->f.sd || !map->rgb || !CtFieldSceneMapLayers(fm->f.sd, &ml) || ml.W != map->W || ml.H != map->H) return NULL;
-  return &ml;
-}
 // The map inside window 1 (frame.h CtFrameWindows.map), once the window's rows are known: BG1 / BG2's window, or BG3's.
-void fieldWindowMapFill(CtFrameWindows* fw, const FieldMain* fm, const CtFrameMap* map) {
-  fw->map = (fw->bgOn || fw->bg3On) ? fieldMapLayers(fm, map) : NULL;
+void fieldWindowMapFill(CtFrameWindows* fw, const CtFrameMap* map) {
+  fw->map = (fw->bgOn || fw->bg3On) ? map->cells : NULL;
   if (!fw->map) fw->bg3On = 0;
   fw->mapOff = !fw->map ? 0 : fw->bg3On ? 0x04 : fw->bgMask;
   fw->mapPart = fw->map && fw->mapOff != 0x03;
@@ -312,7 +309,7 @@ void fieldArenaApartFrame(FieldMain* fm, const CtFrameMap* map) {
       const uint8_t* mcov = map->cov;
       const int apartTm = map->mainT;
       const int apartBk = map->mathByte & 0x20;                            // CGADSUB bit 5: the backdrop's math
-      const CtMapLayers* ml = fieldMapLayers(fm, map); CtMapLayers sub;
+      const CtMapLayers* ml = map->cells; CtMapLayers sub;
       const int apartOff = (apartTm & 0x02) ? 0x05 : 0;                    // BG2 alone: on the main screen,
       if (ml && !apartOff) { CtMapLayersAlone(ml, 0x02, &sub); ml = &sub; }   //   or the sub's only
       if (mainPre && mcov && ml && map->covW == map->W && map->covH == map->H)
@@ -522,9 +519,9 @@ void fieldFightLinesFill(FieldMain* fm) {
   { const int w = hostWideW(), H = hostPicH(), wide = fight && fm->battlePhase && w > CAMW;   // (a mod: the picture its circles leave)
     const int left = wide ? fieldWideViewX(&fm->f, w, fm->camx) : 0, up = (wide && H > CAMH ? fieldTallViewYOf(fm, H) : 0) + fm->bRaise;
     CtBattleFxPicture(-left, -up, wide ? w - left : -left, H - up); }
-  if (fight && fm->battlePhase) CtBattlePictureTables(&fm->liveHost, 1);
-  CtBattleLinesFill(&g_frameFight, fight ? CtSceneMem7E(fm->f.vm) : NULL, &fm->liveHost);
-  if (fight && fm->battlePhase) CtBattlePictureTables(&fm->liveHost, 0);
+  if (fight) fieldFightPageFill(&fm->liveHost, CtSceneMem7E(fm->f.vm));
+  CtBattleLinesFill(&g_frameFight, fight ? g_fightPic.page : NULL,
+                    fight ? CtBattleArenaFillWords(CtSceneMem7E(fm->f.vm)) : NULL, fight ? &g_fightPic.host : &fm->liveHost);
   fightLinesDump(&g_frameFight, fm->frameNo);
 }
 
@@ -689,8 +686,9 @@ void fieldLoaderFrame(FieldMain* fm) {
   } else if (fm->ldrArg < 0) fm->ldrDone = 0;                     // the shell closed -> re-arm for the next one
 }
 
-// main()'s frame loop: the BG3 caption plane (field_caption_plane.md). Moved out unchanged (D8).
-void fieldBg3PlaneFrame(FieldMain* fm) {
+// The BG3 caption plane's part (frame.h CtFrameCaption): field_caption_plane.md.
+void fieldBg3PlaneFill(FieldMain* fm) {
+  g_frameCaption = (CtFrameCaption){ 0 };
   if (g_bg3Plane && fm->f.sd && fm->f.vm && !fm->battlePhase) {
     int mt = 0, st = 0, me = 0;
     CtFieldSceneScreenLayers(fm->f.sd, &mt, &st, &me);
@@ -712,19 +710,21 @@ void fieldBg3PlaneFrame(FieldMain* fm) {
       if (((st & 0x04) || ((me & 0x04) && !win)) && !mathSaid) { mathSaid = 1;
         fprintf(stderr, "caption plane: BG3 is on the sub screen or under colour math here (TS %X, math %X) -- drawn "
                         "as a plain main-screen layer, the math is not modelled\n", st, me); }
-      const CtMapCanvas* cv = CtMapCanvasOf(fm->f.sd); const int cvW = cv ? cv->W : 0;
-      for (int y = 0; y < fm->ch; y++) {
-        const uint8_t* row = NULL;
-        if (cv) row = cv->cov + (fieldBaseAt(&fm->f, 0, fm->camy + y) / (size_t)fm->f.W) * (size_t)fm->f.W;
-        fieldBg3PlaneRow(fm->fb, y, 0, cap, &g_framePalette, row, cvW, fm->camx);
-      }
     }
+  }
+}
+// ...and its cells of one priority: 0 behind the sprites, where the map shows its backdrop, 1 over them.
+void fieldBg3PlaneDraw(FieldMain* fm, const CtFrameMap* map, int pr) {
+  if (!g_frameCaption.on) return;
+  for (int y = 0; y < fm->ch; y++) {
+    const uint8_t* row = !pr && map->cov ? map->cov + ctFrameMapWrap(map, 0, map->camY + y) : NULL;
+    fieldBg3PlaneRow(fm->fb, y, pr, &g_frameCaption, &g_framePalette, row, row ? map->covW : 0, row ? map->camX : 0);
   }
 }
 
 // The frame's text box (frame.h CtFrameTextBox) from the box machine's state: the side, the open band, the window's four
 // lines as VRAM holds them (the text shrinks away with the window on the close: its slots stay) and the decision's hand.
-static void fieldTextBoxFill(const FieldMain* fm, CtFrameTextBox* tb) {
+void fieldTextBoxFill(const FieldMain* fm, CtFrameTextBox* tb) {
   tb->on = fm->tbActive || fm->tbClose;              // tbClose: the window survives the VM's flag for the ramp
   if (!tb->on) return;
   tb->top = fm->tbTop;
@@ -743,8 +743,7 @@ static void fieldTextBoxFill(const FieldMain* fm, CtFrameTextBox* tb) {
 
 // main()'s frame loop: the text box, a dialogue's or a decision's.
 void fieldTextBoxDraw(FieldMain* fm) {
-  CtFrameTextBox* tb = &g_frameTextBox;
-  fieldTextBoxFill(fm, tb);
+  const CtFrameTextBox* tb = &g_frameTextBox;
   if (!tb->on) return;
   int fdy = fillBoxBegin(fm->fb, tb->top, TB_H);
   drawTextBox(fm->fb, fm->font, tb);
@@ -756,14 +755,14 @@ void fieldBattleHudFrame(FieldMain* fm) {
   if (fm->battlePhase) {
     // The strip is drawn from its VRAM image (what the battle NMI uploaded, CtBattleStripVram); the band from the
     // live HDMA tables.
-    uint8_t* bs2 = CtSceneMem7E(fm->f.vm);
+    const uint8_t* bs2 = g_fightPic.page;
     // With a field shot armed, measure the iris band on this compose the same way the --renderwram
     // path does -- snapshot, draw, report which rows changed -- so the shot's line names the band and
     // therefore the arm frame, instead of hiding both inside a whole-frame hash.
     uint8_t* bpre = getenv("CT_BATTLESHOT_FIELD") ? (uint8_t*)malloc((size_t)CAMW * CAMH * 3) : NULL;
     if (bpre) memcpy(bpre, fm->fb, (size_t)CAMW * CAMH * 3);
     int fdy = fillBoxBegin(fm->fb, CT_BHUD_Y0 + (battleWindowsBottom(bs2) ? 0 : (CT_BHUD_Y0_TOP - CT_BHUD_Y0)), CT_BHUD_H);
-    CtBattleHudRender(fm->fb, bs2, g_bStripOn ? g_bStripShown : CtBattleStripVram(&fm->liveHost));   // (the image the NMI uploaded)
+    CtBattleHudRender(fm->fb, bs2, g_fightPic.strip);   // (the image the NMI uploaded)
     fillBoxEnd(fm->fb, fdy);
     if (bpre) {
       int bt = -1, bb2 = -1;
@@ -789,13 +788,13 @@ void fieldBattleTestShot(FieldMain* fm) {
       // State-driven phase, keyed on $95D5 != 0xFF (battle_hud_render.md addendum 3 sec. D + addendum 4 sec. H: neither
       // gate references $A013), as the live-overlay site above: $95D5 = 0xFF (the DEBUGEND=60 resolve, a real HP-kill
       // victory) -> phase 0; a held no-input command leaves a PC there -> phase 1. CT_BATTLEHUD_PHASE overrides.
-      uint8_t* bs3 = CtSceneMem7E(fm->f.vm);
+      const uint8_t* bs3 = g_fightPic.page;
       int bhPhase = (bs3[BR_CURRENT_CHOOSER] < 3) ? 1 : 0;
       { const char* bp = getenv("CT_BATTLEHUD_PHASE"); if (bp) bhPhase = atoi(bp); }
       // This post-resolve render is a test composition (the ROM draws no strip here): the strip as the battle's
       // last NMI upload left it in VRAM (CtBattleStripVram) -- C0/0905 has already put the field's object page,
       // $0B40 among it, back in WRAM (fieldBattleFinish), which VRAM does not see.
-      CtBattleHudRender(fm->fb, bs3, CtBattleStripVram(&fm->liveHost));
+      CtBattleHudRender(fm->fb, bs3, g_fightPic.strip);
       FILE* of = fopen(bsp, "wb");
       if (of) { uint32_t wh[2] = { (uint32_t)CAMW, (uint32_t)CAMH };
                 fwrite(wh, 4, 2, of); fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, of); fclose(of); }

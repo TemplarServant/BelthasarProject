@@ -9,7 +9,6 @@
 #include <stdlib.h>
 #include <math.h>
 #include "move.h"
-#include "seq_xlat.h"      // CtXlatWipeCall: the window wipe C3/01E4 translated
 #include "ct_vm.h"
 #include "ct_need.h"
 #include "field_vm.h"
@@ -24,7 +23,6 @@
 #include "ct_vm_wram.h"
 #include "ct_vm_objload.h"
 #include "ct_vm_textbox.h"
-#include "ct_vm_bridge.h"
 #include "ct_vm_camera.h"
 #include "ct_vm_follow.h"
 #include "ct_vm_window.h"
@@ -36,7 +34,6 @@
 #include "lz.h"
 #include "field_cost.h"     // ct_vm_op_cycles: the load's object pass, op by op
 #include "tables/ct_regroup.h"          // baked ROM battle-RETURN regroup script templates (tools/_gen_regroup.py)
-#include "wipe.h"                     // CtWipeRoutine: the window wipe C3/01E4 and its seed C3/02DD, native
 #define CTPI 3.14159265358979323846
 
 // A program of the script image $7F:2000: its place in the image, and the IP that runs it (an IP counts from $7F:2001).

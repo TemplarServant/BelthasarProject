@@ -41,7 +41,6 @@ void fieldWideExtCols(const FieldWideExtPic* p, int* lo, int* hi);
 int fieldWideExtInCols(const FieldWideExtPic* p, int mx);
 int fieldWideExtSpan(const Field* f, int* lo, int* hi);
 int fieldWideStillBits(const uint8_t* pg);
-int fieldStillCol(int bit, int mx);
 int fieldWideExtGlowEnd(const FieldWideExtPic* p, int mx, int my);
 int fieldBeyondLayers(void);
 // A pixel past the room's edge (fieldPastEdge): its colour on the main screen and on the sub screen, before the math.

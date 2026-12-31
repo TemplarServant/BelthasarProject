@@ -837,33 +837,19 @@ const uint8_t* gBattleFxCutSnap[BT_LINE_CUTS];
 int gBattleFxCutLine[BT_LINE_CUTS], gBattleFxCutN = 0;
 // A preset is on the screen a frame after its install: D1/FE4C is the V-IRQ's, at the bottom of the picture
 // (battleIrqFrame). battlePresetKeepOld saves the nine tables and the `$CA22` the install replaced;
-// CtBattlePictureTables swaps them in around the compose. battle_picture_lags.md, source notes.
+// CtBattlePictureTables puts them in the picture's own copy of the page. battle_picture_lags.md, source notes.
 static uint8_t gPresetOld[0xC9ED - 0xC867], gPresetOldSide;
-static uint8_t gPresetNew[1 + BT_LINE_CUTS][0xC9ED - 0xC867], gPresetNewSide[1 + BT_LINE_CUTS];
-static const CtBattleHost* gPresetOldH; static int gPresetOldF = -1, gPresetSwapped, gPresetSwapN;
+static const CtBattleHost* gPresetOldH; static int gPresetOldF = -1;
 void battlePresetKeepOld(CtBattleHost* h) {
   memcpy(gPresetOld, h->mem + 0xC867, sizeof gPresetOld); gPresetOldSide = h->mem[BR_HUD_SIDE_INSTALLED];
   gPresetOldH = h; gPresetOldF = h->frames;
 }
-void CtBattlePictureTables(CtBattleHost* h, int begin) {
-  if (!h || !h->mem || gPresetOldH != h) return;
-  if (begin) {
-    // (in the exit tail the fight's frames stand still, and the picture's tables are the field's)
-    if (gPresetSwapped || gPresetOldF != h->frames || gBattleTailHdma) return;
-    gPresetSwapN = 1 + gBattleFxCutN;
-    for (int k = 0; k < gPresetSwapN; k++) {                       // the page, then each line cut's copy of it
-      uint8_t* m = k ? gBattleLineCutRam[k - 1] : h->mem;
-      memcpy(gPresetNew[k], m + 0xC867, sizeof gPresetOld); gPresetNewSide[k] = m[BR_HUD_SIDE_INSTALLED];
-      memcpy(m + 0xC867, gPresetOld, sizeof gPresetOld); m[BR_HUD_SIDE_INSTALLED] = gPresetOldSide;
-    }
-    gPresetSwapped = 1;
-  } else {
-    if (!gPresetSwapped) return;
-    for (int k = 0; k < gPresetSwapN; k++) {
-      uint8_t* m = k ? gBattleLineCutRam[k - 1] : h->mem;
-      memcpy(m + 0xC867, gPresetNew[k], sizeof gPresetOld); m[BR_HUD_SIDE_INSTALLED] = gPresetNewSide[k];
-    }
-    gPresetSwapped = 0;
+void CtBattlePictureTables(const CtBattleHost* h, uint8_t* page) {
+  // (in the exit tail the fight's frames stand still, and the picture's tables are the field's)
+  if (!h || !h->mem || gPresetOldH != h || gPresetOldF != h->frames || gBattleTailHdma) return;
+  for (int k = 0; k <= gBattleFxCutN; k++) {                       // the page, then each line cut's copy of it
+    uint8_t* m = k ? gBattleLineCutRam[k - 1] : page;
+    memcpy(m + 0xC867, gPresetOld, sizeof gPresetOld); m[BR_HUD_SIDE_INSTALLED] = gPresetOldSide;
   }
 }
 // The fixed colour carries over. COLDATA ($2132) is written only through channel 3's HDMA tables (no CPU store in the
@@ -1312,7 +1298,7 @@ static void btFxRampTop(CtFrameFight* o, const uint8_t* mem) {
 // The fight's eight channels: 0, 3-7 the effect layer's (battle_effect_orbit.md sec. 8.4, 9, 10), 1 and 2 the arena's scroll
 // (tables CD/09F1 sets up; sec. 8.3), 6 $2105 and the MOSAIC. In the order of `BT_CH_*`, not the DMA's.
 enum { BT_CH_BASES, BT_CH_BG3, BT_CH_SCREENS, BT_CH_MATH, BT_CH_MODE, BT_CH_WIN, BT_CH_BG1, BT_CH_BG2, BT_CHANNELS };
-void CtBattleLinesFill(CtFrameFight* o, const uint8_t* mem, const CtBattleHost* h) {
+void CtBattleLinesFill(CtFrameFight* o, const uint8_t* mem, const uint8_t* words, const CtBattleHost* h) {
   if (!s_actOut[191]) btFxOutMake();
   const int H = CT_FIGHT_LINES;
   o->on = mem != NULL; o->fx = mem && h && h->mvInited; o->mosaics = 0; o->edgeOn[0] = o->edgeOn[1] = 0;
@@ -1334,7 +1320,6 @@ void CtBattleLinesFill(CtFrameFight* o, const uint8_t* mem, const CtBattleHost* 
   const uint16_t setBase = (mem[FR_HDMA_BUILD_FLAGS] & 0x0F) ? 0x1238 : 0x0F80;
   const uint8_t hdmaen = tail == 1 ? mem[FR_HDMAEN_SHADOW] : 0;
   // The scroll counters the records were filled from, as the picture has them ($2C70..$2C7B: a drifting layer's step is not a shake).
-  const uint8_t* const words = CtBattleArenaFillWords(mem);
   const uint8_t* const sw = words ? words : mem + BR_BATTLE_SCROLL;
   int base[4], cur[4]; for (int k = 0; k < 4; k++) o->words[k] = (int16_t)(base[k] = cur[k] = (sw[k * 2] | (sw[k * 2 + 1] << 8)) & 0x3FF);
   const uint8_t* fw = tail ? words : NULL;

@@ -21,6 +21,6 @@ const uint16_t* CtBattleObjVramImage(void);
 // field_bpieces_cmp.c: the check itself, on one fight picture's recorded list (`fp`, the painter's) and the list the
 // picture draws (`drawn`: the switch's, field_bpieces_oam.c; `switched` / `kept` its counts).
 void CtBattlePiecesCmp(const CtFramePieces* fp, const CtFramePieces* drawn, int switched, int kept, const CtBattleHost* live,
-                       const CtBattleHost* shown);
+                       const CtBattleOamShip* ship, const CtBattleHost* shown);
 int CtBattlePiecesCmpOn(void);
 #endif
