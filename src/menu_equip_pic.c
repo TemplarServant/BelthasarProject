@@ -6,6 +6,7 @@
 #include "menu.h"
 #include "tables/menu_chrome.h"       // the BG2 chrome's tiles and colours
 #include "tables/menu_opt0.h"         // the detail's type icons
+#include "tables/menu_itemdetail.h"   // the item cursor's colours
 #include "tables/menu_loader.h"       // the description line's colours (ctLoaderVwfTone)
 #include "menu_priv.h"
 
@@ -104,10 +105,12 @@ static void mDetailDraw(const CtMenuHost* h, uint8_t* fb, const CtFrameEquipDeta
   mDetailArt(h, fb, o->charId);
   mText(h, fb, o->name, 176, 48);                    // name (below the plaque)
   mText(h, fb, "LEVEL", 176, 64);  mStatCap(h, fb, o->lv, 7, 232, 64);   // string 04: code 0C cap 7
-  // On the Equip screen the non-cursor rows dim the type icon too (icon indices 1/2/3 take the dim text's grey ramp):
-  // pal0 {282018,909088,F8F8F8} -> {49,66,74 / 90,107,107 / 140,148,148}.
-  static const uint32_t eqIconDimPal[16] = { 0x00000000, 0xFF4A4231, 0xFF6B6B5A, 0xFF94948C, 0xFF000000,
-    0xFF4A4231, 0xFF6B6B5A, 0xFF94948C, 0xFF7B7373, 0xFFE7FFFF, 0xFF73736B, 0xFF635A5A, 0xFF4A4239, 0xFF423931, 0xFF393129, 0xFF101018 };
+  // On the Equip screen the non-cursor rows dim the type icon too: its sixteen colours are the item cursor's (itemCursorPal).
+  uint32_t eqIconDimPal[16] = { 0 };                 // (colour 0 is clear)
+  for (int c = 1; c < 16; c++) {
+    const unsigned char* rgb = itemCursorPal + 3 * c;
+    eqIconDimPal[c] = 0xFF000000u | ((uint32_t)rgb[2] << 16) | ((uint32_t)rgb[1] << 8) | rgb[0];
+  }
   for (int i = 0; i < 4; i++) {
     int y = EQ_GEAR_Y(i);
     int rowDim = (o->brightGear >= 0 && i != o->brightGear);   // non-cursor Equip row -> dim icon + text

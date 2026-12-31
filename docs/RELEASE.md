@@ -181,6 +181,9 @@ columns of a struct, against the ROM and the decompressed data) found these in t
 | `C2/8555` | `src/player.c` `MASK` | the WRAM addresses its instructions read |
 | `$7E:5654` | `src/seq_endingpic.c`, `src/seq_entry4pic.c` | the PPU registers its instructions write, in order |
 
+Still to move to the data, with its next revision: `FF/CBB4`, the three colours of a usable item's name
+(`src/host_text.c` `drawMenuGlyphYellow`). It is too short for the search to list.
+
 The search is `tools/release/fine_search.py`. It is a required step of every release, on the programs of the three packages.
 Run it on the day's main and on trial packages, before the release is built, not after the route:
 
@@ -192,6 +195,9 @@ Run it on the day's main and on trial packages, before the release is built, not
 | Windows | `Belthasar.exe`, `setup/ct.exe` |
 | Linux | `Belthasar`, `setup/ct` |
 | Android | `lib/arm64-v8a/libmain.so`, `lib/x86_64/libmain.so` |
+
+The corpus is the `ct_assets.dat` a package's own setup made. The developer's holds no tables: against it the menus' colours,
+which the setup turns into RGB, went unseen up to 0.40.1 (they are read from the data since 0.41.0).
 
 It exits 1 while there is a finding nobody read. Read each one against the rule above: the game's data goes to
 `ct_assets.dat`; what stays gets a line in `tools/release/fine_known.json`, the finding's hash and the reason. It prints
