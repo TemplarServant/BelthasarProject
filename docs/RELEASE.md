@@ -183,6 +183,8 @@ columns of a struct, against the ROM and the decompressed data) found these in t
 
 Still to move to the data, with its next revision: `FF/CBB4`, the three colours of a usable item's name
 (`src/host_text.c` `drawMenuGlyphYellow`). It is too short for the search to list.
+To leave the source with the next version, no data needed: `kLuccaLadder` (`src/battle_draw.c`), the eight poses a self-check
+expects.
 
 The search is `tools/release/fine_search.py`. It is a required step of every release, on the programs of the three packages.
 Run it on the day's main and on trial packages, before the release is built, not after the route:

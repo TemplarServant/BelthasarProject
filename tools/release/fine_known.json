@@ -60,5 +60,6 @@
  "column:957ccea5a4ef9144": "src/map_layers.c kLvl, kBit: our own layer levels and layer bits, side by side; the match is a chance one",
  "column:1bd12a5a11e4fe14": "src/ct_vm.c: the length of each event op, read off the handlers; the match is a chance one",
  "column:6d3f158e4b6b661a": "a linked library's hash-table primes (prime_tab), one byte of each; the match is a chance one",
- "column:b3f8e46f0cb7403a": "a linked library's hash-table primes (prime_tab), one byte of each; the match is a chance one"
+ "column:b3f8e46f0cb7403a": "a linked library's hash-table primes (prime_tab), one byte of each; the match is a chance one",
+ "run:ff74d3a227906f62": "Android x86_64: the numbers 0-15 with their bits reversed, a linked library's table; the match is a chance one"
 }
