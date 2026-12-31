@@ -138,10 +138,7 @@ typedef struct FieldMain {
   int prevRBtn;
   int menuEnterPending;
   int menuEnterFirst;
-  int menuOptShown;
   int menuRibbonWait;
-  int menuHoverStat0412;
-  int menuHoverSavePanel;
   int menuClockKept;
   int menuScreen;
   int menuShopOn;
@@ -280,7 +277,7 @@ typedef struct FieldMain {
   int menuFormPickTask;
   int menuFormAnimReq;
   int menuSprBuiltAtP;
-  int menuExchMhOk;
+  int menuExchDrawn;                          // the exchange's screen has been drawn: its close's fade redraws it
   int menuExchFig;
   int menuItemAAFF;
   uint8_t *menuFb;
@@ -522,7 +519,7 @@ typedef struct FieldMain {
   int objsFrame, objsHeld;                    // the last frame drawn with g_fieldObjs; its sprites are the frame before's
   int modObjsHeld, objsRestored;              // ...and what the mods place too, unless a snapshot was just restored
   struct CtHdFrame* hd;                       // the figures that take an art pack's pictures (hdraster.h), or NULL
-  uint8_t menuHoverCells[9];
+  CtMenuRibbonState menuHover;                // the ribbon as it stood at the last move, its picture until the new tab is built
   int menuStat0412, menuStatDimSlot;
   uint8_t menuSaveShowSram[0x2000];
   uint16_t menuTechShown[3][2];               // the HP/MP C2/BEDC last drew into the party panels

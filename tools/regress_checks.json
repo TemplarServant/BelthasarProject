@@ -41985,8 +41985,8 @@
           "edits": [
             {
               "file": "src/field_menu.c",
-              "find": "    CtMenuRender(mh, fm->fb, fm->menuRibbonWait > 0 ? fm->menuOptShown : fm->menuOpt,",
-              "replace": "    { extern int g_mutTabBuilds; g_mutTabBuilds = fm->menuRibbonWait > 0 && fm->menuOpt != 4; }   // MUT: the new tab\n    CtMenuRender(mh, fm->fb, fm->menuRibbonWait > 0 ? fm->menuOptShown : fm->menuOpt,"
+              "find": "    fieldMenuRibbonDraw(mh, fm->fb, &s);",
+              "replace": "    { extern int g_mutTabBuilds; g_mutTabBuilds = fm->menuRibbonWait > 0 && fm->menuOpt != 4; }   // MUT: the new tab\n    fieldMenuRibbonDraw(mh, fm->fb, &s);"
             },
             {
               "file": "src/menu_form_pic.c",
@@ -43365,12 +43365,12 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "  mh.menuFont2bpp = menuFontC2;                        // C2/968D's font for the menu's own palette rows (BG1 red, dim red)",
-          "replace": "  mh.menuFont2bpp = NULL;   // MUT C2/968D's font for the menu's own palette rows",
+          "find": "  mh->menuFont2bpp = menuFontC2;                        // C2/968D's font for the menu's own palette rows (BG1 red, dim red)",
+          "replace": "  mh->menuFont2bpp = NULL;   // MUT C2/968D's font for the menu's own palette rows",
           "why": "the X-menu host without the font: the red digits not drawn at all (how the first try failed)"
         }
       ],
-      "notes": "tools/menu_audit_cmp.py's hpacc drive on party3_field: a Gold Earring poked onto Crono (+0x2A = A1) and his HP 5 (+0x03); X, A (Equip), A (Crono), Down x3, B x3. The open's C2/99B2 -> C2/9137 makes +0x3F = 144 and C2/813C $0D38 = 14. FF:C457 string 06 (the member panel, list FF:BE0E through C2/A216) is `HP <PAL $0D5D> <NUM $9A93> <PAL $0051> / <NUM $9ACF>` -- the max is the copy's +0x3F -- and C2/A1EF (run by every panel builder: C2/A216, C2/B002, C2/BA32, C2/BEEF) sets $0D5D = 4 when $0D38[char] >= the current HP. BG1 palette 1's text colours are CGRAM 21-23 (57,0,0) / (148,33,33) / (255,33,33); dimmed (C2/9E76, palette | 4) palette 5. The port read +0x05 and drew every current HP white. Found by the Equip preview's own max-HP row (string 09), the item the equip note had left open. ==== MUTATION [0] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== MUTATION [3] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [3] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC."
+      "notes": "tools/menu_audit_cmp.py's hpacc drive on party3_field: a Gold Earring poked onto Crono (+0x2A = A1) and his HP 5 (+0x03); X, A (Equip), A (Crono), Down x3, B x3. The open's C2/99B2 -> C2/9137 makes +0x3F = 144 and C2/813C $0D38 = 14. FF:C457 string 06 (the member panel, list FF:BE0E through C2/A216) is `HP <PAL $0D5D> <NUM $9A93> <PAL $0051> / <NUM $9ACF>` -- the max is the copy's +0x3F -- and C2/A1EF (run by every panel builder: C2/A216, C2/B002, C2/BA32, C2/BEEF) sets $0D5D = 4 when $0D38[char] >= the current HP. BG1 palette 1's text colours are CGRAM 21-23 (57,0,0) / (148,33,33) / (255,33,33); dimmed (C2/9E76, palette | 4) palette 5. The port read +0x05 and drew every current HP white. Found by the Equip preview's own max-HP row (string 09), the item the equip note had left open. ==== MUTATION [0] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== MUTATION [3] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [3] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION [3] RE-TARGETED 2026-12-31 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it."
     },
     {
       "name": "menu-equip-preview-max-hp-and-typed-description-vs-oracle",
@@ -43629,9 +43629,9 @@
           "why": "the partner's own block not drawn (the port's old Dual list: only the caster's sprite)"
         },
         {
-          "file": "src/menu.c",
-          "find": "            s.tab = (h->mem && h->mem[MR_TECH_TAB] < 3) ? h->mem[MR_TECH_TAB] : 0;",
-          "replace": "            s.tab = 0;   // MUT",
+          "file": "src/field_menu.c",
+          "find": ".techTab = m[MR_TECH_TAB] < 3 ? m[MR_TECH_TAB] : 0,",
+          "replace": ".techTab = 0,   // MUT\n   ",
           "why": "the ribbon's Tech preview on tab 0 after B (the port's old hard-coded tab)"
         },
         {
@@ -45631,7 +45631,7 @@
       "mutations": [
         {
           "file": "src/menu_tech.c",
-          "find": "mWindowSlot(h->mem, h->mem[MR_TECH_MEMBER_SCROLL], f->slide > 0 ? k - 1 : k)",
+          "find": "mWindowSlot(h->mem, s->memberScroll, f->slide > 0 ? k - 1 : k)",
           "replace": "(f->slide > 0 ? k - 1 : k)",
           "why": "the Tech column draws the three active slots: Marle never shows"
         },
@@ -65057,7 +65057,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "the X menu's Tech screen from the route's leg 130: the list's stars and the target overlay's kneeling member are the cartridge's pictures",
-      "notes": "THE TECH SCREEN'S LIST AND TARGET OVERLAY (2026-11-26, found by the picture audit of the ending's legs on the cartridge's clock; disasm/notes/menu2_tech_screen.md, the addendum). Two branch legs of route leg 130 (the End of Time, Marle / Magus / Ayla, Ayla at 50/716): 130b opens Marle's Tech list -- C2/BDD9 blits a name record's eleven cells as they stand, so a magic tech's leading 2F star is drawn and its name starts a cell to the right (the port stripped it: 1228 px); 130c picks Cure and stops on the target overlay -- C2/BEDC's BF11-BF22 asks the kneeling pose 12 of a member whose HP is under the HP scale of the ROW's index ($0D38,X with X = the panel), and C2/F5A7 (the Tech screen's build C2/B8EF) has loaded each character's weapon colours into OBJ colours 13-15 (424 px before). 117b is the same overlay from leg 117 with Marle herself at 50/520: her kneeling pose draws the crossbow in the weapon colours, over Ayla's sprite in the panel below (C2/F657's OAM order: the lowest character id on top); 446 px before. 130d scrolls the Item list, closes the menu and opens it again: the ribbon's Item hover draws the list at its kept scroll $0416 (C2/9A4D zeroes it only on a ribbon move without the cursor memory $0D88); 3922 px before. ==== MUTATION [0] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_tech.c; the same edit. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [2, 3] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
+      "notes": "THE TECH SCREEN'S LIST AND TARGET OVERLAY (2026-11-26, found by the picture audit of the ending's legs on the cartridge's clock; disasm/notes/menu2_tech_screen.md, the addendum). Two branch legs of route leg 130 (the End of Time, Marle / Magus / Ayla, Ayla at 50/716): 130b opens Marle's Tech list -- C2/BDD9 blits a name record's eleven cells as they stand, so a magic tech's leading 2F star is drawn and its name starts a cell to the right (the port stripped it: 1228 px); 130c picks Cure and stops on the target overlay -- C2/BEDC's BF11-BF22 asks the kneeling pose 12 of a member whose HP is under the HP scale of the ROW's index ($0D38,X with X = the panel), and C2/F5A7 (the Tech screen's build C2/B8EF) has loaded each character's weapon colours into OBJ colours 13-15 (424 px before). 117b is the same overlay from leg 117 with Marle herself at 50/520: her kneeling pose draws the crossbow in the weapon colours, over Ayla's sprite in the panel below (C2/F657's OAM order: the lowest character id on top); 446 px before. 130d scrolls the Item list, closes the menu and opens it again: the ribbon's Item hover draws the list at its kept scroll $0416 (C2/9A4D zeroes it only on a ribbon move without the cursor memory $0D88); 3922 px before. ==== MUTATION [0] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_tech.c; the same edit. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [2, 3] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== MUTATION [3] FILE MOVED 2026-12-31 (tools/mutation_retarget.py): file moved: src/menu.c -> src/field_menu.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
           "file": "src/menu_tech.c",
@@ -65078,9 +65078,9 @@
           "why": "Marle's crossbow is black: 117b's picture differs"
         },
         {
-          "file": "src/menu.c",
-          "find": "s.scroll = h->mem[MR_ITEM_LIST_SCROLL] <= 232 ? h->mem[MR_ITEM_LIST_SCROLL] : 0;",
-          "replace": "s.scroll = 0;   /* MUT: the hover from the list's top */",
+          "file": "src/field_menu.c",
+          "find": ".itemScroll = m[MR_ITEM_LIST_SCROLL] <= 232 ? m[MR_ITEM_LIST_SCROLL] : 0,",
+          "replace": ".itemScroll = 0,   /* MUT: the hover from the list's top */",
           "why": "the reopened menu's Item hover shows the list from its first row: 130d's picture differs"
         }
       ]
@@ -67180,8 +67180,8 @@
       "mutations": [
         {
           "file": "src/field_menuloop.c",
-          "find": "    if (fm->menuExchOn && fm->menuExchMhOk) {",
-          "replace": "          if (0 && fm->menuExchOn && fm->menuExchMhOk) { /* MUT: the frozen image */",
+          "find": "    if (fm->menuExchOn && fm->menuExchDrawn) {",
+          "replace": "          if (0 && fm->menuExchOn && fm->menuExchDrawn) { /* MUT: the frozen image */",
           "why": "C2/CC0E's fade kills no task: the wave and the sprite blocks step under it"
         }
       ]
@@ -75064,8 +75064,8 @@
       "mutations": [
         {
           "file": "src/field_menu.c",
-          "find": "if (hoverOld) { memcpy(hoverNow, fm->s7 + MR_EQUIP_MEMBER_ROW, 9); memcpy(fm->s7 + MR_EQUIP_MEMBER_ROW, fm->menuHoverCells, 9); fm->s7[MR_SAVE_SLOT_LAST] = hoverNow[2]; }",
-          "replace": "if (hoverOld) memcpy(hoverNow, fm->s7 + 0x0412, 9);   /* MUT */",
+          "find": "    const CtMenuRibbonState s = fm->menuRibbonWait > 0 ? fm->menuHover : ribbonState(fm);",
+          "replace": "    CtMenuRibbonState s = ribbonState(fm); if (fm->menuRibbonWait > 0) s.opt = fm->menuHover.opt;   /* MUT */",
           "why": "the ribbon move redraws the Item list from row 0 for the two frames the cartridge keeps the scrolled list"
         }
       ],

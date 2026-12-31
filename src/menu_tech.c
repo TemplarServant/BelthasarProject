@@ -194,7 +194,7 @@ static void mTechPartyFill(const CtMenuHost* h, const CtMenuTechState* s, CtFram
   f->slide = s->slideDir > 0 ? s->slideO : -s->slideO;
   for (int k = 0; k < (f->slide ? 4 : 3); k++) {
     CtFrameTechMember* o = &f->member[k];
-    if (!mPanelFill(h->mem, mWindowSlot(h->mem, h->mem[MR_TECH_MEMBER_SCROLL], f->slide > 0 ? k - 1 : k), &o->panel)) continue;
+    if (!mPanelFill(h->mem, mWindowSlot(h->mem, s->memberScroll, f->slide > 0 ? k - 1 : k), &o->panel)) continue;
     o->spr = mTechSpr(o->panel.charId, CtMenuSprShown(o->panel.charId), MP_SPR_CX_TECH, 56 + k * MP_PITCH);
   }
 }

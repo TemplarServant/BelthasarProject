@@ -538,7 +538,7 @@ static void mBlitTri(uint8_t* fb, const uint8_t* spr, int x0, int y0, int vflip)
 }
 // Draw the ribbon over the chrome: the box is the BG2 tiles $3A4-$3AC (CtMenuChrome mode 1, redrawn over the
 // preview content); this lays the six command icons (the selected one the +0x20 variant) and the two arrows.
-static void mDrawRibbon(const CtMenuHost* h, uint8_t* fb, int menuOpt) {
+void CtMenuDrawRibbon(uint8_t* fb, int menuOpt) {
   if (menuOpt < 0) menuOpt = 0; else if (menuOpt >= RIB_N) menuOpt = RIB_N - 1;
   // The ribbon box, on top of content, from the captured map: the ribbon's builder lays it after the member panels are
   // toned ($FF:BD2E's `02` copies the box, 16 x 6 cells, into (8,12) over the map C2/9E76 or C2/CC4F recoloured), so it
@@ -1496,7 +1496,7 @@ void CtMenuRenderPlaceholder(const CtMenuHost* h, uint8_t* fb, int screen) {
 }
 
 // One character panel (name / LV / HP cur|max / MP cur|max) at (x,y) from a CtMenuPanel. Shared by the party column
-// (CtMenuRender / char select) and the status detail header, so they draw the same geometry.
+// (the member select) and the status detail header, so they draw the same geometry.
 // `textInset` = px from the panel x to the text column (8 on the main screen; 24 on Tech, where the standing sprite
 // takes the panel's left 16 px). `dim` = draw the panel dim (non-focused member).
 void mCharPanel(const CtMenuHost* h, uint8_t* fb, int x, int y, const CtMenuPanel* p, int textInset, int dim) {
@@ -1792,58 +1792,6 @@ void CtMenuFormGeom(int panel, int* textX, int* feetY, int* centreX) {
   if (feetY)   *feetY   = 56 + panel * MP_PITCH;     // C2/CE6E[$12 + 2*panel] low byte: 56 / 104 / 152
   if (centreX) *centreX = 168;                       //   ... high byte, 0xA8, the same for all three
 }
-// The ribbon main screen. The ROM shows the selected option's own screen live behind the floating icon box, so:
-//   1) lay the BG2 chrome for this option (marble + that option's window panels), box skipped;
-//   2) draw the option's preview content between the panels;
-//   3) redraw the ribbon box on top, with the six icons and the two arrows.
-void CtMenuRender(const CtMenuHost* h, uint8_t* fb, int menuOpt, int memberRow, int savePanel) {
-  if (!h || !fb) return;
-  if (menuOpt < 0) menuOpt = 0; else if (menuOpt > 5) menuOpt = 5;
-  // (1) marble + this option's panels (ribbon box later); the drawers of Equip, Form and Save lay their own
-  if (menuOpt != 0 && menuOpt != 4 && menuOpt != 5) CtMenuChrome(fb, 0, menuOpt, 0);
-  switch (menuOpt) {
-    case 0: {   // (2) the selected option's screen, live. Equip/Status: a full sub-screen behind the ribbon that
-            // follows the kept cursor member ($0412), with no hand
-            const CtMenuEquipState s = { .view = CT_EQUIP_SELECT, .preview = 1, .row = memberRow,
-                                         .brightRow = memberRow };
-            CtFrameEquipMenu f;
-            CtMenuEquipFill(h, &s, &f); CtMenuDrawEquip(h, fb, &f); break; }
-    case 1: {   // Item preview: no cursor (not entered yet), the list at its kept scroll $0416 (C2/9A4D zeroes it on a
-            // ribbon move unless $0D88, the cursor memory, is set). The zeroing rebuilds nothing: a hover kept up while
-            // the next tab builds is the list as it was built. menu2_item_rest.md.
-            // No rows while the bag is confiscated: C2/AD91-AD98 `LDA $0D7E / BNE` -> the ribbon's Item builder (C2/AD50)
-            // skips the row builder C2/AE43, and the back-to-ribbon exit C2/ADC3 only restores the bag (C2/9121), so the
-            // rows stay as C2/ADD0's emptied list left them (leg 125, the Blackbird).
-            CtMenuItemState s = { .cell = -1, .picked = -1, .info = -1 };
-            if (h->mem) { s.scroll = h->mem[MR_ITEM_LIST_SCROLL] <= 232 ? h->mem[MR_ITEM_LIST_SCROLL] : 0;
-                          s.noRows = h->mem[MR_BAG_CONFISCATED]; }
-            CtFrameItemMenu f;
-            CtMenuItemFill(h, &s, &f); CtMenuDrawItem(h, fb, &f); break; }
-    case 2: {   // Tech preview: the party and the tabs alone
-            CtMenuTechState s = { .row = -1, .selSlot = -1, .noList = 1, .tgt = -1, .colRow = -1, .pageTop = -1 };
-            // $0418: 0 after a ribbon move (C2/9A5C), the screen's last tab after its B (C2/9B71 -> C2/B960 redraws no
-            // tab)
-            s.tab = (h->mem && h->mem[MR_TECH_TAB] < 3) ? h->mem[MR_TECH_TAB] : 0;
-            CtFrameTechMenu f;
-            CtMenuTechFill(h, &s, &f); CtMenuDrawTech(h, fb, &f); break; }
-    case 3: {                                        // Config preview: no hand, no bottom bar
-            CtMenuConfigState s = { .cell = -1, .nameN = -1, .valN = -1 };
-            CtFrameConfigMenu f;
-            CtMenuConfigFill(h, &s, &f); CtMenuDrawConfig(h, fb, &f); break; }
-    // Form: the ribbon hover has no hand (the entered screen is this frame plus one hand sprite; cell = -1 as for the
-    // Item preview).
-    case 4: { CtMenuFormState s = { .preview = 1, .cursor = -1, .picked = -1 };
-              CtFrameFormMenu f;
-              CtMenuFormFill(h, &s, &f); CtMenuDrawForm(h, fb, &f); break; }
-    case 5: {   // Save preview: no cursor -- the hover draws every row bright and no hand (CtMenuDrawSave lays its chrome:
-            // the slots' own colours are in it)
-            CtMenuSaveState s = { .cursor = -1, .hoverPanel = savePanel };
-            CtFrameSaveMenu f;
-            CtMenuSaveFill(h, &s, &f); CtMenuDrawSave(h, fb, &f); break; }
-  }
-  mDrawRibbon(h, fb, menuOpt);                       // (3) ribbon box + icons + arrows
-}
-
 // (the Equip/Status screen (menu screen 1), the gear list and the gear panel's slides: menu_equip.c)
 
 // ---- Screen $0D's battle-mode selector (C2/E1E3 -> C2/E576; disasm/notes/battle_atbmode.md) ----

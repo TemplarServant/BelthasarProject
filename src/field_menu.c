@@ -104,7 +104,7 @@ static int equipListRise(const FieldMain* fm) {
 
 // The menu frame's own step before its picture: the TIME cells (C2/F28D writes them, or the last ones stay).
 static void fieldMenuDrawBegin(FieldMain* fm, const CtMenuHost* mh) {
-  if (fm->menuScreen == 0 && (fm->menuRibbonWait > 0 ? fm->menuOptShown : fm->menuOpt) <= 0)
+  if (fm->menuScreen == 0 && (fm->menuRibbonWait > 0 ? fm->menuHover.opt : fm->menuOpt) <= 0)
     CtMenuClockCells(mh->mem, fm->menuClockKept);
   else if (fm->menuScreen == 1) {
     const CtFrameEquipView view = equipView(fm);
@@ -133,7 +133,7 @@ static void fieldMenuDrawDone(FieldMain* fm, const CtMenuHost* mh) {
     else if (view == CT_EQUIP_LIST && equipListRise(fm) == CT_MENU_EQ_LIST_RISE_PX) fm->menuEqListFresh = 0;
     else if (view == CT_EQUIP_GEAR) fm->menuEqRowsHold = 0;
   }
-  else if (fm->menuScreen == 0x07 && fm->menuExchOn) { menuExchMh = *mh; fm->menuExchMhOk = 1; }   // (the close's fade draws with it)
+  else if (fm->menuScreen == 0x07 && fm->menuExchOn) fm->menuExchDrawn = 1;   // (the close's fade redraws it)
   else if (fm->menuScreen == 5) {
     uint8_t fp9[9]; CtMenuFormPanels(fm->s7, fm->glb, fp9);
     // The Form screen's layout, printed whenever it changes: C2/CD2B's compacted panel array (value = the
@@ -176,6 +176,66 @@ static void fieldMenuDrawDone(FieldMain* fm, const CtMenuHost* mh) {
     } }
 }
 
+// The host the menu's screens are filled and drawn with: the WRAM image, the cart's SRAM, the text and the art.
+void fieldMenuHost(FieldMain* fm, CtMenuHost* mh) {
+  // The Save screen draws its slot titles and era caption in the variable-width font (C2/D296 /
+  // C2/D3AD -> C2/F90C -> the C2/5DC4 glyph emitter): the advance is the byte at C2/60E6 + (code - 0xA0)
+  // (25E21-25E27), over the 24-byte 12-px glyphs at C2/2060 + code*24. CT_ASSET_FONT's first 64 width
+  // bytes are that table. fieldLoaderHost (the boot Load screen) sets the same two hooks.
+  memset(mh, 0, sizeof *mh);
+  mh->vwfWidth = mVwfWidth; mh->vwfDraw = mVwfDraw;
+  mh->mem = fm->s7; mh->drawWin = NULL; mh->drawGlyph = drawMenuGlyph;   // chrome = the BG2
+  mh->menuFont2bpp = menuFontC2;                        // C2/968D's font for the menu's own palette rows (BG1 red, dim red)
+  mh->drawGlyphDim = drawMenuGlyphDim; mh->drawGlyphDim2 = drawMenuGlyphDim2;   //   tilemap (CtMenuChrome), not
+  mh->drawGlyphYellow = drawMenuGlyphYellow;                        //   the reused field-dialogue window;
+  mh->drawGlyphCyan = drawMenuGlyphCyan;                            //   (the equip preview's "raised")
+  mh->drawGlyphSave = drawMenuGlyphSave;                            //   Save-screen text (CGRAM pal4, 231)
+                                                                  //   yellow = field-usable item names
+  int leadId = fm->s7[BR_PARTY_CHAR_ID] & 7;
+  // The portrait follows the viewed character: the lead on the ribbon/Item screens, else the
+  // char-select slot's, else the detail character (so it matches the sheet shown).
+  int portChar = leadId, portOk = !(fm->s7[BR_PARTY_CHAR_ID] & 0x80);
+  if (fm->menuScreen == 1 || fm->menuScreen == 3) {            // Equip/Status + Tech: portrait follows the picker
+    if (fm->menuStatSub == 0) { portChar = fm->s7[BR_PARTY_CHAR_ID + fm->menuStatSlot] & 7; portOk = !(fm->s7[BR_PARTY_CHAR_ID + fm->menuStatSlot] & 0x80); }
+    else                  { portChar = fm->menuStatChar & 7;              portOk = 1; }
+  }
+  if (fm->menuScreen == 5) {                               // Form: portrait follows the exchange cursor
+    uint8_t fpp[9]; CtMenuFormPanels(fm->s7, fm->glb, fpp);     //   panel, whose entry is the roster slot
+    int fs = fpp[fm->menuFormSlot] & 0x3F;                  //   (compacted -- C2/CD2B, not index-aligned)
+    portChar = fm->s7[BR_PARTY_CHAR_ID + fs] & 7; portOk = !(fpp[fm->menuFormSlot] & 0x80) && !(fm->s7[BR_PARTY_CHAR_ID + fs] & 0x80);
+  }
+  mh->portrait = (portOk && portChar < 7) ? nsPortrait[portChar] : NULL;
+  mh->nameMsg = nsMsg; mh->namePortrait = nsPortrait;
+  mh->arrowTri = nsTri;                                 // ribbon selection arrow = ROM $FF/9D70 (reused)
+  mh->handCursor = nsHand;                              // party-panel selection hand = ROM $FF/9CF0 (reused)
+  for (int c = 0; c < 7; c++) mh->partySpr[c] = mnPartySpr[c];   // the seven standing sprites
+  for (int c = 0; c < 7; c++) {                                 // + the animator's two hooks:
+    mh->spriteAnim[c] = mnSprAnim[c];                            //   the ROM's own pose/delay
+    mh->spriteAnimLen[c] = mnSprAnimLen[c];                      //   tables (see menu.h)
+  }
+  mh->partySprFrame = mnPartySprFrame;                           //   compose an arbitrary frame
+  mnAssets = &fm->assets; mh->anySprFrame = mnAnySprFrame;            //   ...and any sprite's (C2/F422's blocks)
+  { long rl = 0; mh->rom = CtBattleRom(&rl); mh->romLen = rl; }   // $CC item-name table (CT_ROM); NULL ok
+  mh->glb = fm->glb;                                        // $7F -- the Form panel array reads $01DF
+  mh->sram = fm->menuSaveRowsHold > 0 ? fm->menuSaveShowSram : fieldSram(); mh->sramLen = CT_SRAM_BYTES;   // the cart's 8 KB
+  mh->sramPanel = fm->menuSavePanelHold > 0 ? fm->menuSaveShowSram : NULL;   //   (after a save: the rows / panel a save behind),
+                                                       //   so a slot the player has
+                                                       //   saved reads back through the FF/F9C4 gate
+}
+
+// The ribbon as it stands now.
+static CtMenuRibbonState ribbonState(const FieldMain* fm) {
+  const uint8_t* m = fm->s7;
+  return (CtMenuRibbonState){
+    .opt = fm->menuOpt,
+    .memberRow = fm->menuStat0412, .memberScroll = m[MR_EQUIP_MEMBER_SCROLL],
+    // $0416 is kept across visits; C2/9A4D zeroes it on a ribbon move unless $0D88, the cursor memory, is set
+    .itemScroll = m[MR_ITEM_LIST_SCROLL] <= 232 ? m[MR_ITEM_LIST_SCROLL] : 0, .itemNoRows = m[MR_BAG_CONFISCATED],
+    // $0418: 0 after a ribbon move (C2/9A5C), the screen's last tab after its B (C2/9B71 -> C2/B960 redraws no tab)
+    .techTab = m[MR_TECH_TAB] < 3 ? m[MR_TECH_TAB] : 0, .techScroll = m[MR_TECH_MEMBER_SCROLL],
+    .savePanel = fm->menuSaveHoverPanel };
+}
+
 // The menu's phase 2 (the mode-1 main screen, the module-owned frame): moved out of fieldMenuPhaseFrame unchanged (D8).
 void fieldMenuShellFrame(FieldMain* fm) {
   fm->menuT++;
@@ -200,50 +260,8 @@ void fieldMenuShellFrame(FieldMain* fm) {
   fm->menuCloseReq = 0;
   fieldMenuInput(fm);   // the menu's input: the ribbon and every screen's cursor.
   CtMenuHost mh;
-  // The Save screen draws its slot titles and era caption in the variable-width font (C2/D296 /
-  // C2/D3AD -> C2/F90C -> the C2/5DC4 glyph emitter): the advance is the byte at C2/60E6 + (code - 0xA0)
-  // (25E21-25E27), over the 24-byte 12-px glyphs at C2/2060 + code*24. CT_ASSET_FONT's first 64 width
-  // bytes are that table. fieldLoaderHost (the boot Load screen) sets the same two hooks.
-  memset(&mh, 0, sizeof mh);
-  mh.vwfWidth = mVwfWidth; mh.vwfDraw = mVwfDraw;
-  mh.mem = fm->s7; mh.drawWin = NULL; mh.drawGlyph = drawMenuGlyph;   // chrome = the BG2
-  mh.menuFont2bpp = menuFontC2;                        // C2/968D's font for the menu's own palette rows (BG1 red, dim red)
-  mh.drawGlyphDim = drawMenuGlyphDim; mh.drawGlyphDim2 = drawMenuGlyphDim2;   //   tilemap (CtMenuChrome), not
-  mh.drawGlyphYellow = drawMenuGlyphYellow;                        //   the reused field-dialogue window;
-  mh.drawGlyphCyan = drawMenuGlyphCyan;                            //   (the equip preview's "raised")
-  mh.drawGlyphSave = drawMenuGlyphSave;                            //   Save-screen text (CGRAM pal4, 231)
-                                                                  //   yellow = field-usable item names
-  int leadId = fm->s7[BR_PARTY_CHAR_ID] & 7;
-  // The portrait follows the viewed character: the lead on the ribbon/Item screens, else the
-  // char-select slot's, else the detail character (so it matches the sheet shown).
-  int portChar = leadId, portOk = !(fm->s7[BR_PARTY_CHAR_ID] & 0x80);
-  if (fm->menuScreen == 1 || fm->menuScreen == 3) {            // Equip/Status + Tech: portrait follows the picker
-    if (fm->menuStatSub == 0) { portChar = fm->s7[BR_PARTY_CHAR_ID + fm->menuStatSlot] & 7; portOk = !(fm->s7[BR_PARTY_CHAR_ID + fm->menuStatSlot] & 0x80); }
-    else                  { portChar = fm->menuStatChar & 7;              portOk = 1; }
-  }
-  if (fm->menuScreen == 5) {                               // Form: portrait follows the exchange cursor
-    uint8_t fpp[9]; CtMenuFormPanels(fm->s7, fm->glb, fpp);     //   panel, whose entry is the roster slot
-    int fs = fpp[fm->menuFormSlot] & 0x3F;                  //   (compacted -- C2/CD2B, not index-aligned)
-    portChar = fm->s7[BR_PARTY_CHAR_ID + fs] & 7; portOk = !(fpp[fm->menuFormSlot] & 0x80) && !(fm->s7[BR_PARTY_CHAR_ID + fs] & 0x80);
-  }
-  mh.portrait = (portOk && portChar < 7) ? nsPortrait[portChar] : NULL;
-  mh.nameMsg = nsMsg; mh.namePortrait = nsPortrait;
-  mh.arrowTri = nsTri;                                 // ribbon selection arrow = ROM $FF/9D70 (reused)
-  mh.handCursor = nsHand;                              // party-panel selection hand = ROM $FF/9CF0 (reused)
-  for (int c = 0; c < 7; c++) mh.partySpr[c] = mnPartySpr[c];   // the seven standing sprites
-  for (int c = 0; c < 7; c++) {                                 // + the animator's two hooks:
-    mh.spriteAnim[c] = mnSprAnim[c];                            //   the ROM's own pose/delay
-    mh.spriteAnimLen[c] = mnSprAnimLen[c];                      //   tables (see menu.h)
-  }
-  mh.partySprFrame = mnPartySprFrame;                           //   compose an arbitrary frame
-  mnAssets = &fm->assets; mh.anySprFrame = mnAnySprFrame;            //   ...and any sprite's (C2/F422's blocks)
-  { long rl = 0; mh.rom = CtBattleRom(&rl); mh.romLen = rl; }   // $CC item-name table (CT_ROM); NULL ok
+  fieldMenuHost(fm, &mh);
   CtMenuWindowColourLoad(&mh, fm->menuWinColour, fm->menuWinDim);   // what the last C2/C511 and C2/A0E7 left
-  mh.glb = fm->glb;                                        // $7F -- the Form panel array reads $01DF
-  mh.sram = fm->menuSaveRowsHold > 0 ? fm->menuSaveShowSram : fieldSram(); mh.sramLen = CT_SRAM_BYTES;   // the cart's 8 KB
-  mh.sramPanel = fm->menuSavePanelHold > 0 ? fm->menuSaveShowSram : NULL;   //   (after a save: the rows / panel a save behind),
-                                                       //   so a slot the player has
-                                                       //   saved reads back through the FF/F9C4 gate
   // The ribbon (screen 0) is self-contained (chrome + per-option preview + box + icons). Every
   // sub-screen lays its BG2 chrome (marble + panels) first, then draws its content on top (drawWin is
   // NULL, so no extra windows).
@@ -317,14 +335,8 @@ void fieldMenuShellFrame(FieldMain* fm) {
     }
     printf("menuspr: char=%d seq=%s\n", fm->mtSprChar, sq);
   }
-  // The hover on screen while C2/9B54 builds the next tab is drawn from the cells it was built with (fm->menuHoverCells:
-  // $0412 $0413 $0415-$041A as they stood at the move; $0414 is not the move's), put back after the draw.
-  const int hoverOld = fm->menuScreen == 0 && fm->menuRibbonWait > 0;
-  uint8_t hoverNow[9];
-  if (hoverOld) { memcpy(hoverNow, fm->s7 + MR_EQUIP_MEMBER_ROW, 9); memcpy(fm->s7 + MR_EQUIP_MEMBER_ROW, fm->menuHoverCells, 9); fm->s7[MR_SAVE_SLOT_LAST] = hoverNow[2]; }
   fieldMenuDrawBegin(fm, &mh);
-  fieldMenuScreenDraw(fm, &mh, hoverOld);
-  if (hoverOld) memcpy(fm->s7 + MR_EQUIP_MEMBER_ROW, hoverNow, 9);
+  fieldMenuScreenDraw(fm, &mh);
   fieldMenuDrawDone(fm, &mh);
   if (fm->menuSaveRowsHold > 0) fm->menuSaveRowsHold--;        // the frames C2/CF37's yields keep the old picture (above)
   if (fm->menuSavePanelHold > 0) fm->menuSavePanelHold--;
@@ -499,10 +511,50 @@ static int fieldLoaderAsk(FieldMain* fm, int up, int down, int aNew, int bNew) {
   return 1;
 }
 
+// The ribbon: the selected option's own screen, live behind the floating command box (no cursor and no hand: it is not
+// entered), then the box over it.
+static void fieldMenuRibbonDraw(const CtMenuHost* mh, uint8_t* fb, const CtMenuRibbonState* s) {
+  switch (s->opt) {
+    case 0: {                                                      // Equip/Status: it follows the kept member
+      const CtMenuEquipState st = { .view = CT_EQUIP_SELECT, .preview = 1, .row = s->memberRow,
+                                    .memberScroll = s->memberScroll, .brightRow = s->memberRow };
+      CtFrameEquipMenu f;
+      CtMenuEquipFill(mh, &st, &f); CtMenuDrawEquip(mh, fb, &f); break; }
+    case 1: {
+      // Item: the list at its kept scroll. No rows while the bag is confiscated: C2/AD91-AD98 `LDA $0D7E / BNE` -> the
+      // ribbon's Item builder (C2/AD50) skips the row builder C2/AE43, and the back-to-ribbon exit C2/ADC3 only restores
+      // the bag (C2/9121), so the rows stay as C2/ADD0's emptied list left them (leg 125, the Blackbird).
+      const CtMenuItemState st = { .cell = -1, .picked = -1, .info = -1, .scroll = s->itemScroll, .noRows = s->itemNoRows };
+      CtFrameItemMenu f;
+      CtMenuChrome(fb, 0, 1, 0);
+      CtMenuItemFill(mh, &st, &f); CtMenuDrawItem(mh, fb, &f); break; }
+    case 2: {                                                      // Tech: the party and the tabs alone
+      const CtMenuTechState st = { .row = -1, .selSlot = -1, .memberScroll = s->techScroll, .noList = 1, .tgt = -1,
+                                   .colRow = -1, .pageTop = -1, .tab = s->techTab };
+      CtFrameTechMenu f;
+      CtMenuChrome(fb, 0, 2, 0);
+      CtMenuTechFill(mh, &st, &f); CtMenuDrawTech(mh, fb, &f); break; }
+    case 3: {                                                      // Config: no bottom bar
+      const CtMenuConfigState st = { .cell = -1, .nameN = -1, .valN = -1 };
+      CtFrameConfigMenu f;
+      CtMenuChrome(fb, 0, 3, 0);
+      CtMenuConfigFill(mh, &st, &f); CtMenuDrawConfig(mh, fb, &f); break; }
+    case 4: {                                                      // Form: the entered screen is this and one hand
+      const CtMenuFormState st = { .preview = 1, .cursor = -1, .picked = -1 };
+      CtFrameFormMenu f;
+      CtMenuFormFill(mh, &st, &f); CtMenuDrawForm(mh, fb, &f); break; }
+    case 5: {                                                      // Save: every row bright
+      const CtMenuSaveState st = { .cursor = -1, .hoverPanel = s->savePanel };
+      CtFrameSaveMenu f;
+      CtMenuSaveFill(mh, &st, &f); CtMenuDrawSave(mh, fb, &f); break; }
+  }
+  CtMenuDrawRibbon(fb, s->opt);
+}
+
 // fieldMenuShellFrame's draw of the open screen: the load list, the selector, the shop, the ribbon, Equip/Status,
 // Item, Tech, Config, Exchange, Form, Save and the placeholders, over the host mh the frame set up. It reads and draws:
 // what a frame of the menu leaves for the next one is fieldMenuDrawBegin's and fieldMenuDrawDone's.
-void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh, int hoverOld) {
+void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh) {
   if (fm->menuScreen == 0x0E) {                                    // screen $0E: the load list
     CtMenuHost lh2; fieldLoaderHost(&lh2);
     memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
@@ -528,10 +580,11 @@ void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh, int hoverOld
     CtMenuShopFill(mh, &menuShop, &f);
     CtMenuDrawShop(mh, fm->fb, &f);
   }
-  else if (fm->menuScreen == 0) {                                  // (hoverOld: the old hover while C2/9B54 builds the new)
-    CtMenuRender(mh, fm->fb, fm->menuRibbonWait > 0 ? fm->menuOptShown : fm->menuOpt,
-                 hoverOld ? fm->menuHoverStat0412 : fm->menuStat0412,
-                 hoverOld ? fm->menuHoverSavePanel : fm->menuSaveHoverPanel); }
+  else if (fm->menuScreen == 0) {                                  // the ribbon
+    // While C2/9B54 builds the next tab the old hover stays on screen, as it was built (kept at the move)
+    const CtMenuRibbonState s = fm->menuRibbonWait > 0 ? fm->menuHover : ribbonState(fm);
+    fieldMenuRibbonDraw(mh, fm->fb, &s);
+  }
   else if (fm->menuScreen == 1) {                                  // EQUIP/STATUS (screen 1, C2/9C29)
     const CtFrameEquipView view = equipView(fm);
     const int rise = equipListRise(fm);
@@ -539,7 +592,7 @@ void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh, int hoverOld
     const int back = fm->menuEqListFall == CT_MENU_EQ_LIST_RISE_PX;
     const int inList = view == CT_EQUIP_LIST && rise == CT_MENU_EQ_LIST_RISE_PX && !back;
     CtMenuEquipState s = {
-      .view = view, .row = fm->s7[MR_EQUIP_MEMBER_ROW],
+      .view = view, .row = fm->s7[MR_EQUIP_MEMBER_ROW], .memberScroll = fm->s7[MR_EQUIP_MEMBER_SCROLL],
       .brightRow = fm->menuStatDimSlot,
       .hand = fm->menuEqExit != 26,                                // (not on C2/A2CD's frame: $0D9B)
       .charId = view == CT_EQUIP_MEMBER_SLIDE ? fm->s7[BR_PARTY_CHAR_ID + fm->menuStatSlot] & 7 : fm->menuStatChar,
@@ -592,7 +645,7 @@ void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh, int hoverOld
     CtMenuTechState te = {
       .charId = sel ? fm->s7[BR_PARTY_CHAR_ID + fm->menuStatSlot] & 7 : fm->menuStatChar, .tab = fm->menuTechTab,
       .row = sel ? -1 : fm->menuTechRow, .scroll = sel ? 0 : fm->menuTechScroll,
-      .selSlot = sel ? fm->s7[MR_TECH_MEMBER_ROW] : -1, .noList = sel && fm->menuTechFresh,
+      .selSlot = sel ? fm->s7[MR_TECH_MEMBER_ROW] : -1, .memberScroll = fm->s7[MR_TECH_MEMBER_SCROLL], .noList = sel && fm->menuTechFresh,
       .listRan = fm->menuTechListRan,
       .slideDir = fm->menuMemDir, .slideO = sel ? 4 * fm->menuMemSlide : 0,          // C2/B5C8 over the old window
       .listO = sel ? 0 : 3 * fm->menuTechSlide, .colRow = sel ? -1 : fm->menuTechColRow,   // C2/B78D's loop
@@ -1064,7 +1117,7 @@ void fieldMenuScreenInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dH
       int optWas = fm->menuOpt;                          // C2/9A2C LDA $54 / CMP $0411 -- the pre-move tab
       fm->menuOpt = CtMenuRibbonStep(fm->menuOpt, (rHeld && !fm->prevRBtn) ? +1 : -1);
       if (fm->menuOpt != optWas) {                       // (the old hover as built, for C2/9B54's yields)
-        memcpy(fm->menuHoverCells, fm->s7 + MR_EQUIP_MEMBER_ROW, 9); fm->menuHoverStat0412 = fm->menuStat0412; fm->menuHoverSavePanel = fm->menuSaveHoverPanel;
+        fm->menuHover = ribbonState(fm); fm->menuHover.opt = optWas;
         fm->menuClockKept = 1;                           // C2/9A2F BNE ->9A45: no C2/9A3A
       }
       if (fm->menuOpt != optWas) fm->menuSaveHoverPanel = -1;  // a moved ribbon builds its preview afresh
@@ -1080,7 +1133,7 @@ void fieldMenuScreenInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dH
                                if (fm->menuOpt == 0) menuEquipWindow(fm); }                  // C2/9A70 -> C2/9B54 -> C2/A051
       if (fm->menuOpt != optWas) { fm->s7[MR_SCREEN_CELL] = fm->s7[MR_SCREEN_SCROLL] = 0; }   // C2/9A65 STZ $7F / $80
       if (fm->menuOpt != optWas) mbTabStart(fm->s7, fm->menuOpt);   // C2/9A70 JSR C2/9B54, to the builder's first yield
-      if (fm->menuOpt != optWas) { fm->menuOptShown = optWas; fm->menuRibbonWait = (fm->menuOpt == 2 || fm->menuOpt == 3) ? 1 : 2;
+      if (fm->menuOpt != optWas) { fm->menuRibbonWait = (fm->menuOpt == 2 || fm->menuOpt == 3) ? 1 : 2;
                                if (fm->menuOpt == 4) fm->menuWinDim = fm->menuWinColour;   // C2/CA27, before its yields
                                if (fm->menuOpt == 1) fm->s7[MR_DESC_DRAWN_ID] = fm->s7[MR_DESC_DRAWN_VALUE_ID] = 0xFF; }   // C2/AD5B STA $0D77 (16-bit)
       else menuSfxSilent("ribbon-tab-nomove");

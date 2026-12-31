@@ -111,12 +111,18 @@ void CtMenuChromeEquip(uint8_t* fb);
 int  CtMenuPanelData(const uint8_t* mem, int slot, CtMenuPanel* out);
 int  CtMenuHpLow(const uint8_t* mem, int charId);    // C2/813C's $0D38[char]
 
-// One 256x224 RGB frame of the mode-1 main screen: three PC panels (name, LV, HP, MP; an empty window for an empty
-// slot), the TIME/G box, the lead portrait, and the six-icon ribbon with option menuOpt (0..5) highlighted (+0x20
-// tile) between its two arrows (menu_phase2.md sec. 3).
-// `memberRow` = $0412, the member row the Equip option's preview marks; `savePanel` = the slot whose summary the Save
-// option's preview keeps, -1 none (CtMenuSaveState.hoverPanel).
-void CtMenuRender(const CtMenuHost* h, uint8_t* fb, int menuOpt, int memberRow, int savePanel);
+// The ribbon (the mode-1 main screen, menu_phase2.md sec. 3): the selected option's own screen, not entered, behind the
+// floating box of six icons. This is what it shows, from the cells each screen keeps across visits; the drawing is that
+// screen's fill and drawer with its `preview` state, then CtMenuDrawRibbon over it.
+typedef struct CtMenuRibbonState {
+  int opt;                      // the option, 0-5: the screen's number less one
+  int memberRow, memberScroll;  // Equip/Status: the member the preview marks ($0412) and the window's top row ($0413)
+  int itemScroll, itemNoRows;   // Item: the list's top slot ($0416); the bag is confiscated ($0D7E), no rows
+  int techTab, techScroll;      // Tech: the tab ($0418) and the member window's top row ($041A)
+  int savePanel;                // Save: the slot whose summary it keeps, -1 none (CtMenuSaveState.hoverPanel)
+} CtMenuRibbonState;
+// The box over that screen: the BG2 box, the icons with option `menuOpt` lit (the +0x20 tile) and its two arrows.
+void CtMenuDrawRibbon(uint8_t* fb, int menuOpt);
 
 // Sub-screens: A commits screen = menuOpt+1 (C2/9A77-9A81 $0067 := opt+1); B returns to the ribbon (C2/9A98 STZ
 // $0067).
@@ -181,6 +187,7 @@ typedef struct CtMenuEquipState {
   int view;                     // CtFrameEquipView
   int preview;                  // the ribbon's preview of the select
   int row, brightRow;           // the cursor's row in the member window ($0412), and the one C2/9E76 last left bright
+  int memberScroll;             // $0413, the member window's top row in the roster
   int hand;                     // the select's hand is shown (not on C2/A2CD's frame, $0D9B)
   int charId;                   // the member the detail shows (the select and the entry take the cursor's)
   int dir;                      // the member slide's direction: +1 the window goes down the list, -1 up
@@ -252,6 +259,7 @@ typedef struct CtMenuTechState {
   int tab;                      // $7E:0418
   int row, scroll;              // the highlighted row $0F48 (-1 while the list is not entered) and the list's top $0F4A
   int selSlot;                  // the char select's window row $0419, -1 = not in the char select
+  int memberScroll;             // $041A, the member window's top row in the roster
   int noList;                   // no list and no bar yet (the build frame, C2/B979; the ribbon's preview)
   int listRan;                  // the list's own handler has run since the A that opened it (C2/B724 JSR C2/BDEB)
   int slideDir, slideO;         // the member column's one-member scroll (C2/B5C8): +1 / -1 and its lines, 0 = at rest

@@ -531,7 +531,7 @@ void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindow
 // The exchange's visit is over. C2/8000 takes its mode in A from each caller (C0/19CC and C8 00's `LDA #05`; the overworld's
 // C2/2545-2550, by `$027C`), so nothing of a mode-5 visit -- the song task's `$0F0F`, its waits, screen $07 -- reaches the next.
 void fieldMenuExchDone(FieldMain* fm) {
-  fm->menuExchOn = 0; fm->menuExchMhOk = 0; fm->menuExch68 = 0; fm->menuExchSong = 0; fm->menuExchHold = 0; fm->menuExchTail = 0;
+  fm->menuExchOn = 0; fm->menuExchDrawn = 0; fm->menuExch68 = 0; fm->menuExchSong = 0; fm->menuExchHold = 0; fm->menuExchTail = 0;
   fm->menuExchWaveP = -1; fm->menuExchFig = 0; fm->menuScreen = 0;
 }
 

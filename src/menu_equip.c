@@ -121,7 +121,7 @@ void CtMenuEquipFill(const CtMenuHost* h, const CtMenuEquipState* s, CtFrameEqui
   memset(f, 0, sizeof *f);
   if (!h || !h->mem) return;
   const uint8_t* m = h->mem;
-  const int scroll = m[MR_EQUIP_MEMBER_SCROLL], lead = m[BR_PARTY_CHAR_ID] & 7;
+  const int scroll = s->memberScroll, lead = m[BR_PARTY_CHAR_ID] & 7;
   const int slot = s->slot < 0 ? 0 : s->slot > 3 ? 3 : s->slot;
   const CtFrameHand onMember = { s->row >= 0 && s->row < 3, 8, 8 + s->row * MP_PITCH + 27 };   // (8,35), pitch 48
   const CtFrameHand onGear = { 1, 120, EQ_GEAR_Y(slot) - 1 };
