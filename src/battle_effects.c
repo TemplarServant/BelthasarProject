@@ -292,7 +292,7 @@ void battleScrollFill(CtBattleHost* h) {
   if (var == 0) { v4D = (W(0x2C78) + W(0xCCAC)) & 0xFFFF; v4F = (W(0x2C7A) + W(0xCCAE)) & 0xFFFF; }   // CD/06F4-0704
   else { v4D = (W(0xCA5A) + W(0xCA5E) + W(0xCCAC)) & 0xFFFF; v4F = (W(0xCA5C) + W(0xCA60) + W(0xCCAE)) & 0xFFFF;      // CD/079C-07B4
          if (W(0xCA5A) || (W(0xCA5E) & 0xFF)) gBattleFxBg3Placed = 1; }
-  gBattleFxBg3At[0] = (int16_t)(v4D - W(0xCCAC)); gBattleFxBg3At[1] = (int16_t)(v4F - W(0xCCAE));
+  gBattleFxBg3At[0] = (int16_t)(v4D - W(BR_SHAKE_OFFSET + 8)); gBattleFxBg3At[1] = (int16_t)(v4F - W(BR_SHAKE_OFFSET + 10));
   #define PUT(a, v) do { s[a] = (uint8_t)(v); s[(a) + 1] = (uint8_t)((v) >> 8); } while (0)
   // Note: every variant leaves the six words in the direct page ($45..$4F, 16-bit), and they outlive the NMI (D1/E7A9
   // saves and restores only $00-$2A): the program runner, later in the same service, meets $46 as the high byte of op
