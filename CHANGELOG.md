@@ -20,6 +20,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   picture. In the taller picture they close above the game's own lines too.
 - A tech's light has no unlit line across it where the game's own picture begins, as the Flare's disc had in the forest, and the
   colours of Aura Whirl's ring go on above and below that picture: they ended in black there.
+- The discs of Antipode 3 and the blasts of Fire 2 spread over the sides of the picture too, with places of their own: the sides
+  showed copies of the game's. One that crosses the edge of the game's own picture is whole there.
+- The bolts of Shock and Supervolt and the tail of Dino Tail stand once; the sides showed copies of them. Fire and hearts that
+  cover the screen still cover the sides.
+- For one frame of Lightning 2, where a beam passes the level, the whole side lit up; it no longer does.
 - With the battle windows at the top, the rings of light keep their colours beside them: Aura Whirl's was one flat dark patch
   there.
 - A fighter, a weapon or a spark that crosses the edge of the game's own picture in a fight is drawn whole: Crono comes in from

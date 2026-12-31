@@ -930,7 +930,8 @@ enum { CT_BATTLE_FX_W = 544 };                     // (motion.h CT_MOT_W, the wi
 typedef struct CtBattleFxAct { int8_t mul; uint8_t keep, mark, off; int16_t add[3]; uint32_t math; } CtBattleFxAct;
 typedef struct CtBattleFxLine {
   const CtBattleHost* h; const CtFrameFightRegs* R;
-  int W, x0, wide, line, subRest, subObj, subArena, subMore, arenaWin, oneWin, ly, once, mir3, marks;
+  int W, x0, wide, line, subRest, subObj, subArena, subMore, arenaWin, oneWin, ly, once, marks;
+  int pic, whole, top, page0, row;   // BG3 a picture of the screen (battle_fxpic.h)
   uint8_t have[4][CT_BATTLE_FX_W]; CtBattleFxAct act[4][CT_BATTLE_FX_W];
 } CtBattleFxLine;
 int CtBattleFxWideLine(CtBattleFxLine* c, int W, const CtFrameFight* F, const CtBattleHost* h, int x0, int line);

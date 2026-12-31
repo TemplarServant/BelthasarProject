@@ -19,13 +19,29 @@ flare: Lucca's Flare (char 2, tech 7), frame 918 -- BG3's fire over the whole pi
     python tools/wide_fx_cmp.py edges               # a shape whose edge crosses the view's: does it keep its form?
 
 A window's edge is a byte, so the game cuts a shape at the view's columns 0 and 255; the sides go on with its own edges.
-Two shapes, one of each kind of writer that goes past the view: Crono's Lightning 2 (its turning beams, op 97) and the
+Two shapes, one of each kind of writer that goes past the view: Crono's Lightning 2 (its turning beams, op 97; `level`: the
+frame one of them passes the horizontal) and the
 Flare's opening disc (a wide circle, op 8B). Prints the lines 8..150 each lights at a column of the view and at three of
 the side:
 
     wide-fx: edges <case> f<N>: lit lines at column 250 <a-b>, 300 <a-b>, 350 <a-b>, 390 <a-b>
 
 A side that repeats the view's last column has the same lines at all of them.
+
+    python tools/wide_fx_cmp.py discs               # a scatter on BG3: figures of its own in the side?
+
+Antipode 3 (dual tech 4A) scatters its discs over the 256 columns of the screen, in a map whose other half is blank; past them the
+mod scatters more (src/battle_fxscatter.c). Prints the frames with a disc in the side past column 300 (none of the view's own gets
+there), the share of the side covered next to the view's, how much of the side is the view's mirror, and the lines a disc the view's
+edge cuts has at four columns:
+
+    wide-fx: discs combo 4A: <n> frames, <a> with a disc past column 300; covered: view <v>%, side <s>%, of it the view's mirror <m>%; f<N>: lines at column 250 <a-b>, ..
+
+    python tools/wide_fx_cmp.py bolts               # any other figure on BG3: once?
+
+Shock (Robo's tech 7): the bolt's pixels in the side when the view's edge cuts one, and when it stands clear of the edge:
+
+    wide-fx: bolts f<N>: <p> pixels in the side (one per shot)
 
     python tools/wide_fx_cmp.py hud                 # beside the windows at the top: the arena's own lines?
 
@@ -91,8 +107,11 @@ import battle_ab as B
 SEED = 'saves/battle_re/forest_pre_wrapped.lakewram'
 CASES = {'flare': (2, 7, 918)}                 # name: (char, its k-th tech, the presented frame)
 EDGES = {'beams': (0, 4, 708, lambda r, g, b: r > 200 and g > 200 and b < 150),
+         'level': (0, 4, 735, lambda r, g, b: r > 200 and g > 200 and b < 150),
          'disc': (2, 7, 964, lambda r, g, b: r > 200 and b < 100)}   # ...and what the shape lights
 
+DISCS = (994, 1060, 1028)                      # the discs' frames, and one with a disc over the view's edge
+BOLTS = (815, 845)                             # one of Shock's bolts over the view's edge, one clear of it
 HUD = (940, 1012)                              # the frames of Aura Whirl's ring, and the arena still in its tint
 SPRITES = (927, 940)                          # Crono entering at the right edge; the same side once he is in the view
 
@@ -305,6 +324,42 @@ def run_joins(d):
           % (w, h, len(lines[0]), len(lines[1]), len(other)), flush=True)
 
 
+def run_discs(d):
+    first, last, at = DISCS
+    f = combo_frames(0x4A, d, 'discs', first, last, 2)
+    if at not in f:
+        print('wide-fx: discs: no frame %d' % at); return
+
+    def disc(n, x, y):
+        w, p = f[n]
+        r, g, b = p[(y * w + x) * 3:(y * w + x) * 3 + 3]
+        return r > 240 and g > 240 and 180 < b < 230
+
+    def lines(x):
+        ys = [y for y in range(0, 174) if disc(at, x, y)]
+        return '%d-%d' % (ys[0], ys[-1]) if ys else 'none'
+    lit = {n: {(x, y) for x in range(f[n][0]) for y in range(174) if disc(n, x, y)} for n in f}
+    side = {n: {(x, y) for x, y in v if x >= 256} for n, v in lit.items()}
+    ns, nv = sum(map(len, side.values())), sum(map(len, lit.values()))
+    mirror = sum((511 - x, y) in lit[n] for n, v in side.items() for x, y in v)
+    wide = f[at][0] - 256
+    print('wide-fx: discs combo 4A: %d frames, %d with a disc past column 300; covered: view %d%%, side %d%%, of it the view\'s mirror %d%%; '
+          'f%d: lines at column 250 %s, 256 %s, 264 %s, 280 %s'
+          % ((len(f), sum(any(x > 300 for x, _ in v) for v in side.values()), 100 * (nv - ns) // (len(f) * 256 * 174),
+              100 * ns // (len(f) * wide * 174), 100 * mirror // max(ns, 1), at)
+             + tuple(lines(x) for x in (250, 256, 264, 280))), flush=True)
+
+
+def run_bolts(d):
+    for at in BOLTS:
+        shot = shot_of('bolts', 3, 7, at, d)
+        if not shot:
+            return
+        w, _, px = shot
+        lit = sum(px[i + 1] > 160 and px[i + 2] > 200 for y in range(150) for i in range((y * w + 256) * 3, (y * w + w) * 3, 3))
+        print('wide-fx: bolts f%d: %d pixels in the side' % (at, lit), flush=True)
+
+
 def run_combo(t, d, wait=600, span=1100, every=2):
     b = bytearray(open(SEED, 'rb').read())
     o = b.index(b'RAM:131072:') + 11
@@ -396,6 +451,12 @@ def main():
         return 0
     if sys.argv[1:2] == ['joins']:
         run_joins(d)
+        return 0
+    if sys.argv[1:2] == ['discs']:
+        run_discs(d)
+        return 0
+    if sys.argv[1:2] == ['bolts']:
+        run_bolts(d)
         return 0
     if sys.argv[1:2] == ['sprites']:
         run_sprites(d)

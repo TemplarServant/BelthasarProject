@@ -211,6 +211,7 @@ int main(int argc, char** argv) {
   if (m.doSweepC98a) return CT_NOT_ORACLE(runSweepC98a(m.romPath));
   if (m.doSweepCad9) return CT_NOT_ORACLE(runSweepCad9(m.romPath));
   if (m.doSweepDrain) return CT_NOT_ORACLE(runSweepDrain(m.romPath));
+  if (m.doSweepFxScatter) return CT_NOT_ORACLE(runSweepFxScatter(m.romPath));
   if (m.doSweepAiTarget) return CT_NOT_ORACLE(runSweepAiTarget(m.romPath));
   if (m.doSweepAiEval) return CT_NOT_ORACLE(runSweepAiEval(m.romPath));
   if (m.doSweepTechPass) return CT_NOT_ORACLE(runSweepTechPass(m.romPath));
