@@ -32,6 +32,8 @@ void CtMapArtStatus(char* out, size_t n);         // "" = the pack has no scener
 // The files an artist works on (as artpack.h's). The sheets of the locations lo..hi, or the sheets lo..hi, written to the
 // pack in `folder` with their lists; `row` >= 0: in that palette row, as pictures in colours of their own. Returns the pictures written, -1 on an error.
 int CtMapArtExport(const char* folder, int byLocation, int lo, int hi, int scale, int row, int* kept);
+int CtMapArtData(CtAssets* a);                     // the player's data file opened, and in use where the game has none in use; 0 = it cannot be
+void CtMapArtDataDone(CtAssets* a);
 const char* CtMapArtPlace(const CtAssets* a, int loc);   // the name of the location, "" = it has none of its own
 int CtMapArtIn(const char* folder);               // the folder holds scenery
 int CtMapArtCheck(const char* folder);            // every sheet read, the refused ones named: how many are bad, -1: no such data file or pack

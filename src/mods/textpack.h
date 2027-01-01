@@ -5,8 +5,8 @@
 //     [012]                               a box: its number in the table
 //     The first page's lines,
 //     four at most.
-//     ---                                 the next page
-//     {crono}, look!                      a name the player chose
+//     ---
+//     {crono}, look!                      the next page (---); a name the player chose
 //     # a remark                          not shown
 //
 // The game goes on with its own text: how long a page types, where it stops and what the buttons do are its own. What is drawn is

@@ -203,13 +203,16 @@ packs/<name>/texts/<table>.txt         e.g. texts/18D000.txt      (the boxes of 
 - **A file** is plain text, saved as UTF-8:
 
 ```
-# 221                               a remark: the places that show the box
-[002]                               the box's number in the table; keep it
-{marle}: There!                     the first page's lines, four at most
+# 221
+[002]
+{marle}: There!
    There it is!
----                                 the next page
+---
 {crono}, look!
 ```
+
+- **`#`** begins a remark, which is not shown: here the places that show the box. **`[002]`** is the box's number in the table; keep it.
+  Its first page follows, four lines at most; **`---`** begins the next page.
 
 - **Names and numbers** the game fills in: `{crono}` `{marle}` `{lucca}` `{robo}` `{frog}` `{ayla}` `{magus}`, as the player named them;
   `{first}` `{second}` `{third}`, the party's; `{hero}`, `{epoch}`, `{item}`, `{number1}` to `{number3}`.
@@ -220,8 +223,9 @@ packs/<name>/texts/<table>.txt         e.g. texts/18D000.txt      (the boxes of 
   the game's takes, faster if it is longer. A page too many is never shown; for a page missing, the game's own appears.
 - **A choice**: each answer stays on its line, with the six spaces before it, where the hand points.
 - `Belthasar --pack-check <folder>` names every line that would be cut or not shown, with its file and number.
+  A line with names in it is measured with the widest a player can give.
 
-The words of the menus, of the fights and of the overworld, and the names of items, techs and enemies, are not read from a pack yet.
+The words of the menus, of the fights, of the overworld and of the treasure chests, and the names of items, techs and enemies, are not read from a pack yet.
 The exported dialogue is the game's own: it is for your work, not for passing on.
 
 ## How it works

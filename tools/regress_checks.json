@@ -62535,23 +62535,35 @@
         "text-pack: decision same: 543 pictures, 0 differ; the box ends the same",
         "text-pack: decision accents: 543 pictures, 217 differ, by 179 points at most, rows 17-174; the box ends the same",
         "text-pack: decision short: 543 pictures, 222 differ, by 2508 points at most, rows 17-182; the box ends the same",
+        "text-pack: item same: 139 pictures, 0 differ; the box ends the same",
+        "text-pack: item accents: 139 pictures, 38 differ, by 7 points at most, rows 33-35; the box ends the same",
+        "text-pack: item short: 139 pictures, 47 differ, by 703 points at most, rows 33-44; the box ends the same",
+        "text-pack: typed spaces same: 159 pictures, 0 differ; the box ends the same",
+        "text-pack: typed spaces accents: 159 pictures, 86 differ, by 65 points at most, rows 138-142; the box ends the same",
+        "text-pack: typed spaces short: 159 pictures, 96 differ, by 1064 points at most, rows 140-168; the box ends the same",
+        "text-pack: item first: 1088 points differ with the box full, rows 18-44; the box ends the same",
         "text pack: 18D000.txt line 2: a box is a number from 0 to 255 in brackets",
         "text pack: 18D000.txt line 5: the box is in the file already",
         "text pack: 18D000.txt line 6: words before any box",
         "text pack: 18D000.txt line 12: a page has four lines: this one is not shown",
         "text pack: 18D000.txt line 14: no such word in braces",
         "text pack: 18D000.txt line 14: the game's font has no such letter",
+        "text pack: 18DD80.txt line 2: a zero byte: the file is not UTF-8 text, and none of it is read",
+        "text pack: 1EE300.txt.txt: a table is six digits and .txt: this file is not read",
+        "text pack: notes.txt: not a table's name, so not read",
         "text pack: 18D000.txt box 001 page 1: a line is 440 points wide, and the window holds 240",
         "text pack: 18D000.txt box 002: the game shows 2 pages of it, the file has fewer: the last stay the game's",
         "text pack: 18D000.txt box 003: the game shows 2 pages of it, the file has more",
-        "text pack: 3 boxes, 16 remarks"
+        "text pack: 18D000.txt box 003 page 1: a line with the widest names is 306 points wide, and the window holds 240",
+        "text pack: 1EC000.txt box 001: the game shows 3 pages of it, the file has fewer: the last stay the game's",
+        "text pack: 4 boxes, 20 remarks"
       ],
       "pin": [
         "^text pack: ",
         "^text-pack: "
       ],
       "timeout_s": 300,
-      "notes": "The game's own dialogue exported and put on as a pack changes no picture of a one-page box or of a two-page decision; accents and shorter words change the box alone, and the box ends in the same state; each kind of line --pack-check refuses. Not graded: the other tables in play, the dialogue in a fight, and a page whose game text holds a pause.",
+      "notes": "The game's own dialogue exported and put on as a pack changes no picture of four boxes: one page, a decision of two, an item found (an empty first line), a line whose spaces are typed. Accents and shorter words change the box alone, and the box ends in the same state; each kind of line --pack-check refuses. Not graded: the other tables in play, and the treasure chests' box, which no pack changes.",
       "mutations": [
         {
           "file": "src/mods/textpack.c",
@@ -62561,15 +62573,15 @@
         },
         {
           "file": "src/mods/textpack.c",
-          "find": "gone |= (b->linePos[k] < 0) << k;",
-          "replace": "gone = 0;",
+          "find": "if (b->linePos[k] < 0 && own.typed[k]) gone = k + 1;",
+          "replace": ";",
           "why": "the page that turns loses letters as its lines go"
         },
         {
           "file": "src/mods/textpack.c",
-          "find": "for (int i = 0; i < 3 && p < end && *p == ' '; i++, p++)",
-          "replace": "for (; p < end && *p == ' '; p++)",
-          "why": "an answer's own spaces take no time to type"
+          "find": "n < own.still[k] && i < len",
+          "replace": "i < len",
+          "why": "spaces the game types take no time"
         },
         {
           "file": "src/render/host_text.c",
@@ -62588,6 +62600,24 @@
           "find": "if (open && lines++ >= LINES)",
           "replace": "if (0)",
           "why": "a fifth line is let through"
+        },
+        {
+          "file": "src/mods/textpack.c",
+          "find": "if (b->linePos[k] < 0 && own.typed[k])",
+          "replace": "if (b->linePos[k] < 0)",
+          "why": "an empty first line is taken for a page that turns"
+        },
+        {
+          "file": "src/mods/textpack.c",
+          "find": "  if (strlen(in) != n) {",
+          "replace": "  if (0) {",
+          "why": "a zero byte ends the file unsaid"
+        },
+        {
+          "file": "src/mods/textpack.c",
+          "find": "w += TAG[t2].wide;",
+          "replace": "w += 0;",
+          "why": "names are measured as nothing"
         }
       ]
     },
