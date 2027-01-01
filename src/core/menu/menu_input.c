@@ -237,7 +237,7 @@ void menuInput(const CtMenuInput* in) {
         }                                              //   four frames on under the valve: P' = Z+6; none under
       }                                                //   the rule: P' = Z+2 (nameBuildFrames)
     } else
-    if (ms->screen == 0x0C) {                          // ---- The shop (screen $0C, menu.c CtMenuShopFrame)
+    if (ms->screen == 0x0C) {                          // ---- The shop (screen $0C, menu_shop.c CtMenuShopFrame)
       CtMenuShopIn si; memset(&si, 0, sizeof si);
       si.a = aNew; si.b = bNew;
       si.up = uHeld && !ms->prevU; si.down = dHeld && !ms->prevD;

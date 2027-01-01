@@ -105,7 +105,7 @@ static int aiCommitRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, l
   return CtBattleAiCommitSweep(w, rom, &unp) < 0 ? CT_SH_UNPORTED : CT_SH_RETURNS;
 }
 
-// C2/8791 and C2/87D5, inventory add and remove (menu.c CtMenuInvAdd / CtMenuInvRemove). Item in $04C9, count in
+// C2/8791 and C2/87D5, inventory add and remove (menu_bag.c CtMenuInvAdd / CtMenuInvRemove). Item in $04C9, count in
 // $04CB; `PHX / PHP / SEP #30 ... PLP / PLX / RTS`, so any width enters and X is preserved. A's low byte is the
 // verdict (0 done, $FF not held / bag full, $FE not enough). Absolutes ($2400,X / $2500,X) are in bank $7E.
 static int invGuard(const CtShadowEntry* e, const uint8_t* w, const CtShadowRegs* in) {
@@ -242,7 +242,7 @@ static int fxRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, long ro
   return CT_SH_RETURNS;
 }
 
-// FF/FAA3, the save load (menu.c CtMenuSaveLoad; --loadcheck). Entered by JSL from C2/E657 with DB = $7E; FF/FBD3
+// FF/FAA3, the save load (menu_save.c CtMenuSaveLoad; --loadcheck). Entered by JSL from C2/E657 with DB = $7E; FF/FBD3
 // takes the slot from $79 & 3 (D-relative) and its base from FF/FBE1 into $7B. It builds an MVN stub at $9690 and a
 // record table at $9890, then copies each record out of battery RAM ($30:6000 + base). The C copies the same records
 // from the oracle's SRAM; the stub, table, $7B and $00 are scratch left to the liveness watch.

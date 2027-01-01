@@ -147,7 +147,7 @@ FieldSaveBlock mSave;                   // the C0/011B save block (FieldSaveBloc
 void fieldMSaveClear(void) { memset(&mSave, 0, sizeof mSave); }   // (main()'s clear at its start, from fieldStateInit)
 const int FADE_STEP = 1;   // main(): brightness levels per frame of the fade (see fade.level there)
 CtTitleIntro titleIntro;   // main(): the title's intro stage (file scope since the loop's blocks moved out, D8)
-CtMenuShop menuShop;   // the shop (screen $0C), menu.c
+CtMenuShop menuShop;   // the shop (screen $0C), field_tests.c
 void fieldMenuTestFrame(FieldMain* fm, CtMenuHost* mhp, int* closeReqp);
 
 // The crash report's snapshot (crash_report.h): the live scene, written the way F5 writes ct_debug.state.

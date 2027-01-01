@@ -176,7 +176,7 @@ columns of a struct, against the ROM and the decompressed data) found these in t
 | `C0/FF20`, 16 bytes | `src/core/room/move.c` `kMask` | bit masks, set and clear |
 | `C2/055C`, 12 bytes | `src/core/world/world.c` `BASES` | six WRAM addresses |
 | `C2/2D13`-`C2/2D29` | `src/core/world/world_load.c` `grey` | four colours, each the operand of an instruction |
-| `FF/F82E` | `src/core/menu/menu.c` `kNine` | the operands of nine `TSB`s |
+| `FF/F82E` | `src/core/menu/menu_use.c` `kNine` | the operands of nine `TSB`s |
 | `C0/29F7` | `src/core/room/window_map.c` `fieldWin29F7` | the window frame's tiles, each the operand of an `LDA` |
 | `C2/8555` | `src/core/room/player.c` `MASK` | the WRAM addresses its instructions read |
 | `$7E:5654` | `src/core/stages/seq_endingpic.c`, `src/core/stages/seq_entry4pic.c` | the PPU registers its instructions write, in order |

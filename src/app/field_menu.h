@@ -16,7 +16,7 @@ void fieldMenuHost(FieldMain* fm, CtMenuHost* mh);
 void fieldMenuExchDraw(const FieldMain* fm, const CtMenuHost* mh, uint8_t* fb);
 
 // the host's, used here
-extern CtMenuShop menuShop;                // the shop (screen $0C), menu.c
+extern CtMenuShop menuShop;                // the shop (screen $0C), field_state.c
 uint8_t* fieldSram(void);
 void fieldSramStore(void);
 void fieldSaveRepair(int slot, uint8_t* wram);

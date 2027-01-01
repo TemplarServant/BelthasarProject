@@ -161,7 +161,7 @@ says beside the name what it does and where the cartridge keeps it.
 | `menu_load.c` | The load screen (menu mode 0, screen `$0E`): the cursor and its graph, and the fill of its frame part (`CtMenuLoaderFill`). |
 | `menu_config.c` | The Config screen (menu screen 4): its toggle machine, and the fill of its frame part (`CtMenuConfigFill`). |
 | `save_repair.c` | What a save lost to the no-ROM defects of 0.25.0-0.37.0, put back as a slot is loaded (docs/DECISIONS.md, 2026-12-24); the copy of the file kept before it is written. |
-| `menu_save.c` | The save screen's write and checksum, the slot gate and load (`FF/F9C4`, `FF/FAA3`), the new-game wipes (C2/95BB, C2/956E) and the boot SRAM scan (C2/8D6A), moved out of `menu.c` unchanged; and the fill of the Save screen's frame part (`CtMenuSaveFill`). |
+| `menu_save.c` | The save screen's write and checksum, the slot gate and load (`FF/F9C4`, `FF/FAA3`), the new-game wipes (C2/95BB, C2/956E) and the boot SRAM scan (C2/8D6A), moved out of `menu_save.c` unchanged; and the fill of the Save screen's frame part (`CtMenuSaveFill`). |
 | `menu_tech.c` | The Tech screen (menu screen 3): the tech lists and their costs, and `CtMenuTechFill`, which describes the screen as a frame part (`CtFrameTechMenu`). |
 | `menu_tilebuf.c` | The menu's tilemap buffers (`$7E:3E00-$5DFF`): the writers of `C2` the port follows (window programs, tabs, equip and list screens), the four records into VRAM and their drain `C2/8663`. |
 | `menu_form.c` | The Form screen (menu screen 5, C2/C621) and the exchange with reserves (screen 7, C2/C7A6): their rosters and cursor, and the fills of their frame parts (`CtMenuFormFill`, `CtMenuExchFill`). |
@@ -226,7 +226,7 @@ says beside the name what it does and where the cartridge keeps it.
 | `menu_form_pic.c` | The drawers of the Form screen (its ribbon preview too) and of the exchange, windows included: they read `CtFrameFormMenu` / `CtFrameExchMenu` (`frame.h`) alone. The exchange's part borrows the wave's and the prompt's tile buffers for the frame. |
 | `menu_equip_pic.c` | The drawer of that part, `CtMenuDrawEquip`: no WRAM. Also the shared pieces of the party's column (the hand, the ATK/DEF row, the text layer the slides move). |
 | `menu_pic.c` | The menus' drawers that read a frame part alone (`frame.h`), no WRAM: the Item screen (filled by `menu.c` `CtMenuItemFill`) and the lists' scroll bar. |
-| `menu_config_pic.c` | The drawers of the Config screen (filled by `menu_config.c` `CtMenuConfigFill`) and of the battle-mode selector (`menu.c` `CtMenuAtbSelFill`), from their frame parts alone, no WRAM. |
+| `menu_config_pic.c` | The drawers of the Config screen (filled by `menu_config.c` `CtMenuConfigFill`) and of the battle-mode selector (`menu_atbsel.c` `CtMenuAtbSelFill`), from their frame parts alone, no WRAM. |
 | `menu_name_pic.c` | The naming screen's drawer: it reads `CtFrameNaming` (`frame.h`, filled by `field_menu.c`) alone, no WRAM. |
 | `title_pic.c` | The drawer of the title and the credits: reads that part alone, nothing of the machine. |
 | `obj_limits.c` | The switch of the PPU's sprite limits of a line (a mod turns them off). |

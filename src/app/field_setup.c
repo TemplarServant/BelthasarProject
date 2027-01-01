@@ -1146,7 +1146,7 @@ void fieldLoadUiAssets(FieldMain* fm) {
               uint8_t v = sidx2[(y0 + yy) * CT_SPR_W + (x0 + xx)];
               uint8_t* d = blob + 2 + ((size_t)yy * bw + xx) * 4;
               d[0] = v ? spal2[v * 3] : 0; d[1] = v ? spal2[v * 3 + 1] : 0;
-              d[2] = v ? spal2[v * 3 + 2] : 0; d[3] = v;   // alpha = the colour index (menu.c: F5ED/F628)
+              d[2] = v ? spal2[v * 3 + 2] : 0; d[3] = v;   // alpha = the colour index (host_text.c: F5ED/F628)
             }
           free(mnPartySprBuf[c]); mnPartySprBuf[c] = blob; mnPartySpr[c] = blob;
         }

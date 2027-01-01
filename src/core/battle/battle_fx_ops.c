@@ -1,19 +1,10 @@
 // battle_fx_ops.c -- the effect program (bank CD): what each of its instructions does, and the backgrounds it swaps.
-#include <math.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <limits.h>
-#include "rom_tables.h"
 #include "fx_ops.h"
 #include "battle_ram.h"
-#include "field_ram.h"
 #include "romview.h"
-#include "battle.h"
-#include "battle_fxmix.h"
 #include "battle_fxwide.h"
-#include "battle_fxpic.h"
-#include "battle_fxscatter.h"
 #include "lz.h"          // ct_lz_decompress: the effect sheets and the swapped backgrounds
 #include "battle_module.h"
 #include "battle_fx_priv.h"

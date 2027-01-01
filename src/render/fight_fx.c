@@ -1,21 +1,9 @@
-// fight_fx.c -- draws an effect's layer over the arena: BG3 through the two windows and the colour math, from the lines battle_fx_lines.c hands over.
-#include <math.h>
-#include <stdio.h>
-#include <stdlib.h>
+// fight_fx.c -- draws an effect's layer over the arena: BG3 through the two windows and the colour math, from the lines
+// battle_fx_lines.c hands over.
 #include <string.h>
-#include <limits.h>
-#include "rom_tables.h"
-#include "fx_ops.h"
-#include "battle_ram.h"
-#include "field_ram.h"
-#include "romview.h"
-#include "battle.h"
 #include "battle_fxmix.h"
-#include "battle_fxwide.h"
 #include "battle_fxpic.h"
 #include "battle_fxscatter.h"
-#include "lz.h"          // ct_lz_decompress: the effect sheets and the swapped backgrounds
-#include "battle_module.h"
 #include "battle_fx_priv.h"
 
 static int battleFxBg3PixelP(const CtBattleHost* h, int x, int line, int bg3sc, int hs, int vs, int big, int* pri);

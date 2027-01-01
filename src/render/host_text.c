@@ -479,7 +479,7 @@ const uint8_t* nsPortrait[8] = {0};       // CT_ASSET_PORTRAIT per naming id 0-7
 const uint8_t* nsHand = NULL;             // grid hand-pointer sprite (16x16 RGBA)
 // The menu's party-panel standing sprites, one per charId ([w u8][h u8] + RGBA): the menu draws the character's own
 // field sprite. Built once from CT_ASSET_SPRITE[charId] composed at the standing frame CT_ASSET_SPRITEANIM[charId]
-// byte 3 names, then cropped to the opaque box (see the derivation above mBlitSprAnchored in menu.c).
+// byte 3 names, then cropped to the opaque box (see the derivation above mBlitSprAnchored in host_text.c).
 const uint8_t* mnPartySpr[7] = {0};
 uint8_t* mnPartySprBuf[7] = {0};
 // The menu sprite animator's art side: the animator (menu.c) produces an assembly frame per character (the ROM's

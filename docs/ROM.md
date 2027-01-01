@@ -212,7 +212,7 @@ loads them at startup from the table pack the setup makes from your dump: inside
     `CT_MENU_LOADER_TMH CT_MENU_LOADER_NBAND CT_LOADER_CHAPTERS`; `ow_anim.h` `CT_OWANIM_SIZE`; `ow_era_placard.h`
     `CT_PLACARD_N CT_PLACARD_MAXW`. Found from the shapes by `pack_tables.py` (`dim_defines`).
   - 1 that the engine's code uses as an array bound (`COMPILED_IN`): `CT_MENU_WINLIST_N` (`menu_wingrad.h`;
-    `src/core/menu/menu.c` `mWinGrad`'s static `cache[]` and `built[]`). It equals a table's dimension (`ctMenuWinList`'s
+    `src/render/menu_draw.c` `mWinGrad`'s static `cache[]` and `built[]`). It equals a table's dimension (`ctMenuWinList`'s
     first), so it says nothing the storage does not.
 
 ## The ROM-free runtime

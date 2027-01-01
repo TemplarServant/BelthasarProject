@@ -1,4 +1,4 @@
-// menu_tech.c -- the Tech screen (menu screen 3), out of menu.c (D8): its lists and costs, and CtMenuTechFill, which
+// menu_tech.c -- the Tech screen (menu screen 3), out of menu_tech.c (D8): its lists and costs, and CtMenuTechFill, which
 // describes the screen as a frame part (frame.h). The picture is menu_tech_pic.c's.
 #include <string.h>
 #include "rom_tables.h"

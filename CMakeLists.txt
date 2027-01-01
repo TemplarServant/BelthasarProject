@@ -109,24 +109,28 @@ set(CT_SRC_BATTLE
 # src/core/menu: The menus and the save file.
 set(CT_SRC_MENU
   src/core/menu/menu.c
+  src/core/menu/menu_atbsel.c
+  src/core/menu/menu_bag.c
   src/core/menu/menu_config.c
   src/core/menu/menu_cost.c
   src/core/menu/menu_equip.c
-  src/core/menu/menu_form.c
-  src/core/menu/menu_load.c
-  src/core/menu/menu_panel_poses.c
-  src/core/menu/menu_save.c
-  src/core/menu/menu_input.c
-  src/core/menu/menu_loader_input.c
-  src/core/menu/menu_save_input.c
   src/core/menu/menu_equip_input.c
-  src/core/menu/menu_tech_input.c
+  src/core/menu/menu_form.c
+  src/core/menu/menu_input.c
   src/core/menu/menu_item_input.c
+  src/core/menu/menu_load.c
+  src/core/menu/menu_loader_input.c
+  src/core/menu/menu_panel_poses.c
   src/core/menu/menu_run.c
+  src/core/menu/menu_save.c
+  src/core/menu/menu_save_input.c
   src/core/menu/menu_sfx.c
   src/core/menu/menu_shop.c
+  src/core/menu/menu_sprites.c
   src/core/menu/menu_tech.c
+  src/core/menu/menu_tech_input.c
   src/core/menu/menu_tilebuf.c
+  src/core/menu/menu_use.c
   src/core/menu/save_repair.c)
 # src/core/world: The world map.
 set(CT_SRC_WORLD
@@ -175,6 +179,7 @@ set(CT_SRC_RENDER
   src/render/battle_oam.c
   src/render/fight_fx.c
   src/render/menu_config_pic.c
+  src/render/menu_draw.c
   src/render/menu_equip_pic.c
   src/render/menu_form_pic.c
   src/render/menu_pic.c

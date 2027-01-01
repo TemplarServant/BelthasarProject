@@ -1,20 +1,11 @@
-// battle_fx_shapes.c -- the shapes an effect cuts out of the screen: lines, triangles, quads, half planes and circles, drawn into the two windows' line buffers.
+// battle_fx_shapes.c -- the shapes an effect cuts out of the screen: lines, triangles, quads, half planes and circles, drawn
+// into the two windows' line buffers.
 #include <math.h>
-#include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-#include <limits.h>
-#include "rom_tables.h"
 #include "fx_ops.h"
 #include "battle_ram.h"
-#include "field_ram.h"
 #include "romview.h"
-#include "battle.h"
-#include "battle_fxmix.h"
 #include "battle_fxwide.h"
-#include "battle_fxpic.h"
-#include "battle_fxscatter.h"
-#include "lz.h"          // ct_lz_decompress: the effect sheets and the swapped backgrounds
 #include "battle_module.h"
 #include "battle_fx_priv.h"
 
