@@ -170,11 +170,12 @@ static void artPackRows(CtSettings* s) {
     ImGui::EndCombo();
   }
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("A mod: pictures and songs from a folder in \"packs\", next to ct_settings.ini, in place of the game's own.\n"
+    ImGui::SetTooltip("A mod: pictures, songs and sound effects from a folder in \"packs\", next to ct_settings.ini, in place of the game's own.\n"
                       "The characters and the scenery, in the field and in fights, at up to 4x the original resolution. What the\n"
                       "pack does not have stays as it is. Pick a pack again to read files you have changed. The internal resolution\n"
-                      "is at least the pack's. A song of the pack plays where the game plays the one of its number; the fades, the\n"
-                      "pauses and the sound effects stay the game's. Nothing else in the game changes.");
+                      "is at least the pack's. A song or an effect of the pack plays where the game plays the one of its number;\n"
+                      "the fades and the pauses stay the game's. With effects of its own, the pack also keeps the music whole\n"
+                      "while they play. Nothing else in the game changes.");
   ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
   if (s->artPack[0]) {
     char st[256]; CtArtPackStatus(st, sizeof st);
@@ -198,8 +199,13 @@ static void artPackRows(CtSettings* s) {
     ImGui::SetTooltip("For artists: the tiles of every place and of the fights from your own copy of the game, at 4x, written to\n"
                       "\"packs/original\" too: 202 pictures, with texts that say where each is used (30 MB). The game stops for\n"
                       "a moment meanwhile. A file that is there already is left as it is.");
+  if (ImGui::Button("Export the sound effects")) made = CtEffectsExport("packs/original", &kept);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("For sound artists: every effect from your own copy of the game as a WAV file, written to\n"
+                      "\"packs/original/sfx\" with a list of them. The game stops for some seconds meanwhile. A file that\n"
+                      "is there already is left as it is.");
   if (made != -2) {
-    if (made < 0) snprintf(wrote, sizeof wrote, "The pictures could not be written.");
+    if (made < 0) snprintf(wrote, sizeof wrote, "The files could not be written.");
     else if (kept) snprintf(wrote, sizeof wrote, "%d written, %d were there already.", made, kept);
     else snprintf(wrote, sizeof wrote, "%d written to packs/original.", made);
     n = -1;

@@ -151,8 +151,8 @@ int       CtAudioRunCycles(CtAudio* a, int cycles);
 // the song's voices. The output only: the ports, the waits and every frame of the game stay as they are. Starts in the
 // middle of a song, at the first frame no upload is under way.
 void CtAudioSetKeepMusic(CtAudio* a, int on);
-// A pack's songs (a mod: soundpack.h), asked for every frame: each song that has a file is heard from it, with the effects as they
-// are; the game's own goes on unheard, so nothing of the game changes. `turn`: another number, another pack. NULL: none.
+// A pack's songs and effects (a mod: soundpack.h), asked for every frame: each that has a file is heard from it; the game's own
+// goes on unheard, so nothing of the game changes. `turn`: another number, another pack. NULL: none.
 void CtAudioSetSongs(CtAudio* a, const CtSongFiles* songs, int turn);
 int  CtAudioSongNow(CtAudio* a);                       // the number of the song playing, -1: none
 long      CtAudioQueued(const CtAudio* a);            // (the checks) samples made and not yet given out

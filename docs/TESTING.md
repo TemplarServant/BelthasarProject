@@ -1439,6 +1439,14 @@ no effect, and the attract is the same game. The last loads a savestate's part o
 and a bad answer: left out, the sound loads. The zeros, "no step lost", "as today" and "identical" are the verdict and never move; the counts move only with the generator
 (src/sound/keep_check.c) or the script.
 
+### effects-pack-sounds-as-the-game
+
+A pack's sound effects (`tools/song_pack_check.py effects`, `ct.exe --keepmusic effectfiles` and `effecttone`). The game's 379 effects are
+exported in the middle of a song that must not notice, and read back: each comes out its own file sample for sample, and as loud as
+the game's own, fiftieth of a second by fiftieth (not sample for sample: the driver starts an effect on its next tick). Then what
+the game does to an effect, and the game's sound machine beside one with no pack. All of it is verdict; only the count of effects over
+a song moves, with the generator. About a minute and a half.
+
 ### options-widescreen-ff2d-names-and-the-end-stand-once
 
 A mod's check: FF 2D's last screen in 16:9 has black sides and the 256 picture in the middle (`tools/widescreen_check.py

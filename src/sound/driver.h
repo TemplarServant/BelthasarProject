@@ -29,7 +29,9 @@ typedef struct SndDrvHost {
   void    (*ramWrite)(void* ctx, uint16_t adr, uint8_t val);   // a store the S-DSP may read, before it lands
   void    (*stuck)(void* ctx);                                 // the program cannot go on (an IPL jump elsewhere)
   void    (*music)(void* ctx, char what);                      // NULL, or told of the song ($BC): 'x' it stops, 's' its state is kept
-                                                               //   aside, 'n' it starts, 'r' it goes on from the kept state. No cycle.
+                                                               //   aside, 'n' it starts, 'r' it goes on from the kept state. And of an
+                                                               //   effect: 'A' one starts on voices 7-6, 'B' on 5-4, 'a' 'b' it is
+                                                               //   stopped. No cycle.
 } SndDrvHost;
 
 // The SPC700's time: the cycle the next instruction starts on and its address; the marks walk the code with the cost
@@ -85,5 +87,9 @@ int      SndDrvMeterOn(const SndDrv* d);   // command FF 01: the ports carry the
 // pause, mono, and the music's fade (0 to $FF00).
 typedef struct SndSongNow { uint8_t song, playing, paused, mono; uint16_t fade; } SndSongNow;
 SndSongNow SndDrvSongNow(const SndDrv* d);
+// The effects of a group (0 voices 7-6, 1 voices 5-4) as the program has them: the voices it has now, the fade (0 to $FF00), the
+// speed (command 89: + speed / 128), the pause, mono; and, when one has just started, its id, its pan and the voices it took.
+typedef struct SndEffectNow { uint8_t voices, speed, paused, mono, id, pan, took; uint16_t fade; } SndEffectNow;
+SndEffectNow SndDrvEffectNow(const SndDrv* d, int group);
 
 #endif

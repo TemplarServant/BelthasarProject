@@ -2177,6 +2177,10 @@ static void keepTapOn(CtAudio* a) {
   if (f == (FILE*)1) { const char* e = getenv("CT_KEEP_MUSIC_TAP"); f = (e && *e) ? fopen(e, "wb") : NULL; }
   if (f && a->keep) SndKeepSetTap(a->keep, keepTap, f);
 }
+static int battleSet(void* c, const uint8_t* aram) {   // the effects' table the sound RAM holds is the fights'
+  unsigned n = 0; const uint8_t* b = sndSfxData((const CtAudio*)c, 1, &n);
+  return b && n >= 0x400 && !memcmp(aram + 0x2F00, b, 0x400);
+}
 static void keepWanted(CtAudio* a) {                  // the mod runs for the voices, for a pack's songs, or for both
   if (!a->keepVoices && !a->songs) { if (a->keep) keepStop(a); return; }
   if (!a->keep) {
@@ -2185,6 +2189,7 @@ static void keepWanted(CtAudio* a) {                  // the mod runs for the vo
     keepTapOn(a);
   }
   if (!a->keep || a->songsSet == (a->songs ? 2 : 1)) return;
+  SndKeepSetWhich(a->keep, battleSet, a);
   SndKeepSetFiles(a->keep, a->songs, a->keepVoices, a->songAtKnown ? &a->songAt : NULL);
   a->songsSet = a->songs ? 2 : 1; a->songAtKnown = 0;
 }

@@ -11,7 +11,14 @@
                                  // its twins), then reads the ports that came with it, a few instructions on
 #define KEEP_WAIT  1024000       // cycles a store waits for the song's machine to answer the one before (a second)
 
-#define KEEP_STATE_VERSION 2      // written before KeepState with its size: count it up when a field changes its meaning
+#define KEEP_STATE_VERSION 3      // written before KeepState with its size: count it up when a field changes its meaning
+typedef struct KeepEffect {      // an effect of a pack's, a group
+  CtEffectAt at;
+  int32_t gain;                  // as SndKeepSong's
+  int16_t last[2];               // its last sample: a cut file leaves it to die away
+  uint8_t on, over;              // the group's effect is the file's; the file has ended
+  uint8_t battle, id, pan, took; // which, as it started
+} KeepEffect;
 typedef struct KeepState {       // what a savestate keeps, beside the song's machine
   CtMixer fx;                    // the effects' own echo and volumes: the first machine's S-DSP registers, its own echo memory
   uint8_t owner;                 // voices whose sound now is an effect's
@@ -25,6 +32,9 @@ typedef struct KeepState {       // what a savestate keeps, beside the song's ma
   uint64_t seenAt[256];          // the song's machine's stores to port 0 since the last one given to it: the cycle after the first of each (0 none)
   uint32_t nSong, nFx;           // samples made and not yet given out (one of the two is 0 after SndKeepRun)
   SndKeepSong f;                 // a pack's songs (SndKeepSetFiles)
+  KeepEffect e[2];               // ...and effects:
+  uint8_t unheard, unheardKeyed; //   voices whose sound now is a file's instead, and whose last key-on written was (as owner, keyed)
+  int32_t dying[2];              //   what is left of the cut ones
 } KeepState;
 
 struct SndKeep {
@@ -35,6 +45,7 @@ struct SndKeep {
   int16_t songBuf[KEEP_AHEAD * 2], fxBuf[KEEP_AHEAD * 2], conBuf[KEEP_AHEAD * 2];
   uint8_t ofFile[KEEP_AHEAD];    // songBuf's sample is a file's
   const CtSongFiles* files; int voices;
+  int (*battle)(void*, const uint8_t*); void* battleCtx;
   int16_t newest[1024 * 2]; uint32_t newestPos;
   int lost;                      // the two are out of step
   void (*out)(void*, const int16_t*, int); void* outCtx;
@@ -47,6 +58,53 @@ struct SndKeep {
 
 static int clamp16(int x) { return x < -0x8000 ? -0x8000 : x > 0x7fff ? 0x7fff : x; }
 
+// ---- a pack's effects (song_files.h): heard in place of the first machine's voices that play them ----
+static int32_t toGain(int32_t gain, int32_t to) {      // the way there, in 8 ms
+  return gain < to ? (to - gain > 0x100 ? gain + 0x100 : to) : gain - to > 0x100 ? gain - 0x100 : to;
+}
+static int32_t fadeLevel(uint16_t fade) { return fade >= 0xFF00 ? 0x10000 : (int32_t)fade * 0x100 / 0xFF; }
+static void effectCut(SndKeep* k, int g) {
+  KeepEffect* e = &k->s.e[g];
+  if (e->on) for (int c = 0; c < 2; c++) k->s.dying[c] += e->last[c];
+  memset(e, 0, sizeof *e);
+}
+static void onEffect(void* c, char what) {             // the first machine tells (driver.h SndDrvHost)
+  SndKeep* k = (SndKeep*)c;
+  const int g = what == 'B' || what == 'b', start = what == 'A' || what == 'B';
+  if (!start && what != 'a' && what != 'b') return;
+  effectCut(k, g);
+  const SndEffectNow now = SndDrvEffectNow(&k->m->d, g);
+  if (!start || !now.took) return;
+  KeepEffect e; memset(&e, 0, sizeof e);
+  e.battle = (uint8_t)(k->battle && k->battle(k->battleCtx, k->m->d.m)); e.id = now.id; e.pan = now.pan; e.took = now.took;
+  e.at.loop = 1; e.gain = fadeLevel(now.fade);
+  if (k->files->effect(g, e.battle, e.id)) { e.on = 1; k->s.e[g] = e; }
+}
+static uint8_t effectVoices(const SndKeep* k) { return (uint8_t)((k->s.e[0].on ? 0xC0 : 0) | (k->s.e[1].on ? 0x30 : 0)); }
+static void effectSample(SndKeep* k, int g, int32_t sum[2]) {
+  KeepEffect* e = &k->s.e[g]; const SndEffectNow now = SndDrvEffectNow(&k->m->d, g);
+  int16_t lr[2];
+  if (!e->on) return;
+  e->last[0] = e->last[1] = 0;
+  e->gain = toGain(e->gain, now.paused ? 0 : fadeLevel(now.fade));
+  if (e->over || (!e->gain && now.paused)) return;
+  if (!(now.voices & e->took)) e->at.loop = 0;         // (the game's has ended: the file plays out)
+  if (!k->files->effectAt(g, &e->at, lr)) { e->over = 1; return; }
+  e->at.pos += 0x10000 + now.speed * 0x200u;
+  if (now.mono) lr[0] = lr[1] = (int16_t)((lr[0] + lr[1]) / 2);
+  const int pan[2] = { now.mono ? 127 : 255 - e->pan, now.mono ? 128 : e->pan };   // (80, the middle: the file's own loudness)
+  for (int c = 0; c < 2; c++) {
+    const int64_t v = (int64_t)lr[c] * pan[c] / (127 + c) * e->gain / 0x10000;
+    e->last[c] = (int16_t)clamp16((int)v); sum[c] += e->last[c];
+  }
+}
+static void effectsInto(SndKeep* k, CtMixer* fx) {
+  int32_t sum[2] = { 0, 0 };
+  for (int g = 0; g < 2; g++) effectSample(k, g, sum);
+  for (int c = 0; c < 2; c++) { k->s.dying[c] = k->s.dying[c] * 31 / 32; sum[c] += k->s.dying[c]; }
+  fx->mixL = (int16_t)clamp16(fx->mixL + sum[0]); fx->mixR = (int16_t)clamp16(fx->mixR + sum[1]);
+}
+
 // ---- the first machine: the effects' voices ----
 
 // Its S-DSP writes go to fx as well, so the echo's place, delay, taps and volumes are the console's. A key-on says whose
@@ -55,7 +113,11 @@ static void onGame(void* c, char kind, uint8_t a, uint8_t v, uint64_t io) {
   SndKeep* k = (SndKeep*)c;
   if (kind == 'D') {
     ct_mixer_write(&k->s.fx, a, v);
-    if (a == 0x4C) k->s.keyed = (uint8_t)((k->s.keyed & ~v) | (v & SndDrvEffectVoices(&k->m->d)));
+    if (a == 0x4C) {
+      const uint8_t its = (uint8_t)(v & SndDrvEffectVoices(&k->m->d));
+      k->s.keyed = (uint8_t)((k->s.keyed & ~v) | its);
+      k->s.unheardKeyed = (uint8_t)((k->s.unheardKeyed & ~v) | (its & effectVoices(k)));
+    }
   } else if (kind == 'P' && a == 0 && !k->s.dropped && !SndDrvMeterOn(&k->m->d)) {
     // Outside an upload only the echo of the store both machines got is an answer to it. The other values are the first
     // machine's alone: the tick's 00 ($02DD), and an effect's command, answered as it is queued ($0892) and again as it runs
@@ -74,16 +136,20 @@ static void gameSample(void* c, const int16_t* lr, int n) {
   for (int ch = 0; ch < 8; ch++) {
     const CtMixerVoice* v = &mx->v[ch];
     int bit = 1 << ch;
-    if (k->s.owner & mx->voiceMask & bit) {
+    if (k->s.owner & ~k->s.unheard & mx->voiceMask & bit) {
       int l = (v->out * v->volL) >> 7, r = (v->out * v->volR) >> 7;
       fx->mixL = (int16_t)clamp16(fx->mixL + l); fx->mixR = (int16_t)clamp16(fx->mixR + r);
       if (v->echo) { fx->echoInL = (int16_t)clamp16(fx->echoInL + l); fx->echoInR = (int16_t)clamp16(fx->echoInR + r); }
     }
     // (the key-on was taken in this sample, after the old sound's last one went out)
-    if (v->startDelay == 5) k->s.owner = (uint8_t)((k->s.owner & ~bit) | (k->s.keyed & bit));
+    if (v->startDelay == 5) {
+      k->s.owner = (uint8_t)((k->s.owner & ~bit) | (k->s.keyed & bit));
+      k->s.unheard = (uint8_t)((k->s.unheard & ~bit) | (k->s.unheardKeyed & bit));
+    }
   }
   ct_mixer_echo_sample(fx);
   if (fx->mute) fx->mixL = fx->mixR = 0;
+  if (k->files && k->files->effect) effectsInto(k, fx);
   if (k->s.nFx == KEEP_AHEAD) { k->lost = 1; return; }
   uint32_t at = k->s.nFx++;
   k->fxBuf[at * 2] = fx->mixL; k->fxBuf[at * 2 + 1] = fx->mixR;
@@ -98,7 +164,7 @@ static void onSong(void* c, char kind, uint8_t a, uint8_t v, uint64_t io) {
 }
 // ---- a pack's songs (song_files.h): heard in place of the song's machine, which goes on playing unheard ----
 static int32_t fileLevel(const SndKeep* k, const SndSongNow* now) {   // where its loudness goes: the fade's, 0 in a pause and after a stop
-  return k->s.f.heard == 2 || now->paused ? 0 : now->fade >= 0xFF00 ? 0x10000 : (int32_t)now->fade * 0x100 / 0xFF;
+  return k->s.f.heard == 2 || now->paused ? 0 : fadeLevel(now->fade);
 }
 static void fileStart(SndKeep* k, int song, uint32_t pos) {
   SndKeepSong* f = &k->s.f; const SndSongNow now = SndDrvSongNow(&k->song->d);
@@ -110,7 +176,7 @@ static void fileStart(SndKeep* k, int song, uint32_t pos) {
 static void onMusic(void* c, char what) {              // the song's machine tells (driver.h SndDrvHost)
   SndKeep* k = (SndKeep*)c; SndKeepSong* f = &k->s.f;
   const int song = SndDrvSongNow(&k->song->d).song;
-  if (!k->files) return;
+  if (!k->files || (what | 32) == 'a' || (what | 32) == 'b') return;
   if (what == 's') { f->kept = f->song; f->keptPos = f->pos; }
   else if (what == 'x') { if (f->heard) f->heard = 2; }
   else if (what == 'r' && f->kept == song) { fileStart(k, song, f->keptPos); f->kept = 0xFF; }
@@ -119,7 +185,7 @@ static void onMusic(void* c, char what) {              // the song's machine tel
 static void fileSample(SndKeep* k, int16_t o[2]) {
   SndKeepSong* f = &k->s.f; const SndSongNow now = SndDrvSongNow(&k->song->d);
   const int32_t to = fileLevel(k, &now);
-  f->gain = f->gain < to ? (to - f->gain > 0x100 ? f->gain + 0x100 : to) : f->gain - to > 0x100 ? f->gain - 0x100 : to;
+  f->gain = toGain(f->gain, to);
   o[0] = o[1] = 0;
   if ((!f->gain && (now.paused || f->heard == 2)) || f->pos >= f->end) return;
   if (f->end == CT_SONG_NEVER && f->heard == 1 && !now.playing) f->end = k->files->passEnd(f->pos);   // (the game's ended by itself)
@@ -145,14 +211,21 @@ static void songHook(SndKeep* k) {                     // (a sample at a time: e
 void SndKeepSetFiles(SndKeep* k, const CtSongFiles* files, int voices, const SndKeepSong* was) {
   const SndSongNow now = SndDrvSongNow(&k->song->d);
   if (was) k->s.f = *was;
-  k->files = files; k->voices = voices;
+  k->files = files; k->voices = voices || (files && files->effect);   // (an effect's file goes over the whole song)
   songHook(k);
+  k->m->music = files && files->effect ? onEffect : NULL; k->m->musicCtx = k;
+  for (int g = 0; g < 2; g++) {                        // (one under way in a state: from its place)
+    KeepEffect* e = &k->s.e[g];
+    if (e->on && !(k->m->music && files->effect(g, e->battle, e->id))) effectCut(k, g);
+  }
+  if (!effectVoices(k)) k->s.unheard = k->s.unheardKeyed = 0;
   if (!files) { k->s.f.heard = 0; k->s.f.song = k->s.f.kept = 0xFF; return; }
   if (!k->song->d.taking && was && was->song == now.song && was->heard) k->s.f.heard = (uint8_t)files->open(now.song);   // (one that ended, too: its file may go on)
   else if (k->song->d.taking || !now.playing) k->s.f.song = 0xFF, k->s.f.heard = 0;   // (none, or one about to start: it will say so)
   else fileStart(k, now.song, 0);
 }
 SndKeepSong SndKeepSongs(const SndKeep* k) { return k->s.f; }
+void SndKeepSetWhich(SndKeep* k, int (*battle)(void*, const uint8_t*), void* ctx) { k->battle = battle; k->battleCtx = ctx; }
 
 static void songTo(SndKeep* k, uint64_t cyc) {
   uint64_t at = SndMachineCycles(k->song);
@@ -292,6 +365,7 @@ void SndKeepFree(SndKeep* k) {
   SndMachine* m = k->m;
   SndMachineSetSink(m, k->mSink, k->mSinkCtx); m->sinkPerSample = k->mPerSample;
   SndMachineSetObserver(m, k->mObs, k->mObsCtx);
+  m->music = NULL;
   SndMachineFree(k->song);
   free(k);
 }

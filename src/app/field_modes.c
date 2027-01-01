@@ -462,10 +462,11 @@ static int artRange(const char* s, int* lo, int* hi) {    // <n> or <n>-<n>
   return !*end && *lo >= 0 && *hi >= *lo;
 }
 int fieldModeArt(int argc, char** argv) {
-  int at = 0, check = 0, map = 0;
+  int at = 0, check = 0, map = 0, effects = 0;
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--assets") && i + 1 < argc) CtArtData(argv[++i]);
     else if (!at && !strcmp(argv[i], "--art-export-map")) at = i, map = 1;
+    else if (!at && !strcmp(argv[i], "--effects-export")) at = i, effects = 1;
     else if (!at && (!strcmp(argv[i], "--art-export") || !strcmp(argv[i], "--art-check") || !strcmp(argv[i], "--pack-check"))) { at = i; check = !!strstr(argv[i], "-check"); }
   }
   if (!at) return -1;
@@ -478,9 +479,16 @@ int fieldModeArt(int argc, char** argv) {
   if (map) { ok = ok && n > 2 && (byLocation || !strcmp(arg[1], "sheet")); first = 2; }
   if (ok && n > first) ok = artRange(arg[first], &lo, &hi);
   if (ok && n > first + 1) { scale = artNumber(arg[first + 1], &end); ok = !*end && scale >= 1 && scale <= 4; }
+  if (effects && n == 1 && arg[0][0]) {
+    int kept; const int made = CtEffectsExport(arg[0], &kept);
+    if (made >= 0) printf("sound pack: %s: %d effects written, %d already there left as they are\n", arg[0], made, kept);
+    return made < 0;
+  }
+  if (effects) ok = 0;
   if (!ok) {
     printf("art pack: --art-export <folder> [<sheet>[-<sheet>]] [<scale 1-4>], or --pack-check <folder>,\n"
-           "art pack: or --art-export-map <folder> location|sheet <n>[-<n>] [<scale 1-4>] [row <0-7>] (the scenery)\n");
+           "art pack: or --art-export-map <folder> location|sheet <n>[-<n>] [<scale 1-4>] [row <0-7>] (the scenery),\n"
+           "art pack: or --effects-export <folder> (the sound effects)\n");
     return 2;
   }
   if (check) {

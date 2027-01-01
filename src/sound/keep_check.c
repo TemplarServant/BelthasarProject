@@ -20,6 +20,12 @@
 //   ct.exe --keepmusic files [save=<n>]              a pack's songs (song_files.h), made here: where in its file each step of a
 //       session has the song (a start, a pause, a fight and back, a fade, an end, another pack) and how loud; and the game's
 //       machine beside one with no pack
+//   ct.exe --keepmusic effectfiles [save=<n>]         a pack's effects, the one CT_ART_PACK names: the game's own, written here as
+//       --effects-export does, in the middle of a song that must not notice. Each effect of both sets has to sound as the game's, sample for sample; then the stops, the
+//       pauses, the fades, the speed and the pan over a song, and the game's machine beside one with no pack
+//   ct.exe --keepmusic effecttone <effect> <hz>       that effect of the pack CT_ART_PACK names, a tone that loops, read for 3 seconds at
+//       the game's speed and at one and a half of it: its loudness, its pitch and what is beside it. Then in the place of the game's, which
+//       ends at once: the file ends its round and is over
 //   ct.exe --keepmusic play <id> <frames> <0|1>       nothing compared: to time the mod from outside
 // (CT_AUDIO_SPC=machine: the mod runs beside the sound machine in C only.)
 #include <math.h>
@@ -29,6 +35,8 @@
 
 #include "audio.h"
 #include "sound/keep_music.h"
+#include "artfile.h"
+#include "soundpack.h"
 
 typedef struct Side { CtAudio* a; uint8_t* wram; int16_t* pcm; long n, cap; uint64_t from; } Side;
 typedef struct Parts { int16_t* v; long n, cap; } Parts;   // music L R, effects L R, console L R
@@ -539,7 +547,7 @@ static int tAt(uint32_t pos, int16_t lr[2]) {
 static uint32_t tPassEnd(uint32_t pos) { return s_fileSong == FILE_ONCE ? ONCE_LEN : (pos / PASS + 1) * PASS; }
 static int tOnce(void) { return s_fileSong == FILE_ONCE; }
 static int checkFiles(const uint8_t* rom, long romLen, int argc, char** argv) {
-  static const CtSongFiles FILES = { tOpen, tAt, tPassEnd, tOnce };
+  static const CtSongFiles FILES = { tOpen, tAt, tPassEnd, tOnce, NULL, NULL };
   static const struct { const char* name; int cmd, p1, p2, p3, frames; } T[] = {
     { "song 15 starts", 0x10, FILE_LOOP, 0xFF, 0xFF, 90 }, { "asked for again", 0x10, FILE_LOOP, 0xFF, 0xFF, 60 },
     { "paused", 0xF5, 1, 0, 0, 30 }, { "goes on", 0xF5, 0, 0, 0, 60 },
@@ -609,6 +617,171 @@ static int checkFiles(const uint8_t* rom, long romLen, int argc, char** argv) {
   return rc || apart || !effects;
 }
 
+// ---- a pack's effects ----
+int ctPackPicked(char folder[CT_ART_PATH]) {           // (the game's is artpack.c's, by the options)
+  const char* e = getenv("CT_ART_PACK");
+  snprintf(folder, CT_ART_PATH, "%s", e ? e : "");
+  return 1;
+}
+const char* ctArtDataFile(void) { return "ct_assets.dat"; }
+static double loudness(const Parts* p, long from, long to, int c) { double e = 0; for (long i = from; i < to && i < p->n; i++) e += (double)p->v[i * 6 + 2 + c] * p->v[i * 6 + 2 + c]; return sqrt(e / (double)(to - from)); }
+static int sidesApart(Side s[2]) {
+  uint8_t o[2][4]; for (int i = 0; i < 2; i++) CtAudioPorts(s[i].a, NULL, o[i]);
+  return CtAudioApuCycles(s[0].a) != CtAudioApuCycles(s[1].a) || memcmp(o[0], o[1], 4) || memcmp(CtAudioAram(s[0].a), CtAudioAram(s[1].a), 0x10000);
+}
+// The effects' part is the file from some sample on, to its end (or to the part's), and silence before and after it.
+static int isItsFile(const Parts* p, const CtSongFiles* files, int group) {
+  long from = 0, j; CtEffectAt at = { 0, 1, 0 }; int16_t lr[2], lead = 0;
+  while (from < p->n && !p->v[from * 6 + 2] && !p->v[from * 6 + 3]) from++;
+  while (files->effectAt(group, &at, lr) && !lr[0] && !lr[1]) { at.pos += 0x10000; lead++; }
+  if (from == p->n || from < lead) return 0;
+  for (j = from; j < p->n; j++, at.pos += 0x10000) {
+    const int there = files->effectAt(group, &at, lr);
+    if (!there) break;
+    if (p->v[j * 6 + 2] != lr[0] || p->v[j * 6 + 3] != lr[1]) return 0;
+  }
+  for (; j < p->n; j++) if (p->v[j * 6 + 2] || p->v[j * 6 + 3]) return 0;
+  return 1;
+}
+// How far the pack's sound is from the game's own, which starts on the driver's next tick and has a noise of its own: the loudness,
+// fiftieth of a second by fiftieth, the two laid on each other where they fit best. 0 the same, 1 nothing alike.
+static double offFrom(const Parts* a, const Parts* b) {
+  enum { B = CT_SONG_RATE / 50, STEP = B / 8 }; double best = 1;
+  for (int shift = -2 * B; shift <= 2 * B; shift += STEP) {
+    double d = 0, all = 0;
+    for (long at = 2 * B; at + 3 * B < a->n && at + 3 * B < b->n && at < 4 * CT_SONG_RATE - 3 * B; at += B) {
+      const double x = loudness(a, at, at + B, 0), y = loudness(b, at + shift, at + shift + B, 0);
+      d += (x - y) * (x - y); all += x * x + y * y;
+    }
+    if (all > 0 && d / all < best) best = d / all;
+  }
+  return best;
+}
+static int checkEffectTone(const uint8_t* rom, long romLen, int id, double hz) {
+  int turn, rc = 0; const CtSongFiles* files = CtSoundPackSongs(&turn);
+  if (!files || !files->effect || !files->effect(0, 0, id)) { printf("keepmusic: effect tone: FAIL (CT_ART_PACK names no pack with effect %03d)\n", id); return 3; }
+  for (int fast = 0; fast < 2; fast++) {
+    enum { N = CT_SONG_RATE * 3 }; static int16_t v[N][2]; CtEffectAt at = { 0, 1, 0 }; int there = 1;
+    for (int i = 0; i < N; i++, at.pos += fast ? 0x18000 : 0x10000) there &= files->effectAt(0, &at, v[i]);
+    const double w = 2 * 3.14159265358979 * hz * (fast ? 1.5 : 1) / CT_SONG_RATE; double a = 0, b = 0, e = 0;
+    const int from = CT_SONG_RATE / 2, n = N - from;       // (in the loop, been round)
+    for (int i = from; i < N; i++) { a += v[i][0] * sin(w * i); b += v[i][0] * cos(w * i); }
+    a = a * 2 / n; b = b * 2 / n;
+    for (int i = from; i < N; i++) { const double d = v[i][0] - a * sin(w * i) - b * cos(w * i); e += d * d / n; }
+    const double size = sqrt(a * a + b * b), noise = 10 * log10((e + 1e-9) / (size * size / 2 + 1e-9));
+    printf("keepmusic: effect tone: %s: %.0f%% loud, noise %s, %s\n", fast ? "half as fast again" : "at its speed", size / 163.84, noise < -70 ? "under -70 dB" : "TOO LOUD", there ? "goes round" : "ENDS");
+    fprintf(stderr, "keepmusic: effect tone: %.1f dB\n", noise);
+    rc |= noise >= -70 || !there;
+  }
+  Side s; Parts p = { 0 }; long last = 0;
+  if (!sideOpen(&s, rom, romLen)) { printf("keepmusic: FAIL (no sound machine: CT_AUDIO_SPC=machine)\n"); return 3; }
+  for (int f = 0; f < 30; f++) CtAudioFrame(s.a);
+  CtAudioSetSongs(s.a, files, turn);
+  if (!CtAudioKeep(s.a)) { printf("keepmusic: FAIL (the mod did not start)\n"); return 3; }
+  SndKeepSetTap(CtAudioKeep(s.a), tap, &p);
+  post(s.a, 0x18, (uint8_t)id, 0x80);
+  for (int f = 0; f < 240; f++) CtAudioFrame(s.a);
+  for (long i = 0; i < p.n; i++) if (abs(p.v[i * 6 + 2]) > 100) last = i;
+  printf("keepmusic: effect tone: after the game's effect: %s\n", last < CT_SONG_RATE * 11 / 20 && last > CT_SONG_RATE * 9 / 20 ? "the file to its end" : "NOT THE FILE TO ITS END");
+  rc |= last >= CT_SONG_RATE * 11 / 20 || last <= CT_SONG_RATE * 9 / 20;
+  sideClose(&s); free(p.v);
+  return rc;
+}
+static int checkEffectFiles(const uint8_t* rom, long romLen, int argc, char** argv) {
+  Side s[2]; Parts p[2] = { { 0 } }; int turn, saves = 0, rc = 0, nsaves = 0; long apart = 0;
+  const CtSongFiles* files;
+  for (int i = 1; i < argc; i++) if (!strncmp(argv[i], "save=", 5)) saves = atoi(argv[i] + 5);
+  for (int i = 0; i < 2; i++) {
+    if (!sideOpen(&s[i], rom, romLen)) { printf("keepmusic: FAIL (no sound machine: CT_AUDIO_SPC=machine)\n"); return 3; }
+    for (int f = 0; f < 30; f++) CtAudioFrame(s[i].a);
+  }
+  #define BOTH(x) for (int i = 0; i < 2; i++) { x; }
+  { char folder[CT_ART_PATH]; int kept = 0, made;          // the export, on one side only
+    ctPackPicked(folder);
+    BOTH(call(&s[i], 0x10, 0x15, 0xFF, 0xFF); s[i].from = CtAudioMachine(s[i].a)->mixed)
+    for (int f = 0; f < 60; f++) BOTH(CtAudioFrame(s[i].a); sideTake(&s[i]))
+    made = folder[0] ? CtEffectsExport(folder, &kept) : -1;
+    for (int f = 0; f < 60; f++) { BOTH(CtAudioFrame(s[i].a); sideTake(&s[i])) apart += sidesApart(s); }
+    printf("keepmusic: effect files: %d written%s, the song under way %s\n", made, kept ? ", OVER OTHERS" : "",
+           apart || s[0].n != s[1].n || memcmp(s[0].pcm, s[1].pcm, (size_t)s[0].n * 4) ? "DIFFERS" : "the same");
+    files = CtSoundPackSongs(&turn);
+    if (made <= 0 || !files || !files->effect) { printf("keepmusic: effect files: FAIL (CT_ART_PACK names no folder for them)\n"); return 3; }
+    for (int i = 0; i < 2; i++) {                          // (anew: a song leaves a last bit in the echo)
+      sideClose(&s[i]);
+      if (!sideOpen(&s[i], rom, romLen)) return 3;
+      for (int f = 0; f < 30; f++) CtAudioFrame(s[i].a);
+    } }
+  CtAudioSetSongs(s[0].a, files, turn); CtAudioSetKeepMusic(s[1].a, 1);
+  for (int i = 0; i < 2; i++) { if (!CtAudioKeep(s[i].a)) { printf("keepmusic: FAIL (the mod did not start)\n"); return 3; } SndKeepSetTap(CtAudioKeep(s[i].a), tap, &p[i]); }
+  // Each effect as the game has it, and as the pack does
+  for (int set = 0; set < 2; set++) {
+    int starts = 0, same = 0, like = 0, none = 0; double worst = 0;
+    BOTH(call(&s[i], 0x70, (uint8_t)set, 0, 0))
+    for (int e = 0; e < 256; e++) if (validSfx(s[0].a, e)) {
+      BOTH(p[i].n = 0; post(s[i].a, e & 1 ? 0x18 : 0x19, (uint8_t)e, 0x80))
+      for (int f = 0; f < 150; f++) {
+        BOTH(CtAudioFrame(s[i].a))
+        if (saves && f == e % saves) {
+          BOTH(nsaves += CtAudioSaveState(s[i].a, "build/_keepmusic_ef.apu") && CtAudioLoadState(s[i].a, "build/_keepmusic_ef.apu"))
+          remove("build/_keepmusic_ef.apu");
+          CtAudioSetSongs(s[0].a, files, turn);
+          BOTH(if (!CtAudioKeep(s[i].a)) { printf("keepmusic: FAIL (the mod's state did not load)\n"); return 1; } SndKeepSetTap(CtAudioKeep(s[i].a), tap, &p[i]))
+        }
+      }
+      apart += sidesApart(s);
+      if (!files->effect(e & 1, set, e)) { none++; BOTH(post(s[i].a, 0xF0, 0, 0)) continue; }   // (no sound: it has no file)
+      const int verdict = isItsFile(&p[0], files, e & 1);
+      const double off = offFrom(&p[0], &p[1]);
+      starts++; same += verdict; like += off < 0.1; if (off > worst) worst = off;
+      BOTH(post(s[i].a, 0xF0, 0, 0))
+      for (int f = 0; f < 60; f++) BOTH(CtAudioFrame(s[i].a))
+    }
+    printf("keepmusic: effect files: %s: %d effects, %d their files sample for sample, %d the game's own, %d without a sound\n", set ? "the fights'" : "the field's", starts, same, like, none);
+    fprintf(stderr, "keepmusic: effect files: the furthest from the game's: %g\n", worst);
+    rc |= same != starts || like != starts || !starts;
+  }
+  // What the game does to an effect that goes on by itself, the pack's beside the game's own
+  { int id = -1;
+    for (int e = 0; e < 256 && id < 0; e++) if (validSfx(s[1].a, e)) {
+      post(s[1].a, 0x18, (uint8_t)e, 0x80); post(s[0].a, 0x18, (uint8_t)e, 0x80);
+      for (int f = 0; f < 600; f++) BOTH(CtAudioFrame(s[i].a))
+      p[1].n = 0; for (int f = 0; f < 30; f++) BOTH(CtAudioFrame(s[i].a))
+      if (SndDrvEffectVoices(&CtAudioMachine(s[1].a)->d) && loudness(&p[1], 0, p[1].n, 0) > 300) id = e;
+      BOTH(post(s[i].a, 0xF0, 0, 0)) for (int f = 0; f < 60; f++) BOTH(CtAudioFrame(s[i].a))
+    }
+    static const struct { const char* name; int cmd, p1, p2; } T[] = {
+      { "starts at the left", 0x18, -1, 0x20 }, { "another group stops", 0xF2, 1, 0 }, { "paused", 0xF5, 1, 0 }, { "goes on", 0xF5, 0, 0 },
+      { "half as loud", 0x82, 1, 0x80 }, { "loud again", 0x82, 1, 0xFF }, { "stopped", 0xF2, 0, 0 },
+      { "again", 0x18, -1, 0x80 }, { "an effect that is none", 0x18, 0xFF, 0x80 }, { "on the other voices", 0x19, -1, 0x80 }, { "a song starts", 0x10, 0x15, 0xFF } };
+    for (int k = 0; id >= 0 && k < (int)(sizeof T / sizeof T[0]); k++) {
+      BOTH(p[i].n = 0; if (T[k].cmd == 0x10) call(&s[i], 0x10, (uint8_t)T[k].p1, (uint8_t)T[k].p2, 0xFF); else post(s[i].a, (uint8_t)T[k].cmd, (uint8_t)(T[k].p1 < 0 ? id : T[k].p1), (uint8_t)T[k].p2))
+      for (int f = 0; f < 60; f++) BOTH(CtAudioFrame(s[i].a))
+      apart += sidesApart(s);
+      const long n = p[0].n < p[1].n ? p[0].n : p[1].n; double r[2][2]; int ok = 1;
+      for (int i = 0; i < 2; i++) for (int c = 0; c < 2; c++) r[i][c] = loudness(&p[i], n / 3, n, c);
+      for (int c = 0; c < 2; c++) ok = ok && fabs(r[0][c] - r[1][c]) <= 12 + 0.15 * r[1][c];
+      fprintf(stderr, "keepmusic: effect files: %03d %s: %.0f %.0f beside %.0f %.0f\n", id, T[k].name, r[0][0], r[0][1], r[1][0], r[1][1]);
+      printf("keepmusic: effect files: %s: %s, %s\n", T[k].name, r[0][0] + r[0][1] > 30 ? "heard" : "silent", ok ? "as the game's" : "NOT AS THE GAME'S");
+      rc |= !ok;
+    }
+    rc |= id < 0; }
+  // Random effects, stops, pans and speeds over a song: the game's machine has to be the one beside it
+  { int starts = 0; g_rs = 7;
+    for (int f = 0; f < 1800; f++) {
+      const int what = rn(8), a = rn(256), b = rn(256);
+      if (what < 2 && validSfx(s[0].a, a)) { starts++; BOTH(post(s[i].a, (uint8_t)(0x18 + what), (uint8_t)a, (uint8_t)b)) }
+      else if (what == 2 && a < 60) BOTH(post(s[i].a, 0x89, (uint8_t)b, 0))
+      BOTH(CtAudioFrame(s[i].a))
+      apart += sidesApart(s);
+    }
+    const int on = CtAudioKeep(s[0].a) != NULL;
+    printf("keepmusic: effect files: %d effects over a song, %d savestates, the game's sound machine %s%s\n", starts, nsaves, apart ? "DIFFERS" : "identical", on ? "" : "; OUT OF STEP");
+    rc |= apart || !on; }
+  #undef BOTH
+  sideClose(&s[0]); sideClose(&s[1]); free(p[0].v); free(p[1].v);
+  return rc;
+}
+
 // The song with the cursor's sound every 20 frames, for a clock outside (`time`): off, then on; the difference is the mod's.
 static int playFor(const uint8_t* rom, long romLen, int id, int frames, int on) {
   Side s;
@@ -632,7 +805,9 @@ int CtKeepMusicCheck(const uint8_t* rom, long romLen, int argc, char** argv) {
   if (!strcmp(what, "seam") && argc >= 4) return checkSeam(rom, romLen, argv);
   if (!strcmp(what, "state")) return checkState(rom, romLen);
   if (!strcmp(what, "files")) return checkFiles(rom, romLen, argc, argv);
+  if (!strcmp(what, "effecttone") && argc >= 3) return checkEffectTone(rom, romLen, atoi(argv[1]) & 255, atof(argv[2]));
+  if (!strcmp(what, "effectfiles")) return checkEffectFiles(rom, romLen, argc, argv);
   if (!strcmp(what, "play") && argc >= 4) return playFor(rom, romLen, (int)strtol(argv[1], NULL, 16), atoi(argv[2]), atoi(argv[3]));
-  fprintf(stderr, "usage: ct.exe --keepmusic song <id> <frames> <from> <fxfrom> [seed=] [save=] [change=] | effects | over <id> <frames> [seed=] [save=] | instant <id> <id2> <frames> [seed=] [save=] | sets <id> <frames> [save=] | seam <id> <id2> <frames> | state | files [save=] | play <id> <frames> <0|1>\n");
+  fprintf(stderr, "usage: ct.exe --keepmusic song <id> <frames> <from> <fxfrom> [seed=] [save=] [change=] | effects | over <id> <frames> [seed=] [save=] | instant <id> <id2> <frames> [seed=] [save=] | sets <id> <frames> [save=] | seam <id> <id2> <frames> | state | files [save=] | effectfiles [save=] | effecttone <effect> <hz> [save=] | play <id> <frames> <0|1>\n");
   return 2;
 }

@@ -1,4 +1,4 @@
-// artfile.h - what artpack.c (the pack's folder, its scale, its files) lends to artmap.c and soundpack.c. For those alone.
+// artfile.h - the files of a pack (artfile.c), and what artpack.c knows of the one that is on. For artpack.c, artmap.c, soundpack.c.
 #ifndef CT_ARTFILE_H
 #define CT_ARTFILE_H
 #include <stdio.h>

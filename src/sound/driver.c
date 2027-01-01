@@ -1763,10 +1763,12 @@ static void stopSfx(SndDrv* d, uint16_t entry, uint16_t top, uint16_t set, uint1
   AT(ret);
 }
 static void stopSfxA(SndDrv* d) {
+  tellMusic(d, 'a');
   uint8_t a = (uint8_t)(M(D_SFX_VOICES) & 0xC0);
   stopSfx(d, 0x0F3F, 0x0F59, 0x0F5D, 0x0F69, 0x0F70, a, a, 0x1E, 0x80, 0x20);
 }
 static void stopSfxB(SndDrv* d) {
+  tellMusic(d, 'b');
   uint8_t a = (uint8_t)(M(D_SFX_VOICES) & 0x30);
   stopSfx(d, 0x0F71, 0x0F8D, 0x0F91, 0x0F9D, 0x0FA4, a, (uint8_t)(a << 2), 0x1A, 0x20, 0x08);
 }
@@ -2045,7 +2047,7 @@ static void songStart(SndDrv* d, uint16_t entry, uint8_t cmd) {
   if (entry == 0x0BD8 || entry == 0x0BE0) { songSave(d); AT(entry + 3); }
   M(D_VARIANT) = (entry == 0x0BD8 || entry == 0x0BDB) ? 0x10 : 0x20;
   AT(0x0BE6);
-  tellMusic(d, 'x');
+  tellMusic(d, 'x'); tellMusic(d, 'a'); tellMusic(d, 'b');
   dsp1(d, 0x0BED, 0x5C, 0xFF);
   M(D_NEXT) = M(D_CMD + 1);
   M(D_MVOL) = M(D_CMD + 2);
@@ -2210,6 +2212,7 @@ static void sfxStart(SndDrv* d, uint16_t entry, uint8_t cmd) {
   M(D_SFX_VOICES) |= got;
   M(D_EON) &= (uint8_t)~got; M(D_PMON) &= (uint8_t)~got; M(D_NON) &= (uint8_t)~got;
   M(D_KEYED_M) &= (uint8_t)~got;
+  tellMusic(d, a7 ? 'A' : 'B');
   AT(0x0DFA);
 }
 
@@ -2919,6 +2922,12 @@ SndSongNow SndDrvSongNow(const SndDrv* d) {
   const uint8_t* m = d->m;
   SndSongNow s = { m[D_NEXT], m[D_PLAYING], (uint8_t)(m[D_FLAGS] >> 4 & 1), (uint8_t)(m[D_FLAGS] & 1), (uint16_t)(m[A_FADE] | m[A_FADE + 1] << 8) };
   return s;
+}
+SndEffectNow SndDrvEffectNow(const SndDrv* d, int group) {
+  const uint8_t* m = d->m; const int f = A_FADE + 2 + group * 2;
+  SndEffectNow e = { (uint8_t)(m[D_SFX_VOICES] & (group ? 0x30 : 0xC0)), (uint8_t)(group ? 0 : m[D_SFXPITCH]), (uint8_t)(m[D_FLAGS] >> 4 & 1),
+                     (uint8_t)(m[D_FLAGS] & 1), m[D_CMD + 1], m[D_CMD + 2], m[0xA4], (uint16_t)(m[f] | m[f + 1] << 8) };
+  return e;
 }
 void SndDrvDropEffects(SndDrv* d) {   // what $1D4C (endTrack) leaves of an effect's track, for all of them at once
   uint8_t v = M(D_SFX_VOICES);
