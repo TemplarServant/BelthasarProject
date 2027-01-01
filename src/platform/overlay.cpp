@@ -210,11 +210,12 @@ static void artPackRows(CtSettings* s) {
                       "\"packs/original/sfx\" with a list of them and of where they play. The game stops for some seconds meanwhile. A file that\n"
                       "is there already is left as it is.");
   ImGui::SameLine();
-  if (ImGui::Button("Export the dialogue")) made = CtTextsExport("packs/original", &kept);
+  if (ImGui::Button("Export the texts")) { CtTextsMade m; made = CtTextsExport("packs/original", &m) ? -1 : m.boxes + m.words; kept = m.boxesKept + m.wordsKept; }
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("For translators and writers: every dialogue of the places from your own copy of the game, written to\n"
-                      "\"packs/original/texts\" as files to edit, each box with the places that show it. In a pack, the words\n"
-                      "you change are shown in place of the game's; its timing stays. A file that is there is left as it is.");
+    ImGui::SetTooltip("For translators and writers: every dialogue of the places and the words of the menus, the fights and the\n"
+                      "maps from your own copy of the game, written to \"packs/original/texts\" as files to edit: each box with the\n"
+                      "places that show it, each word with the room it has. In a pack, the words you change are shown in place of\n"
+                      "the game's. Only the picture changes: the timing stays. A file that is there is left as it is.");
   if (!CtSongsExportGoing()) {
     if (ImGui::Button("Export the songs")) { CtSoundsWhere("packs/original"); CtSongsExport("packs/original", 0, CT_SONGS - 1); g_songsAsked = 1; }
   } else if (ImGui::Button("Stop the songs' export")) CtSongsExportStop();

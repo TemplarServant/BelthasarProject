@@ -508,15 +508,17 @@ int fieldModeArt(int argc, char** argv) {
   if (where) ok = n == 1 && arg[0][0];
   if (where && ok) return !CtSoundsWhere(arg[0]);
   if (texts && n == 1 && arg[0][0]) {
-    int kept; const int made = CtTextsExport(arg[0], &kept);
-    if (made >= 0) printf("text pack: %s: %d boxes of dialogue written, %d in files already there left as they are\n", arg[0], made, kept);
-    return made < 0;
+    CtTextsMade m; const int bad = CtTextsExport(arg[0], &m);
+    if (!bad) printf("text pack: %s: %d boxes of dialogue written, %d in files already there left as they are\n", arg[0], m.boxes, m.boxesKept);
+    if (!bad) printf("text pack: %s: %d names and lines of the menus, the fights and the maps written, %d in files already there; the data has not %d\n",
+                     arg[0], m.words, m.wordsKept, m.wordsAbsent);
+    return bad != 0;
   }
   if (effects || texts) ok = 0;
   if (!ok) {
     printf("art pack: --art-export <folder> [<sheet>[-<sheet>]] [<scale 1-4>], or --pack-check <folder>,\n"
            "art pack: or --art-export-map <folder> location|sheet <n>[-<n>] [<scale 1-4>] [row <0-7>] (the scenery),\n"
-           "art pack: or --effects-export <folder> (the sound effects), or --texts-export <folder> (the dialogue),\n"
+           "art pack: or --effects-export <folder> (the sound effects), or --texts-export <folder> (the dialogue, the words of the menus, the fights and the maps),\n"
            "art pack: or --songs-export <folder> [<song>[-<song>]] (the songs, 0-82), or --sounds-where <folder> (where the game plays each)\n");
     return 2;
   }

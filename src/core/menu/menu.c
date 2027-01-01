@@ -166,8 +166,7 @@ int CtMenuItemName(const uint8_t* rom, long romLen, int id, char* out, int cap) 
 
 // The item category label (WEAPON/HELMET/ARMOR/ACCESSORY/ITEM) shown after the count on each item row: the pointer
 // table $FF/B310 + id*2 (file 0x3FB310) -> a NUL-terminated CT string in bank $FF (file 0x3F0000 + ptr).
-static int mCatName(const uint8_t* rom, long romLen, int id, char* out, int cap) {
-  (void)rom; (void)romLen;                          // resolved at build time into ctItemCat (menu_romdata.h)
+int CtMenuItemKind(int id, char* out, int cap) {      // resolved at build time into ctItemCat (menu_romdata.h)
   if (out && cap > 0) out[0] = 0;
   if (cap < 2 || id < 0 || id > 255) return 0;
   const char* s = ctItemCat[id]; int w = 0;
@@ -220,12 +219,12 @@ static void mItemRowFill(const CtMenuHost* h, const uint8_t* bag, int slot, CtFr
   int id = bag[slot];
   if (id == 0) return;
   r->id = (uint8_t)id; r->count = bag[BR_INVENTORY_COUNT - BR_INVENTORY_ID + slot];
-  CtMenuItemName(h->rom, h->romLen, id, r->name, sizeof r->name);   // a blank record (ids 1B-1D ..) draws no name
+  CtMenuItemName(h->rom, h->romLen, id, r->name, 16);   // a blank record (ids 1B-1D ..) draws no name
   r->usable = (uint8_t)(CtMenuItemUsable(id) != 0);       // $7700[id] & 0x02 -> BG palette 2, C2/AE83
   if (h->rom && h->romLen > ROM_ITEM_NAMES + 11L * id)         // C2/B05A-B061: the whole 11-byte record $CC:0B5E + 11 id;
     r->icon = CtRomByte(h->rom, 0x400000L, (long)(ROM_ITEM_NAMES + 11L * id));   //   byte 0 = the type icon (a weapon's sword 0x20 ..;
                                                           //   FF = a blank tile)
-  mCatName(h->rom, h->romLen, id, r->category, sizeof r->category);
+  CtMenuItemKind(id, r->category, 16);
 }
 // C2/B045's sprite word of target seat k: the centre in its high byte, the feet's line in its low one.
 static int mItemSprWord(const CtMenuHost* h, int k) {
@@ -279,7 +278,8 @@ void CtMenuItemFill(const CtMenuHost* h, const CtMenuItemState* s, CtFrameItemMe
 
   // The description box: C2/F2F3's line -- item `descId` ($0D77), the first `descN` characters C2/FA49's string
   // task has typed (one a frame from the C2/F2F3 frame on; the caller runs the task).
-  if (s->descN > 0 && mItemDesc(s->descId, f->desc, sizeof f->desc) && s->descN < (int)strlen(f->desc)) f->desc[s->descN] = 0;
+  f->descId = s->descId;
+  if (s->descN > 0 && mItemDesc(s->descId, f->desc, CT_MENU_DESC_CAP) && s->descN < (int)strlen(f->desc)) f->desc[s->descN] = 0;
 
   // The rows, direct-indexed (C2/AE43). C2/AC8A's slide has 11 bands (10 rows + the incoming one drawn at $344A),
   // `scroll` already the new window.

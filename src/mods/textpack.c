@@ -6,6 +6,7 @@
 #include "field_op_len.h"
 #include "field_ops.h"
 #include "host_text.h"
+#include "wordpack.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,10 +15,10 @@ enum { LINES = 4, STRINGS = 256, TABLES = 128, LOCATIONS = 512, WIDTH = 256 - 2 
 #define PAGE '\f'
 
 typedef struct Table { int id; char* text; const char* box[STRINGS]; } Table;   // box: its pages, the font's letters, NUL at the end
-static struct { int turn, n, boxes, bad; Table t[TABLES]; char folder[CT_ART_PATH], first[200]; } s_txt = { -1 };
+static struct { int turn, n, boxes, words, bad, serial; Table t[TABLES + CT_WORD_FILES]; char folder[CT_ART_PATH], first[200]; } s_txt = { -1 };
 static int s_told;                                         // (--pack-check prints each; the game keeps the first)
 
-static void refused(const char* file, int line, const char* why) {
+void ctTextRefused(const char* file, int line, const char* why) {
   char at[24] = "";
   if (line) snprintf(at, sizeof at, " line %d", line);
   if (!s_txt.bad++) snprintf(s_txt.first, sizeof s_txt.first, "%s%s, %s", file, at, why);
@@ -58,10 +59,12 @@ static int letter(const char** at, char* out) {            // one character of U
 // The words only the game knows, by the code its own text has for each (assets/text.py; CtResolveNames).
 static const struct { const char* name; char code; uint8_t wide; } TAG[] = {
   { "crono", 0x13, 55 }, { "marle", 0x14, 55 }, { "lucca", 0x15, 55 }, { "robo", 0x16, 55 }, { "frog", 0x17, 55 }, { "ayla", 0x18, 55 }, { "magus", 0x19, 55 }, { "hero", 0x1A, 55 },
-  { "first", 0x1B, 55 }, { "second", 0x1C, 55 }, { "third", 0x1D, 55 }, { "epoch", 0x20, 55 }, { "item", 0x1F, 110 }, { "number1", 0x0D, 24 }, { "number2", 0x0E, 40 }, { "number3", 0x0F, 64 } };
-static int tag(const char** at, char* out) {
+  { "first", 0x1B, 55 }, { "second", 0x1C, 55 }, { "third", 0x1D, 55 }, { "epoch", 0x20, 55 }, { "item", 0x1F, 110 }, { "number1", 0x0D, 24 }, { "number2", 0x0E, 40 }, { "number3", 0x0F, 64 },
+  { "name", CT_TAG_NAME, 55 }, { "tech", CT_TAG_TECH, 110 }, { "enemy", CT_TAG_ENEMY, 110 } };   // (the fights' messages alone)
+static int tag(const char** at, char* out, const char* known) {   // `known`: the codes this file may have, NULL = the dialogue's
   for (size_t i = 0; i < sizeof TAG / sizeof *TAG; i++) {
     const size_t n = strlen(TAG[i].name);
+    if (known ? !strchr(known, TAG[i].code) : TAG[i].code == CT_TAG_NAME || TAG[i].code >= CT_TAG_TECH) continue;
     if (!strncmp(*at + 1, TAG[i].name, n) && (*at)[1 + n] == '}') { *at += n + 2; out[0] = 1; out[1] = TAG[i].code; return 2; }
   }
   return 0;
@@ -76,7 +79,9 @@ static char* fileAll(const char* path, size_t* got) {
   return s;
 }
 static int tableOf(const char* name) {                     // <table>.txt: six hexadecimal digits, or -1; -2 = those and another end
-  int v = 0;
+  int v = ctWordFileOf(name);
+  if (v >= 0) return CT_WORDS_FIRST + v;                   // (a word file's: above any address)
+  v = 0;
   for (int i = 0; i < 6; i++) {
     const char c = name[i]; const int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
     if (d < 0) return -1;
@@ -85,45 +90,50 @@ static int tableOf(const char* name) {                     // <table>.txt: six h
   return name[6] == '.' && (name[7] | 32) == 't' && (name[8] | 32) == 'x' && (name[9] | 32) == 't' && !name[10] ? v : -2;
 }
 static void fileRead(void* to, const char* name) {
-  char path[CT_ART_PATH + 64]; const int id = tableOf(name);
+  char path[CT_ART_PATH + 64]; const int id = tableOf(name), words = id - CT_WORDS_FIRST;   // (words >= 0: a word file, a line an entry)
+  const char* const known = words < 0 ? NULL : ctWordTags(words);
   (void)to;
-  if (id == -2) { refused(name, 0, "a table is six digits and .txt: this file is not read"); return; }
+  if (id == -2) { ctTextRefused(name, 0, "a table is six digits and .txt: this file is not read"); return; }
   if (id < 0) { if (s_told && name[0] != '.') printf("text pack: %s: not a table's name, so not read\n", name); return; }   // (a list, a note)
-  if (s_txt.n == TABLES) { refused(name, 0, "the game has fewer tables of dialogue"); return; }
+  for (int i = 0; words >= 0 && i < s_txt.n; i++) if (s_txt.t[i].id == id) { ctTextRefused(name, 0, "the file is there twice, this one is not read"); return; }
+  if (words < 0 && s_txt.n >= TABLES) { ctTextRefused(name, 0, "the game has fewer tables of dialogue"); return; }
   snprintf(path, sizeof path, "%s/texts/%s", s_txt.folder, name);
   size_t n = 0;
   char* const in = fileAll(path, &n), * const text = in ? (char*)malloc(strlen(in) * 2 + 2) : NULL, * out = text;
-  if (!text) { free(in); refused(name, 0, "it cannot be read, or is larger than 1 MB"); return; }
+  if (!text) { free(in); ctTextRefused(name, 0, "it cannot be read, or is larger than 1 MB"); return; }
   if (strlen(in) != n) {                                   // (UTF-16 has one in each of our letters)
     int line = 1; for (const char* q = in; *q; q++) line += *q == '\n';
-    free(in); free(text); refused(name, line, "a zero byte: the file is not UTF-8 text, and none of it is read"); return;
+    free(in); free(text); ctTextRefused(name, line, "a zero byte: the file is not UTF-8 text, and none of it is read"); return;
   }
   Table* const t = &s_txt.t[s_txt.n++];
   memset(t, 0, sizeof *t); t->id = id; t->text = text;
-  const char* p = in; int open = 0, lines = 0, blank = 0;
+  const char* p = in; int open = 0, lines = 0, blank = 0, box = 0;
   if (!strncmp(p, "\xEF\xBB\xBF", 3)) p += 3;
   for (int line = 1; *p; line++) {
-    const char* const end = p + strcspn(p, "\r\n"); int box;
+    const char* const end = p + strcspn(p, "\r\n");
     if (*p == '#') p = end;
     else if (*p == '[') {
       char* stop; box = (int)strtol(p + 1, &stop, 10);
       if (open) *out++ = 0;
       open = 0; lines = blank = 0;
-      if (stop == p + 1 || *stop != ']' || box < 0 || box >= STRINGS) refused(name, line, "a box is a number from 0 to 255 in brackets");
-      else if (t->box[box]) refused(name, line, "the box is in the file already");
-      else { t->box[box] = out; open = 1; s_txt.boxes++; }
+      if (stop == p + 1 || *stop != ']' || box < 0 || box >= STRINGS) ctTextRefused(name, line, "a box is a number from 0 to 255 in brackets");
+      else if (t->box[box]) ctTextRefused(name, line, "the box is in the file already");
+      else { t->box[box] = out; open = 1; if (words < 0) s_txt.boxes++; else s_txt.words++; }
       p = end;
-    } else if (!strncmp(p, "---", 3) && p + 3 + strspn(p + 3, " \t") == end) { if (open) *out++ = PAGE; lines = blank = 0; p = end; }
+    } else if (words < 0 && !strncmp(p, "---", 3) && p + 3 + strspn(p + 3, " \t") == end) { if (open) *out++ = PAGE; lines = blank = 0; p = end; }
     else if (p == end) blank++;                            // (between lines it is a line of its own; before the next box it is nothing)
     else {
-      if (!open) { if (*p != ' ') refused(name, line, "words before any box"); p = end; }
+      if (!open) { if (*p != ' ') ctTextRefused(name, line, "words before any box"); p = end; }
+      if (words >= 0) { blank = 0; if (open && lines++) { ctTextRefused(name, line, "an entry has one line: this one is not shown"); p = end; } }
       for (; open && blank; blank--) if (lines++ && lines <= LINES) *out++ = '\n';
-      if (open && lines++ >= LINES) { refused(name, line, "a page has four lines: this one is not shown"); p = end; }
+      if (words >= 0) {}
+      else if (open && lines++ >= LINES) { ctTextRefused(name, line, "a page has four lines: this one is not shown"); p = end; }
       else if (open && lines > 1) *out++ = '\n';
       while (p < end) {
-        char c[4]; int n = *p == '{' ? tag(&p, c) : 0;
-        if (!n && *p == '{') { refused(name, line, "no such word in braces"); p++; continue; }
-        if (!n && !(n = letter(&p, c))) { refused(name, line, "the game's font has no such letter"); continue; }
+        char c[4]; int n = *p == '{' ? tag(&p, c, known) : 0;
+        if (!n && *p == '{') { ctTextRefused(name, line, "no such word in braces"); p++; continue; }
+        if (!n && !(n = letter(&p, c))) { ctTextRefused(name, line, "the game's font has no such letter"); continue; }
+        if (words >= 0 && !(n = ctWordLetter(words, box, c, n))) { ctTextRefused(name, line, "the menus' font has no such letter"); continue; }
         memcpy(out, c, (size_t)n); out += n;
       }
     }
@@ -136,7 +146,7 @@ static void fileRead(void* to, const char* name) {
 static void packLook(const char* folder) {
   char path[CT_ART_PATH + 8];
   for (int i = 0; i < s_txt.n; i++) free(s_txt.t[i].text);
-  s_txt.n = s_txt.boxes = s_txt.bad = 0; s_txt.first[0] = 0;
+  s_txt.n = s_txt.boxes = s_txt.words = s_txt.bad = 0; s_txt.first[0] = 0; s_txt.serial++;
   snprintf(s_txt.folder, sizeof s_txt.folder, "%s", folder);
   snprintf(path, sizeof path, "%s/texts", folder);
   if (folder[0] && ctArtPathIs(path, 1)) ctArtFolderEach(path, fileRead, NULL);
@@ -176,6 +186,12 @@ static void packSync(void) {                               // the pack that is o
   char want[CT_ART_PATH]; const int turn = ctPackPicked(want);
   if (turn != s_txt.turn) { packLook(want); s_txt.turn = turn; }
 }
+int ctTextTagWide(int code) {
+  for (size_t i = 0; i < sizeof TAG / sizeof *TAG; i++) if (TAG[i].code == code) return TAG[i].wide;
+  return 0;
+}
+const char* ctTextPackEntry(int table, int index) { return s_txt.n ? boxOf(table, index) : NULL; }
+int ctTextPackWords(int* serial) { packSync(); *serial = s_txt.serial; return s_txt.words; }
 // A page's lines: the letters each types, and the spaces before it that take no time (the game's indent: three, by a code).
 typedef struct Lines { int typed[LINES], still[LINES]; } Lines;
 static void linesOf(const char* s, int from, int to, Lines* l) {
@@ -224,9 +240,11 @@ int CtTextPackBox(CtFrameTextBox* b, int table, int index, const CtScene* sc) {
 void CtTextPackStatus(char* out, size_t n) {
   out[0] = 0;
   packSync();
-  if (!s_txt.boxes && !s_txt.bad) return;
-  if (s_txt.bad) snprintf(out, n, "%d boxes of dialogue. %d remarks, the first: %s.", s_txt.boxes, s_txt.bad, s_txt.first);
-  else snprintf(out, n, "%d boxes of dialogue.", s_txt.boxes);
+  if (!s_txt.boxes && !s_txt.words && !s_txt.bad) return;
+  char words[48] = "";
+  if (s_txt.words) snprintf(words, sizeof words, " %d names and lines of the menus.", s_txt.words);
+  if (s_txt.bad) snprintf(out, n, "%d boxes of dialogue.%s %d remarks, the first: %s.", s_txt.boxes, words, s_txt.bad, s_txt.first);
+  else snprintf(out, n, "%d boxes of dialogue.%s", s_txt.boxes, words);
 }
 
 // ---- The game's own ----
@@ -267,7 +285,7 @@ static int usedAll(const CtAssets* a, Used* u) {
   }
   return n;
 }
-static void textOut(FILE* f, const char* s, int len) {
+void ctTextOut(FILE* f, const char* s, int len) {
   int lines = 1;
   for (int i = 0; i < len; i++) {
     const uint8_t c = (uint8_t)s[i]; const char* as = NULL;
@@ -299,16 +317,16 @@ static int tableWrite(const char* folder, const CtAssets* a, const Used* u, int*
     }
     if (!n) continue;
     fprintf(f, "\n[%03d]\n", i);
-    if ((len = gameBox(a, u->id, i, s, sizeof s)) > 0) textOut(f, s, len);
+    if ((len = gameBox(a, u->id, i, s, sizeof s)) > 0) ctTextOut(f, s, len);
     fputc('\n', f);
   }
   const int bad = ferror(f);
   if (fclose(f) || bad) { ctArtGone(path); return -1; }
   return made;
 }
-int CtTextsExport(const char* folder, int* kept) {
+int CtTextsExport(const char* folder, CtTextsMade* m) {
   char path[CT_ART_PATH + 16]; CtAssets a; int made = -1;
-  *kept = 0;
+  memset(m, 0, sizeof *m);
   snprintf(path, sizeof path, "%s/texts", folder);
   if (!ctArtFolderMake(path)) { fprintf(stderr, "text pack: cannot write %s\n", path); return -1; }
   if (!CtMapArtData(&a)) return -1;
@@ -316,11 +334,13 @@ int CtTextsExport(const char* folder, int* kept) {
   if (u) {
     const int n = usedAll(&a, u);
     made = 0;
-    for (int i = 0; made >= 0 && i < n; i++) { const int k = tableWrite(folder, &a, &u[i], kept); made = k < 0 ? -1 : made + k; }
+    for (int i = 0; made >= 0 && i < n; i++) { const int k = tableWrite(folder, &a, &u[i], &m->boxesKept); made = k < 0 ? -1 : made + k; }
   }
   free(u);
+  m->boxes = made;
+  if (made >= 0) m->words = CtWordsExport(folder, &m->wordsKept, &m->wordsAbsent);
   CtMapArtDataDone(&a);
-  return made;
+  return made < 0 || m->words < 0 ? -1 : 0;
 }
 
 // ---- --pack-check ----
@@ -335,7 +355,7 @@ int CtTextPackCheck(const char* folder) {
     for (int k = 0; k < STRINGS; k++) {
       const Table* const t = &s_txt.t[i]; const char* box = t->box[k], * page; int n, from = 0, to, pages = 1;
       char where[32];
-      if (!box) continue;
+      if (!box || t->id >= CT_WORDS_FIRST) continue;
       snprintf(where, sizeof where, "%06X.txt box %03d", (unsigned)t->id, k);
       if ((n = gameBox(&a, t->id, k, own, sizeof own)) < 0) { s_txt.bad++; printf("text pack: %s: the game has no such box\n", where); continue; }
       pages = pageAt(own, n, n, &from, &to) + 1;
@@ -353,6 +373,7 @@ int CtTextPackCheck(const char* folder) {
         }
       }
     }
+  if (font && s_txt.words) CtWordPackCheck(font, folder);
   if (data) CtAssetsClose(&a);
   printf("text pack: %s: %d boxes, %d remarks\n", folder, s_txt.boxes, s_txt.bad);
   s_told = 0; s_txt.turn = -1;

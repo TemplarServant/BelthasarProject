@@ -531,6 +531,11 @@ typedef struct CtFrameMenuWeapons {   // the party sprites' colours 13-15, their
 // CtMenuItemFill (menu.c) from the WRAM image and the menu's state; its drawer (menu_pic.c) reads it and no WRAM. The
 // ribbon's preview of the screen is the same part with no hand, no bar and no line. The screen's fixed words
 // ("Use/Move" ..), its windows and its art are the drawer's.
+// The texts here are longer than the game's: a mod's words (src/mods/wordpack.c) take two bytes a letter with its accent. The fills
+// keep to what the game's own take.
+#define CT_WORD_CELLS 24       // a word of the 8x8 font: eleven cells
+#define CT_WORD_LINE 160       // a line of the proportional font
+#define CT_MENU_DESC_CAP 48    // a description's own text at most
 typedef struct CtFrameHand { int on, x, y; } CtFrameHand;      // a hand cursor, its 16x16 picture's top-left
 typedef struct CtFrameMenuPanel {                             // one member's panel: name, LV, HP, MP, attack, defense
   int on;                       // the seat is taken (0: nothing is drawn)
@@ -550,7 +555,7 @@ typedef struct CtFrameItemRow {
   uint8_t count;
   uint8_t usable;               // usable here ($7700 bit 1): its name is yellow
   int16_t icon;                 // the type icon's character code, -1 = none
-  char name[16], category[16];
+  char name[CT_WORD_CELLS], category[CT_WORD_CELLS];
 } CtFrameItemRow;
 typedef struct CtFrameItemMember {   // one of the target overlay's three members
   CtFrameMenuPanel panel;       // its hp / mp as last drawn (C2/AFED), not the sheet's while a pop-up runs
@@ -563,7 +568,7 @@ typedef struct CtFrameItemMenu {
   CtFrameMenuWindows windows;
   CtFrameMenuWeapons weapons;
   int preview;                  // shown behind the ribbon's command box, not entered
-  char desc[48];                // the description, as far as it is typed
+  char desc[CT_WORD_LINE]; int descId;   // the description, as far as it is typed, and the item it is of
   int rowN, row0;               // the rows given (0: the list is not drawn) and the window row the first stands on: a
   CtFrameItemRow row[CT_ITEM_ROWS + 1];   // slide has one row more, the one leaving or coming in (row0 = -1: above)
   int slide;                    // the lines the list is moved up by this frame (0 = at rest)
@@ -596,7 +601,7 @@ typedef struct CtFrameEquipDetail {
   char name[16];
   int lv;
   uint8_t gearId[4];            // weapon, helmet, armor, accessory (0 = none); the id gives the type icon
-  char gear[4][16];
+  char gear[4][CT_WORD_CELLS];
   int brightGear;               // the row the cursor is on, the others are dim (-1 = all bright)
   int stat[7], statTone[7];     // Power, Stamina, Speed, Magic, Hit, Evade, M.Def; the tones as CtFrameMenuPanel's
   int exp, next;
@@ -618,9 +623,9 @@ typedef struct CtFrameEquipMenu {
   int slot;                     // the gear slot it names, 0-3
   int gearTop;                  // the line its top is on: 64 in place, 32 with the list risen
   int rowN, row0;               // the list's rows and the box's row the first stands on: a slide has one row more, the
-  char row[CT_EQUIP_ROWS + 1][16];   // one leaving or coming in (row0 = -1: above)
+  char row[CT_EQUIP_ROWS + 1][CT_WORD_CELLS];   // one leaving or coming in (row0 = -1: above)
   int slide;                    // the lines the list is moved up by this frame (0 = at rest)
-  char desc[48];                // the candidate's description, as far as it is typed
+  char desc[CT_WORD_LINE]; int descId;   // the candidate's description, as far as it is typed, and the item it is of
   CtFrameEquipDetail detail;
   CtFrameHand hand;             // on a member, a gear row or a row of the list
   CtFrameScrollbar bar;
@@ -643,11 +648,12 @@ typedef struct CtFrameTechTarget {   // one of the target overlay's three member
   int pop, popX, popY;          // the number floating over it (-1 = none)
 } CtFrameTechTarget;
 typedef struct CtFrameTechRow {
-  char name[12];
+  char name[CT_WORD_CELLS];
   uint8_t magic;                // a magic tech: a star stands before its name
   uint8_t dim;                  // the next to learn, not learned yet
   uint8_t usable;               // castable from the menu: its name is yellow
 } CtFrameTechRow;
+#define CT_TECH_DESC_CAP 40     // the bar's own text at most
 #define CT_TECH_ROWS 8          // the rows the list window shows
 typedef struct CtFrameTechMenu {
   CtFrameMenuWindows windows;
@@ -663,7 +669,7 @@ typedef struct CtFrameTechMenu {
   CtFrameTechRow row[CT_TECH_ROWS + 1];   // row more, the one leaving or coming in (row0 = -1: above)
   int listSlide;                // the lines the list is moved up by this frame (0 = at rest)
   CtFrameHand hand;
-  char bar[40]; int barX;       // the bottom bar's line, as far as it is typed, and where it starts
+  char bar[CT_WORD_LINE]; int barX, barId;   // the bottom bar's line, as far as it is typed, where it starts and its number in CC:3A09
   CtFrameScrollbar scrollbar;
   int overlay;                  // the target overlay is up, in the list's window
   CtFrameTechTarget target[3];
@@ -721,7 +727,8 @@ typedef struct CtFrameConfigMenu {
   CtFrameHand hand;
   int bar;                      // the bottom bar is up:
   int barIcon;                  // the grid setting whose icon it shows, -1 = none
-  char barName[24], barValue[12];   // the setting's name and value, as far as they are typed
+  char barName[CT_WORD_LINE], barValue[CT_WORD_LINE];   // the setting's name and value, as far as they are typed
+  int barNameId, barValueId;    // their numbers in FF:D3FE
   int barValueX;                // where the value starts, after the whole name
 } CtFrameConfigMenu;
 // Screen $0D's battle-mode selector (C2/E576): the hand on one of its two rows and the description under them. The
@@ -754,13 +761,13 @@ typedef struct CtFrameNaming {
 // cart's SRAM image by CtMenuSaveFill (menu_save.c) / CtMenuLoaderFill (menu_load.c); drawn by menu_save_pic.c, which
 // reads neither WRAM nor SRAM. The ribbon's preview of the Save screen is the same part with no cursor and no hand.
 typedef struct CtFrameSaveSlot {
-  char title[32];               // the chapter's title, or "No data" (its leading spaces are its place)
+  char title[CT_WORD_LINE];              // the chapter's title, or "No data" (its leading spaces are its place)
   int colour;                   // the window colour it was saved with (0-7): its button's
 } CtFrameSaveSlot;
 typedef struct CtFrameSaveMember { int on, charId; char name[16]; int lv, hp, mp; } CtFrameSaveMember;
 typedef struct CtFrameSaveSummary {   // the bottom windows: one save's era, play time, gold, number and party
   int on;                       // 0: both windows are blank
-  char era[32];
+  char era[CT_WORD_LINE];
   int ask;                      // New Game + chooses its save: 1 = "Start using which data?" stands in the place of the
                                 //   era, the time, the gold and the number; 2 = nothing does (the question just left);
                                 //   3 = it stands over them (it just opened: C2/E743 clears them on the next frame)
@@ -805,7 +812,7 @@ typedef struct CtFrameShop {
   int qtyOpen, qtyId, qty;      // the quantity window: its item, how many,
   uint32_t total;               //   the price of them all,
   int statKind, stat;           //   and its attack (0) or defense (1), -1 = neither
-  char desc[48];                // the description, as far as it is typed
+  char desc[CT_WORD_LINE]; int descId;   // the description, as far as it is typed, and the item it is of
   CtFrameShopMember member[7];
   CtFrameScrollbar bar;
   CtFrameHand hand;

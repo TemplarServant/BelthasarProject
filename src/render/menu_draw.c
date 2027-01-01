@@ -8,6 +8,7 @@
 #include "tables/menu_wingrad.h"  // the ROM's window-gradient lists ($FF:BBF2), run through C2/86DD below
 #include "tables/menu_arrow.h"   // the ribbon selection cursor arrow (OBJ tile 0x22, 16x16, pal7)
 #include "tables/menu_saveform.h" // Save-screen (opt5) BG palette: the slot buttons' grey-marble CGRAM
+#include "marks8.h"
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 
 // Alpha-blit an [w x hh] RGBA8888 bitmap (defined with the party sprites).
@@ -262,7 +263,7 @@ int mClipBot = MH;
 // current HP at or under a tenth of the maximum -- and that row dimmed (C2/9E76, palette | 4).
 static void mGlyphPalRow(const CtMenuHost* h, uint8_t* fb, int code, int x, int y, int row) {
   if (!h->menuFont2bpp) return;
-  const uint8_t* g = h->menuFont2bpp + (code & 0xFF) * 16;
+  uint8_t own[16]; const uint8_t* g = CtMarkTile(h->menuFont2bpp, code, own);
   for (int yy = 0; yy < 8; yy++) {
     int b0 = g[yy * 2], b1 = g[yy * 2 + 1];
     for (int xx = 0; xx < 8; xx++) {
@@ -280,9 +281,11 @@ static void mGlyphSel(const CtMenuHost* h, uint8_t* fb, int code, int x, int y) 
 }
 void mText(const CtMenuHost* h, uint8_t* fb, const char* s, int x, int y) {
   if (y < mClipTop || y >= mClipBot) return;           // whole row outside the box window -> clip
-  for (; *s; s++, x += 8) {
+  for (int mark = 0; *s; s++) {
+    if (ctTextIsMark((uint8_t)*s)) { mark = (uint8_t)*s; continue; }   // (a pack's words: marks8.h)
     int c = mCode(*s);
-    if (c >= 0) mGlyphSel(h, fb, c, x, y);
+    if (c >= 0) mGlyphSel(h, fb, mark ? CtMarkCode(c, mark) : c, x, y);
+    mark = 0; x += 8;
   }
 }
 // One raw glyph code in mText's palette (mDim), for a ROM string's non-ASCII bytes (an item record's icon).

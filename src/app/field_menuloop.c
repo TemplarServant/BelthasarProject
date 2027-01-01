@@ -71,6 +71,7 @@
 #include "world_ram.h"
 #include "field_winrom.h"
 #include "game_frame.h"
+#include "wordpack.h"     // a pack's words, a mod
 #include "menu_pic.h"
 
 // main()'s frame loop, the block under `if (getenv("CT_MENUSFX_COUNT"))`: moved out unchanged (D8).
@@ -286,7 +287,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       fieldMenuHost(fm, &mh);
       CtMenuSprTick(&mh);
       fieldMenuExchFill(fm, &mh, &g_frame.menu);
-      CtMenuPictureDraw(fm->menuFrozen, &g_frame.menu);
+      CtMenuPictureDraw(fm->menuFrozen, CtWordPackMenu(&g_frame.menu));
     }
     g_frame.screen = (CtFrameScreen){ .level = fm->menu.bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };   // (the frame's screen part)
     for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFrozen[i] * g_frame.screen.level / 15);

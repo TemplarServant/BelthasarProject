@@ -553,12 +553,13 @@ void CtMenuConfigFill(const CtMenuHost* h, const CtMenuConfigState* s, CtFrameCo
       if (((unsigned)mnuRom(ROM_CFG_BAR_ICONS + c * 2) | ((unsigned)mnuRom(ROM_CFG_BAR_ICONS + 1 + c * 2) << 8)) == want) {
         f->barIcon = c; break; } }
   char* nm = f->barName; char* vl = f->barValue;
-  CtMenuConfigItem(h, bar, nm, sizeof f->barName, vl, sizeof f->barValue);
+  CtMenuConfigItem(h, bar, nm, 24, vl, 12);
+  f->barNameId = bar; f->barValueId = s->valN >= 0 && h->mem ? h->mem[MR_DESC_DRAWN_VALUE_ID] : CtMenuConfigBarVal(h, bar);
   // The value on the bar is the string the task LATCHED, not the setting's live one: C2/FA08 `LDA $0DCF / STA $020C /
   // STA $0D78` at the value run's start, and C2/F988 `LDA $00C0 / BNE` restarts it for a changed $0DCF only once the
   // task's slot is idle. A toggle while the old value is still being typed lets it finish (its last glyphs, then the
   // terminator's pass) before the new one is cleared in and typed. valN < 0 = no task has run (the whole live value).
-  if (s->valN >= 0 && h->mem) CtMenuConfigBarStr(h->mem[MR_DESC_DRAWN_VALUE_ID], vl, sizeof f->barValue);
+  if (s->valN >= 0 && h->mem) CtMenuConfigBarStr(f->barValueId, vl, 12);
   // C2/F943's task types the name one character a frame and then the value (nameN / valN typed so far; -1 = whole);
   // the value's column comes from the whole name's pen ($0DC1 from $0DD2 after the name's terminator), two tiles past
   // the pen's tile (2F9ED: ($0DD2 & F8) / 4 + 2 -> $0DC1).

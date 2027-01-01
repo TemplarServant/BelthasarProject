@@ -322,7 +322,7 @@ void mSaveSlotsFill(const CtMenuHost* h, CtFrameSaveMenu* f) {
     int valid = h && CtMenuSaveSlotValid(h->sram, h->sramLen, i);
     int used = valid && CtMenuSaveSlot(h, i, NULL);
     int story = used ? h->sram[CtMenuSaveSlotBase(i) + SV_STORY] : 0;   // C2/D276 LDA $300603,X
-    snprintf(o->title, sizeof o->title, "%s", CtMenuLoaderChapter(story, used));
+    snprintf(o->title, 32, "%s", CtMenuLoaderChapter(story, used));
     o->colour = valid ? h->sram[CtMenuSaveSlotBase(i) + SV_CONFIG_WINDOW] & 7 : 0;
   }
 }
@@ -333,7 +333,7 @@ void mSaveSummaryFill(const CtMenuHost* h, int slot, CtFrameSaveSummary* o) {
   memset(o, 0, sizeof *o);
   if (!CtMenuSaveSlot(h, slot, &s) || !CtMenuSaveSlotValid(h->sram, h->sramLen, slot)) return;
   o->on = 1;
-  snprintf(o->era, sizeof o->era, "%s", CtMenuLoaderEra(s.locId));
+  snprintf(o->era, 32, "%s", CtMenuLoaderEra(s.locId));
   o->hh = s.hh; o->mm = s.mm; o->gold = s.gold; o->saveNo = s.saveNo;
   // ...and the saved party (C2/D1C1 reads slot+0x0580, C2/D1D3 the sheet at slot+0x0200 + id*0x50).
   const uint8_t* sr = h->sram; unsigned base = CtMenuSaveSlotBase(slot);

@@ -566,6 +566,8 @@ int  CtMenuLoaderNeighbour(int row, int dir);
 void CtMenuLoaderHandOam(int row, int* x, int* y);                    // node +0 / +1
 int  CtMenuLoaderDefaultRow(const CtMenuHost* h);                      // C2/E7CF ($30:7FE0, else 3)
 const char* CtMenuLoaderChapter(int storyline, int used);              // C2/D266 -> $FF:D024/$FF:D03E
+const char* CtMenuLoaderChapterText(int n);                            // string n of each of the two tables, NULL past its end
+const char* CtMenuLoaderEraText(int n);
 const char* CtMenuLoaderEra(int locId);                                // C2/D3AD -> $FF:D296/$FF:D396
 void CtMenuLoaderEraStep(const CtMenuHost* h, int row, unsigned char* wram);   // C2/D3AD-D3E5: the era drawn last ($0D77, $26)
 int  CtMenuLoaderErase(unsigned char* sram, long sramLen, int slot);   // C2/E8B7: the save out of the list; 1 = written
@@ -629,6 +631,7 @@ void CtMenuRenderPlaceholder(const CtMenuHost* h, uint8_t* fb, int screen);
 // records are space-padded, so leading and trailing spaces are stripped. Returns the length written (0 and out = ""
 // if rom is NULL or too short). cap should be >= 12.
 int CtMenuItemName(const uint8_t* rom, long romLen, int id, char* out, int cap);
+int CtMenuItemKind(int id, char* out, int cap);                       // the kind shown after its count ($FF/B310)
 
 // ---- The shop (menu mode 2 = screen $0C, disasm/notes/shop_screen.md) ----
 // Opened by event op 0xC8 $80-$BF (the shop number = operand & $3F). The fields carry the ROM's RAM names.
