@@ -99,6 +99,9 @@
 #include "treasure.h"
 #include "bank7f_ram.h"
 #include "frame_phases.h"
+#ifdef __APPLE__
+#include "macos.h"
+#endif
 #include "host_screen.h"
 
 // ---- scene state (rebuilt on a door transition) ----
@@ -243,7 +246,7 @@ void frameTransition(FieldMain* fm) {
   // A door/entry captures its destination (next.kind) and sets fade=1; the transition runs at black; fade.level is MIN'd with
   // the scene brightness at render; input is frozen while fade != 0. While a change is latched the host reads the ROM's
   // clock instead of its own: $0119, the INIDISP shadow (C0/EC55 `LDA $0119 / BNE +2 / LDA #$80 / STA $2100`), which the
-  // pending-change drain (C0/0C91-0C9A, in CtSceneTick) fades one step a frame and commits at 0. Gated !inWorld: the
+  // pending-change drain (C0/0C91-0C9A, in CtSceneTick) fades one step a frame and commits at 0. Gated !world.on: the
   // latch is never cleared and CtSceneTick does not run on the overworld.
   fm->fade.byRom = 0;
   { uint8_t* rw = CtWramSys(fieldWram());
@@ -264,7 +267,7 @@ void frameTransition(FieldMain* fm) {
   // the walk's work before it), since the driver answers by the state it is in (field_load_cost.md sec. 17).
   fieldLoadPostsWalked(fm);   // the load's sound posts inside a walked load (field_load_cost.md sec. 17).
   fieldLoadPostsFrame(fm);   // the load's sound posts outside a walked load.
-  fm->fade.loading = ((fm->fade.phase == FADE_LOAD || (fm->fade.phase == FADE_IN && fm->fade.ramp)) && !fm->world.on && fm->f.vm != NULL);
+  fm->fade.inLoad = ((fm->fade.phase == FADE_LOAD || (fm->fade.phase == FADE_IN && fm->fade.ramp)) && !fm->world.on && fm->f.vm != NULL);
   // C0/2824, the field's fade-in after a menu, is drawn from the reloaded field (C0/01A5 the map, C0/7506/7553 the camera
   // from $0102/$0103, C0/286C the objects), not the frame the menu froze: each iteration is `INC $19 / JSR C0/881E / JSR
   // C0/00DE / JSR C0/EC60`, so these frames run the field's own frame with no scheduler, no C0/59D9, no movement and no
@@ -288,7 +291,7 @@ void frameScriptedPad(FieldMain* fm) {
   // One direction per frame feeds the field mover, the world mover and the oracle alike. It is parsed here because
   // the overworld path never reaches the field-only half of the loop (it ends in `continue`).
   fm->walk.dx = 0; fm->walk.dy = 0;
-  // The buttons the drive holds down this frame: physical ones, joined to the keys' in padSerial below.
+  // The buttons the drive holds down this frame: physical ones, joined to the keys' in pad.serial below.
   fm->walk.a = 0; fm->walk.b = 0; fm->walk.x = 0; fm->walk.start = 0;
   // 'H<hex>:N' = the raw pad for N frames, in the oracle's --btnscript order (B=1 Y=2 Sel=4 Start=8 Up=10 Down=20
   // Left=40 Right=80 A=100 X=200 L=400 R=800): the controller word holds exactly that mask, so a route written for the
@@ -385,7 +388,7 @@ void frameMenuRequests(FieldMain* fm) {
   fieldPauseInput(fm);                             // C0/18D9's own head: Start, ahead of the Party and Menu polls
   if (fm->exitDue && fm->menu.phase != MENU_PHASE_PAUSE) {   // ...and C0/0C76 after it: the exit held back above
     fm->fade.byRom = 1; fieldFadeFrame(fm); fieldLoadPostsWalked(fm); fieldLoadPostsFrame(fm);
-    fm->fade.loading = fm->fade.phase == FADE_LOAD && !fm->world.on && fm->f.vm != NULL;
+    fm->fade.inLoad = fm->fade.phase == FADE_LOAD && !fm->world.on && fm->f.vm != NULL;
   }
   // ---- The Party button (Y): the party exchange (C0/18D9's C0/1916 `LDA $00F6 / BIT #01` -> C0/1985) ----
   // With a message window up C0/1985 only moves it to the other side; with none, C0/198E-19A5's gates (the storyline
@@ -421,7 +424,7 @@ void frameMenuRequests(FieldMain* fm) {
   // $C2:8000` with A = 2 (mode 2 -> screen $0C, C2/808F) and X = operand & $3F; no $0407 = FF write. Both C8 arms are
   // C0/0C76's (the main loop's C0/00A4), so an op parked inside a C0/2848 fade-in waits for its end.
   if (roomHasFrame(fm) && !fm->gameOver && fm->menuFb && fm->f.vm && CtSceneShop(fm->f.vm) >= 0
-      && (CtSceneShop(fm->f.vm) & 0x80) && !fm->fade.loading) {
+      && (CtSceneShop(fm->f.vm) & 0x80) && !fm->fade.inLoad) {
     // The fade's first DEC is this frame's: the op parks in the event pass of frame N (C0/00C4), this host sees it at
     // the head of N+1, and C0/0C76 -> C0/0CCE runs at that same head (C0/00A4): `DEC $19` on N+1. The same C0/0CCE
     // serves the C8 screens below.
@@ -435,7 +438,7 @@ void frameMenuRequests(FieldMain* fm) {
   // substate 0 C2/D4F8 (no C2/CEDC gate), substate 1 C2/D506 with B -> C2/82B2 (the menu closes) where screen 6's goes to
   // the ribbon (C2/9A98), substates 2/3 the Save screen's own C2/CF61 / C2/CF92. menu2_save_rest.md.
   if (roomHasFrame(fm) && !fm->gameOver && fm->menuFb && fm->f.vm && CtSceneSavePoint(fm->f.vm) >= 0
-      && !fm->fade.loading) {
+      && !fm->fade.inLoad) {
     fm->menu.phase = MENU_PHASE_OPENING; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on); fm->menu.opt = 5; fm->menu.screen = 0x0B; fm->menu.savePtOn = 1;   // (C0/0CCE is the next frame's)
     fm->menu.saveCur = 0; fm->menu.savePrompt = 0; fm->menu.saveDoWrite = 0;                      // C2/D0E5: the cursor on slot 1
     memcpy(fm->menuFb, fm->fb, (size_t)CAMW * CAMH * 3);
@@ -445,7 +448,7 @@ void frameMenuRequests(FieldMain* fm) {
   // `BEQ ->0D04`, `LDA #05 / BRL C0/19C7` -- the Y path's own JSL and its return C0/19D2, whose `$0117 bit6 -> $0118
   // bit6` (C0/19EB-19F7) is the op's handshake. No `$0407 = FF` on this path (the Y path's is C0/19A7, before 19C7).
   if (roomHasFrame(fm) && !fm->gameOver && fm->menuFb && fm->f.vm && CtSceneExchange(fm->f.vm)
-      && !fm->fade.loading) {
+      && !fm->fade.inLoad) {
     fm->menu.phase = MENU_PHASE_OPENING; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on); fm->menu.screen = 0x07; fm->menu.exchOn = 2; fm->menu.exch68 = 0;   // (C0/0CCE is the next frame's)
     memcpy(fm->menuFb, fm->fb, (size_t)CAMW * CAMH * 3);
     if (getenv("CT_SHOPTRACE")) printf("exchange: f%d op C8 00 -> mode 5, screen $07 (bright %d, $0119 %02X)\n", fm->frameNo,
@@ -455,7 +458,7 @@ void frameMenuRequests(FieldMain* fm) {
   // with A = 0: the same C0/0C76 -> C0/0CC7 fade and C0/0CEA save as the shop and the naming. (From power-on `C8 41`
   // parks inside loc 0's C0/2848 ramp, and its fade starts when the ramp ends.)
   if (roomHasFrame(fm) && !fm->gameOver && fm->menuFb && fm->f.vm && CtSceneLoader(fm->f.vm) >= 0
-      && !fm->menu.ldrDone && fm->menu.ldrRebootPend == -2 && !fm->fade.loading) {
+      && !fm->menu.ldrDone && fm->menu.ldrRebootPend == -2 && !fm->fade.inLoad) {
     fm->menu.phase = MENU_PHASE_OPENING; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on); fm->menu.opt = 0; fm->menu.screen = 0x0E; fm->menu.loaderOn = 1; fm->probe.loaderShot = -1;   // (C0/0CCE: next frame)
     memcpy(fm->menuFb, fm->fb, (size_t)CAMW * CAMH * 3);
     if (getenv("CT_NAMETRACE")) printf("loader: f%d op C8 %02X -> mode 0, screen $0E\n", fm->frameNo, CtSceneLoader(fm->f.vm));
@@ -472,7 +475,7 @@ void frameMenuRequests(FieldMain* fm) {
   // & $3F` and `A = (operand ROL x3) & 3` = 3 -> mode 3 -> screen $0D (C2/808F), C0/0D1C's reload and C0/0D33's
   // handshake on the way back. (CT_NAMEAS under --selftest is the harness's bypass, further down.)
   if (roomHasFrame(fm) && !fm->gameOver && fm->menuFb && fm->f.vm && CtSceneNaming(fm->f.vm) >= 0
-      && !fm->fade.loading && !(fm->args.selftest && dbg.nameAs && *dbg.nameAs)) {
+      && !fm->fade.inLoad && !(fm->args.selftest && dbg.nameAs && *dbg.nameAs)) {
     fm->menu.phase = MENU_PHASE_OPENING; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on); fm->menu.opt = 0; fm->menu.screen = 0x0D; fm->menu.nameOn = 1;   // (C0/0CCE is the next frame's)
     fm->menu.nameId = CtSceneNaming(fm->f.vm) & 0x3F; fm->menu.name68 = 0; fm->menu.nameOut = 0;
     memcpy(fm->menuFb, fm->fb, (size_t)CAMW * CAMH * 3);
@@ -571,7 +574,7 @@ void frameWhoRuns(FieldMain* fm) {
     // C0/2848's ramp calls C0/881E alone (its d-pad gate shut: C0/284F `LDA $1F / PHA / STZ $1F`): no A handler, no box
     // flip, no decision reads the pad there.
     const uint8_t* pw = CtWramSys(fieldWram());
-    if (pw && !fm->fade.loading) {
+    if (pw && !fm->fade.inLoad) {
       fm->pad.pressed = (uint16_t)(pw[FR_PAD_DECODED_NEW] | (pw[FR_PAD_DECODED_NEW + 1] << 8));
       fm->pad.held = (uint16_t)(pw[BR_JOYPAD_HELD_WORD] | (pw[BR_JOYPAD_HELD_WORD + 1] << 8));
     }

@@ -99,6 +99,9 @@
 #include "treasure.h"
 #include "bank7f_ram.h"
 #include "frame_phases.h"
+#ifdef __APPLE__
+#include "macos.h"
+#endif
 #include "host_screen.h"
 
 // Picture placement (settings.h): fit (letterboxed), integer (the largest whole multiple of the lines) or stretched,

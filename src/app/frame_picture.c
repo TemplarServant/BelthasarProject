@@ -214,13 +214,13 @@ void frameScreenSetup(FieldMain* fm) {
   // The shared indirect HDMA bytes this picture's lines read ($7F:1520-1523, $7F:14F0-14F3): the next pass, run on a
   // copy of this WRAM and scene (ct_vm.c CtSceneHdmaAheadFrame), on the field's frames whose main loop ran
   // (g_vmTickedFrame). The copy takes the NEXT frame's C0/2848 test (the ramp's 2860 `CMP #0F`). field_hdma_tables.md.
-  if (fm->f.vm && fm->fade.loading && fm->fade.phase == FADE_IN && fm->fade.ramp) {
+  if (fm->f.vm && fm->fade.inLoad && fm->fade.phase == FADE_IN && fm->fade.ramp) {
     const uint8_t* rwn = CtWramSys(fieldWram());
     int nextLF = !(CtSceneSequence(fm->f.vm) >= 0 || CtSceneGateWarp(fm->f.vm) >= 0 || fm->fade.rampSkip || (rwn && rwn[FR_INIDISP_SHADOW] >= 0x0F));
     CtSceneSetLoadFadeIn(fm->f.vm, nextLF);
   }
   CtSceneHdmaAheadFrame((fm->f.sd && fm->f.vm && !fm->fight.phase && !fm->world.on && (!fm->menu.phase || fm->turn.held) && g_vmTickedFrame) ? fm->f.vm : NULL);
-  if (fm->f.vm) CtSceneSetLoadFadeIn(fm->f.vm, fm->fade.loading);  // (the live scene keeps this frame's until the next tick sets it)
+  if (fm->f.vm) CtSceneSetLoadFadeIn(fm->f.vm, fm->fade.inLoad);  // (the live scene keeps this frame's until the next tick sets it)
   g_vmTickedFrame = 0;
   // (g_bDriftAdj: at file scope since the loop's blocks moved out of main(), D8)
   fieldFightLinesFill(fm);                               // (its first reader: a shake of one layer moves the drift below)
@@ -312,7 +312,7 @@ void frameView(FieldMain* fm) {
   // The bottom lines drawn (a mod, settings.h fillBottomLines): at a room's bottom the picture's origin is held, so the
   // room's last row stays on the last line instead of the map row past it (the SNES's V-IRQ blanks 211-223) and the
   // objects move on the screen instead -- only when that row would be one of the mod's lines, never above the room's
-  // top. A fight draws over its arena raised by the same lines and lowers it back (bRaise, below).
+  // top. A fight draws over its arena raised by the same lines and lowers it back (view.raise, below).
   fm->view.fillHold = 0;                                 // (the lines the picture's origin moved up)
   if (((g_hostInteractive && CtSettingsGet()->fillBottomLines) || fieldTallOn(fm) || fieldTallBattle(fm)) && fm->f.vm && !fm->gameOver) {
     int last = fm->f.my1 - 1 - fm->view.camY;                    // the screen line of the room's last row
@@ -402,12 +402,12 @@ void framePictureBegin(FieldMain* fm) {
     if (g_tallBoxOn) g_fillBoxOn = 0; }
   fillBoxArenaRows(fm->f.vm && fm->fight.phase ? g_fightPic.page : NULL, fillArena);
   memcpy(gBattleFxArenaRows, fillArena, CAMH);
-  // Only while the battle module runs (the interactive battlePhase): the scroll records and the channels are the battle
+  // Only while the battle module runs (the interactive fight.phase): the scroll records and the channels are the battle
   // NMI's. The headless --battletest shot is composed after the synchronous run has ended, when they are not.
   fm->view.arenaShift = fm->f.vm && fm->fight.phase;
   fieldArenaScrollFrame(fm);   // the battle arena's scroll records.
   if (fm->view.raise) {                                    // (the picture held a line lower, a mod: its row y is the SNES's line
-    memmove(arenaD + fm->view.raise * 4, arenaD, sizeof arenaD - sizeof arenaD[0] * 4 * (size_t)fm->view.raise);   //  y - bRaise, and
+    memmove(arenaD + fm->view.raise * 4, arenaD, sizeof arenaD - sizeof arenaD[0] * 4 * (size_t)fm->view.raise);   //  y - view.raise, and
     memmove(arenaRow + fm->view.raise, arenaRow, (size_t)(CAMH - fm->view.raise));                                   //  takes its records)
     for (int y = 1; y < fm->view.raise; y++) { memcpy(arenaD + y * 4, arenaD, sizeof arenaD[0] * 4); arenaRow[y] = arenaRow[0]; }
   }
@@ -565,7 +565,7 @@ void frameRoomDrawn(FieldMain* fm) {
 void frameOverlays(FieldMain* fm) {
   const CtFrameMap* const map = &g_frameMap;
   // A closing decision box keeps its own page: the ROM keeps the page it was showing and lets the shrinking
-  // window clip it. `text.choice` is 0 whenever tbActive is 0, and tbActive drops on the first frame of the close
+  // window clip it. `text.choice` is 0 whenever text.active is 0, and text.active drops on the first frame of the close
   // ramp, so the latch text.wasChoice keeps a closing choice box out of the plain-text arm below (which draws from
   // `text.line`; a choice box pages with text.page instead).
   fieldTextBoxDraw(fm);   // the text box.
@@ -603,7 +603,7 @@ void frameOverlays(FieldMain* fm) {
 
   // ---- Battle HUD strip overlay (interactive): drawn over the composed (frozen) field from the frame the strip's
   // iris arms (battle_hud_band_anim.md); CtBattleHudRender clips to the band $CA1E/$CA1F describe, which irises about
-  // its centre. Phase 1 (command) is state-driven below; CT_BATTLEHUD_PHASE overrides. Never drawn outside battlePhase.
+  // its centre. Phase 1 (command) is state-driven below; CT_BATTLEHUD_PHASE overrides. Never drawn outside fight.phase.
   fieldBattleHudFrame(fm);   // the battle HUD's strip and band.
   // ...and the defeat wait's fade (C0/02B5 `DEC $19`) dims the whole picture, the fight's last sprites with the field.
   if (g_frameScreen.over == 1) { const CtFrameScreen* scr = &g_frameScreen;

@@ -2919,8 +2919,8 @@
       "mutations": [
         {
           "file": "src/app/frame_input.c",
-          "find": "  fm->fade.loading = ((fm->fade.phase == FADE_LOAD || (fm->fade.phase == FADE_IN && fm->fade.ramp)) && !fm->world.on && fm->f.vm != NULL);",
-          "replace": "  fm->fade.loading = 0;  /* MUT: the fm->fade.phase-in ramp runs the main loop, as it used to */",
+          "find": "  fm->fade.inLoad = ((fm->fade.phase == FADE_LOAD || (fm->fade.phase == FADE_IN && fm->fade.ramp)) && !fm->world.on && fm->f.vm != NULL);",
+          "replace": "  fm->fade.inLoad = 0;  /* MUT: the fm->fade.phase-in ramp runs the main loop, as it used to */",
           "why": "C0/0094 calls C0/2848 BETWEEN the load and the first main-loop frame, and that loop's body is `INC $19 / [STZ $1F] C0/881E / C0/00BF / C0/EC60` -- no C0/0097, so no joypad reaches the lead for the 15 ramp frames. Measured on this fixture (--hookpc 0097 / --hookpc 59D9 from saves/field_re/scene468_stairs_to_120.state, Right+B): the main loop is entered ZERO times between the commit (f20) and f67, while C0/59D9 runs on each of f52-f66. With the ramp live the lead runs straight through it and stages the next flight 5 frames after the previous load -- three warps in ten frames, the strobe the user reported ('the timing and the fade-out/fade-in in the scene transition')."
         }
       ],
@@ -46051,7 +46051,7 @@
         },
         {
           "file": "src/app/frame_input.c",
-          "find": "      && !fm->fade.loading && !(fm->args.selftest && dbg.nameAs && *dbg.nameAs)) {\n",
+          "find": "      && !fm->fade.inLoad && !(fm->args.selftest && dbg.nameAs && *dbg.nameAs)) {\n",
           "replace": "      && !(fm->args.selftest && dbg.nameAs && *dbg.nameAs)) {   /* MUT */\n",
           "why": "C0/0C76 runs on the C0/2848 ramp's frames: the open two frames early"
         },
@@ -49491,7 +49491,7 @@
         },
         {
           "file": "src/app/frame_room.c",
-          "find": "  if (!fm->fight.phase && fm->f.vm && fm->fade.phase != FADE_LOAD && !fm->reset.hold && (fm->stage.open <= 0 || fm->stage.e5Tick) && (fm->gate.phase != 3 || fm->gate.openFrame == fm->frameNo) && !fm->fade.entryFrame && !fm->stage.exited)",
+          "find": "  if (!fm->fight.phase && fm->f.vm && fm->fade.phase != FADE_LOAD && !fm->reset.hold && (fm->stage.open <= 0 || fm->stage.e5Tick) && (fm->gate.phase != 3 || fm->gate.openFrame == fm->frameNo) && !fm->fade.entryFrame && !fm->gate.leaves)",
           "replace": "  if (!fm->fight.phase && fm->f.vm)   /* MUT: every field-loop frame ticks */",
           "why": "the title and the loads tick: the clock runs ~2000 ahead by the world (the port before this fix) (re-aimed 2026-10-08 at the gate's new form: the entry-frame and stage-exit terms went with it)"
         }
@@ -49522,13 +49522,13 @@
       "mutations": [
         {
           "file": "src/app/frame_room.c",
-          "find": "  if (!fm->fight.phase && fm->f.vm && fm->fade.phase != FADE_LOAD && !fm->reset.hold && (fm->stage.open <= 0 || fm->stage.e5Tick) && (fm->gate.phase != 3 || fm->gate.openFrame == fm->frameNo) && !fm->fade.entryFrame && !fm->stage.exited)",
-          "replace": "    if (!fm->fight.phase && fm->f.vm && fm->fade.phase != FADE_LOAD && !fm->reset.hold && (fm->stage.open <= 0 || fm->stage.e5Tick) && (fm->gate.phase != 3 || fm->gate.openFrame == fm->frameNo) && !fm->stage.exited /* MUT */)",
+          "find": "  if (!fm->fight.phase && fm->f.vm && fm->fade.phase != FADE_LOAD && !fm->reset.hold && (fm->stage.open <= 0 || fm->stage.e5Tick) && (fm->gate.phase != 3 || fm->gate.openFrame == fm->frameNo) && !fm->fade.entryFrame && !fm->gate.leaves)",
+          "replace": "    if (!fm->fight.phase && fm->f.vm && fm->fade.phase != FADE_LOAD && !fm->reset.hold && (fm->stage.open <= 0 || fm->stage.e5Tick) && (fm->gate.phase != 3 || fm->gate.openFrame == fm->frameNo) && !fm->gate.leaves /* MUT */)",
           "why": "C0/2848's entry frame ticks again: every seed after the first load one ahead"
         },
         {
           "file": "src/app/frame_room.c",
-          "find": "&& !fm->fade.entryFrame && !fm->stage.exited)",
+          "find": "&& !fm->fade.entryFrame && !fm->gate.leaves)",
           "replace": "&& !fm->fade.entryFrame /* MUT */)",
           "why": "the reboot out of a $C3 stage ticks again: the title's seed and every credits page's one ahead"
         },
@@ -65123,8 +65123,8 @@
       "mutations": [
         {
           "file": "src/app/frame_room.c",
-          "find": "(fm->gate.phase != 3 || fm->gate.openFrame == fm->frameNo) && !fm->fade.entryFrame && !fm->stage.exited)",
-          "replace": "fm->gate.phase != 3 && !fm->fade.entryFrame && !fm->stage.exited)  /* MUT */",
+          "find": "(fm->gate.phase != 3 || fm->gate.openFrame == fm->frameNo) && !fm->fade.entryFrame && !fm->gate.leaves)",
+          "replace": "fm->gate.phase != 3 && !fm->fade.entryFrame && !fm->gate.leaves)  /* MUT */",
           "why": "no tick on the hand-off's frame: the clock a frame short from the warp on"
         },
         {

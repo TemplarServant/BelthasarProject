@@ -62,7 +62,7 @@ void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R, int sub) {
   }
   for (; line < 256; line++) { L[line] = (int16_t)l; R[line] = (int16_t)r; }
 }
-// ...and with the picture's origin held at a room's bottom (`hold` lines, the same mod: fillHold in the compose) the map and
+// ...and with the picture's origin held at a room's bottom (`hold` lines, the same mod: view.fillHold in the compose) the map and
 // the objects are that many lines lower than the SNES's, so the window rows the ROM placed on the screen move down with
 // them -- the iris stood above the gate it opens round. The lines above take the table's first.
 void fillWinRowsHold(int16_t* L, int16_t* R, int hold) {

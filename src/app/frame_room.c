@@ -134,7 +134,7 @@ void frameScriptRequests(FieldMain* fm) {
   // The reboot both of this frame's exits end in: C2/8320 (the menu shell) and $7E:303B (a $C3 sequence)
   // both finish `LDX #06FF / TXS / JML $C0:0000`, and C0/0000 -> C0/005D -> C0/0066 reads $0100.
   fm->reset.reboot = 0; fm->reset.loadedSlot = -1;
-  fm->stage.exited = 0;                     // this frame's reboot is a $C3 stage's / a gate warp's exit (the play clock)
+  fm->gate.leaves = 0;                     // this frame's reboot is a $C3 stage's / a gate warp's exit (the play clock)
   // ---- The load / new-game shell, menu mode 0 (disasm/notes/boot_loader.md) ----
   // Scene 0's `C8 41` opens menu mode 0 (C0/0CF8 -> C0/0D00); C2/8000's prologue runs the load list (screen $0E) or,
   // on a blank cart, the new-game wipe C2/956E and the reboot C2/832F. What reaches here is the shell's exit,
@@ -244,7 +244,7 @@ void frameTextLines(FieldMain* fm) {
   // The decision cursor is the ROM's $0163, moved by C0/1ADF (CtSceneDecisionInput) in C0/1927's slot
   // (`LDA $62 / BEQ ->192E / JSR C0/1ADF / RTS`). While $0162 != 0 that arm is the input frame: the
   // ordinary handler bails on the same byte (C0/1934), so the A press is never the box's $0134 latch and
-  // the d-pad never reaches the player. choiceSel is a view of $0163 for the renderer (below).
+  // the d-pad never reaches the player. text.choiceSel is a view of $0163 for the renderer (below).
   fm->text.dbx = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;   // ($0162 is read before `bx` exists below)
   fm->text.decision = fm->text.dbx ? fm->text.dbx[FR_DECISION_STATE] : 0;
 }
@@ -290,7 +290,7 @@ void frameLoopHead(FieldMain* fm) {
   }
   if (fm->f.vm && fm->text.decision && fm->nameId < 0 && !fm->turn.atbGate && !fm->gameOver && fm->turn.head)
     CtSceneDecisionInput(fm->f.vm, fm->pad.pressed, fm->pad.held);
-  // choiceSel is a view of the ROM's cursor line $0163 ($0164 = the first option line), for the
+  // text.choiceSel is a view of the ROM's cursor line $0163 ($0164 = the first option line), for the
   // renderer, which wants a 0-based option index.
   if (fm->text.decision && fm->f.vm) { const uint8_t* dz = CtSceneMem7E(fm->f.vm);
                        int ln = dz[FR_DECISION_CURSOR_LINE], first = dz[FR_DECISION_FIRST_LINE];
@@ -308,7 +308,7 @@ void frameTextAdvance(FieldMain* fm) {
   fm->text.close = fm->bx && fm->bx[MR_FIELD_TEXTBOX_STATE] == 0x0D;
   fm->text.wasActive = fm->text.active;
   // ...and whether the box that is closing was a decision box. `text.choice` is forced to 0 whenever
-  // tbActive is 0, and tbActive drops the moment the close ramp starts, so without a latch the
+  // text.active is 0, and text.active drops the moment the close ramp starts, so without a latch the
   // renderer forgets one frame too early -- see the draw below.
   if (fm->text.active) fm->text.wasChoice = fm->text.choice;
   else if (!fm->text.close) fm->text.wasChoice = 0;
@@ -356,16 +356,16 @@ void frameLead(FieldMain* fm) {
   fm->turn.locked = fm->f.vm && (!CtSceneExplore(fm->f.vm) || fm->turn.leadBusy);
   if (fm->f.vm) CtSceneLeadHostLive(fm->f.vm, !CtSceneExplore(fm->f.vm) || CtSceneMem7E(fm->f.vm)[0x0162] != 0);   // (the B0's 9E84, ct_vm.c)
   // Camera d-pad (C0/88EE): read on the camera flag (explore $011F, not a choice/naming box), not
-  // leadBusy, so the camera pans during a knockdown while the lead's own event fn holds it; the lead's
-  // movement below stays gated on !ctlLocked.
+  // turn.leadBusy, so the camera pans during a knockdown while the lead's own event fn holds it; the lead's
+  // movement below stays gated on !turn.locked.
   fm->lead.padX = 0; fm->lead.padY = 0; fm->lead.padRun = 0;
-  if (!fm->fight.phase && fm->f.vm && CtSceneExplore(fm->f.vm) && !fm->fade.loading && !fm->turn.held &&                          // frozen in battle
+  if (!fm->fight.phase && fm->f.vm && CtSceneExplore(fm->f.vm) && !fm->fade.inLoad && !fm->turn.held &&                          // frozen in battle
       !(fm->text.active && fm->text.choice) && fm->nameId < 0 && !fm->turn.atbGate) {   // ...and while C0/2848 holds $011F at 0
     leadPadRead(&fm->lead, CtSceneMem7E(fm->f.vm));
   }
   // field_camera_unification.md G.1.2: the lead's start-of-frame foot and this frame's post-collision scroll request go
   // to the VM camera tick (CtSceneCameraInput) before CtSceneTick. The request flows even while the lead is
-  // script-locked; the move stays gated on !ctlLocked.
+  // script-locked; the move stays gated on !turn.locked.
   fm->lead.camReqX = 0; fm->lead.camReqY = 0; fm->lead.startX = (int)fm->lead.px; fm->lead.startY = (int)fm->lead.py;
   fm->lead.fromX = fm->lead.px; fm->lead.fromY = fm->lead.py;            // the step this frame, for the door test (C0/9C5C -> 9CA1, below)
   // CT_DRIVEDBG=1: why the player is (not) moving this frame: every term of the movement gate below,
@@ -443,8 +443,8 @@ void frameLead(FieldMain* fm) {
   // player's own step moved the lead (C0/8A6D reaches 9C5C only on an accepted step). Not ported: the test against the
   // step's destination cell rather than the foot's.
   { const uint8_t* w17 = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;
-  // A textbox does not block the door (C0/9CA1 tests only the latch). `battlePhase` stands in for "the field main loop
-  // is not running", `ctlLocked` for "the player controller is not running" (C0/881E -> 8A6D -> 9C5C), and no $C3
+  // A textbox does not block the door (C0/9CA1 tests only the latch). `fight.phase` stands in for "the field main loop
+  // is not running", `turn.locked` for "the player controller is not running" (C0/881E -> 8A6D -> 9C5C), and no $C3
   // stage: a stage runs instead of the field's main loop. field_exit_scan_guard.md.
   if (!fm->fight.phase && !fm->turn.locked && fm->stage.open <= 0 && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->turn.body && (fm->lead.dx || fm->lead.dy) && (fm->lead.px != fm->lead.fromX || fm->lead.py != fm->lead.fromY)) {
     // An exit only stages: the drain commits at black and the one handler below (CtScenePollLocChange) reads
@@ -474,7 +474,7 @@ void frameTick(FieldMain* fm) {
   if (fm->stage.e5Tick) fm->stage.e5TickFrame = fm->frameNo;
   if (fm->stage.e5FieldWaits > 0 && --fm->stage.e5FieldWaits == 0 && fm->f.vm) {         // the last wait over: C0/263D and the JML's C3/0038
     uint8_t* ew = CtSceneMem7E(fm->f.vm); ew[FR_IRQ_SERVICE_OFF] = 0x80; ew[FR_SEQUENCE_ENTRY] = (uint8_t)fm->stage.e5Seq; }
-  if (!fm->fight.phase && fm->f.vm && fm->fade.phase != FADE_LOAD && !fm->reset.hold && (fm->stage.open <= 0 || fm->stage.e5Tick) && (fm->gate.phase != 3 || fm->gate.openFrame == fm->frameNo) && !fm->fade.entryFrame && !fm->stage.exited)
+  if (!fm->fight.phase && fm->f.vm && fm->fade.phase != FADE_LOAD && !fm->reset.hold && (fm->stage.open <= 0 || fm->stage.e5Tick) && (fm->gate.phase != 3 || fm->gate.openFrame == fm->frameNo) && !fm->fade.entryFrame && !fm->gate.leaves)
     CtMenuClockTick(fm->gate.phase == 3 ? g_gwWram : CtSceneMem7E(fm->f.vm));   // (the warp's own image from its hand-off on)
   if (fm->pauseEnd) fm->s7[FR_PLAY_CLOCK_PAUSE] = 0;           // C0/1913 STZ $0407, after this frame's NMI
   // The field's legs do not run on the overworld: the world owns $7E:0B30..$1B2F (its 64 object blocks), which holds
@@ -490,7 +490,7 @@ void frameTick(FieldMain* fm) {
   // C0/2848's ramp calls C0/00BF every iteration but not on its entry frame (2848 `JSR C0/286C`, the draw
   // pipeline alone), so the new location's objects run their scripts and animate while it fades up; only the
   // main loop's own legs are missing (CtSceneSetLoadFadeIn).
-  if (fm->f.vm) CtSceneSetLoadFadeIn(fm->f.vm, fm->fade.loading);
+  if (fm->f.vm) CtSceneSetLoadFadeIn(fm->f.vm, fm->fade.inLoad);
   // ...and frozen while an op-0xFF sequence is parked and on the frame its reboot is taken. C0/3FD3-3FE0 is `JSR C0/0B4E
   // / LDX #06FF / TXS / JML $C3:0000`: the field main loop is left for good, and nothing of it (no script, no mover,
   // no pending change's drain) runs again until C0/0000 loads whatever $0100 says.

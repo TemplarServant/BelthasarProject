@@ -281,7 +281,7 @@ void fieldSpriteOwners(FieldMain* fm) {
 // The sprites of this picture (g_fieldObjs): the field NMI that shows it ships the pass's OAM (C0/EB89 JSR C0/ECA3) and OBJ
 // tiles (EB8C JSR C0/B1B2), except where a tilemap job takes that NMI ($46: C0/EAD1-EB6B end `BRL EC15`, past both, as past the
 // CGRAM's C0/712E). That picture keeps the sprites the NMI before it shipped, and what the mods draw by the pass keeps its
-// last place with them (objsHeld: fieldSpriteOwners; modObjsHeld: fieldWideObjsDraw, fieldTallObjsFill). After F9 the last places are
+// last place with them (figs.objsHeld: fieldSpriteOwners; figs.modObjsHeld: fieldWideObjsDraw, fieldTallObjsFill). After F9 the last places are
 // another moment's, so the mods' are taken from the restored pass. field_caption_plane.md sec. 11.
 void fieldNmiObjs(FieldMain* fm) {
   const uint8_t job = CtSceneMem7E(fm->f.vm)[FR_NMI_TILEMAP_JOB];
@@ -315,7 +315,7 @@ void fieldPollEvents(FieldMain* fm) {
   fieldPadTest(0);
   while (SDL_PollEvent(&fm->e)) {
     hostCursorEvent(&fm->e);
-    if (fm->e.type == SDL_QUIT) fm->running = 0;           // window X: quit only (never resolves a battle -- see battlePhase)
+    if (fm->e.type == SDL_QUIT) fm->running = 0;           // window X: quit only (never resolves a battle -- see fight.phase)
     else if (fieldPadEvent(&fm->e)) continue;              // a controller came or went, or it is controller 2's button
     else if (fm->e.type == SDL_CONTROLLERBUTTONDOWN) {
       if (!g_padUsed) { g_padUsed = 1; CtTouchPadReset(); }   // the controller in use: the touch pad hides
@@ -339,7 +339,7 @@ void fieldPollEvents(FieldMain* fm) {
       if (k == SDLK_AC_BACK && CtOverlayAvailable()) { fm->optionsReq = 1; continue; }   // the Back button: the options
   #endif
       if (k == SDLK_ESCAPE) fm->running = 0;
-      if (k == SDLK_F8) fm->fight.endReq = 1;                 // consumed only while battlePhase (below)
+      if (k == SDLK_F8) fm->fight.endReq = 1;                 // consumed only while fight.phase (below)
       // The pad buttons this key is bound to (settings.h). The pad word is the level fieldKeyPad reads; a key that went
       // down and up again inside the frame has no level left, and is in the word through this.
       fm->pad.tap |= fieldKeyPadOf(fm->e.key.keysym.scancode);
@@ -470,7 +470,7 @@ void fieldNmiFrame(FieldMain* fm) {
   // (Not while a $C3 program or the warp owns the machine: the field's C0/ECCC never runs there. C0/260E's waits before
   // entry 5's JML are the field's frames. The jump's own frame (LEAVE_BLACK: C0/3FD3's C0/0B4E and the JML land before line
   // 211) and a stage's reboot frame (`JML $C0:0000` -> C0/005D's C0/0B4E) have none either. field_bg_anim.md.)
-  const int irqStage = (fm->stage.open > 0 && fm->stage.e5TickFrame != fm->frameNo) || fm->gate.phase == 3 || fm->leaving.step == LEAVE_BLACK || fm->stage.exited;
+  const int irqStage = (fm->stage.open > 0 && fm->stage.e5TickFrame != fm->frameNo) || fm->gate.phase == 3 || fm->leaving.step == LEAVE_BLACK || fm->gate.leaves;
   if (!dbg.noAnim && !irqLoad && !fm->irq.loadWas && !irqStage)
     fm->view.bgDirty |= fieldPicIrq(fm->f.sd, bw, fm->frameNo, FIELD_IRQ_ROOM);                  // C0/ECDB-ED08: the IRQ's `LDA $0153 / AND #01 / BNE`
   else if (dbg.noAnim && !irqLoad && !fm->irq.loadWas && !(bw[FR_IRQ_SERVICE_OFF] & 0x80) && !(bw[FR_HDMA_BUILD_FLAGS] & 0x01))

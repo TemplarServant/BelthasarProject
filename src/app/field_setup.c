@@ -111,7 +111,7 @@ void fieldStateInit(FieldMain* fm) {
                                    //   ticking; 2 = (b) the screen fade, world still ticking
   fm->defeat.bri = 15;                //   the $0119 analogue drained one step per frame during (b)
   // ---- Battle phase (op-0xD8 handoff -> JSL C1/0000) ----
-  // While battlePhase != 0 the field's per-frame pipeline is skipped, but compose/present still runs: the ROM battle plays
+  // While fight.phase != 0 the field's per-frame pipeline is skipped, but compose/present still runs: the ROM battle plays
   // on the live field map. One CtBattleTick a frame; on the end frame fieldBattleFinish runs (ack + C0/0283), so the
   // parked op 0xD8 sees $0118 with no VM tick in between. F8 = the ROM's controller-2 debug instant end (C1/8357).
   fm->fight.phase = 0;  memset(&fm->fight.host, 0, sizeof fm->fight.host);
@@ -344,7 +344,7 @@ void fieldStateInit(FieldMain* fm) {
   fm->probe.menuSaveOk = 0;                // scripted R+A -> Save screen 6 reads the 3 SRAM slots (all empty)
   memset(fm->probe.menuHp, 0, sizeof fm->probe.menuHp);         // Crono cur/max, Marle cur/max (for the verdict line)
   fm->probe.battleFrame = 0;           // --battletest: the frame the battle module ran (0 = not yet)
-  fm->probe.battleResolved = 0; fm->probe.battleResolveFrame = 0;  // set the frame an interactive battle hands back (battlePhase
+  fm->probe.battleResolved = 0; fm->probe.battleResolveFrame = 0;  // set the frame an interactive battle hands back (fight.phase
                                    // 1->0), for the post-victory return probe (battle_forest_return.md AD.5 step 6)
   fm->pan.on = 0; fm->pan.t = 0;   // new-game 1000 A.D. overworld intro: 1 = the scripted pan is running; pan.t = its frame
   // One-shot for the boot cinematic. `newGame` is a session flag that is never consumed, and every exit goes

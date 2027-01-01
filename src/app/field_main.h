@@ -101,7 +101,9 @@ typedef struct {
   unsigned rng;
 } RunLeadPose;
 
-// Who may act in this frame: the gates frameWhoRuns sets (the lead's own, in frame_room.c) and every phase after it reads.
+// Who may act in this frame. `held` (a menu fading over the room, the Start pause), with `resume` and `entry`, is set first, in
+// frameTransition and by the menu's requests; frameWhoRuns sets from it what of the main loop runs (`head`, `body`, `stepHeld`);
+// frame_room.c adds the prompt's and the lead's own gates.
 typedef struct {
   int head, body, stepHeld, atbGate, leadBusy, locked, held, heldPre, resume, entry;
 } RunTurn;
@@ -128,11 +130,19 @@ typedef struct {
 enum { FADE_NONE, FADE_OUT, FADE_IN, FADE_LOAD };   // (LOAD: black, the place being loaded)
 // The picture's fade: a location change's, and the ramp a load ends with.
 typedef struct {
-  int phase, level, landedAt, ramp, rampSkip, byRom, loading, entryFrame, loadAtTop, sweepDue;
+  int phase;        // FADE_*
+  int level;        // the brightness, 0 to 15
+  int landedAt;     // the frame the place landed on (C0/2848's entry)
+  int entryFrame;   // 1 on that frame: the room's own loop does not run in it
+  int ramp, rampSkip;
+  int byRom;        // the game's own fade moves the brightness, not the host's
+  int inLoad;       // a room's load and the ramp that follows it, both: the main loop is still in C0/2824
+  int loadAtTop, sweepDue;
 } RunFade;
 
 enum { NEXT_NONE, NEXT_ROOM, NEXT_WORLD, NEXT_ROOM_FROM_WORLD };
-// The place the game is about to go to, kept from the fade out's start to the load.
+// The place the game is about to go to, kept from the fade out's start to the load (stateLoc longer: a restored snapshot's,
+// until the arrival's fade is over).
 typedef struct {
   int kind, world, dest, facing, hasFlags, stateLoc;
   int f9Until;   // F9 pressed on a loading frame: the frame it is given up on; -1 none
@@ -144,13 +154,14 @@ typedef struct {
 // A $C3 sequence stage (op 0xFF below $80): which one, and what its native program is doing.
 typedef struct {
   int id, open, openFrame, hold, seen, fadeAt, bri0, raceOn, raceEnded, endOn, endEnded, e5FieldWaits, e5Seq, e5TickFrame;
-  int e5Tick, exited;
+  int e5Tick;
 } RunStage;
 
 // The gate warp (op 0xFF $80-$8F, bank $FD).
 typedef struct {
   CtGwarp *native;
   int nativeState, openFrame, phase, counter, op, loop, setup, id;
+  int leaves;   // this frame's reboot is the warp's end
 } RunGate;
 
 // The text box: the line being shown, its pages, its pauses, the choice in it.
@@ -272,7 +283,7 @@ typedef struct FieldMain {
   const uint8_t *bx;
 } FieldMain;
 
-// main()'s C0/011B save block (mSave) (the host).
+// The C0/011B save block (mSave, field.c).
 typedef struct {                         // the C0/011B save block, mirrored on the live values:
   int valid;                     //   $0102-4 lead tile/facing (written into the $7E image),
   double px, py;                 //   the player's own position ($7F1D09/0F/15, the three slots' position words

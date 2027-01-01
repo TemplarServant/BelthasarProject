@@ -278,20 +278,6 @@ uint32_t ctFnv32(const uint8_t* p, size_t n) {          // FNV-1a, the suite's u
 // The world runs on the host's WRAM (worldInit): the song shadows and the sound mailbox are CPU-global, and CtWram's
 // flat 128 KB ($7E at 0, $7F at 0x10000) is the view world.c's `ram + 0x10000 + pc` script reads want. It is never
 // freed here; it outlives every world and scene, as WRAM does.
-// Painted cells (the scene adjustments, a mod): tools/map_editor.py paints blocks into the cells past a world map's own
-// patch and saves ct_mapedits.dat: "CTME", u32 version, u32 count, [version 2: u8 fill[8], the era each world's sides
-// are filled from, 0xFF = the default], then per edit u8 world, u8 layer (0 BG1, 1 BG2), u8 x, u8 y (the 96 x 64 grid),
-// u8 block, u8 0. Read from CT_MAPEDITS, else the working folder, else the executable's, and re-read every 60 frames.
-// The sides are the fill era's grids (600 A.D. by default) with the painted cells over them, drawn with the patch
-// world's own blocks and tiles.
-FILE* mapEditsOpen(void) {
-  const char* e = getenv("CT_MAPEDITS");
-  if (e && *e) return fopen(e, "rb");
-  FILE* f = fopen("ct_mapedits.dat", "rb");
-  if (!f) { char* base = SDL_GetBasePath(); char path[1024];
-            snprintf(path, sizeof path, "%sct_mapedits.dat", base ? base : ""); SDL_free(base); f = fopen(path, "rb"); }
-  return f;
-}
 static int pkAt = -1;
 
 // What a test does to the game on a frame of its choice, then the lockstep oracle's frame.
@@ -428,7 +414,7 @@ void frameShots(FieldMain* fm) {
   // battle_entry_camera.md D.1 test surface (opt-in): CT_BATTLESHOT_FIELD=<path> [+ CT_BATTLESHOT_FIELD_AT=<frame>,
   // default: every armed frame, last write wins] dumps this composed frame (field bg at camx/camy, then the
   // combatants). Only an interactive entry reaches here: --battletest/--selftest resolve the fight synchronously
-  // (CtBattleRun, battlePhase 0). Independent of the headless battleShotAtCb/CT_BATTLESHOT_AT hook.
+  // (CtBattleRun, fight.phase 0). Independent of the headless battleShotAtCb/CT_BATTLESHOT_AT hook.
   { const char* fp = getenv("CT_BATTLESHOT_FIELD");
     if (fp && fm->fight.phase) {
       const char* fat = getenv("CT_BATTLESHOT_FIELD_AT");
@@ -441,14 +427,14 @@ void frameShots(FieldMain* fm) {
         printf("battleshotfield: f%d fnv=%08X%s\n", fm->fight.host.frames, ffnv, g_bhudShotBand);
         // a specific target frame (CT_BATTLESHOT_FIELD_AT set) is the regression-check use: exit once fired
         // so a headless run terminates (there is no --frames cap outside --selftest, which this mode must not
-        // set: selftest forces the synchronous battle path, defeating battlePhase).
+        // set: selftest forces the synchronous battle path, defeating fight.phase).
         if (fat) fm->running = 0;
       }
     }
   }
   // ---- CT_FIELDSHOT=<path> [+ CT_FIELDSHOT_AT=<frameNo>]: dump the composed field frame (terrain +
   // sprites at the live render camera) at any field frameNo, pre-battle included (unlike
-  // CT_BATTLESHOT_FIELD, which is battlePhase-only), e.g. the op-0xE7 pre-battle camera glide
+  // CT_BATTLESHOT_FIELD, which is fight.phase-only), e.g. the op-0xE7 pre-battle camera glide
   // (battle_entry_camera.md A.2). Exits once the AT frame fires.
   { const char* fsp = getenv("CT_FIELDSHOT");
     if (fsp) {

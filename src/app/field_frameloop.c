@@ -416,7 +416,7 @@ static const char* fieldFrameOwner(const FieldMain* fm) {
     return fm->menu.shopOn ? "shop" : fm->menu.nameOn ? "naming" : fm->menu.exchOn ? "party exchange"
          : fm->menu.savePtOn || fm->menu.loaderOn ? "save list" : "menu";
   if (fm->gate.phase || (fm->f.vm && CtSceneGateWarp(fm->f.vm) >= 0)) return "gate";
-  if (fm->fade.phase || fm->next.kind || fm->reset.hold || fm->fade.entryFrame || fm->fade.loading) return "transition";
+  if (fm->fade.phase || fm->next.kind || fm->reset.hold || fm->fade.entryFrame || fm->fade.inLoad) return "transition";
   if (fm->world.on) {
     if (fm->world.run.gaugePh) return "time gauge";
     if (fm->world.run.mapPh) return "map";
@@ -561,7 +561,7 @@ void fieldGateWarpFrame(FieldMain* fm) {
     if (c >= 0 && gw) { gw[FR_GWARP_NMI_COUNT] = (uint8_t)c; gw[FR_GWARP_NMI_COUNT + 1] = (uint8_t)(c >> 8); }   // (flow only: black)
     if (c >= fm->gate.loop) {                        // FD/EAC8 blank, FD/EAB7 restore, JML $C0:0000
       if (gw) memcpy(gw + 0x10000, gw + 0x10000 + 0x74B3, 0x200);
-      CtSceneGateWarpDone(fm->f.vm); fm->gate.phase = 0; fm->reset.reboot = 1; fm->stage.exited = 1;
+      CtSceneGateWarpDone(fm->f.vm); fm->gate.phase = 0; fm->reset.reboot = 1; fm->gate.leaves = 1;
       printf("gatewarp: op-0xFF %02X ran %d frames -> JML C0:0000\n", fm->gate.op, fm->gate.counter);
     }
   }

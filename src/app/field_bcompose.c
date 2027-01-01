@@ -74,7 +74,7 @@ static void battleArenaLevels(uint8_t level[CAMW * CAMH], const FieldMain* fm, c
   memset(level, 0, (size_t)CAMW * CAMH);
   if (dbg.noFg) return;
   for (int y = 0; y < CAMH; y++) {
-    const int ry = y + fm->view.raise < CAMH ? y + fm->view.raise : CAMH - 1;   // (raised: the SNES's line y is the held row y + bRaise)
+    const int ry = y + fm->view.raise < CAMH ? y + fm->view.raise : CAMH - 1;   // (raised: the SNES's line y is the held row y + view.raise)
     const int mz = g_bMosOn ? g_bMosSize[y] : 1;     // (under the mosaic the tile on top of a block is its first pixel's, on
     const int sy = mz > 1 ? g_bMosSrc[y] : y;        //  the anchored row: battleMosaicApply)
     for (int x = 0; x < CAMW; x++) {
@@ -282,7 +282,7 @@ static void battleBootPieces(CtFramePieces* fp, const CtFrameObjs* fo, CtMotFram
   }
 }
 
-// The effect on a held picture's line y < bRaise (`top`: those lines, W wide): the SNES's line y - bRaise, above its first.
+// The effect on a held picture's line y < view.raise (`top`: those lines, W wide): the SNES's line y - view.raise, above its first.
 static void battleRaisedLine(const FieldMain* fm, uint8_t* top, int W, int x0, int y, const uint8_t* cov) {
   static CtBattleFxLine fx;
   if (CtBattleFxBandLine(&fx, W, &g_frameFight, &g_fightPic.host, x0, y - fm->view.raise)) CtBattleFxLineDo(&fx, top + (size_t)y * W * 3, cov, 1);
@@ -291,7 +291,7 @@ static void battleRaisedLine(const FieldMain* fm, uint8_t* top, int W, int x0, i
 // main()'s frame loop, the block under `if (fm->fight.compose)`: moved out unchanged (D8).
 // The arena's map -- the canvas, its priority tiles, the bake's coverage, level maps and screens -- is the frame's map part
 // (frame.h CtFrameMap), read at the fight's own crop: the 256 view's camera (fm->view.camX, the widescreen's shift undone by
-// fieldWideSides) and the rows' records (arenaD), raised by bRaise. A layer's own pixels (map_layers.h CtMapLayersAlone)
+// fieldWideSides) and the rows' records (arenaD), raised by view.raise. A layer's own pixels (map_layers.h CtMapLayersAlone)
 // and the six layers past the room's edge (CtFieldSceneLayers) are other pictures, not the map's.
 void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, const CtFrameMap* map, uint8_t* fb) {
   if (g_picUnseen) { g_bFieldOam = NULL; return; }   // (nobody looks)
@@ -299,9 +299,9 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   static uint8_t fxFrontFb[CAMW * CAMH * 3]; int fxFrontOn = 0;
   static uint8_t cvwin[CAMW * CAMH];               // the arena composite's main-screen layer under the camera window
   const uint8_t* bmem = P->page;
-  // The picture held a line lower (the bottom lines drawn, a mod: fillHold above). The arena is drawn at the held
+  // The picture held a line lower (the bottom lines drawn, a mod: view.fillHold above). The arena is drawn at the held
   // origin; what the fight places on the screen (the combatants, the effects' sprites and BG3, the cursors, the
-  // numbers) is drawn over the arena raised by bRaise, as the SNES has it, and the whole is lowered back before the
+  // numbers) is drawn over the arena raised by view.raise, as the SNES has it, and the whole is lowered back before the
   // screen-fixed boxes: the fight moves with its arena, as the field's objects do.
   static uint8_t bRaiseTop[CAMW * 16 * 3];
   const size_t bRow = (size_t)CAMW * 3;

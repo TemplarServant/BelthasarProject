@@ -11,7 +11,7 @@ enum {
   MENU_PHASE_NONE,      // no menu
   MENU_PHASE_OPENING,   // asked for: the room or the world fades out behind it
   MENU_PHASE_SHELL,     // on the screen
-  MENU_PHASE_RESUME,    // gone: the room or the world fades back in, held still
+  MENU_PHASE_RESUME,    // gone: the room fades back in, held still; the world fades in and runs
   MENU_PHASE_CLOSING,   // its own fade out
   MENU_PHASE_RELOAD,    // black: what it overwrote is loaded again
   MENU_PHASE_PAUSE,     // C0/18D9's Start pause: the room held, no menu behind it (field_flow.c fieldPauseInput)

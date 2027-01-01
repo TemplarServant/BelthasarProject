@@ -70,7 +70,7 @@
 #include "menu_ram.h"
 #include "battle_ram.h"
 
-// The frame loop's world branch (inWorld, no menu phase 2/4/5): moved out of main() unchanged (D8); main() goes on
+// The frame loop's world branch (world.on, no menu phase 2/4/5): moved out of main() unchanged (D8); main() goes on
 // to the next frame after it, as the branch's own `continue` did.
 // CT_OWLANDCMP=1: on every lit frame of the walkable world, the cells the 224 lines show as the ROM streams them against
 // the whole world's (host_world.c owLandCompare); one line at the exit.
@@ -381,7 +381,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   frameClose(fm);
   if (fm->args.worldTest && fm->probe.worldStage == 3) {               // returned to the overworld: the loop is closed
     // CtAnimDrawPass bails after 128 links rather than hang on a malformed $0E81 chain. Reporting how often it
-    // did shows the guard is not hiding a broken draw list (the !inWorld gate keeps the overworld off $0E00).
+    // did shows the guard is not hiding a broken draw list (the !world.on gate keeps the overworld off $0E00).
     extern int gCtDrawRunaway;   // src/core/room/move.h -- the host does not include it, so declare it here
     printf("worldtest: draw-pass runaway trips: %d (0 = the $0E00 draw list stayed well-formed)\n", gCtDrawRunaway);
     printf("worldtest: PASS -- house -> overworld -> Truce market -> overworld; player (%d,%d) cam (%d,%d)\n",

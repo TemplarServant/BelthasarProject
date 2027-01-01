@@ -65,7 +65,7 @@ void fieldAudioFrame(FieldMain* fm, Field* fq) {
       } } }
   // C2/0454: the overworld post is gated on $1BEC (C2/0458 `LDA $1BEC / BEQ`, C2/045D `LDA #FF / STA $1BEC`, C2/0462
   // `JSL C7/0004`, C2/0466 `STZ $1BEC`; CtWorldSoundRequest, C2/2ED9, sets it to 1), so the gate applies only while
-  // inWorld. Not while a stage program owns the SPC (gate.native), nor while the menu program runs: its posts are inline
+  // world.on. Not while a stage program owns the SPC (gate.native), nor while the menu program runs: its posts are inline
   // (C2/EB03, C2/EB1A) and a throttled one (C2/EB0E BNE) ships nothing. audio_commands.md.
   // The menu block's two waits on the overworld (C2/252F, C2/257F `LDX #0011 / JSR C2/0454`) are that same loop: a look
   // after each of their 17 NMIs, menuT 2..18 here (the pass before this frame's was the wait's 1..17).

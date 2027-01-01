@@ -168,7 +168,7 @@ static void fieldActorsFill(FieldMain* fm) {
   // frame on the Y sort (CT_DRAWLISTDBG names both).
   fieldFrameLegsFrame(fm);   // the frame legs' check.
   // Battle compose: the module wipes the field object arrays at boot (C1:CE04; battle_stance.md addendum (1)), so the
-  // field sprite draw and the occluder stencil pass are skipped and the stance is drawn instead -- in battlePhase and on
+  // field sprite draw and the occluder stencil pass are skipped and the stance is drawn instead -- in fight.phase and on
   // the headless --battletest CT_BATTLESHOT frame. The defeat sequence C0/02A0 draws nothing of the field's either: the
   // OAM is the battle's last, less the four entries C0/18C1's C0/B262 hides, over the field C0/0905 restored.
   fm->fight.defeatHold = fm->gameOver && !fm->fight.phase && fm->f.vm;
@@ -247,7 +247,7 @@ static void fieldBoxFill(FieldMain* fm) {
   // ---- dialogue box overlay: decision box (cursor) or line-scrolled text (typewriter) ----
   // The band is this iteration's $0127: the window's HDMA tables are built by C0/00C7's `JSL FD/C2C1` (FD/CFCF or
   // FD/D27E, both `LDA $0127`) after C0/00A4's box machine stepped the ramp (C0/1FFF `INC $27`, C0/2036 `DEC $27`), so
-  // tbAnim is read again here (textbox.md, "Window geometry").
+  // text.anim is read again here (textbox.md, "Window geometry").
   if (fm->f.vm) fm->text.anim = CtSceneMem7E(fm->f.vm)[MR_FIELD_TEXTBOX_HEIGHT];
   // ...and the window's side is the machine's $0126 (1 = top, 2 = bottom), the byte C0/1FCD resolves and C0/1985 flips
   // on Y. The layout's own speaker rule above only places a window the machine has not created yet ($0126 = 0, while

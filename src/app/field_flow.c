@@ -109,12 +109,12 @@ void fieldPauseInput(FieldMain* fm) {
     if (start) {                                             // C0/190F: the same pass goes on into the loop's other legs
       roomPauseEnd(fm->s7, fm->f.vm);
       fm->menu.phase = MENU_PHASE_NONE; fm->turn.held = fm->turn.heldPre = 0;
-      fm->pauseEnd = 1;                                      // C0/1913 STZ $0407: after the clock's tick of this frame (the host)
+      fm->pauseEnd = 1;                                      // C0/1913 STZ $0407: after the clock's tick of this frame
     } else roomPauseHold(fm->s7, fm->f.vm);
     return;
   }
   if (!start || fm->menu.phase || !fm->f.vm || fm->world.on || fm->fight.phase || fm->gameOver) return;
-  if (!roomPauseMayStart(fm->s7, fm->f.vm) || fm->fade.phase == FADE_LOAD || fm->fade.loading || fm->fade.entryFrame || fm->reset.hold
+  if (!roomPauseMayStart(fm->s7, fm->f.vm) || fm->fade.phase == FADE_LOAD || fm->fade.inLoad || fm->fade.entryFrame || fm->reset.hold
       || fm->fightEnd.hold > 0 || fm->turn.held) return;
   roomPauseStart(fm->s7, fm->f.vm, CtJoypadPort(fm->pad.serial));
   fm->menu.phase = MENU_PHASE_PAUSE; fm->turn.held = 1;
@@ -611,7 +611,7 @@ void fieldResumeEnd(FieldMain* fm) {
 
 // main()'s frame loop: the door machine C0/0D3E ($0117 bit 4 / $015B). Moved out unchanged (D8).
 void fieldDoorFrame(FieldMain* fm) {
-  if (fm->f.vm && fm->f.sd && roomHasFrame(fm) && !fm->fade.loading && CtSceneShop(fm->f.vm) < 0 &&
+  if (fm->f.vm && fm->f.sd && roomHasFrame(fm) && !fm->fade.inLoad && CtSceneShop(fm->f.vm) < 0 &&
       fm->turn.head && !(CtSceneMem7E(fm->f.vm)[0x0117] & 0x80)) {
     fieldDoorService(fieldWram(), fm->frameNo, dbg.trigDbg != NULL);
   }
@@ -797,7 +797,7 @@ void fieldFadeFrame(FieldMain* fm) {
             worldOverlayIntroSeed(&fm->world.data);
             // ...and the camera of the same instant (saves/field_re/start_scene.state f0: $20 = 0178, $26 = 014B, $E3 = 2F, $E7 = 29).
             // From here the pan is the cutscene's own object scripts -- C2/066C / C2/0568 scroll $20/$26 and keep
-            // the cells $E3/$E7 (see the ngIntro frame below) -- so the cells must be the camera's, as the ROM's are.
+            // the cells $E3/$E7 (see the pan.on frame below) -- so the cells must be the camera's, as the ROM's are.
             uint8_t* pr = fm->world.data.wram;
             for (int b = 0; b < 4; b += 2) {             // (the bootstrap path's cells are worldEnterAt's)
               pr[WR_VIEW_COL + b] = (uint8_t)(NG_PAN_START_X >> 3); pr[WR_VIEW_COL + 1 + b] = (uint8_t)(NG_PAN_START_X >> 11);
@@ -811,7 +811,7 @@ void fieldFadeFrame(FieldMain* fm) {
           }
         }
         // interactive) object seed for the intro cutscene's flock+fair spawner-master seed (pc=06CD).
-        // Interactive overworld entry (ngIntro==0) leaves the sparse base seed intact -> no fair, gulls->0.
+        // Interactive overworld entry (pan.on==0) leaves the sparse base seed intact -> no fair, gulls->0.
         g_owNoMarker = fm->pan.on ? 1 : 0;              // era-OBJ suppression tracks cutscene mode ($027C=0):
         // 1 = the intro pan + its post-pan fade-out (non-interactive); 0 = an interactive overworld entry
         // (a normal door/world-exit), where the "1000 A.D." placard is allowed once the player idles >=84.
@@ -1034,7 +1034,7 @@ void fieldSequenceFrame(FieldMain* fm) {
     stageOpenSpcLead(fm->sound.spc, fm->stage.id);
     const uint8_t e5Was0384 = w[FR_SEQUENCE_ENTRY];
     if (CtEntry5StageOpen(w, (uint8_t)fm->stage.id, &rio) == 0) {
-      w[FR_SEQUENCE_ENTRY] = e5Was0384;                    // (C3/0038's store comes after C0/260E's waits: e5FieldWaits)
+      w[FR_SEQUENCE_ENTRY] = e5Was0384;                    // (C3/0038's store comes after C0/260E's waits: stage.e5FieldWaits)
       fm->stage.open = seqEntry + 1; fm->stage.endOn = 6; fm->stage.endEnded = 0;
       long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
       if (orb && orl > ROM_SEQ_PACKET_PTRS + 5) {

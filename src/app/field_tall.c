@@ -212,7 +212,7 @@ int fieldTallViewY(const Field* f, int H, int camy) {
 // it), drawn over the band's map the way the sides draw the objects past the view (fieldWideLatchFrame): from the sprite
 // sheets, picture only. An object the ROM draws this frame (its draw gate, figs.pose; the lead's $0F01) shows the frame
 // the view shows, so a sprite crossing the view's edge goes on whole; one outside the ROM's window ($1B00 bit 7 clear:
-// C0/A88D latches only near the view) is animated by its own playback (tallPlay), as the sides' are, and nothing is
+// C0/A88D latches only near the view) is animated by its own playback (figs.tallPlay), as the sides' are, and nothing is
 // written. Its colours are its OBJ palette row ($0F81,X), or outside that window those the mods keep for it (fieldWideObjRow);
 // its halves' priorities the stored pair $0C00 / $0C01: a
 // priority-0/1 half loses to BG1/BG2 where the bake's level says so (the stencil), and BG1/BG2's priority tiles and
@@ -338,7 +338,7 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows
 static void fieldTallMosaic(const FieldMain* fm, int w, int H, int vy) {
   for (int r = H - 1; r >= 0; r--) {                 // (upwards: a block's first line is read before it is written)
     if (r == vy + CAMH - 1) { r = vy; continue; }
-    const int up = r < vy, y = r - vy - fm->view.raise, e = up ? 0 : CAMH - 1 - fm->view.raise;   // (the SNES's lines: bRaise)
+    const int up = r < vy, y = r - vy - fm->view.raise, e = up ? 0 : CAMH - 1 - fm->view.raise;   // (the SNES's lines: view.raise)
     const int sz = g_bMosArenaSize[e], v = y - g_bMosArenaSrc[e];
     if (sz <= 1) continue;
     int s = r - ((v % sz) + sz) % sz;
@@ -416,7 +416,7 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
   }
   if (bt && bcvs && bright > 0 && !tallNoFx() && w == g_bwW) {   // a fight's own effects (a spell's window, its colour math, BG3),
     if (g_bMosOn) fieldTallMosaic(fm, w, H, vy);
-    for (int r = 0; r < H; r++) {                    //  on the SNES's lines, which a held picture shows bRaise lower
+    for (int r = 0; r < H; r++) {                    //  on the SNES's lines, which a held picture shows view.raise lower
       if (r == vy) { r += CAMH - 1; continue; }
       uint8_t* row = g_tallPic + (size_t)r * w * 3;
       CtBattleFxLine fx;

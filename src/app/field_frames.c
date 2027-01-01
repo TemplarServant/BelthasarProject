@@ -431,7 +431,7 @@ void fieldColdResetFrame(FieldMain* fm) {
     worldRunAbandon(&fm->world.run);                             // (...nor the world map's, the time gauge's, an exit's)
     fieldVisitsAbandon(fm);                            // (...nor a fight's, a stage's, a gate's, a room change's)
     // C0/0066 `LDX $0100` -- a field location, since the clear left it 0: the reboot handler's own field arm
-    // (`if (rebootReq)`), taken here because that handler has already run this frame. The reset's CPU time is owed
+    // (`if (reset.reboot)`), taken here because that handler has already run this frame. The reset's CPU time is owed
     // as the load's black frames (coldResetCyc), so no host frame may sit between the JML and the load.
     { int rl = cw[MR_FIELD_LOCATION] | (cw[MR_FIELD_LOCATION + 1] << 8), rtx = cw[MR_FIELD_LEAD_TILE_X], rty = cw[MR_FIELD_LEAD_TILE_Y], rb = cw[MR_FIELD_LEAD_FACING];
       fm->next.kind = NEXT_ROOM; fm->next.dest = rl;
@@ -663,7 +663,7 @@ void fieldBg3PlaneDraw(FieldMain* fm, const CtFrameMap* map, int pr) {
 // The frame's text box (frame.h CtFrameTextBox) from the box machine's state: the side, the open band, the window's four
 // lines as VRAM holds them (the text shrinks away with the window on the close: its slots stay) and the decision's hand.
 void fieldTextBoxFill(const FieldMain* fm, CtFrameTextBox* tb) {
-  tb->on = fm->text.active || fm->text.close;              // tbClose: the window survives the VM's flag for the ramp
+  tb->on = fm->text.active || fm->text.close;              // text.close: the window survives the VM's flag for the ramp
   if (!tb->on) return;
   tb->top = fm->text.top;
   tb->band = fm->text.anim >= 40 ? CT_TB_OPEN : fm->text.anim;
@@ -672,7 +672,7 @@ void fieldTextBoxFill(const FieldMain* fm, CtFrameTextBox* tb) {
   tb->pal = fm->f.vm ? &g_framePalette : NULL;
   // The hand is the one C0/F05E last put into BG3 from the field's IRQ (fieldIrqHand): at window line $0163 once
   // C0/2029-202F arm the cursor ($0163 = $0164, $0162 = 2, state 7's first tick), gone after C0/1AFE retires it. Only a
-  // decision's last page has one (text.choice is 0 whenever tbActive is 0: a closing decision is text.wasChoice).
+  // decision's last page has one (text.choice is 0 whenever text.active is 0: a closing decision is text.wasChoice).
   const int choice = fm->text.active ? fm->text.choice : fm->text.wasChoice;
   int oF = -1, oL = -1;
   tb->handLine = (choice && fm->f.vm && fm->text.page == fm->text.pages - 1 && CtSceneTextboxOptLines(fm->f.vm, &oF, &oL) && oF >= 0)

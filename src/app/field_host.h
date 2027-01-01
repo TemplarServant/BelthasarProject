@@ -36,7 +36,6 @@ extern CtAudio* g_fieldAudio;
 
 int hostKeepMusic(void);
 uint32_t ctFnv32(const uint8_t* p, size_t n);
-FILE* mapEditsOpen(void);
 int hostWideW(void);
 CtWram* fieldWram(void);
 void fieldSoundFlush(uint8_t* mem7E);

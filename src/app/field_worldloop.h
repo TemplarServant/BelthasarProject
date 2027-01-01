@@ -1,4 +1,4 @@
-// field_worldloop.h - field.c main()'s world branch (field_worldloop.c): the frame on the overworld (inWorld, no menu phase
+// field_worldloop.h - field.c main()'s world branch (field_worldloop.c): the frame on the overworld (world.on, no menu phase
 // 2/4/5) and its pass. Private to the Belthasar program; needs field_main.h (FieldMain) before it.
 #ifndef CT_FIELD_WORLDLOOP_H
 #define CT_FIELD_WORLDLOOP_H

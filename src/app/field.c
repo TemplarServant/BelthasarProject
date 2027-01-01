@@ -447,7 +447,7 @@ static int startScreen(FieldMain* fm) {
   fm->sound.buf = NULL;
   fm->sound.spc = NULL;
   // CT_AUDIO_FORCE=1 brings audio up even under --selftest (headless checks are silent by default). Under the rule
-  // (CtAudioRuleOn) the SPC is part of the game's timing, so it runs headless too (`ruleSpc` below). A run that starts
+  // (CtAudioRuleOn) the SPC is part of the game's timing, so it runs headless too (`sound.ruleSpc` below). A run that starts
   // from a WRAM image carries no SPC: it brings one up only when the lockstep oracle hands it the state's
   // (CtAudioSeedFromApu) or the harness names the state the image came from (CT_AUDIO_SEEDSTATE); otherwise it stays
   // silent. oracle_logical_frames.md.
