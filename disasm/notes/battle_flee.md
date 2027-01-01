@@ -430,7 +430,7 @@ size the blocks are the arena composite's -- priority tiles included: a canopy i
 covers the sprites wherever its block's first pixel is a canopy's. The sprites are never in a block. (Measured where a
 fighter stands under the trees: leg 74's first flee, 934 frames in, 0 px from the cartridge.)
 
-**The port.** `CtBattleLinesFill` (battle_effects.c) walks channel 6's table with the other seven,
+**The port.** `CtBattleLinesFill` (battle_fx_lines.c) walks channel 6's table with the other seven,
 the line cuts' copies above each cut, and gives each picture row its block size and the row its BG pixels come from
 (-1 = the line above the picture, which field.c draws from the canvas at the top row's scroll under the frame's
 brightness). `battleMosaicApply` (field.c) replaces each BG pixel by its block's first on the anchored row, before the

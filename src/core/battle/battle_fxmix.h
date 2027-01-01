@@ -1,4 +1,4 @@
-// battle_fxmix.h - the fight's effect layer asked about a sprite that is not on the picture (battle_effects.c). For the figures
+// battle_fxmix.h - the fight's effect layer asked about a sprite that is not on the picture (fight_fx.c). For the figures
 // that take other art (battle_hd.c) and for what the frames between uncover (field_bcompose.c). Both answer for the last
 // compose's 256-wide picture, before CtBattleFxFrontApply finishes it.
 #ifndef CT_BATTLE_FXMIX_H

@@ -183,6 +183,7 @@ set(CT_SRC_RENDER
   src/render/menu_draw.c
   src/render/menu_equip_pic.c
   src/render/menu_form_pic.c
+  src/render/menu_name_pic.c
   src/render/menu_pic.c
   src/render/menu_save_pic.c
   src/render/menu_shop_pic.c
@@ -199,7 +200,6 @@ set(CT_SRC_RENDER_HOST
   src/render/host_text.c
   src/render/map_layers.c
   src/render/map_verify.c
-  src/render/menu_name_pic.c
   src/render/sheet.c
   src/render/tile_ids_check.c
   src/render/title_pic.c

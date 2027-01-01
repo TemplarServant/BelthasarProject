@@ -1669,7 +1669,7 @@ int runSweepFxCompose(const char* romPath, const char* statePath, int f0, int f1
     memset(g_ppuMainPix, 0xFF, 240 * 256 * sizeof(uint16_t));
     extern uint8_t g_ctLineCutRam[4][0x10000]; extern int g_ctLineCutAt[4], g_ctLineCutN; extern long g_ctLineCutSeq;
     long lcs = g_ctLineCutSeq;
-    { extern int gBattleFxFixCarry;                           // COLDATA as the frame begins (the carry, battle_effects.c):
+    { extern int gBattleFxFixCarry;                           // COLDATA as the frame begins (the carry, battle_fx_lines.c):
       const int fix = s->ppu->fixedColorR | (s->ppu->fixedColorG << 5) | (s->ppu->fixedColorB << 10);   // the PPU's, and what the
       if (F > f0) { cN++; cOn += fix != 0; if (gBattleFxFixCarry != fix) { cBad++;                       // last frame's lines left
         if (getenv("FXCOMPOSE_LINES")) printf("  f%d: the port leaves the fixed colour %04X, the ppu has %04X\n", F, gBattleFxFixCarry, fix); } }

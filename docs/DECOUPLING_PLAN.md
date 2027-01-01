@@ -456,7 +456,11 @@ Step 9: `main()` was 1,993 lines; it is the start in three parts and a loop that
 has its 250 loose fields in nineteen named parts. Every frame, a room's, the overworld's or a menu's, ends in `frameClose`; what the game is
 doing is asked of `field_main.h` (`runMode`, `roomHasFrame`, `worldHasFrame`, `menuHasFrame`, `stageHasPicture`), and the menu's, the fade's
 and the destination's stages have names instead of numbers. Over 300 lines and not an instruction set, for the steps that reach them:
-`CtSceneTick`, `battleAdvanceAction` (12), `fieldBattleCompose` (11), `CtFieldRasterNative` and `fieldStateInit` (10).
+`CtSceneTick`, `battleAdvanceAction` (12), `fieldBattleCompose` (11).
+Step 10: no file of the rules draws a pixel. `battle_effects.c` (3,560 lines) is five files by subject, its drawing in `src/render/fight_fx.c`;
+`menu.c` (1,820) is five and `src/render/menu_draw.c`. The frame is one struct, `g_frame` (`src/core/game_frame.h`), where ten globals of six
+files were; a menu's screen is filled into it and then drawn (`CtMenuPictureDraw`), as the room and the overworld were. `frameDraw` is the
+entry to the three; the stages and the title, which own the whole screen, keep their drawer (`seq_pic.c`, `title_pic.c`).
 
 The packs go between: sound effects and the exports after 4, texts after 10, the techs' art after 11.
 

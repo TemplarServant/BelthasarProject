@@ -84,6 +84,7 @@ says beside the name what it does and where the cartridge keeps it.
 | File | Role |
 |---|---|
 | `boot.c` | The reset path: native-mode entry and the boot register init. |
+| `game_frame.c` | The frame (`game_frame.h` `CtFrame`, `g_frame`): all a picture of the game shows, as data, filled once a frame and read by the drawers and the mods. Its parts are `frame.h`'s. |
 | `plain_post.c` | A sound command the game posts and has served at once: the hook the program with a sound machine sets. |
 | `timing_rule.c` | Which parts of the timing rule are on: its measurement switches, read once; cycles to frames, on the CPU's clock and the beam's; `CT_COSTBIAS`. |
 | `load_clock.c` | The black frames the load of a room or of the world map takes: the work priced, with the sound driver's time of the posts inside it. |
@@ -134,7 +135,10 @@ says beside the name what it does and where the cartridge keeps it.
 | `fight_end.c` | The waits a fight ends with: the room's sounds put back (C0/1BE6), its reload and the five passes of the main loop it waits through (C0/0304). |
 | `fight_list.c` | The fight's draw list as the compose met it (`CF/E83A`): whose each OAM entry is, by combatant, kind and place in the run. |
 | `battle.c` | The battle module's core: boot and staging, the main loop, the ATB, the action pipeline, the exit back to the field. The rest of the module is split over the `battle_*.c` files below (`battle_module.h` is what each of them sees; `battle.h` the public interface; `battle_ram.h` names the battle's work-RAM bytes). The battle's picture (combatants, HUD strip, results box, popups) is drawn in `battle_draw.c`. |
-| `battle_effects.c` | The battle's effect layer: the effect program (bank CD) and its ops, the effect's sprites, the screen shake, the per-line scroll records, the palette fades, the windows and the colour math. `battle_effects.h` is what `battle.c` calls. |
+| `battle_effects.c` | The effects of a fight around their program: the sprites' sheets and frames, the load, the palettes, the screen shake, the per-line scroll records. `battle_effects.h` is what `battle.c` calls; `battle_fx_priv.h` what the four files share. |
+| `battle_fx_ops.c` | The effect program (bank CD): what each of its instructions does, and the backgrounds it swaps. |
+| `battle_fx_shapes.c` | The shapes an effect cuts out of the screen: lines, triangles, quads, half planes and circles, into the two windows' line buffers. |
+| `battle_fx_lines.c` | A fight's picture as registers a line (`frame.h` `CtFrameFight`): the HDMA tables walked once a picture, the line cuts, and how the shapes go on past the screen (a mod). |
 | `battle_move.c` | The enemies' movement on the battlefield: the mode machine C1/3714 and its classes, the arrival, the facing toward a target. `battle_move.h` is what the module's other files call. |
 | `battle_formula.c` | What an action does to its targets: the software multiply and divide (C1/C90B, C1/C92A), the 12-byte attack header, the damage formulas' shared stages (C1/E0F5), a tech's effects and its executor (C1/D523), the counters and the death dissolve's steps. `battle_formula.h` is what the module's other files call. |
 | `battle_fxpic.c`, `battle_fxscatter.c`, `battle_fxwide.c` | A battle effect past the game's own screen (mods: the widescreen, the taller picture; the game reads none of it): its picture on BG3, the figures it scatters, the circles of its windows. |
@@ -152,7 +156,11 @@ says beside the name what it does and where the cartridge keeps it.
 
 | File | Role |
 |---|---|
-| `menu.c` | The X-menu screens. `menu_priv.h` declares what it shares with the `menu_*.c` files split out of it. |
+| `menu.c` | The ROM's names, texts and window lists the screens read, and the Item screen's frame part. `menu_priv.h` declares what the `menu*.c` files share. |
+| `menu_use.c` | What using an item or a tech from the menu does: whom it may reach, what it restores, what it costs. |
+| `menu_bag.c` | The bag and what the party wears: the inventory's order, the gear a member may take, the sheets worked out again. |
+| `menu_sprites.c` | The party's figures on the menus: which pose each is asked for, loading and showing. |
+| `menu_atbsel.c` | A new game's question, Active or Wait: its text and cursor. |
 | `menu_input.c`, `menu_equip_input.c`, `menu_item_input.c`, `menu_tech_input.c`, `menu_save_input.c`, `menu_loader_input.c` | What the buttons do in the menus: the ribbon and every screen's cursor, then the larger screens one a file. They move the open menu (`CtMenuSession`, `menu_session.h`) and ask the program around them for the battery through `CtMenuInput`. |
 | `menu_run.c` | How a menu opens, goes on and closes: the frames before its first picture (S0, P) and what each builds, what runs in every frame whatever the screen, the party's figures, the end of the visit. |
 | `menu_sfx.c` | The menus' sounds: the stager `C2/EB03` and its throttle, the open's five commands `C2/8096`, the naming screen's and the in-game menu's posts; the scrollbar seeds and the string slot that go with them. |
@@ -209,6 +217,8 @@ says beside the name what it does and where the cartridge keeps it.
 
 | File | Role |
 |---|---|
+| `fight_fx.c` | An effect's layer over the arena: BG3 through the two windows and the colour math, from the lines `battle_fx_lines.c` hands over. |
+| `menu_draw.c` | What every menu screen is drawn with: the windows, the text and numbers, the icons, the party's panels and figures. |
 | `scene.c` | Field-scene rendering: one load path (ROM or `ct_assets.dat`) feeding one compose path (layers, priorities, colour math). |
 | `oam.c` | Field sprite assembly into OAM (`C0/B276` onward), checked byte for byte against the oracle. |
 | `map_layers.c` | a pixel of the field's map worked out from its layers (the rules of scene.c's bake, one pixel at a time); checked against the canvas by CT_LAYERCHECK; draws what window 1 shows, the split arena rows and a fight's layer alone |
