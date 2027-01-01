@@ -131,9 +131,9 @@ def game():
                 print('song-pack: game: %s: at most %d of 32767' % (name, max(abs(v) for v in tail)))
             else:
                 (l, noise), (r, _) = fit(tail[0::2], hz), fit(tail[1::2], hz)
-                good = noise < (-40 if kind == '8' else -60)
+                good = noise < (-40 if kind == '8' else -80)
                 print('song-pack: game: %s: a tone of %d Hz %d%% and %d%% as loud as its file, noise %s' %
-                      (name, hz, round(l / 163.84), round(r / (163.84 if channels == 1 else 81.92)), 'under %d dB' % (-40 if kind == '8' else -60) if good else '%.1f dB' % noise))
+                      (name, hz, round(l / 163.84), round(r / (163.84 if channels == 1 else 81.92)), 'under %d dB' % (-40 if kind == '8' else -80) if good else '%.1f dB' % noise))
             same = read(name, '.pic') == read('plain', '.pic') and read(name, '.dsp') == read('plain', '.dsp')
             if not same or 'lost its step' in err[name]:
                 print('song-pack: game: %s: THE GAME DIFFERS' % name)

@@ -62195,9 +62195,9 @@
       "mutations": [
         {
           "file": "src/sound/keep_music.c",
-          "find": "if (k->m->d.taking || v == k->s.given)",
-          "replace": "if (1) /* MUT */",
-          "why": "the first machine's answer to an effect, given after the song's command, is waited for from the song's machine: it loses its step"
+          "find": "  for (int w = 0; s->answer >= 0 && !s->seenAt[s->answer] && !k->lost; w += 16) {",
+          "replace": "  for (int w = 0; 0 /* MUT */; w += 16) {",
+          "why": "the next store does not wait for the song's machine to answer the one before: a token is stored over one not read yet"
         }
       ]
     },
@@ -62472,11 +62472,11 @@
         "tools/song_pack_check.py"
       ],
       "expect": [
-        "song-pack: game: 44100-16: a tone of 1000 Hz 100% and 100% as loud as its file, noise under -60 dB",
-        "song-pack: game: 48000-24: a tone of 3000 Hz 100% and 100% as loud as its file, noise under -60 dB",
+        "song-pack: game: 44100-16: a tone of 1000 Hz 100% and 100% as loud as its file, noise under -80 dB",
+        "song-pack: game: 48000-24: a tone of 3000 Hz 100% and 100% as loud as its file, noise under -80 dB",
         "song-pack: game: 22050-8: a tone of 1000 Hz 100% and 100% as loud as its file, noise under -40 dB",
-        "song-pack: game: 96000-f32: a tone of 9000 Hz 100% and 100% as loud as its file, noise under -60 dB",
-        "song-pack: game: 32040-16: a tone of 1000 Hz 100% and 100% as loud as its file, noise under -60 dB",
+        "song-pack: game: 96000-f32: a tone of 9000 Hz 100% and 100% as loud as its file, noise under -80 dB",
+        "song-pack: game: 32040-16: a tone of 1000 Hz 100% and 100% as loud as its file, noise under -80 dB",
         "song-pack: game: 48000-20kHz: at most 1 of 32767",
         "song-pack: game: the pictures and the game's sound machine are the plain run's"
       ],
