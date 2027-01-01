@@ -61,7 +61,7 @@ def env_base(tag):
 
 def seed_vram():
     """The cartridge's VRAM at the GATO state's first frame (as tools/battle_ab.py vram=True): a WRAM seed carries no
-    VRAM, and without one the port keeps no OBJ VRAM image (battle_draw.c g_bObjVramOn: g_fieldVramReal = 0)."""
+    VRAM, and without one the port keeps no OBJ VRAM image (fight_obj_vram.c g_bObjVramOn: g_fieldVramReal = 0)."""
     sv = os.path.join(OUT, 'seed_' + os.path.basename(ab.STATE) + '.raw')
     if not os.path.exists(sv + '.vram'):
         ct = os.environ.get('CT_PIECES_ORACLE') or os.path.join(ROOT, ab.BUILD, 'ct.exe')

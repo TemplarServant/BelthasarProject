@@ -883,7 +883,7 @@ Above `int CtBattleTargetHandSet(CtBattleHost* h, const uint8_t* mem, int* set, 
 
 ```
 // The target hand's actors, C1/1979's `$A62D` (battle_multitarget_cursor.md sec. 2), shared by the menu pass's rebuild
-// (battleMenuPassTail) and the renderer (battle_draw.c battleTargetCursorRender).
+// (battleMenuPassTail) and the renderer (fight_figures.c battleTargetCursorRender).
 //   PC-side group (C1/1FF8[grp & 7F] = 00/01/03/04; bit 7 only picks the starting side): no side test; the hand sits
 //   on the actors the group handler published in $A62D (battlePcTargetPublish: C1/203A, C1/209A, Revive's C1/20E0).
 //   Radius around a party member (C1/224B / C1/22A4 / C1/22D3 -> C1/27E8): the select published the whole set.

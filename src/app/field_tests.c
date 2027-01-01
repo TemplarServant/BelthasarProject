@@ -33,6 +33,7 @@
 #include "host_world.h"
 #include "field_canvas.h"  // the compositor's surface the other drawers plot through
 #include "battle_draw.h"   // the battle's picture (src/render/battle_draw.c)
+#include "fight_figures.h"
 #include "battle_pieces.h"
 #include "tables/ct_charbase.h" // $CC:0000 character base stats (new game)
 #include "tables/ct_ng_pan.h"      // new-game pan: start camera and length
@@ -484,11 +485,9 @@ int fieldModeRenderWram(FieldMain* fm, const char* rw) {
       for (int sf = 1; sf <= sw; sf++) { hh.frames = sf; CtBattleIdleStep(&hh); CtBattleMoveStep(&hh); }
       hh.frames = 400;
     } }
-  { static CtFramePieces pcs; CtFramePiecesClear(&pcs);         // (the painter records, battle_pieces.c draws)
-    battleCombatantsRender(&pcs, w, &hh);                       // every combatant layer, in the ROM's
-                                                              //   OAM order (the seed's own $1D23 Y sort)
-    battleBracketRender(&pcs, w, &hh);                          // active-PC selection bracket (foot-anchored)
-    CtFramePiecesDraw(&pcs, NULL, 0, pcs.n, rfb); }
+  { static CtFightFigures figs;                               // (every combatant layer, in the seed's own $1D23 order, and the bracket)
+    CtFightFiguresMake(&figs, &(CtFightFiguresFrom){ w, &hh, w, &hh, NULL, CT_FIG_BRACKET, 0, 0 });
+    CtFramePiecesDraw(&figs.pieces, NULL, 0, figs.pieces.n, rfb); }
   // CT_BATTLE_RENDER_RESULTLINE=<kind>:<val>: stage one victory reward line with its box in the held phase and
   // draw it where the interactive compose does, before the HUD strip, so the strip's overlap in a strip-top
   // battle shows. Host fields only; the line's cadence stays battle.c's.

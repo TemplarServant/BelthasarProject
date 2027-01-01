@@ -933,7 +933,7 @@ moves toward identical or a piece's source is switched, each move explained.
 A corpse's dissolve drawn from the OAM (disasm/notes/battle_oam_build.md sec. 9): scene 119's ambush (recipe
 tools/recipes/fxr_roly_s119.json, the Roly Rider dies at the port's f949) with the fight's OBJ VRAM image on (the WRAM
 seed given the battle state's VRAM, `CT_SEED_VRAM`), so the NMI ships CD/3ED2's level packets into the image
-(battle_draw.c battleObjDissolveLevels) and the corpse's pieces take their entries' tiles. Every picture -2..+45 against
+(fight_obj_vram.c battleObjDissolveLevels) and the corpse's pieces take their entries' tiles. Every picture -2..+45 against
 the rule's cartridge in an 80 x 80 box around the corpse: 0 px; the corpse's 344 pieces from the OAM, none left the
 painter's, and the painter's own pixels equal their entries' (CT_BATTLE_PIECES_SRCTRACE). Before the packets the OAM
 path drew the corpse whole (31 of the 48 pictures off, up to 628 px). One packet a level (a type-1 corpse); the

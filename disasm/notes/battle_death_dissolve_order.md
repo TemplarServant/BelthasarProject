@@ -337,7 +337,7 @@ clears it). So while a level is under way the shipped packets' tiles show it and
 the rule's cartridge, playthrough leg 137 (the summit's fight): slot 0's corpse (type 3: $1000 bytes, four packets)
 steps `$CCFE` every four frames from f8974; on f9000 its cells 40-4E (tiles 40-5F, the first packet) have the dither-11
 pixels cleared and the others not. The port drew the corpse at the level the last packet completed (33-44 px a picture,
-f8972-f9100); battle_draw.c battleDissolveBlitCells now takes the packets the NMI shipped (h->dissolvePktShown). Check
+f8972-f9100); fight_sprites_fx.c battleDissolveBlitCells now takes the packets the NMI shipped (h->dissolvePktShown). Check
 field-picture-corpse-level-ships-in-packets-vs-cartridge.
 
 ## C1/B762: the death scan before the counters (2026-11-21)
@@ -374,7 +374,7 @@ The 32nd level ships no pixel (CD/00CA-0107). CF/FE7B `STZ $96F5,X` runs on f142
 the OAM two pictures later (the compose's gate CF/E845). The counter opens the action on f1422 (`$A013` = 01) and gathers only
 the counterer: nothing builds the corpse's tiles again.
 
-**The port** does the same from the fight's OBJ VRAM image (battle_draw.c g_bObjVram). A WRAM seed without `CT_SEED_VRAM`
+**The port** does the same from the fight's OBJ VRAM image (fight_obj_vram.c g_bObjVram). A WRAM seed without `CT_SEED_VRAM`
 has no such image (`g_fieldVramReal` = 0): its enemies are drawn from their sheets, and on the one picture where the shown
 copy still has the corpse present and its dissolve is over, it is drawn whole. With the VRAM seeded the same run is exact; with it
 seeded and `CT_BATTLE_OBJVRAM=0` the 174 px are back. Only the seeded test modes (`--loadwram`, `--battletest`, `--menutest`) clear `g_fieldVramReal`.

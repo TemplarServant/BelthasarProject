@@ -13,7 +13,7 @@ frame P against the cartridge's P + 1, a channel more than 24 apart):
     side. src/render/scene.c's ring overlay draws them on a canvas padded to the tilemap's width (ringPad);
   * 47 takes a combatant over the top-left corner: the compose (CF/EB31-EB7F) sets a cell's X bit 8 from Y's high
     byte when that is not zero, so the cells 1-16 lines above the picture show at X's low byte -- the right edge
-    (src/render/battle_draw.c battleBlitCellEB60).
+    (src/render/fight_members.c battleBlitCellEB60).
 
 One line a dual:
 

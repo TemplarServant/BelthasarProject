@@ -461,6 +461,11 @@ Step 10: no file of the rules draws a pixel. `battle_effects.c` (3,560 lines) is
 `menu.c` (1,820) is five and `src/render/menu_draw.c`. The frame is one struct, `g_frame` (`src/core/game_frame.h`), where ten globals of six
 files were; a menu's screen is filled into it and then drawn (`CtMenuPictureDraw`), as the room and the overworld were. `frameDraw` is the
 entry to the three; the stages and the title, which own the whole screen, keep their drawer (`seq_pic.c`, `title_pic.c`).
+Step 11: a fight's figures are a list, `g_fightPic.figs` (`src/render/fight_figures.h`), made with the rest of the fight's part of the frame
+(`src/app/field_fill.c`) before anything is painted: the combatants in the ROM's order, then the cloud, the bracket and the hand, and whose
+pieces move together. The painter, the art pack and the widescreen's sides read the list. `battle_draw.c` (2,150 lines) is seven files by
+subject, and `fieldBattleCompose` (351 lines) sixteen named steps. The list still carries the pixels the recorder made, for the fights the
+checks seed without a VRAM image.
 
 The packs go between: sound effects and the exports after 4, texts after 10, the techs' art after 11.
 

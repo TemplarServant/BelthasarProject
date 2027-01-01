@@ -182,7 +182,7 @@ columns of a struct, against the ROM and the decompressed data) found these in t
 | `$7E:5654` | `src/core/stages/seq_endingpic.c`, `src/core/stages/seq_entry4pic.c` | the PPU registers its instructions write, in order |
 
 Out of the source with 1.0.0: `FF/CBB4`, the yellow of a usable item's name (`src/core/menu/menu.c` `CtMenuYellowPal` reads it from the
-data; it was too short for the search to list), and the eight poses a self-check of `src/render/battle_draw.c` expected (it holds
+data; it was too short for the search to list), and the eight poses a self-check of `src/render/fight_pose_checks.c` expected (it holds
 their hash).
 
 The search is `tools/release/fine_search.py`. It is a required step of every release, on the programs of the three packages.

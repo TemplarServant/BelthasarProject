@@ -614,7 +614,7 @@ whatever X is), or -- `$39` zero -- X's high byte `$33` is not zero (EB6C-EB6E).
 (`--monitor 7E0906:1,7E0760:16 --writer`, f1065): `$0760` = `04 E4 20 3C / F4 E4 22 3C / 04 F4 24 3C / F4 F4 26 3C`
 (CF:EB60), `$0906` = AF (CF:EB7F) -- bits 1,1,0,0 where X's sign alone gives 0,1,0,1; the cartridge's picture has
 the fourth cell at x 244-255 on lines 1-4 and nothing at x 0-3. The port drew the four at X's sign. Fix
-(src/render/battle_draw.c battleBlitCellEB60): the PCs' and the enemies' cells take the compose's rule.
+(src/render/fight_members.c battleBlitCellEB60): the PCs' and the enemies' cells take the compose's rule.
 
 Check `battle-dual-edges-vs-rule-cartridge` (tools/dual_edge_cmp.py): 4A, 56 and 47, every picture, 0 differing; and
 all sixty combos with the VRAM seed (`BATTLE_AB_VRAM=1 python tools/battle_ab.py combos`): 0 differing pictures.

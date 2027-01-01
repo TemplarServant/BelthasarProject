@@ -704,7 +704,7 @@ group -2 note, battle_dissolve.md "Host drawing notes").
 **The image.** Until now the port's OBJ VRAM image took the corpse's region only at the dissolve's end (group -2: the
 own runs blanked), and the painter folded the levels into its own pixels (`dissolveStepShown` / `dissolvePktShown`).
 Now the NMI head (battle.c, where it latches those two) hands the image each dissolving corpse's shipped state (hook
-group -5) and battle_draw.c battleObjDissolveLevels ANDs every own tile of the image with the masks of every call its
+group -5) and fight_obj_vram.c battleObjDissolveLevels ANDs every own tile of the image with the masks of every call its
 packet has shipped: levels `dissolveStepShown` whole, one more for the tiles of the first `dissolvePktShown` packets
 (the tile's byte offset in the region / the packet size). The ANDs are cumulative, so the result does not depend on
 what an upload put back in between: it is the gathered tile ANDed to the shipped level, as the mirror the ROM ships.

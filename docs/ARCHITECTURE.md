@@ -227,9 +227,12 @@ says beside the name what it does and where the cartridge keeps it.
 | `sheet.c` | A sprite sheet's frames as the ROM packs them: a unit's pixels, a frame's box and its units' places in it. |
 | `world_pic.c` | The overworld's drawers: the map's view (BG1-BG3, the OBJ layer, window 1, the colour math), the time gauge, the world map and the frames between. They read the frame's parts (`frame.h`) alone: no `World`, no WRAM, no VRAM. |
 | `host_text.c` | The text the Belthasar program draws: the dialogue font and its glyphs, the field's text box and its window, the decision box and the menu font. `host_text.h` is its interface. |
-| `battle_draw.c` | The battle's picture, drawn over the host's composed frame: the HUD strip, the combatants (stance, pose engines, enemy sheets), the effects' sprites, the popups, the results box and the target hand. `battle_draw.h` is what the host calls; `field_canvas.h` is what a drawer in its own file uses from the host's compositor (the plot, the per-pixel records, the field's VRAM image). |
+| `battle_draw.c` | What a fight shows that is no figure, drawn over the host's composed frame: the HUD strip, the message window, the results box, the run-off's mosaic. `battle_draw.h` is what the host calls; `field_canvas.h` is what a drawer in its own file uses from the host's compositor (the plot, the per-pixel records, the field's VRAM image). |
+| `fight_figures.c` / `.h` | The fight's figures as a list, made before the painting (`fieldFightFill`): the recorder, the ROM's OAM order, each combatant's turn in it, the bracket, the hand. `fight_members.c` (the stance, the pose engine, the status icon), `fight_enemies.c` (an enemy's cells, its trail) and `fight_sprites_fx.c` (the numbers, an effect's objects and cloud, the dissolve) add the pieces. A mod reads this list, not the battle's memory. |
+| `fight_obj_vram.c` | The OBJ characters of a fight over the field's VRAM: each combatant's upload. |
+| `fight_pose_checks.c` | The pose engines against the cartridge's own cells (two self-checks). |
 | `battle_oam.c` | The fight's OAM as the ROM builds it each frame (`CE/F066`, `CF/E83A`), from the state kept at the compose; the picture takes the sprites' tiles and colours from it. |
-| `battle_pieces.c` | The fight's sprite pieces drawn: one piece per OAM entry, recorded by `battle_draw.c`. |
+| `battle_pieces.c` | The fight's sprite pieces drawn: one piece per OAM entry, listed by `fight_figures.c`. |
 | `menu_shop_pic.c` | The shop's drawer: it reads `CtFrameShop` (`frame.h`) alone, no WRAM. That part borrows the shop's two tilemaps for the frame. |
 | `menu_save_pic.c` | The drawer of the save and load screens and the overwrite prompt: it reads `CtFrameSaveMenu` (`frame.h`) alone, no WRAM or SRAM. |
 | `menu_tech_pic.c` | The Tech screen's drawer: reads that part alone, no WRAM. |
