@@ -2521,15 +2521,9 @@ int main(int argc, char** argv) {
     // C0/0B4E, `LDX #$06FF / TXS / BRL ->000E`, the cold init. It runs after the pad latch: (a) reads the bytes this
     // frame's NMI wrote.
     if (fm->gameOver) {
-      uint8_t* gw = CtWramSys(fieldWram());
-      if (fm->goPhase == 0) { fm->goPhase = 1; fm->goBri = fm->fadeBri; }        // armed the frame the battle resolved
-      if (fm->goPhase == 1 && gw && (gw[FR_PAD_DECODED_NEW] | gw[MR_PAD_NEW])) fm->goPhase = 2;   // (a) 02A0-02A8
-      if (fm->goPhase == 2) {
-        if (fm->goBri > 0) { fm->goBri--; fm->fadeBri = fm->goBri; if (gw) gw[FR_INIDISP_SHADOW] = (uint8_t)fm->goBri; }   // (b) 02B5 DEC $19
-        else {                                                  // (b) 02B1 BEQ ->02C3
-          printf("battle: GAME OVER -- screen faded (C0/02A0 (a)+(b)), C0/02C3 quiesce, BRL ->000E\n");
-          fm->coldResetReq = 1; fm->coldResetWhy = "C0/02CA BRL ->000E";
-        }
+      if (roomDefeatStep(&fm->defeat, CtWramSys(fieldWram()), &fm->fadeBri)) {
+        printf("battle: GAME OVER -- screen faded (C0/02A0 (a)+(b)), C0/02C3 quiesce, BRL ->000E\n");
+        fm->coldResetReq = 1; fm->coldResetWhy = "C0/02CA BRL ->000E";
       }
     }
 
@@ -2582,12 +2576,7 @@ int main(int argc, char** argv) {
     // visit: this block, at the head of the next iteration. Then C0/0B4E, $0105..$0109, $0100..$0104 and the reboot.
     if (fm->f.vm && CtSceneReboot(fm->f.vm) && !fm->rebootReq) {
       uint8_t* w = CtWramSys(fieldWram());
-      w[WR_RETURN_LOCATION] = w[MR_FIELD_LOCATION]; w[WR_RETURN_LOCATION + 1] = w[MR_FIELD_LOCATION + 1];       // 3B79 LDX $00 / 3B7B STX $05
-      w[WR_RETURN_TILE_X] = w[MR_FIELD_LEAD_TILE_X]; w[WR_RETURN_TILE_Y] = w[MR_FIELD_LEAD_TILE_Y];       // 3B7D LDX $02 / 3B7F STX $07
-      w[WR_RETURN_FACING] = w[MR_FIELD_LEAD_FACING];                              // 3B81 LDA $04 / 3B83 STA $09
-      w[MR_FIELD_LOCATION] = w[FR_DEST_LOCATION]; w[MR_FIELD_LOCATION + 1] = w[FR_DEST_LOCATION + 1];       // 3B85 LDX $12 / 3B87 STX $00
-      w[MR_FIELD_LEAD_TILE_X] = w[FR_DEST_TILE_X]; w[MR_FIELD_LEAD_TILE_Y] = w[FR_DEST_TILE_Y];       // 3B89 LDX $14 / 3B8B STX $02
-      w[MR_FIELD_LEAD_FACING] = w[FR_DEST_FACING];                              // 3B8D LDA $16 / 3B8F STA $04
+      roomRebootPlaces(w);
       CtSceneRebootDone(fm->f.vm); fm->rebootReq = 1; g_dfRebootLoad = 1;   // (its load's posts lead by REBOOT_SPC_LEAD)
       printf("reboot: op 0xDF/0xE1 at the vblank -> $0100=%03X, $0105=%03X\n",
              w[MR_FIELD_LOCATION] | (w[MR_FIELD_LOCATION + 1] << 8), w[WR_RETURN_LOCATION] | (w[WR_RETURN_LOCATION + 1] << 8));
@@ -2603,33 +2592,16 @@ int main(int argc, char** argv) {
     // The loop runs at the head of each frame: `3FC1 DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60`, `3FCD LDA $19 /
     // CMP #01 / BPL ->3FC1` (no script, drain or camera). The frame whose head finds $19 = 0 is the jump's own (3FD3
     // `JSR C0/0B4E`); the target opens on the frame after it.
-    fm->ffGo = 1;
     { int ffOp = fm->f.vm && !fm->rebootReq && ((CtSceneSequence(fm->f.vm) >= 0 && !fm->seqOpen) || (CtSceneGateWarp(fm->f.vm) >= 0 && fm->gwPhase <= 1));
-      if (!ffOp) fm->ffPro = 0;
-      else {
-        if (!fm->ffPro) fm->ffPro = CtSceneFfFading(fm->f.vm) ? 1 : 3;   // first sight: 3 = it jumped inside its own frame
-        if (fm->ffPro == 1) {
-          uint8_t* fw = CtWramSys(fieldWram());
-          int b = fw ? fw[FR_INIDISP_SHADOW] : 0;
-          if (b >= 1 && b < 0x80) {                          // 3FCD BPL taken -> 3FC1
-            fw[FR_INIDISP_SHADOW] = (uint8_t)(b - 1); CtSceneSyncBright(fm->f.vm);   // DEC $19
-            fieldColourRecords(fw);                          // JSL FD/FFF7 (FD/E39C)
-            fm->fadeBri = b - 1;
-          } else { fm->ffPro = 2; fm->fadeBri = 0; }                 // 3FD3: the jump's frame (C0/0B4E, black)
-          fm->fade = 0; fm->ffGo = 0;
-          // ...and the $FD warp's first frame: C0/3FD3 `JSR C0/0B4E`, `LDX #06FF / TXS`, C0/3FE8.. `JML $FD:FFF1` and
-          // FD/DB97's setup all run in the frame whose head found `$19` at 0 -- the warp's program opens on the jump's
-          // frame, not on the one after. MEASURED, the rule's cartridge: playthrough legs 105 (f1333) and 37 (f3106).
-          if (fm->ffPro == 2 && CtSceneGateWarp(fm->f.vm) >= 0) fm->ffGo = 1;
-        } else if (fm->ffPro == 2) fm->ffPro = 3;                    // the frame after the jump: the target starts
-      }
+      const int warps = ffOp && CtSceneGateWarp(fm->f.vm) >= 0;
+      if (roomLeaveFadeStep(&fm->leaving, ffOp, warps, CtWramSys(fieldWram()), fm->f.vm, &fm->fadeBri)) fm->fade = 0;
     }
     fieldGateWarpRequest(fm);
     if (fm->gwPhase && !fm->rebootReq) {
       fieldGateWarpFrame(fm);   // the gate warp's frame (moved out of main() unchanged, D8)
     }
     fm->seqId = fm->f.vm ? CtSceneSequence(fm->f.vm) : -1;
-    if (fm->seqId >= 0 && !fm->rebootReq && (fm->seqOpen || fm->ffGo)) fieldSequenceFrame(fm);   // (not before the op's own fade is over: ffPro) (D8)
+    if (fm->seqId >= 0 && !fm->rebootReq && (fm->seqOpen || fm->leaving.go)) fieldSequenceFrame(fm);   // (not before the op's own fade is over) (D8)
     // ---- The shared reboot: C0/0000 -> C0/005D -> C0/0066 `LDX $0100`. The location word, its arrival tile
     // $0102/$0103 and arrival bits $0104 (record 3 of a save covers $0100..$010F) are where the game resumes.
     // The port expresses it with the at-black transition machinery, which lands there through the same loader.
@@ -2799,16 +2771,7 @@ int main(int argc, char** argv) {
     fm->lead.padX = 0; fm->lead.padY = 0; fm->lead.padRun = 0;
     if (!fm->battlePhase && fm->f.vm && CtSceneExplore(fm->f.vm) && !fm->inLoadFade && !fm->fieldHeld &&                          // frozen in battle
         !(fm->tbActive && fm->isChoice) && fm->nameId < 0 && !fm->atbGate) {   // ...and while C0/2848 holds $011F at 0
-      // The direction is the latched pad's high byte: C0/88EE `LDA $00F9 / AND #0F / ASL A / TAX / JSR ($8902,X)`, a
-      // 16-entry table (1 right, 2 left, 4 down, 8 up, 5/6/9/A the diagonals). Every nibble that holds an opposed
-      // pair (3, 7, B, C-F) points at C0/8924, an RTS: no step at all. fieldPadNmi wrote the byte this frame.
-      static const int8_t k8902[16][2] = { {0,0}, {1,0}, {-1,0}, {0,0}, {0,1}, {1,1}, {-1,1}, {0,0},
-                                           {0,-1}, {1,-1}, {-1,-1}, {0,0}, {0,0}, {0,0}, {0,0}, {0,0} };
-      { const uint8_t* pd = CtSceneMem7E(fm->f.vm); const int n = pd ? pd[BR_JOYPAD_HELD_WORD + 1] & 0x0F : 0; fm->lead.padX = k8902[n][0]; fm->lead.padY = k8902[n][1]; }
-      // The run is the Dash row of the button map: C0/8925 `LDA $00F8 / BIT #02`, the held byte C2/8545 decodes from $00F2
-      // through the map (bit 1 = C2/8555's `AND $2996 / CMP $2996 / ROR`). fieldPadNmi wrote it this frame.
-      // field_dash_run.md.
-      { const uint8_t* pl = CtSceneMem7E(fm->f.vm); fm->lead.padRun = pl && (pl[BR_JOYPAD_HELD_WORD] & 0x02) != 0; }
+      leadPadRead(&fm->lead, CtSceneMem7E(fm->f.vm));
     }
     // field_camera_unification.md G.1.2: the lead's start-of-frame foot and this frame's post-collision scroll request go
     // to the VM camera tick (CtSceneCameraInput) before CtSceneTick. The request flows even while the lead is
@@ -2962,16 +2925,16 @@ int main(int argc, char** argv) {
     // then C0/881E + FD/FFF7, with no C0/00BF, so no script, no mover, no drain: the fallen party lies where the fight left
     // it until the press and the fade (a parked op D8 does not complete).
     else if (!fm->battlePhase && !fm->inWorld && fm->f.vm && !fm->loadFadeEntry && fm->fade != 3 && !fm->coldResetHold && !fm->fieldHeld &&
-        !fm->gameOver && CtSceneSequence(fm->f.vm) < 0 && !fm->rebootReq && fm->ffPro != 1 && fm->ffPro != 2) {   // (op 0xFF's own fade: the
+        !fm->gameOver && CtSceneSequence(fm->f.vm) < 0 && !fm->rebootReq && fm->leaving.step != LEAVE_FADES && fm->leaving.step != LEAVE_BLACK) {   // (op 0xFF's own fade: the
       if (g_fieldAudio) CtAudioPorts(g_fieldAudio, NULL, g_ctApuOut);   // what a script's pointer read of $2140-3 finds
         CtSceneTick(fm->f.vm); g_vmTickedFrame = 1;     // the event VM: frozen in battle and on the overworld      //  scheduler is inside its visit)
         if (CtSceneIrqBeforeFlip()) fm->fieldIrqPreFlip = 1;   // (a song's upload came back below line 211)
         // A gate op that finds the screen black has no fade to run: 3FBB `LDA $19 / BEQ ->3FD3`, the quiesce and the
         // `JML $FD:FFxx` all in this visit, so the warp's program opens on the op's own frame (gate_warp_fd_family.md).
         if (!fm->gwPhase && CtSceneGateWarp(fm->f.vm) >= 0 && !CtSceneFfFading(fm->f.vm)) {
-          fm->ffPro = 3; fm->ffGo = 1; fieldGateWarpRequest(fm); fieldGateWarpFrame(fm); } }
+          fm->leaving.step = LEAVE_JUMPED; fm->leaving.go = 1; fieldGateWarpRequest(fm); fieldGateWarpFrame(fm); } }
     else if (fm->gameOver && !fm->battlePhase && fm->f.vm) {      // ...what the defeat's passes DO run: C0/02A0's `JSR C0/00EB` (the camera,
-      if (fm->goPhase == 2) CtSceneDefeatFadeFrame(fm->f.vm);  //   FD/C2C1, FD/E39C -- the room's colour animation goes on) and the fade's
+      if (fm->defeat.phase == DEFEAT_FADES) CtSceneDefeatFadeFrame(fm->f.vm);  //   FD/C2C1, FD/E39C -- the room's colour animation goes on) and the fade's
       else CtSceneReturnWaitFrame(fm->f.vm);               //   C0/881E + FD/FFF7
     }
     // C0/EC60, the field frame's wait, opens with `LDA $0158 / INC A / AND #83FF / STA $0158`: $0158 counts the field's
@@ -3629,7 +3592,7 @@ int main(int argc, char** argv) {
     }
     g_memmonStage = fm->gwN ? g_gwWram : NULL;
     // ...but only once the sequence is open. Op 0xFF < $90 first runs its own fade inside the field's program (C0/3FBB-3FD1,
-    // `DEC $19` a frame, then C0/0B4E's black on the jump's frame -- ffPro above) and only then jumps to C3:0000; until then
+    // `DEC $19` a frame, then C0/0B4E's black on the jump's frame -- roomLeaveFadeStep) and only then jumps to C3:0000; until then
     // the picture is the field's, fading.
     if (fm->seqId >= 0 && fm->seqOpen != 0) {
       fieldSeqFrame(fm, &fm->f, fm->fb);   // the sequence stage's frame (moved out of main() unchanged, D8)

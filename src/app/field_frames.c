@@ -468,7 +468,7 @@ void fieldColdResetFrame(FieldMain* fm) {
       fm->pendHasFlags = 1; memcpy(fm->pendFlags, cw + 0x10000, 0x200);
       fm->fade = 1;
       printf("reboot: JML C0:0000 -> loc %03X tile(%d,%d) bits%02X\n", rl, rtx, rty, rb); }
-    fm->gameOver = 0; fm->goPhase = 0;
+    fm->gameOver = 0; fm->defeat.phase = 0;
   }
 }
 

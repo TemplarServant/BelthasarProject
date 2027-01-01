@@ -582,10 +582,10 @@ void fieldGateWarpRequest(FieldMain* fm) {
 void fieldGateWarpFrame(FieldMain* fm) {
   uint8_t* gw = CtWramSys(fieldWram());
   fm->fade = 0;                                   // the field's own transition machine is not running
-  // C0/3FBB-3FD1, the op's own fade before the jump, is the block above (ffPro): the warp starts on the frame after
+  // C0/3FBB-3FD1, the op's own fade before the jump, is roomLeaveFadeStep: the warp starts on the frame after
   // the jump's, like a $C3 sequence.
   if (fm->gwPhase == 1) {
-    if (fm->ffGo) {
+    if (fm->leaving.go) {
       fm->fadeBri = 0;
       fm->gwPhase = 2; fm->gwCtr = 0;
       // The warp runs native (src/core/stages/seq_gwarp.c, gate_warp_fd_family.md sec. 11) from C0/3FD3's quiesce to the `JML

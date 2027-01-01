@@ -67,7 +67,10 @@ set(CT_SRC_ROOM
   src/core/room/move.c
   src/core/room/objslot.c
   src/core/room/field_menu_save.c
+  src/core/room/lead_step.c
   src/core/room/pad_latch.c
+  src/core/room/room_loop.c
+  src/core/room/room_pause.c
   src/core/room/player.c
   src/core/room/room_irq.c
   src/core/room/room_map.c

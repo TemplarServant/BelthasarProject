@@ -8,7 +8,7 @@
 
 typedef struct {
   double px, py;                      // the foot, in pixels (the words are sixteenths)
-  int plane, facing;                  // $0155; $1600 (0 up, 1 down, 2 left, 3 right)
+  int plane, facing;                  // $0155; $1600, one of the four
   int padX, padY, padRun;             // the latched pad: a direction (C0/8902's table), the Dash button
   int dx, dy, running, moved;         // what the step took of it, and whether it went
   int camReqX, camReqY;               // the scroll the step asks of the camera

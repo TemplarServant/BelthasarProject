@@ -20,6 +20,8 @@ typedef struct Snes Snes;   // (the oracle beside the game, a check: field_lock.
 #include "world_run.h"
 #include "menu_session.h"
 #include "lead_step.h"
+#include "room_loop.h"
+#include "room_pause.h"
 #include "timing_rule.h"   // CT_LOAD_FRAME_CYCLES
 // Which bake the scene handle's last CtFieldSceneBake was (scene.c): a count every successful bake of every handle
 // moves on (0 = none yet), so a borrowed pointer into the bake's planes (frame.h CtFrameMap) can say which bake it is
@@ -67,6 +69,8 @@ typedef struct FieldMain {
   const char *loadStatePath;
   int battleTest;
   int menuTest;
+  CtDefeat defeat;                // a lost fight's way to the reset (room_loop.h)
+  CtLeaving leaving;              // op 0xFF's fade before the program it jumps to
   CtLead lead;                    // the one the player walks: where, which way, this frame's step (lead_step.h)
   CtMenuSession menu;             // the menu that is open: where its hands stand, its tasks (menu_session.h)
   const char *btWramPath;
@@ -117,8 +121,6 @@ typedef struct FieldMain {
   int running;
   int frameNo;
   int gameOver;
-  int goPhase;
-  int goBri;
   int battlePhase;
   CtBattleHost liveHost;
   int battleReturnHold;
@@ -183,7 +185,6 @@ typedef struct FieldMain {
   int gwCtr;
   int gwOp;
   int gwLoop;
-  int ffPro;
   int GW_SETUP;
   int loadFadeF0;
   int loadRamp;
@@ -282,7 +283,6 @@ typedef struct FieldMain {
   int rebootLoaded;
   int stageExit;
   int ldrArg;
-  int ffGo;
   int gwId;
   int seqId;
   int atbGate;
