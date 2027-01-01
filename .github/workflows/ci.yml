@@ -102,8 +102,8 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           rc=0
-          for f in $(grep -l "__ANDROID__" src/*.c); do
-            gcc -std=c11 -fsyntax-only -w -D__ANDROID__ -Isrc -Isnes $(sdl2-config --cflags) \
+          for f in $(python3 tools/src_tree.py having __ANDROID__); do
+            gcc -std=c11 -fsyntax-only -w -D__ANDROID__ $(python3 tools/src_tree.py flags) $(sdl2-config --cflags) \
                 -DCT_XLAT_NO_GWARP -DCT_AUDIO_SPC_DEFAULT=1 -DCT_DATAFREE "$f" || rc=1
           done
           exit $rc

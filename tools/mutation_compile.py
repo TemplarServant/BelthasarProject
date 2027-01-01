@@ -29,6 +29,7 @@ import re
 import shutil
 import subprocess
 import sys
+import src_tree
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
@@ -56,7 +57,7 @@ def variants(tree, rel):
 
 def syntax(cc, flags, tree, rel, defs):
     """'' when rel compiles in tree with these definitions, else the first error line."""
-    r = subprocess.run([cc, '-std=gnu11', '-fsyntax-only', '-Werror=implicit-function-declaration', '-Isrc', '-Isnes', rel]
+    r = subprocess.run([cc, '-std=gnu11', '-fsyntax-only', '-Werror=implicit-function-declaration', rel] + src_tree.include_flags(tree)
                        + defs + flags, cwd=tree, capture_output=True, text=True, errors='replace')
     if not r.returncode:                      # (no -w: with it gcc drops the missing function's error too)
         return ''
@@ -66,7 +67,7 @@ def syntax(cc, flags, tree, rel, defs):
 def read_by_compiler(cc, flags, tree, rel, defs):
     """What is left of rel after the preprocessor, its blanks as one; the line numbers are fixed, so that a fault that only
     moves the lines below it leaves the same text."""
-    r = subprocess.run([cc, '-std=gnu11', '-E', '-P', '-w', '-D__LINE__=0', '-Isrc', '-Isnes', rel] + defs + flags,
+    r = subprocess.run([cc, '-std=gnu11', '-E', '-P', '-w', '-D__LINE__=0', rel] + src_tree.include_flags(tree) + defs + flags,
                        cwd=tree, capture_output=True, text=True, errors='replace')
     return ' '.join(r.stdout.split()) if not r.returncode else r.stderr or 'error'
 
@@ -75,13 +76,12 @@ def includers(tree, name):
     """Every source under src/ that includes the file, itself or through another; src/xlat/'s too, in a tree that has the
     ROM's translations."""
     seen, names, units = set(), {name}, set()
-    files = sorted(d + f for d in ('', 'xlat/') if os.path.isdir(os.path.join(tree, 'src', d))
-                   for f in os.listdir(os.path.join(tree, 'src', d)) if f.endswith(('.c', '.h')))
+    files = [f[4:] for f in src_tree.files(tree, skip=('data',))]
     text = {f: open(os.path.join(tree, 'src', f), encoding='utf-8', errors='replace').read() for f in files}
     while names - seen:
         for n in sorted(names - seen):
             seen.add(n)
-            hit = [f for f in files if re.search(r'#\s*include\s*"(?:\.\./)?%s"' % re.escape(n), text[f])]
+            hit = [f for f in files if re.search(r'#\s*include\s*"(?:[\w./]*/)?%s"' % re.escape(os.path.basename(n)), text[f])]
             units |= {'src/' + f for f in hit if f.endswith('.c')}
             names |= set(hit)
     return sorted(units)

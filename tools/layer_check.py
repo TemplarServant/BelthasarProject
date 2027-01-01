@@ -56,11 +56,12 @@ today's counts (it never raises one; with no baseline file it writes the first).
     layer-check: raw offsets by form: index i, bank b, accessor a, pointer p
     layer-check: ratchet OK            (or one FAIL line per file that went up, and "layer-check: ratchet FAIL")
 """
-import glob
 import json
 import os
 import re
 import sys
+
+import src_tree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASELINE = os.path.join(ROOT, 'tools', 'layer_baseline.json')
@@ -431,10 +432,7 @@ def layer_of(key):
 
 
 def sources():
-    out = []
-    for pat in ('src/*.c', 'src/*.h', 'src/*.cpp', 'src/*.m', 'src/sound/*.c', 'src/sound/*.h', 'src/art/*.h'):
-        out += glob.glob(os.path.join(ROOT, pat))
-    return sorted(out)
+    return sorted(os.path.join(ROOT, *f.split('/')) for f in src_tree.files(ROOT, ('.c', '.h', '.cpp', '.m'), src_tree.GENERATED + ('tables',)))
 
 
 def key_of(path):

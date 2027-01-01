@@ -56,6 +56,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import src_tree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CT = os.path.join(ROOT, 'build', 'ct.exe')
@@ -234,7 +235,7 @@ def _oracle_closure(root=ROOT):
         texts[rel] = data
         for inc in _re.findall(rb'^\s*#\s*include\s*"([^"]+)"', data, _re.M):
             inc = inc.decode()
-            for base in (os.path.dirname(rel), 'src', 'snes'):
+            for base in [os.path.dirname(rel)] + src_tree.include_dirs(root):
                 cand = os.path.normpath(os.path.join(base, inc)).replace(os.sep, '/')
                 if os.path.isfile(os.path.join(root, cand)):
                     todo.append(cand)
