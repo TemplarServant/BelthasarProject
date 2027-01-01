@@ -644,7 +644,7 @@ A pack's texts/ cannot change them yet (it holds the dialogue boxes only); in co
 
 In code only: it is a sprite a world's own script shows after the party has stood still a while; change that script after `CtWorldLoadScripts`. `worldPlacardStep` in `src/app/field_worldloop.c` and the picture in `ow_era_placard.h` are only for a check: changing them changes nothing on the screen.
 
-- The values: [`ctOwAnimC3`](../src/data/ow_anim.h), [`WR_PLACARD_COUNTER`](../src/core/world/world_ram.h)
+- The values: `ctOwAnimC3` (`src/data/ow_anim.h`), [`WR_PLACARD_COUNTER`](../src/core/world/world_ram.h)
 - Decided by: [`obRun`](../src/core/world/world.c)
 - Shown or played by: [`CtWorldOamBuild`](../src/core/world/world.c), [`worldComposeAt`](../src/render/world_pic.c)
 
@@ -668,7 +668,7 @@ In code only: the picture is built from the era's own map in `CtWorldMapEnter`, 
 
 No pack or option changes them (a pack's field/ figures are for rooms and fights); each world's own script spawns and moves them, and `obRun` is what runs it.
 
-- The values: [`B7_WORLD_SCRIPTS`](../src/core/bank7f_ram.h), [`ctOwAnimC3`](../src/data/ow_anim.h), [`ROM_WORLD_LAUNCH_VELOCITIES`](../src/assets/rom_tables.h)
+- The values: [`B7_WORLD_SCRIPTS`](../src/core/bank7f_ram.h), `ctOwAnimC3` (`src/data/ow_anim.h`), [`ROM_WORLD_LAUNCH_VELOCITIES`](../src/assets/rom_tables.h)
 - Decided by: [`CtWorldAmbientFrame`](../src/core/world/world_map.c), [`obRun`](../src/core/world/world.c), [`obNative`](../src/core/world/world_vehicle.c)
 - Shown or played by: [`CtWorldOamBuild`](../src/core/world/world.c), [`worldComposeAt`](../src/render/world_pic.c)
 
@@ -684,7 +684,7 @@ In code only: `owBg3DriftVel` and `owBg3Drift` hold the speeds and `owBg3WaveTic
 
 In code only: each of these functions sets its shadow's pose and its distance from the craft.
 
-- The values: [`ctOwAnimC3`](../src/data/ow_anim.h)
+- The values: `ctOwAnimC3` (`src/data/ow_anim.h`)
 - Decided by: [`obEpochShadow`](../src/core/world/world_epoch.c), [`obDactylShadow`](../src/core/world/world_dactyl.c), [`obDactylMateShadow`](../src/core/world/world_dactyl.c)
 - Shown or played by: [`CtWorldOamBuild`](../src/core/world/world.c), [`worldComposeAt`](../src/render/world_pic.c)
 
@@ -716,7 +716,7 @@ In code only: `win4788` holds the exact scores that give prizes 2 to 4 and the t
 
 A pack can replace its song, `packs/<name>/music/048.wav`, but not its pictures; those are tables generated from your ROM by `tools/gen/title_intro.py` (not in the repository), and `CtTitleIntroRender` draws them.
 
-- The values: [`ctTitleVram`](../src/data/title_intro.h), [`ctTitleM7Chr`](../src/data/title_intro.h), [`ctTitlePal0`](../src/data/title_intro.h), [`ctTitleScript`](../src/data/title_intro.h)
+- The values: `ctTitleVram` (`src/data/title_intro.h`), `ctTitleM7Chr` (`src/data/title_intro.h`), `ctTitlePal0` (`src/data/title_intro.h`), `ctTitleScript` (`src/data/title_intro.h`)
 - Decided by: [`CtTitleIntroTick`](../src/core/stages/title_intro.c), [`ctScriptRun`](../src/core/stages/title_intro.c), [`ctTaskStart`](../src/core/stages/title_intro.c)
 - Shown or played by: [`CtTitleIntroRender`](../src/render/title_pic.c)
 
@@ -747,7 +747,7 @@ There is no demo player to edit: the script of location 1B1 in the game's data s
 
 A pack cannot change them; the five pages are a table generated from your ROM by `tools/gen/seq_credits.py` (not in the repository), and `ctSetupCredits` shows the next page at each visit.
 
-- The values: [`ctCredText`](../src/data/seq_credits.h), [`ctCredBgPtr`](../src/data/seq_credits.h), [`ctCredFont`](../src/data/seq_credits.h)
+- The values: `ctCredText` (`src/data/seq_credits.h`), `ctCredBgPtr` (`src/data/seq_credits.h`), `ctCredFont` (`src/data/seq_credits.h`)
 - Decided by: [`ctSetupCredits`](../src/core/stages/title_intro.c)
 - Shown or played by: [`ctCredBgText`](../src/core/stages/title_intro.c), [`ctCredOamText`](../src/core/stages/title_intro.c), [`CtTitleIntroRender`](../src/render/title_pic.c)
 
@@ -758,7 +758,7 @@ A pack cannot change them; the five pages are a table generated from your ROM by
 
 No pack changes the menu's windows or icons; the player's Window Color on the Config screen changes the windows' style (`mWindowSet`). In code, a screen's input starts in `menuScreenInput` and its picture in `CtMenuPictureDraw` (the src/data tables are generated from the ROM and are not in the repository).
 
-- The values: [`ctMenuChromeRibbonTM`](../src/data/menu_chrome.h), [`ctMenuChromeEnteredTM`](../src/data/menu_chrome.h), [`ctMenuIconBase`](../src/data/menu_icons.h)
+- The values: `ctMenuChromeRibbonTM` (`src/data/menu_chrome.h`), `ctMenuChromeEnteredTM` (`src/data/menu_chrome.h`), `ctMenuIconBase` (`src/data/menu_icons.h`)
 - Decided by: [`menuInput`](../src/core/menu/menu_input.c), [`menuScreenInput`](../src/core/menu/menu_input.c), [`menuOpenStep`](../src/core/menu/menu_run.c), [`mWindowSet`](../src/core/menu/menu.c)
 - Shown or played by: [`CtMenuPictureDraw`](../src/render/menu_pic.c), [`CtMenuChrome`](../src/render/menu_draw.c), [`CtMenuDrawRibbon`](../src/render/menu_draw.c)
 
@@ -766,7 +766,7 @@ No pack changes the menu's windows or icons; the player's Window Color on the Co
 
 In code only: change the item's character bits in `ctEqMask`, and for the shop's own equip marks the item record that `mShopEqMask` in `src/core/menu/menu_shop.c` reads.
 
-- The values: [`ctEqMask`](../src/data/menu_equip.h), [`ctEqRange`](../src/data/menu_equip.h)
+- The values: `ctEqMask` (`src/data/menu_equip.h`), `ctEqRange` (`src/data/menu_equip.h`)
 - Decided by: [`CtMenuEquipCandidates`](../src/core/menu/menu_bag.c), [`CtMenuEquipApply`](../src/core/menu/menu_bag.c)
 - Shown or played by: [`CtMenuDrawEquip`](../src/render/menu_equip_pic.c)
 
@@ -774,15 +774,15 @@ In code only: change the item's character bits in `ctEqMask`, and for the shop's
 
 In code only: for the menus and the shop change a piece's power in `ctEqPower`, its bonus in `ctEqBonusIdx` and `ctEqBonusSet`, or the formulas in `CtMenuRecalcDerived`. A fight works the numbers out again from the game's own equipment records in `battlePcEquipDerive`, so change that too.
 
-- The values: [`ctEqPower`](../src/data/menu_equip.h), [`ctEqBonusIdx`](../src/data/menu_equip.h), [`ctEqBonusSet`](../src/data/menu_equip.h), [`ctEqStatCap`](../src/data/menu_equip.h), [`ctEqAyla`](../src/data/menu_equip.h)
+- The values: `ctEqPower` (`src/data/menu_equip.h`), `ctEqBonusIdx` (`src/data/menu_equip.h`), `ctEqBonusSet` (`src/data/menu_equip.h`), `ctEqStatCap` (`src/data/menu_equip.h`), `ctEqAyla` (`src/data/menu_equip.h`)
 - Decided by: [`CtMenuRecalcDerived`](../src/core/menu/menu_bag.c), [`CtMenuEquipWriteBack`](../src/core/menu/menu_bag.c), [`battlePcEquipDerive`](../src/core/battle/battle_stage.c)
 - Shown or played by: [`CtMenuDrawEquip`](../src/render/menu_equip_pic.c)
 
 ### What does an item do when I use it from the menu?
 
-In code only: change the item's row in the `ctItemFx` tables (the amount shown and restored is `ctItemFxAmt`; an item that restores everything uses the character's maximum instead, and the Power Meal's four results are the list in `mPowerMealRoll`), which hold only its effect outside fights.
+In code only: change the item's row in the tables whose names begin with ctItemFx (the amount shown and restored is `ctItemFxAmt`; an item that restores everything uses the character's maximum instead, and the Power Meal's four results are the list in `mPowerMealRoll`), which hold only its effect outside fights.
 
-- The values: [`ctItemProp`](../src/data/menu_itemuse.h), [`ctItemFxKind`](../src/data/menu_itemuse.h), [`ctItemFxAmt`](../src/data/menu_itemuse.h), [`ctItemFxNib`](../src/data/menu_itemuse.h), [`ctItemFxAll`](../src/data/menu_itemuse.h), [`ctItemFxPool`](../src/data/menu_itemuse.h)
+- The values: `ctItemProp` (`src/data/menu_itemuse.h`), `ctItemFxKind` (`src/data/menu_itemuse.h`), `ctItemFxAmt` (`src/data/menu_itemuse.h`), `ctItemFxNib` (`src/data/menu_itemuse.h`), `ctItemFxAll` (`src/data/menu_itemuse.h`), `ctItemFxPool` (`src/data/menu_itemuse.h`)
 - Decided by: [`CtMenuItemApply`](../src/core/menu/menu_use.c), [`CtMenuItemUsable`](../src/core/menu/menu_use.c), [`mItemFx`](../src/core/menu/menu_use.c)
 - Shown or played by: [`CtMenuDrawItem`](../src/render/menu_pic.c)
 
@@ -798,7 +798,7 @@ In code only: the gain of one point is written twice in `CtMenuItemTabApply` (th
 
 In code only: the limit of 99 is written in `CtMenuInvAdd`, `CtMenuItemOrganize`, `ctVmC1Gate` and `ctVmC2_8791`, in the shop's quantity picker (`src/core/menu/menu_shop.c`, where it is written as 0x62, one less, and counts the pieces the party wears too) and in the steals of `src/core/battle/battle_formula.c`, so change them all. The order of the groups is `ctOrgStart` with its lengths in `ctOrgLen` (change them together); the key items' place, second, is fixed in `CtMenuItemOrganize`.
 
-- The values: [`ctOrgStart`](../src/data/menu_itemuse.h), [`ctOrgLen`](../src/data/menu_itemuse.h)
+- The values: `ctOrgStart` (`src/data/menu_itemuse.h`), `ctOrgLen` (`src/data/menu_itemuse.h`)
 - Decided by: [`CtMenuItemOrganize`](../src/core/menu/menu_bag.c), [`CtMenuInvAdd`](../src/core/menu/menu_bag.c), [`ctVmC1Gate`](../src/core/room/vm_menu_calls.c), [`ctVmC2_8791`](../src/core/room/vm_menu_calls.c)
 - Shown or played by: [`CtMenuDrawItem`](../src/render/menu_pic.c)
 
@@ -806,7 +806,7 @@ In code only: the limit of 99 is written in `CtMenuInvAdd`, `CtMenuItemOrganize`
 
 A pack cannot change them yet (its texts/ folder holds the dialogue only); in code, the names come from `ctRomCC` for the menus and from `ROM_ITEM_NAMES` (items: the shop, the fights and an item named inside a dialogue) and `ROM_TECH_NAMES` (techs: the fights), so change both places. Item descriptions are in `ctItemDesc` and tech descriptions are read through `ROM_TECH_DESC_PTRS`; `mVwfDraw` draws the descriptions and `mText` the menus' names.
 
-- The values: [`ctRomCC`](../src/data/menu_romdata.h), [`ctItemDesc`](../src/data/menu_desc.h), [`ROM_ITEM_NAMES`](../src/assets/rom_tables.h), [`ROM_TECH_NAMES`](../src/assets/rom_tables.h), [`ROM_TECH_DESC_PTRS`](../src/assets/rom_tables.h)
+- The values: `ctRomCC` (`src/data/menu_romdata.h`), `ctItemDesc` (`src/data/menu_desc.h`), [`ROM_ITEM_NAMES`](../src/assets/rom_tables.h), [`ROM_TECH_NAMES`](../src/assets/rom_tables.h), [`ROM_TECH_DESC_PTRS`](../src/assets/rom_tables.h)
 - Decided by: [`CtMenuItemName`](../src/core/menu/menu.c), [`CtMenuTechName`](../src/core/menu/menu.c), [`mItemDesc`](../src/core/menu/menu.c), [`CtMenuTechDesc`](../src/core/menu/menu_tech.c)
 - Shown or played by: [`mText`](../src/render/menu_draw.c), [`mVwfDraw`](../src/render/host_text.c)
 
@@ -814,7 +814,7 @@ A pack cannot change them yet (its texts/ folder holds the dialogue only); in co
 
 In code only: change `ctTechMpCost` for the cost in the menu and `ctTechGroupMask` for who takes part.
 
-- The values: [`ctTechMpCost`](../src/data/menu_techrom.h), [`ctTechMpIdx`](../src/data/menu_techrom.h), [`ctTechGroupMask`](../src/data/menu_techrom.h), [`ctTechNextCap`](../src/data/menu_techrom.h), [`ctTechBound`](../src/data/menu_techrom.h)
+- The values: `ctTechMpCost` (`src/data/menu_techrom.h`), `ctTechMpIdx` (`src/data/menu_techrom.h`), `ctTechGroupMask` (`src/data/menu_techrom.h`), `ctTechNextCap` (`src/data/menu_techrom.h`), `ctTechBound` (`src/data/menu_techrom.h`)
 - Decided by: [`CtMenuTechList`](../src/core/menu/menu_tech.c), [`CtMenuTechBits`](../src/core/menu/menu_tech.c), [`CtMenuTechMp`](../src/core/menu/menu_tech.c)
 - Shown or played by: [`CtMenuDrawTech`](../src/render/menu_tech_pic.c)
 
@@ -822,7 +822,7 @@ In code only: change `ctTechMpCost` for the cost in the menu and `ctTechGroupMas
 
 In code only: the nine techs are a list inside `CtMenuTechFieldUsable`, and their strength is `ctTechNib`.
 
-- The values: [`ctTechFx`](../src/data/menu_techrom.h), [`ctTechNib`](../src/data/menu_techrom.h)
+- The values: `ctTechFx` (`src/data/menu_techrom.h`), `ctTechNib` (`src/data/menu_techrom.h`)
 - Decided by: [`CtMenuTechFieldUsable`](../src/core/menu/menu_use.c), [`CtMenuTechUse`](../src/core/menu/menu_use.c), [`CtMenuRestoreAmounts`](../src/core/menu/menu_use.c)
 - Shown or played by: [`CtMenuDrawTech`](../src/render/menu_tech_pic.c)
 
@@ -830,7 +830,7 @@ In code only: the nine techs are a list inside `CtMenuTechFieldUsable`, and thei
 
 The player changes them on the Config screen and they are kept in the save; to change what a new game starts with, edit `ctCfgDefaults` (twelve bytes, the last nine the buttons). The battle mode (Active or Wait) is the exception: a new game asks for it, and the answer replaces that bit.
 
-- The values: [`ctCfgDefaults`](../src/data/menu_romdata.h)
+- The values: `ctCfgDefaults` (`src/data/menu_romdata.h`)
 - Decided by: [`cfgCellDispatch`](../src/core/menu/menu_config.c), [`CtMenuConfigFrame`](../src/core/menu/menu_config.c), [`CtMenuConfigPack`](../src/core/menu/menu_config.c)
 - Shown or played by: [`CtMenuDrawConfig`](../src/render/menu_config_pic.c)
 
@@ -886,7 +886,7 @@ The player types the name in the game, and a pack's dialogue can show it with ta
 
 The player picks one of the eight styles with Window Color on the Config screen; a pack cannot add one. In code change `mWindowSet` for the menus, and `fieldWindowFromRom` (shapes) and `fieldPaletteText` (colours) for the dialogue box; the fights' windows are in `src/render/battle_draw.c`.
 
-- The values: [`ROM_WINDOW_TILES`](../src/assets/rom_tables.h), [`ROM_WINDOW_COLOURS`](../src/assets/rom_tables.h), [`ctMenuWinList`](../src/data/menu_wingrad.h)
+- The values: [`ROM_WINDOW_TILES`](../src/assets/rom_tables.h), [`ROM_WINDOW_COLOURS`](../src/assets/rom_tables.h), `ctMenuWinList` (`src/data/menu_wingrad.h`)
 - Decided by: [`mWindowSet`](../src/core/menu/menu.c), [`fieldWindowFromRom`](../src/app/field_winrom.c), [`fieldPaletteText`](../src/core/room/room_map.c), [`cfgCellDispatch`](../src/core/menu/menu_config.c)
 - Shown or played by: [`mChromeTM`](../src/render/menu_draw.c), [`drawTextBox`](../src/render/host_text.c), [`battleHudRenderStrip`](../src/render/battle_draw.c)
 
@@ -894,7 +894,7 @@ The player picks one of the eight styles with Window Color on the Config screen;
 
 No pack or option changes the font; its letters are 8x8 and `mText` moves 8 pixels for each, so other widths need a change there.
 
-- The values: [`CT_ASSET_MENUFONT`](../src/assets/assets.h), [`ctShopTextPal`](../src/data/menu_shop.h)
+- The values: [`CT_ASSET_MENUFONT`](../src/assets/assets.h), `ctShopTextPal` (`src/data/menu_shop.h`)
 - Decided by: [`mText`](../src/render/menu_draw.c)
 - Shown or played by: [`drawMenuGlyph`](../src/render/host_text.c)
 
@@ -917,7 +917,7 @@ Put a WAV in the pack as `packs/<name>/sfx/field/<effect>.wav` (000.wav is the c
 
 In code only: change a character's first level, numbers and equipment in `ctCharBase`, and the empty bag and zero gold in `CtMenuNewGameWipe`.
 
-- The values: [`ctCharBase`](../src/data/ct_charbase.h), [`ctCfgDefaults`](../src/data/menu_romdata.h)
+- The values: `ctCharBase` (`src/data/ct_charbase.h`), `ctCfgDefaults` (`src/data/menu_romdata.h`)
 - Decided by: [`CtMenuNewGameWipe`](../src/core/menu/menu_save.c), [`CtMenuNewGameWipeLight`](../src/core/menu/menu_save.c)
 
 ### How do party members, items and gold get added once the game begins?
