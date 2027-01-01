@@ -4,7 +4,8 @@ A pack is a folder of pictures, songs, sound effects and words that Belthasar sh
 nothing of it runs, and the game itself does not change with one. Today a pack can hold the **figures of the field**
 (the party, the townspeople, the enemies walking about), the **combatants of a fight**, which are the same figures, and the
 **scenery** both stand in, at up to four times the original resolution. The figures may have as many colours as you like. It can hold
-**songs**, **sound effects** and the **dialogue** too ("The songs", "The sound effects" and "The dialogue" below), with pictures or without.
+**songs**, **sound effects**, the **dialogue** and the **words** of the menus, the fights and the maps too ("The songs", "The sound effects",
+"The dialogue" and "The other words" below), with pictures or without.
 
 ## For players
 
@@ -173,7 +174,7 @@ The game does not know of the file: it goes on playing its own song unheard, and
 original's. So a recording of about the same length and pace fits best where the picture follows the music (the opening, the ending),
 and a song the game sends to another part of itself by a command does not follow it: the file goes on.
 
-A pack with songs, effects or dialogue and no pictures needs no `pack.ini`. Do not pass on recordings of the game's own music, nor of anyone
+A pack with songs, effects or texts and no pictures needs no `pack.ini`. Do not pass on recordings of the game's own music, nor of anyone
 else's you have no right to share.
 
 ## The sound effects
@@ -203,10 +204,11 @@ The exported effects are the game's own sounds: they are for your work, not for 
 
 ```
 packs/<name>/texts/<table>.txt         e.g. texts/18D000.txt      (the boxes of one of the game's 26 tables)
+packs/<name>/texts/1EFF00.txt          the three boxes of a treasure: 0 an item, 1 gold, 2 empty
 ```
 
-- **To start**: F1, tab *Video*, *Export the dialogue* writes the game's own, 4,341 boxes, to `packs/original/texts`. (From a command
-  line: `Belthasar --texts-export <folder>`.) Copy a file to your pack and change the words; delete the boxes you do not change, or
+- **To start**: F1, tab *Video*, *Export the texts* writes the game's own, 4,344 boxes and the other words below, to
+  `packs/original/texts`. (From a command line: `Belthasar --texts-export <folder>`.) Copy a file to your pack and change the words; delete the boxes you do not change, or
   leave them. A box that is not in the pack stays the game's.
 - **A file** is plain text, saved as UTF-8:
 
@@ -232,9 +234,53 @@ packs/<name>/texts/<table>.txt         e.g. texts/18D000.txt      (the boxes of 
 - **A choice**: each answer stays on its line, with the six spaces before it, where the hand points.
 - `Belthasar --pack-check <folder>` names every line that would be cut or not shown, with its file and number.
   A line with names in it is measured with the widest a player can give.
+- **An item the pack renames** (below) has its new name in the dialogue too: where you write `{item}`, and in the boxes you leave to the game.
 
-The words of the menus, of the fights, of the overworld and of the treasure chests, and the names of items, techs and enemies, are not read from a pack yet.
-The exported dialogue is the game's own: it is for your work, not for passing on.
+The exported texts are the game's own: they are for your work, not for passing on.
+
+## The other words
+
+The names of items, techs, enemies and places, and the words of the menus and the fights, are nine files beside the dialogue's, in the
+same folder; *Export the texts* writes them too, 1,217 entries.
+
+| `texts/` | An entry is | It holds |
+|---|---|---|
+| `items.txt` | the name of an item; its icon stays | 10 letters |
+| `item_descriptions.txt` | the line that tells of it, in the menus and the shop | 208 points |
+| `techs.txt` | the name of a tech | 11 letters, 10 after a star |
+| `tech_descriptions.txt` | the line that tells of it; 118 to 120 are the names of the Tech screen's tabs | 208 points, a tab's name 136 |
+| `enemies.txt` | the name of an enemy | 11 letters |
+| `enemy_techs.txt` | what the window over a fight says as an enemy acts | 240 points |
+| `battle_messages.txt` | that window's other messages: what a fight gives, a level, a flight | 240 points |
+| `places.txt` | the name of a place of the overworld, and the label of its map | 96 points |
+| `menus.txt` | every other word of the menus and of a fight's strip | told at each |
+
+```
+# 10 letters
+[012]
+Machado
+```
+
+- **A file** is written as the dialogue's: UTF-8, `#` a remark, `[012]` the entry's number, the same letters and accents. An entry has **one line**.
+  Over each the export says how much its place holds and, in `menus.txt`, where it stands. The numbers of `menus.txt` never change: they
+  are this project's, not the game's.
+- **Leave out what you do not change**, or leave it as it is: an entry that is not there, or is the game's own, leaves the game's drawing alone.
+- **Letters and points**: most names stand in the small font, a cell a letter, accents included (a capital is pressed down a little to make
+  room for its accent). That font has no heart, note or infinity sign. Lines and places are in the dialogue's font, about six points a
+  letter. What does not fit is cut at a whole letter; it never leaves its place.
+- **Words in braces**: `battle_messages.txt` has `{name}` (the character the message is about), `{enemy}`, `{tech}`, `{item}` and
+  `{number1}` to `{number3}`, each only where the game's own line has it; you may put them in another order.
+  `tech_descriptions.txt` has the characters' names, `places.txt` those and `{epoch}`. The other files have none.
+- **Two entries the game spells alike** (some items, techs and words of `menus.txt`) cannot have different words: the first one you change is shown for
+  both. Enemies, descriptions and places can.
+- **Only the picture changes.** The game counts, types and waits by its own words: a line of yours is typed in the time the game's takes. A name the player
+  chose stays, whatever it is.
+- `Belthasar --pack-check <folder>` names every entry that would be cut, is not the game's, has a letter the font lacks, or misses a word in
+  braces. *Pack*, in the options, counts the entries read and tells the first remark.
+
+Not words but pictures, so not in these files: MISS and the numbers of a fight, the MP over a tech's cost there, the titles of the panels, the signs of the eras, the screen that asks for a
+name and the one that picks the battle mode (its texts are), the captions and the credits. Twenty-seven names in the
+game's list of places that no place of it uses are not in the player's data, and so not in the export.
 
 ## How it works
 
@@ -248,6 +294,8 @@ them in place of the second sound machine, which plays the game's song beside th
 `ct.exe --keepmusic files`); `src/audio/song_takes.c` plays the game's own alone and finds the loop, `src/mods/songs_export.c` writes them
 (`ct.exe --keepmusic songfiles`) and `src/mods/sounds_where.c` the lists of where each is used. The effects are read there too and take the place of the first machine's voices that play them,
 which go on unheard; `src/audio/effect_takes.c` plays the game's own one by one and `src/mods/effects_export.c` writes them (`ct.exe --keepmusic effectfiles`). The dialogue: `src/mods/textpack.c` changes the words of the box after the
-game has laid it out and before it is drawn (`tools/text_pack_check.py`). `tools/artpack_check.py` is the check of the figures:
+game has laid it out and before it is drawn (`tools/text_pack_check.py`). The other words: `src/mods/wordpack.c` has the game's lists of them and changes the
+copy of a menu that is about to be drawn; `src/mods/fightwords.c` does it in the picture's copies of a fight's strip and message, and `src/mods/mapwords.c` in the overworld's
+sprites. The accents of the small font are made by `src/render/marks8.c` (`tools/word_pack_check.py`). `tools/artpack_check.py` is the check of the figures:
 a pack of the game's own art has to give the plain game's picture, saved in either way; a pack of random pixels has to land
 each of them in its place; colours of their own, clear parts and changed palettes are held to the rules above.

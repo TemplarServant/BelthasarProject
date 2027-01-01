@@ -4,9 +4,11 @@
   same     the game's own words exported and put on as a pack: every picture is the one of the game without it
   changed  every word another, with accents: the pictures differ inside the words' places alone
   long     every word longer than its place: cut there, so the pictures differ inside the same places; and a treasure's box of its own
-  each of the three: the game's memory (its 128 KB, and the field's VRAM), looked at every 20 frames, is the one without the pack
+  each of the three: the game's memory (its 128 KB and the field's VRAM, and a fight's own page), looked at every 20 frames, is the one
+            without the pack
+  files    the files alone: what --pack-check says of one of each fault, and the export with no dump of the cartridge
 
-    python tools/word_pack_check.py [<scene> ..]          (all of them: no name)
+    python tools/word_pack_check.py [files | <scene> ..]          (every scene: no name; about four minutes)
     python tools/word_pack_check.py --look <folder> <scene> <frame> ..      the changed pictures of these frames, as PNG files
 
 A scene is a line of SCENES: a battery file (or a field's or a world's memory, or the game's arguments), the buttons, the frames, the first one looked at, the places (x0, y0,
@@ -188,8 +190,8 @@ def play(tmp, scene, pack):
     return pics, memory
 
 
-def box(a, b):
-    """The smallest place that holds every point that differs, or None."""
+def points(a, b):
+    """Every point that differs."""
     w, h = struct.unpack_from('<II', a)
     at = [y for y in range(h) if a[8 + y * w * 3:8 + (y + 1) * w * 3] != b[8 + y * w * 3:8 + (y + 1) * w * 3]]
     return [(x, y) for y in at for x in range(w) if a[8 + (y * w + x) * 3:11 + (y * w + x) * 3] != b[8 + (y * w + x) * 3:11 + (y * w + x) * 3]]
@@ -228,6 +230,57 @@ def reworded(source, to, longer):
     return to
 
 
+FAULTY = {                                                 # a file of words, and what is wrong with it
+    'items.txt': """words
+[300]
+[245]
+Nada
+[001]
+Ñandú
+outra
+[001]
+Ñandú
+[002]
+Lâmina do Norte
+[003]
+{crono} é
+[004]
+Brasão ♥
+[005]
+Меч
+[061]
+Ágil
+[066]
+Lento
+""",
+    'places.txt': '[003]\nA casa de {crono} e de {epoch}, à beira do mar\n[004]\n{first}\n',
+    'menus.txt': '[000]\nNv\n[060]\nNada\n[078]\nNada\n',
+    '1EFF00.txt': '[000]\nUm {item}!\n[003]\nNada\n',
+    'item.txt': 'not a file the game looks for\n',
+    'techs.txt': '[001]\nÁgua\0\n[002]\nGelo\n'}
+
+
+def files(tmp):
+    """--texts-export with and without a dump, and again over itself; --pack-check on one fault of each kind."""
+    def said(out, mark):
+        for ln in out.strip().split('\n'):
+            print('word-pack: files: %s%s' % (mark, re.sub(r'^text pack: (?:.:)?[^:]*[/\\][^:]*: ', '', ln).replace('text pack: ', '')))
+    own, bare, bad = (os.path.join(tmp, n) for n in ('own', 'bare', 'bad'))
+    said(game(['--texts-export', own]), '')
+    said(game(['--texts-export', own]), 'again: ')
+    said(game(['--texts-export', bare], CT_NO_ROM='1'), 'no dump: ')
+    made = [{os.path.basename(p): open(p, 'rb').read() for p in glob.glob(os.path.join(d, 'texts', '*'))} for d in (own, bare)]
+    print('word-pack: files: %d files, %d of them others with no dump' % (len(made[0]), sum(made[0].get(n) != made[1].get(n) for n in {**made[0], **made[1]})))
+    os.makedirs(os.path.join(bad, 'texts'))
+    with open(os.path.join(own, 'texts', 'battle_messages.txt'), encoding='utf-8') as f:
+        named = re.search(r'\[(\d+)\]\n[^\n{]*\{\w+\}', f.read())[1]      # the first of the game's messages with a word in braces
+    for name, body in dict(FAULTY, **{'battle_messages.txt': '[%s]\nSó {tech}\n' % named}).items():
+        with open(os.path.join(bad, 'texts', name), 'wb') as f:
+            f.write(body.encode('utf-8'))
+    out = game(['--pack-check', bad])
+    said(out[out.index('text pack: '):], 'check: ')
+
+
 def look(folder, scene, frames):
     from PIL import Image
     tmp = tempfile.mkdtemp(prefix='word_pack_')
@@ -244,6 +297,8 @@ def look(folder, scene, frames):
 def main(names):
     tmp = tempfile.mkdtemp(prefix='word_pack_')
     try:
+        if names == ['files']:
+            return files(tmp)
         own = os.path.join(tmp, 'own')
         print(re.sub(r'pack: .*?: (\d)', r'pack: \1', game(['--texts-export', own]).strip()))
         packs = {'same': own, 'changed': reworded(own, os.path.join(tmp, 'changed'), False), 'long': reworded(own, os.path.join(tmp, 'long'), True)}
@@ -252,16 +307,19 @@ def main(names):
             print('word-pack: %s: %s' % (name, ' / '.join(re.sub(r'text pack: .*?: (\d)', r'\1', ln) for ln in out[-2:])))
         for scene in names or SCENES:
             plain, memory = play(tmp, scene, None)
+            seen = {k.split('.')[0] for k in memory}
+            fight = sum(k.endswith('.fight') for k in memory)
             for name, pack in packs.items():
                 pics, end = play(tmp, scene, pack)
-                hit = [d for d in (box(plain[k], pics[k]) for k in plain if plain[k] != pics.get(k, plain[k])) if d]
+                hit = [d for d in (points(plain[k], pics[k]) for k in plain if plain[k] != pics.get(k, plain[k])) if d]
                 places = SCENES[scene][4]
                 out = {(x, y) for d in hit for x, y in d if not any(x0 <= x < x1 and y0 <= y < y1 for x0, y0, x1, y1 in places)}
                 used = sum(any(x0 <= x < x1 and y0 <= y < y1 for d in hit for x, y in d) for x0, y0, x1, y1 in places)
-                print('word-pack: %s %s: %d pictures, %d differ, in %d of %d places%s; the memory %s' % (
-                    scene, name, len(pics), len(hit), used, len(places), ', %d points OUTSIDE them, x %d-%d y %d-%d' % (
+                print('word-pack: %s %s: %d pictures, %d differ, by %d points in all, in %d of %d places%s; the memory %s' % (
+                    scene, name, len(pics), len(hit), sum(len(d) for d in hit), used, len(places), ', %d points OUTSIDE them, x %d-%d y %d-%d' % (
                         len(out), min(x for x, _ in out), max(x for x, _ in out), min(y for _, y in out), max(y for _, y in out)) if out else '',
-                    'was NOT READ' if len(set(memory.values())) < 4 else 'is the same, looked at %d times' % (len(memory) // 2) if end == memory else 'DIFFERS'))
+                    'was NOT READ' if len(set(memory.values())) < 4 else 'is the same, looked at %d times%s' % (len(seen), ', %d in a fight' % fight if fight else '')
+                    if end == memory else 'DIFFERS'))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

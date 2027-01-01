@@ -54,7 +54,8 @@
         "rom-free-container-equals-rom",
         "rom-free-no-dump-gate",
         "rooms-open-with-no-dump",
-        "wipe-native-every-call-vs-cartridge"
+        "wipe-native-every-call-vs-cartridge",
+        "word-pack-files-exported-and-refused"
       ]
     },
     "fight": {
@@ -102,7 +103,8 @@
         "rom-free-no-dump-gate",
         "rom-free-picture-reward-names",
         "start-pause-under-the-widescreen-and-the-frames-between",
-        "sweep-bganim-white-submodes"
+        "sweep-bganim-white-submodes",
+        "word-pack-files-exported-and-refused"
       ]
     },
     "room": {
@@ -127,7 +129,8 @@
         "leg-cells-world-exit-load-starts-at-the-worlds-nmi-off-vs-cartridge",
         "no-host-clock-or-rng-in-the-game",
         "options-free-sync-skips-the-hardware-waits",
-        "rom-free-container-equals-rom"
+        "rom-free-container-equals-rom",
+        "word-pack-files-exported-and-refused"
       ]
     },
     "sound": {
@@ -187,7 +190,8 @@
         "field-savepoint-a-opens-the-save-screen-vs-rule-cartridge",
         "field-soft-reset-lrselstart-vs-cartridge",
         "ocean-palace-aftermath-chain-vs-oracle",
-        "save-repair-only-whole-saves"
+        "save-repair-only-whole-saves",
+        "word-pack-files-exported-and-refused"
       ]
     },
     "stage": {

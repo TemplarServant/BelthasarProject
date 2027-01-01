@@ -274,13 +274,12 @@ int CtTextPackBox(CtFrameTextBox* b, int table, int index, CtScene* sc) {
   return 1;
 }
 void CtTextPackStatus(char* out, size_t n) {
-  out[0] = 0;
+  char boxes[40] = "", words[80] = "", bad[260] = "";
   packSync();
-  if (!s_txt.boxes && !s_txt.words && !s_txt.bad) return;
-  char words[48] = "";
-  if (s_txt.words) snprintf(words, sizeof words, " %d names and lines of the menus.", s_txt.words);
-  if (s_txt.bad) snprintf(out, n, "%d boxes of dialogue.%s %d remarks, the first: %s.", s_txt.boxes, words, s_txt.bad, s_txt.first);
-  else snprintf(out, n, "%d boxes of dialogue.%s", s_txt.boxes, words);
+  if (s_txt.boxes) snprintf(boxes, sizeof boxes, "%d boxes of dialogue. ", s_txt.boxes);
+  if (s_txt.words) snprintf(words, sizeof words, "%d names and lines of the menus, the fights and the maps. ", s_txt.words);
+  if (s_txt.bad) snprintf(bad, sizeof bad, "%d remarks on the texts, the first: %s.", s_txt.bad, s_txt.first);
+  snprintf(out, n, "%s%s%s", boxes, words, bad);
 }
 
 // ---- The game's own ----

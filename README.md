@@ -94,7 +94,7 @@ own Steam copy: no Steam data is in this repository or a release, only these pic
 
 A pack is a folder of PNG pictures shown in place of the game's own art, at up to four times the original resolution:
 the characters and enemies, on the field and in fights, and the scenery they stand in. It can hold songs and sound effects too, WAV files
-played in place of the game's own.
+played in place of the game's own, and texts: the dialogue, the names, and the words of the menus, the fights and the overworld.
 
 | | |
 |---|---|
@@ -104,7 +104,7 @@ played in place of the game's own.
 The pack in the picture is only an example: a script ([`tools/release/example_pack.py`](tools/release/example_pack.py))
 smooths the game's own figures. No pack comes with the project. To use one, put its folder in `packs/`, in the game's
 folder, and pick it in F1, *Video*, *Pack*. To draw one, *Export the party's art* and *Export the scenery* on the same
-tab write the game's pictures from your own copy, *Export the songs* its music and *Export the sound effects* its effects: copy that folder and work on the
+tab write the game's pictures from your own copy, *Export the songs* its music, *Export the sound effects* its effects and *Export the texts* its words: copy that folder and work on the
 copy. The exported files are the game's own, so share only what you made.
 
 What a pack does not have shows the game's art; so do the overworld, the special sequences, and a fight's spell effects,
@@ -272,7 +272,7 @@ folder in the macOS app and on Android and the Switch (`CT_SETTINGS` sets anothe
 
 | Tab | Options |
 |---|---|
-| Video | Window or fullscreen, window size, scaling (fit / integer / **integer, overscan** -- the next integer factor up, filling the screen's height and cutting only lines the game keeps empty -- / stretch), aspect (square pixels or 4:3), filtering, vsync, backend (SDL with its render driver, OpenGL 3.3 -- 4.1 on macOS -- or Vulkan; applied at the next start; Android and the Switch are always fullscreen and have SDL only). The mods live here too: **widescreen** (off, 16:9, 16:10, 21:9, or the display's: whole pixels, no border), what shows **past a room's top and bottom** (with the display's picture), the **Steam margins** (from your Steam copy), the **scene adjustments**, the **pack**, with buttons that export the party's art, the scenery, the songs, the sound effects and the dialogue, **internal resolution** (1x to 4x), **frames between** (draws the picture at the display's refresh rate between two 60 Hz frames, at a cost of one frame of latency), **follow the screen's refresh** (with VSync on a screen near 60 Hz, one game frame per refresh) |
+| Video | Window or fullscreen, window size, scaling (fit / integer / **integer, overscan** -- the next integer factor up, filling the screen's height and cutting only lines the game keeps empty -- / stretch), aspect (square pixels or 4:3), filtering, vsync, backend (SDL with its render driver, OpenGL 3.3 -- 4.1 on macOS -- or Vulkan; applied at the next start; Android and the Switch are always fullscreen and have SDL only). The mods live here too: **widescreen** (off, 16:9, 16:10, 21:9, or the display's: whole pixels, no border), what shows **past a room's top and bottom** (with the display's picture), the **Steam margins** (from your Steam copy), the **scene adjustments**, the **pack**, with buttons that export the party's art, the scenery, the songs, the sound effects and the texts, **internal resolution** (1x to 4x), **frames between** (draws the picture at the display's refresh rate between two 60 Hz frames, at a cost of one frame of latency), **follow the screen's refresh** (with VSync on a screen near 60 Hz, one game frame per refresh) |
 | Audio | Volume, mute |
 | Controls | Two keys and a controller button for each SNES button; the left stick as the d-pad; **erase a save with one controller** (a mod: hold Select and Start on the load screen); restore defaults. On Android, the on-screen gamepad, its opacity and its size |
 | SNES limits | **Ignore the SNES's limits** turns on all of these mods at once; each can be set on its own. **No loading waits** (free sync): waits that exist only because the SNES was busy (song uploads, load stalls) cost no frames. **Instant music loading** (always on with no loading waits): a new song or a battle's sound set loads at once. **The music keeps its voices**: a sound effect no longer silences part of the song, where the SNES takes two of its eight voices. **No sprite limits**: every figure is drawn whole, where the SNES drops pieces past 32 sprites, or 34 pieces of 8 pixels, a line. **Fill the bottom lines**: the 13 lines the SNES leaves black at the bottom |
@@ -315,7 +315,7 @@ for the suite.
 | [docs/INFRA.md](docs/INFRA.md) | Build, repository layout, the oracle workflow, state formats |
 | [docs/DEBUG_SURFACE.md](docs/DEBUG_SURFACE.md) | The `ct.exe` and `Belthasar` debug modes and environment variables (`tools/doc_surface_check.py` lists any it misses) |
 | [docs/RELEASE.md](docs/RELEASE.md) | The player's release package: how it is built and scanned, the setup screen |
-| [docs/ART_PACKS.md](docs/ART_PACKS.md) | The mod that shows and plays pictures, songs and sound effects of your own in place of the game's: how to use a pack, how to make one |
+| [docs/ART_PACKS.md](docs/ART_PACKS.md) | The mod that shows and plays pictures, songs, sound effects and texts of your own in place of the game's: how to use a pack, how to make one |
 | [docs/MODDING.md](docs/MODDING.md) | Changing the game, a question at a time: what a pack or an option does, and where each value, rule and picture is in the code |
 | [docs/WIDESCREEN.md](docs/WIDESCREEN.md) | The mods: the widescreen, the scales and the frames between, what each draws that the SNES does not |
 | [docs/ANDROID.md](docs/ANDROID.md) | The Android build (experimental) |
