@@ -44,7 +44,6 @@ typedef struct OwFrameAsk {
   int land;            // the whole world as a map (frame.h CtFrameWorldLand), asked for by itself: a larger picture brings it
   int ext;             // the scene adjustments' geography past a map's edge (a mod)
 } OwFrameAsk;
-extern CtFrameWorld g_owFrame;
 void owFrameFill(CtFrameWorld* fr, const World* w, const CtFrameWindows* win, const OwFrameAsk* ask);
 long owLandCompare(const CtFrameWorld* fr);
 void owLeadPoseFrame(World* w);

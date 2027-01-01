@@ -4817,7 +4817,7 @@ void CtBattleTailFrame(CtBattleHost* h, int db0) {
   // it was), `TRB $53`, FD/C1EE: the field's tables are live again under the tail, and its STA $420C (absolute: the
   // interrupted code's bank) decides whether they run (CtAudioSetRuleHdma, the exit's chain).
   h->mem[FR_HDMA_BUILD_FLAGS] |= 0x80; CtHdmaTableBuild(h->mem); CtHdmaTableBuild(h->mem); h->mem[FR_HDMA_BUILD_FLAGS] &= 0x7F;
-  // ...and so does the picture (battle_effects.c CtBattleLinesFill): with DB = 0 the field's channels feed its registers, over the
+  // ...and so does the picture (battle_fx_lines.c CtBattleLinesFill): with DB = 0 the field's channels feed its registers, over the
   // fight's CGWSEL and window selects, which no channel of the field's writes; with DB = $7E (CD/0428-0436's poll, before
   // the song) HDMA is off (D1/F4CE) and they all hold. battle_boot.md, "The tail's picture".
   gBattleTailHdma = db0 ? 1 : 2;
@@ -5654,7 +5654,7 @@ static void battleOamBuildCheck(const CtBattleHost* h) {
     else if (!gOamCmpHost.composeHeld) memcpy(tag, CtBattleOamBuildTags(), sizeof tag);
     tagF = builtF;
   }
-  if (h->fxCloudRan) {                                            // CD/2BFC's MVPs (battle_effects.c op 80 09), then its records
+  if (h->fxCloudRan) {                                            // CD/2BFC's MVPs (battle_fx_ops.c op 80 09), then its records
     memmove(img + 0x50, img + 0x10, 0x1B0);
     memmove(img + 0x205, img + 0x201, 0x1B);
     memcpy(img + 0x10, h->mem + BR_FX_CLOUD_OAM_X, 0x40);

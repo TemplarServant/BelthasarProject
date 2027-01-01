@@ -57,6 +57,7 @@
 #include "field_fight.h"
 #include "hdraster.h"
 #include "field_flow.h"      // fieldWideObjFrame: the frame the sides show an object in
+#include "game_frame.h"
 
 // The field's extra lines (a mod: the display's picture, settings.h CT_WIDE_DISPLAY; docs/ROADMAP.md R2): a picture
 // taller than the 224 lines (hostPicH) shows the field's map above and below the game's view, as the widescreen's sides
@@ -114,7 +115,7 @@ void fieldTallBoxPlace(FieldMain* fm, uint8_t* shown, int w, int band) {
   const int tall = H > CAMH && fm->mot && fieldTallPresented(fm) && w == hostWideW();
   if (band && !tall) return;
   const int vy = tall ? fieldTallViewYOf(fm, H) : 0;
-  const int xc = w > CAMW ? (fm->fight.phase ? g_bwXc : fm->view.midX) : 0, bright = fieldTallBright(&g_frameScreen);
+  const int xc = w > CAMW ? (fm->fight.phase ? g_bwXc : fm->view.midX) : 0, bright = fieldTallBright(&g_frame.screen);
   for (int k = 0; k < g_tallBoxN; k++) {
     if (g_tallBoxTop[k] < 0) continue;
     const int top = g_tallBoxAt[k], h = g_tallBoxAtH[k], room = 211 - h;
@@ -374,7 +375,7 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
   const int vy = fieldTallViewYOf(fm, H);
   g_tallW = w; g_tallH = H; g_tallVy = vy;
   memcpy(g_tallPic + (size_t)vy * w * 3, shown, (size_t)w * CAMH * 3);
-  const int bright = fieldTallBright(&g_frameScreen);
+  const int bright = fieldTallBright(&g_frame.screen);
   const int winOn = !bt && fw->map && !tallNoFx();   // (window 1 on BG1/BG2 or on BG3: its nearest line)
   const int fw0 = g_fw, fx0 = g_fx;
   g_fw = w; g_fx = w > CAMW ? map->wideX : 0;        // (the picture the windows were made for: its width, the view's left)
@@ -420,7 +421,7 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
       if (r == vy) { r += CAMH - 1; continue; }
       uint8_t* row = g_tallPic + (size_t)r * w * 3;
       CtBattleFxLine fx;
-      if (CtBattleFxBandLine(&fx, w, &g_frameFight, &g_fightPic.host, g_bwX, r - vy - fm->view.raise)) CtBattleFxLineDo(&fx, row, g_tallCov + (size_t)r * w, 1);
+      if (CtBattleFxBandLine(&fx, w, &g_frame.fight, &g_fightPic.host, g_bwX, r - vy - fm->view.raise)) CtBattleFxLineDo(&fx, row, g_tallCov + (size_t)r * w, 1);
     }
   }
   if (bright > 0 && !bt)                            // the objects over them (R3), before the brightness (a fight's: not yet)
@@ -437,7 +438,7 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
       lw.colL[0] = fw->colL[ny]; lw.colR[0] = fw->colR[ny];
       static uint8_t keep[CT_MOT_W * 3]; uint8_t* row = g_tallPic + (size_t)r * w * 3;
       memcpy(keep, row, (size_t)w * 3);
-      fieldColWindowApply(&lw, row, w, 1, g_tallPal + (size_t)r * w, map, cx, cy + r - vy, &g_framePalette);
+      fieldColWindowApply(&lw, row, w, 1, g_tallPal + (size_t)r * w, map, cx, cy + r - vy, &g_frame.palette);
       for (int x = 0; x < w; x++)                    // (past an edge: no map, so none of its math)
         if (!g_tallMap[(size_t)r * w + x] && g_tallPal[(size_t)r * w + x] == 0xFF) memcpy(row + (size_t)x * 3, keep + (size_t)x * 3, 3);
     }

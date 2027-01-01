@@ -66,6 +66,7 @@
 #include "battle_ram.h"
 #include "menu_ram.h"
 #include "world_ram.h"
+#include "game_frame.h"
 
 // main()'s frame loop, the block under `for (int i = 0; i < fm->figs.actors && fm->figs.count < 78; i++)`: moved out unchanged (D8).
 void fieldSpriteOrder(FieldMain* fm) {
@@ -278,7 +279,7 @@ void fieldSpriteOwners(FieldMain* fm) {
   for (int k = 0; k < g_objPlaces.n; k++) g_motOwn = CtMotSprite(fm->mot, g_objPlaces.e[k].obj, g_objPlaces.e[k].x, g_objPlaces.e[k].y);
 }
 
-// The sprites of this picture (g_fieldObjs): the field NMI that shows it ships the pass's OAM (C0/EB89 JSR C0/ECA3) and OBJ
+// The sprites of this picture (g_frame.objs): the field NMI that shows it ships the pass's OAM (C0/EB89 JSR C0/ECA3) and OBJ
 // tiles (EB8C JSR C0/B1B2), except where a tilemap job takes that NMI ($46: C0/EAD1-EB6B end `BRL EC15`, past both, as past the
 // CGRAM's C0/712E). That picture keeps the sprites the NMI before it shipped, and what the mods draw by the pass keeps its
 // last place with them (figs.objsHeld: fieldSpriteOwners; figs.modObjsHeld: fieldWideObjsDraw, fieldTallObjsFill). After F9 the last places are
@@ -295,7 +296,7 @@ void fieldNmiObjs(FieldMain* fm) {
 // C0/B0E6 built and the page's colours, whatever the main loop's first pass asks for.
 void fieldNmiObjsLoad(FieldMain* fm) {
   memcpy(g_fieldCgram, CtSceneMem7E(fm->f.vm) + 0x2200, sizeof g_fieldCgram);
-  fieldFramePaletteFill(&g_framePalette, g_fieldCgram);
+  fieldFramePaletteFill(&g_frame.palette, g_fieldCgram);
   fieldObjsShip(fm->f.vm);
   fm->figs.objsFrame = fm->frameNo;
 }
@@ -404,7 +405,7 @@ void fieldBattleNmiFrame(FieldMain* fm) {
   // FD/E39C runs writes the page word by word (src/core/room/objslot.c), so a fade over CGRAM $10-$1F (CD/0E61's `50 10 10`
   // after the Frog Squash / the Ice Sword) lights only those colours from black, as on the cartridge.
   fm->view.bgDirty |= CtFieldSceneSetCgram(fm->f.sd, fm->fight.host.fxCgram);
-  // ...and the characters and the tilemap a program's background swap ships (D1/ECF3, battle_effects.c battleBgSwapFrame).
+  // ...and the characters and the tilemap a program's background swap ships (D1/ECF3, battle_fx_ops.c battleBgSwapFrame).
   { int vw, bn; const uint8_t* bb;
     while (CtBattleBgDmaTake(&vw, &bb, &bn)) {
       for (int i = 0; i < bn / 2; i++) {

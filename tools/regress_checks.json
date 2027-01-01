@@ -2669,20 +2669,20 @@
       "mutations": [
         {
           "file": "src/app/field_fill.c",
-          "find": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frameScreen.blankFrom = 211;",
+          "find": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frame.screen.blankFrom = 211;",
           "replace": "    (void)ib;  /* MUT: no blank */",
           "why": "Without the force blank the port draws the map into lines 211..223; the oracle's framebuffers are black there in every field and battle scene (C0/ECCC INIDISP := $80 at line 211's H-blank)."
         },
         {
           "file": "src/app/field_fill.c",
-          "find": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frameScreen.blankFrom = 211;",
-          "replace": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frameScreen.blankFrom = 212;  /* MUT */",
+          "find": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frame.screen.blankFrom = 211;",
+          "replace": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frame.screen.blankFrom = 212;  /* MUT */",
           "why": "One line late: VTIME = $D3 = 211 (C0/0B44) and the IRQ blanks from that line's H-blank, so line 211 itself is already black (oracle rows end at 218 = line 210)."
         },
         {
           "file": "src/app/field_fill.c",
-          "find": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frameScreen.blankFrom = 211;",
-          "replace": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frameScreen.blankFrom = 210;  /* MUT */",
+          "find": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frame.screen.blankFrom = 211;",
+          "replace": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frame.screen.blankFrom = 210;  /* MUT */",
           "why": "One line early: line 210 is the last rendered line on hardware (the bottom textbox ends at 210 for that reason)."
         },
         {
@@ -3132,9 +3132,9 @@
       "note_pass": "Crono walks out of the forest into the overworld headlessly, and the entry reproduces the user's own owsong line byte for byte",
       "mutations": [
         {
-          "file": "src/app/field.c",
-          "find": "    if (fm->f.vm) fm->lead.plane = CtSceneMem7E(fm->f.vm)[0x0155] & 3;\n    else if (z >= 0) fm->lead.plane = z & 3; }",
-          "replace": "    if (fm->f.vm) CtSceneMem7E(fm->f.vm)[0x0155] = (uint8_t)fm->lead.plane;   /*MUT: back to the scene record's spawnZ*/\n    else if (z >= 0) fm->lead.plane = z & 3; }",
+          "file": "src/core/room/lead_collide.c",
+          "find": "    ram[FR_LEAD_PLANE] = vw ? vw[FR_LEAD_PLANE] : (uint8_t)*pz; }",
+          "replace": "    ram[FR_LEAD_PLANE] = 0; (void)vw; }   /* MUT: the scene's $0155 is not read */",
           "why": "the Z plane comes from spawnZ again -- the player cannot move at all"
         }
       ]
@@ -4192,19 +4192,19 @@
           "why": "C1/572C parks the track while $5D80[xx] != yy; the run-off script waits on $5D9B for the whole program (201 frames)"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "      if (PB(0) == FXOP_MISC_HIDE_ENEMIES) { for (int k = 0; k < 8; k++) s[BR_HIDDEN + 3 + k]++; break; }  // CD/2A8B: the hide flags",
           "replace": "      if (PB(0) == FXOP_MISC_HIDE_ENEMIES) { break; }   /* MUT: the enemies are never hidden */",
           "why": "CD/2A8B INCs the eight enemy hide flags; CF/FE28 drops them from the OAM (oracle: gone at f899 for the f896 write)"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "      s[R + 5] = PB(6) & 0x0F; s[R + 4] = PB(6) >> 4;              // D2A24-2A32: the period, the tick's start",
           "replace": "      s[R + 5] = PB(6) & 0x0F; s[R + 4] = 0;   /* MUT: every spawn starts its tick at 0 */",
           "why": "CD/2A2C-2A32 seeds the tick from the operand's high nibble: the OBJ-palette record (`09 12`) starts at 1 and steps a frame before the BG one (oracle f799 vs f800)"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "      if (!(v & 0x80)) { hi += v & 0x0F; if (hi & 0xF0) hi = 0x0F; }       // D2F05-2F1F: add, saturate at F",
           "replace": "      if (!(v & 0x80)) { hi = (hi + (v & 0x0F)) & 0x0F; }   /* MUT: wraps instead of saturating */",
           "why": "CD/2F17-2F1D clamps the mosaic size nibble at F; loop B's last `90 71` steps stay at F7 (oracle f823-f895)"
@@ -7606,13 +7606,13 @@
       ],
       "mutations": [
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_use.c",
           "find": "  if (id == 0xC8 && !g_mItemShelterGate) p &= ~0x02;",
           "replace": "  if (id == 0xC8) p &= ~0x02;",
           "why": "the Shelter never usable (the old bake): no heal on the save tile"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_use.c",
           "find": "  if (id == 0xC8 && !g_mItemShelterGate) p &= ~0x02;",
           "replace": "  (void)g_mItemShelterGate;",
           "why": "the Shelter usable anywhere: it heals in the first menu, off the save tile"
@@ -8977,7 +8977,7 @@
           "why": "THE DEFECT THIS CHECK EXISTS FOR: painting every screen with option 0's single 192-line ramp. It is what the three baked tables amounted to, and it is why the Form screen's lower windows went black.",
           "edits": [
             {
-              "file": "src/core/menu/menu.c",
+              "file": "src/render/menu_draw.c",
               "find": "  mChromeTM(look, fb, tm, mode, pal, mWinGrad(li));",
               "replace": "  mChromeTM(look, fb, tm, mode, pal, mWinGrad(0));   /* MUT: every screen gets the STATUS list */"
             },
@@ -9402,31 +9402,31 @@
           "why": "moves the Exchange icon back 16 px left of the ROM's column"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_priv.h",
           "find": "#define MSPR_D     1   /* the D (facing-down) column of a {U,D,L,R,delay} record, the menu's facing */",
           "replace": "#define MSPR_D     0   /* the D (facing-down) column of a {U,D,L,R,delay} record, the menu's facing */",
           "why": "reads the U column of the animation record where the menu's sprites face DOWN"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_sprites.c",
           "find": "    b->count--;                                                   // 2F752 DEC $13",
           "replace": "    /* mutation: C2/F750's second DEC $13 dropped */",
           "why": "drops C2/F750's second DEC $13, stretching every pose from 7 frames to 8 -- invisible in a settled still, which is what the menuspr: sequence line is for"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_sprites.c",
           "find": "    if (changed) b->frame = 0;                                   // 2F6A5 STZ $16",
           "replace": "    /* mutation: C2/F6A5's STZ $16 dropped */",
           "why": "stops C2/F6A5 restarting the frame index when the requested animation changes"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_sprites.c",
           "find": "  for (int x = 8; x >= 0; x--) msprRequestCell(h, x, 0);",
           "replace": "  for (int x = 8; x >= 0; x--) msprRequestCell(h, x, 1);",
           "why": "asks EVERY roster slot to walk instead of only the cursor's member (C2/C973's LDY #00 loop)"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/render/menu_draw.c",
           "find": "        dx = (fx + pb[0] / 2) - (sx + sb[0] / 2);\n        dy = (fy + pb[1])     - (sy + sb[1]);",
           "replace": "        dx = 0;\n        dy = 0;",
           "why": "re-centres every animated frame on its own ink instead of anchoring it to the compose canvas, which makes the character jitter frame to frame"
@@ -14415,7 +14415,7 @@
           "why": "an enemy's condition nobody evaluates"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "    case FXOP_SCROLL_WAVE_TABLE: battleFxOpB3(h);",
           "replace": "    case 0x1B3: battleFxOpB3(h);",
           "why": "an effect program that stops at op B3"
@@ -17488,9 +17488,9 @@
       "notes": "OUR ENGINE, UNAIDED. lockstep-forest-hop-crossing crosses the same exit, but only because CT_FIELDLOCK injects the oracle's lead position over ours every frame -- so it grades what happens ACROSS the hop, never our ability to REACH it. Without the oracle this drive used to end `play: goto FAILED -- stuck at (19,46)`: every step south refused, the exit unreachable, and the whole overworld untestable by our own engine.\nTHE CAUSE WAS A SEED, NOT COLLISION. $0155 is the player's Z PLANE -- collision.c reads it as `plane`, C0/9C5C writes it back, and a location load defaults it to 1 (C0/0C4C LDA #01 / STA $55). It is a plain WRAM byte, so an oracle state carries it; but `pz` is a C-side mirror that kept the SCENE'S SPAWN plane, and field.c pushes pz into $0155 before every collision call, so frame 1 overwrote the seeded value with a stale one. The lead was then walking plane 0 while standing on plane 1 (foot tile (19,46) reads zb=01) and C0/881E refused every step. --loadwram now adopts $0155 with the position it already adopts.\n⚠ THE FIRST PROBE POINTED THE WRONG WAY: CT_DRIVEDBG said `gate=1` and the tile was `walkable=1`, so it read as neither the control gate nor the map. Both were true and both were irrelevant -- fieldTileWalkable is not the test the real path runs (fieldPlayerCollide -> CtPlayerControl, the ROM's own feelers). The probe now prints the foot tile, the tile being stepped into, and their raw shp/zb bytes, which is what made the plane mismatch visible.\nThe pinned arrival (280,280) is the same cell the ORACLE lands on in the lockstep run, so this is not merely 'it moved' -- it reached the right place. No frame numbers are pinned. || MOVED 2026-10-22 TO THE RECIPE TWIN (saves/forest_exit.lakewram = tools/recipes/fxr_forest_alone.json + 'Right 6, Down 14'; the owner's capture is retired): the port walks out unaided and lands on world 0's cell (280,280), as on the capture.",
       "mutations": [
         {
-          "file": "src/app/field_setup.c",
-          "find": "          fm->lead.plane = wram[FR_LEAD_PLANE] & 3;",
-          "replace": "          /* MUT: the seeded player plane is ignored */",
+          "file": "src/core/room/lead_collide.c",
+          "find": "    ram[FR_LEAD_PLANE] = vw ? vw[FR_LEAD_PLANE] : (uint8_t)*pz; }",
+          "replace": "    ram[FR_LEAD_PLANE] = 0; (void)vw; }   /* MUT: not the load's plane, not the seed's $0155 */",
           "why": "--loadwram goes back to ignoring the state's $0155, so the lead walks the wrong plane and the exit is unreachable again"
         }
       ]
@@ -23221,25 +23221,25 @@
       "timeout_s": 30,
       "mutations": [
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_bag.c",
           "find": "    case 5:         atk = ((16 * out11[0] + ctEqAyla[sheet[0x12] & 0x7F]) & 0xFFFF) / 9; break;  // Ayla (C2/924C, 9254: 8 and 16 bits)",
           "replace": "    case 5:         atk = (5 * wpnPow + 12 * out11[0]) / 9;  /* MUT: Ayla loses her own divide */ break;",
           "why": "Ayla's attack is a per-LEVEL term out of CC/2D69, not the weapon formula (C2/91DB case 5) -- char 5's atk must stop matching the ROM's own byte"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_bag.c",
           "find": "    if (v > ctEqStatCap[k]) v = ctEqStatCap[k];                         // Note: the cap is indexed by k",
           "replace": "    if (v > ctEqStatCap[y]) v = ctEqStatCap[y];  /* MUT: cap indexed by the stat offset */",
           "why": "FF/CF33 is indexed by the MASK BIT k, not by the stat offset y -- the two orders differ only at Stamina (cap 16), so this is the subtle-but-real form of the bug"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_bag.c",
           "find": "  if (sheet[0x2A] == 0xA8) out11[5] = (uint8_t)(out11[5] << 1);         // C2/9142: the Third Eye doubles Evade,",
           "replace": "  if (0) out11[5] = (uint8_t)(out11[5] << 1);  /* MUT: the Third Eye no longer doubles Evade */",
           "why": "C2/9142's accessory special-case, applied in the CALLER after the cap; a character wearing the Third Eye must diverge"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_bag.c",
           "find": "        if (mask & 0x80) bon[ctEqStatOff[k] & 7] += amt;",
           "replace": "        if (mask & 0x01) bon[ctEqStatOff[k] & 7] += amt; /* MUT: the bonus mask walked from bit0 */",
           "why": "C2/92C4 walks the bonus mask from bit7 downward (ASL), so reading it from bit0 puts every equipment bonus on the wrong stat"
@@ -23274,13 +23274,13 @@
       "notes": "C2/924C doubles the level in 8 bits and C2/9254 adds in 16, so the word is CC/2D69's level & 7F and level 116's wraps. The port had 100 words and took the level modulo 100.",
       "mutations": [
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_bag.c",
           "find": "    case 5:         atk = ((16 * out11[0] + ctEqAyla[sheet[0x12] & 0x7F]) & 0xFFFF) / 9; break;",
           "replace": "    case 5:         atk = ((16 * out11[0] + ctEqAyla[sheet[0x12] % 100]) & 0xFFFF) / 9; break;   /* MUT */",
           "why": "the level modulo 100, as before: the levels past 99 take another's word"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_bag.c",
           "find": "    case 5:         atk = ((16 * out11[0] + ctEqAyla[sheet[0x12] & 0x7F]) & 0xFFFF) / 9; break;",
           "replace": "    case 5:         atk = (16 * out11[0] + ctEqAyla[sheet[0x12] & 0x7F]) / 9; break;   /* MUT */",
           "why": "the sum without C2/9254's 16 bits: level 116 stands at 255"
@@ -23332,13 +23332,13 @@
           "why": "restores the old defect: A on a gear row never opens the candidate list (C2/9C88), so nothing can ever be equipped"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_bag.c",
           "find": "  CtMenuInvAdd(mem, old, 1);           // C2/9CCE: the \"full\" return is ignored, as in the ROM",
           "replace": "  /* MUT: the old piece is destroyed instead of returned */",
           "why": "C2/9CCE gives the replaced piece back to $2400/$2500; without it the Wood Sword vanishes and the rebuilt candidate list loses its 01"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_bag.c",
           "find": "      if (k2 < key) continue;                          // C2/89B5 BCC",
           "replace": "      if (k2 > key) continue;   /* MUT: ascending */",
           "why": "the C2/899C sort is DESCENDING by the $7C00 power byte (measured: a bag of Iron Blade 7 / SteelSaber 15 / Red Katana 30 comes back 05,03,02) -- flipping it changes which item row 0 offers, and therefore what A equips"
@@ -23387,7 +23387,7 @@
       "timeout_s": 60,
       "mutations": [
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_bag.c",
           "find": "      int k2 = (b < n && cand[b] && cand[b] < 0x94) ? ctEqPower[cand[b]] : 0;",
           "replace": "      int k2 = (b < n && cand[b]) ? ctEqPower[cand[b] % 148] : 0; /* MUT: accessories get a key */",
           "why": "$7C00 is only BUILT for ids 0x00..0x93 (C2/994C stops at #94), so every accessory key is 0 and C2/89B1's zero-key terminator aborts the scan on its first element -- the accessory row must keep RAW BAG ORDER. Giving those ids a key (here a deterministic in-range one) reorders 95,96 to 96,95."
@@ -23603,7 +23603,7 @@
           "why": "C2/B1B5 `LDA $0DBC / BNE` refuses A with the buzz id $01 when the validity mask is 0 -- without it a Tonic is spent on a full-HP character in silence, which is what this engine used to do"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_use.c",
           "find": "    if (doHp && (sh[3] | (sh[4] << 8)) < (sh[0x3F] | (sh[0x40] << 8))) m = 1;   // C2/B8AC, 16-bit",
           "replace": "    if (doHp) m = 1; /* MUT: HP is always considered restorable */",
           "why": "C2/B8AC compares curHP against the EFFECTIVE max +0x3F; drop the compare and a full-HP target never reads invalid, so the refusal never fires"
@@ -23747,7 +23747,7 @@
           "why": "substate 0 reaches C2/C649 two scans after the song task's JSLs release the CPU (MEASURED: `14 3E` consumed f84, $54 f86): without them the cursor lands at f84"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_bag.c",
           "find": "    mem[MR_OPENED_ON_FIELD_MAP] = mem[MR_OPENED_ON_FIELD_MAP + 1] = 0xFF;                               // 298A9 DEC $0D32",
           "replace": "    (void)0; /* MUT: no DEC $0D32 */",
           "why": "C2/CB96 then keeps the overworld's $02AE (1E) instead of the field's $29AE (42): the close posts the wrong song and $0F0E differs"
@@ -24191,7 +24191,7 @@
       "timeout_s": 60,
       "mutations": [
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_use.c",
           "find": "    int cur = sh[7] | (sh[8] << 8), mx = sh[9] | (sh[10] << 8);",
           "replace": "    int cur = sh[7] | (sh[8] << 8), mx = sh[0x41] | (sh[0x42] << 8); /* MUT: the old wrong pool */",
           "why": "restores the defect: the effective max MP was read from +0x41, which is not a pool at all (a live sheet holds 00 FF / FF FF / 00 04 there) -- the ROM's C2/8EBF/C2/8EC4 read +0x09, so an Ether overfilled MP past the maximum"
@@ -24243,25 +24243,25 @@
       "timeout_s": 30,
       "mutations": [
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_use.c",
           "find": "      unsigned ix = cur + (unsigned)(5 - k);                  // no & 0xFF: the over-read is the ROM's",
           "replace": "      unsigned ix = (cur + (unsigned)(5 - k)) & 0xFF; /* MUT: the index wraps */",
           "why": "C2/8F09-C2/8F15 index C0/FE00 with NO mask, so at cursor >= 0xFB the ROM over-reads into C0/FF00 -- the D00=FB/FE cases are exactly there and their measured values come from that tail"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_use.c",
           "find": "      out6[k] = ((((amtSrc + 1) & 0xFF) * r) >> 8) + base;",
           "replace": "      out6[k] = (((amtSrc & 0xFF) * r) >> 8) + base; /* MUT: no +1 on the multiplicand */",
           "why": "C2/8EF9 multiplies by $0DBF PLUS ONE; dropping it shifts every spread term and the whole sweep moves"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_use.c",
           "find": "    int base = amtSrc * (nib & 0x1F);",
           "replace": "    int base = amtSrc * (nib & 0x0F); /* MUT: the flat arm's 4-bit mask on the tech arm */",
           "why": "the two arms mask $0DC0 differently -- FOUR bits on the flat/item arm, FIVE on the magic/tech arm -- and DC0=0x18/0x1F only differ under the right one"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_use.c",
           "find": "    for (int k = 0; k < 6; k++) {\n      unsigned ix = cur + (unsigned)(5 - k);",
           "replace": "    for (int k = 0; k < 6; k++) {\n      unsigned ix = cur + (unsigned)k; /* MUT: rolls consumed forwards */",
           "why": "the six rolls are consumed in REVERSE (C2/8F09 reads $C0FE00+4 down to +0 into $22..$2C), which is why a cursor step SHIFTS the window rather than rotating it"
@@ -24319,7 +24319,7 @@
           "why": "C2/B4F0's `LDA #0A / JSR C2/822B` sleeps EXACTLY 10 frames before C2/8F55, and the RNG cursor $7E:0D00 advances once per frame -- so casting one frame late draws a different roll and heals a different amount"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_use.c",
           "find": "  csh[7] = (uint8_t)((csh[7] - CtMenuTechMp(casterCharId, techId, tab, csh[0x2A])) & 0xFF);",
           "replace": "  (void)csh;   /* MUT: the cast is free */",
           "why": "C2/B516 subtracts the cost from the caster's sheet +7 after the effect; without it Marle keeps 14 MP"
@@ -24357,19 +24357,19 @@
       "timeout_s": 20,
       "mutations": [
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/render/menu_draw.c",
           "find": "        for (int k = 0; k < n && y < MH; k++) d5[y++] = (int8_t)(8 - s);",
           "replace": "        for (int k = 0; k < n && y < MH; k++) d5[y++] = (int8_t)(s - 8); /* MUT: the ramp runs the wrong way */",
           "why": "C2/8771's pair table runs 02 E8 (add 8) down to 02 E0 then 82 E1..82 E7 (subtract 1..7), so a window is BRIGHTEST at its top; inverting it darkens every window top and brightens every bottom"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/render/menu_draw.c",
           "find": "      int step = h * 16;                             // C2/8720: $A019 = height * 16",
           "replace": "      int step = h * 8; /* MUT: half the scanlines per step */",
           "why": "C2/8720 shifts the height left FOUR times before accumulating, which is what makes a ramp cover exactly its own window; halving it makes every ramp end halfway down its box"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/render/menu_draw.c",
           "find": "    if (lst[i] == 0) {                               // C2/875B: a flat band of `h` lines",
           "replace": "    if (0) { /* MUT: a flat band is a ramp too */",
           "why": "C2/871E BEQ splits the two arms: a zero kind emits ONE entry of `h` lines carrying the neutral pair $7E:9DF9 (02 E0). Treating the 16-line top/bottom margins as ramps shifts every window"
@@ -24687,12 +24687,12 @@
         {
           "edits": [
             {
-              "file": "src/core/menu/menu.c",
+              "file": "src/core/menu/menu_sprites.c",
               "find": "  int spent = 0, budget = (h && h->mem) ? h->mem[MR_SPRITE_ADVANCE_BUDGET] : 1;",
               "replace": "  for (int c = 0; c < 8; c++) g_mspr[c].shown = g_mspr[c].pose;   // MUT: the old one-frame picture lag\n  int spent = 0, budget = (h && h->mem) ? h->mem[MR_SPRITE_ADVANCE_BUDGET] : 1;"
             },
             {
-              "file": "src/core/menu/menu.c",
+              "file": "src/core/menu/menu_sprites.c",
               "find": "  // this frame's NMI.\n  for (int c = 0; c < 8; c++) g_mspr[c].shown = g_mspr[c].pose;\n}",
               "replace": "  // this frame's NMI.\n}"
             }
@@ -24700,7 +24700,7 @@
           "why": "the party's new poses show a frame late (the lag the P+1 alignment had needed)"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_sprites.c",
           "find": "    if (spent >= budget) continue;                               // 2F67B CMP $0D75 / BCS ->2F683",
           "replace": "    (void)budget;   // MUT: no upload budget",
           "why": "Marle takes anim 0x0B on the same frame as Crono instead of one later, so her pose 62 shows at f181 (oracle: logic f180 + the tile lag = f182) -- the buy-list-marle moment"
@@ -24805,14 +24805,14 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "  g_frameScreen = (CtFrameScreen){ .level = fm->menu.bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };",
-          "replace": "  g_frameScreen = (CtFrameScreen){ .level = fm->menu.bri + 1, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };   // MUT",
+          "find": "  g_frame.screen = (CtFrameScreen){ .level = fm->menu.bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };",
+          "replace": "  g_frame.screen = (CtFrameScreen){ .level = fm->menu.bri + 1, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };   // MUT",
           "why": "the shell's screen part filled a step above $0D10: the fade-in's frames drawn one level brighter"
         },
         {
           "file": "src/app/field_menuloop.c",
-          "find": "    g_frameScreen = (CtFrameScreen){ .level = fm->menu.bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };   // (the frame's screen part)",
-          "replace": "    g_frameScreen = (CtFrameScreen){ .level = fm->menu.bri + 1, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };   // MUT",
+          "find": "    g_frame.screen = (CtFrameScreen){ .level = fm->menu.bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };   // (the frame's screen part)",
+          "replace": "    g_frame.screen = (CtFrameScreen){ .level = fm->menu.bri + 1, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };   // MUT",
           "why": "the close's screen part filled a step above $0D10: the fade-out's frames over the frozen picture one level brighter"
         }
       ]
@@ -25015,7 +25015,7 @@
           "why": "B snaps back to the gear panel"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/render/menu_draw.c",
           "find": "    for (int y = 176; y < 208 && y < MH; y++) g[y] = (int8_t)(8 - (y - 176) / 2);",
           "replace": "    (void)0;   // MUT: the bar keeps option 0's ramp",
           "why": "the settled bar is dark (the climb's ramp) where the cartridge's is light"
@@ -25290,13 +25290,13 @@
           "why": "THE DEFECT THIS CHECK EXISTS FOR: before this, only Crono and Marle had menu art (two RGBA bitmaps captured from oracle OBJ VRAM) and the other five drew nothing -- which is what made an exchange involving Lucca show an empty panel"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/render/menu_draw.c",
           "find": "  if (oy) *oy = feetY - 1 - iy1;               // Y = the feet line, one row below the last ink row",
           "replace": "  if (oy) *oy = feetY - iy1; /* MUT: the bottom row sits ON the feet line */",
           "why": "the position word's Y is the feet line, one row BELOW the sprite's last ink row: the oracle's three Form sprites end at y 55/100/151 against feet 56/104/152"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/render/menu_draw.c",
           "find": "  if (ox) *ox = cx - (ix0 + ix1 + 1) / 2;      // X = the sprite centre",
           "replace": "  if (ox) *ox = cx - ix0; /* MUT: the box's LEFT edge, not its centre */",
           "why": "the position word's X is the sprite CENTRE, which is why Crono's 16-wide, Robo's 24-wide and Magus's 18-wide boxes all straddle x 168 while their left edges are 160 / 156 / 159"
@@ -27319,8 +27319,8 @@
         },
         {
           "file": "src/app/field_window.c",
-          "find": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  g_frameWin.bgOn = 1;",
-          "replace": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  memmove(g_frameWin.bgL, g_frameWin.bgL + 1, 255 * sizeof g_frameWin.bgL[0]); memmove(g_frameWin.bgR, g_frameWin.bgR + 1, 255 * sizeof g_frameWin.bgR[0]);   /* MUT: one entry late */\n  g_frameWin.bgOn = 1;",
+          "find": "  fieldCh5Rows(w128, g_frame.windows.bgL, g_frame.windows.bgR, 1);\n  g_frame.windows.bgOn = 1;",
+          "replace": "  fieldCh5Rows(w128, g_frame.windows.bgL, g_frame.windows.bgR, 1);\n  memmove(g_frame.windows.bgL, g_frame.windows.bgL + 1, 255 * sizeof g_frame.windows.bgL[0]); memmove(g_frame.windows.bgR, g_frame.windows.bgR + 1, 255 * sizeof g_frame.windows.bgR[0]);   /* MUT: one entry late */\n  g_frame.windows.bgOn = 1;",
           "why": "row y reads entry y+1 of the table: the circle rises a line, so the mid-ramp window's rows, its census and the rows of the open gate all move"
         }
       ],
@@ -29927,7 +29927,7 @@
       "notes": "USER REQUEST 'keep porting the x-strike's effects'. X-Strike's slash is two PPU windows: program op D9 n k (CD/19B1) clamps the segment $5DA0+4k to x 08..F8 / y 08..D4 (CD/2433), takes its angle through CE/E7CF (C0:F300), builds the four corners at half-width $5D8E across it (CD/2466, CD/3BFD on CE:F48E) and D1/F9AF scan-converts the quad into the window buffer not on screen (CD:38AA by $7C & 1 and n & 1): a 4-pass bubble sort on y (swap on >=), three edge layouts (flat top FA29, FA68, FAE8), 8.8 slopes through the hardware divider (x/0 = FFFF), 16-bit accumulators whose carry chains line to line after one CLC per section, the high byte of each `STA $217F` landing in WRAM through the $2180 port and two `LDA $217F` reads stepping over the other window. The sweep micro-executes CD/19B1 in the oracle (M8 X16 DB 7E, operands behind $40) on 6000 seeded cases over the whole byte range, both parities, and compares $5DA0..$5DAB, $CD08, $CC64, $CD0D..$CD1D and $C100..$D1FF (poisoned first) with battle.c battleFxLine. It is a sweep because the attract reaches D9 with inputs one frame apart from the port's (the interpreter's known +1). ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "      v = Y + sb[sec] + c; c = v >> 16; Y = v & 0xFFFF;",
           "replace": "      v = Y + sb[sec]; c = v >> 16; Y = v & 0xFFFF;   /* MUT: no carry into the right edge */",
           "why": "The ROM's carry chains from the left edge's ADC into the right edge's and on to the next line; dropping it moves right edges by one pixel on 2474 cases."
@@ -29955,37 +29955,37 @@
       "notes": "Program ops 8A/89/AB/8B (CD/2FED, CD/2FBC, CD/24F3, CD/2FB7), the family that completes Haste (T0D), Napalm (T14), Mega Bomb (T17), Area Bomb (T1F) and eight dual/triple techs (battle_fx_program_census.md sec. 5). Two shape records k = 0/1 ($CAA6+k x, $CAA8+k y, $CAA4+k radius, $CAD1+k shape); 8B k: CD/31AA builds one octant of the midpoint circle of radius $CAA4,k & 7F in 8 bits into $B800 (nothing is drawn when that is 0), then JMP (CD:319E)[$CAD1,k] = one of six shapes, a table builder (31FE rows [cx-h, cx+h] floored at 00 / capped at FF into $B900+X from FE down and through the $2180 port from $BA00 up; 3273 the same with every other row skipping the port -- a half-height lower half; 3337 h doubled) and a placer (35A5 the whole circle; 352D the lower half at half height; 347D that plus lines 0..cy-1 filled with the equator row, a column; 33D9 every row onto two lines) that copies the rows into window k&1's pair of the buffer not on screen ($C4E1 when $7C is odd, $C161 when even) through the unrolled copy CE/E1C7-E7C7 (256 `LDA $2k,Y / STA $4k,X` pairs, entered at E7C7 - 3d), clipped at line 0 and line DE, the placers reading the WHOLE radius byte. The sweep micro-executes each handler in the oracle (M8 X16 A=0 DB 7E DP 0, operands at $7E:0300 behind $40) on 8000 seeded cases -- radii 00..FF, centres anywhere, cy = 0 on shape 2 (the column's do-while runs its 16-bit X all the way round, as the port does), records 0..3, both $7C parities -- and compares the whole 128 KB image from $0200 up plus $40/$41. The 41 refused cases are the port's STOP where the ROM would enter the unrolled copy outside CE/E1C7..E7C7 -- d > 512 bytes (radius bit 7 set) or a 16-bit negative d (a shape whose top is below line DE, the bottom trim larger than the shape: E7C7 - 3d lands in the code after the RTS): code that is not the copy. The sweep caught one port error before this pin: the copy's `TYA / ADC #B900 / TAY` (and the buffer's for X) wrap in the 16-bit register, only the pairs' own `$2k,Y` / `$4k,X` carry into bank $7F (186 radius-bit-7 cases). Dynamically (gato_wait + battle_ab pokes, CT_BATTLE_TRACE vs --hookpc CD16AF): Haste 215/215, Napalm 55/55, Mega Bomb 103/103, Area Bomb 71/71 dispatch frames equal, no STOP; the shape records, $B800/$B900.. and both window buffers equal the cartridge's on every frame (the buffers matched across the $7C parity: the port's $7C is 3 (29 on Haste) ahead of the cartridge's when the program runs, so each side draws the same shape into the other buffer and shows it on the same frame); spans 282/463/545 = the cartridge's; Haste's picture's pillar pixel-exact (port shot F vs cartridge peek F-28). ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [2] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [3] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [4] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [5] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "both_ = !(a4F & 1);",
           "replace": "both_ = (a4F & 1);   /* MUT: the odd rows streamed */",
           "why": "CD/3273 streams the EVEN rows through $2180 ($4F counts from 0, `AND #01 / BNE` skips the odd); streaming the odd ones moves shapes 1 and 2's lower half by a row."
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "if (A >= 0xDE) { a45u = (A - 0xDE) >> 1;",
           "replace": "if (A >= 0xDE) { a45u = (A - 0xDE);   /* MUT: no LSR $45 */",
           "why": "CD/3426 `LSR $45`: the doubled placer trims half the overhang in table rows."
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "int y = (s[BR_FX_SHAPE_CENTRE_Y + X] + b2) & 0xFF;",
           "replace": "int y = (s[BR_FX_SHAPE_CENTRE_Y + X] + b2);   /* MUT: cap before the wrap */",
           "why": "CD/2FD0-2FD6: the D3 cap compares the WRAPPED 8-bit sum (the ADC's carry is dropped)."
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "if (b & 0x80) { s[BR_FX_SHAPE_CENTRE_X + 1] = s[BR_ASC_BOUND_POINT + y];",
           "replace": "if (0) { s[BR_FX_SHAPE_CENTRE_X + 1] = s[BR_ASC_BOUND_POINT + y];   /* MUT: no BMI */",
           "why": "CD/24FC `BMI`: operand bit 7 sends the point to record 1's centre ($CAA7/$CAA9)."
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "int R = s[BR_FX_SHAPE_RADIUS + k], cy = s[BR_FX_SHAPE_CENTRE_Y + k];",
           "replace": "int R = s[BR_FX_SHAPE_RADIUS + k] & 0x7F, cy = s[BR_FX_SHAPE_CENTRE_Y + k];   /* MUT: the placers mask the radius */",
           "why": "The placers read the whole radius byte (`LDA $CAA4,X / TAY / STY $45`); only the table builder CD/31AA masks it with 7F."
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "} while (X2 != end);",
           "replace": "} while (X2 < end);   /* MUT: the column stops at its end */",
           "why": "CD/3517 `CPX $45 / BNE` is a do-while on the 16-bit X: with cy = 0 it runs the X register all the way round (30 cases)."
@@ -30025,19 +30025,19 @@
       "notes": "Battle effect-program ops ported from the ROM (battle.c battleFxOpsQuadTri; census disasm/notes/battle_fx_program_census.md sec. 3): 85/86 (CD/2EC8, CD/2EDE: op 83/84's loop with the block offset $CA3A,X -- STZ at the head, INC per pass, STZ on exit), C3 (CD/1D4D INC $5D8F, no operand), E0 (CD/190D $CD2D := b -- CD/0989 skips CE/F066, the OAM clear, while it is set), BD (CD/1E36 $CAD1[b&1] := b>>4), D2 (CD/1AB2 $CA95 = $CA96 := $5D8A, JMP CD/1004 -- the effect load's palette part, now battleFxPalReload), AC (CD/2460: pair 0 clamped by CD/2436, the angle of pair 1 by CD/1B22 with X = 4, then CD/2466 on pair b1 into window b0 through D1/F9AF), DA (CD/1937: the same head, a triangle -- base across point 2k+1 at +/-$5D8E, apex point 2k -- rasterized by CD/3685 into window 0: `STZ $CC64`), A1 (CD/2952 -> CD/3657: object b's triangle $CAEA.. rasterized by CD/3685 as window b), A4 (CD/26E0: object b0's three angles and radii), A3 (CD/2717: object b0 stepped, 8-bit, then CD/28D2's projection through CD/3DC3 = (CE:F48E[a]>>1 * z >> 8) * CE:F48E[r] >> 8, negated for a >= 80). The sweep enters each handler the way CD/16A6 does (M 8-bit, X/Y 16-bit, DB 7E, DP 0, $43 = the slot, A = X = op<<1, Y = $40 = 0300) from the ROM's own table CD:16B5, over a poisoned WRAM, and compares every WRAM byte past $004F (the battle NMI restores $00-$2A, D1/E7A9 / D1/E885) and outside the stack, plus the $40 the handler leaves. Dynamic, from gato_wait.state under the rule: Laser Spin (Robo k=2) and Robo Tackle (k=3) now run program 0B to its end, 202/202 and 34/34 program frames equal to the oracle's --hookpc CD16AF (ops, addresses, per-frame counts), 0 STOP; the window buffers are byte-identical on the frames whose $5DA0 inputs agree. Re-pin only with a --mutate that still fails and the handlers re-read. ==== MUTATION [1] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (battleFxProj lines 20811-20812 (CD/3DC3, negation CD/3DF6): rom[] reads became CtRomByte; the v line makes it unique (battleFxRadial has the same return)). ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [2] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "      s[BR_FX_PROG_BLOCK_OFFSET + X] = 0;                                           // CD/2EDA",
           "replace": "      /* MUT: 85 without STZ $CA3A */",
           "why": "85 keeps the previous loop's block offset: the positive ops of its body request the wrong BG3 blocks."
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "  int v = (m * CtRomByte(rom, 0x400000L, (long)(ROM_FX_TRIG_TBL + (r & 0xFF)))) >> 8;\n  return ((a & 0x80) ? -v : v) & 0xFF;",
           "replace": "  int v = (m * CtRomByte(rom, 0x400000L, (long)(ROM_FX_TRIG_TBL + (r & 0xFF)))) >> 8;\n  return v & 0xFF;   /* MUT: CD/3DC3 never negates */",
           "why": "A3's projection (CD/28D2 -> CD/3DC3, battleFxProj) loses the lower half-turn: Luminaire's triangles fold onto one side."
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "      battleFxPalReload(h);\n      return 0;",
           "replace": "      return 0;   /* MUT: D2 without JMP CD/1004 */",
           "why": "D2 rewrites $CA95/$CA96 but not the CGRAM words 25-27/29-31: Laser Spin's beam keeps the load's palette."
@@ -30065,13 +30065,13 @@
       "notes": "2026-09-30. The battle effect programs' ops 88.01/88.02 (D1/FC38, D1/FC96: one window pair of the drawn buffer off), 80.13 (CD/2D39 -> the COLDATA ramp CD/2D51 with $45 = 14, $5D9A := 1), C4/C5 (CD/1C7B, CD/1C63: the anchor wobble through CD/1CD5 and CD/3BFD), the 3-D object set A2 A5 A6 A7 B1 (CD/278E, 2690, 26C0, 2660, 20D8), B9 (CD/1F3C -> CD/1004, the palette reload), D7 (CD/19E5: the slot point by its CD/0B16 random steps, 16-bit reads of $45 whose high byte $46 CD/06B4 leaves) and EA (CD/1864: colour 0 of both pages), plus 80.00 (the shared ramp: a 16-bit decode of `C0 80 D0 CE C2 10` had invented a `DEC $10C2`) and op 82 (its `STX $45`, the in-frame writer of $46). The sweep micro-executes each op through the runner's own dispatch CD/16A6 (A = op, X = slot 0/10, $40-$42 = the op's D1 address; the ASL's carry, the pre-INY) at one site per distinct operand tuple of the static decode, on 64 seeded fills of the WHOLE WRAM ($7C, $46 and every slot record random), and compares every byte except $40-$44 and the stack, plus $40 against the port's operand pointer (the op's length). CT_SWEEPFXOPS_SEED=<a 128 KB WRAM dump at a handler's entry, ct --hookpc <pc> CT_HOOK_DUMPWRAM> replays one real cartridge visit instead: 28 first visits over T2E T08 T20 T36 T38 T34 T37 (singles) and T39 T3C T48 T49 T4B T4C T55 T58 T59 T6D T6E T6F (combos, driven on the oracle through the dual/triple list) all byte-exact. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "  int d = s[0x45] | (s[0x46] << 8);",
           "replace": "  int d = s[0x45];   /* MUT: no high byte */",
           "why": "D7's 16-bit ADC/SBC of $45 takes $46 as its high byte; dropping it fails 191 of the 448 D7 cases."
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "  long b = ((s[0x7C] & 1) ? 0xC4E1 : 0xC161) + pair * 2;",
           "replace": "  long b = ((s[0x7C] & 1) ? 0xC161 : 0xC4E1) + pair * 2;   /* MUT: the shown buffer */",
           "why": "88.01/88.02 clear the buffer NOT on screen ($7C odd -> B); the other one fails all 128 cases."
@@ -30099,19 +30099,19 @@
       "notes": "2026-09-30. Effect-program ops A8 (CD/27CA: object o stepped by eight deltas incl. $CAD8 and the scale $CAFC, then CD/2843: per vertex CD/28A1 -- CD/3D90's radial point, the 3-axis rotation CD/3C8F by $CAF8 / $CAF6 / $CAFA -- plus the centre, into $CAEA..$CAF4; ten bytes), BC (CD/1E45: $CAF6/$CAF8/$CAFA/$CAD8 += four deltas; six bytes), BE / BA (CD/1E27 / CD/1E91: a model of D1:EC5F ($4F = 20, $51 = $CAD8 / $4F = o<<4, $51 = 0, the rotation stepped 2/1/1) rotated by CD/1EAA -> CD/1EF7 (16-bit STY: the high bytes 0) and CD/3C8F, then CD/2173 = op AE's body: CD/211B pulls each vertex toward ($CAD4, $CAD6) by the scale $CAFC, and CD/3685 fills the triangle into window pair o&1 of the drawn buffer). The sweep enters each through the runner's dispatch CD/16A6 (A = op, X = slot 0/10) at every site of the static decode (A8 x28, BC x22, BE x6, BA x12) on 64 seeded fills of the whole WRAM and compares all 128 KB except $00-$2A (saved/restored by the battle NMI D1/E7A9/E885 around the runner), $40-$44 and the stack, plus $40 (the length). CT_SWEEPFX3D_SEED=<a 128 KB WRAM dump at a handler's entry> replays one cartridge visit: the first visit of each handler on T20 T38 (singles) and T41 T6B T70 T73 (combos driven on the oracle) all byte-exact. Seven hand mutations failed it; three are pinned below. ==== MUTATION [1] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (Line 21186 (CD/1EFE-1F03), the 3D model's vertex x: rom[t] became CtRomByte(rom, 0x400000L, (long)(t))). ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [2] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "  t = battleFxRotMul(rom, c, y1);                                  // CD/3D68-3D76",
           "replace": "  t = battleFxRotMul(rom, c, y);   /* MUT: Y reloaded, not the y' CD/3D51 left */",
           "why": "CD/3D68's JSR CD/3C58 multiplies the Y that CD/3D51 loaded (the y after the second turn); the first y fails almost every A8/BA/BE case."
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "    s[BR_FX3D_ROTATE_IN_X] = CtRomByte(rom, 0x400000L, (long)(t)); s[BR_FX3D_ROTATE_IN_X + 1] = 0;                             // CD/1EFE-1F03",
           "replace": "    s[BR_FX3D_ROTATE_IN_X] = CtRomByte(rom, 0x400000L, (long)(t));   /* MUT: an 8-bit store */",
           "why": "CD/1EF7 stores the model's x with a 16-bit STY (B = 0): $CB07 is zeroed; an 8-bit store leaves the noise there."
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "  s[0x47] = (uint8_t)((s[0x7C] & 1) * 2); s[0x48] = 0;",
           "replace": "  s[0x48] = 0;   /* MUT: CD/38B6 leaves no $47 */",
           "why": "the triangle fill's CD/38B6 keeps ($7C & 1) * 2 in $47 (above the NMI's saved $00-$2A); without it every BA/BE case differs."
@@ -30139,19 +30139,19 @@
       "notes": "2026-09-30. The last ops of T3E FireSword 2 (D0/D1 computed jumps CD/1ACB/1ABE, D3/D4 the shape radius +$5D8C capped at $5D8E / -$5D89 floored at 0, D5/D6 branch back through CD/1A51 while $CAA4,X != 0 / != $5D8E), T44 Spire (DF, D1/F47C: the anchor jitter from C0:FE00 at $7C + carry), T3B Ice Sword 2 (E7, CD/187E: $CA92 = 3, $CC95, $CD37 and the split records $0A00/$0A80), T4A Antipode 3 (E8/E9, D1/FB72/FB68: the band W1 = [$CD39, ~$CD39] on lines 6A -/+ $CD38), T68 Arc Impulse (EE, D1/EDCD: W1 around point 0's x, W2 full width around its y), T5D Boogie (F0, CD/182A: $CAA4,X := $5D8F) and T71 Omega Flare (F4, D1/EBFF: the swaying quad from CE:F48E[$7C] x 28 to point 0, D1/F9AF). The sweep micro-executes each op through CD/16A6 (A = op, X = slot 0/10, $40-$42 = the op's D1 address) at the 23 distinct (op, operand) sites of the static decode on 256 seeded fills of the WHOLE WRAM (a quarter steered to the branch splits), and compares every byte except $40-$44 and the stack -- for F4 also $00-$2A, D1/F9AF's scratch the battle NMI restores -- plus $40. CT_SWEEPFXMISC_SEED=<128 KB WRAM at a handler's entry, ct --hookpc <pc> CT_HOOK_DUMPWRAM (+ CT_HOOK_DUMPWRAM_AT=<n>)> replays one real cartridge visit: 134 visits of the 13 handlers, the seven techs driven through the dual/triple menu on the oracle, all byte-exact. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [2] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "      if (b & 0x80) { if (b != 0xFF) s[BR_FX_SPLIT_SHIFT] = 0; a = 0; }       // CD/1888-1891",
           "replace": "      if (b & 0x80) { s[BR_FX_SPLIT_SHIFT] = 0; a = 0; }   /* MUT: FF resets too */",
           "why": "E7 FF keeps $CD37 (CMP #FF / BEQ past the STZ); resetting it fails the E7 FF site."
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "        if (r > 0xFF || r >= 0xD4) r = 0xD4;",
           "replace": "        if (r > 0xFF) r = 0xD4;   /* MUT: no D4 cap */",
           "why": "EE 01's bottom edge is capped at D4 (CMP #D4 / BCC); without it the W2 band runs past line 211."
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "  if (mode == 0) { s[0x47] = (uint8_t)((s[0x7C] & 1) * 2); s[0x48] = 0; }",
           "replace": "  if (mode == 0) { s[0x48] = 0; }   /* MUT: CD/38B6's $47 lost */",
           "why": "D1/F9AF's flat top leaves $47 = ($7C & 1) * 2 from CD/38B6; every F4 case is a flat top and fails."
@@ -30179,31 +30179,31 @@
       "notes": "2026-09-30. Battle effect-program ops 80.04 (CD/2CDC: $C15D..$C4DC zeroed, STZ $CC90), 80.05 (CD/2CB3: object 0's triangle rotated one vertex), 80.12 (CD/2B12: $5DA1 clamped to 31..D4), AF (CD/20F3: object b's triangle := the three PC seats' feet $1D0C-0E / $1D23-25), E3 (CD/18DF: := the bound points 0-2), B3 (CD/1FC8: the per-line BG3 scroll table in $C15D.. from CE:F48E, two lines a pass, $49 = $CA5C + $CA60; its operand is stored to $45 and overwritten unread) and B8 (CD/1F47 -> CD/3924 -> CD/3952: op A1's triangle fill with point 2 replaced by the corner of points 0-1, no CD/3750 arm, and CD/3B10 filling the lines above the apex) -- battle.c battleFxOp80Tri / battleFxOpAF / battleFxTriFrom / battleFxOpB3 / battleFxOpB8 / battleFxTriRasterV. Micro-executed through the runner's dispatch CD/16A6 at the first site of every distinct (op, operand) of the static decode, 256 seeded fills of the whole WRAM each (a quarter of the triangle cases with y0 = y1, an apex on line 0, x0 = x1), compared over all 128 KB except $0000-$002A (the direct page D1/E7A9 saves and D1/E885 restores around the runner), $40-$44 and the stack, and $40 against the port's length. A1 is graded too: the shared raster now writes CD/38B6's $45/$46 (y0*4) and $47/$48 (($7C&1)*2). CT_SWEEPFX80_SEED=<ct --hookpc <handler> + CT_HOOK_DUMPWRAM (+ CT_HOOK_DUMPWRAM_NTH=n)> replays a real cartridge visit: 37 visits over T2F Dino Tail (80.04, B3 x6), T34 Dark Bomb (80.12, 80.10), T36 Dark Mist (E3 x4, 80.05 x5, AF, B8 x7) and T66 Delta Force (AF x3, B8 x4, 80.05 x3, 80.10; driven through the triple list) all byte-exact. The AF sweep reads the WRAM bytes (the scratch host has no movers); a live battle reads the port's copy of $1D0C/$1D23, h->mvLiveX/Y, which battleMoveInit now stages for every seat (CC/E941: an absent seat's formation point too) -- the WRAM bytes themselves stay unwritten because the port's field, unlike C0/2C41, still renders from the live page $0920-$1DFF ($1D0C = its camera). ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [2] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [3] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [4] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "    else             { v[5] = v[3]; v[4] = v[0]; }",
           "replace": "    else             { v[5] = v[3]; v[4] = v[2]; }   /* MUT: the other corner */",
           "why": "CD/3958-395E put the corner at (x0, y1) when y0 >= y1; (x1, y1) degenerates the wedge -- B8 fails."
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "      s[0x45] = 0;                                                 // DEC $45 down to 0",
           "replace": "      /* MUT: $45 left at y0 */",
           "why": "CD/3B10's band loop counts $45 down to 0; leaving y0 there fails every B8 case with an apex below line 0."
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "    s[0x45] = (uint8_t)(v[1] * 4); s[0x46] = (uint8_t)((v[1] * 4) >> 8);",
           "replace": "    /* MUT: no CD/38B6 $45 */",
           "why": "CD/38B6's `ASL / ASL / STA $45` is a 16-bit store of y0*4; without it A1 fails."
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "  s[0x46] = 0; s[0x48] = 0;",
           "replace": "  /* MUT: the 16-bit STX high bytes */",
           "why": "B3's `STX $45` / `STX $47` are 16-bit (X = 00:$7C, 00:$7C<<2): $46/$48 := 0; without them B3 fails."
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "    if (v < 0x31) v = 0x31; else if (v >= 0xD4) v = 0xD4;",
           "replace": "    if (v < 0x31) v = 0x31; else if (v >= 0xD4) v = 0xD5;   /* MUT */",
           "why": "80.12's upper clamp is `LDA #D4`; D5 fails every case with $5DA1 >= D4."
@@ -30235,7 +30235,7 @@
       "notes": "USER REQUEST 'keep porting the x-strike's effects'. battle.c CtBattleFxLayerCompose evaluates the eight battle HDMA channels exactly as snes/dma.c does (entry [count, addr], transfer while doTransfer, repCount-- / bit 7, row y takes transfers 0..y) from the tables in WRAM ($C867 BGxSC, $C8EE BG3 scroll, $C91B TM TS TMW TSW, $C948 CGWSEL CGADSUB COLDATA SETINI, $C975 BGMODE, and $C9A2/$C9CF by the NMI's $7C parity), then the pixel rule of ppu_handlePixel: the main layer from the arena composite's coverage (backdrop takes no math and shows BG3 when TM lets it), BG3 through W34SEL/WBGLOG from the VRAM window the effect load wrote, the colour window, add/half/subtract with the sub screen or the fixed colour. Lines whose TM/TS and colour registers do not come from the effect shadow blocks ($BE8D/$BE95 -- the HUD band's lines point at $C02B/$C02F) are the HUD renderer's and are not compared. THE GRADE: for each frame, the oracle renders once with g_ppuFxBase (main screen without OBJ or sub screen, no clip or math, recording each pixel's layer), once with only OBJ (the sprite mask) and once for real; the port's compositor runs on the base with the oracle's WRAM, VRAM $7C00/$5000, window-select registers and CGRAM, and every non-sprite pixel of a modelled line must equal the real frame. f90..f215 covers the dark arena, the slash lines growing, the flash ramp 1F..01, the slash's own fade and the clear. Three mechanisms were found by this grade and are now the port's: the backdrop gets no math (rows 211-223 stayed black on the cartridge), the CGRAM on screen is the page CF/E3C0 uploaded at the NMI (one frame behind FD/E39C's fade), and the HUD band's lines belong to its own blocks. RE-PINNED 2026-11-14 (the effect itself changed 760558 -> 764398 px, still 0 differing): the compose reaches the last row of each arena band now (battle.c btFxCompose `from[]`: a row's band is the entry of its last transfer; disasm/notes/battle_picture_lags.md sec. 8), so it changes more pixels -- and they are the oracle's. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/render/fight_fx.c",
           "find": "      int math = ((cgadsub >> layer) & 1) && !(prevent == 3 || (prevent == 2 && cw) || (prevent == 1 && !cw));",
           "replace": "      int math = ((cgadsub & 3) != 0) && !(prevent == 3 || (prevent == 2 && cw) || (prevent == 1 && !cw));   /* MUT: math on every pixel */",
           "why": "Colour math is per main LAYER (CGADSUB bit n); treating the backdrop as BG1 whitens the black rows under the arena during the flash."
@@ -30328,7 +30328,7 @@
       "notes": "USER REQUEST 'keep porting the x-strike's effects'. The program runner (CD/1609 -> CD/1654 -> CD/16B5) now executes every op of programs 51 (D1/81DD) and 41 (D1/78E1) and the subroutine D1/A208: 81 (divider), 88 00 (D1/FCF4: the drawn buffer to FF 00), 91/92 (CALL/RETURN through $CA75,X), 93 94 95 96 98 99 9A 9B 9D A0 (TS/CGWSEL/CGADSUB, W12SEL/W34SEL/WOBJSEL and the top record $C155/$C157, WBGLOG/WOBJLOG, TM/TSW -- masked by $CD46, staged FF at D1/F2A9), 9C (COLDATA $C866 set/add with clamp), A9 / BF / CA / CB (branches on $5D80, the fade records, always, $99D2), B0 (BGMODE), B2 (CE/E000: carry one window's pair from the shown buffer), D8 ($5D80 add/clear), D9 (the rasterizer, see battle-fx-window-rasterizer-sweep), EF (the 256-frame timeout), 80 10 (CD/2B45); a positive op requests a BG3 block that CD/0607 uploads. The NMI's side (battleNmiHead/Tail): D1/E7AF's shadow commit ($BE8D/$BE95 one frame after a program write, COLDATA two via $BE93), CD/08B8's window-select latch and $C151/$C153, CD/0AEE's buffer choice by $7C, CF/E3C0's CGRAM page, `$7C++` (zeroed at boot, D1/F22E). The bound points C1/4212 (`82 00` / `84 01` make $5DA2/$5DA6 the attackers' live feet) feed D9. The arena fade is the script's `80 02 C0` (D1/F74D) into records $0580/$058C (CD/0C48) and `80 12 F8` back. ORACLE (saves/attract_demo_battle_f1850.state, --monitor --writer): stage f54 D1:F839 `$CCC1 = 50 10 38 10 00 02 00 FF 80 ..` and commit f55 CD:0C77 (port f234/f235); slot 0's first run f102 `$CA35 = FA81`, block upload f103, slot 1's flash from f117 (`$C866` FD FB F9 ..) to its end f133, `$BE91 = 0203` and `$C861 = 00 0F 00 10 00` all at port = oracle + 180 frame for frame through f168. Residual: slot 0 leaves its wait loop 2 frames early (the port's `34 1A` lands $5D9A at rel 154 vs the cartridge's 158 -- the returns' interpreter timing), so the D1/A208 tail (block 17 f383, end f386) is 2 frames ahead of the cartridge's f205/f208. 2026-09-14 (wipes), RE-ANCHORED: op 0xFF 0x92-0x95 now park for the window wipe's 32 frames (C0/21E1 -> C0/22D8 -> C3/01E4, ct_vm.c ctWipeOp/ctWipeFrame) and C0/2848 takes its $011E skip, so a DE/DF-entered location is lit by its own script as on the cartridge. Loc 16E's leg is now exactly the cartridge's (275/275), 01C 460/486 (was 428), 0A5 897/925 (857), 0E6 476/499 (432). Port frames moved: selftest +32 after 16E, +64 after 01C, +164 after 0AD, +204 at 07D, +236 after 07D, +280 after 0E6, +324 after 087; interactive the same (+64 through the 0AD battle, +205 at 07D). The graded content was re-measured at the shifted frame. Inside loc 0AD the shift is +132, not +64: the location is entered by 01B's DF, so C0/2848's $011E skip leaves $0119 at 0 and 0AD's own `F0 F4` lights it (one step per five frames, as on the cartridge) before the demo battle -- measured with the interactive port, the battle's `70 01` / `70 00` posts moved f3629/f4088 -> f3761/f4220 (the battle itself 459 frames both times), i.e. +320 from the 0AD entry against the cartridge's +331 (it was +252). ==== 2026-09-18, RE-PINNED (the battle opening, disasm/notes/battle_boot_turns.md): only its frame numbers moved (-26) -- the same lines otherwise. the ROM's turn machinery replaced the port's -- C1/8231's timer pass on the $B03A flags, C1/82A2's cursor on odd $0027, C1/8461's handler, the main loop after the 64-frame entrance loop (arm + 75 + k), #08 on the band's seed - 1, the demo's synchronous C1/B967. Anchors measured against the cartridge: GATO's first chime at #08 + 82 both sides, GATO's first action #08 + 180 (cartridge + 181), the forest's first Hetake action #08 + 205 (+ 207), the 0AD demo turn / $A013 +1. ==== 2026-09-18, THE PRE-ROLL'S u 9 -> 8 (the zelda3 model, disasm/notes/oracle_logical_frames.md): battleActPreroll counts CD/0018's EIGHT CD/3E75 waits -- 0F33, 0F3F, four sheets, the map's two; CD/0D53's arm is the first frame of the twelve C1/007E waits, not a frame of its own. The logical oracle (CT_ORACLE_LOGICAL, the X-Strike, --hookpc): 0F33 f19, 0F3F f20, 0FD5 f21-24, 0FF8 f25, CD/0D53 f27, C1/4CA2 f39; the real cartridge f23 .. f47 with the lag frames f29 f30 f33 f34 inside, one of which the old 9 carried. Every action with a third-stage load now reaches its first op one frame earlier; this check's lines moved by that and nothing else (classified: frames, rel and span shift only), re-pinned. ==== 2026-09-18, THE MAIN LOOP'S TWO-FRAME ITERATION (the zelda3 model; disasm/notes/oracle_logical_frames.md §4). The battle's idle loop waits twice per iteration (C1/109D, C1/10BD): frame A runs the walk dispatch and C1/10BB STZ $E5, frame B C1/10C4 INC $E5 and the tail (timers, cursors, handlers), then the next head's C1/8121 INC $0027. The three rates this file carried -- the logic tick at 2.5 frames, the $A4 INC at 3 of 5, the mode pass at 4 of 5 -- were fits of the REAL cartridge's lagging iterations; the logical oracle runs every iteration in two frames, and the port now does: $A4 is the NMI's CF/E3F8 INC on $A013 = 0 and $E5 != 0, an enemy turn is C1/4058's two waits (CT_BATTLE_ENEMY_THINK 3 -> 2, the demo's C1/4058 3 -> 2), the first head is the entrance loop's end + CT_BATTLE_BOOT_CPU 0. battle-gato-fight-vs-logical-oracle grades the whole GATO fight against the logical oracle frame for frame; the ATB fills ~20% faster than on the lagging cartridge (song end -> attack A 231 against 279). This check moved with it and was re-pinned. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now): the same lines, SHIFT -11 (the battle fixtures' boot is 11 frames shorter -- the song upload's CPU side is free; the attract / world legs move with the song loads priced on SPC time). ==== 2026-10-08, RE-ANCHORED (disasm/notes/field_f8_cursor_play_clock.md): the demo's staging spill (C1/BA33, CPU work) is free under the rule -- the rule's cartridge opens both demo actions 2 frames after the cursor find (0AD trigger + 100, 07D + 99) and the port now does -- so every demo action and all that follows it is a frame earlier: on the lockstep vehicle -1 after the 0AD fight's action, -2 after 07D's, -3 after 087's; module frames after the action -1. The --selftest vehicle (fights synchronous) moved +1 from loc 112 and +2 from ~f6369 instead: C0/91F8's auto-scroll derives its step from the play clock $0400, whose ticks the same change corrected. Measured with the old and the new binary on the $0100/$0119/$1E00/$0384/$A013 timeline of each vehicle; the content at the shifted frame is the one pinned before. ==== SHARES ITS RUN (2026-10-24, tools/regress_share.py): argv and env are the group's (ow-attract-flyover-leg-vs-oracle, field-native-frames-between-equal-the-composed-frame, attract-song-held-vs-oracle, attract-demo-battle-xstrike-vs-oracle, attract-demo-battle-xstrike-showdamage-vs-oracle, attract-demo-battle-fx-arm-vs-oracle), proved to grade this check exactly as its own run did (it was: build/Belthasar.exe --assets ct_assets.dat --scene 433 --frames 3832 --selftest); tools/regress.py runs the group once. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "    case FXOP_BEAM: battleFxLine(h, PB(0), PB(1)); *pp = (int)p + 1; return 0;  // CD/19B1",
           "replace": "    /* MUT: D9 unported */",
           "why": "Without op D9 program 51 stops on its first draw and the slash never appears."
@@ -34237,19 +34237,19 @@
       "note_pass": "the attract's demo battles run their effect programs with no opcode missing: both X-Strike slots reach their own terminator and the run ends with zero stops",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "    case FXOP_STEP_OFFSET: {                                       // CD/2DD6: step the slot's point in one of eight",
           "replace": "    case FXOP_STEP_OFFSET: if (1) return 1; else {                              /* MUT: op 0x82 not derived */",
           "why": "Op 0x82 (CD/2DD6) is where the program stopped before: without it both slots die at D1/83E0 and D1/8425 and the tech never plays."
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "    case FXOP_BOUNCE_STEP: {                                       // CD/1AE6 `JSL D1/F559`: one step of the eased drop",
           "replace": "    case FXOP_BOUNCE_STEP: if (1) return 1; else {                              /* MUT: op 0xCE not derived */",
           "why": "Op 0xCE (CD/1AE6 -> D1/F559) is the eased drop's integrator: without it slot1 stops at D1/84AC."
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "      if (PB(0) == FXOP_MISC_SPRITE_CLOUD) {                       // CD/2BFC: the slot's sprite cloud, staged at $0710",
           "replace": "      if (PB(0) == FXOP_MISC_SPRITE_CLOUD && 0) {                                    /* MUT: op 0x80 subop 09 not derived */",
           "why": "Op 0x80's subop 09 (CD/2BFC) stages the cloud at $0710: without it the program stops at D1/83F4."
@@ -35269,7 +35269,7 @@
           "edits": [
             {
               "file": "src/app/frame_picture.c",
-              "find": "!(g_frameCaption.on && fieldColPassOn(&g_frameWin))",
+              "find": "!(g_frame.caption.on && fieldColPassOn(&g_frame.windows))",
               "replace": "1"
             },
             {
@@ -35340,7 +35340,7 @@
         },
         {
           "file": "src/app/frame_picture.c",
-          "find": "  if (fm->view.w > CAMW) fieldWideSides(fm, map, &g_frameWin, hd->cover);\n",
+          "find": "  if (fm->view.w > CAMW) fieldWideSides(fm, map, &g_frame.windows, hd->cover);\n",
           "replace": "",
           "why": "What the sides draw over the room's edge is behind a figure there, or covers it."
         },
@@ -35533,7 +35533,7 @@
           "why": "the slivers past the line's limit show"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/render/fight_fx.c",
           "find": "if (fxFrontMix(i, 1, prio, cov, out)) return 1;",
           "replace": "",
           "why": "an effect's light in front of the figures does not reach the art"
@@ -36659,13 +36659,13 @@
       "notes": "THE ARENA'S BG1/BG2 SCROLL, LINE BY LINE (battle_effects.c CtBattleLinesFill, the port's consumer field.c's battle compose). The NMI's CD/09F1 points HDMA channel 1 at $210D (table $7E:C894) and channel 2 at $210F ($C8C1), mode 43 (indirect, four bytes a line: each scroll register written twice, so after a transfer it holds the record's 10-bit word whatever the PPU's shared latch held); the records are CD/06B4's (sweepshake-cd06b4-cd0b51). The port draws the arena from the field picture at the D8's camera -- the view of the staged values $2C70..$2C76 -- so the function returns each row's (H, V) minus those, and field.c moves the row by it (a row whose two layers would move apart keeps the staged view and is reported: the field canvas holds both layers in one picture). GRADED: on the attract's Zombor leg (f7721..f7885 of saves/attract_cena_inicial.state, the two screen shakes of the triple tech), each frame is stepped and the oracle PPU's BG1/BG2 hScroll/vScroll are sampled on every new line (the values that line renders with), and the frame's end-of-frame WRAM goes through the port's function: every row, all four registers identical; 12144 of the rows carry a non-zero shift. RE-SEEDED 2026-10-22 (nothing on one machine only, docs/ROADMAP.md 1.1): the cartridge is the 087 leg's start under the rule, saves/attract_087_leg_rule.state (tools/fixtures/attract_rule.json: power-on + 9112 under CT_ORACLE_LOGICAL / VIRTUAL_BEAM), in place of the owner's real-time capture saves/attract_cena_inicial.state. The window keeps its place against the Zombor's effect program 4D (op AA's first frame, battle-fxprog-zombor-aa-mode4-shake: the capture's f7741, the twin's f620): 20 frames before it to 144 after, f7721..f7885 -> f600..f764, the same 165 frames x 224 rows, every row identical on all four registers. Liveness 12144 -> 11264 shifted rows: under the rule the shake runs 32 frames from its arm to its stop (80 51) where the real-time capture ran 39 -- its lag frames (the same change battle-fxprog-zombor-aa-mode4-shake shows); wider windows (f560..f820 here, f7680..f7940 on the capture) leave the identity on both histories alike. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "                  *w = j & 1 ? (*w & 0xFF) | ((v & 3) << 8) : v; } break;",
           "replace": "                  *w = j & 1 ? ((*w & 3) << 8) | v : v; } break;   /* MUT: byte order */",
           "why": "mode 3 writes the record's low byte first: after the two $210D writes H = (second << 8) | first"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "int* const w = &cur[(i - BT_CH_BG1) * 2 + (j >> 1)];",
           "replace": "int* const w = &cur[(i - BT_CH_BG1) * 2 + (j > 2)];   /* MUT: V from the wrong byte */",
           "why": "the V register's two writes are the record's bytes 2 and 3 (the latch holds byte 2 for the second)"
@@ -36717,7 +36717,7 @@
           "why": "FD/E402-E405: mode 4 is the fourth DEC's branch, JSR FD/E82C; unserviced, the records never die and op BF never leaves"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "        unsigned ax = (0u - s[BR_ASC_BOUND_POINT + y]) & 0xFFFF, ay = (0u - s[BR_ASC_BOUND_POINT + 1 + y]) & 0xFFFF;",
           "replace": "        unsigned ax = (s[BR_ASC_BOUND_POINT + y]) & 0xFFFF, ay = (0u - s[BR_ASC_BOUND_POINT + 1 + y]) & 0xFFFF;   /* MUT: not negated */",
           "why": "CD/1C43-1C46 `EOR #FFFF / INC A`: the anchor is minus the bound point (FF78 for x 88)"
@@ -36892,19 +36892,19 @@
       "notes": "SURVEY 2026-09-17: the 07D leg's worst samples were the Frog Squash (tech $28): the cartridge draws a giant rainbow frog, the port drew nothing. The effect programs (4B/4C), their slots, anchors, offsets and the colour-ramp records ran frame-exact (516 frames from the arm), the frog's BG3 map and tiles were byte-identical to the cartridge's VRAM (1024/1024 words, 4096/4096 bytes) and the per-line registers too (TM=17, CGADSUB=04, the COLDATA gradient). Two compositor rules were missing. (1) ROW OWNERSHIP: channel 5 (CGWSEL/CGADSUB/COLDATA/SETINI) of the frog's lines points into the per-line records a program's `80 00`/`80 10` writes at $BB05..$BC84 (oracle f5041: `88 05 BB | B0 2F C0 | A8 E5 BB | E0 05 BB | 94 05 BB`), which the compositor refused (only $BE95 was 'the effect's'). (2) BG3 PRIORITY: in mode 1 with $2105 bit 3 set (ppu.c actMode 8) BG3's priority tiles (map word bit 13) are the frontmost layer, ahead of BG1/BG2 and every OBJ; the compositor only let BG3 through on backdrop pixels. Now a priority pixel wins over the arena and is marked (gBattleFxFront) so field.c puts it back after the combatants, the effect sprites and the popups. GRADED: the attract under the audio lockstep at port f7081 (aligned by the effect programs' arm: host = battle + 6547) against the cartridge's f5042, the frog's lower body x 60..190, rows 138..168: 4030/4030 identical. OPEN, named: rows above line ~128 use the previous frame's colour ramp on the cartridge -- the program runner rotates the records (CD/2D1F) at vPos 128 while the frame is being drawn (the battle's V-IRQ is line 211, D1/F29A: 128 is the main loop's CPU time), a raster race the port does not model; the frog's EYES are effect sprites (OBJ), which the port's bake-based effect renderers (Cyclone, Ice) do not draw for other techs; the enemies' white flash at the frog's sides is an OBJ-side effect not yet derived. ==== 2026-09-18, RE-ANCHORED (the battle opening, disasm/notes/battle_boot_turns.md): the ROM's turn machinery (C1/8231 timer pass, C1/82A2 cursor, C1/8461 handler, the main loop placed after the entrance loop) moved this moment from f7081 to f7057; the SAME cartridge frame f5042 compared shows there -- searched port f7010..f7090 under the lockstep: only f7057 is identical (BG3 4030/4030, the cloud 882/882); the 07D battle opens 24 frames earlier. ==== 2026-09-18, THE PRE-ROLL'S u 9 -> 8 (the zelda3 model, disasm/notes/oracle_logical_frames.md): battleActPreroll counts CD/0018's EIGHT CD/3E75 waits -- 0F33, 0F3F, four sheets, the map's two; CD/0D53's arm is the first frame of the twelve C1/007E waits, not a frame of its own. The logical oracle (CT_ORACLE_LOGICAL, the X-Strike, --hookpc): 0F33 f19, 0F3F f20, 0FD5 f21-24, 0FF8 f25, CD/0D53 f27, C1/4CA2 f39; the real cartridge f23 .. f47 with the lag frames f29 f30 f33 f34 inside, one of which the old 9 carried. Every action with a third-stage load now reaches its first op one frame earlier; this check's lines moved by that and nothing else (classified: frames, rel and span shift only), re-pinned. RE-ANCHORED: port f7055 is IDENTITY with the cartridge's f5042 (4030 / 4030; f7056 763, f7057 407): -2, the 0AD X-Strike's exit (-1) and the Frog Squash's own pre-roll (-1). ==== 2026-09-18, THE MAIN LOOP'S TWO-FRAME ITERATION (the zelda3 model; disasm/notes/oracle_logical_frames.md §4). The battle's idle loop waits twice per iteration (C1/109D, C1/10BD): frame A runs the walk dispatch and C1/10BB STZ $E5, frame B C1/10C4 INC $E5 and the tail (timers, cursors, handlers), then the next head's C1/8121 INC $0027. The three rates this file carried -- the logic tick at 2.5 frames, the $A4 INC at 3 of 5, the mode pass at 4 of 5 -- were fits of the REAL cartridge's lagging iterations; the logical oracle runs every iteration in two frames, and the port now does: $A4 is the NMI's CF/E3F8 INC on $A013 = 0 and $E5 != 0, an enemy turn is C1/4058's two waits (CT_BATTLE_ENEMY_THINK 3 -> 2, the demo's C1/4058 3 -> 2), the first head is the entrance loop's end + CT_BATTLE_BOOT_CPU 0. battle-gato-fight-vs-logical-oracle grades the whole GATO fight against the logical oracle frame for frame; the ATB fills ~20% faster than on the lagging cartridge (song end -> attack A 231 against 279). This check moved with it and was re-pinned. RE-ANCHORED: port f7047 is IDENTITY with the cartridge's f5042 again (f7055 -> f7047, -8: the 0AD's boot and demo C1/4058 frames, and the 07D's). ==== 2026-09-19, THE ATTRACT'S FIVE REPORTED DEFECTS (disasm/notes/load_ramp_gate.md 6, battle_hud_band_anim.md 8, field_window_wipe.md, battle_boot_turns.md, ow_player_sprite.md). A sequence's C0/3FD6 stack reset now abandons an in-flight C0/2848 ramp, tail and all, so a `DE` staged inside it leaves $011E = 1 and the next location skips its ramp: 0A5 and 0E6 stay black to their curtain as on the cartridge, and every later frame of the demo comes 8 (0A5 -> 07D) to ~20 frames (1B1 on) earlier. The window wipe's channel reads the table set $0153 names (the sets' pointers never move), a new step every frame, and C0/2848's entry frame flips $0153 once (C0/286C -> C0/0B28 -> FD/C2C1). D1/F83D (the HUD band's COLDATA gradient) and CF/FB7D-FB8C ($EC, the band layout) run at the battle boot; the HUD band is read from HDMA channel 0's table; the overworld lead's pose machine runs only with a $3404 block. This check moved with it. Port f7047 -> f7039: searched f7026-f7047 against the cartridge's f5042, f7039 alone gives the region's 4030 / 4030. RE-PIN 2026-09-23: port f7039 -> f7031, the same frame of the Frog Squash -- the battle now stages 8 frames earlier in the port's count (disasm/notes/field_op8c_place_from_vars.md section 7). RE-PIN 2026-09-23 (op 0xD9 ported: disasm/notes/field_d9_party_walk.md) -- the SAME content, port f7031 -> f7043. The party walk before each demo battle now runs the ROM's own walk programs ($7F3720..) and ends when the cartridge's does, the lead heads the scheduler queue (C0/59D9 prepends $1100 == 0) and a battle stages at the start of the frame after C0/1770's align frame; every later attract frame moved with them. | RE-ANCHORED 2026-09-23 (op 0xD4 through C0/394E + the PC loader's $1101/$018D stores): the attract's first hub is 66 frames like the logical oracle's (was 58) and every hub leave ends its visit, so this vehicle's numbering moved +14 here -- measured on the $0100/$0119/$1E00 timeline of the old binary against the new; the content pinned is the one pinned before. ==== 2026-09-28, RE-ANCHORED +13, not re-graded: op 0xFF < $90 runs its OWN fade before it jumps (C0/3FBB-3FD1 -- `DEC $19` a frame until 0, the jump on the frame after; the first DEC in the op's frame), for the $C3 sequences as for the $FD warp. The port jumped on the frame after the op whatever $0119 held: the hub's `FF 61` before 0A5 met the C0/2848 ramp at 0D (13 frames short), before 0E6 at 0F (15), the race's and its credits' at 05 (5 + 5), the title after the demo at 0F (15). Measured on the $0100/$0119/$1E00 timeline of the old binary against the new in this check's vehicle; the content at the new frame is the one pinned before. ==== 2026-09-28 (the count after a load), RE-ANCHORED -23: after a location load the scheduler's countdown $1001,X is the fill's 00 (C0/5786), re-armed only by an fn0 `87` (C0/488B), so the first queue build (C0/59F0 `LDA $01,X / BEQ`) visits EVERY object -- measured on the rule oracle at 16E, 0AD, 0E6, 112 and on loc 468's stairs. The port wrote the period there, so a period-4 object's first visit came 3 frames late; every leg with one now ends up to 3 frames earlier. (Same commit: op 0x0A's kill is only $1100 = 80 and a later load op revives the object; the follower PC arms' $0B8A/$0D00/$1700/$1000 stores; C0/286C's C0/6F79.) The new frame was found by comparing every frame within 5 of the $0100/$0119/$1E00 shift of this check's vehicle. The content at the new frame is the one pinned before. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/attract.json): Vehicle L inside the 07D fight (the boot under the rule). Searched every port frame f6975-f7030 against the same real-cartridge f5042: f7006 is the one identical frame, 4030 / 4030 (its neighbours 932-990 and 763-82) -- the valve's f7047 count. ==== RE-ANCHORED 2026-10-03 (the battle exits: the defeat's and the demo's CF/FBE5 + CD/03B4, CD/0415-0438's two waits and SPC poll before C0/1BE6, the demo's pass ending on its drop, the exit's CD/0453 stepped once a frame -- battle_defeat_flow.md): the attract's legs against the rule's cartridge (attract_cena_inicial, $0100 per leg) -- 0AD exact (was 1 short), 087 exact (was 1 short), 07D 1 long (was 1 short: C0/1C89's `70 00` prices 13 NMIs on the port, 12 on the cartridge, OPEN) -- so every port frame after the 0AD's exit moved +1, after the 07D's +3, after the 087's +4. The value at the moved frame is the one pinned before. ==== RE-PINNED 2026-10-03 (battle_defeat_flow.md, the exits): the frames only, the values unchanged -- the moved frame (the attract's legs: +1 after the 0AD's exit, +3 after the 07D's, +4 after the 087's; the headless module: +1, CD/0418's frame). || RE-ANCHORED 2026-10-07 (the CALL's completion spends one dispatch, ct_vm.c step(): disasm/notes/field_quad_window.md sec. 3). The attract's 112 leg is 4 frames longer (417 -> 421, the cartridge's 433: obj0's two `04` waits), so every port frame after it moved -- measured with the previous binary against this one, per vehicle: --selftest +4 after f4348; the lockstep run +4 from 0DB and +5 from the 07D fight's boot (its `70 01` handshake one NMI longer at the new SPC phase: battle-start at battle f17, was f16); the unlocked run (attract_bg_cmp) +4. Only port frames moved; the content is the old binary's (each check passes on the shifted frame and its neighbours do not, where they differ). ==== 2026-10-08, RE-ANCHORED (disasm/notes/field_f8_cursor_play_clock.md): the demo's staging spill (C1/BA33, CPU work) is free under the rule -- the rule's cartridge opens both demo actions 2 frames after the cursor find (0AD trigger + 100, 07D + 99) and the port now does -- so every demo action and all that follows it is a frame earlier: on the lockstep vehicle -1 after the 0AD fight's action, -2 after 07D's, -3 after 087's; module frames after the action -1. The --selftest vehicle (fights synchronous) moved +1 from loc 112 and +2 from ~f6369 instead: C0/91F8's auto-scroll derives its step from the play clock $0400, whose ticks the same change corrected. Measured with the old and the new binary on the $0100/$0119/$1E00/$0384/$A013 timeline of each vehicle; the content at the shifted frame is the one pinned before. | 2026-10-18 RE-PINNED: the port frame(s) +1, the same picture: a location load's last sound commands (its init runner's and obj0's slot 1's: C0/5709, C0/56C8) now reach the SPC in the load's last frame, as the cartridge's (ct_vm.c gLoadPost; they ran at the load's start): the attract's 112 visit is one frame longer, 422 against the cartridge's 433 (was 421; tools/attract_divergence.py, every other visit unchanged). RE-PINNED 2026-10-22 (ce84bdb..404971a, run on Windows with the saves): port frame 7011 -> 7003 (the same box, the same count): the visits before 07D take the cartridge's frames, 8 fewer; the candle flames above the box changed (see attract-07d-frog-squash-colours-vs-oracle). RE-PINNED 2026-10-22 (disasm/notes/field_load_cost.md sec. 13: a clocked JSL debits the SPC cycles it ran; an op DF / E1 reboot's load posts before the frame's slice): port f7003 -> f7002: the lockstep vehicle's 07D visit now starts on the power-on cartridge's frame (its load 48 black frames, the cartridge's, for 49), so every port frame of the visit is one earlier; the content at the moved frame is the one pinned before, re-run green. RE-SEEDED 2026-10-22 (nothing on one machine only, docs/ROADMAP.md 1.1): the cartridge side is the rule's power-on, saves/attract_cena_inicial_rule.state (tools/fixtures/attract_rule.json: recipe fxa_attract_cena_inicial, power-on + 2159 under CT_ORACLE_LOGICAL / VIRTUAL_BEAM, the vehicle's own history; a --peek of q frames from it = --peek boot of 2159 + q), in place of the owner's real-time capture saves/attract_cena_inicial.state. The oracle frame was found by searching every frame within 4 of the vehicle's diagonal (port p = this state's p - 2067) against the same port frame f7002: f4935 is identical, so the frame 5042 -> 4935 and the port frame unchanged. ==== PIN 2026-10-24: its own rectangle's line (it was ^frame-region-cmp: ), the same line from its own run; the line of this check, not another rectangle's, when several share a port run. ==== SHARES ITS RUN (2026-10-24, tools/regress_share.py): argv and env are the group's (attract-01c-dragon-tank-tail-vs-oracle, attract-0ad-hud-close-no-blink-vs-oracle, attract-112-walk-vs-rule-cartridge, attract-1f7-no-lead-sprite-vs-oracle, attract-1f7-lavos-fragments-vs-oracle, attract-07d-frog-squash-colours-vs-oracle, attract-07d-hench-keep-the-frog-squash-pose-vs-oracle, attract-07d-field-objects-take-the-battle-pose-vs-oracle, attract-07d-lead-keeps-the-battle-pose-until-the-drain-vs-oracle, attract-0e6-sprite-depth-is-the-rom-draw-list-vs-rule-cartridge, attract-0e6-robots-snap-onto-their-tile-vs-oracle, attract-087-ice-crystal-vs-oracle, attract-1b0-cockpit-pcs-behind-console-vs-oracle, attract-1f0-epoch-departure-vs-oracle, attract-1f0-epoch-return-vs-oracle), proved to grade this check exactly as its own run did (it was: python tools/frame_region_cmp.py saves/attract_cena_inicial_rule.state 4935 7002 60 138 190 169 -- --assets ct_assets.dat --scene 433); tools/regress.py runs the group once, its timeout the members' sum. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [2] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION(S) [1] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== MUTATION [1] RE-TARGETED 2026-12-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/render/fight_fx.c",
           "find": "    int bg3Top = (reg[0x05] & 0x07) == 1 && (reg[0x05] & 0x08);    // ppu.c actMode 8: BG3's priority tiles ahead of everything",
           "replace": "    int bg3Top = 0;   /* MUT: no BG3 priority */",
           "why": "ppu.c actMode 8 (mode 1 + $2105 bit 3): BG3's priority tiles are the first layer; without it the frog is hidden behind the arena"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "const int ok = from[2] == BR_PPU_HDMA_TM && (from[3] == BR_PPU_HDMA_CGWSEL || (from[3] >= BR_COLRAMP_REC && from[3] < BR_COLRAMP_REC + 0x180))",
           "replace": "const int ok = from[2] == BR_PPU_HDMA_TM && (from[3] == BR_PPU_HDMA_CGWSEL)   /* MUT: no ramp rows */",
           "why": "the frog's lines take channel 5 from the program's per-line records at $BB05..; refused, the compositor leaves those rows to the arena"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/render/fight_fx.c",
           "find": "    if (mark == 1) { memcpy(d, c, 3); continue; }",
           "replace": "    if (mark == 1) { continue; }   /* MUT: sprites win */",
           "why": "BG3's priority pixels are in front of every OBJ in actMode 8: the party behind the frog must stay covered (Re-derived 2026-09-23: the copy moved from field.c into battle.c's CtBattleFxFrontApply with the Ice Sword crystal, 6b526a4.)"
@@ -39418,7 +39418,7 @@
       "notes": "WHOSE LINE A ROW IS: THE ENTRY ITS LAST TRANSFER CAME FROM (battle.c btFxCompose `from[]`; disasm/notes/battle_picture_lags.md sec. 8). The battle's HDMA tables step to their next entry in the update of an entry's last line (dma_doHdma: `repCount--`, `(repCount & 0x7F) == 0` -> the next entry, its first transfer on the line after), so on the last row of a band the channel's table pointer is already the next band's while the registers are still this band's. The port asked the pointer whose row it was and took the last arena row above the top HUD for the HUD's -- left out of the effect's compose. Measured on the rule's cartridge, the attract's fight in Magus's castle (loc 07D, Frog Squash, the top HUD up; cartridge f4828 = port f6895): channel 4 `$C91B` is `08->BE8D 30->C02B 54->BE8D 48->BE8D`, channel 5 `$C948` `88->BB05 B0->C02F A8->BBE5 E0->BB05 94->BB05`, channels 1 / 2 `88->BC89 30->BE9F ..`; rows 0-7 are the arena's (the transfers of lines 0-7) and row 7 shows the effect's BG3 under the colour ramp like rows 0-6 ((0,14,0) on row 6 and (0,16,0) on row 7 at x 38), where the port showed the room (2,2,2): 134 px of row 7 on this frame, 102-148 px on each of port f6892-f6910 and 10-90 on f6962-f6974 -- all 0 now. The same frame is under a shake (the records' Y FF91 for the words' FF90) and held 612 px more before the room's priority tiles took the records too (check field-picture-priority-tiles-shake-with-the-arena-vs-cartridge). Playthrough leg 59, f5100: 10 px of row 7 -> 0. Whole picture, the fight's pairing. Re-pin only against the cartridge. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "    const int ok = from[2] == BR_PPU_HDMA_TM && (from[3] == BR_PPU_HDMA_CGWSEL || (from[3] >= BR_COLRAMP_REC && from[3] < BR_COLRAMP_REC + 0x180))",
           "replace": "    const uint16_t bS = ch[BT_CH_SCREENS].base, bM = ch[BT_CH_MATH].base;   /* MUT: the table's pointer, a line early */\n    const int ok = bS == BR_PPU_HDMA_TM && (bM == BR_PPU_HDMA_CGWSEL || (bM >= BR_COLRAMP_REC && bM < BR_COLRAMP_REC + 0x180))",
           "why": "the table steps to its next entry on the last line of a band; the row rendered then still has this band's registers (row 7 above the top HUD shows the effect's layer on the cartridge)"
@@ -39755,7 +39755,7 @@
         {
           "file": "src/app/field_worldloop.c",
           "find": "} else worldPassStream(&fm->world.run, &fm->world.data, owBootstrapObjects() ? CtWorldHasLead(fm->world.data.wram) : 1);",
-          "replace": "} else { worldPassStream(&fm->world.run, &fm->world.data, owBootstrapObjects() ? CtWorldHasLead(fm->world.data.wram) : 1); if (!CtWorldHasLead(fm->world.data.wram)) owLeadSlotVisit(&g_owLead); }   /* MUT: the lead's pose machine on any world */",
+          "replace": "} else { worldPassStream(&fm->world.run, &fm->world.data, owBootstrapObjects() ? CtWorldHasLead(fm->world.data.wram) : 1); if (!CtWorldHasLead(fm->world.data.wram)) CtWorldLeadAnimFrame(fm->world.data.wram, -1, 1, 0); }   /* MUT: the lead's pose machine on any world */",
           "why": "with no $3404 block the lead's pose machine falls back to $0D70, the scene's script object, and puts the stand / idle pose on it"
         }
       ],
@@ -39838,13 +39838,13 @@
       "note_pass": "the Ice Sword's crystal is the cartridge's on every non-sprite pixel of its 151 frames: BG3 in front, the sub screen added",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "  return (cgwsel & 0x02) && (TS & 0x1B) && !(TS & 0x04)",
           "replace": "  return 0 /* MUT: the old rule */ && (cgwsel & 0x02) && (TS & 0x1B) && !(TS & 0x04)",
           "why": "the old rule: a line whose sub screen carries BG1/BG2/OBJ is not the compositor's, and the crystal's lines (TS = 13) are left as the arena"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/render/fight_fx.c",
           "find": "    const int back = !obj && !extra && (mark == 3 || (mark == 2 ? !arena : !mb));",
           "replace": "    const int back = 1;   /* MUT: the sub screen read as the backdrop */",
           "why": "the sub-screen pixel is the arena (and the sprites) under the crystal; the fixed colour (0 here) leaves the crystal opaque"
@@ -40012,7 +40012,7 @@
       "note_pass": "the 087's Ice Sword crystal is drawn over Zombor, translucent, as the cartridge draws it",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "  return (cgwsel & 0x02) && (TS & 0x1B) && !(TS & 0x04)",
           "replace": "  return 0 /* MUT: the old rule */ && (cgwsel & 0x02) && (TS & 0x1B) && !(TS & 0x04)",
           "why": "the old rule: a line whose sub screen carries BG1/BG2/OBJ is not the compositor's, and the crystal's lines (TS = 13) are left as the arena"
@@ -41543,19 +41543,19 @@
           "why": "$FF:BD2E's box copy after C2/9E76 lost: the box cells in the selected member's rows turn orange",
           "edits": [
             {
-              "file": "src/core/menu/menu.c",
+              "file": "src/render/menu_draw.c",
               "find": "void CtMenuDrawRibbon(uint8_t* fb, int menuOpt) {\n",
               "replace": "int g_mutMemberRow;\nvoid CtMenuDrawRibbon(uint8_t* fb, int menuOpt) {\n"
             },
             {
-              "file": "src/core/menu/menu.c",
+              "file": "src/render/menu_draw.c",
               "find": "  CtMenuChrome(&(MenuChromeLook){ 0 }, fb, 0, menuOpt, 1);",
               "replace": "  { static uint16_t t[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];   // MUT: the box toned with the panels\n    if (menuOpt) CtMenuChrome(&(MenuChromeLook){ 0 }, fb, 0, menuOpt, 1);\n    else mChromeTM(&(MenuChromeLook){ 0 }, fb, mChromeApplyCharSel(ctMenuChromeRibbonTM[0], t, g_mutMemberRow), 1, ctMenuChromePal, mWinGrad(0)); }"
             },
             {
               "file": "src/app/field_menu.c",
-              "find": "  CtMenuDrawRibbon(fb, s->opt);\n",
-              "replace": "  { extern int g_mutMemberRow; g_mutMemberRow = s->memberRow; }\n  CtMenuDrawRibbon(fb, s->opt);\n"
+              "find": "  f->ribbon = s->opt;\n",
+              "replace": "  { extern int g_mutMemberRow; g_mutMemberRow = s->memberRow; }\n  f->ribbon = s->opt;\n"
             }
           ]
         }
@@ -41602,19 +41602,19 @@
           "why": "$FF:BD2E's box copy after C2/9E76 lost: the box cells in the selected member's rows turn orange",
           "edits": [
             {
-              "file": "src/core/menu/menu.c",
+              "file": "src/render/menu_draw.c",
               "find": "void CtMenuDrawRibbon(uint8_t* fb, int menuOpt) {\n",
               "replace": "int g_mutMemberRow;\nvoid CtMenuDrawRibbon(uint8_t* fb, int menuOpt) {\n"
             },
             {
-              "file": "src/core/menu/menu.c",
+              "file": "src/render/menu_draw.c",
               "find": "  CtMenuChrome(&(MenuChromeLook){ 0 }, fb, 0, menuOpt, 1);",
               "replace": "  { static uint16_t t[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];   // MUT: the box toned with the panels\n    if (menuOpt) CtMenuChrome(&(MenuChromeLook){ 0 }, fb, 0, menuOpt, 1);\n    else mChromeTM(&(MenuChromeLook){ 0 }, fb, mChromeApplyCharSel(ctMenuChromeRibbonTM[0], t, g_mutMemberRow), 1, ctMenuChromePal, mWinGrad(0)); }"
             },
             {
               "file": "src/app/field_menu.c",
-              "find": "  CtMenuDrawRibbon(fb, s->opt);\n",
-              "replace": "  { extern int g_mutMemberRow; g_mutMemberRow = s->memberRow; }\n  CtMenuDrawRibbon(fb, s->opt);\n"
+              "find": "  f->ribbon = s->opt;\n",
+              "replace": "  { extern int g_mutMemberRow; g_mutMemberRow = s->memberRow; }\n  f->ribbon = s->opt;\n"
             }
           ]
         }
@@ -41817,7 +41817,7 @@
       "note_pass": "a Tonic used from the X menu, every frame against the logical oracle: the pick and its blinking hand (slot 6's own counter), the target overlay (offset-per-tile, its two build frames), the heal's rising number (C2/9016, 41 frames, no input), the consume and the panels' redraw 42 frames after the A, the B back to the list; and after the close the field's camera is the reload's (C0/7506 on $0102), not the one the menu found",
       "mutations": [
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_bag.c",
           "find": "  if (ctItemFxDbf[idx]) mem[MR_RESTORE_AMOUNT_SRC] = ctItemFxDbf[idx];",
           "replace": "  (void)idx;   // MUT: the pick stores no $0DBF",
           "why": "C2/B17F's `STA $0DBF` lost: C2/8ECC takes its random arm on the fill's 00 and the six words are 0000, not the Tonic's flat 0032"
@@ -41933,31 +41933,31 @@
       "note_pass": "four Power Meals from the X menu, every frame against the logical oracle: each roll of C2/B10D (HP and MP full, HP full, 30 MP, 50 HP) reaches the one character under the hand, and an A with nothing to restore keeps the meal",
       "mutations": [
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_use.c",
           "find": "  while (arm < 3 && roll >= kArm[arm].below) arm++;",
           "replace": "  (void)roll;   // MUT: always the first arm",
           "why": "no roll: every meal restores all HP and MP, the port's old meal but for the target"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_use.c",
           "find": "  if (mem[BR_INVENTORY_ID + absSlot] == ITEM_POWER_MEAL) mPowerMealRoll(mem);   // C2/B32A-B32E",
           "replace": "  /* MUT */",
           "why": "C2/B31C's roll lost: the pick's effect serves every meal eaten without leaving the list"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_use.c",
           "find": "    {  50, 0x41, 0x03, 0x8A },",
           "replace": "    {  50, 0x41, 0x05, 0x8A },",
           "why": "C2/B15F's multiplier misread: 50 MP, not 30"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_use.c",
           "find": "    fx.all = (what >> 3) & 1; fx.pool",
           "replace": "    fx.all = 1; fx.pool",
           "why": "the meal feeds the whole party, as the port had it"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_bag.c",
           "find": "mPowerMealRoll(mem);\n    mem[MR_RESTORE_AMOUNT_SRC] =",
           "replace": "mem[MR_NMI_FRAME_COUNT]++; mPowerMealRoll(mem);\n    mem[MR_RESTORE_AMOUNT_SRC] =",
           "why": "the pick's roll reads the counter a frame late: another number of C0/FE00"
@@ -41990,7 +41990,7 @@
       "note_pass": "a Form exchange, every frame against the logical oracle: the picker on Lucca, the pick's blinking hand (C2/8A45), the sprites' requests only on the cursor mover's frames (C2/C840 -> C2/C973), the swap with C2/C6E7 stopping everyone and the sprite budget $0D75 = 2 letting both new poses through in its frame",
       "mutations": [
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_sprites.c",
           "find": "  int spent = 0, budget = (h && h->mem) ? h->mem[MR_SPRITE_ADVANCE_BUDGET] : 1;",
           "replace": "  int spent = 0, budget = 1;   // MUT: one pose a frame",
           "why": "the old one-upload budget: on the swap Frog's new pose waits two frames behind Lucca's"
@@ -42041,7 +42041,7 @@
           "why": "C2/C511 never runs on the edit: the strip steps but the windows keep the colour the menu opened with (the port's old picture)"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/render/menu_draw.c",
           "find": "    if (w) memcpy(a->ink[0] + 8, w->row, sizeof w->row);",
           "replace": "    (void)0;   // MUT: row 0 keeps the captured colours",
           "why": "C2/ED08 lost: the new colour's tiles over the old colour's CGRAM row"
@@ -42083,7 +42083,7 @@
           "why": "C2/983F lost: every menu opens grey whatever the saved colour"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/render/menu_draw.c",
           "find": "    if (dim) memcpy(a->ink[4] + 8, dim->dimRow, sizeof dim->dimRow);",
           "replace": "    (void)dim;   // MUT: row 4 as captured",
           "why": "C2/A0E7 lost: the dim panels keep colour 0's half"
@@ -42105,8 +42105,8 @@
           "edits": [
             {
               "file": "src/app/field_menu.c",
-              "find": "    fieldMenuRibbonDraw(mh, fm->fb, &s);",
-              "replace": "    { extern int g_mutTabBuilds; g_mutTabBuilds = fm->menu.ribbonWait > 0 && fm->menu.opt != 4; }   // MUT: the new tab\n    fieldMenuRibbonDraw(mh, fm->fb, &s);"
+              "find": "    fieldMenuRibbonFill(mh, &s, f);",
+              "replace": "    { extern int g_mutTabBuilds; g_mutTabBuilds = fm->menu.ribbonWait > 0 && fm->menu.opt != 4; }   // MUT: the new tab\n    fieldMenuRibbonFill(mh, &s, f);"
             },
             {
               "file": "src/render/menu_form_pic.c",
@@ -42292,7 +42292,7 @@
       "note_pass": "a field tech cast from the menu, every frame against the logical oracle: Frog's list with his sprite in block 7 and the hand on its nav record, the target overlay C2/BE79 builds over two frames (the party's panels and sprites at C2:BF2F, the hand on cell 8), block 7's cast animation (anim 10 looping at C2:B519[charId]), the 10-frame sleep, C2/8F55's heal and rising number, then -- the frame after the number's task dies -- the MP and the panels' redraw",
       "mutations": [
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_use.c",
           "find": "  for (int k = 0; k < 6; k++) { mem[MR_RESTORE_AMOUNTS + 2 * k] = (uint8_t)(out6[k] & 0xFF);",
           "replace": "  for (int k = 0; k < 6; k++) { (void)0;   // MUT: the low bytes not stored",
           "why": "C2/8ECC's `STA $0022,Y` lost: the six amount words of the cast are not on the direct page, $0026-$002D stay the fill's zeroes"
@@ -42316,7 +42316,7 @@
           "why": "the caster panel reading the live MP: the paid MP on screen a frame before C2/BE79 redraws it"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_sprites.c",
           "find": "      if ((b->cur & 0x80) && ++guard < 4) { b->frame = b->loop; continue; }   // 2F6E0 BPL / LDA $21 / STA $16",
           "replace": "      (void)guard;   // MUT: no loop frame",
           "why": "2F6E0's bit-7 loop lost: the cast animation restarts at frame 0 instead of C2:B519[charId]"
@@ -42511,7 +42511,7 @@
           "why": "C2/CA2D and C2/CA33 are screen $07's own, on every visit"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_sprites.c",
           "find": "  if (!h || !h->mem || cell < 0) return;\n  int e = h->mem[BR_PARTY_CHAR_ID + cell];",
           "replace": "  if (!h || !h->mem || cell < 0 || cell > 8) return;   /* MUT: the roster's nine cells alone */\n  int e = h->mem[BR_PARTY_CHAR_ID + cell];",
           "why": "C2/C998 indexes $2980 with whatever `$0F0D` holds, $40 included"
@@ -43348,13 +43348,13 @@
           "why": "the pop-up in a restore's colours (C2/8F55's FF/CB9C) instead of C2/B2A7's FF/CBAC"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_bag.c",
           "find": "  if (sh[b] < 0x63) sh[b]++;",
           "replace": "  (void)b;   // MUT",
           "why": "C2/B303-B30B lost: the base byte at +0x2F + C2:B315[X] not raised"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_bag.c",
           "find": "  CtMenuSheetRecalc(sh);  ",
           "replace": "  (void)CtMenuSheetRecalc;  ",
           "why": "C2/9137 lost after the Tab: +0x36.. and Attack not re-derived"
@@ -43395,7 +43395,7 @@
       "note_pass": "a Magic Tab on the SECOND target: C2/B200's X = 6 -> the stat at +0x0E (FF:CF2B[6] = 03) and the base at +0x34 (C2:B315[6] = 05), Lucca's sheet (party3's second member, $2980 = 00 02 04) the cartridge's, the pop-up over her sprite",
       "mutations": [
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_bag.c",
           "find": "  int o = 0x0B + CtRomByte(rom, 0x400000L, (long)(ROM_TAB_STAT_OFS + x));",
           "replace": "  int o = 0x0B;   // MUT",
           "why": "FF:CF2B ignored: every Tab raises Power"
@@ -43430,13 +43430,13 @@
       "note_pass": "a Speed Tab on a Crono whose Speed is at its cap: C2/B275's mask is 0 (+0x0D = 0x10, FF:CF32[2] = 0x10), the A buzzes and nothing is used; and the Status preview draws the capped stat as two stars (C2/F0D1: tile 2F twice once the byte reaches FF:CF33[cap])",
       "mutations": [
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_bag.c",
           "find": "  return sh[0x0B + CtRomByte(rom, 0x400000L, (long)(ROM_TAB_STAT_OFS + x))] < CtRomByte(rom, 0x400000L, (long)(ROM_TAB_STAT_CAPS + x)) ? 2 : 0;    // C2/B293-B2A3",
           "replace": "  return sh[0x0B + CtRomByte(rom, 0x400000L, (long)(ROM_TAB_STAT_OFS + x))] <= CtRomByte(rom, 0x400000L, (long)(0x3FCF32L + x)) ? 2 : 0;    // MUT",
           "why": "C2/B29B's BCS read as BCC-or-equal: a Tab at its cap still used"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/render/menu_draw.c",
           "find": "  if (v >= lim) { mCodeAt",
           "replace": "  if (v > lim) { mCodeAt",
           "why": "C2/F0D1's stars one past the cap: Speed 16 printed as \"16\" (the port's old picture)"
@@ -43472,13 +43472,13 @@
           "why": "the panels' max HP from +0x05 (the base): a Gold Earring's 144 read 96"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/render/menu_draw.c",
           "find": "  const int lowHp = p->hpLow >= p->hp;",
           "replace": "  const int lowHp = 0;   // MUT",
           "why": "C2/A1EF's $0D5D lost: a critical HP in the ordinary white"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/render/menu_draw.c",
           "find": "  if (mDim == 6 || mDim == 7) { mGlyphPalRow(h, fb, code, x, y, mDim == 6 ? 1 : 5); return; }",
           "replace": "  if (mDim == 6 || mDim == 7) { mGlyphPalRow(h, fb, code, x, y, mDim == 6 ? 0 : 5); return; }   // MUT",
           "why": "palette 1 read as row 0: the critical HP in the text's white"
@@ -43610,7 +43610,7 @@
       "note_pass": "a save in window colour 3 on the overworld, every frame the cartridge's: the slot drawn in ITS OWN colour (C2/D266 $0D79, tiles 0x300 + 20 v, row slot + 1), the row two frames and the summary panel three frames after the write (C2/CF37's two C2/821E yields, C2/CF21, C2/D32C), and after B the ribbon's Save preview keeping the screen's summary panel (C2/D0DB redraws nothing)",
       "mutations": [
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/render/menu_draw.c",
           "find": "    memcpy(a->ink[i + 1] + 8, s->row, sizeof s->row);",
           "replace": "    (void)0;   // MUT: the slot's palette as captured",
           "why": "C2/ED08's per-slot palette lost: the saved slot in the menu's colour, not its own"
@@ -44029,7 +44029,7 @@
           "why": "C2/D24E-D25E: bit 7 of $7F:0190 puts $51 (0) over the panel's gold"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/render/menu_draw.c",
           "find": "  if (a & 0x80) return (uint8_t)a;                   // a CT code as it is (CtNameText)\n",
           "replace": "  /* MUT */\n",
           "why": "the quotes E1 / E2 have no letter of their own in ASCII: without the code passed through they are not drawn"
@@ -44402,7 +44402,7 @@
         },
         {
           "file": "src/app/frame_picture.c",
-          "find": "  if (g_frameScreen.halt)  ",
+          "find": "  if (g_frame.screen.halt)  ",
           "replace": "  if (0)  ",
           "why": "the stop's screen without its colour"
         },
@@ -46068,7 +46068,7 @@
           "why": "BG1's V scroll without $FF:BA1B's second record (3 from line 0x50): the row words and the description window's title band 4 lines off"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_atbsel.c",
           "find": "  long nd = ROM_ATBSEL_NAV + 6L * (row & 1);",
           "replace": "  long nd = ROM_ATBSEL_NAV;   /* MUT */",
           "why": "the hand always at the graph's first node: WAIT's hand on ACTIVE"
@@ -49366,8 +49366,8 @@
         },
         {
           "file": "src/app/field_window.c",
-          "find": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  g_frameWin.bgOn = 1;",
-          "replace": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  for (int y = 0; y < 255; y++) { g_frameWin.bgL[y] = g_frameWin.bgL[y + 1]; g_frameWin.bgR[y] = g_frameWin.bgR[y + 1]; }   /* MUT: one entry late */\n  g_frameWin.bgOn = 1;",
+          "find": "  fieldCh5Rows(w128, g_frame.windows.bgL, g_frame.windows.bgR, 1);\n  g_frame.windows.bgOn = 1;",
+          "replace": "  fieldCh5Rows(w128, g_frame.windows.bgL, g_frame.windows.bgR, 1);\n  for (int y = 0; y < 255; y++) { g_frame.windows.bgL[y] = g_frame.windows.bgL[y + 1]; g_frame.windows.bgR[y] = g_frame.windows.bgR[y + 1]; }   /* MUT: one entry late */\n  g_frame.windows.bgOn = 1;",
           "why": "row y reads entry y+1: the circle is drawn a line high through the open and the close"
         },
         {
@@ -50251,13 +50251,13 @@
       "notes": "2026-09-30. battle.c CtBattleFxObjMath: the sprites' share of the compositor's rows -- the clip (CGWSEL 6-7) on any OBJ pixel, and CGADSUB bit 4's math on OBJ palettes 4-7 only (ppu_getPixel: palettes 0-3 are layer 6, no CGADSUB bit), against the fixed colour or BG3 on the sub screen. The port drew every sprite after the compositor and none took the math (the fx agents' report: GATO in Lightning 2's wedge, Frog in Heal, 80.13's CGADSUB 14). Lightning 2 (Crono k=4, battle_ab's GATO fight): `$BE95` = 10 17 6n, the fixed colour (n,n,0) ramped 0 -> 1F -> 0 over c930-c1067, math inside the colour window only (CGWSEL 10); op C9's `EOR #08` puts Crono on palette 1 and GATO on 5. THE GRADE: --sweepfxcompose's new second line takes the real frame's main layer and CGRAM index per pixel (snes/ppu.c g_ppuMainPix), pastes the OBJ layer raw on the compositor's output as the port's sprite pass would, runs CtBattleFxFrontApply and CtBattleFxObjMath as field.c does, and compares every OBJ pixel of a modelled row with the real frame; it also compares each drawn row's CGWSEL/CGADSUB/COLDATA with the PPU's own fields and the non-sprite pixels outside the battle V-IRQ's forced blank (D1/F29A VTIME D3: lines 212.. blank, field.c blacks them). The first line (non-sprite, all modelled rows) counts the blank rows, where the compositor's BG3 lands on the blanked backdrop -- not pinned here. The state: `PEEK_POKE=2607=63,2608=00,2609=63,260A=00,2830=08,2837=FF,2980=00,2981=80,2982=80 PEEK_SAVE=... ct --peek saves/battle_re/gato_wait.state o.raw --btnscript <battle_ab tech 0 4's drive, 920 frames>` under the rule. | 2026-10-11 re-pinned on the recipe-made fixture (fx_lightning2_c920.state, tools/fixtures/battle.json): still 0 frames, 0 sprite and 0 non-sprite px and 0 rows differ; only the totals of drawn pixels moved with the new state. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/render/fight_fx.c",
           "find": "objMath = (rw->cgadsub & 0x10) != 0 && (pal & 7) >= 4;",
           "replace": "objMath = (rw->cgadsub & 0x10) != 0;   /* MUT: every palette */",
           "why": "only OBJ palettes 4-7 are layer 4; Crono on palette 1 inside the wedge must stay untinted"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/render/fight_fx.c",
           "find": "  const int math = objMath && !(prevent == 3 || (prevent == 2 && cw) || (prevent == 1 && !cw));",
           "replace": "  const int math = objMath;   /* MUT: the colour window ignored */",
           "why": "CGWSEL 10 prevents the math outside the colour window: GATO outside the wedge would be tinted"
@@ -50293,7 +50293,7 @@
       "notes": "2026-09-30. Frog's Heal (k=3, battle_ab's GATO fight, Frog solo): `$BE95` = 02 10 E0 and `$BE8D` = 13 04 17 17 over c985-c1114 -- CGWSEL 02 (the sub screen added), CGADSUB 10 (OBJ only), TS 04 (BG3 alone on the sub screen): Frog's pixels (palette 5) take BG3's pixel under them through TSW, the backdrop's fixed colour (0, no halving) where BG3 is clear. See battle-fx-obj-colour-math-lightning2-vs-oracle for the grade. The state: `PEEK_POKE=2607=63,2608=00,2609=63,260A=00,2830=08,2837=FF,2980=04,2981=80,2982=80 PEEK_SAVE=... ct --peek saves/battle_re/gato_wait.state o.raw --btnscript <battle_ab tech 4 3's drive, 975 frames>` under the rule (party poke $2980 = 04: Frog). | 2026-10-11 re-pinned on the recipe-made fixture (fx_frog_heal_c975.state, tools/fixtures/battle.json): still 0 frames, 0 sprite and 0 non-sprite px and 0 rows differ; only the totals of drawn pixels moved with the new state. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/render/fight_fx.c",
           "find": "  if (addSub && (rw->ts & 0x04)) {",
           "replace": "  if (0 && addSub && (rw->ts & 0x04)) {   /* MUT: the sub screen read as the backdrop */",
           "why": "the sub screen is BG3 (TS 04): reading the fixed colour (0) instead leaves Frog untinted"
@@ -50355,7 +50355,7 @@
       "notes": "2026-09-30. Program op 88 03 (CD/29DA -> D1/FBD2[3] = D1/FBDA): the W1 pair of the buffer being drawn (`$7C & 1`: odd $C4E1.., even $C161..) set to `00 FF` on lines 0-223 (`LDA #FF00`, eight 16-bit stores 0x70 apart, X = 70 .. 04) -- the full-line window, FC38's twin. No PC action's program reaches it (battle_fx_program_census.md), so the sweep enters the sub-op table itself, D1/FBCE with X = sub * 2 as CD/29DA does, on seeded whole-WRAM noise, all four sub-ops against battle.c CtBattleFxOp88Mem; all 128 KB but the stack compared. A second line of --sweepfxops with its own seed: the first line stands. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "  for (long x = 0; x < 0x380; x += 4) { s[b + x] = 0x00; s[b + x + 1] = 0xFF; }",
           "replace": "  for (long x = 0; x < 0x380; x += 4) { s[b + x] = 0xFF; s[b + x + 1] = 0x00; }   // MUT: FC38's pair",
           "why": "D1/FBDA stores #FF00: W1L = 00, W1R = FF (the whole line), FC38's opposite"
@@ -53871,7 +53871,7 @@
       "timeout_s": 300,
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "case FXOP_BAND_GROW: case FXOP_BAND_INSET: case FXOP_SCROLL_SINES_BY_FRAME: case FXOP_POINT_BAND_GROW:",
           "replace": "case FXOP_BAND_GROW: case FXOP_BAND_INSET: case 0xEE:",
           "why": "without op EB (CD/185F -> D1/EFE3) the effect program stopped on it and the fight froze on Azala's boulder"
@@ -55160,7 +55160,7 @@
         },
         {
           "file": "src/app/frame_picture.c",
-          "find": "        fieldColWindowApply(&g_frameWin, fm->fb, map->cw, map->ch, colObjPal, map, map->camX, map->camY, &g_framePalette);",
+          "find": "        fieldColWindowApply(&g_frame.windows, fm->fb, map->cw, map->ch, colObjPal, map, map->camX, map->camY, &g_frame.palette);",
           "replace": "        (void)0;   /* MUT: no colour window math */",
           "why": "the line is not drawn: the picture differs on every line frame"
         },
@@ -55820,13 +55820,13 @@
         {
           "file": "src/app/field_nmi.c",
           "find": "  if (!fm->figs.objsHeld) fieldObjsShip(fm->f.vm);\n",
-          "replace": "  static CtFrameObjs was; was = g_fieldObjs; fieldObjsShip(fm->f.vm);\n  if (!fm->figs.objsHeld) return;\n  memcpy(g_fieldObjs.e, was.e, sizeof was.e);\n",
+          "replace": "  static CtFrameObjs was; was = g_frame.objs; fieldObjsShip(fm->f.vm);\n  if (!fm->figs.objsHeld) return;\n  memcpy(g_frame.objs.e, was.e, sizeof was.e);\n",
           "why": "the entries kept, the tiles the pass queued shown a frame early (C0/B1B2 did not run)"
         },
         {
           "file": "src/app/field_nmi.c",
           "find": "  if (!fm->figs.objsHeld) fieldObjsShip(fm->f.vm);\n",
-          "replace": "  static CtFrameObjs was; was = g_fieldObjs; fieldObjsShip(fm->f.vm);\n  if (!fm->figs.objsHeld) return;\n  memcpy(g_fieldObjs.tilePx, was.tilePx, sizeof was.tilePx);\n",
+          "replace": "  static CtFrameObjs was; was = g_frame.objs; fieldObjsShip(fm->f.vm);\n  if (!fm->figs.objsHeld) return;\n  memcpy(g_frame.objs.tilePx, was.tilePx, sizeof was.tilePx);\n",
           "why": "the tiles kept, the pass's OAM shown a frame early (C0/ECA3 did not run)"
         },
         {
@@ -56930,43 +56930,43 @@
       "notes": "Found by playing (2026-12-24, Fire Whirl on the Naga-ettes): under the red disc a column stood down to the lowered window. The lines the HUD leaves took every register of the nearest arena line. What a program writes a line at a time now goes on from that line's record (btFxRecOn / btFxBandRow, battle_effects.c): the window edges at $C161 / $C4E1 (CD/35A5, to line DE), BG3's scroll there or at $BD89 (32 records over and over), the colour ramp at $BB05 (96 over and over). Found by running all 60 dual and triple techs and the 56 single ones with the option on: 38 had a circle wrong on those lines, and the wave or the ramp showed wrong in 7 of the 16 looked at closely. The wave is pinned by CRC: no independent reading of it. With the option off the picture does not change. With the windows at the top (found by playing, 2026-12-25, Fire Whirl in the cathedral, loc 083): no table of the fight reaches past line 211 (every preset at CE:F58E is 212 lines long), so lines 212-222 kept line 211's registers and the column stood there; they go on from line 211's records now (fill-top-*). Two rings the ROM leaves unfinished below the screen go on too: op B2 carries 216 of 224 lines (fill-top-carried), a circle's placer trims r - cy rows too many with its top clipped (fill-top-trimmed, CD/35E1). fill-top-wave, -carried and -trimmed are pinned by CRC, seen by eye. fill-tall-circle: the display's taller picture shows the room under the screen, where the disc must mirror its upper half.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "  if (p) memcpy(R.reg + 0x26, rd + p, 4);",
           "replace": "  (void)p;   // MUT",
           "why": "the disc's last visible width repeated down to the window: the column the player saw"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "{ BR_COLRAMP_REC, 0x180, 1 } };",
           "replace": "{ BR_COLRAMP_REC, 0x80, 1 } };   // MUT",
           "why": "the ramp goes round in 32 records, not 96: green and red never come"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "{ BR_ARENA_BG3_SCROLL_REC, 0x80, 1 }",
           "replace": "{ BR_ARENA_BG3_SCROLL_REC, 0, 1 }",
           "why": "BG3's wave stops at the last arena line: a straight edge down to the window"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "      if (o->own[line]) o->regs[line] = btFxBandRow(o, mem, BT_FX_LAST_READ, line);",
           "replace": "      (void)line;   // MUT",
           "why": "the windows at the top: lines 212-222 keep line 211's registers, the column the player saw"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "to->from = from; to->n = BT_FX_KEPT - from;",
           "replace": "to->from = from; to->n = 0;   /* MUT */",
           "why": "the ring op B2 carries ends at line 215, and a bright band crosses the screen under it"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "  for (; row < end; row++)",
           "replace": "  for (; 0; row++)   /* MUT */",
           "why": "a ring whose top is clipped loses its last lines, as the ROM's records have it below the screen"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "    if (btFxEdgesKept(rd, p >=",
           "replace": "    if (line < CT_FIGHT_LINES && btFxEdgesKept(rd, p >=",
           "why": "the display's taller picture: under the screen the disc goes on as a column"
@@ -57253,7 +57253,7 @@
         },
         {
           "file": "src/app/field_fill.c",
-          "find": "  if (g_frameWin.bgOn && !fm->fight.phase) fillWinRowsHold(g_frameWin.bgL, g_frameWin.bgR, fm->view.fillHold);",
+          "find": "  if (g_frame.windows.bgOn && !fm->fight.phase) fillWinRowsHold(g_frame.windows.bgL, g_frame.windows.bgR, fm->view.fillHold);",
           "replace": "  /* MUT: the iris on the SNES's lines */",
           "why": "the iris's rows stay on the SNES's lines while the map and the objects are held a line lower: the iris a line above its gate"
         }
@@ -57429,8 +57429,8 @@
       "mutations": [
         {
           "file": "src/mods/fieldnative.c",
-          "find": "      for (int i = 5; i >= 0; i--) if ((mT & bitOf[i]) && cv[i]) { mt = i; break; }",
-          "replace": "      for (int i = 0; i < 6; i++) if ((mT & bitOf[i]) && cv[i]) { mt = i; break; }   /* MUT: the backmost layer wins */",
+          "find": "    for (int i = 5; i >= 0; i--) if ((mT & bitOf[i]) && cv[i]) { mt = i; break; }",
+          "replace": "    for (int i = 0; i < 6; i++) if ((mT & bitOf[i]) && cv[i]) { mt = i; break; }   /* MUT: the backmost layer wins */",
           "why": "The native drawer picks the main-screen pixel from the frontmost covering layer in the bake's order (index 5 = front .. 0 = back, CtFieldSceneLayers). Walking front-to-back from the wrong end shows the backmost covering layer, so at t = 256 the drawn frame no longer equals the composed one and the differ count leaves 0."
         }
       ]
@@ -57476,8 +57476,8 @@
         },
         {
           "file": "src/mods/fieldnative.c",
-          "find": "      if (sT && !colOut) {\n",
-          "replace": "      if (sT) {\n",
+          "find": "    if (sT && !colOut) {\n",
+          "replace": "    if (sT) {\n",
           "why": "the map of the sub screen shows outside the colour window"
         },
         {
@@ -57650,8 +57650,8 @@
         },
         {
           "file": "src/app/frame_picture.c",
-          "find": "|| g_frameWin.colOn || g_frameWin.colObjMath) {",
-          "replace": "|| g_frameWin.colOn) {",
+          "find": "|| g_frame.windows.colOn || g_frame.windows.colObjMath) {",
+          "replace": "|| g_frame.windows.colOn) {",
           "why": "the drawer is told of the light only where there is a colour window"
         }
       ]
@@ -57684,8 +57684,8 @@
       "mutations": [
         {
           "file": "src/mods/fieldnative.c",
-          "find": "      if (sT && !colOut) {\n",
-          "replace": "      if (sT) {\n",
+          "find": "    if (sT && !colOut) {\n",
+          "replace": "    if (sT) {\n",
           "why": "the sub screen's light past the circle too"
         },
         {
@@ -57747,8 +57747,8 @@
         },
         {
           "file": "src/app/frame_picture.c",
-          "find": "g_frameWin.bgOn || g_frameWin.bg3On || g_frameWin.colOn",
-          "replace": "g_frameWin.bgOn || g_frameWin.colOn",
+          "find": "g_frame.windows.bgOn || g_frame.windows.bg3On || g_frame.windows.colOn",
+          "replace": "g_frame.windows.bgOn || g_frame.windows.colOn",
           "why": "the drawer is told of BG3's window only where something else is composed"
         },
         {
@@ -57759,7 +57759,7 @@
         },
         {
           "file": "src/app/frame_picture.c",
-          "find": "fx->irisOff = g_frameWin.bgMask;",
+          "find": "fx->irisOff = g_frame.windows.bgMask;",
           "replace": "fx->irisOff = 0;",
           "why": "the drawer is told which layer the window takes: BG1's tiles come back inside the circle"
         }
@@ -57931,7 +57931,7 @@
       ],
       "timeout_s": 300,
       "note_pass": "the native frames-between drawer (a mod) keeps a figure whole over the Steam margins, under their high layer, and the glow's lowest row of loc 06B the band's, as the composed frame",
-      "notes": "2026-12-23 (issue #441; MODS, outside the ROM mandate). The frame draws a figure past the room's edge over the margins' low layers; the frames between took the margin's pixel there from the frame -- with the figure in it -- or none, so the part of the figure past the edge was cut and a hole stood in its place. CtMotFrame.world / .under now keep the margin under a sprite. The margins file is made by the check (a plain pattern on one plane; no data of the Steam release). Before: margin-low 36500 px, -bg2 36500, -bg3 28500 over 500 frames; -high 0 (the margins' high layer covers the figure in the frame as well: it guards that rule). omen: the bake gives the glow's lowest row to the air's band (CtFieldSceneSetGlowBand), the drawer did not: 256 px a frame. With the player's own ct_wide.dat the lead was put at 391 places on the side edges of the rooms with margins: 126 differed before, 0 now. margin-walk: the lead walks off both edges of scene 113, the pictures at t = 128 with the ROM's figures against the same art drawn again as a pack's, whose drawer keeps the margin by itself: they are one picture (22 of 72 differ when the frame does not record the margin under a sprite). Not graded: a figure in front of the margins' high layer (OBJ priority 3).",
+      "notes": "2026-12-23 (issue #441; MODS, outside the ROM mandate). The frame draws a figure past the room's edge over the margins' low layers; the frames between took the margin's pixel there from the frame -- with the figure in it -- or none, so the part of the figure past the edge was cut and a hole stood in its place. CtMotFrame.world / .under now keep the margin under a sprite. The margins file is made by the check (a plain pattern on one plane; no data of the Steam release). Before: margin-low 36500 px, -bg2 36500, -bg3 28500 over 500 frames; -high 0 (the margins' high layer covers the figure in the frame as well: it guards that rule). omen: the bake gives the glow's lowest row to the air's band (CtFieldSceneSetGlowBand), the drawer did not: 256 px a frame. With the player's own ct_wide.dat the lead was put at 391 places on the side edges of the rooms with margins: 126 differed before, 0 now. margin-walk: the lead walks off both edges of scene 113, the pictures at t = 128 with the ROM's figures against the same art drawn again as a pack's, whose drawer keeps the margin by itself: they are one picture (22 of 72 differ when the frame does not record the margin under a sprite). 2027-01-01: margin-high stood on a margin of one tile, which is a fill and under the sprites, so its fault survived; it is scene 113 with two tiles now, a figure of priority 2 under the high layer and one of priority 3 over it.",
       "mutations": [
         {
           "file": "src/app/field_tall.c",
@@ -57953,14 +57953,14 @@
         },
         {
           "file": "src/mods/fieldnative.c",
-          "find": "      if (cur->glow && bitOf[i] == BL1",
-          "replace": "      if (0 && cur->glow && bitOf[i] == BL1",
+          "find": "    if (cur->glow && bitOf[i] == BL1",
+          "replace": "    if (0 && cur->glow && bitOf[i] == BL1",
           "why": "the glow's lowest row stays the glow's in the frames between (omen)"
         },
         {
           "file": "src/mods/fieldnative.c",
-          "find": "      if (mp && !spr) {",
-          "replace": "      if (0 && mp && !spr) {",
+          "find": "    if (mp && !spr) {",
+          "replace": "    if (0 && mp && !spr) {",
           "why": "where the map past the edge hides the figure, the map's own pixel shows and not the margin's"
         },
         {
@@ -58751,7 +58751,7 @@
           "why": "C1/DC64's roll record $18: the hit roll is reached only by this route (the attract makes no physical attack)"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "  for (int k = 0; k < 11; k++) BT_OBJPAL(h, k) ^= 0x08;",
           "replace": "  /* MUT: op C9's EOR on $993C left out (the old mirror's effect on the WRAM) */",
           "why": "effect op C9 (CD/1B78) EORs the combatants' OBJ palette bytes $993C-$9946 -- the WRAM write the port's host mirror used to swallow (4 Magus-fight calls)"
@@ -58927,13 +58927,13 @@
       "timeout_s": 90,
       "mutations": [
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_bag.c",
           "find": "{ mem[MR_ITEM_FOUND_SLOT] = (uint8_t)x; mem[MR_ITEM_FOUND_SLOT + 1] = 0; return x; }",
           "replace": "{ return x; }   /* MUT: C2/880E-8811's slot record left out */",
           "why": "C2/87FA's found arm records the slot in $04C7/$04C8 -- the write the shadow found missing (7E:04C7 oracle 13 port 00 on the first equip change)"
         },
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/core/menu/menu_bag.c",
           "find": "  if (n == 0) mem[BR_INVENTORY_ID + x] = 0;                           // C2/87EE STZ $2400,X",
           "replace": "  /* MUT: no C2/87F0 STZ $2400,X */",
           "why": "C2/87D5 empties the slot's id when the last one goes: the equip changes take the only Flint Edge and helm out of the bag"
@@ -59212,8 +59212,8 @@
       "mutations": [
         {
           "file": "src/app/field_fill.c",
-          "find": "g_frameWin.objOffRow[y] = CT_OBJ_OFF_BOX;",
-          "replace": "g_frameWin.objOffRow[y] = 1;   // MUT: over the whole width",
+          "find": "g_frame.windows.objOffRow[y] = CT_OBJ_OFF_BOX;",
+          "replace": "g_frame.windows.objOffRow[y] = 1;   // MUT: over the whole width",
           "why": "the box's lines lose the sprites beside it too"
         },
         {
@@ -59378,22 +59378,22 @@
       ],
       "timeout_s": 300,
       "note_pass": "the widescreen (a mod): a battle effect's shape cut at the view's edge goes on in the sides with its own edges -- Lightning 2's turning beams keep their slope, the Flare's disc stays round",
-      "notes": "2026-12-30 (two player reports: Aura Whirl's ring turned into flat bars in the sides, lightning's beams into a flat band; a MOD, outside the ROM mandate). A window's edge is a byte, cut at 0 or FF, and the sides took the state of the view's nearest column. The shape op 8B (CD/31FE, CD/3273, CD/3337) and the half-plane op 97 (CE/EA7E) now keep the edges before the cut beside each line of the buffer (battle_effects.c s_fxSide); btFxSideEdges tests a side's column against them. Before: beams 39-141, then 36-143 at 300, 350 and 390; disc 38-150, then 41-150 at all three. The polygon ops (D1/F9AF, CD/3685, CD/3952) have 8-bit corners, so nothing of them goes past the view.",
+      "notes": "2026-12-30 (two player reports: Aura Whirl's ring turned into flat bars in the sides, lightning's beams into a flat band; a MOD, outside the ROM mandate). A window's edge is a byte, cut at 0 or FF, and the sides took the state of the view's nearest column. The shape op 8B (CD/31FE, CD/3273, CD/3337) and the half-plane op 97 (CE/EA7E) now keep the edges before the cut beside each line of the buffer (battle_effects.c gFxSide); btFxSideEdges tests a side's column against them. Before: beams 39-141, then 36-143 at 300, 350 and 390; disc 38-150, then 41-150 at all three. The polygon ops (D1/F9AF, CD/3685, CD/3952) have 8-bit corners, so nothing of them goes past the view.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/render/fight_fx.c",
           "find": "  if (R->sideOn >> w & 1) {",
           "replace": "  if (R->sideOn >> w & 4) {",
           "why": "the sides take the view's nearest column again: both shapes run flat to the picture's edge"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "x4f + (line - y51) * dx / dy;",
           "replace": "x4f + (line - y51) * dx * 2 / dy;   /* MUT */",
           "why": "the beams' line leans twice as much past the view: they bend at its edge"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "  if (!dy && !s[BR_FX_LINE_ANGLE]) { btFxHalfPlaneLevel(s, buf, w); return; }\n",
           "replace": "  if (0) btFxHalfPlaneLevel(s, buf, w);   /* MUT */\n",
           "why": "the frame a beam passes the horizontal has no edges for the sides: the whole side lights up over it (level)"
@@ -59556,18 +59556,18 @@
       "mutations": [
         {
           "file": "src/app/field_bcompose.c",
-          "find": "  if (CtBattleFxBandLine(&fx, W, &g_frameFight, &g_fightPic.host, x0, y - fm->view.raise)) ",
-          "replace": "  if (0 && CtBattleFxBandLine(&fx, W, &g_frameFight, &g_fightPic.host, x0, y - fm->view.raise)) ",
+          "find": "  if (CtBattleFxBandLine(&fx, W, &g_frame.fight, &g_fightPic.host, x0, y - fm->view.raise)) ",
+          "replace": "  if (0 && CtBattleFxBandLine(&fx, W, &g_frame.fight, &g_fightPic.host, x0, y - fm->view.raise)) ",
           "why": "the held picture's first line stays the plain arena: a line across the disc"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "btFxRampAt(&o->under[k], mem, rec, CT_FIGHT_LINES + k - at);",
           "replace": "btFxRampAt(&o->under[k], mem, rec, CT_FIGHT_LINES - at);",
           "why": "the lines under the view hold its last line's colour: the ring ends in one flat colour"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "  if (goOn || (!tail && battleFxPictureAbove())) btFxRampTop(o, mem);",
           "replace": "  if (goOn) btFxRampTop(o, mem);",
           "why": "the frog has a band of the last picture's colours under its first line"
@@ -59600,7 +59600,7 @@
       "notes": "2026-12-30 (the owner: the skills' effects still do not go on in the sides, Aura Whirl; a MOD, outside the ROM mandate). The lines beside the windows take the effect's registers of the nearest arena row (btFxBandRow), and the colour ramp's records (channel 3, one line each, a record sets some of the three channels and the rest hold) were walked from that row down only: right under the arena (windows at the bottom), but with the windows at the top every line beside them kept the colour of the arena's first row, a flat dark wedge in the ring. They are now read backwards from the line itself, each channel as the last record up to it set it. The case casts the tech twice in the forest, $EC poked as the target hand moves the windows (C1/1A60). Before: 10472 pixels.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "if (line < best) btFxRampAt(&R, rd,",
           "replace": "if (line < best - 999) btFxRampAt(&R, rd,",
           "why": "the lines over the arena keep the colour of its first row: a flat wedge beside the windows"
@@ -59642,7 +59642,7 @@
           "why": "no circle goes on: the ring thins and vanishes inside the wide picture"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "o->side[l] = 1; btFxRampAt(&o->band[l]",
           "replace": "o->side[l] = 1; if (l < 0) btFxRampAt(&o->band[l]",
           "why": "the lines past the ramp's table hold its last colour beside the bottom windows"
@@ -59935,8 +59935,8 @@
         },
         {
           "file": "src/app/field_flow.c",
-          "find": "if (g_fieldObjs.e[e].owner == o) g_fieldObjs",
-          "replace": "if (g_fieldObjs.e[e].owner == -2) g_fieldObjs",
+          "find": "if (g_frame.objs.e[e].owner == o) g_frame.objs",
+          "replace": "if (g_frame.objs.e[e].owner == -2) g_frame.objs",
           "why": "The game's own tank rolls behind it."
         },
         {
@@ -60345,13 +60345,13 @@
       "notes": "2026-12-31 (the audit of every tech in the wide picture; a MOD, outside the ROM mandate). A polygon's corners are bytes kept inside the screen (CD/1B42: x 08..F8; D1/F9AF, CD/3685, CD/3952), so a shape that leaves it ends on an upright side there: its edges go on past it (battle_effects.c btFxPolySides). The OAM entry's line is a byte (CF/EB60): the sides place a piece by the compose's own sums (frame.h CtFramePiece atX / atY). A ring as wide as the screen touches the map's edge and is whole (battle_fxpic.c ringCloses). A palette flash has no black to light past the room (field_wide.c fieldFightDark). Before: columns 79-319, 241 lit; cone 22-139 at columns 40 and 1; wedge 7-65 at 80 and 40, 3601 pixels with no wedge; 2 pictures with a figure below; 4574 pixels of a mirrored ring; last column's mean 0.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "    if (e->reach && battleFxPictureWide()) {",
           "replace": "    if (0 && e->reach && battleFxPictureWide()) {",
           "why": "Falcon Hit's trail keeps the game's gap of 8 columns at each edge of the view, with the trail on both sides of it"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_shapes.c",
           "find": "  if (!any) return;\n  BtFxAbove* const above",
           "replace": "  if (any >= 0) return;\n  BtFxAbove* const above",
           "why": "the cone and the wedge go on as flat bars, the view's edge column repeated"
@@ -60497,9 +60497,9 @@
       "notes": "2026-12-13 (docs/ROADMAP.md X5, issue #47; a MOD, outside the ROM mandate: the vanilla picture runs none of this). The survey of the 60 dual / triple techs at 16:9 (tools/wide_fx_cmp.py combo) found one seam: 73 (Marle/Lucca/Ayla), whose flashes subtract the fixed colour (CGADSUB 87) that channel 3's HDMA writes. COLDATA carries over between frames (gBattleFxFixCarry): the view's compose starts from the previous frame's last value and leaves this frame's for the next one. The widescreen's compose of the same frame ran after it and started from that next-frame value, so on a frame whose top lines keep the carried components the sides took the next frame's colour. btFxCompose now keeps the carry as the view's compose began (gBattleFxFixFrameStart) and the wide compose starts from it. Before: worst excess 54 at f1188, 27 frames at 40 or more; after: 30, none. The other 59 combos were under 34 before.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/render/fight_fx.c",
           "find": "  const CtFrameFightRegs* R = F->side[line] ? &F->band[line] : F->own[line] ? &F->regs[line] : NULL;",
-          "replace": "  static CtFrameFightRegs m[CT_FIGHT_LINES];   /* MUT: the next picture's fixed colour */\n  if (F->side[line] || !F->own[line]) return F->side[line] ? &F->band[line] : NULL;\n  m[line] = F->regs[line]; m[line].fixR = gBattleFxFixCarry & 0x1F; m[line].fixG = (gBattleFxFixCarry >> 5) & 0x1F; m[line].fixB = (gBattleFxFixCarry >> 10) & 0x1F;\n  const CtFrameFightRegs* R = &m[line];",
+          "replace": "  extern int gBattleFxFixCarry; static CtFrameFightRegs m[CT_FIGHT_LINES];   /* MUT: the next picture's fixed colour */\n  if (F->side[line] || !F->own[line]) return F->side[line] ? &F->band[line] : NULL;\n  m[line] = F->regs[line]; m[line].fixR = gBattleFxFixCarry & 0x1F; m[line].fixG = (gBattleFxFixCarry >> 5) & 0x1F; m[line].fixB = (gBattleFxFixCarry >> 10) & 0x1F;\n  const CtFrameFightRegs* R = &m[line];",
           "why": "The sides take the fixed colour the picture leaves for the next one, and the view its own lines': 73's flashes give the sides other colours."
         }
       ]
@@ -61409,7 +61409,7 @@
           "why": "Lavos's core and the Guardian (type 2) dissolve one level a frame: the routine 32 frames short"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "      if (PB(0) == FXOP_MISC_DEAD_PRIORITY_ZERO) { if (s[BR_DEATH_COMBATANT] < 11) s[BR_OBJ_PRIORITY + s[BR_DEATH_COMBATANT]] = 0; break; }   // CD/2B5C `LDX $CD00 / STZ $99B5,X`",
           "replace": "",
           "why": "program 3F stops at its `80 0F` (D1/8834): Yakra's effect ends 294 frames early, its fade to white never runs"
@@ -63159,8 +63159,8 @@
         },
         {
           "file": "src/app/field_window.c",
-          "find": "  g_frameWin.colObjMath = (tm & 0x10) && (g_frameWin.colMath & 0x10) && (cgw & 0xC0) == 0;   // OBJ on the main screen, with math",
-          "replace": "  g_frameWin.colObjMath = 0;   /* MUT */   // OBJ on the main screen, with math",
+          "find": "  g_frame.windows.colObjMath = (tm & 0x10) && (g_frame.windows.colMath & 0x10) && (cgw & 0xC0) == 0;   // OBJ on the main screen, with math",
+          "replace": "  g_frame.windows.colObjMath = 0;   /* MUT */   // OBJ on the main screen, with math",
           "why": "CGADSUB bit 4: the sprites of palettes 4-7 take the math too"
         },
         {
@@ -66730,8 +66730,8 @@
       "mutations": [
         {
           "file": "src/app/field_window.c",
-          "find": "  g_frameWin.colFixMap = (g_frameWin.colMath & 0x27) && (cgw & 0xF0) == 0 &&",
-          "replace": "  g_frameWin.colFixMap = 0 && (cgw & 0xF0) == 0 &&   /* MUT: the fixed colour only inside a colour window */",
+          "find": "  g_frame.windows.colFixMap = (g_frame.windows.colMath & 0x27) && (cgw & 0xF0) == 0 &&",
+          "replace": "  g_frame.windows.colFixMap = 0 && (cgw & 0xF0) == 0 &&   /* MUT: the fixed colour only inside a colour window */",
           "why": "with no colour window the map's pixels still take the fixed colour: without it the room is not darkened (49,965 px)"
         },
         {
@@ -67941,7 +67941,7 @@
       "notes": "ppu_handlePixel ON A LINE WHOSE SUB SCREEN IS THE SPRITES ALONE (TS 10, CGWSEL bit 1, CGADSUB on BG3 only): a BG3 pixel in front (mode 1, BGMODE bit 3, a priority tile) takes the sprite under it as the operand, or the fixed colour unhalved where none is. Playthrough leg 137 (the summit's fight), action `$9877` 84: lines 65-153 run TM 17 TS 10 TMW 17 TSW 17 CGWSEL 02 CGADSUB 04 BGMODE 49 with W34SEL 0F on op 8B's circle window, and the cartridge draws BG3's purple disc over the party with each sprite added into it (f4585-f4715, up to 6353 px). The port's battle compositor left lines with a sub screen of BG1/BG2/OBJ out of the compose (gBattleFxRowModelled) and drew no disc. battle.c battleFxSubObjOnly: such a front pixel is marked 3 and CtBattleFxFrontApply finishes it against field.c's objPal. Played from the leg's start, graded on f4640. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "  return (cgwsel & 0x02) && (TS & 0x1F) == 0x10 && !(cgadsub & 0x3B) && !((TSW & 0x10) && (ws[2] & 0x0A));",
           "replace": "  return 0; /* MUT: no OBJ-only sub screen */",
           "why": "the disc's lines are left out of the compose without it"
@@ -68254,7 +68254,7 @@
       "notes": "A LAYER'S TMW / TSW BIT MASKS IT ONLY WHERE ONE OF ITS WINDOWS IS ENABLED (ppu_getWindowState: W12SEL for BG1 / BG2, W34SEL for BG4, WOBJSEL for OBJ; none enabled -> the pixel is never inside). The effect drawer's shortcut for a sub screen that is the main screen less BG3 (battle_effect_orbit.md sec. 10) compared the raw masks TMW / TSW and gave the shortcut up when they differed. MEASURED on the rule's cartridge, playthrough leg 95 (Magus's fire, f17340-f17406): lines 0-160 run TM 17 TS 13 TMW 17 TSW 00 CGWSEL 02 CGADSUB 04 with W12SEL / W34SEL / WOBJSEL all 00 -- no window on any layer, so the two screens are windowed alike and BG3's bursts are added over the hall and the party; the port left those lines out (6069 px of f17380, up to 11171 on the 34 pictures). battle.c battleFxSubRest compares the masks of the layers that have a window on. Played from the leg's f600, graded on f17380. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "  return (cgwsel & 0x02) && (TS & 0x1B) && !(TS & 0x04) && (TS & 0x1B) == (TM & 0x1B) && !((TSW ^ TMW) & 0x1B & won)",
           "replace": "  (void)won; return (cgwsel & 0x02) && (TS & 0x1B) && !(TS & 0x04) && (TS & 0x1B) == (TM & 0x1B) && !((TSW ^ TMW) & 0x1B)   /* MUT: the raw masks */",
           "why": "TMW 17 against TSW 00 with no window enabled masks nothing on either screen"
@@ -71399,13 +71399,13 @@
       "notes": "THE MOSAIC IS FED BY THE LINE, AND THE WALKERS STEP UNDER THE FLEE'S WAITS (disasm/notes/battle_flee.md, 'The mosaic by the line' and 'The walkers under the box'). The forest's fight, run away from (the recipe's state: 120 frames left into the Hetakes, L + R held from f350): the whole frame 51 frames into the run-off action is the cartridge's. `$2106` has no CPU store in the fight: HDMA channel 6 feeds it from the shadow `$BE9A` through the table $7E:C975 (`50 [BE99] / 50 [BE99] / 30 [C14F] / 04 [BE99]`), so the size reaches the screen on the runs of lines 0, 80 and 208 -- and the program's op 90 writes the shadow on line 64 (the line cut): on this frame (`$BE9A` 77 -> 87) the top 80 lines are 8-line blocks and the lines from 80 down 9-line ones. Each run anchors its blocks on its own line (the oracle's PPU: `mosaicStartLine = vPos`), so the first row of blocks is the BG line above the picture and seven lines tall, and the row at line 80 starts a new grid. BG1, BG2 and BG3 take the mosaic together (87), before priority: a canopy (a BG priority tile) is a block like the ground and covers the sprites wherever its block's first pixel is a canopy's. The port's mosaic was one size for the whole frame, anchored on the top row, with the canopies drawn sharp over it. And under the 'Ran away' box the frame service's stepper (CF/EFAF, its own gate `$A013 | $A0FD`) walks the Hetakes' segments on to their ends (the feet `$1D0F..` stepping from the post f849 to f881, CF:F9CE): the port's flee stage ran no stepper, and its Hetakes stood up to 9 px from the cartridge's for the rest of the fight. 31844 px of this frame before both. ==== MUTATION [2] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/render/battle_draw.c; its find is there verbatim, the same edit. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== THE CANOPY OVER A SPRITE HAS ITS OWN CHECK (2026-12-23): in this fight no sprite pixel lies over a canopy while the mosaic runs (0 px in every picture of six flees begun 0-900 frames later), so the planted fault on battleArenaLevels' `mz` changed nothing here and survived. It moved to field-picture-run-off-mosaic-canopy-over-a-sprite-vs-cartridge.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "        uint8_t v = rd[c->ind++];",
           "replace": "        uint8_t v = (i == BT_CH_MODE ? mem : rd)[c->ind++];   /* MUT: the runs above the cut read the live shadow */",
           "why": "the service's op 90 writes `$BE9A` on line 64 (the line cut): HDMA's run of line 0 was made before it and read the size the frame began with -- the top 80 lines stay 8-line blocks on this frame"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "mosAt = line; mosBand",
           "replace": "mosAt = 0; mosBand",
           "why": "snes/ppu.c:953 `mosaicStartLine = vPos` on every $2106 write: the run of line 80 anchors its own grid, so the 9-line blocks below start at line 80, not on a multiple of 9 from the top"
@@ -72006,7 +72006,7 @@
           "why": "D1/F54D JSL FD/FFF7 -> FD/E39C: the palette records turn the Core's arena every other frame"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "(long)(ROM_ERA_BG_TILE_PACKETS + ((n * 4 + k) & 0xFFFF)));",
           "replace": "(long)(ROM_ERA_BG_TILE_PACKETS + ((n * 4 + (k ^ 1)) & 0xFFFF)));   /* MUT */",
           "why": "D1/ED0B reads the era's four packets in order from D1:ECDB + era * 4"
@@ -72828,7 +72828,7 @@
       "notes": "THE TECH SCREEN'S TM LINES. HDMA channel 2 writes $212C a band at a time from $7E:9100, which the menu's copier C2/F362 fills with the record at FF/BBDA (length 0B; `10 02 | 70 17 | 20 17 | 30 06 | 10 02 | 00`): TM 02 on lines 1-16, 17 to line 160, 06 to 208, 02 below. Playthrough leg 155 (the screen entered on f28555, `$9100..` written by C2:F376; `--hdma` on f28800 reads the bands): the target overlay of Marle's `Heal` -- her cast pose, block 7, OAM 93 at (16,8) attribute 24 -- has no pixel above line 16 on the cartridge; the port drew the six rows of her hair (20 px; leg 143 f55500 16 px). menu_tech_pic.c mTechObjRows reads the record through the ROM view (the pack's `tech screen TM lines`, assets/rom_closure.py). On the cartridge's clock; a still screen, graded at the fight-free lag -1. RE-PIN only with the cartridge's picture in hand. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f27700 of the leg (`at`, made by playing the route) and play 1100 frames, not 28800 from the leg's start; the frame graded (f28800), the count and the port frame are the ones of before, and the fault is still KILLED.",
       "mutations": [
         {
-          "file": "src/core/menu/menu.c",
+          "file": "src/render/menu_draw.c",
           "find": "      if (mSprRowsOn && !mSprRowsOn[dy]) continue;                // (a line whose TM has no OBJ: menu_tech_pic.c)",
           "replace": "      /* MUT: a party sprite is plotted on every row */",
           "why": "TM has no OBJ on lines 1-16 of the Tech screen"
@@ -72941,7 +72941,7 @@
           "why": "D1/F4E6 `STA $420C` with DB = 0: the field's channels run while the song uploads"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "  uint8_t reg[0x40]; if (tail) memcpy(reg, gBtRegHeld, sizeof reg); else memset(reg, 0, sizeof reg);",
           "replace": "  uint8_t reg[0x40]; memset(reg, 0, sizeof reg); if (tail) reg[0x30] = 0x30; /* MUT: CGWSEL is not the fight's */",
           "why": "no field channel writes CGWSEL: the fight's 02 stays, and nothing prevents the math"
@@ -73895,8 +73895,8 @@
       "mutations": [
         {
           "file": "src/app/field_window.c",
-          "find": "  g_frameWin.colObjOnSub = (ts & 0x10) && !(ts & ~tm & 0x0F);",
-          "replace": "  g_frameWin.colObjOnSub = 0;",
+          "find": "  g_frame.windows.colObjOnSub = (ts & 0x10) && !(ts & ~tm & 0x0F);",
+          "replace": "  g_frame.windows.colObjOnSub = 0;",
           "why": "the map's pixel under the sprite stays its operand"
         }
       ]
@@ -76080,8 +76080,8 @@
       "mutations": [
         {
           "file": "src/app/field_window.c",
-          "find": "  g_frameWin.bg3On = 1;",
-          "replace": "  g_frameWin.bg3On = 0;",
+          "find": "  g_frame.windows.bg3On = 1;",
+          "replace": "  g_frame.windows.bg3On = 0;",
           "why": "no BG3 window: the fixed circle is not drawn"
         }
       ],
@@ -76943,7 +76943,7 @@
       "notes": "THE SUB SCREEN WITH ONE MORE BG LAYER. The Core's speed lines (effect 75; playthrough leg 159 f41097-f41303): TM 15 TS 13 TMW 17 TSW 17 CGADSUB 04, no window enabled, BG3's scroll a record a line. BG2 is on the sub screen only; BG3's priority tiles add the sub pixel -- the sprite there, else the arena's, the extra layer's where it wins (mode 1's BG1.1 BG2.1 BG1.0 BG2.0). The compositor left such lines out (7382 px a picture on the private route). battle.c battleFxSubMore, CtBattleFxLayerAlone; scene.c CtFieldSceneBakeLayerAlone. On the cartridge's clock. disasm/notes/battle_effect_orbit.md. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 159_lavos_inner_form_core_fair`; with field-picture-teardown-stages-the-shadows-after-its-wait-vs-cartridge, field-picture-sub-screen-bg2-takes-its-own-wave-vs-cartridge, field-picture-sub-screen-unused-without-cgwsel-bit-1-vs-cartridge, field-picture-afterimage-is-its-own-entrys-last-oam-vs-cartridge, field-picture-hand-keeps-its-own-priority-vs-cartridge, field-picture-core-wave-top-rows-and-face-vs-cartridge, field-picture-core-revive-enemies-behind-bg1-vs-cartridge, field-picture-core-revive-discs-and-fading-enemies-vs-cartridge, field-picture-core-collapse-disc-shows-bg2-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "                                           || battleFxSubMore(TM, TS, TMW, TSW, cgwsel, cgadsub, ws));\n",
           "replace": "                                           ); /* MUT: such lines unmodelled */\n",
           "why": "the lines are the compositor's"
@@ -76979,13 +76979,13 @@
       "notes": "TWO RULES ON ONE PICTURE (playthrough leg 159 f53544-f53639, the Core calls its bits back; the cartridge's clock). (1) THE ARENA'S LAYERS THE MAIN SCREEN CARRIES, ALL BEHIND A WINDOW: TM 15 TS 10 TMW 17 with W12SEL's two windows on BG1 alone -- BG2 is not on the main screen -- so inside the discs the pixel is the backdrop's and BG3 shows; the port asked for both layers' windows (8234 px on the private route). (2) BG3'S PRIORITY TILES STAND BEFORE THE SPRITES OF OBJ PRIORITY 0 (mode 1 without BGMODE bit 3): the two enemies' attribute is 08 -- `$993C` 08 over `$99B5` 00 -- while an objslot record fades OBJ palette 4 up from black, and BG3's math takes them as the sub pixel (every pixel of theirs + the haze's (0,0,3); 1822 px). battle.c arenaWin, CtBattleFxFrontApply marks 6-8. disasm/notes/battle_effect_orbit.md. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 159_lavos_inner_form_core_fair`; with field-picture-teardown-stages-the-shadows-after-its-wait-vs-cartridge, field-picture-sub-screen-bg2-takes-its-own-wave-vs-cartridge, field-picture-sub-screen-unused-without-cgwsel-bit-1-vs-cartridge, field-picture-afterimage-is-its-own-entrys-last-oam-vs-cartridge, field-picture-hand-keeps-its-own-priority-vs-cartridge, field-picture-core-wave-top-rows-and-face-vs-cartridge, field-picture-core-revive-enemies-behind-bg1-vs-cartridge, field-picture-core-speed-lines-add-the-sub-screen-vs-cartridge, field-picture-core-collapse-disc-shows-bg2-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone. ==== MUTATION [1] RE-TARGETED 2026-12-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/render/fight_fx.c",
           "find": "    const int arenaWin = tmA && (!(tmA & 1) || ((TMW & 1) && (ws[0] & 0x0A))) && (!(tmA & 2) || ((TMW & 2) && (ws[0] & 0xA0)));",
           "replace": "    const int arenaWin = (TMW & 0x03) == 0x03 && (ws[0] & 0x0A) && (ws[0] & 0xA0); /* MUT: both layers' windows */",
           "why": "the layers the main screen carries decide"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/render/fight_fx.c",
           "find": "            else if (!bg3Top && pri3 && c->marks) { low3 = 1; r3 = r; g3 = g; b3 = b; }",
           "replace": "            /* MUT: BG3's priority tiles behind every sprite */",
           "why": "OBJ priority 0 is behind BG3's priority tiles"
@@ -77021,7 +77021,7 @@
       "notes": "ONE OF THE TWO ARENA LAYERS BEHIND A WINDOW SHOWS THE OTHER. The Core's collapse (playthrough leg 159 f103823-f103950): TM 13 TS 02 TMW 17, CGADSUB 00, W12SEL's window 1 on BG1 alone, a disc that grows from the middle -- BG2's green vortex inside it, BG1 around it. The port kept BG1 everywhere (18347 px on the private route). The other layer's own pixel is the field's to hand in (CtBattleFxLayerAlone). A line with no colour math at all is modelled whatever its sub screen holds. On the cartridge's clock. disasm/notes/battle_effect_orbit.md. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_effects.c; its find is there verbatim, the same edit. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 159_lavos_inner_form_core_fair`; with field-picture-teardown-stages-the-shadows-after-its-wait-vs-cartridge, field-picture-sub-screen-bg2-takes-its-own-wave-vs-cartridge, field-picture-sub-screen-unused-without-cgwsel-bit-1-vs-cartridge, field-picture-afterimage-is-its-own-entrys-last-oam-vs-cartridge, field-picture-hand-keeps-its-own-priority-vs-cartridge, field-picture-core-wave-top-rows-and-face-vs-cartridge, field-picture-core-revive-enemies-behind-bg1-vs-cartridge, field-picture-core-speed-lines-add-the-sub-screen-vs-cartridge, field-picture-core-revive-discs-and-fading-enemies-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/render/fight_fx.c",
           "find": "    const int oneWin = tmA == 3 && !arenaWin && (((TMW & 1) && (ws[0] & 0x0A)) || ((TMW & 2) && (ws[0] & 0xA0)))",
           "replace": "    const int oneWin = 0 && tmA == 3 && !arenaWin && (((TMW & 1) && (ws[0] & 0x0A)) || ((TMW & 2) && (ws[0] & 0xA0))) /* MUT */",
           "why": "the windowed layer is off the main screen inside its window"
@@ -77646,10 +77646,10 @@
       ],
       "timeout_s": 300,
       "note_pass": "a fight in a window taller than wide (a mod, \"The display's\" picture): a tech's fire and the run-away mosaic go on into the extra lines at 256 columns too",
-      "notes": "2026-12-23 (issue #446; a MOD, outside the ROM mandate). 768 x 1024 gives a picture of 256 x 341. The extra lines of a fight take their effects from the widescreen's compose of the arena (field_bcompose.c), which ran only for a picture wider than 256: here they kept the plain arena (0 px of effects, 15754 and 25560 px against the 332-wide picture). It runs for a taller picture too. In this room every extra line stands above the view: the lines below it are not covered at this width. ==== 2026-12-30: the Flare's disc closes above the view instead of going up as a column of its first line's width (battle_effects.c s_fxAbove): 15754 -> 5839 px; in display-extra-lines-show-the-room's fight-flare-column 6195 -> 5031.",
+      "notes": "2026-12-23 (issue #446; a MOD, outside the ROM mandate). 768 x 1024 gives a picture of 256 x 341. The extra lines of a fight take their effects from the widescreen's compose of the arena (field_bcompose.c), which ran only for a picture wider than 256: here they kept the plain arena (0 px of effects, 15754 and 25560 px against the 332-wide picture). It runs for a taller picture too. In this room every extra line stands above the view: the lines below it are not covered at this width. ==== 2026-12-30: the Flare's disc closes above the view instead of going up as a column of its first line's width (battle_effects.c gFxAbove): 15754 -> 5839 px; in display-extra-lines-show-the-room's fight-flare-column 6195 -> 5031.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "if (!t->on || t->first != (first.reg",
           "replace": "if (1 || t->first != (first.reg",
           "why": "the lines above the view repeat its first line's edges: the disc goes up as a column"
@@ -77837,7 +77837,7 @@
         },
         {
           "file": "src/app/field_tall.c",
-          "find": "      if (CtBattleFxBandLine(&fx, w, &g_frameFight, &g_fightPic.host, g_bwX, r - vy - fm->view.raise)) CtBattleFxLineDo(&fx, row, g_tallCov + (size_t)r * w, 1);",
+          "find": "      if (CtBattleFxBandLine(&fx, w, &g_frame.fight, &g_fightPic.host, g_bwX, r - vy - fm->view.raise)) CtBattleFxLineDo(&fx, row, g_tallCov + (size_t)r * w, 1);",
           "replace": "      ;   /* MUT */",
           "why": "a fight's own effects (a spell's window and colour math) go on into the extra lines, as into the sides"
         },
@@ -78959,7 +78959,7 @@
       "notes": "2026-12-24. The effect layer's lines, the wide arena's rows, the map's blocks and the layers' cells are drawn on every core, and after a change of the map (a colour, a character) only the cells that look different are drawn again (src/render/scene.c CtMapSeenLook). Port against port over the forest's fight with Lucca's Flare and Zombor's fight, enlarged twice, with the sides and the extra lines on: OMP_NUM_THREADS 1 against 8, CT_MAPAGAIN=1 (all of the map again) against none, CT_MAPPOISON=1 (what no pass asked for in magenta) against none. `pack`: 1 core against 8 again with the arena's scenery as an art pack exported from the tree's own data (without one fieldMapHdFight leaves before its loop), and both sides say on how many frames the effect changed the pack's scenery, and by how many points (4607940; 5210188 before a circle closed below the last arena line, btFxRecOn: with that rule off the old number is back). The rooms 012, 028 and 263 have animated tiles and colours.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/render/fight_fx.c",
           "find": "  CtBattleFxLine c;\n  if (!btFxLineOf(",
           "replace": "  static CtBattleFxLine c;   /* MUT: the line's state shared by the cores */\n  if (!btFxLineOf(",
           "why": "A line drawn on one core takes the registers of a line on another."
@@ -79314,8 +79314,8 @@
         },
         {
           "file": "src/mods/fieldnative.c",
-          "find": "      lrow[i] = rgb; crow[i] = cov;\n",
-          "replace": "      if (i != 2) { lrow[i] = rgb; crow[i] = cov; }\n",
+          "find": "    lrow[i] = rgb; crow[i] = cov;\n",
+          "replace": "    if (i != 2) { lrow[i] = rgb; crow[i] = cov; }\n",
           "why": "The frame between is drawn from each layer's art (BG1's here)."
         },
         {
@@ -79916,7 +79916,7 @@
         },
         {
           "file": "src/app/host_present.c",
-          "find": "        if (bbr < 15 && g_frameScreen.over != 2) ",
+          "find": "        if (bbr < 15 && g_frame.screen.over != 2) ",
           "replace": "        if (bbr < 15) ",
           "why": "a fight's sides take $2100 twice: a quarter of the light beside a half (forest)."
         }
@@ -81041,19 +81041,19 @@
       "notes": "disasm/notes/battle_fx_program_census.md, \"Op F8\". The enemy's action pointer is put on the turn that casts A5 (CC/BC46), on both sides, between his eval and his turn; he reaches it by himself after the turns before it in his list.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "    case FXOP_COPY_COLOUR: {  ",
           "replace": "    case 0x1F8: {  ",
           "why": "the op missing: the program stops at its first F8 and the action ends 261 frames early"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": " s[BR_CGRAM_LIVE + to + k] = s[BR_CGRAM_LIVE + from + k]; }\n      *pp = (int)p + 1; break; }",
           "replace": " }\n      *pp = (int)p + 1; break; }",
           "why": "the live page $2200 left out: no colour turns"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "{ s[BR_CGRAM_BASE + to + k] = s[BR_CGRAM_BASE + from + k]; ",
           "replace": "{ ",
           "why": "the base page $2000 left out"
@@ -81675,7 +81675,7 @@
       "notes": "Effect ops DD, AD and AE, which the port did not have: the program stopped at the first of them, DD (battleFleeProgOp gives 1 for an op it does not know), and nothing after it ran. disasm/notes/battle_fx_program_census.md, 'the triangle between three enemies'.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "    case FXOP_TRIANGLE_FILL_SCALED: battleFxTriScaled(h, PB(0)); break;",
           "replace": "    case FXOP_TRIANGLE_FILL_SCALED: break;   /* MUT */",
           "why": "the triangle is not filled"
@@ -81704,19 +81704,19 @@
       "notes": "The port's battleFleeProgOp against the ROM's own code (CD/191E, CD/21C0, CD/2173) run on the same WRAM, the way the other sweeps do. A fight shows one triangle; this shows the branches one triangle does not take.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "b + ((a - b) >> 1) : b - ((b - a) >> 1)",
           "replace": "b + ((a - b) >> 1) : a + ((b - a) >> 1)",
           "why": "an odd distance is cut the other way"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "  while (up < 8 && !((n << up) & 0x8000)) up++;",
           "replace": "  while (up < 7 && !((n << up) & 0x8000)) up++;   /* MUT */",
           "why": "a small dividend goes up by seven bits"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_ops.c",
           "find": "  if (neg) x = -x;",
           "replace": "  if (0) x = -x;",
           "why": "the crossing's sign is lost"
@@ -82000,7 +82000,7 @@
       "timeout_s": 900,
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "  if (!o->fx) return;\n  // The lines past the tables' end",
           "replace": "  if (o->fx && !tail) gBattleFxFixCarry = fixR | (fixG << 5) | (fixB << 10);   /* MUT */\n  if (!o->fx) return;\n  // The lines past the tables' end",
           "why": "the V-IRQ D1/FE97 stores 0 into $420C at line 211: a colour ramp read on to line 223 hands the next picture another fixed colour"
@@ -82664,7 +82664,7 @@
       "timeout_s": 300,
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "  const int tail = gBattleTailHdma;\n  const int* unit = tail ? unitField : unitFight;",
           "replace": "  const int tail = 0;   // MUT\n  const int* unit = tail ? unitField : unitFight;",
           "why": "the exit's tail reads the fight's scroll records, which nothing refills there: the starfield behind Flea stands still for 12 pictures"
@@ -82919,11 +82919,20 @@
       "notes": "A fight's lines are read once a picture (CtBattleLinesFill), before anything of the picture is drawn. Whose line it is goes by its registers alone; whether the one-more-layer picture the math needs was drawn is asked by whoever draws from them (btFxAloneNone). Asked at the reading, the first picture of each such stretch found none and lost the math: f980 (3472 px) and f3164. Found by playing every enemy's own action, base against branch. disasm/notes/battle_effect_orbit.md, 'The sub screen with one more BG layer'.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
-          "find": "return (ex == 1 || ex == 2) && (cgwsel & 0x02)",
-          "replace": "return (ex == 1 || ex == 2) && gBattleFxAlone[ex - 1] && (cgwsel & 0x02)",
+          "edits": [
+           {
+            "file": "src/render/fight_fx.c",
+            "find": "static const uint8_t* gBattleFxAlone[2];",
+            "replace": "const uint8_t* gBattleFxAlone[2];"
+           },
+           {
+            "file": "src/core/battle/battle_fx_lines.c",
+            "find": "return (ex == 1 || ex == 2) && (cgwsel & 0x02)",
+            "replace": "extern const uint8_t* gBattleFxAlone[2]; return (ex == 1 || ex == 2) && gBattleFxAlone[ex - 1] && (cgwsel & 0x02)"
+           }
+          ],
           "why": "the reading asks for a picture not drawn yet: the stretch's first picture without its math"
-        }
+         }
       ]
     },
     {
@@ -82959,7 +82968,7 @@
       "notes": "THE FIGHT'S LINES (frame.h CtFrameFight; battle_effects.c CtBattleLinesFill), filled once a picture and read by every drawer. The port's dump (CT_FIGHT_LINES_DUMP) against the PPU's registers per line (ct --peek, PEEK_LINES). core-lost: the Lavos Core fells a party at 1 HP -- windows opening and closing, the exit's tail with the field's channels. demo-frog-squash: a colour ramp that runs under the V-IRQ's blank, so the fixed colour the next picture begins with is line 210's. forest-flee: the mosaic and the line cuts. peak-flee: Death Peak's snow (loc 0F6), where the field's BG3 has a scroll a line: the exit's tail over it has one, for the fight's boot cleared the wave's switch `$1DF9` (CC/E308) -- the only room with fights whose field scrolls by the line (`$1DFD`, BG2's, is C0/21E1's entry 0C alone).",
       "mutations": [
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "  const int tail = gBattleTailHdma;",
           "replace": "  const int tail = 0;   /* MUT */",
           "why": "D1/F4F5's tail runs the FIELD's channels (FD/C1EE): read from the fight's tables, 70 pictures of the party's fall have other registers"
@@ -82971,19 +82980,19 @@
           "why": "the V-IRQ D1/FE97 installs a window's tables after the picture's lines: read in the same picture, each window opens or closes a picture early"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "mosAt = line; mosBand",
           "replace": "mosAt = 0; mosBand",
           "why": "each $2106 write anchors the mosaic's rows at its own line (snes/ppu.c mosaicStartLine)"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "        uint8_t v = rd[c->ind++];",
           "replace": "        uint8_t v = mem[c->ind++];   /* MUT */",
           "why": "the battle NMI's service writes the records at line 64: the lines above read them as they were"
         },
         {
-          "file": "src/core/battle/battle_effects.c",
+          "file": "src/core/battle/battle_fx_lines.c",
           "find": "o->fx = mem && h && h->mvInited;",
           "replace": "o->fx = 0;   /* MUT */",
           "why": "a record without its `fx` has no BG3 scroll and no colours of its own: the tool grades neither, so the count of ungraded lines is what fails"

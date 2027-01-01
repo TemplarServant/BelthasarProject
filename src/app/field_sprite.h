@@ -42,7 +42,6 @@ int drawSprite(CtAssets* a, uint8_t* fb, uint8_t* idx, uint8_t* pal, int spr, in
 void fieldBootObjSheet(const uint8_t* s);
 void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, const uint16_t* vramOv,
                         const uint8_t* cgramOv, int boot);
-extern CtFrameObjs g_fieldObjs;          // the field's sprite part, as its NMI last shipped it
 void fieldObjsShip(CtScene* vm);         // ...filled from the live OAM mirror, upload queue and CGRAM image
 void fieldObjIdCheck(const CtFrameObjs* fo, CtAssets* a, int frameNo, int scene);
 void fieldPieceIdCheck(const CtFramePieces* fp, const CtFrameObjs* fo, CtAssets* a, int frameNo);   // ...a fight's pieces

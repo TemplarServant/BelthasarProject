@@ -7,7 +7,7 @@
 #include "frame.h"
 #include "map_layers.h"
 
-// (g_frameWin, field_host.h: this frame's windows, filled by the *Rows functions below)
+// (g_frame.windows, field_host.h: this frame's windows, filled by the *Rows functions below)
 extern uint8_t g_bgWinLay[FIELD_WMAX * CAMH]; extern int g_bgWinLayOn;
 extern uint8_t g_bg3WinM[FIELD_WMAX * CAMH];
 
@@ -17,7 +17,7 @@ extern uint8_t g_bg3WinM[FIELD_WMAX * CAMH];
 void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R, int sub);
 // ...moved `hold` lines down (the bottom lines' hold, a mod).
 void fillWinRowsHold(int16_t* L, int16_t* R, int hold);
-// This frame's window on BG1/BG2 (g_frameWin.bgOn, g_frameWin.bgL/R, g_frameWin.bgMask) and on BG3 (g_frameWin.bg3On, g_bg3WinM).
+// This frame's window on BG1/BG2 (g_frame.windows.bgOn, g_frame.windows.bgL/R, g_frame.windows.bgMask) and on BG3 (g_frame.windows.bg3On, g_bg3WinM).
 void fieldBgWindowRows(const uint8_t* w128);
 void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch, int hold);
 // Where window 1 took BG3 off a main screen that has no OBJ, and no other main layer is left, the pixel is the backdrop:
@@ -25,7 +25,7 @@ void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch, int hold);
 // TS 13, CGADSUB 04 -- CGRAM 0). 1 = this frame's window does that.
 int fieldBg3WindowBare(const CtFrameWindows* fw, const uint8_t* w128);
 
-// (fw: the frame's windows the pass reads, the caller's &g_frameWin)
+// (fw: the frame's windows the pass reads, the caller's &g_frame.windows)
 static inline int bgWinIn(const CtFrameWindows* fw, int x, int y) {
   if (fw->line) y = fw->line - 1;
   if (!fw->bgOn && fw->bg3On) return y >= 0 && y < CAMH && x >= 0 && x < g_fw && g_bg3WinM[(size_t)y * g_fw + x];
@@ -66,7 +66,7 @@ void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, 
 typedef struct { uint8_t b[4]; uint16_t adr; uint8_t live; } HdmaHeld;
 void fieldHdmaWalk(const uint8_t* b7f, uint16_t tbl, int unit, HdmaHeld* out, int lines);
 void fieldColdata(uint8_t* fix, uint8_t v);                  // COLDATA ($2132) into fix[3]
-void fieldHdmaMathRows(const uint8_t* w128, const HdmaHeld* ch4);   // channel 6, the box's gradient (g_frameTextBox's math rows)
-void fieldHdmaTmRows(const uint8_t* w128);                   // channel 4, the box's BG3 lines (g_frameTextBox.bg3Row / boxRow)
+void fieldHdmaMathRows(const uint8_t* w128, const HdmaHeld* ch4);   // channel 6, the box's gradient (g_frame.textBox's math rows)
+void fieldHdmaTmRows(const uint8_t* w128);                   // channel 4, the box's BG3 lines (g_frame.textBox.bg3Row / boxRow)
 
 #endif

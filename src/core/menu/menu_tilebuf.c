@@ -118,7 +118,7 @@ void mbOpen(int on) {                                     // C2/968D's tail: C2/
   memset(g_mb, 0, sizeof g_mb);
   for (int a = MB_LO; a < MB_LO + MB_N; a++) g_mbK[a - MB_LO] = (uint8_t)mbKnowable(a);
 }
-// C2/ED31's op 04 cells (menu.c's C2/EDF6 + C2/EE7F), at C2/ED90's address of the window's corner.
+// C2/ED31's op 04 cells (menu_save.c's C2/EDF6 + C2/EE7F), at C2/ED90's address of the window's corner.
 int CtMenuWindowOp04(const uint8_t* rom, long romLen, const uint8_t* a, int d8C,
                      void (*put)(void* ctx, int c, int r, uint16_t v), void* ctx);
 static void mbWinPut(void* ctx, int c, int r, uint16_t v) { mbPutW(*(const int*)ctx + 64 * r + 2 * c, v, 1); }

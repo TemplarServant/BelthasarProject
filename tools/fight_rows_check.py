@@ -6,10 +6,10 @@ r"""The fight's picture and the map under it do not depend on how they are drawn
 Each case runs Belthasar twice on the same frames and compares the pictures as they go to the screen, twice as large, with the
 sides and the extra lines on (tools/port_ab.py --uploaded). The second run differs in one variable:
   cores    OMP_NUM_THREADS 1 against 8: the effect layer's lines, the arena's rows and the map's blocks take nothing of each other
-           (src/core/battle/battle_effects.c btFxRowPixels, src/app/field_bcompose.c, src/render/map_layers.c) -- Lucca's Flare, and the end of
+           (src/render/fight_fx.c btFxRowPixels, src/app/field_bcompose.c, src/render/map_layers.c) -- Lucca's Flare, and the end of
            Zombor's fight, whose map changes colours and tiles
   pack     the same with the arena's scenery as an art pack, exported from this tree's own data: the effect's lines on the
-           pack's points (src/app/field_maphd.c fieldMapHdFight, src/core/battle/battle_effects.c CtBattleFxLineDo) -- Lucca's Flare; says on
+           pack's points (src/app/field_maphd.c fieldMapHdFight, src/render/fight_fx.c CtBattleFxLineDo) -- Lucca's Flare; says on
            how many frames the effect changed the scenery and by how many points, the same on both sides
   again    CT_MAPAGAIN=1: everything drawn again after each change of the map (src/render/scene.c CtMapSeenLook) -- the same two, and
            rooms with animated tiles and colours

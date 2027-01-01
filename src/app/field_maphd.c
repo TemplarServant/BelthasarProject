@@ -30,6 +30,7 @@
 #include "field_fight.h"
 #include "artmap.h"
 #include "hdraster.h"
+#include "game_frame.h"
 
 static CtMapHd s_hd[2];                       // (this frame's and the last one's, as g_motBuf)
 static long s_frames, s_art, s_same, s_other, s_over;   // the census: pixels with art; shown; another colour there; a sprite's
@@ -141,7 +142,7 @@ static void drawLineHd(const Job* j, const CtMapSub* sub, int r, const Edge* e, 
   const int windows = fw && fw->map && (fw->bgOn || fw->bg3On);
   for (int x = e->first, n; x < e->end; x += n) {
     n = e->end - x; const int off = windows ? offAt(fw, l, x, e->end, &n) : 0; CtMapHdMath math;
-    const int after = fw && !windows && fieldColMapSpan(fw, j->map, &g_framePalette, l->win, x, e->end, &n, &math);
+    const int after = fw && !windows && fieldColMapSpan(fw, j->map, &g_frame.palette, l->win, x, e->end, &n, &math);
     CtMapRowHd(j->m, j->inks, sub, off, after ? &math : NULL, l->x + x, l->y, n, rgb + (size_t)x * sub->n * 3, cov ? cov + (size_t)x * sub->n : NULL, art + x);
   }
   edges(j, sub, sub->n, l, e, rgb, cov, art);
@@ -165,7 +166,7 @@ static void drawLine(const Job* j, const CtMapSub* sub, int r, const Edge* e, ui
     lw.colL[0] = fw->colL[l->win]; lw.colR[0] = fw->colR[l->win];
     lm.W = lm.covW = w; lm.H = lm.covH = 1; lm.rgb = b.rgb; lm.cov = b.cov;
     if (lm.subRgb) { lm.subRgb = b.sub; lm.subCov = b.subCov; lm.mainPre = b.pre; }
-    fieldColWindowApply(&lw, b.rgb, w, 1, none, &lm, 0, 0, &g_framePalette);
+    fieldColWindowApply(&lw, b.rgb, w, 1, none, &lm, 0, 0, &g_frame.palette);
   }
   edges(j, sub, 1, l, e, b.rgb, b.cov, art);
   memcpy(rgb, b.rgb, (size_t)w * 3); if (cov) memcpy(cov, b.cov, (size_t)w);
@@ -186,7 +187,7 @@ static void drawField(const Job* j, CtMapHdPic* p) {
     memset(art, 0, sizeof art);
     edgeOf(j, &j->line[r], &e);
     CtBattleFxLine fx;                                         // (field_tall.c fieldTallRows)
-    const int lit = j->fx && CtBattleFxBandLine(&fx, p->w, &g_frameFight, &g_fightPic.host, g_bwX, (j->extra == 2 ? CAMH + r : r - p->rows) - j->fm->view.raise);
+    const int lit = j->fx && CtBattleFxBandLine(&fx, p->w, &g_frame.fight, &g_fightPic.host, g_bwX, (j->extra == 2 ? CAMH + r : r - p->rows) - j->fm->view.raise);
     if (fast) {
       const CtMapSub game = { 1, 0, 0, gameArt };
       for (int k = 0; k < n && (!k || any); k++) {
@@ -250,14 +251,14 @@ void fieldMapHdFight(FieldMain* fm, const CtFrameMap* map, int w, int x0, const 
   CtMapHdLine line[CAMH]; CtMapHdInks inks; int y, art = 0;
   for (y = 0; y < CAMH; y++) line[y] = (CtMapHdLine){ fm->view.camX - x0 + rowD[y * step], fm->view.camY + y + rowD[y * step + 1], y };
   const Job j = { map, &h->m, NULL, fm, line, CtMapHdInksMake(&h->m, &inks) ? &inks : NULL, w, 0, 0 };
-  const int fx = map->cov && g_frameFight.fx;
+  const int fx = map->cov && g_frame.fight.fx;
   const int count = fx && counting(); int points = 0;
   #pragma omp parallel for schedule(dynamic, 8) reduction(|: art) reduction(+: points)
   for (y = 0; y < CAMH; y++) {
     uint8_t* const has = p->has + (size_t)y * w; Edge e; int any = 0;
     edgeOf(&j, &line[y], &e);
     CtBattleFxLine fxl;
-    const int lit = fx && CtBattleFxBandLine(&fxl, w, &g_frameFight, &g_fightPic.host, x0, y - up);
+    const int lit = fx && CtBattleFxBandLine(&fxl, w, &g_frame.fight, &g_fightPic.host, x0, y - up);
     for (int k = 0; k <= n && (!k || any); k++) {              // (the last: the game's art, one point)
       const int own = k < n, m = own ? n : 1; const CtMapSub s = { m, 0, own ? k : 0, own ? CtMapArtTile : gameArt };
       uint8_t* const to = own ? p->hi + (size_t)(y * n + k) * w * n * 3 : p->lo + (size_t)y * w * 3;

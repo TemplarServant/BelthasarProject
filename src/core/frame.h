@@ -224,7 +224,7 @@ typedef struct CtFrameMap {
 } CtFrameMap;
 
 // A fight's picture, line by line: what the HDMA hands the PPU on each line, read once a picture from the tables in WRAM as
-// that picture has them (battle_effects.c CtBattleLinesFill). The arena's scroll, the flee's mosaic, the effect layer and its
+// that picture has them (battle_fx_lines.c CtBattleLinesFill). The arena's scroll, the flee's mosaic, the effect layer and its
 // colour math, the widescreen's sides and the extra lines read it, never the tables. Registers, not intents: an effect is a
 // program of lines. The cartridge feeds lines 0..210 (its V-IRQ stops the HDMA at 211 and blanks the screen); the ones after
 // are the tables read on, for the mods that show them.
@@ -290,7 +290,7 @@ typedef struct CtFrameScreen {
 // The palette this frame: CGRAM as the NMI shipped it, BGR555 words, and the same words as RGB888. The field's (C0/712E,
 // the page $7E:2200): its BG colours are already baked into CtFrameMap.rgb and the OBJ rows are CtFrameObjs.pal; this part
 // is for what the compositor still draws from the palette itself (the caption plane, the text box's window and glyphs,
-// the backdrop). The overworld's (C2/01A6, the shadow $0920; host_world.c g_owFramePalette): every colour its picture
+// the backdrop). The overworld's (C2/01A6, the shadow $0920; host_world.c g_frame.worldPalette): every colour its picture
 // takes -- the map's layers, the sprites, the backdrop, the colour math's operands.
 typedef struct CtFramePalette {
   uint16_t cgram[256];
@@ -305,7 +305,7 @@ static inline void ctFramePaletteSet(CtFramePalette* p, int i, uint16_t bgr) {
   p->rgb[i][0] = (uint8_t)((r << 3) | (r >> 2)); p->rgb[i][1] = (uint8_t)((g << 3) | (g >> 2)); p->rgb[i][2] = (uint8_t)((b << 3) | (b >> 2));
 }
 
-// The overworld's line records this frame (host_world.c g_owFrame.lines): the registers its NMI pushed (the direct page
+// The overworld's line records this frame (host_world.c g_frame.world.lines): the registers its NMI pushed (the direct page
 // as the last pass left it, C2/01D5-02AD, and HDMAEN / WH0 / WH1, C2/025F-0326) and, line by line, the words its HDMA
 // channels hand out from the tables in WRAM as the pass left them, decoded per B-bus target (an indirect channel's
 // `n ptr` records walked from the frame's top), with window 1's edges and BG3's per-line H. Filled once a frame after the
@@ -332,7 +332,7 @@ typedef struct CtFrameLines {
   uint16_t bg3h[240];           // BG3's H on row y (owBg3HLine: the scroll latch, or the wave's word)
 } CtFrameLines;
 
-// The overworld's map this frame (host_world.c g_owFrame.map): the layers' scroll as the NMI latched it (the frame before
+// The overworld's map this frame (host_world.c g_frame.world.map): the layers' scroll as the NMI latched it (the frame before
 // the pass's), the streamed tilemaps and the tiles' pixels. A cell is the SNES's tilemap word: the tile in bits 0-9, its
 // palette in 10-12, the priority in 13, the flips in 14-15. Filled once a frame after the world's pass, before the first
 // compose; the overworld's drawers (world_pic.c) read it through one sampler and no VRAM.
@@ -397,7 +397,7 @@ typedef struct CtFrameWorldFig {
 } CtFrameWorldFig;
 typedef struct CtFrameWorldFigs { CtFrameWorldFig e[CT_WORLD_FIG_MAX]; int n, list; } CtFrameWorldFigs;   // list: the ROM's; the copies after
 
-// The overworld's frame (host_world.c g_owFrame): everything its drawers (world_pic.c) read, filled once a frame by
+// The overworld's frame (host_world.c g_frame.world): everything its drawers (world_pic.c) read, filled once a frame by
 // owFrameFill after the world's pass, before the first compose.
 enum { CT_WORLD_LAND,   // the walkable world
        CT_WORLD_GAUGE,  // the time gauge (mode 7)

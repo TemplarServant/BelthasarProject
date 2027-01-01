@@ -44,6 +44,7 @@ set(CT_INC src src/core src/core/room src/core/battle src/core/menu src/core/wor
 # src/core: The game itself, no window and no picture: what every part of it uses.
 set(CT_SRC_CORE
   src/core/plain_post.c
+  src/core/game_frame.c
   src/core/load_clock.c
   src/core/timing_rule.c
   src/core/vwf.c)
@@ -88,6 +89,9 @@ set(CT_SRC_BATTLE
   src/core/battle/battle_command.c
   src/core/battle/battle_effects.c
   src/core/battle/battle_formula.c
+  src/core/battle/battle_fx_lines.c
+  src/core/battle/battle_fx_ops.c
+  src/core/battle/battle_fx_shapes.c
   src/core/battle/battle_fxpic.c
   src/core/battle/battle_fxscatter.c
   src/core/battle/battle_fxwide.c
@@ -99,31 +103,35 @@ set(CT_SRC_BATTLE
   src/core/battle/battle_timing.c
   src/core/battle/battle_victory.c
   src/core/battle/battle_walk.c
+  src/core/battle/fight_end.c
   src/core/battle/fight_entry.c
   src/core/battle/fight_list.c
-  src/core/battle/fight_end.c
   src/core/battle/fight_return.c)
 # src/core/menu: The menus and the save file.
 set(CT_SRC_MENU
   src/core/menu/menu.c
+  src/core/menu/menu_atbsel.c
+  src/core/menu/menu_bag.c
   src/core/menu/menu_config.c
   src/core/menu/menu_cost.c
   src/core/menu/menu_equip.c
-  src/core/menu/menu_form.c
-  src/core/menu/menu_load.c
-  src/core/menu/menu_panel_poses.c
-  src/core/menu/menu_save.c
-  src/core/menu/menu_input.c
-  src/core/menu/menu_loader_input.c
-  src/core/menu/menu_save_input.c
   src/core/menu/menu_equip_input.c
-  src/core/menu/menu_tech_input.c
+  src/core/menu/menu_form.c
+  src/core/menu/menu_input.c
   src/core/menu/menu_item_input.c
+  src/core/menu/menu_load.c
+  src/core/menu/menu_loader_input.c
+  src/core/menu/menu_panel_poses.c
   src/core/menu/menu_run.c
+  src/core/menu/menu_save.c
+  src/core/menu/menu_save_input.c
   src/core/menu/menu_sfx.c
   src/core/menu/menu_shop.c
+  src/core/menu/menu_sprites.c
   src/core/menu/menu_tech.c
+  src/core/menu/menu_tech_input.c
   src/core/menu/menu_tilebuf.c
+  src/core/menu/menu_use.c
   src/core/menu/save_repair.c)
 # src/core/world: The world map.
 set(CT_SRC_WORLD
@@ -170,9 +178,12 @@ set(CT_SRC_ASSETS
 # src/render: The pictures.
 set(CT_SRC_RENDER
   src/render/battle_oam.c
+  src/render/fight_fx.c
   src/render/menu_config_pic.c
+  src/render/menu_draw.c
   src/render/menu_equip_pic.c
   src/render/menu_form_pic.c
+  src/render/menu_name_pic.c
   src/render/menu_pic.c
   src/render/menu_save_pic.c
   src/render/menu_shop_pic.c
@@ -189,7 +200,6 @@ set(CT_SRC_RENDER_HOST
   src/render/host_text.c
   src/render/map_layers.c
   src/render/map_verify.c
-  src/render/menu_name_pic.c
   src/render/sheet.c
   src/render/tile_ids_check.c
   src/render/title_pic.c
@@ -314,7 +324,7 @@ endif()
 # wide picture): drawn on every core -- MSVC's /openmp and gcc's -fopenmp below, Android's -fopenmp
 # (android/CMakeLists.cmake). Every file with an `omp parallel for` is here (title_pic.c includes title_intro_mods.c),
 # and field.c for main()'s OMP_WAIT_POLICY.
-set(CT_OMP_SRC src/core/battle/battle_effects.c src/app/field_bcompose.c src/render/map_layers.c src/render/scene.c src/render/title_pic.c src/mods/fieldnative.c src/app/field.c src/app/field_maphd.c src/app/host_screen.c src/mods/maphd.c src/mods/motion.c src/render/seq_pic.c src/render/world_pic.c)
+set(CT_OMP_SRC src/render/fight_fx.c src/app/field_bcompose.c src/render/map_layers.c src/render/scene.c src/render/title_pic.c src/mods/fieldnative.c src/app/field.c src/app/field_maphd.c src/app/host_screen.c src/mods/maphd.c src/mods/motion.c src/render/seq_pic.c src/render/world_pic.c)
 
 # THE F1 OPTIONS OVERLAY's library (Dear ImGui -- tools/get_imgui.ps1 puts it in third_party/imgui, git-ignored like
 # SDL2): its core and the SDL / SDL_Renderer / OpenGL backends, the same on the desktop and on Android.

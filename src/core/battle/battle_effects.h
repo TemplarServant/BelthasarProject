@@ -1,4 +1,4 @@
-// battle_effects.h - what battle.c uses from battle_effects.c. Private to the battle module.
+// battle_effects.h - what battle.c uses from battle_effects.c and the battle_fx_*.c files. Private to the battle module.
 #ifndef CT_BATTLE_EFFECTS_H
 #define CT_BATTLE_EFFECTS_H
 #include "battle_internal.h"

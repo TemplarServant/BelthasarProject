@@ -1,6 +1,6 @@
 // menu_config_pic.c - the drawers of the Config screen (menu screen 4) and of screen $0D's battle-mode selector
 // (docs/DECOUPLING_PLAN.md, phase P3). They read their frame parts (frame.h) alone, filled once a frame by
-// menu_config.c's CtMenuConfigFill and menu.c's CtMenuAtbSelFill; no WRAM is read here.
+// menu_config.c's CtMenuConfigFill and menu_atbsel.c's CtMenuAtbSelFill; no WRAM is read here.
 #include <string.h>
 #include "rom_tables.h"
 #include "menu.h"

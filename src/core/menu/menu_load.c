@@ -122,12 +122,6 @@ void CtMenuLoaderEraStep(const CtMenuHost* h, int row, unsigned char* wram) {
   wram[MR_ERA_WIDTH] = (unsigned char)(h->vwfWidth ? h->vwfWidth(name) : 8 * (int)strlen(name));   // C2/D3E2 LDA $0234 / STA $26
 }
 
-// Draw one glyph by its raw CT font index. Two cells on this screen do not use the code the ASCII mapping would pick:
-// the clock's separator is tile 0x2D (not ':' = 0xE3) and the Save line's hash is 0xEE (not '#' = 0xF3), as in the
-// BG1 tilemap `0B3 0A8 0AC 0A4 000 0D4 0DC 02D 0D8 0D7` and `0B2 0BA 0CF 0BE 0EF 0EE 0EF ...`.
-void mGlyph(const CtMenuHost* h, uint8_t* fb, int code, int x, int y) {
-  if (h->drawGlyph) h->drawGlyph(fb, code, x, y);
-}
 
 // C2/E8B7, the Yes of "Erase old save?": the low byte of the slot's signature becomes the slot's index twice over (`LDA $79 /
 // ASL A / TAX / STA $30:7FF8,X`) and nothing else of the save changes; with no save left (C2/E8CF-E8D8) $30:7FE2, the New

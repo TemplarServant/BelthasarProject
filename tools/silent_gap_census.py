@@ -206,7 +206,7 @@ def field(rom, use):
         test = re.search(r'int %s\(uint8_t operand\) \{(.*?)\}' % name, text, re.S).group(1)
         for e in (int(v) for v in re.findall(r'(?:0x1F\)|\be) == (\d+)', test)):
             modes |= {o for o in range(0x80) if o & 0x1F == e and not (o & 0x40 and '0x40' in test)}
-    own = {int(v) for v in re.findall(r'\bseq(?:Id|Entry) == (\d+)', flow)}                 # the race's two, the title
+    own = {int(v) for v in re.findall(r'\b(?:seqEntry|stage\.id) == (\d+)', flow)}                 # the race's two, the title
     own |= {int(v) for v in re.findall(r'case (\d+):', body_of(text, 'ctSeqEntry'))}          # the staff credits
     modes |= {o for o in range(0x80) if o & 0x1F in own}
     has['screen mode'], real['screen mode'] = modes, set(range(0xA0))
@@ -413,7 +413,7 @@ def fight(rom, use):
     has = {'AI condition': dispatched(ai, 'aiCond', 'op'),
            'AI action': dispatched(ai, 'aiTurnOp', 'op') - ({5} if re.search(guard, turn) else set()),
            'anim op': dispatched(anim, 'battleAscOp', 'op') | dispatched(anim, 'battleAscTrack', 'op') | ends,
-           'effect op': dispatched(source('battle_effects.c'), 'battleFleeProgOp', 'op') | {0xFF}}
+           'effect op': dispatched(source('battle_fx_ops.c'), 'battleFleeProgOp', 'op') | {0xFF}}
     real = {'AI condition': set(range(0x29)), 'AI action': set(range(0x17)),
             'anim op': {op for op in range(0xDB) if lengths[op] > 0}, 'effect op': set(range(0x80, 0xFA))}
     return has, real, '%d animation tracks, %d effect programs, 256 AI scripts' % (tracks, sum(map(bool, programs.values())))

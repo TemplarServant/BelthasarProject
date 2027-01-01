@@ -27,10 +27,7 @@ void frameTileCopies(FieldMain* fm);
 void frameScreenSetup(FieldMain* fm);
 void frameView(FieldMain* fm);
 void frameMapBake(FieldMain* fm);
-void framePictureBegin(FieldMain* fm);
-void frameRoomDraw(FieldMain* fm);
-void frameRoomDrawn(FieldMain* fm);
-void frameOverlays(FieldMain* fm);
+void frameDraw(FieldMain* fm);         // the picture of g_frame: a room's, the overworld's or a menu's
 void frameShots(FieldMain* fm);
 void frameStagePicture(FieldMain* fm);
 void framePresent(FieldMain* fm);
@@ -40,9 +37,9 @@ void framePace(const FieldMain* fm);
 void frameClose(FieldMain* fm);
 
 // ---- Between them ----
+void worldPictureDraw(FieldMain* fm);  // frameDraw's, for the overworld (field_worldloop.c)
 void dbgInit(void);                    // the debug environment variables, read once
 void fieldCrashContext(FieldMain* fm);
-extern CtFrameMap g_frameMap;
 extern int g_vmTickedFrame;
 int fieldShotNear(int frameNo);
 extern const uint8_t* g_memmonStage;

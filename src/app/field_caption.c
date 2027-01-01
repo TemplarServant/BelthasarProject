@@ -33,7 +33,6 @@ void fieldVramSink(int word, const uint8_t* src, int bytes) {
                                                                          //   that are not the map's (the streamer's are)
 }
 // The frame's caption part (frame.h CtFrameCaption): filled by fieldBg3PlaneFill (field_frames.c), read below.
-CtFrameCaption g_frameCaption;
 // One screen row of BG3 from the VRAM image, priority `pr` (0 / 1), into `fb` row y at BG3 line cap->vofs + y and scroll
 // cap->hofs: BG3SC = cap->bg3sc, channel 0's byte $7F:14F2 (FD/C124: $1D81 | $1D86), 2bpp characters at $5000 (FD/C0E8
 // `LDA #05 / STA $210C`), the colours from the CGRAM image (palette p = CGRAM 4p..4p+3). `cov` (NULL = every pixel) limits

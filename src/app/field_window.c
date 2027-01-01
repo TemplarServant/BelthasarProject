@@ -14,6 +14,7 @@
 #include "field_ram.h"
 #include "menu_ram.h"
 #include "world_ram.h"
+#include "game_frame.h"
 
 // ---- The iris window: window 1 on BG1/BG2, from the ROM's own table (disasm/notes/field_iris_window.md) ----
 // C0/21E1's entries 1/2 (ct_vm.c ctIrisFrame) rebuild the circle through C3/0077 into the buffer $0356/$0358 names, and
@@ -21,7 +22,6 @@
 // table written in the same frame. It masks BG1 and BG2 where W12SEL ($0BD9) gives them window 1 and TMW ($7F:1522)
 // masks them on the main screen, while HDMA channel 5 runs ($0128 bit 5). The iris's set is $22 / $17; a different one
 // is reported once and not drawn.
-CtFrameWindows g_frameWin;                // the frame's window part (frame.h): .bgL / .bgR / .bgOn
 // The layers it takes off the main screen there (BL1 1 / BL2 2): TMW's bits 0 / 1. C0/21E1's entry 0C (C0/264F, `FF
 // 9E`; ctEntry0CFrame) hands window 1 to both (W12SEL 22) and masks BG1 alone (TMW 11): BG2 stands inside the circle.
 // For such a set the sprites' passes read the map without the masked layer there (.map, .mapOff, .mapPart).
@@ -137,7 +137,7 @@ static void circleCheck(const uint8_t* w128) {
   static int on = -1;
   if (on < 0) { on = getenv("CT_CIRCLECHECK") != NULL; if (on) atexit(circleTotals); }
   if (!on || !(w128[FR_HDMAEN_SHADOW] & 0x20)) return;
-  const CtFrameCircle* c = &g_frameWin.circle; const CtFrameWin1Table* t = &g_frameWin.win1;
+  const CtFrameCircle* c = &g_frame.windows.circle; const CtFrameWin1Table* t = &g_frame.windows.win1;
   if (!c->on) { ckNone++; return; }
   int16_t L[256], R[256], l[256], r[256];
   fieldCh5Rows(w128, L, R, 0);
@@ -155,7 +155,7 @@ static void quadCheck(const uint8_t* w128) {
   static int on = -1;
   if (on < 0) { on = getenv("CT_QUADCHECK") != NULL; if (on) atexit(quadTotals); }
   if (!on || !(w128[FR_HDMAEN_SHADOW] & 0x20)) return;
-  const CtFrameQuad* q = &g_frameWin.quad; const CtFrameWin1Table* t = &g_frameWin.win1;
+  const CtFrameQuad* q = &g_frame.windows.quad; const CtFrameWin1Table* t = &g_frame.windows.win1;
   if (!q->on) { ckQuadNone++; return; }
   int16_t L[256], R[256], l[256], r[256]; uint8_t kept[256]; int shown = 0;
   fieldCh5Rows(w128, L, R, 0);
@@ -174,7 +174,7 @@ static void quadCheck(const uint8_t* w128) {
 // FD/C2C1 gives 2n lines ($0127 = n, $0126 = the side) to the box's own window, $7F:1534 (set A) / 1536 -- mode 1 after 7 +
 // (29 - n) lines, mode 2 after 64 + 1D + (29 - n + 1). field_hdma_tables.md.
 static void fieldWin1Fill(const uint8_t* w128) {
-  CtFrameCircle* c = &g_frameWin.circle; CtFrameQuad* q = &g_frameWin.quad; CtFrameWin1Table* t = &g_frameWin.win1;
+  CtFrameCircle* c = &g_frame.windows.circle; CtFrameQuad* q = &g_frame.windows.quad; CtFrameWin1Table* t = &g_frame.windows.win1;
   memset(c, 0, sizeof *c); memset(q, 0, sizeof *q); memset(t, 0, sizeof *t);
   int arg = 0;
   if (!w128 || !(w128[FR_HDMAEN_SHADOW] & 0x20)) return;
@@ -196,7 +196,7 @@ static void fieldWin1Fill(const uint8_t* w128) {
 void fieldBgWindowRows(const uint8_t* w128) {
   fieldWin1Fill(w128);
   if (w128) { circleCheck(w128); quadCheck(w128); }
-  g_frameWin.bgOn = 0;
+  g_frame.windows.bgOn = 0;
   if (!w128) return;
   uint8_t w12 = w128[FR_W12SEL_SHADOW], tmw = (uint8_t)CtVmHdmaAhead(w128, 0x1522);   // (ct_vm.c: TMW as this picture's lines read it)
   if (!(w128[FR_HDMAEN_SHADOW] & 0x20) || !(w12 & 0x22) || !(tmw & 0x03)) return;
@@ -205,8 +205,8 @@ void fieldBgWindowRows(const uint8_t* w128) {
     if (!said) { said = 1; fprintf(stderr, "bgwindow: W12SEL=%02X TMW=%02X -- not window 1 on BG1 and BG2, not drawn\n", w12, tmw); }
     return;
   }
-  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);
-  g_frameWin.bgOn = 1; g_frameWin.bgMask = tmw & 0x03;
+  fieldCh5Rows(w128, g_frame.windows.bgL, g_frame.windows.bgR, 1);
+  g_frame.windows.bgOn = 1; g_frame.windows.bgMask = tmw & 0x03;
 }
 // ...and window 1 on BG3 (W34SEL $0BDA's low nibble), C0/21E1's fixed circles (C0/2514 / 2589): it takes BG3 off the
 // main screen where TMW ($7F:1522) has bit 2, inside the circle or -- inverted, W34SEL bit 0 -- outside it. The map
@@ -214,8 +214,8 @@ void fieldBgWindowRows(const uint8_t* w128) {
 // (.bg3On)
 uint8_t g_bg3WinM[FIELD_WMAX * CAMH];
 void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch, int hold) {
-  g_frameWin.bg3On = 0;
-  if (!w128 || g_frameWin.bgOn) return;
+  g_frame.windows.bg3On = 0;
+  if (!w128 || g_frame.windows.bgOn) return;
   const uint8_t w34 = w128[FR_W34SEL_SHADOW], tmw = (uint8_t)CtVmHdmaAhead(w128, 0x1522), tsw = (uint8_t)CtVmHdmaAhead(w128, 0x1523);
   const uint8_t ts = (uint8_t)CtVmHdmaAhead(w128, 0x1521);
   if (!(w128[FR_HDMAEN_SHADOW] & 0x20) || !(w34 & 0x02) || !(tmw & 0x04)) return;   // channel 5 off, BG3 not in window 1, or TMW keeps it
@@ -235,7 +235,7 @@ void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch, int hold) {
       const int vx = x - g_fx, in = vx >= L[y] && vx <= Rr[y];
       g_bg3WinM[(size_t)y * g_fw + x] = (uint8_t)(in ^ inv);
     }
-  g_frameWin.bg3On = 1;
+  g_frame.windows.bg3On = 1;
 }
 int fieldBg3WindowBare(const CtFrameWindows* fw, const uint8_t* w128) {
   return fw->bg3On && fw->map && !(CtVmHdmaAhead(w128, 0x1520) & 0x10) && !(fw->colMath & 0x20);
@@ -285,21 +285,21 @@ uint8_t fieldShippedMath(const uint8_t* w128, uint8_t* fix) {
 }
 uint8_t g_capUnder[FIELD_WMAX * CAMH * 3];   // the picture under the caption plane's letters (fieldColWindowApply)
 void fieldColWindowRows(const uint8_t* w128) {
-  g_frameWin.colOn = 0; g_frameWin.colObjMath = 0; g_frameWin.colFixMap = 0; g_frameWin.colObjOnSub = 0;
+  g_frame.windows.colOn = 0; g_frame.windows.colObjMath = 0; g_frame.windows.colFixMap = 0; g_frame.windows.colObjOnSub = 0;
   if (!w128) return;
   const uint8_t tm = (uint8_t)CtVmHdmaAhead(w128, 0x1520), ts = (uint8_t)CtVmHdmaAhead(w128, 0x1521);   // (channel 4's, live)
-  g_frameWin.colObjOnSub = (ts & 0x10) && !(ts & ~tm & 0x0F);
-  g_frameWin.colObjMain = (tm & 0x10) != 0; g_frameWin.colObjSub = (ts & 0x10) != 0;
+  g_frame.windows.colObjOnSub = (ts & 0x10) && !(ts & ~tm & 0x0F);
+  g_frame.windows.colObjMain = (tm & 0x10) != 0; g_frame.windows.colObjSub = (ts & 0x10) != 0;
   uint8_t wobj = w128[FR_WOBJSEL_SHADOW], cgw = w128[FR_CGWSEL_SHADOW];
-  g_frameWin.colMath = fieldShippedMath(w128, g_frameWin.colFix);             // the math every pass below uses: CGADSUB, COLDATA, CGWSEL
-  g_frameWin.colHalf = (g_frameWin.colMath & 0x40) && !(cgw & 0x02);
-  g_frameWin.colAddSub = (cgw & 0x02) && ts != 0;                       // CGWSEL bit 1 with a sub screen: the sub pixel is added
-  g_frameWin.colPrevent = (cgw >> 4) & 3;                               //   (and the prevent mode: 0 never, 1 outside, 2 inside, 3 always)
-  g_frameWin.colObjMath = (tm & 0x10) && (g_frameWin.colMath & 0x10) && (cgw & 0xC0) == 0;   // OBJ on the main screen, with math
+  g_frame.windows.colMath = fieldShippedMath(w128, g_frame.windows.colFix);             // the math every pass below uses: CGADSUB, COLDATA, CGWSEL
+  g_frame.windows.colHalf = (g_frame.windows.colMath & 0x40) && !(cgw & 0x02);
+  g_frame.windows.colAddSub = (cgw & 0x02) && ts != 0;                       // CGWSEL bit 1 with a sub screen: the sub pixel is added
+  g_frame.windows.colPrevent = (cgw >> 4) & 3;                               //   (and the prevent mode: 0 never, 1 outside, 2 inside, 3 always)
+  g_frame.windows.colObjMath = (tm & 0x10) && (g_frame.windows.colMath & 0x10) && (cgw & 0xC0) == 0;   // OBJ on the main screen, with math
   // (no clip, never prevented -- CGWSEL's high nibble clear -- and something to do: a fixed colour, or the half it takes
   //  when CGWSEL does not add the sub screen)
-  g_frameWin.colFixMap = (g_frameWin.colMath & 0x27) && (cgw & 0xF0) == 0 &&
-                ((g_frameWin.colFix[0] | g_frameWin.colFix[1] | g_frameWin.colFix[2]) || g_frameWin.colHalf);
+  g_frame.windows.colFixMap = (g_frame.windows.colMath & 0x27) && (cgw & 0xF0) == 0 &&
+                ((g_frame.windows.colFix[0] | g_frame.windows.colFix[1] | g_frame.windows.colFix[2]) || g_frame.windows.colHalf);
   if (!(w128[FR_HDMAEN_SHADOW] & 0x20) || !(wobj & 0xF0)) return;            // HDMA channel 5 off, or no colour window
   if ((wobj & 0xF0) != 0x20 || (cgw & 0xF0) != 0x10) {
     static int said = 0;
@@ -307,8 +307,8 @@ void fieldColWindowRows(const uint8_t* w128) {
                                            "inside, no clip), not drawn\n", wobj, cgw, w128[0x11521]); }
     return;
   }
-  fieldCh5Rows(w128, g_frameWin.colL, g_frameWin.colR, 1);   // (the quad's C3/0EFA buffer and C0/232A's circle alike: channel 5's table)
-  g_frameWin.colOn = 1;
+  fieldCh5Rows(w128, g_frame.windows.colL, g_frame.windows.colR, 1);   // (the quad's C3/0EFA buffer and C0/232A's circle alike: channel 5's table)
+  g_frame.windows.colOn = 1;
 }
 // The math over the composed frame: `objPal` = the OBJ palette of the sprite on top per pixel (0xFF where the BG shows);
 // FIELD_COL_CAPTION where a caption's letter does: BG3, already drawn (.._OBJ: its sub pixel is the sprite it covers);
@@ -445,7 +445,7 @@ void fieldColdata(uint8_t* fix, uint8_t v) {
 // $7F, table $7F:118A ($0153 & 0F = 0) or $7F:1442 (FD/C28B / FD/C2B5). The fixed colour each line starts from is the
 // NMI's (C0/EC3D-EC45: COLDATA `E0` then $0121); every record channel 6 writes sets it again.
 void fieldHdmaMathRows(const uint8_t* w128, const HdmaHeld* ch4) {
-  CtFrameTextBox* tb = &g_frameTextBox;
+  CtFrameTextBox* tb = &g_frame.textBox;
   tb->mathOn = 0;
   if (!w128 || !(w128[FR_HDMAEN_SHADOW] & 0x40)) return;                     // HDMAEN's shadow: channel 6 off
   static HdmaHeld ch6[CAMH];
@@ -464,7 +464,7 @@ void fieldHdmaMathRows(const uint8_t* w128, const HdmaHeld* ch4) {
   tb->mathOn = 1;
 }
 void fieldHdmaTmRows(const uint8_t* w128) {
-  CtFrameTextBox* tb = &g_frameTextBox;
+  CtFrameTextBox* tb = &g_frame.textBox;
   tb->bg3On = 0; tb->mathOn = 0;
   if (!w128 || !(w128[FR_HDMAEN_SHADOW] & 0x10)) return;                     // HDMAEN's shadow: channel 4 off
   // ...and whether the line is the box's: the map's lines all point to one block, $7F:1520 (TM TS TMW TSW as FD/C1AD

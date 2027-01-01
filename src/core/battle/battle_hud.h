@@ -26,7 +26,7 @@
 
 extern uint8_t g_btMsg7F[0x201];
 
-void battleFxSidesForgetAll(void);   // (battle_effects.c: a mod's, the edges past the view of the shapes the last fight drew)
+void battleFxSidesForgetAll(void);   // (battle_fx_lines.c: a mod's, the edges past the view of the shapes the last fight drew)
 void battleHdmaPreset(uint8_t* s, int idx);
 void battleHudBandRamps(uint8_t* s);
 void battleHudChromeBase(uint8_t* s);

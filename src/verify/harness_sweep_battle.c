@@ -1575,7 +1575,7 @@ int runSweepShake(const char* romPath) {
   CtOracleDestroy(s); free(rom);
   return (bad || lost || ok == 0) ? 1 : 0;
 }
-// --sweeparenascroll <state> <f0> <f1> -- the battle arena's BG1/BG2 scroll per scanline (battle_effects.c CtBattleLinesFill:
+// --sweeparenascroll <state> <f0> <f1> -- the battle arena's BG1/BG2 scroll per scanline (battle_fx_lines.c CtBattleLinesFill:
 // HDMA channels 1/2 over the records CD/06B4 fills, minus the staged $2C70..$2C76) against the oracle's PPU. For each frame F:
 // the frame is stepped instruction by instruction and, on each new vPos v, the PPU's BG1/BG2 hScroll/vScroll are sampled (the
 // values line v renders with: the transfers of lines 0..v-1); then the frame is run again from its saved start and the
@@ -1669,7 +1669,7 @@ int runSweepFxCompose(const char* romPath, const char* statePath, int f0, int f1
     memset(g_ppuMainPix, 0xFF, 240 * 256 * sizeof(uint16_t));
     extern uint8_t g_ctLineCutRam[4][0x10000]; extern int g_ctLineCutAt[4], g_ctLineCutN; extern long g_ctLineCutSeq;
     long lcs = g_ctLineCutSeq;
-    { extern int gBattleFxFixCarry;                           // COLDATA as the frame begins (the carry, battle_effects.c):
+    { extern int gBattleFxFixCarry;                           // COLDATA as the frame begins (the carry, battle_fx_lines.c):
       const int fix = s->ppu->fixedColorR | (s->ppu->fixedColorG << 5) | (s->ppu->fixedColorB << 10);   // the PPU's, and what the
       if (F > f0) { cN++; cOn += fix != 0; if (gBattleFxFixCarry != fix) { cBad++;                       // last frame's lines left
         if (getenv("FXCOMPOSE_LINES")) printf("  f%d: the port leaves the fixed colour %04X, the ppu has %04X\n", F, gBattleFxFixCarry, fix); } }

@@ -59,6 +59,7 @@
 #include "field_fight.h"
 #include "field_maphd.h"   // the arena in an art pack's scenery (a mod)
 #include "battle_ram.h"
+#include "game_frame.h"
 
 // How far the arena stands over the fight's sprites: per pixel, the OBJ priority a sprite needs to show over it (0: any).
 // Mode 1's order is OBJ3 > BG1H > BG2H > OBJ2 > BG1L > BG2L > OBJ1 > BG3H > OBJ0 > BG3L. So a priority tile (the foreground:
@@ -176,7 +177,7 @@ static void battleSideSprites(const FieldMain* fm, const CtFrameMap* map, const 
       if (x >= W) break;
       const size_t at = (size_t)y * W + x, to = (size_t)ry * W + x;
       if (!px[at].set) continue;
-      if (kind < 0) kind = CtBattleFxSideLine(&fx, W, &g_frameFight, &g_fightPic.host, x0, y);
+      if (kind < 0) kind = CtBattleFxSideLine(&fx, W, &g_frame.fight, &g_fightPic.host, x0, y);
       uint8_t none[3], c[3]; memcpy(c, px[at].rgb, 3);
       const int ax = fm->view.camX - x0 + x + s_bwD[ry * 2], ay = fm->view.camY + ry + s_bwD[ry * 2 + 1];
       const int room = battleSidePixel(map, ax, ay, bo, none) < 0, prio = px[at].prio == 0xFF ? 2 : px[at].prio;
@@ -285,7 +286,7 @@ static void battleBootPieces(CtFramePieces* fp, const CtFrameObjs* fo, CtMotFram
 // The effect on a held picture's line y < view.raise (`top`: those lines, W wide): the SNES's line y - view.raise, above its first.
 static void battleRaisedLine(const FieldMain* fm, uint8_t* top, int W, int x0, int y, const uint8_t* cov) {
   static CtBattleFxLine fx;
-  if (CtBattleFxBandLine(&fx, W, &g_frameFight, &g_fightPic.host, x0, y - fm->view.raise)) CtBattleFxLineDo(&fx, top + (size_t)y * W * 3, cov, 1);
+  if (CtBattleFxBandLine(&fx, W, &g_frame.fight, &g_fightPic.host, x0, y - fm->view.raise)) CtBattleFxLineDo(&fx, top + (size_t)y * W * 3, cov, 1);
 }
 
 // main()'s frame loop, the block under `if (fm->fight.compose)`: moved out unchanged (D8).
@@ -310,7 +311,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   // The run-off's mosaic (battleMosaicApply), before the effect layer and the sprites. The line above the picture is
   // the arena's own, as the rows below were drawn: the canvas at the row's scroll, under the frame's brightness.
   static uint8_t mosFb[CAMW * CAMH * 3];           // (the mosaic's picture: the foreground pass puts its blocks back)
-  const CtFrameFight* const F = &g_frameFight;
+  const CtFrameFight* const F = &g_frame.fight;
   g_bMosOn = !fm->fight.defeatHold && F->mosaics > 0;
   if (g_bMosOn) {
     memcpy(g_bMosSize, F->mosSize, CAMH); memcpy(g_bMosSrc, F->mosSrc, sizeof F->mosSrc);
@@ -323,7 +324,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
     else
       for (int x = 0; x < CAMW; x++) {
         const uint8_t* c = map->rgb + ctFrameMapWrap(map, fm->view.camX + x + arenaD[0], fm->view.camY - 1 + arenaD[1]) * 3;
-        for (int k = 0; k < 3; k++) mosAbove[x * 3 + k] = (uint8_t)(g_frameScreen.level <= 0 ? 0 : g_frameScreen.level < 15 ? c[k] * g_frameScreen.level / 15 : c[k]);
+        for (int k = 0; k < 3; k++) mosAbove[x * 3 + k] = (uint8_t)(g_frame.screen.level <= 0 ? 0 : g_frame.screen.level < 15 ? c[k] * g_frame.screen.level / 15 : c[k]);
       }
     battleMosaicApply(fb, CAMW, 0, mosAbove, mosPre, g_bMosSize, g_bMosSrc);
     battleMosaicTop(bRaiseTop, fm->view.raise, CAMW, 0);
@@ -354,7 +355,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
     }
   }
   // An arena layer's own picture under the view, at its own line records' place, with what the main screen has
-  // there (battle_effects.c CtBattleFxLayerAlone): the layer the sub screen carries and the main screen does not -- the
+  // there (fight_fx.c CtBattleFxLayerAlone): the layer the sub screen carries and the main screen does not -- the
   // sub pixel a BG3 pixel of the effect's layer adds (battleFxSubMore) -- and the one left where a window takes
   // the other of the two away (W12SEL as CD/08B8 latched it). Only while it is so.
   static uint8_t bAlone[2][CAMW * CAMH * 4]; int bAloneOn = 0;

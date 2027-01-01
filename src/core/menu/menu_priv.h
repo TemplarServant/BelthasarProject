@@ -45,7 +45,7 @@ static inline const uint16_t* mWeapon(const CtFrameMenuWeapons* w, int charId) {
   return w->on && charId >= 0 && charId < 7 ? w->colour[charId] : NULL;
 }
 void mHand(uint8_t* fb, const CtFrameHand* o);                      // a hand cursor (menu_pic.c)
-int mPanelFill(const uint8_t* mem, int slot, CtFrameMenuPanel* o);  // roster slot `slot`'s panel (menu.c); 0 = empty
+int mPanelFill(const uint8_t* mem, int slot, CtFrameMenuPanel* o);  // roster slot `slot`'s panel (menu_pic.c); 0 = empty
 void mPanelDraw(const CtMenuHost* h, uint8_t* fb, int x, int y, const CtFrameMenuPanel* o, int textInset, int dim);
 void mScrollbar(uint8_t* fb, const CtFrameScrollbar* bar);          // C2/8BB8's arrows (menu_pic.c)
 void mPanelAtkDefRow(const CtMenuHost* h, uint8_t* fb, int textInset, int y, int charId, int attack, int defense, int dim);
@@ -96,7 +96,7 @@ extern uint8_t mListStrip[MH * MW * 3];   // the list strip the slides blit
 #define EQ_GEAR_TOP 64                 /* the gear column's top line in place (its map row 8) */
 #define EQ_GEAR_Y(i) (80 + 12 * (i))   /* equip rows, 12 px pitch */
 int mWindowSlot(const uint8_t* mem, int scroll, int row);   // the $2980 slot on a row of the member window; -1 = none
-void mChromeMembers(const MenuChromeLook* look, uint8_t* fb, int preview, int brightRow);   // the member select's windows (menu.c)
+void mChromeMembers(const MenuChromeLook* look, uint8_t* fb, int preview, int brightRow);   // the member select's windows (menu_equip_pic.c)
 int mToneDim(int tone);                                      // a previewed value's mDim (menu_equip_pic.c)
 extern uint8_t mSlideTxt[MH * MW * 3];                       // the BG1 layer the column slides move (menu_equip_pic.c)
 void mSlideTxtClear(void);
@@ -109,5 +109,26 @@ int  CtMenuWindowOp04(const uint8_t* rom, long romLen, const uint8_t* a, int d8C
 void mSaveSlotsFill(const CtMenuHost* h, CtFrameSaveMenu* f);                       // the three saves (menu_save.c)
 void mSaveSummaryFill(const CtMenuHost* h, int slot, CtFrameSaveSummary* o);        // one save's bottom windows
 extern uint8_t mHalfBand[MH];                                      // the lines mChromeTM halves (`math=07 half=1`)
+
+// Shared by the files divided out of menu.c.
+// The windows in one of the eight colours ($0D8C = $2991 & 7, C2/983F -> C2/C511; a save's own, C2/D266): tiles
+// 0x3DC-0x3EF -- a Save slot's 0x300 + 20 v, C2/9724's eight sets -- from FF/(9E10 + v * 0x280) with C2/962E's plane 3,
+// C2/ED08's FF/(B210 + v * 16) for a palette's colours 8-15, and C2/A0E7's halves of those (the dim palette 4).
+// Decoded once a colour. NULL without the ROM. menu2_config_toggles.md, menu2_save_rest.md.
+typedef struct MenuWindowSet { uint8_t tile[20][64], row[8][3], dimRow[8][3]; } MenuWindowSet;
+// ---- The Form screen's entry gate (C2/C627) and the roster builder behind it (C2/CD2B) ----
+// The screen opens when $0F0B + $0F0C >= 2 (C2/C62B-C634), else `STZ $67 / INC $68` sends it back to the ribbon. $0F0B
+// = the active members not locked ($7F01DF & FF/F9BB[charId]); $0F0C = the non-empty reserves, scanned only when $0D36
+// == 0 (C2/CD72). menu_open_items.md sec. 3.1/3.2.
+#define MFORM_INSET  56    /* the Form panel's text column: MP_X + 56 = x 72 = tile col 9 */
+enum { ITEM_POWER_MEAL = 0xC9 };                                       // C2/B32A CMP #C9
+#define MSPR_D     1   /* the D (facing-down) column of a {U,D,L,R,delay} record, the menu's facing */
+
+// menu.c
+const MenuWindowSet* mWindowSet(const CtMenuHost* h, int v);
+// menu_use.c
+void mPowerMealRoll(uint8_t* mem);
+// menu_sprites.c
+const uint8_t* msprFrames(const CtMenuHost* h, int c, int ai, int* n);
 
 #endif

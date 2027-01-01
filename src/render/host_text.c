@@ -148,7 +148,6 @@ int tbStripPauses(char* s, int len, int* pausePos, int* pauseArg, int* nPause, i
 }
 // The frame's text box part (frame.h CtFrameTextBox): the box, filled by fieldTextBoxFill (field_frames.c), and the
 // window's HDMA lines, by fieldHdmaTmRows / fieldHdmaMathRows (field_window.c); read by the box's draw below.
-CtFrameTextBox g_frameTextBox;
 // The field window's BG1 pixels: the CGRAM index of each of the window's 80 x 256 pixels (0 = transparent, the backdrop),
 // from the tiles, map and attributes fieldWindowFromRom builds (C0/6E5C, C0/29F7). g_winIdxOk once built.
 uint8_t g_winIdx[256 * 80];
@@ -479,7 +478,7 @@ const uint8_t* nsPortrait[8] = {0};       // CT_ASSET_PORTRAIT per naming id 0-7
 const uint8_t* nsHand = NULL;             // grid hand-pointer sprite (16x16 RGBA)
 // The menu's party-panel standing sprites, one per charId ([w u8][h u8] + RGBA): the menu draws the character's own
 // field sprite. Built once from CT_ASSET_SPRITE[charId] composed at the standing frame CT_ASSET_SPRITEANIM[charId]
-// byte 3 names, then cropped to the opaque box (see the derivation above mBlitSprAnchored in menu.c).
+// byte 3 names, then cropped to the opaque box (see the derivation above mBlitSprAnchored in host_text.c).
 const uint8_t* mnPartySpr[7] = {0};
 uint8_t* mnPartySprBuf[7] = {0};
 // The menu sprite animator's art side: the animator (menu.c) produces an assembly frame per character (the ROM's

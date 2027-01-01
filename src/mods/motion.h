@@ -152,7 +152,7 @@ static inline void CtMotSpriteLow(CtMotFrame* m, int x, int y, int r, int g, int
 // The picture after the compositor (`pic`, RGB w x 224) against the final frame (`fb`, after the overlays and the
 // brightness `bright`): a pixel that no longer holds its owner's colour was drawn over by something screen-fixed.
 // CT_DRAW_NEAR (a harness's switch, docs/DEBUG_SURFACE.md): nobody looks at this frame's picture, so the passes that only
-// paint are left out. What the game keeps -- its RAM, VRAM, CGRAM, OAM, sound -- is made as ever. (menu.c: every program that
+// paint are left out. What the game keeps -- its RAM, VRAM, CGRAM, OAM, sound -- is made as ever. (menu_draw.c: every program that
 // paints links it.)
 extern int g_picUnseen;
 void CtMotSettle(CtMotFrame* m, const uint8_t* pic, const uint8_t* fb, int bright);

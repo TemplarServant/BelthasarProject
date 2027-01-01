@@ -96,6 +96,7 @@
 #include "menu_ram.h"
 #include "world_ram.h"
 #include "field_winrom.h"
+#include "game_frame.h"
 
 // main()'s frame loop: the field's pause, the head of C0/18D9 (disasm/notes/start_pause.md). A new Start in the RAW
 // byte ($00F0 bit 0: Start has no entry in the button map) with $0111 = 0 and $011F != 0 halves the brightness and parks the main loop:
@@ -343,7 +344,7 @@ static void objRowsStep(FieldMain* fm) {
     }
   }
   memcpy(g_objRowRecs, w + BR_OBJSLOT_REC, sizeof g_objRowRecs);
-  if (put) fieldFramePaletteFill(&g_framePalette, g_fieldCgram);   // (the frame's palette part stays that image)
+  if (put) fieldFramePaletteFill(&g_frame.palette, g_fieldCgram);   // (the frame's palette part stays that image)
 }
 // The number of that row, 0-7: the one the object had, else the one it would get now; with none free, the one $0F81,X still says
 // (C0/72B2 writes nothing). The PPU's colour math takes the sprites of rows 4-7 alone, and a sprite's pixel is never the map's
@@ -459,7 +460,7 @@ static void sideObjsWhole(void) {
   for (int k = 0; k < g_sideShown.n; k++) {
     const int o = g_sideShown.e[k].obj; const WideScenePic* own = fieldWideScenePic(o);
     if (!own || !own->whole) continue;
-    for (int e = 0; e < 128; e++) if (g_fieldObjs.e[e].owner == o) g_fieldObjs.e[e].y = CAMH;   // (where the emitters park one)
+    for (int e = 0; e < 128; e++) if (g_frame.objs.e[e].owner == o) g_frame.objs.e[e].y = CAMH;   // (where the emitters park one)
   }
 }
 // This picture's: the last one's where the ROM's own sprites are kept (fieldNmiObjs).
@@ -1205,8 +1206,8 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
       // ...and the byte itself: C0/1949 / C0/0CD4 / C0/19B2 `DEC $19`. The field is halted under the fade, so nothing
       // reads it before the resume's C0/2829 puts it back up.
       if (fm->f.vm && !fm->world.on && fm->menu.t >= 1) { fm->s7[FR_INIDISP_SHADOW] = (uint8_t)bri; CtSceneSyncBright(fm->f.vm); }
-      g_frameScreen = (CtFrameScreen){ .level = bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = bri };   // (the frame's screen part)
-      for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFb[i] * g_frameScreen.level / 15);
+      g_frame.screen = (CtFrameScreen){ .level = bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = bri };   // (the frame's screen part)
+      for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFb[i] * g_frame.screen.level / 15);
       if (fm->menu.t >= 16) {
         fieldMenuOpenFrame(fm);   // the menu open after its 16 frames (moved out of main() unchanged, D8)
       }
@@ -1242,8 +1243,8 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
       int bri = fm->menu.t; if (bri > 15) bri = 15;
       // C0/2829 INC $19 (01 .. 0F over the resume); the byte is the scene's brightness (as turn.resume's).
       if (fm->f.vm && !fm->world.on) { fm->s7[FR_INIDISP_SHADOW] = (uint8_t)bri; CtSceneSyncBright(fm->f.vm); }
-      g_frameScreen = (CtFrameScreen){ .level = bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = bri };   // (the frame's screen part)
-      for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFb[i] * g_frameScreen.level / 15);
+      g_frame.screen = (CtFrameScreen){ .level = bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = bri };   // (the frame's screen part)
+      for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFb[i] * g_frame.screen.level / 15);
       if (fm->menu.t >= 15) {
         menuVisitEnd(&fm->menu, fm->s7, fm->f.vm, fm->frameNo);
         if (fm->args.menuTest) {
