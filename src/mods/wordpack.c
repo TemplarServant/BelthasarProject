@@ -8,7 +8,9 @@
 #include "ct_vm.h"
 #include "datapack.h"
 #include "host_text.h"
+#include "marks8.h"
 #include "menu.h"
+#include "menu_priv.h"                    // CT_LOADER_ASK1, the Load screen's question
 #include "rom_tables.h"
 #include "romview.h"
 #include "textpack.h"
@@ -75,6 +77,30 @@ static int ownEnemy(int i, char* out, int cap) {           // a record of eleven
   out[n] = 0;
   return n;
 }
+// The menus' fixed words, by their number in menus.txt (wordpack.h: never another): up to the next thing of their row, in the
+// narrowest of the places that show them.
+typedef struct Label { const char* own; int room; const char* where; } Label;
+#define ALL ", every menu"
+#define SHEET ", the Equip menu and the shop"
+#define SAVES ", the Save and Load menus"
+static const Label LABEL[] = {
+  { "LV", 2, ALL }, { "HP", 2, ALL }, { "MP", 3, ALL }, { "TIME", 5, ", the Equip, Save and Load menus" }, { "G", 1, ALL },
+  { "LEVEL", 5, ", the Equip menu" }, { "PWR.", 4, SHEET }, { "SPD.", 5, SHEET }, { "HIT", 4, SHEET }, { "EV.", 5, SHEET }, { "MAG.", 4, SHEET },
+  { "STAM.", 5, SHEET }, { "M DEF.", 11, SHEET }, { "EXP", 6, ", the Equip menu" }, { "NEXT", 6, ", the Equip menu" },
+  { "Weapon", 10, ", the Equip menu" }, { "Helmet", 10, ", the Equip menu" }, { "Armor", 10, ", the Equip menu" }, { "Accessory", 10, ", the Equip menu" },
+  { "Use/Move", 10, ", the Item menu" }, { "Organize", 10, ", the Item menu" }, { "Can be used", 11, ", the Item menu" }, { "by", 2, ", the Item menu" },
+  { "Attack", 6, ", the Item menu and the shop" }, { "Defense", 7, ", the Item menu and the shop" },
+  { "Skill Pts", 10, ", the Tech menu" }, { "Need", 5, ", the Tech menu" }, { "MP Used", 7, ", the Tech menu" },
+  { "Fast", 5, ", the Config menu" }, { "Slow", 5, ", the Config menu" }, { "Off", 4, ", the Config menu" }, { "Confirm", 7, ", the Config menu" },
+  { "Cancel", 7, ", the Config menu" }, { "Menu", 7, ", the Config menu" }, { "Dash", 7, ", the Config menu" }, { "Map", 7, ", the Config menu" },
+  { "Warp", 7, ", the Config menu" }, { "Exchange", 8, ", the Form menu" },
+  { "Save", 5, SAVES }, { "Erase", 5, SAVES }, { "old", 5, SAVES }, { "save?", 5, SAVES }, { "Yes", 4, SAVES }, { "No", 4, SAVES },
+  { "New Game", 10, ", the Load menu" }, { "New Game +", 11, ", the Load menu" },
+  { "Buy", 4, ", the shop" }, { "Sell", 4, ", the shop" }, { "Equip", 8, ", the shop" }, { "Owned", 8, ", the shop" }, { "Equipped", 8, ", the shop" } };
+static const Label LABEL_LINE[] = { { CT_LOADER_ASK1, 72, ", the Load menu" }, { CT_LOADER_ASK2, 72, ", the Load menu" } };
+enum { LABELS = (int)(sizeof LABEL / sizeof *LABEL), LABEL_LINES = (int)(sizeof LABEL_LINE / sizeof *LABEL_LINE) };
+static int ownLabel(int i, char* out, int cap)     { return copied(LABEL[i].own, out, cap); }
+static int ownLabelLine(int i, char* out, int cap) { return copied(LABEL_LINE[i].own, out, cap); }
 static int ownKind(int i, char* out, int cap) {            // the kinds of item, as the items come to them
   char kind[KINDS][LINE]; int n = 0;
   for (int id = 0, k; id <= 0xF1; id++) {
@@ -107,7 +133,9 @@ static const List LIST[CT_WORD_LISTS] = {
   { CT_WORDS_MENUS,      80,  10,   9, 0, ownKind,      1, "", ", the Item menu" },
   { CT_WORDS_MENUS,      90,  27, 128, 1, ownChapter,   1, "", ", the Save and Load menus" },
   { CT_WORDS_MENUS,     120,   8,  72, 1, ownEra,       1, "", ", the Save and Load menus" },
-  { CT_WORDS_MENUS,     130,  50,  56, 1, ownConfig,    0, "", ", the Config menu's bar" } };
+  { CT_WORDS_MENUS,     130,  50,  56, 1, ownConfig,    0, "", ", the Config menu's bar" },
+  { CT_WORDS_MENUS,       0, LABELS, 0, 0, ownLabel,    1, "", "" },
+  { CT_WORDS_MENUS,      76, LABEL_LINES, 0, 1, ownLabelLine, 1, "", "" } };
 
 static const List* listOf(int file, int number) {
   for (int k = 0; k < CT_WORD_LISTS; k++)
@@ -142,6 +170,8 @@ static int wide(const uint8_t* font, const char* s) {      // in points, a word 
 }
 static int roomOf(const uint8_t* font, const List* l, int i) {
   const int k = (int)(l - LIST); char own[LINE];
+  if (k == CT_LIST_LABELS) return LABEL[i].room;
+  if (k == CT_LIST_LABEL_LINES) return LABEL_LINE[i].room;
   if (k == CT_LIST_TECHS) return l->room - (CtRomByte(NULL, 0, ROM_TECH_NAMES + (long)i * NAME_BYTES) == 0x2F);   // (the star takes a cell)
   if (k == CT_LIST_TECH_LINES && i >= TABS) return 136;    // (a tab's name begins at 96)
   if (k != CT_LIST_CONFIG || i >= CONFIG_NAMES) return l->room;
@@ -248,10 +278,60 @@ static void configBar(CtFrameConfigMenu* c) {              // the value stands a
   if (!c->barValue[0] || !CtWordTyped(CT_LIST_CONFIG, c->barValueId, NULL, CtWordLetters(c->barValue), CtWordLetters(own), whole, sizeof whole)) return;
   cut(g_font, CONFIG_RIGHT - c->barValueX, 1, whole, c->barValue, sizeof c->barValue);
 }
+static int label(const char* own, char* out, int cap) {
+  return CtWordInPlaceOf(CT_LIST_LABELS, own, out, cap) || CtWordInPlaceOf(CT_LIST_LABEL_LINES, own, out, cap);
+}
+// ...and those of a tilemap: a cell is its attributes and a character's code.
+static int cellBlank(uint16_t w) { w &= 0x3FF; return !w || w == 0xEF || w == 0xFF; }
+static char cellLetter(uint16_t w) { return cellBlank(w) || (w & 0x3FF) >= 0x100 ? ' ' : letter((uint8_t)w); }
+static void cellsWrite(uint16_t* cell, int n, const char* s) {   // the words, then blanks
+  const uint16_t attr = cell[0] & 0xFC00;
+  for (int i = 0, mark = 0; i < n;) {
+    int code = 0xFF;
+    if (*s && ctTextIsMark((uint8_t)*s)) { mark = (uint8_t)*s++; continue; }
+    if (*s) for (code = 0xA0; code < 0xF4 && letter((uint8_t)code) != *s; code++) {}
+    if (*s) s++;
+    if (code == 0xF4) code = 0xFF;
+    cell[i] = (uint16_t)((code == 0xFF ? cell[i] & 0xFC00 : attr) | (mark ? CtMarkCode(code, mark) : code));
+    mark = 0; i++;
+  }
+}
+static void cells(uint16_t* cell, int n, int name) {
+  char own[40], mine[CT_WORD_CELLS];
+  if (!packOn() || n >= (int)sizeof own) return;
+  for (int i = 0; i < n; i++) own[i] = cellLetter(cell[i]);
+  own[n] = 0;
+  if (name) {
+    for (int k = n; k && own[k - 1] == ' ';) own[--k] = 0;
+    if (CtWordInPlaceOf(CT_LIST_ITEMS, own, mine, sizeof mine)) cellsWrite(cell, n, mine);
+    return;
+  }
+  for (int i = 0; i < n;) {                                // a whole label, and the blanks up to the next thing
+    const Label* l = NULL; int room;
+    for (int k = 0; k < LABELS && !(i && own[i - 1] != ' '); k++) {
+      const int m = (int)strlen(LABEL[k].own);
+      const char* const s = LABEL[k].own; const char after = strncmp(own + i, s, (size_t)m) ? 'A' : own[i + m];
+      if (!(after >= 'A' && after <= 'Z') && !(after >= 'a' && after <= 'z') && (!l || m > (int)strlen(l->own))) l = &LABEL[k];   // (a number may follow at once)
+    }
+    if (!l) { i++; continue; }
+    for (room = (int)strlen(l->own); i + room < n && cellBlank(cell[i + room]); room++) {}
+    if (room > l->room) room = l->room;
+    if (CtWordInPlaceOf(CT_LIST_LABELS, l->own, mine, sizeof mine)) cellsWrite(cell + i, room, mine);
+    i += room;
+  }
+}
+static void shopRows(CtFrameShop* s) {                     // the rows as VRAM holds them: the equip sub-mode's gear, sheet and candidates
+  uint16_t* const all[2] = { s->bg1[0], s->bg3[0] }; static const int ROWS[2] = { CT_SHOP_BG1_ROWS, CT_SHOP_BG3_ROWS };
+  for (int k = 0; k < 2; k++) for (int i = 0; i < ROWS[k] * 32; i++) if ((all[k][i] & 0x3FF) >= CT_MARK_TILES) all[k][i] = 0xFF;   // (drawn as nothing; now accents)
+  for (int k = 0; k < 4; k++) cells(&s->bg1[33 + 2 * k][19], 10, 1);
+  for (int r = 40; r < CT_SHOP_BG1_ROWS; r++) cells(&s->bg1[r][15], 16, 0);
+  for (int r = 7; r <= 23; r += 2) cells(&s->bg3[r][3], 10, 1);
+}
 const CtFrameMenu* CtWordPackMenu(const CtFrameMenu* f) {
+  static const CtMenuWords WORDS = { label, cells };
   static CtFrameMenu my;
   if (!packOn()) return f;
-  my = *f;
+  my = *f; my.host.words = &WORDS;
   const uint8_t* const mem = f->host.mem;
   switch (f->kind) {
     case CT_MENU_PIC_ITEM:
@@ -272,7 +352,11 @@ const CtFrameMenu* CtWordPackMenu(const CtFrameMenu* f) {
       for (int k = 0; k < 3; k++) named(CT_LIST_CHAPTERS, my.save.slot[k].title, LINE);
       named(CT_LIST_ERAS, my.save.sum.era, LINE);
       break;
-    default: return f;
+    case CT_MENU_PIC_SHOP:
+      itemLine(my.shop.descId, my.shop.desc);
+      shopRows(&my.shop);
+      break;
+    default: break;
   }
   return &my;
 }
@@ -299,7 +383,8 @@ static int fileWrite(const char* folder, int file, const uint8_t* font, int* kep
     if (n <= 0 || (k == CT_LIST_CONFIG && n == 1)) continue;   // (a number alone is no word)
     made++;
     if (!f) continue;
-    fprintf(f, "\n# %d %s%s\n[%03d]\n", roomOf(font, &LIST[k], i), LIST[k].points ? "points" : "letters", LIST[k].where, LIST[k].first + i);
+    fprintf(f, "\n# %d %s%s\n[%03d]\n", roomOf(font, &LIST[k], i), LIST[k].points ? "points" : "letters",
+            k == CT_LIST_LABELS ? LABEL[i].where : k == CT_LIST_LABEL_LINES ? LABEL_LINE[i].where : LIST[k].where, LIST[k].first + i);
     ctTextOut(f, own, n);
     fputc('\n', f);
   }

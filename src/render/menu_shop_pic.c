@@ -9,6 +9,7 @@
 #include "tables/menu_loader.h"       // the description line's colours (ctLoaderVwfTone)
 #include "tables/menu_wingrad.h"      // the window-gradient lists' numbers
 #include "tables/menu_arrow.h"        // the down arrow
+#include "marks8.h"
 #include "menu_priv.h"
 
 // BG2 = the captured chrome (menu_shop.h) under the gradient list FF/BC53. BG1 = the ROM's text buffer $7E:2E00,
@@ -120,8 +121,10 @@ static int shopBg1V(const CtMenuHost* h, const CtFrameShop* f, int L, int col) {
 static void shopCellLine(const CtMenuHost* h, uint8_t* fb, int y, int x0, uint16_t w, int gy) {
   int tile = w & 0x3FF, pl = (w >> 10) & 7;
   if (tile == 0 || tile == 0xEF || tile == 0xFF) return;                        // blank cells
+  uint8_t own[16];
   const uint8_t* g = (tile < 0x100) ? h->menuFont2bpp + tile * 16
-                   : (tile < 0x188) ? ctShopNarrowTiles[tile - 0x100] : NULL;
+                   : (tile < 0x188) ? ctShopNarrowTiles[tile - 0x100]
+                   : (tile >= CT_MARK_TILES && h->words) ? CtMarkTile(h->menuFont2bpp, tile, own) : NULL;   // (a pack's accents)
   if (!g) return;
   const uint8_t (*P)[3] = ctShopTextPal[pl];
   int b0 = g[gy * 2], b1 = g[gy * 2 + 1];
@@ -167,6 +170,18 @@ static void shopDrawBg3(const CtMenuHost* h, uint8_t* fb, const CtFrameShop* f) 
   }
 }
 
+// A pack's words in the cells composed here. (The rows copied from VRAM have theirs in the part: wordpack.c.)
+static void shopWords(const CtMenuHost* h, const CtFrameShop* f, ShopBg1* b) {
+  if (!h->words) return;
+  h->words->cells(&b->w[6][2], 12, 0);                                           // Buy, Sell, Equip
+  h->words->cells(&b->w[13][2], 12, 0);                                          // the "Owned" and "Equipped" numbers' names
+  h->words->cells(&b->w[16][2], 12, 0);
+  for (int r = 0; r < f->rowN; r++) if (f->row[r].id) h->words->cells(&b->w[5 + 2 * r][15], 10, 1);
+  if (!f->qtyOpen) return;
+  h->words->cells(&b->w[55][16], 10, 1);
+  h->words->cells(&b->w[61][15], 16, 0);                                         // Attack, Defense
+}
+
 void CtMenuDrawShop(const CtMenuHost* host, uint8_t* fb, const CtFrameShop* f) {
   if (!host || !fb) return;
   CtMenuHost art = *host; art.mem = NULL;                   // (the text and the art alone)
@@ -205,6 +220,7 @@ void CtMenuDrawShop(const CtMenuHost* host, uint8_t* fb, const CtFrameShop* f) {
       sbRomStr(&b, h, f, sbRomStrAddr(h, 0x3B), 26, 61, 0);                      // {$0D4D fmt 21}
     } else sbRomStr(&b, h, f, sbRomStrAddr(h, 0x38), 14, 61, 0);                 // 16 blanks
   }
+  shopWords(h, f, &b);
   // The rows the ROM writes once and reads back, as VRAM holds them (f->bg1): row 2 (the "E" markers) and rows
   // 24/25 (the party panel: C2/DC1E's icons, C2/DE21's numbers, C2/EC93's dims), rows 32-47 (the equip sub-mode's gear
   // and stat rows, shown only by the equip set's bands).
@@ -215,7 +231,7 @@ void CtMenuDrawShop(const CtMenuHost* host, uint8_t* fb, const CtFrameShop* f) {
   // palette.
   if (f->desc[0]) {
     if (h->vwfDraw) h->vwfDraw(fb, f->desc, SHOP_DESC_X, SHOP_DESC_Y, ctLoaderVwfTone);   // C2/FA49 is a VWF render
-    else { mDim = 4; mText(h, fb, f->desc, SHOP_DESC_X, SHOP_DESC_Y); mDim = 0; }
+    else { mDim = 4; mTextRaw(h, fb, f->desc, SHOP_DESC_X, SHOP_DESC_Y); mDim = 0; }
   }
   // OBJ prio 2: the party (C2/DC1E: block x = C2/DC74[k] = 0x20 * (k + 1), y = 0xC0; OAM attr 22/24; FF/F628's halved
   // palette on a dimmed member), then BG1 prio 1 (every text cell, attr 20/21/29/3D) over them, then OBJ prio 3: the

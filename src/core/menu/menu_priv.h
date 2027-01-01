@@ -24,7 +24,9 @@ void mChromeTM(const MenuChromeLook* look, uint8_t* fb, const uint16_t* tm, int 
 // ...a menu screen's own: screen 0 = the ribbon (opt 0..5 picks that option's layout), 1..6 = the entered screen.
 void CtMenuChrome(const MenuChromeLook* look, uint8_t* fb, int screen, int opt, int mode);
 void CtMenuChromeEquip(const MenuChromeLook* look, uint8_t* fb);      // ...the gear select's (three boxes on the left)
-void mText(const CtMenuHost* h, uint8_t* fb, const char* s, int x, int y);
+void mText(const CtMenuHost* h, uint8_t* fb, const char* s, int x, int y);      // a label: a pack may have another word for it
+void mTextRaw(const CtMenuHost* h, uint8_t* fb, const char* s, int x, int y);   // a name: as it is
+const char* mLabel(const CtMenuHost* h, const char* s, char* buf, int cap);     // `s`, or the pack's word written into `buf`
 void mBlitRGBA(uint8_t* fb, const unsigned char* rgba, int w, int hh, int x0, int y0);
 void mBlitRGBAFlipV(uint8_t* fb, const unsigned char* rgba, int w, int hh, int x0, int y0);
 int mItemDesc(int id, char* out, int cap);                         // an item's stored description (CC/2EB1)

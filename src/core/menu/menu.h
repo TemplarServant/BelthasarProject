@@ -24,6 +24,13 @@ typedef struct CtMenuPanel {
   int hpMaxDim;              // the max HP's own mDim palette (0 = the panel's)
 } CtMenuPanel;
 
+// A pack's words for the fixed ones of the menus (src/mods/wordpack.c gives them).
+typedef struct CtMenuWords {
+  int  (*label)(const char* own, char* out, int cap);   // in place of the game's `own`; 0 = the pack has none
+  void (*cells)(uint16_t* cell, int n, int name);       // in `n` cells of a tilemap's row: `name` = an item's name fills them, else
+                                                        //   labels stand among them
+} CtMenuWords;
+
 typedef struct CtMenuHost {
   const uint8_t* mem;        // the engine's $7E image (sheets/party/gold/clock live here); the renderers only read it
   const uint8_t* glb;        // the engine's $7F image: the Form screen reads $7F:01DF, the locked-member mask
@@ -82,6 +89,7 @@ typedef struct CtMenuHost {
   // (NULL: the init's black).
   CtFrameMenuWindows windows;
   const CtFrameMenuWeapons* weapons;
+  const CtMenuWords* words;    // NULL = the game's own
 } CtMenuHost;
 
 // Ribbon cursor step. C2/E9E5 reads the neighbour graph at $7E9380 (+2 Up, +3 Dn, +4 Lf, +5 Rt); for the six-in-a-

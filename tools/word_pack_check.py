@@ -9,8 +9,9 @@
     python tools/word_pack_check.py [<scene> ..]          (all of them: no name)
     python tools/word_pack_check.py --look <folder> <scene> <frame> ..      the changed pictures of these frames, as PNG files
 
-A scene is a line of SCENES: a battery file, the buttons, the frames, the first one looked at and the places (x0, y0, x1, y1) the
-words of the game's screens may stand in. A new list of words needs none of its own here: `reworded` changes every file there is.
+A scene is a line of SCENES: a battery file (or a field's memory), the buttons, the frames, the first one looked at, the places (x0, y0,
+x1, y1) the words of the game's screens may stand in, and more of the environment. The members of a battery are named after labels,
+which the pack changes: their names stand in no place, so one that changes with the label is seen. A new list of words needs none of its own here: `reworded` changes every file there is.
 """
 import glob
 import os
@@ -21,18 +22,63 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import vwf_cost_proto  # noqa: E402  (slot_sum: FF/FBE7's checksum)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(ROOT, 'build', 'Belthasar.exe')
 OMEN = 'saves/public/fantasyanime/ctsave15-black_omen.srm'        # three saves; the party of three stands in a room
+CASTLE = 'saves/public/fantasyanime/ctsave06-magus_castle.srm'    # weapons in the bag, techs still to learn
 MENU = 'n:198,s:1,n:125,a:1,n:200,m:2,n:60'                       # the last save loaded, the menu open (frame 588)
+NAMES = ['Armor', 'Save', 'Erase', 'Menu', 'Yes', 'No', 'Equip']      # the members'
+SHOP = 'saves/field_re/shop90.lakewram'                           # the fair's merchant before the party (tools/fixtures.py makes it)
+BAG = '2401=9D,2501=01,2402=A8,2502=01,2403=02,2503=02'           # two rings and two swords: gear to compare, and a weapon to sell
+
+
+def panel(x, y):
+    """A member's panel, its text at x: LV, HP and MP. The name between them is the player's."""
+    return [(x + 48, y, x + 64, y + 8), (x, y + 8, x + 24, y + 24)]
+
+
+def saved(y):
+    """What the Save and Load menus say of a save, from line y: the era, TIME, G, Save, and three members."""
+    return [(32, y - 6, 104, y + 18), (24, y + 20, 64, y + 28), (96, y + 36, 104, y + 44), (24, y + 52, 64, y + 60)] + party(y)
+
+
+def party(y):
+    return [p for k in range(3) for p in ((192, y - 4 + 24 * k, 208, y + 4 + 24 * k), (144, y + 4 + 24 * k, 160, y + 12 + 24 * k),
+                                          (192, y + 4 + 24 * k, 216, y + 12 + 24 * k))]
+
+
+HEADER = [(56, 32, 136, 40), (152, 32, 232, 40)]                  # Use/Move, Organize
+BAGS = HEADER + [(48, 84, 128, 208), (160, 84, 232, 208)]
+TECHS = panel(40, 24) + [(40, 48, 96, 56), (144, 52, 240, 156), (24, 174, 232, 196)]
+MERCHANT = [(24, 48, 104, 56), (32, 104, 96, 112), (32, 128, 96, 136)]   # Buy and Sell or Equip, Owned, Equipped
+TITLES = (80, 36, 208, 132)
 SCENES = {
-    'load': (OMEN, 'n:198,s:1,n:125,u:1,n:19,u:1,n:19', 370, 198, [(80, 36, 208, 132), (32, 144, 104, 168)]),
-    'item': (OMEN, MENU + ',r:2,n:20,a:2,n:60,d:2,n:40,d:140,n:60,u:2,n:30', 950, 605, [(48, 84, 128, 208), (160, 84, 232, 208), (24, 54, 232, 72)]),
+    'load': (OMEN, 'n:198,s:1,n:125,u:1,n:19,u:1,n:19', 370, 198, [(104, 23, 184, 31), TITLES] + saved(149)),
+    'item': (OMEN, MENU + ',r:2,n:20,a:2,n:60,d:2,n:40,d:140,n:60,u:2,n:30', 950, 605, BAGS + [(24, 54, 232, 72)]),
     'equip': (OMEN, MENU + ',a:2,n:40,a:2,n:40,d:2,n:20,a:2,n:60,d:2,n:60,d:60,n:20,b:2,n:60,b:2,n:60', 1030, 588,
-              [(24, 60, 104, 208), (144, 76, 224, 128), (24, 180, 232, 204)]),
-    'tech': (OMEN, MENU + ',r:2,n:12,r:2,n:30,a:2,n:60,a:2,n:60,d:2,n:60,r:2,n:60,d:2,n:60,r:2,n:40', 1000, 620, [(144, 52, 240, 156), (24, 174, 232, 196)]),
-    'config': (OMEN, MENU + ',r:2,n:12,r:2,n:12,r:2,n:12,a:2,n:60,d:2,n:60,a:2,n:40,r:2,n:40,a:2,n:60', 900, 640, [(48, 180, 232, 204)]),
-    'save': (OMEN, MENU + ',l:2,n:30,a:2,n:60,d:2,n:60', 740, 610, [(80, 22, 208, 112), (32, 134, 104, 158)]),
+              [(24, 60, 104, 208), (144, 76, 224, 128), (24, 180, 232, 204), (176, 64, 216, 72), (120, 132, 152, 164), (176, 132, 216, 164),
+               (120, 168, 208, 176), (120, 184, 168, 200), (24, 176, 64, 184), (96, 192, 104, 200)] + panel(24, 24) + panel(24, 72) + panel(24, 120)),
+    'tech': (OMEN, MENU + ',r:2,n:12,r:2,n:30,a:2,n:60,a:2,n:60,d:2,n:60,r:2,n:60,d:2,n:60,r:2,n:40', 1000, 620,
+             TECHS + panel(40, 72) + panel(40, 120) + [(40, 96, 96, 104), (40, 144, 96, 152)]),
+    'config': (OMEN, MENU + ',r:2,n:12,r:2,n:12,r:2,n:12,a:2,n:60,d:2,n:60,a:2,n:40,r:2,n:40,a:2,n:60', 900, 640,
+               [(48, 180, 232, 204), (144, 32, 184, 40), (192, 32, 232, 40), (144, 80, 176, 88), (144, 100, 200, 168)]),
+    'save': (OMEN, MENU + ',l:2,n:30,a:2,n:60,d:2,n:60', 740, 610, [(80, 22, 208, 112)] + saved(140)),
+    'info': (CASTLE, MENU + ',r:2,n:20,a:2,n:60' + ',d:2,n:12' * 17 + ',a:2,n:30,a:2,n:60,b:2,n:30' + ',d:2,n:12' * 3 + ',a:2,n:30,a:2,n:60', 1160, 900, BAGS + [(24, 54, 232, 72), (144, 96, 160, 112), (144, 176, 192, 184)]),
+    'need': (CASTLE, MENU + ',r:2,n:12,r:2,n:30,a:2,n:60,a:2,n:60,d:2,n:40,d:2,n:40,d:2,n:40,d:2,n:40,d:2,n:40,d:2,n:40', 980, 700,
+             TECHS + [(40, 72, 120, 80), (40, 88, 80, 96)]),
+    'form': (OMEN, MENU + ',l:2,n:12,l:2,n:30,a:2,n:60', 720, 650, panel(72, 24) + panel(72, 72) + panel(72, 120) + [(104, 184, 168, 192)]),
+    'saveask': (OMEN, MENU + ',l:2,n:30,a:2,n:60,a:2,n:60,b:2,n:30', 760, 690, [(80, 22, 208, 112), (188, 28, 228, 60), (200, 64, 232, 88)] + saved(140)),
+    'erase': (OMEN, 'n:198,s:1,n:125', 480, 410, [(104, 23, 184, 31), TITLES, (188, 53, 228, 85), (200, 89, 232, 113)] + saved(149), {'CT_HOLDBTN2': 'C@400:2'}),
+    'plus': (OMEN, 'n:198,s:1,n:125,u:1,n:19,u:1,n:19,u:1,n:19,r:1,n:20,a:1,n:60,u:1,n:30', 490, 340,
+             [(40, 23, 120, 31), (144, 23, 232, 31), TITLES, (32, 165, 104, 197)] + saved(149), {'finished': 1}),
+    'shop': (SHOP, 'n:10,a:1,n:150,a:1,n:40,a:1,n:40,b:1,n:30,b:1,n:30,r:1,n:30,a:1,n:40,a:1,n:40,b:1,n:20,d:1,n:30,d:1,n:30,d:1,n:20,a:1,n:40', 620, 60,
+             MERCHANT + [(120, 48, 200, 148), (128, 72, 208, 80), (136, 120, 192, 128)], {'CT_POKEWRAM': BAG}),
+    'shopgear': (SHOP, 'n:10,a:1,n:50,d:1,n:90,a:1,n:90,u:1,n:30,a:1,n:30,d:1,n:30,u:1,n:30,a:1,n:30,d:1,n:30,b:1,n:30', 480, 60,
+                 MERCHANT + [(24, 48, 104, 148), (152, 48, 232, 96), (128, 100, 160, 136), (184, 100, 224, 136), (128, 136, 216, 144), (24, 16, 232, 36)],
+                 {'CT_POKEWRAM': BAG}),
 }
 
 
@@ -44,15 +90,38 @@ def game(args, **env):
                           encoding='utf-8', errors='replace', timeout=300).stdout
 
 
+def text(s):
+    """A name in the game's letters."""
+    return bytes(ord(c) - ord('a') + 0xBA if c.islower() else ord(c) - ord('A') + 0xA0 for c in s)
+
+
+def battery(save, to, finished):
+    """The battery with the members named after labels, which a pack changes: theirs must stay. `finished`: New Game + is there."""
+    with open(os.path.join(ROOT, save), 'rb') as f:
+        d = bytearray(f.read())
+    for slot in range(3):
+        for i, name in enumerate(NAMES):
+            at = slot * 0x0A00 + 0x05B0 + i * 6
+            d[at:at + 6] = text(name).ljust(6, b'\0')
+        d[0x1FF0 + 2 * slot:0x1FF2 + 2 * slot] = vwf_cost_proto.slot_sum(bytes(d), slot).to_bytes(2, 'little')
+    if finished:
+        d[0x1FE2] = 0xFF
+    with open(to, 'wb') as f:
+        f.write(d)
+
+
 def play(tmp, scene, pack):
     """The scene's pictures by frame, and the game's memory on some of them."""
-    save, script, frames, first, _ = SCENES[scene]
+    save, script, frames, first = SCENES[scene][:4]
+    more = dict(SCENES[scene][5]) if len(SCENES[scene]) > 5 else {}
     pre, sram, ram = os.path.join(tmp, 'shot'), os.path.join(tmp, 'cart.srm'), os.path.join(tmp, 'ram')
-    shutil.copyfile(os.path.join(ROOT, save), sram)
+    if save.endswith('.srm'):
+        battery(save, sram, more.pop('finished', 0))
+    start = ['--boot'] if save.endswith('.srm') else ['--scene', '5', '--loadwram', save]
     env = {'CT_ART_PACK': pack} if pack else {}
-    game(['--boot', '--selftest', os.path.join(tmp, 'last.raw'), '--frames', str(frames), '--walkscript', script], CT_SRAM=sram,
+    game(start + ['--selftest', os.path.join(tmp, 'last.raw'), '--frames', str(frames), '--walkscript', script], CT_SRAM=sram,
          CT_SETTINGS=os.path.join(tmp, 'none.ini'), CT_WIDESHOTS=pre, CT_WIDESHOTS_EVERY='1', CT_WIDESHOTS_FROM=str(first),
-         CT_DUMPLIST=ram, CT_DUMPLIST_AT=','.join(str(n) for n in range(first, frames, 20)), **env)
+         CT_DUMPLIST=ram, CT_DUMPLIST_AT=','.join(str(n) for n in range(first, frames, 20)), **env, **more)
     pics = {}
     for p in glob.glob(pre + '_f*.raw'):
         with open(p, 'rb') as f:

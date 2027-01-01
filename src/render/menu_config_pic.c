@@ -26,7 +26,7 @@ static const uint8_t* const cfgIcon[10] = {
 void mBarVwf(const CtMenuHost* h, uint8_t* fb, const char* s, int x, int y,
                     const uint8_t tone[4][3]) {
   if (h->vwfDraw) { h->vwfDraw(fb, s, x, y, tone); return; }
-  mText(h, fb, s, x, y);            // no VWF on this host -> the 8x8 menu font
+  mTextRaw(h, fb, s, x, y);         // no VWF on this host -> the 8x8 menu font
 }
 // The columns of each line that the ribbon's window 2 keeps out of the colour math (C2/9B92, the table at FF/BAAA): its
 // command box, x 64..191 on lines 96..143. 0 without the ROM. menu2_config_toggles.md.

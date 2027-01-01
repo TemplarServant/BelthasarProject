@@ -7,7 +7,7 @@
 // Only what is drawn changes: the game counts, types and waits by its own words. An entry that is not there, is empty or is the
 // game's own leaves the game's drawing as it is. What is wider than its place is cut at a whole letter.
 //
-// menus.txt's numbers are fixed, a released pack counts on them: 0-79 the labels, 80-89 the kinds of item, 90-119 the chapters,
+// menus.txt's numbers are fixed, a released pack counts on them: 0-50 the labels, 76-77 those of the proportional font, 80-89 the kinds of item, 90-119 the chapters,
 // 120-127 the eras, 130-189 the strings of the Config bar, 190-199 the exchange's and the battle mode's texts.
 #ifndef CT_WORDPACK_H
 #define CT_WORDPACK_H
@@ -18,7 +18,7 @@ enum { CT_WORDS_ITEMS, CT_WORDS_ITEM_LINES, CT_WORDS_TECHS, CT_WORDS_TECH_LINES,
 enum { CT_WORDS_FIRST = 0x1000000 };                        // textpack.c's table of word file k is this + k
 // The lists the entries make: a file's, or a part of menus.txt.
 enum { CT_LIST_ITEMS, CT_LIST_ITEM_LINES, CT_LIST_TECHS, CT_LIST_TECH_LINES, CT_LIST_ENEMIES, CT_LIST_ENEMY_TECHS, CT_LIST_MESSAGES, CT_LIST_PLACES,
-       CT_LIST_KINDS, CT_LIST_CHAPTERS, CT_LIST_ERAS, CT_LIST_CONFIG, CT_WORD_LISTS };
+       CT_LIST_KINDS, CT_LIST_CHAPTERS, CT_LIST_ERAS, CT_LIST_CONFIG, CT_LIST_LABELS, CT_LIST_LABEL_LINES, CT_WORD_LISTS };
 
 // The menu with the pack's words: `f` itself when the pack has none, else a copy, good until the next call.
 const CtFrameMenu* CtWordPackMenu(const CtFrameMenu* f);
