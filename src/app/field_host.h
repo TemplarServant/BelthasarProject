@@ -2,6 +2,7 @@
 // program; the engine does not include it.
 #ifndef CT_FIELD_HOST_H
 #define CT_FIELD_HOST_H
+#include "host_clock.h"
 #include <stdio.h>
 #include <stdint.h>
 #include "field_canvas.h"
@@ -21,7 +22,6 @@ typedef struct {
       *atbSel, *atbSelShot, *atbSelShotAt, *tbTrace;
 } HostDbg;
 extern HostDbg dbg;
-extern int g_ruleAudio;
 extern int g_hostInteractive;
 void hostNoticeBrief(const char* text);   // ...or three, never over a longer one
 void hostNotice(const char* text);   // src/app/field.c: a few lines over the picture for ten seconds
@@ -34,7 +34,6 @@ extern CtFrameTextBox g_frameTextBox;        // this frame's text box lines (fra
 void fieldFramePaletteFill(CtFramePalette* p, const uint8_t* cgram);   // (field_frames.c) the part from the 512-byte image
 extern CtAudio* g_fieldAudio;
 
-int hostSoundInstant(void);
 int hostKeepMusic(void);
 uint32_t ctFnv32(const uint8_t* p, size_t n);
 FILE* mapEditsOpen(void);

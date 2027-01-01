@@ -14,12 +14,10 @@ void fieldMenuCloseFrame(FieldMain* fm);
 void fieldMenuFrame(FieldMain* fm);
 
 // field.c's, used here
-extern int g_sndPaced;                 // a paced real-time host: the SPC runs one frame per displayed frame
 void mtSnapshot(CtScene* vm, double px, double py, int pz, int pfac, MtSnap* o);
 void menuShellPrelude(uint8_t* m, const char* who);
 int menuExchBusy(void);
 long loadSinkWall(int sp);
-int hostSyncFree(void);
 void fieldRingMenuOpen(int exch, int loader, int mb);
 void costSig(const char* what, int frame, int arg);
 #endif

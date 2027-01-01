@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include "field_ops.h"
+#include "timing_rule.h"
 #include "move.h"
 #include "ct_vm.h"
 #include "ct_need.h"
@@ -1730,9 +1731,7 @@ CtScene* CtSceneCreate(const uint8_t* raw0, int rawLen, const uint8_t* gmem, int
 static int g_vmRuleIfast = -1;
 void CtSceneSetRuleIfast(int on) { g_vmRuleIfast = on ? 1 : 0; }
 static int vmRuleIfast(void) {
-  if (g_vmRuleIfast < 0) { const char* h = getenv("CT_ORACLE_NMION_HOLD"), *f = getenv("CT_ORACLE_IFAST");
-                           g_vmRuleIfast = (!(h && *h == '0') && !(f && *f == '0')); }
-  return g_vmRuleIfast;
+  return g_vmRuleIfast < 0 ? fieldRuleIfast() : g_vmRuleIfast;
 }
 // C0/21E1's entries that run inside the pass and return to it (0B and 0C, with frame loops of their own, are the tick's).
 static void ct21E1Entry(CtScene* sc, int st39) {

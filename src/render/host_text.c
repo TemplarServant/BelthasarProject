@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <math.h>
 #include "SDL.h"
+#include "timing_rule.h"
 #include "romview.h"
 #include "scene.h"
 #include "assets.h"
@@ -470,7 +471,7 @@ void drawTextBox(uint8_t* fb, const uint8_t* font, const CtFrameTextBox* tb) {
 // costs no frames (CLAUDE.md, the zelda3 model); CT_ORACLE_NMION_HOLD=0 brings back the old one-frame valve's four
 // frames, for measurement only.
 int nameBuildFrames(void) {
-  static int v = -1; if (v < 0) { const char* e = getenv("CT_ORACLE_NMION_HOLD"); v = !(e && *e == '0') ? 0 : 4; } return v;
+  return fieldRuleNmiOnHold() ? 0 : 4;
 }
 
 // The naming screen's art, which its drawer (menu_name_pic.c) and the menu take through the menu's host.

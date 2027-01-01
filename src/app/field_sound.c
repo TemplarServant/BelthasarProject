@@ -231,9 +231,7 @@ void raceSndApu(void* c, uint8_t pitch) {
 // The frames the stage's last song post (C3/09A4's JSL C7/0004) kept the CPU in the driver's handshake: the NMIs it crossed
 // on the host's own sound processor. `$0388` stays set through them (the race's win reads it: $7E:4677 / $7E:4755).
 int raceSndPostFrames(void* c) {
-  (void)c; int fr = 0;
-  if (g_fieldAudio) CtAudioLastPostRaster(g_fieldAudio, &fr, NULL, NULL);
-  return fr;
+  (void)c; return hostPostFrames();
 }
 // A script's `F5` (C3/0C2A) reads the SPC's output port 2 -- the song's marker -- off the host's own sound processor.
 uint8_t raceSndPort(void* c, int n) {

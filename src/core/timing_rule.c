@@ -33,3 +33,8 @@ int costBiased(const char* cls, int frame, int v, int floor) {
   printf("costbias: %s f%d %d -> %d\n", cls, frame, v, r);
   return r;
 }
+
+int    cpuFramesWhole(long cpu) { return (int)(cpu / CT_LOAD_FRAME_CYCLES); }
+int    cpuFramesBegun(long cpu) { return (int)((cpu + CT_LOAD_FRAME_CYCLES - 1) / CT_LOAD_FRAME_CYCLES); }
+long   cpuOfMaster(long master) { return (long)((double)master * (double)CT_LOAD_FRAME_CYCLES / CT_FRAME_MASTER); }
+double masterOfCpu(long cpu) { return (double)cpu * CT_FRAME_MASTER / CT_LOAD_FRAME_CYCLES; }

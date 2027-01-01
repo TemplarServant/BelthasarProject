@@ -20,6 +20,8 @@ typedef struct Snes Snes;   // (the oracle beside the game, a check: field_lock.
 #include "world_run.h"
 #include "menu_session.h"
 #include "lead_step.h"
+#include "load_clock.h"
+#include "fight_end.h"
 #include "room_loop.h"
 #include "room_pause.h"
 #include "timing_rule.h"   // CT_LOAD_FRAME_CYCLES
@@ -71,6 +73,8 @@ typedef struct FieldMain {
   int menuTest;
   CtDefeat defeat;                // a lost fight's way to the reset (room_loop.h)
   CtLeaving leaving;              // op 0xFF's fade before the program it jumps to
+  CtLoadClock load;               // the frames the load of a place takes (load_clock.h)
+  CtFightEnd fightEnd;            // the waits a fight begins and ends with (fight_end.h)
   CtLead lead;                    // the one the player walks: where, which way, this frame's step (lead_step.h)
   CtMenuSession menu;             // the menu that is open: where its hands stand, its tasks (menu_session.h)
   const char *btWramPath;
@@ -123,19 +127,11 @@ typedef struct FieldMain {
   int gameOver;
   int battlePhase;
   CtBattleHost liveHost;
-  int battleReturnHold;
-  int battleReturnWait;
-  int battleReturnStall;
   int fieldIrqPreFlip;
   int fieldIrqLoadPrev;
   int fieldIrqCommit;
-  int battleExitPoll;
-  int battleBootPostAt;
-  int battleTailLeft;
   int coldResetHold;
   int haltColour;                          // C0/2E1E's plain screen (CGRAM 0), the machine stopped; 0 = none
-  long coldResetCyc;
-  long coldResetWall;
   uint8_t battleInidisp;
   uint8_t *menuFrozen;
   int seqSeen;
@@ -190,13 +186,6 @@ typedef struct FieldMain {
   int loadRamp;
   int loadRampSkip;
   int entrySweepPend;
-  long loadPostTotal;
-  CtLoadCost loadWalk;
-  long loadWalkCyc;
-  long load9dc3;
-  long loadW;
-  int loadW0;
-  int loadHold;
   int pendKind;
   int pendWorld;
   int pendDest;
@@ -241,7 +230,6 @@ typedef struct FieldMain {
   uint8_t tbLB[160];
   int choiceSel;
   int didSelect;
-  int powerOnLoad;
   int coldResetReq;
   const char *coldResetWhy;
   int loadAtTop;
@@ -377,7 +365,6 @@ extern FieldSaveBlock mSave;
 #define MENU_RIBBON() (!MENU_VIA_C8() && !fm->menu.exchOn)
 #define FIGHT_IRQ_LINE 211
 #define CT_TALL_HMAX 448                         // the display's picture's lines at most (hostDisplayPic: under 2 x 224)
-#define CT_OW_LOAD_REST  3087224L   /* 8.90 load frames, measured on world 0 */
 // The shared reboot's at-black pend from $0100-$0104 (C0/0000 -> C0/005D -> C0/0066 `LDX $0100`): main()'s reboots and
 // a native stage's end frame. Needs `fm` in scope.
 // C0/0069-007A compares by the sign: 0000-01EF and 81FF-FFFF are a location, 01F0-81EF the overworld, 81F0-81FE a stop on a plain

@@ -114,7 +114,7 @@ void fieldPauseInput(FieldMain* fm) {
   }
   if (!start || fm->menu.phase || !fm->f.vm || fm->inWorld || fm->battlePhase || fm->gameOver) return;
   if (!roomPauseMayStart(fm->s7, fm->f.vm) || fm->fade == 3 || fm->inLoadFade || fm->loadFadeEntry || fm->coldResetHold
-      || fm->battleReturnHold > 0 || fm->fieldHeld) return;
+      || fm->fightEnd.hold > 0 || fm->fieldHeld) return;
   roomPauseStart(fm->s7, fm->f.vm, CtJoypadPort(fm->padSerial));
   fm->menu.phase = MENU_PHASE_PAUSE; fm->fieldHeld = 1;
 }
@@ -518,8 +518,8 @@ void fieldMenuAbandon(FieldMain* fm) {
 // took it). The cold init cleared the WRAM they ran on and the boot goes on from location 0: nothing of them may reach a later
 // frame. reset.md.
 void fieldVisitsAbandon(FieldMain* fm) {
-  fm->battlePhase = 0; fm->battleExitPoll = 0; fm->battleTailLeft = 0; fm->battleBootPostAt = -1;
-  fm->battleReturnHold = 0; fm->battleReturnWait = -1; fm->battleReturnStall = 0;
+  fm->battlePhase = 0; fm->fightEnd.exitPoll = 0; fm->fightEnd.tail = 0; fm->fightEnd.bootPostAt = -1;
+  fm->fightEnd.hold = 0; fm->fightEnd.wait = -1; fm->fightEnd.stall = 0;
   fm->leaving.step = 0; fm->leaving.go = 0;
   if (fm->seqOpen > 0) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); }   // (a stage's VRAM is not the field's tilemaps)
   fm->gwN = NULL; fm->gwNState = 0; fm->gwPhase = 0; fm->gwId = -1;
@@ -583,7 +583,7 @@ void fieldPadFrame(FieldMain* fm) {
   const int seq = fm->f.vm ? CtSceneSequence(fm->f.vm) : -1;
   const int jumped = seq >= 0 && !fm->seqOpen && !CtEntry5StageHas((uint8_t)seq)
                      && (fm->leaving.step == LEAVE_BLACK || (!fm->leaving.step && !CtSceneFfFading(fm->f.vm)));
-  const int fightDeaf = fm->battlePhase && (fm->battleExitPoll || fm->battleTailLeft > 0 || CtBattleNmiDeaf(&fm->liveHost));
+  const int fightDeaf = fm->battlePhase && (fm->fightEnd.exitPoll || fm->fightEnd.tail > 0 || CtBattleNmiDeaf(&fm->liveHost));
   // A change of room committed on the frame before (C0/0C9A) loads from this frame on: C0/0B86 has the NMI off.
   const int loadFirst = !fm->inWorld && fm->pendKind && fm->fade == 1 && fm->fadeBri <= 0;
   if (fm->seqOpen > 0) {
@@ -637,8 +637,8 @@ void fieldMoveFrame(FieldMain* fm) {
 void fieldTransferConsumer(FieldMain* fm) {
   if (fm->f.vm) {                                          // the $0117 transfer consumer (ROM C0/1770-18D6):
     int ran = 0;                                       // inert unless the event VM set $0117 (op 0xD8/0xE5)
-    if (fm->battlePhase && fm->battleBootPostAt >= 0 && fm->frameNo >= fm->battleBootPostAt) {
-      fm->battleBootPostAt = -1;                           // C0/18A7 `JSL C1:0000` -> C0/1BAB (see the entry)
+    if (fm->battlePhase && fm->fightEnd.bootPostAt >= 0 && fm->frameNo >= fm->fightEnd.bootPostAt) {
+      fm->fightEnd.bootPostAt = -1;                           // C0/18A7 `JSL C1:0000` -> C0/1BAB (see the entry)
       fm->liveHost.bootApuFrames = fieldBattleBootPost(fm->audio, fm->f.vm); fm->liveHost.bootPostPending = 0;
     }
     if (fm->battlePhase) {
@@ -668,7 +668,7 @@ void fieldTransferConsumer(FieldMain* fm) {
         // (C0/1BB7) takes C0/1BD5 instead, `70 01`, the SFX set with no battle song (C7/08E3). Under the rule the post is
         // C1/0000's, two frames on: C0/177D, C0/1790-1797 and C0/188C wait before C0/18A7 `JSL C1:0000`
         // (battleBootBandArm).
-        if (fieldRuleNmiOnHold()) { fm->battleBootPostAt = fm->frameNo + 2; fm->liveHost.bootPostPending = 1; fm->liveHost.bootApuFrames = 0; }
+        if (fieldRuleNmiOnHold()) { fm->fightEnd.bootPostAt = fm->frameNo + 2; fm->liveHost.bootPostPending = 1; fm->liveHost.bootApuFrames = 0; }
         else fm->liveHost.bootApuFrames = fieldBattleBootPost(fm->audio, fm->f.vm);
         // The boot's first wait is that JSL (sequence_table.md 11.10): the cartridge's C1/0000 runs at `70`+2 and its
         // eighteen setup passes only after C7/0004 returns -- 13 frames for the demo's `70 01` sample set, ~55 for a song.
@@ -718,7 +718,7 @@ void fieldFadeFrame(FieldMain* fm) {
           CtAudioAdvance(fm->audio, g_loadSpcLead == 2 ? OW_EXIT_SPC_LEAD : g_loadSpcLead == 3 ? STAGE_END_SPC_LEAD :
                                 g_loadSpcLead == 4 ? REBOOT_SPC_LEAD : g_loadSpcLead == 5 ? STAGE_TEARDOWN_SPC_LEAD :
                                 g_loadSpcLead == 6 ? GATE_WARP_SPC_LEAD : LOAD_SPC_LEAD);
-        else if (fm->coldResetCyc && fm->audio) CtAudioAdvance(fm->audio, RESET_LOAD_SPC_LEAD);   // a reset's load: the scan and C0/005D first
+        else if (fm->load.resetCpu && fm->audio) CtAudioAdvance(fm->audio, RESET_LOAD_SPC_LEAD);   // a reset's load: the scan and C0/005D first
         g_loadSpcLead = 0;
         if (!fieldLoad(&fm->assets, &fm->f, fm->pendDest, gm)) {
           static char what[64]; snprintf(what, sizeof what, "the location %03X could not be loaded", fm->pendDest & 0xFFF);
@@ -742,7 +742,7 @@ void fieldFadeFrame(FieldMain* fm) {
           // cycles on loc 002) and before the host's own halves of C0/286C below write their part of the pass into it
           // (the doors, the chests' cells, the tilemap): the walk takes those arms itself, on the bytes the pass starts from.
           { long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
-            fm->loadWalkCyc = (rimg && fm->f.vm) ? ct_field_load_cycles(rimg, rl, CtWramSys(fieldWram()), fm->pendDest, &fm->loadWalk) : -1;
+            fm->load.walked = (rimg && fm->f.vm) ? ct_field_load_cycles(rimg, rl, CtWramSys(fieldWram()), fm->pendDest, &fm->load.walk) : -1;
             const char* dw = getenv("CT_LOADWALK_DUMP");   // CT_LOADWALK_DUMP=<prefix>: the WRAM the walk read, per load
             if (dw && *dw) { char fn[512]; snprintf(fn, sizeof fn, "%s_%03X.wram", dw, fm->pendDest);
               FILE* fo = fopen(fn, "wb"); if (fo) { fwrite(CtWramSys(fieldWram()), 1, 0x20000, fo); fclose(fo); } } }
@@ -763,7 +763,7 @@ void fieldFadeFrame(FieldMain* fm) {
           memset(g_collRam + 0x1D00, 0, 0x100);
           const int arrZ = fieldArrivalTileMode(&fm->f.C, fm->lead.px, fm->lead.py, fm->f.vm);   // C0/9DC3: $1D34, $0155 and the PCs' pairs from the
                                                           //   arrival tile (else a ladder's climb flag walks through the door)
-          fm->load9dc3 = ct_load_9dc3_cycles(g_collRam[FR_PROBE_CELL_PROP0], g_collRam[FR_PROBE_CELL_PLANE], g_collRam[FR_LEAD_VEL_REQ_Y]);   // ...and its arm's cost
+          fm->load.tile = ct_load_9dc3_cycles(g_collRam[FR_PROBE_CELL_PROP0], g_collRam[FR_PROBE_CELL_PLANE], g_collRam[FR_LEAD_VEL_REQ_Y]);   // ...and its arm's cost
           if (fm->f.vm) fm->lead.plane = CtSceneMem7E(fm->f.vm)[0x0155] & 3;  // pz mirrors the byte C0/9DC3 just stored
           else if (arrZ >= 0) fm->lead.plane = arrZ & 3;              // (no scene VM: the value C0/9DFE stores)
           // The lead starts where its fn0 last wrote $1800/$1880: C0/42B8's arrival, or a later `8B`/`8D` in the same fn0
@@ -836,11 +836,10 @@ void fieldFadeFrame(FieldMain* fm) {
     // A load whose own count ends within three frames of one ends on it -- the NMI-off load clock is the timing class
     // the game does not reproduce (CLAUDE.md), and a leg graded on the cartridge's clock takes its loads' lengths too.
     { int L = fieldLitTapeNext(fm->frameNo);
-      int lit = 0;
-      if (L >= 0 && !fm->inWorld) { int want = L - fm->frameNo; if (want >= 1 && want - fm->loadHold <= 3 && fm->loadHold - want <= 3) { fm->loadHold = want; lit = 1; } }
+      const int lit = L >= 0 && !fm->inWorld && loadClockEndIn(&fm->load, L - fm->frameNo);
       int R = lit ? -1 : fieldClkTapeNext(fm->frameNo);           // ...else the cartridge's clock resumes where its load ended
-      if (R >= 0 && !fm->inWorld) { int want = R - fm->frameNo; if (want >= 1 && want - fm->loadHold <= 3 && fm->loadHold - want <= 3) fm->loadHold = want; } }
-    if (--fm->loadHold <= 0) {
+      if (R >= 0 && !fm->inWorld) loadClockEndIn(&fm->load, R - fm->frameNo); }
+    if (--fm->load.hold <= 0) {
       if (fm->inWorld) { fm->fade = 0; fm->fadeBri = 15; }        // C2's first NMI: the world's own fade object takes the screen
       else { fm->fade = 2; fm->fadeBri = 0; fm->loadFadeEntry = 1; fm->loadRamp = 1; fm->loadFadeF0 = fm->frameNo; }
     }
@@ -913,14 +912,13 @@ void fieldSequenceFrame(FieldMain* fm) {
     // then spins on $2143, both NMI off, so the animation starts U + S frames after the post (title_intro.md). The
     // loader clock prices them where the SPC's state at the post is the console's; an unpaced run keeps the power-on
     // figure.
-    { static int ls = -1; if (ls < 0) ls = getenv("CT_AUDIO_LOCKSTEP") ? 1 : 0;
-      if (fm->audio && hostSoundInstant()) fm->seqHold = 0;   // (instant uploads: the song lands at once, the picture with it)
+    { if (fm->audio && hostSoundInstant()) fm->seqHold = 0;   // (instant uploads: the song lands at once, the picture with it)
       else if (titleTimed) {
         // the whole stretch at phase 0 past the vblank: its frames are the boundaries it crosses
         long long W = TITLE_OPEN_AT + TITLE_RESET_LEAD + TITLE_SONG_LEAD + TITLE_TAIL + g_titleWall;
         fm->seqHold = (int)(W / LD_FRAME_MASTER);
       }
-      else if (fm->audio && (ls || g_sndPaced || g_ruleAudio)) fm->seqHold = g_titlePostFrames + g_titleSpinFrames; }
+      else if (fm->audio && hostSoundPaces()) fm->seqHold = g_titlePostFrames + g_titleSpinFrames; }
   }
   // CT_STAGE_HANDOFF_WRAM=<path>: the 128 KB a native stage opens on (before its C3:0000), to diff against the cartridge's
   // (ct.exe --xlatentries / --peek); `stage-handoff: frame F $0384=XX` names the frame (tools/stage_rule_cmp.py).
@@ -951,7 +949,7 @@ void fieldSequenceFrame(FieldMain* fm) {
         long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
         long od = 8L * (0x100 + 0x1500 + 0x200), os = CtRaceStageSetupCycles((uint8_t)fm->seqId);
         long sp = (long)g_raceOpenPostMaster;
-        if (oc > 0) fm->seqHold = (int)((oc + od + os + sp) / CT_LOAD_FRAME_CYCLES);
+        if (oc > 0) fm->seqHold = cpuFramesWhole(oc + od + os + sp);
         printf("sequence: entry %d (the race) opening at f%d -- %ld + %ld + %ld + the song's %ld cycles = %d black frame(s)\n",
                seqEntry, fm->frameNo, oc, od, os, sp, fm->seqHold);
       }
@@ -1103,14 +1101,14 @@ void fieldSequenceFrame(FieldMain* fm) {
     // ...and its opening costs frames: C3/0014 (`LDA #01 / STA $4200`, no NMI), C3/0056-006F's overlay decompression
     // (JSL C3/0557), then the common init ($3063) and the entry's setup, all black. Priced: ct_lz_rom_cycles, the
     // setup's (CtTitleIntroStageSetupCycles) and the init's three DMAs at eight cycles a byte, over
-    // CT_LOAD_FRAME_CYCLES.
+    // a load frame.
     if (fm->seqOpen > 0) { long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
       if (orb && orl > ROM_SEQ_PACKET_PTRS + 5) {
         uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);       // C3/0056 LDA $FE0003
         long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);      // dst $7E: the even arm
         long od = 8L * (0x100 + ((fm->seqId & 0x80) ? 0x14E0 : 0x1500) + 0x200);         // $3092 / $30BD / $3843 DMAs
         long os = CtTitleIntroStageSetupCycles(seqEntry);
-        if (oc > 0) fm->seqHold = (int)((oc + od + os) / CT_LOAD_FRAME_CYCLES);
+        if (oc > 0) fm->seqHold = cpuFramesWhole(oc + od + os);
         printf("sequence: entry %d opening at f%d -- %ld cycles of C3/0557 + %ld DMA + %ld setup = %d black frame(s)\n",
                seqEntry, fm->frameNo, oc, od, os, fm->seqHold);
       } }

@@ -353,7 +353,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   if ((fm->menu.phase == 1 || fm->menu.phase == 3) && !fm->ow.mainStall) {   // the overworld's own menu clock: the NMIs of its two waits
     fm->menu.t++;                                     // (C2/252F / C2/257F `LDX #0011`; 0 = the frame before the first)
     if (fm->menu.t >= 17 && fm->menu.phase == 1 && fm->menu.owStashT != 0) {   // C2/2535 / C2/2E23: the stash's black frames
-      if (fm->menu.owStashT < 0) fm->menu.owStashT = (int)(WORLD_STASH_CYCLES / CT_LOAD_FRAME_CYCLES) + 1;   // (+1: this frame, the fade's last)
+      if (fm->menu.owStashT < 0) fm->menu.owStashT = cpuFramesWhole(WORLD_STASH_CYCLES) + 1;   // (+1: this frame, the fade's last)
       fm->menu.owStashT--;
     }
     if (fm->menu.t >= (fm->menu.phase == 3 ? 18 : 17) && !(fm->menu.phase == 1 && fm->menu.owStashT > 0)) {

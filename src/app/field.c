@@ -126,13 +126,8 @@
 #include "bank7f_ram.h"
 
 HostDbg dbg;   // the debug env vars, read once at main() entry (field_host.h)
-int g_noPace = 0;            // CT_NOPACE: no 60fps governor / vsync (headless drives)
-int g_ruleAudio = 0;         // the rule (CtAudioRuleOn) applies to this run's SPC: it stands for the cartridge's
-                                    //   (not a WRAM-seeded run without the oracle's SPC); set in main()
 static int g_vmTickedFrame;         // this frame ran the event VM's tick (CtSceneTick): the look-ahead follows it
 int g_fieldIrqLine = -1;     // the field's V-IRQ line this frame (211, or -1): the line a field script's JSL meets
-int g_sndPaced = 0;          // a paced real-time host (not --selftest, not CT_NOPACE): the SPC runs one frame per
-                                    //   engine frame (hostPace), so the driver answers a post as the console's does
 
 // ---- Host clock: one clock for the picture and the sound ----
 // A host mechanism, shaped like the vendored LakeSnes loop: frame k is due at T0 + k/60 s and the SPC runs one frame
@@ -355,11 +350,6 @@ void hostSyncSound(SDL_AudioDeviceID dev, int16_t* in, int n, Uint32 q, int fram
 int g_hostInteractive = 0;
 static int g_hostOutW, g_hostOutH;       // the output's size as the last draw found it
 static int hostDisplayPic(int* W, int* H);
-// Free sync mode (a mod: settings.h `sync`, the F1 overlay's SNES limits tab): waits that exist only because the SNES's CPU,
-// SPC or DMA was busy (song uploads that park the field's scripts or the battle's boot and exit, a location load, the
-// reload after the menu, the overworld's inline sound JSL) cost no frames. The scripts, fades and designed waits are
-// unchanged. Frame-perfect (the default, and always headless) keeps the waits.
-int hostSyncFree(void) { return g_hostInteractive && CtSettingsGet()->sync == CT_SYNC_FREE; }
 // CT_COSTSIG=1 (measurement, with the above): one line per ANCHOR -- an event of the game, not a frame number -- with the
 // state a player's game is made of: the play clock $7E:0400-0403, the field's random cursor $7E:01F8, and FNV-1a/32 of
 // the party and inventory block $7E:2400-2CFF and of the story's flags $7F:0000-03FF. Two runs whose lines differ only in
@@ -385,10 +375,6 @@ static void hostObjLimits(void) {
   static int env = -1; if (env < 0) { const char* e = getenv("CT_NO_SPRITE_LIMITS"); env = e && *e && *e != '0'; }
   g_objNoLimits = env || (g_hostInteractive && CtSettingsGet()->noSpriteLimits);
 }
-// Instant sound uploads (a mod: settings.h instantUploads; the free mode implies it): a song or sound-set upload costs
-// no frames. The sound machine takes the upload's time between two frames (src/audio/audio.c CtAudioSetInstant), so the new
-// song starts with the scene. Off (the default, and always headless): the SNES's timing.
-int hostSoundInstant(void) { return g_hostInteractive && (CtSettingsGet()->sync == CT_SYNC_FREE || CtSettingsGet()->instantUploads); }
 // The overscan scale (a mod, settings.h CT_SCALE_OVERSCAN): the lines it cuts at the picture's bottom, for the boxes of
 // "Fill the bottom lines" (fillBoxDyOf); 0 in every other mode and headless.
 int g_overscanCutBottom;
@@ -2505,7 +2491,7 @@ int main(int argc, char** argv) {
     // ...and on the waits of a battle's return (C0/0304's chain, battleReturnHold below): each is `JSR C0/00EB` --
     // C0/881E, C0/00DE, the NMI wait -- inside C0/0283, so none of the loop's legs C0/0097-00B4 runs and no event pass
     // either: the lead's B0 (C0/3040 -> 9E29 -> 9E84) waits for the iteration after the last. playthrough_leg_ledger.md.
-    if (fm->battleReturnHold > 0) { fm->mlHead = 0; fm->mlBody = 0; }
+    if (fm->fightEnd.hold > 0) { fm->mlHead = 0; fm->mlBody = 0; }
     // ...and on the frames a fade into or out of a menu holds the loop (fieldHeld: C0/0CCE for op C8's screens, C0/1949
     // for X and Y, C0/2824's resume): the box machine's typewriter (C0/1F87 state 6) types nothing. Of the body only
     // C0/881E is in two of the loops, with `$1F` zeroed (C0/0CDB, C0/2830): its head's `LDA #80 / STA $01EB` and its
@@ -2902,24 +2888,12 @@ int main(int argc, char** argv) {
     // / LDX #06FF / TXS / JML $C3:0000`: the field main loop is left for good, and nothing of it (no script, no mover,
     // no pending change's drain) runs again until C0/0000 loads whatever $0100 says.
     fieldResumeRebuildRun(fieldWram(), fm->f.vm, g_sndTraceFrame);                       // a tail run at once: its WRAM half (fieldBattleResume)
-    if (fm->battleReturnHold > 0) {                        // C0/000B + C0/0304 after a battle: the VM waits it out
-      fm->battleReturnHold--;
+    if (fm->fightEnd.hold > 0) {                        // C0/000B + C0/0304 after a battle: the VM waits it out
       // (under the rule each of these frames is one of the chain's C0/00EB waits: CtSceneReturnWaitFrame, see the ack)
       // A segment whose sound post waits on the SPC (C0/0330's C0/595C, C7/0A5A's counted poll) holds the chain there: the
       // poll is inside the segment, before its C0/00EB, so no leg advances and no wait's work runs. battle_end.md.
-      if (fieldRuleNmiOnHold() && fm->f.vm && fm->battleReturnWait >= 0) {
-        if (fm->battleReturnStall > 0) {                     // in C7's poll: no C0/00EB ends this frame...
-          if (--fm->battleReturnStall == 0) CtSceneReturnWaitFrame(fm->f.vm);   // ...but the poll's last, where the segment's wait is
-        } else {
-          fm->battleReturnWait++;
-          battleObjVramLeave();                            // the fight's OBJ uploads stay in the field's VRAM
-          int stall = fieldBattleResume(fieldWram(), fm->f.vm, fm->liveHost.glb[B7_BATTLE_OUTCOME], fm->battleReturnWait, g_sndTraceFrame);   // C0/0304's leg after this C0/00EB (fieldBattleResume)
-          fm->fieldIrqPreFlip = !fieldRuleIfast() && fm->battleReturnWait <= 2;   // C0/0327's and C0/0340's segments: the IRQ first (see the ack)
-          if (stall > 0) { fm->battleReturnStall = stall; fm->battleReturnHold += stall; }   // its wait comes after the poll
-          else CtSceneReturnWaitFrame(fm->f.vm);
-        }
-        if (!fm->battleReturnHold) fm->battleReturnWait = -1;
-      }
+      if (fightReturnSteps(&fm->fightEnd, fm->f.vm)) battleObjVramLeave();   // the fight's OBJ uploads stay in the field's VRAM
+      fightReturnFrame(&fm->fightEnd, fieldWram(), fm->f.vm, fm->liveHost.glb[B7_BATTLE_OUTCOME], g_sndTraceFrame, &fm->fieldIrqPreFlip);
     }
     // ...and frozen through the defeat sequence C0/02A0: its passes are `JSR C0/00EB` (C0/881E, C0/00DE, the NMI wait) and
     // then C0/881E + FD/FFF7, with no C0/00BF, so no script, no mover, no drain: the fallen party lies where the fight left

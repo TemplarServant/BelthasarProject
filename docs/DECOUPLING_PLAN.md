@@ -443,8 +443,10 @@ file. Left as numbers: 16-bit addresses inside a bank given to a helper (`owRomW
 Step 6: the lead's step and collision, the room's map, its VRAM image and its interrupt, the doors, chests and
 exits, the pad latch, the menus' input, sounds, tilemap buffers, opening and closing, the pause, the defeat and the
 room's entry, a fight's start and return, and the world map's load, costs and run are in `src/core`. Left in the host:
-who may act in a frame (the gates of `field.c`'s loop, step 9), the gate warp's flow-only machine (a diagnostic), and the
-black frames of a pending load (step 7).
+who may act in a frame (the gates of `field.c`'s loop, step 9) and the gate warp's flow-only machine (a diagnostic).
+Step 7: the frames a load takes are `src/core/load_clock.c`'s, a fight's end `src/core/battle/fight_end.c`'s, the conversions between cycles
+and frames `src/core/timing_rule.c`'s; whether a run keeps the cartridge's timing is asked of `src/app/host_clock.c` alone. What the
+sound processor itself costs stays with the audio (`src/audio/audio.c`).
 
 The packs go between: sound effects and the exports after 4, texts after 10, the techs' art after 11.
 
