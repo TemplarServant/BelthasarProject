@@ -8,19 +8,6 @@
 #include "settings.h"
 #include "pad_latch.h"
 
-#define PAD_B 0x001
-#define PAD_Y 0x002
-#define PAD_SEL 0x004
-#define PAD_ST 0x008
-#define PAD_UP 0x010
-#define PAD_DOWN 0x020
-#define PAD_LEFT 0x040
-#define PAD_RIGHT 0x080
-#define PAD_A 0x100
-#define PAD_X 0x200
-#define PAD_L 0x400
-#define PAD_R 0x800
-
 extern const uint16_t PAD_OF_BTN[CT_BTN_COUNT];   // each SNES button's bit in the word above (settings.h's order)
 extern SDL_GameController* g_pad;                 // the player's controller, the first connected (an interactive run only)
 

@@ -4,6 +4,20 @@
 #define CT_PAD_LATCH_H
 #include <stdint.h>
 
+// The buttons in that word.
+#define PAD_B 0x001
+#define PAD_Y 0x002
+#define PAD_SEL 0x004
+#define PAD_ST 0x008
+#define PAD_UP 0x010
+#define PAD_DOWN 0x020
+#define PAD_LEFT 0x040
+#define PAD_RIGHT 0x080
+#define PAD_A 0x100
+#define PAD_X 0x200
+#define PAD_L 0x400
+#define PAD_R 0x800
+
 extern uint16_t g_padAutoRead;         // the battle's $4218 | $4219 << 8: the previous frame's controller
 extern uint16_t g_padNow;              // (CT_WS_BATTLE_LEAD=1) this frame's word
 extern int g_padSoftReset;             // C2/851B's soft reset: the latch met L+R+Select+Start alone

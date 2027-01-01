@@ -106,6 +106,9 @@ set(CT_SRC_MENU
   src/core/menu/menu_load.c
   src/core/menu/menu_panel_poses.c
   src/core/menu/menu_save.c
+  src/core/menu/menu_input.c
+  src/core/menu/menu_loader_input.c
+  src/core/menu/menu_save_input.c
   src/core/menu/menu_equip_input.c
   src/core/menu/menu_tech_input.c
   src/core/menu/menu_item_input.c

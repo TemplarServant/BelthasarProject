@@ -1077,9 +1077,9 @@
       "timeout_s": 120,
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "      fm->s7[MR_FILE_ID] = fieldSram()[SR_NEXT_FILE_ID];        // E666/E66A",
-          "replace": "      fm->s7[MR_FILE_ID] = 0;  /* MUT */",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "      wr[MR_FILE_ID] = in->sram[SR_NEXT_FILE_ID];        // E666/E66A",
+          "replace": "      wr[MR_FILE_ID] = 0;  /* MUT */",
           "why": "C2/E666 is `LDA $30:7FE1 / STA $299E` -- the snapshot is the SRAM counter's CURRENT value, not zero. Zeroing it would make the guard at FF/FA6F compare against a constant, so a cart whose counter is already non-zero would never advance it again."
         },
         {
@@ -9182,9 +9182,9 @@
               "replace": "  if (!target) CtMenuScrollbarFill(h->mem, &f->bar);   /* MUT */"
             },
             {
-              "file": "src/app/field_menu.c",
-              "find": "    if (fm->menu.screen == 0) fm->menu.sbTask = 0;",
-              "replace": "    if (fm->menu.screen == 0 && fm->menu.opt == 1 && !fm->menu.sbTask) { fm->menu.sbTask = 1; fm->s7[0x0D9A] = 0; fm->s7[0x0D92] = 0xE8; fm->s7[0x0D93] = 0x50; fm->s7[0x0DDB] = 0; CtMenuListWindow(fm->s7, 0x0A, 0xF2, 0x6800); fm->s7[0x0D95] = fm->s7[0x0416]; }   /* MUT: C2/ADD0 + C2/AE02 on the Item hover */"
+              "file": "src/core/menu/menu_input.c",
+              "find": "    if (ms->screen == 0) ms->sbTask = 0;",
+              "replace": "    if (ms->screen == 0 && ms->opt == 1 && !ms->sbTask) { ms->sbTask = 1; wr[0x0D9A] = 0; wr[0x0D92] = 0xE8; wr[0x0D93] = 0x50; wr[0x0DDB] = 0; CtMenuListWindow(wr, 0x0A, 0xF2, 0x6800); wr[0x0D95] = wr[0x0416]; }   /* MUT: C2/ADD0 + C2/AE02 on the Item hover */"
             }
           ],
           "why": "draws the Item screen's scrollbar on the ribbon hover, where C2/8C0B parks it ($0D94 = 0): the screen's C2/ADD0 seeds and C2/AE02 task run on the hover and the preview's `cell < 0` stand-in is dropped. BOTH are needed: since c2bd21e CtMenuRenderScrollbar reads $0D92..$0D9A itself, and on the hover they are all zero (C2/940D's fill, nothing seeds them -- measured at f53), so the stand-in alone is redundant (dropping it survived) and the seeds alone meet the stand-in."
@@ -10749,9 +10749,9 @@
       "note_pass": "ATB selector WAIT confirm: live WRAM $2990 bit6 CLEAR pinned (read back post-write; persistence through the full newgame chain + the battle consumer verified separately)",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "          CtSceneSetAtbMode(fm->f.vm, fm->menu.atbSelRow == 0);     // 2E24C LDA $54 / LSR / BCS: row 0 TSB, row 1 TRB $2990 bit 6\n",
-          "replace": "          CtSceneSetAtbMode(fm->f.vm, 1);   /* MUT */\n",
+          "file": "src/core/menu/menu_input.c",
+          "find": "          CtSceneSetAtbMode(in->vm, ms->atbSelRow == 0);     // 2E24C LDA $54 / LSR / BCS: row 0 TSB, row 1 TRB $2990 bit 6\n",
+          "replace": "          CtSceneSetAtbMode(in->vm, 1);   /* MUT */\n",
           "why": "the confirm always sets bit 6 (ACTIVE)"
         }
       ]
@@ -10785,9 +10785,9 @@
       "note_pass": "ATB selector ACTIVE confirm (also the unset default): live WRAM $2990 bit6 SET pinned -- the V1 no-regression direction",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "          CtSceneSetAtbMode(fm->f.vm, fm->menu.atbSelRow == 0);     // 2E24C LDA $54 / LSR / BCS: row 0 TSB, row 1 TRB $2990 bit 6\n",
-          "replace": "          CtSceneSetAtbMode(fm->f.vm, 0);   /* MUT */\n",
+          "file": "src/core/menu/menu_input.c",
+          "find": "          CtSceneSetAtbMode(in->vm, ms->atbSelRow == 0);     // 2E24C LDA $54 / LSR / BCS: row 0 TSB, row 1 TRB $2990 bit 6\n",
+          "replace": "          CtSceneSetAtbMode(in->vm, 0);   /* MUT */\n",
           "why": "the confirm always clears bit 6 (WAIT)"
         }
       ]
@@ -17629,8 +17629,8 @@
       "notes": "The selector is the shell's screen $0D now (op C8 C0 -> C0/0CC7 -> C2:8000 mode 3; C2/E1ED routes to C2/E576 when $299F | $71 is zero): under --newgame the op triggers at f13, C at f29, S0 = P at f45, the first call (A dropped) at f46. The drive waits 60 frames. The ATB battle-mode selector's ONLY sound is the row change, and it is the generic menu cursor blip: cmd $18, id $00, pan $80, posted with JSL $C7:0004 -- C2/EB03 verbatim (LDX #18 / STX $1E00 ; STA $1E01 = the id ; LDA #80 / STA $1E02 ; JSL C7:0004). The id comes from C2/EAC2 (`LDA #00 / JSR EB03`), which has 89 call sites across the menus.\nMEASURED on saves/battle_re/atb_vram.state with Up at f6: on the SAME frame the cursor flips ($0054 0->1, writer C2:EA4A), $1E01 becomes 00 (writer C2:EB0B) and $1E02 becomes 80 (writer C2:EB1A). A no-input run of the same length stages nothing, so the sound belongs to the move and not to the screen. A-confirm stages NO sound -- it only writes $2990 (writer C2:E256) -- so this is the selector's one and only sound.\n⭐ THE THROTTLE IS PART OF IT. C2/EB0B `LDA $0D76 / BNE ->EB1E` skips the pan write AND the post while $0D76 is non-zero; an accepted post re-arms it to 3 (C2/EB10) and the menu frame handler decrements it once per frame (C2/845E `LDA $0D76 / BEQ` + C2/8463 `DEC $0D76`). Measured on the oracle: $0D76 reads 3,2,1,0 on the frames after a move. So consecutive-frame moves make ONE sound, not three -- which is what this check's two runs pin.\nTHIS RUN: Two toggles SIX frames apart -> two posts.\nThe nav is driven headlessly because it had to be: it used to live inside the `!selftest` arm, so the one place on this screen with a ROM sound in it was reachable only by a human and nothing could grade it. A drive script's direction is now taken on its EDGE (the ROM's nav is a press, not a hold), and CT_ATBSELSHOT holds the screen live instead of auto-confirming. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the line the code became, found by similarity, the same edit); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "        }                                              //   5, 6 killed: the typing stops), 2E264 JMP C2/83CA\n        else if (fm->menu.atbSelRow != rowWas) fieldMenuSfx(fm->s7, 0x00);   // C2/E241 `LDA $0081 / CMP $54` / C2/E248 EAC2",
+          "file": "src/core/menu/menu_input.c",
+          "find": "        }                                              //   5, 6 killed: the typing stops), 2E264 JMP C2/83CA\n        else if (ms->atbSelRow != rowWas) fieldMenuSfx(wr, 0x00);   // C2/E241 `LDA $0081 / CMP $54` / C2/E248 EAC2",
           "replace": "        }                                              //   5, 6 killed: the typing stops), 2E264 JMP C2/83CA\n        /* MUT: the row change is silent again */",
           "why": "the row change stops staging its cursor blip -- the reported defect, restored"
         }
@@ -17722,8 +17722,8 @@
       "notes": "The naming is the shell's screen $0D: under --newgame the selector comes first (P f45); the drive confirms it with A at f60 (C2/83CA to f67, C2/E40E, the prompt live from f74) and then runs as before. The name-entry keyboard is sub-state $68=1 of ROM mode-3 screen $0D (screen table C2/8292 index $0D -> sub-state table C2/E1E3), the SAME screen as the ATB selector ($68=2), so it uses the SAME stager C2/EB03 (LDX #18 / STX $1E00 ; STA $1E01 = id ; LDA #80 / STA $1E02 ; JSL $C7:0004) and the SAME $0D76 throttle. Full derivation + oracle measurements: disasm/notes/naming_screen_sfx.md.\nDRIVE: the screen is reached headlessly with --newgame and CT_NAMEAS **UNSET** (CT_NAMEAS auto-confirms and the check would grade NOTHING -- the same trap field-newgame-pan's notes warn about). The ATB selector auto-resolves in selftest, then the naming screen opens live. The drive script's direction is taken on its EDGE (the ROM's nav is a press, not a hold), 'a' = A (type), 'b' = B (backspace), 's' = START (accept).\nFIRST PRESS: on the new-game Crono naming the screen opens in sub-state $68=4, the 'Enter a name, then push the Start Button.' prompt (C2/E209), and the FIRST press of any kind is eaten by it -- with its own blip (C2/E20E). That is why every script here spends an 'a:1' before the real input.\nTHIS RUN: one press on the prompt -> exactly one blip and nothing else. Sub-state $68=4 exists ONLY in the new-game Crono flow ($68 := 3 is written at exactly one place, C2/E25B inside the ATB selector's confirm), so this check is also the only place that state is graded at all.\nThe count is ONE summary line at the END of the run carrying BOTH numbers (posts / events / silences), never a running tally: regress `expect` is a SUBSTRING match, so a per-post running count lets a check pass with its mutation ALIVE (the trap that made field-atbsel-cursor-sfx-throttled pass green once already). ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code, indented or with other comments, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "          nameSfx(fm->s7, 0x00, \"prompt-dismiss\");         //   C2/E20E JSR C2/EAC2, $0D13 = 1D (the prompt's windows",
+          "file": "src/core/menu/menu_input.c",
+          "find": "          nameSfx(wr, 0x00, \"prompt-dismiss\");         //   C2/E20E JSR C2/EAC2, $0D13 = 1D (the prompt's windows",
           "replace": "                /* MUT: the prompt dismiss is silent again */",
           "why": "C2/E20E's JSR C2/EAC2 is gone -> the dismiss makes no sound (0 posts instead of 1)"
         }
@@ -17770,8 +17770,8 @@
       "notes": "The naming is the shell's screen $0D: under --newgame the selector comes first (P f45); the drive confirms it with A at f60 (C2/83CA to f67, C2/E40E, the prompt live from f74) and then runs as before. The name-entry keyboard is sub-state $68=1 of ROM mode-3 screen $0D (screen table C2/8292 index $0D -> sub-state table C2/E1E3), the SAME screen as the ATB selector ($68=2), so it uses the SAME stager C2/EB03 (LDX #18 / STX $1E00 ; STA $1E01 = id ; LDA #80 / STA $1E02 ; JSL $C7:0004) and the SAME $0D76 throttle. Full derivation + oracle measurements: disasm/notes/naming_screen_sfx.md.\nDRIVE: the screen is reached headlessly with --newgame and CT_NAMEAS **UNSET** (CT_NAMEAS auto-confirms and the check would grade NOTHING -- the same trap field-newgame-pan's notes warn about). The ATB selector auto-resolves in selftest, then the naming screen opens live. The drive script's direction is taken on its EDGE (the ROM's nav is a press, not a hold), 'a' = A (type), 'b' = B (backspace), 's' = START (accept).\nFIRST PRESS: on the new-game Crono naming the screen opens in sub-state $68=4, the 'Enter a name, then push the Start Button.' prompt (C2/E209), and the FIRST press of any kind is eaten by it -- with its own blip (C2/E20E). That is why every script here spends an 'a:1' before the real input.\nC2/E267: LDX $9380 (the cursor pixel pair) is snapshotted, the direction handler runs, then C2/E282 CPX $9380 / C2/E285 BEQ ->E28A suppresses the blip if the cursor did not actually move. All four directions wrap (C2/E2A0..E2E0), so on this 8x10 grid every accepted direction writes a different $9380/$9381 and the compare never suppresses -- the gate is ported for its shape.\nThe count is ONE summary line at the END of the run carrying BOTH numbers (posts / events / silences), never a running tally: regress `expect` is a SUBSTRING match, so a per-post running count lets a check pass with its mutation ALIVE (the trap that made field-atbsel-cursor-sfx-throttled pass green once already). ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "        // direction rewrites $9380/$9381 ($24 + col*16, $53 + row*16), so it never suppresses here.\n        if (fm->menu.nmCol != nmColWas || fm->menu.nmRow != nmRowWas) nameSfx(fm->s7, 0x00, \"cursor\");   // C2/E287 -> EAC2",
+          "file": "src/core/menu/menu_input.c",
+          "find": "        // direction rewrites $9380/$9381 ($24 + col*16, $53 + row*16), so it never suppresses here.\n        if (ms->nmCol != nmColWas || ms->nmRow != nmRowWas) nameSfx(wr, 0x00, \"cursor\");   // C2/E287 -> EAC2",
           "replace": "              /* MUT: the keyboard cursor is silent again */\n",
           "why": "C2/E287's blip is gone -> only the prompt dismiss sounds"
         }
@@ -17915,9 +17915,9 @@
       "notes": "The naming is the shell's screen $0D: under --newgame the selector comes first (P f45); the drive confirms it with A at f60 (C2/83CA to f67, C2/E40E, the prompt live from f74) and then runs as before. The name-entry keyboard is sub-state $68=1 of ROM mode-3 screen $0D (screen table C2/8292 index $0D -> sub-state table C2/E1E3), the SAME screen as the ATB selector ($68=2), so it uses the SAME stager C2/EB03 (LDX #18 / STX $1E00 ; STA $1E01 = id ; LDA #80 / STA $1E02 ; JSL $C7:0004) and the SAME $0D76 throttle. Full derivation + oracle measurements: disasm/notes/naming_screen_sfx.md.\nDRIVE: the screen is reached headlessly with --newgame and CT_NAMEAS **UNSET** (CT_NAMEAS auto-confirms and the check would grade NOTHING -- the same trap field-newgame-pan's notes warn about). The ATB selector auto-resolves in selftest, then the naming screen opens live. The drive script's direction is taken on its EDGE (the ROM's nav is a press, not a hold), 'a' = A (type), 'b' = B (backspace), 's' = START (accept).\nFIRST PRESS: on the new-game Crono naming the screen opens in sub-state $68=4, the 'Enter a name, then push the Start Button.' prompt (C2/E209), and the FIRST press of any kind is eaten by it -- with its own blip (C2/E20E). That is why every script here spends an 'a:1' before the real input.\nC2/E2F7 BIT $0D1D / BMI ->E30A -> JSR C2/E316 -> falls THROUGH to C2/E30D. C2/E316 clamps the write index to 4 (C2/E337 CPY #05 / BCC / C2/E33B LDY #04) and skips the cursor store when the result would reach 6 (C2/E341 CPY #06 / BCS ->E348) -- so a full name is OVERWRITTEN at slot 4 and the sound fires either way. Anchored on the EVENT (posts vs presses), not on a frame number.\nThe count is ONE summary line at the END of the run carrying BOTH numbers (posts / events / silences), never a running tally: regress `expect` is a SUBSTRING match, so a per-post running count lets a check pass with its mutation ALIVE (the trap that made field-atbsel-cursor-sfx-throttled pass green once already). ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the line the code became, found by similarity, the same edit); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "          nameSfx(fm->s7, 0x00, \"type\");\n        }",
-          "replace": "          if (w < 4) nameSfx(fm->s7, 0x00, \"type\");   /* MUT: only blip while the buffer had room */\n        }",
+          "file": "src/core/menu/menu_input.c",
+          "find": "          nameSfx(wr, 0x00, \"type\");\n        }",
+          "replace": "          if (w < 4) nameSfx(wr, 0x00, \"type\");   /* MUT: only blip while the buffer had room */\n        }",
           "why": "the eyeball-plausible invention the ROM contradicts: C2/E30A falls THROUGH to C2/E30D, so a type into a FULL name still blips. Guarded, seven presses make four type blips instead of seven"
         }
       ]
@@ -17964,9 +17964,9 @@
       "notes": "The naming is the shell's screen $0D: under --newgame the selector comes first (P f45); the drive confirms it with A at f60 (C2/83CA to f67, C2/E40E, the prompt live from f74) and then runs as before. The name-entry keyboard is sub-state $68=1 of ROM mode-3 screen $0D (screen table C2/8292 index $0D -> sub-state table C2/E1E3), the SAME screen as the ATB selector ($68=2), so it uses the SAME stager C2/EB03 (LDX #18 / STX $1E00 ; STA $1E01 = id ; LDA #80 / STA $1E02 ; JSL $C7:0004) and the SAME $0D76 throttle. Full derivation + oracle measurements: disasm/notes/naming_screen_sfx.md.\nDRIVE: the screen is reached headlessly with --newgame and CT_NAMEAS **UNSET** (CT_NAMEAS auto-confirms and the check would grade NOTHING -- the same trap field-newgame-pan's notes warn about). The ATB selector auto-resolves in selftest, then the naming screen opens live. The drive script's direction is taken on its EDGE (the ROM's nav is a press, not a hold), 'a' = A (type), 'b' = B (backspace), 's' = START (accept).\nFIRST PRESS: on the new-game Crono naming the screen opens in sub-state $68=4, the 'Enter a name, then push the Start Button.' prompt (C2/E209), and the FIRST press of any kind is eaten by it -- with its own blip (C2/E20E). That is why every script here spends an 'a:1' before the real input.\nC2/E2FE `LDX $0F06 / BEQ ->E310` jumps OVER the sound site C2/E30D, so a backspace with the name cursor at 0 makes no sound AND changes nothing. The '3 silent' half is a LIVENESS counter, not decoration: a check that merely asserted 'no extra posts' would rot GREEN the moment the naming arm stopped running at all ([[grade-invariant-when-no-behavior]]). Both halves on one line.\nThe count is ONE summary line at the END of the run carrying BOTH numbers (posts / events / silences), never a running tally: regress `expect` is a SUBSTRING match, so a per-post running count lets a check pass with its mutation ALIVE (the trap that made field-atbsel-cursor-sfx-throttled pass green once already).",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_input.c",
           "find": "          } else nameSfxSilent(\"backspace-at-0\");      // the BEQ jumps over C2/E30D: a measured silence\n",
-          "replace": "          } else nameSfx(fm->s7, 0x00, \"backspace-at-0\");   /* MUT: blip even at cursor 0 */\n",
+          "replace": "          } else nameSfx(wr, 0x00, \"backspace-at-0\");   /* MUT: blip even at cursor 0 */\n",
           "why": "C2/E2FE BEQ ->E310 jumps OVER the sound site: a backspace with $0F06 == 0 is SILENT. Mutated, the three no-op presses each blip"
         }
       ]
@@ -18012,9 +18012,9 @@
       "notes": "The naming is the shell's screen $0D: under --newgame the selector comes first (P f45); the drive confirms it with A at f60 (C2/83CA to f67, C2/E40E, the prompt live from f74) and then runs as before. The name-entry keyboard is sub-state $68=1 of ROM mode-3 screen $0D (screen table C2/8292 index $0D -> sub-state table C2/E1E3), the SAME screen as the ATB selector ($68=2), so it uses the SAME stager C2/EB03 (LDX #18 / STX $1E00 ; STA $1E01 = id ; LDA #80 / STA $1E02 ; JSL $C7:0004) and the SAME $0D76 throttle. Full derivation + oracle measurements: disasm/notes/naming_screen_sfx.md.\nDRIVE: the screen is reached headlessly with --newgame and CT_NAMEAS **UNSET** (CT_NAMEAS auto-confirms and the check would grade NOTHING -- the same trap field-newgame-pan's notes warn about). The ATB selector auto-resolves in selftest, then the naming screen opens live. The drive script's direction is taken on its EDGE (the ROM's nav is a press, not a hold), 'a' = A (type), 'b' = B (backspace), 's' = START (accept).\nFIRST PRESS: on the new-game Crono naming the screen opens in sub-state $68=4, the 'Enter a name, then push the Start Button.' prompt (C2/E209), and the FIRST press of any kind is eaten by it -- with its own blip (C2/E20E). That is why every script here spends an 'a:1' before the real input.\nC2/E22C JSR C2/E363 returns A=0 and C2/E233 JMP C2/82B2 -- and C2/82B2 is the screen TEARDOWN (LDA #FF / JSR C2/8255, force-blank, RTL) with no mailbox store; the whole mode-3 shell C2/8000-8FFF holds only the five prelude `STA $1E00` sites, none of them on this path. NO namesfx-count LINE HERE ON PURPOSE: the accept closes the screen and the new-game flow hops to the overworld pan, whose loop never reaches the selftest summary -- so this check pins the probe lines, and the 'accept -> SILENT' line is itself the liveness proof that the path ran.\nThe count is ONE summary line at the END of the run carrying BOTH numbers (posts / events / silences), never a running tally: regress `expect` is a SUBSTRING match, so a per-post running count lets a check pass with its mutation ALIVE (the trap that made field-atbsel-cursor-sfx-throttled pass green once already).",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_input.c",
           "find": "            nameSfxSilent(\"accept\");                   // C2/E233 JMP C2/82B2: no mailbox store on the way out\n",
-          "replace": "            nameSfx(fm->s7, 0x00, \"accept\");   /* MUT: the accept chimes */\n",
+          "replace": "            nameSfx(wr, 0x00, \"accept\");   /* MUT: the accept chimes */\n",
           "why": "the accept path (C2/E233 JMP C2/82B2, the screen teardown) has no mailbox store anywhere -- a confirm chime is invention"
         }
       ]
@@ -18060,15 +18060,15 @@
       "notes": "The naming is the shell's screen $0D: under --newgame the selector comes first (P f45); the drive confirms it with A at f60 (C2/83CA to f67, C2/E40E, the prompt live from f74) and then runs as before. The name-entry keyboard is sub-state $68=1 of ROM mode-3 screen $0D. Its COMMIT is C2/E363, in this order: (1) C2/E369 STZ $0000,X with X = $0F0C = $2C23 + charId*6 -- zero byte 0 of the character's OWN record, an 8-bit store (C2/E364 SEP #20) that blinds it to the compare; (2) C2/E390 trim $0F00 -> $9890; (3) C2/E3E0 the duplicate validator over all eight 6-byte records ($00 += 6, CMP #30), five bytes each; (4) C2/E381-E38A MVN the six trimmed bytes into the record. A match calls C2/E3FB JSR C2/EACC = cmd $18, id $01 and returns FF, so C2/E374 BNE -> C2/E231 BNE -> RTS: nothing is committed and THE SCREEN STAYS OPEN. Full derivation + oracle measurements: disasm/notes/naming_screen_sfx.md.\nDRIVE: --newgame with CT_NAMEAS UNSET; the ATB selector auto-resolves, then the naming screen opens live and the first press is eaten by the 'Enter a name' prompt (C2/E209). Grid: index = row*10 + col into $FF:C9AC, 8 rows x 10 cols, home = (0,0) = 'A'; 'a'..'z' start at row 3, digits at row 6, and cell (7,9) is the SPACE ($EF). Directions are taken on their EDGE, so two moves the same way need a wait between them.\nTHIS RUN types 'Lucca' on CRONO's naming screen -- L(1,1) u(5,0) c(3,2) c(3,2) a(3,0) -- so the candidate equals record 2 exactly and C2/E3E0 falls out of its five-byte inner loop into C2/E3FB. The trailing 'namesfx-open' line proves the reject's other half: the modal is STILL UP at the last frame and the committed name is still 'Crono'. The count also pins the whole navigation, throttle included (five of the twenty events are swallowed by $0D76).\nThe count line carries posts / events / silences together at the END of the run, and the 'namesfx-open' line carries the reject's OTHER half -- whether the modal is still up. Both are needed: a check that graded only the sound would pass while the screen wrongly closed on a rejected name. ==== MUTATION(S) [0, 1] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. || 2026-12-23: the line prints the record itself. The cartridge's after the same rejection (saves/crononame.state, --peek, five spaces and Start): $2C23 = 00 CB C8 C7 C8 00, its first byte zeroed by C2/E369 and the screen still up.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "          if (dup) nameSfx(fm->s7, 0x01, \"reject-duplicate\");   // C2/E3FB JSR C2/EACC, `LDA #FF`: C2/E231 BNE -> RTS,\n                                                            //   nothing committed, the screen stays up",
+          "file": "src/core/menu/menu_input.c",
+          "find": "          if (dup) nameSfx(wr, 0x01, \"reject-duplicate\");   // C2/E3FB JSR C2/EACC, `LDA #FF`: C2/E231 BNE -> RTS,\n                                                            //   nothing committed, the screen stays up",
           "replace": "                if (dup) {}   /* MUT: the duplicate reject is silent */\n",
           "why": "C2/E3FB's JSR C2/EACC is gone -> a rejected name makes no sound at all"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "          if (dup) nameSfx(fm->s7, 0x01, \"reject-duplicate\");   // C2/E3FB JSR C2/EACC, `LDA #FF`: C2/E231 BNE -> RTS,\n                                                            //   nothing committed, the screen stays up",
-          "replace": "                if (dup) nameSfx(fm->s7, 0x00, \"reject-duplicate\");   /* MUT: the cursor blip instead of the buzz */\n",
+          "file": "src/core/menu/menu_input.c",
+          "find": "          if (dup) nameSfx(wr, 0x01, \"reject-duplicate\");   // C2/E3FB JSR C2/EACC, `LDA #FF`: C2/E231 BNE -> RTS,\n                                                            //   nothing committed, the screen stays up",
+          "replace": "                if (dup) nameSfx(wr, 0x00, \"reject-duplicate\");   /* MUT: the cursor blip instead of the buzz */\n",
           "why": "C2/EACC is `LDA #01`, not C2/EAC2's `LDA #00` -- the reject has its OWN id and it is not the cursor blip"
         }
       ]
@@ -18114,8 +18114,8 @@
       "notes": "The naming is the shell's screen $0D: under --newgame the selector comes first (P f45); the drive confirms it with A at f60 (C2/83CA to f67, C2/E40E, the prompt live from f74) and then runs as before. The name-entry keyboard is sub-state $68=1 of ROM mode-3 screen $0D. Its COMMIT is C2/E363, in this order: (1) C2/E369 STZ $0000,X with X = $0F0C = $2C23 + charId*6 -- zero byte 0 of the character's OWN record, an 8-bit store (C2/E364 SEP #20) that blinds it to the compare; (2) C2/E390 trim $0F00 -> $9890; (3) C2/E3E0 the duplicate validator over all eight 6-byte records ($00 += 6, CMP #30), five bytes each; (4) C2/E381-E38A MVN the six trimmed bytes into the record. A match calls C2/E3FB JSR C2/EACC = cmd $18, id $01 and returns FF, so C2/E374 BNE -> C2/E231 BNE -> RTS: nothing is committed and THE SCREEN STAYS OPEN. Full derivation + oracle measurements: disasm/notes/naming_screen_sfx.md.\nDRIVE: --newgame with CT_NAMEAS UNSET; the ATB selector auto-resolves, then the naming screen opens live and the first press is eaten by the 'Enter a name' prompt (C2/E209). Grid: index = row*10 + col into $FF:C9AC, 8 rows x 10 cols, home = (0,0) = 'A'; 'a'..'z' start at row 3, digits at row 6, and cell (7,9) is the SPACE ($EF). Directions are taken on their EDGE, so two moves the same way need a wait between them.\nTHE EMPTY NAME BUZZES, and this is the mechanism -- not a separate 'empty' rule. Grid cell (7,9) is $EF, the typeable SPACE; C2/E390 strips it at both ends, so five spaces trim to an all-zero $9890. C2/E369 has just zeroed byte 0 of the character's OWN record, so the first compare against that record is 00 vs 00 -> C2/E3F0 ORA #00 / C2/E3F2 BEQ ->E3FB = buzz. The ROM's own 'empty' reject at C2/E376 (silent, LDA #FF) is DEAD CODE for exactly this reason and is never reached. Measured on the oracle from saves/luccaname.state: $9890 = 000000000000, $1E01 = 01, screen open.\nThe count line carries posts / events / silences together at the END of the run, and the 'namesfx-open' line carries the reject's OTHER half -- whether the modal is still up. Both are needed: a check that graded only the sound would pass while the screen wrongly closed on a rejected name. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the line the code became, found by similarity, the same edit); verified KILLED by --mutate on the owner's PC. || 2026-12-23: the line prints the record itself. The cartridge's after the same rejection (saves/crononame.state, --peek, five spaces and Start): $2C23 = 00 CB C8 C7 C8 00, its first byte zeroed by C2/E369 and the screen still up.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "            } }\n          recs[fm->menu.nameId * 6] = 0x00;                 // (1): the own record is empty for the compare",
+          "file": "src/core/menu/menu_input.c",
+          "find": "            } }\n          recs[ms->nameId * 6] = 0x00;                 // (1): the own record is empty for the compare",
           "replace": "            } }\n          /* MUT: the own record is not blinded */",
           "why": "C2/E369 zeroes byte 0 of the character's OWN record before the walk. Without it an all-spaces name no longer self-matches (and a character could not re-accept its own name)"
         }
@@ -18161,7 +18161,7 @@
       "notes": "The name-entry keyboard is sub-state $68=1 of ROM mode-3 screen $0D. Its COMMIT is C2/E363, in this order: (1) C2/E369 STZ $0000,X with X = $0F0C = $2C23 + charId*6 -- zero byte 0 of the character's OWN record, an 8-bit store (C2/E364 SEP #20) that blinds it to the compare; (2) C2/E390 trim $0F00 -> $9890; (3) C2/E3E0 the duplicate validator over all eight 6-byte records ($00 += 6, CMP #30), five bytes each; (4) C2/E381-E38A MVN the six trimmed bytes into the record. A match calls C2/E3FB JSR C2/EACC = cmd $18, id $01 and returns FF, so C2/E374 BNE -> C2/E231 BNE -> RTS: nothing is committed and THE SCREEN STAYS OPEN. Full derivation + oracle measurements: disasm/notes/naming_screen_sfx.md.\nDRIVE: --newgame with CT_NAMEAS UNSET; the ATB selector auto-resolves, then the naming screen opens live and the first press is eaten by the 'Enter a name' prompt (C2/E209). Grid: index = row*10 + col into $FF:C9AC, 8 rows x 10 cols, home = (0,0) = 'A'; 'a'..'z' start at row 3, digits at row 6, and cell (7,9) is the SPACE ($EF). Directions are taken on their EDGE, so two moves the same way need a wait between them.\nTHE COUNTER-INTUITIVE ONE, and it is measured. The backspace does not blank a cell, it stamps $FF (C2/E300 LDA #FF / STA $0EFF,X). The trim only strips $EF (C2/E3B8 CMP #EF / C2/E3BA BNE ->E3C2 aborts on anything else), so $9890 = FF FF FF FF FF 00, whose byte 0 matches no record's -- eight BNEs, A = 0, ACCEPT, and the record is committed as FF FF FF FF FF 00. No sound is requested at all. This check is what keeps the two 'empty' names apart: typed spaces buzz (field-naming-all-spaces-buzz), backspaces accept.\nThe count line carries posts / events / silences together at the END of the run, and the 'namesfx-open' line carries the reject's OTHER half -- whether the modal is still up. Both are needed: a check that graded only the sound would pass while the screen wrongly closed on a rejected name. | RE-DRIVEN 2026-09-26 (the stale-mutation sweep): the drive had stopped making the name this check is about. Since 0804a5b the record C2/E494 prefills is the new-game script's 'Crono', so one typed letter and five B's left FF 'r' 'o' 'n' 'o' (one backspace + four silent backspace-at-0): the trailing strip met 'o' first and C2/E3BA's mutation SURVIVED. Five typed letters (a:5 then four more A's) put the cursor at 5, and the five B's leave FF FF FF FF FF 00 -- the all-$FF name of the notes: accepted silently (closed f192), and with the strip treating $FF as blank it trims to empty and C2/E3FB buzzes with the screen still open. Expect lines unchanged. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/app/field_menu.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_input.c",
           "find": "            if (w6[i] != 0xEF) break;                  //   backspaced $FF survives)",
           "replace": "            if (w6[i] != 0xEF && w6[i] != 0xFF) break;  /* MUT: the erased sentinel counts as a blank */",
           "why": "C2/E3BA BNE ->E3C2 ABORTS the trailing strip at the first byte that is neither 0 nor $EF -- which is exactly why a backspaced $FF survives into the name and an all-$FF name is ACCEPTED, not rejected. Mutated, the $FF are stripped away, the name trims to empty and it buzzes instead"
@@ -18259,8 +18259,8 @@
       "notes": "The in-game menu is ROM mode-3 screens $00-$06 of the SAME shell the naming screen ($0D) lives in, so the SAME stager C2/EB03 and the SAME $0D76 throttle serve them and fieldMenuSfx IS that stager. Full derivation, per screen and per user action, with oracle measurements: disasm/notes/menu_sfx.md.\nDRIVE: --scene 8 + `m:1` (the X key) opens the menu; u/d/l/r are taken on their EDGE (the ROM's nav is a press, not a hold, so `r:1; r:1` is ONE move -- put a `w:N` between them), 'a' = A, 'b' = B. ⭐ THE DRIVE HAD TO BE BUILT FIRST: --menutest navigates by ASSIGNING menuScreen/menuOpt directly, so it never enters the input branches and could not grade a single one of these sounds. The drive now feeds the same variables the keys feed.\n⭐ THE MENU BLOCK ENDS IN `continue`, so a run that ends with the menu OPEN never reaches the normal `selftest:` summary -- the `menusfx-menu:` state line and the count line are printed from the frame-cap branch instead, and the state line is the liveness half of every check here (it proves WHERE the script actually navigated).\nC2/9A20 JSR C2/E984 (the shared cursor mover) -> C2/9A2C CMP $0411 / C2/9A2F BNE ->9A45 -> C2/9A45 STA $0411 -> C2/9A73 JSR C2/EAC2: the blip belongs to the tab ACTUALLY CHANGING. Up/Down on the ribbon are silent by DATA, not by code -- the 6-byte nav records at $7E:9382 name each record as its own up/down neighbour, so $54 never differs from $0411.\nThe count line carries posts / events / silences together at the END of the run, never a running tally: regress `expect` is a SUBSTRING match, and a per-post count has already let a mutation survive green once in this repo (field-atbsel-cursor-sfx-throttled). ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "        menuSfx(fm->s7, 0x00, \"ribbon-tab\");               //   C2/9A73 JSR C2/EAC2 (the blip); no input meanwhile",
+          "file": "src/core/menu/menu_input.c",
+          "find": "        menuSfx(wr, 0x00, \"ribbon-tab\");               //   C2/9A73 JSR C2/EAC2 (the blip); no input meanwhile",
           "replace": "              /* MUT: the tab move is silent again */",
           "why": "C2/9A73's JSR C2/EAC2 is gone -> moving the ribbon tab makes no sound"
         }
@@ -18307,9 +18307,9 @@
       "notes": "The in-game menu is ROM mode-3 screens $00-$06 of the SAME shell the naming screen ($0D) lives in, so the SAME stager C2/EB03 and the SAME $0D76 throttle serve them and fieldMenuSfx IS that stager. Full derivation, per screen and per user action, with oracle measurements: disasm/notes/menu_sfx.md.\nDRIVE: --scene 8 + `m:1` (the X key) opens the menu; u/d/l/r are taken on their EDGE (the ROM's nav is a press, not a hold, so `r:1; r:1` is ONE move -- put a `w:N` between them), 'a' = A, 'b' = B. ⭐ THE DRIVE HAD TO BE BUILT FIRST: --menutest navigates by ASSIGNING menuScreen/menuOpt directly, so it never enters the input branches and could not grade a single one of these sounds. The drive now feeds the same variables the keys feed.\n⭐ THE MENU BLOCK ENDS IN `continue`, so a run that ends with the menu OPEN never reaches the normal `selftest:` summary -- the `menusfx-menu:` state line and the count line are printed from the frame-cap branch instead, and the state line is the liveness half of every check here (it proves WHERE the script actually navigated).\nMeasured 280 frames past the press: the only mailbox writer in the whole run is the prelude. The brightness ramp back up posts nothing, and there is NO close-side counterpart to the prelude -- no $70 resume, no $83 undo. The '1 silent' half is the liveness counter: a check that only asserted '5 posts' would still pass if the close arm stopped running altogether.\nThe count line carries posts / events / silences together at the END of the run, never a running tally: regress `expect` is a SUBSTRING match, and a per-post count has already let a mutation survive green once in this repo (field-atbsel-cursor-sfx-throttled).",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_input.c",
           "find": "      menuSfxSilent(\"menu-close\");",
-          "replace": "      menuSfx(fm->s7, 0x00, \"menu-close\");   /* MUT: the close chimes */",
+          "replace": "      menuSfx(wr, 0x00, \"menu-close\");   /* MUT: the close chimes */",
           "why": "measured over 280 frames past the press: the close posts NOTHING. A close chime is invention, and it also removes the graded silence"
         }
       ]
@@ -18356,15 +18356,15 @@
       "notes": "The in-game menu is ROM mode-3 screens $00-$06 of the SAME shell the naming screen ($0D) lives in, so the SAME stager C2/EB03 and the SAME $0D76 throttle serve them and fieldMenuSfx IS that stager. Full derivation, per screen and per user action, with oracle measurements: disasm/notes/menu_sfx.md.\nDRIVE: --scene 8 + `m:1` (the X key) opens the menu; u/d/l/r are taken on their EDGE (the ROM's nav is a press, not a hold, so `r:1; r:1` is ONE move -- put a `w:N` between them), 'a' = A, 'b' = B. ⭐ THE DRIVE HAD TO BE BUILT FIRST: --menutest navigates by ASSIGNING menuScreen/menuOpt directly, so it never enters the input branches and could not grade a single one of these sounds. The drive now feeds the same variables the keys feed.\n⭐ THE MENU BLOCK ENDS IN `continue`, so a run that ends with the menu OPEN never reaches the normal `selftest:` summary -- the `menusfx-menu:` state line and the count line are printed from the frame-cap branch instead, and the state line is the liveness half of every check here (it proves WHERE the script actually navigated).\nC2/9A77 (`JSR C2/ED31 / LDA $0411 / INC A / STA $67 / STZ $68`) posts nothing; every ungated sub-screen opens with a blip as its sub-state-0 FIRST instruction: C2/9C31 (Equip), C2/AA40 (Item), C2/B35D (Tech), C2/BF3D (Config). BOUNDARY, stated not hidden: the ROM's post lands one frame later, out of the mode-3 coroutine C2/821E, which this engine does not have -- ours lands on the press frame. The count is what forbids BOTH sounding (8 events instead of 7).\nThe count line carries posts / events / silences together at the END of the run, never a running tally: regress `expect` is a SUBSTRING match, and a per-post count has already let a mutation survive green once in this repo (field-atbsel-cursor-sfx-throttled). ==== MUTATION [1] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "        if (fm->menu.screen >= 1 && fm->menu.screen <= 4) menuSfx(fm->s7, 0x00, \"screen-open\");",
-          "replace": "              if (fm->menu.screen >= 1 && fm->menu.screen <= 4) { /* MUT: the sub-screen opens silently */ }",
+          "file": "src/core/menu/menu_input.c",
+          "find": "        if (ms->screen >= 1 && ms->screen <= 4) menuSfx(wr, 0x00, \"screen-open\");",
+          "replace": "              if (ms->screen >= 1 && ms->screen <= 4) { /* MUT: the sub-screen opens silently */ }",
           "why": "the blip belongs to the DESTINATION screen's sub-state 0 (C2/9C31 / AA40 / B35D / BF3D), not to the ribbon's A press -- deleting it makes entering a sub-screen silent"
         },
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_input.c",
           "find": "    if (aNew) {                        // A / confirm (C2/9A77-9A81): $0067 := opt+1, $68 := 0,",
-          "replace": "    if (aNew) { menuSfx(fm->s7, 0x00, \"ribbon-a\");   /* MUT: sound the A press itself */",
+          "replace": "    if (aNew) { menuSfx(wr, 0x00, \"ribbon-a\");   /* MUT: sound the A press itself */",
           "why": "C2/9A77 posts NOTHING -- measured: on the frame $0067 changes there is no C7:0196 consume and $0D76 stays 00. Sounding the press adds an event the ROM does not have"
         }
       ]
@@ -18411,9 +18411,9 @@
       "notes": "The in-game menu is ROM mode-3 screens $00-$06 of the SAME shell the naming screen ($0D) lives in, so the SAME stager C2/EB03 and the SAME $0D76 throttle serve them and fieldMenuSfx IS that stager. Full derivation, per screen and per user action, with oracle measurements: disasm/notes/menu_sfx.md.\nDRIVE: --scene 8 + `m:1` (the X key) opens the menu; u/d/l/r are taken on their EDGE (the ROM's nav is a press, not a hold, so `r:1; r:1` is ONE move -- put a `w:N` between them), 'a' = A, 'b' = B. ⭐ THE DRIVE HAD TO BE BUILT FIRST: --menutest navigates by ASSIGNING menuScreen/menuOpt directly, so it never enters the input branches and could not grade a single one of these sounds. The drive now feeds the same variables the keys feed.\n⭐ THE MENU BLOCK ENDS IN `continue`, so a run that ends with the menu OPEN never reaches the normal `selftest:` summary -- the `menusfx-menu:` state line and the count line are printed from the frame-cap branch instead, and the state line is the liveness half of every check here (it proves WHERE the script actually navigated).\nLeft from tab 0 wraps to tab 5 = Save. C2/CEDC `LDA $0D34 / ORA $0294 / ORA $0299 / ORA $029E / AND #40 / CEEA BEQ ->CEF5`: $0D34 is built at menu-open by C2/9875, which leaves it $FFFF on a field map with no save point ($7F01CE bit15 clear), so the BEQ is not taken and the handler runs C2/CEEC STZ $67 / CEEE $68 := 1 / **C2/CEF2 JMP C2/EACC** = id $01. A JMP-form site: a `20 C2 EA` scan of the bank never sees it, which is how eleven EACC sites stayed invisible. The screen the run ends on (opt=5, screen=0) proves the bounce happened.\nThe count line carries posts / events / silences together at the END of the run, never a running tally: regress `expect` is a SUBSTRING match, and a per-post count has already let a mutation survive green once in this repo (field-atbsel-cursor-sfx-throttled). ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/app/field_menu.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "            menuSfx(fm->s7, 0x01, \"save-refuse\");          //   C2/CEF2 -> EACC, id $01",
-          "replace": "            menuSfx(fm->s7, 0x00, \"save-refuse\");   /* MUT: the cursor blip instead of the buzz */",
+          "file": "src/core/menu/menu_input.c",
+          "find": "            menuSfx(wr, 0x01, \"save-refuse\");          //   C2/CEF2 -> EACC, id $01",
+          "replace": "            menuSfx(wr, 0x00, \"save-refuse\");   /* MUT: the cursor blip instead of the buzz */",
           "why": "C2/CEF2 is `JMP C2/EACC` = `LDA #01`, not EAC2's `LDA #00` -- a refusal has its own id"
         }
       ]
@@ -18460,8 +18460,8 @@
       "notes": "The in-game menu is ROM mode-3 screens $00-$06 of the SAME shell the naming screen ($0D) lives in, so the SAME stager C2/EB03 and the SAME $0D76 throttle serve them and fieldMenuSfx IS that stager. Full derivation, per screen and per user action, with oracle measurements: disasm/notes/menu_sfx.md.\nDRIVE: --scene 8 + `m:1` (the X key) opens the menu; u/d/l/r are taken on their EDGE (the ROM's nav is a press, not a hold, so `r:1; r:1` is ONE move -- put a `w:N` between them), 'a' = A, 'b' = B. ⭐ THE DRIVE HAD TO BE BUILT FIRST: --menutest navigates by ASSIGNING menuScreen/menuOpt directly, so it never enters the input branches and could not grade a single one of these sounds. The drive now feeds the same variables the keys feed.\n⭐ THE MENU BLOCK ENDS IN `continue`, so a run that ends with the menu OPEN never reaches the normal `selftest:` summary -- the `menusfx-menu:` state line and the count line are printed from the frame-cap branch instead, and the state line is the liveness half of every check here (it proves WHERE the script actually navigated).\nFour Rights reach tab 4 = Form. C2/C627 computes `LDA $0F0B / CLC / ADC $0F0C / CMP #02 / C2/C634 BCS ->C63D`; on every state this repo owns the sum is < 2, so the handler runs C2/C636 STZ $67 / C638 INC $68 / **C2/C63A JMP C2/EACC**. Note the gate's operands are built when the ribbon cursor LANDS on the Form tab (C2/CD2B, measured writers C2:CD54/CD43), not by C2/C627 itself. ⚠ what $0F0B/$0F0C actually COUNT is NOT DERIVED -- the predicate is ported byte-exactly, the gloss 'party < 2' is not claimed.\nThe count line carries posts / events / silences together at the END of the run, never a running tally: regress `expect` is a SUBSTRING match, and a per-post count has already let a mutation survive green once in this repo (field-atbsel-cursor-sfx-throttled). ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "            menuSfx(fm->s7, 0x01, \"form-refuse\");          //   C2/C63A JMP C2/EACC, id $01 -- the same",
+          "file": "src/core/menu/menu_input.c",
+          "find": "            menuSfx(wr, 0x01, \"form-refuse\");          //   C2/C63A JMP C2/EACC, id $01 -- the same",
           "replace": "                  /* MUT: the Form refusal is silent */",
           "why": "C2/C63A's JMP C2/EACC is gone -> a refused Form open bounces to the ribbon in silence"
         }
@@ -18659,15 +18659,15 @@
       "notes": "THE SAVE, and its jingle. ROM C2/CF37 is one routine whose FIRST four instructions are the sound -- `LDA #19 / STA $1E00 ; LDA #8A / STA $1E01 ; LDA #80 / STA $1E02 ; JSL $C7:0004` -- and whose rest is the write: `LDX $79 / LDA #FF / STA $0D49,X` then `JSL $FF:F9FB`. The jingle stages the mailbox DIRECTLY, never through the stager C2/EB03, so it never touches $0D76 and can never be throttled -- unlike every blip on this screen.\nFF/F9FB packs EIGHT records named by the table at $FF:FA7B ({srcAddr:2, srcBank:1, len:2}) CONSECUTIVELY into the slot (Y is loaded once at FF/FA2A and the MVNs leave it advanced): $7E:2400+0x5B0, $7E:2C23+0x33, $7E:0400+0x10, $00:0100+0x10, $7F:0000+0x200, $00:027E+2, $00:0290+0x11, $7E:2C7C+0x1E = 0x0834 bytes. Slot bases are the ROM table $FF:FBE1 = $30:6000/$6A00/$7400; CT's HiROM SRAM window is $30:6000-7FFF so the image offsets are 0x0000/0x0A00/0x1400. Then FF/FBE7's checksum at $30:7FF0+slot*2 and the $E41B signature at $30:7FF8+slot*2. Dossier: disasm/notes/save_write.md.\n⭐ VALIDATED AGAINST A REAL ROM SAVE. saves/com_jogo_salvo.state is a game the ROM itself saved: repacking that state's OWN WRAM with this record table reproduces its SRAM slot 0 in 2098 of 2100 bytes -- the two that differ are $7E:0400/0401, the play clock, which ticked between the ROM's save and the state capture -- and running FF/FBE7 over it yields 0x6B8C, the exact word the ROM stored.\nDRIVE: the C2/CEDC gate only opens the Save screen on the overworld or at a SAVE POINT, so these runs pass --loadflags saves/savepoint_flags.bin (story8's flags with $7F01CE bit15 set, the ROM's own save-point flag). `m:1` = the X key opens the menu, Left wraps tab 0 -> 5 = Save, `a` = A. CT_SRAM_FRESH=1 boots from an ERASED cart (0xFF) and ignores any .srm on disk -- without it the second run of this check would find the slot it wrote on the first and take the occupied branch, so the check would pass once and lie ever after.\nWHAT IS PINNED IS WHAT IS ROM-DERIVED: the pack LENGTH 0x0834 (the sum of the record table's eight lengths) and the $E41B SIGNATURE, both read back OUT of the image after the write. The checksum VALUE is deliberately NOT pinned here -- it moves with the live game (the play clock alone changes it), and a signature that moves for reasons the check does not model is a signature that will be re-pinned without thought. The checksum ALGORITHM is graded where it is invariant instead, by field-save-checksum-vs-real-rom-save. For the record: the signature is what FF/F9C4 tests and the checksum is FF/FBE7 run over the whole $0A00 slot -- tail included, which is why the erased cart's 0xFF matters. Note the count: the jingle is ONE post among eight and none of the eight is silent.\n\n2026-09-25 RE-PIN (the lead's one storage, disasm/notes/field_door_list.md sec. 7): the host's py IS the lead's $1880/16 -- the old -1/16 'foot anchor' is gone -- and the pack's $0103 is C0/012C's `LDA $1881,Y`: the lead standing on tile (7,6) now packs (7,6) -- the anchor had read the next row, 7. ==== MUTATION [4] RE-TARGETED 2026-12-15 (FieldMain rename): the same edit with its locals as `fm->` members. ==== MUTATIONS [2], [3] FILE MOVED 2026-12-15 (D8, menu.c's split): src/core/menu/menu.c -> src/core/menu/menu_save.c; the same edit. ==== MUTATION(S) [0, 1] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "      fm->s7[BR_SOUND_CMD] = 0x19; fm->s7[BR_SOUND_CMD + 1] = 0x8A; fm->s7[BR_SOUND_CMD + 2] = 0x80;",
+          "file": "src/core/menu/menu_save_input.c",
+          "find": "      wr[BR_SOUND_CMD] = 0x19; wr[BR_SOUND_CMD + 1] = 0x8A; wr[BR_SOUND_CMD + 2] = 0x80;",
           "replace": "                /* MUT: the save is silent */ (void)0;",
           "why": "C2/CF37's first four instructions ARE the jingle -- without them the save makes no sound"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "      fm->s7[BR_SOUND_CMD] = 0x19; fm->s7[BR_SOUND_CMD + 1] = 0x8A; fm->s7[BR_SOUND_CMD + 2] = 0x80;",
-          "replace": "                fm->s7[BR_SOUND_CMD] = 0x18; fm->s7[BR_SOUND_CMD + 1] = 0x8A; fm->s7[BR_SOUND_CMD + 2] = 0x80; fm->s7[MR_SFX_THROTTLE] = 3;   /* MUT: post it the way an ordinary blip is posted */",
+          "file": "src/core/menu/menu_save_input.c",
+          "find": "      wr[BR_SOUND_CMD] = 0x19; wr[BR_SOUND_CMD + 1] = 0x8A; wr[BR_SOUND_CMD + 2] = 0x80;",
+          "replace": "                wr[BR_SOUND_CMD] = 0x18; wr[BR_SOUND_CMD + 1] = 0x8A; wr[BR_SOUND_CMD + 2] = 0x80; wr[MR_SFX_THROTTLE] = 3;   /* MUT: post it the way an ordinary blip is posted */",
           "why": "C2/CF37 stages cmd $19 ITSELF and never touches $0D76; the stager C2/EB03 posts cmd $18 and arms the throttle to 3. The probe reads both bytes back, so posting the jingle the ordinary way is visible as cmd=18 / $0D76=3"
         },
         {
@@ -23129,9 +23129,9 @@
           "why": "kills the C2/C017 handler: A on Stereo must stop flipping $0D86, stop posting APU cmd $F3, and stop reaching $2990 bit3 through the B-exit pack"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "      int cfgBack = CtMenuConfigFrame(fm->s7, &fm->menu.cfgCur, &fm->menu.cfgSub, &cio);",
-          "replace": "      int cfgBack = 0 && CtMenuConfigFrame(fm->s7, &fm->menu.cfgCur, &fm->menu.cfgSub, &cio);   /* MUT: the screen is inert */",
+          "file": "src/core/menu/menu_input.c",
+          "find": "      int cfgBack = CtMenuConfigFrame(wr, &ms->cfgCur, &ms->cfgSub, &cio);",
+          "replace": "      int cfgBack = 0 && CtMenuConfigFrame(wr, &ms->cfgCur, &ms->cfgSub, &cio);   /* MUT: the screen is inert */",
           "why": "the whole config frame stops running: no toggle, no blip, no stereo post, and B never packs"
         }
       ],
@@ -23651,9 +23651,9 @@
       "timeout_s": 60,
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "dirNav = fm->s7[MR_PAD_NAV + 1];",
-          "replace": "dirNav = fm->s7[MR_PAD_NEW + 1];   /* MUT: edge only, no repeat */",
+          "file": "src/core/menu/menu_input.c",
+          "find": "dirNav = wr[MR_PAD_NAV + 1];",
+          "replace": "dirNav = wr[MR_PAD_NEW + 1];   /* MUT: edge only, no repeat */",
           "why": "$F1 instead of $F5: a held direction moves the cursor once and stops"
         },
         {
@@ -23710,8 +23710,8 @@
       "timeout_s": 60,
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "          CtMenuFormSwap(fm->s7, fpan[fm->menu.formPick] & 0x3F, fpan[fm->menu.formSlot] & 0x3F);   // C2/C70C",
+          "file": "src/core/menu/menu_input.c",
+          "find": "          CtMenuFormSwap(wr, fpan[ms->formPick] & 0x3F, fpan[ms->formSlot] & 0x3F);   // C2/C70C",
           "replace": "                  (void)0;   /* MUT: the exchange never happens */",
           "why": "C2/C70C is the screen's ONE intentional RAM write -- the two-byte exchange in $2980; without it the party never reorders and the pin's 010080 stays 000180"
         }
@@ -23765,9 +23765,9 @@
           "why": "FF/F716 takes $0F10 back by two every fourth step"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "                                  fm->menu.formPickTask = 1; }          // ... C2/C6B0 JMP C2/8A31: the Form's slot-6 task",
-          "replace": "                                  fm->menu.formPickTask = 0; }   /* MUT */",
+          "file": "src/core/menu/menu_input.c",
+          "find": "                                  ms->formPickTask = 1; }          // ... C2/C6B0 JMP C2/8A31: the Form's slot-6 task",
+          "replace": "                                  ms->formPickTask = 0; }   /* MUT */",
           "why": "the exchange's first pick starts C2/8A45's blink task"
         },
         {
@@ -23920,9 +23920,9 @@
           "why": "C2/CD59 marks a member the story has LOCKED ($7F:01DF & (0x80 >> charId)) with bit6, and both the cursor mover C2/C9CD and the second-pick test C2/C6D0 branch on it -- ignoring it lets the picker rest on, and exchange, a member the ROM forbids"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "        if (!(fpan[fm->menu.formSlot] & 0xC0)) break;          // skip locked (0x40) and empty (0x80)",
-          "replace": "                if (!(fm->s7[0x2980 + fm->menu.formSlot] & 0x80)) break; /* MUT: only empties are skipped */",
+          "file": "src/core/menu/menu_input.c",
+          "find": "        if (!(fpan[ms->formSlot] & 0xC0)) break;          // skip locked (0x40) and empty (0x80)",
+          "replace": "                if (!(wr[0x2980 + ms->formSlot] & 0x80)) break; /* MUT: only empties are skipped */",
           "why": "the old rule: the cursor skipped $80-empty slots but happily rested on a LOCKED member, which C2/C805 -> C2/C9AE -> C2/C9CD does not"
         }
       ],
@@ -23972,21 +23972,21 @@
       "timeout_s": 60,
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "      menuSfx(fm->s7, 0x00, \"save-overwrite-prompt\");\n      fm->menu.savePrompt = 3;",
+          "file": "src/core/menu/menu_save_input.c",
+          "find": "      menuSfx(wr, 0x00, \"save-overwrite-prompt\");\n      ms->savePrompt = 3;",
           "replace": "                menuSfxSilent(\"save-overwrite-prompt\"); /* MUT: the prompt never opens */",
           "why": "restores the old behaviour: A on an occupied slot refused in silence, so a second save was impossible and save# never reached 2"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "      if (yes) { fm->menu.saveDoWrite = 1;                // ... and only Yes falls into C2/CF37, in this frame",
-          "replace": "      if (0) { fm->menu.saveDoWrite = 1;   /* MUT: Yes does not save */",
+          "file": "src/core/menu/menu_save_input.c",
+          "find": "      if (yes) { ms->saveDoWrite = 1;                // ... and only Yes falls into C2/CF37, in this frame",
+          "replace": "      if (0) { ms->saveDoWrite = 1;   /* MUT: Yes does not save */",
           "why": "C2/D4BB saves only when $54 == 3 (Yes); breaking that arm leaves the second save unwritten while everything else about the prompt still happens"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "      fm->menu.savePrompt = 3;",
-          "replace": "                fm->menu.savePrompt = 4; /* MUT: the prompt opens on No */",
+          "file": "src/core/menu/menu_save_input.c",
+          "find": "      ms->savePrompt = 3;",
+          "replace": "                ms->savePrompt = 4; /* MUT: the prompt opens on No */",
           "why": "C2/CF19 seeds $0054 = 3, i.e. the cursor starts on YES; seeding it on No makes the very next A cancel instead of save"
         },
         {
@@ -24430,9 +24430,9 @@
           "why": "under compaction the panel ROW is not the roster SLOT, so a sprite that indexes $2980 by row draws the wrong character (here row 0 would read the EMPTY slot 0x80 and give Crono)"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "          CtMenuFormSwap(fm->s7, fpan[fm->menu.formPick] & 0x3F, fpan[fm->menu.formSlot] & 0x3F);   // C2/C70C",
-          "replace": "          CtMenuFormSwap(fm->s7, fm->menu.formPick, fm->menu.formSlot); /* MUT: swap the CELLS */",
+          "file": "src/core/menu/menu_input.c",
+          "find": "          CtMenuFormSwap(wr, fpan[ms->formPick] & 0x3F, fpan[ms->formSlot] & 0x3F);   // C2/C70C",
+          "replace": "          CtMenuFormSwap(wr, ms->formPick, ms->formSlot); /* MUT: swap the CELLS */",
           "why": "C2/C6A8 and C2/C6D5 both store $0F0D -- the panel ENTRY under the cursor -- into $0F00/$0F01, and C2/C70F loads X/Y from those. With a leading hole the cursor cells are 0 and 1 while the roster slots are 1 and 2, so swapping cells exchanges the EMPTY slot with Marle instead of Marle with Lucca"
         }
       ],
@@ -30437,8 +30437,8 @@
           "why": "C2/8064-8068 JSR C2/8096 opens the load screen with the shell's five commands (oracle boot+SRAM f480, C2:80AF..80EA); without it the screen opens silent of them"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "  fieldLoaderStereo(fm->s7);                           // E694",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "  fieldLoaderStereo(wr);                           // E694",
           "replace": "  /* MUT: the load exit skips E694 */",
           "why": "C2/E65B BRA E694 posts F3 with $2990&08 (stereo/mono) right after the unpack; oracle f549 `$1E00 = F3` by C2:E699"
         }
@@ -41637,7 +41637,7 @@
       "note_pass": "the Item screen, every frame against the logical oracle: the build, the list and its descriptions typing, the labels, the organize's three frames, the saved row, the scrollbar's phase and its $0D9A hide, the way back",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_input.c",
           "find": "      else { if (g_strN < sn) g_strN += g_strPer;",
           "replace": "      else { g_strN = sn;   /* MUT: the line appears at once */",
           "why": "C2/FA49's string task typed nothing: the whole description in one frame (the port's old picture)"
@@ -41667,9 +41667,9 @@
           "why": "the label hand one line high -- the port's old hard-coded (40, 30)"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "    if (fm->menu.sbTask == 1 || (fm->menu.shopOn && menuShop.sbTask)) {   // (the shop's lists spawn the same task; 2 =",
-          "replace": "    if (fm->menu.screen == 2) {   /* MUT: the old Item-only tick */   // (the shop's lists spawn the same task; 2 =",
+          "file": "src/core/menu/menu_input.c",
+          "find": "    if (ms->sbTask == 1 || (ms->shopOn && in->shop->sbTask)) {   // (the shop's lists spawn the same task; 2 =",
+          "replace": "    if (ms->screen == 2) {   /* MUT: the old Item-only tick */   // (the shop's lists spawn the same task; 2 =",
           "why": "the scrollbar task ticked only on the Item screen: the Equip panel's 113 ticks are lost and the blink is out of phase"
         },
         {
@@ -41712,9 +41712,9 @@
           "why": "C2/BE16's $0DC9 = 0A read as the descriptions' 1: the tab name types over eleven frames instead of two"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "                               fm->s7[MR_DESC_DRAWN_VALUE_ID] = 0xFF; fm->menu.techFresh = 1;   // C2/B991 STA $0D78; no list until the",
-          "replace": "                               fm->s7[0x0D78] = 0xFF; fm->menu.techFresh = 0;   // MUT",
+          "file": "src/core/menu/menu_input.c",
+          "find": "                               wr[MR_DESC_DRAWN_VALUE_ID] = 0xFF; ms->techFresh = 1;   // C2/B991 STA $0D78; no list until the",
+          "replace": "                               wr[0x0D78] = 0xFF; ms->techFresh = 0;   // MUT",
           "why": "the build frame (C2/B979) draws the list and the bar a frame before C2/BC6F / C2/BE16 do"
         },
         {
@@ -41763,15 +41763,15 @@
           "why": "C2/C3B5's frame drawn with the bar C2/C4BC only stages from the next"
         },
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_input.c",
           "find": "        if (g_cfgNameN < (int)strlen(cn)) g_cfgNameN++;",
           "replace": "        if (g_cfgNameN < (int)strlen(cn)) g_cfgNameN = (int)strlen(cn);   // MUT",
           "why": "C2/F943's task types the whole name in one step"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "            fm->menu.formSlot = CtMenuFormEntryCell(fm->s7, fm->glb);   //   C2/C649's first entry with neither bit 7 (empty)",
-          "replace": "            fm->menu.formSlot = 0;   // MUT",
+          "file": "src/core/menu/menu_input.c",
+          "find": "            ms->formSlot = CtMenuFormEntryCell(wr, glb);   //   C2/C649's first entry with neither bit 7 (empty)",
+          "replace": "            ms->formSlot = 0;   // MUT",
           "why": "the picker on cell 0, a locked Crono, where C2/C649 skips to Lucca"
         }
       ],
@@ -41832,8 +41832,8 @@
           "why": "C2/AFB5's H offset 0x90 misread: the window shifted a tile"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "      if (c3 < 0) { c3 = 0xFF; fm->s7[MR_HAND_BLINK_MASK] ^= 1; }     //   two bytes are only zeroed at the open (C2/940D).",
+          "file": "src/core/menu/menu_input.c",
+          "find": "      if (c3 < 0) { c3 = 0xFF; wr[MR_HAND_BLINK_MASK] ^= 1; }     //   two bytes are only zeroed at the open (C2/940D).",
           "replace": "            if (c3 < 0) { c3 = 0xFF; }   // MUT: never toggles",
           "why": "C2/8B6E's toggle lost: the picked row's hand never blinks"
         },
@@ -42139,14 +42139,14 @@
       "note_pass": "the colour changed inside the menu, twice, each followed by a dim view: row 4 is re-halved by the Form tab's builder (C2/CA27) after the first change and by the Equip tab's (C2/A0E2) after the second -- and by nothing else (the config drive's colour change leaves row 4 alone)",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "                               if (fm->menu.opt == 4) fm->menu.winDim = fm->menu.winColour;   // C2/CA27, before its yields",
+          "file": "src/core/menu/menu_input.c",
+          "find": "                               if (ms->opt == 4) ms->winDim = ms->winColour;   // C2/CA27, before its yields",
           "replace": "                                       ;   // MUT: no CA27",
           "why": "the Form tab's C2/CA27 lost: after the change to colour 3 its dim panels keep the open's half"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "        if (fm->menu.opt == 0) fm->menu.winDim = fm->menu.winColour;  //   (the Equip tab's builder resumes into C2/A0E2)",
+          "file": "src/core/menu/menu_input.c",
+          "find": "        if (ms->opt == 0) ms->winDim = ms->winColour;  //   (the Equip tab's builder resumes into C2/A0E2)",
           "replace": "              ;   // MUT: no A0E2",
           "why": "the Equip tab's C2/A0E2 lost: after the change to colour 5 the member select's dim panels keep colour 3's half"
         }
@@ -43079,7 +43079,7 @@
       "note_pass": "two keys on one frame in the Item list: Confirm over Cancel, the first call's drop, a page with an arrow, one arrow of two",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_input.c",
           "find": "    if (aNew) bNew = 0;  ",
           "replace": "    (void)0;   /* MUT */  ",
           "why": "A and B together open the screen and close the menu"
@@ -43103,7 +43103,7 @@
           "why": "L on the list's first call turns a page"
         },
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_input.c",
           "find": "    const int dir1 = dirNav & 1 ? 0 : dirNav & 2 ? 1 : dirNav & 4 ? 2 : dirNav & 8 ? 3 : -1;",
           "replace": "    const int dir1 = dirNav & 8 ? 3 : dirNav & 4 ? 2 : dirNav & 2 ? 1 : dirNav & 1 ? 0 : -1;   /* MUT */",
           "why": "the other end first: Up over Down, Down over Left"
@@ -43226,15 +43226,15 @@
       "note_pass": "with the Config's Custom control pad the menus take the player's own Confirm and Cancel, and A and B do nothing",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "int aNew = (fm->s7[MR_PAD_NEW] & fm->s7[MR_BUTTON_MAP]) != 0,",
-          "replace": "int aNew = (fm->s7[MR_PAD_NEW] & 0x80) != 0,   /* MUT: A itself */",
+          "file": "src/core/menu/menu_input.c",
+          "find": "int aNew = (wr[MR_PAD_NEW] & wr[MR_BUTTON_MAP]) != 0,",
+          "replace": "int aNew = (wr[MR_PAD_NEW] & 0x80) != 0,   /* MUT: A itself */",
           "why": "C2/E9A2 `LDA $2993,Y / AND $F0`: Confirm is the map's, not A"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "bNew = (fm->s7[MR_PAD_NEW] & fm->s7[MR_BUTTON_MAP + 1]) != 0;",
-          "replace": "bNew = (fm->s7[MR_PAD_NEW] & 0x08) != 0;   /* MUT: B itself */",
+          "file": "src/core/menu/menu_input.c",
+          "find": "bNew = (wr[MR_PAD_NEW] & wr[MR_BUTTON_MAP + 1]) != 0;",
+          "replace": "bNew = (wr[MR_PAD_NEW] & 0x08) != 0;   /* MUT: B itself */",
           "why": "the same for Cancel, $2994"
         },
         {
@@ -43268,9 +43268,9 @@
       "note_pass": "the shop's list under held arrows, START and held L / R moves on the cartridge's frames",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "      si.r = !fm->menu.shellFirst && (fm->s7[MR_PAD_NAV] & fm->s7[MR_BUTTON_MAP + 6]) != 0;",
-          "replace": "      si.r = !fm->menu.shellFirst && (fm->s7[MR_PAD_NEW] & 0x10) != 0;   /* MUT */",
+          "file": "src/core/menu/menu_input.c",
+          "find": "      si.r = !ms->shellFirst && (wr[MR_PAD_NAV] & wr[MR_BUTTON_MAP + 6]) != 0;",
+          "replace": "      si.r = !ms->shellFirst && (wr[MR_PAD_NEW] & 0x10) != 0;   /* MUT */",
           "why": "C2/E9B5 reads $F4: a held R turns a second page 32 frames on"
         }
       ],
@@ -43532,9 +43532,9 @@
           "why": "C2/A5DF's C2/F2F3 lost: the bar stays empty"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "    if ((fm->menu.screen == 1 || fm->menu.screen == 2 || fm->menu.screen == 3) && g_strRun) {   // C2/FAA5, the string task: one",
-          "replace": "          if ((fm->menu.screen == 2 || fm->menu.screen == 3) && g_strRun) {   // MUT",
+          "file": "src/core/menu/menu_input.c",
+          "find": "    if ((ms->screen == 1 || ms->screen == 2 || ms->screen == 3) && g_strRun) {   // C2/FAA5, the string task: one",
+          "replace": "          if ((ms->screen == 2 || ms->screen == 3) && g_strRun) {   // MUT",
           "why": "the string task not stepped on the Equip screen: the description never types"
         },
         {
@@ -43607,21 +43607,21 @@
           "why": "C2/ED08's per-slot palette lost: the saved slot in the menu's colour, not its own"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "      fm->menu.saveRowsHold = 2; fm->menu.savePanelHold = 3;",
-          "replace": "      fm->menu.saveRowsHold = 0; fm->menu.savePanelHold = 3;   // MUT",
+          "file": "src/core/menu/menu_save_input.c",
+          "find": "      ms->saveRowsHold = 2; ms->savePanelHold = 3;",
+          "replace": "      ms->saveRowsHold = 0; ms->savePanelHold = 3;   // MUT",
           "why": "the row redrawn on the write's frame, not after C2/CF37's two yields"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "      fm->menu.saveRowsHold = 2; fm->menu.savePanelHold = 3;",
-          "replace": "      fm->menu.saveRowsHold = 2; fm->menu.savePanelHold = 2;   // MUT",
+          "file": "src/core/menu/menu_save_input.c",
+          "find": "      ms->saveRowsHold = 2; ms->savePanelHold = 3;",
+          "replace": "      ms->saveRowsHold = 2; ms->savePanelHold = 2;   // MUT",
           "why": "the summary panel with the rows, not C2/D32C's frame after"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "    fm->menu.saveHoverPanel = fm->menu.saveCur;              // C2/9B71 -> C2/D0DB: the picture stays (its panel too)",
-          "replace": "              fm->menu.saveHoverPanel = -1;   // MUT",
+          "file": "src/core/menu/menu_save_input.c",
+          "find": "    ms->saveHoverPanel = ms->saveCur;              // C2/9B71 -> C2/D0DB: the picture stays (its panel too)",
+          "replace": "              ms->saveHoverPanel = -1;   // MUT",
           "why": "the ribbon's Save preview rebuilt blank after B (C2/D0DB redraws nothing)"
         }
       ],
@@ -43661,15 +43661,15 @@
           "why": "C2/EE7F's fill pattern (C2:EEF5) reduced to one tile"
         },
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_save_input.c",
           "find": "                 goto menuSaveWriteArm; }",
           "replace": "                 }   // MUT",
           "why": "the Yes's write deferred a frame (the port's old path), not C2/CF7B's same-frame C2/CF37"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "                 fm->menu.savePromptHold = 2;             //   its two C2/821E yields",
-          "replace": "                           fm->menu.savePromptHold = 0; ",
+          "file": "src/core/menu/menu_save_input.c",
+          "find": "                 ms->savePromptHold = 2;             //   its two C2/821E yields",
+          "replace": "                           ms->savePromptHold = 0; ",
           "why": "the prompt closed on the Yes frame, not by C2/D4D5 after C2/CF37's yields"
         }
       ],
@@ -43740,15 +43740,15 @@
           "why": "the partner's own block not drawn (the port's old Dual list: only the caster's sprite)"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": ".techTab = m[MR_TECH_TAB] < 3 ? m[MR_TECH_TAB] : 0,",
+          "file": "src/core/menu/menu_input.c",
+          "find": ".techTab = wr[MR_TECH_TAB] < 3 ? wr[MR_TECH_TAB] : 0,",
           "replace": ".techTab = 0,   // MUT\n   ",
           "why": "the ribbon's Tech preview on tab 0 after B (the port's old hard-coded tab)"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "        if (fm->menu.screen == 3) { fm->menu.techTab = fm->s7[MR_TECH_TAB] < 3 ? fm->s7[MR_TECH_TAB] : 0;   // $0418 as it stands: only the",
-          "replace": "              if (fm->menu.screen == 3) { fm->menu.techTab = 0;   // MUT",
+          "file": "src/core/menu/menu_input.c",
+          "find": "        if (ms->screen == 3) { ms->techTab = wr[MR_TECH_TAB] < 3 ? wr[MR_TECH_TAB] : 0;   // $0418 as it stands: only the",
+          "replace": "              if (ms->screen == 3) { ms->techTab = 0;   // MUT",
           "why": "Tech entered on tab 0 whatever $0418 holds (the port's old 'reset on entry')"
         },
         {
@@ -43801,8 +43801,8 @@
           "why": "C2/8B85's y - 1 read as if A were 8-bit (it is 16-bit: the LDA overwrites the DEC)"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "      fm->s7[MR_NAV_HAND_HIDE] = 0x20;                              // C2/8B0E STA $0D9B: next frame's C2/E954 skips the nav hand",
+          "file": "src/core/menu/menu_input.c",
+          "find": "      wr[MR_NAV_HAND_HIDE] = 0x20;                              // C2/8B0E STA $0D9B: next frame's C2/E954 skips the nav hand",
           "replace": "            (void)0;   // MUT",
           "why": "$0D9B never set: the nav hand stays up under the three"
         },
@@ -43890,8 +43890,8 @@
           "why": "the ribbon always opens on Equip (the port's old open)"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "      if (fm->menu.opt != optWas) fm->s7[MR_RIBBON_OPTION] = (uint8_t)fm->menu.opt;   // C2/9A45 STA $0411",
+          "file": "src/core/menu/menu_input.c",
+          "find": "      if (ms->opt != optWas) wr[MR_RIBBON_OPTION] = (uint8_t)ms->opt;   // C2/9A45 STA $0411",
           "replace": "              (void)0;   // MUT",
           "why": "C2/9A45's STA $0411 lost: nothing to remember"
         },
@@ -44107,8 +44107,8 @@
       "note_pass": "the Load screen, every pixel of 70 frames, on a battery whose slot 2 is put at 1DA (era 0): the opening blank, New Game and back blank, two saves of other eras, New Game, then \"???\"",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "  else CtMenuLoaderEraStep(&lh, fm->menu.ldrCur, fm->s7);   // C2/E7AC JSR C2/D36C: the new row's summary",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "  else CtMenuLoaderEraStep(lh, ms->ldrCur, wr);   // C2/E7AC JSR C2/D36C: the new row's summary",
           "replace": "  /* MUT */",
           "why": "C2/D36C not run on a move: the line stays blank on every save"
         },
@@ -44166,14 +44166,14 @@
           "why": "the hand stays on New Game's side: $9392 not read"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "  if (p->ask) fm->s7[MR_ERA_WIDTH] = 0;",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "  if (p->ask) wr[MR_ERA_WIDTH] = 0;",
           "replace": "  if (p->ask) ;   /* MUT */",
           "why": "$26 kept through the question: the save's era shows again after B"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "    p->leftRow = 1 + fm->menu.ldrCur;\n",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "    p->leftRow = 1 + ms->ldrCur;\n",
           "replace": "",
           "why": "B's frame already on the top row: the save's bar and party a frame short"
         },
@@ -44264,19 +44264,19 @@
       "notes": "C2/E638 leaves for the load before C2/E743 has walked the hand off an empty row, so A takes $54 as C2/E984 left it: the next row, whether a save stands there or not. The erase (C2/E8B7) writes one byte of the signature, so what loads is the save as it was. The battery opens on row 1 and slot 2 is erased by hand (--erase). disasm/notes/boot_loader.md sec. 5.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "    fieldLoaderPick(fm, &lh, was, moved);\n",
-          "replace": "    fieldLoaderPick(fm, &lh, was, CtMenuLoaderStep(&lh, moved, nav & 8, p->ask));   /* MUT */\n",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "    loaderPick(in, lh, was, moved);\n",
+          "replace": "    loaderPick(in, lh, was, CtMenuLoaderStep(lh, moved, nav & 8, p->ask));   /* MUT */\n",
           "why": "the hand looks at the empty slot first (C2/E743 before the pick): New Game in the erased save's place"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "    fieldLoaderPick(fm, &lh, was, moved);\n",
-          "replace": "    if (moved > 2 || CtMenuSaveSlotValid(fieldSram(), CT_SRAM_BYTES, moved)) fieldLoaderPick(fm, &lh, was, moved);   /* MUT */\n",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "    loaderPick(in, lh, was, moved);\n",
+          "replace": "    if (moved > 2 || CtMenuSaveSlotValid(in->sram, CT_SRAM_BYTES, moved)) loaderPick(in, lh, was, moved);   /* MUT */\n",
           "why": "the erased save does not load: the slot is asked to be a save"
         },
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_loader_input.c",
           "find": "  p->heldRow = 1 + was;\n",
           "replace": "",
           "why": "the picture jumps to the row picked as it fades"
@@ -44398,9 +44398,9 @@
           "why": "the stop's screen without its colour"
         },
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_loader_input.c",
           "find": "  int moved = dir1 >= 2 ? CtMenuLoaderNeighbour(was, dir1) : was;\n",
-          "replace": "  int moved = dir1 >= 2 ? CtMenuLoaderNeighbour(was, dir1) : was;\n  if (aNew && moved < CT_MENU_SAVE_SLOTS && !CtMenuSaveSlotSums(fieldSram(), CT_SRAM_BYTES, moved)) aNew = 0;\n",
+          "replace": "  int moved = dir1 >= 2 ? CtMenuLoaderNeighbour(was, dir1) : was;\n  if (aNew && moved < CT_MENU_SAVE_SLOTS && !CtMenuSaveSlotSums(in->sram, CT_SRAM_BYTES, moved)) aNew = 0;\n",
           "why": "A not heard on a slot whose checksum does not hold, as before 2026-12-24"
         },
         {
@@ -44482,13 +44482,13 @@
       "notes": "The hand goes to New Game + and back to the third save; A with Down opens the question from there (for one frame its text stands over that save's summary, C2/E841 before C2/E743's clear). A with Up on the first save leaves $54 = 3 and C2/E6CC sends it to E683, the end of a plain New Game: $7F01CF stays 0 and the bag and the sheets are a new game's. disasm/notes/new_game_plus.md sec. 2.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "    fieldLoaderPick(fm, &lh, was, moved);\n",
-          "replace": "    fieldLoaderPick(fm, &lh, was, CtMenuLoaderStep(&lh, moved, nav & 8, p->ask));   /* MUT */\n",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "    loaderPick(in, lh, was, moved);\n",
+          "replace": "    loaderPick(in, lh, was, CtMenuLoaderStep(lh, moved, nav & 8, p->ask));   /* MUT */\n",
           "why": "New Game + from the third save in the plain new game's place"
         },
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_loader_input.c",
           "find": "        p->leftRow = 1 + was;\n",
           "replace": "",
           "why": "the save's bar and party gone a frame early as the question opens"
@@ -44500,7 +44500,7 @@
           "why": "the summary cleared on the question's own frame"
         },
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_loader_input.c",
           "find": "    if (!p->ask) {                                     // (E6D0",
           "replace": "    if (1) {                                           // (E6D0",
           "why": "E65D again from the question: it asks once more, and no game starts"
@@ -44582,9 +44582,9 @@
           "why": "FF 9F leaves no mark"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "      CtMenuSaveLoadPlus(fieldSaveRepairPlus(fm->menu.ldrCur)",
-          "replace": "      if (0) CtMenuSaveLoadPlus(fieldSaveRepairPlus(fm->menu.ldrCur)",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "      CtMenuSaveLoadPlus(in->plusImage(ms->ldrCur)",
+          "replace": "      if (0) CtMenuSaveLoadPlus(in->plusImage(ms->ldrCur)",
           "why": "the button starts a plain new game: FF/FAED not run"
         },
         {
@@ -44712,8 +44712,8 @@
       "note_pass": "Start in the Config's pad editor brings the factory's buttons back (C2/C188), committed or not, with its blip; on the grid it does nothing",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "      cio.start = fm->s7[MR_PAD_NEW] & 0x01; ",
+          "file": "src/core/menu/menu_input.c",
+          "find": "      cio.start = wr[MR_PAD_NEW] & 0x01; ",
           "replace": "      cio.start = 0; ",
           "why": "C2/C186 LDA $F0 / BIT #01: without it Start does nothing"
         },
@@ -44724,9 +44724,9 @@
           "why": "C2/C190's first MVN: the committed map ($0408) goes back too, not the working one alone"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "      cio.start = fm->s7[MR_PAD_NEW] & 0x01; ",
-          "replace": "      cio.start = fm->s7[MR_PAD_HELD] & 0x01; ",
+          "file": "src/core/menu/menu_input.c",
+          "find": "      cio.start = wr[MR_PAD_NEW] & 0x01; ",
+          "replace": "      cio.start = wr[MR_PAD_HELD] & 0x01; ",
           "why": "$F0 is the new press: a held Start acts, and blips, once"
         }
       ],
@@ -44758,38 +44758,38 @@
       "note_pass": "controller 2's Select + Start opens \"Erase old save?\" on the load list (C2/E61B), the hand on Yes, controller 1 answers: B and No keep the save, Yes erases it, Y held too or the cursor on New Game opens nothing; every frame's picture and the battery are the cartridge's",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "fm->s7[MR_PAD2_HELD + 1] != 0x30 ||",
-          "replace": "!(fm->s7[MR_PAD2_HELD + 1] & 0x30) ||",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "wr[MR_PAD2_HELD + 1] != 0x30 ||",
+          "replace": "!(wr[MR_PAD2_HELD + 1] & 0x30) ||",
           "why": "C2/E61E is CMP #30: Select + Start and nothing else."
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": " || fm->menu.ldrCur >= CT_MENU_SAVE_SLOTS)) return 0;",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": " || ms->ldrCur >= CT_MENU_SAVE_SLOTS)) return 0;",
           "replace": ")) return 0;",
           "why": "C2/E624 CMP #03 / BCS: never on New Game."
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "    fm->menu.ldrAsk = onePad ? 5 : 4;\n",
-          "replace": "    fm->menu.ldrAsk = 5;\n",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "    ms->ldrAsk = onePad ? 5 : 4;\n",
+          "replace": "    ms->ldrAsk = 5;\n",
           "why": "C2/E89C LDA #04: the hand opens on Yes."
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "const int yes = aNew && fm->menu.ldrAsk == 4;",
-          "replace": "const int yes = fm->menu.ldrAsk == 4;",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "const int yes = aNew && ms->ldrAsk == 4;",
+          "replace": "const int yes = ms->ldrAsk == 4;",
           "why": "C2/E719: B is No whatever the row."
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "if (fm->menu.ldrAskEnd == 1) lh2.sram = ldrBefore; else ",
+          "find": "if (fm->menu.ldrAskEnd == 1) lh2.sram = g_menuSramBefore; else ",
           "replace": "",
           "why": "C2/E906 yields before the rows are shipped: the frame of the A still shows the prompt."
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "else if (fm->menu.ldrAskEnd == 2) lh2.sramPanel = ldrBefore;",
+          "find": "else if (fm->menu.ldrAskEnd == 2) lh2.sramPanel = g_menuSramBefore;",
           "replace": "",
           "why": "the summary is redrawn by the list, a frame after the rows."
         }
@@ -44834,8 +44834,8 @@
           "why": "C2/E8C2-E8C6: the byte written is the slot twice over."
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "    if (!CtMenuLoaderOccupancy(&lh, NULL)) fm->s7[MR_NAV_NODE + 6 * 3] = CT_LOADER_X_NEW;",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "    if (!CtMenuLoaderOccupancy(lh, NULL)) wr[MR_NAV_NODE + 6 * 3] = CT_LOADER_X_NEW;",
           "replace": "",
           "why": "C2/E8DE LDA #08 / STA $9392: the hand stays on \"New Game +\"."
         },
@@ -44950,33 +44950,33 @@
       "note_pass": "the option (a mod, off by default) that opens \"Erase old save?\" with one controller: Select + Start alone, both pressed on the list, for 60 frames; let go before it, with another button or held since before the list nothing opens; the hand starts on No; the pictures and the battery a Yes leaves are the cartridge's own",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "  if (++fm->menu.ldrHold < 60) return 0;",
-          "replace": "  if (++fm->menu.ldrHold < 59) return 0;",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "  if (++ms->ldrHold < 60) return 0;",
+          "replace": "  if (++ms->ldrHold < 59) return 0;",
           "why": "let go before the second is over, nothing opens (59 frames)."
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "  if (held != chord || !fm->menu.ldrHoldArm ||",
-          "replace": "  if ((held && held != chord) || !fm->menu.ldrHoldArm ||",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "  if (held != chord || !ms->ldrHoldArm ||",
+          "replace": "  if ((held && held != chord) || !ms->ldrHoldArm ||",
           "why": "letting go starts the count again (30 + 30 frames)."
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "CtSettingsGet()->eraseOnePad && fieldLoaderOnePad(fm)",
-          "replace": "fieldLoaderOnePad(fm)",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "in->eraseOnePad && loaderOnePad(in)",
+          "replace": "loaderOnePad(in)",
           "why": "the option is off by default."
         },
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_loader_input.c",
           "find": "onePad ? 5 : 4",
           "replace": "4",
           "why": "the hand starts on No."
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "  if (held & ~chord) fm->menu.ldrHoldArm = 0;",
-          "replace": "  if (0) fm->menu.ldrHoldArm = 0;",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "  if (held & ~chord) ms->ldrHoldArm = 0;",
+          "replace": "  if (0) ms->ldrHoldArm = 0;",
           "why": "another button stops the count until both are up."
         },
         {
@@ -45054,15 +45054,15 @@
       "note_pass": "a program that shows one controller as two: every button reaches both sockets. Select + Start opens the question at once, the hand on Yes, as on a cartridge wired so; Start, Select, L and the chord held on answer nothing, only A erases",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_loader_input.c",
           "find": "  if (first || !(aNew || bNew)) {\n",
-          "replace": "  aNew |= fm->s7[MR_PAD_NEW] & 1;\n  if (first || !(aNew || bNew)) {\n",
+          "replace": "  aNew |= wr[MR_PAD_NEW] & 1;\n  if (first || !(aNew || bNew)) {\n",
           "why": "C2/E708 `BIT $0D1D`: A and B answer the question; the Start that opened it does not."
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "fm->menu.ldrAsk = onePad ? 5 : 4;",
-          "replace": "fm->menu.ldrAsk = 5;",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "ms->ldrAsk = onePad ? 5 : 4;",
+          "replace": "ms->ldrAsk = 5;",
           "why": "C2/E61B: on this path the hand opens on Yes."
         }
       ]
@@ -45573,8 +45573,8 @@
           "why": "the scrollbar holds still through the slide (29E1A / 29E20 step $0D95)"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "          menuMemberScrollbar(fm->s7, &fm->menu.sbTask);        // C2/A15D JSR C2/A170\n        }",
+          "file": "src/core/menu/menu_input.c",
+          "find": "          menuMemberScrollbar(wr, &ms->sbTask);        // C2/A15D JSR C2/A170\n        }",
           "replace": "          (void)0;   // MUT\n        }",
           "why": "no C2/A170 at the build: the member select spawns no scrollbar"
         }
@@ -45708,9 +45708,9 @@
       "note_pass": "the whole-roster member select scrolled a member down and back up (C2/9DAF, $0D22 +4 / -4): the member coming in above slides down into the column, every frame the cartridge's",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "                               if (fm->menu.opt == 0) menuEquipWindow(&fm->menu, fm->s7); }",
-          "replace": "                               if (fm->menu.opt == 0) fm->menu.stat0412 = fm->menu.statDimSlot = 1; }   // MUT: the seat",
+          "file": "src/core/menu/menu_input.c",
+          "find": "                               if (ms->opt == 0) menuEquipWindow(ms, wr); }",
+          "replace": "                               if (ms->opt == 0) ms->stat0412 = ms->statDimSlot = 1; }   // MUT: the seat",
           "why": "the row taken from the seat's number: with the first seat empty the lead is on row 0 of the window but on seat 1"
         }
       ],
@@ -45765,8 +45765,8 @@
           "why": "the column's boxes redrawn on option 0's window ramp"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "                               menuTechColumnSeeds(fm->s7);           // (C2/BA4F, run by the tab's own build)\n",
+          "file": "src/core/menu/menu_input.c",
+          "find": "                               menuTechColumnSeeds(wr);           // (C2/BA4F, run by the tab's own build)\n",
           "replace": "                               (void)0;   // MUT\n",
           "why": "no C2/BA4F seeds at the entry: the column's scrollbar missing"
         }
@@ -45876,8 +45876,8 @@
       "note_pass": "a RESERVE member's gear panel (Marle, the whole-roster window scrolled a member): C2/A71E's entry push from row 2, the slot move, C2/A85C's way back and C2/A2CD's C2/A170 re-seeding the window's scrollbar, every frame the cartridge's",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "          menuMemberScrollbar(fm->s7, &fm->menu.sbTask);        // C2/A15D JSR C2/A170\n        }",
+          "file": "src/core/menu/menu_input.c",
+          "find": "          menuMemberScrollbar(wr, &ms->sbTask);        // C2/A15D JSR C2/A170\n        }",
           "replace": "                                      (void)0; }   // MUT\n",
           "why": "no C2/A170 after the gear panel: the window's scrollbar keeps the gear panel's seeds (hidden)"
         }
@@ -45958,15 +45958,15 @@
       "note_pass": "the new game's naming screen on the cartridge's frames: the prompt dismissed, the keyboard cursor, typing, backspace and the Start -- whose close is the shell's (C2/82B2: the image frozen, C2/83CA's -2 a frame from the Start's own frame), black until the field is back",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "            nameSfxSilent(\"accept\");                   // C2/E233 JMP C2/82B2: no mailbox store on the way out\n            fm->menu.closeReq = 1;\n",
+          "file": "src/core/menu/menu_input.c",
+          "find": "            nameSfxSilent(\"accept\");                   // C2/E233 JMP C2/82B2: no mailbox store on the way out\n            ms->closeReq = 1;\n",
           "replace": "            nameSfxSilent(\"accept\");                   // C2/E233 JMP C2/82B2: no mailbox store on the way out\n            (void)0;   /* MUT */\n",
           "why": "the accept never reaches C2/82B2: the screen stays up"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "          fm->menu.name68 = 1; fm->menu.nmMsgShow = 0;               //   neither types nor moves.",
-          "replace": "                fm->menu.name68 = 1;   /* MUT */",
+          "file": "src/core/menu/menu_input.c",
+          "find": "          ms->name68 = 1; ms->nmMsgShow = 0;               //   neither types nor moves.",
+          "replace": "                ms->name68 = 1;   /* MUT */",
           "why": "the prompt's windows stay up after the dismiss ($0D13 = 1D not applied)"
         },
         {
@@ -46047,9 +46047,9 @@
           "why": "C0/0C76 runs on the C0/2848 ramp's frames: the open two frames early"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "          fm->menu.shellP = fm->menu.shellF + 2 + nameBuildFrames();   // yield (2826C), Z+2 C2/E201 -> C2/E40E, whose spawn is\n        }                                              //   four frames on under the valve: P' = Z+6; none under",
-          "replace": "          fm->menu.shellP = fm->menu.shellF + 1 + nameBuildFrames();   /* MUT */\n        }                                              //   four frames on under the valve: P' = Z+6; none under",
+          "file": "src/core/menu/menu_input.c",
+          "find": "          ms->shellP = ms->shellF + 2 + in->nameFrames;   // yield (2826C), Z+2 C2/E201 -> C2/E40E, whose spawn is\n        }                                              //   four frames on under the valve: P' = Z+6; none under",
+          "replace": "          ms->shellP = ms->shellF + 1 + in->nameFrames;   /* MUT */\n        }                                              //   four frames on under the valve: P' = Z+6; none under",
           "why": "C2/E40E one frame cheaper"
         },
         {
@@ -46101,9 +46101,9 @@
           "why": "the fade-in keeps its own +2 beside C2/83CA"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "        } else if (!aE && CtMenuAtbSelTyping()) { fm->menu.atbTypeStep++; CtMenuAtbSelTick(arom, arl); }   // (the A kills slot 2 first)",
-          "replace": "        } else if (CtMenuAtbSelTyping()) {   /* MUT */ fm->menu.atbTypeStep++; CtMenuAtbSelTick(arom, arl); }   // (the A kills slot 2 first)",
+          "file": "src/core/menu/menu_input.c",
+          "find": "        } else if (!aE && CtMenuAtbSelTyping()) { ms->atbTypeStep++; CtMenuAtbSelTick(arom, arl); }   // (the A kills slot 2 first)",
+          "replace": "        } else if (CtMenuAtbSelTyping()) {   /* MUT */ ms->atbTypeStep++; CtMenuAtbSelTick(arom, arl); }   // (the A kills slot 2 first)",
           "why": "the typewriter takes one more step on the A frame (slot 2 not killed first)"
         }
       ],
@@ -54232,9 +54232,9 @@
       ],
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "int aNew = (fm->s7[MR_PAD_NEW] & fm->s7[MR_BUTTON_MAP]) != 0,",
-          "replace": "int aNew = (fm->s7[MR_PAD_HELD] & fm->s7[MR_BUTTON_MAP]) != 0,   /* MUT */",
+          "file": "src/core/menu/menu_input.c",
+          "find": "int aNew = (wr[MR_PAD_NEW] & wr[MR_BUTTON_MAP]) != 0,",
+          "replace": "int aNew = (wr[MR_PAD_HELD] & wr[MR_BUTTON_MAP]) != 0,   /* MUT */",
           "why": "C2/E984 reads $F0, the new presses: with $F2 the held A selects Crono and opens his gear list (Wood Sword) -- the user's report"
         }
       ],
@@ -65550,8 +65550,8 @@
           "why": "Marle's crossbow is black: 117b's picture differs"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": ".itemScroll = m[MR_ITEM_LIST_SCROLL] <= 232 ? m[MR_ITEM_LIST_SCROLL] : 0,",
+          "file": "src/core/menu/menu_input.c",
+          "find": ".itemScroll = wr[MR_ITEM_LIST_SCROLL] <= 232 ? wr[MR_ITEM_LIST_SCROLL] : 0,",
           "replace": ".itemScroll = 0,   /* MUT: the hover from the list's top */",
           "why": "the reopened menu's Item hover shows the list from its first row: 130d's picture differs"
         }
@@ -75466,8 +75466,8 @@
       "notes": "C2/F943'S VALUE RESTART WAITS FOR AN IDLE TASK. 2F988 `LDA $00C0 / BNE -> RTS`, then 2F98D `LDA $0DCF / CMP $0D78` restarts the value only when the string task slot is idle, and the running task types the id it latched (2FA08 `STA $020C / STA $0D78`). A on Battle Mode while 'Active' types: the cartridge finishes 'Active', then 'W', 'Wa'; the port showed 'Wait' whole on the toggle frame (leg 82 f165-166). field.c: the value restart gated on the task, the step types $0D78's string. On the cartridge's clock. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "        CtMenuConfigBarStr(fm->s7[MR_DESC_DRAWN_VALUE_ID], cv2, sizeof cv2);",
+          "file": "src/core/menu/menu_input.c",
+          "find": "        CtMenuConfigBarStr(wr[MR_DESC_DRAWN_VALUE_ID], cv2, sizeof cv2);",
           "replace": "              ;   /* MUT */",
           "why": "the value run types the live string: 'Wait' appears whole on the toggle's frame"
         }
@@ -75536,8 +75536,8 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "    const CtMenuRibbonState s = fm->menu.ribbonWait > 0 ? fm->menu.hover : ribbonState(fm);",
-          "replace": "    CtMenuRibbonState s = ribbonState(fm); if (fm->menu.ribbonWait > 0) s.opt = fm->menu.hover.opt;   /* MUT */",
+          "find": "    const CtMenuRibbonState s = fm->menu.ribbonWait > 0 ? fm->menu.hover : menuRibbonState(&fm->menu, fm->s7);",
+          "replace": "    CtMenuRibbonState s = menuRibbonState(&fm->menu, fm->s7); if (fm->menu.ribbonWait > 0) s.opt = fm->menu.hover.opt;   /* MUT */",
           "why": "the ribbon move redraws the Item list from row 0 for the two frames the cartridge keeps the scrolled list"
         }
       ],
@@ -81415,8 +81415,8 @@
           "why": "the copy goes over an earlier one"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "      if (n) fieldSaveRepair(fm->menu.ldrCur, fm->s7);      // (not the ROM's: save_repair.h)\n",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "      if (n) in->repair(ms->ldrCur, wr);      // (not the ROM's: save_repair.h)\n",
           "replace": "",
           "why": "the Load screen does not repair"
         },
@@ -81467,9 +81467,9 @@
       "note_pass": "New Game + from a save whose character numbers an old version spoilt starts as from the sound save, byte for byte, and the old file is kept",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "CtMenuSaveLoadPlus(fieldSaveRepairPlus(fm->menu.ldrCur),",
-          "replace": "CtMenuSaveLoadPlus(fieldSram(),",
+          "file": "src/core/menu/menu_loader_input.c",
+          "find": "CtMenuSaveLoadPlus(in->plusImage(ms->ldrCur),",
+          "replace": "CtMenuSaveLoadPlus(in->sram,",
           "why": "the wrong numbers go on into the new game"
         },
         {

@@ -146,6 +146,7 @@ says beside the name what it does and where the cartridge keeps it.
 | File | Role |
 |---|---|
 | `menu.c` | The X-menu screens. `menu_priv.h` declares what it shares with the `menu_*.c` files split out of it. |
+| `menu_input.c`, `menu_equip_input.c`, `menu_item_input.c`, `menu_tech_input.c`, `menu_save_input.c`, `menu_loader_input.c` | What the buttons do in the menus: the ribbon and every screen's cursor, then the larger screens one a file. They move the open menu (`CtMenuSession`, `menu_session.h`) and ask the program around them for the battery through `CtMenuInput`. |
 | `menu_sfx.c` | The menus' sounds: the stager `C2/EB03` and its throttle, the open's five commands `C2/8096`, the naming screen's and the in-game menu's posts; the scrollbar seeds and the string slot that go with them. |
 | `menu_shop.c` | The shop (menu mode 2, screen `$0C`): buy, sell, the quantity windows and the equip sub-mode, and the fill of its frame part (`CtMenuShopFill`). |
 | `menu_panel_poses.c` | The members' poses in the panels of the Item and the Tech screens (weak below a part of the HP). |
@@ -288,7 +289,7 @@ says beside the name what it does and where the cartridge keeps it.
 | `field_pad.c` | The field host's controller: the pad word (LakeSnes serial order), the keyboard, controller and touch screen as a pad under the player's bindings and the lockstep's input word (the pad latch is `src/core/room/pad_latch.c`'s), moved out of `field.c` unchanged. |
 | `field_snapshot.c` | The player's snapshot, F5 and F9: the scene's state file and the field's VRAM image. |
 | `field_lock.c` | The lockstep oracle inside Belthasar (CT_FIELDLOCK): its set-up, one oracle frame per engine frame with the CT_PROJECT comparisons and the verdict, plus a seed state's VRAM and SPC, moved out of `field.c` unchanged. |
-| `field_menu.c` | The X menu's phase 2 in the field host: the mode-1 shell frame, the open screen's draw and the menu's input with its per-screen arms (equip, tech, item, save), moved out of `field.c` unchanged; `field_main.h` holds `FieldMain`, main()'s state, which they take. |
+| `field_menu.c` | The X menu's phase 2 in the field host: the mode-1 shell frame and the open screen's draw (the input is `src/core/menu/menu_input.c`'s); `field_main.h` holds `FieldMain`, main()'s state, which they take. |
 | `field_setup.c` | field.c main()'s setup: the option loop (`fieldParseArgs`), the asset and ROM-table reads, the seeds, the story flags, the audio and the window, the frame loop's starting state (`fieldStateInit`) and the probe modes, moved out of `field.c` unchanged. |
 | `field_tests.c` | field.c main()'s frame-loop blocks for the test drives: the --battletest end, the --menutest frame, the sprite test, the WRAM render and the overworld bootstrap, moved out of `field.c` unchanged. |
 | `field_menuloop.c` | field.c main()'s frame-loop blocks around the X menu: its sound count, the walk script, the menu open's and close's frames, a pending outcome and the menu's own frame, moved out of `field.c` unchanged; main()'s macros they use and the save block `mSave` are in `field_main.h`. |
