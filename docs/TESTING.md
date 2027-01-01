@@ -94,7 +94,7 @@ every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don
   191 s -> 122 s; after an edit to the port (battle.c) 177 s (ct.exe keyed, every cartridge run made again) -> 122 s
   (ct_oracle keyed, every one replayed). End to end, a quick run after a port edit: 340 s -> 122 s. The full suite
   after a port edit: 881/0 in 702 s (the runs of 2026-10-12..14 took 915-1120 s). An edit to a non-oracle mode of
-  src/main.c relinks ct_oracle with the same code, so it keeps the cache too.
+  src/verify/main.c relinks ct_oracle with the same code, so it keeps the cache too.
 - **One oracle run for many frames** (`PEEK_SHOTS`, `tools/ctlib/peekshots.py`): a tool that graded N frames by running
   `--peek` N times from the state (N^2/2 emulated frames) runs it once. Byte-identical to the per-frame peeks
   (`tools/peekshots_selftest.py`). menu_shell_cmp 716 s -> 18 s, menu_equip_list_cmp 352 s -> 5 s.
@@ -254,7 +254,7 @@ first missing expectation and the actual nearby output lines.
 
 ## Prerequisites (all in the repo root)
 
-- `Chrono_Trigger_USA_SNES.sfc` — your own dump, verified by SHA-1 wherever it is read (`src/rom_verify.c`,
+- `Chrono_Trigger_USA_SNES.sfc` — your own dump, verified by SHA-1 wherever it is read (`src/assets/rom_verify.c`,
   `tools/ctlib/rom.py`); `python tools/setup.py --rom <file>` puts it in place and does everything below.
 - `ct_assets.dat` and the generated files (`src/data/*.h`, `src/xlat/*.c`) — made by `tools/setup.py` from the ROM
   and the power-on recipes. `Belthasar.exe` checks pass the .dat explicitly via `--assets` (there is no default).
@@ -368,7 +368,7 @@ name; it needs no ROM, so the CI runs it. The script count is not pinned, only t
 ## The attract vehicle (`Belthasar --scene 433` from cold)
 
 Most attract checks run `Belthasar.exe --assets ct_assets.dat --scene 433` with no seed. Since 2026-10-21 that start PLAYS
-THE POWER-ON (src/field.c, `ATTRACT_LOC`): the reset's driver upload, scene 0's boot script and 1B1's load with its sound
+THE POWER-ON (src/app/field.c, `ATTRACT_LOC`): the reset's driver upload, scene 0's boot script and 1B1's load with its sound
 posts, on a blank cart whatever ct.srm holds -- the same run as `--boot` on an erased cart, numbered so that its frame 0 is
 the power-on run's frame 91 (the 91 before -- the reset, scene 0, 1B1's load and the title's opening -- print as
 f-91..f-1). Since the power-on itself is ported (boot_loader.md sec. 10), `--boot`'s frames are the cartridge's: the
@@ -538,7 +538,7 @@ expectation; the PASS line is the pin. Needs the ROM (enemy stat/name tables).
 
 ### field-battlehud-gato (`Belthasar.exe --battletest` + `CT_BATTLESHOT`)
 
-Pins the battle-mode HUD strip render (`CtBattleHudRender`, `src/field.c`; geometry/
+Pins the battle-mode HUD strip render (`CtBattleHudRender`, `src/app/field.c`; geometry/
 palettes/tilemaps baked in `src/data/battle_hud.h`; full derivation in
 `disasm/notes/battle_hud_render.md`). Same GATO seed as `field-battletest-gato`;
 `CT_BATTLESHOT=build/bhud_check_p0.raw` composes the field frame + draws the strip
@@ -578,14 +578,14 @@ exclusive-run cost.
 The new-game Battle Mode selector and every naming screen are ONE screen of the menu shell, $0D (op C8 $C0+ ->
 C0/0CC7 -> `JSL C2:8000` mode 3; C2/E1E3's sub-states: 0 the router C2/E1ED, 2 the selector C2/E236, 3 the naming
 build C2/E201, 4 the prompt C2/E209, 1 the keyboard C2/E21E). The port runs it through the same shell as the X menu
-and the shop (`src/field.c`, `menuScreen == 0x0D`), so a headless run meets it exactly as the cartridge does and has
+and the shop (`src/app/field.c`, `menuScreen == 0x0D`), so a headless run meets it exactly as the cartridge does and has
 to press through it -- the selector no longer auto-resolves under `--selftest`. Under `--newgame` the op triggers at
 f13, the selector's P is f45 (first call, A dropped, f46), and an A at f60 puts the prompt up from f74: that is why
 every `field-naming-*` drive starts `wait:60; a:1;`.
 
 * The screen is drawn at the PICTURE's lines. The naming's prompt box (the bake CT_ASSET_NAMEMSG) was
   cut from the oracle's FRAME, which centres the 224-line picture in a 239-line frame (snes/ppu.c ppu_putPixels:
-  line y at frame row 2y + 16), and keeps its 8-line head: src/menu_name_pic.c draws it `NAME_HEAD` lines up (the selector
+  line y at frame row 2y + 16), and keeps its 8-line head: src/render/menu_name_pic.c draws it `NAME_HEAD` lines up (the selector
   and the naming's windows, drawn from the ROM, are at the picture's lines by construction). Until 2026-11-13 the
   whole screen was 8 lines below the cartridge's (leg 49, Robo's naming: ink on lines 16-222 for the cartridge's
   8-214) and `tools/naming_cmp.py` compared it four thumbnail rows off to fit; it compares row for row now. The
@@ -607,7 +607,7 @@ every `field-naming-*` drive starts `wait:60; a:1;`.
   op is stepped over at its park with the RAM the screen would leave ($2990 bit 6 from `CT_ATBSEL` when the router
   would run the selector, $299F, the name record) and no frame of the screen is drawn.
 
-The selector's picture is the menu engine's (`CtMenuDrawAtbSel`, src/menu_config_pic.c; the bake src/data/atbsel.h is retired,
+The selector's picture is the menu engine's (`CtMenuDrawAtbSel`, src/render/menu_config_pic.c; the bake src/data/atbsel.h is retired,
 2026-12-14): C2/E576's display list `$FF:C429` (BG1's string 0x24 over the title characters `$FF:F008` and `$FF:F488`,
 its VOFS HDMA `$FF:BA1B`; BG2's window, op 04, with window list 9's gradient), the hand at the row's node of `$FF:B7FA`,
 and the description typed into BG3 by the task C2/FA49 / C2/FAA8 (the shell's typewriter, two characters a call from
@@ -616,7 +616,7 @@ Derivations: disasm/notes/battle_atbmode.md, disasm/notes/naming_screen_sfx.md.
 
 ### field-battleloop-gato (`Belthasar.exe --battletest` + `CT_BATTLE_MASHA=1`)
 
-Pins the minimal canonical ATB battle loop (`src/battle.c CtBattleTick`, derived in
+Pins the minimal canonical ATB battle loop (`src/core/battle/battle.c CtBattleTick`, derived in
 `disasm/notes/battle_loop.md` PART 2 + the two closed ADDENDUM equations) resolving the
 GATO fight by a REAL HP-kill instead of the phase-1 debug end. Same GATO seed;
 `CT_BATTLE_MASHA=1` auto-presses A every frame (a PC attacks the instant its command
@@ -759,9 +759,9 @@ all the sanctioned bake→engine improvement, NOT a wiring regression.
 
 Dossiers `disasm/notes/battle_death_dissolve_gate.md` + `battle_entry_camera.md`. Five
 GATO-fight fnv canaries above (`field-battlehud-gato`, `-lowhp-blink-white/-grey`,
-`-victory-settle/-hold`) were RE-PINNED in this round: `src/field.c` replaced the baked
+`-victory-settle/-hold`) were RE-PINNED in this round: `src/app/field.c` replaced the baked
 absolute Crono/Marle stance anchors with a COMPUTED anchor (`battlePcAnchorDelta`, the same
-`16·rel+fine+extent` law already used for the enemies), and `src/ct_vm.c`'s op-0xD9
+`16·rel+fine+extent` law already used for the enemies), and `src/core/room/ct_vm.c`'s op-0xD9
 (MOVEPARTY) handler now keeps each PC's WRAM position mirror (`$1800/$1880`) genuinely live
 during a scripted walk (previously only the interactively-controlled lead got this, so a
 follower's mirror went stale mid-walk) plus a per-frame arrival check (previously gated on
@@ -792,7 +792,7 @@ what shifted the 5 fnvs — visually re-verified sane, not a wiring regression. 
 
 The X-menu phase-1 end-to-end check (the C0/18D9 X edge → the C0/192F gates
 `$011F!=0 && $0162==0 && $0110==0` → 15-frame entry fade + the C0/011B save block →
-the mode-1 main screen (`src/menu.c`) → B → the C0/1A03-style restore → 15-frame
+the mode-1 main screen (`src/core/menu/menu.c`) → B → the C0/1A03-style restore → 15-frame
 resume fade). Seeds the VM from the same `saves/battle_re/gato_t0.raw.wram` capture
 (scripted X at f0 — the ROM polls buttons at C0/00A1 BEFORE the VM pass at C0/00BF,
 and the seeded gato script E3-locks explore on its first VM visit). Verifies:
@@ -887,7 +887,7 @@ oracle-validated change to the records or the page.
 
 ### battle-oam-builder-on-the-cartridges-wram-vs-oracle (`ct.exe --battleoamrom`, the fight's OAM builder)
 
-Step 0 of disasm/notes/battle_oam_build.md: src/battle_oam.c (the ROM's CE/F066 park + CF/E83A compose, check-only)
+Step 0 of disasm/notes/battle_oam_build.md: src/render/battle_oam.c (the ROM's CE/F066 park + CF/E83A compose, check-only)
 run on the CARTRIDGE's own WRAM at every compose of the rule's attract at f7700 (the 087 Ice Sword fight, recipe
 `saves/attract_087_ice_f7700.state`, tools/fixtures/attract.json) builds the shipped `$0710-$091F` byte for byte:
 `0 differ` over 217 composes, and a coverage line (cells, number rows, effect objects, shadows, afterimages, front
@@ -983,7 +983,7 @@ committed idle bake; the within-facing walk-cycle tile stream is the P4 boundary
 The song tech ($9877=0x10), mid-hold (`strike#2+85`): GATO's front singing pose with its sway and the up-to-5 note
 sprites (battle_song_spotlight.md). The battleshot composes the combatants and the action feedback on black, so the
 spotlight is NOT in this hash: since 2026-10-07 the spotlight is the arena's own colour math (`CtBattleFxLayerCompose`,
-src/field.c -- the song program's BG3 beam on the SUB screen added to BG1/BG2 over lines 0-160, the room's palettes
+src/app/field.c -- the song program's BG3 beam on the SUB screen added to BG1/BG2 over lines 0-160, the room's palettes
 faded under it), and `battle-gato-song-spotlight-is-the-arena-colour-math-vs-rule-cartridge` grades it against the
 cartridge (tools/gato_song_cmp.py). Until 2026-10-24 this check was named for the spotlight and its notes still said it
 pinned the cone; it was renamed to what it grades (docs/MUTATION_AUDIT.md).
@@ -1005,8 +1005,8 @@ walkscript grammar intentionally changes.
 
 ### seq-gwarp-{80,81,82,83}-native-vs-oracle (`ct.exe --gwarpcmp`, the gate warp native)
 
-The gate warp (op `FF 80`-`83`, bank $FD) runs native in Belthasar.exe: src/seq_gwarp.c, its logic over the WRAM and its
-picture through src/seq_pic.c. Each check opens it from the Telepod's state at the routine's entry (`PEEK_POKE=7F269C=81..83`
+The gate warp (op `FF 80`-`83`, bank $FD) runs native in Belthasar.exe: src/core/stages/seq_gwarp.c, its logic over the WRAM and its
+picture through src/render/seq_pic.c. Each check opens it from the Telepod's state at the routine's entry (`PEEK_POKE=7F269C=81..83`
 picks the other three, as the `-xlat-lockstep` checks do) and lays it against the oracle at every stop CtXlatStageFrame makes:
 all of WRAM (stack and direct page included), VRAM / CGRAM / OAM from the setup's poll (frame 112), the display registers
 from the first NMI's frame (114), the picture every frame, and the WRAM the `JML $C0:0000` hands the reboot. The pin is
@@ -1263,7 +1263,7 @@ since 2026-10-23; until then the user's capture).
 
 ### race-step-485d-vs-oracle (`tools/race_step_cmp.py --poked`)
 
-The motorcycle race's per-frame task `$7E:485D`, native (src/seq_race.c), against the cartridge call by call: from the
+The motorcycle race's per-frame task `$7E:485D`, native (src/core/stages/seq_race.c), against the cartridge call by call: from the
 recipe twin of the user's Lab 32 capture (saves/race_re/race_user.state, recipe `lg_race_lab32`) four drives (idle, B
 boosts, steering with bumps, the camera) are
 walked in 37-frame segments and at every stop the task runs once on both sides from the same frame (`ct.exe --callrom
@@ -1274,7 +1274,7 @@ the eight bump codes poked in (the win with every jackpot score, Johnny's win). 
 
 ### race-task-4339-vs-oracle (`tools/race_step_cmp.py --task 4339 --poked`)
 
-The race's camera task `$7E:4339` (src/seq_race.c CtRaceTask4339): the story's L/R turn of the camera (`$0044` != 0), the
+The race's camera task `$7E:4339` (src/core/stages/seq_race.c CtRaceTask4339): the story's L/R turn of the camera (`$0044` != 0), the
 steering masks `$00B6/$00B8` the race task steers by, the camera's height (X/A every second frame). The same walk as
 race-step-485d-vs-oracle (261 calls) plus 61 poked frames: L/R at every counter edge on both frame parities, and the angle
 on every quarter boundary. Untiered (full run only, ~1.5 min). Input made by recipe `lg_race_lab32`.
@@ -1282,7 +1282,7 @@ on every quarter boundary. Untiered (full run only, ~1.5 min). Input made by rec
 ### race-scripts-vs-oracle (`tools/race_scripts_cmp.py`)
 
 The race's two `$C3` script tasks, `$7E:3749` (page `$0A00`) and `$7E:3754` (page `$0B00`), run by C3/0AFF's interpreter
-natively over their WRAM pages (src/seq_race.c CtRaceScript): along the idle drive's start (every 13 frames to f900) and
+natively over their WRAM pages (src/core/stages/seq_race.c CtRaceScript): along the idle drive's start (every 13 frames to f900) and
 on 75 poked IPs each -- the inline call `$3F59` with seven RNG counters (both camera intros), the countdown's sounds, the
 finish `$4211`-`$424C` and its END, every loop at its limits. Every WRAM byte and the post's port writes equal the
 cartridge's (`--callrom 7E3749` / `7E3754`). Untiered (full run only, ~30 s). Input made by recipe `lg_race_lab32`.
@@ -1298,7 +1298,7 @@ Untiered (full run only, ~3 s).
 
 ### race-stage-logic-vs-oracle (`tools/race_stage_cmp.py`)
 
-The motorcycle race's LOGIC end to end, native (src/seq_race.c CtRaceStageOpen / CtRaceStageFrame): the overlay
+The motorcycle race's LOGIC end to end, native (src/core/stages/seq_race.c CtRaceStageOpen / CtRaceStageFrame): the overlay
 decompressed into $7E:3000, the common init, the setup's race values, page A's run inside the setup, then one NMI a frame
 (the clock, the task snapshot, the pad and the pause, the tasks $3749 $3754 $42BD $4F54-logic $4339 $485D in order) to the
 script's END. The cartridge plays the recipe twin of the user's Lab 32 capture under the rule; the port runs `ct.exe --racestage` from the
@@ -1352,7 +1352,7 @@ op F0's rate (05b and 10f), op E6's drift (025b), op F4's shake, op 33's palette
 
 The Tyranno Lair's top from the ROM's own load (saves/tyranno_re/tele301_req.*: ch17 brought in by `--teleport 301 8 30 0
 --method req`): the walk to the trigger row, Azala's talk and the fight driven with A (both enemies' HP poked to 1 at f1700 --
-a fixture: the party loses on A alone), `FF 24` natively (src/seq_entry4.c, 23 black frames) to its END, the reboot into 301,
+a fixture: the party loses on A alone), `FF 24` natively (src/core/stages/seq_entry4.c, 23 black frames) to its END, the reboot into 301,
 world 1F3 with the impact's colour fade (world op 49, C2/1B15: $0047-$0049 down by 4 a frame) and 105. The END comes 1734
 frames after C3:0000, the cartridge's 1734 (sequence_table.md sec. 15); since the re-pin of 2026-10-22 the fade and 105 are
 on the cartridge's frames. Untiered (full run only). Input made by recipe `lg_tyranno_tele301` (tools/fixtures/lategame.json).
@@ -1366,7 +1366,7 @@ program's end (`stops=0`). Untiered (full run only). Input made by recipe `lg_ty
 ### panorama-story-ff23-plays-through-in-the-port (Belthasar, the attract's hand-off with the story's bytes)
 
 After the Blackbird, scenes 102-107's controller takes its story arm (`$7F0057` bit 2 clear, the storyline D3): `DD F6 03
-91 35` stages the Epoch's world 1F6 and `FF 23` opens entry 3 natively (src/seq_entry3.c, 18 black frames), which runs to
+91 35` stages the Epoch's world 1F6 and `FF 23` opens entry 3 natively (src/core/stages/seq_entry3.c, 18 black frames), which runs to
 its END; the teardown reboots into 1F6 (its world natives C2/7B5A / 7B9F) and the world script goes on to 1DD at f1010, as the
 cartridge (the seed is cut inside the load's ramp and the check says so, CT_SEED_LOADFADE=1), from
 saves/blackbird_re/ff23_story_f18.*. The picture is graded by entry3-story-picture-in-the-port-vs-oracle. Untiered
@@ -1396,7 +1396,7 @@ graded by ending-ff2b-story-picture-in-the-port-vs-oracle and ending-ff2e-story-
 
 ### ending-stage-logic-vs-oracle (`tools/ending_stage_cmp.py`)
 
-The ending's $C3 stage, its LOGIC native (src/seq_ending.c on seq_stage.c's shared machine; entries 10/11/14/15 are one
+The ending's $C3 stage, its LOGIC native (src/core/stages/seq_ending.c on seq_stage.c's shared machine; entries 10/11/14/15 are one
 setup, $7E:8538): the overlay, the common init, the setup's script pages and shadows, page A inside the setup, then one
 NMI a frame -- the vblank hooks' logic, the two scripts with their `F5` waits on the song's marker (the SPC's port 2), the
 fades $347A/$3495/$34E3 (the last one ENDs), the tasks whose work the logic reads ($90C1, the orbit $992A, $997D, the
@@ -1446,7 +1446,7 @@ fast-credits`). 29962 black is all of them.
 
 ### field-draw-list-rebuilds-the-oam-mirror / field-draw-list-rebuilds-the-oam-mirror-over-the-attract
 
-The field's draw list (src/draw_list.c) lays back the OAM mirror the draw pass left, byte for byte, after every pass
+The field's draw list (src/core/room/draw_list.c) lays back the OAM mirror the draw pass left, byte for byte, after every pass
 (`CT_DRAWLISTCHECK=1`; disasm/notes/object_list_above_oam.md sec. 6). The port against itself: it proves the list, not the pass,
 which `sweepdraw-b271-gate` and `field-oam-party-walk-game-vs-cartridge` hold to the cartridge. The first five counts are the
 run's coverage and move with the scene's play; re-pin them only with the last two at 0. Two planted faults, on scene 167: a
@@ -1454,7 +1454,7 @@ refused object given entries, and the records read at the pass's end.
 
 ### fight-draw-list-names-the-entry-of-every-piece / fight-draw-list-names-the-entry-of-every-piece-over-the-attract
 
-The fight's draw list (src/fight_list.c) names, for every piece of the picture, the OAM entry found at the piece's place
+The fight's draw list (src/core/battle/fight_list.c) names, for every piece of the picture, the OAM entry found at the piece's place
 (`tools/fight_list_check.py`, `CT_FIGHTLISTCHECK=1`; disasm/notes/object_list_above_oam.md sec. 8). The port against itself: the entries
 are held to the cartridge by `battle-oam-builder-on-the-cartridges-wram-vs-oracle`. The counts of pictures, pieces and entries are
 coverage and move with the fights' play; re-pin them only with the six difference counts at 0. Three planted faults: a list not
@@ -1510,7 +1510,7 @@ stale. Three planted faults: the native sequences' opening, the staged ones' and
 ### magus-vortex-entry5-stage-logic-vs-oracle (`tools/ending_stage_cmp.py --drives 85`)
 
 $C3 entry 5 (`$7E:7092`, A = 85), the vortex after Magus's fight -- reached from no `FF` op: scene 0AC's `FF 9B` sets `$0139 =
-0B` and C0/21E1's entry 0B (C0/260E) jumps to C3:0000 (sequence_table.md sec. 17). Its LOGIC native (src/seq_entry5.c): the
+0B` and C0/21E1's entry 0B (C0/260E) jumps to C3:0000 (sequence_table.md sec. 17). Its LOGIC native (src/core/stages/seq_entry5.c): the
 common init's bit-7 arm (the clear from `$0920`, no song test and no driver reset), the setup's writes, the two pages, the
 call $7286 (page A's random jump on the overlay RNG `$039B`), the spin $7193, the flash $737E (C3/02DD: `$0386`, which the
 field inherits) and the party's four animation records ($74F5 / $76A5 / $7721 / $77AE), whose scratch `$F0` / `$F2` / `$F4` the
@@ -2617,7 +2617,7 @@ BEQ`) and is **measured by the port's own emulated driver, not baked** -- the or
 did NOT pin it, for a reason that was wrong twice over.** The note then read: "`$1E03` is persistent
 RAM neither routine writes, the ROM leaves `$06` and this port leaves `$05`, and pinning it would pin
 the song loader's unmodelled record write-back." The write-back (`$C7:0A39`) had been in
-`src/audio.c` all along, and the `$05` was **song 0's** record byte -- the port had simply never
+`src/audio/audio.c` all along, and the `$05` was **song 0's** record byte -- the port had simply never
 played the title's song, so it was still carrying the field's. The lesson is the general one: when a
 value is wrong, find who wrote it LAST before blaming the routine that would have written it.
 
@@ -2630,7 +2630,7 @@ suppression and `$7E:34C2`'s fade have no cell-level pin at all. ⚠ It grades t
 shipped C -- the pixel checks and `boot-natural-blank-cart`'s fade line do that.
 
 **title-figures-are-the-title-sprites** (quick, under a second; `Belthasar --titlefigs 2010`) takes every frame's sprites as the
-drawer does, from the list of figures the tasks leave beside the OAM (src/frame.h `CtFrameTitleFigs`), and compares them with that
+drawer does, from the list of figures the tasks leave beside the OAM (src/core/frame.h `CtFrameTitleFigs`), and compares them with that
 OAM, entry for entry; the pinned lines also say in which frames each figure is drawn and where it stands in the first and the
 last. The `0 frames` never moves. The title never reaches the PPU's sprite limits, so the check puts down more figures than a line
 holds and draws them with "No sprite limits" off and on, in both drawers; and it measures that the widescreen moves the copyright
@@ -2719,8 +2719,8 @@ falsify:
 ```json
 "mutations": [
   { "why": "the same-world skip comes back at BOTH overworld-entry sites",
-    "edits": [ { "file": "src/field.c", "find": "<exact substring>", "replace": "<substring>" },
-               { "file": "src/field.c", "find": "<the other site>",  "replace": "<substring>" } ] }
+    "edits": [ { "file": "src/app/field.c", "find": "<exact substring>", "replace": "<substring>" },
+               { "file": "src/app/field.c", "find": "<the other site>",  "replace": "<substring>" } ] }
 ]
 ```
 
@@ -3568,7 +3568,7 @@ button and the options button do not. The reset is graded against the cartridge 
 
 The player's options: a `ct_settings.ini` written to a temp folder (4:3, window x3, integer scale, A on Space, sync
 free) is read through `CT_SETTINGS` -- a headless run never reads the file on its own, so the rest of the suite cannot
-depend on a player's saved options -- and `CT_OVERLAY_SHOT` draws the F1 overlay (Dear ImGui, src/overlay.cpp) on the
+depend on a player's saved options -- and `CT_OVERLAY_SHOT` draws the F1 overlay (Dear ImGui, src/platform/overlay.cpp) on the
 Controls tab at f40 under the dummy video driver and saves the window. Graded: the window is 896x672, the picture fills
 its width on the middle line, the overlay's tabs are drawn. Needs `third_party/imgui` (`tools/get_imgui.ps1`).
 
@@ -3582,7 +3582,7 @@ the fight's pieces only: no picture of the demo has a line over the limit on the
 ### options-fill-bottom-lines-fight-keeps-the-held-picture (`python tools/fill_battle_hold_check.py`)
 
 A MOD check (outside the ROM mandate): with "Fill the bottom lines" on and the camera at a room's bottom the field holds
-the picture's origin a line lower (src/field.c `fillHold`), and the fights must hold it too -- the owner, 2026-10-25,
+the picture's origin a line lower (src/app/field.c `fillHold`), and the fights must hold it too -- the owner, 2026-10-25,
 saw the screen go up a line as a fight began and down as it ended. Two interactive attract runs (`CT_OVERLAY_SHOT`,
 `CT_SETTINGS`), the mod on at 16:9 and the mod off, through the 0AD fight (its camera at its room's bottom). Graded: no
 vertical step from f3806 to f3807 (the fight's first frame) nor from f4210 to f4211 (the field again), and four fight
@@ -3621,7 +3621,7 @@ Three enemies of the census in GATO's arena whose fights end in the party's defe
 hand-back) included, against the rule's cartridge -- each line must read `IDENTICAL`. They grade the exit chain C0/1BE6
 (five `JSL C7:0004`, the field's song among them) priced on the HDMA the battle's exit tail leaves: none until an NMI is
 taken inside C7 (D1/F4C0's absolute `STA $420C` goes through the interrupted code's bank), then the field's six channels
-on lines 0-210 (FD/C1EE's program, the tables the ROM's builder FD/C2C1 writes -- src/hdma_table.c -- and the V-IRQ's
+on lines 0-210 (FD/C1EE's program, the tables the ROM's builder FD/C2C1 writes -- src/core/room/hdma_table.c -- and the V-IRQ's
 cut at 211). With the battle's 8-channel mean the chain ended past a vblank and the hand-back came a frame late.
 
 ### battle-enemy-census-movers-vs-oracle (`python tools/battle_ab.py enemies 16,1B,4C,D8 -j4`)
@@ -3758,7 +3758,7 @@ disasm/notes/battle_multitarget_cursor.md secs. 10-11.
 
 ### field-hdma-builder-native-vs-cartridge-census (`python tools/hdma_build_cmp.py`)
 
-FD/C2C1, the field's HDMA table builder, native (src/hdma_table.c) against the rule's cartridge call for call. Ten drives
+FD/C2C1, the field's HDMA table builder, native (src/core/room/hdma_table.c) against the rule's cartridge call for call. Ten drives
 (the tent keeper's and the Naga-ette's boxes, Mom's box flipped to the top, the attract around loc 16E's wipe, the 07D demo
 battle's exit tail, the End of Time's window wave, and four poked inputs the ROM then runs itself: `$0139` = 0C, `$1DF9`
 under each box, `$7F:0351` odd); the oracle dumps the WRAM at every call's entry and RTL (`--hookpc FDC2C1`,
@@ -3776,7 +3776,7 @@ reachable branch key of both sets' six handlers is hit (60 of 128: the rest are 
 ### wipe-native-every-call-vs-cartridge (`ct.exe --wipeaudit boot 9200`, CT_ORACLE_VIRTUAL_BEAM=1 CT_ORACLE_LOGICAL=1)
 
 The window wipe's routine C3/01E4 with its seed C3/02DD and the overworld's window object C6/E241 / E27E, NATIVE in
-src/wipe.c (the playable host runs no translation of them), against every call the cartridge makes from power-on through
+src/core/room/wipe.c (the playable host runs no translation of them), against every call the cartridge makes from power-on through
 the attract: at each entry the native routine runs on a copy of the oracle's 128 KB WRAM (C3/01E4 with the cartridge's own
 X and data bank; the window object with the target alone, so the port's X = 009C is graded too) and must equal the
 cartridge's WRAM where its RTL lands, every byte but the 32 dead stack bytes below the caller's S. One line per call site
@@ -3937,7 +3937,7 @@ and with no chooser left the first pass repaints the strip without the command l
 
 ### fight-lines-are-the-cartridges-registers (`tools/fight_lines_cmp.py`)
 
-A fight is drawn from one record of its 224 lines (src/frame.h `CtFrameFight`), read once a picture from the HDMA tables
+A fight is drawn from one record of its 224 lines (src/core/frame.h `CtFrameFight`), read once a picture from the HDMA tables
 (battle_effects.c `CtBattleLinesFill`). The check compares the record with the registers the cartridge's PPU drew each line
 with, over lines 0-210, in four fights: the Lavos Core felling a party at 1 HP (windows opening and closing, then the exit's
 tail, whose lines come from the FIELD's channels), the demo's Frog Squash (a colour ramp that goes on under the V-IRQ's blank),
@@ -4139,7 +4139,7 @@ differ at port +0`). With the 1x records alone parked the floor stood 15 frames 
 differ at port +4`: the lag where the two cycles happen to meet). One mutation.
 
 `seq-entry5-vortex-picture-vs-rule-cartridge`: the vortex after Magus (sequence entry 5), its picture
-(src/seq_entry5pic.c) against the rule's cartridge through `ct.exe --racepiccmp` from the drive's state (leg 95 at
+(src/core/stages/seq_entry5pic.c) against the rule's cartridge through `ct.exe --racepiccmp` from the drive's state (leg 95 at
 f83960, made from the route by tools/ending_stage_cmp.py `--picture 85`). The cartridge runs this stage in real time
 (its main loop never waits), so each port picture is graded against the cartridge's state once its NMI has returned,
 drawn the rule's way, and the warp pass by pass (the port's renderer on the cartridge's WRAM at each pass); 1158 frames,
@@ -4609,7 +4609,7 @@ the option.
 
 ### stage-tables-read-once-a-frame / stage-tables-read-once-a-frame-every-stage (`python tools/stage_lines_check.py STAGE ...`)
 
-The sequence stages' HDMA tables are read once a frame into per-line records (src/frame.h `CtFrameStageLines`) and the
+The sequence stages' HDMA tables are read once a frame into per-line records (src/core/frame.h `CtFrameStageLines`) and the
 picture is drawn from those (disasm/notes/seq_picture.md sec. 10). Each stage is played in the port from its recipe's
 state. Pinned: the stage frames and the writes the records hold, that no frame's tables changed before its picture was
 done (`0 frames whose tables changed under the picture` never moves), and how many frames are unlike the one before. The

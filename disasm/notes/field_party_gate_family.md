@@ -150,9 +150,9 @@ The **IP** is the discriminator, not the printed operand.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `// C2/8CBE -- the reserve insert loop, shared by leaves 1 and 2. Pushes 'a' into slot 3 and walks th`:
+* `src/core/room/move.c`, above `// C2/8CBE -- the reserve insert loop, shared by leaves 1 and 2. Pushes 'a' into slot 3 and walks th`:
 
   ```
   ---- The $C2 party gate, C2/8C36 ($C2:8004 = BRA -> JSR C2/8C36) ----
@@ -168,7 +168,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   0xF8's second STX $C9 shows.
   ```
 
-* `src/move.c`, above `static int ctVmC2Leaf10(uint8_t* r, const uint8_t* rom, int romLen) {`:
+* `src/core/room/move.c`, above `static int ctVmC2Leaf10(uint8_t* r, const uint8_t* rom, int romLen) {`:
 
   ```
   C2/8D8F (leaf 10, op 0xD5 `D5 pc item`): equip. Item 0 puts the PC's four slots back to the empty ids, C2:8DDF
@@ -189,9 +189,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   - 173: nobody lost their equipment, and the number of each one present became 00. The menu then counts their attack as
     Crono's (Ayla 90 for 151 on leg 131's sheets), and C1/FABE no longer raises Ayla's fists with her level.
   - Nothing writes a sheet's number back, and the sheets are in the save (`save_write.md`): a save made after keeps it.
-  Both tables are in `src/move.c` now.
+  Both tables are in `src/core/room/move.c` now.
 
-* `src/move.c`, above `int CtVmPartyGateFamily(uint8_t* r, const uint8_t* rom, int romLen,`:
+* `src/core/room/move.c`, above `int CtVmPartyGateFamily(uint8_t* r, const uint8_t* rom, int romLen,`:
 
   ```
   ---- The $C2 party / roster / inventory-count family: C0/388D (0xCF), 38BE (0xD0), 38D3 (0xD1), 38E8 (0xD2),
@@ -203,7 +203,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   leaf returns non-zero (PC absent). `script` + `ip` as in CtVmItemFamily. Returns 1 if `script[ip]` is in it.
   ```
 
-* `src/move.c`, above `int arg = script[(ip + 1) & 0xFFFF];                   // 38EC / 37FD`:
+* `src/core/room/move.c`, above `int arg = script[(ip + 1) & 0xFFFF];                   // 38EC / 37FD`:
 
   ```
   The simple half: C0/388D (0xCF), 38BE (0xD0), 38D3 (0xD1), 38E8 (0xD2), 37F9 (0xD7). One prologue:
@@ -213,7 +213,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   reads from $04C9, and Y = the runner's raw IP into $04C0).
   ```
 
-* `src/move.c`, above `int arg = script[(ip + 1) & 0xFFFF];`:
+* `src/core/room/move.c`, above `int arg = script[(ip + 1) & 0xFFFF];`:
 
   ```
   C0/394E: leave. The only member that works before the gate: it scans the party object slots
@@ -224,9 +224,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   RTS follows. The found path therefore continues (CMP sets carry on equality).
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The $C2 party / roster family in the VM** (`src/ct_vm.c`, above `CtHRet pg; pg.ip = addr + sc->header; pg.carry = 1; pg.ok = 0;     // the ROM's `):
+* **The $C2 party / roster family in the VM** (`src/core/room/ct_vm.c`, above `CtHRet pg; pg.ip = addr + sc->header; pg.carry = 1; pg.ok = 0;     // the ROM's `):
 
   ```
   ---- The $C2 party / roster family: C0/388D (0xCF has-character; jumps when the leaf returns nonzero),
@@ -242,7 +242,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   0xD2 is not routed here: it has its own arm below.
   ```
 
-* **The C mirror of $1100,X follows the family (leg 104)** (`src/ct_vm.c`, above `for (int n = 0; n < sc->nobj && n < 64; n++)`):
+* **The C mirror of $1100,X follows the family (leg 104)** (`src/core/room/ct_vm.c`, above `for (int n = 0; n < sc->nobj && n < 64; n++)`):
 
   ```
   ...and the C mirror of `$1100,X` follows every move mode the family wrote: 0xD4 / 0xD6's leaver (C0/39CA and C0/3A07s arm,

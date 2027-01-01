@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""The widescreen's adjustments scene by scene (src/field_wide_scenes.c, a mod): nothing pops beside the view, and the game is
+r"""The widescreen's adjustments scene by scene (src/app/field_wide_scenes.c, a mod): nothing pops beside the view, and the game is
 the same game.
 
     python tools/wide_side_scenes_cmp.py [case ...] [-jN]                    # default: all, two runs at a time

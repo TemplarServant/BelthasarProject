@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""The block costs src/field_cost.c is written with, computed from the beam traces the way tools/pass_cost_proto.py
+r"""The block costs src/core/room/field_cost.c is written with, computed from the beam traces the way tools/pass_cost_proto.py
 walks them (ctlib/costtab.py). Run it after re-tracing to check the C file's numbers:
 
     python tools/pass_cost_consts.py

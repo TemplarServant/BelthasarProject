@@ -1,7 +1,7 @@
 # The field FRAME — where every leg lives, and what the port calls
 
 Derived 2026-07-31, first-hand from `tools/romdis.py` plus a byte scan for every call site. This is the
-map that says where `src/move.c` plugs in, and it supersedes the guesswork in earlier notes.
+map that says where `src/core/room/move.c` plugs in, and it supersedes the guesswork in earlier notes.
 
 ## The frame, verbatim
 
@@ -100,7 +100,7 @@ B2B9  STA $6D / JSR C0/B309 / BRA ->B2B2
 B2C0  DEY ...                       buckets HIGH to LOW
 ```
 
-`src/oam.c`'s `CtBuildFieldOAM` already mirrors this loop exactly — same `$0E00` heads, same `$0E81`
+`src/render/oam.c`'s `CtBuildFieldOAM` already mirrors this loop exactly — same `$0E00` heads, same `$0E81`
 chains, same `$7E` down to 0 — which is why the Y-sorted list was the missing link and not the draw.
 
 ## The scene-entry init — `C0/56B0`
@@ -134,9 +134,9 @@ fill is the only thing that makes it so. Three of these write through the PPU's 
 | `C0/6F9A` / `C0/7056` | `CtObjSlotAlloc` / `CtObjSlotFree` | `--sweepslot` 440 + 32 |
 | `C0/4557`+`4590` | `CtObjLoad` | `--sweeploader` 720 |
 | `6F79`+`E935`+`B204`+`A7E9` | `CtObjSceneInit` | `--sweepinit` 8 |
-| `C0/B271` draw loop | `CtBuildFieldOAM` (`src/oam.c`) | `--checkoam` |
+| `C0/B271` draw loop | `CtBuildFieldOAM` (`src/render/oam.c`) | `--checkoam` |
 
-Wired into the live VM (`src/ct_vm.c`): **the scene-entry init only**, at `CtSceneCreate`.
+Wired into the live VM (`src/core/room/ct_vm.c`): **the scene-entry init only**, at `CtSceneCreate`.
 
 ## The wiring is ALL-OR-NOTHING, and that is measured
 
@@ -708,7 +708,7 @@ before `B701` was ported, and the reason `--portrun` is fine *now* is written in
 A live `CtSceneTick` has no such reset.
 
 So wiring the frame legs into the VM tick requires the **draw pass in the same loop** (`CtBuildFieldOAM`
-in `src/oam.c`, graded by `--checkoam`), not just the movement legs and the drain. That is what
+in `src/render/oam.c`, graded by `--checkoam`), not just the movement legs and the drain. That is what
 "ALL-OR-NOTHING" means concretely, and it is the sentence this dossier was missing: the all-or-nothing
 set includes the DRAW pass, because that is where the release lives.
 
@@ -840,7 +840,7 @@ scenario: see "THE SURVIVOR IS CLOSED" at the end of this dossier.
 ## What is deliberately NOT in `CtAnimDrawPass`
 
 `C0/B309`'s **stage 2 OAM byte emission**. Stage 2 copies the bytes through the `$2180` WRAM port out of
-the `$7F:4Bxx`/`$7F:4F00` records, and `src/oam.c`'s `CtBuildFieldOAM` is this port's graded model of
+the `$7F:4Bxx`/`$7F:4F00` records, and `src/render/oam.c`'s `CtBuildFieldOAM` is this port's graded model of
 that copy (`--checkoam`). Emitting them here would be a second, ungraded emitter of the same bytes, so
 the buffer stays UNMODELLED rather than half-written -- an unwritten byte claims nothing, a half-written
 one breaks a promise every frame. What IS ported is the CURSOR bookkeeping (B341/B397/B3BB: one high slot
@@ -918,7 +918,7 @@ destinations). The port advanced by one entry always. **No scenario could have c
 case had a class-1 and a class-2 sprite in the same priority group, where the ROM advances 5 entries and
 the port advanced 2.
 
-### ✅ `src/oam.c` HAD THE SAME ASSUMPTION — FIXED, with the sweep that licenses it
+### ✅ `src/render/oam.c` HAD THE SAME ASSUMPTION — FIXED, with the sweep that licenses it
 
 Done the second way: a micro-execution sweep of stage 2. See "STAGE 2 IS A **COPY**" at the end of this
 dossier — and the entry count turned out to be the SMALLER of the two defects sitting there.
@@ -1259,8 +1259,8 @@ bisection could not.
 **`CT_WATCH=0E7E`** — the bucket head the validator kept flagging:
 
 ```
-[watch] WRITE ... from CtObjSceneInit +0x8f    src/move.c:5850
-[watch] WRITE ... from CtObjSceneInit +0x8f    src/move.c:5850
+[watch] WRITE ... from CtObjSceneInit +0x8f    src/core/room/move.c:5850
+[watch] WRITE ... from CtObjSceneInit +0x8f    src/core/room/move.c:5850
 ```
 
 **Two writes in the whole run, both the `$80` fill, one per scene load. NOTHING ELSE EVER WRITES IT.**
@@ -1322,7 +1322,7 @@ Fixed by not filtering on the address at all: remember the byte, single-step, co
 independent, and it caught it immediately — per scene load, in this order:
 
 ```
-[watch] 00 -> 80 by CtObjSceneInit +0x8f      src/move.c:5850
+[watch] 00 -> 80 by CtObjSceneInit +0x8f      src/core/room/move.c:5850
 [watch] 80 -> 00 by __NLG_Return2 +0xd97      <- a CRT bulk store, no line info
 [oneshot] t1 ... $0E7E=00
 ```
@@ -1346,22 +1346,22 @@ resolved with dbghelp), so the CRT bulk store names its caller:
 
 ```
 [watch] 00 -> 80 by CtObjSceneInit +0x8f
-[watch]     #0 CtObjSceneInit   src/move.c:5850
-[watch]     #1 CtSceneCreateIn  src/ct_vm.c:2528
-[watch]     #2 fieldLoad        src/field.c:1725
+[watch]     #0 CtObjSceneInit   src/core/room/move.c:5850
+[watch]     #1 CtSceneCreateIn  src/core/room/ct_vm.c:2528
+[watch]     #2 fieldLoad        src/app/field.c:1725
 
 [watch] 80 -> 00 by __NLG_Return2 +0xd97
-[watch]     #1 worldInit        src/field.c:236       <- THE WRITER
-[watch]     #2 main             src/field.c:7064
+[watch]     #1 worldInit        src/app/field.c:236       <- THE WRITER
+[watch]     #2 main             src/app/field.c:7064
 ```
 
-`src/field.c:236` is
+`src/app/field.c:236` is
 
 ```c
 memcpy(w->wram + OWOBJ_BASE, p, 0x1000);   // the 64 object blocks (snapshot)
 ```
 
-and `OWOBJ_BASE` is **`0x0B30`** (`src/ct_owobj.h:8`), 64 blocks of `$40` = `0x1000` bytes, i.e.
+and `OWOBJ_BASE` is **`0x0B30`** (`src/core/world/ct_owobj.h:8`), 64 blocks of `$40` = `0x1000` bytes, i.e.
 `$7E:0B30 .. $7E:1B2F`. **That span contains `$0E00..$0EFF` whole** — every bucket head, every
 out-of-list flag, every prev and next of the field's Y-sorted draw list.
 
@@ -2246,7 +2246,7 @@ it does not split the difference between the two candidates — **it refutes can
 ## 1. The instrument
 
 `--censusat` now prints each write's index in the GLOBAL ordered write log, not just its index among
-that address's own hits (`src/main.c`, `runLoadCensus`). Two `--loadcensus` runs of the same state +
+that address's own hits (`src/verify/main.c`, `runLoadCensus`). Two `--loadcensus` runs of the same state +
 same script drive the machine identically and so produce the same log, which makes two histories
 directly comparable on `seq`. Without it each history restarts at `[0]` and the single question a write
 ORDER can settle — which came first — is exactly the one it cannot.
@@ -3347,7 +3347,7 @@ counts with it).
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-From `src/field.c` (fieldPadNmi).
+From `src/app/field.c` (fieldPadNmi).
 
 * **The pad latch C2/84D2 (`JSL C2/8002`) and this host's phase.** Called from all three modules' NMI (field C0/EC15,
   overworld C2/031B, battle CD/091A / CD/09C6). Readers include field op 0x2D (C0/66A5) and overworld op 0x23 (C2/148B,
@@ -3357,10 +3357,10 @@ From `src/field.c` (fieldPadNmi).
   stay in step with the other inputs. The battle keeps the previous frame's word (g_padAutoRead): it counts its frames
   against the cartridge's battle states, and its run-away counter reads $4218 a frame late (battle.c).
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **The runner's queue order (C0/5A66)** (`src/ct_vm.c`, above `uint8_t order[64]; int nq = 0;`):
+* **The runner's queue order (C0/5A66)** (`src/core/room/ct_vm.c`, above `uint8_t order[64]; int nq = 0;`):
 
   ```
   Pass 2 (runner): run the queue from its head (C0/5A66 `LDA $74`, the link `$1080,X`). The queue is built in
@@ -3371,7 +3371,7 @@ and points here.
   (op 0xD9's release) has already had its visit and runs the new code next frame.
   ```
 
-* **C0/00BF's order after the runner** (`src/ct_vm.c`, above `CtHdmaTableBuild(sc->mem->s);`):
+* **C0/00BF's order after the runner** (`src/core/room/ct_vm.c`, above `CtHdmaTableBuild(sc->mem->s);`):
 
   ```
   THE ORDER is C0/00BF's: 00C4 `JSR C0/5A46` (the runner, above), 00C7 `JSL FD/C2C1`, 00CD `JSL FD/FFF7`, and only
@@ -3386,7 +3386,7 @@ and points here.
   / BEQ` -> set A); the window wipe's picture depends on it (field.c fieldWipeWindow).
   ```
 
-* **A934, the off-camera busy byte** (`src/ct_vm.c`, above `if (R[0x10B01 + idx] != 0) R[0x10B01 + idx] = 0x02;`):
+* **A934, the off-camera busy byte** (`src/core/room/ct_vm.c`, above `if (R[0x10B01 + idx] != 0) R[0x10B01 + idx] = 0x02;`):
 
   ```
   A934 `LDA $7F0B01,X / BEQ ->A940 / LDA #02 / STA $7F0B01,X`: the blocking-anim busy byte (op
@@ -3396,7 +3396,7 @@ and points here.
   writes the same buffer.
   ```
 
-* **CtSceneSetButtons, --vmdiff's pad stand-in** (`src/ct_vm.c`, above `void CtSceneSetButtons(CtScene* sc, uint16_t heldF2) {`):
+* **CtSceneSetButtons, --vmdiff's pad stand-in** (`src/core/room/ct_vm.c`, above `void CtSceneSetButtons(CtScene* sc, uint16_t heldF2) {`):
 
   ```
   --vmdiff's stand-in for the joypad routine (C2/8500), button byte pair only. Belthasar does not call it: its
@@ -3407,9 +3407,9 @@ and points here.
   lead from it rather than running the player controller.
   ```
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `int CtObjActiveGate(uint8_t* r, int idx) {`:
+* `src/core/room/move.c`, above `int CtObjActiveGate(uint8_t* r, int idx) {`:
 
   ```
   ---- C0/A88D: the object activation gate ----
@@ -3426,9 +3426,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   $1801/$1881.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **CT_WATCH, the WRAM write watch** (`src/ct_vm.c`, above `#include <windows.h>`):
+* **CT_WATCH, the WRAM write watch** (`src/core/room/ct_vm.c`, above `#include <windows.h>`):
 
   ```
   ---- CT_WATCH: a write watch on one WRAM byte (hex offset into the flat image) ----
@@ -3438,7 +3438,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   thread during the step window is missed. Example: `CT_WATCH=0E81 Belthasar --scene 1 --worldtest`.
   ```
 
-* **The frame legs switch (legsOn)** (`src/ct_vm.c`, above `static int gLegs = -1;`):
+* **The frame legs switch (legsOn)** (`src/core/room/ct_vm.c`, above `static int gLegs = -1;`):
 
   ```
   ---- Frame legs switch (disasm/notes/frame_wiring.md) ----
@@ -3451,7 +3451,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   in frame_wiring.md.
   ```
 
-* **$1001,X, the cadence countdown (ctSetDc)** (`src/ct_vm.c`, above `static void ctSetDc(CtScene* sc, int obj, int v) {`):
+* **$1001,X, the cadence countdown (ctSetDc)** (`src/core/room/ct_vm.c`, above `static void ctSetDc(CtScene* sc, int obj, int v) {`):
 
   ```
   $1001,X, the cadence countdown. The queue build tests and decrements it (C0/59F0-59F6), every enqueue arm
@@ -3462,7 +3462,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   $1000 is authoritative only on a WRAM-seeded scene.
   ```
 
-* **Op 0x87, script speed, C0/4876** (`src/ct_vm.c`, above `if (op == 0x87) {`):
+* **Op 0x87, script speed, C0/4876** (`src/core/room/ct_vm.c`, above `if (op == 0x87) {`):
 
   ```
   Op 0x87, script speed, C0/4876 (m=1 x=0):
@@ -3493,6 +3493,6 @@ words.
 
 **The lead's step is the exception to "the word is the position".** The host moves the lead before the tick, in C0/881E's slot,
 where the ROM only computes the step (`$1D32 / $1D33`); C0/A810 adds it to `$1800 / $1880,X` after the event pass. So the step is
-held (`g_leadHeld`, src/ct_vm.c) and reaches his words at A810's place. It shows when a song's upload parks the pass: on the
+held (`g_leadHeld`, src/core/room/ct_vm.c) and reaches his words at A810's place. It shows when a song's upload parks the pass: on the
 Telepod capture his word stands for 39 frames and then takes the step (check
 `field-lead-walks-only-on-his-b0-ticket-vs-rule-cartridge`, case `song`).

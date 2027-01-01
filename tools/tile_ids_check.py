@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-r"""Do the cells of the field's map show what their ids name (src/tile_ids.h; docs/DECOUPLING_PLAN.md, P6 step 8)?
+r"""Do the cells of the field's map show what their ids name (src/render/tile_ids.h; docs/DECOUPLING_PLAN.md, P6 step 8)?
 
     python tools/tile_ids_check.py                     the cases below, four at a time
     python tools/tile_ids_check.py eras                a fight that changes its background (D1/ECF3), four of the five eras
     python tools/tile_ids_check.py attract             the attract demo, field frames 0-5600
     python tools/tile_ids_check.py scenes [LO HI [N]]  scenes LO to HI - 1 (0 512) entered cold, N frames each (40)
 
-Runs Belthasar with CT_TILECHECK=1 (src/tile_ids_check.c, docs/DEBUG_SURFACE.md). The cases:
+Runs Belthasar with CT_TILECHECK=1 (src/render/tile_ids_check.c, docs/DEBUG_SURFACE.md). The cases:
   animated  scene 005: animated tiles, and the menu opened and closed (its reload loads the characters again)
   copies    scene 01B: its script copies metatiles over the map at frame 39
   fight     scene 006 from a seed beside GATO, who is talked to: in the fight the tiles step a frame late

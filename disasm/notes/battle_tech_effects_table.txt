@@ -12,7 +12,7 @@ COLUMNS (per tech):
   anim    = CD/45A6[id*7][0] -> $9877 (C1/45AA)
   effK    = CC/213F[+5+k] 12-byte header (C1/D5EF), or SKIP when bit7 (C1/D5D4 -> D71E = next effect, MP only)
             B2CC = CC/1BEB[+8+k] -> CC/2A05[B2CC*3] = (routine,$1C,$1E) through C1/FA61 (C1/EB1C via DCAD's EA6F)
-  needs   = mechanism tags (legend below); port = what src/battle.c lacks for this tech's EFFECT (not its pixels)
+  needs   = mechanism tags (legend below); port = what src/core/battle/battle.c lacks for this tech's EFFECT (not its pixels)
 
 TAGS: K0 heal D221 | K1 cure/revive D23E | K2 status D267 | K6 charm D3BF | K8 multi-hit D431 | T1/T3/T5/T6 = E0F5
   formula type | HITROLL = C1/DC64 roll (effective $AE4D bit5 clear) | DE87 = header+10 vs enemy +0x19 gate ($AE4D

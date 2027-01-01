@@ -218,7 +218,7 @@ prints them; `field-scene8-gate-warp-flow` pins the three lines and two more mut
 the oracle, see section 8. (b) FD/EB8B: the per-scanline HDMA table built into
 `$7F70AC` / `$7F72AC` (alternating on `$24` bit0) with the hardware divider, `$0100 / $23`; FD/DE15
 picks up `$7F70CC`/`$7F71AC` or `$7F72CC`/`$7F73AC` by `$0524` bit0. (c) The mode-7 renderer, for
-which `src/title_intro.c` is the working precedent in this repo (per-scanline matrix, 1-based
+which `src/core/stages/title_intro.c` is the working precedent in this repo (per-scanline matrix, 1-based
 scanlines, `largeField` transparency).
 
 ## 8. RETRACTION, and the colour math verified against consecutive oracle frames (2026-09-10)
@@ -380,13 +380,13 @@ The op's fade is the field's (C0/3FBB-3FD1 run in its frame) and is graded at P+
 held the brightness one pass back (brShown) for the window wipe's first frame; that frame now takes the window the next
 C0/22D8 call writes, which channel 7 reads live (field_window_wipe.md, last section), and the brightness is the frame's own.
 
-## 11. THE WARP IS NATIVE -- src/seq_gwarp.c, logic and picture, byte for byte (2026-10-18)
+## 11. THE WARP IS NATIVE -- src/core/stages/seq_gwarp.c, logic and picture, byte for byte (2026-10-18)
 
 User decisions 2026-10-09 (no emulation) and 2026-10-17 (Belthasar.exe ships no ROM code; a native compositor for the
 stages' pictures): the translated program of sec. 9 (src/xlat/gwarp_fd.c on the vendored 65816 / PPU) is replaced in the
-playable host by **src/seq_gwarp.c** -- the four routines written in C over the 128 KB WRAM, every table read from the user's
+playable host by **src/core/stages/seq_gwarp.c** -- the four routines written in C over the 128 KB WRAM, every table read from the user's
 ROM at run time ($FD:DD96, DDF5, DDB5, ED79, ED81, F001, F081, F101, F181 and the sine $C0:F800), the picture through
-src/seq_pic.c (mode 7, the HDMA channels walked as the hardware walks them, the windows, the colour math). Belthasar.exe no
+src/render/seq_pic.c (mode 7, the HDMA channels walked as the hardware walks them, the windows, the colour math). Belthasar.exe no
 longer builds gwarp_fd.c (CMake `CT_XLAT_NO_GWARP`); ct.exe keeps it for the `seq-gwarp-*-xlat-lockstep` checks.
 
 **The whole program, read from the trace's listing** (the translation's 1141 labelled lines are the disassembly):
@@ -486,7 +486,7 @@ Check: `field-gate-op-on-a-black-screen-jumps-in-its-visit-vs-cartridge`.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The native warp's hand-over (`src/field.c`).** The warp runs native (src/seq_gwarp.c, gate_warp_fd_family.md sec.
+* **The native warp's hand-over (`src/app/field.c`).** The warp runs native (src/core/stages/seq_gwarp.c, gate_warp_fd_family.md sec.
   11): C0/3FD3's quiesce and `LDX #06FF / TXS`, then C0/3FE8.. `JML $FD:FFF1..` -- FD/DB97's setup, the mode-7 tunnel,
   its own NMI, the flags' save and restore, and the `JML $C0:0000` that ends it -- over a copy of the field's WRAM
   (the program owns the machine until the reboot: nothing of the field touches it, and its image is what the reboot
@@ -494,10 +494,10 @@ Check: `field-gate-op-on-a-black-screen-jumps-in-its-visit-vs-cartridge`.
   console's do not change hands). It never talks to the SPC: the music plays on. CT_GWARP_FLOWONLY=1 keeps the
   flow-only machine below (black for the ROM's duration).
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **Op 0xFF's own fade holds the iteration (C0/3FBB)** (`src/ct_vm.c`, above `if (gFfFadeBegan) { ctObjSlotFrame(sc); return; }`):
+* **Op 0xFF's own fade holds the iteration (C0/3FBB)** (`src/core/room/ct_vm.c`, above `if (gFfFadeBegan) { ctObjSlotFrame(sc); return; }`):
 
   ```
   A visit that began op 0xFF's own fade (C0/3FBB, `< $90`: a $C3 sequence or the $FD warp) never returns: its loop

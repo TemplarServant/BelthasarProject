@@ -1,6 +1,6 @@
 # Bank C2's proportional-text engine: C2/57DF, C2/5823, C2/58B2.. (2026-10-17)
 
-Port: `src/vwf.c` (CtVwfBegin = C2/57DF, CtVwfRun = C2/5823), graded by the shadow (`ct.exe --shadow`, entries `text
+Port: `src/core/vwf.c` (CtVwfBegin = C2/57DF, CtVwfRun = C2/5823), graded by the shadow (`ct.exe --shadow`, entries `text
 set-up (CtVwfBegin)` / `text run (CtVwfRun)`: every call the cartridge makes, against all 128 KB of WRAM) and by the world
 map's era label (check `ow-world-map-vs-oracle`, [ow_world_map.md](ow_world_map.md)). Earlier partial reads:
 [menu2_save_rest.md](menu2_save_rest.md) sec. 5.2 (the glyph C2/5DC4), [battle_top_message_box.md](battle_top_message_box.md).
@@ -116,10 +116,10 @@ identical.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **The character names** (`src/ct_vm_textbox.c`, `CtNameText` / `CtResolveNames`): the box, the menus and the fights
+* **The character names** (`src/core/room/ct_vm_textbox.c`, `CtNameText` / `CtResolveNames`): the box, the menus and the fights
   read the records at `$7E:2C23` (6 bytes by char-id, 7 = the Epoch at `$7E:2C4D`; token handler C2/5B15, pointer table
   C2/5FD8), which op 0x4E of the new game's script, the naming screen (C2/E381) and a save load write. A name is the
   bytes up to a 00, five at most (C2/5D45); each is drawn like any glyph of a string (C2/5BF5 -> C2/5DC4), with its own

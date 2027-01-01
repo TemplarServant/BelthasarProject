@@ -91,8 +91,8 @@ post-frame $1D2E/$1D30 vs $1D32/$1D33 : 31/270 differ   <- the 99DE kills, live
 
 ## 1 — `--playermove` `accX$2E 222/270`, `accY$30 134/270` → **(B) mis-specified comparison**
 
-`src/main.c:2206-2218` (`runPlayerMove`) snapshots the PRE-frame WRAM, runs the oracle a frame, then runs
-`CtPlayerControl(snap)` and diffs **the post-frame** `$1D2E/$1D30`. `src/player.c:32-54` ports `881E` only
+`src/verify/main.c:2206-2218` (`runPlayerMove`) snapshots the PRE-frame WRAM, runs the oracle a frame, then runs
+`CtPlayerControl(snap)` and diffs **the post-frame** `$1D2E/$1D30`. `src/core/room/player.c:32-54` ports `881E` only
 as far as `9175` (correct — that is the player's half). The oracle's post-frame `$1D2E/$1D30` have since
 been zeroed by `99DE` (§0) or overwritten by `91AC`. The two are **different quantities**; the check is
 comparing the port's player accumulator against the ROM's camera request.
@@ -118,8 +118,8 @@ real port divergence would have no reason to respect that boundary.
 > C0/91AC: RE-PURPOSES $1D2E/$1D30 for the CAMERA … KEY: the post-881E $1D2E/$1D30 is the camera's, NOT
 > the player velocity — **do NOT validate them as player state**.
 
-The `F[6]` field table in `runPlayerMove` (`src/main.c:2202-2204`) has never been edited since it was
-introduced (`git log -S'{ 0x1D2C, "intX$2C" }' -- src/main.c` → only `7d4da56`), so the two accumulator
+The `F[6]` field table in `runPlayerMove` (`src/verify/main.c:2202-2204`) has never been edited since it was
+introduced (`git log -S'{ 0x1D2C, "intX$2C" }' -- src/verify/main.c` → only `7d4da56`), so the two accumulator
 columns have been meaningless since day one.
 
 ---
@@ -127,7 +127,7 @@ columns have been meaningless since day one.
 ## 2 — `--playermove` `intX$2C 269/270`, `velX$32 269/270` → **(B) one-frame gate mis-phase, frame 73**
 
 `runPlayerMove` copies **this-frame (post-frame)** `$0162/$011F/$0138` into the snapshot
-(`src/main.c:2213`). `881E` reads those gates at `8833/8838` — at frame START.
+(`src/verify/main.c:2213`). `881E` reads those gates at `8833/8838` — at frame START.
 
 `build/ct.exe --tracemove` (same drive script, same `dirs`, same settle):
 
@@ -143,7 +143,7 @@ feeds the post-frame `$011F = 1`, so the port runs the dispatch and produces `$2
 frame, one cause.** `runPlayerMove`'s three f73 lines (intX, accX, velX) are that one event.
 
 This is the *same* defect commit `397223f` fixed in `--playerframe` by feeding the PREVIOUS frame's gates
-(`src/main.c:2103-2118`) — which took that mode's position from 264/270 to **270/270**. `runPlayerMove`
+(`src/verify/main.c:2103-2118`) — which took that mode's position from 264/270 to **270/270**. `runPlayerMove`
 was never given the fix. Commit `7d4da56`, which created the mode, already recorded
 `intX$2C 269/270 … (the 1 miss is a transition-frame gate-timing artifact)`.
 
@@ -233,7 +233,7 @@ on a wall frame `9E29` still runs and takes the `9E38` STZ path, so `$1902` is c
 
 ### 3.3 The count is exact
 
-`runPlayerFrame` (`src/main.c:2119-2127`) synthesizes `cram[$1900+idx] = cram[$1D32]` **every** frame and
+`runPlayerFrame` (`src/verify/main.c:2119-2127`) synthesizes `cram[$1900+idx] = cram[$1D32]` **every** frame and
 diffs it against `r[$1900+idx]`. Per `--tracemove`, `881E`'s gate `$011F` is 0 through **f73** and 1 from
 f74 on. Frames f0..f73 inclusive = **74 frames** on which the oracle's `$1900/$1980` are stale while the
 port writes the (correct) 0.
@@ -279,7 +279,7 @@ porttick: stateful autonomous C move tick -> 128/136 owned-actor-frames match (9
 Reading the lines against the ROM: in 6 of 8 the oracle's ticket `$1A01` is already **00** while the C still
 holds 01/02/03, and the position gap is **exactly one velocity step** (`v5` → 5 px, `v9` → 9 px). Per
 `C0/AAFD` (§3.1) ticket 0 = **no integration this frame**: the oracle's runner ended/re-issued the command,
-or the scheduler did not visit the actor, while `runPortTick` (`src/main.c:1174-1183`) ticks its owned actor
+or the scheduler did not visit the actor, while `runPortTick` (`src/verify/main.c:1174-1183`) ticks its owned actor
 **unconditionally, every frame, with no runner and no scheduler** — by construction ("'when to start' is the
 scheduler, deferred"). `idx 12 f343` is the documented scene-event teleport (`ora 170B,0E2B → 1880,04FF`).
 
@@ -321,7 +321,7 @@ The layer that closes them is already ported and pinned GREEN: `portrun-field-ru
 | `--playerframe applied-vel` | 196/270 | `397223f`: "**196/270**" | **B** | `$1900,X` is written only by `C0/9E29`, whose only caller `C0/3040` is an object-VM op that doesn't run while control is locked → stale on exactly the 74 locked frames (270−74=196) |
 | `--porttick` | 128/136 | `e72927c`: "**128/136** … run 50 … 9 moves" | **B** | mode owns the tick only; ticket-0 frames belong to the runner/scheduler (`C0/AAFD AB06`), closed green by `--portrun 1592/1592` |
 
-**No (A). Nothing in `src/player.c`, `src/collision.c` or the mover is wrong on the evidence of these five
+**No (A). Nothing in `src/core/room/player.c`, `src/core/room/collision.c` or the mover is wrong on the evidence of these five
 numbers.** The correctly-phased checks are green: `--checkctrl 400/400`, `--playerframe position 270/270`,
 `--portrun 1592/1592`, `--checkstep 13/13`, `--checkmove 0/0`.
 
@@ -329,7 +329,7 @@ numbers.** The correctly-phased checks are green: `--checkctrl 400/400`, `--play
 
 ## RECOMMENDED FOLLOW-UP (not applied — derivation mode is read-only on `src/`)
 
-1. `runPlayerMove` (`src/main.c:2213`): feed the **previous** frame's `$0162/$011F/$0138` exactly as
+1. `runPlayerMove` (`src/verify/main.c:2213`): feed the **previous** frame's `$0162/$011F/$0138` exactly as
    `runPlayerFrame` already does (`main.c:2103-2118`) → `intX/velX` should become 270/270. **Do not** touch
    the `$1D2E/$1D30` rows by "fixing" the port; the correct repair is to **drop `accX$2E`/`accY$30` from the
    field table** (`main.c:2203-2204`) or to re-label them `camReqX/camReqY` and compare them against the
@@ -361,7 +361,7 @@ numbers.** The correctly-phased checks are green: `--checkctrl 400/400`, `--play
   f68..f100, where `$011F` is 0 through f73. That the whole f0..f73 window is locked is corroborated
   *exactly* by `270 − 74 = 196` (§3.3) and by the drive script ending in a 22-round A-mash (dialogue), but
   it is an inference. *Closes it:* widen `--tracemove`'s print window to f0..f110 (one line in
-  `src/main.c:2076`) — a harness edit, forbidden in derivation mode.
+  `src/verify/main.c:2076`) — a harness edit, forbidden in derivation mode.
 * `--porttick`'s `idx 10` "non-standard actor" is taken from `e72927c`'s own body; I confirmed the
   divergence signature (ticket 0 vs 3, one-step gap) but did not identify what makes actor `0x10` special.
 

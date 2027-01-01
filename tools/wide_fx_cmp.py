@@ -31,7 +31,7 @@ A side that repeats the view's last column has the same lines at all of them.
     python tools/wide_fx_cmp.py discs               # a scatter on BG3: figures of its own in the side?
 
 Antipode 3 (dual tech 4A) scatters its discs over the 256 columns of the screen, in a map whose other half is blank; past them the
-mod scatters more (src/battle_fxscatter.c). Prints the frames with a disc in the side past column 300 (none of the view's own gets
+mod scatters more (src/core/battle/battle_fxscatter.c). Prints the frames with a disc in the side past column 300 (none of the view's own gets
 there), the share of the side covered next to the view's, how much of the side is the view's mirror, and the lines a disc the view's
 edge cuts has at four columns:
 
@@ -69,7 +69,7 @@ fourth frame of the ring:
     python tools/wide_fx_cmp.py ring                # Aura Whirl's ring: does it leave the picture?
 
 The game stops the ring at the limit of its own 256 columns and its hole closes it there; in the wide picture it goes on
-(src/battle_fxwide.c). Prints how thick it is on one line, by how many columns its edge moves a frame past that limit, the last
+(src/core/battle/battle_fxwide.c). Prints how thick it is on one line, by how many columns its edge moves a frame past that limit, the last
 frame it is seen on, and the lines where its colour ramp breaks, there and in GATO's room (held a line lower by *Fill the
 bottom lines*):
 

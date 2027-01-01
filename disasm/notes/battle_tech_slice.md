@@ -252,7 +252,7 @@ whirlwind, not derivable from the CD/CE bytes alone.
 
 ---
 
-## 6 — IMPLEMENTATION SPEC ✅ LANDED (`src/battle.c` + `src/battle.h`)
+## 6 — IMPLEMENTATION SPEC ✅ LANDED (`src/core/battle/battle.c` + `src/core/battle/battle.h`)
 
 > **STATUS (implemented):** the vertical slice is in the engine. `battle.c` adds the Tech submenu state
 > machine (`battleTechSubmenu`/`battleTechBuildList`/`battleTechResolve`, shared by step F + the frozen menu
@@ -439,7 +439,7 @@ GATO mdef 50 (all runs), affinity ×1. `base = floor(11×12×(L+M)/15)`; `base_d
 The ×2.5-magic-def is what discriminates the fit: raw-mdef `(206/256)` would give M=16→120 / M=4→35 (measured
 76 / 22). The base is linear in `(L+M)` (magic and level symmetric); the variance depends ONLY on magic (`C063`).
 
-### IMPLEMENTATION ✅ LANDED (`src/battle.c`)
+### IMPLEMENTATION ✅ LANDED (`src/core/battle/battle.c`)
 `battleComputeTechDamage` gains regime **(a2)** — the type-3 magic path above — leaving the type-1 physical path
 (Cyclone) byte-identical. Per-tech data for Ice (id 0x0B): target group **0x07** / flags 0x00 (measured record
 `$9EE3-9 = 0B 07 00 …`), span **434** (`CT_SPAN_PC_TECH_ICE`, oracle freeze f1040→f1474), anim selector auto
@@ -478,7 +478,7 @@ defect was the RENDER, caused by an engine-internal collision.
 **The collision.** `battle_loop.md` S2 had the engine write `$95DB = 1` at every action dispatch as a
 repurposed "executing" gate, back when the Tech/Item submenus were inert boundaries (`§B`). Session 22/23
 made those submenus real *and rendered*, and the HUD gates its submenu panel on
-`$9609 == 0 && $95DB in {1,2}` (`src/field.c`). So the instant the confirmed action dispatched, `$95DB`
+`$9609 == 0 && $95DB in {1,2}` (`src/app/field.c`). So the instant the confirmed action dispatched, `$95DB`
 went 1 again and the strip redrew the **acting** PC's Tech panel — for the whole 313-frame Cyclone span.
 
 **ORACLE (the same Cyclone cast, `--monitor "95DB:1,9609:1,A013:1,95D5:1,A6D9:3" --diff`):**
@@ -506,7 +506,7 @@ strip shows the next chooser's command boxes and Crono's panel is gone.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **The tech's target record.** A tech's target group ($9EE4 -> $960D at confirm) and base flags ($9EE5, bit 7 =

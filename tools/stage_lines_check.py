@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""The sequence stages' HDMA tables, read once a frame into per-line records (src/frame.h CtFrameStageLines).
+r"""The sequence stages' HDMA tables, read once a frame into per-line records (src/core/frame.h CtFrameStageLines).
 
     python tools/stage_lines_check.py [STAGE ...]                       the records of each stage's drive (CT_STAGELINES)
     python tools/stage_lines_check.py --against EXE [--wide] [STAGE ...]   and its pictures, against another build's

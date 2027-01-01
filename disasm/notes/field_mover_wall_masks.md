@@ -45,7 +45,7 @@ frame 758 -- its function 1 ran (`AB 03 / E8 4E`) and it meowed.
 
 ## 3. The port
 
-The test is `CtBuildVelocityPriority`'s (src/move.c), which masks the landing cell with `$1D1E` / `$1D1F` and reads the
+The test is `CtBuildVelocityPriority`'s (src/core/room/move.c), which masks the landing cell with `$1D1E` / `$1D1F` and reads the
 image's `$7E7000` / `$7E7040` there, as C0/ACFD does; no host is asked (live_vm_op_gaps.md "The movers"). An image with no
 masks reads cell 0. Measured when the masks went in, 2026-11-12 (then ct_vm.c `mvCrossesSolid`, asking a host's hook), leg 03
 from frame 2, 236 frames: `$01F8` and the two cats' position words are the cartridge's step for step (112 steps, 0
@@ -63,9 +63,9 @@ alone).
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **ACFD's solid-tile test (mvCrossesSolid)** (`src/ct_vm.c`, above `static int mvCrossesSolid(const CtScene* sc, int obj, double staleX) {`):
+* **ACFD's solid-tile test (mvCrossesSolid)** (`src/core/room/ct_vm.c`, above `static int mvCrossesSolid(const CtScene* sc, int obj, double staleX) {`):
 
   ```
   Does the current step land on a solid map tile (ACFD's $7E7040 bit-7 test)? C0/AD81-ADB4: `$DF = $1800,X + $DD`,
@@ -86,7 +86,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   (An image with no masks -- a host that never ran the load -- keeps the cell as it is.)
   ```
 
-* **The unplaced mover (gUnplMover)** (`src/ct_vm.c`, above `static uint8_t gUnplMover[64];`):
+* **The unplaced mover (gUnplMover)** (`src/core/room/ct_vm.c`, above `static uint8_t gUnplMover[64];`):
 
   ```
   An object no script placed still has the position its init gave it -- `$1800,X` / `$1880,X` = FF00 (C0/57CE's fill) --
@@ -99,7 +99,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   ticket's countdown); it is drawn, touched and collided as before: not at all.
   ```
 
-* **The AF27 stall keeps the ticket** (`src/move.c`, `CtBuildVelocityPriority`'s AF29 line):
+* **The AF27 stall keeps the ticket** (`src/core/room/move.c`, `CtBuildVelocityPriority`'s AF29 line):
 
   ```
   $1600 write). AF27 stall: `STZ $DB / STZ $DD` -> AF18, zero velocity published, then 5614 -> idle. That is all it

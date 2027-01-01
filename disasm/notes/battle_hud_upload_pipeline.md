@@ -421,7 +421,7 @@ regression check should pin the hand f648, the list f660 and the band f686.
 
 ### 6.1 What the port runs now
 
-**The images** are the ROM's, in `h->mem`, written only by ports of the ROM's routines (src/battle.c, "THE STRIP'S
+**The images** are the ROM's, in `h->mem`, written only by ports of the ROM's routines (src/core/battle/battle.c, "THE STRIP'S
 WRAM IMAGES"), at the ROM's step of the menu pass (`battleMenuPass`):
 
 | Step | Routines |
@@ -437,7 +437,7 @@ record's source, `STZ $A0`) and CF/E37F-E3C0 (`$99E2`, `STZ $99E2`), gated by th
 latch), `$CE0F` and `$CD02`. The per-tick `battleHudChromeFrame` is gone (kept only behind `CtBattleHudChromeRebuild`, for
 a render host that patches a captured WRAM's queue).
 
-**The picture** (src/field.c `battleHudRenderStrip`) is drawn from the VRAM image only: BG1 per (tile, line) from
+**The picture** (src/app/field.c `battleHudRenderStrip`) is drawn from the VRAM image only: BG1 per (tile, line) from
 src/data/battle_hud_chrome.h, BG3 every word of rows 0..8 (tile, palette, V/H flip; the menu font for tiles 0x100-0x1FF).
 The baked maps (`ctBattleHudMapCmd/Enemy`), the row table `ctBattleHudRowY`, the submenu bakes (`battle_hud_sub.h`) and
 every live-state pass (names, party rows, gauges, hand, lists, blink, `subPanel`) are gone from the renderer. A WRAM-only
@@ -499,10 +499,10 @@ Checks: battle-strip-upload-main-vs-oracle, battle-strip-upload-item-vs-oracle, 
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
-* **The PC ready queue and its boot values (`battleQueueClear`, src/battle.c).**
+* **The PC ready queue and its boot values (`battleQueueClear`, src/core/battle/battle.c).**
 
       ---- PC ready queue, the ROM's fixed-slot model (battle_hud_render.md addendum 3 sec. C/F, addendum 4 sec. G;
       C1/0560 command builder, C1/1224 L/R handler). $A6D9[k], k = 0..2 = box slot k = seat k when enqueued, else
@@ -520,7 +520,7 @@ the comment as it stood.
       late. Otherwise C1/05A7 refreshes one seat and C1/0872 redraws the hand when a key asked for it (`$A43F`, with a head
       cursor).
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 * **The strip's NMI upload (above `g_stripHost`).** The strip's NMI upload (disasm/notes/battle_hud_upload_pipeline.md
   sec. 1): D1/E77C -> CD/0C95 -> CD/088D with the fight's NMI (`$7E` = 1 / 2; 0 in the boot, CD/09F1, until C1/0034's

@@ -7,7 +7,7 @@ behaviour is derived and checked see [METHODOLOGY.md](METHODOLOGY.md).
 ## The programs
 
 `CMakeLists.txt` builds these executables into `build/`. Two more are not listed: `ct_oracle.exe`, built with `ct.exe`, is
-`src/main.c` with only the oracle modes (`--peek`, `--monitor`, `--hdma`, `--fb`, and `--serve`, the oracle kept in one
+`src/verify/main.c` with only the oracle modes (`--peek`, `--monitor`, `--hdma`, `--fb`, and `--serve`, the oracle kept in one
 process for `tools/ctlib/oracle_session.py`); its bytes key the suite's oracle cache, which caches the first four. The
 optional `ct_tables_proof.exe` (`tests/tables_proof.c`) is built only when named (`python tools/gen/tables_proof.py`).
 The Android app builds the same sources as `Belthasar` into `libmain.so` (`android/CMakeLists.cmake`,
@@ -15,10 +15,10 @@ The Android app builds the same sources as `Belthasar` into `libmain.so` (`andro
 
 | Program | Sources | What it is |
 |---|---|---|
-| `ct.exe` | `src/main.c` + `src/harness_*.c` + the engine + `snes/*.c` | **The oracle harness.** Headless. It loads your ROM into the vendored LakeSnes core (the *oracle*) and runs the original game next to the C engine: lockstep differentials (`--vmdiff`), the 512-scene check (`--vm`), micro-execution sweeps of single ROM routines (`--sweep*`), RAM probes (`--peek`, `--monitor`, `--read`, `--followvm`), savestates. Always built; needs no SDL. |
-| `Belthasar.exe` | `src/field.c`, `src/field_modes.c` + the engine + the frontend + `snes/*.c` | **The game.** SDL2. Boots like the cartridge (`--boot`), runs the field, battles, menus, overworld, title and attract, plays the sound, and carries the F1 overlay and the mods. Its many headless flags (`--selftest`, `--battletest`, `--menutest`, `--walkscript`, ...) are what most regression checks drive. It links the LakeSnes core for two things only: the reference SPC700/DSP (`CT_AUDIO_SPC=ref`; the game plays the sound machine in C) and `CT_FIELDLOCK` (the oracle running inside the game for live comparison). It runs no translated program. |
-| `ct_world.exe` | `src/ct_world.c`, `src/world.c` | An overworld viewer: walks the lead over the world map with the C mover and camera. A development tool. |
-| `ct_viewer.exe` | `src/viewer.c`, `src/scene.c` | A field-scene browser over `ct_assets.dat` (`--datonly`) or the ROM. A development tool. |
+| `ct.exe` | `src/verify/main.c` + `src/harness_*.c` + the engine + `snes/*.c` | **The oracle harness.** Headless. It loads your ROM into the vendored LakeSnes core (the *oracle*) and runs the original game next to the C engine: lockstep differentials (`--vmdiff`), the 512-scene check (`--vm`), micro-execution sweeps of single ROM routines (`--sweep*`), RAM probes (`--peek`, `--monitor`, `--read`, `--followvm`), savestates. Always built; needs no SDL. |
+| `Belthasar.exe` | `src/app/field.c`, `src/app/field_modes.c` + the engine + the frontend + `snes/*.c` | **The game.** SDL2. Boots like the cartridge (`--boot`), runs the field, battles, menus, overworld, title and attract, plays the sound, and carries the F1 overlay and the mods. Its many headless flags (`--selftest`, `--battletest`, `--menutest`, `--walkscript`, ...) are what most regression checks drive. It links the LakeSnes core for two things only: the reference SPC700/DSP (`CT_AUDIO_SPC=ref`; the game plays the sound machine in C) and `CT_FIELDLOCK` (the oracle running inside the game for live comparison). It runs no translated program. |
+| `ct_world.exe` | `src/verify/ct_world.c`, `src/core/world/world.c` | An overworld viewer: walks the lead over the world map with the C mover and camera. A development tool. |
+| `ct_viewer.exe` | `src/verify/viewer.c`, `src/render/scene.c` | A field-scene browser over `ct_assets.dat` (`--datonly`) or the ROM. A development tool. |
 
 The three SDL programs are built only when SDL2 is present (`third_party/SDL2` on Windows, the system package on
 Linux).
@@ -26,7 +26,7 @@ Linux).
 ## Data flow
 
 ```
-your ROM (verified: src/rom_verify.c, tools/ctlib/rom.py)
+your ROM (verified: src/assets/rom_verify.c, tools/ctlib/rom.py)
    |
    +--> assets/extract_assets.py --------------------> ct_assets.dat ----------+
    |       (lz.py, gfx.py, maps.py, sprites.py, text.py, script.py)            |
@@ -333,11 +333,11 @@ none of them. The translations stay in `ct.exe` as references the native code is
 
 | File | Program | Native replacement |
 |---|---|---|
-| `src/xlat/seq_c3.c` | The `$C3` sequence stages (the race and others), with their overlay in `$7E`. | `src/seq_race.c`, `seq_ending.c`, `seq_entry*.c` and their `*pic.c` |
-| `src/xlat/wipe_c3.c` | The field's window wipe (`C3/01E4` and its seed routine `C3/02DD`). | `src/wipe.c` |
-| `src/xlat/owwin_c6.c` | The same window routine called from the overworld (`$C6:E241`). | `src/wipe.c` |
-| `src/xlat/gwarp_fd.c` | The gate warp effect (bank `$FD`). | `src/seq_gwarp.c` |
-| `src/xlat/hdma_fd.c` | The HDMA table builder `FD/C2C1` (`--hdmafuzz`). | `src/hdma_table.c` |
+| `src/xlat/seq_c3.c` | The `$C3` sequence stages (the race and others), with their overlay in `$7E`. | `src/core/stages/seq_race.c`, `seq_ending.c`, `seq_entry*.c` and their `*pic.c` |
+| `src/xlat/wipe_c3.c` | The field's window wipe (`C3/01E4` and its seed routine `C3/02DD`). | `src/core/room/wipe.c` |
+| `src/xlat/owwin_c6.c` | The same window routine called from the overworld (`$C6:E241`). | `src/core/room/wipe.c` |
+| `src/xlat/gwarp_fd.c` | The gate warp effect (bank `$FD`). | `src/core/stages/seq_gwarp.c` |
+| `src/xlat/hdma_fd.c` | The HDMA table builder `FD/C2C1` (`--hdmafuzz`). | `src/core/room/hdma_table.c` |
 
 `tools/gen/xlat_all.py` makes all five from the ROM: it runs the oracle's unique traces from the recipe states and
 then `tools/gen/xlat.py` with the options each file was made with (`tools/gen/manifest.json`; made from the recipes

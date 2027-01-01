@@ -150,7 +150,7 @@ spawns NO number popup** (pure cure — its later f692 popup is GATO's own turn,
 
 ---
 
-## 5 — IMPLEMENTATION SPEC (`src/battle.c`; generalises the item HP heal via the SAME action-kind seam)
+## 5 — IMPLEMENTATION SPEC (`src/core/battle/battle.c`; generalises the item HP heal via the SAME action-kind seam)
 
 The item lane already threads {itemId, tgt} through the schedule FIFO and applies the effect at span-end. What
 this adds (NO new dispatch path; the SAME `battleComputeItemEffect` at dispatch + one apply seam at span-end):
@@ -218,7 +218,7 @@ Dir: `%TEMP%/claude/C--Users-…-9e84b785-…/scratchpad/`
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **Item restore delta (sec. 1/2).** The HP heal (Tonic) and the MP restore (Ether) share one pipeline -- a negative

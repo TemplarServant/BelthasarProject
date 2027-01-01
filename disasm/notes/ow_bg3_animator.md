@@ -6,7 +6,7 @@ tools/attract_survey.py (13.0).
 
 ## 1. What the port did
 
-`owBg3Tick` (src/world.c) ran on every overworld frame of every world: `$24` (BG3 H) -1 every fourth frame, `$2A`
+`owBg3Tick` (src/core/world/world.c) ran on every overworld frame of every world: `$24` (BG3 H) -1 every fourth frame, `$2A`
 (BG3 V) +1 every eighth, then the camera deltas added in. Its own comment cited C2/75CE, and the law is that
 routine's -- but C2/75CE is a CLASS HANDLER, not an engine tick.
 
@@ -61,9 +61,9 @@ only copy.)
 
 ## 4. The port
 
-* src/world.c: `owBg3AnimatorClass` (scan the object blocks for $75C3 / $75FD) gates `owBg3Tick`, which now takes the
+* src/core/world/world.c: `owBg3AnimatorClass` (scan the object blocks for $75C3 / $75FD) gates `owBg3Tick`, which now takes the
   class and the `$0294 & 10` skip; `CtWorldCamFrame` takes the WRAM for the same reason.
-* src/host_world.c `worldEnterAt`: C2/012F's clear and stores.
+* src/app/host_world.c `worldEnterAt`: C2/012F's clear and stores.
 
 GRADED:
 
@@ -231,9 +231,9 @@ lines. Leg 132 f900: 4003 px, 1045 with the first fixed (rows 65 on), 0 with bot
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/world.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/world/world.c`; the code keeps the ROM reference and points here.
 
-* **C2/7759's phase is WRAM** (`src/world.c`, above `owBg3WaveTick`). 77C7 `LDA $0022,X` (X = $01C0, so the word
+* **C2/7759's phase is WRAM** (`src/core/world/world.c`, above `owBg3WaveTick`). 77C7 `LDA $0022,X` (X = $01C0, so the word
   $7E:01E2) / 77CC-77D0 `CLC / ADC #0004 / STA $0022,X` -- read there on every visit and stored back there, so the word
   outlives the world: the field between two stays rewrites $01E3 alone (C0/4620's sheet id) and the second stay begins at
   that byte over the low byte the first stay left. MEASURED, the rule's cartridge, playthrough leg 134: `$01E2`/`$01E3`

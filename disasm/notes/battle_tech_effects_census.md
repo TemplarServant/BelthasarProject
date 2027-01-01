@@ -375,7 +375,7 @@ Ported and measured: types 1/3/6, groups 07/08/12, routines 2/10/11, single + co
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **A tech is up to three effects, one per participant (C1/D523-D72B).** The record is CC/1BEB[tech*11]:

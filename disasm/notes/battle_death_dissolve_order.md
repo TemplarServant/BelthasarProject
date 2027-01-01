@@ -51,7 +51,7 @@ death recolour pal1→pal4 (`battle_dissolve.md`) happens at the *start of its o
 
 ## 2 — WHAT OUR ENGINE DID INSTEAD
 
-`battleAdvanceDissolves` (`src/battle.c`) advanced **every** `dissolveActive[slot]` in the same loop, and
+`battleAdvanceDissolves` (`src/core/battle/battle.c`) advanced **every** `dissolveActive[slot]` in the same loop, and
 `battleApplyDamage` arms one per victim on the span-end frame — so an AoE kill started N dithers together
 and they finished together. Nothing anywhere serialized them.
 
@@ -59,8 +59,8 @@ and they finished together. Nothing anywhere serialized them.
 
 ## 3 — IMPLEMENTATION (shipped)
 
-* `src/battle.h` — `int dissolveRunning;` = the ONE slot whose dither is advancing (−1 = none).
-* `src/battle.c` `battleAdvanceDissolves` — if nothing is running, promote the **highest-index** active slot;
+* `src/core/battle/battle.h` — `int dissolveRunning;` = the ONE slot whose dither is advancing (−1 = none).
+* `src/core/battle/battle.c` `battleAdvanceDissolves` — if nothing is running, promote the **highest-index** active slot;
   advance only that slot; when it clears, release the token so the next corpse starts on the very next frame.
   The queued-corpse-renders-intact behaviour (§1.2) falls out for free: a queued slot's `dissolveStep` stays
   frozen at its `-CT_DISSOLVE_HOLD` arm value, and `battleDissolveRender` draws that as the live palette with
@@ -281,7 +281,7 @@ Beetle): the corpse's first level gone at peek D+13, the last pixel at D+44 -- t
 The port had: palette copy D+1 (the census's family 1), post D+2, a 9-frame hold counted from D and 32 levels from D+9, the
 return at D+40, the head at D.
 
-### The fix (src/battle.c)
+### The fix (src/core/battle/battle.c)
 
 - `battleDeathRoutineStart` = CF/FE20's pass for one corpse + CD/0043's entry, on the frame the scan reaches it (the delist
   for the first, the previous corpse's return for the next): the scan stores, the palette copy, the `$CCEA` wait armed, the
@@ -394,7 +394,7 @@ Nothing reads it from there: the same note, sec. 3.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **The dissolve's step (`battle_dissolve.md` part 2).** Paced by real frames like the action popups (through the
@@ -427,9 +427,9 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
   f121051; the port evaluated the counter on the kill's frame and never ran the death routine before the counter's
   own action.
 
-Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`, verbatim; the code keeps the ROM reference and points here.
 
-* **the death sound's branches, CF/FE2D and C1/AC5E** (`src/battle.c`):
+* **the death sound's branches, CF/FE2D and C1/AC5E** (`src/core/battle/battle.c`):
 
   ```
   The death-sound countdown (CD/0043's tail). The three branches, in the ROM's order:
@@ -450,7 +450,7 @@ Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the RO
   scan never routines -- $9FF7, a demo -- keeps its byte to there).
   ```
 
-Detail that stood as comments in `src/battle_move.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle_move.c`; the code keeps the ROM reference and points here.
 
 * **C1/881C's eval waits for the death scan C1/AC5E.** C1/881C opens with `JSR C1/AC5E` -- the death scan, each
   corpse's whole CD/0043 holding the main thread -- and only then tests `$24` and evaluates: with a routine queued or

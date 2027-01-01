@@ -88,7 +88,7 @@ the load is in flight** (`$1E05 = $06`). `T` below always means `--aram --from b
 | `--aram --frames N` / `--aram --from S --frames N` | after **N** frames |
 | `--savestate out --frames N` then `--read --from out --settle 0` | after **N** frames (same clock) |
 | `--monitor --from S --frames N` | prints rows `f0..f(N-1)`; **row `fK` ≡ K+1 frames after S** |
-| `--trace --from S` | ⚠ **runs 30 settle frames first** (`src/main.c:5222`) — traces from **S+30** |
+| `--trace --from S` | ⚠ **runs 30 settle frames first** (`src/verify/main.c:5222`) — traces from **S+30** |
 
 ⟦OBS⟧ verified: `--monitor --from build/tp5_f1.state --frames 44` last row `f43` shows the release,
 and `--aram --from build/tp5_f1.state --frames 44` shows `spc->cpu[0]=E0`. Same instant.
@@ -154,7 +154,7 @@ aram: ports cpu->spc $2140-43 = 1D 35 DF 52 | spc->cpu = 1D EE 00 00
 ```
 `cpu->spc` is `apu->inPorts[0..3]` = the last values the CPU wrote to `$2140/$2141/$2142/$2143`;
 `spc->cpu` is `apu->outPorts[0..3]` = what a CPU read of those addresses would return
-(`src/main.c:910-912`). This supersedes `audio_commands.md` §12's "no existing ct.exe mode can
+(`src/verify/main.c:910-912`). This supersedes `audio_commands.md` §12's "no existing ct.exe mode can
 observe the ports".
 
 ## C.2 The streaming loop, from the ROM
@@ -246,7 +246,7 @@ ARAM `$2000-$2026`, §E.3 — then completes between f26 and f28.
 
 **No finer trace is fabricated here.** The one-line addition that would close it, for whoever owns
 `src/`: in the oracle's CPU **write** hook (the same place `--monitor --writer` filters through
-`ctWramOff()`, `src/main.c:4454` + its callers at 4544/4551/4664), log unfiltered when `(adr & 0xFFFF) >= 0x2140 && (adr & 0xFFFF)
+`ctWramOff()`, `src/verify/main.c:4454` + its callers at 4544/4551/4664), log unfiltered when `(adr & 0xFFFF) >= 0x2140 && (adr & 0xFFFF)
 <= 0x2143` — i.e. a `--monitor "reg:2140+4"` spec that bypasses `ctWramOff`. That yields the exact
 `(frame, addr, value, writerPC)` stream and turns §C.4's arithmetic into a direct log.
 
@@ -565,7 +565,7 @@ from a settled state (`--frames 200`), and check `$1E05 == $E0` before trusting 
 3. **`audio_commands.md` §5's sketch of `C7/01A1` is confirmed and sharpened**: the "multi-frame
    upload" is one blocking call with NMI off, not a per-frame resumable one (§C.3).
 4. **`docs/DEBUG_SURFACE.md` omits that `--trace --from STATE` runs 30 settle frames first**
-   (`src/main.c:5222`). This cost real time here — a trace "from f130" is actually from f160.
+   (`src/verify/main.c:5222`). This cost real time here — a trace "from f130" is actually from f160.
    Same for `--monitor`'s row/frame offset (§A.3) and `--teleport --frames 0` falling back to a
    default frame count.
 5. **Front 2's `audio_song_data.md` and this dossier were derived independently** (65816 disassembly

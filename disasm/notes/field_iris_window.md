@@ -227,7 +227,7 @@ first audit (3-31 px), are this rim: 0 px.
 
 ## 12. The circle as an intent (2026-12-24)
 
-The frame says what window 1 is beside the lines it is drawn from (src/frame.h `CtFrameCircle`, docs/DECOUPLING_PLAN.md P3).
+The frame says what window 1 is beside the lines it is drawn from (src/core/frame.h `CtFrameCircle`, docs/DECOUPLING_PLAN.md P3).
 Nothing draws from it yet.
 
 * **Where it comes from.** The request itself, at the five sites that make it: `$0350` / `$0352` / `$0354` (centre, radius) and
@@ -270,20 +270,20 @@ question answered from leg 107 f4060: open +120, close +168), 008 and 071 (leg 1
 
 With the player's options the middle 256 columns are the same picture (a line lower with *Fill the bottom lines*, disc and room
 alike). The frames between (a mod) had this frame's circle from t = 0 on. Now each row goes from the last frame's edges to this
-one's (src/fieldnative.c, `was`): same centre, radii at most 2 apart, the same text box run. A sprite pixel BG1 / BG2
+one's (src/mods/fieldnative.c, `was`): same centre, radii at most 2 apart, the same text box run. A sprite pixel BG1 / BG2
 beats is recorded with its colour (motion.h `low`; an art pack's: hdraster.h) and shown where the circle of that moment is. Check
 `frames-between-the-gates-disc-glides`.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-From `src/field.c` (the window rows).
+From `src/app/field.c` (the window rows).
 
 * **A partial iris (entry 0C).** C0/21E1's entry 0C (C0/264F, `FF 9E`; ct_vm.c ctEntry0CFrame) hands window 1 to both
   layers (W12SEL 22) and masks BG1 alone (TMW 11): inside the circle BG1 is gone and BG2 -- its wave -- stands, under the
   sprites as the map is everywhere else. The host keeps the compose without the masked layer for the frame: `g_bgWinPic`
   its pixels, `g_bgWinPrio` its own priority tiles' (both as the bake: f.W x f.H; NULL with both layers off -- nothing of
   BG1 / BG2 is left to order).
-  The frames between (a mod, src/fieldnative.c) take the same mask (`CtFieldNativeFx.irisOff`, TMW's bits 0 and 1). They
+  The frames between (a mod, src/mods/fieldnative.c) take the same mask (`CtFieldNativeFx.irisOff`, TMW's bits 0 and 1). They
   took both layers off until issue #438. It shows in the widescreen only: at 256 columns BG2's line scroll goes through the
   tilemap ring, where that drawer is not used. Loc 0AC itself shows nothing of it (BG2 has the backdrop's colour under the
   circle, and the text box covers most of it); `$0139` = 0C poked in loc 005 does. Case `circle` of
@@ -292,15 +292,15 @@ From `src/field.c` (the window rows).
   TS 00): BG3 stands only inside the circle; entry 9 (W34SEL 02, TM 04 / TS 13): inside it the main screen is the
   backdrop. MEASURED on the rule's cartridge, playthrough leg 137 (loc 109 after `FF 99`, f60196: the moon only inside
   the circle, 2866 px; loc 1AD after `FF 9A`, f66667 on: the black disc over the sun, 2922 px).
-  The frames between (a mod, src/fieldnative.c) take the same mask (`CtFieldNativeFx.bg3M`): BG3 leaves the layers there, and
+  The frames between (a mod, src/mods/fieldnative.c) take the same mask (`CtFieldNativeFx.bg3M`): BG3 leaves the layers there, and
   where the main screen has no OBJ and keeps its backdrop alone, no sprite of the sub screen shows, as in the frame. Before
   issue #429 the moon and the sun stood whole in every picture the option drew: the port's f60193-62418 of leg 137 (loc 109)
   and f66868-69272 (loc 1AD), 4631 frames, 10236606 px. Check `field-native-frames-between-under-bg3s-window`.
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **C0/264F, entry 0C: the listing** (`src/ct_vm.c`, above `static void ctObjSlotFrame(CtScene* sc);`):
+* **C0/264F, entry 0C: the listing** (`src/core/room/ct_vm.c`, above `static void ctObjSlotFrame(CtScene* sc);`):
 
   ```
   ---- C0/21E1's entry 0C (C0/264F): the warp circle `FF 9E` waits for ----
@@ -332,7 +332,7 @@ and points here.
   THE PICTURE'S LIVE BYTES: CtVmHdmaAhead / CtSceneHdmaAheadFrame, below CtSceneTick.
   ```
 
-* **C0/21E1's dispatch in the tick** (`src/ct_vm.c`, above `if (e0cHold) {`):
+* **C0/21E1's dispatch in the tick** (`src/core/room/ct_vm.c`, above `if (e0cHold) {`):
 
   ```
   C0/00B1 JSR C0/21E1, before the pass: `LDA $39 / BEQ / DEC / ASL / TAX / JSR ($21EE,X)`: 1 the iris opening (C0/220E),

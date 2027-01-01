@@ -88,7 +88,7 @@ for measurement only.
   everywhere and are documented where they are defined:
   - the seed routine C3/02DD: a fixed virtual beam (snes/snes.c `snes_readBBus`);
   - the anim drain's raster deadline C0/CA76 (CA82-CA99, `$213D` against the ROM's `$6B`): the virtual beam ADVANCES
-    with the pass's own visits, V = 0x38 + visits × 0x20 (src/ct_vbeam.h) — two visits a pass at `$6B` = 0x78
+    with the pass's own visits, V = 0x38 + visits × 0x20 (src/core/room/ct_vbeam.h) — two visits a pass at `$6B` = 0x78
     (disasm/notes/anim_drain_cad9.md sec. 16).
   - the event runner's deadline C0/5A46 (`$213D` against `$69`): the fixed virtual beam, V = 0 — the runner never
     stops early, on either side.

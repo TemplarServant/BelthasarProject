@@ -110,7 +110,7 @@ side by side in their poses; ours now does too, where it used to draw Crono with
 
 ## 6. What the port does now
 
-* `CtBattlePcLadderArm/Tick/Fallen/Pose` (`src/battle.c`) = §1's stagers, §3's stepper, §4's one-shot. The
+* `CtBattlePcLadderArm/Tick/Fallen/Pose` (`src/core/battle/battle.c`) = §1's stagers, §3's stepper, §4's one-shot. The
   per-seat state is the ROM's: `win/cursor/dwell/facing` == `$5DF1,Y / $5DC1,X / $5DBD,X`, and `pose` is
   what the ROM publishes into `$9907`.
 * Armed at the victory transition (`CtBattlePcLadderArm(h, 0x28, 0)` beside `victoryHold = 1`) and on a PC
@@ -419,7 +419,7 @@ field-picture-marle-keeps-her-published-pose-in-the-close-vs-cartridge.
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **`battleStanceRender`, the ladder pose**
 
@@ -437,7 +437,7 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **No fallen pose at the HP write.** C1/ECDB-ED15 sets the dead flag and nothing else. The fallen pose D1:5F42[cid *
@@ -450,9 +450,9 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
   battleDeadFlagOne -- which runs in the ATB handler's tail right after the action that killed him, C1/8626; a
   lifeline revive takes that arm's place and leaves the gauge alone.
 
-Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`, verbatim; the code keeps the ROM reference and points here.
 
-* **the fallen pose at C1/414E** (`src/battle.c`):
+* **the fallen pose at C1/414E** (`src/core/battle/battle.c`):
 
   ```
   C1/414E-41AC, after that wait: each flagged seat's fallen pose D1:5F42[char * 4 + facing] through C1/1C4A, the
@@ -463,7 +463,7 @@ Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the RO
   fallen picture from f1659. The port published the pose with the HP write (two pictures late, 503 px each).
   ```
 
-* **the $A09B staging (CF/FBB8)** (`src/battle.c`):
+* **the $A09B staging (CF/FBB8)** (`src/core/battle/battle.c`):
 
   ```
   (JSL FD/B223, the $AE6D identity, is C1/FDA5's: battleCombatStart, after FD/A982's clear in stageAll.)

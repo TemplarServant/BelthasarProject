@@ -6,7 +6,7 @@ sprites' colour math.
                                     [margin-low] [margin-high] [margin-bg2] [margin-bg3] [omen]
                                     [margin-walk] [margin-gone] [fog] [glide]     # default: all
 
-The native drawer (src/fieldnative.c, a mod: the frames between at 60+ fps) redraws a field frame from the map's layers,
+The native drawer (src/mods/fieldnative.c, a mod: the frames between at 60+ fps) redraws a field frame from the map's layers,
 the sprites' own pixels, and the window and the captions composed over them (CtFieldNativeFx). At t = 256 and 1x it must
 be the composed frame (CT_NATIVECHECK). The runs:
 

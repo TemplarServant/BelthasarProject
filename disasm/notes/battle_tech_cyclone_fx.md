@@ -127,7 +127,7 @@ is identical to the GATO cast: rel 76/85 flash, rel 80/90 normal — `(76−74)%
 ## 3 — WHAT OUR ENGINE DID INSTEAD
 
 Neither half existed. `battleWhirlRender` drew the blades and nothing else; `battleEnemyFlashing`
-(`src/field.c`) gated the pal4 swap on the single `h->flashTarget`, which a tech never sets (the tech path
+(`src/app/field.c`) gated the pal4 swap on the single `h->flashTarget`, which a tech never sets (the tech path
 skips the strike branch entirely), so no enemy ever flashed during Cyclone; and no darken pass ran for any
 tech but the song (`battleSongFxRender`, gated on `mem[$9877] == 0x10`).
 
@@ -135,14 +135,14 @@ tech but the song (`battleSongFxRender`, gated on `mem[$9877] == 0x10`).
 
 ## 4 — IMPLEMENTATION (shipped)
 
-* **`src/battle.h`** — the measured constants (`CT_CYC_DARK_IN0/IN_K/HOLD/K/OUT0/END`,
+* **`src/core/battle/battle.h`** — the measured constants (`CT_CYC_DARK_IN0/IN_K/HOLD/K/OUT0/END`,
   `CT_CYC_BLINK0/_ON/_PERIOD/_END/_FIN0/_FIN1`) plus two published fields: `fxTechDarkK` (1/1000 of full
   brightness) and `fxTechFlashMask` (a per-combatant bitmask).
-* **`src/battle.c`** (`battleAdvanceAction`) owns both curves — it must advance **every** frame, not only on
+* **`src/core/battle/battle.c`** (`battleAdvanceAction`) owns both curves — it must advance **every** frame, not only on
   the frames a shot happens to compose — and sets the mask from `actTgtList[0..actTgtN)`, i.e. the hit set
   the radius scan already built. Gated per-tech (`actTechId == CT_TECH_CYCLONE`) exactly like the whirl FX;
   the other techs' presentations are their own scripts' business and are not measured.
-* **`src/field.c`** — `battleCycloneDarkenRender` scales the fb by `fxTechDarkK` and is composed **first**
+* **`src/app/field.c`** — `battleCycloneDarkenRender` scales the fb by `fxTechDarkK` and is composed **first**
   (beside `battleSongFxRender`) in both the shot path and the interactive path, so only the BG composite
   dims and every sprite/HUD drawn afterwards stays full-bright, matching §1.1's palette scope.
   `battleEnemyFlashing` now also consults the mask, so every enemy layer honours it with one gate.
@@ -168,9 +168,9 @@ no hit set, damage or span. Pinned as `field-battle-tech-cyclone-fx`; re-pinned
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`, verbatim; the code keeps the ROM reference and points here.
 
-* **the blink, op 6C (C1/5F13)** (`src/battle.c`):
+* **the blink, op 6C (C1/5F13)** (`src/core/battle/battle.c`):
 
   ```
   ---- The blink, op 0x6C = C1/5F13 (`6C k n`, three bytes). `$8E = 3`; with `$5D80 == 0` it is op 6A's body

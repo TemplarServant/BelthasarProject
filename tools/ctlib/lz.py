@@ -1,4 +1,4 @@
-"""The ROM's LZ decompressor (C3/0557), the Python twin of src/lz.c ct_lz_decompress_bounded -- for tools that need a
+"""The ROM's LZ decompressor (C3/0557), the Python twin of src/assets/lz.c ct_lz_decompress_bounded -- for tools that need a
 decompressed packet (a location's property header, its map) without running the port."""
 
 

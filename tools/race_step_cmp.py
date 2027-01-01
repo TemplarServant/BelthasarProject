@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""The race's per-frame task $7E:485D, native (src/seq_race.c) against the cartridge, call by call.
+r"""The race's per-frame task $7E:485D, native (src/core/stages/seq_race.c) against the cartridge, call by call.
 
     python tools/race_step_cmp.py [--step N] [--drives a,b,...]
 

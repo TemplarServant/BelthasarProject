@@ -28,7 +28,7 @@ There is no frame counter anywhere on that path.
 
 ## 2. The port, and the measurement
 
-`src/field.c` scanned the foot tile every frame, so it needed an anti-bounce, and the arrival set
+`src/app/field.c` scanned the foot tile every frame, so it needed an anti-bounce, and the arrival set
 `cooldown = 20` -- twenty frames blind to every exit. Walking, the next flight is more than twenty frames
 away and nothing shows. RUNNING at 2 px/frame the lead crosses the one-tile trigger box inside the blind
 window:
@@ -72,7 +72,7 @@ A $C3 stage (the race on 10F, route leg 47b) runs instead of the field's main lo
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **C0/9CF5-9D29: the lead steps onto an exit tile** (`src/field.c`, fieldStageExit). The ROM calls no change-location
+* **C0/9CF5-9D29: the lead steps onto an exit tile** (`src/app/field.c`, fieldStageExit). The ROM calls no change-location
   routine: it stages the destination into $0112..$0116 and sets the $0117 bit 7 latch, and the generic commit (C0/0C9A,
   in CtSceneTick) copies the staged trio into $0100/$0102/$0104 once the $0119 counter drains. The bytes come from the
   ROM's own table (@0x250000: 512 u16 local pointers, then 7-byte records), not from the baked exit asset, whose
@@ -85,7 +85,7 @@ A $C3 stage (the race on 10F, route leg 47b) runs instead of the field's main lo
   of count + 1 cells (A6BE-A6DA: the first AND 16-bit, then `INX / TXA / AND $1E` with an 8-bit A, so the column wraps
   inside the row); set: a column of (count & 7F) + 1 (A6DC-A6FF: `+$100` and the 16-bit AND every step).
 
-* **The host's door test** (`src/field.c`). doors: walk onto an exit -> a scene exit reloads the dest (flags carried
+* **The host's door test** (`src/app/field.c`). doors: walk onto an exit -> a scene exit reloads the dest (flags carried
   forward); a world exit (kind 0) switches to the overworld engine at the exit's world pixels. The guard is C0/9CA1's
   (disasm/notes/field_exit_scan_guard.md). In the ROM the door test is not a per-frame scan: C0/9C5C computes the
   step's destination cell and only an accepted step reaches the test (`9C93 JSR C0/9C37 / 9C96 BCC ->9CA1`; the
@@ -97,7 +97,7 @@ A $C3 stage (the race on 10F, route leg 47b) runs instead of the field's main lo
   1-px settle in the ramp sent the port back to 0F4). Not ported: the test against the step's destination cell rather
   than the foot's. The latch stops the re-trigger. (--worldtest starts the lead ON the house's door, so its script
   steps off it: stage 0's walk below.)
-* **The door test's gates** (`src/field.c`). A textbox does not block the door: C0/9CA1 tests only the latch, and a
+* **The door test's gates** (`src/app/field.c`). A textbox does not block the door: C0/9CA1 tests only the latch, and a
   plain box never touches the d-pad gate ($0162 stays 0 for op 0xBB; only a decision raises it), so the player can
   walk out while an NPC talks. `battlePhase` stands in for "the field main loop is not running" (C0/9C5C is
   unreachable during a fight), and `ctlLocked` for "the player controller is not running": C0/9C5C is reached from the

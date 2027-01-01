@@ -245,7 +245,7 @@ screens of credits coming and going, the camera's scroll and the scene's people 
 seed's, which has no VRAM. `python tools/caption_plane_cmp.py 057`, check
 `field-caption-under-the-colour-window-vs-rule-cartridge`.
 
-The frames between (a mod, src/fieldnative.c) had the second point wrong too: they added the sub screen outside the
+The frames between (a mod, src/mods/fieldnative.c) had the second point wrong too: they added the sub screen outside the
 rectangle, so with the mod on the whole map lit up between two right frames (1,297 of 1,300 frames differed at rest).
 They now follow the same rule: `native_fx_check.py lit`, 0 of 800 differ. With people under the letters (2026-12-24): `people`, 0 of 2000.
 
@@ -326,9 +326,9 @@ residuals pinned before.
   host's VRAM image (fieldBg3PlaneRow), until a build from the map replaces it (the entry fill C0/0AD8,
   fieldEntryTilemapFill; op 0xE5's style 4, the NMI's EB2F arm).
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `int CtVmCaptionNmi(uint8_t* r) {`:
+* `src/core/room/move.c`, above `int CtVmCaptionNmi(uint8_t* r) {`:
 
   ```
   The field NMI's caption arms, C0/EAD1-EB77, after the four `CMP #01..#04` style arms (ct_vm.c):
@@ -339,7 +339,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   queue: ct_vm.c CtFieldNmiTilemapArm); 20 falls into it. Returns the arm (8, 0x10, 0x20) or 0.
   ```
 
-* `src/move.c`, above `r[0x1D36] = (uint8_t)(r[0x1D36] | 0x04);         // 3E87 TSB -- test-and-set, not an assign`:
+* `src/core/room/move.c`, above `r[0x1D36] = (uint8_t)(r[0x1D36] | 0x04);         // 3E87 TSB -- test-and-set, not an assign`:
 
   ```
   C0/3E84: arm the BG3 caption/credits plane, then point $0BE1 at record N of the ASCII table at $FD:A000.

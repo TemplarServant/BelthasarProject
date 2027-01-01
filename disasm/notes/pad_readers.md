@@ -17,7 +17,7 @@ The NMI's pad latch, `JSL C2/8002` -> C2/84D2, from C0/EC15 (field), C2/031B (ov
 
 Raw low byte: 80 A, 40 X, 20 L, 10 R, 08 B, 04 Y, 02 Select, 01 Start. Decoded low byte, with the mask each bit comes
 from and its factory button (C2/FCA9): 80 Confirm `$2993` A, 40 Menu `$2995` X, 20 Page L `$299A` L, 10 Page R `$2999` R,
-08 Cancel `$2994` B, 04 Map `$2997` Select, 02 Dash `$2996` B, 01 Party `$2998` Y (src/player.h `CT_PAD_*`). C2/8555 sets a
+08 Cancel `$2994` B, 04 Map `$2997` Select, 02 Dash `$2996` B, 01 Party `$2998` Y (src/core/room/player.h `CT_PAD_*`). C2/8555 sets a
 bit when all of its mask is held, so one button may set two (B: Cancel and Dash). The high byte is the directions, 08 up,
 04 down, 02 left, 01 right; no map moves them. START is in no decoded bit: only raw readers see it.
 

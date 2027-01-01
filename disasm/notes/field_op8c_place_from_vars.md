@@ -37,7 +37,7 @@ ours 0700/18FF, oracle 0780/19FF, on its `8C 08 09` (vars `$7F0210 = 07 00`, `$7
 ```
 
 So X = tile * 256 + whatever `$1800` held (0x80 from the Sorcerer's own earlier `8B`), Y = tile * 256 + 0xFF.
-The port's live VM (`applyEffect`) and its init pass (`runFunc`) read the var with `r16`, which in src/ct_vm.c is
+The port's live VM (`applyEffect`) and its init pass (`runFunc`) read the var with `r16`, which in src/core/room/ct_vm.c is
 BIG-endian (`r8(a) << 8 | r8(a + 1)`), i.e. `tile << 8`, and took `>> 4` as pixels: X at the tile's left edge,
 Y = tile * 16 - 1/16 -- the foot of the tile ABOVE. The Sorcerer: 8 px left, 16 px high.
 
@@ -69,7 +69,7 @@ arm. Oracle, the scene-5 north door into 439 (saves/predoor_f2f_s5.state): `$019
 `$0199 = 06` by C0:4327 in the same load frame -- Marle (obj3) takes the LEAD COPY, not the arrival arm. The
 bytes are the same there (the lead stands on the arrival tile).
 
-## 5. The port (src/ct_vm.c; assets/script.py follows)
+## 5. The port (src/core/room/ct_vm.c; assets/script.py follows)
 
 * `vmPos8C`: tile = `r8(LOC + var * 2)` for both axes, `$1801`/`$1881`/`$1880 = FF`, `$1800` kept, no zero guard;
   `applyEffect` and `runFunc` both call it.
@@ -107,7 +107,7 @@ its locals held (5, 0C), so the guard that stops the lead at f23973 was not ther
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The lead's step starts from his own words** (`src/field.c`). C0/881E -> C0/8A6D steps from the lead's own words
+* **The lead's step starts from his own words** (`src/app/field.c`). C0/881E -> C0/8A6D steps from the lead's own words
   $1800/$1880,X, the only place the ROM keeps his position, so a script op that placed him since the last step (8B /
   8C / 8D, CtSceneLeadPlaceSeq) is where this step starts -- (px, py) is their copy, read back as the explore-off arm
   below does. MEASURED on the rule's cartridge, playthrough leg 131 (loc 1D9, the Epoch's dock after the time trip):
@@ -115,9 +115,9 @@ its locals held (5, 0C), so the guard that stops the lead at f23973 was not ther
   f3784, and she stays there; the port stepped from its copy, the arrival 0780/08FF, and wrote it back a frame later
   (485 px a picture, f3786-f4651). (--at is the harness's placement and keeps winning.)
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `int vxi = r[0x12001 + ((ip + 1) & 0xFFFF)];       // 4BC3 INY / 4BC5`:
+* `src/core/room/move.c`, above `int vxi = r[0x12001 + ((ip + 1) & 0xFFFF)];       // 4BC3 INY / 4BC5`:
 
   ```
   C0/4BC3: op 0x8B's indirect twin. Same three bytes, one exit, always SEC, and its own copy of the
@@ -128,9 +128,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   at 4BDD. $1880,X still gets $FF.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **Op 0x8C and the placement ops' OAM priority pair (vmPlacePrio)** (`src/ct_vm.c`, above `static void vmPlacePrio(Mem* m, int obj, int tx, int ty) {`):
+* **Op 0x8C and the placement ops' OAM priority pair (vmPlacePrio)** (`src/core/room/ct_vm.c`, above `static void vmPlacePrio(Mem* m, int obj, int tx, int ty) {`):
 
   ```
   Op 0x8C = C0/4BC3, op 0x8B's indirect twin: both operands index the locals $7F0200 (stride 2) and the low byte

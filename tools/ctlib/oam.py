@@ -3,7 +3,7 @@
 Sources of the blob:
   - snes9x states carry it as the PPU block's OAMData field (ctlib.s9x.oam):
     544 bytes
-  - ct.exe --peek <out>.oam sidecars (src/main.c): fwrite(ppu->oam, 2, 512)
+  - ct.exe --peek <out>.oam sidecars (src/verify/main.c): fwrite(ppu->oam, 2, 512)
     -- 1024 bytes, of which only the first 512 are the low table (LakeSnes
     stores OAM as 256 uint16 words; the write over-reads the struct) --
     then the 32-byte high table at offset 1024, then 512 bytes of CGRAM

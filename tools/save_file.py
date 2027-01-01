@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""save_file.py -- the battery's file is never left cut short, and a save that could not be written is said (src/save_repair.c).
+"""save_file.py -- the battery's file is never left cut short, and a save that could not be written is said (src/core/menu/save_repair.c).
 
     python tools/save_file.py
 

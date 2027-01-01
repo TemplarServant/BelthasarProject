@@ -16,7 +16,7 @@ power-on) and the steps the oracle (build/ct.exe, the cartridge under the rule) 
 Steps:
   ["power_on", N]        the cartridge from power-on for N frames (the root of every chain)
   ["boot_to_bedroom"]    power-on through the new game's opening to Crono's bedroom (ct.exe --script; the drive in
-                         src/harness_drive.c)
+                         src/verify/harness_drive.c)
   ["pad", "btn:frames,..."]  run a pad script (ct.exe --btnscript: LakeSnes serial-order bits, R=80 L=40 D=20 U=10
                          Start=08 Select=04 Y=02 B=01, A=100 X=200, L=400 R=800; `0:N` waits N frames;
                          `(100:2,0:40)*5` repeats a group -- expanded here, before the oracle sees it)
@@ -51,8 +51,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RECIPES = os.path.join(ROOT, 'tools', 'recipes')
 OUT = os.path.join(ROOT, 'build', 'recipes')
 CT = os.path.join(ROOT, 'build', 'ct.exe')
-ORACLE_SOURCES = ['snes/*.c', 'snes/*.h', 'src/ct_cpu_infra.c', 'src/ct_lake_state.c', 'src/harness_drive.c',
-                  'src/rom_verify.c']
+ORACLE_SOURCES = ['snes/*.c', 'snes/*.h', 'src/verify/ct_cpu_infra.c', 'src/verify/ct_lake_state.c', 'src/verify/harness_drive.c',
+                  'src/assets/rom_verify.c']
 
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 from ctlib import rom as romlib  # noqa: E402

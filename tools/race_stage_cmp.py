@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""The race's stage, native (src/seq_race.c: CtRaceStageOpen + one CtRaceStageFrame a frame) against the cartridge, frame by frame.
+r"""The race's stage, native (src/core/stages/seq_race.c: CtRaceStageOpen + one CtRaceStageFrame a frame) against the cartridge, frame by frame.
 
     python tools/race_stage_cmp.py [--drives idle,boost,steer,camera] [-v]
 

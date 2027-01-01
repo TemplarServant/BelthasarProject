@@ -87,10 +87,10 @@ mechanism that is gone.
   its op-0xE7 seek it was named for are never reached (field-battle-forest-seek-glide grades the seek); and without
   `--withpos` it compared only each object's priority. With `--withpos` the wandering objects' positions are compared
   every frame, still clean against the cartridge, and swapping op 0x96's operands kills it.
-- **rom-census-attract**: blind off Windows. src/rom_census.c named the executable only through `GetModuleFileNameA`,
+- **rom-census-attract**: blind off Windows. src/assets/rom_census.c named the executable only through `GetModuleFileNameA`,
   so on Linux every census line ended in `?` and tools/rom_census.py, which counts only Belthasar's reads, dropped them
   all: the CI and the cloud sessions passed it whatever the run read. The name comes from `/proc/self/exe` there now
-  (src/lz.c's CT_LZ_MISSLOG and src/romview.c's CT_ROMVIEW_MISSLOG had the same gap); disabling the LZ container makes
+  (src/assets/lz.c's CT_LZ_MISSLOG and src/assets/romview.c's CT_ROMVIEW_MISSLOG had the same gap); disabling the LZ container makes
   the attract read 183 pages and fails it.
 - **field-battle-cyclone-fx-not-replayed**: the mechanism it guarded is gone. It pinned a fix for a tech's effect being
   replayed from a stale `actTechId`; that id is read only on the PC paths now and nothing replays it, and even breaking

@@ -153,7 +153,7 @@ id 92 (GATO)  : 02 00 D0 10 10 41 7C 77 B8 A0   -> dX=+0  dY=−48   extent 16/1
 id 00         : 00 00 F0 10 18 41 4F 22 10 1A   -> dX=+0  dY=−16   extent 16/24
 id 01         : 00 00 F0 0C 0C 12 50 23 12 1B   -> dX=+0  dY=−16   extent 12/12
 ```
-**Side finding (out of lane, real bug):** `src/battle.c:2876-2879 battleMoveExtent` returns 8 for every
+**Side finding (out of lane, real bug):** `src/core/battle/battle.c:2876-2879 battleMoveExtent` returns 8 for every
 non-GATO enemy. The canonical value is record `+3` — Hetake = `0x10` = **16**. Oracle `--read "971E+11"` on
 `saves/battle_re/forest_battle_3hetake.state` → `08 08 08 **10 10 10** 00 …`. Our box-overlap arrival test
 (`battleBox`) is therefore 8px too tight for every Hetake.
@@ -311,7 +311,7 @@ entry.** That is the exact fork our renderer must reproduce.
 
 ## 6 — WHAT OUR ENGINE DOES INSTEAD (and why the user sees the defect)
 
-`src/field.c:3852-3873` — `battleTargetCursorRender`:
+`src/app/field.c:3852-3873` — `battleTargetCursorRender`:
 ```c
 static void battleTargetCursorRender(uint8_t* fb, const uint8_t* mem, const CtBattleHost* h) {
   if (!mem || mem[0x9609] != 1) return;
@@ -325,22 +325,22 @@ static void battleTargetCursorRender(uint8_t* fb, const uint8_t* mem, const CtBa
 ```
 Four distinct divergences from §2/§3:
 1. **No set.** It draws one cursor over `$9614` regardless of `$960D`. The hit set (`battleBuildHitSet`,
-   `src/battle.c:1315`) is computed only at dispatch, never for the highlight. **This is the user's defect.**
+   `src/core/battle/battle.c:1315`) is computed only at dispatch, never for the highlight. **This is the user's defect.**
    Reproduced: `CT_BATTLE_SCRIPT="n:40,d:2,n:8,a:2,n:8,a:2,n:120" CT_BATTLESHOT=… CT_BATTLESHOT_AT=230
    build/Belthasar.exe --assets ct_assets.dat --scene 19 --battletest saves/battle_re/forest_cyclone.raw.wram`
    → trace `techtrace f220 tech-confirm 9609=1 960D=12`; the f230 shot has **one** hand (over the Hetake at
    (104,55)) and none over the second in-radius Hetake at (72,87), while the oracle at the equivalent state
    shows hands on both.
 2. **Per-enemy-id hard-coding** (`src/data/battle_hetake.h:184 ctHetakeCursor`, `CT_TGTCUR_DX/DY 16/7` at
-   `src/field.c:3850-3851`) instead of the §2 formula. Any enemy that is neither `0x5E` nor `0x92` renders **no
+   `src/app/field.c:3850-3851`) instead of the §2 formula. Any enemy that is neither `0x5E` nor `0x92` renders **no
    cursor**, so target-select is invisible in every unpinned fight.
 3. **No blink.** The ROM's 4-frame page toggle (§3/§4) is absent.
 4. **PC-side items point at an enemy.** `$960D` bit7 (item groups, e.g. Tonic `0x80`) is ignored; the renderer
-   still reads `$9614` (an enemy slot) while `battleItemSubmenu` (`src/battle.c:1469-1481`) navigates a *PC*
+   still reads `$9614` (an enemy slot) while `battleItemSubmenu` (`src/core/battle/battle.c:1469-1481`) navigates a *PC*
    cursor in `h->itemTgtSel`. The hand lands on the wrong actor (or vanishes).
 
-Related, same root cause (per-id constants where the ROM reads a table): `src/battle.c:1305 battleTechGroup`
-hard-codes `{1→0x12, 0x0B→0x07, else 0x01}`; §5.1 is the measured table. And `src/battle.c:2876
+Related, same root cause (per-id constants where the ROM reads a table): `src/core/battle/battle.c:1305 battleTechGroup`
+hard-codes `{1→0x12, 0x0B→0x07, else 0x01}`; §5.1 is the measured table. And `src/core/battle/battle.c:2876
 battleMoveExtent` returns 8 for non-GATO where the ROM reads record `+3` (Hetake = 16).
 
 ---
@@ -349,7 +349,7 @@ battleMoveExtent` returns 8 for non-GATO where the ROM reads record `+3` (Hetake
 
 All constants below are cited above; none is tuned to a render.
 
-### (a) `src/battle.c` / `src/battle.h` — expose the set builder + the per-actor cursor offset
+### (a) `src/core/battle/battle.c` / `src/core/battle/battle.h` — expose the set builder + the per-actor cursor offset
 ```c
 /* battle.h */
 int  CtBattleHitSet(CtBattleHost* h, int group, int primary, int* out, int cap);  /* wraps battleBuildHitSet */
@@ -384,7 +384,7 @@ two group classes that are now disassembled AND oracle-measured** (leave everyth
 (Do **not** add 0x01/0x04/0x09/0x0B here: 0x0B's corridor test `C1/25A3` is not yet decoded, and the PC-side
 groups have no oracle capture — see §8.)
 
-### (b) `src/field.c` — the renderer
+### (b) `src/app/field.c` — the renderer
 Replace the body of `battleTargetCursorRender` (field.c:3852-3873) with:
 ```c
 static void battleTargetCursorRender(uint8_t* fb, const uint8_t* mem, CtBattleHost* h) {
@@ -421,7 +421,7 @@ Notes that keep it mandate-safe and byte-identical where it is already pinned:
   `field-battle-*` cursor signatures for the single-target checks stay unchanged **on the page-0 phase**; the
   new blink changes frames where `(h->frames/4)&1 == 1` **only for sets of size ≥2** (a single-target set has
   `n==1`, so the page loop finds nothing to add and sprite 0 alone is drawn — identical every frame).
-- **Delete** `ctHetakeCursor` (`src/data/battle_hetake.h:184`), `CT_TGTCUR_DX/DY` (`src/field.c:3850-3851`) and both
+- **Delete** `ctHetakeCursor` (`src/data/battle_hetake.h:184`), `CT_TGTCUR_DX/DY` (`src/app/field.c:3850-3851`) and both
   `battleEnemyAnchorDelta`/`battleEnemyLiveDelta` calls inside the cursor path — the formula already tracks the
   live foot (that is what `$1D0C/$1D23` are), so the delta indirection would double-count.
 - The primary appearing twice (sprite 0 and, on page 0, sprite 1) is pixel-identical; drawing it once is fine
@@ -554,10 +554,10 @@ the opposite.
 
 # IMPLEMENTATION ADDENDUM (session 24) — SHIPPED
 
-`battleTargetCursorRender` (`src/field.c`) was rewritten to the derived law and the per-enemy-id tables were
+`battleTargetCursorRender` (`src/app/field.c`) was rewritten to the derived law and the per-enemy-id tables were
 retired:
 
-* **Origin** = `CtBattleCursorOfs` (new, `src/battle.c`): PC `(0,-16)` (CC/E3C7 + CC/E3CA), enemy = bytes
+* **Origin** = `CtBattleCursorOfs` (new, `src/core/battle/battle.c`): PC `(0,-16)` (CC/E3C7 + CC/E3CA), enemy = bytes
   +1/+2 of `E4/F604 + id*10`; the hand sits at `(mvLive + ofs - (0x10,0)) & 0xFF`. `ctHetakeCursor` and
   `CT_TGTCUR_DX/DY` are gone, and with them both `battleEnemyAnchorDelta`/`battleEnemyLiveDelta` calls in
   this path (mvLive IS `$1D0C/$1D23`, so the deltas double-counted).
@@ -722,7 +722,7 @@ moved from seat 2 to seat 1; one mutation).
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **`battleTargetCursorRender`**
 
@@ -758,7 +758,7 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **The target hand's actors (`CtBattleTargetHandSet`), C1/1979's `$A62D`.**
@@ -772,7 +772,7 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
   loads bytes +1/+2 of its 10-byte graphics record E4/F604 + id*10 (CC/EBB0 / CC/EBB7; the slot-indexed $970B/$9716
   alias $9708/$9713 at cmb = slot+3).
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 * **CF/E6AA-E6D3: OAM entries 0-3 take `$9F46`'s palette on every pass.** CF/E6AA-E6D3, every pass (both of E5AA's
   paths reach it, FE607 / FE60F / FE637 / the fall-through): OAM entries 0-3's attribute `LDA $0703 / AND #F1 / ORA

@@ -19,8 +19,8 @@ touch controls are drawn over the picture, and a Bluetooth or USB controller wor
   [ROM.md](ROM.md#the-data-free-belthasar)), is refused with a message.
 - **Each file is known by its content and checked before it is kept**: this version's ROM-free `ct_assets.dat` with its
   tables, its `ct_wide.dat`, a save's 8192 bytes. A file that fails is dropped with the reason, and the one already there
-  stays. The checks are C, `src/player_files.c`: the file screen (`SetupActivity`) asks them through JNI and the game's
-  start (`src/android.c`) asks the same ones, so a `ct_assets.dat` the start would refuse always opens the screen
+  stays. The checks are C, `src/platform/player_files.c`: the file screen (`SetupActivity`) asks them through JNI and the game's
+  start (`src/platform/android.c`) asks the same ones, so a `ct_assets.dat` the start would refuse always opens the screen
   (`python tools/player_files_check.py`, no ROM and no phone).
 - **After an update that needs the data made again** the file screen opens by itself and says why. Choose the new
   `ct_assets.dat` there. The save and the options are not touched.
@@ -70,8 +70,8 @@ Install on a phone with USB debugging on:
 
 - `android/app/build.gradle` runs the NDK's CMake on the **root** `CMakeLists.txt`. Its `if(ANDROID)` branch includes
   `android/CMakeLists.cmake`, which builds `libSDL2.so` from `third_party/SDL2-src` and `libmain.so` from the same
-  source list as the desktop `Belthasar` (`CT_FIELD_SRC`), plus `src/android.c` and the data-free loader
-  (`src/datapack.c`, `src/tables/tables_storage.c`). The desktop targets are untouched.
+  source list as the desktop `Belthasar` (`CT_FIELD_SRC`), plus `src/platform/android.c` and the data-free loader
+  (`src/assets/datapack.c`, `src/tables/tables_storage.c`). The desktop targets are untouched.
 - SDL's Java glue (`org.libsdl.app`) is compiled straight from `third_party/SDL2-src/android-project`.
   `GameActivity` is SDL's activity. `SetupActivity` is the first-run file picker.
 - **One game a process.** The game's C statics belong to the process: a second `SDL_main` in the same one played its first
@@ -83,7 +83,7 @@ Install on a phone with USB debugging on:
   for each of these.
 - **The icon's shortcut** (`res/xml/shortcuts.xml`) opens `FilesActivity`, the file screen that also opens when the data is good.
   It has a task of its own because Android clears the task a fixed shortcut opens in: in the game's, it would close the game.
-- `src/android.c` (`CtAndroidConfigure`, called first thing in `main`) makes the data folder the working folder. It
+- `src/platform/android.c` (`CtAndroidConfigure`, called first thing in `main`) makes the data folder the working folder. It
   points `CT_SRAM` and `CT_SETTINGS` there, sends stdout/stderr to `latest.log` in it, and starts the game
   with `--assets ct_assets.dat --boot` (the title screen).
 - The sound processor's program runs as a coroutine (`src/sound/coro.c`). Bionic has no `ucontext`, so on arm64 and
@@ -118,7 +118,7 @@ adb pull /sdcard/Android/data/org.belthasar.ct/files/ct_sram.srm
 
 ## Controls
 
-- **On-screen gamepad** (`src/touchpad.c`): the d-pad bottom left (eight directions; a finger may slide). A/B/X/Y
+- **On-screen gamepad** (`src/platform/touchpad.c`): the d-pad bottom left (eight directions; a finger may slide). A/B/X/Y
   bottom right, placed as on the SNES pad. L and R in the top corners, with Select under L and Start under R. A finger
   can slide from one button to the next, and two fingers hold two buttons. The buttons feed the same pad word as the
   keyboard and a controller (`field.c` `fieldKeyPad`). Their presses give the same edges a controller button gives.

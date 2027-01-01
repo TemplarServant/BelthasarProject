@@ -506,7 +506,7 @@ Check: `wide-flee-mosaic-covers-the-mods-arena` (tools/wide_sides_cmp.py flee).
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it
+Comment blocks that stood in `src/core/battle/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it
 stood (the "port left / drew" sentences are the history of the fix the block documented).
 
 * **The MOSAIC register row by row (CtBattleMosaicRows, since 2026-12-25 part of CtBattleLinesFill).**
@@ -528,7 +528,7 @@ stood (the "port left / drew" sentences are the history of the fix the block doc
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **`battleFleePalK`**
 
@@ -569,10 +569,10 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
     line above the picture (the run of line 0 anchors its first blocks there), NULL: the top row stands in for it.
   ```
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
-* **CF/E706-E73A, the run-away counter (`battleHoldBtnMask`, src/battle.c).**
+* **CF/E706-E73A, the run-away counter (`battleHoldBtnMask`, src/core/battle/battle.c).**
 
       CF/E706-E73A, in the bank-CF frame-service pass (the same pass as the $A4 advance, CF/E470):
           LDA $A013 / BNE ->E73B                              nothing during an action span
@@ -588,7 +588,7 @@ the comment as it stood.
       honoured here too because the headless battle runner (CtBattleRun) passes input = 0 and takes its buttons from
       env hooks inside the tick, like CT_BATTLE_SCRIPT. The window is counted in battle frames (h->frames).
 
-* **CF/E6D9-E705, the demo battle's button (`battleDemoAbortFrame`, src/battle.c).**
+* **CF/E6D9-E705, the demo battle's button (`battleDemoAbortFrame`, src/core/battle/battle.c).**
 
       CF/E6D9-E705, the same frame-service pass, just ahead of the run-away counter -- the demo battle's button:
           LDA $2989 / AND #20 / BEQ ->E706                    bit 5 = the attract's demo battle
@@ -610,7 +610,7 @@ the comment as it stood.
       own, which is the cartridge's previous one). CT_HOLDBTN (battle frames, headless) keeps its frame of history.
       The hold / release trace follows this frame's pad level; the count follows the register.
 
-* **The run-off's mosaic and a sprite's sub pixel (the host's compose)** (`src/field.c`). ...and the BG pixel a sprite
+* **The run-off's mosaic and a sprite's sub pixel (the host's compose)** (`src/app/field.c`). ...and the BG pixel a sprite
   is the sub pixel of (g_objSubMask, built above from each pixel's own place) is the block's too: the PPU applies the
   mosaic per BG before priority, so the pixel on top of a block's every column is its first column's on the anchored
   row -- its layer, its priority, its colour. MEASURED on the rule's cartridge, playthrough leg 65 (Denadoro, loc 092:

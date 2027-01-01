@@ -39,7 +39,7 @@ Main initialization begins at **`$FD:C000`** (ROM file offset **`0x3DC000`**).
 
 M1 task: trace + disassemble from `$FDC000`, then translate the init sequence
 (WRAM clear, PPU/DMA/register setup, initial data load, jump to the main loop)
-into native C in `src/boot.c`, replacing the copy-stub one routine at a time and
+into native C in `src/core/boot.c`, replacing the copy-stub one routine at a time and
 keeping WRAM parity against the oracle after every frame.
 
 ## Who hears the soft reset (2026-12-23)
@@ -91,7 +91,7 @@ uploaded again (C0/0053), as after the combo.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The cold init from a running game** (`src/field.c`). CF/E702 `JML C0:FF00`: SEI / CLC / XCE / JML FD:C000 (the
+* **The cold init from a running game** (`src/app/field.c`). CF/E702 `JML C0:FF00`: SEI / CLC / XCE / JML FD:C000 (the
   hardware registers: $4200 = 0 -- no NMI, no auto-read -- $420C = 0, INIDISP $80) / JML C0:000E, the cold init the
   power-on runs: C0/0012-0020  JSR C0/0B64 / C0/0B75 / TCD $0100 / C0/0B4E        the PPU and IRQ quiesced
   C0/0023-0050  C0/2DF1 x3: a fixed-source DMA out of MPYL (C0/2DF1 writes 0 to both multiplier operands) over

@@ -11,7 +11,7 @@ pack_sound), once from the ROM (CT_AUDIO_FROM_ROM=1). Every write -- the frame, 
 
     snd-assets: f<frames> <n> S-DSP writes and <m> output samples from the container == the ROM's (sha1 <hash>)
 
-The data themselves are compared item by item by `ct.exe --sndassets ct_assets.dat` (src/audio.c CtAudioDataCompare).
+The data themselves are compared item by item by `ct.exe --sndassets ct_assets.dat` (src/audio/audio.c CtAudioDataCompare).
 
 A container without the sound's entries runs from the ROM on both sides and the tool says so.
 """

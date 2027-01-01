@@ -8,7 +8,7 @@ Marle are written on both sides on the same frame (the cartridge's PEEK_POKE_AT,
 statuses whose handler puts a sprite over the head (C1/3216; the icon groups of CC/F6D4), Marle one ahead of Crono, so that the
 two show different ones and each changes into the next. An enemy has none: C1/2F97, which turns a status into an icon state,
 runs for the three seats alone (measured: GATO's block written the same way, $A441 + 6 stays FF). The port has
-its OBJ VRAM image (CT_SEED_VRAM), so an icon's tiles and colours are its OAM entry's (src/field_bpieces_oam.c). Prints
+its OBJ VRAM image (CT_SEED_VRAM), so an icon's tiles and colours are its OAM entry's (src/app/field_bpieces_oam.c). Prints
 
     status-icon: f<a>-f<b>: <n> of <m> pictures are the cartridge's (and <n> of <m> after the last status); the OAM shows ...
     status-icon: port: icons from the OAM <s>, left the painter's <k>; unlike the painter's: px <a> rgb <b> pal <c> prio <d>

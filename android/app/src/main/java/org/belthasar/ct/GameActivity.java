@@ -10,8 +10,8 @@ import android.os.Process;
 
 import org.libsdl.app.SDLActivity;
 
-// SDL's activity, running libmain.so's SDL_main (src/field.c's main). Its data folder is getExternalFilesDir(null),
-// where SetupActivity put the player's files (src/android.c reads the same folder).
+// SDL's activity, running libmain.so's SDL_main (src/app/field.c's main). Its data folder is getExternalFilesDir(null),
+// where SetupActivity put the player's files (src/platform/android.c reads the same folder).
 public class GameActivity extends SDLActivity {
     static final String[] LIBRARIES = { "SDL2", "main" };    // (SetupActivity loads them too, for the files' checks)
 

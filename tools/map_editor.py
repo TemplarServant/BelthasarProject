@@ -6,7 +6,7 @@
 It draws a world map from the player's own ct_assets.dat (its block grids, block definitions, tiles and colours -- nothing
 of the ROM is in this file or in what it saves) and paints blocks into the cells the widescreen's sides draw past a map's
 own patch: 1999 A.D.'s map (world 7) is a patch of the world round Truce and Guardia, and past it Belthasar shows another
-era's geography in 1999's tiles -- 600 A.D.'s unless the Fill menu picks another (the scene adjustments, src/field.c).
+era's geography in 1999's tiles -- 600 A.D.'s unless the Fill menu picks another (the scene adjustments, src/app/field.c).
 Those cells are the editable ones; the patch itself (the ROM's map, the game's playfield) is drawn but locked.
 
 The edits go to ct_mapedits.dat (b"CTME", u32 version 2, u32 count, u8 fill[8] (the era each world's sides are filled
@@ -29,7 +29,7 @@ from PIL import Image, ImageDraw, ImageTk
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 CT_ASSET_WORLD = 17
 GW, GH = 96, 64                     # the block grid (16 x 16 px blocks): 1536 x 1024 px
-EXT_WORLDS = {7: 1}                 # a patch world -> the world whose geography goes on past it by default (src/field.c
+EXT_WORLDS = {7: 1}                 # a patch world -> the world whose geography goes on past it by default (src/app/field.c
                                     # OW_FILL_DEFAULT: 600 A.D.); the Fill menu / the file's fill table picks another
 ERAS = {0: '1000 A.D.', 1: '600 A.D.', 2: '2300 A.D.', 3: '65,000,000 B.C.', 4: '12,000 B.C.', 5: 'the sea (5)',
         6: '12,000 B.C. (after the fall)', 7: '1999 A.D.'}
@@ -50,7 +50,7 @@ def read_assets(path):
 
 
 class World:
-    """One world's blob (src/host_world.c worldInit): the grids $4000 (BG1) / $5800 (BG2), the block definitions $3000 / $3800,
+    """One world's blob (src/app/host_world.c worldInit): the grids $4000 (BG1) / $5800 (BG2), the block definitions $3000 / $3800,
     the colours $7F:8C00, the tiles at VRAM $4000 (tile t at 32 t)."""
     def __init__(self, blob):
         p = 6

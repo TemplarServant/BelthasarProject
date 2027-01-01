@@ -7,7 +7,7 @@ native timers, ports and S-DSP; "The machine", below). No SPC700 runs on Belthas
 program on the vendored SPC700 instruction for instruction (the attract, the quick tier, a constructed stream), and
 what the player hears sample for sample. Step 2 was the driver in C tick by tick, step 1 the reading. The user's decision of 2026-10-18: the game must not need the ROM once `ct_assets.dat`
 is extracted, through DECODED assets, and the sound first -- the cartridge's sound driver ran as ROM code on the
-vendored SPC700 (`snes/spc.c`, through `src/audio.c`), which is emulation. This note is the map and, per routine, per
+vendored SPC700 (`snes/spc.c`, through `src/audio/audio.c`), which is emulation. This note is the map and, per routine, per
 event and per command, the reading the port was written from.
 
 Addresses are SPC700 ARAM addresses unless they carry a bank. No byte of the driver is reproduced here: the listing is
@@ -316,7 +316,7 @@ same routines now run as the sound processor's whole program, compared instructi
   unchecked after a boot (ESA = 0 at the S-DSP's reset).
 - Pinned: regress checks `snddrv-lockstep-attract` and `snddrv-lockstep-fuzz` (quick tier), each with mutations of the
   C driver that must fail them (`python tools/regress.py --mutate snddrv-lockstep-attract snddrv-lockstep-fuzz`).
-- Out of the driver, found by the fuzz (FIXED 2026-10-18): the port's loader (`src/audio.c` CtAudioLoadSong) called
+- Out of the driver, found by the fuzz (FIXED 2026-10-18): the port's loader (`src/audio/audio.c` CtAudioLoadSong) called
   directly on an unposted mailbox page (the fuzz's way) hung the SPC copying forever at `$122C`. Not the defragmenter:
   the ROM's loader reads the id and the command from the mailbox (`LDA $01` at C7/01A3 and C7/0A64, `LDA $00` at C7/0737
   and C7/0A69 -- the post to `$2140` and the token seed), and the port took the id for its tables from its argument but
@@ -398,7 +398,7 @@ own time.
   and the six dispatch tables, the boot ROM's 32) says which of block 0's bytes are code -- `pack_sound` zeroes them, so
   the container's block 0 is its 608 bytes of data (the operand counts, the flush list, the dispatch words, the pitch and
   length tables, the built-in pulse sample). The vendored core (the reference) takes its block 0 from the ROM.
-- **The host** (`src/audio.c`): `CT_AUDIO_SPC=machine` (Belthasar's default), `ref` (the vendored core: ct.exe's default,
+- **The host** (`src/audio/audio.c`): `CT_AUDIO_SPC=machine` (Belthasar's default), `ref` (the vendored core: ct.exe's default,
   the tools' reference), `lockstep` (both, compared; the game hears the reference). The S-DSP's debug traces are the
   machine's too (`CT_DSP_KONTRACE`, `CT_DSP_RAWPCM`, `CT_DSP_VOICEMASK`, `CT_DSP_LOG`: one sample count a process).
   `CT_MIXER_CAPTURE` and `CT_SPC_COVERAGE` are the vendored core's: run them with `CT_AUDIO_SPC=ref`.

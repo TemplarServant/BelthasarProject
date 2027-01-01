@@ -200,7 +200,7 @@ attack-A = `12×14/18 = 9`, attack-B = `18×14/18 = 14` (× `(256−def)/256` �
 
 ---
 
-## E — OUR CURRENT-BEHAVIOUR AUDIT (`src/battle.c`)
+## E — OUR CURRENT-BEHAVIOUR AUDIT (`src/core/battle/battle.c`)
 
 The AI half is already correct (interpreter ported, `battle_enemy_move_target.md` Wave3): `battleAiRunTurn`
 picks block1 (attack-A + song) un-hit / block2 (attack-B) when-hit; leaving GATO alone DOES cycle attack-A→song.

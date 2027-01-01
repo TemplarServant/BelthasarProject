@@ -700,7 +700,7 @@ renders the same picture — which is why `$AFAB` had been working.
 ⚠ BUT THE LUCK WAS LOAD-BEARING. The port modelled `$AFAB` and had never modelled the copy at all, so
 moving the renderer onto `$99DD` alone broke **six live-battle checks at once** (`field-battlehud-gato`,
 both `lowhp-blink`s, `forest-camera-composite`, `hud-name-after-victory`, `battle-hud-iris-live`) —
-`src/battle.c` writes `$AFAB` in fifteen places and mirrored none of them. `C1/8290` is now ported as a
+`src/core/battle/battle.c` writes `$AFAB` in fifteen places and mirrored none of them. `C1/8290` is now ported as a
 wrapper around `CtBattleTick`: the body has a dozen early returns (debug-end, the intro ramp, the
 action-window freeze, the tick-accumulator gate, the victory hold) and the ROM's copy answers to none of
 them, so running it on every path out is the only placement that is both unconditional and after the
@@ -776,7 +776,7 @@ colour 6 draws near-black windows on the cartridge, the port drew grey).
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **The HUD strip (file header of the strip section)**
 

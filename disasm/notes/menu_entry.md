@@ -78,7 +78,7 @@ The X-menu is NOT a scene/loc transition: the field mainloop itself (C0/18D9 bra
   gold helpers), C1/D0B3/D0DB/D11B STA (battle reward) — while the OTHER 400-valued candidate
   $7E27F6 has ZERO ROM references (it is inside charid-6's $2600-block sheet image, a save-data
   copy). Both mm_menu (400G on screen) and mm_fair_menu3 read 400 at $2C53.
-- C port: src/menu.c (CtMenuPanelData/CtMenuDrawRibbon/CtMenuClockTick) + the field.c menu phase
+- C port: src/core/menu/menu.c (CtMenuPanelData/CtMenuDrawRibbon/CtMenuClockTick) + the field.c menu phase
   machine (entry gates C0/192F, save C0/011B, restore C0/1A03, both fades frozen-synchronous per
   C0/193E + C0/2824); selfcheck `Belthasar --menutest` (regress: field-menutest-gato).
 
@@ -94,7 +94,7 @@ The X-menu is NOT a scene/loc transition: the field mainloop itself (C0/18D9 bra
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The X-menu resume snapshot (--menutest): everything the menu must not perturb** (`src/field.c`). Sec. 4: after B
+* **The X-menu resume snapshot (--menutest): everything the menu must not perturb** (`src/app/field.c`). Sec. 4: after B
   the field resumes with the 3 PC positions and the camera restored and the NPC/event-VM state kept live. The engine
   freezes the whole field across the menu (the ROM's entry fade C0/193E and resume fade C0/2824 are synchronous EC60
   loops; the field main loop does not run), so the state at the press must equal the state at the resume: player,

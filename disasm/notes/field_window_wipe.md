@@ -1,7 +1,7 @@
 # The field's WINDOW WIPE -- op 0xFF 0x92-0x95, C0/21E1 -> C0/22D8 -> C3/01E4
 
-Ported 2026-09-14 (flow and clock); 2026-09-16 the routine itself, translated, and the window drawn (section 5; the seed's H counter is the one input left, section 4). Code: `src/move.c` CtVmScreenModeFamily (the op, 2026-12-15; it was ct_vm.c ctWipeOp) / `src/ct_vm_window.c` ctWipeFrame;
-the C0/2848 `$011E` skip in `src/field.c`. Check: `attract-window-wipe-flow-vs-oracle`. Trace: `CT_WIPETRACE=1`.
+Ported 2026-09-14 (flow and clock); 2026-09-16 the routine itself, translated, and the window drawn (section 5; the seed's H counter is the one input left, section 4). Code: `src/core/room/move.c` CtVmScreenModeFamily (the op, 2026-12-15; it was ct_vm.c ctWipeOp) / `src/core/room/ct_vm_window.c` ctWipeFrame;
+the C0/2848 `$011E` skip in `src/app/field.c`. Check: `attract-window-wipe-flow-vs-oracle`. Trace: `CT_WIPETRACE=1`.
 
 ## 1. The op (C0/3FAF's `>= $90` half, table C0/400E)
 
@@ -197,7 +197,7 @@ What the two sides hold on that frame:
   window is empty on that frame too. Its frame is black because **the brightness has not reached the picture**:
   `$0119 = 0F` is written at f770 by C0:2306 and the first lit frame is f772.
 
-**THE FIX.** The composite shows the brightness ONE PASS LATE (`brShown`, src/field.c): the NMI pushes INIDISP
+**THE FIX.** The composite shows the brightness ONE PASS LATE (`brShown`, src/app/field.c): the NMI pushes INIDISP
 from `$0119` before the main loop runs, so what a main-loop leg writes this frame is what the NEXT frame is drawn
 with -- the same rule the overworld composite already carries for its camera, OAM and palette. The port then reads
 **0, 0, 0, 4** across those frames, the cartridge's own shape.
@@ -419,8 +419,8 @@ iteration's display.)
 
 ## Native (2026-10-18, the no-ROM-code build)
 
-User decision 2026-10-17: Belthasar.exe carries no ROM code. C3/01E4, C3/02DD and C6/E241 / E27E are C now (src/wipe.c,
-src/wipe.h); src/xlat/wipe_c3.c and owwin_c6.c stay only as ct.exe's `--xlatcmp` references, and seq_xlat.c's call glue
+User decision 2026-10-17: Belthasar.exe carries no ROM code. C3/01E4, C3/02DD and C6/E241 / E27E are C now (src/core/room/wipe.c,
+src/core/room/wipe.h); src/xlat/wipe_c3.c and owwin_c6.c stay only as ct.exe's `--xlatcmp` references, and seq_xlat.c's call glue
 (CtXlatWipeCall / CtXlatWipePeek / CtXlatOwWindowCall and the CT_XLAT_WIPE_* / CT_XLAT_OWWIN_* beams) is gone.
 
 The interface (wipe.h), for every caller of the routine -- the field's C0/22FA, the world's C6/E27E and the $C3 race
@@ -460,7 +460,7 @@ any mode (`CMP #01` for the fill byte, `CMP #02` for the walk's direction and fi
 
 ## The curtain as an intent (2026-12-24)
 
-The frame says what the curtain is beside the lines it is drawn from (src/frame.h `CtFrameCurtain`, docs/DECOUPLING_PLAN.md P3).
+The frame says what the curtain is beside the lines it is drawn from (src/core/frame.h `CtFrameCurtain`, docs/DECOUPLING_PLAN.md P3).
 Nothing draws from it yet.
 
 * **What a wipe is.** Not a phase alone: the edge is ragged, and each step moves runs of lines by amounts read from the chain at
@@ -492,7 +492,7 @@ Nothing draws from it yet.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/field.c` (fieldWipeWindow and the picture's table).
+Detail that stood as comments in `src/app/field.c` (fieldWipeWindow and the picture's table).
 
 * **The window wipe's per-line window 2 (sec. 5).** The edge HDMA channel 7 hands line `line` (1..224) while a wipe's
   shadows are armed, from the host's 128 KB WRAM: FD/C477 builds the channel's table as `E4 <T> F0 <T+64> 00` (indirect
@@ -519,10 +519,10 @@ Detail that stood as comments in `src/field.c` (fieldWipeWindow and the picture'
   read (TMW, $0BD9, the fixed edges) are the ones that NMI uploads: this frame's. See also gate_warp_fd_family.md
   sec. 10.
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **The message box machine's states and the wipe op's arms** (`src/ct_vm.c`, above `static int ctWipeOp(CtScene* sc, int sub) {        // 1 = complete (advance 2), 0 = park`):
+* **The message box machine's states and the wipe op's arms** (`src/core/room/ct_vm.c`, above `static int ctWipeOp(CtScene* sc, int sub) {        // 1 = complete (advance 2), 0 = park`):
 
   ```
   ---- Message box machine, C0/1F87 (dispatch on $0129; D = $0100; disasm/notes/textbox.md,

@@ -202,7 +202,7 @@ NOT recomputed from the victim count — so the ENGINE keeps `CT_SPAN_PC_TECH_CY
 
 ---
 
-## 4 — IMPLEMENTATION SPEC (`src/battle.c`, MECHANICS ONLY; visuals stay GATO-scoped)
+## 4 — IMPLEMENTATION SPEC (`src/core/battle/battle.c`, MECHANICS ONLY; visuals stay GATO-scoped)
 
 The engine's action seam is single-target (`h->actTarget`/`h->actValue`, applied once at span-end
 `battleAdvanceAction`). The multi-target extension keeps that seam and adds a per-action victim LIST:
@@ -475,7 +475,7 @@ turn, a death, the XP). Per-action victims are what the battle_sim / *_cmp check
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **`battleBuildHitSet`.** Single-target groups -> {primary}. Groups 0x12 (Cyclone) / 0x1A -> the radius set (C1/225F ->

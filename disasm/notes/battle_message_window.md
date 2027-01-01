@@ -79,7 +79,7 @@ CD/04DF  LDA $CD05 / BEQ -- LDA #01 / STA $0213 / JSL C2/0009 / LDA $0215 / STA 
          JSR CD/01A5 / STA $CCEB / INC $CCED            the typed boxes: one glyph a frame
 ```
 
-C2/0003 and C2/0009 are the proportional-text engine the menus use (src/vwf.c, `vwf_engine.md`): the string
+C2/0003 and C2/0009 are the proportional-text engine the menus use (src/core/vwf.c, `vwf_engine.md`): the string
 `[$020D] + 2 * $020C`, its dictionary words, its number and name codes read from the argument cursor `$0200..`, the
 glyphs composed 2 bpp into the strip at `[$0210]`. The strip is four runs of sixteen tiles: `$B400` the left half's
 upper row (tiles 100-10F), `$B500` its lower row (110-11F), `$B600` and `$B700` the right half's (130-13F, 140-14F).
@@ -263,7 +263,7 @@ of that frame is not the freeze's, and no picture of it was measured.
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **`battleMsgWindowWord` (and the song's spotlight)**
 
@@ -305,10 +305,10 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
-* **CD/0027 -> CD/0310, the system message post (above `g_btMsg7F`, src/battle.c).**
+* **CD/0027 -> CD/0310, the system message post (above `g_btMsg7F`, src/core/battle/battle.c).**
 
       CD/0027 -> CD/0310, the system message post (the menu-bank box, C2/0003, over table CC:3A09):
           LDX $CD1D / BEQ / RTL                                a box teardown pending: refused
@@ -327,7 +327,7 @@ the comment as it stood.
       alone; the one byte of bank $7F the engine reads here is $7F:0200, the item of the results line "Got 1x {1F}!" (C2/5B9B;
       FD/AD75 `STA $7F0200`), kept in g_btMsg7F.
 
-* **The step around the main loop's effect teardown (`gTdSkipStep`, src/battle.c).**
+* **The step around the main loop's effect teardown (`gTdSkipStep`, src/core/battle/battle.c).**
 
       The step around the main loop's effect teardown. CD/0009 = CD/04AA: `JSR CD/3E44`, then CD/04B5-04C4 `JSR CD/0453` when a
       program is to be taken down, and only after it CD/04DB `JSR CD/04DF`. CD/0453 waits through CD/3E75, whose tail CD/3E89
@@ -337,7 +337,7 @@ the comment as it stood.
       C1:10A0, CD:04AA, CD:0453, CD:3E75, CD:3E7D -- no CD:04DF, `$CCED` stands at 02 -- and f43191's is CD:04DF, C1:10E3,
       CD:04DF, C1:007E, `$CCED` 09 -> 0B. The port stepped once on each: a glyph ahead for the first box, one behind after.
 
-* **C1/4058's third frame (`gOpenStepF`, src/battle.c).**
+* **C1/4058's third frame (`gOpenStepF`, src/core/battle/battle.c).**
 
       C1/4058's third frame: C1/40A0's bare wait returns into C1/40A3 `JSR C1/10FA` -- the menu pass on `$993A` (STZ $993A /
       STZ $E5), then C1/1110 `JSL CD0009` (the step, or CD/04C4's teardown entry) -- and only then C1/40A6 `INC $A013`. So a
@@ -347,7 +347,7 @@ the comment as it stood.
       frames; leg 138 f8868: C1:1102, CD:0027 A=32, CD:04DF, C1:40A6 in one stretch). gOpenStepF: the frame whose service
       leaves its step to this pass (C1/4058 ran two services ago); battleOpenPass40A3 is called at every C1/40A6 of the port.
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 * **CD/064B-06AF, the message strip's half a frame.**
 

@@ -26,7 +26,7 @@ under `build/_divergence/`. Write scripts with the Write tool: `python - <<EOF` 
 3. `python tools/attract_divergence.py` (about a minute; the cartridge capture is cached, the port's is re-taken
    whenever the binary changes). Add `--visit 0AD` to redo one location.
    Then `python tools/attract_divergence.py --vehicle boot`: the port from power-on on an erased cart. A cold
-   `--scene 433` plays the power-on too (its frame 0 is the boot's frame 91, `ATTRACT_FRAME0` in src/field_setup.h), so
+   `--scene 433` plays the power-on too (its frame 0 is the boot's frame 91, `ATTRACT_FRAME0` in src/app/field_setup.h), so
    both vehicles reach the demo with the cartridge's play clock ($0400, the F8 cursor) and should agree; an event that
    is in one run and not the other is a finding to explain. The cartridge side is captured under the rule
    (CT_ORACLE_LOGICAL=1).

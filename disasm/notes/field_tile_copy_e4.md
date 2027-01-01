@@ -1,7 +1,7 @@
 # Op 0xE4's picture: the VRAM keeps its chips until the ROM uploads them
 
-Derived 2026-10-15 (ROM + the rule's cartridge, `CT_ORACLE_LOGICAL=1`). Ported in `src/scene.c` (`CtFieldScenePicHold` /
-`CtFieldScenePicRelease` / `CtFieldScenePicReleaseRect`, the held chips in `draw_layer`) and `src/field.c`
+Derived 2026-10-15 (ROM + the rule's cartridge, `CT_ORACLE_LOGICAL=1`). Ported in `src/render/scene.c` (`CtFieldScenePicHold` /
+`CtFieldScenePicRelease` / `CtFieldScenePicReleaseRect`, the held chips in `draw_layer`) and `src/app/field.c`
 (`fieldPicWindow`, `fieldPicStream`, `fieldTileCopyDrain`, the load's fill, the door and chest handlers). Graded by
 `tools/dragon_tank_cmp.py` (the `railing` lines, check `field-dragon-tank-bridge-vs-rule-cartridge`).
 
@@ -109,9 +109,9 @@ WRAM at every captured frame (f94-f200).
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `void CtVmTileCopyE4(uint8_t* r, const uint8_t* script, int ip) {`:
+* `src/core/room/move.c`, above `void CtVmTileCopyE4(uint8_t* r, const uint8_t* script, int ip) {`:
 
   ```
   C0/3D97: op 0xE4, the immediate scripted tile copy. Eight bytes, CLC. It stages the same operands as op 0xE5

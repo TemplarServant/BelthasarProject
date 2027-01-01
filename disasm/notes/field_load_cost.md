@@ -52,7 +52,7 @@ a bank ≥ $80 with FastROM **6**, an idle **6**, a direct-page or WRAM access *
 does `pc -= 3` — plus a WRAM read, a WRAM write and two idles). X is 16-bit throughout, so
 `cpu_adrAbx` always takes its extra idle: no data-dependent page-crossing penalty anywhere.
 
-**Result (`src/lz.c`, `ct_lz_rom_cycles`): cycle-EXACT.** Against the oracle, over 27 packets from
+**Result (`src/assets/lz.c`, `ct_lz_rom_cycles`): cycle-EXACT.** Against the oracle, over 27 packets from
 five locations, the difference is a single per-arm constant with **spread 0**:
 
 | dispatch arm (C3/0580-059A) | fixed | packets |
@@ -91,12 +91,12 @@ $7F:6000 and $7F:7000 with no DMA. C0/A33B decompresses the map to $7E:B500, C0/
 properties to $7E:B000. The DMA is 8 master cycles a byte plus the channel setup, measured in the
 oracle's own bucket (`dma=32792` on the frames that upload $1000 bytes = 8*4096 + 24).
 
-`ct_lz_load_cost` (src/lz.c) walks exactly that and returns the total. Scene 468:
+`ct_lz_load_cost` (src/assets/lz.c) walks exactly that and returns the total. Scene 468:
 **6 635 264 cycles of decompression + 195 728 of DMA = 19.69 load frames.**
 
 ## 4. What the port does with it
 
-`src/field.c`: the transition gains a phase — `fade == 3`, the load's own black window. The scene is
+`src/app/field.c`: the transition gains a phase — `fade == 3`, the load's own black window. The scene is
 loaded (instantly, as this port does), then the screen stays black and **nothing runs at all** — no
 VM tick, no input, exactly what the oracle shows the ROM doing — for `(cycles + dma) /
 CT_LOAD_FRAME_CYCLES` frames, and only then does C0/2848's ramp start. Scene 468, running the three
@@ -195,7 +195,7 @@ screen-sized rather than map-sized: the same 4032-byte MVN at C0/A72D and the sa
 in every location measured. `LOADC_FIRST_PASS` = 1046 x 1364 = 1 426 744 master cycles.
 
 ⚠ **This one is MEASURED, not derived** -- the only such number in the model (A33B's one-shot half is
-walked since 2026-09-25). AFTER A MENU it is also the wrong number: src/field_cost.c walks the same pass
+walked since 2026-09-25). AFTER A MENU it is also the wrong number: src/core/room/field_cost.c walks the same pass
 object by object (menu_shell_timing.md section 10) -- C0/B0E6 draws every on-screen object there, ~52-70k
 cycles each, where a door load has drawn only the PCs the loader placed. C0/0A50 dispatches between tilemap builders (C0/7B0x on four of the five states measured,
 C0/7E2x on the fifth, which cost 33% more), and what selects them is not read out yet; on a map that
@@ -460,7 +460,7 @@ the way lz.c walks the decompressor; until then the playthrough's legs with seve
 
 The open item above is closed: every leg of the load from the NMI-off write to C0/2848's first vblank wait is walked from
 the ROM, its branches decided on the WRAM they read, each instruction LakeSnes's cost off the cartridge's beam traces
-(src/field_cost.c `ct_field_load_cycles` + `ct_vm_op_cycles`; the constants re-derived by tools/load_cost_consts.py; graded by
+(src/core/room/field_cost.c `ct_field_load_cycles` + `ct_vm_op_cycles`; the constants re-derived by tools/load_cost_consts.py; graded by
 tools/load_cost_cmp.py). Per leg, against the cartridge's traces of the route's loads:
 
 | leg | what decides it | grade |
@@ -545,7 +545,7 @@ WHAT VARIES (per-PC counts and costs across the five traces): only
   screen (24 a column at VRAM column 32 or past) -- 366 on world 5's cells B9/7B, 510 on B0/72;
 - the DMAs' 8-cycle alignment: up to ~30 cycles a call (a timing artefact).
 The rest is fixed: WORLD_LOAD_FIXED = 2,041,796, world 5's trace less the above. It then predicts worlds 7, 2, 3, 0 to -22,
--36, -6, +60 cycles (src/lz.c ct_lz_world_load_cycles).
+-36, -6, +60 cycles (src/assets/lz.c ct_lz_world_load_cycles).
 
 THE FRAMES. The stretch starts at phase 0; C2/23CC turns the NMI on, and inside the vblank's first 37 lines RDNMI is still up
 and the NMI is taken at once (world 5: C2/23CC on line 255, the play clock ticks that frame), past them at the next vblank --
@@ -584,7 +584,7 @@ Traced on the attract under the rule (`--peek boot` states, CPUTRACE_FROM=C00B86
   for the not-taken BNE + BRL).
 - C0/CAD9 class 3: `CMP #02 / BEQ` not taken, `CLC / RTS`, 308 cycles, nothing drawn (01C's object $1A).
 STILL REFUSED: class 2 (C0/D4F7), C0/7283 (a full share scan without a match), $0126 / $1DF9 / $1DFD / $0153 bit 7
-($0BE9 and the channel-7 parity, which is $7F:0351, are priced since: sec. 13). Priced since (2026-10-21, src/field_cost.c):
+($0BE9 and the channel-7 parity, which is $7F:0351, are priced since: sec. 13). Priced since (2026-10-21, src/core/room/field_cost.c):
 - class 3's draw, C0/B701 -> C0/B785 `BRL C0/C73A`: 7,272 to C0/C7C9 on every run traced (01C's object $1A, seven frames),
   then the 24 template Y's by the screen Y $C5 / $C6 -- C0/C7DE (5,950 traced), C0/C7FB (the clamp to E0) or C0/C820 (24
   unrolled) -- and the OAM leg by the group `$0F80 & 0C`: C0/B6AA (9,932 traced), C0/B5CB (-72), C0/B653 (-6); the cursors
@@ -646,7 +646,7 @@ from that run's frame 27, and every attract load takes the cartridge's frames bu
 
 ## 12. Stage ends, the title's opening and the attract from power-on (2026-10-21)
 
-- **An overlay machine's END is its own frame's** (src/field.c, beside the native stages' END): `$34C2` / `$34E3` set
+- **An overlay machine's END is its own frame's** (src/app/field.c, beside the native stages' END): `$34C2` / `$34E3` set
   `$7E:0000` in the NMI that took the brightness to 0 and the main loop at `$7E:3026` -- free under the rule -- leaves for
   `$302A` and `JML C0:0000` before its next wait. The rule's cartridge on the attract's third credits: `$038D = 00` and the
   field's NMI vector on f4550, the location load's `10` at f4551. The port took the END at the next frame's head: 112's
@@ -713,7 +713,7 @@ from its f538, 059 from saves/ending_re/ending_pre_ff2b.state's f5600) and summe
 - **`$0BE9`** is read once, at C0/0AF6 (an absolute-operand scan of banks C0 / C2 / FD; its writers are op 29's C0/3EA6 /
   3EB1 and C0/0C6D's clear): `LDA $0BE9 / BEQ` not taken and `STA $1D86` for the taken BEQ PASS_REST holds, +20.
 - **`$0351 bit 0`** was the wrong byte: nothing in the pass reads `$7E:0351` (the wipe's); FD:C2C1's channel 7 reads
-  `$7F:0351` (C439 / C477, DB = $7F; src/hdma_table.c). Its arm with C2C1's set: set B (the BNE not taken, 12) takes C477's
+  `$7F:0351` (C439 / C477, DB = $7F; src/core/room/hdma_table.c). Its arm with C2C1's set: set B (the BNE not taken, 12) takes C477's
   BCC on an even parity (18), set A (taken, 18) leaves C439's BCS (12) -- 3,306 cycles both ways on 05C's pass and the main
   loop's next call, the configuration PASS_REST and C0/01A5's call were measured on; an odd parity is +6 on set A and -6 on
   set B (field_cost.c hdmaCh7Arm, both calls). `$0153 bit 7` (FD/C3F8's battle-exit arm) stays refused.
@@ -757,7 +757,7 @@ port's driver had just begun its timer tick (the 17 DSP writes of $02B0, then $0
 token spin (C7/0A85-0A8E) ran to the tick after, and the NMI-off stretch crossed one more vblank: 49 black frames for 48.
 The whole 07D visit then ran a frame late on the vehicle -- the iterations' grid, $0153's parity (FD/C2C1) and with it the
 frames FD/E022 steps the tiles on.
-FIX (src/audio.c, ld.ran -- sec. 13): the slices are debited by the cycles the SPC ran, the remainder carried as CtAudioFrame carries
+FIX (src/audio/audio.c, ld.ran -- sec. 13): the slices are debited by the cycles the SPC ran, the remainder carried as CtAudioFrame carries
 a slice's. The grid stays within 3 cycles of the cartridge's through the whole demo; the 07D `10 18` lands 11 cycles after
 the cartridge's (the idle poll, the echo +168 on both sides) and the load takes the cartridge's 48 frames.
 
@@ -872,7 +872,7 @@ C0/78EC (from C0/0A50's `JSR C0/78EC` at C0/0AAB to its return) builds rows with
 bytes each). The arm is chosen by `$1D35` bit 1 and `$0BC9` bit 7:
 
 - standard: 32 rows from (`$1D0A`, `$1D0E`). The entry camera is always even (C0/7506/7553 shift left), so this arm has
-  a single cost, 327,358 cycles, which PASS_REST includes (src/field_cost.c B78_STD).
+  a single cost, 327,358 cycles, which PASS_REST includes (src/core/room/field_cost.c B78_STD).
 - C0/794E (`$1D35` bit 1): 32 rows at column 0, then by `$0BCF` / `$0BD1`: 7976 (both $10) the same 32 again, 7991
   (`$0BCF` != $10) 32 at column $20, 79AE (`$0BD1` != $10) rows 32-63 and `$1D85 := 2`. Loc 0AD's 794E + 7976 costs
   652,856 cycles.
@@ -1050,7 +1050,7 @@ menu's own channels (`$0D13` != 0, the exchange's 11 after P); the field's mean 
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-From `src/field.c` (fieldTapeNext).
+From `src/app/field.c` (fieldTapeNext).
 
 * **CT_CLKTAPE: the clock's resume, not the lit frame.** The tape holds the frames the cartridge's play clock `$0400`
   ticks again after a pause of two frames or more -- where an NMI-off load ends. A room entered by op DE / DF / E1
@@ -1064,9 +1064,9 @@ From `src/field.c` (fieldTapeNext).
   lead (owed by the black frames that follow, CtAudioAdvance), so the song the field left plays on through the
   decompression and the new one starts where the cartridge's does -- it started sixteen frames early.
 
-Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/app/field.c`; the code keeps the ROM reference and points here.
 
-* **The load's sound posts before the frame's SPC slice (sec. 11)** (`src/field.c`, above `{ static int owed = 0;`).
+* **The load's sound posts before the frame's SPC slice (sec. 11)** (`src/app/field.c`, above `{ static int owed = 0;`).
   The load's sound posts come before this frame's SPC (field_load_cost.md sec. 11). The cartridge's load (NMI
   off, phase 0) reaches C0/1B73's `JSL C7/0004` (the $81, then C0/1B8B's $10) about 8,800 master cycles past
   the vblank after its commit, and the driver answers by where it stands in its own loop. So the iteration that
@@ -1077,7 +1077,7 @@ Detail that stood as comments in `src/field.c`; the code keeps the ROM reference
   (REBOOT_SPC_LEAD) the same. C3's `JML C0:0000` and a world-to-world exit (pendKind 2) are not measured and
   keep the plain order.
 
-* **The HDMA under a menu's song upload (`src/field.c`, menuHdmaOff).** The background the two JSLs meet is the
+* **The HDMA under a menu's song upload (`src/app/field.c`, menuHdmaOff).** The background the two JSLs meet is the
   menu's, not the field's: the menu NMI C2/8420 writes $420C = $0D13 & 7F on a frame the main thread finished ($0D01
   >= 0, C2/843C-8446) and nothing when it did not ($0D01 = FF: C2/8436 BPL not taken, as inside a JSL), so the upload
   runs with the HDMA the last full NMI left. MEASURED on the rule's cartridge (recipe gato_wait, Y at f20: --monitor
@@ -1085,9 +1085,9 @@ Detail that stood as comments in `src/field.c`; the code keeps the ROM reference
   through the upload, where the field's mean (14,310 master a frame) made it 14,746 SPC cycles longer than the
   cartridge's 552,353. Not derived: the cost of a menu's own channels ($0D13 != 0); the field's mean stands for them.
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The object pass's CPU time (gOpCostOn)** (`src/ct_vm.c`, above `static int gOpCostOn = 0, gOpCostMode = 0;`):
+* **The object pass's CPU time (gOpCostOn)** (`src/core/room/ct_vm.c`, above `static int gOpCostOn = 0, gOpCostMode = 0;`):
 
   ```
   The object pass's CPU time. While a location load runs its scripts' init (C0/5709) and obj0's slot 1 (C0/595C),

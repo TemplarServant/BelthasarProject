@@ -3,7 +3,7 @@
 
     python tools/no_memory_check.py [--frames N] [--points N] [--jobs N]
 
-Belthasar plays the demo's first rooms and its fight. src/ct_need.h's blocks -- what a room, a fight or a decompression
+Belthasar plays the demo's first rooms and its fight. src/assets/ct_need.h's blocks -- what a room, a fight or a decompression
 cannot do without -- are counted (CT_ALLOCFAIL=0), then refused one at a time (CT_ALLOCFAIL=n), at points spread over the
 whole run and at the first blocks of every room. Each refused run must end with exit code 5, the reason on its output and
 in ct_crash.txt. Then a location that is not in the data (CT_LOADFAIL), and the map's buffer, which must be asked for once.

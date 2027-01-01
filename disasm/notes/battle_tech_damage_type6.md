@@ -79,7 +79,7 @@ drawing the enemy.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **The extra effects, C1/EA6F -> C1/EB1C.** An effect whose $B2CC is non-zero runs CC:2A05[$B2CC*3] = (routine, $1C,

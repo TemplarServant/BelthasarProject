@@ -3,7 +3,7 @@
 
     python tools/pace_lock_cmp.py
 
-Runs build/Belthasar.exe four times with CT_PACE_SIM (src/field.c: the host clock reads a counter that only the pace
+Runs build/Belthasar.exe four times with CT_PACE_SIM (src/app/field.c: the host clock reads a counter that only the pace
 moves, and each present waits for the next refresh of a virtual screen), 3600 frames of a still room each: a 59.94 Hz and
 a 60.06 Hz screen, with the game's own 60 Hz clock and with the mod "follow the screen's refresh" (settings.h displaySync).
 tools/pace_judder.py counts what each screen showed. The same numbers on any machine: nothing waits on real time.

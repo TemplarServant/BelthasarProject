@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Which rooms' backgrounds the Steam release's widescreen draws over, side by side -> the table kSteamCovers (src/field.c).
+"""Which rooms' backgrounds the Steam release's widescreen draws over, side by side -> the table kSteamCovers (src/app/field.c).
 
     python tools/steam_bgcover.py ["<Steam's Chrono Trigger folder>"] [--csv out.csv]
 

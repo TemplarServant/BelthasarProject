@@ -1,7 +1,7 @@
 # The Epoch's time gauge: `$027C = 8`, C2/261D -> C2/6A34 (2026-10-16)
 
-ROADMAP G1a item 3. Port: `src/world.c` (CtWorldGaugeEnter / Leave, obGaugeCtl, obGaugeSwirl, obGaugeMarker, owGaugeNeedle,
-the Epoch's states 6 / 7 and C2/4387), the phases in `src/field.c` (`owGaugePh`), the picture `worldComposeGauge`.
+ROADMAP G1a item 3. Port: `src/core/world/world.c` (CtWorldGaugeEnter / Leave, obGaugeCtl, obGaugeSwirl, obGaugeMarker, owGaugeNeedle,
+the Epoch's states 6 / 7 and C2/4387), the phases in `src/app/field.c` (`owGaugePh`), the picture `worldComposeGauge`.
 Check: `ow-epoch-time-gauge-vs-oracle` (`tools/epoch_board_cmp.py --gauge`). Follows [ow_vehicle.md](ow_vehicle.md).
 
 ## 1. The way in and out (the main loop, C2:23DB by `$027C`)
@@ -106,7 +106,7 @@ P + 2 had only seemed to break: ow-epoch-time-gauge-vs-oracle's five pictures ar
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-From `src/field.c` (the world's rebuild price, CT_OW_2C93_REST).
+From `src/app/field.c` (the world's rebuild price, CT_OW_2C93_REST).
 
 * **C2/03EF + C2/2C93, the world rebuilt after a screen of its own** (the time gauge's C2/2665, the world map's
   C2/25F0): C2/03EF's 7,338 cycles (`--callrom`), C2/2C93's decompressions by ct_lz_world_return_cost, and the rest of

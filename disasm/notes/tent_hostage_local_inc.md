@@ -102,9 +102,9 @@ each pixel crossing, before and after the press alike, RAM identical) -- the dra
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `int CtVmLocalIncFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {`:
+* `src/core/room/move.c`, above `int CtVmLocalIncFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {`:
 
   ```
   The local inc / dec / set: ops 0x71/0x72/0x73/0x75/0x76/0x77, ROM C0/6C69 / 6C85 / 6CA1 / 6CBD / 6CD6 / 6CF0, on

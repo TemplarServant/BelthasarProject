@@ -1,7 +1,7 @@
 # How many frames a sprite sheet has
 
 2026-12-23. Why the art packs' export wrote chopped-up pictures (`field/000/248.png` to `254.png`), and the rule it follows now
-(`src/artpack.c` `framesHas`; check `art-export-frames-vs-rom`, `tools/artpack_frames.py`).
+(`src/mods/artpack.c` `framesHas`; check `art-export-frames-vs-rom`, `tools/artpack_frames.py`).
 
 ## Why the data file packs too many
 

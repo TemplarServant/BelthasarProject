@@ -44,7 +44,7 @@ with the exact command (`build/ct.exe --aram / --read / --teleport`). Gaps are i
    **percussion / drum key map**.
 7. **NOTHING IS COMPRESSED.** The loader reads ROM through `LDA [$12],Y` and writes straight to
    `$2141/$2142/$2143` — there is no buffer and no decompressor anywhere in `$C7:01A1-$C7:0613`
-   (§G). `src/lz.c` / `--lz` are irrelevant to audio.
+   (§G). `src/assets/lz.c` / `--lz` are irrelevant to audio.
 8. **The ARAM sample layout is HISTORY-DEPENDENT, not a function of the song id.** Instruments already
    resident keep their addresses; only the new ones are appended (`C7/0217-0375`). The port must model
    the WRAM arrays `$7E:1E20/$1E40/$1E60` + `$7E:1F00/$1F20/$1F80` (§D.4), or it will place samples at
@@ -473,7 +473,7 @@ Four independent proofs:
    the table reads of §A. No `MVN`, no decompressor call, no scratch destination.
 4. **The BRR structure survives in ROM** (§D.2): all 62 samples are valid 9-byte-block BRR *as stored*.
 
-`src/lz.c` / `build/ct.exe --lz` (the "Evil Peer" LZ used for graphics) is **not applicable** to any
+`src/assets/lz.c` / `build/ct.exe --lz` (the "Evil Peer" LZ used for graphics) is **not applicable** to any
 byte in `0x0724C3-0x0BF164`.
 
 ---

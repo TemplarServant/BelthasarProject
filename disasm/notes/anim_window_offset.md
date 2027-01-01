@@ -37,10 +37,10 @@ until the window finishes, and completion is signalled by the mode going back to
 1. **`C1/4D04` itself** — the two `ASL A` above, added to BOTH pointers.
 2. **`C1/2E40`, a second site with a literal**: `LDA #2B / STA $A440 … LDA $A440 / REP #20 / ASL A /
    ASL A / ADC $A1FE / … ADC $A1E8` — anim `0x2B`, same arithmetic, no operand fetch.
-3. **Our own baked enemy "class bases"** (`src/battle.c` `CtBattleEnemyIdleWin`):
+3. **Our own baked enemy "class bases"** (`src/core/battle/battle.c` `CtBattleEnemyIdleWin`):
    `base = (cls == 0) ? 0x0C : (cls == 1) ? 0x04 : 0x18`. Those are **anims 3, 1 and 6** times 4.
    `CC/FB91[mode]` was never a separate mechanism — it just picks WHICH ANIM the idle plays.
-4. **Our own baked PC window names** (`src/battle.h`, `CtBattlePcWinPose`): idle `+0x0C`, run `+0x18`,
+4. **Our own baked PC window names** (`src/core/battle/battle.h`, `CtBattlePcWinPose`): idle `+0x0C`, run `+0x18`,
    recover `+0x38`, crit-windup `+0x98`, strike `+0xC4`, strike-follow `+0xC8` = anims
    3, 6, 0x0E, 0x26, **0x31**, **0x32**. And the PC scripts read straight out of bank CE contain
    exactly those operands: `CE/038E … 03 31 …` (the normal attack's strike) and `CE/03DC … 03 32 …`
@@ -69,7 +69,7 @@ itself a ROM table read). Track t0 plays four anims. Their windows, id `0x5E`, f
 | `02 00` return, loop   | 0 | `0x00` | **06** | 5 |
 | `06 03` settle, 1st    | 3 | `0x0C` | **01** | 15 |
 
-`src/field.c`'s `battleHetakeRender` hardcodes
+`src/app/field.c`'s `battleHetakeRender` hardcodes
 
 ```c
 pose = (rel < 3) ? 0x03 : (rel < 8) ? 0x04 : (rel < 29) ? 0x05 : 0x06;

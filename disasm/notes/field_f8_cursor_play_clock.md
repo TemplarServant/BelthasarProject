@@ -87,7 +87,7 @@ auto-scroll (`$01BC` armed) steps the camera from `$0400`'s bits.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The host's play-clock tick** (`src/field.c`). The play clock, C2/85AE: the third routine of the pad latch C2/84D2
+* **The host's play-clock tick** (`src/app/field.c`). The play clock, C2/85AE: the third routine of the pad latch C2/84D2
   (`JSR 84EC / JSR 8545 / JSR 85AE`), run by every NMI that reaches `JSL C2/8002`: the field's (C0/EC15), the world's
   (C2/031B) and the fight's (CD/091A / CD/09C6 inside CD/088D, battle.c battleNmiTail). A frame with no NMI has no
   tick, and neither does a stage with an NMI of its own (disasm/notes/field_f8_cursor_play_clock.md). The tick here is
@@ -107,9 +107,9 @@ auto-scroll (`$01BC` armed) steps the camera from `$0400`'s bits.
   -> 12 / 13 / 14 on f83982-f83984, `$010F` = 80 and `$0384` = 85 on f83984; the port's clock stopped at 11 on the
   open and every later load seeded `$01F8` three short (the leg's last picture, a blink).)
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **C0/FE00, the random angle table (mvRandAngle)** (`src/ct_vm.c`, above `static int mvRandAngle(Mem* m) {`):
+* **C0/FE00, the random angle table (mvRandAngle)** (`src/core/room/ct_vm.c`, above `static int mvRandAngle(Mem* m) {`):
 
   ```
   C0/FE00 (all 256 bytes): the random angle table ACFD reads when a mover hits a solid map tile, its random

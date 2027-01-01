@@ -33,7 +33,7 @@ All claims below were re-verified in THIS pass against the ROM (tools/romdis.py,
 
 ## PART 2 — IMPLEMENTATION-READY SPEC
 
-### (a) op 0xD8 in our C event-VM (src/ct_vm.c)
+### (a) op 0xD8 in our C event-VM (src/core/room/ct_vm.c)
 Canonical mechanism: 3-byte op `D8 imm1 imm2` (handler C0/3A83). State: $0117 (transfer-request: bit0 battle pending, bit5 screen-effect/intro, bit7 changeloc), $0118 bit0 (battle-done ack), $7E2989 / $7E2A1F (config), $011F (explore).
 C implementation, per VM visit of the op: (1) if (w[0x117] & 1) yield, IP unchanged; (2) else if (w[0x118] & 1) { w[0x118] &= ~1; IP += 3; op done; } (3) else { w[0x2989]=imm1; w[0x2A1F]=imm2; w[0x117] |= 0x21; w[0x11F] = 0; yield, IP unchanged. } The op therefore blocks across the whole battle and self-completes on the ack. Also implement op-0x16 (C0/63E6: page = op3bit7 ? $7F0100 : $7F0000, cmp codes above, jump-on-FALSE by op4) — required for GATO's win/lose branch; and ops 0x53/0x58/0x5B (loc<->$7F00xx global, += imm) for the Silver Points, all already decoded (C0/693D, 69C4, 6A1F).
 Validate: `ct_probe.exe --monitor "2989:1,2A1F:1,0117:2" --from saves/battle_re/gato_press_action.state --input "100:8,0:592" --diff --writer` -> f218 pattern (92 / 20 / 21xx) then f219 bit5 clear; our C must reproduce the same value sequence at the same VM-visit boundaries. End-to-end: the ack + IP+3 + script resume signature = SP/mon_full.txt (f3070/f3080/f3670).

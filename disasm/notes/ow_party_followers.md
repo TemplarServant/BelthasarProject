@@ -205,7 +205,7 @@ field-picture-overworld-followers-stand-on-the-exit-frame-vs-cartridge. Not deri
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/world.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/world/world.c`; the code keeps the ROM reference and points here.
 
 * **The follower objects** (above `folStand`). The bootstrap allocates two blocks of class $3AE2 with +24 = the party
   slot (1, 2). Each walks the lead's trail ring (C2/3934), slot 1 one entry behind the newest, slot 2 two. The handler,

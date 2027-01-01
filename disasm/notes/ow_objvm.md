@@ -289,7 +289,7 @@ named UNDERIVED and skipped. Each from `tools/romdis.py`; measured on the rule's
   $91E6: F0 down to E9 twice each, E8 down to E1 four times each (48 bytes). **C6/E1FF** -- the same 48 bytes at $9176 +
   the caller's +22. **C6/E237** -- `$00 = ($1BA9 & 3C) >> 2`. The Blackbird's flight over 1F4 (leg 115 f9980-f10230).
 
-The compositor's side (src/field.c): a channel aimed at $210D gives BG1's H scroll by the line (as $210F / $2110 / $210E
+The compositor's side (src/app/field.c): a channel aimed at $210D gives BG1's H scroll by the line (as $210F / $2110 / $210E
 already did); one aimed at $2132 the fixed colour by the line (owFixLine: the byte's bits 5 / 6 / 7 name the components).
 The far-target fallback names each unknown target once (it named the first only, which hid C6/E170 behind C6/E000).
 
@@ -328,9 +328,9 @@ Check leg-cells-world-entry-zeroes-class-words-only-vs-cartridge. Found with it:
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/app/field.c`; the code keeps the ROM reference and points here.
 
-* **CT_OWBOOTSTRAP's comparison with the capture** (`src/field.c`, above `#define OWBOOT_CYCLE(c) ((c) == 0x1DD4 || (c) == 0x1E38)`).
+* **CT_OWBOOTSTRAP's comparison with the capture** (`src/app/field.c`, above `#define OWBOOT_CYCLE(c) ((c) == 0x1DD4 || (c) == 0x1E38)`).
   Compared with the oracle: objSnap is the capture the world asset was packed from (`ct.exe --owforce` +
   `--peek`), so its class per slot is what the cartridge built for the same entry. The bootstrap slot $0C30 is
   skipped: in the capture it already holds what the bootstrap object turned into.
@@ -338,7 +338,7 @@ Detail that stood as comments in `src/field.c`; the code keeps the ROM reference
   (thirty-two steps) depend on where in their cycle the capture was taken, so they print as `cycle` and stay
   out of the counts and the set; CT_OWPALTRACE checks them against the oracle.
 
-Detail that stood as comments in `src/world.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/world/world.c`; the code keeps the ROM reference and points here.
 
 * **The anim sub-VM's opcodes as the source listed them** (C2/0E1D, table C2/0E4A; the pointer is written back to +0B).
   0 (0E5A) len 2: object byte at [operand] := 0; 1 (0E6B) += 1; 2 (0E7E) -= 1. 3 (0E91) len = the operand

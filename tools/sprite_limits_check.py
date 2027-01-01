@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""The mod "No sprite limits" (settings `no_sprite_limits`, the F1 overlay's SNES limits tab; src/obj_limits.h), on Zombor.
+r"""The mod "No sprite limits" (settings `no_sprite_limits`, the F1 overlay's SNES limits tab; src/render/obj_limits.h), on Zombor.
 
     python tools/sprite_limits_check.py
 

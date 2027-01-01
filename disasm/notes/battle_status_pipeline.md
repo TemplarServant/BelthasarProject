@@ -226,7 +226,7 @@ captured (§7 O4). The `battle_pose_staging.md` engine drives `$8E`; a status-po
 
 ## 6 — IMPLEMENTATION SPEC (for a future Phase 2 — NOT implemented this pass; see §7 O0)
 
-The engine (`src/battle.c`) models **no** statuses today. The mandate-safe minimal slice, once a real inflict is
+The engine (`src/core/battle/battle.c`) models **no** statuses today. The mandate-safe minimal slice, once a real inflict is
 captured, is:
 
 **(a) The status model** — add the 3 status bytes to the block image the engine already maintains: read/write
@@ -276,7 +276,7 @@ inflicts is NOT read from `CC/05CC` (that table's `D4D6` pure-status executor on
 
 ### 8.1 The header STAGING model (romdis.py `1D5DC` PC / `1D916` enemy) — byte-exact, oracle-observed
 
-> **PORTED 2026-08-22** (`battleStageAtkHeader`, src/battle.c). The 12-byte copy + the `C1/EB0E` mirror
+> **PORTED 2026-08-22** (`battleStageAtkHeader`, src/core/battle/battle.c). The 12-byte copy + the `C1/EB0E` mirror
 > now run at dispatch, and our staged bytes are byte-identical to the table below —
 > `0300003A3B013E8080080480` for a PC physical and `0300003A3B043E1000120080` for GATO. Two consumers were
 > switched off literals onto the header: the miss gate now tests `$AE4D & 0x20` (instead of a structural
@@ -403,7 +403,7 @@ NOT traced — a render-side remainder, §7 O4). The command-window suppression 
 
 ---
 
-## 9 — IMPLEMENTATION (LANDED in `src/battle.c`; all inert in every pinned fight)
+## 9 — IMPLEMENTATION (LANDED in `src/core/battle/battle.c`; all inert in every pinned fight)
 
 - **Status model init** (`stageAll` (v)): mirror `C1/EA9D` — ZERO the status byte `block+0x1E` (the one the engine
   acts on) for all combatants at combat start. REQUIRED: the field/seed leaves STALE bits in `+0x1E` (e.g. the
@@ -901,7 +901,7 @@ settle the names, both from the ROM: the scan table `CC/F77F` gives bit 2 the ST
 combatant, an ally included, while bit 1 zeroes the ATB's flag. Hypno Wave (tech 12, header `02 01 02`) inflicts bit
 1; Provoke (tech 0A, `02 01 04`) bit 2. The old checks forced mask 04 and called it sleep.
 
-## S9.1 The machine (src/battle.c, every line cited there)
+## S9.1 The machine (src/core/battle/battle.c, every line cited there)
 
 | piece | ROM | what it does |
 |---|---|---|
@@ -1077,7 +1077,7 @@ The lifeline fixture measures post f799, box f801, close f977 (= 18 + 160), retu
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
 * **(v) C1/EA9D at the staging.**
@@ -1088,7 +1088,7 @@ the comment as it stood.
       +0x1F..+0x26; the port leaves +0x1F to the source (no +0x1F status is modelled, and the heal_cure fixture
       presets a +0x1F bit the cure keeps) and keeps the immunity +0x22..+0x26 staged in (iv).
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **The 12-byte attack header ($AEE6..$AEF1).** The ROM stages a 12-byte record per action; every later stage reads
@@ -1184,9 +1184,9 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
     physical sets it, and it never reaches a tech) the formula is skipped (C1/D742: `STZ $B18E-$B191`) and C1/BBDC
     `LDA $B3C8 / BNE ->BC5A` drops the tech: C1/BDB3's reloads, C1/BCF8's record clears, no action, no MP.
 
-Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`, verbatim; the code keeps the ROM reference and points here.
 
-* **the dead-flag refresh (C1/B279)** (`src/battle.c`):
+* **the dead-flag refresh (C1/B279)** (`src/core/battle/battle.c`):
 
   ```
   ---- Dead-flag refresh, C1/B223 -> C1/B279 (disasm/notes/battle_crit_beatb_flash.md, battle_status_pipeline.md) ----
@@ -1202,9 +1202,9 @@ Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the RO
   included), 4 the lifeline's stores up to its action, 5 a lifeline left pending (`lifeline` 0).
   ```
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
-* **One iteration of the main loop's turn machinery, C1/8120-8345 (`src/battle.c`, above `ROM_TIMER_FLAG_BASES`).**
+* **One iteration of the main loop's turn machinery, C1/8120-8345 (`src/core/battle/battle.c`, above `ROM_TIMER_FLAG_BASES`).**
 
   ```
   ---- One iteration of the battle main loop's turn machinery (C1/8120-8345) ----

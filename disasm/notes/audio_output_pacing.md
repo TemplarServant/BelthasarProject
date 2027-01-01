@@ -16,17 +16,17 @@ ported from** (`_vendor_LakeSnes/main.c`), and the fix is that reference's own s
 SDL2 **push mode**, no callback and no threads of ours (`grep SDL_CreateThread|SDL_LockAudio|pthread` over
 `src/` → nothing; SDL locks its queue internally, `SDL_audio.h:1213`):
 
-- `src/field.c:6284-6289` — `freq 48000`, `AUDIO_S16SYS`, stereo, `want.samples = 2048`, `allowed_changes = 0`;
+- `src/app/field.c:6284-6289` — `freq 48000`, `AUDIO_S16SYS`, stereo, `want.samples = 2048`, `allowed_changes = 0`;
   `audioSamplesPerFrame = 48000/60 = 800`; buffer 3200 B. The boot banner prints it:
   `[audio] SPC700 up: driver in ARAM, 48000 Hz, 800 samples/frame`.
 - Producer = the **game thread**, once per loop iteration: `CtAudioFrame` (17088 APU cycles = one NTSC
-  frame, `src/audio.c:35-36`) → `CtAudioSamples` → `SDL_QueueAudio(3200 B)`.
+  frame, `src/audio/audio.c:35-36`) → `CtAudioSamples` → `SDL_QueueAudio(3200 B)`.
 - The DSP itself produces **534 samples/frame** (`snes/apu.c:85` cycles the DSP every 32 APU cycles) into a
   1024-sample ring, and `snes/dsp.c:584-593` nearest-neighbour-resamples the last 534 up to 800.
 - Consumer = SDL's audio thread, draining 2048 frames = **8192 B every 42.67 ms**. On a shortfall it
   **zero-fills** — `SDL_audio.h:1199-1202`: *"If the device needs audio but there is not enough queued, it
   will play silence to make up the difference."*
-- Frame governor (`src/field.c:7081`, `:7839`, `:9341`): `if (el < 16) SDL_Delay(16 - el)` = **16 ms**.
+- Frame governor (`src/app/field.c:7081`, `:7839`, `:9341`): `if (el < 16) SDL_Delay(16 - el)` = **16 ms**.
 
 ## 2. The arithmetic that makes the click
 
@@ -96,7 +96,7 @@ restored the same run reads `ticks == iters` and `verdict=DRIFT` (the pinned mut
   investigation has the two numbers that matter.
 - **The 2048-frame device granularity** is what SDL was asked for; whether the backend honours it exactly
   cannot be observed with a prebuilt DLL.
-- **`CtAudioLoadSong` is blocking by design** (`src/audio.c:409-411`) and costs ~13 ms; it is under the
+- **`CtAudioLoadSong` is blocking by design** (`src/audio/audio.c:409-411`) and costs ~13 ms; it is under the
   clamp today, but a slower host could push an iteration past 66.7 ms and take the `ticks > 4` path.
 - The DSP's **nearest-neighbour 534→800 upsample** (`snes/dsp.c:588-590`) is the vendored resampler,
   untouched here; it is a fidelity question, not a continuity one.
@@ -215,9 +215,9 @@ MUSIC in that state is therefore not the real game's; its SFX (sources 00-1F, re
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/app/field.c`; the code keeps the ROM reference and points here.
 
-* **How many SPC frames a host pass runs** (`src/field.c`, above `{ static long paceTicks = 0, paceQueued = 0, paceSkipped = 0, paceMaxQ = 0, pace`).
+* **How many SPC frames a host pass runs** (`src/app/field.c`, above `{ static long paceTicks = 0, paceQueued = 0, paceSkipped = 0, paceMaxQ = 0, pace`).
   ---- how many SPC frames this pass runs ----
   Note: a host mechanism, not a ROM one (the host clock at the top of the file). The SPC runs one frame per
   engine frame, as on the console and in the LakeSnes reference (playAudio after each snes_runFrame). On a paced

@@ -117,7 +117,7 @@ attack-A span], not a delay.** GATO DISPATCHES at f478. Confirmed on BOTH the ma
 isolated HOLD fight (`oracle_hold.txt`: attack-A f478, SONG f1151, attack-A f1741 — every attack-A dispatch is
 timer-0 +24f, never +181f).
 
-**Our engine bug (`src/battle.c:635`, `battleCombatStart`):**
+**Our engine bug (`src/core/battle/battle.c:635`, `battleCombatStart`):**
 ```c
 int load = ... : battleIsPc(i) ? 0x1E                         // other PC: 30 stagger  (correct)
               :                  0x1E + CT_BATTLE_AI_FIRSTDELAY;  // enemy: 0x1E + 0x48 = 0x66 = 102  (WRONG)

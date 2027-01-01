@@ -97,7 +97,7 @@ port's. Under the rule (the runner's virtual beam, V = 0) the cartridge's blink 
 `FF 97`'s circle (C0/232A) can run in a room that keeps BG3 on the sub screen (loc 051 / 005: TM 13, TS 04; CGWSEL 12
 adds the sub screen). Inside the window the main layers with math take the sub pixel, or the fixed colour where the sub
 screen is transparent; the PPU's halving skips that case (snes/ppu.c ppu_handlePixel, `secondLayer != 5 ||
-!addSubscreen`). Outside the window the math is prevented, so the pixel is the main screen alone: src/field.c
+!addSubscreen`). Outside the window the math is prevented, so the pixel is the main screen alone: src/app/field.c
 `fieldColWindowApply` takes the bake's sum off again from the bake's main screen before the math and its sub screen
 (`CtFieldSceneScreens`). tools/field_colcircle_cmp.py pokes the circle in loc 005 (the blue half-height circle over
 the shop) and loc 084 (TM 04 / TS 13: black outside the circle).
@@ -129,14 +129,14 @@ of the cartridge's is its colour less (2, 2, 0) in 5 bits -- (41,41,74) for the 
 - The operand (snes/ppu.c ppu_handlePixel): the sub pixel only where CGWSEL adds the sub screen AND a sub layer covers
   the pixel (`secondLayer != 5`); everywhere else the fixed colour, halved only when CGWSEL does not add the sub screen.
 
-src/field.c: `g_colFixMap` (CGADSUB has a BG or backdrop bit, CGWSEL's high nibble clear, and a fixed colour or its
+src/app/field.c: `g_colFixMap` (CGADSUB has a BG or backdrop bit, CGWSEL's high nibble clear, and a fixed colour or its
 half to apply) lets `fieldColWindowApply` run over the map's pixels with no window; a pixel the bake already gave its
 sub pixel is left alone. The frames-between drawer falls back to reprojection on such frames. Check:
 `field-picture-fixed-colour-over-the-map-vs-cartridge`.
 
 ## The window as an intent (2026-12-24)
 
-The frame says what the quad is beside the lines it is drawn from (src/frame.h `CtFrameQuad`, docs/DECOUPLING_PLAN.md P3), as the
+The frame says what the quad is beside the lines it is drawn from (src/core/frame.h `CtFrameQuad`, docs/DECOUPLING_PLAN.md P3), as the
 circle's and the curtain's (field_iris_window.md sec. 12, field_window_wipe.md). Nothing draws from it yet.
 
 * **What it says.** The four corners, `$0360`-`$0367`, in the order C3/0EFA walks the edges, and `$036A`: the line from which the
@@ -160,7 +160,7 @@ circle's and the curtain's (field_iris_window.md sec. 12, field_window_wipe.md).
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-From `src/field.c` (the colour pass).
+From `src/app/field.c` (the colour pass).
 
 * **The OBJ on the sub screen too (`g_colObjOnSub`).** With TS holding OBJ and no BG that TM does not hold, the layer
   that wins a main pixel wins the sub pixel as well -- an OBJ pixel of palettes 4-7 is its own operand (snes/ppu.c
@@ -172,10 +172,10 @@ From `src/field.c` (the colour pass).
   STA $1530`; the NMI's own write is `E0` then `$0121`, C0/EC3D-EC45. On loc 19F (leg 122 f61500 + 24) `$0121` walks
   23..21 / 61..64 (op 0xF1's fade, C0/1F5A); the port drew no math there before.
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **C0/1F5A, the colour-math fade** (`src/ct_vm.c`, above `if (head && !parked && !sc->loadFadeIn && (r8(sc->mem, 0x7E0118) & 0x08)) {`):
+* **C0/1F5A, the colour-math fade** (`src/core/room/ct_vm.c`, above `if (head && !parked && !sc->loadFadeIn && (r8(sc->mem, 0x7E0118) & 0x08)) {`):
 
   ```
   C0/0C81 LDA $18 / BIT #08 / BEQ / JSR C0/1F5A, right after the brightness: the colour-math fade that op 0xF1's
@@ -187,9 +187,9 @@ and points here.
     1F69/1F79 LDA $23 / STA $24 / INC $21 (DEC $21)       reload it and step
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **Op 0x7A, C0/4D06** (`src/ct_vm.c`, above `uint32_t X = (uint32_t)obj * 2;`):
+* **Op 0x7A, C0/4D06** (`src/core/room/ct_vm.c`, above `uint32_t X = (uint32_t)obj * 2;`):
 
   ```
   ---- Op 0x7A, C0/4D06: the jump toward a tile; move.c's CtVmOp7A. Its two mirrors are this runner's mover pair:

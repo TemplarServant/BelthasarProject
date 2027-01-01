@@ -127,7 +127,7 @@ def run_port(drive, total, tag):
         r = subprocess.run([os.path.abspath('build/Belthasar.exe'), '--assets', 'ct_assets.dat', '--scene', '6', '--loadwram',
                             lw, '--walkscript', 'a:8'], env=env, capture_output=True, text=True, errors='replace')
         p = r.stdout
-        # The battle's frame 0 on the field's clock: src/field.c prints it on stderr, and only under CT_BATTLE_TRACE
+        # The battle's frame 0 on the field's clock: src/app/field.c prints it on stderr, and only under CT_BATTLE_TRACE
         # (see tools/battle_ab.py run()).
         m = re.search(r'battlephase: begins at field f(\d+)', r.stderr)
         if not m or int(m.group(1)) == start: break

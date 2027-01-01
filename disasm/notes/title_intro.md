@@ -460,9 +460,9 @@ group by shifting in `(A >> 2) | $40` per unused slot — x-high 1, i.e. off scr
 The eleven packages, `$603F..$6211`: clock face (31 + 13 sprites), the five HRONO letters (6/6/9/6/9),
 "© 1995" (8), "SQUARE" (3), the clock hands (9), the copyright block (14).
 
-**By name** (2026-12-24). `CtFrameTitleFigs` (src/frame.h) lists the packages drawn into a frame's OAM, in its order: which one, the
+**By name** (2026-12-24). `CtFrameTitleFigs` (src/core/frame.h) lists the packages drawn into a frame's OAM, in its order: which one, the
 pen's place, its entries. `ctDrawPkg` writes it as it draws and the OAM hook `$380B` latches both. `CtTitleFigSprites`
-(src/title_figs.c) gives the sprites from the list and the packages alone, and the drawers take the title's sprites from it, not
+(src/core/stages/title_figs.c) gives the sprites from the list and the packages alone, and the drawers take the title's sprites from it, not
 from the OAM; `Belthasar --titlefigs 2010` finds the tasks' OAM entry for entry on every frame, 100 sprites at most (check
 `title-figures-are-the-title-sprites`). The credits' letters are text and still come from the OAM (`CtFrameTitle.text`). One
 evaluator draws both pictures, the ROM's and the options'; the widescreen moves the copyright because it is the copyright.
@@ -527,7 +527,7 @@ out and compared but its body never runs here — see §9.
 ⭐ **The setup then WAITS: `$5AAA LDA $2143 / AND #$0F / BEQ ->5AAA`**, and it is not a formality.
 `--hookpc 7E5AAA` counts ~33000 iterations across boot frames **133..139** — just over SIX FRAMES,
 and the last thing that happens before the sequence's first NMI. The port runs the same spin on the
-loader's own clock (`CtAudioWaitReplyNibble`, `src/audio.c`), and its emulated driver answers after
+loader's own clock (`CtAudioWaitReplyNibble`, `src/audio/audio.c`), and its emulated driver answers after
 **6 frames** — measured by the port, not baked. ⚠ The ROM's loop is unbounded; the port's stops at
 `SPIN_LIMIT` and says so. ⚠ The port does not make the ENGINE lose those frames the way the ROM's
 blocked CPU does — the SPC time is debited so it is not advanced twice, but nothing pins the title's
@@ -550,7 +550,7 @@ song `$30`'s record byte. The oracle reads `81 40 00 06` at the exit and so does
 
 ⚠ **A correction worth keeping.** This section first said the `$06` was "the boot's, not the
 title's", and that the port's `$05` came from `C7/01A1`'s record write-back not being modelled.
-BOTH halves were wrong. The write-back has been in `src/audio.c` all along (`$C7:0A39`, right after
+BOTH halves were wrong. The write-back has been in `src/audio/audio.c` all along (`$C7:0A39`, right after
 `CtAudioSongRecord`), and the `$05` was simply **song 0's** record — the port had never played the
 title's song at all, so it was still carrying the field's. One wrong attribution, and the fix was in
 a different file from the one named.
@@ -629,9 +629,9 @@ Measured: CGRAM changes in exactly two windows across the whole logo phase, rows
 
 ## 9. ⭐⭐ WHAT IS PORTED, AND HOW FAR IT IS EXACT
 
-`src/title_intro.c` is the machine above — the interpreter, both lists, every task, both drawers,
-the palette-job runner. What it shows is the frame part `CtFrameTitle` (`src/frame.h`), drawn by
-`src/title_pic.c`: LakeSnes' own fetch for mode 7 and for mode 2 with offset-per-tile. `src/data/title_intro.h` holds only what a machine cannot compute: the graphics the
+`src/core/stages/title_intro.c` is the machine above — the interpreter, both lists, every task, both drawers,
+the palette-job runner. What it shows is the frame part `CtFrameTitle` (`src/core/frame.h`), drawn by
+`src/render/title_pic.c`: LakeSnes' own fetch for mode 7 and for mode 2 with offset-per-tile. `src/data/title_intro.h` holds only what a machine cannot compute: the graphics the
 boot load built (captured from the oracle's VRAM, with refusals), the overlay's own byte-code and
 package tables, the base palette, one seed state, and `$C0:F900`.
 
@@ -691,7 +691,7 @@ rather than the way this sequence would allow.
 - The other 15 sequence-table entries — now MAPPED rather than hand-waved: `sequence_table.md` has
   the table's real extent, an instruction-aligned census of every `FF` site in all 512 scenes, the
   attract chain measured frame by frame (`02 → 61 → 60 → 61 → 63 → 02`), what each reachable stage
-  puts on screen, and the finding that prices the rest: ⭐ the ENGINE in `src/title_intro.c` is what
+  puts on screen, and the finding that prices the rest: ⭐ the ENGINE in `src/core/stages/title_intro.c` is what
   they all run on, and what each entry adds is its own setup, tasks and graphics. Entry 1 (the staff
   credits) proves it — same `$0920` task list, no script and no vblank hooks at all.
 - ~~`$7E:34AB`'s fade into the demo~~ — PORTED (§6.6), and with it the button handling: the host no
@@ -802,7 +802,7 @@ short (the cartridge's visit reaches `$0384 = 02` 206 frames after loading, the 
 **2026-09-27, the song-to-tick half.** The user heard it again after the demo ("after the demo, when the pendulum repeats, the
 sound is still out of sync"): the attract's second title, cartridge post c9123, spin c9138-9144, first tick c9144,
 picture c9147; the port's tick 22 frames before its picture. The hold after the post is now the setup's own two waits,
-priced by the port's clocks (src/field.c, the title's opening): the song post's NMIs on the loader clock
+priced by the port's clocks (src/app/field.c, the title's opening): the song post's NMIs on the loader clock
 (`CtAudioLastPostRaster`, kept by `titleSoundPost` as `g_titlePostFrames`) plus the spin's (`CtAudioWaitReplyNibble`,
 `g_titleSpinFrames`). Measured: 37 + 6 on the power-on title (the boot's 43, so that title and every attract frame
 after it are where they were) and 16 + 6 after the demo (the cartridge 15 + 6). Charged under lockstep or a paced host,
@@ -854,7 +854,7 @@ applying it is a re-timing of about a hundred checks. The patch is kept at build
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The title's opening hold (`src/field.c`).** ...and the hold is the setup's own waits, not a constant. $3775 `JSL
+* **The title's opening hold (`src/app/field.c`).** ...and the hold is the setup's own waits, not a constant. $3775 `JSL
   $C7:0004` is synchronous (the loader keeps the CPU until the driver has the song, song_load_freeze.md) and $5AAA
   then spins on $2143, both with the NMI off, so the animation starts U + S frames after the post; U depends on what
   the driver already holds (at power-on far more than after the demo; title_intro.md). The loader clock prices them

@@ -58,7 +58,7 @@ D1/F839  INC $CCE5                                           -> CD/0C48 (the NMI
 ```
 
 FD/E39C then steps each record's accumulator down by its step every frame and writes, for every word `w` in range,
-each 5-bit component `c` of the base page as `c + ((acc * (31 - c)) >> 8)` (FD/E8DB-E929; `src/objslot.c`). From
+each 5-bit component `c` of the base page as `c + ((acc * (31 - c)) >> 8)` (FD/E8DB-E929; `src/core/room/objslot.c`). From
 0x80 the A0 wash lasts 0x80 / 0x10 = **8 frames**, the A8 wash 0x80 / 0x08 = **16 frames**; at 0 the record copies
 the base back and turns off.
 

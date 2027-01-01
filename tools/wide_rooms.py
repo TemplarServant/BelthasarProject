@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Which rooms of a map are other rooms (the widescreen's sides and the filled bottom lines, mods): src/field_wide_rooms.c's
+"""Which rooms of a map are other rooms (the widescreen's sides and the filled bottom lines, mods): src/app/field_wide_rooms.c's
 table, derived from the maps.
 
     python tools/wide_rooms.py census            (every location: the ones whose picture can reach another room)
-    python tools/wide_rooms.py write             (the census, and the table written into src/field_wide_rooms.c)
+    python tools/wide_rooms.py write             (the census, and the table written into src/app/field_wide_rooms.c)
     python tools/wide_rooms.py check [--plant]   (the tabled locations derived again: the table is what the maps give)
     python tools/wide_rooms.py show <loc> <png>  (the rooms drawn over the map)
 
@@ -21,10 +21,12 @@ import sys
 
 import numpy as np
 
+import src_tree
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIELD = os.environ.get('PT_FIELD') or os.path.join(ROOT, 'build', 'Belthasar.exe' if os.name == 'nt' else 'Belthasar')
 ROM = os.path.join(ROOT, 'Chrono_Trigger_USA_SNES.sfc')
-TABLE = os.path.join(ROOT, 'src', 'field_wide_rooms.c')
+TABLE = os.path.join(ROOT, src_tree.find('field_wide_rooms.c'))
 TMP = os.path.join(ROOT, 'build', '_wide_rooms')
 SEEN = 24                       # px, both ways: less of a room is its edge at the view's border
 ENTERED = 64                    # field_wide_rooms.c ROOM_ENTERED

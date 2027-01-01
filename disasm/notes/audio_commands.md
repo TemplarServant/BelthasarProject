@@ -266,7 +266,7 @@ Raw handler bytes (for the record):
 
 Operand addressing: the handlers read `$7F2001,X` with X = script index; `INY/TYX` walks the
 operands and the post-`JSL` `LDX $C7 / INX` sets the next IP — which is exactly the OPLEN the
-C port already carries (`src/ct_vm.c:16` OPLEN row `0xE0-0xEF` = `5,5,5,2,8,8,5,3,2,1,2,3,4,1,1,1`
+C port already carries (`src/core/room/ct_vm.c:16` OPLEN row `0xE0-0xEF` = `5,5,5,2,8,8,5,3,2,1,2,3,4,1,1,1`
 → `$E8`=2, `$E9`=1, `$EA`=2, `$EB`=3, `$EC`=4, `$ED`=1, `$EE`=1, `$EF`=1). **The C lengths already
 match the ROM byte-for-byte.**
 
@@ -548,7 +548,7 @@ The cursor-move SFX id is **`$00`**, issued by `C2/EAC2` (`LDA #00 / JSR $EB03`)
 5. **`$7E:29AD` resolved as far as sound goes:** it is *not* the song shadow and not part of the
    protocol (§7). `$7E:29AE` is the song shadow, definitively.
 
-6. **`src/ct_vm.c:1186-1190` is right about op `$E8`** (`$1E00 = $18` JSL, then `INX; CLC`) —
+6. **`src/core/room/ct_vm.c:1186-1190` is right about op `$E8`** (`$1E00 = $18` JSL, then `INX; CLC`) —
    confirmed byte-for-byte at `C0/3C11`. It is incomplete only in that `$1E02 = $80` is also
    part of the op, and in that ops `$EA/$EB/$EC/$ED/$EE` are the same family (see §12/plan).
 
@@ -570,7 +570,7 @@ The cursor-move SFX id is **`$00`**, issued by `C2/EAC2` (`LDA #00 / JSR $EB03`)
   output ports; the CPU only polls. Closing it: an APU-port monitor (no existing ct.exe mode
   reads `$2140-$2143` — see below).
 * **No existing `ct.exe` mode can observe the hardware ports directly.** `--monitor --writer`
-  filters writes through `ctWramOff()` (src/main.c ~4585), which rejects `$2140`; `--findoam`
+  filters writes through `ctWramOff()` (src/verify/main.c ~4585), which rejects `$2140`; `--findoam`
   does the same. The port sequence above is proven by (a) the straight-line disassembly of
   `C7/061C`, (b) the instruction trace through every one of its four `STA`s, and (c) the exact
   source bytes `$1E00-$1E03` read out of WRAM at those moments — but not by a direct register log.
@@ -583,20 +583,20 @@ The cursor-move SFX id is **`$00`**, issued by `C2/EAC2` (`LDA #00 / JSR $EB03`)
 
 ## 13. What the C port must do (mapping to this repo)
 
-**Today the C port has ZERO audio**: `grep -n "sound|sfx|audio|apu|2140|1E00|music" src/menu.c
-src/battle.c` returns nothing audio-related (the "song" hits in `battle.c` are GATO's *musical
-attack*, an action type, not sound). `src/ct_vm.c` treats op `$E8` as headless.
+**Today the C port has ZERO audio**: `grep -n "sound|sfx|audio|apu|2140|1E00|music" src/core/menu/menu.c
+src/core/battle/battle.c` returns nothing audio-related (the "song" hits in `battle.c` are GATO's *musical
+attack*, an action type, not sound). `src/core/room/ct_vm.c` treats op `$E8` as headless.
 
 | observed command | ROM site | corresponding C site |
 |---|---|---|
-| cmd `$18`, `$1E01`=script operand, `$1E02`=`$80` | `C0/3C11` (op `$E8`) | `src/ct_vm.c:1190` — currently the `op == 0xAF \|\| 0xB1 \|\| 0xE8` yield line |
-| cmd `$10` + `$29AE` shadow | `C0/3C2F` (op `$EA`) | **absent** in `src/ct_vm.c` — falls into the generic `applyEffect` tail (`ct_vm.c:1567`) |
+| cmd `$18`, `$1E01`=script operand, `$1E02`=`$80` | `C0/3C11` (op `$E8`) | `src/core/room/ct_vm.c:1190` — currently the `op == 0xAF \|\| 0xB1 \|\| 0xE8` yield line |
+| cmd `$10` + `$29AE` shadow | `C0/3C2F` (op `$EA`) | **absent** in `src/core/room/ct_vm.c` — falls into the generic `applyEffect` tail (`ct_vm.c:1567`) |
 | cmd `$81/$82/$83` triple | `C0/3C4C` (op `$EB`) | **absent**, same generic tail |
 | raw (cmd,p1,p2) from script | `C0/3C98` (op `$EC`) | **absent**, same generic tail |
 | wait `$2141==0` / `($2143&0F)==0` | `C0/3CBC` / `C0/3CC5` (ops `$ED`/`$EE`) | **absent**, same generic tail |
-| location song from `$F6:[loc*14]` | `C0/1B53` ← `C0/00F7` | `src/scene.c` / `src/field.c` scene-load path — no equivalent |
-| menu cursor SFX id `$00`, menu entry reset | `C2/EAC2`→`C2/EB03`, `C2/80A9` | `src/menu.c` — no equivalent |
-| battle cursor `$19(00,80)` / confirm `$19(46,80)` / generic `$18(id,X)` | `C1/1B55`, `C1/61A1`, `CD/3B71` | `src/battle.c` — no equivalent |
+| location song from `$F6:[loc*14]` | `C0/1B53` ← `C0/00F7` | `src/render/scene.c` / `src/app/field.c` scene-load path — no equivalent |
+| menu cursor SFX id `$00`, menu entry reset | `C2/EAC2`→`C2/EB03`, `C2/80A9` | `src/core/menu/menu.c` — no equivalent |
+| battle cursor `$19(00,80)` / confirm `$19(46,80)` / generic `$18(id,X)` | `C1/1B55`, `C1/61A1`, `CD/3B71` | `src/core/battle/battle.c` — no equivalent |
 
 **Structural note for the implementer:** the ROM's ops `$EA/$EB/$EC/$ED/$EE` all end **CLC**,
 exactly like `$E8` — they yield the visit. The C VM currently yields only for `$E8`; the other
@@ -673,10 +673,10 @@ So no poster of `$30-$3F` or `$71` is known.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
-* **The death sound's post order (`gDeathSfxQ`, src/battle.c).**
+* **The death sound's post order (`gDeathSfxQ`, src/core/battle/battle.c).**
 
       ...and a corpse's death sound the same way. CD/0043 is the death routine's wait: `JSR CD/3E75 / JSL CD/04AA` until `$CCEA`
       is 0, and CD/3E75 is the frame's wait WITH the menu pass (CD/3E78 `JSL C1/0012` -> C1/10E3 when `$993A` asks), so the
@@ -684,9 +684,9 @@ the comment as it stood.
       route leg 100 (the Lair's grind, the fight of f28753): `19 00 80` and then `18 95 A1` in one frame; the port's death
       tick runs with the frame's service, ahead of the pass, and posted the 95 first.
 
-Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/app/field.c`; the code keeps the ROM reference and points here.
 
-* **The host's per-frame mailbox service and its gates (C2/0454's `$1BEC`, the gate warp, the menu)** (`src/field.c`, above `if (!gwN && !menuPhase)`).
+* **The host's per-frame mailbox service and its gates (C2/0454's `$1BEC`, the gate warp, the menu)** (`src/app/field.c`, above `if (!gwN && !menuPhase)`).
   C2/0454: the overworld post is gated on $1BEC:
   20458: LDA $1BEC / BEQ ->20469     nothing pending -> do not post
   2045D: LDA #FF / STA $1BEC         mark "being posted"
@@ -702,9 +702,9 @@ Detail that stood as comments in `src/field.c`; the code keeps the ROM reference
   once a frame, so a throttled post (C2/EB0E BNE) leaves `18 <id>` staged in $1E00/$1E01 and ships nothing (a
   shop trade's tail blip `18 00` stays unconsumed and the trade's sample keys twice).
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `h.ip = ((g_ctApuPort3 & 0x0F) == 0) ? ((ip + 1) & 0xFFFF) : ip;`:
+* `src/core/room/move.c`, above `h.ip = ((g_ctApuPort3 & 0x0F) == 0) ? ((ip + 1) & 0xFFFF) : ip;`:
 
   ```
   C0/3CC5: wait on the sound driver, the only field op that reads outside WRAM.
@@ -717,24 +717,24 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   $2143 reads the SPC's output port 3 (CPU writes to $2140-$2143 go to its input ports); the bank-$C7 driver
   writes it and the field engine reads it only here, a CPU<->APU handshake the host supplies (g_ctApuPort3 in
   move.h). C2/CBE0 (LDA $00:2143 / AND #0F / BEQ back) spins on the same nibble.
-  Note: src/ct_vm.c has the same test for the live VM (vmSoundPort(3) & 0x0F, park on non-zero); change both
+  Note: src/core/room/ct_vm.c has the same test for the live VM (vmSoundPort(3) & 0x0F, park on non-zero); change both
   together.
   ```
 
-* `src/move.c`, above `{`:
+* `src/core/room/move.c`, above `{`:
 
   ```
   The sound-mailbox family: C0/3C11, C0/3C2F, C0/3C4C, C0/3C98. Each stages bytes into the $1E00 mailbox and
   calls JSL $C7:0004; all exit CLC (yield). The handlers (staging, $01C7 spill, length, carry) are ported; the
   driver is not modelled here (see ctVmSoundPost): with $1E05 bit 7 clear its only WRAM effect is $1E00 = 0.
   The command byte ($18, $10, $81/$82/$83, 0xEC's script byte) is wiped by that STZ $00 before the handler
-  returns, so no WRAM sweep can check it; src/ct_vm.c's live path exercises it (--vmdiff, --audiotest).
+  returns, so no WRAM sweep can check it; src/core/room/ct_vm.c's live path exercises it (--vmdiff, --audiotest).
   $1E03 is sticky: only 0xEB writes it, and $C7:061C sends whatever the previous command left there.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The location song staged before the init pass; the held song** (`src/ct_vm.c`, above `g_loadSongPrice = -1;`):
+* **The location song staged before the init pass; the held song** (`src/core/room/ct_vm.c`, above `g_loadSongPrice = -1;`):
 
   ```
   The location song, staged before the init pass (see g_carrySong; audio_commands.md sec. 7). C0/1B5F-1B73

@@ -51,7 +51,7 @@ in `cmd_inbattle` ($95D5=0=Crono) Crono's name row is pal **0x29** (white/pal2),
 
 ### A2. Our render reads it correctly, but the baked reference name is SKIPPED
 
-`src/battle_draw.c CtBattleHudRender` (party-row loop, ~line 1655) reads the name correctly, stride 6, with
+`src/render/battle_draw.c CtBattleHudRender` (party-row loop, ~line 1655) reads the name correctly, stride 6, with
 the terminator break:
 ```c
 for (int i = 0; i < 5; i++) {
@@ -180,7 +180,7 @@ ink is value 3 → **pal2[3]=0x7FFF (white) ↔ pal3[3]=0x4A51 (grey)**. Our eng
 
 ---
 
-## PART C — C-side implementation spec (`src/field.c`)
+## PART C — C-side implementation spec (`src/app/field.c`)
 
 ### C1. Names (Part A) — seed `$7E2C23`, mandate-clean
 

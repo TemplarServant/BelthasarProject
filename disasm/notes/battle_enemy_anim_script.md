@@ -5,11 +5,11 @@ The user report this closes (translated from Portuguese):
 > the hetake enemies, battle in the forest, are not making the attack sounds, damage sound, and animations
 > properly. They are not walking either, just like GATO. GATO's attacks are not making any noise either
 
-**All of those are one defect.** `src/battle.c` had `battleAnimParse`, a one-shot STATIC walk of the
+**All of those are one defect.** `src/core/battle/battle.c` had `battleAnimParse`, a one-shot STATIC walk of the
 dispatched anim script that collected structure (has-a-strike, has-a-ShowDamage, the pause sum) and threw the
 script away. **Nothing ever executed it.** Every event the script owns — the approach/return lunge, the sound
 opcodes, the inter-track sync barriers — therefore never happened. `battle_sfx_ops_inputs.md` §6 named this
-exactly ("there is NO live per-frame opcode execution point in `src/battle.c`") and stopped there.
+exactly ("there is NO live per-frame opcode execution point in `src/core/battle/battle.c`") and stopped there.
 
 This file derives the machine and records the port. Everything below carries the command that produced it.
 
@@ -274,7 +274,7 @@ so the sound's offset is the script's `20 14` pause alone and is position-indepe
 
 ---
 
-## 5. What was ported — `src/battle.c`, `battleAsc*`
+## 5. What was ported — `src/core/battle/battle.c`, `battleAsc*`
 
 `battleAscArm` (header read + MSB-first mask walk + the role/home filler) and `battleAscTick` (one frame of
 `C1/4CA2`), armed from `battleAdvanceAction` at `rel == CT_PC_ACT_PREROLL` for a **non-PC** attacker and
@@ -448,7 +448,7 @@ Ours against the oracle, as script-frames (ours `f - 1023`, oracle `f - 472`), f
 frames come out of the ROM's opcode costs, the ROM's dwell bytes, the ROM's slide law and the ROM's
 publish gate.
 
-`src/field.c`'s Hetake ladder — four `0x5E` literals, four anim numbers, four `facing 0`s and the rel
+`src/app/field.c`'s Hetake ladder — four `0x5E` literals, four anim numbers, four `facing 0`s and the rel
 thresholds 3/8/29 — is now the FALLBACK; the pose is `h->ascPmPose[cmb]`. `battleEnemyGenRender` reads the
 same field, so **every enemy without a dedicated renderer animates its attack too**, where before it stood
 in its idle window for the whole action.
@@ -862,7 +862,7 @@ the effect tracks finishing around rel 140; they now finish at rel 185-190 and t
    $987C != FF  (C1/4857 JSL CD0018 runs)        7 actions   ->  32..33 frames
    ```
 
-   **No overlap.** That is the step `battleActStage3` / `battleActPreroll` in `src/battle.c` now models,
+   **No overlap.** That is the step `battleActStage3` / `battleActPreroll` in `src/core/battle/battle.c` now models,
    and it is exactly what this entry recorded as unresolvable with one constant — *"one constant moved to
    33 fixes the song and breaks the Hetake's exact rel 51"*. It does not have to: the Hetake's physical
    never writes `$987C` (21), GATO's song config carries `0x5B` (33). Both are right at once.
@@ -981,7 +981,7 @@ the effect tracks finishing around rel 140; they now finish at rel 185-190 and t
    the oracle agrees to the byte (the Hetake's `33 23` → (0x94,0x44)). A script where the two differ would
    expose it.
 5. ~~**The "damage sound" is the enemy DEATH sound, and it is DERIVED but NOT PORTED.**~~ — **PORTED**
-   (`battleDeathSfxTick`, src/battle.c): armed at the death event, posts `#95` two frames later at the dying
+   (`battleDeathSfxTick`, src/core/battle/battle.c): armed at the death event, posts `#95` two frames later at the dying
    combatant's live X; the three forest deaths print the oracle's own pans `78/58/A8`. `field-battle-enemy-death-sfx`
    pins them (mutations: the +2 wait, the pan source). Still NOT ported: the two sibling arms (`#40`/`#38` via
    CD/0E05, a different poster) — they trace `NOT PORTED` instead of guessing; every measured death takes the
@@ -1095,7 +1095,7 @@ Check field-picture-golem-boss-exit-poses-vs-cartridge.
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **`battleStanceRender`, the victim flinch**
 
@@ -1114,7 +1114,7 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
 ## Source notes (moved out of the source, 2026-12-10)
 
 
-Detail that stood as comments in `src/battle.c` over the action script interpreter.
+Detail that stood as comments in `src/core/battle/battle.c` over the action script interpreter.
 
 * **The enemy attack's config switch, C1/44AF.** `144AF: LDA $AE93 / BNE ->144E0`; `144B4: LDA $CD4926,X / STA $9877
   ...` (then `$987A/$987B/$987E/$9881/$9884` -- a stride-6 record); `144E0: LDA $CD4F26,X / STA $9877 ...` (the same
@@ -1151,9 +1151,9 @@ Detail that stood as comments in `src/battle.c` over the action script interpret
   ```
   Every mode but 12 stores its point into `$A2B0/$A2B2` (battleAscResolve does it for all of them).
 
-Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`, verbatim; the code keeps the ROM reference and points here.
 
-* **op 72 and the facing latch $A2B4** (`src/battle.c`):
+* **op 72 and the facing latch $A2B4** (`src/core/battle/battle.c`):
 
   ```
   `72 tt`: the track's combatant's $96DB := the latch $A2B4 after the C1/75CC mode table (C1/79A1) ran on tt:

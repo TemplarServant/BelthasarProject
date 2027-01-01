@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""The setup screen says why the game's data is made again (src/launcher_ui.cpp, src/launcher.c CtLauncherOldData).
+r"""The setup screen says why the game's data is made again (src/platform/launcher_ui.cpp, src/platform/launcher.c CtLauncherOldData).
 
     python tools/setup_old_data_cmp.py [--png]
 

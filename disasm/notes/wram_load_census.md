@@ -18,7 +18,7 @@ it was unknowable with the instruments that existed.
 
 ## 0. THE INSTRUMENT — `ct.exe --loadcensus`
 
-Added for this pass (`src/main.c`, `runLoadCensus`). It logs **every CPU write** across a location
+Added for this pass (`src/verify/main.c`, `runLoadCensus`). It logs **every CPU write** across a location
 transition and reconciles the log against a before/after image of all 128 KB, producing three classes:
 
 | class | meaning |
@@ -576,7 +576,7 @@ and none of them has a demonstrated effect yet. $1BA7 is load-written anyway (th
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-From `src/field.c` (kWramLifeProbe).
+From `src/app/field.c` (kWramLifeProbe).
 
 * **CT_WRAMLIFE=1 pins the lifetime rule itself.** On the first location load it stamps a sentinel into probe addresses
   drawn from the write census; on every later load it reports, per address, whether the byte survived. The expected

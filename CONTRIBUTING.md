@@ -17,10 +17,10 @@ A path through the project for a first contribution, in this order:
    comparing against it, the zero-invention mandate) and sec. 5 (from a report to a pinned check).
 4. **The code.** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): "The programs" and "Source layout".
 5. **A small routine with its dossier.** Read one short port beside the ROM routine and the notes it cites:
-   `src/input.c` (the joypad read `C2/8500`, checked by `ct.exe --checkjoy`), `src/player.c` (the controller
-   `C0/881E`) and `src/collision.c` (both described in
-   [disasm/notes/collision.md](disasm/notes/collision.md)), or `src/lz.c` (the LZ decompressor; its cost model is
-   [disasm/notes/field_load_cost.md](disasm/notes/field_load_cost.md) sec. 2). Then the event VM: `src/ct_vm.c`'s
+   `src/input.c` (the joypad read `C2/8500`, checked by `ct.exe --checkjoy`), `src/core/room/player.c` (the controller
+   `C0/881E`) and `src/core/room/collision.c` (both described in
+   [disasm/notes/collision.md](disasm/notes/collision.md)), or `src/assets/lz.c` (the LZ decompressor; its cost model is
+   [disasm/notes/field_load_cost.md](disasm/notes/field_load_cost.md) sec. 2). Then the event VM: `src/core/room/ct_vm.c`'s
    `step()` with [disasm/notes/events.md](disasm/notes/events.md) and
    [disasm/notes/field_tick.md](disasm/notes/field_tick.md).
 6. **The suite.** `python tools/regress.py --quick`, then `python tools/regress.py --mutate <a check>` on one check

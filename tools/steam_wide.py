@@ -445,7 +445,7 @@ def _halve(w, h, px):
     return w // 2, h // 2, bytes(out)
 
 
-# The special scenes' extension art the port draws (src/scene_art.c), halved to the SNES's pixels: the Epoch's cockpit
+# The special scenes' extension art the port draws (src/mods/scene_art.c), halved to the SNES's pixels: the Epoch's cockpit
 # walls beside the dashboard, past the 256 (sequence entry 6, the Epoch into Lavos).
 SPECIAL = ['Game/special/into_lavos/40_kokscr_ext.png']
 

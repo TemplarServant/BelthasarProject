@@ -156,7 +156,7 @@ are these measurements.
 
 * `tools/_gen_menuwingrad.py` → `src/data/menu_wingrad.h`: `ctMenuWinList[6][16]`, the six lists baked
   straight out of `$FF:BBF2`. The script asserts that C2/8771 decodes to the `+8..-7` ramp it assumes.
-* `mWinRamp()` in `src/menu.c` is C2/86DD line for line (including `$A01C` zeroing, which keeps the
+* `mWinRamp()` in `src/core/menu/menu.c` is C2/86DD line for line (including `$A01C` zeroing, which keeps the
   fraction so a height that is not a multiple of 16 splits its steps unevenly).
 * `mChromeTM()` now takes the generated `int8_t d5[224]` and applies the **hardware** model
   everywhere: `out = conv5(clamp((pix >> 3) + d5[y], 0, 31))`. The 8-bit add it replaced was ±1 off at

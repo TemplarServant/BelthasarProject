@@ -98,7 +98,7 @@ with no input at all.**
 
 ## 5. The port's divergence (fixed here)
 
-`src/field.c`'s A dispatch keyed on `tbActive` ("a box is on screen") and spent an unfinished
+`src/app/field.c`'s A dispatch keyed on `tbActive` ("a box is on screen") and spent an unfinished
 reveal on `if (tbReveal < tbLimit) tbReveal = tbLimit;  // 1st press: finish the reveal` -- three
 sites (options page, choice prompt, plain text). That is an invention: two fast presses blew a whole
 box away (finish, then dismiss), the script returned, and the next press re-invoked the same NPC.
@@ -112,7 +112,7 @@ the probe, exactly as C0/1AAC does.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The spent press (`src/field.c`, pressSpent).** 1ABD `INX / STX $34`: spent, and not gated on $0162 (C0/1AAC is a
+* **The spent press (`src/app/field.c`, pressSpent).** 1ABD `INX / STX $34`: spent, and not gated on $0162 (C0/1AAC is a
   different routine from the cursor arm's caller C0/1927). With $0162 == 2 state 7 never reads the latch (C0/20A4
   RTL), but the byte is the ROM's and is zeroed on the confirm frame too. The spend is not the box's: 1AB4 tests $0134
   alone, so a latch a box left at FFFF when it closed without its press swallows the next A wherever it falls -- no

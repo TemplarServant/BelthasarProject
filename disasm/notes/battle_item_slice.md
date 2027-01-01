@@ -253,7 +253,7 @@ E3/E4 pose engine (`battle_anim_engine.md`); the `CD/5C26`→bank-CD/CE script d
 
 ---
 
-## 6 — IMPLEMENTATION SPEC (for `src/battle.c` — the item generalises the tech seam)
+## 6 — IMPLEMENTATION SPEC (for `src/core/battle/battle.c` — the item generalises the tech seam)
 
 The engine already has the tech SEAMS (`isTech` through `battleActionSpan`/`battleComputeTechDamage`/
 `battleOpenAction`, and the `battleCommitPcAction`/`battleDispatchScheduled` confirm/dispatch split). The item
@@ -337,7 +337,7 @@ Dir: `%TEMP%/claude/C--Users-…-9e84b785-…/scratchpad/`
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **The item staging (`battleItemBuildList`).** An item goes through the same confirm/dispatch split

@@ -174,9 +174,9 @@ The port now does the routine's stores at the dispatch (`battleActionSpan`, the 
 * **The selector's inputs.** CC/F63C = 01 00 00 01 01 01 01 (Marle/Lucca ranged = 0, others melee = 1). Marle's 0x0F
   is her crit; her normal is 0x03 close / 0x02 far, the same damage.
 
-Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`, verbatim; the code keeps the ROM reference and points here.
 
-* **a parked move op keeps its cursor** (`src/battle.c`):
+* **a parked move op keeps its cursor** (`src/core/battle/battle.c`):
 
   ```
   A parked move op keeps its cursor. The arm (C1/5008 / C1/63E3: `$A337 := 1`, `$A3A9,X := $8E` = the op's own

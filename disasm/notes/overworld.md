@@ -119,7 +119,7 @@ natively (palette DMA + HDMA + anim). For a perfect IMAGE, capture/stitch live f
 The per-layer rebuild C2/09C5 (called with `$00` = 1, 2) leaves its working words in `$00-$1B` and the scroll
 shadows when it returns. They are read later: C3/02DD (the seed, `ADC $0008`) folds `$0008` into `$0386` when the
 world's window object calls it later in the same pass (the attract's 1F5 leg: the first seed call reads the last word
-C2/0A55 stored). The port writes them in `owRebuildScratch` (src/world.c). All are 16-bit (09CC REP #20; the tables
+C2/0A55 stored). The port writes them in `owRebuildScratch` (src/core/world/world.c). All are 16-bit (09CC REP #20; the tables
 are bank $C2 words), X = (layer - 1) * 2:
 
 ```
@@ -229,7 +229,7 @@ without a lead. Check: `ow-party-place-on-a-world-with-no-lead-vs-cartridge`.
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/host_world.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/app/host_world.c`; the code keeps the ROM reference and points here.
 
 * **Widescreen gulls (a mod), `owGhosts`.** A world object that checks its own visibility (C2/78A1: the view plus 16 px)
   is killed by its script as it leaves the 256 columns, so the new-game pan's gulls vanish at the extra strip. The
@@ -456,9 +456,9 @@ Detail that stood as comments in `src/host_world.c`; the code keeps the ROM refe
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/app/field.c`; the code keeps the ROM reference and points here.
 
-* **The host's `$0104` and `$027C` on the overworld** (`src/field.c`, above `if (!menuPhase && !owBootstrapObjects()) wr[0x027C] = (uint8_t)(g_owNoMarker ? 0`).
+* **The host's `$0104` and `$027C` on the overworld** (`src/app/field.c`, above `if (!menuPhase && !owBootstrapObjects()) wr[0x027C] = (uint8_t)(g_owNoMarker ? 0`).
   ...but not $0104. Walking writes no $0104 on the cartridge: its thirteen C2 writers are all transitions (the
   exits' `AND #FC / ORA $0028,X`, 44B4 4596 464F 4EAB 4F13 480C; the special arrivals' `LDA #01`, 34F0 478F 47B9;
   the scripts', 1141 24B6). It is the arrival byte C2/3533 reads into +28 at the lead's init, so a save on the
@@ -470,7 +470,7 @@ Detail that stood as comments in `src/field.c`; the code keeps the ROM reference
   runs that op. A replayed snapshot (no bootstrap) would never raise it, so this writes the settled value:
   1 = free roam, 0 = cutscene (what g_owNoMarker tracks). Not written while the menu owns the module (C2/35F3
   set it to 5). Both values are inside the music object's {0,1,7} gate (C2/2FDA).
-* **The entrance latch is `$1B32` (the scanner, class $3264)** (`src/field.c`, above `if (!(wd.wram && CtWorldHasObjClass(wd.wram, OWOBJ_CLASS_ENTRYSCAN))) wd.entryLa`).
+* **The entrance latch is `$1B32` (the scanner, class $3264)** (`src/app/field.c`, above `if (!(wd.wram && CtWorldHasObjClass(wd.wram, OWOBJ_CLASS_ENTRYSCAN))) wd.entryLa`).
   $1B32 has one per-frame writer, the entrance scanner (class $3264, C2/3264: the cell of $0283/$0285 through
   C2/32CD, forced to $FFFF while $0282 bit 1 is clear), and the bootstrap spawns it on the interactive branch
   only. With no scanner the latch keeps the world load's value (C2/2C44 `LDX #FFFF / STX $1B32`), and so does

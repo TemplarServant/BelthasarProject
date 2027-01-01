@@ -393,16 +393,16 @@ Stated plainly. Do **not** let any of these leak into the port as an assumption.
 
 ### 5.0 The defect, precisely
 
-`grep -n "fieldMenuSfx" src/field.c` returns exactly four lines: the two definitions
-(`src/field.c:1604`, `src/field.c:1618`) and the two ATB-selector call sites
-(`src/field.c:8418`, `src/field.c:8455`). The name-entry arm, `src/field.c:8458-8501`, contains
+`grep -n "fieldMenuSfx" src/app/field.c` returns exactly four lines: the two definitions
+(`src/app/field.c:1604`, `src/app/field.c:1618`) and the two ATB-selector call sites
+(`src/app/field.c:8418`, `src/app/field.c:8455`). The name-entry arm, `src/app/field.c:8458-8501`, contains
 **zero** sound calls. That is the whole bug: the stager exists and is correct, and nothing on the
 naming path calls it.
 
 The existing stager already matches the ROM byte-for-byte and needs no change:
 
 ```c
-// src/field.c:1604
+// src/app/field.c:1604
 static void fieldMenuSfx(uint8_t* m, uint8_t id) {
   ...
   m[0x1E00] = 0x18;   // EB03/EB05
@@ -413,7 +413,7 @@ static void fieldMenuSfx(uint8_t* m, uint8_t id) {
   fieldSoundFlush(m); // EB1A
   ...
 }
-// src/field.c:1618
+// src/app/field.c:1618
 static void fieldMenuSfxTick(uint8_t* m) {            // C2/845E-8463, once per menu frame
   if (m && m[0x0D76]) m[0x0D76]--;
 }
@@ -421,8 +421,8 @@ static void fieldMenuSfxTick(uint8_t* m) {            // C2/845E-8463, once per 
 
 ### 5.1 Exactly what field.c must call, and where
 
-All inside the `if (nameId >= 0)` arm at `src/field.c:8461-8501`, mirroring the shape the ATB arm
-already uses at `src/field.c:8398-8437`.
+All inside the `if (nameId >= 0)` arm at `src/app/field.c:8461-8501`, mirroring the shape the ATB arm
+already uses at `src/app/field.c:8398-8437`.
 
 | # | where in the arm | call | ROM authority |
 |---|---|---|---|
@@ -439,11 +439,11 @@ already uses at `src/field.c:8398-8437`.
 
 These are not sound bugs, but the sound cannot be correct without them.
 
-- **G1 — the prompt takes ANY button.** `src/field.c:8484` is `if (nmType || nmOk) nmMsgShow = 0;`.
+- **G1 — the prompt takes ANY button.** `src/app/field.c:8484` is `if (nmType || nmOk) nmMsgShow = 0;`.
   ROM: `C2/E209 LDX $00F0 / BEQ` with X **16-bit** ⇒ any of the twelve buttons (§1f). The dismiss
   must therefore also be reachable from a direction press, and that press must be **consumed** (the
   `else if` chain at 8483 already guarantees it — keep it).
-- **G2 — typing into a FULL name overwrites slot 4, and blips.** `src/field.c:8490` is
+- **G2 — typing into a FULL name overwrites slot 4, and blips.** `src/app/field.c:8490` is
   `if (nmType && nmPos < 5)`. ROM `C2/E316`:
   ```
   [dis] raw d[0x2E316:0x2E34A] =
@@ -453,14 +453,14 @@ These are not sound bugs, but the sound cannot be correct without them.
         2E33D: STA $0F00,Y / 2E340: INY / 2E341: CPY #06 / 2E343: BCS ->2E348 / 2E345: STY $0F06
   ```
   i.e. write to `min(nmPos,4)`, advance only if the result is < 6. **Sound fires either way** (§1 row 6).
-- **G3 — no duplicate check exists in C.** `src/field.c:8492-8496` rejects only the empty name.
+- **G3 — no duplicate check exists in C.** `src/app/field.c:8492-8496` rejects only the empty name.
   The ROM compares the trimmed name against all 8 slots of `$7E:2C23` **after zeroing the char's own
   slot** (`C2/E366 LDX $0F0C / C2/E369 STZ $0000,X`, `$0F0C = $2C23 + charId*6`), and a match anywhere
   ⇒ buzz + stay open. The C engine already seeds that table (`battleHudSeedName7E`), so the compare
   has real data to run against.
 - **G4 — no keyboard auto-repeat in C.** ROM has one and every repeat blips. **NOT DERIVED** (§4.4)
   — implement the repeat only after deriving `$0D1F`/`C2/E9F0`; until then, say so in a comment.
-- **G5 — the tick is currently under `atbSelPhase == 3` only** (`src/field.c:8455`). ROM ticks in the
+- **G5 — the tick is currently under `atbSelPhase == 3` only** (`src/app/field.c:8455`). ROM ticks in the
   NMI for the whole time the shell is up. Widening it is the *structural* fix (§5.1 P1) and it
   touches the ATB path too — **measure** the two pinned checks `field-atbsel-cursor-sfx` /
   `field-atbsel-cursor-sfx-throttled` before and after; do not assume they are unaffected.
@@ -480,9 +480,9 @@ These are not sound bugs, but the sound cannot be correct without them.
   invention the ROM contradicts.
 - **Do not** re-hang the tick on a scene/phase heuristic. The ROM's condition is "the mode-3 NMI is
   installed", i.e. "the modal is up".
-- **Infra note (not a ROM claim):** the drive-script parser at `src/field.c:7236-7256` only produces
+- **Infra note (not a ROM claim):** the drive-script parser at `src/app/field.c:7236-7256` only produces
   `wsDx/wsDy` and `talkPressed` (`'a'`). The naming edges `nmType/nmDel/nmOk` come **only** from SDL
-  keydown (`src/field.c:6871-6873`), so nothing headless can drive the keyboard today. The checks
+  keydown (`src/app/field.c:6871-6873`), so nothing headless can drive the keyboard today. The checks
   below require routing the drive script into the naming arm the same way the ATB arm does
   (`int scrDir = (walkScript || playScript) ? wsDy : 0;` + an edge compare against a
   `nmPrevDir`/`nmPrevDirX`), plus two new parser tokens for **B** and **Start**. That is
@@ -491,8 +491,8 @@ These are not sound bugs, but the sound cannot be correct without them.
 ### 5.4 Proposed regress checks, and the mutation that kills each
 
 Format follows `tools/regress_checks.json` (`pin` on a printf prefix, `expect` on substrings).
-Reuse the existing `CT_MENUSFX` / `CT_MENUSFX_COUNT` hooks (`src/field.c:1613-1615`,
-`src/field.c:9822-9823`); the count printf's wording is ATB-specific ("row change(s)") and should be
+Reuse the existing `CT_MENUSFX` / `CT_MENUSFX_COUNT` hooks (`src/app/field.c:1613-1615`,
+`src/app/field.c:9822-9823`); the count printf's wording is ATB-specific ("row change(s)") and should be
 generalized to "event(s)" or given a naming-side counter.
 
 All run `build/Belthasar.exe --assets ct_assets.dat --newgame --selftest --frames N --play "…"` with
@@ -627,7 +627,7 @@ match an empty candidate.
 
 ## A5. What the port does with this
 
-`src/field.c`, the `nmOk` branch, runs the ROM's four steps in the ROM's order on `nmCt` — a
+`src/app/field.c`, the `nmOk` branch, runs the ROM's four steps in the ROM's order on `nmCt` — a
 **byte-exact mirror of `$0F00`** (prefilled by the 6-byte record copy of `C2/E494`, a typed key
 stores the raw grid byte of `C2/E330`, a backspace stamps `$FF`). ASCII cannot carry this: `$EF` and
 `$FF` both decode to `' '`, and the trim's whole behaviour hangs on telling them apart.
@@ -668,7 +668,7 @@ Op C8 $C0+ reaches the menu through the same launcher as the shop: C0/0C76 (a ca
 C0/0CC7 `BIT #40` -> C0/0CCE's `DEC $19` loop (the field frozen) -> C0/0CEA (C0/0B4E, C0/011B) -> C0/0D09 `X = operand &
 $3F`, `A = (operand ROL x3) & 3` = 3 -> C0/0D18 `JSL C2:8000` -> C2/801D `$0A00 = A`, C2/8020 `$0A01 = X`, C2/806B
 `$71 = $0A01` -> C2/808F[3] = screen $0D; on the way back C0/0D1C's reload, C0/0D33's handshake, C0/2824's fade-in. So
-the port runs it as the shell's screen $0D (`menuScreen == 0x0D`, src/field.c), with the shell's clock (menu_shell_timing.md):
+the port runs it as the shell's screen $0D (`menuScreen == 0x0D`, src/app/field.c), with the shell's clock (menu_shell_timing.md):
 
 | step | ROM | port |
 |---|---|---|
@@ -707,7 +707,7 @@ wait C2/81CA `LDA $0D01 / BEQ` back to it. The "four frames" above were the old 
 time (the valve oracle's trace: four ROLLED BACK frames at C2/EExx, C2/5Exx, then a held one; stretch-end C2/81CD ->
 C2/81CA C=3.46M with the rollbacks' re-runs). Under the rule the whole build ends in the frame it began (stretch-end
 C2/81CD -> C2/81CE, the vblank held 1,678,102 cycles, 0 rollbacks), so C2/E201's pass spawns the fade-in: P = S0 on a
-direct open and P' = Z + 2 after the selector (src/host_text.c nameBuildFrames(): 4 under the valve, 0 under the rule).
+direct open and P' = Z + 2 after the selector (src/render/host_text.c nameBuildFrames(): 4 under the valve, 0 under the rule).
 MEASURED, rule oracle vs valve oracle, same drive: Marle's $00BE = 01 at f596 against f600 with everything before it
 identical; the boot drive's $0D10 = 00 (Z) at f358 in both, $00BE = 04 / $0D13 = 7F at f360 against f364. The new
 game's boot is also two frames shorter BEFORE the naming's park (C8 C0 at f215 against f217; the loader's C8 41 at f166
@@ -719,7 +719,7 @@ costs its frame (rule oracle: $0119 01 at f139, 02 at f141; valve: 02 at f143). 
 naming_cmp aligns on the park, so no naming check sees it. It is an APU handshake by the rule's own text ("the waits
 the ROM makes stay"), which the detector misses -- OPEN, a question for the rule (does a counted poll of the APU port
 count as a wait?). On the port's side a --selftest run has no audio (field.c: no SPC, no priced sink) and charges that
-JSL nothing at all; an interactive run prices it on the loader clock (src/audio.c C7/0A71, the VM's song freeze). The
+JSL nothing at all; an interactive run prices it on the loader clock (src/audio/audio.c C7/0A71, the VM's song freeze). The
 port's --boot reaches the loader's park 53 frames after the title's Start, the valve oracle 53, the rule oracle 51: the
 valve's two real-time frames had been covering a port-side +2 on the reboot -> loc 1B1 -> loc 0 leg (the port ramps
 loc 1B1 1..5 with no gap where the cartridge ramps 01, gap, 02..04; which of the port's reboot / load / ramp frames
@@ -807,13 +807,13 @@ return: 0 of 135 frames in each of the eight colours, frames 650 and 700 0 px at
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **C2/E40E's RAM at the build's return (`src/field.c`, the naming screen).** C2/E201 -> C2/E40E's RAM as it stands
+* **C2/E40E's RAM at the build's return (`src/app/field.c`, the naming screen).** C2/E201 -> C2/E40E's RAM as it stands
   when the build returns: the character's record prefilled into $0F00 (C2/E47B-E49A: $0F0C = $2C23 + $71 x 6, MVN six
   bytes), $0F06 = 0 (the cursor home), the grid cursor $0F08/09 from $51 (the fill's zero), and the prompt's gate:
   C2/E528 `LDA #1D / LDX $299F / BNE ->E534`, zero (the selector's flow: the game's first naming) -> `DEC $0D9A / LDA
   #7F` -- the prompt's windows -- then C2/E534 $0D13 := it and $299F := it. Then C2/E204 `INC $68` (0 -> 1 the
   keyboard, 3 -> 4 the prompt) and C2/83B2's fade-in spawn (P).
-* **CT_NAMEAS, the headless bypass (`src/field.c`).** The naming screen is the shell's: op 0xC8 $C0-$FF opens screen
+* **CT_NAMEAS, the headless bypass (`src/app/field.c`).** The naming screen is the shell's: op 0xC8 $C0-$FF opens screen
   $0D through C0/0CC7, like the shop (the menu block). Test-harness bypass for headless runs that do not grade the
   screen: CT_NAMEAS under --selftest commits the name at the park and steps over the screen with the RAM it would have
   left (the router's selector, $2990 bit 6 from CT_ATBSEL, 0 = Active, when $299F | id is zero; C2/E40E's $299F; the

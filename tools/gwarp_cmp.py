@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """gwarp_cmp.py -- the gate warp (op 0xFF 80, scene 8's Telepod), every frame from its hand-off to its exit, the port's
-native program (src/seq_gwarp.c: its logic and its picture through src/seq_pic.c) against the cartridge.
+native program (src/core/stages/seq_gwarp.c: its logic and its picture through src/render/seq_pic.c) against the cartridge.
 
     python tools/gwarp_cmp.py [--realtime]
 

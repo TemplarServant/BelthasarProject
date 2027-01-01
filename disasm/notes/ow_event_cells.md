@@ -1,7 +1,7 @@
 # The overworld's event cells: `$0280 = 1` (2026-10-17)
 
-ROADMAP G1a item 3 (`$0280 != 0`, C2/345D's second row). Port: `src/world.c` (CtWorldLoadTriggers, obEntryScan,
-owEventMember, the native C2/79C8, op 2C's fractions), `src/field.c` (the tables at the world load, the host's mover handing
+ROADMAP G1a item 3 (`$0280 != 0`, C2/345D's second row). Port: `src/core/world/world.c` (CtWorldLoadTriggers, obEntryScan,
+owEventMember, the native C2/79C8, op 2C's fractions), `src/app/field.c` (the tables at the world load, the host's mover handing
 the lead to the pass while `$0280` / `$0281` are set). Checks: `ow-event-cell-heckran-whirlpool-vs-oracle`,
 `ow-event-cell-600ad-scene097-vs-oracle` (`tools/ow_event_cmp.py heckran|w1`). Follows [ow_vehicle.md](ow_vehicle.md).
 
@@ -157,7 +157,7 @@ side. The port's picture f is the cartridge's f + 1 on the overworld and f + 2 o
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/world.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/world/world.c`; the code keeps the ROM reference and points here.
 
 * **Free roam, the lead's handler in its slot** (in `CtWorldAmbientFrame`; module 0, `$0280` = 0: C2/3439 -> C2:345D's
   first row):

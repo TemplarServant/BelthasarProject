@@ -21,7 +21,7 @@
         "\\bow_"
       ],
       "files": [
-        "src/(world|host_world|field_worldloop|harness_ow)"
+        "src/([a-z]+/)*(world|host_world|field_worldloop|harness_ow)"
       ],
       "also": [
         "attract-2300ad-fade-in-after-credits-init",
@@ -69,7 +69,7 @@
         "CT_BATTLE"
       ],
       "files": [
-        "src/(battle|field_battle|field_bcompose|field_bpieces|fight_)"
+        "src/([a-z]+/)*(battle|field_battle|field_bcompose|field_bpieces|fight_)"
       ],
       "also": [
         "art-pack-scenery-lands-pixel-by-pixel",
@@ -117,8 +117,8 @@
         "tools/(field_|textbox|leg_window|gate_|door|inn_|oam_)"
       ],
       "files": [
-        "src/(ct_vm|move|player|collision|scene|oam|objslot|wipe|collide|host_text|field_(collide|scene|sprite|window|treasure|flow|frameloop|nmi|setup|load|state|frames|tilecopy|caption))",
-        "src/(field|map_layers|vwf|hdma_table|lz)\\.c"
+        "src/([a-z]+/)*(ct_vm|move|player|collision|scene|oam|objslot|wipe|collide|host_text|field_(collide|scene|sprite|window|treasure|flow|frameloop|nmi|setup|load|state|frames|tilecopy|caption))",
+        "src/([a-z]+/)*(field|map_layers|vwf|hdma_table|lz)\\.c"
       ],
       "also": [
         "art-pack-own-colours-land-mix-and-follow-the-palette",
@@ -141,7 +141,7 @@
         "CT_AUDIO"
       ],
       "files": [
-        "src/(sound/|audio|field_(sound|sfx|audioloop)|harness_audio)"
+        "src/([a-z]+/)*(sound/|audio|field_(sound|sfx|audioloop)|harness_audio)"
       ],
       "also": [
         "debug-keys-f5-f9-in-each-mode",
@@ -175,7 +175,7 @@
         "tools/(menu|shop|naming|ow_menu|ow_exch|window_colours|load_any)"
       ],
       "files": [
-        "src/(menu|field_menu)"
+        "src/([a-z]+/)*(menu|field_menu)"
       ],
       "also": [
         "button-map-on-the-field-vs-rule-cartridge",
@@ -200,7 +200,7 @@
         "tools/(attract|seq|ending|race|title|boot|entry|stage|newgame|gwarp|ff96|slot1)"
       ],
       "files": [
-        "src/(seq_|title|boot)"
+        "src/([a-z]+/)*(seq_|title|boot)"
       ],
       "also": [
         "curtain-from-its-intent-equals-the-lines",
@@ -237,7 +237,7 @@
         "CT_(WIDE|MOT|HD|NATIVE|TALL)"
       ],
       "files": [
-        "src/(motion|artpack|artmap|hdraster|settings|field_(tall|wide|hd|maphd)|battle_hd|tile_ids|fieldnative|overlay|art/|png)"
+        "src/([a-z]+/)*(motion|artpack|artmap|hdraster|settings|field_(tall|wide|hd|maphd)|battle_hd|tile_ids|fieldnative|overlay|art/|png)"
       ],
       "also": [
         "android-file-screen-asks-the-starts-checks",
@@ -262,7 +262,7 @@
         "--loadsram|CT_SRAM"
       ],
       "files": [
-        "src/(save|menu_save|menu_load)"
+        "src/([a-z]+/)*(save|menu_save|menu_load)"
       ],
       "also": [
         "button-map-on-the-field-vs-rule-cartridge",
@@ -291,7 +291,7 @@
         "tools/(gen/|check_select|mutation|android|player_files|data_stamp|setup|no_|rom_free|rooms_no|stages_no|layer_check|peekshots|input_prov|release/|vm_shared)"
       ],
       "files": [
-        "^(tools|android|assets|snes)/|src/(romview|launcher|player_files|assets|android|crash_report|ct_cpu_infra|datapack)"
+        "^(tools|android|assets|snes)/|src/([a-z]+/)*(romview|launcher|player_files|assets|android|crash_report|ct_cpu_infra|datapack)"
       ],
       "also": [
         "black-omen-after-zeal-vs-cartridge",

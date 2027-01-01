@@ -201,7 +201,7 @@ f2922 act-end  marleHP=5    (12 ->  5,  -7)
 ```
 Oracle: 4/5 every time. Ours: **7, 22, 8, 45, 8, 7, 7.**
 
-### 4.1 Defect #1 — POW 18 instead of 12 (`src/battle.c:1881-1888`)
+### 4.1 Defect #1 — POW 18 instead of 12 (`src/core/battle/battle.c:1881-1888`)
 
 ```c
 unsigned act2 = s[0xAEE4];                                 // $B18C -- the AI-decoded action id
@@ -219,7 +219,7 @@ oracle: base = 12*(4*2)/18 = 5 ;  5*(256-16)/256 = 4   -> 4 or 5      == measure
 ```
 **+75 % on every Hetake physical.** Marle: `8*(256-14)/256 = 7` vs the oracle's 4.
 
-### 4.2 Defect #2 — the variance range reads an UNSTAGED byte (`src/battle.c:1891`)
+### 4.2 Defect #2 — the variance range reads an UNSTAGED byte (`src/core/battle/battle.c:1891`)
 
 ```c
 dmg += battleRng(s, rom, s[ab + 0x36] / 3);   // + bonus rand(0..A36/3) (C1/E15E; RNG AF22)
@@ -249,7 +249,7 @@ CT_BATTLE_RNGTRACE=1 ... | grep -oE "max=[0-9]+" | sort | uniq -c
 So the same Hetake deals 7 or 45 depending purely on **which enemy slot it occupies** and what the
 field seed left in that byte — the exact shape of "the damage is too high".
 
-### 4.3 Also wrong: the staging over-copy (`src/battle.c:578`)
+### 4.3 Also wrong: the staging over-copy (`src/core/battle/battle.c:578`)
 
 ```c
 memcpy(s + b + 0x37, rec + 8, 15);   // rec+8.. -> block+0x37 stats
@@ -301,9 +301,9 @@ Measured live (`--monitor "7EB1D4:6,7EB1E4:6,7EAEE3:1,7EB18C:1" --from forest_ho
 `$FE` re-runs the condition walk and re-chooses a section (16 % move / 84 % attack). Over 4200 frames
 the oracle executes **7 op-00 turns interleaved with ~17 op-01 attacks** and never stalls.
 
-### 5.3 Why ours locks forever (`src/battle.c:946-976, 978-1030, 3936-3946`)
+### 5.3 Why ours locks forever (`src/core/battle/battle.c:946-976, 978-1030, 3936-3946`)
 
-1. `aiIsFiller()` (`src/battle.c:834`) classifies **op 0x00 as filler**.
+1. `aiIsFiller()` (`src/core/battle/battle.c:834`) classifies **op 0x00 as filler**.
 2. `battleAiExecSection()` therefore walks section 0's only entry, skips it as filler, wraps
    (`if (q >= actionEnd) { q = actionStart; }`), exhausts the 16-step guard and **returns 0**.
    It does **not** advance a saved IP, does **not** re-walk conditions, and does **not** touch
@@ -312,7 +312,7 @@ the oracle executes **7 op-00 turns interleaved with ~17 op-01 attacks** and nev
    (`blockIdx == h->aiArmBlk[slot] && h->aiArmBase[slot] > 0`) → back into (2) → 0.
 4. `battleOpenAction()` sees `op == 0` → `s[0xAFAB+atk] = s[0xB158+atk]; ... return;` — **no action
    window, therefore no span end, therefore `battleSpanEndArm()` (the only re-eval site, called at
-   `src/battle.c:4454` from the span-end path) never runs.**
+   `src/core/battle/battle.c:4454` from the span-end path) never runs.**
 
 ⇒ The moment `battleAiEval` arms **section 0** (16 % per evaluation: at combat start, or at any
 own-action span end), that enemy is silenced **for the rest of the battle**. Being hit does not
@@ -337,15 +337,15 @@ Over the same window the oracle lands **11** hits and never goes quiet.
 
 ## 6. FIX SPEC (mandate-safe; not code)
 
-All four are in `src/battle.c`. None of them is scene- or enemy-gated.
+All four are in `src/core/battle/battle.c`. None of them is scene- or enemy-gated.
 
-**F1 — stage the bytes FD/B438 actually stages** (`src/battle.c:578`, the `(iv)` enemy-block loop):
+**F1 — stage the bytes FD/B438 actually stages** (`src/core/battle/battle.c:578`, the `(iv)` enemy-block loop):
 `memcpy(b+0x37, rec+8, 15)` → `memcpy(b+0x37, rec+8, 12)` (FD/B4AF-B4BE `CMP #0C`) **plus**
 `memcpy(b+0x19, rec+20, 3)` (FD/B4C4-B4D3 `CMP #03`, `STA $5FC6,Y`). Also zero the enemy blocks'
 `+0x36` (or stop reading it — see F3); the ROM's battle-init clear leaves it 0 (`7E5FE3` 03→00 at f232).
 
 **F2 — resolve the enemy attack record through `$B18C`, not `$AEE4`**
-(`src/battle.c:1881-1886`, the `else` branch of `battleComputeDamage`). The ROM law (`C1/99BE`
+(`src/core/battle/battle.c:1881-1886`, the `else` branch of `battleComputeDamage`). The ROM law (`C1/99BE`
 `199BE`/`199FE`/`19A11`): the enemy action id is **0**, and becomes the **attacker's block+0x1B**
 only when the executed attack entry's **operand1 == 1**. In our terms, with `ab = battleBlock(atk)`:
 `act = (s[0xAEE4] == 1) ? s[ab + 0x1B] : 0;` and then the existing
@@ -354,12 +354,12 @@ This keeps GATO byte-identical (block-1 operand1 = 0 → rec 0 POW 12; block-2 o
 GATO `block+0x1B` = 1 → rec 1 POW 18) and turns the Hetake's POW 18 back into **12**.
 
 **F3 — the enemy variance range is `C1/C02A` of block+0x3D, not block+0x36/3**
-(`src/battle.c:1891`). Split the bonus by path: PC keeps `battleRng(atk36/3)` (`C1/E15E`); the enemy
+(`src/core/battle/battle.c:1891`). Split the bonus by path: PC keeps `battleRng(atk36/3)` (`C1/E15E`); the enemy
 uses `battleRng( ((s[ab+0x3D]*52 - (s[ab+0x3D]>>1)) >> 8) + 1 )` — i.e. `C02A(v)` then `ADC #02`
 (`C1/E2BD-E2CA`). For the Hetake that is `rand(0..1)`; for GATO (atk 7) `rand(0..2)`.
 
 **F4 — op-00 must be an EXECUTED op that advances the IP, and the section terminator must
-re-evaluate** (`src/battle.c:834 aiIsFiller`, `946 battleAiExecSection`, `978 battleAiRunTurn`,
+re-evaluate** (`src/core/battle/battle.c:834 aiIsFiller`, `946 battleAiExecSection`, `978 battleAiRunTurn`,
 `3936 battleOpenAction`). Canonical model, measured in §5.2: a per-enemy **saved IP `$B1D4,Y`**
 (committed mirror `$B1E4,Y`) walks the chosen section's entries; the executed op's handler sets
 `$B3B8` (attack → 0 = open the action window `C1/8DA4`; op-00 move → 2 = `C1/8E4A`), and `C1/8E4A`

@@ -4,7 +4,7 @@ r"""The field's four-sided window as what it is -- its corners -- against the li
     python tools/quad_intent_check.py [cases | scripts | scenes] [--jobs N]
 
 C0/21E1's entry 6 (op FE) asks C3/0EFA for a quad and HDMA channel 5 hands window 1 out line by line. The frame keeps both: the
-lines, which the picture is drawn from, and the corners (src/frame.h CtFrameQuad). With CT_QUADCHECK=1 Belthasar makes the lines
+lines, which the picture is drawn from, and the corners (src/core/frame.h CtFrameQuad). With CT_QUADCHECK=1 Belthasar makes the lines
 again from the corners alone, every frame the channel runs, and compares all 256.
 
   cases    a beam that opens (loc 0FE's), one closed by FF 9C, quads that begin, end or stay flat, one that crosses itself, corners

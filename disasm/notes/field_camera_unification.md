@@ -330,7 +330,7 @@ script's `E7 00 05` pan took 21 frames instead of 36. The seed now precedes `CtS
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **Camera bounds = the scroll mask** (`src/field.c`, header bytes 10-13, metatiles, inclusive): cam = clamp(pos -
+* **Camera bounds = the scroll mask** (`src/app/field.c`, header bytes 10-13, metatiles, inclusive): cam = clamp(pos -
   (128,112), mask), pinned at the mask origin on axes where the room is one screen or smaller (--checkfieldcam). As
   C0/7477-74A5 sets them, nothing clamped: `LDA $F6000A,X / BMI` -- bit 7 of byte 10 selects the whole map, $1A = $1C
   = 0 and $1B / $1D = $0BCB - 1 / $0BCD - 1 (BG1's size); otherwise bytes 10, 12, 11, 13 go to $1A, $1B, $1C, $1D as
@@ -342,16 +342,16 @@ script's `E7 00 05` pan took 21 frames instead of 36. The seed now precedes `CtS
   C0/7477 is: fn0's ops may write the page (loc 1A0's `4A 1C 1D 7E 05 / 4A 1D 1D 7E 10`, its camera's rows 05-10;
   MEASURED, leg 119: written after the init, the 00-1F of the record undid them and the pan `E7` started 6 rows off).
 
-* **The host's camera input** (`src/field.c`). field_camera_unification.md G.1.2: the lead's start-of-frame foot and
+* **The host's camera input** (`src/app/field.c`). field_camera_unification.md G.1.2: the lead's start-of-frame foot and
   this frame's post-collision scroll request, both handed to the VM camera tick (CtSceneCameraInput) before
   CtSceneTick. The request flows even while the lead is script-locked (the knockdown fall-pan); the move stays gated
   on !ctlLocked. leadStart is px/py, synced to the lead actor every frame (the actor's $1800 lags a frame and is (0,0)
   before the first SetActorPos).
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **The camera tick's header** (`src/ct_vm.c`, above `static int camS8(uint8_t v) { return (v >= 0x80) ? (int)v - 256 : v; }               // si`):
+* **The camera tick's header** (`src/core/room/ct_vm.c`, above `static int camS8(uint8_t v) { return (v >= 0x80) ? (int)v - 256 : v; }               // si`):
 
   ```
   ---- Field camera (disasm/notes/field_camera_unification.md) ----
@@ -362,7 +362,7 @@ and points here.
   C0/91AC seek/auto -> C0/93E1 accumulate and commit. All state lives in mem.s[$1D..].
   ```
 
-* **C0/9252-92C8, BG2's and BG3's accumulate** (`src/ct_vm.c`, above `uint8_t bgF[4] = { 0, 0, 0, 0 };                     // BG2's and BG3's crossings: $74 (do`):
+* **C0/9252-92C8, BG2's and BG3's accumulate** (`src/core/room/ct_vm.c`, above `uint8_t bgF[4] = { 0, 0, 0, 0 };                     // BG2's and BG3's crossings: $74 (do`):
 
   ```
   C0/9252-92C8: BG2 and BG3, the same accumulate. A layer whose bit is set in $1D36 is detached: it takes
@@ -375,7 +375,7 @@ and points here.
   Every add is an 8-bit `CLC / ADC`, so the sum wraps (the uint8_t cast).
   ```
 
-* **C0/9312-977x, BG2's and BG3's committers** (`src/ct_vm.c`, above `static const int acc[4] = { 0x1D3D, 0x1D3E, 0x1D3F, 0x1D40 };`):
+* **C0/9312-977x, BG2's and BG3's committers** (`src/core/room/ct_vm.c`, above `static const int acc[4] = { 0x1D3D, 0x1D3E, 0x1D3F, 0x1D40 };`):
 
   ```
   9312-93D0: extract whole pixels exactly like BG1 below (>>4 of the magnitude, the signed nibble
@@ -389,9 +389,9 @@ and points here.
   flag (`LDA #01 / STA $76`) and run first in the ROM, so these bits are OR'ed in after them (bg74..bg77).
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The camera's per-frame input (CtScene camReq / camLead)** (`src/ct_vm.c`, above `int camReqX, camReqY, camLeadX, camLeadY, camHaveLead;`):
+* **The camera's per-frame input (CtScene camReq / camLead)** (`src/core/room/ct_vm.c`, above `int camReqX, camReqY, camLeadX, camLeadY, camHaveLead;`):
 
   ```
   The camera (field_camera_unification.md part G). The VM keeps the DP=$1D00 scroll ($1D0A/$1D0E coarse +

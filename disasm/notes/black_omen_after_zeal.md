@@ -31,7 +31,7 @@ DA = $7F00DA, CE = $7F00CE (how the party comes to Lavos).
   circle; then the lines are drawn again at half height: from the centre's word ($19 = +18 * 2 + `$0356`) down, line k = line
   2k + 1; from the word before it up, the same; +22 / 2 lines each way, then +22 / 2 + 1 lines of 0001 (no window).
 
-An op with no `case` parks its object for ever (src/world.c obRun); a missing op 34 / 4E routine is stepped over. The second
+An op with no `case` parks its object for ever (src/core/world/world.c obRun); a missing op 34 / 4E routine is stepped over. The second
 passage's object stood at $7F:0C10, the first op 33.
 
 ## Measured: the port against the rule's cartridge

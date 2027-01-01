@@ -3,7 +3,7 @@ r"""The field's map worked out pixel by pixel from its layers, against the compo
 
     python tools/map_layers_check.py
 
-Runs Belthasar with CT_LAYERCHECK=1 (src/map_layers.c CtMapLayersCheck: every visible pixel of every field frame, nine
+Runs Belthasar with CT_LAYERCHECK=1 (src/render/map_layers.c CtMapLayersCheck: every visible pixel of every field frame, nine
 planes: the picture, each screen's pixel, coverage and level, the priority mask, the motion's layer) on
   attract   the demo to field frame 5000: the map's layers, and the tilemap's own cells
   waves     location 0F6 (BG3 scrolled a line at a time) with `$0139` = 0C poked at frame 200, the field effect that puts

@@ -6,7 +6,7 @@ replaced, run for run: what the player hears, sample for sample, and everything 
     python tools/snd_machine_cmp.py quick [--jobs N]  every Belthasar run of the regression suite's quick tier
 
 Each run twice, CT_AUDIO_SPC=ref (the vendored SPC700 and S-DSP, snes/apu.c) and CT_AUDIO_SPC=machine (the game's
-default), with CT_AUDIO_PCM (src/audio.c: the frames as played, 534 samples each); the two PCM files must be equal byte
+default), with CT_AUDIO_PCM (src/audio/audio.c: the frames as played, 534 samples each); the two PCM files must be equal byte
 for byte, the two stdouts equal line for line (but the line naming the engine), and the attract's last picture equal.
 A borrowed check's own output files are moved to build/_sndmach/<mode>/ so the runs never collide.
 

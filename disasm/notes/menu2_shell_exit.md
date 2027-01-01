@@ -45,7 +45,7 @@ by the coroutine fade `C2/83D0`: **+2 per yield = 7 frames in, -2 per yield = 8 
 give `menuSub` a per-"task" identity so it survives the animation frames, and add the two missing shell
 phases the ROM has and we do not: a **24-frame equip-entry hold with a second blip at its end**, and an
 **8-frame menu fade-out before the RTL** on close, followed by the existing field fade-in. On close it must
-also re-run the epilogue it already owns (`ctVmC2Epilogue` in `src/move.c`, = ROM C2/834D) and, when
+also re-run the epilogue it already owns (`ctVmC2Epilogue` in `src/core/room/move.c`, = ROM C2/834D) and, when
 `$7E:2980-82` changed inside the menu (our Form screen can do that), re-run the PC objects' init scripts
 (ROM C0/1A03 → C0/597D) instead of restoring the frozen actors verbatim.
 
@@ -321,7 +321,7 @@ the screen is a frozen image dimming for 8 frames.
 `X = $CD:6CEC + weaponId` -> gfx index; `X = $4B00 + idx*6`; returns `A = 5` (so MVN copies 6 bytes).
 
 **This whole epilogue is already implemented in the engine** as `ctVmC2Epilogue()` /
-`ctVmC2F5ED()` / `ctVmC2F958()` / `ctVmC2_82E1()` in `src/move.c` (lines ~671-745) — it was ported for the
+`ctVmC2F5ED()` / `ctVmC2F958()` / `ctVmC2_82E1()` in `src/core/room/move.c` (lines ~671-745) — it was ported for the
 C2/8C36 party gate. The menu exit is simply another caller.
 
 ### 2.8 The FIELD side of the exit: C0/1964 and the block copy
@@ -490,7 +490,7 @@ then `LDA #FF / TRB $0D9B / BNE skip` (an animation can suppress the cursor by I
               write its OAM position from the nav graph (C2/8B85: X+2, Y-1)
 ```
 Counter cycle 3,2,1,0,-1 -> toggle: **4 frames on / 4 frames off**, seeded `$0DA5 = 2`, `$0DA0 = 2` at
-`C2/8AE9-8AF2` so the three markers are out of phase. (`src/field.c`'s Item-screen
+`C2/8AE9-8AF2` so the three markers are out of phase. (`src/app/field.c`'s Item-screen
 `itBlink = !((menuT >> 2) & 1)` already matches this cadence.)
 
 ### 2.11 The screen builders and their yields (the answer to "which yields do the six screens take")
@@ -812,13 +812,13 @@ char 3 +3F..+41 = EB 00 FF  lvl+12=10
 
 ---
 
-## 5. IMPLEMENTATION SPEC (for `src/field.c` + `src/menu.c`)
+## 5. IMPLEMENTATION SPEC (for `src/app/field.c` + `src/core/menu/menu.c`)
 
 The engine does **not** need a real coroutine. Every yield in the six screens is either (a) a fixed-length
 animation loop with a counter the ROM keeps in RAM, or (b) a 1-frame gap. Model it as an explicit
 *pending-resume* record on the menu state machine.
 
-### 5.1 New state (next to `menuPhase/menuScreen/menuStatSub` at `src/field.c:7058-7073`)
+### 5.1 New state (next to `menuPhase/menuScreen/menuStatSub` at `src/app/field.c:7058-7073`)
 
 ```c
 int menuSubBE;        // $7E:00BE -- the DISPATCHER's substate. menuScreen/menuStatSub already carry this
@@ -871,7 +871,7 @@ handler becomes a switch on `menuResume`. Only these continuations exist for the
 
 ### 5.4 Equip entry (hole #1) — the concrete change
 
-`src/field.c` currently does `menuStatSub = 1` and sets `menuEquipRise` ad hoc. Replace with the ROM's
+`src/app/field.c` currently does `menuStatSub = 1` and sets `menuEquipRise` ad hoc. Replace with the ROM's
 counter:
 ```
 on A in screen 1/3 char-select:
@@ -900,7 +900,7 @@ three:
 
 1. **kill the transient tasks** — in our terms: cancel any in-flight animation (`menuSlide`, the fade task),
    because `C2/82B6 LDA #FF / JSR C2/8255` kills everything before the exit fade.
-2. **the epilogue `C2/834D`** — call the already-ported `ctVmC2Epilogue()` (`src/move.c:~737`; it is
+2. **the epilogue `C2/834D`** — call the already-ported `ctVmC2Epilogue()` (`src/core/room/move.c:~737`; it is
    `static`, so expose it, e.g. `CtVmMenuExitEpilogue(uint8_t* mem7E, const uint8_t* rom, long romLen)`).
    It rewrites `$7E:21BA/21DA/21FA` (weapon gfx rows from `$D1:4B00`), `$7E:041B`, `$7E:04A4-04A8`
    (FF/F958) and `$7E:2857-285B` (C2/82E1). On every state this repo can drive it recomputes identical
@@ -1069,30 +1069,30 @@ parked (Y E0) from the setup frame on.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The party reconcile C0/1A03 (`src/field.c`).** The party reconcile, C0/1A03. C0/1A1B compares $2980-82 with the
+* **The party reconcile C0/1A03 (`src/app/field.c`).** The party reconcile, C0/1A03. C0/1A1B compares $2980-82 with the
   shadow $0194-0196. Equal: only the positions are put back. Changed: every PC object is respawned (its fn0 re-run,
   C0/597D) so its PC loader re-reads $2980 and picks its slot and sprite; then the saved positions go by slot into the
   objects the new $0197/$0199/$019B name. This is the general post-menu / post-battle reconcile, so a Form exchange
   shows without a scene reload. The shadow is the one the location's load wrote (C0/0C34-0C44) and the last reconcile
   refreshed (C0/1A5D-1A6D), not the party at the menu's open: a scene that changed the party before the menu leaves it
   for the menu's exit.
-* **The positions' restore C0/1A6F-1A97 (`src/field.c`).** C0/1A6F-1A97, by slot X = 0, 2, 4: `LDA $97,X / BMI skip /
+* **The positions' restore C0/1A6F-1A97 (`src/app/field.c`).** C0/1A6F-1A97, by slot X = 0, 2, 4: `LDA $97,X / BMI skip /
   TAY`, then the three WORDS the open stashed go into the object the table names NOW: $7F1D09,X -> $1800,Y, $7F1D0F,X
   -> $1880,Y, $7F1D15,X -> $0C00,Y. The whole 1/16 px word comes back, its sub-pixel nibble with it: a respawned
   object (placed by its arrival arm) takes the slot's old position exactly, 0x0DFF and not 0x0DF0. An object whose
   words still read the stash (no exchange: the menu moves nobody) is left as it stands -- the store writes the words
   it has -- unless it has no position of its own yet (a respawned object whose arrival arm wrote the same words).
-* **C0/B192 at the menu's exit (`src/field.c`).** Then C0/B192 (`197B` / `19F9` / the shop's `0D30 JSR C0/B192`, each
+* **C0/B192 at the menu's exit (`src/app/field.c`).** Then C0/B192 (`197B` / `19F9` / the shop's `0D30 JSR C0/B192`, each
   right before its C0/2824): D = $1B00, `LDA $7F2000 / LDX #00 / LDY #00 / STX $00,Y / INY / INY / DEC A / BNE` --
   every object's staging counter $1B00,X := 0, the 8-bit count and index as the ROM's -- and `BRL C0/E935` (the arena
   owners $0BC0-0BC7 := 80). The sweep below (C0/B0E6) zeroes the counter only of an object it admits; one the respawn
   hid (C0/4293, $1100,X := 80) kept the 80 of before the menu and passed the draw gate. MEASURED, playthrough leg 156
   (the Form screen at loc 1D0): `$1B0E` 80 -> 00 by C0:B1A7 at f37942, the port's stayed 80.
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **C0/597D leaves the visit countdown $1001,X** (`src/ct_vm.c`, above `s->wait = 0; s->waitObj = -1; s->waitPrio = 0;           // (C0/597D: no $1001 write)`):
+* **C0/597D leaves the visit countdown $1001,X** (`src/core/room/ct_vm.c`, above `s->wait = 0; s->waitObj = -1; s->waitPrio = 0;           // (C0/597D: no $1001 write)`):
 
   ```
   (The visit countdown $1001,X is left as it is: C0/597D-59D8 writes $1180, $7F:0580-0900 and $1C00 and nothing else,

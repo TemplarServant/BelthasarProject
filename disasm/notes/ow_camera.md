@@ -1,7 +1,7 @@
 # M3-B: Overworld camera / scroll -- RE COMPLETE, ported, BYTE-EXACT
 
 Validated: `ct.exe <rom> --checkowcam saves/ow_w0.state` -> **4500/4500 shadow words over 750
-frames (R/D/L/U + 4 diagonals + idle), 0 mismatches** vs the live oracle. Port: `src/world.c`.
+frames (R/D/L/U + 4 diagonals + idle), 0 mismatches** vs the live oracle. Port: `src/core/world/world.c`.
 Demo: `build/ct_world.exe` (SDL; arrows pan the real 1000 AD map with the byte-exact camera).
 
 ## Scroll shadow map (NMI copy C2:01D8-0211, every frame)
@@ -84,7 +84,7 @@ RE'd via trace-from-savestate (`--trace N --from <state>` + tools/disasm65816.py
   continuation while held), $0282 run-bits via 39AE.
 - **The auto-joypad is PIPELINED 1 frame**: the $F8 the mover reads in frame N was latched
   the previous vblank (validator feeds prevHeld; same gotcha as the field CtReadJoypad RE).
-- Port: src/world.c CtWorldMoverSeed/CtWorldMoverFrame/CtWorldProp. ct_world.exe now WALKS
+- Port: src/core/world/world.c CtWorldMoverSeed/CtWorldMoverFrame/CtWorldProp. ct_world.exe now WALKS
   the player (arrows, real terrain collision, camera follows; C toggles free-cam).
 - The other prop reader C2/62ED ($01*0x30 indexing = 48 bytes/row over $7E7200, desc[0x13])
   = the location/exit trigger map -- M3-D.
@@ -92,7 +92,7 @@ RE'd via trace-from-savestate (`--trace N --from <state>` + tools/disasm65816.py
 ## TILEMAP STREAMING -- RE COMPLETE, ported, BYTE-EXACT
 Validated: `ct.exe <rom> --checkowstream saves/ow_w0.state` -> **3,280,000 words over 800
 frames (8 phases), 0 mismatches**: BOTH full 64x32 tilemaps (VRAM $6000 BG1 / $6800 BG2,
-2048 words each) compared EVERY frame vs the oracle, plus scrolls. Port: src/world.c
+2048 words each) compared EVERY frame vs the oracle, plus scrolls. Port: src/core/world/world.c
 CtWorldStreamSeed/CtWorldStreamFrame. ct_world.exe now composes the view PPU-style from the
 STREAMED tilemaps (per-pixel char fetch + palette + flips) -- the final selftest view FNV is
 IDENTICAL to the old whole-map prerender crop after an 11-crossing walk.

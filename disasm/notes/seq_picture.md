@@ -1,11 +1,11 @@
 # The sequence stages' picture, native (2026-10-17)
 
 The user's decision (2026-10-17): the `$C3` sequence stages (the race, entry 3, Lavos's fall, the Epoch into the shell, the Day
-of Lavos, the ending) get a NATIVE compositor, not the vendored PPU (src/seq_ppu.c, which keeps drawing the translated attract
+of Lavos, the ending) get a NATIVE compositor, not the vendored PPU (src/verify/seq_ppu.c, which keeps drawing the translated attract
 stages until they go native). Six stages are ported as logic only (stage 1, their picture black); this is the picture's
 foundation, shared by all of them.
 
-## 1. The compositor (src/seq_pic.c)
+## 1. The compositor (src/render/seq_pic.c)
 
 A stage draws by writing the display registers ($2100-$213F) in its NMI and per scanline through HDMA, and by filling VRAM,
 CGRAM and OAM. A `CtSeqPic` holds those: the arrays, the last byte written to each register, and the hardware's latches the
@@ -46,7 +46,7 @@ reads VRAM back through $2139 (the read buffer's one-word lag: the first word co
 CtSeqStageNmiHooks, C3/08D0) writes INIDISP $80 and HDMAEN 0 before the hooks, HDMAEN = `$038C` and INIDISP = `$038D` (or $80)
 after them; a script's `FB` (C3/0C5F) writes its register. A host gives the stage a picture through `CtRaceIo.pic`.
 
-## 4. The race (src/seq_racepic.c) -- DONE for the story race (2026-10-17)
+## 4. The race (src/core/stages/seq_racepic.c) -- DONE for the story race (2026-10-17)
 
 `ct.exe --racepiccmp <state> <btnscript> <handoff> <operand> <frames>` lays the native stage against the oracle NMI by NMI from
 Johnny's `FF 00` (saves/race_re/race_user.state, A at f30, the hand-off at f65): VRAM, CGRAM, OAM, the registers, the HDMA
@@ -93,7 +93,7 @@ compositor draws the sides too (seq_pic.h g_seqPicWideSide, snes/ppu.c's window 
 survive): a sprite past x 255, a repeated source row (a zoom past 1), a column step's carry, $449C's LSR carry, a score on a
 step's exact value at the finish.
 
-IN PLAY (2026-10-17): the field gives the race its picture (src/field.c g_racePic, reset when the race opens) and draws
+IN PLAY (2026-10-17): the field gives the race its picture (src/app/field.c g_racePic, reset when the race opens) and draws
 it after each NMI (CtSeqStagePicStep, then CtSeqStagePicDraw). The user's drive in the port is the cartridge's pixel for pixel at the field's alignment
 (port P = cartridge `--peek` P+2): port f400 / 2760 = cartridge f402 / 2762, 57344 / 57344 each
 (race-story-picture-midrace-in-the-port-vs-oracle, race-story-picture-finish-in-the-port-vs-oracle). That needed the opening
@@ -101,7 +101,7 @@ priced whole: the song $2C's post inside the setup (`JSR $375F`, its JSL C7/0004
 host's driver takes, 10177261 cycles here, so the stretch is 73 frames -- the cartridge's (f66 -> the first NMI at f139);
 without it the port opened 29 frames early.
 
-## 5. Entry 3 from the story (src/seq_entry3pic.c) -- DONE (2026-10-17)
+## 5. Entry 3 from the story (src/core/stages/seq_entry3pic.c) -- DONE (2026-10-17)
 
 `FF 23`, the night panorama after the Blackbird (sequence_table.md sec. 7.2 / 14). `--racepiccmp` runs any stage whose picture
 is ported, by its operand (`... ff23_handoff_f25.state 0:3000 0 23 600`); the setup's NMI is found the same way for every stage
@@ -139,7 +139,7 @@ were the seed's, cut inside the load's ramp C0/2848 (field_load_fade_in.md sec. 
   the cartridge's from the first frame: the ramp's frames the seed skipped (sequence_table.md sec. 14).
 Not exercised: the mosaic ($C4 is 0 on the story's arm).
 
-## 6. Entry 4, Lavos falls (src/seq_entry4pic.c) -- DONE (2026-10-17)
+## 6. Entry 4, Lavos falls (src/core/stages/seq_entry4pic.c) -- DONE (2026-10-17)
 
 `FF 24` (sequence_table.md sec. 15): mode 7 (the planet's map and characters), the stars (OAM, the logic's $579B) and Lavos
 burning in (task $56EB, C3/0D5E's list $7E:56FD at y $70). The setup $7E:53BB: packet $2D's bytes split into nibbles through
@@ -157,7 +157,7 @@ Lavos to the pixel; the stars differ because they come from C3/02DD over the fie
 (the port's tele301_req, the cartridge's s301_c1_hp1) leave it differently (`entry4-story-picture-in-the-port-vs-oracle`, a
 ratchet).
 
-## 7. Entry 7, the Day of Lavos (src/seq_entry7pic.c) -- DONE (2026-10-17)
+## 7. Entry 7, the Day of Lavos (src/core/stages/seq_entry7pic.c) -- DONE (2026-10-17)
 
 `FF 07` (sequence_table.md sec. 16): mode 3, the planet, the sparkles and the text "BUT... THE FUTURE REFUSED TO CHANGE.". The
 setup $7E:6248: `$0303-$0305` = $7F:0200 ($89ED); packet $63's 2bpp characters widened to 4bpp through WMDATA by $66B0 (two bytes
@@ -174,7 +174,7 @@ op's own frame -- the script clears glb[170] bit 5 ($7F:00AA, C0/6BCE) on the fr
 **Equal on every frame** to the console's reset (995 NMIs; `entry7-picture-native-vs-oracle`; unseeded the same picture). **In
 play**: 300 frames after the op the whole frame is the cartridge's at P+2 (`entry7-story-picture-in-the-port-vs-oracle`).
 
-## 8. Entry 6, the Epoch into the shell (src/seq_entry6pic.c) -- DONE (2026-10-17)
+## 8. Entry 6, the Epoch into the shell (src/core/stages/seq_entry6pic.c) -- DONE (2026-10-17)
 
 `FF 26` (sequence_table.md sec. 17). **Part 1 (2026-10-17)**, VRAM / CGRAM / HDMA the cartridge's from the first NMI to the END
 (`entry6-picture-native-vs-oracle`, a ratchet): the setup $7E:78DD -- packet $66 as the mode-7 characters (VRAM's high bytes from
@@ -210,7 +210,7 @@ the same picture). **In play**: 429 frames after the op the whole frame is the c
 (`entry6-story-picture-in-the-port-vs-oracle`). Not exercised: CMP $2137's low byte deciding a carry, a sprite past x 255 in
 $3A97, a circle's edge past $FF.
 
-## 9. The ending (src/seq_endingpic.c) -- all four entries DONE (2026-10-17)
+## 9. The ending (src/core/stages/seq_endingpic.c) -- all four entries DONE (2026-10-17)
 
 One setup, $7E:8538, for entries 10 / 11 / 14 / 15 (sequence_table.md sec. 13); its logic is seq_ending.c.
 
@@ -311,7 +311,7 @@ compared in play (no drive reaches them: the oracle walked the `glb[$6D]` branch
 ## 10. The tables, read once a frame (2026-12-24)
 
 `CtSeqPicLinesFill` walks the HDMA tables as the hardware does and writes down what each line's transfer hands out
-(`CtFrameStageLines`, src/frame.h: the register and the byte, in order; line 0 is the transfer before the first line). It is the
+(`CtFrameStageLines`, src/core/frame.h: the register and the byte, in order; line 0 is the transfer before the first line). It is the
 only reader of the tables. `CtSeqPicStep` takes that record and no memory of the stage's.
 
 **The step and the drawing.** `CtSeqPicStep` draws nothing: it leaves in the picture what the stage's code reads back (the
@@ -368,11 +368,11 @@ Not the cartridge's: a player option (settings.h `interpolate`, off in every hea
   scroll (13 bits), the windows' four edges. A sprite moves when its entry kept its tile / attribute word and its size bit
   and neither frame parks it under the picture (y 224-239). A change past `g_seqPicBetweenReach` (32 px) takes the frame's
   value. Whole pixels; the brightness, the fixed colour and the memories are the frame's.
-- **The gate.** The host (`hostSeqFrame`, src/field.c) redraws each stage frame at t = 256 and draws between only when
+- **The gate.** The host (`hostSeqFrame`, src/app/field.c) redraws each stage frame at t = 256 and draws between only when
   that is the frame shown, byte for byte: a picture something else finished (entry 5's line-211 IRQ, a frame the gate
   warp held) is shown still, as before.
 - **The art past the edge** (2026-12-23). Entry 3 (the Blackbird, with the scene adjustments or the Steam margins) and entry 6
-  (the Epoch, in any widescreen) draw their sides from `src/scene_art.c` through `g_seqPicArt`; until then such a frame was
+  (the Epoch, in any widescreen) draw their sides from `src/mods/scene_art.c` through `g_seqPicArt`; until then such a frame was
   shown still. The record keeps which art the frame drew with, and the frame between asks it as the frame did: each line in
   order (layer -2, under the registers between), then the pixels, so a side stands with the layer it belongs to. The art keeps
   a few values from the lines (entry 3: the sky lines' and the planet's V scroll), so the frame's own lines are shown to it

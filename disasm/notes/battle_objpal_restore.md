@@ -7,7 +7,7 @@
     wram $993C change #3 differs: cartridge f699 0A0C0E0000000800000000, port f580 0A0C0EFFFFFF02FFFFFFFF
 
 The port wrote FF into `$993C+c` of every EMPTY combatant slot; the cartridge keeps 00 there all fight. The source was
-the port's own end-of-action block in `battleAdvanceAction` (src/battle.c, "HOST LIFETIME, not a ROM claim"): with no
+the port's own end-of-action block in `battleAdvanceAction` (src/core/battle/battle.c, "HOST LIFETIME, not a ROM claim"): with no
 action live and `ascOwnsFlash` set it copied `$9888+c` into `$993C+c` for all eleven combatants. An empty slot's
 `$9888` is FF (the boot's "absent" marker), so the copy put FF into its `$993C`.
 

@@ -15,7 +15,7 @@ Nothing of the driver is kept in this file or in the repository: the listing is 
   --follow          list only what is reachable from these entry points (branches, jumps, calls followed; a
                     `PUSH A / PUSH A / RET` style dispatch is not, so give its tables with --table)
   --table           word tables of code addresses (ADDR = the table, COUNT = words): each word is an entry point
-  --coverage        a file of `ADDR COUNT` lines (CT_SPC_COVERAGE, src/audio.c): executed instructions are marked
+  --coverage        a file of `ADDR COUNT` lines (CT_SPC_COVERAGE, src/audio/audio.c): executed instructions are marked
                     with their count, the rest with `.`
 
 The opcode table is the SPC700's (Sony's mnemonics, as fullsnes writes them). Its lengths are graded against the

@@ -4,7 +4,7 @@ r"""The field's animation under a battle, port against the cartridge: the attrac
     python tools/battle_field_anim_cmp.py
 
 The arena is the field's own layers, and the field's machines keep running under the fight (the derivation is in the
-comments of src/battle.c battleNmiTail / CtBattleTailFrame and src/field.c fieldBattleIrqTiles):
+comments of src/core/battle/battle.c battleNmiTail / CtBattleTailFrame and src/app/field.c fieldBattleIrqTiles):
   - the tiles: the battle's IRQ D1/FE97 runs FD/E022 on every frame whose $7C is odd (and $CD02 clear), $7C being the
     count the fight's NMI D1/E77C steps (D1/E7E7), zeroed where D1/F1B0 installs that NMI (D1/F253);
   - the colours: FD/E39C, the objslot records at $0520.., from the fight's NMI (CD/09BF) and from the exit tail's NMI

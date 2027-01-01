@@ -6,7 +6,7 @@ located by the attract-divergence agent at loc 1B0 (the vortex, the Epoch's cock
 ## 1. What the OAM builder reads
 
 Each object's two halves take their OBJ priority from `$0C00,X` (top) and `$0C01,X` (bottom), X = obj × 2 (C0/CE84 /
-CE8F; the port's byte-exact `src/oam.c` reads exactly these). $30 = priority 3 (in front of mode 1's BG priority-1
+CE8F; the port's byte-exact `src/render/oam.c` reads exactly these). $30 = priority 3 (in front of mode 1's BG priority-1
 tiles), $20 = 2 (behind them), lower values lower still. The pair is **written** by the ROM at specific moments and
 otherwise keeps its value — it is not a function of the frame.
 
@@ -84,17 +84,17 @@ placement's 20 30, and loc 01B's fade frame lost 96 px). The lead at scene 5's b
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The lead's pair as his template took it** (`src/field.c`). ...as the lead's template took them, like every
+* **The lead's pair as his template took it** (`src/app/field.c`). ...as the lead's template took them, like every
   object's below (move.c CtAnimShownPrio): the step commit's store (C0/9D62) is on the screen only from his next
   template. MEASURED on the rule's cartridge, playthrough leg 26 (walking up into a door; from the state cut on
   f7200): `$0C02` / `$0C03` = 20 20 on f7270 while his four pieces, OAM 36-39, still carry attribute 3A -- priority 3,
   in front of the door frame's priority tiles (words 71xx / 31xx) -- on pictures f7272-f7275; the port put him behind
   them (23 px each).
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **C0/9DC3's WRAM half (CtSceneArrivalPriorities)** (`src/ct_vm.c`, above `void CtSceneArrivalPriorities(CtScene* sc, int onMap, uint8_t z6a, uint8_t p6e, uint8_t p6`):
+* **C0/9DC3's WRAM half (CtSceneArrivalPriorities)** (`src/core/room/ct_vm.c`, above `void CtSceneArrivalPriorities(CtScene* sc, int onMap, uint8_t z6a, uint8_t p6e, uint8_t p6`):
 
   ```
   C0/9DC3 (BRL from C0/5926, the end of the load's object pass): its WRAM half. The host (field.c
@@ -106,9 +106,9 @@ and points here.
     9E0E-9E1D  the other two ($0199, $019B): both halves = $6F
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **Op 0x8E, the sprite-priority byte (vmOp8E)** (`src/ct_vm.c`, above `static void vmOp8E(Mem* m, CtVmActor* a, int obj, uint8_t v) {`):
+* **Op 0x8E, the sprite-priority byte (vmOp8E)** (`src/core/room/ct_vm.c`, above `static void vmOp8E(Mem* m, CtVmActor* a, int obj, uint8_t v) {`):
 
   ```
   Op 0x8E (C0/4C74): the sprite-priority byte. `4C7C STA $0F80,X` stores the operand, then BIT #80 picks the
@@ -116,5 +116,5 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   $0C01,X := (($7E7000,X & #40) >> 2) | #20 (via $D9, 4CA8) and $0C00,X := (($7E7040,X & #40) >> 2) | #20 (4CA3).
   FIXED (C0/4CB7-4CD4): $0C01,X := op & #30 (4CBB); $0C00,X := (op << 4) & #30 (4CC6). Both arms end
   `$0F01,X := #FF / STZ $1601,X`. $0F80 bits 2-3 pick the OAM write group (C0/B334), $0C00/$0C01 the two halves'
-  OBJ priority (C0/CE84/CE8F); src/oam.c reads those bytes.
+  OBJ priority (C0/CE84/CE8F); src/render/oam.c reads those bytes.
   ```

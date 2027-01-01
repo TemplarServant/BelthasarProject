@@ -358,7 +358,7 @@ python tools/romdis.py 1ECC0 0xC0 0 0    # death path: dead flag (ED04) / zero c
 
 The battle_sim census (disasm/notes/battle_sim_census.md sec. 4) found the next action opening one 4-frame menu pass
 before the cartridge in ~220 fights. Two mechanisms, both measured on the rule's cartridge with tools/battle_sim.py
-(hp=1, A mashed); ported in src/battle.c.
+(hp=1, A mashed); ported in src/core/battle/battle.c.
 
 ### 1. A zeroed record stays in the confirm FIFO
 

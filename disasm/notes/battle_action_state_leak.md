@@ -133,12 +133,12 @@ pinned by `field-battle-slot3-enemy-renders` on a one-byte variant of the forest
 ## Source notes (moved out of the source, 2026-12-10)
 
 
-* **CC/F06B's WRAM clears, instruction by instruction** (comment in `src/battle.c`, M8/X8): `LDX #8C / STZ $5D80,X /
+* **CC/F06B's WRAM clears, instruction by instruction** (comment in `src/core/battle/battle.c`, M8/X8): `LDX #8C / STZ $5D80,X /
   DEX / BPL` = `$5D80..$5E0C` (the interpreter's `$5D80` store file -- `$5D9B` is the background program's run flag --
   and the ladder's own bytes), `LDX #0A / LDA #FF / STA $A014,X / STZ $A3D4,X / STZ $A4A4,X / STZ $A4AF,X / STZ
   $A0DC,X / DEX / BPL` (the eleven roles to FF), and `STZ $9876` (the script's end-action count).
 
-* **JSL C1/0000 (C0/18A7): the host starts fresh on every fight** (`src/field.c`, the `memset(h, 0, sizeof *h)` before
+* **JSL C1/0000 (C0/18A7): the host starts fresh on every fight** (`src/app/field.c`, the `memset(h, 0, sizeof *h)` before
   CtBattleBegin). The module starts from its own init on every fight (its work state cleared -- CtBattleBegin's clears
   stand in for the parts of that init the WRAM staging lacks); the host is the port's half of that per-fight state, so
   it starts fresh there too. Kept from one fight to the next, the Dragon Tank's script interpreter ($asc*, anim*, the

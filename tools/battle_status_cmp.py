@@ -10,7 +10,7 @@ r"""The battle's status machinery, port against the rule's cartridge, from the s
 
 GATO's fight (saves/battle_re/gato_wait.state, the field before the A that starts it) on both sides: the cartridge is
 build/ct.exe under the rule (CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1) with PEEK_POKE and the scenario's ROM
-patches applied in memory (CT_ROM_MEMPATCH, src/rom_verify.h) to the verified dump; the port is build/Belthasar.exe
+patches applied in memory (CT_ROM_MEMPATCH, src/assets/rom_verify.h) to the verified dump; the port is build/Belthasar.exe
 --scene 6 --loadwram <the same WRAM> --walkscript a:8 with CT_ROM and CT_BATTLE_MEMMON (battle frames; the
 cartridge's frame = the port's + OFF below, disasm/notes/battle_status_pipeline.md sec. 9.3). The ROM patches
 (disasm/notes/battle_status_pipeline.md sec. 9.5), applied in memory on both sides:
@@ -38,7 +38,7 @@ OFF = 227                                           # cartridge frame - port bat
 if os.environ.get('CT_ORACLE_NMION_HOLD', '1') != '0': OFF = 228
 # ...and under the infinitely fast CPU (CT_ORACLE_NMION_HOLD=1 + CT_ORACLE_IFAST=1, the rule's model): the cartridge's
 # fight comes 17 frames sooner (C1/0000 at f222 in every model; the band seed `$CA1E = FF` f279 against f296: the boot's
-# setup and its upload's CPU side are held) and the port's 11 sooner (its arm CT_BHUD_ARM_FRAME - 11, src/battle.c
+# setup and its upload's CPU side are held) and the port's 11 sooner (its arm CT_BHUD_ARM_FRAME - 11, src/core/battle/battle.c
 # battleBootBandArm), so the offset is 221, as tools/gato_logical_cmp.py measures on the fixture. Every frame below
 # moves with its side: the cartridge's presses and windows by CS, the port's presses by PS.
 CS, PS = 0, 0
@@ -59,7 +59,7 @@ ROM = os.path.join(ROOT, 'Chrono_Trigger_USA_SNES.sfc')
 
 
 def mempatch(tag):
-    """The scenario's ROM patches as CT_ROM_MEMPATCH (src/rom_verify.h): both programs load the user's verified dump
+    """The scenario's ROM patches as CT_ROM_MEMPATCH (src/assets/rom_verify.h): both programs load the user's verified dump
     and apply them in memory after the check -- no altered ROM file is ever written."""
     if not tag:
         return {}

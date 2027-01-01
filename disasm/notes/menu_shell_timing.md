@@ -396,7 +396,7 @@ image). Outputs are in `x_*_luma.txt` and `shop_*_luma.txt`.
 
 ---
 
-## 9. PORTED (2026-09-24) -- src/field.c's menu phases
+## 9. PORTED (2026-09-24) -- src/app/field.c's menu phases
 
 User queue item "model the menu shell's open/close timing". The port opened every menu at the switch with the screen
 live at once (about 20 frames early) and closed it straight into the field's fade-in. Now:
@@ -504,7 +504,7 @@ level, the flag, C2/D266's DEX scan of `$FF:D024` for the chapter, the chapter's
 each a vector `JMP` of 18 -> C2/58B2 -> C2/5DC4): per glyph a fixed 5DC4 prologue/epilogue and C2/5E36's 24 row calls,
 each C2/5E89 = head 120 + (odd code 120 | even 72) + 176 + the arm of `$6A` = pen & 7 (0: 264; 1-4: 308 + 12 n; 5-7:
 408 + 62 (8 - n)); the pen advances by `$C2:60E6`. Every instruction's cost is LakeSnes's, the trace's base per PC
-(tools/cycle_costs.py). The port (src/menu_cost.c, `Belthasar --menucost`) and its Python twin (tools/vwf_cost_proto.py)
+(tools/cycle_costs.py). The port (src/core/menu/menu_cost.c, `Belthasar --menucost`) and its Python twin (tools/vwf_cost_proto.py)
 match the cartridge's C2/D156 to the cycle on five batteries (check menu-open-slot-scan-cycles-vs-oracle).
 
 field.c prices the stretch at C for the field's callers (X, op C8) and uses S0 wherever it used C+16 (C+15: `$0407`,
@@ -527,7 +527,7 @@ location-load model + 190 lines, rounded up) gave 38 / 36: the model's C0/286C c
 lines, measured on door loads) left out the objects C0/B0E6 DRAWS after a menu -- 4 on loc $082, 8 on loc $005,
 ~52,000-70,000 cycles each -- and C0/0A50's BG3 builder (298,554 + a $1000-byte upload) where the map has one.
 
-The walk (src/field_cost.c, `Belthasar --reloadcost`; its Python twin tools/pass_cost_proto.py; every block's cost
+The walk (src/core/room/field_cost.c, `Belthasar --reloadcost`; its Python twin tools/pass_cost_proto.py; every block's cost
 read off the beam traces by tools/pass_cost_consts.py, arms no trace ran priced by the KEY of an executed instruction
 -- opcode, widths, the region its operand lands in -- tools/ctlib/costtab.py):
 
@@ -573,7 +573,7 @@ cartridge's stretch is 13,189,458 cycles = 38.022 F and its first `INC $19` is t
 line 0 or on the read (snes.c): the stretch starts at phase 0 -- a vblank's start -- so after floor(C / F) boundaries
 its remainder is measured from a vblank's start, and inside the 37 vblank lines (37 x 1,324 non-refresh cycles) the
 flag is still up and the wait falls through in that frame. W = floor(C / F) + (rem + 18 >= 48,988 ? 1 : 0)
-(src/field_cost.h ct_nmi_wait_frames; +18 the LDA's read after its fetches): 082 38.184 -> 39, 005 36.186 -> 37, the
+(src/core/room/field_cost.h ct_nmi_wait_frames; +18 the LDA's read after its fetches): 082 38.184 -> 39, 005 36.186 -> 37, the
 walk 38.022 -> 38 -- all three the cartridge's.
 
 ### 10.2 The fade-in is drawn from the RELOADED field (2026-09-26) -- user defect #21
@@ -582,7 +582,7 @@ C0/2824's iterations (`INC $19 / JSR C0/881E / JSR C0/00DE / JSR C0/EC60`) let t
 C0/01A5 rebuilt, the camera C0/7506/7553 put on the arrival tile `$0102/$0103`, the objects C0/286C drew. The port
 re-presented the frame its menu froze at the OPEN, then cut to the live field: on a menu opened mid-walk the camera
 jumped at the fade's end ("the screen jumps"), and even standing still 16,306 px of every fade frame were the stale picture's.
-src/field.c's `fieldResume` now runs the field's own frame for those 15 frames with the scheduler, the controller and
+src/app/field.c's `fieldResume` now runs the field's own frame for those 15 frames with the scheduler, the controller and
 the input frozen and the ramp as the brightness; left: the drawn objects' frames (C0/B127 `$1681 = 0` for the fade),
 313-353 px. Check menu-resume-fade-in-vs-oracle (tools/menu_resume_cmp.py).
 
@@ -660,7 +660,7 @@ steps under the fade (leg 55 f2880-f2886: the lamp's ring and flame, 335 px a fr
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-From `src/field.c` (fieldMenuFadeT0).
+From `src/app/field.c` (fieldMenuFadeT0).
 
 * **The menu entry's fade starts from the field's brightness.** C0/1943-1956 / C0/0CCE-0CE8: `LDA $19 / BEQ / BMI -> the
   switch, else DEC $19` once a frame, so it runs from the brightness the field has (a script that already faded to black
@@ -669,15 +669,15 @@ From `src/field.c` (fieldMenuFadeT0).
   value the picture shows) -- a --scene seed may carry a stale $0119 byte under a lit field. --menutest (a battle capture
   opened straight into the menu, never faded in) keeps the whole 15-step fade it was pinned with: vm = NULL.
 
-Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/app/field.c`; the code keeps the ROM reference and points here.
 
-* **`menuClockKept`: the frames whose handler reaches no C2/F28D** (`src/field.c`, above `int menuClockKept = 0;`).
+* **`menuClockKept`: the frames whose handler reaches no C2/F28D** (`src/app/field.c`, above `int menuClockKept = 0;`).
   1 = this frame's handler reaches no C2/F28D (the clock into the tilemap, $7E:3390): the TIME cells on screen are the
   last build's. C2/F28D has four callers in bank C2 (9A3A, A0B7, A238, D3AA): the ribbon's Equip hover runs 9A3A only
   on a frame with no A (9A26 BMI), no B (9A28 BVS) and no move (9A2F BNE); the member select reaches C2/A22F (A238)
   only through C2/9D17-9D58, i.e. not on its A / Right frame (9C4C), its B frame (9C6D JMP C2/9A98, whose C2/9B71
   rebuild is C2/A101) or inside C2/9DAF's loop; the screen's build frame C2/9C31 -> C2/A11A runs none.
-* **The entry fade's picture is the field's own frame (`fieldEntry`; legs 156, 144)** (`src/field.c`, above `int fieldEntry = (menuPhase == 1 && menuT < 15 && !inWorld && f.vm != NULL);`).
+* **The entry fade's picture is the field's own frame (`fieldEntry`; legs 156, 144)** (`src/app/field.c`, above `int fieldEntry = (menuPhase == 1 && menuT < 15 && !inWorld && f.vm != NULL);`).
   ...and the entry fade into a menu the same way (C0/0CCE's `DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60` for
   op C8's shop, exchange, save point, loader and naming; C0/1949's `DEC $19 / JSL FD/C2C1 / JSR C0/EC60` for X and Y):
   the main loop halts in that loop, but the field's NMI goes on shipping the live page `$7E:2200` to CGRAM and its
@@ -687,7 +687,7 @@ Detail that stood as comments in `src/field.c`; the code keeps the ROM reference
   them two frames later; leg 144 (f46466-f46481, a shop): CGRAM follows `$7E:2200` a frame later, VRAM and OAM stand.
   The port had scaled the frozen frame (5101-7016 px a picture). The edge frame (menuT's first) joins them after
   the arms below, which only learn of the open there.
-* **P and S0 at the menu's switch** (`src/field.c`, above `{ long rl = 0; const uint8_t* rom = CtBattleRom(&rl);`).
+* **P and S0 at the menu's switch** (`src/app/field.c`, above `{ long rl = 0; const uint8_t* rom = CtBattleRom(&rl);`).
   P = S0 + the screen's substate 0 (menu_shell_timing.md sec. 2.3, on the logical oracle): the ribbon's tab
   builder yields twice on tabs 0/1/4/5 and once on 2/3 (C2/A0AC / A0BD); the shop's C2/DACA is CPU work the
   logical oracle without the rule rolls into 4 frames.
@@ -695,13 +695,13 @@ Detail that stood as comments in `src/field.c`; the code keeps the ROM reference
   caller's arm, C2/8000's mode test, C2/D156 over the battery (a save's title and checksum are 0.83 of a
   frame), C2/816A over the roster: 16 with no save, 17 with one, 19 with three.
 
-* **The shell's prelude and the mode-1 open (`src/field.c`, the menu block).** The mode-3 shell is up: C0/1958 ->
+* **The shell's prelude and the mode-1 open (`src/app/field.c`, the menu block).** The mode-3 shell is up: C0/1958 ->
   C0/1960 JSL $C2:8000 -> C2/8040 BNE -> C2/8064 -> C2/8068 JSR C2/8096, the five-command prelude, all in one frame.
   The C0/1943 fade before it is silent (bank $FD holds no JSL $C7:0004 site), so this is the open's first sound.
   C2/8133, inside the mode-1 open: the packed config $2990-92 is unpacked into the twelve working bytes $0D86..$0D91,
   and the screen build C2/C3B5 / C2/C43A lays the 21-cell nav table at $7E:9380 plus the checkbox mirror (both
   menu-lifetime state).
-* **The init chain's RAM and the direct page (`src/field.c`, the menu block).** The init chain's RAM, in its own order
+* **The init chain's RAM and the direct page (`src/app/field.c`, the menu block).** The init chain's RAM, in its own order
   (menu_shell_timing.md section 2.2): C2/940D's WRAM fill zeroes $0C00-1DFF on C+1; C2/8133 unpacks the config and
   C2/8139 -> C2/9875 cleans the bag and rewrites the seven sheets at C+15; the shop's substate 0, C2/D52B -> C2/DACA,
   runs at S0. $0C00-1DFF is safe to fill because both callers put their own block back at the RTL (menuStash). The
@@ -713,18 +713,18 @@ Detail that stood as comments in `src/field.c`; the code keeps the ROM reference
   stash (C2/2E72, kOwStash[0]). Not modelled: the pad block $00F0-$00FF, which the fill zeroes too and the menu's NMI
   (C2/8473) rebuilds from S0 with its own repeat reload $FC -- the port's latch runs through the chain and keeps its
   bytes; and the fill's last range ($2E00-FFFF), which the cartridge's reload rebuilds and the port keeps live.
-* **The ribbon's blip and the hover builder (`src/field.c`, the ribbon).** C2/9A2F BNE ->9A45 / C2/9A45 STA $0411 /
+* **The ribbon's blip and the hover builder (`src/app/field.c`, the ribbon).** C2/9A2F BNE ->9A45 / C2/9A45 STA $0411 /
   C2/9A73 JSR C2/EAC2: the blip belongs to the tab changing, not to the press. Up/Down are silent here by data: the
   ROM's 6-byte nav records at $7E:9382 name the record itself as its own up/down neighbour, so $54 never differs from
   $0411. C2/9A70 JSR C2/9B54 builds the new tab's hover with yields (2 for tabs 0/1/4/5, 1 for 2/3, the shell's own P,
   menu_shell_timing.md), and the picture keeps the old hover until it completes. The blip follows the builder.
-* **The reload's character DMA and the animated tiles (`src/field.c`).** 01C3 C0/0960 -> C0/6D2F: the location's
+* **The reload's character DMA and the animated tiles (`src/app/field.c`).** 01C3 C0/0960 -> C0/6D2F: the location's
   BG1/BG2 characters DMA'd to VRAM $2000 again (the menu wrote over them), the animated records' slots with them:
   until each record's next step (FD/E022) the picture shows the tileset's own graphics there, not the frame the anim
   stood on at the open. The scene's characters are the VRAM image's again. MEASURED, playthrough leg 07 (the shop on
   loc 005): VRAM $30C0/$3290/$3390/$4600 hold the anim's frame at the open (f876), the tileset's at f1050 after the
   reload; the fountain changes at f1077.
-* **The main loop under a menu's fade (`src/field.c`, fieldHeld).** ...and on the frames a fade into or out of a menu
+* **The main loop under a menu's fade (`src/app/field.c`, fieldHeld).** ...and on the frames a fade into or out of a menu
   holds the loop (fieldHeld: C0/0CCE for op C8's screens, C0/1949 for X and Y, C0/2824's resume): the iteration is the
   fade's own, so the box machine's typewriter (C0/1F87 state 6) types nothing. MEASURED on the rule's cartridge,
   playthrough leg 113 (`Got 1 Lapis!` and a shop): C0/00C7 has no visit on f47022-f47036 and the box stands at `Got 1
@@ -734,9 +734,9 @@ Detail that stood as comments in `src/field.c`; the code keeps the ROM reference
   -- ran once, on the iteration that entered the loop (the only `JSR C0/18D9` is C0/00A1, the only `JSR C0/0C76`
   C0/00A4), so the loop's later frames have no head either.
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `if (r[0x0117] & 0x40) { h.ip = ip; h.carry = 0; h.ok = 1; break; }   // 375B / 377D TYX / CLC`:
+* `src/core/room/move.c`, above `if (r[0x0117] & 0x40) { h.ip = ip; h.carry = 0; h.ok = 1; break; }   // 375B / 377D TYX / CLC`:
 
   ```
   C0/3757: request / ack / park, the shape of op 0x04's call-and-wait, all in bank $C0:

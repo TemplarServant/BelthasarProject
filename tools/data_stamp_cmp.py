@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""The data's revision stamp, as the build reads it (src/assets.c CtAssetsFileCurrent, the launcher's test).
+r"""The data's revision stamp, as the build reads it (src/assets/assets.c CtAssetsFileCurrent, the launcher's test).
 
     python tools/data_stamp_cmp.py [ct_assets.dat]
 

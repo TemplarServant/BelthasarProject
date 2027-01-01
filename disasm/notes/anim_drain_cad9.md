@@ -8,7 +8,7 @@ do not confuse `$0BC0` with `$0B00`/`$0B80`).
 `C0/CEF5`, §9 class 2 `C0/D4F7`), tile halves (§10, §12) and the pixel copy (§11); §7 adds the
 release `C0/B701` and the FIFO order `C0/CA76`, §3 the four-slot arena `E952`–`EA62`.
 `--sweepcad9` excludes **nothing**: 165888/165888 over every class and all nine staging legs, plus
-567/567 arena states. `src/move.c`.
+567/567 arena states. `src/core/room/move.c`.
 
 **THE ENTIRE TREE IS PORTED AND GRADED, WITH NOTHING EXCEPTED.** The six class-0/1/2 OAM emitters
 land in §13 and §14; class 3’s `C0/C73A` — the last one, and the one whose carry this file twice
@@ -476,7 +476,7 @@ from correct code.
 
 All four earlier acceptance drivers were re-run against the widened sweep and still report zero
 holes: **71 mutations across five drivers**, with one known exception — `--sweepdrain`'s SEC branch,
-stated in `src/move.c`.
+stated in `src/core/room/move.c`.
 
 ---
 
@@ -528,7 +528,7 @@ right rather than merely untested.
 `$7F` base plus a high tile index would carry into bank `$80`, which `romRead24` does not map.
 
 Across the whole `C0/CAD9` family there are now **85 acceptance mutations in six drivers**, with one
-known exception: `--sweepdrain`'s SEC branch, stated in `src/move.c`.
+known exception: `--sweepdrain`'s SEC branch, stated in `src/core/room/move.c`.
 
 ---
 
@@ -585,7 +585,7 @@ staging legs, both class-2 geometries, the 2 KB pixel pool, the upload queue and
 unreachable. That is the fourth sweep running whose gap was a constant input.
 
 The family is now **106 mutations across seven drivers**, with one known exception:
-`--sweepdrain`'s SEC branch, stated in `src/move.c`. Four of the older drivers' anchors broke again
+`--sweepdrain`'s SEC branch, stated in `src/core/room/move.c`. Four of the older drivers' anchors broke again
 when `ctAnimStage` was split into `ctAnimRec`/`ctAnimAppend`/`ctAnimTemplate`; they were re-anchored
 and re-verified.
 
@@ -817,7 +817,7 @@ The arithmetic every other class obeys (`(cls+1)*4`) is **wrong here**, in both 
 `C0/B5CB` pushes the same six high bytes in the same order (`PHA` them backwards, `PLA` them
 forwards), so the draw pass's per-class entry count is a table read off the four arms — **1 / 2 / 3
 / 6** — never computed from the class number. That is now `ENT[4]` in `CtAnimDrawPass`, `GRP[4]` in
-`src/oam.c` and in `--verifyframe`'s priority injection.
+`src/render/oam.c` and in `--verifyframe`'s priority injection.
 
 ### `C0/C6E7` walks FORWARD
 
@@ -915,10 +915,10 @@ CA94 CMP #00F0 / BPL    ; unchanged                  |
 CA99 CMP $6B / BCS CAD6 ; the ROM's own line         /
 ```
 
-`src/ct_vbeam.h`: ENTRY = 0x38 (56), STEP = 0x20 (32) — values of the rule, of the cartridge's own order (the entry
+`src/core/room/ct_vbeam.h`: ENTRY = 0x38 (56), STEP = 0x20 (32) — values of the rule, of the cartridge's own order (the entry
 lines and a visit's cost above), not tuned to a picture. At `$6B = 0x78` a pass makes **two** visits. The oracle reads
 them at C0/CA82-CA90 under `CT_ORACLE_VIRTUAL_BEAM` (snes/snes.c `snes_readBBus`, any `g_ctVirtualBeam` mode); the port's
-live VM calls `CtAnimDrainPass(..., -1)` (src/ct_vm.c, C0/00D6), whose V is the same expression.
+live VM calls `CtAnimDrainPass(..., -1)` (src/core/room/ct_vm.c, C0/00D6), whose V is the same expression.
 
 ### What the deadline needed that the port never stored: `$6B` itself
 
@@ -1060,7 +1060,7 @@ sprites, which the host draws apart from this loop.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The host's read of $0F01,X; class 3** (`src/field.c`). Render from $0F01,X. The ROM's anim drain (C0/CA76 ->
+* **The host's read of $0F01,X; class 3** (`src/app/field.c`). Render from $0F01,X. The ROM's anim drain (C0/CA76 ->
   C0/CAD9, in CtSceneTick's frame legs) writes each object's current OAM assembly frame to $0F01,X every tick, and the
   OAM builder (oam.c CtDecodeSpriteAssembly) reads that byte. With the legs live the NPC frame is the drain's; the
   host ticker (animTickActor, a C model of C0/C98A/CA0F) is the fallback for hosts without the ROM image. (The lead PC
@@ -1073,15 +1073,15 @@ sprites, which the host draws apart from this loop.
   writes its $FF sentinel to $0F01,X (A902) without re-staging, so the cartridge keeps drawing frame 0 under that $FF
   (e.g. the Dragon Tank's body, loc 01C).
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **The drain's call in the tick and CT_DRAINQTRACE** (`src/ct_vm.c`, above `if (legsOn()) {`):
+* **The drain's call in the tick and CT_DRAINQTRACE** (`src/core/room/ct_vm.c`, above `if (legsOn()) {`):
 
   ```
   ---- C0/00D6 `JSR C0/CA76`: the drain, once per frame ----
   C0/CA76 is called only from 00D6 (not per object; the per-object visit C0/CAD9 is inside it).
-  The pass's deadline is the virtual beam (scanline -1; move.c CtAnimDrainPass, src/ct_vbeam.h; see CLAUDE.md,
+  The pass's deadline is the virtual beam (scanline -1; move.c CtAnimDrainPass, src/core/room/ct_vbeam.h; see CLAUDE.md,
   the zelda3 model, and disasm/notes/anim_drain_cad9.md sec. 16): the V the ROM reads at CA88/CA8C advances with
   the pass's visits and CA99 stops it at line $6B, two visits a pass. The oracle reads the same V under
   CT_ORACLE_VIRTUAL_BEAM.
@@ -1089,9 +1089,9 @@ and points here.
   the $1081,X links) before and after, and the visits; CT_DRAINQTRACE_ADDR=<hex>:<hexlen>,... appends WRAM bytes.
   ```
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `typedef struct { int dOff; int wOff; int n; int wIdx; } CtBlitSeg;`:
+* `src/core/room/move.c`, above `typedef struct { int dOff; int wOff; int n; int wIdx; } CtBlitSeg;`:
 
   ```
   C0/CC3F-CC76: the pixel copy and its two copiers (disasm/notes/anim_drain_cad9.md sec. 11). Each tile is a word of
@@ -1110,7 +1110,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
     word: D5C4 D6F4 D7A1 DACE
   ```
 
-* `src/move.c`, above `static uint8_t g_ctAnimShown[64];`:
+* `src/core/room/move.c`, above `static uint8_t g_ctAnimShown[64];`:
 
   ```
   CCB6-CDBE: the OBJ template at $7F4802 + $1700,X, once per sprite. `pieces` 8-byte entries, five bytes written:
@@ -1125,7 +1125,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   FF = no template since the scene's init.
   ```
 
-* `src/move.c`, above `// C0/B788 (reposition) and C0/B8CA (instantiate): class 0's two OAM emitters; anim_drain_cad9.md se`:
+* `src/core/room/move.c`, above `// C0/B788 (reposition) and C0/B8CA (instantiate): class 0's two OAM emitters; anim_drain_cad9.md se`:
 
   ```
   ---- C0/B701 (the release) and C0/CA76 (the FIFO drain) ----
@@ -1136,7 +1136,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   C0/B701's three JSR E9E2 / E9FF / EA1F are the only callers of the 1/2/3-slot frees.
   ```
 
-* `src/move.c`, above `static int ctOamClamp(int cls, int mode, int isRep, int d, int sy) {`:
+* `src/core/room/move.c`, above `static int ctOamClamp(int cls, int mode, int isRep, int d, int sy) {`:
 
   ```
   C0/B788 (reposition) and C0/B8CA (instantiate): class 0's two OAM emitters; anim_drain_cad9.md sec. 13-14 has the
@@ -1149,7 +1149,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   `sy` = the screen Y.
   ```
 
-* `src/move.c`, above `static int ctOamEmitClass3(uint8_t* r) {`:
+* `src/core/room/move.c`, above `static int ctOamEmitClass3(uint8_t* r) {`:
 
   ```
   ---- C0/C73A: class 3's emitter and its whole release (anim_drain_cad9.md sec. 15) ----
@@ -1166,7 +1166,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   eight bytes of wrapping bank $7F.
   ```
 
-* `src/move.c`, above `int T = (r[0x1201 + idx] & 3) + 1;                       // B703-B714 (class 3 falls out below)`:
+* `src/core/room/move.c`, above `int T = (r[0x1201 + idx] & 3) + 1;                       // B703-B714 (class 3 falls out below)`:
 
   ```
   C0/B701. Its only caller is C0/B309 (JSR B701 / B30C BCC ->B30F / B30E RTS), so the carry is the draw gate:
@@ -1182,7 +1182,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   $0F01 or $0F00.
   ```
 
-* `src/move.c`, above `void CtObjRebuildLive(uint8_t* r, const uint8_t* rom, int romLen, int idx) {`:
+* `src/core/room/move.c`, above `void CtObjRebuildLive(uint8_t* r, const uint8_t* rom, int romLen, int idx) {`:
 
   ```
   C0/CB0A, the drain's twin, reached only by the two BRLs that end the battle epilogue (C0/086E, C0/0902;
@@ -1194,7 +1194,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   records into needs them. `$6D` is the caller's (C0/0868 / C0/08FC STY $6D).
   ```
 
-* `src/move.c`, above `void CtObjFightPoseTiles(uint8_t* r, const uint8_t* rom, int romLen, int idx) {`:
+* `src/core/room/move.c`, above `void CtObjFightPoseTiles(uint8_t* r, const uint8_t* rom, int romLen, int idx) {`:
 
   ```
   A MODEL, not a ROM routine: the OBJ tiles a fight leaves in an object's VRAM slot. The battle's animator uploads each
@@ -1208,7 +1208,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   the field right after a fight (class 0: leg 26; class 1: the attract's bridge, loc 0AD, after its fight).
   ```
 
-* `src/move.c`, above `void CtObjStageBig(uint8_t* r, const uint8_t* rom, int romLen, int idx) {`:
+* `src/core/room/move.c`, above `void CtObjStageBig(uint8_t* r, const uint8_t* rom, int romLen, int idx) {`:
 
   ```
   C0/E12A, a 24-piece sprite's (class 3) staging, called by the enemy loader (C0/47E5) and the reload chain (C0/0212):

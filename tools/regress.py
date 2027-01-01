@@ -208,7 +208,7 @@ def run_check(check, root=ROOT, extra_env=None):
             env["CT_ORACLE_CACHE_ALIAS"] = root + "|" + ROOT
     for k, v in (check.get("env") or {}).items():
         env[k] = str(v)
-    # The player's battery save (the working folder's ct_sram.srm, src/field.c fieldSramPath) is no check's input: a
+    # The player's battery save (the working folder's ct_sram.srm, src/app/field.c fieldSramPath) is no check's input: a
     # save there changes the menu checks' timing (a fresh clone has none), and a check that saved would write over it.
     # A check that wants a save names it (CT_SRAM); every other one reads a blank cart from a file of its own under
     # build/, made anew each run.
@@ -218,7 +218,7 @@ def run_check(check, root=ROOT, extra_env=None):
         if os.path.exists(sram):
             os.remove(sram)
         env["CT_SRAM"] = sram
-    # Nor are the player's options (ct_settings.ini beside the executable, src/settings.c CtSettingsPath), which an
+    # Nor are the player's options (ct_settings.ini beside the executable, src/platform/settings.c CtSettingsPath), which an
     # interactive run reads -- the attract's checks (--scene 433) are such runs: every check plays the game with its
     # options at their defaults, whatever the shell names, unless it names a file itself.
     if "CT_SETTINGS" not in (check.get("env") or {}):
@@ -808,7 +808,7 @@ def do_mutate(data, names, jobs=0):
     A check may declare the edits that are supposed to break it:
 
         "mutations": [
-          {"file": "src/field.c", "find": "<exact substring>",
+          {"file": "src/app/field.c", "find": "<exact substring>",
            "replace": "<substring>", "why": "restores the rear-up gate"}
         ]
 

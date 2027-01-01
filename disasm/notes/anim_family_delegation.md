@@ -7,7 +7,7 @@ note records what was measured, what moved, what it exposed, and what is still o
 
 ## 1. What was wrong, measured
 
-`src/ct_vm.c step()` kept the whole scripted-animation state in private C fields (`animMode`,
+`src/core/room/ct_vm.c step()` kept the whole scripted-animation state in private C fields (`animMode`,
 `animIl`, `animLoops`, `animBusy`, `animOpState`, `animOpAddr`) and ended a BLOCKING `0xAB`/`0xB7`
 when the RENDERER said its own playback was over (`CtSceneAnimFinished`, called from field.c's
 `animTickActor` and from `--vmdiff`'s `VMDIFF_ANIM=1` mimic). The ROM ends it on one byte:
@@ -39,11 +39,11 @@ Measured cost of the private copy, on the scene-8 GATE cutscene seeded at the pe
 
 ## 2. What moved
 
-* **`src/move.c` `CtVmAnimFamily(r, script, ip, idx, out)`** — the seven arms (0xAA/0xAE/0xB3/0xB4,
+* **`src/core/room/move.c` `CtVmAnimFamily(r, script, ip, idx, out)`** — the seven arms (0xAA/0xAE/0xB3/0xB4,
   0xAB/0xB7, 0xAC) lifted VERBATIM out of `CtFieldRunnerOne`'s switch; the only edit is the operand
   reads, which go through `script` (the live VM's body is host memory, not `$7F:2001`) exactly as
   `CtVmItemFamily`'s do. The switch cases now call it; `--sweepops` stays 12600/12600.
-* **`src/ct_vm.c step()`** — the anim arm calls the body on the flat image and then DERIVES the
+* **`src/core/room/ct_vm.c step()`** — the anim arm calls the body on the flat image and then DERIVES the
   renderer's C fields from the bytes (`ctAnimSyncActor`: mode from `$1780,X`, index from `$1680,X`,
   the once-id from `$1781,X`, the held frame from `$1301,X`, the cursor from `$1681,X`, busy from
   `$7F0B01,X`). The same helper is the WRAM seed's derivation (`CtSceneSeedFromWram`) and the init
@@ -213,9 +213,9 @@ the checks that guarded it now put a reset back at the RETURN.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `int CtVmAnimFamily(uint8_t* r, const uint8_t* script, int ip, int idx, CtHRet* out) {`:
+* `src/core/room/move.c`, above `int CtVmAnimFamily(uint8_t* r, const uint8_t* script, int ip, int idx, CtHRet* out) {`:
 
   ```
   ---- The animation family: C0/2E67 (0xAA), 2E8F (0xAE), 2E87 (0xB3), 2E8B (0xB4), 2E9A (0xAB), 2F01 (0xB7),
@@ -225,7 +225,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   are read through `script` as in CtVmItemFamily. Returns 1 if `script[ip]` is in the family (and fills *out).
   ```
 
-* `src/move.c`, above `r[0x1680 + idx] = 0x00;                               // 2E93`:
+* `src/core/room/move.c`, above `r[0x1680 + idx] = 0x00;                               // 2E93`:
 
   ```
   C0/2E8F: a fourth entry into the same tail. Unlike 0xB3/0xB4 (LDA #imm / BRA ->2E6D) it stores $1680,X
@@ -239,7 +239,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   $1780 is the anim mode the drain tree branches on (and op 0xAC gates on).
   ```
 
-* `src/move.c`, above `r[0x1680 + idx] = 0x01;                               // 2E6F with A = 1`:
+* `src/core/room/move.c`, above `r[0x1680 + idx] = 0x01;                               // 2E6F with A = 1`:
 
   ```
   The third entry into the shared tail:
@@ -257,9 +257,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   targets 2E6D. No operand.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The renderer's view of a scripted animation (ctAnimSyncActor)** (`src/ct_vm.c`, above `static void ctAnimSyncActor(CtVmActor* a, const uint8_t* w, int x) {`):
+* **The renderer's view of a scripted animation (ctAnimSyncActor)** (`src/core/room/ct_vm.c`, above `static void ctAnimSyncActor(CtVmActor* a, const uint8_t* w, int x) {`):
 
   ```
   The renderer's view of an object's scripted animation, derived from the bytes the anim family writes
@@ -270,7 +270,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   VM's completion test is the byte, in CtVmAnimFamily (C0/2EA2).
   ```
 
-* **A RETURN leaves the animation alone (leg 121)** (`src/ct_vm.c`, `vmSchedOp`'s op 0x00 arm):
+* **A RETURN leaves the animation alone (leg 121)** (`src/core/room/ct_vm.c`, `vmSchedOp`'s op 0x00 arm):
 
   ```
   A RETURN to idle ends the port's walk mark (hasTask) and writes no byte of the move: `$1A01,X`, `$1900,X` and
@@ -287,7 +287,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   queue (C0/C9A6: the object already the tail), one frame behind for the rest of the leg (95-200 px every 7).
   ```
 
-* **The animation family in the VM** (`src/ct_vm.c`, above `uint8_t* W = (uint8_t*)sc->mem; int X = obj * 2;`):
+* **The animation family in the VM** (`src/core/room/ct_vm.c`, above `uint8_t* W = (uint8_t*)sc->mem; int X = obj * 2;`):
 
   ```
   ---- The animation family: C0/2E67 (0xAA), 2E9A (0xAB), 2F71 (0xAC), 2E8F (0xAE), 2E87 (0xB3), 2E8B (0xB4),

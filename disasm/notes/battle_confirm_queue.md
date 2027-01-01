@@ -6,7 +6,7 @@ nothing; canonically the confirmed attack should be SCHEDULED and fire when the 
 
 **Verdict (both halves proven):**
 - **(A) OUR BUG is real and reproducible** — a *boundary race* in the deferred-confirm path. `battleMenuFrozen`
-  (src/battle.c) does NOT commit the confirm; it merely LATCHES it into the shared `h->pendEdges` A-bit, which
+  (src/core/battle/battle.c) does NOT commit the confirm; it merely LATCHES it into the shared `h->pendEdges` A-bit, which
   the tick gate drains into `step F` — a path that is unreachable / already-consumed on **exactly three frames
   per enemy action span** (the two GATO-dispatch frames + the one span-end frame). A confirm pressed on any of
   those frames is **silently and permanently dropped**; the PC stays in target-select and must press A again.
@@ -23,13 +23,13 @@ ROM/oracle-cited; writer PCs = the PC after the store retires.
 
 ---
 
-## (A) OUR BUG — the deferred-confirm BOUNDARY RACE (src/battle.c)
+## (A) OUR BUG — the deferred-confirm BOUNDARY RACE (src/core/battle/battle.c)
 
 ### A.1 The code path that drops the A
 
 The target-select confirm reaches TWO different places depending on whether an action is animating:
 
-**Not frozen** (`$A013`==0) — the tick gate `step F`, target-select branch (`CtBattleTick`, src/battle.c:1534-1543):
+**Not frozen** (`$A013`==0) — the tick gate `step F`, target-select branch (`CtBattleTick`, src/core/battle/battle.c:1534-1543):
 ```c
 } else {                              // --- TARGET-SELECT ($9609==1)
   int dir = ...;
@@ -37,11 +37,11 @@ The target-select confirm reaches TWO different places depending on whether an a
   else if (tB) { s[0x9609] = 0; ... }                                            // B -> CANCEL
 }
 ```
-`tA` here is drained from `h->pendEdges` at the tick (src/battle.c:1411-1414), and this whole block is gated on
-**`if (!h->actActive)`** (src/battle.c:1494).
+`tA` here is drained from `h->pendEdges` at the tick (src/core/battle/battle.c:1411-1414), and this whole block is gated on
+**`if (!h->actActive)`** (src/core/battle/battle.c:1494).
 
-**Frozen** (`$A013`==1) — `battleMenuFrozen` is called from the freeze gate (src/battle.c:1400) and its
-target-select branch merely DEFERS (src/battle.c:637-642):
+**Frozen** (`$A013`==1) — `battleMenuFrozen` is called from the freeze gate (src/core/battle/battle.c:1400) and its
+target-select branch merely DEFERS (src/core/battle/battle.c:637-642):
 ```c
 } else {                              // TARGET-SELECT: enemy nav + confirm(DEFER)/cancel
   int dir = ...;
@@ -56,9 +56,9 @@ the logic-tick drain. **Three frames per span** make that hand-off fail:
 
 | drop frame | what happens | why the confirm is lost |
 |---|---|---|
-| **GATO-dispatch tick** (our f415) | `step D` (src/battle.c:1467) opens the enemy action → `actActive=1`, `$A013=1` (`battleOpenAction`, src/battle.c:1150) **before** `step F` runs that same tick | the confirm was drained from `pendEdges` on this tick (`tA=1`, `pendEdges=0` at src/battle.c:1414) but `step F` is skipped by `if(!h->actActive)` (src/battle.c:1494) → the drained A is discarded |
+| **GATO-dispatch tick** (our f415) | `step D` (src/core/battle/battle.c:1467) opens the enemy action → `actActive=1`, `$A013=1` (`battleOpenAction`, src/core/battle/battle.c:1150) **before** `step F` runs that same tick | the confirm was drained from `pendEdges` on this tick (`tA=1`, `pendEdges=0` at src/core/battle/battle.c:1414) but `step F` is skipped by `if(!h->actActive)` (src/core/battle/battle.c:1494) → the drained A is discarded |
 | **frame before that tick** (our f414) | the A edge is latched into `pendEdges` here, its *draining* tick is the f415 dispatch tick | same as above — drained on the dispatch tick, `step F` skipped |
-| **span-end frame** (our f572) | at frame top `$A013`==1 so the top-of-frame latch is **skipped** (`if(!s[0xA013])`, src/battle.c:1362); then `battleAdvanceAction` clears `$A013` mid-frame (src/battle.c:1208); then the freeze gate `if(s[0xA013])` is **also** skipped (src/battle.c:1400) → `battleMenuFrozen` is NOT called | the frame's raw A edge is neither latched (top-latch skipped) nor handled (freeze pass skipped); `pendEdges` never receives it → lost |
+| **span-end frame** (our f572) | at frame top `$A013`==1 so the top-of-frame latch is **skipped** (`if(!s[0xA013])`, src/core/battle/battle.c:1362); then `battleAdvanceAction` clears `$A013` mid-frame (src/core/battle/battle.c:1208); then the freeze gate `if(s[0xA013])` is **also** skipped (src/core/battle/battle.c:1400) → `battleMenuFrozen` is NOT called | the frame's raw A edge is neither latched (top-latch skipped) nor handled (freeze pass skipped); `pendEdges` never receives it → lost |
 
 Every frame from **416 through 571** works (the confirm is latched by `battleMenuFrozen` mid-freeze and drained
 cleanly at freeze-end → dispatch at f574). Only the 3 boundary frames drop it. That narrow window is exactly the
@@ -195,7 +195,7 @@ mode-independent (`battle_loop.md` §F). So the confirm-during-freeze scenario i
 exactly as the ROM does — then ANIMATE the committed action when the execution engine is free. This removes the
 `pendEdges` latch-then-drain that owns all three drop frames.
 
-### C.1 State to add (src/battle.h `CtBattleHost`)
+### C.1 State to add (src/core/battle/battle.h `CtBattleHost`)
 - `int schedAtk[3];` + `int schedTgtSlot[3];` + `int schedN;` — a small FIFO of **committed-but-not-yet-animated
   PC actions** (attacker combatant idx + the enemy SLOT captured at confirm). Party-size (≤3) because after
   Crono confirms, `$95D5` advances to Marle who may ALSO confirm during the same freeze (a second commit) — the
@@ -220,30 +220,30 @@ Refactor the current `battleOpenAction` (which conflates dequeue + damage-comput
 ### C.3 Where each runs (in `CtBattleTick`)
 - **Confirm dispatch to `battleCommitPcAction`:** invoke it wherever an A edge is seen while `$9609==1`, from a
   path that runs EVERY frame regardless of `$A013`/`actActive`:
-  - in `battleMenuFrozen`'s target-select branch, REPLACE `h->pendEdges |= CT_BIN_A;` (src/battle.c:640) with
+  - in `battleMenuFrozen`'s target-select branch, REPLACE `h->pendEdges |= CT_BIN_A;` (src/core/battle/battle.c:640) with
     `battleCommitPcAction(h, cur);`
-  - in the not-frozen tick `step F` target-select branch (src/battle.c:1537), REPLACE the direct
+  - in the not-frozen tick `step F` target-select branch (src/core/battle/battle.c:1537), REPLACE the direct
     `s[0x9609]=0; battleOpenAction(h,cur);` with `battleCommitPcAction(h, cur);`
   - fix the SPAN-END frame hole so `battleMenuFrozen` still owns the confirm on the frame `$A013` clears:
     capture `int wasFrozen = s[0xA013];` at the top of `CtBattleTick` **before** `battleAdvanceAction`, and gate
-    BOTH the top-of-frame edge latch (src/battle.c:1362) AND the freeze pass (src/battle.c:1400) on `wasFrozen`
+    BOTH the top-of-frame edge latch (src/core/battle/battle.c:1362) AND the freeze pass (src/core/battle/battle.c:1400) on `wasFrozen`
     (not the post-advance `s[0xA013]`). This routes the span-end frame's raw A edge into `battleMenuFrozen` →
     `battleCommitPcAction` instead of dropping it.
-- **`battleDispatchScheduled(h)`:** call once per frame just before the enemy-turn `step D` (src/battle.c:1467),
+- **`battleDispatchScheduled(h)`:** call once per frame just before the enemy-turn `step D` (src/core/battle/battle.c:1467),
   gated `!h->actActive`. This makes a committed PC action the next thing to animate the instant the current
   freeze clears — matching the oracle's f644 dispatch after the f636 freeze-end. (Enemy actions in `step D` keep
   calling the enemy dispatch, which never touches the queue.)
 
 ### C.4 Interaction with the queue and the freeze
 - The **queue** advance now happens at COMMIT (like the ROM f524), so the next PC's command box opens during the
-  freeze (fixes A.3). `battleAdvanceAction`'s span-end block already does NOT dequeue (src/battle.c:1205-1206) —
+  freeze (fixes A.3). `battleAdvanceAction`'s span-end block already does NOT dequeue (src/core/battle/battle.c:1205-1206) —
   correct, since the commit dequeued.
 - The **freeze** ($A013) still serializes ANIMATION: `battleDispatchScheduled` is gated `!actActive`, so exactly
   one action animates at a time; the committed action waits out the current freeze and fires at its end. The
   `$A013` action-freeze / ATB-timer semantics are otherwise untouched (a pure input-routing change).
 - **MASHA** (`CT_BATTLE_MASHA`, tick-level synthetic A) must be routed through the SAME
   `battleCommitPcAction` + `battleDispatchScheduled` so its behavior is preserved; because MASHA never presses A
-  during a freeze (the freeze gate returns before the MASHA tick code, src/battle.c:1400 vs 1415), its commits
+  during a freeze (the freeze gate returns before the MASHA tick code, src/core/battle/battle.c:1400 vs 1415), its commits
   all happen un-frozen and dispatch the same frame — but the commit→dispatch split can shift the victory frame by
   a few frames, so **re-verify determinism + identical per-hit damage/HP and re-pin `field-battleloop-gato` /
   `field-battlewait-gato`** after implementing (the DAMAGE/turn-order logic is unchanged; only input routing).
@@ -299,10 +299,10 @@ python tools/romdis.py 11600 170     # the confirm handler C1/1626 DEC $9609 + C
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
-* **The confirm's commit, the demo battle's turn and C1/C830-C8F6 (above `battleTechC82D`, src/battle.c).**
+* **The confirm's commit, the demo battle's turn and C1/C830-C8F6 (above `battleTechC82D`, src/core/battle/battle.c).**
 
       ---- The target-select confirm is an immediate commit (C1/1626-1735, battle_confirm_queue.md sec. C.2), on any
       frame, frozen or not. It does not animate: it closes target-select (DEC $9609), captures the target slot from

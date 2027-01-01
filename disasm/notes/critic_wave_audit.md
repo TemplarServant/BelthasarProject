@@ -8,8 +8,8 @@ summaries. Every verdict below is either a `tools/romdis.py` disassembly (flat f
 **Headline: the wave is NOT read-only.** `git diff --stat` at audit time:
 
 ```
-src/battle_fx_ice.h | 151 +++++++-------   src/ct_vm.c |  70 ++++++   src/ct_vm.h | 16 ++++
-src/field.c         |  62 ++++++++++       src/main.c  |  36 ++++--
+src/battle_fx_ice.h | 151 +++++++-------   src/core/room/ct_vm.c |  70 ++++++   src/core/room/ct_vm.h | 16 ++++
+src/app/field.c         |  62 ++++++++++       src/verify/main.c  |  36 ++++--
 ```
 
 plus two already-**committed** audio implementations (`45a49bf` "THE SOUND SYSTEM BOOTS", `779817c`
@@ -124,7 +124,7 @@ $1F80, $1F00`). The correction of the old dossier is **confirmed byte-for-byte**
 
 ### 1.8 structure-audit
 
-* `src/battle.c` boundary is real (comment 394-395, `kPcBlock` at 396). ✅
+* `src/core/battle/battle.c` boundary is real (comment 394-395, `kPcBlock` at 396). ✅
 * `g_owNoMarker` exists and `worldCompose`'s read is an **empty `if` body** (`field.c:534`), i.e. a
   documented no-op — relocating it into `World` is safe. ✅ (see §2.8 for the staleness problem.)
 
@@ -152,7 +152,7 @@ any frame where `A2xx`/`ACxx`/`ADxx` (the mover/integrator block) touches the pl
 
 ### 2.2 ⛔ STALE — audio-boot's "Nothing in the port has been built or run"
 
-False at HEAD. `45a49bf` + `779817c` are committed, `src/audio.c`/`src/audio.h` exist, the check
+False at HEAD. `45a49bf` + `779817c` are committed, `src/audio/audio.c`/`src/audio/audio.h` exist, the check
 `audio-c7-driver-upload` is pinned green (`13884/13884 bytes byte-exact over 6 blocks`), and plan
 step 1 ("add an `--aram` dump mode") was already delivered by `73ba0dc`
 (`docs/DEBUG_SURFACE.md:18`). The front's plan must be re-based before anyone executes it.
@@ -198,7 +198,7 @@ Fine as stated in the dossier; the **summary** presents it as fact. Keep the dos
 
 ### 2.8 ⚠ ALREADY STALE — every line number in structure-audit
 
-`src/field.c` is **7465** lines now, not 7359 (the audio + ice work landed on top). `g_owNoMarker` is
+`src/app/field.c` is **7465** lines now, not 7359 (the audio + ice work landed on top). `g_owNoMarker` is
 at `field.c:335`, not 334. `src/*.h` is **68** files, not 67, totalling **2,256,065** bytes, not
 2,092,321 (only 16 carry an `AUTO-GENERATED` banner, so the "49 generated blobs" figure uses an
 unstated classification I could not reproduce). None of this falsifies the audit's *structure*, but
@@ -208,7 +208,7 @@ unstated classification I could not reproduce). None of this falsifies the audit
 
 ## 3 — MANDATE VIOLATIONS IN THE PLANS (and in code already in the worktree)
 
-### V1 — `fieldLocationSong` is gated on the **presence of an audio device** (worktree `src/field.c`)
+### V1 — `fieldLocationSong` is gated on the **presence of an audio device** (worktree `src/app/field.c`)
 
 ```c
 static void fieldLocationSong(CtScene* vm, int loc) {
@@ -220,7 +220,7 @@ static void fieldLocationSong(CtScene* vm, int loc) {
 The ROM writes `$7E29AE` and stages `$1E00-$1E03` **unconditionally** (`C0/1B5F-1B8B`); only the
 `JSL $C7:0004` is the sound hardware's side of the wire. As written, a `CT_NOAUDIO` / no-SDL /
 no-`CT_ROM` run has different WRAM from an audio run — and `$29AE`/`$1E0x` are exactly the cells a
-`--vmdiff` or a battle-return replay reads. `src/ct_vm.c` already gets this right (it stages the
+`--vmdiff` or a battle-return replay reads. `src/core/room/ct_vm.c` already gets this right (it stages the
 mailbox in WRAM and only *posts* through the sink). `field.c` must match its sibling.
 
 ### V2 — the song is issued **after** `CtSceneCreate`, i.e. after the init scripts have run
@@ -296,9 +296,9 @@ documented rather than be synthesized from [5].
 
 | file | fronts that touch it | collision |
 |---|---|---|
-| `src/field.c` | audio-song (`fieldLocationSong`, sink install), audio-runtime (same), battle-ice (`battleIceRender`), battle-status (per-seat stance loop + icon), **structure-audit S7/S8/S9/S10** (cuts 2373 lines of battle render + text + overworld + battle bridge out of it) | **severe** — S9 moves the exact region battle-ice and battle-status edit |
-| `src/ct_vm.c` / `ct_vm.h` | audio-runtime (`CtSoundSink` + six ops), **structure-audit S2/S3/S4/S5** (privatise `CtScene`, cut camera / vmdiff bridge / followers) | **severe** — S2 is the prerequisite for S3-S5 and rewrites the file head where the sink now lives |
-| `src/main.c` | movement (`runPlayerMove`, `runPlayerFrame`), **structure-audit S11-S16** (cut ~100 `runXxx()` bodies out) | **severe** — same functions |
+| `src/app/field.c` | audio-song (`fieldLocationSong`, sink install), audio-runtime (same), battle-ice (`battleIceRender`), battle-status (per-seat stance loop + icon), **structure-audit S7/S8/S9/S10** (cuts 2373 lines of battle render + text + overworld + battle bridge out of it) | **severe** — S9 moves the exact region battle-ice and battle-status edit |
+| `src/core/room/ct_vm.c` / `ct_vm.h` | audio-runtime (`CtSoundSink` + six ops), **structure-audit S2/S3/S4/S5** (privatise `CtScene`, cut camera / vmdiff bridge / followers) | **severe** — S2 is the prerequisite for S3-S5 and rewrites the file head where the sink now lives |
+| `src/verify/main.c` | movement (`runPlayerMove`, `runPlayerFrame`), **structure-audit S11-S16** (cut ~100 `runXxx()` bodies out) | **severe** — same functions |
 | `tools/regress_checks.json` | movement (3 re-pins), battle-ice (2 pixel canaries), menus (`menuform` replace + new OW save check), audio-song (new checks) | **serialize** — one front at a time, each with its own suite run |
 | `docs/DEBUG_SURFACE.md` | movement (fix the two aspirational cells at :85-86), audio (already added `--aram` at :18) | minor |
 | `disasm/notes/battle_status_pipeline.md` | already dirty in the worktree | minor |

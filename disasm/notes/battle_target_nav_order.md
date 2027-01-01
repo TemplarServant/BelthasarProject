@@ -2,7 +2,7 @@
 
 The order the target hand visits the enemies on Up / Down / Left / Right is not one rule: the group handler of the select
 (C1/1F79 -> C1/1FF8[$960D & 7F]) runs FIRST on every pass, and six of the handlers take the pad themselves -- two of them
-with Down walking BACKWARDS. The port walked every group with C1/15F9's mapping. Fixed in src/battle.c
+with Down walking BACKWARDS. The port walked every group with C1/15F9's mapping. Fixed in src/core/battle/battle.c
 (battleEnemyGroupStep / battleEnemyTargetPass / battleEnemyTargetWalk); graded by tools/target_nav_order_cmp.py.
 
 ## 1. The pass (C1/1561, romdis.py 11561 0x60 1 0 / 115E8 0x30 1 0)
@@ -109,9 +109,9 @@ identical; the original five cases unchanged (15/15). Pinned: regress check
 `battle-enemy-target-cursor-indexes-the-list-vs-rule-cartridge` (full tier, 2 mutations killed);
 `battle-enemy-target-walk-order-vs-rule-cartridge` now runs the five cases without ':' (`--skip :`).
 
-The port (src/battle.c): battleEnemyList is C1/2045 for X = 3..0A with its four gates (the list no longer comes from
+The port (src/core/battle/battle.c): battleEnemyList is C1/2045 for X = 3..0A with its four gates (the list no longer comes from
 `$AF02`); battleEnemyCursor = `$99C0[$9614]` (-1 past the end), exported as CtBattleEnemyCursor for
-src/battle_draw.c battleTargetCursorRender; battleTargetNav is C1/176C / 1786's wrap (0B -> 0, FF -> 0A, skip FF) over it;
+src/render/battle_draw.c battleTargetCursorRender; battleTargetNav is C1/176C / 1786's wrap (0B -> 0, FF -> 0A, skip FF) over it;
 battleSelectedEnemy reads the cursor (the first entry when the index is past the list -- a defensive fallback, kept);
 battleEnemyTargetPass / battleCasterRadiusBuild / battlePcTargetPublish write `$9613` (battleTargetLitFlag);
 battleEnemyTargetEmpty is C1/1564 on the Att's and the tech's pass; the tech's open takes C1/137C's veto; the openers'
@@ -137,7 +137,7 @@ battleEnemyTargetEmpty is C1/1564 on the Att's and the tech's pass; the tech's o
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **The enemy side of C1/1F79 (`battleEnemyGroupStep`).** It runs at the select's open (C1/12B0 Att, C1/1369 tech) and

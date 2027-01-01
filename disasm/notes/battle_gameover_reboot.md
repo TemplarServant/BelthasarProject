@@ -1,6 +1,6 @@
 # The DEFEAT path — post-battle outcome 1 with `$2A1F` bit5 clear (GAME OVER → reboot)
 
-Closes the port's oldest battle-side placeholder. `src/field.c:4139-4143` today prints
+Closes the port's oldest battle-side placeholder. `src/app/field.c:4139-4143` today prints
 
 ```
 battle: GAME OVER (party defeated, $2A1F bit5 clear) -- reboot sequence unported, input frozen
@@ -156,7 +156,7 @@ both. Port, the same fight from `forest_pre_wrapped` with `CT_BATTLE_PCHP=1`: pr
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The defeat path C0/02A0, as the host comment had it** (`src/field.c`). The ROM keeps ticking the world one frame
+* **The defeat path C0/02A0, as the host comment had it** (`src/app/field.c`). The ROM keeps ticking the world one frame
   at a time (JSR C0/00EB = JSR C0/881E + JSR C0/00DE) while waiting for any button edge on $00F6/$00F0; then it ramps
   the screen brightness down one step per frame (DEC $19 + JSR C0/881E + JSL FD/FFF7 + JSR C0/EC60; the player
   controller still runs); then C0/0B4E quiesces the PPU/IRQ, SP := $06FF, and BRL ->000E reboots into the reset-time

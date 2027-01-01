@@ -113,7 +113,7 @@ differently; the fight itself is unchanged — same victory frame, same pcAttack
 - The **candy-move jitter** the held-heading branch was added for is not reproduced by anything in the
   suite today. If it returns, the cause is upstream of this handler (the note it left behind blamed
   "recomputing every frame"; the ROM recomputes every STEP, which is not the same thing).
-- `C0/5B95`'s +0x30 sidestep (4FBD-4FC7, src/move.c `CtVmMoverFamily`; --sweepops and --sweepsolid grade it) was not
+- `C0/5B95`'s +0x30 sidestep (4FBD-4FC7, src/core/room/move.c `CtVmMoverFamily`; --sweepops and --sweepsolid grade it) was not
   re-derived in this pass.
 - The user's own reading — "I think the original does it too" — is **refuted for these two captures**;
   nothing here says a scripted NPC never crosses a solid tile (op 0x96 is not tile-collided at all: the ROM
@@ -277,9 +277,9 @@ leg-window-tile-snap-anim-vs-cartridge.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `static int ctArriveSnap305D(uint8_t* r, int idx) {`:
+* `src/core/room/move.c`, above `static int ctArriveSnap305D(uint8_t* r, int idx) {`:
 
   ```
   C0/305D: the arrival snap, reached from C0/515F when the move has reached its target tile and $1C81,X bit 0 is
@@ -289,7 +289,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   Returns 1 = SEC (still snapping, the caller yields), 0 = CLC (in place, the move is done).
   ```
 
-* `src/move.c`, above `int CtVmMoveSnap30B3(uint8_t* r, int idx) {`:
+* `src/core/room/move.c`, above `int CtVmMoveSnap30B3(uint8_t* r, int idx) {`:
 
   ```
   C0/30B3: the $1C81 bit-1 alignment snap (sibling of C0/305D), shared with the live VM's move family (ct_vm.c
@@ -299,7 +299,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   Note: tools/romdis.py desyncs inside this routine at 313C; decode it from the raw bytes.
   ```
 
-* `src/move.c`, above `static void ctVmMoveActorOp(uint8_t* r, const uint8_t* rom, int idx, int ip,`:
+* `src/core/room/move.c`, above `static void ctVmMoveActorOp(uint8_t* r, const uint8_t* rom, int idx, int ip,`:
 
   ```
   C0/5228, C0/52D3 and C0/536B: one move-toward-an-actor body in three variants (the same 152-byte shape).
@@ -310,7 +310,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   Note: C0/568B reloads X = $6D itself, so every arm that calls it acts on self whatever X held.
   ```
 
-* `src/move.c`, above `if (r[0x1A01 + idx] != 0) {                       // 4F63 LDA $1A01,X / 4F66 BEQ ->4F6B`:
+* `src/core/room/move.c`, above `if (r[0x1A01 + idx] != 0) {                       // 4F63 LDA $1A01,X / 4F66 BEQ ->4F6B`:
 
   ```
   C0/4F61: move to an absolute tile. Park-on-op: it consumes its three bytes only on the visit that declares
@@ -320,7 +320,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   equal op 0x96's from 4F7A.
   ```
 
-* `src/move.c`, above `r[0x01E3] = (uint8_t)ip; r[0x01E4] = (uint8_t)(ip >> 8);      // 3546 / 354F STY $E3`:
+* `src/core/room/move.c`, above `r[0x01E3] = (uint8_t)ip; r[0x01E4] = (uint8_t)(ip >> 8);      // 3546 / 354F STY $E3`:
 
   ```
   C0/3546 and C0/354F: perpetual wrappers around op 0x94 / op 0x95:
@@ -330,9 +330,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   writes stand. 0xB5 has a CLC before its RTS and always yields; 0xB6 passes the inner carry through.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The step ticket's byte (vmTicketSet)** (`src/ct_vm_mover.c`, above `void vmTicketSet(Mem* m, int obj, int ticket) {`):
+* **The step ticket's byte (vmTicketSet)** (`src/core/room/ct_vm_mover.c`, above `void vmTicketSet(Mem* m, int obj, int ticket) {`):
 
   ```
   The step ticket is the byte `$1A01,X`, on both sides: stored by the arms (4FD2 / 5113 /
@@ -344,7 +344,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   00 on the same frame (writer C0/AB10 on the cartridge).
   ```
 
-* **The $1C81 snaps: C0/30B3 (bit 1) and C0/305D (bit 0)** (`src/ct_vm.c`, above `static int mvArriveSnap305D(CtScene* sc, int obj, int anim) {`):
+* **The $1C81 snaps: C0/30B3 (bit 1) and C0/305D (bit 0)** (`src/core/room/ct_vm.c`, above `static int mvArriveSnap305D(CtScene* sc, int obj, int anim) {`):
 
   ```
   C0/5265-5271 + C0/527B: the `$1C81,X` bit-1 arm of the move-toward-actor body (C0/5228), shared by ops
@@ -367,7 +367,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   before `TYX / CLC`; 0xA0 goes straight to `516A TYX / CLC / RTS`.
   ```
 
-* **Op 0x8F, C0/5429** (`src/ct_vm.c`, above `if (adj) { sc->hasTask[obj] = 0; mvForceIdle(sc, obj); return 0; }`):
+* **Op 0x8F, C0/5429** (`src/core/room/ct_vm.c`, above `if (adj) { sc->hasTask[obj] = 0; mvForceIdle(sc, obj); return 0; }`):
 
   ```
   C0/5429: toward a party member until adjacent or inside the camera window (as move.c has it).
@@ -377,7 +377,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   test with its second facing write, $1000 into $1A01 and $7F0B00, ACFD, C0/5614.
   ```
 
-* **Op 0x96/0x97, the first visit of a move** (`src/ct_vm.c`, above `if ((op == 0x96 || op == 0x97 || op == 0x9A) && !sc->hasTask[obj]) {`):
+* **Op 0x96/0x97, the first visit of a move** (`src/core/room/ct_vm.c`, above `if ((op == 0x96 || op == 0x97 || op == 0x9A) && !sc->hasTask[obj]) {`):
 
   ```
   Op 0x96/0x97 (C0/4F61), first visit of a move: the not-arrived path sets the facing, arms and issues on the
@@ -393,7 +393,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   integrates this frame. hasTask == 0 marks the first visit of this move.
   ```
 
-* **ACFD's per-step velocity decision; op 0x96 re-aims every issue** (`src/ct_vm.c`, above `int _ang;`):
+* **ACFD's per-step velocity decision; op 0x96 re-aims every issue** (`src/core/room/ct_vm.c`, above `int _ang;`):
 
   ```
   ACFD's per-step velocity decision: aim at the target; if that crosses into a wall, try one random angle (AE27,
@@ -408,7 +408,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   and the block runs on every visit whose ticket has expired.
   ```
 
-* **The step issue arms $7F0B00** (`src/move.c`, `CtVmMoverFamily`):
+* **The step issue arms $7F0B00** (`src/core/room/move.c`, `CtVmMoverFamily`):
 
   ```
   The step issue arms $7F0B00 with the ticket: op 0x96 C0/4FDA, op 0x97 C0/5071 (fresh, the script operand) /

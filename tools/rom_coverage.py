@@ -3,7 +3,7 @@ r"""Which ROM routines the cartridge runs along the playthrough that the port's 
     python tools/rom_coverage.py [legs ...] [-j N] [--report-only]
 The playthrough's legs (tools/playthrough/route.txt) are played on the oracle under the rule (`ct.exe --shadow --census`,
 from each leg's start state with the leg's own pad): the census counts the target of every JSR / JSL / JSR (abs,X) the
-cartridge executes (src/ct_shadow.c). The port cites the ROM where it ports it -- `C0/881E`, `$C2:8000`, `CD/04B5-04C2`
+cartridge executes (src/verify/ct_shadow.c). The port cites the ROM where it ports it -- `C0/881E`, `$C2:8000`, `CD/04B5-04C2`
 in its comments -- so a routine the cartridge calls and no line of src/ names is a place the port has no counterpart
 for, or one it models without saying where: where a difference from the cartridge may still hide. (The idea: a recomp's
 function map that must cover every byte the program runs -- akitaonrails.com, 2026-12-01.)

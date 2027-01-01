@@ -34,7 +34,7 @@ A file's layer is the table below; a header is its source's (or the table's). Tw
                        or hands it to one that does), so a new one is counted without a change here;
              pointer   a WRAM pointer plus a number, wherever it stands in the sum: `memcpy(v, s + 0xB400, n)`,
                        `obW(ram + 0x1B5B + i)`, `s + (odd ? 0xB400 : 0xB600)`, `ram + ((0x0283 + o) & 0xFFFF)`.
-             One place counts once. A named constant (an enum in a *_ram.h, as src/battle_ram.h does) does not count,
+             One place counts once. A named constant (an enum in a *_ram.h, as src/core/battle/battle_ram.h does) does not count,
              nor does a number added to one (`BR_CGRAM_LIVE + 0x100`): naming the byte is phase P1's work.
              An address made with `|` (`D | 0x0386`) is a sum. The bank form lets a name's own definition through, which
              is an enumerator or a #define: an assignment to a variable counts.
@@ -66,45 +66,15 @@ import src_tree
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASELINE = os.path.join(ROOT, 'tools', 'layer_baseline.json')
 
-# The target layer of each source, by basename without extension (the plan's "The target"). A prefix entry ends in '*'.
-LAYERS = {
-    'core': [
-        'ct_vm', 'ct_vm_camera', 'ct_vm_follow', 'ct_vm_frame', 'ct_vm_mover', 'ct_vm_objload', 'ct_vm_textbox',
-        'ct_vm_window', 'ct_vm_wram', 'ct_vm_priv', 'ct_vbeam', 'field_vm',
-        'move', 'wipe', 'hdma_table', 'draw_list', 'collision', 'player', 'objslot', 'boot',
-        'battle', 'battle_ai', 'battle_command', 'battle_effects', 'battle_fxmix', 'battle_fxpic', 'battle_fxscatter', 'battle_fxwide',
-        'battle_formula', 'battle_hud', 'battle_move',
-        'battle_pc', 'battle_script', 'battle_status', 'battle_timing', 'battle_victory', 'battle_walk',
-        'battle_internal', 'battle_module', 'battle_ram', 'bank7f_ram', 'menu_ram', 'world_ram', 'field_ram', 'seq_ram', 'sound_port', 'song_files', 'frame', 'battle_rom', 'battle_oam_check', 'fight_list',
-        'world', 'world_dactyl', 'world_epoch', 'world_map', 'world_vehicle', 'ct_owobj',
-        'menu', 'menu_config', 'menu_equip', 'menu_form', 'menu_load', 'menu_save', 'save_repair', 'menu_shop', 'menu_tech',
-        'menu_priv', 'menu_cost', 'field_cost',
-        'title_intro', 'title_figs',
-        'seq_stage', 'seq_screen', 'seq_stagelib', 'seq_stage_int', 'seq_wram', 'seq_race', 'seq_ending', 'seq_entry3', 'seq_entry4',
-        'seq_entry5', 'seq_entry6', 'seq_entry7', 'seq_entry13', 'seq_gwarp',
-        'seq_racepic', 'seq_endingpic', 'seq_entry3pic', 'seq_entry4pic', 'seq_entry5pic', 'seq_entry6pic', 'seq_entry7pic', 'seq_entry13pic',
-        'vwf', 'tileanim',
-    ],
-    'data': ['assets', 'ct_need', 'datapack', 'lz', 'romview', 'rom_verify', 'rom_census', 'data_revision', 'tables/*'],
-    'render': [
-        'scene', 'sheet', 'oam', 'obj_limits', 'seq_pic',
-        'battle_draw', 'battle_oam', 'battle_pieces', 'battle_pieces_cmp', 'host_text', 'world_pic', 'menu_pic', 'menu_equip_pic', 'menu_tech_pic', 'menu_form_pic', 'menu_config_pic', 'menu_save_pic', 'menu_shop_pic', 'menu_name_pic', 'title_pic',
-        'field_canvas', 'map_layers', 'map_verify', 'tile_ids', 'tile_ids_check',
-    ],
-    'audio': ['audio', 'sound/coro', 'sound/driver', 'sound/keep_music', 'sound/machine', 'sound/mixer', 'sound/timing'],
-    'mod': ['widext', 'fieldnative', 'hdraster', 'artpack', 'artmap', 'soundpack', 'maphd', 'tone', 'artfile', 'png', 'motion', 'scene_art', 'title_intro_mods', 'art/*'],
-    'platform': [
-        'present', 'present_vk', 'settings', 'overlay', 'overlay_stub', 'launcher', 'launcher_ui', 'launcher_ui_stub',
-        'macos', 'macos_menu', 'macos_paths', 'macos_window', 'android', 'player_files', 'nx', 'touchpad', 'crash_report',
-        'crash_report_nx', 'debug_sections', 'omp_policy',
-    ],
-    'host': ['field', 'field_*', 'host_world', 'battle_hd'],
-    'verify': [
-        'main', 'main_args', 'harness_*', 'ct_shadow', 'ct_cpu_infra', 'ct_lake_state', 'ct_vm_bridge', 'seq_xlat',
-        'seq_ppu', 'viewer', 'ct_world', 'sound/lockstep', 'sound/fuzz', 'sound/keep_check', 'sound/mixer_replay', 'sound/mixer_dsp',
-        'sound/timing_build',
-    ],
-}
+# The layer of each source is its folder (docs/ARCHITECTURE.md "The folders").
+FOLDERS = {'core': 'core', 'assets': 'data', 'tables': 'data', 'render': 'render', 'audio': 'audio', 'sound': 'audio',
+           'mods': 'mod', 'art': 'mod', 'platform': 'platform', 'app': 'host', 'verify': 'verify'}
+# The ones whose folder does not say it: the three the generated files name by their place (src/data_revision.h,
+# src/datapack.h, src/seq_xlat.h: tools/gen/, whose text the player's data is stamped with), and the sound machine's checks.
+BY_NAME = {'data_revision': 'data', 'datapack': 'data', 'seq_xlat': 'verify',
+           'sound/lockstep': 'verify', 'sound/fuzz': 'verify', 'sound/keep_check': 'verify', 'sound/mixer_replay': 'verify',
+           'sound/mixer_dsp': 'verify', 'sound/timing_build': 'verify'}
+BARE = ('tables', 'sound', 'art')     # included by their path from src/; a source of any other folder by its bare name
 SNES = {'snes', 'ppu', 'apu', 'cpu', 'dma', 'cart', 'spc', 'dsp', 'statehandler'}
 SYSTEM_OK = None   # system headers (<...> and names with no source here) are not layered
 
@@ -422,11 +392,16 @@ def strip_comments(src):
 
 
 def layer_of(key):
-    for layer, names in LAYERS.items():
-        for n in names:
-            if (n.endswith('*') and key.startswith(n[:-1])) or key == n:
-                return layer
-    return None
+    if not _LAYER:
+        for p in sources() + [os.path.join(ROOT, *f.split('/')) for f in src_tree.files(ROOT, ('.h',)) if f.startswith('src/tables/')]:
+            k, rel = key_of(p), os.path.relpath(p, os.path.join(ROOT, 'src')).replace(os.sep, '/')
+            lay = BY_NAME.get(k) or (FOLDERS.get(rel.split('/')[0]) if '/' in rel else None)
+            if _LAYER.setdefault(k, lay) != lay:
+                sys.exit('layer-check: two sources called %s in folders of two layers' % k)
+    return _LAYER.get(key)
+
+
+_LAYER = {}
 
 
 def sources():
@@ -435,7 +410,8 @@ def sources():
 
 def key_of(path):
     rel = os.path.relpath(path, os.path.join(ROOT, 'src')).replace(os.sep, '/')
-    return os.path.splitext(rel)[0]
+    k = os.path.splitext(rel)[0]
+    return k if k.split('/')[0] in BARE else k.split('/')[-1]
 
 
 def include_key(inc, from_key):
@@ -514,7 +490,7 @@ def main():
             print('  raw   %-28s %d' % (f, raw[f]))
     fails = []
     for k in unclassified:
-        fails.append('%s is in no layer: add it to tools/layer_check.py LAYERS' % k)
+        fails.append('%s is in no layer: src/ has no folder of that name in tools/layer_check.py FOLDERS' % k)
     for f, incs in cross.items():
         new = sorted(set(incs) - set(base['crossings'].get(f, [])))
         if new:

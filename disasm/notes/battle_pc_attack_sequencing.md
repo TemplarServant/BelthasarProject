@@ -173,7 +173,7 @@ loop calls (`C1/4090` → `JSR C1/423A`):
 | IDLE `+0x0C` | **C6** 4F C7 4F | 43 2F 44 2F | **C8** 33 C9 33 | CA 37 CB 37 | 05 05 05 05 00 |
 
 (Bold = values the oracle actually published in the captures of §3. `CtBattlePcWinPose(0, win, ent, fac)`
-in `src/battle.c:287` already reads exactly this address arithmetic.)
+in `src/core/battle/battle.c:287` already reads exactly this address arithmetic.)
 
 ---
 
@@ -334,7 +334,7 @@ so pose0+pose1 (rel 0‥10) happen to cover the whole walk and pose2 lands 1 fra
 invisible at 1 segment and grows linearly with distance — 4 segments (bat3 B) would show 21 frames of
 strike-pose sliding.
 
-**Root cause in one line:** `src/battle.c:2436` — `int idx = rel + CT_CRONO_ATK_IDX0;` — the pose ladder
+**Root cause in one line:** `src/core/battle/battle.c:2436` — `int idx = rel + CT_CRONO_ATK_IDX0;` — the pose ladder
 (and with it every downstream constant `CT_CRONO_STRIKE`, `CT_PC_ATK_RETURN`, `CT_SPAN_PC_NORMAL`) is
 indexed from **dispatch**, while the ROM's script thread is *parked* on op `18` (`C1/55FC → C1/560C`,
 advance 0) for the entire walk and only starts the swing at **arrival**.
@@ -350,7 +350,7 @@ No scene gate, no attacker-identity gate: this is the generic CE base-script law
 role-0 track carries op `18` (Crono's melee today; the same block is loaded for every melee PC — the base
 script CE/0380 is char-independent and was observed identically in two arenas).
 
-### 6.1 New host state (`src/battle.h`, `CtBattleHost`)
+### 6.1 New host state (`src/core/battle/battle.h`, `CtBattleHost`)
 
 ```
 int pcAtkArrRel;      // rel of the ARRIVAL frame; -1 until the walker stops  (the single new anchor)
@@ -673,7 +673,7 @@ dossier's own data set.
 5. §6.4's `a < SWING_P0` tail must use the **strike** facing, not `apFac`: the `72 0D` stamps `$96DB` at
    arrival+1 and the anim engine re-latches at arrival+2, where bat3 A publishes `22` = RUN entry 3 of
    **facing 0** while the walk facing was 2.
-6. `battlePcAtkArm(h)` is at **src/battle.c:3312** (§5's "3313" is off by one).
+6. `battlePcAtkArm(h)` is at **src/core/battle/battle.c:3312** (§5's "3313" is off by one).
 7. §6's "the base script CE/0380 is char-independent" is not established by any capture — every capture is
    Crono. It is arena-independent (5 arenas) and victim-independent (4 victims). State it that way.
 
@@ -682,7 +682,7 @@ dossier's own data set.
 
 # IMPLEMENTATION ADDENDUM (session 24) — SHIPPED
 
-`src/battle.h` gained the ARRIVAL ANCHOR (`pcAtkAnchored` / `pcAtkArrRel` / `pcAtkRetEndRel` /
+`src/core/battle/battle.h` gained the ARRIVAL ANCHOR (`pcAtkAnchored` / `pcAtkArrRel` / `pcAtkRetEndRel` /
 `pcAtkRunCur` / `pcAtkRunDwell`) and the published pose pair (`fxAtkWin`, `fxAtkEnt`); `fxAtkPose` is now
 only the "a swing renders" flag + the facing class.
 
@@ -721,9 +721,9 @@ Hetake dithering, and the second Beetle dithering.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`, verbatim; the code keeps the ROM reference and points here.
 
-* **the fallback route's strike** (`src/battle.c`):
+* **the fallback route's strike** (`src/core/battle/battle.c`):
 
   ```
   The fallback route's strike. The parsed script decides whether it fires: a 1E super (the sword super-command,

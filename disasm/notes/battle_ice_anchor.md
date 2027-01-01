@@ -168,7 +168,7 @@ during Ice. GATO is at (132,125) the whole time; **no shard is ever within 25 px
 
 `CtIceSprite {uint8_t x, y, tile}` — 563 shards over 172 frames (`CT_ICE_REL0 64`, `CT_ICE_RELN 172`),
 **absolute OAM coordinates** from `ice_precast.state` (not committed). `battleIceRender`
-(`src/field.c:3720`) blits them at `sp->x, sp->y` verbatim, with `(void)mem;` — it reads **no** live RAM.
+(`src/app/field.c:3720`) blits them at `sp->x, sp->y` verbatim, with `(void)mem;` — it reads **no** live RAM.
 
 ### 4.2 The capture's own anchor is recoverable from the fixture, tile-matched
 
@@ -221,8 +221,8 @@ see OPEN I2.**
 
 `ax, ay` := **the CASTER's live foot** = `$1D0C[$A014[0]] / $1D23[$A014[0]]`. In the engine `$A014[0]` is
 `h->actAttacker` by construction (the acting combatant), and `h->mvLiveX/Y` **is** `$1D0C/$1D23`
-(`battleMoveInit`, `src/battle.c:3733`: `h->mvLiveX[seat] = 16*r[0]+r[2]` from `$29B0+5*seat`). So the read is
-byte-identical to `battleWhirlRender`'s (`src/field.c:3699-3705`):
+(`battleMoveInit`, `src/core/battle/battle.c:3733`: `h->mvLiveX[seat] = 16*r[0]+r[2]` from `$29B0+5*seat`). So the read is
+byte-identical to `battleWhirlRender`'s (`src/app/field.c:3699-3705`):
 
 ```c
 int atk = (h->actAttacker >= 0 && h->actAttacker < 3) ? h->actAttacker : 0;

@@ -62,7 +62,7 @@ the other half: `$0350 = 01` and `$0139 = 03` for thirteen frames with `$7F1522 
 
 ## 4. The port
 
-* src/field.c: `loadRampSkip` is latched from `$011E` where the location load completes — C0/2848's `284B` —
+* src/app/field.c: `loadRampSkip` is latched from `$011E` where the location load completes — C0/2848's `284B` —
   and the ramp branch tests the latch; `2866 STZ $1E` still clears the byte at the tail, on both paths.
 * Debug: `CT_LOADCOST=1` now prints `locload: $0119 <before> -> <after> $011E=<v> (C0/0BA2)` at every load and
   `vmb=` in the loadfade line; `CT_WIPETRACE=1` prints `wipemask: ... -> masked / NOT masked` and the wipe op's
@@ -106,9 +106,9 @@ after the op instead of where the request is taken -- gate_warp_fd_family.md (th
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/app/field.c`; the code keeps the ROM reference and points here.
 
-* **C0/2848's loop as the host runs it** (`src/field.c`, above `if (loadRamp && !inWorld && f.vm && (CtSceneSequence(f.vm) >= 0 || CtSceneGateWa`).
+* **C0/2848's loop as the host runs it** (`src/app/field.c`, above `if (loadRamp && !inWorld && f.vm && (CtSceneSequence(f.vm) >= 0 || CtSceneGateWa`).
   C0/2848, the load's own ramp, is a loop inside the loader, not a state of the main loop. C0/0094 calls it
   once, between the location load and the first C0/0097 frame:
   2848 JSR C0/286C / BNE ->2866        ; one pipeline frame; $011E != 0 skips the whole ramp
@@ -123,7 +123,7 @@ Detail that stood as comments in `src/field.c`; the code keeps the ROM reference
   ...unless the scripts it ran met op 0xFF < $90 (C0/3FAF): that op's own fade loop runs inside the C0/00BF call,
   so the ramp never gets back to 284D / 2860 and its tail 2866 never runs -- $0119 is the op's from its frame on
   (see ffPro). A `DE` staged by the same scripts keeps $011E = 1 for the location the target reboots into.
-* **A sound handshake inside the ramp's C0/00BF (route leg 00)** (`src/field.c`, above `else if (CtSceneMainLoopParked(f.vm)) { }       // (still inside that iteration'`).
+* **A sound handshake inside the ramp's C0/00BF (route leg 00)** (`src/app/field.c`, above `else if (CtSceneMainLoopParked(f.vm)) { }       // (still inside that iteration'`).
   The loop's C0/00BF can make a script's `JSL $C7:0004` whose handshake holds the CPU in C7's poll for frames: the
   iteration has not come back round to 284D. MEASURED, route leg 00 (power-on, the title's exit into loc 000): the
   ramp's first pass re-posts song `10 00` (C0/3C3C-3C41) while the SPC still takes the load's own, and the CPU sits

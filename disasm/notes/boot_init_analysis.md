@@ -47,14 +47,14 @@ $C7:0000  heavy init         large fill/clear/decompress loops:
 
 ## Next steps
 
-1. ~~Port `$FD:C000..$C0D3` (register init) to C in `src/boot.c`.~~ **Done** —
+1. ~~Port `$FD:C000..$C0D3` (register init) to C in `src/core/boot.c`.~~ **Done** —
    `CtBootHwInit()` reproduces the exact 76 register writes; validated by
    `ct.exe --portcheck` (oracle vs. port write-log, 0 mismatches).
 2. ~~Add a **run-to-PC** primitive + write-logging to validate ported chunks at
    a known boundary.~~ **Done** — `CtOracleRunToPC` + `CtWriteLog*` +
    `CtOracleInstallWriteHook` (overrides `cpu->write`, no core edit).
 3. ~~Port the `$C0:000E` init subroutines (`$0B64/$0B75/$0B4E/$2DF1`).~~ **Done** —
-   `CtBootInitMain()` (src/boot.c); validated by `ct.exe --bootcheck` (WRAM
+   `CtBootInitMain()` (src/core/boot.c); validated by `ct.exe --bootcheck` (WRAM
    snapshot at `$C0:0053`): **0 non-stack diffs** (only `$7E:06FE`, JSR/RTS
    detritus, differs — expected and ignored).
    - `$0B64`/`$0B75`: relocate NMI/IRQ handlers as JML trampolines —

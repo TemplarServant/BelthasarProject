@@ -8,9 +8,9 @@ the attacker's animation (it lands early, before the strike).
 It is a **per-combatant OAM-palette byte `$993C,X`** that the action's own anim script flips to `0x08`
 (= OBJ palette 4, the all-white bake `ctBattleFxFlashPal`) with opcode **`69`** and restores from
 `$9888,X` with opcode **`6A`**. Both the ON frame and the DURATION are emitted by the script.
-Our engine ignores both opcodes (`src/battle.c:5202` — `default: break; // facing/palette/... : inert`)
+Our engine ignores both opcodes (`src/core/battle/battle.c:5202` — `default: break; // facing/palette/... : inert`)
 and instead arms a host-side 9-frame one-shot at a **hard-pinned `rel`** (`CT_GATO_STRIKE = 27` from
-dispatch for *every* enemy, `src/battle.c:2627` / `:5300-5302` / `:5462`). Since commit "battle anim script =
+dispatch for *every* enemy, `src/core/battle/battle.c:2627` / `:5300-5302` / `:5462`). Since commit "battle anim script =
 LIVE machine" the enemy's ANIMATION is driven live by the ported interpreter (`battleAscTick`) while the
 FLASH is still driven by that constant — the two clocks are unrelated. That is the desync, literally.
 
@@ -180,7 +180,7 @@ battletrace f358 strike                       <-- rel 27  ** OUR FLASH **
 ```
 
 so our own interpreter would place the pulses at **rel 22, 36, 50, 64, 78, 92** while the pinned
-flurry block (`src/battle.c:5508-5516`, `CT_FLURRY_FLASH_WINDUP 26` / `DWELL 8` / `CYCLES 6`) places them at
+flurry block (`src/core/battle/battle.c:5508-5516`, `CT_FLURRY_FLASH_WINDUP 26` / `DWELL 8` / `CYCLES 6`) places them at
 **26, 42, 58, 74, 90, 106** — drifting 4, 6, 8, 10, 12, 14 frames apart, plus a 7th oracle pulse we never
 fire (oracle: 23, 39, 55, 71, 87, 103, **119**). The `anim-coverage` line proves the parser already SEES
 `69` and `6A` in the script; the interpreter simply has no case for them.
@@ -198,14 +198,14 @@ fire (oracle: 23, 39, 55, 71, 87, 103, **119**). The `anim-coverage` line proves
 
 | file:line | what it does | why it is wrong |
 |---|---|---|
-| `src/battle.c:5300-5302` | `int strikeRel = isPc ? ... : CT_GATO_STRIKE;` | one constant (**27**) for **every** enemy and every attack. The ROM has no such quantity. |
-| `src/battle.c:2627` | `#define CT_GATO_STRIKE 27` | measured off ONE GATO render; the canonical event is the script's `69`, whose position is 53 (GATO-A), 23 (GATO-B), 51 (Hetake). |
-| `src/battle.c:5433-5434,5462` | `if (!h->actApplied && rel >= strikeRel) { ... h->flashTarget = h->actTarget; h->flashLeft = CT_FX_FLASH_DUR; h->fxFlashPal = battleFlashPal(h->actTarget); }` | **THE FLASH SITE.** It is armed off `rel`, not off the script. |
-| `src/battle.c:2714` | `#define CT_FX_FLASH_DUR 9` | the ROM has no duration — `6A` ends it. Measured 3 / 7 / 8 / 16. |
-| `src/battle.c:5264` | `if (h->flashLeft > 0 && --h->flashLeft == 0) {...}` | the host-side countdown that stands in for `6A`. |
-| `src/battle.c:5202` | `default: break; // facing/palette/shadow/counter: inert` | **the omission**: the live interpreter walks `69`/`6A` and does nothing. |
-| `src/battle.c:5508-5516` | the `$9877==0x34` flurry re-arm (`CT_FLURRY_FLASH_WINDUP/DWELL/CYCLES/DUR`) | a hand-fitted replica of what `CD/7B8F`'s seven `69`/`6A` pairs already say; wrong phase, wrong count. |
-| `src/field.c:3027-3030`, `:2870,2902,3591,3817` | `battleEnemyFlashing()` / `flashPal == pal` render gate | reads the host one-shot instead of a per-combatant palette byte. |
+| `src/core/battle/battle.c:5300-5302` | `int strikeRel = isPc ? ... : CT_GATO_STRIKE;` | one constant (**27**) for **every** enemy and every attack. The ROM has no such quantity. |
+| `src/core/battle/battle.c:2627` | `#define CT_GATO_STRIKE 27` | measured off ONE GATO render; the canonical event is the script's `69`, whose position is 53 (GATO-A), 23 (GATO-B), 51 (Hetake). |
+| `src/core/battle/battle.c:5433-5434,5462` | `if (!h->actApplied && rel >= strikeRel) { ... h->flashTarget = h->actTarget; h->flashLeft = CT_FX_FLASH_DUR; h->fxFlashPal = battleFlashPal(h->actTarget); }` | **THE FLASH SITE.** It is armed off `rel`, not off the script. |
+| `src/core/battle/battle.c:2714` | `#define CT_FX_FLASH_DUR 9` | the ROM has no duration — `6A` ends it. Measured 3 / 7 / 8 / 16. |
+| `src/core/battle/battle.c:5264` | `if (h->flashLeft > 0 && --h->flashLeft == 0) {...}` | the host-side countdown that stands in for `6A`. |
+| `src/core/battle/battle.c:5202` | `default: break; // facing/palette/shadow/counter: inert` | **the omission**: the live interpreter walks `69`/`6A` and does nothing. |
+| `src/core/battle/battle.c:5508-5516` | the `$9877==0x34` flurry re-arm (`CT_FLURRY_FLASH_WINDUP/DWELL/CYCLES/DUR`) | a hand-fitted replica of what `CD/7B8F`'s seven `69`/`6A` pairs already say; wrong phase, wrong count. |
+| `src/app/field.c:3027-3030`, `:2870,2902,3591,3817` | `battleEnemyFlashing()` / `flashPal == pal` render gate | reads the host one-shot instead of a per-combatant palette byte. |
 
 Our engine models neither `$993C` nor `$9888` (`grep -n "993C\|9888" src/*.c src/*.h` → no battle hits).
 
@@ -217,7 +217,7 @@ Our engine models neither `$993C` nor `$9888` (`grep -n "993C\|9888" src/*.c src
    to `CtBattleHost`, both seeded at battle boot by the exact `CC/EAAB-EAB2` law
    (`LDA $29C7,X / ASL A / STA $9888,Y / STA $993C,Y`) — i.e. the combatant's own setup-block palette
    number, shifted left by one. ⚠ Our engine currently has no `$29C7` reader; the nearest thing is
-   `battleFlashPal()` (`src/battle.c:2761`), which is a hardcoded `idx==0?5:idx==1?6:1` and is ALREADY
+   `battleFlashPal()` (`src/core/battle/battle.c:2761`), which is a hardcoded `idx==0?5:idx==1?6:1` and is ALREADY
    listed as a de-hardcode item (`battle_3pc_lucca_frog.md` G5). Seeding from `battleFlashPal(c) << 1`
    reproduces the current 2-PC fixtures byte-for-byte but inherits that hardcode; seeding from `$29C7,X`
    is the canonical form and closes G5 at the same time. Do not invent a third source.
@@ -227,7 +227,7 @@ Our engine models neither `$993C` nor `$9888` (`grep -n "993C\|9888" src/*.c src
    RESULT is observed (`$9888 = 0A 0C 0E FF FF FF 02 …`), so the mechanism stands; only the seed's source
    index is open. Nothing in the fix depends on it — the restore value is `$9888`, i.e. "the combatant's
    normal palette", which the renderer already resolves.
-2. **Execute the two opcodes** in `battleAscTick`'s switch (next to `case 0x72`, `src/battle.c:~5107`),
+2. **Execute the two opcodes** in `battleAscTick`'s switch (next to `case 0x72`, `src/core/battle/battle.c:~5107`),
    both ROM-cited and resolution-identical to `C1/5DD3` / `C1/5E87`:
    ```c
    case 0x69:  /* C1/5DD3: $993C[role] := 08 (OBJ pal4 white). Free op (INC $A00F @C1/5E7F), len 2 */
@@ -239,14 +239,14 @@ Our engine models neither `$993C` nor `$9888` (`grep -n "993C\|9888" src/*.c src
    ```
    (`t < 4` vs the target-list walk is the handler's own `LDA $A010 / CMP #04 / BCS` branch, not a heuristic.)
 3. **Render from the byte.** `battleEnemyFlashing(h, c)` → `h->objPal[c] == 0x08`, and the PC path's
-   `flashPal == pal` test (`src/field.c:2902`) → `h->objPal[charCombatant] == 0x08`. One source of truth.
+   `flashPal == pal` test (`src/app/field.c:2902`) → `h->objPal[charCombatant] == 0x08`. One source of truth.
 4. **Delete the stand-ins for the ENEMY-attacker path**: the `flashTarget/flashLeft/fxFlashPal` arm at
-   `src/battle.c:5462` and the whole `$9877==0x34` flurry block `:5508-5516` become dead for `!isPc`
+   `src/core/battle/battle.c:5462` and the whole `$9877==0x34` flurry block `:5508-5516` become dead for `!isPc`
    (the seven `69`/`6A` pairs in `CD/7B8F` reproduce the flurry exactly, with the 7th pulse we currently
    lack). Keep the knockback / hurt-pose / crit-wash arms where they are — they are separately derived.
 
 **Scope, stated rather than assumed.** `battleAscArm/Tick` runs for **enemy actions and PC techs only**
-(`src/battle.c:5276,5294`); a **PC physical** still rides the arrival-anchored bake, so its victim flash must
+(`src/core/battle/battle.c:5276,5294`); a **PC physical** still rides the arrival-anchored bake, so its victim flash must
 keep `CT_PC_ATK_FLASH` (which is itself the measured position of `CE/D428`'s `69 00`, so it is consistent)
 until the PC physical moves onto the interpreter. That is a boundary, not a scene gate.
 
@@ -443,7 +443,7 @@ fixtures byte-for-byte". `--read "9888+11,993C+11,2980+3"` on three states:
 | `bat9_lake` (3-PC, Frog seat 2) | 00 02 **04** | `0A 0C 0E` `02 02 02 02` FF FF |
 | `bat8_lake` | 00 02 80 | `0A 0C 0E` **`04 04 04 04`** FF FF FF FF |
 
-`battleFlashPal` (`src/battle.c:2761`) returns `idx==0?5 : idx==1?6 : 1`, i.e. `<<1` ⇒ `0A / 0C / 02…`.
+`battleFlashPal` (`src/core/battle/battle.c:2761`) returns `idx==0?5 : idx==1?6 : 1`, i.e. `<<1` ⇒ `0A / 0C / 02…`.
 Against the ROM law that is **wrong in two places that our own pins exercise**:
 **(1) PC seat 2** is `0x0E` = **pal7** (seat-indexed — `0A + 2*seat`, identical in bat8/bat9 regardless of
 who occupies the seat), not `0x02`; the 3-PC pins `field-battle-bat9-3pc-hud` / `-frog-bracket` / `-return`
@@ -461,9 +461,9 @@ should test a live `flashing` flag set by `69`, or assert `objPalDef != 0x08`.)*
 **What is fine.** No scene gate, no per-enemy constant, no eyeballed number. The `0x08` is `C1/5DFA`'s own
 literal; the `t < 4` vs target-list split is the handler's own `LDA $A010 / CMP #04 / BCS`; and — verified
 in the code — `len` comes from `battleAnimOpLenAt` and `isFree` from `battleAscOpFree`, **both ROM-scanned**
-(`src/battle.c:4966,4973`), so adding `case 0x69/0x6A` changes **no timing at all** (neither touches `adv`
+(`src/core/battle/battle.c:4966,4973`), so adding `case 0x69/0x6A` changes **no timing at all** (neither touches `adv`
 nor `isFree`). The fields the snippet uses all exist: `h->ascRole[t]` (filled at `:4880-4882`),
-`h->actTgtN` / `h->actTgtList`. Confirmed `default: break;` is `src/battle.c:5202`, the flash arm is
+`h->actTgtN` / `h->actTgtList`. Confirmed `default: break;` is `src/core/battle/battle.c:5202`, the flash arm is
 `:5462`, and `grep "993C\|9888" src/*.c src/*.h` has **no battle hits** (the two matches are an unrelated
 comment in `collision.c:464` and `main.c:7687`).
 
@@ -584,9 +584,9 @@ fire seven pulses, matching the oracle's seven (the pinned block's six is the th
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`, verbatim; the code keeps the ROM reference and points here.
 
-* **projecting $993C onto the render fields** (`src/battle.c`):
+* **projecting $993C onto the render fields** (`src/core/battle/battle.c`):
 
   ```
   Project $993C onto the render fields (flashTarget/fxFlashPal, read by the renderer as combatant and stance-palette
@@ -597,7 +597,7 @@ Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the RO
   flashTarget below is the older single-victim view.
   ```
 
-* **the $9888/$993C boot fill** (`src/battle.c`):
+* **the $9888/$993C boot fill** (`src/core/battle/battle.c`):
 
   ```
   $9888/$993C boot fill (battle_hurt_flash_sync.md sec. 1.1, sec. A4).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""The block constants of the location load's walk (src/field_cost.c: ct_field_load_cycles, ct_vm_op_cycles and the
+r"""The block constants of the location load's walk (src/core/room/field_cost.c: ct_field_load_cycles, ct_vm_op_cycles and the
 pass's class-1 arms), derived from the ROM's paths on the beam traces' costs -- the twin that checks the C file's numbers.
 
     python tools/load_cost_consts.py [section ...]       sections: ops cmp loaders runner c2 fd 9dc3 map arena class1

@@ -16,36 +16,36 @@ sec. 4; the third (the fight) is the one that removes a guess.
 
 | Step | ROM | Port |
 |---|---|---|
-| An object enters the draw list: a bucket of four lines of its screen Y (`$0A80 >> 1 & FE`), linked at the head | C0/A9CD-AA06 (`$0E00,Y` heads, `$0E81,X` next) | `CtObjListLink`, src/move.c:5890 |
+| An object enters the draw list: a bucket of four lines of its screen Y (`$0A80 >> 1 & FE`), linked at the head | C0/A9CD-AA06 (`$0E00,Y` heads, `$0E81,X` next) | `CtObjListLink`, src/core/room/move.c:5890 |
 | Only objects in the window are linked: camera -4 / +4 half-tiles across, -2 / +5 down | C0/A88D-A8E3; out: C0/A910-A921 -> A98A | ct_vm.c, the frame legs |
-| The frame's tiles and offsets are staged (class 0 / 1 / 2: 1 / 2 / 3 visits) | C0/CAD9 | `CtAnimDrainVisit`, src/move.c:5148 |
-| **The walk**: buckets `$7E` down to 0, each chain from its head | C0/B2A5-B2C2 | `CtAnimDrawPass`, src/move.c:5386 |
+| The frame's tiles and offsets are staged (class 0 / 1 / 2: 1 / 2 / 3 visits) | C0/CAD9 | `CtAnimDrainVisit`, src/core/room/move.c:5148 |
+| **The walk**: buckets `$7E` down to 0, each chain from its head | C0/B2A5-B2C2 | `CtAnimDrawPass`, src/core/room/move.c:5386 |
 | The gate and the placement: refuse, or write each piece's X, Y and high bits to its record (`$7F:4BC0 + $1700,X`) | C0/B309 -> C0/B701 -> B788 / B8CA (class 0), C0/C73A (class 3) | `CtAnimRelease` 5304, `ctOamEmit` 5196, `ctOamEmitClass3` 5266 |
-| **The object becomes entries**: its records are copied to its group's cursor | C0/B30F-B3DE (class 0), B3DF, B4B8, B5AF | `ctOamStage2Copy`, src/move.c:5368 |
+| **The object becomes entries**: its records are copied to its group's cursor | C0/B30F-B3DE (class 0), B3DF, B4B8, B5AF | `ctOamStage2Copy`, src/core/room/move.c:5368 |
 | The entries the last frame used and this one did not are hidden (Y = E0) | C0/B2C4-B306 | end of `CtAnimDrawPass` |
-| Shipped, `$0220` bytes | C0/ECA3 (the NMI) | the picture reads the mirror: `fieldFrameObjsFill`, src/field_sprite.c:284 |
+| Shipped, `$0220` bytes | C0/ECA3 (the NMI) | the picture reads the mirror: `fieldFrameObjsFill`, src/app/field_sprite.c:284 |
 
-`CtBuildFieldOAM` (src/oam.c) is not this path: it is a model the harness runs. It does not know the refusals
+`CtBuildFieldOAM` (src/render/oam.c) is not this path: it is a model the harness runs. It does not know the refusals
 (disasm/notes/oam.md).
 
 ### The fight
 
 | Step | ROM | Port |
 |---|---|---|
-| The park: Y = F0 on entries 4-127, high table AA | CE/F066 | `CtBattleOamBuild`, src/battle_oam.c:253 |
+| The park: Y = F0 on entries 4-127, high table AA | CE/F066 | `CtBattleOamBuild`, src/render/battle_oam.c:253 |
 | **The list**: present combatants by foot Y, descending; one flagged "front" (`$A5CD`) gets a second entry with key FE | CF/E83F-E8A1 | the same function |
 | **The combatant becomes entries**, at the cursor `$1DC9` from entry 4: [number row, icon or front effect objects] -> cells -> [rear effect objects] -> shadow -> afterimages | CF/E8B4-E923 | `entryHead`, `cellsLay` 123, `fxObject` 143, `numberRow` 198, `groundShadow` 213, `afterimage` 232 |
-| A program's cloud pushes everything 16 entries back | CD/2BFC | src/battle.c, `battleOamBuildCheck` |
+| A program's cloud pushes everything 16 entries back | CD/2BFC | src/core/battle/battle.c, `battleOamBuildCheck` |
 | Entries 0-3, the hand and the bracket | bank C1, the main loop | the host's latches (`handOamShown`, `brkOamShown`) |
-| Shipped | CF/E300 | `CtBattleOamShipped`, src/battle.c:5549 |
+| Shipped | CF/E300 | `CtBattleOamShipped`, src/core/battle/battle.c:5549 |
 
-The fight has a second list in the port. The painter (`battleCombatantsRender`, src/battle_draw.c) walks the same order and
+The fight has a second list in the port. The painter (`battleCombatantsRender`, src/render/battle_draw.c) walks the same order and
 records `CtFramePieces`; each piece then looks for its OAM entry (sec. 2).
 
 ### Elsewhere
 
 The overworld's placement is C2/0CEA (a linked list from `$B500`) -> C2/0D08; the port keeps the figures it drew and the pieces
-before the cut (`CtWorldOamFigs`, `CtWorldOamWide`, src/world.c). **The overworld already has the list this survey is
+before the cut (`CtWorldOamFigs`, `CtWorldOamWide`, src/core/world/world.c). **The overworld already has the list this survey is
 about.** The `$C3` stages and the title write their own OAM shadow from the overlay's code.
 
 ## 2. Who reads the OAM back
@@ -54,23 +54,23 @@ about.** The `$C3` stages and the title write their own OAM shadow from the over
 
 | Reader | Where | Asks for |
 |---|---|---|
-| The field's sprite part | src/field_sprite.c:284 `fieldFrameObjsFill` | the 128 entries, tiles, palettes; **identity** by a side table: `CtFieldOamTag` (src/move.c:5341) gives entry -> object, frame, unit |
-| The field's drawer | src/field_sprite.c:398 `fieldOamDraw` | place, tile, flips, palette, priority, the line limits; the owner, for the frames between and the iris's clip |
-| A fight's boot pictures | src/field_bcompose.c:343 | the same, on the last OAM the field shipped; no owner |
-| Frames between, the field | src/field_sprite.c:457-459 -> src/motion.c:26 | **identity**: the object and its place in the map; an entry with no tag moves by its own slot |
-| Frames between, the draw order | src/field_nmi.c:282 `fieldSpriteOwners` | not the OAM: `fm->order`, the port's own walk of the draw list |
-| The widescreen's sides | src/field_flow.c:359 | not the OAM: `fm->order`, "does the ROM draw this one?" |
-| Pieces past X 255 in the wide picture | src/field_sprite.c:432 | X bit 8, read as +512 instead of -256 |
-| The extra lines | src/field_tall.c:263 | not the OAM: the objects and their sheets |
-| Art packs | src/field_hd.c:31 `fieldHdDecide`, src/hdraster.c | **identity**: it regroups the entries by owner (a loop of 128 inside 128), then proves each one shows the unit it names |
-| `CT_IDCHECK` | src/field_sprite.c:366 | **identity**, the same regrouping |
-| The fight's sprite part | src/field_bpieces_oam.c:133 `frameObjsFill` | the entries, tiles, palettes |
-| The fight's pieces | src/field_bpieces_oam.c:162 `CtBattlePiecesFromOam` | **identity, guessed back**: a piece takes the first free entry of its class at the same place, size and flips (line 187) |
-| The fight's drawer | src/battle_pieces.c:51 | tiles, colours, palette, priority of the entry; the order and the owner from the piece |
-| The overworld | src/host_world.c:618, src/world_pic.c:54 and :100 | the entries; **identity** and uncut pieces from the lists the build kept |
-| The `$C3` stages | src/seq_pic.c:178-211 | the entries, as the PPU; the frames between match entry i with entry i of the frame before (src/seq_pic.c:613) |
-| The title | src/title_pic.c:122, src/title_intro_mods.c:18 | the entries, as the PPU |
-| The menus | none | their hands and icons are widgets (`src/menu_pic.c`), no OAM is read |
+| The field's sprite part | src/app/field_sprite.c:284 `fieldFrameObjsFill` | the 128 entries, tiles, palettes; **identity** by a side table: `CtFieldOamTag` (src/core/room/move.c:5341) gives entry -> object, frame, unit |
+| The field's drawer | src/app/field_sprite.c:398 `fieldOamDraw` | place, tile, flips, palette, priority, the line limits; the owner, for the frames between and the iris's clip |
+| A fight's boot pictures | src/app/field_bcompose.c:343 | the same, on the last OAM the field shipped; no owner |
+| Frames between, the field | src/app/field_sprite.c:457-459 -> src/mods/motion.c:26 | **identity**: the object and its place in the map; an entry with no tag moves by its own slot |
+| Frames between, the draw order | src/app/field_nmi.c:282 `fieldSpriteOwners` | not the OAM: `fm->order`, the port's own walk of the draw list |
+| The widescreen's sides | src/app/field_flow.c:359 | not the OAM: `fm->order`, "does the ROM draw this one?" |
+| Pieces past X 255 in the wide picture | src/app/field_sprite.c:432 | X bit 8, read as +512 instead of -256 |
+| The extra lines | src/app/field_tall.c:263 | not the OAM: the objects and their sheets |
+| Art packs | src/app/field_hd.c:31 `fieldHdDecide`, src/mods/hdraster.c | **identity**: it regroups the entries by owner (a loop of 128 inside 128), then proves each one shows the unit it names |
+| `CT_IDCHECK` | src/app/field_sprite.c:366 | **identity**, the same regrouping |
+| The fight's sprite part | src/app/field_bpieces_oam.c:133 `frameObjsFill` | the entries, tiles, palettes |
+| The fight's pieces | src/app/field_bpieces_oam.c:162 `CtBattlePiecesFromOam` | **identity, guessed back**: a piece takes the first free entry of its class at the same place, size and flips (line 187) |
+| The fight's drawer | src/render/battle_pieces.c:51 | tiles, colours, palette, priority of the entry; the order and the owner from the piece |
+| The overworld | src/app/host_world.c:618, src/render/world_pic.c:54 and :100 | the entries; **identity** and uncut pieces from the lists the build kept |
+| The `$C3` stages | src/render/seq_pic.c:178-211 | the entries, as the PPU; the frames between match entry i with entry i of the frame before (src/render/seq_pic.c:613) |
+| The title | src/render/title_pic.c:122, src/mods/title_intro_mods.c:18 | the entries, as the PPU |
+| The menus | none | their hands and icons are widgets (`src/render/menu_pic.c`), no OAM is read |
 
 The harness reads it too (`--checkoam`, `--vmdiff`, the sweeps): it compares bytes and stays as it is.
 
@@ -103,7 +103,7 @@ WRAM); the port's own counts are over 504 scenes, 150 frames each.
 5. **No rotation of priority, in the field, the fights and the overworld.** Their NMIs write `$2102 = $2103 = 0` (C0/ECA5-ECA8;
    C2/0187, 16-bit; CF/E300). **The `$C3` stages do turn it on**: the hook at `$7E:380B` leaves `$2103` = 80 and the address at
    10, so the PPU starts at entry 8, the same entry every frame. *Seen:* on the title and on every stage met, from that hook's first
-   frame, and on no line of the field or of a fight. The port has it (src/seq_pic.c:114). A search of the ROM does not
+   frame, and on no line of the field or of a fight. The port has it (src/render/seq_pic.c:114). A search of the ROM does not
    find it: the store is in the compressed overlay.
 6. **The cut in Y** depends on the object's screen Y (C0/B7D9-B8C7): three paths, and a piece that would wrap back onto the
    picture gets Y = E0 (`ctOamClamp`, move.c:5171; class 2 keeps everything on the middle path). *Seen:* 57 pieces at E0 in the
@@ -123,9 +123,9 @@ WRAM); the port's own counts are over 504 scenes, 150 frames each.
 
 ## 4. The proposal
 
-**One record an object, written where the object becomes entries** (`src/draw_list.h`, in since step 1). Kept outside the
+**One record an object, written where the object becomes entries** (`src/core/room/draw_list.h`, in since step 1). Kept outside the
 WRAM, as the tags are. (This survey first said it had to be carried in `CtVmMoveStatics`, for the look-ahead's pass on a
-copy of the WRAM. It does not: that pass ends before the draw, src/ct_vm.c:1981.)
+copy of the WRAM. It does not: that pass ends before the draw, src/core/room/ct_vm.c:1981.)
 
 ```c
 typedef struct CtFieldDraw {
@@ -177,7 +177,7 @@ differs.
 
 ## 6. Step 1: the field's list (2026-12-23)
 
-`src/draw_list.c`, called from four places of `CtAnimDrawPass`'s walk (src/move.c): its start, each object's copy, each refusal,
+`src/core/room/draw_list.c`, called from four places of `CtAnimDrawPass`'s walk (src/core/room/move.c): its start, each object's copy, each refusal,
 its end. `CtFieldDraws()` gives the last pass's list. Nothing reads it yet but the check.
 
 `CT_DRAWLISTCHECK=1` takes the mirror before the pass and each object's pieces at its copy, lays them where the list says, hides
@@ -235,7 +235,7 @@ The afterimage and the status icon, which no fight above drew, are in sec. 8's r
 
 ## 8. Step 3: the fight's list (2026-12-23)
 
-`src/fight_list.c`. `CtBattleOamBuild` begins the list where it parks the mirror and records a run at each of its copy loops:
+`src/core/battle/fight_list.c`. `CtBattleOamBuild` begins the list where it parks the mirror and records a run at each of its copy loops:
 the combatant, the kind (the tag's), which of its runs of that kind, the first entry and the count. The run number is an effect
 object's row of the matrix `$A3DF` (a combatant can hold several) or an afterimage's copy (four, the newest first). battle.c, which keeps
 the image, moves the list with it: 16 on under a cloud, and shipped when the NMI ships.
@@ -278,7 +278,7 @@ pixel, a colour, a palette or a priority unlike the painter's. So its names are 
 
 ### 8.2 The status icon from the image
 
-The icon was the last kind of a fight's sprite whose tiles and colours were not its OAM entry's (src/field_bpieces_oam.c
+The icon was the last kind of a fight's sprite whose tiles and colours were not its OAM entry's (src/app/field_bpieces_oam.c
 painterOnly; the port's own fallback hurt flash, which no OAM attribute carries, stays). It is now.
 
 **When its tiles are shipped.** The names of CC/F6D4's records are 1A0-1CF, 16x16: tiles 1A0-1DF, VRAM words $1A00-$1DFF.
@@ -328,7 +328,7 @@ Three faults of the ids went with it (review_406_407_409_410.md, 407-1, 407-2, 4
   (`CtObjRecordsFromImage`): the frame each object committed, but one between its commit and its last staging visit (`$1B00,X`),
   whose records are said to be nobody's until its template comes. Scene 0x82, F5 at f60 and F9 at f120: the review had 120 of
   261 party figures; all agree.
-- **A chip's bit 15 flips nothing** (`ctSheetUnitPixels`, and the composer of src/scene.c that draws the figures past the view).
+- **A chip's bit 15 flips nothing** (`ctSheetUnitPixels`, and the composer of src/render/scene.c that draws the figures past the view).
   The drain tests `BIT #4000` alone (C0/CC5F and 14 other places). Frog's walk shows such frames (sheet 4,
   frames 29, 30, 33): scene 0x84 with him in front (`CT_CARRYPARTY=4,128,128`), `--play 'w:20;d:120'`: 161 of 161 figures agree,
   149 with the flip. The review's case (playthrough leg 26 from f4692) proves nothing here: the same with the flip and without.

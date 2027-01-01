@@ -20,7 +20,7 @@ CT_ORACLE_LOGICAL=1 + CT_ORACLE_VIRTUAL_BEAM=1: with every CPU cycle free the re
 the event runner's deadline C0/5A46 (`$213D` against `$69`) would read a frozen line and cut every pass, and gato_wait
 would never reach its battle. C1/0000 runs at f222 in every model (--hookpc C10000); the rule's boot is C1/0000 + 57 to
 the band seed (CD:0512, `$CA1E = FF` f279; f296 without the rule) and the first iteration head is f355. The fixture's
-arm under the rule is CT_BHUD_ARM_FRAME - 11 = 58 (src/battle.c battleBootBandArm), so port frame p is oracle frame
+arm under the rule is CT_BHUD_ARM_FRAME - 11 = 58 (src/core/battle/battle.c battleBootBandArm), so port frame p is oracle frame
 p + 221 (227 without the rule), and the default window is the same span from the rule's first head: f355 .. f1918.
 Regression check: battle-gato-fight-vs-logical-oracle.
 """

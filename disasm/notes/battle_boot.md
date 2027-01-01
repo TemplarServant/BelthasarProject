@@ -324,10 +324,10 @@ upload is the structural fix.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
-* **(0) FD/B2DE, the demo battle's character sheets (`battleStage`, src/battle.c).**
+* **(0) FD/B2DE, the demo battle's character sheets (`battleStage`, src/core/battle/battle.c).**
 
       (0) FD/B2DE, the demo battle's character sheets -- the first call of the boot's staging (C1/FA8F
       `JSL FDB2DE`, then C1/FA93 `JSL FDB22E` = (i)/(ii) below). `LDA $2989 / BIT #20 / BNE`: a battle whose
@@ -347,7 +347,7 @@ the comment as it stood.
       / STA $A5E3` (the OBJ priority) and CC/E37D `LDA #02 / STA $9F46` (palette 1). Not ported: CD/1B90's
       `EOR #08` that flips it to palette 5 inside an effect program.
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **The seats' formation points, CE941-CE978** (Y = 0..2, X += 5), for every seat, present or not: $1D0C,Y = $96A4,X
@@ -357,9 +357,9 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
   from the live $7E ($1D0C is its camera box). The port keeps a combatant's $1D0C/$1D23 in h->mvLiveX/Y;
   battleMoveInit stages every seat there (an absent seat's formation point included, which program op AF reads).
 
-Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`, verbatim; the code keeps the ROM reference and points here.
 
-* **battleBootPalettes (CC/E6B7, CC/EF07)** (`src/battle.c`):
+* **battleBootPalettes (CC/E6B7, CC/EF07)** (`src/core/battle/battle.c`):
 
   ```
   The boot's palette writes, in ROM order. They are the stager's (C1/0023 `JSL CC/E2E4`: CC/E6B7-E753) and C1/002D's
@@ -382,7 +382,7 @@ Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the RO
   sprites through the upload.
   ```
 
-* **the fight's common OBJ sheet (CC/EE8C)** (`src/battle.c`):
+* **the fight's common OBJ sheet (CC/EE8C)** (`src/core/battle/battle.c`):
 
   ```
   CC/EE8C-EECB, in the same JSL CC/ED87, before its palettes: the fight's common OBJ sheet into the wiped mirror --
@@ -394,7 +394,7 @@ Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the RO
   2047 on that frame; `$98CA` 01 02 03 04 on f8131-f8134 and VRAM $1800-$1DFF = $7E:2D00.. from f8134).
   ```
 
-* **the boot's preset base (D1/F290)** (`src/battle.c`):
+* **the boot's preset base (D1/F290)** (`src/core/battle/battle.c`):
 
   ```
   D1/F290 `LDA #08 / STA $CA25`: the preset base of the V-IRQ's service (D1/FE5E `LDA $CA25 / ADC $CA22 / ADC $CCEC /
@@ -406,7 +406,7 @@ Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the RO
   lines of the room torn for the boot's 38 pictures (5774 px each).
   ```
 
-* **the HDMA data blocks (D1/F2C2)** (`src/battle.c`):
+* **the HDMA data blocks (D1/F2C2)** (`src/core/battle/battle.c`):
 
   ```
   D1/F2C2-F37A, the same routine's HDMA DATA blocks -- the bytes the nine preset tables point channels 4/5/7 at:
@@ -417,7 +417,7 @@ Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the RO
     `LDX #00BD / STX $CA14`, `LDX #0505 / STX $C02B $C02D`. (D1/F2D5 JSR D1/EA01 and D1/F2DD's objslot pass: below.)
   ```
 
-* **the per-line scroll buffers** (`src/battle.c`):
+* **the per-line scroll buffers** (`src/core/battle/battle.c`):
 
   ```
   The per-line scroll buffers the HDMA channels 1-3 read:
@@ -431,7 +431,7 @@ Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the RO
   `$BC86 := $2C57`, `$BC88 := $2C59`, and `$2A21` bit 0 clears $BC86's bit 0.)
   ```
 
-* **the init's HDMA staging** (`src/battle.c`):
+* **the init's HDMA staging** (`src/core/battle/battle.c`):
 
   ```
   ...and the same routine's HDMA staging:
@@ -443,7 +443,7 @@ Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the RO
     D1/F3F4 `LDA #08 / JSL CE:EE6E`                                     the boot preset
   ```
 
-* **the effect machine's clears (D1/F1EE)** (`src/battle.c`):
+* **the effect machine's clears (D1/F1EE)** (`src/core/battle/battle.c`):
 
   ```
   D1/F1EE-F244, the same run's effect-machine clears (TDC / TAX, then STZ / 16-bit STX 0000): $CA16 $CA23 $CD23
@@ -453,7 +453,7 @@ Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the RO
   taken: the port's band keeps its own staging.)
   ```
 
-* **the objslot pass (D1/F2DD)** (`src/battle.c`):
+* **the objslot pass (D1/F2DD)** (`src/core/battle/battle.c`):
 
   ```
   D1/F2DD-F2F6, the objslot pass: unless `$2A21` bit 1, each of the first eight palette-effect records whose range
@@ -464,7 +464,7 @@ Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the RO
   palette to 18/31 and back (676 px a picture, f18441-f18496).
   ```
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 * **C0/2C41 under the battle, per axis (`battleFieldScrollAxis`).** C0/2C41: the field's layer scroll, still running
   under the battle (disasm/notes/battle_boot.md, "C0/2C41 is the field's layer scroll"). D1/E7E3 `JSL CD/0C89` -> `BRL
@@ -496,7 +496,7 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
   the module's init (`$7C` = 00 on f585); the record's next write is f586. The port had no such copy: the boot's own,
   CC/E6EC (battleBootPalettes), stood in for it at the entry.
 
-From `src/field.c` (the boot's OBJ sheet over the field's sprites).
+From `src/app/field.c` (the boot's OBJ sheet over the field's sprites).
 
 * **OBJ tiles 180-1DF through a fight's boot.** CC/E1B0 ships `$7E:2D00` x $0C00 to VRAM word $1800 (battle.c
   battleBootPalettes: CC/EE8C fills the mirror) on the NMI at the head of the frame before the band's arm, while the

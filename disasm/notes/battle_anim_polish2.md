@@ -4,7 +4,7 @@ Derives, from the ROM disasm + LakeSnes oracle **only**, four battle-presentatio
 reports, at HEAD **cdeb11d** (anim-engine stages 1-3 live — GATO + PCs render through the E3/E4 engine).
 `src/`+git untouched — this notes file is the only write. Method: oracle `ct_ae.exe` (= HEAD `build/ct.exe`,
 copied to scratch) `--monitor` (per-frame RAM) + `--peek` (rendered fb/OAM/VRAM); our engine read from
-`src/battle.c` / `src/field.c` / `src/animeng_e3_*.h`. The pose engine is monitored via **`$9907[cmb]`** = the
+`src/core/battle/battle.c` / `src/app/field.c` / `src/animeng_e3_*.h`. The pose engine is monitored via **`$9907[cmb]`** = the
 builder's per-combatant assembly-index cache (`battle_animeng_builder.md` §2: `C1/1C4A` `LDA $967B / CMP
 $9907,X / STA $9907,X`): **GATO = cmb 6 → `$990D`**, **Crono = cmb 0 → `$9907`**, Marle = cmb 1 → `$9908`;
 `$9912` is the rebuild counter, not a cmb. Every assembly index below is that live builder value (the same
@@ -279,7 +279,7 @@ Captures: `hit2.txt`/`hit1.txt` (item1 clean hit), `gflinch/gidle/gpost.raw.oam`
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **`battleGatoRender`, the hurt pose and the live pose**
 

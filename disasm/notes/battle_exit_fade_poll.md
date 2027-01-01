@@ -169,7 +169,7 @@ So this is sec. 1-5's class, *timing, not reproduced*. The party's defeat is the
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 * **The exit tail's NMI D1/F4C0-F4DC: no fight service, CD/09CE only with DB = 0.** D1/F4C0-F4DC: `STA $00420C`
   (long), `LDA $4210`, $4200 = A1, `STZ $47`, then D1/F4DE `JSL CD/09CE` -- and nothing of the fight's NMI service (no

@@ -1,7 +1,7 @@
 # MENU — open-items triage + derivation (2026-07-24)
 
 Scope: the six X-menu sub-screens. Triage of every self-declared APPROXIMATION / placeholder in
-`src/menu.c` + `src/menu.h` + the "Open questions" of `disasm/notes/menu_phase2.md`, and derivation
+`src/core/menu/menu.c` + `src/core/menu/menu.h` + the "Open questions" of `disasm/notes/menu_phase2.md`, and derivation
 of everything that is closable NOW.
 
 Every claim below cites either a ROM address disassembled with `python tools/romdis.py <flat> <len> [m] [x]`
@@ -42,7 +42,7 @@ first time.
 
 Inventory corrections to the task brief:
 
-* `src/menu.c:719` — the comment *"placeholder for the sub-screens this phase does not build (Save 6)"*
+* `src/core/menu/menu.c:719` — the comment *"placeholder for the sub-screens this phase does not build (Save 6)"*
   is **STALE**. `menu.h:256` is current: "all 1..6 are now built"; `CtMenuRenderPlaceholder` is only
   reachable for a `$0067` outside 1..6, which `field.c:5739` never produces. There is **no live
   placeholder screen**. The Save screen is a real read-only render.
@@ -130,7 +130,7 @@ equip-type icon `0x20..0x2F`. That leading byte is the only difference.
 `0x0B5E + 0xF2*11 = 0x15C4` — the item table ends **exactly** where `menu.h`'s already-pinned tech-name
 table `$CC/15C4` begins (C2/BDD9 `LDA #$15C4`). Two independently derived constants meet with zero gap.
 
-**Verdict:** `src/menu.c` `ROM_ITEM_NAMES 0x0C0B5E` / `ROM_ITEM_STRIDE 11` are **CORRECT and now
+**Verdict:** `src/core/menu/menu.c` `ROM_ITEM_NAMES 0x0C0B5E` / `ROM_ITEM_STRIDE 11` are **CORRECT and now
 ROM-code-derived** (previously only "verified via assets/text.py"). The `menu_phase2.md` open question
 is closed; the note should be corrected so nobody re-opens it.
 
@@ -530,7 +530,7 @@ Still open here: §3.4 (entered Form geometry — blocked on a §6 capture) and 
 Ordered by (user-visible impact x derivability). Every step names the file, the function and the
 RAM/ROM datum it keys on. **No scene gates, no per-state constants.**
 
-1. **`src/field.c` — implement the two screen-entry gates** (the biggest correctness gap).
+1. **`src/app/field.c` — implement the two screen-entry gates** (the biggest correctness gap).
    In the ribbon A-handler (`field.c:5524`, currently `menuScreen = menuOpt + 1;`) add the ROM's own
    substate-0 refusals, keyed on real RAM, before committing the screen:
    * screen 5: compute the roster exactly as **C2/CD2B** does from `mem[0x2980+i]` (i=0..8) and
@@ -542,7 +542,7 @@ RAM/ROM datum it keys on. **No scene gates, no per-state constants.**
    `menuform:` line of `field-menutest-gato`; that check is asserting a canonically impossible swap
    (§3.3) and must be re-pinned to the refusal, not preserved.
 
-2. **`src/menu.c` `CtMenuSaveSlot` — fix the char-sheet base** (`menu.c:1451`):
+2. **`src/core/menu/menu.c` `CtMenuSaveSlot` — fix the char-sheet base** (`menu.c:1451`):
    `sr[base + 0x0200 + (leader&7)*0x50 + 0x12]` per **C2/D1D3-D1DD**. Also update the `menu.h:227`
    comment. Risk: **low** (dormant path, `h->sram == NULL`), but it is a wrong constant on the record.
 
@@ -551,7 +551,7 @@ RAM/ROM datum it keys on. **No scene gates, no per-state constants.**
    with the existing generator). Removes a 128x48 unpainted hole on the Save screen.
    Risk: **low** — pure data replay, changes `field-menutest-gato`'s `fnv32` (expected; re-pin).
 
-4. **`src/menu.c` `CtMenuRenderSave` — two deltas only; the empty-slot text geometry is ALREADY CORRECT.**
+4. **`src/core/menu/menu.c` `CtMenuRenderSave` — two deltas only; the empty-slot text geometry is ALREADY CORRECT.**
    Cross-checked against §4.2: `MI_HX = 8`, so the existing `mText(num, MI_HX+16, y+12)` = **x24, y28/60/92**
    and `mText("No data", MI_HX+112, y+12)` = **x120, y28/60/92** — both match the oracle exactly
    (number cell x24 / ink x28..34; "No data" ink x120..164; rows y28/60/92, pitch 32). Down-wrap is
@@ -566,13 +566,13 @@ RAM/ROM datum it keys on. **No scene gates, no per-state constants.**
      the OAM word.
    Risk: **low** (render-only), but it re-pins the menutest `fnv32`.
 
-5. **`src/menu.h` / `menu.c` doc-truth pass** — record on `ROM_ITEM_NAMES`/`ROM_ITEM_STRIDE` that the
+5. **`src/core/menu/menu.h` / `menu.c` doc-truth pass** — record on `ROM_ITEM_NAMES`/`ROM_ITEM_STRIDE` that the
    base+stride are now derived from **C2/98ED** (`ADC #$000B`, `CPY #$01E4`) and **C2/F2E2**
    (`LDA #$CC0B` = bank $CC / length 11), not merely cross-checked with `assets/text.py`; and correct
    `disasm/notes/menu_phase2.md`'s "packed variable-length key items" open question (§2.5).
    Risk: **low** (comments/notes only).
 
-6. **`src/menu.c` `CtMenuRenderForm`** — leave the layout as-is until the blocking state of §6 exists,
+6. **`src/core/menu/menu.c` `CtMenuRenderForm`** — leave the layout as-is until the blocking state of §6 exists,
    but change the *label* on it: it reproduces the **ribbon opt-4 hover preview**, which is
    byte-capturable and byte-verified identical to what the ROM shows after A (§3.4) — it is not an
    approximation of an entered screen. Once step 1 lands, the entered Form screen is unreachable at
@@ -611,9 +611,9 @@ RAM/ROM datum it keys on. **No scene gates, no per-state constants.**
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/menu/menu.c`; the code keeps the ROM reference and points here.
 
-* **The menu open's bag and sheet pass (C2/9875)** (`src/menu.c`, above `void CtMenuOpenFlags(uint8_t* mem, ...`).
+* **The menu open's bag and sheet pass (C2/9875)** (`src/core/menu/menu.c`, above `void CtMenuOpenFlags(uint8_t* mem, ...`).
   The menu open's bag and sheet pass: C2/8139 `JSR C2/9875`, in the shell's init chain (menu_shell_timing.md sec.
   2.2):
 

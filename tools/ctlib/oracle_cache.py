@@ -72,7 +72,7 @@ _OS_VARS = {
     'SDL_VIDEODRIVER', 'SDL_AUDIODRIVER',
 }
 DEFAULT_ROM = 'Chrono_Trigger_USA_SNES.sfc'
-ORACLE_REFUSED = (97, b'ct_oracle: not an oracle mode')   # src/main.c ctOracleOnlyRefuse
+ORACLE_REFUSED = (97, b'ct_oracle: not an oracle mode')   # src/verify/main.c ctOracleOnlyRefuse
 _hash_memo = {}
 
 
@@ -180,7 +180,7 @@ def _outputs(argv, env, cwd):
     return outs
 
 
-# The exact size of every dump whose format fixes it (src/main.c runPeek / runDumpFb / PEEK_SHOTS): 512x480 [pad,B,G,R],
+# The exact size of every dump whose format fixes it (src/verify/main.c runPeek / runDumpFb / PEEK_SHOTS): 512x480 [pad,B,G,R],
 # the 128 KB WRAM, the 64 KB VRAM, OAM 544 + CGRAM 512 (+ the high table: 2*512 + 32 + 2*256). A file of another size is
 # a run that did not finish writing it (e.g. a full disk); such a dump is never stored or replayed.
 _SIZES = {'': 512 * 480 * 4, '.wram': 0x20000, '.vram': 0x10000, '.oam': 2 * 512 + 32 + 2 * 256}
@@ -360,7 +360,7 @@ def run(argv, kwargs, real_run, cache=None):
         # plain); a change to the oracle's sources selects it (tools/check_select.py)
         with open(env['CT_COVMAP_ORACLE_LOG'], 'a', encoding='utf-8') as fh:
             fh.write(' '.join(argv[1:3]) + '\n')
-    # The oracle alone: ct_oracle.exe (CMakeLists.txt, src/main.c CT_ORACLE_ONLY) is built beside ct.exe from the same
+    # The oracle alone: ct_oracle.exe (CMakeLists.txt, src/verify/main.c CT_ORACLE_ONLY) is built beside ct.exe from the same
     # main.c with every other mode compiled out, so it links none of the port and an edit to the port leaves its bytes,
     # and this key, unchanged. The run is made by the binary the key names. A call whose flags take another branch of
     # main() gets ORACLE_REFUSED from it and is run by ct.exe itself, uncached.

@@ -59,7 +59,7 @@ both layouts). bat4's oracle framebuffer at renderY 8-11 = `{173,181,181} {255,2
 
 ## 4. Port
 
-`CtBattleHudRender` (src/field.c) sets `g_bhudStripDy = (mem[0x2989] & 0x02) ? 0 : (8 - 160)` and
+`CtBattleHudRender` (src/app/field.c) sets `g_bhudStripDy = (mem[0x2989] & 0x02) ? 0 : (8 - 160)` and
 applies it in the chrome loop and inside `battleHudGlyph`, so the baked row table `ctBattleHudRowY` and
 every `rowY - 8` derivation stay in baked (BOTTOM) space — including their `y < 0` "row does not render"
 sentinels.
@@ -176,7 +176,7 @@ Check: `leg-window-windows-side-follows-the-hand-vs-cartridge`.
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **`battleHudRenderStrip`, the strip origin**
 

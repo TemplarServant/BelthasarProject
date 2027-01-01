@@ -1,7 +1,7 @@
 # The world map: `$027C = 6`, C2/258D -> C2/631F (2026-10-17)
 
-ROADMAP G1a item 3. Select aboard the Epoch or a Dactyl (the vehicle's `$00F8 & 04`) sets `$027C = 6`. Port: `src/world.c`
-(CtWorldMapEnter, obMapCtl, obMapMarker, obMosaic, the VM's ops 2A / 2B), the phases in `src/field.c` (`owMapPh`), the
+ROADMAP G1a item 3. Select aboard the Epoch or a Dactyl (the vehicle's `$00F8 & 04`) sets `$027C = 6`. Port: `src/core/world/world.c`
+(CtWorldMapEnter, obMapCtl, obMapMarker, obMosaic, the VM's ops 2A / 2B), the phases in `src/app/field.c` (`owMapPh`), the
 picture `worldComposeMap`. Check: `ow-world-map-vs-oracle` (`tools/epoch_board_cmp.py --map`). Follows
 [ow_time_gauge.md](ow_time_gauge.md), whose shape it shares.
 
@@ -88,7 +88,7 @@ world's clock (ch24: 359 frames behind from the free flight) the port's picture 
 
 `ow-world-map-vs-oracle`: every change of `$0100 $027C $1C $1D $1F $1B48` and of the controller's state the same, frame for
 frame, to `$027C = 1`; twelve pictures pixel for pixel (the mosaic and the fades both ways, the zoom, the map, the way back),
-the era's label included: C2/6965's text runs through the proportional-text engine (src/vwf.c,
+the era's label included: C2/6965's text runs through the proportional-text engine (src/core/vwf.c,
 [vwf_engine.md](vwf_engine.md)) -- the strip at `$7E:8621` byte for byte the cartridge's on 1F6, and every call the
 cartridge makes to C2/57DF / 5823 graded by the shadow. ONE call of twelve glyphs: 65,000,000 B.C.'s `65000000 B.C.` is
 thirteen, so its label is `65000000 B.C` on the cartridge (the port draws the same; not graded on a picture). Left:
@@ -98,9 +98,9 @@ thirteen, so its label is `65000000 B.C` on the cartridge (the port draws the sa
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/app/field.c`; the code keeps the ROM reference and points here.
 
-* **CT_OW_631F_REST: the price of the world map's NMI-off open (C2/25A4-25CF)** (`src/field.c`, above `#ifndef CT_OW_631F_REST`).
+* **CT_OW_631F_REST: the price of the world map's NMI-off open (C2/25A4-25CF)** (`src/app/field.c`, above `#ifndef CT_OW_631F_REST`).
   C2/25A4-25CF, NMI off: HDMA off (`$4A = 0`), $0000-00EF and the object array $0B30-1B2F stashed in $7F (MVN), C2/631F
   up to its NMI on. Priced as the ROM's: the MVNs' 0x10F0 bytes at 46 master cycles, C2/27DE's seven decompressions by
   the decompressor's model (owMapLzCycles), and the rest of C2/631F measured (`--callrom C2/631F` from

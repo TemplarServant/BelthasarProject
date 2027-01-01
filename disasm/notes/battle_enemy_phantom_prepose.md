@@ -28,9 +28,9 @@ A second, independent "movement that does not exist" was measured on the way: ev
 | the ROM's measurement | `$A124` is **all-zero for all 11 combatants** from f0 to f436 — through the AI turn-start (f402) AND the whole pre-roll (f405-f436). First non-zero: f437 (`C1:4D64`, cmb5, mode 2) |
 | the ROM's render | oracle framebuffer in the acting Hetake's sprite box is **byte-identical at f398 / f403 / f404** and first differs at **f437** |
 | ours | framebuffer differs from idle at **f500, f501, f502** (the 3 think frames) with **exactly the same 2281-byte delta** as the real pose-03 frame f536, then reverts to idle for 33 frames, then plays the real attack |
-| the C site | `src/field.c:3889` (and its `approaching` term, `src/field.c:3825` / `:3826`) |
+| the C site | `src/app/field.c:3889` (and its `approaching` term, `src/app/field.c:3825` / `:3826`) |
 | the fix | the `approaching && !acting` case must publish NO pose (`-1`) so the render keeps the idle cells — the ROM has no writer there |
-| bonus defect | `src/battle.c:3672-3677` takes `animKnockDist` from ANY track, including track 15 (an effect object); the Hetake's `A8 04` scratch op therefore knocks the VICTIM (§5) |
+| bonus defect | `src/core/battle/battle.c:3672-3677` takes `animKnockDist` from ANY track, including track 15 (an effect object); the Hetake's `A8 04` scratch op therefore knocks the VICTIM (§5) |
 
 ---
 
@@ -184,7 +184,7 @@ windup again.
 
 ### 4.1 WHY "sometimes": the think is HELD while any other window animates
 
-`src/battle.c:5231-5237`:
+`src/core/battle/battle.c:5231-5237`:
 
 ```c
 static void battleThinkTick(CtBattleHost* h) {
@@ -212,7 +212,7 @@ that swings between a 50 ms twitch and three seconds depending on whether the pl
 
 ### 4.2 The exact C
 
-`src/field.c:3825`, `:3826`, `:3889`:
+`src/app/field.c:3825`, `:3826`, `:3889`:
 
 ```c
 3825:    int approaching = h->mvPendAtk == 3 + slot;                      // walking in (dispatch deferred to arrival)
@@ -226,7 +226,7 @@ read at a **hardcoded facing 0**. The comment's justification ("windup rides the
 pre-interpreter capture reading, and §3 shows the ROM does not do it: it is the last surviving arm of the
 rel ladder that `battle_enemy_anim_script.md` §7.3c retired for the `acting` case and left standing here.
 There is no equivalent in `battleEnemyGenRender` or `battleGatoRender` — `mvPendAtk` appears in exactly one
-render site (`grep -n approaching src/field.c` → 3825/3826/3889), which is why only the Hetakes show it.
+render site (`grep -n approaching src/app/field.c` → 3825/3826/3889), which is why only the Hetakes show it.
 
 ### 4.3 The minimal mandate-safe change (NOT made — this pass is read-only on src/)
 
@@ -267,14 +267,14 @@ Ours, read off the `asc` trace's `t15 FWD ... from=(x,y)` line (which resolves t
   action 3   from=(163,66)               <- -4 y after the second
 ```
 
-`src/battle.c:5521-5527` applies a PERSISTENT displacement to `mvLive[actTarget]` whenever
+`src/core/battle/battle.c:5521-5527` applies a PERSISTENT displacement to `mvLive[actTarget]` whenever
 `h->animKnockDist > 1`. Its own comment asserts the opposite of what happens:
 
 ```c
 5520:  // never restored). Mechanism-gated on animKnockDist (the Hetake script has no A9/A8 -> 0).
 ```
 
-The Hetake script **does** have an `A8`, and `battleAnimParse` picks it up — `src/battle.c:3672-3677`:
+The Hetake script **does** have an `A8`, and `battleAnimParse` picks it up — `src/core/battle/battle.c:3672-3677`:
 
 ```c
       else if (op == 0xA9 || op == 0xA8) {
@@ -474,7 +474,7 @@ in an uncaptured caller. Recorded as O7, not claimed.
 
 **B6 — "which is why only the Hetakes show it" is true of `mvPendAtk` but understates the class.**
 `grep -n mvPendAtk src/*.c` -> the only render read is field.c:3825/3826/3889, confirmed. But
-`battleHetakeRender` is itself entered on `mem[b + 0] != 0x5E` (src/field.c:3800) — an **enemy-ID gate on a
+`battleHetakeRender` is itself entered on `mem[b + 0] != 0x5E` (src/app/field.c:3800) — an **enemy-ID gate on a
 whole render path** — and the same if-chain still carries the rel ladder at field.c:3891-3898 (`rel < 3 / < 8
 / < 29 / < settleRel`, thresholds read off a capture) as the `!animParsed` fallback. Deleting one arm leaves
 the class standing.
@@ -482,7 +482,7 @@ the class standing.
 ### C. Is the fix a forbidden pattern? (question 3)
 
 The change itself is a **deletion of invention**, so it is not a new gate/heuristic/eyeballed constant. Both
-variants are pixel-equivalent: `CtBattleEnemyAnimWin` (src/battle.c:490) is a pure ROM read with no side
+variants are pixel-equivalent: `CtBattleEnemyAnimWin` (src/core/battle/battle.c:490) is a pure ROM read with no side
 effect, and the `pose < 0` path (field.c:3897-3903) blits at `hs->anchorX + hdx + cc->dx`, character for
 character the expression the `else` idle branch uses at field.c:3914-3916, with the same `palw`.
 
@@ -547,7 +547,7 @@ attributed to it that are not the same defect:
 - **O8** — the publish gate is `$A124,X != 0` **AND** `$A12F,X == 0` (`C1/4250`, `14255/14258`). Does our port
   carry the dwell half? Not checked here.
 - **O9** — the `A8`/`A9` handlers have a `CMP #04` path (`C1/6A2A` / `C1/6B9D`) distinct from both the `< 4`
-  combatant path and the `>= 8` effect-object path. A bare `track < 8` gate at src/battle.c:3672 flattens it. What
+  combatant path and the `>= 8` effect-object path. A bare `track < 8` gate at src/core/battle/battle.c:3672 flattens it. What
   role is index 4, and does any script we run put an `A8`/`A9` there?
 - **O10** — the pose-03 publish at f438 does not reach the framebuffer until f441/f442 (box delta 0 at f440, 2687
   at f442) while the OAM rows are unchanged. Is that the every-other-frame `$A012` publish plus the cell DMA queue,

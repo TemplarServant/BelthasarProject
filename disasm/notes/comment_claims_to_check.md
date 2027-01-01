@@ -85,7 +85,7 @@ definitions of one variable); the still-long widescreen / frames-between / map-e
 * The C0/B271 draw-pass header said "Not ported here: the OAM bytes ... the buffer is not written here", while the block
   right after it (C0/B309's stage 2) describes that copy done in this walk. The sentence left the code (`oam.md`).
 * Ops 0xDD/0xDE: "0xDF and 0xE1 ... have no case, so they trap" -- probably true of the graded runner only.
-* `ctVmCompare`: "src/ct_vm.c's cmp_ masks the mode with & 7" -- a difference between the two VMs, unverified.
+* `ctVmCompare`: "src/core/room/ct_vm.c's cmp_ masks the mode with & 7" -- a difference between the two VMs, unverified.
 
 ## menu.c
 

@@ -57,7 +57,7 @@ Families (number of fights; a fight can carry several):
 
 The "port drifts 2-8 frames early under the A mash" residual. `battle_ab.run` maps the drive to the port's
 `CT_BATTLE_SCRIPT_ABS` frames from `battlephase: begins at field fN` (tools/battle_ab.py:214), which it searches in the
-port's **stdout**; src/field.c:17795-17796 prints it to **stderr** and only under `CT_BATTLE_TRACE`, so `start` keeps its
+port's **stdout**; src/app/field.c:17795-17796 prints it to **stderr** and only under `CT_BATTLE_TRACE`, so `start` keeps its
 default 220 (battle_ab.py:198). Measured with `CT_BATTLE_TRACE=1`: the battle begins at **field f216** (enemies 06 and
 00 alike).
 
@@ -80,7 +80,7 @@ the same frame**; the #95 post f895 (CD:3B74); the fade record `$0598` = 40 C0 f
 battle_death_dissolve_gate.md PART 5), so it runs in the delist's own frame.
 
 Port, same fight (start 216): delist f894, dead flag f894, **recolor f895**, post f896, record f897 — the whole chain
-+1. The port copies at its countdown's `deathSfxDue == 2` step (src/battle.c:14885, `battleDeathPalCopy`), a frame after
++1. The port copies at its countdown's `deathSfxDue == 2` step (src/core/battle/battle.c:14885, `battleDeathPalCopy`), a frame after
 the death, and the post and record follow it. Over the census: (cartridge recolor − delist, port recolor − delist) =
 **(0, +1) on 854 corpses**, never equal.
 
@@ -133,7 +133,7 @@ Cartridge, Mud Imp (e0F, fixed): HP → 0 and `$61CA` (+1D) = 80 at **f930**, `$
 `$A013` = 01 f932, the action to f956, **`$AF02` delisted f956**, then the dissolve. Port: HP 0 and dead flag f926, no
 `$AE93` change, delisted f926 — the death tech never plays and the corpse dissolves 30 frames early. The port's arm
 (battleCounterArmROM, battle.c:7745) does take the fallen enemy and restore `$AF02`; its dispatch,
-battleReactiveCounterTick, then drops it: `if (!battleAlive(s, cmb) || …)` (src/battle.c:12167), and `battleAlive` is
+battleReactiveCounterTick, then drops it: `if (!battleAlive(s, cmb) || …)` (src/core/battle/battle.c:12167), and `battleAlive` is
 false on the dead flag (+1D bit 7) the ROM never reads here.
 
 Ids (fixed pass): 0F, 6E, 95, 97, 98, 9A, 9D, A1, A2, A6, A8, B0, B3, B4, BC, C0, C2, C4, C7, D1, D4, DF, E6, E7, EF, F0,

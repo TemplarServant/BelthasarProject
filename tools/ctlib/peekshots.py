@@ -1,4 +1,4 @@
-"""Many oracle frames from one `ct.exe --peek` run (src/main.c PEEK_SHOTS).
+"""Many oracle frames from one `ct.exe --peek` run (src/verify/main.c PEEK_SHOTS).
 
 A frame of `--peek <state> <out> --btnscript S` is a pure function of the state and the buttons up to it, so the dump
 after n frames is the same whether the run stops at n or goes on. `shots(state, script, frames)` runs the script once,

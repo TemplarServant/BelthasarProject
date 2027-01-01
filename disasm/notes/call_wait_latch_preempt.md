@@ -58,7 +58,7 @@ The port advances the IP past a waiting call (s->addr = next op, callAddr = the 
 armed: step() polled obj0 (busy at priority 3) and returned without running fn3, while obj0 waited on obj11 at
 priority 0. Both waited for good.
 
-Fix (src/ct_vm.c `ssParked`): the wait is polled only while the object is PARKED on its call, i.e. s->addr is the byte
+Fix (src/core/room/ct_vm.c `ssParked`): the wait is polled only while the object is PARKED on its call, i.e. s->addr is the byte
 after callAddr -- the port's form of "the IP is on the 04". A pre-empt stashes that address in the return slot (reqOp
 already did), so the new function runs, and the RETURN brings the object back to the parked address, where the poll
 resumes. The $1180 mirrors (CtSceneObjIp, the --vmdiff compare, the per-visit write-back) use the same test, and the
@@ -104,7 +104,7 @@ arms, anim 32 held while $7F0B07 counts 5 -> 1, ~21 frames) `/ 91 / 04 06 47 / .
 
 The port installed fn1's call afresh: it waited on the equal priority until f43 and then ran Crono's fn6 again, f47-f68.
 
-### The fix (src/ct_vm.c)
+### The fix (src/core/room/ct_vm.c)
 
 - The op 0x02-0x07 arm: a 04/07 with `s->waitObj >= 0` (the port's latch) polls on its own operands (ssCallBusy, the same
   verdict as the parked poll), parked on itself; released -> latch cleared, IP past the op, the visit goes on.
@@ -174,9 +174,9 @@ f0), so a poked countdown is one higher on the port's side.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `static int ctVmCall02(uint8_t* r, int ip, int tgt, int* carry) {`:
+* `src/core/room/move.c`, above `static int ctVmCall02(uint8_t* r, int ip, int tgt, int* carry) {`:
 
   ```
   C0/5FB6 op 0x02, the priority call, and C0/5FBE its body, entered with the target index in A. Op 0x02 reads the
@@ -187,7 +187,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   `ct.exe --sweepop02` checks it.
   ```
 
-* `src/move.c`, above `static int ctVmCall04(uint8_t* r, int idx, int ip, int tgt, int* carry) {`:
+* `src/core/room/move.c`, above `static int ctVmCall04(uint8_t* r, int idx, int ip, int tgt, int* carry) {`:
 
   ```
   C0/6109: op 0x04, the blocking priority call. Unlike 0x02 (issue, exit SEC at ip+3), it issues the call and then
@@ -203,7 +203,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   611E/61AB, op 0x07 BRLs here with it taken from the party-slot table. Y = ip at both.
   ```
 
-* `src/move.c`, above `static void ctVmCall03(uint8_t* r, int ip, int tgt, CtHRet* hp) {`:
+* `src/core/room/move.c`, above `static void ctVmCall03(uint8_t* r, int ip, int tgt, CtHRet* hp) {`:
 
   ```
   C0/6086: op 0x03's body. Op 0x02 never parks and op 0x04 blocks until the callee finishes; op 0x03 parks while
@@ -213,9 +213,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   -> ip+3 and 6106 TYX/CLC -> ip.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The caller's wait latch (ssParked)** (`src/ct_vm.c`, above `static int ssParked(const CtSS* s) { return s->waitObj >= 0 && s->callAddr >= 0 `):
+* **The caller's wait latch (ssParked)** (`src/core/room/ct_vm.c`, above `static int ssParked(const CtSS* s) { return s->waitObj >= 0 && s->callAddr >= 0 `):
 
   ```
   The caller's wait latch is $7F0980,X, one byte per object, read only by op 0x04/0x07 (C0/6109 `LDX $6D / LDA
@@ -226,7 +226,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   past it), so a pre-empted waiter runs its new function and polls only after coming back.
   ```
 
-* **The call ops' direct-page scratch (reqScratch)** (`src/ct_vm.c`, above `static void reqScratch(CtScene* sc, int op, int tgt, int pr) {`):
+* **The call ops' direct-page scratch (reqScratch)** (`src/core/room/ct_vm.c`, above `static void reqScratch(CtScene* sc, int op, int tgt, int pr) {`):
 
   ```
   The call ops' direct-page scratch (D = $0100). Every body that installs or queues a call computes the target's
@@ -241,7 +241,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   fog's class $7759 takes its wave phase from the word at $01E2 (world.c owBg3WaveTick).
   ```
 
-* **The lead's step ticket (g_leadTk)** (`src/ct_vm.c`, above `static int g_leadTk = -1;                  // -1 = the lead's 3040 arm has not r`):
+* **The lead's step ticket (g_leadTk)** (`src/core/room/ct_vm.c`, above `static int g_leadTk = -1;                  // -1 = the lead's 3040 arm has not r`):
 
   ```
   ---- The lead's step ticket (C0/3040 arms it; a later `STZ $1A01,X` in the same pass drops it) ----
@@ -254,7 +254,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   state: statics, not CtScene members (a member breaks every --loadstate .state).
   ```
 
-* **C0/A810 for the lead's host step (vmLeadStepAtA810)** (`src/ct_vm.c`, above `static void vmLeadStepAtA810(CtScene* sc, int dropped) {`):
+* **C0/A810 for the lead's host step (vmLeadStepAtA810)** (`src/core/room/ct_vm.c`, above `static void vmLeadStepAtA810(CtScene* sc, int dropped) {`):
 
   ```
   C0/A810 for the lead's host step, at the integrate leg (CtSceneTick, around the party trail).
@@ -264,7 +264,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
     dropped   (0): an invoke after his B0 zeroed $1A01 (vmTicketStop). Taken back after the trail: 9E29 pushed.
   ```
 
-* **The poll's verdict (ssCallBusy)** (`src/ct_vm.c`, above `static int ssCallBusy(const CtScene* sc, int tgt, int pr) {`):
+* **The poll's verdict (ssCallBusy)** (`src/core/room/ct_vm.c`, above `static int ssCallBusy(const CtScene* sc, int tgt, int pr) {`):
 
   ```
   The poll's verdict (C0/61B4-61D6, see step()): 1 = keep waiting on `tgt` for a call made at priority `pr`, 0 =
@@ -274,7 +274,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   (C0/6282) clears its $1000 bit 7 and the ROM then calls and waits on it like any other.
   ```
 
-* **Ops 0x05-0x07 and the poll of a 04/07 met with the latch set** (`src/ct_vm.c`, above `if ((op == 0x04 || op == 0x07) && s->waitObj >= 0) {`):
+* **Ops 0x05-0x07 and the poll of a 04/07 met with the latch set** (`src/core/room/ct_vm.c`, above `if ((op == 0x04 || op == 0x07) && s->waitObj >= 0) {`):
 
   ```
   0x05-0x07 (C0/61E9 / 61FE / 6214) are 0x02-0x04 with the target read from the party-slot table: `LDA
@@ -289,7 +289,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   (disasm/notes/call_wait_latch_preempt.md sec. 4).
   ```
 
-* **How ops 0x03/0x04 refuse (C0/6086-60B2, C0/6122-614E)** (`src/ct_vm.c`, above `if (op == 0x03 || op == 0x04 || op == 0x06 || op == 0x07) {`):
+* **How ops 0x03/0x04 refuse (C0/6086-60B2, C0/6122-614E)** (`src/core/room/ct_vm.c`, above `if (op == 0x03 || op == 0x04 || op == 0x06 || op == 0x07) {`):
 
   ```
   0x03/0x04 (and 0x06/0x07, which BRL into their bodies) retry until the target takes the call; only 0x02/0x05

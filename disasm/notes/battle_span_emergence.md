@@ -8,7 +8,7 @@ flat = `(bank−0xC0)<<16|addr`) and every timing oracle-confirmed on `saves/bat
 **byte-swapped**, `5DBD=8B7B` = pointer `0x7B8B`).
 
 The pinned constants retired here: **Crono melee 125 / Crono crit 177 / Marle 146 / GATO-A 157 / GATO-B ~224 /
-song 311** (`src/battle.c` `CT_SPAN_*`, `battle_loop.md` §I).
+song 311** (`src/core/battle/battle.c` `CT_SPAN_*`, `battle_loop.md` §I).
 
 ---
 
@@ -412,7 +412,7 @@ Dir: `%TEMP%/claude/C--Users-Icaro-Ferris-Desktop-Crono-Trigger-Decompile/9e84b7
 ## Source notes (moved out of the source, 2026-12-10)
 
 
-Detail that stood as comments in `src/battle.c` (the span constants, the anim-script parser).
+Detail that stood as comments in `src/core/battle/battle.c` (the span constants, the anim-script parser).
 
 * **The `$A013` action-freeze span.** The freeze lasts the action's full animation in real render frames (the `$993A`
   clock is frozen during an action). It is a `$9876`-gated loop (C1/4090 loops while `$9876` == 0) running the CD/5FF0

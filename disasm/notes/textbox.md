@@ -39,7 +39,7 @@ the next record, and the last window (v = 7) reads FF:B282-B29F, 16 bytes past t
 `field-window-colours-with-no-dump-vs-cartridge`, tools/window_colours_cmp.py). Scheme 0 (default) = GREY:
 3DCE 73FF 39CD 316B 2507 20E6 1CC5 0843.
 
-## The C port (src/field.c)
+## The C port (src/app/field.c)
 The window is blitted from CT_ASSET_WINDOW (a 256x80 bitmap lifted from a text-free oracle
 fb capture, text region repaired via the fill's 32px horizontal period; saves/ct_window.bin)
 -- verbatim at native height, 9-patched for choice boxes; procedural grey fallback. Speaker-
@@ -171,7 +171,7 @@ finished three frames late** -- scene 439's first page 82 frames against the ROM
 then: a scan of every dialogue table in the ROM (`_scan_indent.py`) found **16 places where a BARE
 break token IS followed by literal spaces** (up to 21 of them), so *"the first three spaces after a
 break are free"* is a rule that would be wrong there. So `pack_dialogue` now passes `ind='\x02'*3`
-and the marker survives into the asset; `TB_IND` in `src/field.c` draws exactly like a space (4px)
+and the marker survives into the asset; `TB_IND` in `src/app/field.c` draws exactly like a space (4px)
 and costs no typewriter iteration. Layout, both drawers, `pageChars`, `choiceOptions` and the reveal
 loop all read it.
 
@@ -498,7 +498,7 @@ what it does not carry is the routine.
 
 ## 2. ⚠ The blocker is NOT "nobody ported 2126" — it is the port's text model
 
-`src/field.c` ends the reveal with
+`src/app/field.c` ends the reveal with
 
 ```c
 CtSceneTextboxRevealDone(f.vm, tbMore ? (isChoice ? 0x0B : 0x05) : 0x00);
@@ -700,7 +700,7 @@ The box's frames are now the cartridge's (f26045-f26108). The pendulums above th
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/host_text.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/render/host_text.c`; the code keeps the ROM reference and points here.
 
 * **The box's look.** Sampled from the oracle (Mom's allowance box): full-width window, 72 px tall, top (y = 8) or bottom
   (y = CAMH - 80) per the script opcode (0xC1/C3 top, 0xC2/C4 bottom, 0xBB/C0 by the player's screen half); double light
@@ -744,7 +744,7 @@ Detail that stood as comments in `src/host_text.c`; the code keeps the ROM refer
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/field.c` (the field's palette pages, the window's tiles, map and gradient).
+Detail that stood as comments in `src/app/field.c` (the field's palette pages, the window's tiles, map and gradient).
 
 * **The palette pages (C0/7084, C0/70E9).** The load puts the location's BG palette (`$F6:24C0 + rec[3] * $D2`, seven
   rows of thirty bytes) at $7E:2022/2042/../20E2 (colours 1-15 of rows 1-7) by seven MVNs; C0/70E9 puts the text
@@ -784,10 +784,10 @@ Detail that stood as comments in `src/field.c` (the field's palette pages, the w
   05 00 00 00 (BG1 + BG3: the text's lines) and `$1528` = 01 00 00 00 (BG1 alone: the band's edges), which the tables
   FD/C2C1 builds point the box's lines at.
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **The in-string pause in the box machine (C0/21A8)** (`src/ct_vm.c`, above `void CtSceneTextboxPause(CtScene* sc, int n) {`):
+* **The in-string pause in the box machine (C0/21A8)** (`src/core/room/ct_vm.c`, above `void CtSceneTextboxPause(CtScene* sc, int n) {`):
 
   ```
   The typewriter met an in-string pause (`03 n`, C2/5945: $0215 = 03, $0216 = n): C0/2176 -> 21A8.
@@ -797,9 +797,9 @@ and points here.
   The countdown and what follows it are state 7's (the box machine, above).
   ```
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `if (r[0x012D] == 0) { h.ip = ip; h.carry = 0; h.ok = 0; *hp = h; return; }`:
+* `src/core/room/move.c`, above `if (r[0x012D] == 0) { h.ip = ip; h.carry = 0; h.ok = 0; *hp = h; return; }`:
 
   ```
   C0/3570: arm a dialogue/text request and wait on it (3207 static sites in the 504 scenes). Four arms;
@@ -809,9 +809,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   X, then BRA -2 forever, a fatal-error hang. $012D is a required precondition; the port traps.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The decision request's three bytes (C0/3683-3697)** (`src/ct_vm.c`, above `if (sc->tbChoice) {`):
+* **The decision request's three bytes (C0/3683-3697)** (`src/core/room/ct_vm.c`, above `if (sc->tbChoice) {`):
 
   ```
   ...and their request writes the cursor machine's three bytes, C0/3683-3697 `LDA $7F2001,X /

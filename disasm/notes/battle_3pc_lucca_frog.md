@@ -109,7 +109,7 @@ freeze `$A013=1`. Both match `CD/4007[charId]` exactly. The tables (`--read rom:
 the table is validated at Crono 0x00 + Lucca 0x05; his live capture was blocked by a concurrent Diablos
 action, §1.5). `battle_crit.md` already pins `CD/400E` as the crit table (writer C1:4392, `$AE9B` gate).
 
-> **PORT BUG surfaced.** `src/battle.c:1441` computes `normalSel = (cid==1)?0x0F:0x00` — i.e. it assumes
+> **PORT BUG surfaced.** `src/core/battle/battle.c:1441` computes `normalSel = (cid==1)?0x0F:0x00` — i.e. it assumes
 > **everyone but Marle uses `$9877=0x00`**. That is wrong for Lucca (0x05) and Frog (0x08): the normal id is
 > a **per-charId ROM table `CD/4007`**, not a Crono/Marle special-case. Fix: `normalSel = rom[CD4007 + cid]`
 > (mirror the existing crit read at `battle.c:1449` which already does `rom[ROM_CRIT_ANIM_TBL + cid]` =
@@ -466,7 +466,7 @@ lucca-idle` (Lucca idle 0x31 + selector 0x05 + Naga staging ×4), `field-battle-
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **CT_BATTLE_RENDERWRAM=<128KB wram>** (`src/field.c`): render the three-PC battle surface (idle stances, active-PC
+* **CT_BATTLE_RENDERWRAM=<128KB wram>** (`src/app/field.c`): render the three-PC battle surface (idle stances, active-PC
   bracket, HUD strip) from a mid-battle WRAM seed, print a signature line and dump the frame. Mid-command captures
   (sec. 7) have no D8 to re-fire for --battletest, so they render through the same battleStanceRender /
   battleBracketRender / CtBattleHudRender the interactive compose calls, with the seed's WRAM and a synthetic host

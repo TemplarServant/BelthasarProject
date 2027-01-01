@@ -22,7 +22,7 @@ static void apu_cycle(Apu* apu);
 
 const uint8_t* apu_bootRom(void) { return bootRom; }
 
-// Measuring hooks (CT_SPC_COVERAGE / CT_DSP_LOG, src/audio.c): NULL unless asked for, so a run pays one test per
+// Measuring hooks (CT_SPC_COVERAGE / CT_DSP_LOG, src/audio/audio.c): NULL unless asked for, so a run pays one test per
 // instruction and per S-DSP write. The PC is the instruction's about to run; the write is the $F3 one.
 void (*g_apuOpHook)(Apu* apu, uint16_t pc) = NULL;
 void (*g_apuDspWriteHook)(Apu* apu, uint8_t adr, uint8_t val) = NULL;
@@ -30,7 +30,7 @@ void (*g_apuDspWriteHook)(Apu* apu, uint8_t adr, uint8_t val) = NULL;
 // what its upload receivers store), NULL unless asked for.
 void (*g_apuReadHook)(Apu* apu, uint16_t adr, uint8_t val) = NULL;
 void (*g_apuWriteHook)(Apu* apu, uint16_t adr, uint8_t val) = NULL;
-// CT_MIXER_CAPTURE (src/audio.c): every SPC write to its RAM (before it lands, so the hook sees the old byte) and every
+// CT_MIXER_CAPTURE (src/audio/audio.c): every SPC write to its RAM (before it lands, so the hook sees the old byte) and every
 // S-DSP register read with the value the SPC got.
 void (*g_apuRamWriteHook)(Apu* apu, uint16_t adr, uint8_t val) = NULL;
 void (*g_apuDspReadHook)(Apu* apu, uint8_t adr, uint8_t val) = NULL;

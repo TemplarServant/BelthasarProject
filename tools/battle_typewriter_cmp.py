@@ -20,7 +20,7 @@ neither types nothing on the frame it returns in:
              at or after the NMI's line (225) belongs to the NEXT frame's return (the plain NMI ends inside its vblank);
              one before it to its own frame (an action's NMI waits for line 64 first, CD/09AA). A frame of the fight
              with no return of its own is a wait that typed nothing.
-  port       its CT_BATTLE_TRACE lines `typeheld f<k> wait <w>` (src/battle.c battleTypewriterHeld), k counted from
+  port       its CT_BATTLE_TRACE lines `typeheld f<k> wait <w>` (src/core/battle/battle.c battleTypewriterHeld), k counted from
              `battlephase: begins at field f<n>`.
 
 usage: battle_typewriter_cmp.py <case> | --span <leg> <a> <b>      (cases below)      env PT_FIELD / PT_TMP as tools/playthrough.py

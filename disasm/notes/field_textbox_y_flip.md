@@ -66,7 +66,7 @@ string decoder (`$2A` the index, `$2B-$2D` the table, `JSL C2/0003`): **the box 
 * The menu's C0/011B save had no head: the box survived the menu as it was and kept typing where it stopped.
 * Lockstep (scene 7 obj13 fixture, CT_PROJECT=box, Y at f40/f60): `f41 DIVERGE box ours $0126=01 oracle $0126=02`.
 
-## 4. The fix (src/field.c)
+## 4. The fix (src/app/field.c)
 
 * C0/1916's slot, next to C0/1927's (mlHead, same guards): `$00F6 & 01` and `$0126 != 0` -> `$0126 ^= 3`.
   `$00F6` is the port's own pad latch output (fieldPadNmi -> player.c CtJoypadPoll, the C2/8555 mask order).
@@ -117,7 +117,7 @@ known here). With this change the port does all three as the cartridge does (sec
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The Y flip's and the decision arm's slots in C0/18D9** (`src/field.c`). C0/1927's slot: `LDA $62 / BEQ ->192E /
+* **The Y flip's and the decision arm's slots in C0/18D9** (`src/app/field.c`). C0/1927's slot: `LDA $62 / BEQ ->192E /
   JSR C0/1ADF / RTS`. While $0162 != 0 the decision box's cursor arm is the input frame (the ordinary path bails on
   the same byte at C0/1934), so it runs every frame: its $0162 == 3 leg (C0/1AFE) publishes the confirmed line into
   $0166 and retires $0163 on the frame after the confirm. Note: it runs after the press block. Its 1B0C leg spends

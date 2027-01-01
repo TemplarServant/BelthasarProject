@@ -527,7 +527,7 @@ Check: `battle-picture-seq-party-falls-return-vs-cartridge`.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it
+Comment blocks that stood in `src/core/battle/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it
 stood (the "port left / drew" sentences are the history of the fix the block documented).
 
 * **A preset is on the screen a frame after its install (gPresetOld, battlePresetKeepOld).**
@@ -544,7 +544,7 @@ stood (the "port left / drew" sentences are the history of the fix the block doc
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **`g_bOamHost` / `g_bStripShown`**
 
@@ -596,16 +596,16 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
   read the old comment cited is the removal routine's palette part, not the compose.)
   ```
 
-* **An orbit's depth is the mover's on its own picture** (comment in `src/battle.c`, mover mode 5's matrix byte). The
+* **An orbit's depth is the mover's on its own picture** (comment in `src/core/battle/battle.c`, mover mode 5's matrix byte). The
   compose that follows in the same IRQ chain reads the byte as the mover just left it, like the point it moves (the
   tick's head latched the matrix before the movers). MEASURED on the rule's cartridge, playthrough leg 150
   f27599-f27600 (two flames round Magus, objects 0 and 1): object 1's first step writes `$A3EB` = 41 and its OAM entry
   is behind Magus's cells on that picture (entry 13 at (111,63), after his 8-11; the picture before had it in front,
   entry 8 at (111,71)); the port drew it in front for one more picture (13 px).
 
-Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`, verbatim; the code keeps the ROM reference and points here.
 
-* **op 2B (C1/588D) zeroes the offsets a picture late** (`src/battle.c`):
+* **op 2B (C1/588D) zeroes the offsets a picture late** (`src/core/battle/battle.c`):
 
   ```
   C1/588D `STZ $A4A4,X / STZ $A4AF,X` (the list's twin C1/5895-58A0 on track 4): the main loop's stores, after
@@ -617,7 +617,7 @@ Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the RO
   compose took the zeros on f85774: both a picture early (1784 px).
   ```
 
-* **a script's teleport of an effect object and the links** (`src/battle.c`):
+* **a script's teleport of an effect object and the links** (`src/core/battle/battle.c`):
 
   ```
   A script's teleport of an effect object (C1/5652-5664) is the main loop's, after this frame's IRQ chain: the links
@@ -628,7 +628,7 @@ Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the RO
   f51225's links. The port's links run after its track loop, so they saw the teleport.
   ```
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 * **The exit tail's scroll registers come before the drift (D1/F4F5-F545).** D1/F4F5-F545: the six scroll registers
   take `$2C70..$2C7B` themselves -- no records any more -- with long stores, and BEFORE D1/F549's drift: the picture
@@ -701,9 +701,9 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
   114 (Giga Gaia's hands back): `$96F5` 7 / 9 rise on f63095 (the `--peek` series), their cells 80-8E / A0-AE are at y
   240 in OAM to f63096 and at their feet from f63097; the port drew the hands as the byte rose (3116 px on f63096).
 
-Detail that stood as comments in `src/battle_move.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle_move.c`; the code keeps the ROM reference and points here.
 
-* **The NMI's stepper, the parts' link and the main loop's foot writes (`src/battle_move.c`, above
+* **The NMI's stepper, the parts' link and the main loop's foot writes (`src/core/battle/battle_move.c`, above
   `battleNmiFootMarked`).** CF/EFAF + CF/F978, the NMI's stepper: `LDA $A013 / BNE / LDA $A0FD / BEQ -> JMP CF/F978`,
   then per slot `LDA $98A7,X / BEQ next / DEC $9819,X / BNE next / reload from $9742,X / phase += $98C2,X` and the
   foot from the base. It reads the segment's flag and nothing else: no presence, no mode, no Wait submenu ($99E0 is
@@ -721,7 +721,7 @@ Detail that stood as comments in `src/battle_move.c`; the code keeps the ROM ref
   compose, so each script store marks the combatant (battleAscFootMark: gOamPosScript, the foot of before in gOamPreX
   / gOamPreY) and the chain's consumers read through battleNmiFootX / battleNmiFootY.
 
-* **A fight's tile step, held a frame (`src/field.c`, `g_bTileQ` / fieldTileDmaFlush).** The battle's IRQ makes these
+* **A fight's tile step, held a frame (`src/app/field.c`, `g_bTileQ` / fieldTileDmaFlush).** The battle's IRQ makes these
   DMAs on line 211, under its forced blank: they are on the screen in the NEXT frame, like everything else a fight
   uploads. The DMAs are kept as issued (the bytes of that frame) and reach the port's VRAM image and the scene's
   characters at the head of the next battle frame. Holding only the re-bake did not do: a frame that re-bakes the
@@ -729,7 +729,7 @@ Detail that stood as comments in `src/battle_move.c`; the code keeps the ROM ref
   cartridge, GATO's song (gato_wait): the fair's pennants step on the frames the song's records fade the page, and
   each such step was a picture early (f1050, f1058, f1066, f1082 ..: 399-441 px).
 
-* **The CGRAM page of a fight's entry frames** (`src/field.c`). ...and the frames of a fight's entry before the
+* **The CGRAM page of a fight's entry frames** (`src/app/field.c`). ...and the frames of a fight's entry before the
   module's own NMI is installed (battle.c battleFightNmiOn: the frame op D8 ran in, C0/1895-18A4's, C1/0000's first)
   end in that same NMI, C0/EA63 -> EB86 `JSR C0/712E`: the page as each frame's main thread left it -- a colour
   record's step (FD/E39C: the main loop's C0/00CD, and C0/00E6 inside the entry's C0/189D `JSR C0/00DE`) is on the
@@ -740,7 +740,7 @@ Detail that stood as comments in `src/battle_move.c`; the code keeps the ROM ref
   kept the copy of the frame before for one more picture (168 px of the snow's cycling colours). Leg 125 (the
   Blackbird, loc 170; C0/189D's build on f90636: `$0153` 01 -> 00, `$0158` 14 -> 15): `$229A` 386A -> 7C1F on f90636
   itself, c90636 still shows 386A and c90637 the new colour (27 px with this frame's page on both pictures).
-* **The tile step of the frame a fight is called in** (`src/field.c`). ...and the frame the fight is called in (the
+* **The tile step of the frame a fight is called in** (`src/app/field.c`). ...and the frame the fight is called in (the
   module's tick 0: op D8 ran in this frame's VM pass) is the field's whole: its main loop's C0/00C7 flip, its NMI and
   its IRQ. MEASURED, the rule's cartridge, playthrough leg 95 (loc 1BF, the transfer at f641): `$0153` 01 and `$051D`
   11 -> 12 on f641, 00 and no step on f642. The step's tiles are DMA'd by the IRQ on line 211 and are on the screen in

@@ -13,7 +13,7 @@ the keyframe bake) is a separate, larger change; §4 records what it needs.
 ## 1. THE ASYMMETRY
 
 ```c
-// src/field.c -- the SUPPRESSOR, before
+// src/app/field.c -- the SUPPRESSOR, before
 static int battleEntranceMask(const CtBattleHost* h) {
   int t = h->frames + CT_ENT_BOOT_F, mask = 0;
   for (int k = 0; k < CT_ENT_NKF; k++)
@@ -76,7 +76,7 @@ the window has `charId == seat` (`00 01 80`) or an absent seat, and the absent-s
 
 ## 4. WHAT THIS IS NOT — the real port, still open
 
-`CtBattlePcLadderArm` is called in exactly two places (`src/battle.c:7101`, `src/field.c:6751`) and
+`CtBattlePcLadderArm` is called in exactly two places (`src/core/battle/battle.c:7101`, `src/app/field.c:6751`) and
 both pass window **0x28** (victory). Windows **0x30** (entrance) and **0x20** (defeat) are never
 armed, so the entrance is replayed from six baked keyframes with absolute oracle frame numbers
 instead of from the ROM's per-charId pose ladder.
@@ -85,7 +85,7 @@ Derived this session and NOT yet acted on: the battle boot is
 `C1/0023 JSL CC/E2E4 / JSR C1/0299 / JSR C1/283D / JSL CC/ED87 / JSR C1/34A7 / JSL CD/0003 /
 JSL CD/000C / JSL CD/0012 (loop) / **C1/0042 JMP C1/34DB**` — and the raw bytes at file offset
 0x10036 end `… 4c db 34`, with `JMP C1/34DB` the only reference to that routine in bank C1.
-`src/battle.c:6680-6683` transcribes exactly that sequence **and stops one instruction short**, at
+`src/core/battle/battle.c:6680-6683` transcribes exactly that sequence **and stops one instruction short**, at
 the `JSL CD/0012` loop. So the arming site is identified; wiring it means deleting
 `src/data/battle_entrance.h` and the whole `battleEntranceRender`/`battleEntranceMask` pathway this
 note just repaired, which is why it is a separate change.

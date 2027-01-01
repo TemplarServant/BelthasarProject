@@ -13,7 +13,7 @@ parts. This tool cuts the cartridge's pad at the moments the player answered and
   * the control handed back after a fight (`$011F` = 1 on a lit field, the fight over);
   * a fade-in's first frame on the field (`$0119` 0 -> non-zero: a location load's end, whose length is the CPU's).
 
-Each anchor becomes `W<addr>=<val>` tokens of the port's walkscript (src/field.c: the script holds until the byte reads
+Each anchor becomes `W<addr>=<val>` tokens of the port's walkscript (src/app/field.c: the script holds until the byte reads
 the value; FFFFF = in a fight), the idle frames the cartridge spent before it dropped. The keys after it keep their
 offsets from the moment. What the port then does is graded by VALUE, every chain in its order (the frames are the port's
 own), and by the end state (tools/playthrough_triage.py's regions, the port's WRAM when the script ran out):

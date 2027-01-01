@@ -6,7 +6,7 @@ Derives, from the ROM disasm + LakeSnes oracle **only**, four user-reported batt
 `--monitor` gotcha avoided), OAM shadow `$7E0700` decode for the palette-per-sprite proof, `tools/romdis.py`
 (fileoffset = `(bank−0xC0)<<16 | addr`) + raw-byte ROM reads for every table/routine, and a `ctlib.lake`
 WRAM patcher (CRC-rewrapped states) to stage Marle at a chosen distance / disable crit. Our engine read from
-`src/battle.c` + `src/field.c`.
+`src/core/battle/battle.c` + `src/app/field.c`.
 
 ## ⭐ HEADLINE
 

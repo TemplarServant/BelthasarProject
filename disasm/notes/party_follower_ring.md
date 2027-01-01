@@ -380,7 +380,7 @@ saves/field_re/lucca_af_s129.state; walking Up/Left/Right 40 frames each, Lucca'
 66/41 values. The port from the same WRAM (`--loadwram saves/field_re/lucca_af_s129.lakewram`) ran the same values
 one frame label later (the monitors' f0 differ by a frame); before the fix it held 8008/FF19 for the whole walk.
 
-Port (src/ct_vm.c): op 0xAF takes op 0xB0's branch (lead anim arm, touch probe) and then steps the ip (2FFD's INX);
+Port (src/core/room/ct_vm.c): op 0xAF takes op 0xB0's branch (lead anim arm, touch probe) and then steps the ip (2FFD's INX);
 `atB0[]` is set for both; the follower gate `CT_FOL_ON_B0` accepts an ip on a `B0` or one byte past an `AF` whose visit
 just ran it. Pinned by `field-follower-on-op-af-follows-vs-oracle`.
 
@@ -453,7 +453,7 @@ every row f183140-f183160. Check `field-picture-momentum-step-is-a-moving-lead-v
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The host's clear of $1D32/$1D33** (`src/field.c`). The party ring's input (disasm/notes/party_follower_ring.md).
+* **The host's clear of $1D32/$1D33** (`src/app/field.c`). The party ring's input (disasm/notes/party_follower_ring.md).
   C0/9E3F pushes the lead's velocity $1D32/$1D33, and C0/A26B tests those two bytes to decide whether the lead is
   moving. Only the player controller C0/881E writes them, so a frame without it (a cutscene lock, a textbox, a battle)
   must show zero. Clear first; the movement branch below writes the real bytes back. Not while a script's `JSL
@@ -463,10 +463,10 @@ every row f183140-f183160. Check `field-picture-momentum-step-is-a-moving-lead-v
   load's, the $0117 transfer's -- keep the clear: not measured, and this host moves the lead itself; leg 113 parted
   when they kept the bytes too.)
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **The conga's gate, op 0xB0 (C0/3002)** (`src/ct_vm.c`, above `#define CT_FOL_ON_B0(o) (sc->st[o].addr >= 0 && sc->st[o].addr < sc->blen && (sc->body[sc-`):
+* **The conga's gate, op 0xB0 (C0/3002)** (`src/core/room/ct_vm.c`, above `#define CT_FOL_ON_B0(o) (sc->st[o].addr >= 0 && sc->st[o].addr < sc->blen && (sc->body[sc-`):
 
   ```
   The gate is the follower's own script op. C0/A26B and C0/A2CE have one caller each, C0/3037 and C0/3027 inside
@@ -482,7 +482,7 @@ and points here.
   Not modelled: a visit the runner's raster budget skipped (C0/5A5D); this pass runs once per frame.
   ```
 
-* **The party trail in the runner's order (ctFolInline)** (`src/ct_vm.c`, above `static void ctFolInline(CtScene* sc, int n) {`):
+* **The party trail in the runner's order (ctFolInline)** (`src/core/room/ct_vm.c`, above `static void ctFolInline(CtScene* sc, int n) {`):
 
   ```
   The party trail in the runner's order. C0/3002 is the PCs' op B0: the lead's 3040 -> 9E29 pushes the ring inside his
@@ -495,9 +495,9 @@ and points here.
   the pass (CtSceneUpdateFollowers). A follower the pass did not visit on its B0 keeps the trail's own pass.
   ```
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `static void ct9E29Apply(uint8_t* r, int idx) {`:
+* `src/core/room/move.c`, above `static void ct9E29Apply(uint8_t* r, int idx) {`:
 
   ```
   C0/9E29: the PC controller's apply, reached from C0/3040.
@@ -509,9 +509,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   9E29 calls C0/9E84 first (CtPlayerAnimSelect); it does not touch the velocity, so it is not called here.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The ring's rows (CtScene, the party conga line)** (`src/ct_vm.c`, above `int folLeadP[2], folLeadSeen;               // the lead's last-pushed 12.4 posit`):
+* **The ring's rows (CtScene, the party conga line)** (`src/core/room/ct_vm.c`, above `int folLeadP[2], folLeadSeen;               // the lead's last-pushed 12.4 posit`):
 
   ```
   Party conga line: the ROM's velocity ring (disasm/notes/party_follower_ring.md), kept at the ROM's addresses:
@@ -521,7 +521,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   cursor. The PC loader clears all three. The host fields below are what the ROM keeps elsewhere or render state:
   ```
 
-* **Op 0xDA's ring reset, 347D-3496** (`src/ct_vm.c`, above `ctRingReset(m, obj);`):
+* **Op 0xDA's ring reset, 347D-3496** (`src/core/room/ct_vm.c`, above `ctRingReset(m, obj);`):
 
   ```
   347D-3496 reset the party velocity ring ($7F:0C00/0D00/0F00 = velX / pre-adjust-X / shape rows, $AB/$AC/$AD

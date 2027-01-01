@@ -86,7 +86,7 @@ them; and it teaches little, for it has one owner, a closed bank and one poke, a
   walked, and every scratch byte is written before it is read.
 - **Needed for any candidate outside a closed bank.** A cheaper test, poisoning the bytes and looking for a change, is not a
   proof: it changed nothing for `$1E40`, which is state.
-- **Where it goes:** src/ct_shadow.c already replaces the CPU's read and write callbacks. Tried on a private copy (key
+- **Where it goes:** src/verify/ct_shadow.c already replaces the CPU's read and write callbacks. Tried on a private copy (key
   `src4:e4d4d21f`):
 
 | edit | the oracle's source key |
@@ -111,7 +111,7 @@ them; and it teaches little, for it has one owner, a closed bank and one poke, a
   (motion.c:190) and a combatant's key is 0x30000 + c (battle_draw.c:1899), though docs/WIDESCREEN.md says the fight uses
   the fit. Read, not seen on the screen.
 - disasm/notes/audio_driver_mode.md says `$1E10` has three writers; the script above is a fourth.
-- src/sound_port.h says no engine writes the APU's ports. The race and title module does (unpacked from C3/1313, at
+- src/core/sound_port.h says no engine writes the APU's ports. The race and title module does (unpacked from C3/1313, at
   `$7E:377E`, `$7E:4BD4` and `$7E:4BD9`).
 
 ## Not looked at

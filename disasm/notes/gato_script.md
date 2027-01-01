@@ -22,7 +22,7 @@ fn0 init @0x0000: `53 52 00 0B` = **loc[11] = byte $7F0052** (op 0x53, C0/693D: 
 
 ```
 0005 B8 00 E3 DE     string table = $DE/E300
-0009 12 0A 00 00 8B  IF !(loc[10]==0) -> 0x98      (op 0x12, C0/62DE; else-target = op+operand4+4, jump-when-FALSE — semantics per oracle-validated src/ct_vm.c:116)
+0009 12 0A 00 00 8B  IF !(loc[10]==0) -> 0x98      (op 0x12, C0/62DE; else-target = op+operand4+4, jump-when-FALSE — semantics per oracle-validated src/core/room/ct_vm.c:116)
 000E 12 09 01 00 86  IF !(loc[9]==1)  -> 0x98      (poll the activate flag)
 0013 77 09           loc[9]=0
 0015 EA 00           song 0 (stop)                  (op 0xEA, C0/3C2F: APU cmd $1E00=0x10, $1E01=id, shadow $7E29AE, JSL C7/0004)

@@ -10,10 +10,10 @@ frame P against the cartridge's P + 1, a channel more than 24 apart):
 
   * 4A and 56 scroll the arena's lines sideways (the wave): the columns the scroll brings in are the tilemap's hidden
     ones (64 cells wide; the room's map is 32), which hold the words the room's fill left there -- not the map's other
-    side. src/scene.c's ring overlay draws them on a canvas padded to the tilemap's width (ringPad);
+    side. src/render/scene.c's ring overlay draws them on a canvas padded to the tilemap's width (ringPad);
   * 47 takes a combatant over the top-left corner: the compose (CF/EB31-EB7F) sets a cell's X bit 8 from Y's high
     byte when that is not zero, so the cells 1-16 lines above the picture show at X's low byte -- the right edge
-    (src/battle_draw.c battleBlitCellEB60).
+    (src/render/battle_draw.c battleBlitCellEB60).
 
 One line a dual:
 

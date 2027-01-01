@@ -6,8 +6,8 @@ r"""The target hand's page ($960B), port against the rule's cartridge, frame by 
 C1/17DD -> C1/1979: with a second actor lit (`$A62E` not FF) the multi arm C1/1A7B draws sprite 0 on $A62D[0] and
 sprites 1-3 on the page of $A62D starting at `$960B` (C1/1AA2-1AF8), then stores the next page: 3 after page 0, 0 after
 page 3. Only that rebuild writes $960B, once per menu pass (the $993A request, every 4th frame), and nothing resets it.
-The port keeps the byte in WRAM (src/battle.c battleMenuPassTail) and draws the page the pass started at, as the NMI
-shipped it (h->handPageShown, src/battle_draw.c battleTargetCursorRender).
+The port keeps the byte in WRAM (src/core/battle/battle.c battleMenuPassTail) and draws the page the pass started at, as the NMI
+shipped it (h->handPageShown, src/render/battle_draw.c battleTargetCursorRender).
 
 The fixture is tools/caster_radius_dispatch_cmp.py's: gato_wait staged with four Hetakes (tools/battle_sim.py, op 0x83)
 at cells cmb3 12,8 / cmb4 6,7 / cmb5 8,3 / cmb6 10,10 around seat 0's 8,9, each tech the caster's own drive
@@ -28,7 +28,7 @@ two frames before the select opens to nine after it closes, the hand's shown spr
 that hold the hand (tile 00, attribute 32: C1/1992-19A9) with their $0900 X-high bit clear, the port's drawn sprites
 (CT_BATTLE_HANDTRACE) -- at the lag the picture runs (the port's frame f against the cartridge's shadow at f - 1). The
 open and the close are in it: the port draws OAM entries 0-3 as the menu pass placed them and the NMI shipped them
-(src/battle.c battleMenuPassTail -> battleNmiHead), so the hand appears and goes on the cartridge's frames, not on $9609's.
+(src/core/battle/battle.c battleMenuPassTail -> battleNmiHead), so the hand appears and goes on the cartridge's frames, not on $9609's.
 
     hand-page <case>: $960B over <n> frames, first difference <f|none>
     hand-page <case>: $960B turns cartridge f<..> port f<..>

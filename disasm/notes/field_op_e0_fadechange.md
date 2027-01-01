@@ -181,10 +181,10 @@ and 1B1 -> 1F3 takes 36 frames against the cartridge's 38.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **C0/0C9A-0CC4, the commit (CtSceneExitCommit)** (`src/ct_vm.c`, above `void CtSceneExitCommit(CtScene* sc) {`):
+* **C0/0C9A-0CC4, the commit (CtSceneExitCommit)** (`src/core/room/ct_vm.c`, above `void CtSceneExitCommit(CtScene* sc) {`):
 
   ```
   C0/0C9A-0CC4, the pending change's commit: C0/0C9D-0CB2 file where the party was ($0100 -> $0105/6, the lead's tile
@@ -194,7 +194,7 @@ and points here.
   (field.c), once only: run twice, C0/0C9D's `$0105 = $0100` would file the destination as the origin.
   ```
 
-* **The op 0xE0 drain in the tick** (`src/ct_vm.c`, above `uint8_t d117 = sc->head117Set ? sc->head117 : (uint8_t)r8(sc->mem, 0x7E0117);`):
+* **The op 0xE0 drain in the tick** (`src/core/room/ct_vm.c`, above `uint8_t d117 = sc->head117Set ? sc->head117 : (uint8_t)r8(sc->mem, 0x7E0117);`):
 
   ```
   Op 0xE0 fade-change drain (C0/0C8A, before the script scheduler): while $0117 bit 7 is latched, DEC the
@@ -207,9 +207,9 @@ and points here.
   host whose controller runs before this tick latches the head's byte first (CtSceneHeadLatch).
   ```
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `void CtVmChangeLocVars(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {`:
+* `src/core/room/move.c`, above `void CtVmChangeLocVars(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {`:
 
   ```
   Op 0xE2, ROM C0/3B9E: stage a location change from four locals: op 0xE0's fade variant (C0/3AB7: the same $0117
@@ -227,9 +227,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   leaves with `E2 0C 0A 0B 0D`. Shared with the live VM (ct_vm.c step()). `script` = the $7F:2001 base.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **Op 0xE0 in the VM** (`src/ct_vm.c`, above `if (!(r8(sc->mem, 0x7E0117) & 0x80)) {`):
+* **Op 0xE0 in the VM** (`src/core/room/ct_vm.c`, above `if (!(r8(sc->mem, 0x7E0117) & 0x80)) {`):
 
   ```
   ChangeLocation with fade (C0/3AB7, D = $0100). `LDA $17 / BMI park`: $0117 bit7 = a fade-change is already
@@ -241,7 +241,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   clears the latch (C0/0B96 STZ $17, memLoadInit0B86).
   ```
 
-* **Ops 0xDF / 0xE1, the non-returning half (C0/3B4B)** (`src/ct_vm.c`, above `if (sc->rebootReq) return 1;                    // (a dead main loop never gets `):
+* **Ops 0xDF / 0xE1, the non-returning half (C0/3B4B)** (`src/core/room/ct_vm.c`, above `if (sc->rebootReq) return 1;                    // (a dead main loop never gets `):
 
   ```
   The non-returning half of the family. 0xE1 = C0/3B4B, 0xDF = C0/3B98 (`LDA #01 / STA $1E / BRA ->3B4B`):
@@ -258,7 +258,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   rest at the vblank (field.c, 'THE DF/E1 REBOOT').
   ```
 
-* **Ops 0xDD / 0xDE, the returning members** (`src/ct_vm.c`, above `int word = B[addr + 1] | (B[addr + 2] << 8);`):
+* **Ops 0xDD / 0xDE, the returning members** (`src/core/room/ct_vm.c`, above `int word = B[addr + 1] | (B[addr + 2] << 8);`):
 
   ```
   Unconditional ChangeLocation, the returning members: 0xDD C0/3B1B, 0xDE C0/3B45 (`LDA #01 / STA $1E / BRA

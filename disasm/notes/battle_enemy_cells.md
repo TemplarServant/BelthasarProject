@@ -36,7 +36,7 @@ fight is `C1:1F6E` but for the boot wipe `CF:FB9A`): the PC walk C1/2F10, the en
 C1/4307, the entrance / victory / defeat ladder C1/3702, the doomed seats' fallen poses C1/416A / 418B / 41AC, and
 the boot's first publish C1/34A7 (X = 0..10, present ones, `$967B = $A4DC,X`), which enters at C1/1C55, past the
 type-3 test. Each caller stores `$9679` and `$967B` first. The port runs the one gather from all of them
-(src/battle_walk.c `CtBattleCellGather`).
+(src/core/battle/battle_walk.c `CtBattleCellGather`).
 
 ## 2. The upload, CF/E414 (the NMI, one pair per frame, `$A4` = 0..3)
 
@@ -88,8 +88,8 @@ enemy in the captures.
 
 ## 5. The port
 
-* src/battle.c `CtBattleEnemyCells` (sections 1-3), `CtBattleEnemyE3Rec` now holds 24 cells.
-* src/field.c `battleEnemyPoseBlitT` draws its cells; `battleEnemyGenRender` takes types 0-3 (GATO in slot 3 keeps
+* src/core/battle/battle.c `CtBattleEnemyCells` (sections 1-3), `CtBattleEnemyE3Rec` now holds 24 cells.
+* src/app/field.c `battleEnemyPoseBlitT` draws its cells; `battleEnemyGenRender` takes types 0-3 (GATO in slot 3 keeps
   its dedicated renderer); `battleObjOrder` lists present combatants only and adds the front entry;
   `battleCombatantsRender` skips a flagged body entry's cells and the front entry's shadow.
 * The WRAM render host (`CT_BATTLE_RENDERWRAM`) places enemies at the seed's live foot `$1D0C/$1D23` (CF/EAF2), no
@@ -247,7 +247,7 @@ The gather's source is `(w & 7FF) << 5` past the combatant's sheet (C1/1D4A-1D52
 its face cell (name 42) takes tiles `2E1 2E2 / 02C 02D` in pose 2B and `2E5 2E6` in 2C (record `E1:E000 + pose * 78`).
 The port's drawer kept each slot's decompressed sheet in a 0x4000-byte buffer (0x200 tiles) and drew a tile past it as
 blank: the Core's face was a 16x16 hole on every picture of those poses (256 px; found with CT_BATTLE_RENDERWRAM on the
-cartridge's WRAM of the frame). The buffer is 0x10000 bytes now (src/field.c `ctEnemyShCache`).
+cartridge's WRAM of the frame). The buffer is 0x10000 bytes now (src/app/field.c `ctEnemyShCache`).
 
 ## The shadow's attribute is the compose's (2026-11-26)
 
@@ -306,7 +306,7 @@ and 89 of the picture hold 20 entries in range, 40 slivers, and the last six are
 those two rows show the bridge, 50 px of the thigh. The port's picture is the cartridge's, 0 px of 256x224 apart. One frame
 before and after, no row holds more than 34. Over the demo (11,592 pictures) the limits cut two, f9632 and f9635.
 
-**The mod "No sprite limits"** (`no_sprite_limits`, src/obj_limits.h; off by default) draws every entry and sliver in the six
+**The mod "No sprite limits"** (`no_sprite_limits`, src/render/obj_limits.h; off by default) draws every entry and sliver in the six
 places that apply the rule: the fight (`battleObjCellLimits`), the field (`fieldOamDraw`), the world map (`worldObjLine`), the
 title and its wide renderer (title_pic.c, title_intro_mods.c) and the $C3 stages (seq_pic.c `sprites`, whose
 STAT77 flags stay the PPU's: entry 6's random numbers read them). tools/sprite_limits_check.py: at f9632 the pixels it gives
@@ -314,7 +314,7 @@ back are those of f9631 and f9633, where nothing is cut.
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **The general enemy render (`ctEnemyShCache`)**
 
@@ -427,7 +427,7 @@ byte `$BC` is copied from `$1C7A,X` and takes no carry. A script can publish pos
 and for 15 frames `$9907` = FF for the one at combatant 7 (records of 40 bytes at E3:DF98). The record is then E3:0770, whose four
 cells stand at (-114, 64), (-115, 64), (-115, 0), (-114, 0): off the picture. The port added the pose in a straight line and read
 E4:0770, whose cells fell on the screen. (The OAM it builds was right: `$9F47` holds the offsets of the cartridge's record.) `poseRecAt`
-(src/battle.c) reads a character's records the same way.
+(src/core/battle/battle.c) reads a character's records the same way.
 
 MEASURED on the rule's cartridge, @1D3:14 with C2 revived into AA, 7000 frames: 15 pictures of f2419-f2433 differed, OBJ VRAM tiles 082-097
 with them; now 0. Check `battle-pose-ff-record-wraps-in-its-bank-vs-rule-cartridge`.

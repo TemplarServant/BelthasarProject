@@ -132,7 +132,7 @@ CT_ORACLE_LOGICAL=1 CPUTRACE_BEAM=1 build/ct.exe --cputrace ad_f1405.state 35 ad
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The DF/E1 reboot in the host (`src/field.c`).** The DF/E1 reboot (event op 0xDF = C0/3B98, 0xE1 = C0/3B4B) The op
+* **The DF/E1 reboot in the host (`src/app/field.c`).** The DF/E1 reboot (event op 0xDF = C0/3B98, 0xE1 = C0/3B4B) The op
   staged $0112/$0114/$0116 on an earlier tick and then spun on `LDA $4210 / BPL`, a flag the vblank sets and the field
   NMI's read (C0/EA70) clears. On the cartridge whether the spin sees the next vblank is a race on the CPU's cycle
   phase; under the rule (see docs/DECISIONS.md, disasm/notes/oracle_rdnmi_rule.md) the vblank that rises while the
@@ -141,9 +141,9 @@ CT_ORACLE_LOGICAL=1 CPUTRACE_BEAM=1 build/ct.exe --cputrace ad_f1405.state 35 ad
   blank), the location being left into $0105..$0109, the staged one into $0100..$0104, and `LDX #06FF / TXS / BRL
   ->0000`, the reboot a sequence exit takes.
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **Op FF 96, C0/4181: the cold reboot** (`src/ct_vm.c`, above `sc->rebootReq = 3;`):
+* **Op FF 96, C0/4181: the cold reboot** (`src/core/room/ct_vm.c`, above `sc->rebootReq = 3;`):
 
   GRADED 2026-12-12 (ROADMAP F6; `python tools/ff96_reboot_cmp.py`, check `field-op-ff96-reboot-vs-cartridge`). The
   state: `saves/field_re/magus_fight_before.state` (recipes magus_castle_save -> magus_room -> fxr_magus_fight_before:

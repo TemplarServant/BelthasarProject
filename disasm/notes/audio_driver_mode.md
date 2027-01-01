@@ -4,7 +4,7 @@ Derived from the ROM + oracle. `romdis.py <fileoffset>` (bank C0 = the offset di
 runs with **D = $0100**, so a direct-page `$FA` is WRAM **$01FA**. Bank $C7 (the sound driver) runs
 with **D = $1E00**, so a direct-page `$10` there is **$7E:1E10** — the same byte.
 
-`src/audio.c` already carries the consequence of this byte and says so:
+`src/audio/audio.c` already carries the consequence of this byte and says so:
 
 ```c
 #define C7_SFXSET_A  0x74309u   // driver mode 0 (field)  -- IPL block 1
@@ -110,7 +110,7 @@ That is the documented stickiness of the mailbox tail; a port must not zero them
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The battle entry's post C0/1BAB** (`src/field.c`). The SPC driver mode (disasm/notes/audio_driver_mode.md;
+* **The battle entry's post C0/1BAB** (`src/app/field.c`). The SPC driver mode (disasm/notes/audio_driver_mode.md;
   C0/1BAB, reached from the battle-intro path the D8 handler arms via $0117 bit 5): $1E10 and the battle sample set
   C7_SFXSET_B (uploaded by CtAudioLoadSong's $C7:04C0 swap). Gated on $2A1F bit 6 as C0/1BB7 gates it (D8's operand
   2): bit 6 set takes C0/1BD5 instead, `70 01`, the battle SFX set with no battle song (C7/08E3), so the attract's

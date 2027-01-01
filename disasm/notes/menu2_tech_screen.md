@@ -812,11 +812,11 @@ Measured off the fb (`scratchpad/menu/scan2.py`, background-difference):
 
 ## 5. IMPLEMENTATION SPEC (in the engine's own terms)
 
-Files: `src/menu.c` (render + tables), `src/menu.h` (the spec comment block, lines ~150-175),
-`src/field.c` (the `menuScreen == 1 || menuScreen == 3` input branch at ~L8214 and the render
+Files: `src/core/menu/menu.c` (render + tables), `src/core/menu/menu.h` (the spec comment block, lines ~150-175),
+`src/app/field.c` (the `menuScreen == 1 || menuScreen == 3` input branch at ~L8214 and the render
 dispatch at ~L8556), `src/data/menu_tech.h` (the chip tiles/palettes — already correct).
 
-### 5.1 New state (all in `src/field.c`, next to `menuStatSub/menuStatSlot/menuStatChar`)
+### 5.1 New state (all in `src/app/field.c`, next to `menuStatSub/menuStatSlot/menuStatChar`)
 
 | C var | ROM byte | notes |
 |---|---|---|
@@ -906,7 +906,7 @@ int techMp(charId, techId, tab, accessoryId) {
    y = 9 tiles below the panel base; the fb shows "Skill Pts" and "Need" left-aligned in the
    panel column with the number right-aligned).
 
-### 5.5 Input (`src/field.c`, the screen-3 arm)
+### 5.5 Input (`src/app/field.c`, the screen-3 arm)
 
 * char-select (`menuStatSub == 0`): **LEFT/RIGHT now move `menuTechTab` with wrap 0<->2**, and every
   tab move must re-run the list build and post the blip `menuSfx(s7, 0x00, ...)` — the ROM's gate is
@@ -925,7 +925,7 @@ int techMp(charId, techId, tab, accessoryId) {
 
 ### 5.6 What is WRONG in the engine today (the diff)
 
-| `src/menu.c` / `src/field.c` | ROM |
+| `src/core/menu/menu.c` / `src/app/field.c` | ROM |
 |---|---|
 | `mTechTabs(fb, 0)` at L1340 and L962 — the tab is hard-coded | `$7E:0418`, moved by LEFT/RIGHT with wrap |
 | `CtMenuTechList` walks only `BD40[charId]..BD40[charId+1]` | a walk over the tab's group window (`$C2:BD65`) filtered by `$CC:2963` |
@@ -1246,12 +1246,12 @@ selecting Marle gives `$0084 = 10`, then RIGHT gives `$11`, and her list becomes
   `$0F4C..$0F4F = 21 02 FF 01` (cjD), `$0DBB.. = 08 02 84 00 08`, `$0DC0 = 05`, `$9ABD = 004B` (cjE),
   `$9890 = 02`, OAM `$0770 = 80 3B 20 30`, and `$7721 = 80` / `$7722 = 40` / `$0078 = 00` (cjC) - so the
   three colours (`$00` normal / `$08` bright / `$0C` dim) follow from measured RAM, not from eyeballing.
-* **§5.6's engine diff is accurate**: `src/menu.c:1342` and `:964` really do call `mTechTabs(fb, 0)`;
-  `CtMenuTechList` (`src/menu.c:1315`) really is a single-group walk with `k < 8`; `mTechBits`
+* **§5.6's engine diff is accurate**: `src/core/menu/menu.c:1342` and `:964` really do call `mTechTabs(fb, 0)`;
+  `CtMenuTechList` (`src/core/menu/menu.c:1315`) really is a single-group walk with `k < 8`; `mTechBits`
   (`:1303`) has no roster gate; the render loop is `y = 64; y += 8` with no scroll, no colour and no
   bound; `src/data/menu_tech.h:30-31` really is `techTabX = {144,176,208}` / `TECH_TAB_Y 24`;
-  `src/menu.h:152` really says "SINGLE techs only (Double/Triple deferred)".
-  (Aside, not a dossier defect: `src/menu.c`'s own comments name the builder **`FF/F850`**; the entry
+  `src/core/menu/menu.h:152` really says "SINGLE techs only (Double/Triple deferred)".
+  (Aside, not a dossier defect: `src/core/menu/menu.c`'s own comments name the builder **`FF/F850`**; the entry
   point is `FF/F813` and the bit copy is at `FF/F86D`.)
 
 ### AV.8 DEFECTS FOUND
@@ -1475,29 +1475,29 @@ the rows whose TM has bit 4. The record after it, FF/BBE6 (`18 02 | 70 17 | 10 1
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **CT_EQUIPDEMO** (`src/field.c`): CT_ITEMDEMO's counterpart for the equip screen, which needs spare gear no shipped
+* **CT_EQUIPDEMO** (`src/app/field.c`): CT_ITEMDEMO's counterpart for the equip screen, which needs spare gear no shipped
   state carries. The ids are those of saves/eq_spare.state (spliced into com_jogo_salvo): Crono-only swords, armours,
   helms and accessories, all with $7A00 masks that let Crono wear them.
 * **CT_TECHDEMO**: the tech screen's counterpart, the only way to see a Dual list. It mirrors saves/tech_double.state:
   party Crono+Marle+Lucca, $7E:2837[1] bit 7 = Marle knows Aura (one of FF/F82E's nine field-usable techs) and
   $2837[7] bit 7 = the Crono+Marle pair knows Aura Whirl (CC/2963[7] = 0xC0), plus MP for Marle to cast with.
 
-* **The tech list's page and its edges (`src/field.c`, the Tech screen).** C2/BB66-BB70: `STZ $0DDB / LDA #08 / STA
+* **The tech list's page and its edges (`src/app/field.c`, the Tech screen).** C2/BB66-BB70: `STZ $0DDB / LDA #08 / STA
   $00 / LDY $0F49 / JSR C2/EA81` -- a page of 8 rows, so `$57` = max(0, n - 8) and `$0DDC` = min(n, 8) - 1. The cell
   `$54` steps over rows 0-7 (the ends an edge), then C2/B70A JSR C2/EA53: with no scroll range an edge wraps (Down ->
   `$0DDB`, Up -> `$0DDC`) and a cell past `$0DDC` returns to `$0DDB`; with one, C2/B72F scrolls `$0F4A` by a row and
   stops at its ends. MEASURED on the rule's cartridge, playthrough leg 144 (f34134, Marle's 8 techs, cursor on the
   last): Down -> `$54` = 00, the blip on f34136. The port had clamped there.
-* **C2/BE79's second half (`src/field.c`, menuTechOvBuild).** C2/BE79's second half, after its yield (C2/BE98):
+* **C2/BE79's second half (`src/app/field.c`, menuTechOvBuild).** C2/BE79's second half, after its yield (C2/BE98):
   C2/BEDC lays the party's panels with the HP/MP they hold now and places the sprites (C2:BF2F), $0D75 = 3 (C2/BEAF),
   and queues BECE/BED5/FC3E. No input. This is the frame after the list's A or the popup's end. The list's A alone
   goes on to C2/B48B `INC $C1` when C2/BE79 returns, i.e. here: the string task's count (slot $10, after this
   handler's slot 8 in the pass) goes 1 -> 2, so the pass skips it once and the bar's line holds a frame. (A finished
   task's count is dead: C2/8249 rewrites it at the next spawn.)
 
-Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/menu/menu.c`; the code keeps the ROM reference and points here.
 
-* **The Tech screen's description bar** (`src/menu.c`, above `if (!fresh && barN > 0 && barId >= 0 && barId < ...`).
+* **The Tech screen's description bar** (`src/core/menu/menu.c`, above `if (!fresh && barN > 0 && barId >= 0 && barId < ...`).
   The description bar (C2/BE16 / C2/BE33): the highlighted tech's string, text top y180; 0x76..0x78 are the tab names,
   which the bar shows with no row highlighted. Both paths render through the VWF, staging the run into the buffer at
   $7E:5340 and calling C2/FA49 -> JSL C2:0003:

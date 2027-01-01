@@ -6,7 +6,7 @@ r"""Compare Flea's entrance pose in the attract's demo battle (loc 0AD) with the
 In this pose her OBJ tiles overlap: her face (tiles 0-3) is drawn over her white cape (tiles 4-7). On the SNES a
 lower OAM slot wins, and the ROM copies a frame's tiles into ascending slots in tile order (oam.md: tile# =
 $0D00 + t*2), so tile 0 is in front -- the oracle's OAM at this pose has Flea at slots 40..47 = tiles 080..08E.
-The port composes a frame into one bitmap (src/scene.c CtComposeSprite); if a later unit overwrites an earlier
+The port composes a frame into one bitmap (src/render/scene.c CtComposeSprite); if a later unit overwrites an earlier
 one, the face disappears under the cape.
 
 The port runs the attract from its own boot (`--scene 433 --selftest`) and dumps the composed field frame at

@@ -1,6 +1,6 @@
 # THE TREE HAS TWO FIELD-VM OPCODE IMPLEMENTATIONS, AND THE GAME RUNS THE UNGRADED ONE
 
-> **Historical (sec. 2-4 superseded).** Written before most op bodies moved into the shared families of `src/move.c`
+> **Historical (sec. 2-4 superseded).** Written before most op bodies moved into the shared families of `src/core/room/move.c`
 > that both the live VM and the graded runner call; its call-site line numbers have moved, and op `0xFF`'s parking subs
 > `0x92`-`0x95` are in `ct_vm.c` now. How the ops are run today: [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md#the-field);
 > what the live VM still runs privately: [live_vm_op_gaps.md](live_vm_op_gaps.md).
@@ -12,9 +12,9 @@ changes how every future opcode fix should be scoped, so it is written down befo
 
 ## 1. The two runners
 
-| | `src/ct_vm.c` `step()` | `src/move.c` `CtFieldRunnerOne` |
+| | `src/core/room/ct_vm.c` `step()` | `src/core/room/move.c` `CtFieldRunnerOne` |
 |---|---|---|
-| called by | `CtSceneTick` — **the game** | `src/main.c:2423`, `src/main.c:5931`, `src/move.c:4729` — **harness only** |
+| called by | `CtSceneTick` — **the game** | `src/verify/main.c:2423`, `src/verify/main.c:5931`, `src/core/room/move.c:4729` — **harness only** |
 | shape | one long `if (op == …)` chain over a `CtScene` with private C scalars (`sc->textbox`, `sc->irisState`, `sc->portalCtr`, `s->wait`, `s->addr`) | `switch (op)` returning the ROM's own `(ip, carry, ok)` and writing the ROM's own WRAM addresses in a flat 128 KB image |
 | graded by | the regression suite's scene-level pins (fnv, trace lines, lockstep) | **`--sweepops`: 210 opcodes, 12600/12600 byte-exact over the WHOLE 128 KB image plus the returned IP and carry, 0 mismatch, 0 lost** |
 
@@ -22,7 +22,7 @@ Verified in this session:
 
 ```
 $ grep -rn "CtFieldRunnerOne" src/
-src/main.c:2423   src/main.c:5931   src/move.c:4729   src/move.h:123   src/move.c:1860 (the definition)
+src/verify/main.c:2423   src/verify/main.c:5931   src/core/room/move.c:4729   src/core/room/move.h:123   src/core/room/move.c:1860 (the definition)
 $ build/ct.exe --sweepops | head -1
 sweepops: 210 field-script opcodes vs micro-execution -> 12600/12600 byte-exact over the WHOLE 128KB
 image plus the returned IP and carry (0 mismatch, 0 lost)

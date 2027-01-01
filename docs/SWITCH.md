@@ -63,10 +63,10 @@ releases go through `release.yml` and its scan ([RELEASE.md](RELEASE.md)).
 ### How it is put together
 
 - The root `CMakeLists.txt`'s `if(NINTENDO_SWITCH)` branch includes `switch/CMakeLists.cmake`: the same source list as
-  the desktop `Belthasar` (`CT_FIELD_SRC`), plus `src/nx.c` and the data-free loader, linked with switch-sdl2 (on
+  the desktop `Belthasar` (`CT_FIELD_SRC`), plus `src/platform/nx.c` and the data-free loader, linked with switch-sdl2 (on
   switch-mesa) and libnx, then packed by `elf2nro` with a NACP. `switch/icon.jpg` (256x256), when present, is the
   menu's icon; otherwise libnx's default.
-- `src/nx.c` (`CtSwitchConfigure`, called first thing in `main`) checks the data, makes the data folder the working
+- `src/platform/nx.c` (`CtSwitchConfigure`, called first thing in `main`) checks the data, makes the data folder the working
   folder, points `CT_SRAM` and `CT_SETTINGS` there, sends stdout/stderr to `latest.log`, and starts the game with
   `--assets ct_assets.dat --boot`. It also gives weak `getpid` / `dup` / `dup2` / `readlink` for the debug switches
   newlib may lack.
@@ -75,7 +75,7 @@ releases go through `release.yml` and its scan ([RELEASE.md](RELEASE.md)).
 - The picture goes through SDL_Renderer on OpenGL ES (switch-mesa), as on Android; the desktop's OpenGL 3.3 and Vulkan
   backends are left out. No OpenMP: the option pictures (internal resolution, frames between) draw on one core, so
   leave those mods low on the Switch.
-- `src/rom_census.c` (`CT_ROM_CENSUS`, a desktop tool on mmap and SIGSEGV) passes the images through untouched.
+- `src/assets/rom_census.c` (`CT_ROM_CENSUS`, a desktop tool on mmap and SIGSEGV) passes the images through untouched.
 
 ### Not done
 

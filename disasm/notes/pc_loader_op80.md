@@ -258,10 +258,10 @@ function, so the load-time row cannot see it.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **The seeded scene's sprite identity (CtSceneSeedFromWram)** (`src/ct_vm.c`, above `{ int ty = w[0x1100 + x], id = w[0x1101 + x];`):
+* **The seeded scene's sprite identity (CtSceneSeedFromWram)** (`src/core/room/ct_vm.c`, above `{ int ty = w[0x1100 + x], id = w[0x1101 + x];`):
 
   ```
   The sprite's identity, likewise from the seed: every loader keeps its id operand in `$1101,X` -- C0/448A (op 0x81,
@@ -271,9 +271,9 @@ and points here.
   was drawn as E0 from a state that says `$1114` / `$1115` = 06 E1 (playthrough leg 56: 505-623 px on every picture).
   ```
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `static int ctPcLoad(uint8_t* r, const uint8_t* rom, int romLen, int idx, int id, int yIn) {`:
+* `src/core/room/move.c`, above `static int ctPcLoad(uint8_t* r, const uint8_t* rom, int romLen, int idx, int id, int yIn) {`:
 
   ```
   C0/448D: the PC descriptor loader, op 0x80's worker: the walk above with record base $E4:F000 and a different
@@ -283,9 +283,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   end TYX / SEC. Op 0x80 arrives with yIn = ip+1 (421E INY: two bytes), its seven siblings with yIn = ip (one byte).
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The PC loader C0/448D and the party arms' common prologue (pcSlotArmCommon)** (`src/ct_vm.c`, above `static void pcSlotArmCommon(Mem* m, int obj, CtVmActor* a) {`):
+* **The PC loader C0/448D and the party arms' common prologue (pcSlotArmCommon)** (`src/core/room/ct_vm.c`, above `static void pcSlotArmCommon(Mem* m, int obj, CtVmActor* a) {`):
 
   ```
   The PC loader C0/448D (ops 0x57/0x5C/0x62/0x6A/0x68/0x6C/0x6D via C0/41E4-4214, and op 0x80's three in-party
@@ -301,7 +301,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
     42AB LDA #01 / STA $1B01,X   solid = 1 (a PC blocks other movers' C0/5B95 scan)
   ```
 
-* **The two stores before the party test (pcLoaderIdStores)** (`src/ct_vm.c`, above `static void pcLoaderIdStores(Mem* m, int obj, int id) {`):
+* **The two stores before the party test (pcLoaderIdStores)** (`src/core/room/ct_vm.c`, above `static void pcLoaderIdStores(Mem* m, int obj, int id) {`):
 
   ```
   The two stores every PC load makes before its party test (move.c's ctVmPcLoad has both):
@@ -312,7 +312,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
       -> the object's char id, which op 0xD4 (C0/394E) compares for each party-object slot.
   ```
 
-* **The follower arm's tail C0/4356-4386 and the slot's own block (pcFollowerSlotArm)** (`src/ct_vm.c`, above `static void pcFollowerSlotArm(Mem* m, int obj, CtVmActor* a) {`):
+* **The follower arm's tail C0/4356-4386 and the slot's own block (pcFollowerSlotArm)** (`src/core/room/ct_vm.c`, above `static void pcFollowerSlotArm(Mem* m, int obj, CtVmActor* a) {`):
 
   ```
   C0/4356-4386: the follower arm's tail of the PC loader, run by the slot-1 (C0/4310) and slot-2 (C0/43C3)

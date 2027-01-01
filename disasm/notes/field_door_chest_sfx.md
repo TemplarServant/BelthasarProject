@@ -126,7 +126,7 @@ Distinct from `CT_MENUSFX`, which traces the throttled `C2/EAF9`/`C2/EB03` menu 
   What the list is actually for is the **REPLAY**, `C0/28E1` (`LDA $7F1CC8,X / BMI exit /
   JSR C0/28F9`, and 28F9 re-applies the bump to `$7E:3000,X`), whose callers are `C0/18C4` and
   `C0/286C`. `C0/18C4` sits immediately after `C0/18B9` — the BATTLE-RETURN ack (`LDA #01 /
-  TRB $17 / TSB $18`) that this port already transcribes at `src/field.c:5872`. So the list exists
+  TRB $17 / TSB $18`) that this port already transcribes at `src/app/field.c:5872`. So the list exists
   so that doors stay open across a battle return, which re-loads the L1 plane without changing
   location.
 

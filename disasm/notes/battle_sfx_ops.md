@@ -2,7 +2,7 @@
 
 Derived from the ROM + oracle. `romdis.py <fileoffset>` (bank C1 = `0x1xxxx`, CD = `0xDxxxx`).
 
-`src/battle.c` posts **no sound command at all** — a grep for `$1E00`/`CtAudioService`/any post in that
+`src/core/battle/battle.c` posts **no sound command at all** — a grep for `$1E00`/`CtAudioService`/any post in that
 file returns nothing. So every battle sound effect is missing, which is the reported "battles have no
 SFX while they happen (attack noises)". The battle MUSIC is separate and now works
 (`audio_driver_mode.md`, commit 3d65224).
@@ -43,7 +43,7 @@ positional, not fixed.
 A ROM-wide scan for `JSL $C7:0004` (`22 04 00 C7`) gives bank C1 six sites: `1B50, 1B62, 40DD, 61B5,
 61DF, 620F`. `C1/40D3` is the `LDA #FF / STA $1E01 / LDA #18` post — the `id FF` seen above. The other
 three are the ANIM-SCRIPT opcodes, and they sit in the jump table `C1/7A6B` that
-`src/battle.c`'s `battleAnimOpLenRom` ALREADY reads for opcode lengths:
+`src/core/battle/battle.c`'s `battleAnimOpLenRom` ALREADY reads for opcode lengths:
 
 | op | handler | command | id source | pan source | adv |
 |---|---|---|---|---|---|
@@ -95,7 +95,7 @@ derived here.
 
 ## 4. What the port needs (not attempted)
 
-- `src/battle.h` has **no sound hook at all**, and `g_fieldAudio` is a file-static in `field.c`. So
+- `src/core/battle/battle.h` has **no sound hook at all**, and `g_fieldAudio` is a file-static in `field.c`. So
   battle.c cannot reach the SPC without new plumbing — the natural shape is the one `ct_vm.c` already
   uses: a `CtSoundSink` installed by field.c (`CtSceneSetSoundSink`), mirrored for the battle module.
 - The six opcodes then stage `$1E01`/`$1E02`, compute `$1E00` from the opcode, and post.

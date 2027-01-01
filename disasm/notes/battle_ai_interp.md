@@ -443,7 +443,7 @@ The §10e "PC attack route" open closed end-to-end. Oracle base: gato_press_acti
   resolved point, instant). op 0x73 = attach-marker (C1/6059, $A3DF). op 0x70/0x71 = a hold/release
   flag pair (C1/5FC1/5FD3, $A1D8).
 
-### 11d. The port (src/battle.c battlePcWalkArm/battlePcWalkTick + battlePcAtkArm/Tick, field.c)
+### 11d. The port (src/core/battle/battle.c battlePcWalkArm/battlePcWalkTick + battlePcAtkArm/Tick, field.c)
 
 mvLive[0] is now the SINGLE SOURCE for the whole route: the op-18 walker (BFS+backtrace+segment
 machine reading the CC/F4xx tables from ROM), the crit leap (same trig sim, now writing live), the
@@ -739,7 +739,7 @@ Same turns, same slots, same order. The drift (+21 at the 2nd action) is the Het
 the cartridge (f451 → f628), 202 in the port -- the action's animation length, not the turn machinery (from the span
 end to slot 2's op 00 turn: 14 frames on the cartridge, 12 in the port).
 
-### 17.5 The port (src/battle.c)
+### 17.5 The port (src/core/battle/battle.c)
 
 `battleAiEval` = C1/8C3E on `$B1D4`/`$B1E4`/`$B26B`/`$B2B6`; `battleAiTurn` = C1/8CF9; `battleAiAdvance` = C1/8E4A;
 `battleSpanEndArm` = the step (`aiTurnAdv`, the one host-side bit: this engine animates the synchronous action over
@@ -1156,7 +1156,7 @@ the cartridge's own bytes (`--monitor --writer`, `--cputrace` from the named PC)
 writes a thumbnail per frame per side: ~130 MB per enemy, 33 GB for a full run -- run it in chunks and delete
 `build/_battle_ab` between them (the disk filled once this session).
 
-| enemy | what the cartridge does | port fix (src/battle.c) |
+| enemy | what the cartridge does | port fix (src/core/battle/battle.c) |
 |---|---|---|
 | 03 | class 0 (C1/3772, mode 04) tests the arrival latch `$9829` FIRST (C1/3774 `BEQ RTS`) and only then `STZ $A5FD,X` (C1/3779): an enemy that never arrived keeps its class-6 orbit capture -- after its attack mode 0A resumes the orbit at `$A615 = 90` | `battleMoveReacquire`: the store moved after the test |
 | 3C, B7 | `$AE6D` (the C1/C8F7 redirect) is FD/B223's identity, called at C1/FDA5 AFTER FD/A982's clear of `$AD89..$B3F4` (`$AE6D = 00..0A` f275 by FD:B228). The stored target `$B16E` = 03 (an empty slot) redirects to 03 -> C1/8DBC: an absent ENEMY victim -> `$5E0D = 04`, `$B242 = FF`, no action, ever (the header C1/ACF2 is written first, C1/8DA4) | `battleRedirectInit` moved into `battleCombatStart` after the `$AE5D` loop (it ran before the clear: all zeros, every absent seat -> Crono); the tgt-gone arm writes the header, `$AECC`, `$B242`. Also FD/AEC4 (C1/FDA9): accessory AB -> +23 bit 2 |
@@ -1200,7 +1200,7 @@ writes a thumbnail per frame per side: ~130 MB per enemy, 33 GB for a full run -
 Each "span +-N" was a walk that started somewhere else; the census's monitored bytes only showed its end. Found by the
 ASC cursors (`--monitor 7E5DBD:64` against CT_BATTLE_ASCIP) and the foot (`$1D0C + cmb` against CT_BATTLE_POSTRACE).
 
-| enemy | the cartridge | port fix (src/battle.c) |
+| enemy | the cartridge | port fix (src/core/battle/battle.c) |
 |---|---|---|
 | 16, 4C | CF/F97D-F982 `LDX $C6 / LDA $98A7,X / BEQ next`: the walk stepper reads the SEGMENT's flag, never the mode. 16's no-action turn (op 00) at f677 starts a segment toward (177,90) and commits mode 00 (`$974A` f680, C1:336A); CF:F9C5/F9CE step it on to its end. Its attack's `A8 FF` (CD/7CDA) then walks up from (177,90): 21 frames | `battleMoveTick` skipped mode-00 slots: the enemy stood at (181,83), the walk took 19 frames and the span ended a frame late. Only the empty-slot bit (mode bit 7) still skips |
 | 1B | the think at f684 and one more step at f685 (123 -> 124, CF:F9CE): the walkers stop when C1/4058 counts `$A0FD` up (CF/EFAF-EFBA), not at the think | the stepper held the pending enemy from its think (`mvPendAtk`); its slides `12 03` / `12 19` (CD/86B0, 86B9) ran 2 frames long each. The HANDLER pass (C1/3714) keeps its measured hold |
@@ -1413,7 +1413,7 @@ skipped. MEASURED on the rule's cartridge, playthrough leg 137p (the Geno Dome's
 tech header 14), f4846: `--hookpc C18DA4 --hookwatch 7EAECB` reads 00; C1/8E23 visited, C1/8E28 not; the draws %30,
 %100, %13 (re-pick, decode) and then the eval's %100, %99 on the same frame; the ATB gauges run on, no HP changes.
 The port opened the action on the re-drawn PC (Magus, -58 HP) and froze the gauges 173 frames, and the fight parted
-(the fight ended 18 frames late and Robo's HP after it was 450 for 449). src/battle.c battleOpenAction now takes the
+(the fight ended 18 frames late and Robo's HP after it was 450 for 449). src/core/battle/battle.c battleOpenAction now takes the
 same exit (`enemy-notarget`): the decode's draws, `$B242,X = FF`, `$B2B6,X = 0`, FD/ACEE, the reload and the eval.
 
 ## The per-seat forwarding table $AE6D
@@ -1455,7 +1455,7 @@ exercises the non-identity arm against the oracle.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_ai.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/core/battle/battle_ai.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **C1/B8BB list resolvers and the candidate filter C1/AE70 (`battleAiCandidate`).**
 
@@ -1806,10 +1806,10 @@ Comment blocks that stood in `src/battle_ai.c`, verbatim; the code keeps the ROM
   at C1/8809 are the action's own tail here.)
   ```
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
-* **C1/4064-409C and $A0B3 (`battleOpen409C`, src/battle.c).**
+* **C1/4064-409C and $A0B3 (`battleOpen409C`, src/core/battle/battle.c).**
 
       C1/4064-409C, the second frame of C1/4058: the three CF/FFFD-FFFF bytes (00 00 00 in the cartridge, so no $AE9B / $AE94
       override), then `LDA $AE94 / AND #40 / TAX / STX $A0B3` -- the script loader's choice of mask word (C1/4566 skips word 1's
@@ -1817,7 +1817,7 @@ the comment as it stood.
       (`P = nvMxdizc`), so the store also puts the accumulator's high byte in $A0B4, which nothing here reads. With
       $A0B3 = 40 a header such as CD/9751 (`90 C0 | 80 00 | 975F 97A9 97B2 97C3 97D4`) loads one track, not word 1's four.
 
-Detail that stood as comments in `src/battle.c` over the op-18 walker (sec. 11b).
+Detail that stood as comments in `src/core/battle/battle.c` over the op-18 walker (sec. 11b).
 
 * **The grid build (C1/4A71).** `$7CFD` = the arena grid (`$7BFD` image: border 0xC0 + solids 0x40) + 0x40 stamped at
   every `$96F5` combatant's cell, the party's only while `$2989` bit 2 is clear (CC/F110, battleGridF110); self cell
@@ -1843,7 +1843,7 @@ Detail that stood as comments in `src/battle.c` over the op-18 walker (sec. 11b)
   the self mark 0x20 stays (C1/4B79 is the backtrace's). The arm (C1/5479-54A5) copies the grid whatever came out.
   The goal test comes before the dry-frontier exit (a goal reached only from the last wave's cell).
 
-Detail that stood as comments in `src/battle_move.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle_move.c`; the code keeps the ROM reference and points here.
 
 * **The return handler, mode 6, C1/3A3D (`battleMoveReturn`).**
 

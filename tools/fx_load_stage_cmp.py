@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""An action's staging, write for write against the rule's cartridge -- C1/4833-48EB, frame by frame (src/battle.c
+r"""An action's staging, write for write against the rule's cartridge -- C1/4833-48EB, frame by frame (src/core/battle/battle.c
 battleFxActionLoadFrame): the caster's sheets (CD/0015 / CD/002A), the effect load CD/0018 -> CD/0D28 on its frames,
 the arm (CD/0D33), and the frame table after it (C1/48EC, C1/486A, C1/4943 x8, C1/48B3).
 
@@ -62,7 +62,7 @@ def port(c, k, pokes, drive, total):
                             '--loadwram', lw, '--walkscript', 'a:8'], env=env, capture_output=True, text=True,
                            errors='replace', cwd=ROOT)
         out = r.stdout
-        # The battle's frame 0 on the field's clock: src/field.c prints it on stderr, and only under CT_BATTLE_TRACE
+        # The battle's frame 0 on the field's clock: src/app/field.c prints it on stderr, and only under CT_BATTLE_TRACE
         # (see tools/battle_ab.py run()).
         m = re.search(r'battlephase: begins at field f(\d+)', r.stderr)
         if not m or int(m.group(1)) == start: return out

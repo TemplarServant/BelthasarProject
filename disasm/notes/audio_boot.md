@@ -312,7 +312,7 @@ of them APU-related.
    `handleState` edit moves it. A robust locator (what I used) is to search the payload for the
    first 64 bytes of block 0 (`ROM[0x724C5:+64]`) and subtract `0x200`.
 
-2. **(recommended) One-line harness addition.** In `runSaveState` (`src/main.c:2794`), after the
+2. **(recommended) One-line harness addition.** In `runSaveState` (`src/verify/main.c:2794`), after the
    frame loop and before `sh_init`:
    ```c
    { FILE* af = fopen("build/aram.bin", "wb"); if (af) { fwrite(s->apu->ram, 1, 0x10000, af); fclose(af); } }
@@ -432,13 +432,13 @@ if (SDL_GetQueuedAudioSize(dev) <= wantedSamples*4*6) SDL_QueueAudio(dev, audioB
 `SDL_INIT_AUDIO` must be added to its `SDL_Init`.
 
 ### (e) What must change in `CMakeLists.txt`, and the coupling cost
-`Belthasar` today: `src/field.c scene.c lz.c assets.c ct_vm.c collision.c player.c world.c
+`Belthasar` today: `src/app/field.c scene.c lz.c assets.c ct_vm.c collision.c player.c world.c
 battle.c menu.c oam.c` + `target_include_directories(Belthasar PRIVATE src ${SDL2_DIR}/include)`.
 **No `snes/*.c` at all** — confirmed by CMakeLists; `${SNES_SRC}` is only in the `ct` target.
 
 Minimal addition — **4 files, not the whole core**:
 ```cmake
-add_executable(Belthasar src/field.c ... src/oam.c
+add_executable(Belthasar src/app/field.c ... src/render/oam.c
                snes/apu.c snes/spc.c snes/dsp.c snes/statehandler.c)
 target_include_directories(Belthasar PRIVATE src snes ${SDL2_DIR}/include)
 ```

@@ -1,4 +1,4 @@
-"""The frames between's rates against the engine's own (src/motion.c CtMotEngine), over the attract.
+"""The frames between's rates against the engine's own (src/mods/motion.c CtMotEngine), over the attract.
 
 Runs the attract (scene 433) headless twice with CT_MOTFITTRACE=2 -- the rates from the engine (the default) and the
 fit alone (CT_MOTENGINE=0) -- and grades each run's continuous places against the engine's true step: the camera's

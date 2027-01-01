@@ -499,7 +499,7 @@ Framebuffer diff of the same pair (§6.7), excluding the hand (`x >= 100`):
   (the hand's vacated ink rows at x<100 were y 39..50)
 ```
 
-`x 176..239` is tile columns 22..29 exactly. The `y` origin is 8 px lower than `src/menu.h`'s field-menu
+`x 176..239` is tile columns 22..29 exactly. The `y` origin is 8 px lower than `src/core/menu/menu.h`'s field-menu
 reference frame for the same tile rows; BG2's vertical position is HDMA-driven (`ch4: bAdr=$2112 mode=2
 table=7E:9200`), so **the canonical geometry is the tilemap coordinate (22,2)+8×10, not a pixel Y**.
 The hand's canonical position is the node byte pair, `$7E:0770/71` (measured `B8 3F`).
@@ -754,7 +754,7 @@ scratchpad/menu/ct_probe.exe ... --hdma  saves/ow_w0.state --btnscript ...     (
 
 ## 7. IMPLEMENTATION SPEC (engine terms)
 
-Everything below is an addition to `src/field.c`'s `menuScreen == 6` block and `src/menu.c`. No existing
+Everything below is an addition to `src/app/field.c`'s `menuScreen == 6` block and `src/core/menu/menu.c`. No existing
 derived behaviour changes except where marked ⭐.
 
 ### 7.1 New state
@@ -846,7 +846,7 @@ The engine composes a framebuffer, so it does not need the HDMA plumbing — it 
 
 The text is a **fixed-width** run — do not route it through any proportional path.
 
-### 7.5 `$299E` / `$30:7FE1` — now portable (`src/menu.c:1626` "NOT PORTED" can go)
+### 7.5 `$299E` / `$30:7FE1` — now portable (`src/core/menu/menu.c:1626` "NOT PORTED" can go)
 
 Inside `CtMenuSaveWrite`, after the signature store, append `FF/FA6B..FA78`:
 
@@ -918,7 +918,7 @@ slot summaries do.
    The meaning of bits 0..6 in `$19` / `$75` / `$59` / `$1B` was not enumerated — it needs the rest of
    the NMI (`C2/8500-8660`) read with the DP-`$0D00` insight applied.
 8. **A field-map capture of the Save screen.** Everything here is measured on `saves/ow_w0.state`
-   (overworld), where the whole Save screen sits 8 px lower than `src/menu.h`'s field-menu reference
+   (overworld), where the whole Save screen sits 8 px lower than `src/core/menu/menu.h`'s field-menu reference
    (§4.4). *Blocked on a capture:* a **field** state whose map has `$7F01CE` bit15 set (a save point),
    with a slot already occupied, would let the prompt's absolute pixel Y be pinned in the same frame
    as the existing `menu.h` numbers. `saves/com_jogo_salvo.state` is a field state that already holds
@@ -976,7 +976,7 @@ with no `3.1` or `3.2`** — and one routine that is named in the spec but never
 | D6 | minor | §2.6 | `d[0x2CF30:0x2CF38]` printed as 7 bytes | `C2/8385` copies **8** (`C2/83A2` returns `A = 7`); byte 8 is `a9` = the opcode of `LDA #19` at `C2/CF37`, i.e. the descriptor overlaps code |
 | D7 | minor | §6.5 | three `$299E` operand hits | a 4 MB scan finds **four**; `C1/3795` is a second `9E 29 98` false positive. Verdict (one writer) unchanged |
 | D8 | minor (port hazard) | §2.6, §7.3, §7.6 | the post-save summary refresh is `C2/CF21` -> `C2/D32C` | the re-read is **`C2/CF58 JSR C2/D19F`, inside `C2/CF37`**, and `C2/CF37` **yields twice** (`C2/821E` at `CF55` and `CF5B`). `C2/D32C` is named but never disassembled |
-| D9 | minor | §7.5 heading | "`src/menu.c:1626` NOT PORTED" | the comment is at **src/menu.c:2112** |
+| D9 | minor | §7.5 heading | "`src/core/menu/menu.c:1626` NOT PORTED" | the comment is at **src/core/menu/menu.c:2112** |
 | D10 | minor | §3 table | `$7E:007F` writer `C2/CFA9` | `STA $7F` is at `2CFAB` (post-PC `2CFAD`); `C2/CFA9` is the post-PC of `STA $79` |
 | D11 | refinement | §8.6 | "a port that hardcodes the pad layout will diverge once Config remapping is implemented" | `$F5` is **raw** (`C2/8527-852F`, `$00F2` layout, never remapped). Only A/B diverge: `C2/E9A2 LDA $2993,Y / AND $F0`, live `$2993 = 80` (A), `$2994 = 08` (B) |
 | S1 | structural | §3 | — | a `### 3.3` with no `3.1` / `3.2` |
@@ -1243,10 +1243,10 @@ Every item below was produced from scratch in this pass and matched the dossier.
 * §4.5 reproduces: my own render of the prompt frame shows the window with `Erase / old / save? /
   Yes / No`, hand on Yes, slot list still visible underneath; and after `A` on Yes the panel reads
   **`Save # 2`** with the hand back on slot 1 and `$0067` still `06`.
-* The engine-side assertions in §7 are true today: `src/field.c:8613`
-  `menuSfxSilent("save-overwrite-prompt-not-ported")`, `src/field.c:8550-8551`
-  `(menuSaveCur +- 1) % CT_MENU_SAVE_SLOTS`, and `src/field.c:8560` deriving occupancy from
-  `CtMenuSaveSlot()` on every press (§7.3). Only the `src/menu.c` line number is stale (D9).
+* The engine-side assertions in §7 are true today: `src/app/field.c:8613`
+  `menuSfxSilent("save-overwrite-prompt-not-ported")`, `src/app/field.c:8550-8551`
+  `(menuSaveCur +- 1) % CT_MENU_SAVE_SLOTS`, and `src/app/field.c:8560` deriving occupancy from
+  `CtMenuSaveSlot()` on every press (§7.3). Only the `src/core/menu/menu.c` line number is stale (D9).
 
 ### AV.6 EVIDENCE THE ORIGINAL PASS DID NOT HAVE
 
@@ -1354,7 +1354,7 @@ python tools/_fbpng.py scratchpad/menu/_av2_{pre,prm,yes}.raw scratchpad/menu/_a
 3. §2.7: restore `LDA #80 / STA $0D1E`, the `2E9FC BRA` no-press guard, `STA $55` and `REP #10`.
 4. §2.6 / §7.3 / §7.6: credit the summary re-read to `C2/CF58 JSR C2/D19F` and record that `C2/CF37`
    yields twice (`C2/821E` at `CF55`, `CF5B`).
-5. §7.5: the line number is `src/menu.c:2112`, and the `$30:7FE0 := $79` store (`FF/FA67`) belongs in
+5. §7.5: the line number is `src/core/menu/menu.c:2112`, and the `$30:7FE0 := $79` store (`FF/FA67`) belongs in
    the same paragraph as the `$7FE1` bump.
 6. §8 item 6: `$F5` is raw; only `$0D1D`'s A/B bits (`$7E:2993`/`$2994`) are remappable.
 7. §8 item 8: cite `C2/98A1-298B4` for the gate, correct `com_jogo_salvo.state` to *overworld*, and
@@ -1408,23 +1408,23 @@ Yes -- f100-f730 0 differ); checks `menu-save-slot-colours-and-post-save-frames-
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The `savewrite:` line's fields (`src/field.c`, the Save screen).** The arrival trio from the same record:
+* **The `savewrite:` line's fields (`src/app/field.c`, the Save screen).** The arrival trio from the same record:
   +0x05F5/+0x05F6 = $0102/$0103 and +0x05F7 = $0104. On the overworld they are the live position in 8-px cells and the
   facing (C2/3ACB, from the world mover); the load reboot turns them back into `pendWX = tile * 8`. `play#`/`snap` are
   FF/FA6B's pair: $30:7FE1 is a playthrough counter and $299E the snapshot the loader's New Game row took of it; the
   save advances the counter only while the two match. A second save tells the guard apart (check
   field-menu-save-overwrite-yes).
 
-Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/menu/menu.c`; the code keeps the ROM reference and points here.
 
-* **The Save slots in their own colours** (`src/menu.c`, above `static int mSlotColour[3];`).
+* **The Save slots in their own colours** (`src/core/menu/menu.c`, above `static int mSlotColour[3];`).
   The Save slots in their own colours. The open's graphics build lays all eight colour sets as tiles 0x300-0x39F
   (C2/9724: FF/9E10, 0x1400 bytes, C2/962E's plane 3 over 0xA4 tiles); C2/D266 reads each valid save's window colour
   (`LDA $300591,X / AND #07 / STA $0D79,Y`, the save's own $2991); C2/D329 draws the slot with `$0D8C` = that colour:
   C2/ECDB -> C2/EDF6's tile base `$0D47` = colour * 20 (C2/ECE4), palette row slot + 1 (`$0D48` = ($79 + 1) * 4 | 3),
   and C2/ED08 puts FF/B210 + colour * 16 on that row's colours 8-15. An empty slot keeps 0. So a slot's buttons are
   tiles 0x300 + 20 v and row (slot + 1)'s colours 8-15 of colour v.
-* **The Save screen's VWF fields** (`src/menu.c`, above `static void svVwf(const CtMenuHost* h, uint8_t* fb, ...`).
+* **The Save screen's VWF fields** (`src/core/menu/menu.c`, above `static void svVwf(const CtMenuHost* h, uint8_t* fb, ...`).
   The Save screen's VWF fields. `C2/D296` (slot rows) and `C2/D3AD` (the era caption) render through the ROM's
   variable-width font: C2/F90C -> the C2/5DC4 glyph emitter, whose per-glyph advance is the byte at C2/60E6 + (code -
   0xA0):

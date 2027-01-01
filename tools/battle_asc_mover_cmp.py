@@ -8,7 +8,7 @@ The synthetic battle of tools/battle_ab.py (GATO's gato_wait made into a solo pa
 sides, the tech picked through the menu), aligned on each side's own `$A013` rise, and the named WRAM read every frame
 on both sides: the cartridge `build/ct.exe --monitor` under the rule (CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1), the
 port `build/Belthasar.exe` with CT_FIELD_MEMMON (the field host's $7E is the battle's). Each case grades one mechanism of
-the bank-CE interpreter (src/battle.c battleAscTick) or its movers (battleAscMoverFrame, battleEffectMoverFrame):
+the bank-CE interpreter (src/core/battle/battle.c battleAscTick) or its movers (battleAscMoverFrame, battleEffectMoverFrame):
 
   haste  Marle's Haste (tech 0D): CE/1221 `A8 32` on track 8 -- the effect object's move-forward stops on the arena's
          edge tile (CF/F61F's own test) with its count still at 1B: effect objects $A240/$A250 and counts $A644.
@@ -79,7 +79,7 @@ def run(case):
                             '--loadwram', lw, '--walkscript', 'a:8'], env=penv, cwd=ROOT, capture_output=True,
                            text=True, errors='replace')
         p = r.stdout
-        # The battle's frame 0 on the field's clock: src/field.c prints it on stderr, and only under CT_BATTLE_TRACE
+        # The battle's frame 0 on the field's clock: src/app/field.c prints it on stderr, and only under CT_BATTLE_TRACE
         # (see tools/battle_ab.py run()).
         m = re.search(r'battlephase: begins at field f(\d+)', r.stderr)
         if not m or int(m.group(1)) == start: break

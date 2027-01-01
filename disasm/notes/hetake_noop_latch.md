@@ -70,11 +70,11 @@ the section the eval chose at f2937.
 `battleAiEval` — the full eval that walks conditions WITH draws and latches the chosen section into
 `aiArmBase/aiArmEnd/aiArmBlk/aiArmSec` — runs from exactly two sites:
 
-* `battleCombatStart` (src/battle.c:1381), once per battle;
-* `battleSpanEndArm` (src/battle.c:3816), called from **one** place: src/battle.c:4454, inside the
+* `battleCombatStart` (src/core/battle/battle.c:1381), once per battle;
+* `battleSpanEndArm` (src/core/battle/battle.c:3816), called from **one** place: src/core/battle/battle.c:4454, inside the
   span-end path.
 
-A turn whose AI returns no substantive op never opens a window (`battleOpenAction`, src/battle.c:3941
+A turn whose AI returns no substantive op never opens a window (`battleOpenAction`, src/core/battle/battle.c:3941
 — reload the ATB, `battleTrace("enemy-noop")`, `return`), so it has **no span, therefore no span
 end, therefore no re-eval**. `battleAiRunTurn` then replays the latched section forever via
 `battleAiExecSection`, which walks §1's single filler op, finds nothing substantive, and returns 0 —
@@ -103,7 +103,7 @@ oracle before anything in `battleAiEval`/`battleSpanEndArm`/`battleOpenAction` i
 ## 7. The damage half (measured, not explained here)
 
 The seven landed hits are 7, 22, 8, 45, 8, 7, 7. The enemy branch of `battleComputeDamage`
-(src/battle.c:1881-1891) is:
+(src/core/battle/battle.c:1881-1891) is:
 
 ```c
 unsigned recIdx = rom[actBase + act2 * 11 + 4];                       // = $B2C8

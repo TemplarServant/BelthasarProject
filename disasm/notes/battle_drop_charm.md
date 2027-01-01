@@ -42,7 +42,7 @@ The death-time accumulator `FD/ABD2` (`romdis.py 3DABD2`) reads the record with 
 | **GATO** | 0x92 | `0A 00 00 00 00 C9 01` | 10 | 0 | 0x00 (none) | **0xC9** (Power Meal) | 1 |
 
 The mission's open — GATO byte+6 = `0x01` — is **TP** (the same field `battle_results_window.md` already
-reads). The engine's reward staging (`src/battle.c battleApplyDamage`, `field.c fieldBattleFinish`) reads
+reads). The engine's reward staging (`src/core/battle/battle.c battleApplyDamage`, `field.c fieldBattleFinish`) reads
 `rec[0..1]=XP`, `rec[2..3]=Gold`, `rec[6]=TP`, `rec[4]=drop` — matching this layout exactly.
 
 ---
@@ -180,7 +180,7 @@ succeeds only on `roll==0`). This is the exact observable the engine reproduces 
 
 ---
 
-## PART 4 — IMPLEMENTATION (SHIPPED in `src/battle.c` + `src/battle.h`)
+## PART 4 — IMPLEMENTATION (SHIPPED in `src/core/battle/battle.c` + `src/core/battle/battle.h`)
 
 ### 4.1 The DROP — candidate at death, ROLL at victory (pin-preserving)
 `battleApplyDamage` (enemy-death path) records each drop-eligible death into `h->dropPend[]` (one entry per
@@ -274,10 +274,10 @@ Measured (the rule's cartridge, `tools/charm_message_cmp.py`):
 | 3E | 03 | BD, record `BD 80 02 01` at f729 | 03 at f990 | `$1580` = `BD 80 02 01` at f1188 |
 | 90 Yakra | FF | -- | 0D at f994 | -- |
 
-**Ported:** `battleCmdMsgDue` / `battleCmdMsgBC21` / `battleCmdMsgTick` (src/battle.c; the close of the turn is
+**Ported:** `battleCmdMsgDue` / `battleCmdMsgBC21` / `battleCmdMsgTick` (src/core/battle/battle.c; the close of the turn is
 `battleTurnTail`, run on the message's last frame with the counter arm), `battleMsg01B3Post` / `battleMsg01B3Frame`
-(src/battle_status.c, shared with the lifeline's message), FD/B655 inside `battleTechCharmE9D5`
-(src/battle_formula.c), `battleBagMergeFAE2` (src/battle_command.c). Check `battle-charm-message-vs-rule-cartridge`:
+(src/core/battle/battle_status.c, shared with the lifeline's message), FD/B655 inside `battleTechCharmE9D5`
+(src/core/battle/battle_formula.c), `battleBagMergeFAE2` (src/core/battle/battle_command.c). Check `battle-charm-message-vs-rule-cartridge`:
 the three enemies' bytes and the dual's on 1220 frames, GATO's pictures too.
 
 **Open:** C1/BC4A's `$B2C0 = 1` when `$AECC >= 3` is not written (the port's counter arm computes it for itself);
@@ -317,7 +317,7 @@ field-battle-end-uiteardown, battle-motion-owners-explain-the-fight (the forest 
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **The drop (FD/AC08-AC4B) is granted when:**

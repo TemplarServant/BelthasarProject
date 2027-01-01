@@ -216,7 +216,7 @@ every one past LF_FRAME / 4. GATO's fight (gato_wait, no input): the boot C7:09E
 431,764 / 370,316 / 375,248 / 464,032 in the fight (C1/8231, C1/0299, C1/B223 ...), near-misses at 345,094 and 318,710.
 LF_SAFETY (60 frames) is not the rule: a hold that long means the detector missed a wait -- released, said loudly.
 
-**The battle's boot under the rule** (src/battle.c battleBootBandArm): C1/0000's setup (CF/FB97's clear .. CC/EECB) is
+**The battle's boot under the rule** (src/core/battle/battle.c battleBootBandArm): C1/0000's setup (CF/FB97's clear .. CC/EECB) is
 one held stretch; what is left is the ROM's own wait -- CC/F058 `INC $98CA`, CC/F05B waiting for $98CA = 4 while the
 NMI's staged uploads CC/E000 (steps 1-3, `INC $98CA` at CC/E0A5 / E1AC / E22A) run one an NMI -- then the #08 post and
 the band's seed. GATO: the upload's C7:0196 clear f281, #08 f284, seed f285 (the valve: f296); the 0AD (build/_loc0AD.state):
@@ -297,7 +297,7 @@ first song's five fresh samples = the ROM; the port's `--songload 0x30` PASS); t
 poses) and the X-Strike (13 / 13, span 251) unchanged; the gate cutscene's `10 18` (scene 8, `EA 18`) 38 frames on the
 rule oracle against 39 in real time (the loop's tail no longer overruns the NMI).
 
-**The port's side: its SPC under the infinitely fast CPU** (2026-10-01; src/audio.c `CtAudioRuleOn`, on with
+**The port's side: its SPC under the infinitely fast CPU** (2026-10-01; src/audio/audio.c `CtAudioRuleOn`, on with
 CT_ORACLE_NMION_HOLD=1 + CT_ORACLE_IFAST=1). Measured first, on the oracle (ct.exe --peek PEEK_APUTRACE + PEEK_WRITEWATCH,
 --cputrace CPUTRACE_BEAM=1):
   * WHY PLAIN A CHARGED GATO's FIRST CHIME A FRAME. The SPC was never busy: the driver read the `19 42` post and echoed it
@@ -327,7 +327,7 @@ CT_ORACLE_NMION_HOLD=1 + CT_ORACLE_IFAST=1). Measured first, on the oracle (ct.e
     h 807 against the oracle's 137 h 626; in the lockstep (--vmdiff, the gate cutscene against the rule oracle) `EA 18`
     38 frames, RTL line 223 h 834 against C0/3C47 at 221 h 740, and `EA 00` line 75 against 69 (no vblank crossed; the
     residual is the transfer's own, its polls 1812 against the oracle's ~1806).
-  The port (src/audio.c, src/field.c, src/battle.c, src/ct_vm.c, src/main.c, all behind the two switches): Belthasar
+  The port (src/audio/audio.c, src/app/field.c, src/core/battle/battle.c, src/core/room/ct_vm.c, src/verify/main.c, all behind the two switches): Belthasar
   brings its SPC up headless and runs it one frame per frame (a headless fight's too: CtBattleSoundSink.frameSpc after each
   tick); every CtAudioService in engine mode 0/1 starts at max(the caller's post position, the SPC's progress into the
   frame's slice), C7's work on the listing (the exception) and the caller's own free, the NMIs' own waits as beam time
@@ -367,7 +367,7 @@ The rule's cartridge runs GATO's fight 17 frames sooner than the valve's (gato_w
 pinned arm CT_BHUD_ARM_FRAME - 11), so the fixture's offset is 221 and the fight is identical on all 1564 frames
 (tools/gato_logical_cmp.py, which under the switches also gives its oracle the virtual beam: with IFAST and the real beam
 the field's runner C0/5A46 reads a frozen `$213D`, cuts every pass, and gato_wait never reaches its battle).
-* THE RENDER CLOCK (src/battle.c CtBattleRenderClock). GATO's pose cursor, the low-HP blink, the combat-live gate and the
+* THE RENDER CLOCK (src/core/battle/battle.c CtBattleRenderClock). GATO's pose cursor, the low-HP blink, the combat-live gate and the
   target page ran on the module's frames, calibrated on the pinned boot; on the cartridge they are fight-locked
   (`--monitor 7E990D`: every pose change -17 with the fight; `7EA110`: the blink's toggles f303 315 ... -> f286 298 ...).
   The clock now carries the fixture boot's move: every anchored battle shot is byte-identical to the valve's at the
@@ -385,7 +385,7 @@ the field's runner C0/5A46 reads a frozen `$213D`, cuts every pass, and gato_wai
   `14 45` (--cputrace CPUTRACE_BEAM=1 from a PEEK_SAVE at f230): the IRQ enters at line 211 h 66, the wait leaves at h 1114,
   and those ~1,050 cycles are the only beam time outside bank C7 (the NMI's MVNs, its DMA and FD/E39C are held); --hookpc
   C709E5 CT_HOOK_CYCLES=1 over f223-f274: main + poll + hdma + refresh = 357,368 - ~1,100 every frame. The port's rule
-  clock now meets it on every fight JSL (src/field.c FIGHT_IRQ_LINE, the boot's, the fight's, the exit chain's): `14 45`
+  clock now meets it on every fight JSL (src/app/field.c FIGHT_IRQ_LINE, the boot's, the fight's, the exit chain's): `14 45`
   is 53 NMIs, returning on line 256 (the cartridge's 240), and the field-started fixtures run on the cartridge's frames
   (battle_ab: `$9931` from c279 / p279, every tech's and item's rise on the cartridge's frame).
 * NOT NEEDED by the family's checks and left OPEN: the band arm one frame before the first CD/05C4 step ($9931/$A4EF a
@@ -414,10 +414,10 @@ the continuous run's.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
-* **The battle NMI's post position (`gBattleNmiLine` / `gBattleNmiPad`, src/battle.c).**
+* **The battle NMI's post position (`gBattleNmiLine` / `gBattleNmiPad`, src/core/battle/battle.c).**
 
       This frame's NMI as the main thread finds it (the post position for CtBattleSoundSink.postRule): the line
       the service's last raster wait releases (CD/09AA's `LDA #40 / JSR CD/3B82` in an action frame, or the
@@ -425,7 +425,7 @@ the comment as it stood.
       pad latch (D1/E7DA `JSL CD/0C95` with `$7E` = 1/2 -> CD/091A / CD/09C6 `JSL C2/8002`; `$7E` = 0 in the
       boot is CD/09F1, no latch).
 
-* **The battle main loop's iteration: two frames (above `CT_BATTLE_NAV_DELAY`, src/battle.c).**
+* **The battle main loop's iteration: two frames (above `CT_BATTLE_NAV_DELAY`, src/core/battle/battle.c).**
 
       ---- The main loop's iteration: two frames (oracle_logical_frames.md sec. 4) ----
       One iteration of the battle main loop (C1/8120-8345) is the idle tick C1/106E, which waits twice (C1/109D and

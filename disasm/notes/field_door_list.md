@@ -115,7 +115,7 @@ the list reads `8080 ..` from f46 (monitor).
 
 ## 4. The port
 
-`src/ct_vm.c` (WRAM-level, beside `CtWramCommitLocation`):
+`src/core/room/ct_vm.c` (WRAM-level, beside `CtWramCommitLocation`):
 
 - `memDoorListReset` inside `memLocationLoad` = C0/28AA. That pass is the port's list of the load's own
   clears; it runs before the object load where the ROM runs C0/28AA after it, and nothing in between
@@ -124,7 +124,7 @@ the list reads `8080 ..` from f46 (monitor).
 - `CtWramDoorListApply(w)` = C0/28E1 + C0/28F9.
 - `CtWramDoorOpen(w, tile)` = the five handlers' `$7E:3000` bumps, the E6 carry included.
 
-`src/field.c`:
+`src/app/field.c`:
 
 - the door consumer (`$0117` bit 4, the port's C0/0D3E) calls `CtWramDoorListAppend` then
   `CtWramDoorOpen` on the host WRAM, then `CtFieldSceneDoorOpen` on the render's copy of the map as
@@ -200,7 +200,7 @@ position (`$1802/$1882`) and camera (`$1D0E`) agreed frame by frame, so it was t
 **(1) Which step raises the request.** C0/9C5C builds the destination from the lead's own words -- C0/8AB5..
 load `$1800,X` / `$1880,X` into `$62/$64`, `9C5E` `$66=$70=$62+$2E`, `9C67` `$68=$64+$30`, `9C70` `$72=$68 -/+
 $100` by the sign of `$30` -- and C0/9D35 tests prop1 bit 4 at `($73 & $1F, $71 & $1E)`. The port's transcription
-(src/collision.c) is that, but `fieldPlayerCollide` seeded `$1880` as `py*16 - 1`: a "-1/16 foot anchor" from
+(src/core/room/collision.c) is that, but `fieldPlayerCollide` seeded `$1880` as `py*16 - 1`: a "-1/16 foot anchor" from
 when the host's `py` was the actor's integer foot pixel (op 0x8B's `$1880 = tile*256+$FF` = foot `tile*16+16`).
 The lead sync went sub-pixel (ff73c06: `CtSceneSetActorPosF` writes `fy = py`, the A810 commit mirrors
 `$1880 = fy*16`, `--loadwram` reads `py = $1880/16`), and the probe stood one sub-pixel above the lead's word.
@@ -295,7 +295,7 @@ there. Closing both = pricing the object/script load exactly, then charging ever
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **C0/28E1's sites, as the host runs them** (`src/field.c`, fieldDoorListPrint): C0/286C's first JSR (a location
+* **C0/28E1's sites, as the host runs them** (`src/app/field.c`, fieldDoorListPrint): C0/286C's first JSR (a location
   load's C0/2848; the menu's, the shop's and the naming screen's reload through C0/2824) and C0/18C4 after a battle.
   Each follows a fresh map in WRAM -- fieldMapHeaderStage in the port, C0/A33B on the cartridge -- so the listed doors
   are closed in it until this runs. CT_DOORLIST=1: one line per call, `doorlist: f<N> C0/28E1 <site> list <words|->

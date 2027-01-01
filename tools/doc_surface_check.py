@@ -1,6 +1,6 @@
 """Which command-line flags and environment variables the C sources read that no document names (read-only).
 
-The flags are the "--name" string literals of src/main.c (ct.exe, ct_oracle.exe) and src/field.c (Belthasar); the
+The flags are the "--name" string literals of src/verify/main.c (ct.exe, ct_oracle.exe) and src/app/field.c (Belthasar); the
 variables are every getenv("NAME") in src/ and snes/. A name counts as documented when it appears in any docs/*.md
 (docs/DEBUG_SURFACE.md holds most of them). The script reads files and prints; it changes nothing.
 
@@ -17,7 +17,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-FLAG_SOURCES = {"ct.exe": "src/main.c", "Belthasar": "src/field.c"}
+FLAG_SOURCES = {"ct.exe": "src/verify/main.c", "Belthasar": "src/app/field.c"}
 ENV_DIRS = ("src", "snes")
 FLAG_RE = re.compile(r'"(--[a-z0-9][a-z0-9_-]*)"')
 ENV_RE = re.compile(r'\bgetenv\("([A-Za-z_][A-Za-z0-9_]*)"\)')

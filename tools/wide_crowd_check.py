@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""The crowd past a room's edge moves with the room's (src/field_wide_crowd.c, a mod: the Steam margins with the scene
+r"""The crowd past a room's edge moves with the room's (src/app/field_wide_crowd.c, a mod: the Steam margins with the scene
 adjustments): Guardia's courtroom, 01B.
 
     python tools/wide_crowd_check.py

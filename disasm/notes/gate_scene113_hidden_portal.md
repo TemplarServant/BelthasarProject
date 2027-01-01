@@ -241,7 +241,7 @@ verbatim. Together with the exhaustive writer scan (only 5 indexed stores in the
 all event-op handlers) this pins: **nothing in the scene loader initialises `$1A81`.** An
 object loaded by op 0x81/0x82/0x83 that never runs 0x90/0x91 inherits the incoming value —
 which in practice is `01`, and which our port's `draw = 0` default at `CtSceneCreate`
-(`src/ct_vm.c:2840`) already reproduces.
+(`src/core/room/ct_vm.c:2840`) already reproduces.
 
 ---
 
@@ -249,7 +249,7 @@ which in practice is `01`, and which our port's `draw = 0` default at `CtSceneCr
 
 ### 5.0 THE BUG (this report)
 
-`src/ct_vm.c` — the init runner `runFunc()` (line 779) and the live stepper both clear the
+`src/core/room/ct_vm.c` — the init runner `runFunc()` (line 779) and the live stepper both clear the
 draw flag inside the loader ops:
 
 ```
@@ -262,7 +262,7 @@ draw flag inside the loader ops:
 ```
 
 `draw` is the port's encoding of `$1A81` (0 shown / 1 hidden / 2 removed) and it is written
-back to WRAM at `src/ct_vm.c:2977-2979`:
+back to WRAM at `src/core/room/ct_vm.c:2977-2979`:
 
 ```
 for (int o = 0; o < sc->nobj; o++)
@@ -272,8 +272,8 @@ for (int o = 0; o < sc->nobj; o++)
 
 Chain for scene 113 obj11: `91` sets `draw = 1` (line 913) -> `82 97` at line 853 sets
 `draw = 0` -> seed writes `$1A81 = 0x01` -> the `$0F00` activation pass (port of C0/A810 +
-C0/A88D, `src/ct_vm.c:3919-3930`, which deactivates when `$1A81 == 0`) latches `$0F00 != 0`
--> `CtSceneActor` (`src/ct_vm.c:4080-4081`) reports `placed = 1` -> field.c draws sprite 158.
+C0/A88D, `src/core/room/ct_vm.c:3919-3930`, which deactivates when `$1A81 == 0`) latches `$0F00 != 0`
+-> `CtSceneActor` (`src/core/room/ct_vm.c:4080-4081`) reports `placed = 1` -> field.c draws sprite 158.
 
 **Minimal mandate-safe fix:** delete `a->draw = 0;` from the op 0x81 / 0x82 / 0x83 arms in
 BOTH places (init runner lines 851 / 853 / 855, live stepper lines 1301 / 1303 / 1305). The
@@ -312,9 +312,9 @@ ROM `C0/698B`:
 i.e. **`loc[operand] := storyline`**. Ours does the opposite:
 
 ```
-src/ct_vm.c:817   else if (op == 0x55) w8(mem, GLB, r8(mem, LOC + B[addr + 1] * 2));
-src/ct_vm.c:1252  else if (op == 0x55) w8(m,   GLB, r8(m,   LOC + B[addr + 1] * 2));
-        (GLB = 0x7F0000, LOC = 0x7F0200 — src/ct_vm.c:98-99)
+src/core/room/ct_vm.c:817   else if (op == 0x55) w8(mem, GLB, r8(mem, LOC + B[addr + 1] * 2));
+src/core/room/ct_vm.c:1252  else if (op == 0x55) w8(m,   GLB, r8(m,   LOC + B[addr + 1] * 2));
+        (GLB = 0x7F0000, LOC = 0x7F0200 — src/core/room/ct_vm.c:98-99)
 ```
 
 so it writes the STORYLINE from a local instead of the local from the storyline. Oracle
@@ -338,7 +338,7 @@ C0/4204 (op 0x6A): LDA $6D / STA $90 / LDA #03 / BRA ->421A     -> char id 3
 ```
 
 (the `$8D..$93` slot stores confirm the order: `$8D`=0 `$8E`=1 `$8F`=2 `$90`=3 `$91`=4
-`$92`=5 `$93`=6). Ours, `src/ct_vm.c:425-426`:
+`$92`=5 `$93`=6). Ours, `src/core/room/ct_vm.c:425-426`:
 
 ```
 case 0x68: return 3;   case 0x6A: return 4;      // SWAPPED vs C0/41FC / C0/4204
@@ -404,7 +404,7 @@ Frame timeline (from `saves/jogo_trava_lake.state`, `--teleport 113`):
    another object) — measured that it happens, not who does it. Irrelevant to the fix, but it
    is the reason scene 227 must NOT be used as the regression anchor for this behaviour.
 5. **Whether obj9/obj10 (spr 95 / 94, tile (8,5)) are the open-gate vortex pair** — both are
-   `colorGated` candidates in our port's tile-colocation heuristic (`src/ct_vm.c:2938`). Their
+   `colorGated` candidates in our port's tile-colocation heuristic (`src/core/room/ct_vm.c:2938`). Their
    hidden state here is correct on both sides, so the question is untested by this scenario.
 6. The fix cannot be validated in this pass: this was a read-only engine audit (no `src/`
    edits, no build, no `regress.py`). The prediction is that deleting the three `a->draw = 0`
@@ -412,9 +412,9 @@ Frame timeline (from `saves/jogo_trava_lake.state`, `--teleport 113`):
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The loaders, $1A81 and `dead`** (`src/ct_vm.c`, above `else if (op == 0x81) { a->sprite = B[addr + 1]; a->defined = 1; a->solid = 1; a-`):
+* **The loaders, $1A81 and `dead`** (`src/core/room/ct_vm.c`, above `else if (op == 0x81) { a->sprite = B[addr + 1]; a->defined = 1; a->solid = 1; a-`):
 
   ```
   Note: the NPC/monster loaders (C0/4476, C0/4559+4590, C0/46DF) do not touch the visibility byte $1A81;
@@ -425,7 +425,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   that $1100 bit 7, so every load op clears it.
   ```
 
-* **SHOW / HIDE / REMOVE, the C0/4CD9 tail** (`src/ct_vm.c`, above `else if (op == 0x90 || op == 0x91 || op == 0x7E) {`):
+* **SHOW / HIDE / REMOVE, the C0/4CD9 tail** (`src/core/room/ct_vm.c`, above `else if (op == 0x90 || op == 0x91 || op == 0x7E) {`):
 
   ```
   SHOW / HIDE / REMOVE share one tail, C0/4CD9, which writes $1A81,X:

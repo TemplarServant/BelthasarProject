@@ -1,8 +1,8 @@
 # The live VM's op gaps: what move.c's graded runner ran and ct_vm.c stepped over (2026-10-08)
 
-The tent of horrors' hostage (op 0x72, disasm/notes/tent_hostage_local_inc.md) was one op of a class: `src/move.c`'s
+The tent of horrors' hostage (op 0x72, disasm/notes/tent_hostage_local_inc.md) was one op of a class: `src/core/room/move.c`'s
 `CtFieldRunnerOne` -- the byte-exact runner `--sweepops` micro-executes against the ROM -- carried a body that the LIVE
-event VM (`src/ct_vm.c`: `step()` / `applyEffect()` / `moveOp()`, and the init pass `runFunc()`) either did not have
+event VM (`src/core/room/ct_vm.c`: `step()` / `applyEffect()` / `moveOp()`, and the init pass `runFunc()`) either did not have
 or paraphrased. A missing arm is not a hang: both runners advance the IP by the op's length (`opLen`) when nothing
 claims it, so the op is skipped with no effect and `CT_VM_UNHANDLED=1` (which reports only an IP that did not move)
 prints nothing.
@@ -123,7 +123,7 @@ bit 1 (set by 10F's script), clears it (C0:6BCE) and takes control for Johnny's 
 (`--list` names the private ones). Check `vm-shared-census-ratchet`: the private count only goes down.
 
 Moved here: 0x10 / 0x11 (C0/62B5 / 62CB, the relative jumps), 0x12-0x16 (C0/62DE / 6313 / 6361 / 63A4 / 63E6, compare
-and branch on locals and globals) and 0x18 (C0/6442, the storyline branch) are now `CtVmJumpCmpFamily` in `src/move.c`,
+and branch on locals and globals) and 0x18 (C0/6442, the storyline branch) are now `CtVmJumpCmpFamily` in `src/core/room/move.c`,
 called by the graded runner and, through `vmSharedOp`, by step() and the init pass. The live VM's paraphrase
 (`cmp_`, eight comparators picked by `mode & 7`, and no scratch bytes) is gone. What changes on the live side:
 
@@ -138,7 +138,7 @@ called by the graded runner and, through `vmSharedOp`, by step() and the init pa
 ## The party ops D9 / DA (2026-12-15, docs/ROADMAP.md F11; census 174 / 43)
 
 0xD9 (C0/326C: the party scattered onto the walk programs C0/5CEC copied to $7F3720 / 3740 / 3760) and 0xDA (C0/345A: the
-followers handed back to the regroup program $7F3700) are `CtVmPartyWalkFamily` in `src/move.c`, the graded runner's arms
+followers handed back to the regroup program $7F3700) are `CtVmPartyWalkFamily` in `src/core/room/move.c`, the graded runner's arms
 as they were. The live VM keeps its scheduler in C (`CtSS`: the IP, the priority, the return slots), so it runs the body
 through `vmPartyWalkOp` with three hooks:
 
@@ -157,7 +157,7 @@ port-only guards are gone (DA's `rgBase < 0`, D9's `d9Base < 0`: both are set wh
 ## The text and decision boxes BB / C1 / C2, C0 / C3 / C4 (2026-12-15, docs/ROADMAP.md F11; census 180 / 37)
 
 0xBB / 0xC1 / 0xC2 (C0/3570 / 35B5 / 35FC: the text box) and 0xC0 / 0xC3 / 0xC4 (C0/3643 / 36AA / 36DD: the decision box)
-are `CtVmTextFamily` in `src/move.c`, the graded runner's arms as they were (`ctVmTextRequest` and the decision arm),
+are `CtVmTextFamily` in `src/core/room/move.c`, the graded runner's arms as they were (`ctVmTextRequest` and the decision arm),
 now reading the operands through the script pointer and X from the caller. The live VM runs the body and mirrors the
 host's box fields from what it did:
 
@@ -178,9 +178,9 @@ What changes on the live side, all from the ROM:
 
 The PC loaders 0x80 (C0/421E -> C0/426A) and 0x57 / 0x5C / 0x62 / 0x68 / 0x6A / 0x6C / 0x6D (C0/41E4..4214), the NPC
 loaders 0x81 (C0/4476) and 0x82 (C0/4590 -> `CtObjLoad`) and the field enemy 0x83 (C0/46DF) are `CtVmLoaderFamily` in
-`src/move.c`: the graded runner's arms, reading the operands through the script pointer. The live VM's own copies
+`src/core/room/move.c`: the graded runner's arms, reading the operands through the script pointer. The live VM's own copies
 (`npcLoadMirror`, `pcLoadMirror`, `loadMonMirror`, `loadGfxMirror`, the PC slot, lead and follower arms in
-`src/ct_vm_objload.c`) are gone; `vmLoaderOp` runs the body in step() and in the init pass and mirrors the C fields from
+`src/core/room/ct_vm_objload.c`) are gone; `vmLoaderOp` runs the body in step() and in the init pass and mirrors the C fields from
 the bytes it stored: the mode ($1100,X), the solidity ($1B01 bit 0), the collision gates ($1C80), the facing ($1600) and a
 follower's position ($1800 / $1880). The lead's placement in the init pass stays the host's, as before.
 
@@ -189,7 +189,7 @@ Found on the way:
 * **The sprite heap's cursor was at the wrong address.** C0/58D7 `LDX #8000 / STX $71` runs after 58AA `PLD` (D =
   $0100, the same as the queue heads' `STA $74..$77` the port already wrote at $0174-$0177), so the cursor is
   $7E:0171/0172; the graded loaders read it there (C0/456C `LDA $71`). The port's location load wrote $0071/$0072, and its
-  live mirror read it there, self-consistently -- `src/ct_vm_wram.c` said so and left the move for later. With one body
+  live mirror read it there, self-consistently -- `src/core/room/ct_vm_wram.c` said so and left the move for later. With one body
   the cursor had to be the ROM's; `--scene 5`'s object rows are unchanged (`field-npc-loader-solid-byte`).
 * **Op 0x83's big sprite** (record byte +4 = $23, 10 of 1471 sites): the graded arm trapped at 47E5's `JSR C0/E12A`; the
   live mirror already ran its port, `CtObjStageBig`. The body now runs it on both sides.
@@ -198,7 +198,7 @@ Found on the way:
 
 ## The PC controller AF / B0 (2026-12-15, docs/ROADMAP.md F11; census 193 / 24)
 
-C0/3002 (0xB0) and C0/2FFD (0xAF: `JSR C0/3002 / INX / RTS`) are `CtVmPlayerCtlFamily` in `src/move.c`. 3002 returns at
+C0/3002 (0xB0) and C0/2FFD (0xAF: `JSR C0/3002 / INX / RTS`) are `CtVmPlayerCtlFamily` in `src/core/room/move.c`. 3002 returns at
 once while `$0138` is set (the camera aligning for a tile copy); else 3009 `STY $C7` spills the op's own IP, and it
 dispatches on `$1100,X`: 0 the lead (3040), 1 / 2 the followers (3030 -> C0/A26B, 3020 -> C0/A2CE), 3 and up nothing.
 Each of the three arms stores `$1A01,X = 1` before its JSR; C0/A810's integrate consumes it (AB06 `DEC`).
@@ -222,12 +222,12 @@ Each of the three arms stores `$1A01,X = 1` before its JSR; C0/A810's integrate 
 * **The ticket.** The live VM kept the PCs' ticket in C (`g_leadTk`, `g_folInl`) and never wrote `$1A01`; the body
   writes it, and the live integrate counts it down for the PCs whose B0 ran (AB06), so the byte ends the frame at the
   cartridge's 0 (`vmdiff-wmask-party3`: f1 `$1A03 / $1A07 / $1A09` 01 vs 00 until then).
-* The ring's and the party's bytes are named in `src/field_vm.h` (`FV_RING_*`, `FV_PARTY_*`, `FV_OBJ_*`), the first
+* The ring's and the party's bytes are named in `src/core/room/field_vm.h` (`FV_RING_*`, `FV_PARTY_*`, `FV_OBJ_*`), the first
   of phase P1 (docs/DECOUPLING_PLAN.md).
 
 ## The screen mode FF (2026-12-15, docs/ROADMAP.md F11; census 194 / 23)
 
-C0/3FAF is `CtVmScreenModeFamily` in `src/move.c`. 3FB1 reads the sub and 3FB5 `STA $DF` stores it on every call, before
+C0/3FAF is `CtVmScreenModeFamily` in `src/core/room/move.c`. 3FB1 reads the sub and 3FB5 `STA $DF` stores it on every call, before
 3FB7 `CMP #90` splits it; the live VM had never written `$01DF`. The >= $90 half is the 20-entry table C0/400E
 (`4009 JSR ($400E,X) / 400C CLC`: every sub ends the visit):
 
@@ -260,7 +260,7 @@ C0/3FAF is `CtVmScreenModeFamily` in `src/move.c`. 3FB1 reads the sub and 3FB5 `
 ## The scheduler 00 / 02-07 (2026-12-15, docs/ROADMAP.md F11; census 201 / 16)
 
 The return C0/5F74 (00) and the call family C0/5FB6 (02), 607E (03), 6109 (04), with their party-slot forms C0/61E9 /
-61FE / 6214 (05-07), are `CtVmSchedFamily` in `src/move.c`, on the ROM's bytes: the IP $1180,X, the level $1C00,X, the
+61FE / 6214 (05-07), are `CtVmSchedFamily` in `src/core/room/move.c`, on the ROM's bytes: the IP $1180,X, the level $1C00,X, the
 saved IPs $7F0580 (a $80-byte row per level), the busy byte $1C01,X and the caller's latch $7F0980,X.
 
 * **The live VM keeps its scheduler in C** (`CtSS`: `addr`, `prio`, `ret[]`), because the touch invokes, the
@@ -292,10 +292,10 @@ another version, as it does one of another size (`Belthasar --statesize` prints 
 
 ## The movers 8F / 92 / 94-9A / 9C-A1 / B5 / B6 (2026-12-22, docs/ROADMAP.md F11; census 218 / 0)
 
-The last sixteen private arms, and 9A, which only the live VM had. The body is `CtVmMoverFamily` in `src/move.c`: a heading
+The last sixteen private arms, and 9A, which only the live VM had. The body is `CtVmMoverFamily` in `src/core/room/move.c`: a heading
 of the script's own (92 C0/4E73, 9C 4EC7, 9D 4F0A), toward an object or a party slot until adjacent (94 5215, 95 5410, 9E
 52C0, 9F 54F5, 98 534A, 99 550E, 8F 5429, and the perpetual B5 3546 / B6 354F around 94 / 95), toward a tile (96 4F61, 97
-5084, 9A 4FEA, A0 5129, A1 5191). `src/ct_vm_mover.c` keeps the C side alone (`moveOp`).
+5084, 9A 4FEA, A0 5129, A1 5191). `src/core/room/ct_vm_mover.c` keeps the C side alone (`moveOp`).
 
 * **It waited on one truth per byte** (docs/DECOUPLING_PLAN.md P2): the live mover ran on C copies of the speed `$1A00,X`, the
   ticket `$1A01,X`, the step's velocity `$1900,X` / `$1980,X`, the latch `$7F0B00,X`, the collision byte `$1C80,X` and the snap
@@ -336,9 +336,9 @@ now, `$01DF` left with the exclusion. Manoria's nuns and Frog lose their `$01E1`
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **vmSharedOp, the shared bodies' dispatch** (`src/ct_vm.c`, above `static int vmSharedOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHR`):
+* **vmSharedOp, the shared bodies' dispatch** (`src/core/room/ct_vm.c`, above `static int vmSharedOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHR`):
 
   ```
   The shared bodies with no C mirror, one dispatch for both runners of this file (step() and the init pass runFunc).

@@ -27,7 +27,7 @@ build/ct.exe --monitor "<regions>" --from saves/battle_re/forest_holdleft_pre.st
 | `$A4E7` | = the acting combatant's **equipped weapon item id**, `$1C48[5 * $AE91]`, written by the ONLY writer `C1/4349` at each PC-action start. **DERIVED + measured** (01 = Crono/Wood Sword, 11 = Marle/Bow). |
 | `$A2B0` | not persistent state — it is the **output register of `C1/762E`**, which op 0x7A/0x7B call with their 2nd operand one instruction before reading it. **DERIVED** (the mode table was already in `battle_ice_anchor.md` §2). No new input needed. |
 | which interpreter | **the C1 handlers post INLINE.** The CD staging slot `$CD23/$CD24/$CD25` is provably NOT the source in this battle. **MEASURED.** |
-| port site | **there is NO live per-frame opcode execution point in `src/battle.c`.** `battleAnimParse` (3267) is a static pre-pass; `battleAdvanceAction` (4181, called from `CtBattleTick` at 4888) is the per-render-frame driver and is where a post would have to be emitted. |
+| port site | **there is NO live per-frame opcode execution point in `src/core/battle/battle.c`.** `battleAnimParse` (3267) is a static pre-pass; `battleAdvanceAction` (4181, called from `CtBattleTick` at 4888) is the per-render-frame driver and is where a post would have to be emitted. |
 | ⚠ bonus defect | `ROM_ATK_ANIM_TBL 0x0D5FF0` (battle.c:84) is **the wrong table for a PC physical attack**. The oracle resolves the PC melee script through **`CD/5EC6[$9877*2]` into bank CE**, and that is where the `7C` opcode actually lives. The CD/5FF0 scripts contain **no** 0x78-0x7D opcode at all. |
 
 ---
@@ -359,7 +359,7 @@ CE super 2A -> CE/D776: 76 03 19 | 08 | A8 01 | 26 0E 02 | …   <- the strike/k
 CE super 00 -> CE/D428: 72 0A | 69 00 | 20 02 | 06 05 | 20 02 | 6A | 03 05 | 06 03 | 50 | 1F
 ```
 
-`CE/D428`'s `69 00 … 6A … 50` is precisely the block `src/battle.c:2270` already cites for
+`CE/D428`'s `69 00 … 6A … 50` is precisely the block `src/core/battle/battle.c:2270` already cites for
 `CT_PC_ATK_FLASH` — so the CE table is the one the engine's own pins were derived against, while
 `battleAnimParse` reads CD/5FF0. **This is the reason the parser would never see a sound opcode.**
 
@@ -405,8 +405,8 @@ after the walk returns (`1F`) and one sync (`36`) — **+2 frames**, twice, inde
 axes. Marle's `w1.t0` starts *with* the `7C` (no `1E 0A`), and her offset (24) equals the Crono pre-roll
 (25) to within a frame — i.e. the fixed dispatch→first-op latency.
 
-The engine ALREADY owns the arrival: `h->pcAtkArrRel` (`src/battle.h:222`, set at `src/battle.c:2756`),
-and `CT_PC_ATK_SPANEND 102` (`src/battle.c:2277`) reproduces attack #1's span end exactly
+The engine ALREADY owns the arrival: `h->pcAtkArrRel` (`src/core/battle/battle.h:222`, set at `src/core/battle/battle.c:2756`),
+and `CT_PC_ATK_SPANEND 102` (`src/core/battle/battle.c:2277`) reproduces attack #1's span end exactly
 (381 + 102 = 483 ✓) and attack #3's to within one frame (919 + 102 = 1021 vs 1020).
 
 **What is NOT derived:** the per-op frame cost of `1F` (return) and `36` (sync) individually — the "+2" is
@@ -415,29 +415,29 @@ not derived from a ROM counter.
 
 ---
 
-## 6. THE PORT SITE — `src/battle.c`
+## 6. THE PORT SITE — `src/core/battle/battle.c`
 
 **There is no live per-frame anim-script opcode execution point in our engine.** Verified by reading the
 file:
 
-- `battleAnimParse` — **`src/battle.c:3267`**. A one-shot STATIC pre-pass: `for (int t = 0; t < ntracks; t++)`
+- `battleAnimParse` — **`src/core/battle/battle.c:3267`**. A one-shot STATIC pre-pass: `for (int t = 0; t < ntracks; t++)`
   … `for (int guard = 0; guard < 128 …)`, walking the whole script in one call and collecting only
   `animHasStrike` / `animHasShowDmg` / `animPauseSum` / `animPlayAnims` / `animKnockDist` / `animScriptPtr`.
   It has **no** instruction pointer, no resume state, and is called once per dispatch from
-  `battleActionSpan` (`src/battle.c:3503`).
-- `h->animScriptPtr` is **never read again** after the parse — `grep -n "animScriptPtr" src/battle.c`
+  `battleActionSpan` (`src/core/battle/battle.c:3503`).
+- `h->animScriptPtr` is **never read again** after the parse — `grep -n "animScriptPtr" src/core/battle/battle.c`
   returns only lines 1405 (a trace print), 3270, 3275, 3420, 3434, 3505 (all resets/sets).
-- The per-render-frame action driver is **`battleAdvanceAction`** — **`src/battle.c:4181`**, called from
-  **`CtBattleTick` at `src/battle.c:4888`**. It computes `int rel = h->frames - h->actStart;`
-  (`src/battle.c:4191`) and fires every event at a **pinned offset**: `strikeRel`, `animRel`,
-  `spanRel = h->actSpan` — with the PC-physical variants arrival-anchored at `src/battle.c:4246-4250`
+- The per-render-frame action driver is **`battleAdvanceAction`** — **`src/core/battle/battle.c:4181`**, called from
+  **`CtBattleTick` at `src/core/battle/battle.c:4888`**. It computes `int rel = h->frames - h->actStart;`
+  (`src/core/battle/battle.c:4191`) and fires every event at a **pinned offset**: `strikeRel`, `animRel`,
+  `spanRel = h->actSpan` — with the PC-physical variants arrival-anchored at `src/core/battle/battle.c:4246-4250`
   (`strikeRel = h->pcAtkArrRel + CT_PC_ATK_FLASH`).
-- **`src/battle.c` and `src/battle.h` contain no sound plumbing at all.**
-  `grep -n -i "sound\|sfx\|audio\|1E00\|1E01" src/battle.c src/battle.h` returns 3 hits, all comments
+- **`src/core/battle/battle.c` and `src/core/battle/battle.h` contain no sound plumbing at all.**
+  `grep -n -i "sound\|sfx\|audio\|1E00\|1E01" src/core/battle/battle.c src/core/battle/battle.h` returns 3 hits, all comments
   (battle.c:2138 an unrelated `1E01D` address, battle.c:3259 "facing/sound/palette … passthrough",
   battle.h:66 "every other op (sfx, …)").
-- The field VM already has the mechanism: `CtSoundSink` (`src/ct_vm.h:179`), `CtSceneSetSoundSink`
-  (`src/ct_vm.h:180`), and `vmSoundPostMem` (`src/ct_vm.c:4649`) = "the `JSL $C7:0004` the six sound ops end
+- The field VM already has the mechanism: `CtSoundSink` (`src/core/room/ct_vm.h:179`), `CtSceneSetSoundSink`
+  (`src/core/room/ct_vm.h:180`), and `vmSoundPostMem` (`src/core/room/ct_vm.c:4649`) = "the `JSL $C7:0004` the six sound ops end
   with". Nothing installs it for battle.
 
 ⇒ **The engine only pre-parses.** A byte-exact per-opcode emission is impossible without a live

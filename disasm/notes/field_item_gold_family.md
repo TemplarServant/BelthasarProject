@@ -13,8 +13,8 @@ Companion notes: `vm_two_implementations.md` (why there are two runners), `field
 
 `tools/ophist.py` walks every scene's object fn-pointer tables (never linearly — a linear walk
 desyncs into data and invents sites) and reports **114848 static fn-reachable op sites over 504
-shipped scenes**. Against `src/move.c`'s `CtFieldRunnerOne` that is 99.9% covered. Against
-`src/ct_vm.c`'s `step()` — **the runner the game actually executes** — it is not, and this family is
+shipped scenes**. Against `src/core/room/move.c`'s `CtFieldRunnerOne` that is 99.9% covered. Against
+`src/core/room/ct_vm.c`'s `step()` — **the runner the game actually executes** — it is not, and this family is
 the largest consumer-ready hole in it:
 
 | op | ROM handler | what it does | static sites | state before this session |
@@ -98,7 +98,7 @@ The last two are exactly where the live VM's old paraphrase differed.
 
 ## 3. WHAT WAS DONE — ONE BODY, TWO CALLERS
 
-The seven-opcode body was already in the tree, byte-derived and graded: `src/move.c`'s
+The seven-opcode body was already in the tree, byte-derived and graded: `src/core/room/move.c`'s
 `case 0xC7..0xCE` inside `CtFieldRunnerOne`, which `--sweepops` micro-executes against the ROM.
 Transcribing it a second time into `ct_vm.c` would have been a third copy of a problem the tree
 already has too much of, so instead:
@@ -190,9 +190,9 @@ with it gone.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `int ctVmC1Gate(uint8_t* r, int leaf, int y) {          // declared in move.h; ct_vm.c calls this bod`:
+* `src/core/room/move.c`, above `int ctVmC1Gate(uint8_t* r, int leaf, int y) {          // declared in move.h; ct_vm.c calls this bod`:
 
   ```
   ---- The $C1 call gate, C1/CFC2 ($C1:8003 = JMP C1/CFC2) ----
@@ -203,7 +203,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   $AEF7/$AEF9 (16-bit) + $AEFB.
   ```
 
-* `src/move.c`, above `int CtVmItemFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {`:
+* `src/core/room/move.c`, above `int CtVmItemFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {`:
 
   ```
   ---- The $C1 item and gold ops: C0/3780 (0xC9), 37B1 (0xCA), 37C7 (0xC7), 37E3 (0xCB), 3827 (0xCC),
@@ -217,9 +217,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   both (ct_wram_layout_assert). Returns 1 if `op` is in the family (new IP in *outIp), else 0.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The $C1 item + gold family in the VM** (`src/ct_vm.c`, above `int ni = addr + sc->header;`):
+* **The $C1 item + gold family in the VM** (`src/core/room/ct_vm.c`, above `int ni = addr + sc->header;`):
 
   ```
   ---- The $C1 item + gold family: C0/3780 (0xC9 has-item), C0/37B1 (0xCA add-item), C0/37C7 (0xC7 add-item,

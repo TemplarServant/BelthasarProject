@@ -1,7 +1,7 @@
 // sound/lockstep.h -- the sound machine in C (sound/machine.h) run beside the original on the vendored SPC700 and S-DSP,
 // instruction by instruction.
 //
-// CT_AUDIO_SPC=lockstep on Belthasar or ct.exe (src/audio.c): every CtAudio runs both, with the same calls from the host
+// CT_AUDIO_SPC=lockstep on Belthasar or ct.exe (src/audio/audio.c): every CtAudio runs both, with the same calls from the host
 // (the same port writes, the same runs); the game hears the original. They are compared as they run:
 //   - the instructions: each one the machine charges against the one the SPC700 starts, address and cycle;
 //   - every access the outside sees, in order, with its value and cycle: the S-DSP writes and reads, the port writes and

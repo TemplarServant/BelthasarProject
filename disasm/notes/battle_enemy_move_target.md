@@ -183,7 +183,7 @@ Our MASH → both GATO turns B (`9877=34, AEE3=01,01,06`); our HOLD → A5, …,
 (`our_mash.txt`/`our_hold.txt`). The hit-reactive block choice + `$AE93` chain need no change.
 
 ### B.4 …but the CURSOR GRAMMAR has a REAL defect (new, confirmed)
-Our `battleAiRunTurn` (src/battle.c:386-453) parses GATO's list as standalone actions `[A5][A0][06][06][SONG]
+Our `battleAiRunTurn` (src/core/battle/battle.c:386-453) parses GATO's list as standalone actions `[A5][A0][06][06][SONG]
 [00][00]` and **executes the move-suffix bytes `01 00 00` as a second ATTACK (idx0) that deals damage**: our
 HOLD cycle is A5, **A0(−13 to Crono, f827→f984)**, SONG — the oracle's is **A5, SONG** with no damage between
 (§A.5). One in every three of our autonomous GATO turns is an invented attack. This is the concrete
@@ -213,7 +213,7 @@ real spatial pick over the `$975A/$9765` deltas).
   actions target Marle (`nat_death.txt`).
 
 ### C.3 Our engine: dead-exclusion CORRECT; distribution + pre-move victim are the gaps
-`battleLeadPc`/`battleAlive`/`battleAiTarget` (src/battle.c:287-377) all honor the dead flag; fragile-Crono run
+`battleLeadPc`/`battleAlive`/`battleAiTarget` (src/core/battle/battle.c:287-377) all honor the dead flag; fragile-Crono run
 (`our_frag.txt`): GATO kills Crono f415, then 7 straight actions on Marle, cronoHP stays 0 → **the reported
 "attacks dead Crono" does not reproduce** (dead-check present since commit b73f0fe). Remaining fidelity gaps:
 (a) our enemy ATTACK always targets the LEAD living PC (battle.c:1151) where the ROM picks a random living PC
@@ -302,7 +302,7 @@ Dir: `%TEMP%/claude/C--Users-Icaro-Ferris-Desktop-Crono-Trigger-Decompile/e5608d
 
 ## ADDENDUM (Wave 2 implementer — disasm refinements to §A.5/§D.3/E.1/E.5)
 
-**IMPLEMENTED (STEP 1, src/battle.c): the AI CURSOR-ADVANCE rule = FD/BA4A[op].** The dossier's §A.5
+**IMPLEMENTED (STEP 1, src/core/battle/battle.c): the AI CURSOR-ADVANCE rule = FD/BA4A[op].** The dossier's §A.5
 "grammar correction" is now byte-derived and shipped. The ROM's action executor reads the opcode at cursor
 `$B1D2` (C1/8CAC `LDA $CC0000,X`) and dispatches `JSR ($B85F,X)` (opcode*2, table **C1/B85F**); the entry's
 byte length is **`FD/BA4A[opcode]`** — proven both at **C1/9908** (`LDA $CC0000,X / TAX / LDA $FDBA4A,X /
@@ -352,7 +352,7 @@ future port gated on the mode byte leaves every pinned MASH fight byte-identical
 
 ## ADDENDUM (Wave 3 / STEP 2 implementer — the movement subsystem SHIPPED)
 
-**IMPLEMENTED (src/battle.c + src/field.c + src/data/battle_trig.h): GATO WALKS.** The whole §A model is ported
+**IMPLEMENTED (src/core/battle/battle.c + src/app/field.c + src/data/battle_trig.h): GATO WALKS.** The whole §A model is ported
 byte-derived and validated. HOLD fight (`gato_t0`, GATO un-hit → block0): approach f415→f576 (mover runs at
 `$A013==0` while the ATB ticks) → the physical DISPATCHES ADJACENT on the C1/28B0 box overlap (f576, `9877=31`,
 never mid-walk) → −13 to Crono (unchanged formula) → RETURN walks away (mode 6) → SETTLES at the derived ref →
@@ -401,10 +401,10 @@ byte-identical mash pin). C1/A4AF's exact comparison is un-derived, so 06 stays 
 depends on it (the walk uses the script's own 05 random-PC pre-move target + the actual struck victim for the
 return reference). **E: port C1/A4AF for byte-exact nearest.**
 
-**Files:** `tools/_gen_battletrig.py` (gitignored generator), `src/data/battle_trig.h` (baked), `src/battle.c`
+**Files:** `tools/_gen_battletrig.py` (gitignored generator), `src/data/battle_trig.h` (baked), `src/core/battle/battle.c`
 (`battleAtan2`/`battleTrigMul`/`battleBox`/`battleBoxOverlap`/`battleMoveArm`/`battleArrive`/`battleMoveApproach`/
 `battleMoveReturn`/`battleMoveTick`/`battleMoveInit` + the arming wiring in `battleAiRunTurn`/`battleOpenAction`/
-`battleAdvanceAction` + host state in `battle.h`), `src/field.c` (`battleEnemyLiveDelta` + GATO/Hetake/cursor/
+`battleAdvanceAction` + host state in `battle.h`), `src/app/field.c` (`battleEnemyLiveDelta` + GATO/Hetake/cursor/
 popup rebase). Live position held in the HOST (`mvLiveX/mvLiveY`), NOT `$1D0C` — that RAM doubles as the field
 composite's camera scroll (`$1D0A-$1D0F`), which the forest composite reads (writing there garbled `fcc`).
 Checks: `field-battle-gato-walk` (new, the HOLD walk); re-pinned `field-battle-ai-cursor-cadence` (walk cadence)
@@ -429,7 +429,7 @@ dispatch in the settle/pacing milestone (battle_facing_engine.md sessions 5-7 ho
 # F — THE TARGET RESOLVER, DISASSEMBLED (2026-09-08)
 
 §C.1 recorded value 06 as *"'nearest' = C1/A4AF ... a real spatial pick over the `$975A/$9765` deltas"*
-and `src/battle.c` carried the stronger admission that *"the ROM's own metric (C1/A4AF) is
+and `src/core/battle/battle.c` carried the stronger admission that *"the ROM's own metric (C1/A4AF) is
 un-disassembled, but its PICK equalled min-Euclidean-dist^2 in all 11 captured GATO counter hits, so
 that is the sanctioned model"*. It is disassembled now. The fitted model was right except in one place.
 
@@ -1084,12 +1084,12 @@ exactly **one writer in the whole ROM** — `C1/AF0E LDA $AECC / AND #0F / STA $
 the accumulator's B half too. `7B` at `AC46` zeroes all sixteen bits and every `LDA` between is
 8-bit, so B is still 0 when `AC2D` runs; without it `JSR ($B8BB,X)` would index the handler table
 with a stale high byte. Same shape as `C2/62ED`'s `AND #00FF` guarding its caller's `TAX`
-(`src/world.c`) — a zeroing in the callee that the caller silently depends on. Neither is visible
+(`src/core/world/world.c`) — a zeroing in the callee that the caller silently depends on. Neither is visible
 from the caller alone, which is how both got missed the first time.
 
 ## I.3 Ported and graded
 
-`src/battle_ai.c` `battleAiTargetRequest` / `battleAiTargetClear`, exported as `CtBattleAiTargetRequest`.
+`src/core/battle/battle_ai.c` `battleAiTargetRequest` / `battleAiTargetClear`, exported as `CtBattleAiTargetRequest`.
 `--sweepaitarget` phase 2: **1335/1335 byte-exact**, over `$AECC[0..$10]`, `$AD8E[0..$10]`, `$B2AE`,
 the `$B1D2` cursor and the resolver's own outputs — all poisoned first, so a write the port MISSES is
 as loud as a wrong one. `C1/AC14` is micro-executed **whole**, so the resolver runs inside the
@@ -1144,7 +1144,7 @@ reach `$AEFF = $FF`. **PCs do not**: `B2D9`'s `CPY #0003 / BCC ->B2E1` sends sea
 
 ⚠⚠ **AND THE CALLER IS THE OTHER HALF OF THE BLOCKER, which this pass found and did not fix.** The
 ROM runs the 11-slot refresh `C1/B223` from the battle MAIN LOOP (`C1/8626`, `C1/8787`) as well as
-from the boot (`C1/8130`); `src/battle.c` calls it **only at the boot**. So no matter how complete
+from the boot (`C1/8130`); `src/core/battle/battle.c` calls it **only at the boot**. So no matter how complete
 `C1/B279` gets, a combatant who dies mid-battle is never re-derived and `$AEFF,Y` never reaches `$FF`
 for him.
 

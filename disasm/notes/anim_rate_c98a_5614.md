@@ -226,12 +226,12 @@ owns the anim id every move visit.
 
 ### Clock A — the ROM's, ported and graded, but fed garbage
 
-`CtAnimTimerTick` (`src/move.c:847`) is a byte-exact port of `C0/C98A` (`--sweepc98a` 116640/116640)
+`CtAnimTimerTick` (`src/core/room/move.c:847`) is a byte-exact port of `C0/C98A` (`--sweepc98a` 116640/116640)
 and it **is live**: `ct_vm.c:519` makes `CT_FRAMELEGS` default ON, and `ct_vm.c:4013` calls it under
 the same `C0/A88D` edge as the ROM. It reads `$1680,X` / `$1780,X` / `$1781,X` / `$1580,X` out of the
 `$7E` image.
 
-**But nothing in `src/ct_vm.c` ever WRITES `$1680,X`, `$1780,X` or `$1781,X`.** The VM's anim ops
+**But nothing in `src/core/room/ct_vm.c` ever WRITES `$1680,X`, `$1780,X` or `$1781,X`.** The VM's anim ops
 (`ct_vm.c:907-911`, `ct_vm.c:2388-2410`) write a C struct — `CtVmActor.animMode` / `.animIndex` —
 and the three `w[0x1680 + x]` occurrences (`ct_vm.c:3169/3174/3188`) are **reads**, in the WRAM seeder.
 `C0/5614` and `C0/568B` are not ported at all.
@@ -256,18 +256,18 @@ reach `$7E`.)
 
 ### Clock B — a second, ungated implementation, and it is what you see
 
-`animTickActor` (`src/field.c:1643`), called once per actor per rendered frame at `src/field.c:8591`,
+`animTickActor` (`src/app/field.c:1643`), called once per actor per rendered frame at `src/app/field.c:8591`,
 keeps its own `AnimPlay {frame, delay}` and is what `drawSprite` renders. Its per-step arithmetic *is*
 equivalent to `C0/C98A`'s (I traced both: a step with duration `d` occupies `d` frames in each), so the
 DURATIONS are right when the anim id is right. What is not the ROM:
 
 ```c
-// src/field.c:1662
+// src/app/field.c:1662
 int want = (mode == 2) ? il : (mode == 1) ? index : (walking ? (running ? 6 : 1) : 0);
-// src/field.c:8591-8592
+// src/app/field.c:8591-8592
 actorAf[i] = animTickActor(&animPlay[i], an, al, am, ai, ail, alp, ast, agen, mv,
                            0, CtSceneActorMoveAnim(f.vm, i), fa, &done);   // NPCs never run
-// src/ct_vm.c:4570-4576
+// src/core/room/ct_vm.c:4570-4576
 int CtSceneActorMoving(const CtScene* sc, int obj) { return sc->hasTask[obj]; }
 ```
 
@@ -283,7 +283,7 @@ int CtSceneActorMoving(const CtScene* sc, int obj) { return sc->hasTask[obj]; }
 
 ### And clock B overwrites clock A's output
 
-`src/field.c:8598` — `CtSceneMem7E(f.vm)[0x0F01 + i*2] = (uint8_t)actorAf[i];` (and `:8694` for the
+`src/app/field.c:8598` — `CtSceneMem7E(f.vm)[0x0F01 + i*2] = (uint8_t)actorAf[i];` (and `:8694` for the
 lead). `$0F01,X` is the byte `C0/CAD9` commits and that `C0/CBDC`'s equality guard
 (`CC04 CMP $0F01,X / BNE`) reads back, so the renderer's write also corrupts the ported drain's
 commit decision.
@@ -295,19 +295,19 @@ commit decision.
 Our engine draws from a second animation clock that is not the ROM's, and starves the ROM's clock of
 the two bytes it selects on. Concretely:
 
-1. `src/ct_vm.c` never writes `$1680,X` / `$1780,X` / `$1781,X`, so `CtAnimTimerTick` (`move.c:847`)
+1. `src/core/room/ct_vm.c` never writes `$1680,X` / `$1780,X` / `$1781,X`, so `CtAnimTimerTick` (`move.c:847`)
    indexes `$E4:$1580,X + 0` for every object — for a Blue Imp that is `05`, a 5-frame reload where the
    ROM uses 15 or 15/10.
 2. `C0/5614` / `C0/568B` are unported, so nothing produces `$1680,X` from `$1900,X`/`$1980,X`.
-3. `src/field.c:1662` substitutes `walking ? (running ? 6 : 1) : 0` for `C0/5614`, with `running`
-   hard-wired to 0 at `src/field.c:8592` and `walking` = a boolean ticket (`ct_vm.c:4570`).
+3. `src/app/field.c:1662` substitutes `walking ? (running ? 6 : 1) : 0` for `C0/5614`, with `running`
+   hard-wired to 0 at `src/app/field.c:8592` and `walking` = a boolean ticket (`ct_vm.c:4570`).
 4. `animTickActor` has none of `C0/C98A`'s three gates, all of which only slow the ROM down.
 
 ## 6. Minimal mandate-safe change
 
 Nothing scene-scoped; the whole point is that this is one general machine.
 
-1. **Make the VM anim ops write the ROM's RAM.** In `src/ct_vm.c`'s op handlers (`:907-911`,
+1. **Make the VM anim ops write the ROM's RAM.** In `src/core/room/ct_vm.c`'s op handlers (`:907-911`,
    `:2388-2410`) mirror `C0/2E6F` / `C0/2E74` / `C0/2E77` / `C0/2E7C` / `C0/2E80` (op 0xAA/0xB3/0xB4),
    `C0/2E8F`-`C0/2E98` (0xAE), `C0/2EF0`-`C0/2EFA` (0xAB), `C0/2F48`-`C0/2F6A` (0xB7),
    `C0/2F79`-`C0/2F8E` (0xAC) into `$1680,X` / `$1780,X` / `$1781,X` / `$7F0B01,X` / `$1681,X` /
@@ -371,23 +371,23 @@ Probe binary: `cp build/ct.exe "$TMP/ctwf/anim-adv/ct_probe.exe"`; all commands 
 | oracle obj15 timeline | `<probe> --monitor "7E169E:1,7E169F:1,7E161F:1,7E0F1E:1,7E0F1F:1,7E179E:1,7E191E:1,7E199E:1,7E111E:1" --from saves/jogo_trava_lake.state --frames 150 --diff --writer` | **exact**: f68 `$169E` 00->04 (`C0:2E72`), `$161F`=0F (`C0:CA48`), `$0F1E` 00->80 (`C0:A8F5`); 15f steps; f83/f98 wrap; f100 ->01 (`C0:2E72`) phase 1 dur 0A; f110/f120/f130 |
 | oracle obj12 = mode 0, `$1918/$1998` = 00/E9, 15f steps | `--monitor "7E1698:1,7E1699:1,7E1619:1,7E1798:1,7E1918:1,7E1998:1"` | confirmed |
 | OURS at loc112 f100 | `CT_DUMPWRAM_AT=100 CT_DUMPWRAM=... ./build/Belthasar.exe --assets ct_assets.dat --scene 112 --loadwram saves/jogo_trava_loadwram.state --selftest x.raw --frames 101` | obj15 `$1780/$1680/$1681/$1601` = **00/00/00/02** vs oracle 01/01/01/0A — reproduced |
-| `src/ct_vm.c` anim ops write only the C struct | read `:907-911`, `:2405-2410` | true |
-| `CT_FRAMELEGS` defaults **ON** | `src/ct_vm.c:517-521` (`gLegs = (e && *e=='0') ? 0 : 1`) | true (the "DEFAULT OFF" line inside `vmdiff-framelegs-party3`'s note is stale; the pair is still honest because `vmdiff-wmask-party3` sets `CT_FRAMELEGS=0` explicitly) |
+| `src/core/room/ct_vm.c` anim ops write only the C struct | read `:907-911`, `:2405-2410` | true |
+| `CT_FRAMELEGS` defaults **ON** | `src/core/room/ct_vm.c:517-521` (`gLegs = (e && *e=='0') ? 0 : 1`) | true (the "DEFAULT OFF" line inside `vmdiff-framelegs-party3`'s note is stale; the pair is still honest because `vmdiff-wmask-party3` sets `CT_FRAMELEGS=0` explicitly) |
 | line citations `field.c:1662 / :8592 / :8598 / :8694`, `ct_vm.c:4570` | grep | all exact |
 
 ## B. REFUTED
 
 **R1 — "`C0/5614` and `C0/568B` are not ported at all" is FALSE.**
-`src/move.c:279` `ctMoveStepAnim5614()` is a byte-exact port *including* the 8-bit `ADC` wrap, the
+`src/core/room/move.c:279` `ctMoveStepAnim5614()` is a byte-exact port *including* the 8-bit `ADC` wrap, the
 `5638 STA $D9` side effect into `$01D9`, the `$1100,X >= 4 -> walk` branch, the CMP guard and the
-`562D` fall-through. `moveArriveAnim()` (`C0/568B`) follows at `src/move.c:303`, with a note that the
+`562D` fall-through. `moveArriveAnim()` (`C0/568B`) follows at `src/core/room/move.c:303`, with a note that the
 `56A2` store had been the missing one. Both are CALLED from the move-op sites:
 `move.c:1480, 1502, 3636, 3657, 3762, 3801, 3833, 3836, 3858`, each tagged with its ROM address
 (`4EC0`, `4FA5`, `4FE3`, `54EE`, `4E85`, `4F9C`, `54A8`, ...). **Fix step 2 is already done**;
 executing it literally would create a second, duplicate port.
 
 **R2 — "the FACE ops' `STZ $1601,X` is not modelled either" is FALSE.**
-`src/move.c:2975` (`// 55F8 STZ $1601,X`), `:3878` (`// 5550`), `:4599`, `:4609`, `:4621` all write
+`src/core/room/move.c:2975` (`// 55F8 STZ $1601,X`), `:3878` (`// 5550`), `:4599`, `:4609`, `:4621` all write
 `r[0x1601 + idx] = 0`. **Fix step 3 is already done.** What is missing is only the effect on
 `animTickActor` — the two-clock problem, not an unported routine.
 
@@ -445,7 +445,7 @@ That is a real, measured, unexplained divergence which the dossier reports as ag
 
 **R7 — the §2 paraphrase of the mode-3 arm loses the fall-through.**
 `5620 LDA $1680,X / CMP #FF / BEQ ->562D / LDA #01 / STA $1780,X / RTS`; `562D STZ $1780,X` is
-followed at `5630` by the auto-selector with **no RTS between them**. `src/move.c:287` gets this right
+followed at `5630` by the auto-selector with **no RTS between them**. `src/core/room/move.c:287` gets this right
 (`// 562D STZ $1780,X -- then FALLS THROUGH`); the dossier's `($1680==FF ? STZ $1780 : $1780 := 1)`
 would lead a fresh implementer to return there.
 
@@ -514,16 +514,16 @@ Step 4 (deleting `animTickActor`) additionally moves every pixel canary and ever
 `render-scene6-gato` (`E24AA52E`), `camera-reenter-scene5`, `field-cat-anime-once-duration`
 (its `[andbg]` lines read the STRUCT mode — and its subject *is* a too-fast anim),
 `field-battletest-gato` / `field-menutest-gato` and the ~80 `field-battle-*` pose checks
-(`src/field.c:5087` copies `$0F01` into `$1301`, and the battle staging reads it),
+(`src/app/field.c:5087` copies `$0F01` into `$1301`, and the battle staging reads it),
 `vm-op-a0-pace-arrival`, `sweeplist-y-sorted-sprites`.
 
 ## F. Corrected minimal change
 
-1. Mirror the ROM stores of the anim ops into the `$7E` image inside `src/ct_vm.c`'s handlers
+1. Mirror the ROM stores of the anim ops into the `$7E` image inside `src/core/room/ct_vm.c`'s handlers
    (`C0/2E6F/2E74/2E77/2E7C/2E80` for 0xAA/0xB3/0xB4, `2E8F-2E98` for 0xAE, `2EE0-2EFA` for 0xAB,
    `2F48-2F6A` for 0xB7, `2F79-2F8E` for 0xAC). This is the only *provably missing* port. It fixes a
    **pose**, not a rate.
-2. Do **not** re-port `C0/5614` / `C0/568B` or the FACE `STZ $1601` — they are in `src/move.c`.
+2. Do **not** re-port `C0/5614` / `C0/568B` or the FACE `STZ $1601` — they are in `src/core/room/move.c`.
 3. Before touching the renderer, **capture a state in which the symptom is measurable** and grade the
    drawn `$0F01` per frame against the oracle. Without that number, "too fast" is not a measurement.
 
@@ -790,9 +790,9 @@ later (op 0x88 colour gating / palette).
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `static void ctMoveStepAnim5614(uint8_t* r, int idx);`:
+* `src/core/room/move.c`, above `static void ctMoveStepAnim5614(uint8_t* r, int idx);`:
 
   ```
   C0/5614: the scripted mover's anim-mode selector, run at step issue by the move opcodes (op 0x96 at 4FA5 and
@@ -804,7 +804,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   Every arm ends in C0/9E84's CMP-guarded tail: an unchanged mode resets neither phase nor timer.
   ```
 
-* `src/move.c`, above `{ int v = r[0x10B01 + idx];                               // $7F0B01,X ($7F is at +0x10000)`:
+* `src/core/room/move.c`, above `{ int v = r[0x10B01 + idx];                               // $7F0B01,X ($7F is at +0x10000)`:
 
   ```
   CA4F-CA69, the mode-2 ping-pong. $7F0B01,X is the direction/repeat state, read with two chained DECs:
@@ -814,11 +814,11 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   So the sequence plays forward to its $FF sentinel and then reverses instead of restarting.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-(Since 2026-12-22 both are the shared body's: `CtBuildVelocityPriority` and `ctMoveStepAnim5614`, src/move.c.)
+(Since 2026-12-22 both are the shared body's: `CtBuildVelocityPriority` and `ctMoveStepAnim5614`, src/core/room/move.c.)
 
-* **The step issue's registers and ACFD's priority pair (mvIssuePrio)** (`src/ct_vm.c`, above `static void mvIssuePrio(CtScene* sc, int obj, int vx, int vy) {`):
+* **The step issue's registers and ACFD's priority pair (mvIssuePrio)** (`src/core/room/ct_vm.c`, above `static void mvIssuePrio(CtScene* sc, int obj, int vx, int vy) {`):
 
   ```
   The step issue's registers, committed once on the velocity ACFD finally publishes (not per attempt): $1900/$1980

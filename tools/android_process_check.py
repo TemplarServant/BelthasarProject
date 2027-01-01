@@ -41,7 +41,7 @@ def in_order(text, *parts):
 def main():
     game, setup, reopen = (read(JAVA + n + 'Activity.java') for n in ('Game', 'Setup', 'Reopen'))
     files, shortcut = read(JAVA + 'FilesActivity.java'), read(APP + 'res/xml/shortcuts.xml')
-    manifest, native = read(APP + 'AndroidManifest.xml'), read('src/android.c')
+    manifest, native = read(APP + 'AndroidManifest.xml'), read('src/platform/android.c')
     activity = {m.group(1): m.group(0) for m in re.finditer(r'<activity\s+android:name="\.(\w+)".*?>', manifest, re.S)}
     kept = set(re.search(r'configChanges="([^"]*)"', activity['GameActivity']).group(1).split('|'))
     # every change a phone makes under a running game (android.R.attr.configChanges, but for the SIM card's and the font weight)

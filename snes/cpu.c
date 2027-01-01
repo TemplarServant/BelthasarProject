@@ -85,7 +85,7 @@ void cpu_handleState(Cpu* cpu, StateHandler* sh) {
 void (*g_cpuOpHook)(void* mem, uint32_t pc) = NULL;
 // CT: called when the CPU takes an interrupt, before its pushes (snes.c's NMI-on stretch count leaves the handler out).
 void (*g_cpuIntHook)(void* mem) = NULL;
-// CT: a second pair for the routine-level shadow (src/ct_shadow.c), called after the logical mode's own so neither owns
+// CT: a second pair for the routine-level shadow (src/verify/ct_shadow.c), called after the logical mode's own so neither owns
 // the other's slot. The CPU itself does not change.
 void (*g_cpuShadowOpHook)(void* mem, uint32_t pc) = NULL;
 void (*g_cpuShadowIntHook)(void* mem) = NULL;

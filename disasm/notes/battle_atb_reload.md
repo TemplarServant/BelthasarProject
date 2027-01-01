@@ -11,7 +11,7 @@ SELECTS the action; in our engine a PC can attack twice in a row.
   value = the speed-derived reload (`$B158[Crono]=0x48=72`, the `FD/B807` formula already ported). This holds
   **identically for a normal un-frozen confirm (reload f558) and for a confirm scheduled during an enemy freeze
   (reload f769)** — the reload always tracks the *scheduled action's own* span-end, never the commit.
-- **(B) Our bug is real, deterministic, and reproduced.** `src/battle.c` reloads at span-end correctly
+- **(B) Our bug is real, deterministic, and reproduced.** `src/core/battle/battle.c` reloads at span-end correctly
   (battle.c:1650) — but its PC-enqueue step is a **LEVEL** check `timer==0 && !queued` (battle.c:1997). A
   committed PC is DEQUEUED at confirm (battle.c:682) yet his timer stays 0 until span-end, so on the tick
   between commit and dispatch he satisfies `timer==0 && !queued` and is **RE-ENQUEUED**. His command box never
@@ -141,7 +141,7 @@ Called at action-completion (span-end). `$B158[a] = 105 − 6·speed + CC2E31[(s
 
 ---
 
-## (C) OUR BUG — pinpointed in src/battle.c, with a reproducing script + trace
+## (C) OUR BUG — pinpointed in src/core/battle/battle.c, with a reproducing script + trace
 
 ### C.1 Root cause: step E is a LEVEL enqueue with no committed-seat guard
 - **Commit** dequeues but does NOT reload: `battleCommitPcAction` (battle.c:677) — `battleQueueRemove` (682),
@@ -261,10 +261,10 @@ CT_BATTLE_SCRIPT="n:20,a:1,n:3,a:1,n:135,a:1,n:3,a:1,n:400" CT_BATTLE_TRACE=1 \
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
-* **The reload and C1/BD6F (`battleAtbLoad`, src/battle.c).**
+* **The reload and C1/BD6F (`battleAtbLoad`, src/core/battle/battle.c).**
 
       The reload, `LDA $B158,X / STA $AFAB,X / JSR C1/BD6F`, the same at every reload the ROM makes (C1/84DE the
       enemy turn, C1/BCE8 the span end, C1/BDE9 / BE65 / BEE2 a PC's, C1/E658 a wake). C1/BD6F, Y = X * 0x80:
@@ -281,9 +281,9 @@ the comment as it stood.
       from C1/FBE0 to the fight's end; the port loaded them 22 and the seat's turn order moved (an enemy's move 64 frames
       late, the swing 13 frames early, control back 14 early).
 
-Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`, verbatim; the code keeps the ROM reference and points here.
 
-* **no reload for a counter or the run-off** (`src/battle.c`):
+* **no reload for a counter or the run-off** (`src/core/battle/battle.c`):
 
   ```
   ...but not a counter's. C1/BCE1 reloads `$B18B`'s timer at the close of a turn; a when-hit counter runs inside the
