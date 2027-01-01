@@ -155,7 +155,7 @@ The port now does the routine's stores at the dispatch (`battleActionSpan`, the 
   `1F` returns (C1/56CC / C1/56FB). Lengths are battleAnimOpLenAt's -- the same function the live interpreter uses --
   so an op it cannot size here stops the track there too. One line per distinct script: `asccensus <kind> <id>
   sel=<$9877> CE/<ptr> tracks=<n> ops=<hex,...> stop=<op@CE/addr|->`, the op list in first-seen order.
-  tools/battle_asc_census.py classifies each op against battleAscTick's own cases.
+  tools/battle_asc_census.py classifies each op against battleAscOp's own cases.
 * **C1/4A71's verdict for the physical anim selector C1/49FF** (comment of `battleTargetWalkable`): can the attacker
   walk to the target? The grid is CC/F110's, built just before (C1/4336 JSL): the arena image `$7BFD` copied to
   `$7CFD`, then 0x40 on the cell of every combatant whose `$96F5,Y` is set, Y = 0..10 (3..13 with `$2989` bit 2).

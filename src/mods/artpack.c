@@ -1,4 +1,5 @@
 // artpack.c - art packs: a folder of pictures shown in place of the game's own. See artpack.h.
+#include "rom_tables.h"
 #include "artpack.h"
 #include "artfile.h"
 #include "artmap.h"
@@ -317,8 +318,8 @@ void CtArtPackStatus(char* out, size_t n) {
 //   - and the ones past it that its animations name: the cartridge has no bound, and draws what it finds there. Its set's are
 //     read, and 1 (walk) and 6 (run) even where the set has none: a move op puts the object in them (C0/5614).
 // A step of $FF ends a sequence (C0/CB3A). disasm/notes/sprite_sheet_frames.md.
-enum { REC_NPC = 0x24F000, REC_ENEMY = 0x24F600, PTR_ASSEMBLY = 0x242300, PTR_ANIM = 0x242600, PTR_STEP = 0x242800,
-       BANK_E4 = 0x240000, STEPS_MAX = 32, ANIM_WALK = 1 * 4, ANIM_RUN = 6 * 4 };
+enum { REC_NPC = ROM_PC_SPRITE_RECS, REC_ENEMY = ROM_FIELD_RECS, PTR_ASSEMBLY = ROM_GFX_ASM_TBL, PTR_ANIM = ROM_POSE_A_TBL, PTR_STEP = ROM_POSE_B_TBL,
+       BANK_E4 = ROM_BANK_E4, STEPS_MAX = 32, ANIM_WALK = 1 * 4, ANIM_RUN = 6 * 4 };
 typedef struct { const uint8_t* at; uint32_t start, len; } RomTab;      // (`start`: its place in the ROM's file)
 static RomTab romTab(const CtAssets* a, uint32_t start) { RomTab t = { NULL, start, 0 }; t.at = CtAssetGet(a, CT_ASSET_TABLE, start, &t.len); return t; }
 static uint32_t word(const uint8_t* p) { return p[0] | (uint32_t)p[1] << 8; }

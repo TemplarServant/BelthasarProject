@@ -1,4 +1,5 @@
 // field.c main()'s setup (field_setup.h). Moved out of field.c unchanged (docs/ROADMAP.md D8).
+#include "rom_tables.h"
 #include "rom_verify.h"
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)
 #include "SDL.h"
@@ -321,7 +322,7 @@ void fieldStateInit(FieldMain* fm) {
   fm->menuItemTabX = 0;                                      // a Tab's `$0DBD` (C2/B200): C2/B2E0 runs before C2/B31C
   fm->menuItemAllTask = 0;                                   // task slot 6 = C2/8AFD, an all-party item's three hands
   fm->menuNavHandOk = 1;                                     // C2/E954: this frame's nav hand ($0D9B was 0)
-  fm->menuItemPopPal = 0x3FCB9CL;                           // the pop-up's colours: C2/8F55 FF/CB9C, C2/B2A7 FF/CBAC
+  fm->menuItemPopPal = ROM_RESTORE_POPUP_COLOURS;                           // the pop-up's colours: C2/8F55 FF/CB9C, C2/B2A7 FF/CBAC
   fm->menuItemPinTask = 0;                                   // task slot 6 = C2/89F2, the picked row's blinking hand
   fm->menuFormPickTask = 0;                                  // task slot 6 = C2/8A45, the Form's picked panel's hand
   fm->menuFormAnimReq = 0;                                   // C2/C805 ran this frame: its C2/C840 JSR C2/C973;

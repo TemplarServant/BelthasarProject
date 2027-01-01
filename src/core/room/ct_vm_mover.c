@@ -5,6 +5,7 @@
 #include <string.h>
 #include <stddef.h>   // offsetof: the CtWram layout assert
 #include <stdlib.h>
+#include "field_ops.h"
 #include "move.h"
 #include "field_ram.h"
 #include "ct_vm.h"
@@ -43,7 +44,7 @@ void vmSetFacing(Mem* m, CtVmActor* a, int obj, int fac) {
 // $F0-$F3, C0/ABA2's heading and `55F0 LDA $F700,X / STA $1600,X / STZ $1601,X`. The C facing follows $1600,X.
 void vmFaceToOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int obj) {
   CtHRet h; uint32_t X = (uint32_t)obj * 2;
-  if (B[addr] == 0xA9) (void)vmSlotTarget(m, 0xA9, B[addr + 1]);   // CT_SLOTTRACE's line for 560E LDA $97,X (no effect)
+  if (B[addr] == FOP_FACE_PARTY) (void)vmSlotTarget(m, 0xA9, B[addr + 1]);  // CT_SLOTTRACE's line for 560E LDA $97,X (no effect)
   CtVmFaceToFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, (int)X, &h);
   a->facing = m->s[FV_OBJ_FACING + X] & 3;
 }
@@ -75,7 +76,8 @@ int moveOp(CtScene* sc, CtSS* s, int obj, int addr, uint8_t op) {
   int busy = m->s[FV_OBJ_STEP_TICKET + X], play = m->s[FV_OBJ_ANIM_PLAY + X], roll = m->s[FR_RANDOM_CURSOR];
   CtVmMoveTrace(sc, obj, op, addr, "enter");
   if (obj < 64) gUnplMover[obj] = (uint8_t)!a->hasPos;
-  if (!busy && (op == 0x95 || op == 0xB6 || op == 0x9F || op == 0x99 || op == 0x8F))
+  if (!busy && (op == FOP_WALK_TO_PARTY || op == FOP_FOLLOW_PARTY || op == FOP_MOVE_TO_PARTY || op == FOP_WALK_TO_PARTY_TIMED ||
+      op == FOP_WALK_TO_PARTY_OR_VIEW))
     (void)vmSlotTarget(m, op, B[addr + 1]);                         // CT_SLOTTRACE's line for LDA $97,X (no effect)
   CtHRet h;
   CtVmMoverFamily(m->s, gRomImg, (int)gRomImgLen, B - sc->header, addr + sc->header, (int)X, &h);
@@ -85,11 +87,11 @@ int moveOp(CtScene* sc, CtSS* s, int obj, int addr, uint8_t op) {
     if (play == 3 && m->s[FV_OBJ_ANIM_PLAY + X] != 3) a->animGen++;   // C0/5620: 5614 took a held shape back
     ctAnimSyncActor(a, m->s, X);
     sc->hasTask[obj] = m->s[FV_OBJ_STEP_TICKET + X] != 0;            // a leg in flight shows the walk
-    sc->vecMove[obj] = (op == 0x9C || op == 0x9D) && sc->hasTask[obj];   // ...these two keep the idle pose
+    sc->vecMove[obj] = (op == FOP_MOVE_HEADING || op == FOP_MOVE_HEADING_LOCAL) && sc->hasTask[obj];  // ...these two keep the idle pose
     if (sc->hasTask[obj]) {   // --vmdiff's write mask: the bytes a step stores, claimed whole (a plain store claims the bits it changed)
       static const uint32_t STEP[9] = { WRAM_AT(FV_OBJ_VEL_X), WRAM_AT(FV_OBJ_VEL_Y), WRAM_AT(FV_OBJ_STEP_TICKET), WRAM_AT(FV_OBJ_PRIO), WRAM_AT(FV_OBJ_PRIO + 1),   // C0/ACFD and the ticket
                                         WRAM_AT(FV_OBJ_FACING), WRAM_AT(FV_OBJ_ANIM_TIMER), WRAM_AT(FV_OBJ_ANIM_MODE), WRAM_AT(FV_OBJ_ANIM_PHASE) };   // the facing and C0/5614: not 9C-A1
-      int n = (op >= 0x9C && op <= 0xA1) ? 5 : 9;
+      int n = (op >= FOP_MOVE_HEADING && op <= FOP_MOVE_TO_TILE_LOCAL) ? 5 : 9;
       for (int k = 0; k < n; k++) w8(m, STEP[k] + X, r8(m, STEP[k] + X));
       if (m->s[FR_RANDOM_CURSOR] != roll) w8(m, WRAM_AT(FR_RANDOM_CURSOR), m->s[FR_RANDOM_CURSOR]);   // C0/AE29's draw
     }

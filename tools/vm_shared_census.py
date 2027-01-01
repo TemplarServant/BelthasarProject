@@ -34,7 +34,7 @@ def body_of(src, head):
 
 
 def main():
-    mv = open(os.path.join(ROOT, src_tree.find('move.c'))).read()
+    mv = src_tree.numbered(open(os.path.join(ROOT, src_tree.find('move.c'))).read())
     # the live VM is ct_vm.c and the ct_vm_*.c files split out of it (D8)
     vm = ''.join(open(os.path.join(ROOT, f)).read() for f in [src_tree.find('ct_vm.c')] +
                  [f for f in src_tree.files(ROOT, ('.c',)) if os.path.basename(f).startswith('ct_vm_')])

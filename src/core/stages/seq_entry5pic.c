@@ -12,6 +12,7 @@
 // The party: four records ($51.. by $16), each four large sprites from the field's own frame lists in bank E4 ($701E), its
 // sixteen tiles built into $7E:1C00 when its frame changes ($6E42) and sent by the hook $7868, on an orbit of radius `$5D`
 // that the task $72FF draws to $80. disasm/notes/sequence_table.md, "17. ENTRY 5".
+#include "rom_tables.h"
 #include "seq_entry5pic.h"
 #include "romview.h"
 #include <stdio.h>
@@ -24,7 +25,7 @@
 static unsigned rw(const uint8_t* w, unsigned a) { return CT_SEQ_W16(w, a); }
 static void ww(uint8_t* w, unsigned a, unsigned v) { CT_SEQ_W16_PUT(w, a, v); }
 static uint8_t romb(const CtRaceIo* io, unsigned long a) { return io ? CtRomByte(io->rom, io->romLen, (long)(a & 0x3FFFFF)) : 0; }
-static unsigned e4w(const CtRaceIo* io, unsigned a) { return romb(io, 0x240000UL + (a & 0xFFFF)) | ((unsigned)romb(io, 0x240000UL + ((a + 1) & 0xFFFF)) << 8); }
+static unsigned e4w(const CtRaceIo* io, unsigned a) { return romb(io, ROM_BANK_E4 + (a & 0xFFFF)) | ((unsigned)romb(io, ROM_BANK_E4 + ((a + 1) & 0xFFFF)) << 8); }
 
 // M7A = the word `a` (two stores of $211B), M7B's high byte = `b` (two stores of $211C): the product $2134-$2136.
 static long mpy(CtSeqStagePic* sp, unsigned a, uint8_t b) {
@@ -99,9 +100,9 @@ static unsigned x40(unsigned a) { a &= 0xFF; return ((a << 3) + (a << 5)) & 0xFF
 void CtEntry5PicTiles(uint8_t* w, unsigned x, const CtRaceIo* io) {
   unsigned ch = x3(rw(w, 0x52 + x)), fr = x40(w[0x51 + x]);           // 773E LDA $52,X / JSR $74EB, 7744 LDA $51,X / JSR $74DD
   unsigned list = (fr + e4w(io, 0x2300 + ch)) & 0xFFFF;               // 6E42 CLC / ADC $E42300,X / STA $1B
-  unsigned long lbank = (unsigned long)romb(io, 0x240000UL + 0x2302 + ch) << 16;   // 6E57 LDA $E42302,X / STA $1D
+  unsigned long lbank = (unsigned long)romb(io, ROM_BANK_E4 + 0x2302 + ch) << 16;   // 6E57 LDA $E42302,X / STA $1D
   unsigned base = e4w(io, 0x2000 + ch);                               // 6E49 LDA $E42000,X -> the two `ADC #imm`
-  unsigned long sbank = (unsigned long)romb(io, 0x240000UL + 0x2002 + ch) << 16;   // 6E5D LDA $E42002,X -> the MVN's / the PEA's bank
+  unsigned long sbank = (unsigned long)romb(io, ROM_BANK_E4 + 0x2002 + ch) << 16;   // 6E5D LDA $E42002,X -> the MVN's / the PEA's bank
   ww(w, SR_OVL_E5_TILE_COPY_BASE, base); ww(w, SR_OVL_E5_TILE_FLIP_BASE, base);   //   STA $7E6EAC / STA $7E6EBA
   w[SR_OVL_ENTRY5_TILE_MVN_BANK] = (uint8_t)(sbank >> 16); w[SR_OVL_ENTRY5_TILE_PEA_BANK] = (uint8_t)(sbank >> 16);   //   STA $7E6EB4 / STA $7E6EC3
   unsigned y = SR_E5_RECORD_TILES;
@@ -114,7 +115,7 @@ void CtEntry5PicTiles(uint8_t* w, unsigned x, const CtRaceIo* io) {
     if (flip) ww(w, 0x00F0, y);                                       // 6EBF STY $F0
     for (unsigned i = 0; i < 0x20; i++) {
       uint8_t b = romb(io, sbank | ((src + i) & 0xFFFF));
-      if (flip) b = romb(io, 0x00FD00UL + b);                         // 6ECD LDA $00xx,Y / TAX / LDA $C0FD00,X / STA $80
+      if (flip) b = romb(io, ROM_BIT_REVERSE + b);                         // 6ECD LDA $00xx,Y / TAX / LDA $C0FD00,X / STA $80
       w[(y + i) & 0xFFFF] = b;                                        // 6EAF LDA #001F / MVN $00,<bank>
     }
     y = (y + 0x20) & 0xFFFF;
@@ -132,8 +133,8 @@ void CtEntry5PicOam(uint8_t* w, unsigned x, const CtRaceIo* io) {
   ww(w, SR_SPRITE_ORIGIN_X, w[0x54 + x]); ww(w, SR_SPRITE_ORIGIN_Y, w[0x55 + x]);   // 778E-779A
   unsigned fr = x40(w[0x5A + x]), ch = x3(rw(w, 0x52 + x));           // 779C LDA $5A,X / JSR $74DD, 77A2 LDA $52,X / JSR $74EB
   unsigned list = (fr + e4w(io, 0x2300 + ch) + 0x20) & 0xFFFF;        // 701E CLC / ADC $E42300,X / CLC / ADC #0020 / STA $1B
-  unsigned long lbank = (unsigned long)romb(io, 0x240000UL + 0x2302 + ch) << 16;   // 7029 LDA $E42302,X / STA $1D
-  ww(w, SR_E5_FRAME_LIST_PTR, list); ww(w, SR_E5_FRAME_LIST_BANK, romb(io, 0x240000UL + 0x2302 + ch) | ((unsigned)romb(io, 0x240000UL + 0x2303 + ch) << 8));
+  unsigned long lbank = (unsigned long)romb(io, ROM_BANK_E4 + 0x2302 + ch) << 16;   // 7029 LDA $E42302,X / STA $1D
+  ww(w, SR_E5_FRAME_LIST_PTR, list); ww(w, SR_E5_FRAME_LIST_BANK, romb(io, ROM_BANK_E4 + 0x2302 + ch) | ((unsigned)romb(io, ROM_BANK_E4 + 0x2303 + ch) << 8));
   unsigned o = rw(w, SR_OAM_CURSOR);                                  // 702F LDX $11
   for (unsigned k = 0; k < 4; k++) ww(w, WR_OAM_SHADOW + 2 + ((o + k * 4) & 0xFFFF), (word + k * 2) & 0xFFFF);   // 7034-7046
   unsigned yi = 0;

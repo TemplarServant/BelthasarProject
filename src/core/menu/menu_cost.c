@@ -1,6 +1,7 @@
 // The CPU cost of the menu shell's open (menu_cost.h). Each constant is a sum of LakeSnes instruction costs
 // (tools/cycle_costs.py); the comments name the instructions. tools/vwf_cost_proto.py is the same walk in Python,
 // which tools/menu_init_cmp.py grades against the oracle's trace.
+#include "rom_tables.h"
 #include "menu_cost.h"
 #include "menu_ram.h"
 #include "battle_ram.h"
@@ -80,7 +81,7 @@ long ct_menu_vwf_cycles(const uint8_t* rom, long romLen, unsigned table, int idx
     if (b == 0) { loop += BYTE_HEAD + TERM; break; }
     if (b < 0xA0) return -1;                              // a control / dictionary code: not walked here
     loop += BYTE_HEAD + GLYPH_CALL + glyph(b, pen) + GLYPH_TAIL;
-    int adv = rb(rom, romLen, 0x260E6L + (b - 0xA0));     // $C2:60E6, the advance table
+    int adv = rb(rom, romLen, ROM_VWF_ADVANCES + (b - 0xA0));     // $C2:60E6, the advance table
     if (adv < 0) return -1;
     pen = (pen + adv) & 0xFF;
     if (k == 255) return -1;
@@ -165,7 +166,7 @@ static long d19f(const uint8_t* rom, long romLen, const uint8_t* sram, long base
 #define D2C4_TAIL (26 + 40)
 
 static long d2c4(const uint8_t* rom, long romLen, int slot) {
-  int n = rb(rom, romLen, 0x2D329L + slot);
+  int n = rb(rom, romLen, ROM_SAVE_HEADER_SHIFTS + slot);
   long v = ct_menu_vwf_cycles(rom, romLen, 0xD3FE, 0x0E + slot);
   if (n <= 0 || v < 0) return -1;
   return D2C4_HEAD + v + D2C4_MID + n * (40 + D306 + 34) + (n - 1) * 18 + 12 + D2C4_TAIL;   // D2FD JSR / D300 DEC / BNE

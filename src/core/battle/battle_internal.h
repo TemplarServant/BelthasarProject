@@ -1,6 +1,7 @@
 // battle_internal.h - state and helpers of battle.c that the battle module's other files use. Private to the module.
 #ifndef CT_BATTLE_INTERNAL_H
 #define CT_BATTLE_INTERNAL_H
+#include "rom_tables.h"
 #include <stdio.h>
 #include <stdint.h>
 #include "battle.h"
@@ -21,7 +22,6 @@ int battleDeadFlagOne(uint8_t* s, int i, int lifeline);
 // ---- PC tech moves ----
 // A PC tech's moves are battleAscTick's, as an enemy's are: the ROM's move ops split on the track, never on who
 // the combatant is (C1/5135, C1/6299), so a PC caster and a co-actor move exactly as an enemy does.
-#define ROM_CE_BASE      0x0E0000u   /* bank CE, flat file offset */
 
 // ...and the frame the effect load stages its background programs (CD/0F2C -> CD/0D53 -> CD/15D5, `$CA32 = 1`).
 // It is counted from the other end: the load is C1/4857's `JSL CD0018`, and between its return and the script's
@@ -46,9 +46,7 @@ int battleDeadFlagOne(uint8_t* s, int i, int lifeline);
 
 #define ROM_FX_SHEET_VRAM      0x0EEFF2u   /* CE:EFF2[i*2]: the four sheets' VRAM word addresses 5000..5600 (CD/0FC8) */
 
-#define ROM_FX_ATAN_TBL        0x00F300u   /* C0:F300[(|dy|&~7)*4 + |dx|>>3]: the angle table of CE/E85B */
 
-#define ROM_FX_TRIG_TBL        0x0EF48Eu   /* CE:F48E[a]: the magnitude table of CD/3BFD */
 
 #define ROM_FX_PALREC_A        0x0EF0E6u   /* CE:F0E6[$53&F0]: fade record A's bytes 1-8 (D1/F754) */
 
@@ -70,7 +68,6 @@ int battleDeadFlagOne(uint8_t* s, int i, int lifeline);
 
 #define ROM_CD_ANIM_WORD_TBL3  0x0D656Eu   /* CD/656E[$9884*2] -> $9885 (C1/460B) */
 
-#define ROM_BANK_D1            0x110000u
 
 #define ROM_OBJSHEET_WORDS     0x0FA000u   /* CF:A000[X*64 + t*2]: an OBJ effect sheet's 32 tile words (CD/137C, CD/13AD) */
 

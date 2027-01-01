@@ -71,6 +71,11 @@ anything of the host. A header is included by its bare name; the ones of `src/so
 their path from `src/`. `CMakeLists.txt` keeps one source list a folder. Three headers stay in `src/` itself, because
 the generators name them by that place: `data_revision.h`, `datapack.h` and `seq_xlat.h`.
 
+Two kinds of ROM number have a name and one place: an instruction of the game's scripts (`src/core/room/field_ops.h` for a
+room's, `src/core/battle/anim_ops.h`, `fx_ops.h` and `ai_ops.h` for a fight's animations, effects and enemies) and the offset
+of a table in the file (`src/assets/rom_tables.h`; the ones only a fight reads, `battle_rom.h` and `battle_internal.h`). Each
+says beside the name what it does and where the cartridge keeps it.
+
 ### `src/core`: the game itself: no window, no picture, no option. What every part of it uses
 
 | File | Role |

@@ -1,5 +1,7 @@
 // ct_vm_objload.c -- the OBJ palette allocator (C0/7170 / C0/734C) and the object loaders' WRAM mirrors (ops 0x57-0x6D, 0x80-0x83), out of ct_vm.c (D8).
 #include <stdio.h>
+#include "rom_tables.h"
+#include "field_ops.h"
 #include "romview.h"     // the ROM's small tables from ct_assets.dat (CT_ASSET_TABLE)
 #include <stdlib.h>
 #include <stdint.h>
@@ -46,7 +48,7 @@ static int palShareKeyEq(Mem* m, int aX, int bX) {
 // second block is a re-copy at +0x200, not source[24..47].
 // dest = 0x2100 + attr*16 + 2 = 0x2100 + slot*32 + 2; src = ROM $E4:0000 + the $1400 word.
 static void palUpload(Mem* m, int objX, int attr) {
-  if (!gRomImg || gRomImgLen < 0x250000) return;                 // no ROM image -> leave as-is
+  if (!gRomImg || gRomImgLen < ROM_EXIT_PTRS) return;                 // no ROM image -> leave as-is
   uint32_t dst = 0x2100u + (uint32_t)attr * 16u + 2u;            // 72E5-72EF
   uint32_t src = 0x240000u + (uint32_t)(ram8(m, FV_OBJ_PAL_OFFSET + objX)
                                      | (ram8(m, FV_OBJ_PAL_OFFSET + 1 + objX) << 8));
@@ -141,8 +143,8 @@ enum { TMP_SCHED_PERIOD = 0x01D9 };
 void vmObjByteOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int obj) {
   uint8_t op = B[addr]; CtHRet h; uint32_t X = (uint32_t)obj * 2;
   CtVmObjByteFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, (int)X, &h);
-  if (op == 0x84) a->solid = m->s[FV_OBJ_SOLID + X] & 1;
-  else if (op == 0x87) a->moveAnim = m->s[TMP_SCHED_PERIOD];
+  if (op == FOP_SET_SOLID) a->solid = m->s[FV_OBJ_SOLID + X] & 1;
+  else if (op == FOP_SET_SCRIPT_PERIOD) a->moveAnim = m->s[TMP_SCHED_PERIOD];
 }
 // The placement ops 0x8B (C0/4B74, a tile), 0x8C (C0/4BC3, two locals' tile), 0x8D (C0/4C27, raw 1/16 px words) and the
 // OAM priority byte op 0x8E (C0/4C74) run move.c's CtVmPlaceFamily, the graded body (F11): the position words
@@ -152,11 +154,11 @@ void vmObjByteOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int 
 void vmPlaceOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int obj) {
   uint8_t op = B[addr]; CtHRet h; uint32_t X = (uint32_t)obj * 2;
   CtVmPlaceFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, (int)X, &h);
-  if (op == 0x8E) { a->sprPrio = B[addr + 1]; return; }            // the C read of $0F80,X
+  if (op == FOP_SET_SPRITE_PRIORITY) { a->sprPrio = B[addr + 1]; return; }  // the C read of $0F80,X
   a->px16 = m->s[MR_FIELD_OBJ_X + X] | (m->s[MR_FIELD_OBJ_X + 1 + X] << 8); a->py16 = m->s[MR_FIELD_OBJ_Y + X] | (m->s[MR_FIELD_OBJ_Y + 1 + X] << 8);
   a->x = a->px16 >> 4; a->hasPos = 1;
   // 0x8B / 0x8C store $1880 = $FF (the foot - 1/16): the C pixel is the foot, tile*16+16; 0x8D's raw word is kept as is.
-  a->y = (op == 0x8D) ? a->py16 >> 4 : (a->py16 + 1) >> 4;
+  a->y = (op == FOP_PLACE_AT_POS) ? a->py16 >> 4 : (a->py16 + 1) >> 4;
 }
 // C0/3CD0, op 0xF0's timed arm (operand low nibble != 0): rate and countdown $1C = $1D = the low nibble (3CDD/3CDF),
 // target brightness $1B = the high nibble (3CE1-3CE9), `3CEB LDA #02 / TSB $18` arms the ramp (the bit C0/0C76 tests and
@@ -177,8 +179,8 @@ void vmFadeOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHRet* h) {
 void vmLoaderOp(CtScene* sc, Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int obj) {
   uint8_t op = B[addr]; uint32_t X = (uint32_t)obj * 2; CtHRet h;
   CtVmLoaderFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, (int)X, &h);
-  int pc = (op == 0x80) ? B[addr + 1] : CtScenePcLoaderId(op);
-  a->sprite = pc >= 0 ? pc : op == 0x81 ? B[addr + 1] : op == 0x82 ? B[addr + 1] + 7 : B[addr + 1] + 256;
+  int pc = (op == FOP_LOAD_PC) ? B[addr + 1] : CtScenePcLoaderId(op);
+  a->sprite = pc >= 0 ? pc : op == FOP_LOAD_PC_AS_NPC ? B[addr + 1] : op == FOP_LOAD_NPC ? B[addr + 1] + 7 : B[addr + 1] + 256;
   a->defined = 1;
   const int mode = m->s[FV_OBJ_STATE + X];
   a->solid = m->s[FV_OBJ_SOLID + X] & 1;

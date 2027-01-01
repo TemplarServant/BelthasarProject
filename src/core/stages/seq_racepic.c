@@ -4,6 +4,7 @@
 // $7E:3B5D-3C4E: packets, copies, reformatting streams, VRAM loads, HDMA channels; $7E:3CEA-3D44: the layers' registers,
 // the VRAM read back), the CGRAM upload $7E:388B, the vblank hooks and the picture's tasks. The overlay's code is read
 // from the WRAM image it was decompressed into ($7E:3000.., `tools/wdis.py`).
+#include "rom_tables.h"
 #include "seq_racepic.h"
 #include "romview.h"     // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE)
 #include <string.h>
@@ -25,7 +26,7 @@ static void ww(uint8_t* w, unsigned a, unsigned v) { CT_SEQ_W16_PUT(w, a, v); }
 static void unpack(uint8_t* w, const CtRaceIo* io, unsigned x) {
   static uint8_t out[0x10000];
   if (!io || !io->rom) return;
-  long t = 0x3E0000L + (long)x;                                       // $FE:0000 + X (HiROM: file 0x3E0000)
+  long t = ROM_SEQ_PACKET_PTRS + (long)x;                                       // $FE:0000 + X (HiROM: file 0x3E0000)
   uint8_t b0 = CtRomByte(io->rom, io->romLen, t), b1 = CtRomByte(io->rom, io->romLen, t + 1), b2 = CtRomByte(io->rom, io->romLen, t + 2);
   w[WR_LZ_SRC_PTR] = b0; w[WR_LZ_SRC_PTR + 1] = b1; w[WR_LZ_SRC_PTR + 2] = b2;
   unsigned src = (unsigned)(b0 | (b1 << 8) | (b2 << 16));
@@ -192,7 +193,7 @@ static void hook44FE(CtSeqStagePic* sp, uint8_t* w) {
 static void hook4643(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io, int fromRom) {
   sp->vmain = 0x02; sp->vaddr = 0x0B00;
   for (unsigned i = 0; i < 0x13; i++) {
-    uint8_t v = fromRom ? (io ? CtRomByte(io->rom, io->romLen, 0x120000L + i) : 0) : w[SR_RACE_START_LINE_KEPT + i];
+    uint8_t v = fromRom ? (io ? CtRomByte(io->rom, io->romLen, ROM_BLANK_TILE + i) : 0) : w[SR_RACE_START_LINE_KEPT + i];
     unsigned a = sp->vaddr & 0x7FFF;
     sp->p.vram[a] = (uint16_t)((sp->p.vram[a] & 0xFF00) | v);
     sp->vaddr = (uint16_t)(sp->vaddr + 128);                            // (VMAIN 02: the step on the low byte, 128 words)
@@ -864,9 +865,9 @@ void CtSeqPicRows37A6(uint8_t* w) { rows37A6(w); }
 // $7E:36AA -- `$F0` bytes from the $FE-table's pointer X (bank $FE) to Y, in bank $7E or $7F by `$0305` bit 0 (C3/099C / 09A0).
 void CtSeqPicCopy36AA(uint8_t* w, const CtRaceIo* io, unsigned x, unsigned y) {
   if (!io || !io->rom) return;
-  long t = 0x3E0000L + (long)x;
+  long t = ROM_SEQ_PACKET_PTRS + (long)x;
   unsigned src = (unsigned)(CtRomByte(io->rom, io->romLen, t) | (CtRomByte(io->rom, io->romLen, t + 1) << 8));
   unsigned n = rw(w, 0xF0) & 0xFFFF, b = (unsigned)(w[WR_LZ_DEST_PTR + 2] & 1) << 16;
   for (unsigned i = 0; i < n; i++)                                  // (the raw blocks: CT_ASSET_TABLE)
-    w[b | ((y + i) & 0xFFFF)] = CtRomByte(io->rom, io->romLen, 0x3E0000L + (long)((src + i) & 0xFFFF));
+    w[b | ((y + i) & 0xFFFF)] = CtRomByte(io->rom, io->romLen, ROM_SEQ_PACKET_PTRS + (long)((src + i) & 0xFFFF));
 }

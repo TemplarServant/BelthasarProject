@@ -3,6 +3,7 @@
 #include <time.h>
 #include <stdlib.h>
 #include <string.h>
+#include "ai_ops.h"
 #include "ct_cpu_infra.h"
 #include "dma.h"
 #include "ct_shadow.h"
@@ -433,8 +434,8 @@ int runSweepAiEval(const char* romPath) {
   // ---- phase 2: each condition handler alone, on the ROM's own bytes ----
   AiEvalTally t2; memset(&t2, 0, sizeof t2);
   int handSeen[0x29]; memset(handSeen, 0, sizeof handSeen);
-  for (int op = 0; op <= 0x28; op++) {
-    if (op == 0x0F) continue;                                       // C1/2C02's path test: unported
+  for (int op = 0; op <= AIC_STAT_EQUALS_28; op++) {
+    if (op == AIC_PATH_CLEAR) continue;                             // C1/2C02's path test: unported
     int pos[4096], np = 0;
     for (int p = 1; p < 0xFFF0 && np < 4096; p++) if (rom[0x0C0000 + p] == op) pos[np++] = p;
     int step = np > 40 ? np / 40 : 1;
@@ -507,7 +508,7 @@ int runSweepAiEval(const char* romPath) {
   // spread over the bank, each from every state, the inputs fuzzed and $B18B (the actor resolvers 1A-26 leave out) drawn.
   AiEvalTally t4; memset(&t4, 0, sizeof t4);
   int valSeen[0x39]; memset(valSeen, 0, sizeof valSeen);
-  for (int v = 0; v <= 0x38; v++) {
+  for (int v = 0; v <= AIL_RANDOM_OTHER_ENEMY; v++) {
     int pos[4096], np = 0;
     for (int p = 1; p < 0xFFE0 && np < 4096; p++) if (rom[0x0C0000 + p] == v) pos[np++] = p - 1;
     int step = np > 24 ? np / 24 : 1;
@@ -539,7 +540,7 @@ int runSweepAiEval(const char* romPath) {
   AiEvalTally t5; memset(&t5, 0, sizeof t5);
   int turnSeen[0x17]; memset(turnSeen, 0, sizeof turnSeen);
   int msgBad = 0, msgSeen = 0, arrivals = 0, revives = 0;
-  for (int op = 0; op <= 0x16; op++) {
+  for (int op = 0; op <= AIT_REVIVE_SET_STATS; op++) {
     static int ent[4096]; int ne = 0;
     for (int id = 0; id < 0x102 && ne < 4096; id++) {             // 100 / 101: CC/8D08 and CC/8D1E (C1/B4AA)
       int q = id < 0x100 ? (rom[0x0C8B08 + id * 2] | (rom[0x0C8B08 + id * 2 + 1] << 8)) : (id == 0x100 ? 0x8D08 : 0x8D1E);
@@ -548,9 +549,9 @@ int runSweepAiEval(const char* romPath) {
           while (rom[0x0C0000 + q] != 0xFE) q = (q + 1) & 0xFFFF;   // the condition area, to its FE (C1/8C53's scan)
           q = (q + 1) & 0xFFFF;
           for (int m = 0; m < 40 && rom[0x0C0000 + q] != 0xFE; m++) {
-            int o = rom[0x0C0000 + q], len = (o <= 0x16) ? rom[0x3DBA4A + o] : 0;
-            if (o == 0x04) { q = (q + 1) & 0xFFFF; continue; }   // the random branch's own byte
-            if (o > 0x16 || len == 0 || len >= 0x80) break;
+            int o = rom[0x0C0000 + q], len = (o <= AIT_REVIVE_SET_STATS) ? rom[0x3DBA4A + o] : 0;
+            if (o == AIT_RANDOM_ENTRY) { q = (q + 1) & 0xFFFF; continue; }  // the random branch's own byte
+            if (o > AIT_REVIVE_SET_STATS || len == 0 || len >= 0x80) break;
             if (o == op && ne < 4096) ent[ne++] = q;
             q = (q + len) & 0xFFFF;
           }
@@ -582,11 +583,11 @@ int runSweepAiEval(const char* romPath) {
         c1ddOut[0] = (NEXT() & 3) == 0 ? 1 : 0;                    //   C1/9B3B), the victim count and list, written at its
         c1ddOut[1] = (uint8_t)(1 + NEXT() % 4);                    //   JSR on both sides
         for (int q = 0; q < 0x0B; q++) c1ddOut[2 + q] = (NEXT() & 7) == 0 ? 0xFF : (uint8_t)(NEXT() % 11);
-        if (op == 0x0C && (NEXT() & 1)) {                          // half of 0C's: its block byte high, so a subtract can
+        if (op == AIT_ADD_STAT && (NEXT() & 1)) {                  // half of 0C's: its block byte high, so a subtract can
           int x = ((r[BR_CURRENT_ACTOR] << 7) + rom[0x0C0000 + ((ent[i] + 1) & 0xFFFF)]) & 0xFFFF;   //   leave bit 7 set
           r[(0x5E2D + x) & 0x1FFFF] = (uint8_t)(NEXT() | 0x80);
         }
-        if (op == 0x07 && (NEXT() & 1)) {                          // half of 07's cases: a hidden seat of the formation
+        if (op == AIT_TRANSFORM && (NEXT() & 1)) {                 // half of 07's cases: a hidden seat of the formation
           int x = 3 + (NEXT() & 7), id = rom[0x0C0000 + ((ent[i] + 1) & 0xFFFF)];   //   with the id it becomes, so the
           r[BR_STAGED_ID + x] = (uint8_t)id; r[0xAF12 + x] |= 0x80;      //   arrival (C1/9BE3 on) is graded, not only the miss
           if (NEXT() & 1) r[BR_SEAT_FORWARD + x] = (uint8_t)x;
@@ -600,8 +601,8 @@ int runSweepAiEval(const char* romPath) {
         if (my >= 0 && stop >= 0 && stop != 2) {
           turnSeen[op]++;
           if (romMsg) msgSeen++;
-          if (op == 0x07 && !r[BR_AI_COMMIT_STATE]) arrivals++;                // 07 found its seat (C1/9BE3 on), FD/B438 or the HP copy
-          if ((op == 0x10 || op == 0x16) && r[0x000C]) revives++;  // the revive loop brought a slot back (FD/B438 each)
+          if (op == AIT_TRANSFORM && !r[BR_AI_COMMIT_STATE]) arrivals++;       // 07 found its seat (C1/9BE3 on), FD/B438 or the HP copy
+          if ((op == AIT_REVIVE || op == AIT_REVIVE_SET_STATS) && r[0x000C]) revives++;  // the revive loop brought a slot back (FD/B438 each)
           if (myMsg != romMsg) { msgBad++;
             if (msgBad <= 6) printf("  turn%02X at CC:%04X slot%d st%d: CD/0033 A = %02X on the ROM, %02X in the port\n",
                                     op, ent[i], k, bi, romMsg, myMsg); }
@@ -640,9 +641,10 @@ int runSweepAiEval(const char* romPath) {
          t4.ok, t4.ok + t4.bad, t4.bad, t4.lost, t4.excused, t4.rogue ? "NO" : "yes");
   int valMissing = 0;
   printf("sweepaieval: resolvers graded:");
-  for (int v = 0; v <= 0x38; v++) {
+  for (int v = 0; v <= AIL_RANDOM_OTHER_ENEMY; v++) {
     printf(" %02X:%d", v, valSeen[v]);
-    if (!valSeen[v] && !(v == 0x06 || v == 0x07 || v == 0x17 || v == 0x18)) valMissing++;
+    if (!valSeen[v] && !(v == AIL_NEAREST_PC || v == AIL_FARTHEST_PC || v == AIL_NEAREST_OTHER_ENEMY ||
+        v == AIL_FARTHEST_ENEMY)) valMissing++;
   }
   printf("\n");
   printf("sweepaieval: C1/B88D turn handlers vs micro-executed -> %d/%d byte-exact (%d mismatch, %d lost); %d past a "
@@ -650,9 +652,9 @@ int runSweepAiEval(const char* romPath) {
          t5.ok, t5.ok + t5.bad, t5.bad, t5.lost, t5.commits, t5.returns, t5.excused, t5.rogue, msgSeen, msgBad);
   int turnMissing = 0;
   printf("sweepaieval: turn handlers graded:");
-  for (int op = 0; op <= 0x16; op++) {
+  for (int op = 0; op <= AIT_REVIVE_SET_STATS; op++) {
     printf(" %02X:%d", op, turnSeen[op]);
-    if (!turnSeen[op] && op != 0x05) turnMissing++;
+    if (!turnSeen[op] && op != AIT_RUN_ENTRIES) turnMissing++;
   }
   printf("; 07 arrivals %d, 10/16 revives %d\n", arrivals, revives);
   if (!arrivals || !revives) turnMissing++;

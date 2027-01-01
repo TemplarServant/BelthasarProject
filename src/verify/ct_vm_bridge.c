@@ -6,6 +6,7 @@
 #include <stddef.h>   // offsetof: the CtWram layout assert
 #include <stdlib.h>
 #include <math.h>
+#include "field_ops.h"
 #include "move.h"
 #include "ct_vm.h"
 #include "field_vm.h"
@@ -116,12 +117,12 @@ void CtSceneSeedFromWram(CtScene* sc, const uint8_t* w) {
     // Op 0xB0/0xB2 is an active idle-keeper (C0/3002: drives the idle anim, sets $1A01 = 1 and CLCs so the IP
     // never advances), not "no script". Keep the IP so it keeps running.
     uint8_t opAtIp = (0x12001 + ip < 0x20000) ? w[FV_SCRIPT_IMAGE + 1 + ip] : 0;   // script base = $7F2001 (= w[FV_SCRIPT_IMAGE + 1])
-    int parkedScript = (opAtIp == 0xB0 || opAtIp == 0xB2);
+    int parkedScript = (opAtIp == FOP_PC_CONTROLLER || opAtIp == FOP_HALT);
     // Prio-7 disposition: the ROM has no idle state; the runner executes at $1180 every cadence visit, and
     // a finished object parks on a forever-yield op (B0/B2). A prio-7 object on any other op is an autorun
     // in flight and resumes at its IP. Only a stale Return park (op 0x00) seeds as idle; the port's own
     // op 0x00 at prio 7 idles it again at once, so both converge.
-    s->addr = (prio >= 7 && w[FV_OBJ_STEP_TICKET + x] == 0 && !parkedScript && opAtIp == 0x00) ? -1 : (ip - hoff);
+    s->addr = (prio >= 7 && w[FV_OBJ_STEP_TICKET + x] == 0 && !parkedScript && opAtIp == FOP_RETURN) ? -1 : (ip - hoff);
                                                      // a ticket ($1A01 > 0) or a B0/B2 park keeps the IP: a
                                                      // paced NPC runs its mover at prio 7
     // An in-flight CALL+WAIT (op 0x04/0x07) needs no bridge: the ROM parks $1180 ON the call op with the latch

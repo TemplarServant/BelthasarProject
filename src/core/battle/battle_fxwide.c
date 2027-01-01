@@ -12,6 +12,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include "fx_ops.h"
 #include "battle_ram.h"
 #include "battle_fxwide.h"
 #include "romview.h"
@@ -77,20 +78,21 @@ static int framesLeft(const uint8_t* s, const Circle* c, int k, int ring) {
   #define AT(o) CtRomByte(rom, 0x400000L, 0x110000L + (((o)) & 0xFFFF))
   for (int n = 0; n < 6000 && f < 600; n++) {
     const int op = AT(p), a = AT(p + 1), b = AT(p + 2);
-    if (op < 0x80) { if (empty) break; f++; p++; continue; }       // a block or an idle: the frame ends
-    if (op > 0xF9) break;
+    if (op < FXOP_MISC) { if (empty) break; f++; p++; continue; }  // a block or an idle: the frame ends
+    if (op > FXOP_POKE_BYTE) break;
     switch (op) {
-      case 0x83: case 0x85: count = (a + 1) & 0xFF; head = p + 2; p += 2; continue;
-      case 0x84: case 0x86: count = (count - 1) & 0xFF; p = count ? head : p + 1; continue;
-      case 0x91: back = p + 3; p = a | b << 8; continue;
-      case 0x92: p = back; continue;
-      case 0xCA: p = a | b << 8; continue;
-      case 0x88: if (a) goto end; if (!ring) empty = 1; break;
-      case 0x8B: case 0xB2: if (a == k) empty = 0; break;
-      case 0x89: if ((a == k || ring) && (AT(p + 4) & 0x80)) return -1; break;
-      case 0x8A: if (ring || (a & 1) == k) goto end; break;         // (the low digit: the record)
-      case 0x87: case 0x93: case 0x94: case 0x95: case 0x96: case 0x98: case 0x99: case 0x9A: case 0x9B: case 0x9D:
-      case 0xA0: case 0xBD: case 0xD0: case 0xD1: goto end;
+      case FXOP_LOOP_START: case FXOP_BLOCK_LOOP_START: count = (a + 1) & 0xFF; head = p + 2; p += 2; continue;
+      case FXOP_LOOP_END: case FXOP_BLOCK_LOOP_END: count = (count - 1) & 0xFF; p = count ? head : p + 1; continue;
+      case FXOP_CALL: back = p + 3; p = a | b << 8; continue;
+      case FXOP_RETURN: p = back; continue;
+      case FXOP_JUMP: p = a | b << 8; continue;
+      case FXOP_WINDOW_FILL: if (a) goto end; if (!ring) empty = 1; break;
+      case FXOP_SHAPE_DRAW: case FXOP_WINDOW_CARRY: if (a == k) empty = 0; break;
+      case FXOP_SHAPE_STEP: if ((a == k || ring) && (AT(p + 4) & 0x80)) return -1; break;
+      case FXOP_SHAPE_SET: if (ring || (a & 1) == k) goto end; break;  // (the low digit: the record)
+      case FXOP_HDMA_PRESET: case FXOP_COLOUR_MATH: case FXOP_W12SEL: case FXOP_W34SEL: case FXOP_WOBJSEL: case FXOP_WBGLOG:
+      case FXOP_WOBJLOG: case FXOP_CGWSEL: case FXOP_CGADSUB: case FXOP_MAIN_SCREEN:
+      case FXOP_SUB_SCREEN_WINDOW: case FXOP_SHAPE_KIND: case FXOP_JUMP_TABLE_LOW: case FXOP_JUMP_TABLE_HIGH: goto end;
     }
     p += LEN[op - 0x80] == 'A' ? 10 : LEN[op - 0x80] - '0';
   }

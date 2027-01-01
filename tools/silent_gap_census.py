@@ -43,7 +43,7 @@ def source(*names):
             out.append(re.sub(r'//[^\n]*', '', text))
     if not out:
         raise SystemExit('silent-gaps: no source file %s' % (names,))
-    return '\n'.join(out)
+    return src_tree.numbered('\n'.join(out))
 
 
 def body_of(text, name, optional=False):
@@ -65,6 +65,7 @@ DEFINES = dict((n, int(v, 16)) for n, v in re.findall(r'#define\s+(OWOBJ_CLASS_\
 
 def tests_of(text, var):
     """Every value `var` is tested for: ==, a range, the case labels, and a refusal of everything else at a body's head."""
+    text = re.sub(r'\s+', ' ', text)                           # a condition may go over the line
     out = {int(v, 16) for v in re.findall(r'\bcase 0x([0-9A-Fa-f]+)\s*:', text)}
     out |= {int(v, 16) for v in re.findall(r'\b%s == 0x([0-9A-Fa-f]+)' % var, text)}
     out |= {DEFINES[v] for v in re.findall(r'\b%s [=!]= (OWOBJ_CLASS_\w+)' % var, text)}

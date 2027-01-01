@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "rom_tables.h"
 #include "battle_ram.h"
 #include "bank7f_ram.h"
 #include "romview.h"
@@ -59,7 +60,7 @@ int CtBattleLevelUp(uint8_t* mem, const uint8_t* rom, long romLen,
 // written.
 static uint16_t tpW(const uint8_t* s, int a) { return (uint16_t)(s[a] | (s[a + 1] << 8)); }
 static void tpWs(uint8_t* s, int a, int v) { s[a] = (uint8_t)v; s[a + 1] = (uint8_t)(v >> 8); }
-static uint8_t tpCC(const uint8_t* rom, int x) { return CtRomByte(rom, 0x400000L, (long)(0x0C0000 + (x & 0xFFFF))); }
+static uint8_t tpCC(const uint8_t* rom, int x) { return CtRomByte(rom, 0x400000L, (long)(ROM_BANK_CC + (x & 0xFFFF))); }
 // C1/F45F
 static void techF45F(uint8_t* s, const uint8_t* rom, uint8_t m7f) {
   int id = s[BR_TECHPASS_CHAR_ID];
@@ -109,7 +110,7 @@ static void techF39A(uint8_t* s, const uint8_t* rom, uint8_t m7f) {
     techF4DF(s, rom);
     tpWs(s, 0x0A, (id << 4) & 0xFFFF);                            // F3D9-F3E2 (16-bit ASL x4)
     int x = ((s[tpW(s, 0x02)] << 1) & 0xFF) + tpW(s, 0x0A);       // F3E7 LDA $0000,X / ASL (8) / ADC $0A (16)
-    int th = CtRomByte(rom, 0x400000L, (long)(0x0C0000 + ((0x26FA + x) & 0xFFFF))) | (CtRomByte(rom, 0x400000L, (long)(0x0C0000 + ((0x26FB + x) & 0xFFFF))) << 8);   // LDA $CC26FA,X
+    int th = CtRomByte(rom, 0x400000L, (long)(ROM_BANK_CC + ((0x26FA + x) & 0xFFFF))) | (CtRomByte(rom, 0x400000L, (long)(ROM_BANK_CC + ((0x26FB + x) & 0xFFFF))) << 8);   // LDA $CC26FA,X
     int b = tpW(s, 0x00), cd = tpW(s, BR_COMBATANT_BLOCK + 0x2D + b);
     if (th < cd) {                                                // F3F9 CMP $5E5A,X / BCS
       tpWs(s, 0x28, th);                                          // F3FE STA $28
@@ -321,7 +322,7 @@ void battleBuildResults(CtBattleHost* h) {
       if (id >= 7) continue;
       // Message 5 (FD/ADBF, `$B2B3,X` bit 3): the seat's techs, C1/F4DF's list $B3CE[seat*8 ..] -- the tech levels
       // the pass raised ($2830[id], each entry `base + the level before it`).
-      int base = rr ? CtRomByte(rr, 0x400000L, (long)(0x0C276A + ((id << 1) & 0xFF))) : 0;
+      int base = rr ? CtRomByte(rr, 0x400000L, (long)((int)ROM_TECH_LEARN_RANGE + ((id << 1) & 0xFF))) : 0;
       for (int t = h->mem[BR_TECH_LEARN_COUNT + id]; t < tpv[BR_TECH_LEARN_COUNT + id] && h->resultN < CT_BATTLE_RESULT_MAX; t++) {
         h->resultKind[h->resultN] = 5; h->resultVal[h->resultN] = (id << 8) | ((base + t) & 0xFF); h->resultN++;
       }
@@ -362,7 +363,7 @@ void battleFbe5HpFloor(CtBattleHost* h) {
   uint8_t* s = h->mem; const uint8_t* rom = CtBattleRom(NULL);
   if (!rom) return;
   for (int y = 0x0C; y >= 0; y -= 2) {
-    int a = 0x2603 + (CtRomByte(rom, 0x400000L, (long)(0x0CFC1E + y)) | (CtRomByte(rom, 0x400000L, (long)(0x0CFC1E + y + 1)) << 8));
+    int a = 0x2603 + (CtRomByte(rom, 0x400000L, (long)(ROM_CHAR_SHEET_X80 + y)) | (CtRomByte(rom, 0x400000L, (long)(ROM_CHAR_SHEET_X80 + y + 1)) << 8));
     if (!(s[a] | (s[a + 1] << 8))) {
       s[a] = 1;                                                   // INC $2603,X (16 bits, from 0)
       if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "battle-hpfloor f%d $%04X 0 -> 1 (CF/FCDF)\n", h->frames, a);
@@ -566,7 +567,7 @@ void CtBattleVictoryRewards(CtBattleHost* h) {      // C1/83D2-83F2
       for (int seat = 0; seat < 3; seat++) {
         uint8_t id = s[BR_PARTY_CHAR_ID + seat];
         if (id >= 7) continue;
-        int base = rr ? CtRomByte(rr, 0x400000L, (long)(0x0C276A + ((id << 1) & 0xFF))) : 0;
+        int base = rr ? CtRomByte(rr, 0x400000L, (long)((int)ROM_TECH_LEARN_RANGE + ((id << 1) & 0xFF))) : 0;
         for (int t = lc0[id]; t < s[BR_TECH_LEARN_COUNT + id] && techLearnedN[seat] < 8; t++)
           techLearned[seat][techLearnedN[seat]++] = base + t;
       } }
@@ -610,7 +611,7 @@ void CtBattleVictoryRewards(CtBattleHost* h) {      // C1/83D2-83F2
           fprintf(stderr, " pc%d(n=%d bits=%02X lc=%d next=%d tid=", seat,
                   techLearnedN[seat], s[BR_TECH_LEARNED_BITS+id], s[BR_TECH_LEARN_COUNT+id], s[sb+0x2D]|(s[sb+0x2E]<<8));
           for (int k=0;k<techLearnedN[seat];k++) fprintf(stderr, "%s%02X", k?",":"", techLearned[seat][k]);
-          int bits = s[BR_TECH_LEARNED_BITS+id], start = mr?CtRomByte(mr, 0x400000L, (long)(0x02BD40+id)):0, endr = mr?CtRomByte(mr, 0x400000L, (long)(0x02BD40+id+1)):0, first=1;
+          int bits = s[BR_TECH_LEARNED_BITS+id], start = mr?CtRomByte(mr, 0x400000L, (long)((int)ROM_TECH_RANGE_TBL+id)):0, endr = mr?CtRomByte(mr, 0x400000L, (long)((int)ROM_TECH_RANGE_TBL+id+1)):0, first=1;
           fprintf(stderr, " list=");
           for (int k=0; mr && (start+k)<endr && k<8; k++) if (bits & (0x80>>k)) {   // == battleTechBuildList scan
             fprintf(stderr, "%s%02X", first?"":",", start+k); first=0; }

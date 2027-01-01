@@ -2,6 +2,7 @@
 // P3). It reads its frame part (frame.h CtFrameSaveMenu) alone, filled once a frame by menu_save.c / menu_load.c; no
 // WRAM and no SRAM is read here.
 #include <string.h>
+#include "rom_tables.h"
 #include "romview.h"
 #include "menu.h"
 #include "tables/menu_chrome.h"       // the BG2 chrome's tiles
@@ -111,8 +112,8 @@ static void savePrompt(const MenuChromeLook* screen, uint8_t* fb, const CtFrameS
   // colour's (C2/C511 / C2/ED08).
   static uint16_t tm[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];
   memset(tm, 0, sizeof tm);
-  if (h->rom && h->romLen > 0x3FC16FL + 17 && CtRomByte(h->rom, 0x400000L, (long)(0x3FC16FL + 10)) == 0x04)
-    mRomWindowCells(h, tm, CtRomPtr(h->rom, h->romLen, 0x3FC16FL + 11, 6), f->promptColour);
+  if (h->rom && h->romLen > ROM_SAVE_PROMPT_PROGRAM + 17 && CtRomByte(h->rom, 0x400000L, (long)(ROM_SAVE_PROMPT_PROGRAM + 10)) == 0x04)
+    mRomWindowCells(h, tm, CtRomPtr(h->rom, h->romLen, ROM_SAVE_PROMPT_PROGRAM + 11, 6), f->promptColour);
   saveHalfBand(f->cursor);
   // ...but not under the prompt: C2/D4BB sets $0D13 = 75 (C2/D4D5 puts back 59), switching on HDMA channel 5 ->
   // $2129 (window 2's right edge) from FF/BAE3's table (`10 00 50 EF 01 00`: lines 16-95 = 0xEF), and the Save screen's
@@ -120,12 +121,12 @@ static void savePrompt(const MenuChromeLook* screen, uint8_t* fb, const CtFrameS
   // XOR W2) takes x 176..239 of those lines out of the colour math, the ramp and the band.
   MenuChromeLook look = *screen;
   int16_t w2[MH][2];
-  if (h->rom && h->romLen > 0x3FBCEBL) {
+  if (h->rom && h->romLen > ROM_SAVE_PROMPT_LEFT) {
     for (int y = 0; y < MH; y++) { w2[y][0] = 1; w2[y][1] = 0; }
-    long t = 0x3FBAE3L; int line = 0;
+    long t = ROM_SAVE_PROMPT_HDMA; int line = 0;
     for (int g = 0; g < 16 && CtRomByte(h->rom, 0x400000L, (long)(t)) && line < MH; g++, t += 2) {
       int n = CtRomByte(h->rom, 0x400000L, (long)(t)) & 0x7F, r = CtRomByte(h->rom, 0x400000L, (long)(t + 1));
-      for (int k = 0; k < n && line < MH; k++, line++) { w2[line][0] = CtRomByte(h->rom, 0x400000L, (long)(0x3FBCEBL)); w2[line][1] = (int16_t)r; }
+      for (int k = 0; k < n && line < MH; k++, line++) { w2[line][0] = CtRomByte(h->rom, 0x400000L, (long)(ROM_SAVE_PROMPT_LEFT)); w2[line][1] = (int16_t)r; }
     }
     look.noMath = (const int16_t (*)[2])w2;
   }
@@ -257,8 +258,8 @@ static void ldrWindowPut(void* corner, int c, int r, uint16_t v) { ((uint16_t*)c
 static void ldrPrompt(const CtMenuHost* h, uint8_t* fb, const CtFrameSaveMenu* f) {
   static uint16_t tm[64 * 32];
   memset(tm, 0, sizeof tm);
-  if (h->rom && h->romLen > 0x3FC391L + 32 && CtRomByte(h->rom, 0x400000L, 0x3FC391L + 0x13) == 0x04)
-    mRomWindowCells(h, tm, CtRomPtr(h->rom, h->romLen, 0x3FC391L + 0x14, 6), f->promptColour);
+  if (h->rom && h->romLen > ROM_ERASE_PROMPT_PROGRAM + 32 && CtRomByte(h->rom, 0x400000L, ROM_ERASE_PROMPT_PROGRAM + 0x13) == 0x04)
+    mRomWindowCells(h, tm, CtRomPtr(h->rom, h->romLen, ROM_ERASE_PROMPT_PROGRAM + 0x14, 6), f->promptColour);
   mChromeTMScroll(&(MenuChromeLook){ .h = h, .slot = f->slot }, fb, tm, ctMenuChromeLoaderPal, f->cursor, 1);
   mText(h, fb, "Erase", 188, 53);
   mText(h, fb, "old",   188, 65);

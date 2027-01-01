@@ -1862,7 +1862,7 @@
       "mutations": [
         {
           "file": "src/core/room/ct_vm.c",
-          "find": "    else if (op == 0xE8 || op == 0xEA || op == 0xEB || op == 0xEC) (void)vmSoundStage(mem, blen, B, hdr, addr, 12);   // init pass: the cost is not consumed here",
+          "find": "    else if (op == FOP_PLAY_SOUND || op == FOP_PLAY_SONG || op == FOP_FADE_MUSIC || op == FOP_SOUND_COMMAND) (void)vmSoundStage(mem, blen, B, hdr, addr, 12);   // init pass: the cost is not consumed here",
           "replace": "    else if (0 && (op == 0xE8 || op == 0xEA || op == 0xEB || op == 0xEC)) (void)vmSoundStage(mem, blen, B, hdr, addr, 12);   /* MUT: the init pass drops the sound ops */",
           "why": "The scene-load init pass (C0/58ED's fn0 walk) dispatches every op through the event table; loc 271's obj0 fn0 stages the Leene bell with `E8 3F / EB 00 20 / EB 70 FF / EA 12`. Stepping over them by length (the pre-fix behaviour) posts none of the four [snd] commands."
         }
@@ -2755,13 +2755,13 @@
         },
         {
           "file": "src/core/world/world.c",
-          "find": "return owRB(0x02397F + (at & 7)); }",
+          "find": "return owRB(ROM_LEAD_WALK_POSES + (at & 7)); }",
           "replace": "return owRB(0x023980 + (at & 7)); }",
           "why": "C2:397F read one byte along: another pose for every step"
         },
         {
           "file": "src/core/world/world.c",
-          "find": "return owRB(0x0239AA + (facing & 3)); }",
+          "find": "return owRB(ROM_LEAD_STAND_POSES + (facing & 3)); }",
           "replace": "return owRB(0x0239AB + (facing & 3)); }",
           "why": "C2:39AA read one byte along: the leader stands facing another way"
         }
@@ -2806,13 +2806,13 @@
       "mutations": [
         {
           "file": "src/core/world/world.c",
-          "find": "return owRB(0x02397F + (at & 7)); }",
+          "find": "return owRB(ROM_LEAD_WALK_POSES + (at & 7)); }",
           "replace": "return owRB(0x023980 + (at & 7)); }",
           "why": "C2:397F read one byte along: another pose for every step"
         },
         {
           "file": "src/core/world/world.c",
-          "find": "return owRB(0x0239AA + (facing & 3)); }",
+          "find": "return owRB(ROM_LEAD_STAND_POSES + (facing & 3)); }",
           "replace": "return owRB(0x0239AB + (facing & 3)); }",
           "why": "C2:39AA read one byte along: the leader stands facing another way"
         }
@@ -4193,8 +4193,8 @@
         },
         {
           "file": "src/core/battle/battle_effects.c",
-          "find": "      if (PB(0) == 0x1B) { for (int k = 0; k < 8; k++) s[BR_HIDDEN + 3 + k]++; break; }   // CD/2A8B: the hide flags",
-          "replace": "      if (PB(0) == 0x1B) { break; }   /* MUT: the enemies are never hidden */",
+          "find": "      if (PB(0) == FXOP_MISC_HIDE_ENEMIES) { for (int k = 0; k < 8; k++) s[BR_HIDDEN + 3 + k]++; break; }  // CD/2A8B: the hide flags",
+          "replace": "      if (PB(0) == FXOP_MISC_HIDE_ENEMIES) { break; }   /* MUT: the enemies are never hidden */",
           "why": "CD/2A8B INCs the eight enemy hide flags; CF/FE28 drops them from the OAM (oracle: gone at f899 for the f896 write)"
         },
         {
@@ -4883,8 +4883,8 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "      int on = (op == 0x69);",
-          "replace": "      int on = (op == 0x69); if (on) break;   // MUT: op 0x69 inert -- nothing ever flashes",
+          "find": "      int on = (op == ASC_FLASH_ON);",
+          "replace": "      int on = (op == ASC_FLASH_ON); if (on) break;   // MUT: op 0x69 inert -- nothing ever flashes",
           "why": "the flash-ON opcode goes inert; the victim never turns pal4 and every ON line disappears"
         }
       ]
@@ -5193,8 +5193,8 @@
         },
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "    case 0x20: h->ascPause[t] = a1; break;                      // pause a1 frames (C1/5714 STA $5DFD,X)",
-          "replace": "    case 0x20: h->ascPause[t] = 0; break;   // MUT",
+          "find": "    case ASC_PAUSE: h->ascPause[t] = a1; break;                 // pause a1 frames (C1/5714 STA $5DFD,X)",
+          "replace": "    case ASC_PAUSE: h->ascPause[t] = 0; break;   // MUT",
           "why": "the script's own `20 14` pause stops delaying the sound -> rel collapses"
         }
       ]
@@ -5245,8 +5245,8 @@
         },
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "    case 0x32: h->mem[BR_ASC_SYNC_24] = (uint8_t)a1; break;             // `32 nn`: $5D9D := nn (C1/590C)",
-          "replace": "    case 0x32: break;   /* MUT: the sync SET goes back to inert */",
+          "find": "    case ASC_SYNC2_SET: h->mem[BR_ASC_SYNC_24] = (uint8_t)a1; break;    // `32 nn`: $5D9D := nn (C1/590C)",
+          "replace": "    case ASC_SYNC2_SET: break;   /* MUT: the sync SET goes back to inert */",
           "why": "op 0x32 stops setting the rendezvous -> the song's sound track waits for ever and nothing posts"
         },
         {
@@ -5653,14 +5653,14 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "    case 0xC0: case 0xC1: case 0xC2: case 0xC3: {               // C1 a b c: the orbit (C1/6F31 -> C1/6D10, effect arm C1/6E8F)",
+          "find": "    case ASC_ORBIT_TARGET: case ASC_ORBIT_STORED: case ASC_ELLIPSE_TARGET: case ASC_ELLIPSE_STORED: {  // C1 a b c: the orbit (C1/6F31 -> C1/6D10, effect arm C1/6E8F)",
           "replace": "    case 0xC1: case 0xC2: case 0xC3: {   /* MUT: op C0 inert again */",
           "why": "C1/6CF3: without C0 tracks 8/9 never orbit -- their ORBIT arm/end lines vanish and the orbit arrays at f414 differ"
         },
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "      int two = (op == 0xC0 || op == 0xC2), omode = (op <= 0xC1) ? 3 : 5;",
-          "replace": "      int two = (op == 0xC0 || op == 0xC2), omode = 3;   /* MUT: C2 drives mode 3 */",
+          "find": "      int two = (op == ASC_ORBIT_TARGET || op == ASC_ELLIPSE_TARGET), omode = (op <= ASC_ORBIT_STORED) ? 3 : 5;",
+          "replace": "      int two = (op == ASC_ORBIT_TARGET || op == ASC_ELLIPSE_TARGET), omode = 3;   /* MUT: C2 drives mode 3 */",
           "why": "C1/6F70 stores $8F = 5: as mode 3 the C2 objects orbit round -- $A250 at f414 is not 78 78 and no $A3DF flip happens"
         },
         {
@@ -5701,8 +5701,8 @@
         },
         {
           "file": "src/core/battle/battle.c",
-          "find": "  if (CtRomByte(rom, 0x400000L, (long)(0x115E10 + x)) == 0x80) { s[BR_POPUP_ANIM_RUNNING] = 0; return; }                    // CF/E78A-E790 -> CF/E7D3",
-          "replace": "  if (CtRomByte(rom, 0x400000L, (long)(0x115E10 + x)) == 0x80 || x == 0x37) { s[BR_POPUP_ANIM_RUNNING] = 0; return; }   /* MUT: one step short */",
+          "find": "  if (CtRomByte(rom, 0x400000L, (long)(ROM_POPUP_RISE + x)) == 0x80) { s[BR_POPUP_ANIM_RUNNING] = 0; return; }                    // CF/E78A-E790 -> CF/E7D3",
+          "replace": "  if (CtRomByte(rom, 0x400000L, (long)(ROM_POPUP_RISE + x)) == 0x80 || x == 0x37) { s[BR_POPUP_ANIM_RUNNING] = 0; return; }   /* MUT: one step short */",
           "why": "CF/E78A ends on D1/5E10's 0x80 (index 0x38): one entry early and $AC5A clears at rel 131, the op advances a frame early"
         },
         {
@@ -5719,7 +5719,7 @@
         },
         {
           "file": "src/core/battle/battle.c",
-          "find": "    for (int x = 0; x < 16; x++) s[BR_DIGIT_PALETTE_STAGE + x] = CtRomByte(gRom, 0x400000L, (long)(0x114D80 + x));   // CC/EF07-EF14",
+          "find": "    for (int x = 0; x < 16; x++) s[BR_DIGIT_PALETTE_STAGE + x] = CtRomByte(gRom, 0x400000L, (long)(ROM_POPUP_DIGIT_COLOURS + x));   // CC/EF07-EF14",
           "replace": "    /* MUT: no boot staging */",
           "why": "CC/EF07-EF14: without the staged $999F the copy writes zeros -- $2300 does not read 4719FF7F.. at rel 88"
         }
@@ -5822,7 +5822,7 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "    case 0x43: {                                                 // `43 tt xx yy`: the stored point := resolve(tt) + (xx, yy)",
+          "find": "    case ASC_SET_STORED_POINT_OFFSET: {                          // `43 tt xx yy`: the stored point := resolve(tt) + (xx, yy)",
           "replace": "    case 0x143: {   /* MUT: op 43 inert again */",
           "why": "without C1/5A0C the six stores vanish and each `1A` teleports its sparkle to a stale $5D9E"
         },
@@ -5873,7 +5873,7 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "    case 0x43: {                                                 // `43 tt xx yy`: the stored point := resolve(tt) + (xx, yy)",
+          "find": "    case ASC_SET_STORED_POINT_OFFSET: {                          // `43 tt xx yy`: the stored point := resolve(tt) + (xx, yy)",
           "replace": "    case 0x143: {   /* MUT: op 43 inert again */",
           "why": "without C1/5A0C the object teleports to a stale $5D9E: the store line vanishes and the m4 positions move"
         }
@@ -5917,13 +5917,13 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "    case 0x27: case 0x28: {                                      // $A5CD bit 0: the always-in-front render entry",
+          "find": "    case ASC_DRAW_IN_FRONT_ON: case ASC_DRAW_IN_FRONT_OFF: {     // $A5CD bit 0: the always-in-front render entry",
           "replace": "    case 0x127: case 0x128: {   /* MUT: 27/28 inert again */",
           "why": "without C1/5806 Crono never gets his FE entry: no front line at f421"
         },
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "      int cs[11], nc = battleAscCmbs(h, t, cs), v = (op == 0x27);  // (C1/5806 / C1/5840; bit 7, the loader's, kept)",
+          "find": "      int cs[11], nc = battleAscCmbs(h, t, cs), v = (op == ASC_DRAW_IN_FRONT_ON);  // (C1/5806 / C1/5840; bit 7, the loader's, kept)",
           "replace": "      int cs[11], nc = (op == 0x27) ? battleAscCmbs(h, t, cs) : 0, v = (op == 0x27);  /* MUT: 28 never clears */",
           "why": "C1/5840: without the clear the FE entry outlives the spin -- no f595 line without it"
         },
@@ -6912,7 +6912,7 @@
         },
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "  long hdr = (isPcSide ? ROM_PC_ANIM_BANK : 0x0D0000L) | (long)(CtRomByte(rom, 0x400000L, (long)(pte)) | (CtRomByte(rom, 0x400000L, (long)(pte + 1)) << 8));",
+          "find": "  long hdr = (isPcSide ? ROM_PC_ANIM_BANK : ROM_BANK_CD) | (long)(CtRomByte(rom, 0x400000L, (long)(pte)) | (CtRomByte(rom, 0x400000L, (long)(pte + 1)) << 8));",
           "replace": "  long hdr = 0x0D0000L | (long)(CtRomByte(rom, 0x400000L, (long)(pte)) | (CtRomByte(rom, 0x400000L, (long)(pte + 1)) << 8));   /* MUT: PC scripts read as bank CD */",
           "why": "the PC script header is read from the wrong bank -> the mask/track count is garbage, not 9880/4"
         },
@@ -7024,13 +7024,13 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "      long tb = (op == 0x7C ? 0x0D6D4CL : 0x0D6DACL) + h->mem[BR_ATTACKER_WEAPON];",
+          "find": "      long tb = (op == ASC_WEAPON_SOUND_1 ? ROM_SFX_TBL_7C : (long)ROM_SFX_TBL_7D) + h->mem[BR_ATTACKER_WEAPON];",
           "replace": "      if (op == 0x7D) break; long tb = (op == 0x7C ? 0x0D6D4CL : 0x0D6DACL) + h->mem[BR_ATTACKER_WEAPON];   // MUT: 7D posts nothing",
           "why": "the crit script's second sound op, 7D (C1/61F5), posts the second slash"
         },
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "      long tb = (op == 0x7C ? 0x0D6D4CL : 0x0D6DACL) + h->mem[BR_ATTACKER_WEAPON];",
+          "find": "      long tb = (op == ASC_WEAPON_SOUND_1 ? ROM_SFX_TBL_7C : (long)ROM_SFX_TBL_7D) + h->mem[BR_ATTACKER_WEAPON];",
           "replace": "      long tb = 0x0D6D4CL + h->mem[BR_ATTACKER_WEAPON];                          // MUT: 7D reads CD/6D4C",
           "why": "op 7D (C1/61F5) reads CD/6DAC, not op 7C's CD/6D4C: the two slashes are different sounds (4F, 40)"
         },
@@ -9883,14 +9883,14 @@
       "mutations": [
         {
           "file": "src/core/room/ct_vm.c",
-          "find": "    else if ((op >= 0x50 && op <= 0x56) || op == 0x58 || op == 0x59) {   // the whole grid (0x57 is a PC loader)",
-          "replace": "    else if ((op >= 0x50 && op <= 0x56 && op != 0x53) || op == 0x58 || op == 0x59) {   // MUT: the init pass has no 0x53",
+          "find": "    else if ((op >= FOP_LOCAL_SET_WORD && op <= FOP_GLOBAL_SET_BYTE) || op == FOP_GLOBAL_FROM_LOCAL_BYTE ||\n        op == FOP_GLOBAL_FROM_LOCAL_WORD) {   // the whole grid (0x57 is a PC loader)",
+          "replace": "    else if ((op >= FOP_LOCAL_SET_WORD && op <= FOP_GLOBAL_SET_BYTE && op != 0x53) || op == 0x58 || op == 0x59) {   // MUT: the init pass has no 0x53",
           "why": "the load never copies $7F0052 into local $1B: 10236=00 and the box says 0"
         },
         {
           "file": "src/core/room/ct_vm.c",
-          "find": "  if (op >= 0x4A && op <= 0x4D) {",
-          "replace": "  if (op >= 0x4A && op <= 0x4B) {   // MUT: 0x4C/0x4D stepped over again",
+          "find": "  if (op >= FOP_POKE_BYTE && op <= FOP_POKE_LOCAL_WORD) {",
+          "replace": "  if (op >= FOP_POKE_BYTE && op <= 0x4B) {   // MUT: 0x4C/0x4D stepped over again",
           "why": "op 0x4C never pokes $0200: it stays 00 and the box says 0"
         },
         {
@@ -9953,14 +9953,14 @@
       "mutations": [
         {
           "file": "src/core/room/ct_vm.c",
-          "find": "    else if ((op >= 0x50 && op <= 0x56) || op == 0x58 || op == 0x59) {   // the whole grid (0x57 is a PC loader)",
-          "replace": "    else if ((op >= 0x50 && op <= 0x56 && op != 0x53) || op == 0x58 || op == 0x59) {   // MUT: the init pass has no 0x53",
+          "find": "    else if ((op >= FOP_LOCAL_SET_WORD && op <= FOP_GLOBAL_SET_BYTE) || op == FOP_GLOBAL_FROM_LOCAL_BYTE ||\n        op == FOP_GLOBAL_FROM_LOCAL_WORD) {   // the whole grid (0x57 is a PC loader)",
+          "replace": "    else if ((op >= FOP_LOCAL_SET_WORD && op <= FOP_GLOBAL_SET_BYTE && op != 0x53) || op == 0x58 || op == 0x59) {   // MUT: the init pass has no 0x53",
           "why": "the count restarts: $1B 00 -> 01 and $7F0052 is overwritten with 01"
         },
         {
           "file": "src/core/room/ct_vm.c",
-          "find": "  if ((op >= 0x50 && op <= 0x56) || op == 0x58 || op == 0x59) {\n    // ---- The variable-assignment grid",
-          "replace": "  if ((op >= 0x50 && op <= 0x56) || op == 0x59) {   // MUT: the live VM drops 0x58\n    // ---- The variable-assignment grid",
+          "find": "  if ((op >= FOP_LOCAL_SET_WORD && op <= FOP_GLOBAL_SET_BYTE) || op == FOP_GLOBAL_FROM_LOCAL_BYTE ||\n      op == FOP_GLOBAL_FROM_LOCAL_WORD) {\n    // ---- The variable-assignment grid",
+          "replace": "  if ((op >= FOP_LOCAL_SET_WORD && op <= FOP_GLOBAL_SET_BYTE) || op == 0x59) {   // MUT: the live VM drops 0x58\n    // ---- The variable-assignment grid",
           "why": "fn3 never persists: $7F0052 stays 01"
         }
       ]
@@ -11004,7 +11004,7 @@
         },
         {
           "file": "src/core/menu/menu_save.c",
-          "find": "wram[BR_CONFIG_ATB + i] = mnuRom(0x02FCA6L + i);",
+          "find": "wram[BR_CONFIG_ATB + i] = mnuRom(ROM_CFG_DEFAULT + i);",
           "replace": "wram[BR_CONFIG_ATB + i] = mnuRom(0x02FCA7L + i);",
           "why": "C2:FCA6 read one byte along: a new game's settings shifted"
         },
@@ -11197,8 +11197,8 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "  long base = 0x114D90L + (long)k * 24;                               // C1/5E1D-5E2B: X = k*8 + k*16",
-          "replace": "  long base = 0x114D90L + (long)(k + 1) * 24 /* MUT: the next flash colour record */;                               // C1/5E1D-5E2B: X = k*8 + k*16",
+          "find": "  long base = ROM_FLASH_COLOURS + (long)k * 24;                               // C1/5E1D-5E2B: X = k*8 + k*16",
+          "replace": "  long base = ROM_FLASH_COLOURS + (long)(k + 1) * 24 /* MUT: the next flash colour record */;                               // C1/5E1D-5E2B: X = k*8 + k*16",
           "why": "op 0x69 (C1/5DD3 -> C1/5E1D-5E3E) loads OBJ palette 4 from D1:4D90 + k*24; the crit script's second `69 00` lights GATO from record 1 instead of record 0, so the flash-2 frame at f252 changes."
         }
       ]
@@ -12060,7 +12060,7 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "    case 0x11: case 0x99: case 0x9B: case 0x9D: {                // slide to the stored point",
+          "find": "    case ASC_SLIDE_TO_STORED: case ASC_HOP_TO_STORED: case ASC_DIP_TO_STORED: case ASC_BOUNCE_TO_STORED: {  // slide to the stored point",
           "replace": "    case 0x111: case 0x199: case 0x19B: case 0x19D: {   // MUT: the stored-point slides go back to costing nothing",
           "why": "Cyclone's eight spin legs cost 0 frames again, the super collapses to 28 frames and the whirl-stop sound fires 120 frames early"
         },
@@ -12084,7 +12084,7 @@
         },
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "      m[BR_FX_OBJ_ORDER + idx] = (uint8_t)((o & 0x3F) | (op == 0x73 ? 0x80 : 0x40));   // C1/6084-608B",
+          "find": "      m[BR_FX_OBJ_ORDER + idx] = (uint8_t)((o & 0x3F) | (op == ASC_OBJECT_IN_FRONT_OF ? 0x80 : 0x40));  // C1/6084-608B",
           "replace": "      (void)idx;   /* MUT: no order entry */",
           "why": "op 73/74 put the object in the OAM order beside a combatant; an object with no $A3DF entry is never composed"
         },
@@ -12301,8 +12301,8 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_ai.c",
-          "find": "    int sq = rom ? ((CtRomByte(rom, 0x400000L, (long)(0x0CFB6F + dx)) + CtRomByte(rom, 0x400000L, (long)(0x0CFB6F + dy))) & 0xFF) : dx * dx + dy * dy;   // 2784-2795",
-          "replace": "    int sq = rom ? ((CtRomByte(rom, 0x400000L, (long)(0x0CFB6F + dx + 1)) + CtRomByte(rom, 0x400000L, (long)(0x0CFB6F + dy))) & 0xFF) : dx * dx + dy * dy;   /* MUT: the squares table read one entry high */",
+          "find": "    int sq = rom ? ((CtRomByte(rom, 0x400000L, (long)(ROM_SQUARES + dx)) + CtRomByte(rom, 0x400000L, (long)(ROM_SQUARES + dy))) & 0xFF) : dx * dx + dy * dy;   // 2784-2795",
+          "replace": "    int sq = rom ? ((CtRomByte(rom, 0x400000L, (long)(ROM_SQUARES + dx + 1)) + CtRomByte(rom, 0x400000L, (long)(0x0CFB6F + dy))) & 0xFF) : dx * dx + dy * dy;   /* MUT: the squares table read one entry high */",
           "why": "C1/2701's radius sums CC/FB6F[|dx|] + CC/FB6F[|dy|] (the squares table) against $9607 = 09. The neighbour Hetake is at (dx,dy) = (2,2) in >>4 units, 4+4 = 8 <= 9; reading entry dx+1 gives 9+4 = 13 > 9, so Cyclone keeps only the primary: actTgtN = 1 and the gated battle-multi line is never printed."
         }
       ]
@@ -12953,8 +12953,8 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "  long base = 0x114D90L + (long)k * 24;                               // C1/5E1D-5E2B: X = k*8 + k*16",
-          "replace": "  long base = 0x114D90L + (long)(k + 1) * 24 /* MUT: the next flash colour record */;                               // C1/5E1D-5E2B: X = k*8 + k*16",
+          "find": "  long base = ROM_FLASH_COLOURS + (long)k * 24;                               // C1/5E1D-5E2B: X = k*8 + k*16",
+          "replace": "  long base = ROM_FLASH_COLOURS + (long)(k + 1) * 24 /* MUT: the next flash colour record */;                               // C1/5E1D-5E2B: X = k*8 + k*16",
           "why": "op 0x69 (C1/5DD3 -> C1/5E1D-5E3E) copies the 24-byte colour record D1:4D90 + k*24 into OBJ palette 4 ($2382) and, for an arena enemy, the live page; the crit script's `69 00` (both beats) then paints the victim and the wash from record 1 instead of record 0, so the beat-B frame's fnv changes."
         }
       ]
@@ -13148,7 +13148,7 @@
         },
         {
           "file": "src/core/battle/battle_hud.c",
-          "find": "    for (int i = 0; i < 0x180; i++) s[BR_STRIP_FRAME + i] = (uint8_t)bsRom8(ROM_BS_D1(0x5A50) + i);",
+          "find": "    for (int i = 0; i < 0x180; i++) s[BR_STRIP_FRAME + i] = (uint8_t)bsRom8(ROM_TECH_FRAME_MAP + i);",
           "replace": "    for (int i = 0; i < 0x180; i++) s[BR_STRIP_FRAME + i] = (uint8_t)bsRom8(ROM_BS_D1(0x5800) + i);",
           "why": "the Tech list keeps the base frames: C1/0EA4's $D1:5A50 (the list window and the MP window) not laid"
         }
@@ -13755,8 +13755,8 @@
       "mutations": [
         {
           "file": "src/app/field_state.c",
-          "find": "  long rec = 0x360000L + (long)loc * 14;              // HiROM: bank $F6 -> file (0xF6-0xC0)<<16",
-          "replace": "  long rec = 0x360000L + (long)loc * 16 /* MUT: location record stride 16 instead of 14 */;              // HiROM: bank $F6 -> file (0xF6-0xC0)<<16",
+          "find": "  long rec = ROM_LOCATION_RECS + (long)loc * 14;              // HiROM: bank $F6 -> file (0xF6-0xC0)<<16",
+          "replace": "  long rec = ROM_LOCATION_RECS + (long)loc * 16 /* MUT: location record stride 16 instead of 14 */;              // HiROM: bank $F6 -> file (0xF6-0xC0)<<16",
           "why": "C0/1B53-1B86 stages the song from byte +0 of the 14-byte location record in bank $F6 at loc*14 ($F6:00A8 = $1E for loc 12). A 16-byte stride reads loc 12's song from inside loc 13's record, so $29AE is no longer $1E at f300."
         }
       ]
@@ -14374,7 +14374,7 @@
       "mutations": [
         {
           "file": "src/core/room/ct_vm.c",
-          "find": "  if (op == 0xD9 || op == 0xDA) {",
+          "find": "  if (op == FOP_WALK_PARTY_TO_TILES || op == FOP_REGROUP_PARTY) {",
           "replace": "  if (op == 0xDA) {",
           "why": "field op D9 (the party's scatter) stepped over"
         },
@@ -14410,19 +14410,19 @@
         },
         {
           "file": "src/core/battle/battle_ai.c",
-          "find": "    case 0x20:                                                    //",
-          "replace": "    case 0x120:                                                    //",
+          "find": "    case AIC_SELF_DYING:                                          //",
+          "replace": "    case 0x120:                                          //",
           "why": "an enemy's condition nobody evaluates"
         },
         {
           "file": "src/core/battle/battle_effects.c",
-          "find": "    case 0xB3: battleFxOpB3(h);",
+          "find": "    case FXOP_SCROLL_WAVE_TABLE: battleFxOpB3(h);",
           "replace": "    case 0x1B3: battleFxOpB3(h);",
           "why": "an effect program that stops at op B3"
         },
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "    case 0x73:",
+          "find": "    case ASC_OBJECT_IN_FRONT_OF:",
           "replace": "    case 0x173:",
           "why": "an animation op passed by without effect"
         }
@@ -16942,8 +16942,8 @@
       "mutations": [
         {
           "file": "src/core/room/move.c",
-          "find": "        else if (op == 0x42) { src = 0x0151; bit = 0x04; }            // 675D",
-          "replace": "        else if (op == 0x42) { src = 0x0151; bit = 0x40; }            /* MUT: X's mask */",
+          "find": "        else if (op == FOP_IF_Y_PRESSED) { src = 0x0151; bit = 0x04; }  // 675D",
+          "replace": "        else if (op == FOP_IF_Y_PRESSED) { src = 0x0151; bit = 0x40; }            /* MUT: X's mask */",
           "why": "C0/675C tests $0151 with AND #04 (Y). Testing 0x40 (X) leaves the Y press unconsumed (no other ring op tests 0x04), so the f90 frame is the no-press one instead of the Y one."
         }
       ]
@@ -16980,8 +16980,8 @@
       "mutations": [
         {
           "file": "src/core/room/move.c",
-          "find": "        else if (op == 0x41) { src = 0x0151; bit = 0x40; }            // 674F",
-          "replace": "        else if (op == 0x41) { src = 0x0151; bit = 0x04; }            /* MUT: Y's mask */",
+          "find": "        else if (op == FOP_IF_X_PRESSED) { src = 0x0151; bit = 0x40; }  // 674F",
+          "replace": "        else if (op == FOP_IF_X_PRESSED) { src = 0x0151; bit = 0x04; }            /* MUT: Y's mask */",
           "why": "C0/674F tests the latched edge byte $0151 with AND #40 (X). Testing 0x04 (Y) means the held X press is never consumed by scene 7's polling ring, so obj0 stays in the ring and the f90 frame is the no-press one (D8C2ACE8), not the X one."
         }
       ]
@@ -17193,8 +17193,8 @@
         },
         {
           "file": "src/core/room/ct_vm.c",
-          "find": "    else if (op == 0x48 || op == 0x49) { int ni = addr + hdr; CtVmReadPtrFamily(mem->s, B - hdr, addr + hdr, &ni); }",
-          "replace": "    else if (op == 0x48 || op == 0x49) { (void)0; }   // MUT: the init pass steps over the pointer read",
+          "find": "    else if (op == FOP_LOCAL_PEEK_BYTE ||\n        op == FOP_LOCAL_PEEK_WORD) { int ni = addr + hdr; CtVmReadPtrFamily(mem->s, B - hdr, addr + hdr, &ni); }",
+          "replace": "    else if (op == FOP_LOCAL_PEEK_BYTE ||\n        op == FOP_LOCAL_PEEK_WORD) { (void)0; }   // MUT: the init pass steps over the pointer read",
           "why": "loc[0B] stays 0000 and the gate never opens"
         }
       ]
@@ -17295,13 +17295,13 @@
           "edits": [
             {
               "file": "src/core/room/ct_vm.c",
-              "find": "    else if (op == 0x84 || op == 0x87 || op == 0x08 || op == 0x09) vmObjByteOp(mem, a, B, hdr, addr, obj);",
-              "replace": "    else if (op == 0x84) a->solid = B[addr + 1] & 1;   /* MUT: init-pass op 0x84 writes no byte */\n    else if (op == 0x87 || op == 0x08 || op == 0x09) vmObjByteOp(mem, a, B, hdr, addr, obj);"
+              "find": "    else if (op == FOP_SET_SOLID || op == FOP_SET_SCRIPT_PERIOD || op == FOP_REFUSE_CALLS || op == FOP_ACCEPT_CALLS) vmObjByteOp(mem, a, B, hdr, addr, obj);",
+              "replace": "    else if (op == FOP_SET_SOLID) a->solid = B[addr + 1] & 1;   /* MUT: init-pass op 0x84 writes no byte */\n    else if (op == FOP_SET_SCRIPT_PERIOD || op == FOP_REFUSE_CALLS || op == FOP_ACCEPT_CALLS) vmObjByteOp(mem, a, B, hdr, addr, obj);"
             },
             {
               "file": "src/core/room/ct_vm.c",
-              "find": "  if (op == 0x84) { vmObjByteOp(m, a, B, sc->header, addr, obj); return; }   // $1B01,X solidity (C0/4867, see vmObjByteOp)",
-              "replace": "  if (op == 0x84) { a->solid = B[addr + 1] & 1; return; }   /* MUT: live-VM op 0x84 writes no byte */"
+              "find": "  if (op == FOP_SET_SOLID) { vmObjByteOp(m, a, B, sc->header, addr, obj); return; }  // $1B01,X solidity (C0/4867, see vmObjByteOp)",
+              "replace": "  if (op == FOP_SET_SOLID) { a->solid = B[addr + 1] & 1; return; }   /* MUT: live-VM op 0x84 writes no byte */"
             }
           ]
         }
@@ -20262,7 +20262,7 @@
         },
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "      if (op != 0xA8) battleAscA9Revisit(h, t, rel, tr);          // C1/6B43 BRA -> 6B46 / A2's fall into C1/679A,",
+          "find": "      if (op != ASC_FORWARD) battleAscA9Revisit(h, t, rel, tr);   // C1/6B43 BRA -> 6B46 / A2's fall into C1/679A,",
           "replace": "      if (op == 0xA2) battleAscA9Revisit(h, t, rel, tr);          /* MUT: no visit at the A9 arm */",
           "why": "the arm's own visit (C1/6B43 falls into C1/6B46) decrements the count from 4 to 3 before any service pass -- without it the mover takes a second step (acc 8) before the count zeroes, and the second attack on the parked Crono is no longer stopped at the arm"
         },
@@ -20537,7 +20537,7 @@
         },
         {
           "file": "src/render/battle_draw.c",
-          "find": "  for (int i = 0; i < 16; i++) { t[i] = CtRomByte(rom, 0x400000L, 0x114C80L + 16L * k + i); t[16 + i] = 0; }",
+          "find": "  for (int i = 0; i < 16; i++) { t[i] = CtRomByte(rom, 0x400000L, ROM_POPUP_GLYPHS + 16L * k + i); t[16 + i] = 0; }",
           "replace": "  for (int i = 0; i < 16; i++) { t[i] = CtRomByte(rom, 0x400000L, 0x114C90L + 16L * k + i); t[16 + i] = 0; }   /* MUT */",
           "why": "the glyphs one tile off CC/EE8F's D1:4C80 (each digit drawn as the next): the number is not the cartridge's"
         }
@@ -21717,8 +21717,8 @@
       "mutations": [
         {
           "file": "src/core/room/ct_vm.c",
-          "find": "  if (op == 0xE2) {\n",
-          "replace": "  if (op == 0xE2 && 0) {  /* MUT */\n",
+          "find": "  if (op == FOP_CHANGE_LOCATION_LOCAL) {\n",
+          "replace": "  if (op == FOP_CHANGE_LOCATION_LOCAL && 0) {  /* MUT */\n",
           "why": "the port's old state: no arm for C0/3B9E, the op is stepped over and loc 10F's obj0 falls to its B2 -- no way back, the screen black for good"
         },
         {
@@ -22085,8 +22085,8 @@
       "mutations": [
         {
           "file": "src/core/room/ct_vm.c",
-          "find": "    s->addr = h.ip - sc->header;\n    return 1;\n  }\n  if (op == 0xC7 || op == 0xC9",
-          "replace": "    s->addr = h.ip - sc->header;\n    return 0;   // MUT: op 0xFF keeps spending the visit's budget\n  }\n  if (op == 0xC7 || op == 0xC9",
+          "find": "    s->addr = h.ip - sc->header;\n    return 1;\n  }\n  if (op == FOP_ADD_ITEM_LOCAL || op == FOP_IF_HAS_ITEM",
+          "replace": "    s->addr = h.ip - sc->header;\n    return 0;   // MUT: op 0xFF keeps spending the visit's budget\n  }\n  if (op == FOP_ADD_ITEM_LOCAL || op == FOP_IF_HAS_ITEM",
           "why": "obj0's autorun runs two ops ahead of the ROM and fires its next CALL four frames early"
         }
       ]
@@ -23869,7 +23869,7 @@
         },
         {
           "file": "src/core/menu/menu_form.c",
-          "find": "  if (!due || !rom || romLen < 0x3FF7D8) return;",
+          "find": "  if (!due || !rom || romLen < ROM_EXCHANGE_WAVE_TBL + 0x7F) return;",
           "replace": "  if (1) return;   /* MUT */",
           "why": "the HDMA reads the table the next main-thread step writes"
         }
@@ -24046,8 +24046,8 @@
         },
         {
           "file": "src/core/menu/menu_tech.c",
-          "find": "  long a = 0x0C0000L + (TECH_RB(0x0C3A09L + techId * 2) | (TECH_RB(0x0C3A0AL + techId * 2) << 8));",
-          "replace": "  long a = 0x0C0000L + (TECH_RB(0x0C3A09L) | (TECH_RB(0x0C3A0AL) << 8)); /* MUT: wrong row */",
+          "find": "  long a = ROM_BANK_CC + (TECH_RB(ROM_TECH_DESC_PTRS + techId * 2) | (TECH_RB(ROM_TECH_DESC_PTRS + 1 + techId * 2) << 8));",
+          "replace": "  long a = ROM_BANK_CC + (TECH_RB(ROM_TECH_DESC_PTRS) | (TECH_RB(0x0C3A0AL) << 8)); /* MUT: wrong row */",
           "why": "C2/BE16's bar reads CC/3A09 + id*2 for the HIGHLIGHTED tech; indexing it by anything else prints another tech's description"
         }
       ],
@@ -24973,7 +24973,7 @@
         },
         {
           "file": "src/core/menu/menu_shop.c",
-          "find": "0x02A644L + i);",
+          "find": "ROM_GEAR_COMPARE_ORDER + i);",
           "replace": "0x02A645L + i);",
           "why": "C2:A644 read one byte along: each stat compared with its neighbour"
         }
@@ -25076,7 +25076,7 @@
       "mutations": [
         {
           "file": "src/core/room/ct_vm.c",
-          "find": "    else if (op >= 0x4A && op <= 0x4D) { int ni = addr + hdr; CtVmPokeFamily(mem->s, B - hdr, addr + hdr, &ni); }",
+          "find": "    else if (op >= FOP_POKE_BYTE &&\n        op <= FOP_POKE_LOCAL_WORD) { int ni = addr + hdr; CtVmPokeFamily(mem->s, B - hdr, addr + hdr, &ni); }",
           "replace": "    /* MUT: the init pass walks the poke family over again */",
           "why": "runFunc stops running 0x4A-0x4D: loc 000's and 1B1's obj0 fn0 `4A 10 01 00 01` never lands and $0110 reads 00 at both presses -- the value the cartridge does NOT have (power-on f150/f300: $0110 = 01)."
         }
@@ -25200,8 +25200,8 @@
       "mutations": [
         {
           "file": "src/core/room/ct_vm.c",
-          "find": "  if (op == 0xCF || op == 0xD0 || op == 0xD1 || op == 0xD3 || op == 0xD4 || op == 0xD5 || op == 0xD6 || op == 0xD7 ||\n      op == 0xF8 || op == 0xF9 || op == 0xFA) {",
-          "replace": "  if (op == 0xCF || op == 0xD0 || op == 0xD1 || op == 0xD3 || op == 0xD4 || op == 0xD5 || op == 0xD6 || op == 0xD7 ||\n      op == 0xF9 || op == 0xFA) {   /* MUT: 0xF8 not routed to the gate */",
+          "find": "  if (op == FOP_IF_PC_IN_ROSTER || op == FOP_ADD_PC_TO_RESERVE || op == FOP_REMOVE_PC_FROM_ROSTER || op == FOP_ADD_PC_TO_PARTY ||\n      op == FOP_MOVE_PC_TO_RESERVE || op == FOP_EQUIP_ITEM || op == FOP_DROP_PC_FROM_PARTY || op == FOP_COUNT_ITEM ||\n      op == FOP_HEAL_ALL_PCS || op == FOP_HEAL_ALL_PCS_HP || op == FOP_HEAL_ALL_PCS_MP) {",
+          "replace": "  if (op == FOP_IF_PC_IN_ROSTER || op == FOP_ADD_PC_TO_RESERVE || op == FOP_REMOVE_PC_FROM_ROSTER || op == FOP_ADD_PC_TO_PARTY ||\n      op == FOP_MOVE_PC_TO_RESERVE || op == FOP_EQUIP_ITEM || op == FOP_DROP_PC_FROM_PARTY || op == FOP_COUNT_ITEM ||\n      op == 0xF9 || op == 0xFA) {   /* MUT: 0xF8 not routed to the gate */",
           "why": "The live VM's $C2 family arm is the only route from op 0xF8 (C0/3E5C: leaf 6 recompute max HP + leaf 7 refill MP) to CtVmPartyGateFamily. Unrouted, scene 71 obj19's bare F8 is stepped over: the CT_ITEMDEMO party stays wounded and partyops=0."
         }
       ]
@@ -25504,8 +25504,8 @@
       "mutations": [
         {
           "file": "src/core/room/move.c",
-          "find": "    case 0x55: { val = r[B7_IMAGE(B7_STORYLINE)];                             // 699A, 8-bit\n                 dst = FV_LOCAL_VARS + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);",
-          "replace": "    case 0x55: { val = r[0x10200 + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF)];   // MUT: the old reversed store\n                 dst = 0x10000;",
+          "find": "    case FOP_LOCAL_FROM_STORY: { val = r[B7_IMAGE(B7_STORYLINE)];             // 699A, 8-bit\n                 dst = FV_LOCAL_VARS + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);",
+          "replace": "    case FOP_LOCAL_FROM_STORY: { val = r[0x10200 + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF)];   // MUT: the old reversed store\n                 dst = 0x10000;",
           "why": "the reversed store copies loc[16] (0 at entry) INTO the storyline: the f0 line reads storyline=0"
         }
       ]
@@ -26640,7 +26640,7 @@
       "mutations": [
         {
           "file": "src/core/room/ct_vm_objload.c",
-          "find": "  CtVmPlaceFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, (int)X, &h);\n  if (op == 0x8E) { a->sprPrio = B[addr + 1]; return; }            // the C read of $0F80,X\n  a->px16 = m->s[MR_FIELD_OBJ_X + X] | (m->s[MR_FIELD_OBJ_X + 1 + X] << 8); a->py16 = m->s[MR_FIELD_OBJ_Y + X] | (m->s[MR_FIELD_OBJ_Y + 1 + X] << 8);",
+          "find": "  CtVmPlaceFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, (int)X, &h);\n  if (op == FOP_SET_SPRITE_PRIORITY) { a->sprPrio = B[addr + 1]; return; }  // the C read of $0F80,X\n  a->px16 = m->s[MR_FIELD_OBJ_X + X] | (m->s[MR_FIELD_OBJ_X + 1 + X] << 8); a->py16 = m->s[MR_FIELD_OBJ_Y + X] | (m->s[MR_FIELD_OBJ_Y + 1 + X] << 8);",
           "replace": "  uint8_t mutW[4] = { m->s[MR_FIELD_OBJ_X + X], m->s[MR_FIELD_OBJ_X + 1 + X], m->s[MR_FIELD_OBJ_Y + X], m->s[MR_FIELD_OBJ_Y + 1 + X] };   /* MUT */\n  CtVmPlaceFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, (int)X, &h);\n  if (op == 0x8E) { a->sprPrio = B[addr + 1]; return; }            // the C read of $0F80,X\n  a->px16 = m->s[MR_FIELD_OBJ_X + X] | (m->s[MR_FIELD_OBJ_X + 1 + X] << 8); a->py16 = m->s[MR_FIELD_OBJ_Y + X] | (m->s[MR_FIELD_OBJ_Y + 1 + X] << 8);\n  m->s[MR_FIELD_OBJ_X + X] = mutW[0]; m->s[MR_FIELD_OBJ_X + 1 + X] = mutW[1]; m->s[MR_FIELD_OBJ_Y + X] = mutW[2]; m->s[MR_FIELD_OBJ_Y + 1 + X] = mutW[3];   /* MUT: op 0x8B's placement never reaches $1800/$1880 */",
           "why": "the init pass (C0/5709) places objects host-side only again: the sweep reads the fill's $FF tile for every placed NPC and admits none -- every [palsweep] verdict flips to reject and no NPC owns a slot (the scene-6 GATO symptom)"
         },
@@ -26756,8 +26756,8 @@
         },
         {
           "file": "src/app/field_frameloop.c",
-          "find": "    fm->gwLoop = (fm->gwId == 0x81) ? 0x00FF : (fm->gwId == 0x82) ? 0x009F : 0x02FF;",
-          "replace": "    fm->gwLoop = (fm->gwId == 0x81) ? 0x00FF : (fm->gwId == 0x82) ? 0x009F : 0x01FF;   /* MUT: FD/DA00's end constant halved */",
+          "find": "    fm->gwLoop = (fm->gwId == FOP_SCREEN_MODE_WARP_1) ? 0x00FF : (fm->gwId == FOP_SCREEN_MODE_WARP_2) ? 0x009F : 0x02FF;",
+          "replace": "    fm->gwLoop = (fm->gwId == FOP_SCREEN_MODE_WARP_1) ? 0x00FF : (fm->gwId == FOP_SCREEN_MODE_WARP_2) ? 0x009F : 0x01FF;   /* MUT: FD/DA00's end constant halved */",
           "why": "FD/DA00's `CPY #02FF` becomes #01FF: the effect runs 511 frames instead of 767 and the whole warp is 256 frames short of the ROM's"
         }
       ],
@@ -27457,8 +27457,8 @@
         },
         {
           "file": "src/core/battle/battle_ai.c",
-          "find": "    case 0x00: return 0;                                          // C1/A3F6: a bare RTS -- sets nothing,",
-          "replace": "    case 0x00: s[BR_TARGET_COUNT] = 0; return 0;  /* MUT */",
+          "find": "    case AIL_NONE: return 0;                                      // C1/A3F6: a bare RTS -- sets nothing,",
+          "replace": "    case AIL_NONE: s[BR_TARGET_COUNT] = 0; return 0;  /* MUT */",
           "why": "C1/A3F6 is one byte, `60` -- a bare RTS. It writes NOTHING, not even a zero count, and the sweep poisons $AECB precisely so that 'writes nothing' is a graded fact rather than an assumption."
         },
         {
@@ -27487,8 +27487,8 @@
         },
         {
           "file": "src/core/battle/battle_ai.c",
-          "find": "  int value = CtRomByte(rom, 0x400000L, (long)(ROM_AI_SCRIPT_BANK + x));                        // AC1E LDA $CC0000,X",
-          "replace": "  int value = CtRomByte(rom, 0x400000L, (long)(ROM_AI_SCRIPT_BANK + x - 1));                    // AC1E LDA $CC0000,X",
+          "find": "  int value = CtRomByte(rom, 0x400000L, (long)(ROM_BANK_CC + x));                        // AC1E LDA $CC0000,X",
+          "replace": "  int value = CtRomByte(rom, 0x400000L, (long)(ROM_BANK_CC + x - 1));                    // AC1E LDA $CC0000,X",
           "why": "the cursor is advanced BEFORE the value is read (AC1A `INX` precedes AC1E). Reading at the old cursor takes the PREVIOUS script byte as the targeting value while still storing the advanced cursor, so $B1D2 agrees and everything downstream of it does not."
         },
         {
@@ -29796,7 +29796,7 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "    case 0x35: h->mem[BR_ASC_SYNC_22]++; break;                         // INC $5D9C (C1/5940, free)",
+          "find": "    case ASC_SYNC1_INC: h->mem[BR_ASC_SYNC_22]++; break;                // INC $5D9C (C1/5940, free)",
           "replace": "        case 0x35: break;   /* MUT: op 35 inert */",
           "why": "Without the attackers' INC, `23 02` never releases and the victim track never reaches its `50`."
         },
@@ -30329,7 +30329,7 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_effects.c",
-          "find": "    case 0xD9: battleFxLine(h, PB(0), PB(1)); *pp = (int)p + 1; return 0;   // CD/19B1",
+          "find": "    case FXOP_BEAM: battleFxLine(h, PB(0), PB(1)); *pp = (int)p + 1; return 0;  // CD/19B1",
           "replace": "    /* MUT: D9 unported */",
           "why": "Without op D9 program 51 stops on its first draw and the slash never appears."
         }
@@ -33261,7 +33261,7 @@
         },
         {
           "file": "src/core/room/ct_vm.c",
-          "find": "    CtVmScreenModeFamily(sc->mem->s, gRomImg, (int)gRomImgLen, B - sc->header, addr + sc->header, obj * 2, &hk, &h);\n    if (!h.ok) { s->addr = nxt; return 1; }         // A0 and up (the table's stub $5F6E, then code): not ported, stepped over\n    int moved = (h.ip - sc->header) != addr;\n    if (sub == 0x90 || sub == 0x91) sc->irisState = sub - 0x8F;   // the C mirror of $39 (ctIrisFrame)\n    if ((sub == 0x94 || sub == 0x95) && moved) sc->bright = 0;     // 40C2 / 4154 STZ $19's C mirror",
+          "find": "    CtVmScreenModeFamily(sc->mem->s, gRomImg, (int)gRomImgLen, B - sc->header, addr + sc->header, obj * 2, &hk, &h);\n    if (!h.ok) { s->addr = nxt; return 1; }         // A0 and up (the table's stub $5F6E, then code): not ported, stepped over\n    int moved = (h.ip - sc->header) != addr;\n    if (sub == FOP_SCREEN_MODE_IRIS_OPEN || sub == FOP_SCREEN_MODE_IRIS_CLOSE) sc->irisState = sub - 0x8F;  // the C mirror of $39 (ctIrisFrame)\n    if ((sub == FOP_SCREEN_MODE_WIPE_CLOSE_1 || sub == FOP_SCREEN_MODE_WIPE_CLOSE_2) && moved) sc->bright = 0;  // 40C2 / 4154 STZ $19's C mirror",
           "replace": "    uint8_t mut19 = sc->mem->s[0x0119];\n    CtVmScreenModeFamily(sc->mem->s, gRomImg, (int)gRomImgLen, B - sc->header, addr + sc->header, obj * 2, &hk, &h);\n    if (!h.ok) { s->addr = nxt; return 1; }         // A0 and up (the table's stub $5F6E, then code): not ported, stepped over\n    int moved = (h.ip - sc->header) != addr;\n    if (sub == 0x90 || sub == 0x91) sc->irisState = sub - 0x8F;   // the C mirror of $39 (ctIrisFrame)\n    if ((sub == 0x94 || sub == 0x95) && moved) sc->mem->s[0x0119] = mut19;   /* MUT: no STZ $19 */",
           "why": "C0/40C2 `STZ $19`: FF 94 leaves the screen black; without it 16E stays lit into its location change."
         },
@@ -34125,8 +34125,8 @@
         },
         {
           "file": "src/assets/lz.c",
-          "find": "      size_t pe = 0x362220u + (size_t)b3 * 3, pa = 0x3621C0u + (size_t)b3 * 3;",
-          "replace": "      size_t pe = 0x362220u + (size_t)b3 * 3, pa = 0x362220u + (size_t)b3 * 3;   /* MUT: BG3 assembly from the tile table */",
+          "find": "      size_t pe = ROM_TILE_PACKET_PTRS + (size_t)b3 * 3, pa = ROM_BG3_ASSEMBLY_PTRS + (size_t)b3 * 3;",
+          "replace": "      size_t pe = ROM_TILE_PACKET_PTRS + (size_t)b3 * 3, pa = 0x362220u + (size_t)b3 * 3;   /* MUT: BG3 assembly from the tile table */",
           "why": "C0/0A14 reads $F6:21C0, not the tile table C0/6DCF reads: pricing the wrong stream makes loc 01B's load (its byte +2 is $04) the wrong length and the credits before 112 open on the wrong frame."
         }
       ],
@@ -34238,20 +34238,20 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_effects.c",
-          "find": "    case 0x82: {                                                   // CD/2DD6: step the slot's point in one of eight",
-          "replace": "    case 0x82: if (1) return 1; else {                              /* MUT: op 0x82 not derived */",
+          "find": "    case FXOP_STEP_OFFSET: {                                       // CD/2DD6: step the slot's point in one of eight",
+          "replace": "    case FXOP_STEP_OFFSET: if (1) return 1; else {                              /* MUT: op 0x82 not derived */",
           "why": "Op 0x82 (CD/2DD6) is where the program stopped before: without it both slots die at D1/83E0 and D1/8425 and the tech never plays."
         },
         {
           "file": "src/core/battle/battle_effects.c",
-          "find": "    case 0xCE: {                                                   // CD/1AE6 `JSL D1/F559`: one step of the eased drop",
-          "replace": "    case 0xCE: if (1) return 1; else {                              /* MUT: op 0xCE not derived */",
+          "find": "    case FXOP_BOUNCE_STEP: {                                       // CD/1AE6 `JSL D1/F559`: one step of the eased drop",
+          "replace": "    case FXOP_BOUNCE_STEP: if (1) return 1; else {                              /* MUT: op 0xCE not derived */",
           "why": "Op 0xCE (CD/1AE6 -> D1/F559) is the eased drop's integrator: without it slot1 stops at D1/84AC."
         },
         {
           "file": "src/core/battle/battle_effects.c",
-          "find": "      if (PB(0) == 0x09) {                                         // CD/2BFC: the slot's sprite cloud, staged at $0710",
-          "replace": "      if (PB(0) == 0x09 && 0) {                                    /* MUT: op 0x80 subop 09 not derived */",
+          "find": "      if (PB(0) == FXOP_MISC_SPRITE_CLOUD) {                       // CD/2BFC: the slot's sprite cloud, staged at $0710",
+          "replace": "      if (PB(0) == FXOP_MISC_SPRITE_CLOUD && 0) {                                    /* MUT: op 0x80 subop 09 not derived */",
           "why": "Op 0x80's subop 09 (CD/2BFC) stages the cloud at $0710: without it the program stops at D1/83F4."
         }
       ],
@@ -34388,7 +34388,7 @@
         },
         {
           "file": "src/core/battle/battle_ai.c",
-          "find": "    case 0x04: {                                                  // C1/98C5: the random branch",
+          "find": "    case AIE_RANDOM_ENTRY: {                                      // C1/98C5: the random branch",
           "replace": "    case 0x7F04: {  /* MUT: op 04 falls to the table's default */",
           "why": "the random branch C1/98C5 is not taken: the 07D's slot 3 commits the 04 itself, its roll and the chosen entry's resolver 05 are never drawn, and the 07D hands back 52"
         },
@@ -36598,8 +36598,8 @@
         },
         {
           "file": "src/core/battle/battle_effects.c",
-          "find": "    s[o + 1] = CtRomByte(rom, 0x400000L, (long)(ROM_FX_RNG_TBL + ((a + s[0x7C] + 1) & 0xFF)));",
-          "replace": "    s[o + 1] = CtRomByte(rom, 0x400000L, (long)(ROM_FX_RNG_TBL + ((a + s[0x7C]) & 0xFF)));   /* MUT: no carry */",
+          "find": "    s[o + 1] = CtRomByte(rom, 0x400000L, (long)(ROM_FIELD_RNG_TBL + ((a + s[0x7C] + 1) & 0xFF)));",
+          "replace": "    s[o + 1] = CtRomByte(rom, 0x400000L, (long)(ROM_FIELD_RNG_TBL + ((a + s[0x7C]) & 0xFF)));   /* MUT: no carry */",
           "why": "CD/0B16 `ADC $7C` runs with the carry the re-roll's CMP set: the index is one past A + $7C"
         },
         {
@@ -37120,7 +37120,7 @@
         },
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "    case 0x70: if (t >= 8) h->mem[BR_FX_OBJ_SHOWN + (t - 8)]++; break;",
+          "find": "    case ASC_SHOW_OBJECT: if (t >= 8) h->mem[BR_FX_OBJ_SHOWN + (t - 8)]++; break;",
           "replace": "        case 0x70: break;   /* MUT: op 70 inert */",
           "why": "op 70 shows the track's object ($A1D8)"
         }
@@ -37362,7 +37362,7 @@
         },
         {
           "file": "src/core/battle/battle.c",
-          "find": "    case 0x06: case 0x07: a = 0x115EC2L + (name - 0x06) * 32; break;",
+          "find": "    case 0x06: case 0x07: a = ROM_BRACKET_TILES + (name - 0x06) * 32; break;",
           "replace": "    case 0x06: case 0x07: a = 0x115E82L + (name - 0x06) * 32; break;   /* MUT: the shadow's pair */",
           "why": "CC/E047-E072 uploads D1/5EC2 to VRAM word $0060 = names 06/07 (D1/5E82 is the shadow's, at $0020)"
         },
@@ -38140,8 +38140,8 @@
         },
         {
           "file": "src/core/battle/battle_ai.c",
-          "find": "    case 0x00:                                                    // C1/99B8: a move costs the turn\n      s[BR_ENEMY_TURN_VERDICT] = 2; return;\n    case 0x01: {                                                  // C1/99BE: the attack",
-          "replace": "    case 0x00: case 0x01: {   // MUT: a move is an action",
+          "find": "    case AIT_MOVE:                                                // C1/99B8: a move costs the turn\n      s[BR_ENEMY_TURN_VERDICT] = 2; return;\n    case AIT_ATTACK: {                                            // C1/99BE: the attack",
+          "replace": "    case AIT_MOVE: case 0x01: {   // MUT: a move is an action",
           "why": "C1/99B8 sets $B3B8 = 2: the op 00 turn has NO action (C1/8D93 -> 8E4A)"
         },
         {
@@ -38217,8 +38217,8 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_ai.c",
-          "find": "    case 0x00:                                                    // C1/99B8: a move costs the turn\n      s[BR_ENEMY_TURN_VERDICT] = 2; return;\n    case 0x01: {                                                  // C1/99BE: the attack",
-          "replace": "    case 0x00: case 0x01: {   // MUT: a move is an action",
+          "find": "    case AIT_MOVE:                                                // C1/99B8: a move costs the turn\n      s[BR_ENEMY_TURN_VERDICT] = 2; return;\n    case AIT_ATTACK: {                                            // C1/99BE: the attack",
+          "replace": "    case AIT_MOVE: case 0x01: {   // MUT: a move is an action",
           "why": "C1/99B8 sets $B3B8 = 2: the op 00 turn has NO action (C1/8D93 -> 8E4A)"
         },
         {
@@ -38748,7 +38748,7 @@
         },
         {
           "file": "src/core/battle/battle.c",
-          "find": "    for (int x = 0; x < 6; x++) s[BR_CGRAM_LIVE + 346 + x] = CtRomByte(gRom, 0x400000L, (long)(0x1138F2 + x));    // CC/EF16-EF23",
+          "find": "    for (int x = 0; x < 6; x++) s[BR_CGRAM_LIVE + 346 + x] = CtRomByte(gRom, 0x400000L, (long)(ROM_OBJPAL2_TAIL + x));    // CC/EF16-EF23",
           "replace": "    (void)0;                                                           // MUT: no CC/EF16",
           "why": "CC/EF16-EF23 writes colours 13-15 of OBJ row 2 from D1/38F2"
         }
@@ -38809,8 +38809,8 @@
         },
         {
           "file": "src/app/field_scene.c",
-          "find": "    if (s && CtRomByte(rimg, rl, 0x360000L + (long)loc * 14 + 2) == 0xFF) s[FR_NO_BG3_TILESET] = 1;   // (the record: romview.h)",
-          "replace": "    if (s && CtRomByte(rimg, rl, 0x360000L + (long)loc * 14 + 2) == 0xFF) (void)0;   /* MUT: no $01BB */",
+          "find": "    if (s && CtRomByte(rimg, rl, ROM_LOCATION_RECS + (long)loc * 14 + 2) == 0xFF) s[FR_NO_BG3_TILESET] = 1;   // (the record: romview.h)",
+          "replace": "    if (s && CtRomByte(rimg, rl, ROM_LOCATION_RECS + (long)loc * 14 + 2) == 0xFF) (void)0;   /* MUT: no $01BB */",
           "why": "$0BD7 stays 17 at the 087: the Ice Sword's load waits 15 frames and the teardown fades CGRAM $10-$1F up from black"
         },
         {
@@ -38955,7 +38955,7 @@
         },
         {
           "file": "src/core/battle/battle_effects.c",
-          "find": "    long base = h->actCrit ? 0x0D401FL : s[BR_ATTACK_IN_MELEE_RANGE] ? 0x0D401AL : 0x0D4015L;",
+          "find": "    long base = h->actCrit ? ROM_WEAPON_ANIM_CFG_CRIT : s[BR_ATTACK_IN_MELEE_RANGE] ? ROM_WEAPON_ANIM_CFG_CLOSE : ROM_WEAPON_ANIM_CFG_FAR;",
           "replace": "    long base = h->actCrit ? 0x0D401AL : s[BR_ATTACK_IN_MELEE_RANGE] ? 0x0D401AL : 0x0D4015L;   // MUT: the crit stages the close record",
           "why": "C1/435B `LDA $AE9B / BPL`: a crit stages CD/401F. For Crono's weapon 01 the three records are the same bytes; Marle's bow 11 is not (far = crit 0A 0E 05 14 02, close 2C 30 0F 00 03), so her crit's bolt reads it"
         },
@@ -39094,8 +39094,8 @@
         },
         {
           "file": "src/core/battle/battle_effects.c",
-          "find": "    long base = h->actCrit ? 0x0D401FL : s[BR_ATTACK_IN_MELEE_RANGE] ? 0x0D401AL : 0x0D4015L;",
-          "replace": "    long base = h->actCrit ? 0x0D401FL : 0x0D401AL;                   // MUT: a far shot stages the close record",
+          "find": "    long base = h->actCrit ? ROM_WEAPON_ANIM_CFG_CRIT : s[BR_ATTACK_IN_MELEE_RANGE] ? ROM_WEAPON_ANIM_CFG_CLOSE : ROM_WEAPON_ANIM_CFG_FAR;",
+          "replace": "    long base = h->actCrit ? ROM_WEAPON_ANIM_CFG_CRIT : 0x0D401AL;                   // MUT: a far shot stages the close record",
           "why": "C1/4394 `LDA $9930 / BNE`: a far attack stages CD/4015 -- for Marle's bow 11 not the close record's 2C 30 0F 00 03, which would time her bolt otherwise"
         }
       ],
@@ -40051,7 +40051,7 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "      int on = (op == 0xA4) ? 3 : 0;                             // C1/6925 / C1/69BE: $8F",
+          "find": "      int on = (op == ASC_AFTERIMAGE_ON) ? 3 : 0;                // C1/6925 / C1/69BE: $8F",
           "replace": "      int on = 0;   // MUT: A4 never arms",
           "why": "no afterimage: the dash's copies are missing (the reported defect)"
         },
@@ -41245,8 +41245,8 @@
       "mutations": [
         {
           "file": "src/render/battle_draw.c",
-          "find": "  const uint8_t* winTiles = CtRomPtr(rom, romLen, 0x3F9E10L + (long)(mem[BR_CONFIG_CURSOR_MEMORY] & 7) * 0x280, 0x280);   // C0/6E5C's source",
-          "replace": "  const uint8_t* winTiles = CtRomPtr(rom, romLen, 0x3F9E10L + (long)0 * 0x280, 0x280);   // C0/6E5C's source   /* MUT: colour 0's tiles always */",
+          "find": "  const uint8_t* winTiles = CtRomPtr(rom, romLen, ROM_WINDOW_TILES + (long)(mem[BR_CONFIG_CURSOR_MEMORY] & 7) * 0x280, 0x280);   // C0/6E5C's source",
+          "replace": "  const uint8_t* winTiles = CtRomPtr(rom, romLen, ROM_WINDOW_TILES + (long)0 * 0x280, 0x280);   // C0/6E5C's source   /* MUT: colour 0's tiles always */",
           "why": "the window tiles of colour 0 whatever $2991 says: the old bake's dither and bevels under the other colours' palette"
         },
         {
@@ -41430,8 +41430,8 @@
         },
         {
           "file": "src/core/room/ct_vm.c",
-          "find": "  if (op == 0xCF || op == 0xD0 || op == 0xD1 || op == 0xD3 || op == 0xD4 || op == 0xD5 || op == 0xD6 || op == 0xD7 ||",
-          "replace": "  if (op == 0xCF || op == 0xD0 || op == 0xD1 || op == 0xD3 || op == 0xD5 || op == 0xD6 || op == 0xD7 ||",
+          "find": "  if (op == FOP_IF_PC_IN_ROSTER || op == FOP_ADD_PC_TO_RESERVE || op == FOP_REMOVE_PC_FROM_ROSTER || op == FOP_ADD_PC_TO_PARTY ||\n      op == FOP_MOVE_PC_TO_RESERVE || op == FOP_EQUIP_ITEM || op == FOP_DROP_PC_FROM_PARTY || op == FOP_COUNT_ITEM ||",
+          "replace": "  if (op == FOP_IF_PC_IN_ROSTER || op == FOP_ADD_PC_TO_RESERVE || op == FOP_REMOVE_PC_FROM_ROSTER || op == FOP_ADD_PC_TO_PARTY ||\n      op == 0xD5 || op == FOP_DROP_PC_FROM_PARTY || op == FOP_COUNT_ITEM ||",
           "why": "the leave no longer reaches C0/394E's body at all: $2980 never loses Lucca or Marle"
         }
       ],
@@ -41526,7 +41526,7 @@
         },
         {
           "file": "src/render/menu_equip_pic.c",
-          "find": "  int x = CtRomByte(h->rom, 0x400000L, (long)(0x2A2C6 + id));",
+          "find": "  int x = CtRomByte(h->rom, 0x400000L, (long)(ROM_EQUIP_PLAQUE_INDEX + id));",
           "replace": "  int x = 0;   // MUT: everyone is Lightning",
           "why": "C2:A2C6 ignored: Lucca's Fire plaque becomes Crono's Lightning"
         },
@@ -41815,7 +41815,7 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "    if (!rp || rlp <= 0x3FCEBA + nx || (CtRomByte(rp, rlp, 0x3FCEBA + nx) & 0x80)) {   // the run's FF: nothing drawn",
+          "find": "    if (!rp || rlp <= ROM_POPUP_BOUNCE + nx || (CtRomByte(rp, rlp, ROM_POPUP_BOUNCE + nx) & 0x80)) {   // the run's FF: nothing drawn",
           "replace": "    if (1 || !rp) {   // MUT: no wait",
           "why": "C2/8F55 without its wait on C2/9016: the Tonic is consumed and the panels redrawn on the frame after the A, the number gone"
         },
@@ -43334,7 +43334,7 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "        fm->menuItemPopPal = 0x3FCBACL; fm->menuItemTabX = tabX;",
+          "find": "        fm->menuItemPopPal = ROM_TAB_POPUP_COLOURS; fm->menuItemTabX = tabX;",
           "replace": "                  fm->menuItemPopPal = 0x3FCB9CL; fm->menuItemTabX = tabX;   // MUT",
           "why": "the pop-up in a restore's colours (C2/8F55's FF/CB9C) instead of C2/B2A7's FF/CBAC"
         },
@@ -43352,7 +43352,7 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "        fm->menuItemPopPal = 0x3FCBACL; fm->menuItemTabX = tabX;",
+          "find": "        fm->menuItemPopPal = ROM_TAB_POPUP_COLOURS; fm->menuItemTabX = tabX;",
           "replace": "                  fm->menuItemPopPal = 0x3FCBACL; fm->menuItemTabX = 0; CtMenuItemTabApply(trom, trl, fm->s7, fm->menuItemTgt, tabX);   // MUT",
           "why": "the stat on the A frame (the old port) instead of after C2/9016's task, at C2/B31C's frame"
         }
@@ -43387,7 +43387,7 @@
       "mutations": [
         {
           "file": "src/core/menu/menu.c",
-          "find": "  int o = 0x0B + CtRomByte(rom, 0x400000L, (long)(0x3FCF2BL + x));",
+          "find": "  int o = 0x0B + CtRomByte(rom, 0x400000L, (long)(ROM_TAB_STAT_OFS + x));",
           "replace": "  int o = 0x0B;   // MUT",
           "why": "FF:CF2B ignored: every Tab raises Power"
         }
@@ -43422,8 +43422,8 @@
       "mutations": [
         {
           "file": "src/core/menu/menu.c",
-          "find": "  return sh[0x0B + CtRomByte(rom, 0x400000L, (long)(0x3FCF2BL + x))] < CtRomByte(rom, 0x400000L, (long)(0x3FCF32L + x)) ? 2 : 0;    // C2/B293-B2A3",
-          "replace": "  return sh[0x0B + CtRomByte(rom, 0x400000L, (long)(0x3FCF2BL + x))] <= CtRomByte(rom, 0x400000L, (long)(0x3FCF32L + x)) ? 2 : 0;    // MUT",
+          "find": "  return sh[0x0B + CtRomByte(rom, 0x400000L, (long)(ROM_TAB_STAT_OFS + x))] < CtRomByte(rom, 0x400000L, (long)(ROM_TAB_STAT_CAPS + x)) ? 2 : 0;    // C2/B293-B2A3",
+          "replace": "  return sh[0x0B + CtRomByte(rom, 0x400000L, (long)(ROM_TAB_STAT_OFS + x))] <= CtRomByte(rom, 0x400000L, (long)(0x3FCF32L + x)) ? 2 : 0;    // MUT",
           "why": "C2/B29B's BCS read as BCC-or-equal: a Tab at its cap still used"
         },
         {
@@ -43656,8 +43656,8 @@
         },
         {
           "file": "src/core/menu/menu_save.c",
-          "find": "      v_ = (base & 0xFF00) | ((CtRomByte(rom, 0x400000L, (long)(0x2EEF5L + 4 * ((r - 1) & 3) + ((c - 1) & 3))) + (base & 0xFF)) & 0xFF);",
-          "replace": "      v_ = (base & 0xFF00) | ((CtRomByte(rom, 0x400000L, (long)(0x2EEF5L)) + (base & 0xFF)) & 0xFF);   // MUT",
+          "find": "      v_ = (base & 0xFF00) | ((CtRomByte(rom, 0x400000L, (long)(ROM_WINDOW_CELL_PATTERN + 4 * ((r - 1) & 3) + ((c - 1) & 3))) + (base & 0xFF)) & 0xFF);",
+          "replace": "      v_ = (base & 0xFF00) | ((CtRomByte(rom, 0x400000L, (long)(ROM_WINDOW_CELL_PATTERN)) + (base & 0xFF)) & 0xFF);   // MUT",
           "why": "C2/EE7F's fill pattern (C2:EEF5) reduced to one tile"
         },
         {
@@ -44909,7 +44909,7 @@
       "mutations": [
         {
           "file": "src/render/menu_save_pic.c",
-          "find": "  if (h->rom && h->romLen > 0x3FC391L + 32 && CtRomByte(h->rom, 0x400000L, 0x3FC391L + 0x13) == 0x04)",
+          "find": "  if (h->rom && h->romLen > ROM_ERASE_PROMPT_PROGRAM + 32 && CtRomByte(h->rom, 0x400000L, ROM_ERASE_PROMPT_PROGRAM + 0x13) == 0x04)",
           "replace": "  if (0)",
           "why": "the window is not drawn, as when FF:C391 was not in the data."
         }
@@ -45180,7 +45180,7 @@
       "mutations": [
         {
           "file": "src/core/menu/menu_config.c",
-          "find": "      if (((unsigned)mnuRom(0x3FD562L + c * 2) | ((unsigned)mnuRom(0x3FD563L + c * 2) << 8)) == want) {\n",
+          "find": "      if (((unsigned)mnuRom(ROM_CFG_BAR_ICONS + c * 2) | ((unsigned)mnuRom(ROM_CFG_BAR_ICONS + 1 + c * 2) << 8)) == want) {\n",
           "replace": "      if (c == bar) {   // MUT\n",
           "why": "the bar icon by the cell number (the port's old `bar < 10`): no icon on the strips"
         },
@@ -46060,8 +46060,8 @@
         },
         {
           "file": "src/core/menu/menu.c",
-          "find": "  long nd = 0x3FB7FBL + 6L * (row & 1);",
-          "replace": "  long nd = 0x3FB7FBL;   /* MUT */",
+          "find": "  long nd = ROM_ATBSEL_NAV + 6L * (row & 1);",
+          "replace": "  long nd = ROM_ATBSEL_NAV;   /* MUT */",
           "why": "the hand always at the graph's first node: WAIT's hand on ACTIVE"
         },
         {
@@ -47271,8 +47271,8 @@
         },
         {
           "file": "src/core/stages/seq_gwarp.c",
-          "find": "  g->entry = op == 0x80 ? 0 : op == 0x81 ? 1 : op == 0x82 ? 2 : 3;",
-          "replace": "  g->entry = op == 0x80 ? 1 : op == 0x81 ? 1 : op == 0x82 ? 2 : 3;   /* MUT */",
+          "find": "  g->entry = op == FOP_SCREEN_MODE_WARP_0 ? 0 : op == FOP_SCREEN_MODE_WARP_1 ? 1 : op == FOP_SCREEN_MODE_WARP_2 ? 2 : 3;",
+          "replace": "  g->entry = op == FOP_SCREEN_MODE_WARP_0 ? 1 : op == 0x81 ? 1 : op == 0x82 ? 2 : 3;   /* MUT */",
           "why": "FF 80 enters at $FD:FFF1 (FD/DA00, 767 frames of tunnel); FD/DA5F is 255 -- C0/3FE8's own JML"
         }
       ]
@@ -49399,8 +49399,8 @@
       "mutations": [
         {
           "file": "src/core/room/ct_vm.c",
-          "find": "      if (op == 0xDD || op == 0xDE) {\n",
-          "replace": "      if (op == 0xDD || op == 0xDE) {\n        sc->lcLoc = (B[addr + 1] | (B[addr + 2] << 8)) & 0x01FF; sc->lcX = B[addr + 3]; sc->lcY = B[addr + 4]; sc->lcFacing = (B[addr + 2] >> 1) & 3; sc->locChange = 1;   /* MUT */\n",
+          "find": "      if (op == FOP_SET_LOCATION || op == FOP_SET_LOCATION_NO_RAMP) {\n",
+          "replace": "      if (op == FOP_SET_LOCATION || op == FOP_SET_LOCATION_NO_RAMP) {\n        sc->lcLoc = (B[addr + 1] | (B[addr + 2] << 8)) & 0x01FF; sc->lcX = B[addr + 3]; sc->lcY = B[addr + 4]; sc->lcFacing = (B[addr + 2] >> 1) & 3; sc->locChange = 1;   /* MUT */\n",
           "why": "the DD raises the host's location change again: its own door fade dims the four frames before the FF 80 and the op's ramp then jumps the picture back up"
         },
         {
@@ -49980,7 +49980,7 @@
         },
         {
           "file": "src/core/battle/battle_hud.c",
-          "find": "    for (int i = 0; i < 11; i++) s[BR_NAME_BUFFER + i] = (uint8_t)bsRom8(ROM_BS_CC(0x15C4) + v * 11 + i);   // MVN $7E,$CC",
+          "find": "    for (int i = 0; i < 11; i++) s[BR_NAME_BUFFER + i] = (uint8_t)bsRom8((long)ROM_TECH_NAMES + v * 11 + i);   // MVN $7E,$CC",
           "replace": "    for (int i = 0; i < 11; i++) { int ch = bsRom8(ROM_BS_CC(0x15C4) + v * 11 + i); s[BR_NAME_BUFFER + i] = (uint8_t)(ch == 0x2F ? 0xFF : ch); }",
           "why": "the element icon 0x2F dropped from the names: no star before 'Lightning'"
         }
@@ -50182,7 +50182,7 @@
         },
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "        if (op == 0x9C) h->ascMvN[t] = (h->ascMvN[t] * 4) & 0xFF;   // C1/6319-6329 / C1/645B-646B: the count x 4",
+          "find": "        if (op == ASC_BOUNCE_TO_TARGET) h->ascMvN[t] = (h->ascMvN[t] * 4) & 0xFF;  // C1/6319-6329 / C1/645B-646B: the count x 4",
           "replace": "          (void)0;   // MUT: 9C's count is not multiplied by 4",
           "why": "C1/6319-6329 / C1/645B-646B `ASL / ASL`: the quarter-goal hop-slide makes four quarters' worth of steps"
         },
@@ -50200,7 +50200,7 @@
         },
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "    case 0x15: {                                                 // `15 hh tt`: the homing move (C1/521C, mover mode 7)",
+          "find": "    case ASC_HOMING_TO_TARGET: {                                 // `15 hh tt`: the homing move (C1/521C, mover mode 7)",
           "replace": "    case 0x115: {   // MUT: op 15 inert again",
           "why": "C1/521C + CF/F884: Kiss's `15 FF 0C` parks two frames (the arm and one tick) and moves the object"
         },
@@ -50750,14 +50750,14 @@
         },
         {
           "file": "src/core/battle/battle_command.c",
-          "find": "        for (int i = 0; i < 0x180; i++) s[BR_STRIP_FRAME + i] = (uint8_t)bsRom8(ROM_BS_D1(0x5BD0) + i);   // C1/1306-1313: its frames",
+          "find": "        for (int i = 0; i < 0x180; i++) s[BR_STRIP_FRAME + i] = (uint8_t)bsRom8(ROM_ITEM_FRAME_MAP + i);   // C1/1306-1313: its frames",
           "replace": "        for (int i = 0; i < 0x180; i++) s[BR_STRIP_FRAME + i] = (uint8_t)bsRom8(ROM_BS_D1(0x5A50) + i);",
           "why": "the item list under the Tech list's frames ($D1:5A50) instead of its own one window ($D1:5BD0, C1/1308)"
         },
         {
           "file": "src/core/battle/battle_hud.c",
-          "find": "    X = bsRom16(ROM_BS_CC(0xFAE9) + ((s[BR_ITEM_CURSOR] << 1) & 0xFF));       // C1/193E-1946",
-          "replace": "    X = bsRom16(ROM_BS_CC(0xFAE9) + ((0 << 1) & 0xFF));",
+          "find": "    X = bsRom16(ROM_ITEM_HAND_POS + ((s[BR_ITEM_CURSOR] << 1) & 0xFF));       // C1/193E-1946",
+          "replace": "    X = bsRom16(ROM_ITEM_HAND_POS + ((0 << 1) & 0xFF));",
           "why": "the item list's hand always on its first row (CC/FAE9[$95E5])"
         }
       ],
@@ -53054,7 +53054,7 @@
         },
         {
           "file": "src/core/world/world_vehicle.c",
-          "find": "tiles[y + 0x20] = owRB(0x027C28 + k);",
+          "find": "tiles[y + 0x20] = owRB(ROM_OMEN_LIGHT_TILES + k);",
           "replace": "tiles[y + 0x20] = 0;   /* MUT */",
           "why": "C2/7BD8: the light's tiles, from C2:7C28"
         },
@@ -53863,8 +53863,8 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_effects.c",
-          "find": "case 0xE8: case 0xE9: case 0xEB: case 0xEE:",
-          "replace": "case 0xE8: case 0xE9: case 0xEE:",
+          "find": "case FXOP_BAND_GROW: case FXOP_BAND_INSET: case FXOP_SCROLL_SINES_BY_FRAME: case FXOP_POINT_BAND_GROW:",
+          "replace": "case FXOP_BAND_GROW: case FXOP_BAND_INSET: case 0xEE:",
           "why": "without op EB (CD/185F -> D1/EFE3) the effect program stopped on it and the fight froze on Azala's boulder"
         }
       ],
@@ -53930,7 +53930,7 @@
         },
         {
           "file": "src/core/room/move.c",
-          "find": "  int rec = ctLoaderWalk(r, rom, romLen, idx, id, 0x24F000, 5);",
+          "find": "  int rec = ctLoaderWalk(r, rom, romLen, idx, id, ROM_PC_SPRITE_RECS, 5);",
           "replace": "  int rec = ctLoaderWalk(r, rom, romLen, idx, 0, 0x24F000, 5);   /* MUT: every PC takes Crono's record */",
           "why": "C0/449B walks to the character's own record at $E4:F000: with record 0 Marle (the lead after the Ocean Palace) has Crono's graphics, frames and palette"
         }
@@ -53976,8 +53976,8 @@
         },
         {
           "file": "src/core/room/ct_vm.c",
-          "find": "  if (op == 0xCF || op == 0xD0 || op == 0xD1 || op == 0xD3 || op == 0xD4 || op == 0xD5 || op == 0xD6 || op == 0xD7 ||",
-          "replace": "  if (op == 0xCF || op == 0xD0 || op == 0xD1 || op == 0xD4 || op == 0xD5 || op == 0xD6 || op == 0xD7 ||",
+          "find": "  if (op == FOP_IF_PC_IN_ROSTER || op == FOP_ADD_PC_TO_RESERVE || op == FOP_REMOVE_PC_FROM_ROSTER || op == FOP_ADD_PC_TO_PARTY ||\n      op == FOP_MOVE_PC_TO_RESERVE || op == FOP_EQUIP_ITEM || op == FOP_DROP_PC_FROM_PARTY || op == FOP_COUNT_ITEM ||",
+          "replace": "  if (op == FOP_IF_PC_IN_ROSTER || op == FOP_ADD_PC_TO_RESERVE || op == FOP_REMOVE_PC_FROM_ROSTER || op == 0xD4 || op == FOP_EQUIP_ITEM || op == FOP_DROP_PC_FROM_PARTY || op == FOP_COUNT_ITEM ||",
           "why": "op D3 is C2/8C79 whole: it marks the joiner's reserve entry (`| 80`, C2/8CF7) before placing her -- without it the exchange screen lists Marle twice"
         }
       ],
@@ -54139,8 +54139,8 @@
       "mutations": [
         {
           "file": "src/core/room/ct_vm.c",
-          "find": "  if (obj >= 0 && obj < 64) sc->atB0[obj] = (op == 0xB0 || op == 0xAF);   // both run C0/3002 (0xAF: C0/2FFD)",
-          "replace": "  if (obj >= 0 && obj < 64) sc->atB0[obj] = (op == 0xB0);                 /* MUT: 0xAF not seen as C0/3002 */",
+          "find": "  if (obj >= 0 && obj < 64) sc->atB0[obj] = (op == FOP_PC_CONTROLLER || op == FOP_PC_CONTROLLER_ONCE);  // both run C0/3002 (0xAF: C0/2FFD)",
+          "replace": "  if (obj >= 0 && obj < 64) sc->atB0[obj] = (op == FOP_PC_CONTROLLER);                 /* MUT: 0xAF not seen as C0/3002 */",
           "why": "Op 0xAF's handler C0/2FFD is `JSR C0/3002 / INX / RTS`, the same body as 0xB0, so a follower whose visit ran AF gets the conga (A26B / A2CE). Not marking AF in atB0 makes CT_FOL_ON_B0 false for Lucca (ip one past her AF), she stands still and $1806/$1886 hold 8008/7F19 through the walk -- the pre-fix behaviour the note records."
         }
       ]
@@ -58755,7 +58755,7 @@
         },
         {
           "file": "src/core/battle/battle_walk.c",
-          "find": "          for (int b = 0; b < 32; b++) s[(dst + b) & 0xFFFF] = CtRomByte(gRom, 0x400000L, (long)(0x00FD00 + btBus(s, sheetBank, src + b)));",
+          "find": "          for (int b = 0; b < 32; b++) s[(dst + b) & 0xFFFF] = CtRomByte(gRom, 0x400000L, (long)(ROM_BIT_REVERSE + btBus(s, sheetBank, src + b)));",
           "replace": "          for (int b = 0; b < 32; b++) s[(dst + b) & 0xFFFF] = btBus(s, sheetBank, src + b);   /* MUT: no C0:FD00 flip */",
           "why": "the gather C1/1C4A copies a bit-14 cell through C0:FD00 (C1/1DD3): a flipped enemy cell in the WRAM sprite mirror"
         },
@@ -58985,8 +58985,8 @@
         },
         {
           "file": "src/core/battle/battle.c",
-          "find": "    int pidx = CtRomByte(gRom, gRomLen, (long)(0x240000) + (long)((0xF603 + t) & 0xFFFF)), ridx = CtRomByte(gRom, gRomLen, (long)(0x240000) + (long)((0xF601 + t) & 0xFFFF));",
-          "replace": "    int pidx = CtRomByte(gRom, gRomLen, (long)(0x240000) + (long)((0xF601 + t) & 0xFFFF)), ridx = CtRomByte(gRom, gRomLen, (long)(0x240000) + (long)((0xF603 + t) & 0xFFFF));   /* MUT: the two indices swapped */",
+          "find": "    int pidx = CtRomByte(gRom, gRomLen, (long)(ROM_BANK_E4) + (long)((0xF603 + t) & 0xFFFF)), ridx = CtRomByte(gRom, gRomLen, (long)(ROM_BANK_E4) + (long)((0xF601 + t) & 0xFFFF));",
+          "replace": "    int pidx = CtRomByte(gRom, gRomLen, (long)(ROM_BANK_E4) + (long)((0xF601 + t) & 0xFFFF)), ridx = CtRomByte(gRom, gRomLen, (long)(0x240000) + (long)((0xF603 + t) & 0xFFFF));   /* MUT: the two indices swapped */",
           "why": "CC/EAE0 / EAE9: E4:F603 of the enemy's 10-byte record picks its pose/dwell tables (E4:2600 / 2800), E4:F601 its assembly records (E4:2300, three bytes each)"
         }
       ]
@@ -61284,7 +61284,7 @@
         },
         {
           "file": "src/core/battle/battle.c",
-          "find": "  if (h->aiTurnMsg && (op == 0x02 || op == BT_AI_ACT_HDR)) {",
+          "find": "  if (h->aiTurnMsg && (op == AIT_TECH || op == BT_AI_ACT_HDR)) {",
           "replace": "  if (0) {   /* MUT: no name box before the counter's decode */",
           "why": "Azala's $AE93 = 1F lands on the turn's frame, 11 frames before the cartridge's (the box comes first)"
         }
@@ -61401,7 +61401,7 @@
         },
         {
           "file": "src/core/battle/battle_effects.c",
-          "find": "      if (PB(0) == 0x0F) { if (s[BR_DEATH_COMBATANT] < 11) s[BR_OBJ_PRIORITY + s[BR_DEATH_COMBATANT]] = 0; break; }   // CD/2B5C `LDX $CD00 / STZ $99B5,X`",
+          "find": "      if (PB(0) == FXOP_MISC_DEAD_PRIORITY_ZERO) { if (s[BR_DEATH_COMBATANT] < 11) s[BR_OBJ_PRIORITY + s[BR_DEATH_COMBATANT]] = 0; break; }   // CD/2B5C `LDX $CD00 / STZ $99B5,X`",
           "replace": "",
           "why": "program 3F stops at its `80 0F` (D1/8834): Yakra's effect ends 294 frames early, its fade to white never runs"
         },
@@ -65130,7 +65130,7 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_ai.c",
-          "find": "    if (value == 6) return -1;",
+          "find": "    if (value == AIL_NEAREST_PC) return -1;",
           "replace": "    (void)0;  /* MUT */",
           "why": "an unresolved nearest PC falls back on the lead PC: the enemy names the absent seat and stands"
         },
@@ -65839,8 +65839,8 @@
       "mutations": [
         {
           "file": "src/core/room/move.c",
-          "find": "        else if (op == 0x38) { src = 0x00F2; bit = 0x20; }            // 6706",
-          "replace": "        else if (op == 0x38) { src = 0x00F2; bit = 0x10; }            // 6706",
+          "find": "        else if (op == FOP_IF_L_HELD) { src = 0x00F2; bit = 0x20; }   // 6706",
+          "replace": "        else if (op == FOP_IF_L_HELD) { src = 0x00F2; bit = 0x10; }   // 6706",
           "why": "C0/6706 tests the live pad's L (bit 20 of $00F2): on R's bit the console's first letter is never read, the password fails and Lara is not saved -- the leg's chains leave the cartridge's"
         }
       ]
@@ -65878,8 +65878,8 @@
       "mutations": [
         {
           "file": "src/core/room/move.c",
-          "find": "        else if (op == 0x38) { src = 0x00F2; bit = 0x20; }            // 6706",
-          "replace": "        else if (op == 0x38) { src = 0x00F2; bit = 0x10; }            // 6706",
+          "find": "        else if (op == FOP_IF_L_HELD) { src = 0x00F2; bit = 0x20; }   // 6706",
+          "replace": "        else if (op == FOP_IF_L_HELD) { src = 0x00F2; bit = 0x10; }   // 6706",
           "why": "C0/6706 tests the live pad's L (bit 20 of $00F2): on R's bit the console's first letter is never read, the password fails and Lara is not saved -- the leg's chains leave the cartridge's"
         }
       ]
@@ -66669,7 +66669,7 @@
       "mutations": [
         {
           "file": "src/core/room/ct_vm.c",
-          "find": "    if (sc->st[0].addr == at && (op == 0xAD || op == 0xB9 || op == 0xBA || op == 0xBC || op == 0xBD)) continue;",
+          "find": "    if (sc->st[0].addr == at && (op == FOP_WAIT || op == FOP_WAIT_4 || op == FOP_WAIT_8 || op == FOP_WAIT_16 ||\n        op == FOP_WAIT_32)) continue;",
           "replace": "    /* MUT: a wait parks fn1 */",
           "why": "C0/597A `BRA ->5967` whatever the handler returned: the wait op is dispatched again and counts on, and fn1 goes on past it in the same call. Parked there, the ops after the wait never run"
         }
@@ -68396,7 +68396,7 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "        if (c >= 0 && c < 11) h->mem[BR_HIDDEN + c] = (uint8_t)((h->mem[BR_HIDDEN + c] & 0x7F) | (op == 0x5E ? 0x80 : 0x00)); }   // (BIT 7, BOTH WAYS)",
+          "find": "        if (c >= 0 && c < 11) h->mem[BR_HIDDEN + c] = (uint8_t)((h->mem[BR_HIDDEN + c] & 0x7F) | (op == ASC_HIDE_UNTARGETABLE ? 0x80 : 0x00)); }   // (BIT 7, BOTH WAYS)",
           "replace": "        if (c >= 0 && c < 11 && op == 0x5E) h->mem[BR_HIDDEN + c] = (uint8_t)((h->mem[BR_HIDDEN + c] & 0x7F) | 0x80); }   /* MUT: 5D writes nothing */",
           "why": "C1/5CF1 STZ $8E / C1/5D03-5D0A: the same store with bit 7 clear"
         }
@@ -71906,8 +71906,8 @@
         },
         {
           "file": "src/core/battle/battle_effects.c",
-          "find": "(long)(0x11ECDB + ((n * 4 + k) & 0xFFFF)));",
-          "replace": "(long)(0x11ECDB + ((n * 4 + (k ^ 1)) & 0xFFFF)));   /* MUT */",
+          "find": "(long)(ROM_ERA_BG_TILE_PACKETS + ((n * 4 + k) & 0xFFFF)));",
+          "replace": "(long)(ROM_ERA_BG_TILE_PACKETS + ((n * 4 + (k ^ 1)) & 0xFFFF)));   /* MUT */",
           "why": "D1/ED0B reads the era's four packets in order from D1:ECDB + era * 4"
         }
       ]
@@ -75340,8 +75340,8 @@
       "mutations": [
         {
           "file": "src/core/room/ct_vm.c",
-          "find": "    else if (op == 0xA8 || op == 0xA9) vmFaceToOp(mem, a, B, hdr, addr, obj);",
-          "replace": "    else if (op == 0xA8 || op == 0xA9) (void)0;   /* MUT */",
+          "find": "    else if (op == FOP_FACE_OBJ || op == FOP_FACE_PARTY) vmFaceToOp(mem, a, B, hdr, addr, obj);",
+          "replace": "    else if (op == FOP_FACE_OBJ || op == FOP_FACE_PARTY) (void)0;   /* MUT */",
           "why": "op A8 in the init pass declines: the frozen Marle keeps facing down"
         }
       ],
@@ -77242,7 +77242,7 @@
         },
         {
           "file": "src/audio/audio.c",
-          "find": "  if ((mem7E[FR_SOUND_DRIVER_READY] & 0x80) && cmd >= 0x30 && cmd < 0x40 && a->rom && 0x70A98L + 64 <= a->romLen) {",
+          "find": "  if ((mem7E[FR_SOUND_DRIVER_READY] & 0x80) && cmd >= 0x30 && cmd < 0x40 && a->rom && ROM_SND_COMMAND_MACROS + 64 <= a->romLen) {",
           "replace": "  if (0) {   /* MUT: $30-$3F dropped */",
           "why": "C7/017D `CMP #40 / BCS / JMP 071D`: without the macro the command does nothing"
         }
@@ -78023,8 +78023,8 @@
         },
         {
           "file": "src/core/battle/battle.c",
-          "find": "    s[e] = (uint8_t)(ox + CtRomByte(rom, 0x400000L, 0x0CF5C4L + blanks * 4 + k));",
-          "replace": "    s[e] = (uint8_t)(ox + CtRomByte(rom, 0x400000L, 0x0CF5C4L + blanks * 4 + k) + 1);   /* MUT */",
+          "find": "    s[e] = (uint8_t)(ox + CtRomByte(rom, 0x400000L, ROM_POPUP_DIGIT_X + blanks * 4 + k));",
+          "replace": "    s[e] = (uint8_t)(ox + CtRomByte(rom, 0x400000L, ROM_POPUP_DIGIT_X + blanks * 4 + k) + 1);   /* MUT */",
           "why": "C1/5C0C-5C11: each digit's X is the origin + CC:F5C4[blanks * 4 + k]; one pixel off must show on every number frame"
         }
       ],
@@ -78175,14 +78175,14 @@
         },
         {
           "file": "src/render/battle_draw.c",
-          "find": "battleObjShip(mem, 0, 0x115EC2L, 0x0060, 0x40);",
+          "find": "battleObjShip(mem, 0, ROM_BRACKET_TILES, 0x0060, 0x40);",
           "replace": "battleObjShip(mem, 0, 0x115E82L, 0x0060, 0x40);   /* MUT */",
           "why": "the boot step 1's bracket corner (CC/E047, D1/5EC2 -> $0060) from the shadow's source: bracket must fall"
         },
         {
           "file": "src/render/battle_draw.c",
-          "find": "battleObjShip(mem, 0, 0x115E82L, 0x0020, 0x40);",
-          "replace": "battleObjShip(mem, 0, 0x115E82L, 0x0040, 0x40);   /* MUT */",
+          "find": "battleObjShip(mem, 0, ROM_BATTLE_SHADOW_TILE, 0x0020, 0x40);",
+          "replace": "battleObjShip(mem, 0, ROM_BATTLE_SHADOW_TILE, 0x0040, 0x40);   /* MUT */",
           "why": "the boot step 1's shadow (CC/E076, D1/5E82 -> $0020) a tile off: shadow must fall"
         },
         {
@@ -79122,8 +79122,8 @@
       "mutations": [
         {
           "file": "src/render/tile_ids.c",
-          "find": "0x11ECDBL + era * 4L + k, 1);",
-          "replace": "0x11ECDBL + era * 4L + (k ^ 1), 1);   /* MUT */",
+          "find": "ROM_ERA_BG_TILE_PACKETS + era * 4L + k, 1);",
+          "replace": "ROM_ERA_BG_TILE_PACKETS + era * 4L + (k ^ 1), 1);   /* MUT */",
           "why": "D1/ED0B reads the packet of each quarter of the characters in order from D1:ECDB + era * 4."
         },
         {
@@ -80941,7 +80941,7 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_effects.c",
-          "find": "    case 0xF8: {  ",
+          "find": "    case FXOP_COPY_COLOUR: {  ",
           "replace": "    case 0x1F8: {  ",
           "why": "the op missing: the program stops at its first F8 and the action ends 261 frames early"
         },
@@ -81575,8 +81575,8 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_effects.c",
-          "find": "    case 0xAE: battleFxTriScaled(h, PB(0)); break;",
-          "replace": "    case 0xAE: break;   /* MUT */",
+          "find": "    case FXOP_TRIANGLE_FILL_SCALED: battleFxTriScaled(h, PB(0)); break;",
+          "replace": "    case FXOP_TRIANGLE_FILL_SCALED: break;   /* MUT */",
           "why": "the triangle is not filled"
         }
       ]

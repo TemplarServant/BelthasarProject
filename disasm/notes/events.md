@@ -21,6 +21,8 @@ A function ends at op `0x00` (Return). Each object's 16 slots: **0=init, 1=activ
 2=touch**, 3..15 = other callable functions. Execution starts at slot 0.
 
 ## Opcodes
+
+Every instruction by name, with its operands: `src/core/room/field_ops.h`.
 `op_decode` dispatches one opcode byte to a group handler; each opcode has a fixed
 operand length (SNES), with 5 variable-length ops (`0x4E datawrite`, `0x2E bgcolor`,
 `0x88 color` carry an inline length/`read_script_blob`; `0xF1 flash`, `0xFF special`

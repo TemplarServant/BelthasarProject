@@ -8,6 +8,8 @@
 // high byte, which XBA / TAX / TAY carry into an address or a colour) the register is kept as the ROM leaves it. The
 // setup is NMI-off work of a fixed length, so its frame count is a constant; every NMI-on iteration is free (the
 // infinitely fast CPU) and its writes land in the vblank.
+#include "rom_tables.h"
+#include "field_ops.h"
 #include "seq_gwarp.h"
 #include "romview.h"     // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE)
 #include "field_ram.h"
@@ -84,7 +86,7 @@ static void divB(CtGwarp* g, uint8_t b) {                                       
   else { g->divRes = (uint16_t)(g->divA / b); g->mulRes = (uint16_t)(g->divA % b); }
 }
 static void reg(CtSeqStagePic* sp, uint8_t r, uint8_t v) { CtSeqPicWrite(&sp->p, r, v, 0); }    // a $21xx store, in the vblank
-static uint8_t sine(const CtGwarp* g, unsigned i) { return rom8(g, 0x00F800u + i); }              // `LDA $F800,X` (DB = $00)
+static uint8_t sine(const CtGwarp* g, unsigned i) { return rom8(g, ROM_SINE_256 + i); }              // `LDA $F800,X` (DB = $00)
 
 // ---- FD/EC80: A pairs of FF / 00 into the WRAM port (an empty window line); X kept (PHX / PLX at the index width) ----
 static void ec80(CtGwarp* g, uint8_t* w, uint16_t ret, int x8) {
@@ -457,11 +459,11 @@ static void f123(CtGwarp* g, uint8_t* w) {
   jsr(g, w, kR[g->entry].jF123);
   for (g->x = (uint16_t)dp16(w, 0x08); g->x != 0x40; g->x += 2) {
     setA(g, DP(GW_FRAME)); g->y = g->c;                                         // F125 LDA $1B / TAY
-    setA(g, (uint8_t)(rom8(g, 0x00F800u + g->y) + 0x80)); g->mulA = A8;         // F128 LDA $F800,Y / CLC / ADC #80 / STA $4202
+    setA(g, (uint8_t)(rom8(g, ROM_SINE_256 + g->y) + 0x80)); g->mulA = A8;         // F128 LDA $F800,Y / CLC / ADC #80 / STA $4202
     setA(g, rom8(g, 0xFDF181u + g->x)); mulB(g, A8);                            // F131 LDA $FDF181,X / STA $4203
     setA(g, g->mulRes >> 8); DP(0x0E) = A8; DP(0x0F) = 0;                       // F13B LDA $4217 / STA $0E / STZ $0F
     setA(g, DP(GW_FRAME) ^ 0xFF); g->y = g->c;                                  // F142 LDA $1B / EOR #FF / TAY
-    uint8_t s = rom8(g, 0x00F800u + g->y);
+    uint8_t s = rom8(g, ROM_SINE_256 + g->y);
     g->v = (s & 0x80) != 0;                                                     // F14B ADC #80: V = the sine's sign
     setA(g, (uint8_t)(s + 0x80)); g->mulA = A8;
     setA(g, rom8(g, 0xFDF181u + g->x)); mulB(g, A8);
@@ -506,7 +508,7 @@ int CtGwarpOpen(CtGwarp* g, uint8_t* w, uint8_t op, CtSeqStagePic* sp, const uin
   memset(g, 0, sizeof *g);
   if (!rom || romLen < 0x400000) return -1;
   g->rom = rom; g->romLen = romLen; g->op = op;
-  g->entry = op == 0x80 ? 0 : op == 0x81 ? 1 : op == 0x82 ? 2 : 3;               // C0/3FE4-3FFC
+  g->entry = op == FOP_SCREEN_MODE_WARP_0 ? 0 : op == FOP_SCREEN_MODE_WARP_1 ? 1 : op == FOP_SCREEN_MODE_WARP_2 ? 2 : 3;  // C0/3FE4-3FFC
   g->c = op; g->x = 0x06FF; g->y = 0; g->s = 0x06FF;                             // C0/3FD6 LDX #06FF / TXS, A = $DF
   return 0;
 }

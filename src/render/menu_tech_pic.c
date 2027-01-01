@@ -1,6 +1,7 @@
 // menu_tech_pic.c - the drawer of the Tech screen (menu screen 3) (docs/DECOUPLING_PLAN.md, phase P3). It reads its
 // frame part (frame.h) alone, filled once a frame by the screen's own file; no WRAM is read here.
 #include <string.h>
+#include "rom_tables.h"
 #include "menu.h"
 #include "romview.h"
 #include "tables/menu_chrome.h"   // the BG2 chrome's tilemap, for the column's slide
@@ -149,7 +150,7 @@ void CtMenuDrawTech(const CtMenuHost* host, uint8_t* fb, const CtFrameTechMenu* 
   if (f->hand.on) mHandCursor(h, fb, f->hand.x, f->hand.y);
   for (int k = 0; k < 3; k++) {
     const CtFrameTechTarget* o = &f->target[k];
-    if (o->pop >= 0) mItemPopDigits(h, fb, o->pop, f->popDigits, o->popX, o->popY, 0x3FCB9CL);   // C2/8F55's colours
+    if (o->pop >= 0) mItemPopDigits(h, fb, o->pop, f->popDigits, o->popX, o->popY, ROM_RESTORE_POPUP_COLOURS);   // C2/8F55's colours
   }
   if (f->bar[0]) mBarVwf(h, fb, f->bar, f->barX, 180, ctLoaderVwfTone);
   if (f->slide) {

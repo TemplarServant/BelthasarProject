@@ -4,6 +4,7 @@
 #include <time.h>
 #include <stdlib.h>
 #include <string.h>
+#include "field_ops.h"
 #include "ct_cpu_infra.h"
 #include "dma.h"
 #include "ct_shadow.h"
@@ -124,7 +125,8 @@ int runVm(const char* datPath, int scene, int frames) {
   // Printing the engine's map (C0:5D6E + each handler's immediate) lets it be checked against the ROM.
   // The map is not monotonic in the handler address: 0x68 -> C0/41FC `LDA #04`, 0x6A -> C0/4204 `LDA #03`.
   printf("pcloader map (C0:5D6E + each handler's immediate):");
-  { static const int OPS[7] = { 0x57, 0x5C, 0x62, 0x68, 0x6A, 0x6C, 0x6D };
+  { static const int OPS[7] =
+  { FOP_LOAD_CRONO, FOP_LOAD_MARLE, FOP_LOAD_LUCCA, FOP_LOAD_FROG, FOP_LOAD_ROBO, FOP_LOAD_AYLA, FOP_LOAD_MAGUS };
     for (int k = 0; k < 7; k++) printf(" %02X=%d", OPS[k], CtScenePcLoaderId(OPS[k])); }
   printf("\n");
   CtAssetsClose(&a);

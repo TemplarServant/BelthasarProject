@@ -1,5 +1,6 @@
 // world.c -- the overworld engine (bank C2): camera, mover, streaming, entry, ambient-object VM.
 // The map of routines is in world.h; dossiers are disasm/notes/ow_*.md and overworld*.md.
+#include "rom_tables.h"
 #include "world.h"
 #include "ct_owobj.h"   // the ambient-object block ABI (offsets/class shared with field.c)
 #include "lz.h"       // C6/E028: the world scripts' far call into C3/0002 (ct_lz_decompress_bounded)
@@ -1045,8 +1046,8 @@ int CtWorldAnimDescPiece(int desc, int piece, int* dx, int* dy, int* name, int* 
 // interactive lead path: C2/3549 (init), 35D7 (idle: stand), 35CD (the fidget), 3694 (a press: walk), 36DF (blocked:
 // stand). Stand id = C2:39AA[facing], walk id = C2:397F[facing*2 + (+26 & 1)], both +$0C for Magus ($7E2980 = 6).
 // disasm/notes/ow_player_sprite.md.
-static unsigned leadStandId(unsigned facing) { return owRB(0x0239AA + (facing & 3)); }               // C2:39AA
-unsigned leadWalkId(unsigned at) { return owRB(0x02397F + (at & 7)); }                           // C2:397F, facing * 2 + the step
+static unsigned leadStandId(unsigned facing) { return owRB(ROM_LEAD_STAND_POSES + (facing & 3)); }               // C2:39AA
+unsigned leadWalkId(unsigned at) { return owRB(ROM_LEAD_WALK_POSES + (at & 7)); }                           // C2:397F, facing * 2 + the step
 void leadInstall(uint8_t* B, unsigned id) {                     // C2/1CDA
   obPutW(B + OWOBJ_ANIM, CtWorldAnimPtrForId(id));                     // 1CE1 LDA $C3E000,X / STA $000B,X
   B[OWOBJ_ANIMBK] = 0xC3;                                              // 1CEB LDA #C3 / STA $000D,X
@@ -1372,8 +1373,8 @@ void CtWorldSetOp4EHook(CtWorldOp4EHook fn) { g_owWinCall = fn; }
 // C3/0557 through the world's caller convention: the source from the table at $C6:<tbl> + x (3 bytes) into $0300-$0302,
 // the destination $<bank>:<dst> into $0303-$0305, then the packet decompressed there.
 void owFarLzTo(uint8_t* ram, uint8_t bank, uint16_t dst, uint16_t tbl, uint16_t x) {
-  if (!g_owRom || g_owRomLen < 0x60000L + tbl + x + 3) return;
-  uint8_t p[3] = { owRB(0x60000L + tbl + x), owRB(0x60000L + tbl + x + 1), owRB(0x60000L + tbl + x + 2) };
+  if (!g_owRom || g_owRomLen < ROM_BANK_C6 + tbl + x + 3) return;
+  uint8_t p[3] = { owRB(ROM_BANK_C6 + tbl + x), owRB(ROM_BANK_C6 + tbl + x + 1), owRB(ROM_BANK_C6 + tbl + x + 2) };
   ram[WR_LZ_SRC_PTR] = p[0]; ram[WR_LZ_SRC_PTR + 1] = p[1]; ram[WR_LZ_SRC_PTR + 2] = p[2];
   ram[WR_LZ_DEST_PTR] = (uint8_t)dst; ram[WR_LZ_DEST_PTR + 1] = (uint8_t)(dst >> 8); ram[WR_LZ_DEST_PTR + 2] = bank;
   uint32_t a = (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16);
@@ -1461,9 +1462,9 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
     // (E6B4-E6CC, 16-bit).
     case 0xC6E694: {
       unsigned c = ram[WR_RNG_TABLE_CURSOR];
-      unsigned r0 = owRB(0x00FE00 + c);
+      unsigned r0 = owRB(ROM_FIELD_RNG_TBL + c);
       c = (c + 1) & 0xFF;
-      unsigned r1 = owRB(0x00FE00 + c);
+      unsigned r1 = owRB(ROM_FIELD_RNG_TBL + c);
       ram[WR_RNG_TABLE_CURSOR] = (uint8_t)(c + 1);
       ram[0x08] = (uint8_t)(r0 & 0x7F); ram[0x09] = 0; ram[0x0A] = (uint8_t)(r1 & 0x3F); ram[0x0B] = 0;
       unsigned X = obW(ram + 0x4E), e5 = obW(ram + WR_VIEW_COL + 2);
@@ -1477,7 +1478,7 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
     // (E145-E16F). disasm/notes/ow_objvm.md, "Source notes".
     case 0xC6E101: {
       unsigned c = ram[WR_RNG_TABLE_CURSOR];
-      unsigned r0 = owRB(0x00FE00 + c), r1 = owRB(0x00FE00 + ((c + 1) & 0xFF));
+      unsigned r0 = owRB(ROM_FIELD_RNG_TBL + c), r1 = owRB(ROM_FIELD_RNG_TBL + ((c + 1) & 0xFF));
       ram[0x00] = (uint8_t)r1; ram[WR_RNG_TABLE_CURSOR] = (uint8_t)(c + 2);
       unsigned X = obW(ram + 0x4E), b = ram[(X + 0x22) & 0xFFFF], p = r0 * b;
       unsigned a = (p & 0x80) ? ((p >> 8) + 1) & 0xFF : (p >> 8) & 0xFF;            // E125-E132
@@ -1691,7 +1692,7 @@ static const uint8_t* obScript(const uint8_t* ram, uint8_t bank, uint16_t pc, ui
 // disasm/notes/overworld.md, "The tilemap rebuild's direct-page words (C2/09C5)".
 static void owW16(uint8_t* ram, int a, unsigned v) { ram[a] = (uint8_t)v; ram[a + 1] = (uint8_t)(v >> 8); }
 unsigned owRomW(unsigned bankC2off) {
-  long o = 0x020000L + (long)bankC2off;
+  long o = ROM_BANK_C2 + (long)bankC2off;
   return (g_owRom && o + 1 < g_owRomLen) ? (unsigned)(owRB(o) | (owRB(o + 1) << 8)) : 0u;
 }
 static void owRebuildScratch(uint8_t* ram, int bg) {
@@ -2272,7 +2273,7 @@ static int obFadeStep(uint8_t* d, const uint8_t* T) {                  // C2/1FC
   return m;
 }
 int obRowFade(uint8_t* ram, uint8_t* B) {
-  const uint8_t* T = (g_owRom && g_owRomLen >= 0x022062 + 0x40) ? CtRomPtr(g_owRom, g_owRomLen, 0x022062, 0x40) : NULL;   // $C2:2062
+  const uint8_t* T = (g_owRom && g_owRomLen >= ROM_ROW_FADE_STEPS + 0x40) ? CtRomPtr(g_owRom, g_owRomLen, ROM_ROW_FADE_STEPS, 0x40) : NULL;   // $C2:2062
   if (!T) {
     static int said = 0;
     if (!said) { said = 1; fprintf(stderr, "owobj: class $1E38 needs the ROM's $C2:2062 step table -- no ROM, not run\n"); }

@@ -7,6 +7,7 @@
 #include <stddef.h>   // offsetof: the CtWram layout assert
 #include <stdlib.h>
 #include <math.h>
+#include "field_ops.h"
 #include "move.h"
 #include "ct_vm.h"
 #include "ct_need.h"
@@ -99,13 +100,15 @@ static const uint8_t OPLEN[256] = {
 
 int opLen(const uint8_t* b, int o) {
   uint8_t op = b[o];
-  if (op == 0x4E) return 4 + (b[o + 4] | (b[o + 5] << 8));
-  if (op == 0x2E) { uint8_t cm = b[o + 1]; if (cm & 0x40) return 6; if (cm & 0x80) return 3 + (b[o + 3] | (b[o + 4] << 8)); return 2; }
-  if (op == 0x88) { uint8_t c = b[o + 1]; if (c == 0) return 2; if (c == 0x20 || c == 0x30) return 4; if (c >= 0x40 && c < 0x60) return 5; if (c >= 0x80 && c < 0x90) return 2 + (b[o + 2] | (b[o + 3] << 8)); return 2; }
-  if (op == 0xF1) return b[o + 1] == 0 ? 2 : 3;
-  if (op == 0xFF) return (b[o + 1] == 0x90 || b[o + 1] == 0x97) ? 5 : 2;
-  if (op == 0xCD || op == 0xCE) return 3;          // ADD/SUB GOLD: op + 2-byte amount (C0/385B/3874)
-  if (op == 0xCC) return 4;                        // CHECK-GOLD: amount + 1-byte jump (C0/3827)
+  if (op == FOP_COPY_BYTES) return 4 + (b[o + 4] | (b[o + 5] << 8));
+  if (op == FOP_PALETTE_COLOR_EFFECT) { uint8_t cm = b[o + 1]; if (cm & 0x40) return 6; if (cm & 0x80) return 3 + (b[o + 3] | (b[o + 4] << 8)); return 2; }
+  if (op == FOP_OBJ_COLOR_EFFECT) { uint8_t c = b[o + 1]; if (c == 0) return 2; if (c == 0x20 ||
+      c == 0x30) return 4; if (c >= 0x40 && c < 0x60) return 5; if (c >= 0x80 &&
+      c < 0x90) return 2 + (b[o + 2] | (b[o + 3] << 8)); return 2; }
+  if (op == FOP_FADE_COLOR_MATH) return b[o + 1] == 0 ? 2 : 3;
+  if (op == FOP_SCREEN_MODE) return (b[o + 1] == FOP_SCREEN_MODE_IRIS_OPEN || b[o + 1] == FOP_SCREEN_MODE_CIRCLE_OPEN) ? 5 : 2;
+  if (op == FOP_ADD_GOLD || op == FOP_REMOVE_GOLD) return 3;  // ADD/SUB GOLD: op + 2-byte amount (C0/385B/3874)
+  if (op == FOP_IF_HAS_GOLD) return 4;             // CHECK-GOLD: amount + 1-byte jump (C0/3827)
   return OPLEN[op];
 }
 
@@ -155,8 +158,9 @@ int vmSlotTarget(Mem* m, int op, int n) {
 // 5C 62 6A 68 6C 6D -> C0/41E4 41EC 41F4 4204 41FC 420C 4214 = ids 0-6, Crono Marle Lucca Robo Frog Ayla Magus. Not
 // monotonic in the opcode (0x68 is Frog, 0x6A is Robo). pc_loader_id_map_swap.md.
 static int pcSprite(uint8_t op) {
-  switch (op) { case 0x57: return 0; case 0x5C: return 1; case 0x62: return 2; case 0x6A: return 3;
-    case 0x68: return 4; case 0x6C: return 5; case 0x6D: return 6; default: return -1; }
+  switch (op) { case FOP_LOAD_CRONO: return 0; case FOP_LOAD_MARLE: return 1; case FOP_LOAD_LUCCA: return 2;
+      case FOP_LOAD_ROBO: return 3;
+    case FOP_LOAD_FROG: return 4; case FOP_LOAD_AYLA: return 5; case FOP_LOAD_MAGUS: return 6; default: return -1; }
 }
 // Exposed so --vm can print the map: the packed actor table in ct_assets.dat comes from assets/script.py's
 // own copy, so comparing the two sides alone cannot catch a mistake both share.
@@ -246,7 +250,7 @@ void ctAnimSyncActor(CtVmActor* a, const uint8_t* w, int x) {
 // one of them (*h = IP, carry).
 static int vmSharedOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHRet* h) {
   uint8_t* r = m->s; const uint8_t* S = B - hdr; int ip = addr + hdr, X = obj * 2, n = (int)gRomImgLen;
-  if (B[addr] == 0x22) (void)vmSlotTarget(m, 0x22, B[addr + 1]);   // CT_SLOTTRACE's line for 65F4 LDA $97,X (no effect)
+  if (B[addr] == FOP_GET_PARTY_TILE) (void)vmSlotTarget(m, 0x22, B[addr + 1]);  // CT_SLOTTRACE's line for 65F4 LDA $97,X (no effect)
   return CtVmResultFamily(r, gRomImg, n, S, ip, X, h) || CtVmObjQueryFamily(r, gRomImg, n, S, ip, X, h)
       || CtVmObjBranchFamily(r, gRomImg, n, S, ip, X, h) || CtVmPadBranchFamily(r, gRomImg, n, S, ip, X, h)
       || CtVmCaptionFamily(r, gRomImg, n, S, ip, X, h) || CtVmPalOp33(r, gRomImg, n, S, ip, X, h)
@@ -269,7 +273,7 @@ static void vmObjEnableOp(Mem* m, CtVmActor* actors, int nobj, const uint8_t* B,
   uint8_t op = B[addr]; int t = B[addr + 1] / 2;
   CtVmObjEnableFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, obj * 2, h);
   if (t >= nobj) return;
-  if (op == 0x0A) { actors[t].dead = 1; actors[t].draw = 1; }
+  if (op == FOP_REMOVE_OBJECT) { actors[t].dead = 1; actors[t].draw = 1; }
   else actors[t].cadPause = (m->s[FV_OBJ_SCHED_PERIOD + t * 2] & 0x80) ? 1 : 0;
 }
 
@@ -278,8 +282,8 @@ static void vmObjEnableOp(Mem* m, CtVmActor* actors, int nobj, const uint8_t* B,
 static void vmShowOp(Mem* m, CtVmActor* actors, int nobj, const uint8_t* B, int hdr, int addr, int obj) {
   uint8_t op = B[addr]; CtHRet h;
   CtVmShowFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, obj * 2, &h);
-  int t = (op == 0x7C || op == 0x7D) ? B[addr + 1] / 2 : obj;
-  if (t < nobj) actors[t].draw = (op == 0x90 || op == 0x7C) ? 0 : (op == 0x91 || op == 0x7D) ? 1 : 2;
+  int t = (op == FOP_SHOW_OBJECT || op == FOP_HIDE_OBJECT) ? B[addr + 1] / 2 : obj;
+  if (t < nobj) actors[t].draw = (op == FOP_SHOW || op == FOP_SHOW_OBJECT) ? 0 : (op == FOP_HIDE || op == FOP_HIDE_OBJECT) ? 1 : 2;
 }
 
 static int g_initLastOp = -1;   // C0/5906 TXY: the offset of the last op the init runner dispatched (C0/56CB's Y)
@@ -318,8 +322,8 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
   if (initDbg < 0) { const char* e = getenv("CT_INITDBG"); initDbg = e ? atoi(e) : -1; }
   while (addr >= 0 && addr < blen && ops < 6000) {
     uint8_t op = B[addr];
-    if (op != 0x00) g_initLastOp = addr;               // 5900 BEQ / 5906 TXY: every dispatched op
-    if (op != 0x00) vmOpCost(mem, B, blen, addr, obj); // 5910 JSR ($5D6E,X): what it costs, before it runs
+    if (op != FOP_RETURN) g_initLastOp = addr;         // 5900 BEQ / 5906 TXY: every dispatched op
+    if (op != FOP_RETURN) vmOpCost(mem, B, blen, addr, obj); // 5910 JSR ($5D6E,X): what it costs, before it runs
     if (initDbg == obj)
       fprintf(stderr, "[init obj%d] @%04X op=%02X (%02X %02X %02X)" "\n", obj, addr, op,
               addr + 1 < blen ? B[addr + 1] : 0, addr + 2 < blen ? B[addr + 2] : 0, addr + 3 < blen ? B[addr + 3] : 0);
@@ -329,7 +333,7 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
     // Only the 00 ends the ROM's init walk (5900 `LDA $7F2001,X / BEQ ->5915`); the loop ignores every handler's
     // carry (5913 BRA). B1's handler C0/353F is `TYX / INX / CLC`, so inside the walk it is a one-byte step, not a
     // stop. AF / B0 / B2 park in place (C0/3002, C0/3543 TYX / CLC; AF's INX after 3002 only for a non-PC).
-    if (op == 0x00 || op == 0xAF || op == 0xB0 || op == 0xB2) {
+    if (op == FOP_RETURN || op == FOP_PC_CONTROLLER_ONCE || op == FOP_PC_CONTROLLER || op == FOP_HALT) {
       if (stopAddr) { *stopAddr = addr; *stopOp = op; }
       break;
     }
@@ -337,91 +341,102 @@ static void runFunc(const uint8_t* B, int blen, int hdr, int obj, int nobj, int 
     // C0/58ED dispatches every op through the event table (5910 JSR / 5913 BRA). An op with no arm here is stepped
     // over by its length (live_vm_op_gaps.md).
     else if (vmSharedOp(mem, B, hdr, addr, obj, &sh)) nxt = sh.ip - hdr;
-    else if (op == 0x0A || op == 0x0B || op == 0x0C) {
+    else if (op == FOP_REMOVE_OBJECT || op == FOP_PAUSE_OBJECT || op == FOP_RESUME_OBJECT) {
       vmObjEnableOp(mem, actors, nobj, B, hdr, addr, obj, &sh);
     }
-    else if (op == 0x89 || op == 0x8A) vmSpeedOp(mem, B, hdr, addr, obj);   // fn0 sets it then RETURNs (scene 13's kids `89 28`)
-    else if (op >= 0xC7 && op <= 0xCE && op != 0xC8) { int ni; CtVmItemFamily(mem->s, B - hdr, addr + hdr, &ni); nxt = ni - hdr; }
-    else if (op == 0xCF || op == 0xD0 || op == 0xD1 || op == 0xD3 || op == 0xD4 || op == 0xD5 || op == 0xD6 || op == 0xD7 ||
-             op == 0xF8 || op == 0xF9 || op == 0xFA) {
+    else if (op == FOP_SET_SPEED || op == FOP_SET_SPEED_LOCAL) vmSpeedOp(mem, B, hdr, addr, obj);  // fn0 sets it then RETURNs (scene 13's kids `89 28`)
+    else if (op >= FOP_ADD_ITEM_LOCAL && op <= FOP_REMOVE_GOLD &&
+        op != FOP_OPEN_MENU) { int ni; CtVmItemFamily(mem->s, B - hdr, addr + hdr, &ni); nxt = ni - hdr; }
+    else if (op == FOP_IF_PC_IN_ROSTER || op == FOP_ADD_PC_TO_RESERVE || op == FOP_REMOVE_PC_FROM_ROSTER ||
+        op == FOP_ADD_PC_TO_PARTY || op == FOP_MOVE_PC_TO_RESERVE || op == FOP_EQUIP_ITEM || op == FOP_DROP_PC_FROM_PARTY ||
+        op == FOP_COUNT_ITEM ||
+             op == FOP_HEAL_ALL_PCS || op == FOP_HEAL_ALL_PCS_HP || op == FOP_HEAL_ALL_PCS_MP) {
       CtHRet pg; pg.ip = addr + hdr; pg.carry = 1; pg.ok = 0;
       CtVmPartyGateFamily(mem->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, &pg);
       nxt = pg.ip - hdr;
     }
-    else if (op == 0xE4) {                               // C0/3D97: the copy on the WRAM map, and the host's copy of it
+    else if (op == FOP_COPY_TILES) {                     // C0/3D97: the copy on the WRAM map, and the host's copy of it
       if (sc) ctTileCopyQueue(sc, B[addr + 1], B[addr + 2], B[addr + 3], B[addr + 4], B[addr + 5], B[addr + 6], B[addr + 7]);
       CtVmTileCopyE4(mem->s, B - hdr, addr + hdr);
     }
     // The four staging sound ops (fn0 can stage sound, e.g. loc 271's bell). Effect only; `nxt` is opLen's.
-    else if (op == 0xE8 || op == 0xEA || op == 0xEB || op == 0xEC) (void)vmSoundStage(mem, blen, B, hdr, addr, 12);   // init pass: the cost is not consumed here
+    else if (op == FOP_PLAY_SOUND || op == FOP_PLAY_SONG || op == FOP_FADE_MUSIC || op == FOP_SOUND_COMMAND) (void)vmSoundStage(mem, blen, B, hdr, addr, 12);   // init pass: the cost is not consumed here
     // 0x10-0x16 / 0x18 (the jumps and the compare-and-branch ops) are in vmSharedOp above: CtVmJumpCmpFamily.
     // 0x19/0x1C/0x1A (C0/653B / 654E / 6568) are in vmSharedOp above: the result word $7F0A80,X and the case on
     // its low byte.
-    else if (op == 0xD2) {                               // party-membership test (C0/38E8 -> C2/8C36 mode 0):
+    else if (op == FOP_IF_PC_IN_PARTY) {                 // party-membership test (C0/38E8 -> C2/8C36 mode 0):
       int pc = B[addr + 1], present = 0;                 // scan the 3 active-party char ids
       for (int k = 0; k < 3; k++) if (r8(mem, (int)WRAM_AT(BR_PARTY_CHAR_ID) + k) == pc) { present = 1; break; }
       if (!present) nxt = addr + 2 + B[addr + 2];        // absent -> jump; present falls through (addr+3)
       CtVmC2Epilogue(mem->s, gRomImg, (int)gRomImgLen);  // C2/834D after the leaf, as step()'s arm runs it
     }
     // The local INC/DEC/SET 0x71-0x77 (C0/6C69..6CF0) through move.c's CtVmLocalIncFamily, as step() does.
-    else if (op == 0x71 || op == 0x72 || op == 0x73 || op == 0x75 || op == 0x76 || op == 0x77) {
+    else if (op == FOP_LOCAL_INC_BYTE || op == FOP_LOCAL_INC_WORD || op == FOP_LOCAL_DEC_BYTE || op == FOP_LOCAL_SET_ONE_BYTE ||
+        op == FOP_LOCAL_SET_ONE_WORD || op == FOP_LOCAL_SET_ZERO_BYTE) {
       int ni = addr + hdr; CtVmLocalIncFamily(mem->s, B - hdr, addr + hdr, &ni);
     }
     // The variable grid, 0x50-0x56/0x58/0x59 (C0/68C6..6A11, local words little-endian), through move.c's
     // CtVmVarFamily, the same call step() makes.
-    else if ((op >= 0x50 && op <= 0x56) || op == 0x58 || op == 0x59) {   // the whole grid (0x57 is a PC loader)
+    else if ((op >= FOP_LOCAL_SET_WORD && op <= FOP_GLOBAL_SET_BYTE) || op == FOP_GLOBAL_FROM_LOCAL_BYTE ||
+        op == FOP_GLOBAL_FROM_LOCAL_WORD) {   // the whole grid (0x57 is a PC loader)
       int ni = addr + hdr;
       CtVmVarFamily(mem->s, B - hdr, addr + hdr, &ni);    // lengths = opLen's; nxt stays
     }
     // The pointer read 0x48/0x49 and the local arithmetic (C0/6792..67C7, C0/6A1F..6C68): the same calls step() makes.
-    else if (op == 0x48 || op == 0x49) { int ni = addr + hdr; CtVmReadPtrFamily(mem->s, B - hdr, addr + hdr, &ni); }
+    else if (op == FOP_LOCAL_PEEK_BYTE ||
+        op == FOP_LOCAL_PEEK_WORD) { int ni = addr + hdr; CtVmReadPtrFamily(mem->s, B - hdr, addr + hdr, &ni); }
     // ...and the poke family 0x4A-0x4D (C0/67D7..6829).
-    else if (op >= 0x4A && op <= 0x4D) { int ni = addr + hdr; CtVmPokeFamily(mem->s, B - hdr, addr + hdr, &ni); }
-    else if (op == 0x5B || op == 0x5E || op == 0x5F || op == 0x60 || op == 0x61 || op == 0x63 || op == 0x64 ||
-             op == 0x67 || op == 0x69 || op == 0x6B || op == 0x6F) {
+    else if (op >= FOP_POKE_BYTE &&
+        op <= FOP_POKE_LOCAL_WORD) { int ni = addr + hdr; CtVmPokeFamily(mem->s, B - hdr, addr + hdr, &ni); }
+    else if (op == FOP_LOCAL_ADD_BYTE || op == FOP_LOCAL_ADD_LOCAL_WORD || op == FOP_LOCAL_SUB_BYTE || op == FOP_LOCAL_SUB_WORD ||
+        op == FOP_LOCAL_SUB_LOCAL_BYTE || op == FOP_LOCAL_SET_BIT || op == FOP_LOCAL_CLEAR_BIT ||
+             op == FOP_LOCAL_AND_BYTE || op == FOP_LOCAL_OR_BYTE || op == FOP_LOCAL_XOR_BYTE || op == FOP_LOCAL_SHIFT_RIGHT) {
       int ni = addr + hdr;
       CtVmLocalArithFamily(mem->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, &ni);
     }
     // The object loaders 0x57-0x6D / 0x80 (the PCs), 0x81 / 0x82 (the NPCs) and 0x83 (a field enemy): move.c's
     // CtVmLoaderFamily, the graded body, and the C fields from its stores (vmLoaderOp). The lead PC's placement is the
     // host's here (sc NULL).
-    else if (pcSprite(op) >= 0 || (op >= 0x80 && op <= 0x83)) vmLoaderOp(NULL, mem, a, B, hdr, addr, obj);
-    else if (op == 0x8B || op == 0x8C || op == 0x8D) vmPlaceOp(mem, a, B, hdr, addr, obj);   // C0/4B74 / 4BC3 / 4C27 (see vmPlaceOp)
-    else if (op == 0x0F || op == 0x17 || op == 0x1B || op == 0x1D || op == 0xA6 || op == 0xA7 ||   // C0/5535..5593 ->
-             op == 0x1E || op == 0x1F || op == 0x25 || op == 0x26) {                                  //   the 554B tail
+    else if (pcSprite(op) >= 0 || (op >= FOP_LOAD_PC && op <= FOP_LOAD_ENEMY)) vmLoaderOp(NULL, mem, a, B, hdr, addr, obj);
+    else if (op == FOP_PLACE_AT_TILE || op == FOP_PLACE_AT_TILE_LOCAL || op == FOP_PLACE_AT_POS) vmPlaceOp(mem, a, B, hdr, addr, obj);   // C0/4B74 / 4BC3 / 4C27 (see vmPlaceOp)
+    else if (op == FOP_FACE_UP || op == FOP_FACE_DOWN || op == FOP_FACE_LEFT || op == FOP_FACE_RIGHT || op == FOP_SET_FACING ||
+        op == FOP_SET_FACING_LOCAL ||   // C0/5535..5593 ->
+             op == FOP_OBJECT_FACE_UP || op == FOP_OBJECT_FACE_DOWN || op == FOP_OBJECT_FACE_LEFT || op == FOP_OBJECT_FACE_RIGHT) {  //   the 554B tail
       int ni, tg; CtVmFacingFamily(mem->s, B - hdr, addr + hdr, obj * 2, &ni, &tg);   // $1600 + STZ $1601 (move.c)
       if (tg / 2 < nobj) actors[tg / 2].facing = mem->s[FV_OBJ_FACING + tg] & 3; }          // the C mirror the renderer reads
-    else if (op == 0x8E) vmPlaceOp(mem, a, B, hdr, addr, obj);   // C0/4C74: $0F80 + the $0C00/$0C01 halves
+    else if (op == FOP_SET_SPRITE_PRIORITY) vmPlaceOp(mem, a, B, hdr, addr, obj);  // C0/4C74: $0F80 + the $0C00/$0C01 halves
     // Op 0x84, C0/4867: `INY / TYX / LDA $7F2001,X / LDX $6D / STA $1B01,X`, the whole operand byte into the
     // solidity byte the object-solid scan reads (C0/5BDB). Nearly every `84` lives in fn0.
-    else if (op == 0x84 || op == 0x87 || op == 0x08 || op == 0x09) vmObjByteOp(mem, a, B, hdr, addr, obj);   // C0/4867 / 4876 / 6240 / 624B (see vmObjByteOp)
+    else if (op == FOP_SET_SOLID || op == FOP_SET_SCRIPT_PERIOD || op == FOP_REFUSE_CALLS || op == FOP_ACCEPT_CALLS) vmObjByteOp(mem, a, B, hdr, addr, obj);   // C0/4867 / 4876 / 6240 / 624B (see vmObjByteOp)
     // Op 0x0D writes the byte too: nearly every `0D` lives in fn0, and C0/5BA0 reads $1C80.
-    else if (op == 0x0D || op == 0x0E) vmObjByteOp(mem, a, B, hdr, addr, obj);   // C0/6295 / 62A4 (see vmObjByteOp)
+    else if (op == FOP_SET_COLLISION_FLAGS || op == FOP_SET_SNAP_FLAGS) vmObjByteOp(mem, a, B, hdr, addr, obj);  // C0/6295 / 62A4 (see vmObjByteOp)
     // 0x21 / 0x22 (GetObjCoords, C0/65AA / 65EB) and 0x2D (C0/66A5) are move.c's CtVmObjQueryFamily / CtVmPadBranchFamily,
     // through vmSharedOp above.
-    else if (op == 0xA8 || op == 0xA9) vmFaceToOp(mem, a, B, hdr, addr, obj);   // face toward object / PC (C0/55A0/5605)
+    else if (op == FOP_FACE_OBJ || op == FOP_FACE_PARTY) vmFaceToOp(mem, a, B, hdr, addr, obj);  // face toward object / PC (C0/55A0/5605)
     // Op 0xE3, C0/3C05 `LDA $7F2001,X / STA $1F` (D = $0100): the byte is the op's whole effect, here as in step().
-    else if (op == 0xE3) { vmObjByteOp(mem, a, B, hdr, addr, obj); if (explore) *explore = mem->s[FR_PLAYER_CONTROL] ? 1 : 0; }   // C0/3C05
-    else if (op == 0xF0) { CtHRet fh; vmFadeOp(mem, B, hdr, addr, obj, &fh);   // screen fade (C0/3CD0, see vmFadeOp): high
+    else if (op == FOP_SET_PLAYER_CONTROL) { vmObjByteOp(mem, a, B, hdr, addr, obj); if (explore) *explore = mem->s[FR_PLAYER_CONTROL] ? 1 : 0; }   // C0/3C05
+    else if (op == FOP_FADE_BRIGHTNESS) { CtHRet fh; vmFadeOp(mem, B, hdr, addr, obj, &fh);  // screen fade (C0/3CD0, see vmFadeOp): high
       if (bright) {                                       // nibble = the target, low = the speed; speed 0 = instant
         int tg = (B[addr + 1] >> 4) & 0xF;
         if ((B[addr + 1] & 0x0F) == 0) bright[0] = tg;    // 3CF9 STA $19
         bright[1] = tg;                                   // armed: ticks toward the target (C0/1F24)
       } }
     // Anim ops in fn0 set the object's standing anim (fn0 sets it and returns; the runtime never reaches it).
-    else if (op == 0xAA || op == 0xAB || op == 0xAC || op == 0xAE || op == 0xB3 || op == 0xB4 || op == 0xB7) {
+    else if (op == FOP_ANIM_LOOP || op == FOP_ANIM_ONCE || op == FOP_ANIM_FRAME || op == FOP_ANIM_AUTO || op == FOP_ANIM_LOOP_0 ||
+        op == FOP_ANIM_LOOP_1 || op == FOP_ANIM_REPEAT) {
       // The handlers' stores ($1680/$1681/$1601/$1780/$1781/$1301,X, $7F0B01,X) through move.c's CtVmAnimFamily;
       // the renderer's C fields are derived from those bytes. The init pass ignores the carry (it never parks).
       CtHRet ah; ah.ip = addr; ah.carry = 1; ah.ok = 0;
       CtVmAnimFamily(mem->s, B, addr, obj * 2, &ah);
       ctAnimSyncActor(a, (const uint8_t*)mem, obj * 2);
     }
-    else if (op == 0x90 || op == 0x91 || op == 0x7E || op == 0x7C || op == 0x7D) vmShowOp(mem, actors, nobj, B, hdr, addr, obj);
-    else if (op == 0x2E) {                             // C0/4A4E: the shared body (move.c CtVmColorSlotOp) arms the $0520
+    else if (op == FOP_SHOW || op == FOP_HIDE || op == FOP_HIDE_SELF_FOR_BATTLE || op == FOP_SHOW_OBJECT ||
+        op == FOP_HIDE_OBJECT) vmShowOp(mem, actors, nobj, B, hdr, addr, obj);
+    else if (op == FOP_PALETTE_COLOR_EFFECT) {         // C0/4A4E: the shared body (move.c CtVmColorSlotOp) arms the $0520
       CtHRet cs; cs.ip = nxt; cs.carry = 1; cs.ok = 0; //   record / copies the blob; this runner ignores the carry
       CtVmColorSlotOp(mem->s, B - hdr, addr + hdr, &cs);
       nxt = cs.ip - hdr; }                             // (the ROM's IP is $7F:2001-relative: body offset + header)
-    else if (op == 0x88) {                             // C0/4892: the shared body (move.c CtVmColorFx) arms the $0520
+    else if (op == FOP_OBJ_COLOR_EFFECT) {             // C0/4892: the shared body (move.c CtVmColorFx) arms the $0520
       CtHRet cf; cf.ip = nxt; cf.carry = 1; cf.ok = 0; //   record / uploads the blob / restores; this runner ignores the
       CtVmColorFx(mem->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, obj * 2, &cf);   // carry (C0/5910 / 5913)
       nxt = cf.ip - hdr;                               // (the ROM's IP is $7F:2001-relative: body offset + header)
@@ -513,8 +528,8 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
   { dbgFlags(); if (gEnvTrace && obj == gEnvTraceObj)   // CT_VMTRACE: trace one object's ops
       fprintf(stderr, "  [vm obj%d blen=%d rawloc=%d story=%d] @%04X op=%02X (%02X %02X %02X)\n", obj,
               sc->blen, m->s[MR_FIELD_LOCATION] | (m->s[MR_FIELD_LOCATION + 1] << 8), m->g[0], addr, op, B[addr+1], B[addr+2], B[addr+3]); }
-  if (op == 0x8E) { vmPlaceOp(sc->mem, a, B, sc->header, addr, obj); return; }   // C0/4C74 (see vmPlaceOp)
-  if (op == 0xF0) {                                      // screen fade (see runFunc and vmFadeOp)
+  if (op == FOP_SET_SPRITE_PRIORITY) { vmPlaceOp(sc->mem, a, B, sc->header, addr, obj); return; }  // C0/4C74 (see vmPlaceOp)
+  if (op == FOP_FADE_BRIGHTNESS) {                       // screen fade (see runFunc and vmFadeOp)
     CtHRet fh; vmFadeOp(m, B, sc->header, addr, obj, &fh);
     int tg = (B[addr + 1] >> 4) & 0xF;
     if ((B[addr + 1] & 0x0F) == 0) sc->bright = tg;      // 3CF9 STA $19
@@ -524,15 +539,15 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
   // Op 0x87, script speed, C0/4876: $D9 = operand + 1 (8-bit), ORed with the pause bit of $1000,X and stored to both
   // $1000,X and $1001,X (4886); the second store (C0/488B) re-arms the countdown the queue build (C0/00C1) already
   // reloaded this frame. IP +2, SEC. frame_wiring.md.
-  if (op == 0x87) { vmObjByteOp(m, a, B, sc->header, addr, obj);   // see vmObjByteOp
+  if (op == FOP_SET_SCRIPT_PERIOD) { vmObjByteOp(m, a, B, sc->header, addr, obj);  // see vmObjByteOp
     if (obj >= 0 && obj < sc->nobj) sc->st[obj].dc = m->s[FV_OBJ_SCHED_PERIOD + obj * 2];   // keep the shadow in step
     return;
   }
-  if (op == 0x84) { vmObjByteOp(m, a, B, sc->header, addr, obj); return; }   // $1B01,X solidity (C0/4867, see vmObjByteOp)
+  if (op == FOP_SET_SOLID) { vmObjByteOp(m, a, B, sc->header, addr, obj); return; }  // $1B01,X solidity (C0/4867, see vmObjByteOp)
   // 0x21 / 0x22 (GetObjCoords, C0/65AA / C0/65EB: `TAX / LDA $1801,X / STA $D9 / LDA $1881,X / STA $DB`, then the two
   // locals, X first) run move.c's CtVmObjQueryFamily through vmSharedOp: the tile bytes as the pass finds them (last frame's
   // commit; the frame's own step lands later, at C0/A810), for any offset the operand names. field_party_slot_table.md.
-  if (op == 0xA8 || op == 0xA9) {                            // face toward object / PC (C0/55A0/5605): one body for
+  if (op == FOP_FACE_OBJ || op == FOP_FACE_PARTY) {          // face toward object / PC (C0/55A0/5605): one body for
     // 0xA8 (`55A4 LDA $7F2001,X / 55A8 TAX`, the object offset) and 0xA9 (`560E LDA $97,X`, the offset at $0197 + operand),
     // move.c's CtVmFaceToFamily (vmFaceToOp); the frame timer restarts on every visit (55F8 STZ $1601,X).
     vmFaceToOp(m, a, B, sc->header, addr, obj);
@@ -543,37 +558,40 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
   // pass run move.c's CtVmWramOpFamily through vmSharedOp (F11). 0x48/0x49 (C0/6792/67C7) and 0x4A-0x4D (C0/67D7..6829)
   // are not here either: step() hands them to move.c's CtVmReadPtrFamily / CtVmPokeFamily.
   // Ops 0x89/0x8A set $1A00 (the fair race's speeds come from these, driven by op 0x7F's random draws).
-  if (op == 0x89 || op == 0x8A) vmSpeedOp(m, B, sc->header, addr, obj);   // C0/4B49 / 4B58
+  if (op == FOP_SET_SPEED || op == FOP_SET_SPEED_LOCAL) vmSpeedOp(m, B, sc->header, addr, obj);  // C0/4B49 / 4B58
   // The local INC/DEC/SET 0x71-0x77 (C0/6C69..6CF0), 8- and 16-bit: move.c's CtVmLocalIncFamily.
-  else if (op == 0x71 || op == 0x72 || op == 0x73 || op == 0x75 || op == 0x76 || op == 0x77) {
+  else if (op == FOP_LOCAL_INC_BYTE || op == FOP_LOCAL_INC_WORD || op == FOP_LOCAL_DEC_BYTE || op == FOP_LOCAL_SET_ONE_BYTE ||
+      op == FOP_LOCAL_SET_ONE_WORD || op == FOP_LOCAL_SET_ZERO_BYTE) {
     int ni; CtVmLocalIncFamily(m->s, B - sc->header, addr + sc->header, &ni);
   }
-  else if (op == 0x5A) { CtHRet h5; CtVmStageFamily(m->s, gRomImg, (int)gRomImgLen, B - sc->header, addr + sc->header, obj * 2, &h5); }   // C0/6A12
+  else if (op == FOP_SET_STORY) { CtHRet h5; CtVmStageFamily(m->s, gRomImg, (int)gRomImgLen, B - sc->header, addr + sc->header, obj * 2, &h5); }   // C0/6A12
   // The variable grid 0x50-0x59 and the local arithmetic 0x5B-0x6F (C0/6A1F..6C68, the rubber-band's 0x6F shift
   // included) are not here: step() hands them to move.c's CtVmVarFamily / CtVmLocalArithFamily.
   // C0/6299 `LDA $7F2001,X / LDX $6D / STA $1C80,X` and C0/62AE `STA $1C81,X`: the whole operand byte, the storage
   // C0/5BA0, C0/ADA1 and the movers' arrivals read.
-  else if (op == 0x0D || op == 0x0E) vmObjByteOp(m, a, B, sc->header, addr, obj);
+  else if (op == FOP_SET_COLLISION_FLAGS || op == FOP_SET_SNAP_FLAGS) vmObjByteOp(m, a, B, sc->header, addr, obj);
   // The object loaders (0x57-0x6D / 0x80 the PCs, 0x81 / 0x82 the NPCs, 0x83 a field enemy): move.c's CtVmLoaderFamily,
   // the graded body; vmLoaderOp mirrors the C fields from its stores.
-  else if (pcSprite(op) >= 0 || (op >= 0x80 && op <= 0x83)) vmLoaderOp(sc, m, a, B, sc->header, addr, obj);
+  else if (pcSprite(op) >= 0 || (op >= FOP_LOAD_PC && op <= FOP_LOAD_ENEMY)) vmLoaderOp(sc, m, a, B, sc->header, addr, obj);
   // The ROM stores X at the tile centre ($1800 low = 0x80, e.g. tile 26 -> 0x1A80 = 424.0) and Y at the foot
   // ($1880 low = 0xFF = anchor - 1/16); op 0x8D (C0/4C27) stores the script's raw words, with no foot anchor (a -1/16
   // there would cross a tile boundary on a tile-aligned word, which the C0/A947 camera-window test reads).
-  else if (op == 0x8B || op == 0x8C || op == 0x8D) { vmPlaceOp(m, a, B, sc->header, addr, obj);   // see vmPlaceOp
+  else if (op == FOP_PLACE_AT_TILE || op == FOP_PLACE_AT_TILE_LOCAL ||
+      op == FOP_PLACE_AT_POS) { vmPlaceOp(m, a, B, sc->header, addr, obj);   // see vmPlaceOp
     if (obj == sc->playerObj) { g_leadPlaceSeq++; if (g_leadHeld == obj + 1) g_leadHeld = 0; } }
-  else if (op == 0x0F || op == 0x17 || op == 0x1B || op == 0x1D || op == 0xA6 || op == 0xA7 ||   // C0/5535..5593 -> the
-           op == 0x1E || op == 0x1F || op == 0x25 || op == 0x26) {                                  //   554B tail (move.c)
+  else if (op == FOP_FACE_UP || op == FOP_FACE_DOWN || op == FOP_FACE_LEFT || op == FOP_FACE_RIGHT || op == FOP_SET_FACING ||
+      op == FOP_SET_FACING_LOCAL ||   // C0/5535..5593 -> the
+           op == FOP_OBJECT_FACE_UP || op == FOP_OBJECT_FACE_DOWN || op == FOP_OBJECT_FACE_LEFT || op == FOP_OBJECT_FACE_RIGHT) {  //   554B tail (move.c)
     int ni, tg; CtVmFacingFamily(m->s, B - sc->header, addr + sc->header, obj * 2, &ni, &tg);
     if (tg / 2 < sc->nobj) sc->actors[tg / 2].facing = m->s[FV_OBJ_FACING + tg] & 3; }
   // SHOW / HIDE / REMOVE share one tail, C0/4CD9, which writes $1A81,X: op 0x90 C0/4CD5 #01, op 0x91 C0/4CE0 #00, op 0x7E
   // C0/4CE6 #80, and the cross-object 0x7C (C0/4CEC, #01) / 0x7D (C0/4CF9, #00) on the operand's object. The activation
   // pass tests it (C0/A894: hidden or removed -> not activated). move.c's CtVmShowFamily, the graded body (vmShowOp).
-  else if (op == 0x90 || op == 0x91 || op == 0x7E || op == 0x7C || op == 0x7D)
+  else if (op == FOP_SHOW || op == FOP_HIDE || op == FOP_HIDE_SELF_FOR_BATTLE || op == FOP_SHOW_OBJECT || op == FOP_HIDE_OBJECT)
     vmShowOp(sc->mem, sc->actors, sc->nobj, B, sc->header, addr, obj);
   // Op 0x88, colour effect (C0/4892): cmd 0x20-0x5F allocates the per-object effect slot (sets $7F0B80,X),
   // cmd 0 closes it. The blob form (0x80-0x8F) only copies palette data; it does not set the ref.
-  else if (op == 0x88) {
+  else if (op == FOP_OBJ_COLOR_EFFECT) {
     uint8_t c = B[addr + 1];
     if (c == 0) {                 // close (C0/48C0): clear the slot ref + restore the palette.
       a->colorFx = 0;
@@ -682,7 +700,7 @@ static void vmPartyRelease(void* c, int x8) {
   vmTicketStop(sc, o);                                              // 32FB STZ $1A80,X / 32FE STZ $1A01,X
   sc->vecMove[o] = 0;
   // 0xD9's walk is a new move: the conga's handover must not clear it again
-  if (x->op == 0xD9) sc->folRoamPrev[o] = 0;
+  if (x->op == FOP_WALK_PARTY_TO_TILES) sc->folRoamPrev[o] = 0;
 }
 static int vmPartyWalkOp(CtScene* sc, CtSS* s, const uint8_t* B, int addr, int obj) {
   Mem* m = sc->mem; uint8_t* r = m->s; int hdr = sc->header;
@@ -696,7 +714,7 @@ static int vmPartyWalkOp(CtScene* sc, CtSS* s, const uint8_t* B, int addr, int o
   int ctl = r[FR_PLAYER_CONTROL];
   CtVmPartyWalkFamily(r, B - hdr, addr + hdr, &hk, &h);
   if (ctl && !r[FR_PLAYER_CONTROL]) sc->explore = 0;                           // 32C8 STZ $1F
-  if (B[addr] == 0xD9)
+  if (B[addr] == FOP_WALK_PARTY_TO_TILES)
     for (int k = 0; k < 3; k++)
       for (int q = 0; q < 4; q++) if (q != 2)
         sc->raw[SCRIPT_AT(FV_WALK_PROGRAM_TILE) + 0x20 * k + q] = r[FV_WALK_PROGRAM_TILE + 0x20 * k + q];
@@ -938,7 +956,7 @@ static void vmSchedRead(CtScene* sc, int o) {
 static int vmSchedOp(CtScene* sc, CtSS* s, const uint8_t* B, int addr, int obj) {
   uint8_t* r = sc->mem->s; int hdr = sc->header, X = obj * 2; uint8_t op = B[addr];
   CtHRet h;
-  if (op == 0x00) {
+  if (op == FOP_RETURN) {
     // A function this runner started on an idle object saved no IP for it (the ROM saves the 00 that object parks on,
     // at level 7): the scan's level-7 slot is then this 00, which parks the same way.
     int any = 0;
@@ -955,8 +973,8 @@ static int vmSchedOp(CtScene* sc, CtSS* s, const uint8_t* B, int addr, int obj) 
     s->addr = h.ip - hdr;
     return 0;                                       // 5FB1 SEC: the runner keeps going
   }
-  int arg = B[addr + 1], tx = (op >= 0x05) ? ctVmPartySlotTarget(r, arg) : arg;   // 61F2 / 6207 / 6225 LDA $97,X
-  if (op >= 0x05) (void)vmSlotTarget(sc->mem, op, arg);                            // (CT_SLOTTRACE's line)
+  int arg = B[addr + 1], tx = (op >= FOP_CALL_PARTY) ? ctVmPartySlotTarget(r, arg) : arg;  // 61F2 / 6207 / 6225 LDA $97,X
+  if (op >= FOP_CALL_PARTY) (void)vmSlotTarget(sc->mem, op, arg);                  // (CT_SLOTTRACE's line)
   int t = (!(tx & 0x81) && tx / 2 < sc->nobj) ? tx / 2 : -1;
   int p0 = -1;
   if (t >= 0) { vmSchedPublish(sc, t); p0 = r[FV_OBJ_LEVEL + tx]; }
@@ -981,28 +999,30 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   if (sc->seqHas || sc->warpReq) return 1;
   if (addr < 0 || addr >= blen) { s->addr = -1; return 1; }
   uint8_t op = B[addr]; int ln = opLen(B, addr);
-  if (obj >= 0 && obj < 64) sc->atB0[obj] = (op == 0xB0 || op == 0xAF);   // both run C0/3002 (0xAF: C0/2FFD)
-  if (obj >= 0 && obj < 64 && (op == 0xB0 || op == 0xAF)) g_ranB0[obj] = 1;
+  if (obj >= 0 && obj < 64) sc->atB0[obj] = (op == FOP_PC_CONTROLLER || op == FOP_PC_CONTROLLER_ONCE);  // both run C0/3002 (0xAF: C0/2FFD)
+  if (obj >= 0 && obj < 64 && (op == FOP_PC_CONTROLLER || op == FOP_PC_CONTROLLER_ONCE)) g_ranB0[obj] = 1;
   { dbgFlags(); if (gEnvTraceAll && (obj == gEnvTraceAllObj || gEnvTraceAllObj < 0))   // CT_VMTRACE_ALL: every op; <0 = all objs
       fprintf(stderr, "  [run obj%d] t%d @%04X op=%02X p%d\n", obj, gVmTick, addr, op, s->prio); }
   if (gEnvTrace &&
-      (op == 0xE3 || (op >= 0x02 && op <= 0x07) || op == 0x96 || op == 0xA0 ||
-       op == 0xE4 || op == 0xE5 || op == 0x8E || op == 0x7C || op == 0x7D ||
-       op == 0x90 || op == 0x91 ||
-       ((op == 0xAA || op == 0xAB || op == 0xB7 || op == 0xAC) && obj == 1))) {
+      (op == FOP_SET_PLAYER_CONTROL || (op >= FOP_CALL && op <= FOP_CALL_PARTY_WAIT_END) || op == FOP_WALK_TO_TILE ||
+          op == FOP_MOVE_TO_TILE ||
+       op == FOP_COPY_TILES || op == FOP_COPY_TILES_REDRAW || op == FOP_SET_SPRITE_PRIORITY || op == FOP_SHOW_OBJECT ||
+           op == FOP_HIDE_OBJECT ||
+       op == FOP_SHOW || op == FOP_HIDE ||
+       ((op == FOP_ANIM_LOOP || op == FOP_ANIM_ONCE || op == FOP_ANIM_REPEAT || op == FOP_ANIM_FRAME) && obj == 1))) {
     fprintf(stderr, "[vm f%d] obj%d %04X:", gVmTick, obj, addr);
     for (int k = 0; k < ln && k < 8; k++) fprintf(stderr, " %02X", B[addr + k]);
     fprintf(stderr, "\n");
   }
   if (addr + ln > blen) { s->addr = -1; return 1; }
   int nxt = addr + ln;
-  if (op == 0x00) {
+  if (op == FOP_RETURN) {
     // C0/5F74, the return: move.c's CtVmSchedFamily (vmSchedOp). Level 7 parks on the op (5F7B BEQ ->5FB3 TYX / CLC);
     // below it the level's saved slot is cleared and $1C00,X climbs to the first non-zero slot, whose IP the runner
     // goes on at in this visit (5FB1 SEC, 5AB6 DEC $67). vm_return_visit.md.
     return vmSchedOp(sc, s, B, addr, obj);
   }
-  if (op == 0xB0 || op == 0xAF) {                // the PC controller, C0/3002 (0xAF: C0/2FFD): move.c's CtVmPlayerCtlFamily
+  if (op == FOP_PC_CONTROLLER || op == FOP_PC_CONTROLLER_ONCE) {  // the PC controller, C0/3002 (0xAF: C0/2FFD): move.c's CtVmPlayerCtlFamily
     // The body makes the $0138 early-out, the 3009 STY $C7 spill, the $1A01,X arm and the followers' C0/A26B / A2CE; the
     // lead's arm (3040-3054) is this runner's own, because the host steps the lead (CtPlayerControl, C0/881E) and its
     // timing against this pass is the host's. (A staged op 0xE0 commits in the $0119 fade drain in CtSceneTick; the
@@ -1011,7 +1031,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     CtVmPlayerCtlHooks hk = { vmPcCtlLead, vmPcCtlFollower, &cx };
     CtHRet h;
     CtVmPlayerCtlFamily(sc->mem->s, gRomImg, (int)gRomImgLen, B - sc->header, addr + sc->header, obj * 2, &hk, &h);
-    if (op == 0xAF) s->addr = nxt;                           // C0/2FFD's INX
+    if (op == FOP_PC_CONTROLLER_ONCE) s->addr = nxt;         // C0/2FFD's INX
     return 1;
   }
   // Ops 0xB1 / 0xB2 (C0/353F / 3543, the plain yields: step over / park, CLC) are in vmSharedOp below: CtVmYieldFamily.
@@ -1023,20 +1043,20 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
       // parks on $1D00 (CtSceneCameraSeekTick, C0/91AC; battle_entry_camera.md A.2).
       // Op 0xD8 (the battle request, C0/3A83, move.c's CtVmBattleReqFamily) issues with STZ $1F (3AA8) the same way: the
       // request's consumer is the field tick (field.c, C0/1770-18D6); without one (ct.exe --vmdiff) the op parks forever.
-      if (op == 0xE7) sc->explore = sc->mem->s[FR_PLAYER_CONTROL] ? 1 : 0;
-      if (op == 0xD8 && !(o117 & 0x01) && (sc->mem->s[FR_TRANSFER_REQ] & 0x01)) sc->explore = 0;   // only the issuing visit
+      if (op == FOP_SCROLL_TO) sc->explore = sc->mem->s[FR_PLAYER_CONTROL] ? 1 : 0;
+      if (op == FOP_START_BATTLE && !(o117 & 0x01) && (sc->mem->s[FR_TRANSFER_REQ] & 0x01)) sc->explore = 0;  // only the issuing visit
       // Ops 0xDD / 0xDE (C0/3B1B / 3B45, move.c's CtVmChangeLocNow) changed $0100 here (the oracle's `--monitor 7E0100:2`
       // shows it on this op's frame), so CT_LOCTRACE prints here as CtScenePollLocChange prints a commit's; style = $1E.
-      if (op == 0xDD || op == 0xDE) {
+      if (op == FOP_SET_LOCATION || op == FOP_SET_LOCATION_NO_RAMP) {
         static int t = -1; if (t < 0) t = getenv("CT_LOCTRACE") ? 1 : 0;
         if (t) printf("loctrace: -> loc %03X tile(%d,%d) facing=%d style=%d\n", (B[addr + 1] | (B[addr + 2] << 8)) & 0x1FF,
-                      B[addr + 3], B[addr + 4], (B[addr + 2] >> 1) & 3, op == 0xDE ? 1 : 0);
+                      B[addr + 3], B[addr + 4], (B[addr + 2] >> 1) & 3, op == FOP_SET_LOCATION_NO_RAMP ? 1 : 0);
       }
       // Op 0xB8 (C0/3557, move.c's CtVmStageFamily) stages the string table at $012B/$012C/$012D; sc->tbTable is the
       // host's file-address view of the same bytes. Op 0xBB's precondition is C0/3570 `LDA $2D / BNE`.
-      if (op == 0xB8) sc->tbTable = (B[addr + 1] | (B[addr + 2] << 8) | (B[addr + 3] << 16)) - 0xC00000;
+      if (op == FOP_SET_STRING_TABLE) sc->tbTable = (B[addr + 1] | (B[addr + 2] << 8) | (B[addr + 3] << 16)) - 0xC00000;
       s->addr = sh.ip - sc->header; return sh.carry ? 0 : 1; }
-    if (op == 0x0A || op == 0x0B || op == 0x0C) {
+    if (op == FOP_REMOVE_OBJECT || op == FOP_PAUSE_OBJECT || op == FOP_RESUME_OBJECT) {
       vmObjEnableOp(sc->mem, sc->actors, sc->nobj, B, sc->header, addr, obj, &sh);
       s->addr = sh.ip - sc->header; return sh.carry ? 0 : 1;
     } }
@@ -1045,15 +1065,15 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   // The complete set (every `JSL $C7:0004` and $2140-$2143 access in bank $C0): $E8/$EA/$EB/$EC stage the 4-byte
   // mailbox at $1E00-$1E03 and JSL the sound service; $ED/$EE poll an APU port. All six end `CLC`: they yield the
   // visit, like $AF/$B1.
-  if (op == 0xE8 || (op >= 0xEA && op <= 0xEE && op != 0xE9)) {
+  if (op == FOP_PLAY_SOUND || (op >= FOP_PLAY_SONG && op <= FOP_WAIT_SONG_END && op != FOP_INVALID_E9)) {
     switch (op) {
-      case 0xE8: case 0xEA: case 0xEB: case 0xEC:  // the four staging ops -> the shared implementation
+      case FOP_PLAY_SOUND: case FOP_PLAY_SONG: case FOP_FADE_MUSIC: case FOP_SOUND_COMMAND:  // the four staging ops -> the shared implementation
         { int rr = vmSoundStage(sc->mem, sc->blen, B, sc->header, addr, sc->rasterLine);   //   (also reached from the init pass, runFunc)
           // The synchronous upload (song_load_freeze.md sec. 6): the JSL returned after `rr>>10` frame boundaries,
           // on raster line `rr & 1023`. The runner loop (CtSceneTick pass 2) reads these after this visit.
           if (rr >= 0) { sc->sndPosted = 1; sc->sndFreezeFrames += rr >> 10; sc->rasterLine = rr & 1023; sc->sndOpAddr = addr; } }
         break;
-      case 0xED: case 0xEE: {                     // C0/3CBC / 3CC5: the port polls, move.c's CtVmApuPollFamily
+      case FOP_WAIT_MUSIC_FADE: case FOP_WAIT_SONG_END: {  // C0/3CBC / 3CC5: the port polls, move.c's CtVmApuPollFamily
         CtHRet ph; CtVmApuPollFamily(B - sc->header, addr + sc->header, vmSoundPortHook, NULL, &ph);
         s->addr = ph.ip - sc->header; return 1;   // a busy port parks: the op re-executes next visit
       }
@@ -1066,8 +1086,10 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   // Ops 0x08 / 0x09, C0/6240 `LDX $6D / LDA #01 / STA $1C01,X / TYX / INX / SEC / RTS` and C0/624B (`LDA #00`,
   // same tail): the only writers of $1C01,X, the invoke prologues' first refusal (5AC7 / 3156 `LDA $1C01,X / BNE`,
   // CtVmInvokeGate).
-  if (op == 0x08 || op == 0x09) { vmObjByteOp(sc->mem, &sc->actors[obj], sc->body, sc->header, s->addr, obj); s->addr = nxt; return 0; }
-  if (op == 0xBB || op == 0xC0 || op == 0xC1 || op == 0xC2 || op == 0xC3 || op == 0xC4) {
+  if (op == FOP_REFUSE_CALLS ||
+      op == FOP_ACCEPT_CALLS) { vmObjByteOp(sc->mem, &sc->actors[obj], sc->body, sc->header, s->addr, obj); s->addr = nxt; return 0; }
+  if (op == FOP_TEXTBOX_AUTO || op == FOP_CHOICE_AUTO || op == FOP_TEXTBOX_TOP || op == FOP_TEXTBOX_BOTTOM ||
+      op == FOP_CHOICE_TOP || op == FOP_CHOICE_BOTTOM) {
     // C0/357A `LDA $29 / BNE ->35B2` comes before the request: a box already up parks a fresh op too (TYX /
     // CLC / RTS, no request, no latch).
     if (getenv("CT_TBOPDBG")) {
@@ -1075,7 +1097,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
       // 3 confirmed), $0163 the cursor's line, $0164/$0165 the first/last option line, $0166 the confirmed
       // line the completion arm stores as the script's `result`. Printed only for 0xC0/0xC3/0xC4.
       char dec[96]; dec[0] = 0;
-      if (op == 0xC0 || op == 0xC3 || op == 0xC4)
+      if (op == FOP_CHOICE_AUTO || op == FOP_CHOICE_TOP || op == FOP_CHOICE_BOTTOM)
         snprintf(dec, sizeof dec, " $0162=%02X $0163=%02X $0164=%02X $0165=%02X $0166=%02X $0215=%02X",
                  ram8(sc->mem, FR_DECISION_STATE), ram8(sc->mem, FR_DECISION_CURSOR_LINE), ram8(sc->mem, FR_DECISION_FIRST_LINE),
                  ram8(sc->mem, FV_DECISION_LAST_LINE), ram8(sc->mem, FV_DECISION_RESULT_LINE), ram8(sc->mem, BR_MSG_ENGINE_ANSWER));
@@ -1093,7 +1115,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     CtHRet th; CtVmTextFamily(sc->mem->s, gRomImg, (int)gRomImgLen, B - sc->header, addr + sc->header, X, &th);
     if (!th.ok) return 1;                         // $012D == 0: the ROM's fatal hang C0/2E1E; the object never advances
     if (th.carry) {                               // the completion arm
-      if (op == 0xC0 || op == 0xC3 || op == 0xC4) {
+      if (op == FOP_CHOICE_AUTO || op == FOP_CHOICE_TOP || op == FOP_CHOICE_BOTTOM) {
         if (obj >= 0 && obj < sc->nobj) sc->actors[obj].result = ram8(sc->mem, FV_OBJ_RESULT + (uint32_t)X);
         sc->tbPendChoice = -1;
       }
@@ -1101,21 +1123,21 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     }
     if (box0 == 0) {                              // the request arm (C0/3586, C0/3674)
       sc->textbox = 1; sc->tbIndex = B[addr + 1]; sc->tbTableAtShow = sc->tbTable;
-      sc->tbChoice = (op == 0xC0 || op == 0xC3 || op == 0xC4); sc->tbObj = obj;
+      sc->tbChoice = (op == FOP_CHOICE_AUTO || op == FOP_CHOICE_TOP || op == FOP_CHOICE_BOTTOM); sc->tbObj = obj;
       // The decision ops (len 3) carry the option-line config in operand2; the renderer places the cursor from it.
       sc->tbOpt = sc->tbChoice ? B[addr + 2] : -1;
       sc->tbOp = op; s->tb = 1;
     }
     return 1;                                     // parked: a request issued, or the box machine still busy
   }
-  if (op == 0xFF) {                                  // the screen mode, C0/3FAF: move.c's CtVmScreenModeFamily
+  if (op == FOP_SCREEN_MODE) {                       // the screen mode, C0/3FAF: move.c's CtVmScreenModeFamily
     // The body makes 3FB5's $01DF store and every >= $90 sub but 96 (the iris, the wipe's handshake with C3/01E4, the
     // circles, 9E's entry-0C wait, 9F's C2 gate). The host's: < $90 leaves the field engine (vmFfLeave) and 96 reboots
     // (vmFfReboot), both parked on the op; 9F's SRAM store goes to the battery (vmFfSram). C0/400C's CLC ends the visit
     // on every path (the runner's `5AB4 BCC`). field_tick.md, field_window_wipe.md.
     int sub = B[addr + 1];
     static int wt = -1; if (wt < 0) { const char* e = getenv("CT_WIPETRACE"); wt = (e && *e) ? 1 : 0; }   // CT_WIPETRACE
-    if (wt && sub >= 0x92 && sub <= 0x95)
+    if (wt && sub >= FOP_SCREEN_MODE_WIPE_OPEN_1 && sub <= FOP_SCREEN_MODE_WIPE_CLOSE_2)
       printf("wipe: t%d op FF %02X $0139=%02X $0350=%02X $0351=%02X $0153=%02X frz=%d ldf=%d\n", gVmTick, sub,
              ram8(sc->mem, FR_WINDOW_FX_STATE), ram8(sc->mem, FV_WIPE_MODE), ram8(sc->mem, FV_WIPE_STEP), ram8(sc->mem, FR_HDMA_BUILD_FLAGS),
              sc->sndFrozenTick, sc->loadFadeIn);
@@ -1124,15 +1146,15 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     CtVmScreenModeFamily(sc->mem->s, gRomImg, (int)gRomImgLen, B - sc->header, addr + sc->header, obj * 2, &hk, &h);
     if (!h.ok) { s->addr = nxt; return 1; }         // A0 and up (the table's stub $5F6E, then code): not ported, stepped over
     int moved = (h.ip - sc->header) != addr;
-    if (sub == 0x90 || sub == 0x91) sc->irisState = sub - 0x8F;   // the C mirror of $39 (ctIrisFrame)
-    if ((sub == 0x94 || sub == 0x95) && moved) sc->bright = 0;     // 40C2 / 4154 STZ $19's C mirror
-    if (wt && sub >= 0x92 && sub <= 0x95 && moved)
+    if (sub == FOP_SCREEN_MODE_IRIS_OPEN || sub == FOP_SCREEN_MODE_IRIS_CLOSE) sc->irisState = sub - 0x8F;  // the C mirror of $39 (ctIrisFrame)
+    if ((sub == FOP_SCREEN_MODE_WIPE_CLOSE_1 || sub == FOP_SCREEN_MODE_WIPE_CLOSE_2) && moved) sc->bright = 0;  // 40C2 / 4154 STZ $19's C mirror
+    if (wt && sub >= FOP_SCREEN_MODE_WIPE_OPEN_1 && sub <= FOP_SCREEN_MODE_WIPE_CLOSE_2 && moved)
       printf("wipe: t%d op FF %02X complete $0119=%02X $0128=%02X\n", gVmTick, sub, ram8(sc->mem, FR_INIDISP_SHADOW), ram8(sc->mem, FR_HDMAEN_SHADOW));
     s->addr = h.ip - sc->header;
     return 1;
   }
-  if (op == 0xC7 || op == 0xC9 || op == 0xCA || op == 0xCB ||
-      op == 0xCC || op == 0xCD || op == 0xCE) {
+  if (op == FOP_ADD_ITEM_LOCAL || op == FOP_IF_HAS_ITEM || op == FOP_ADD_ITEM || op == FOP_REMOVE_ITEM ||
+      op == FOP_IF_HAS_GOLD || op == FOP_ADD_GOLD || op == FOP_REMOVE_GOLD) {
     // ---- The $C1 item + gold family: C0/3780 (0xC9), C0/37B1 (0xCA), C0/37C7 (0xC7), C0/37E3 (0xCB), C0/3827 (0xCC),
     // C0/385B (0xCD), C0/3874 (0xCE). All seven put the operand in Y and a leaf index in A and `JSL $C1:8003`: move.c's
     // ctVmC1Gate. Carry is set on every exit. The IP is the ROM's, counted from $7F:2001 (`STX $C7`).
@@ -1142,7 +1164,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     g_ctVmItemOps++;              // liveness counter for CT_BAGDUMP
     s->addr = ni - sc->header; return 0;
   }
-  if (op >= 0x4A && op <= 0x4D) {
+  if (op >= FOP_POKE_BYTE && op <= FOP_POKE_LOCAL_WORD) {
     // ---- The poke family: C0/67D7 (0x4A byte), C0/67FB (0x4B word), C0/680C (0x4C local byte), C0/6829 (0x4D
     // local word), all through the 24-bit pointer C0/67E3 stages at $01D0-$01D2; move.c's CtVmPokeFamily. SEC on
     // every exit. The IP is the ROM's, as for 0x88 below: 0x4C/0x4D spill it into $01D9 (`6813 STX $D9`), counted
@@ -1151,7 +1173,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     CtVmPokeFamily(sc->mem->s, B - sc->header, addr + sc->header, &ni);
     s->addr = ni - sc->header; return 0;
   }
-  if (op == 0x7A) {
+  if (op == FOP_LEAP_TO_TILE) {
     // ---- Op 0x7A, C0/4D06: the jump toward a tile; move.c's CtVmOp7A, all three arms on $1A80,X / $1A01,X (armed and
     // running -> park; armed and spent -> ip + 4, SEC; not armed -> the arm and park). The motion is C0/AAC7's.
     // field_quad_window.md.
@@ -1162,7 +1184,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     s->addr = h.ip - sc->header;
     return !h.carry;
   }
-  if (op == 0xF1 || op == 0xFE) {
+  if (op == FOP_FADE_COLOR_MATH || op == FOP_QUAD_WINDOW) {
     // ---- The screen-effect ops: C0/3D07 (0xF1: COLDATA $0121/$0122, CGADSUB $0BE0, the $0118 request) and C0/3F26
     // (0xFE: the eight 8.8 channels $7F:1CE9.., their deltas through the divider, the countdown $7F:1CE8, $0139 = 6);
     // move.c's CtVmScreenFxOp. 0xFE exits CLC (3FAD); 0xF1 SEC on its two-operand arms, CLC on the transition arms
@@ -1173,17 +1195,21 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   }
   // ---- op 0x47 (C0/6788): `INY / TYX / LDA $7F2001,X / STA $6B / BRA 6784` (INY / TYX / SEC / RTS) -- the anim drain's
   // raster deadline ($016B, the byte C0/CA99 compares the V counter with) from the operand; two bytes, the visit goes on.
-  if (op == 0x48 || op == 0x49 || op == 0x5B || op == 0x5E || op == 0x5F || op == 0x60 || op == 0x61 ||
-      op == 0x63 || op == 0x64 || op == 0x67 || op == 0x69 || op == 0x6B || op == 0x6F) {
+  if (op == FOP_LOCAL_PEEK_BYTE || op == FOP_LOCAL_PEEK_WORD || op == FOP_LOCAL_ADD_BYTE || op == FOP_LOCAL_ADD_LOCAL_WORD ||
+      op == FOP_LOCAL_SUB_BYTE || op == FOP_LOCAL_SUB_WORD || op == FOP_LOCAL_SUB_LOCAL_BYTE ||
+      op == FOP_LOCAL_SET_BIT || op == FOP_LOCAL_CLEAR_BIT || op == FOP_LOCAL_AND_BYTE || op == FOP_LOCAL_OR_BYTE ||
+          op == FOP_LOCAL_XOR_BYTE || op == FOP_LOCAL_SHIFT_RIGHT) {
     // ---- The pointer read (C0/6792 / 67C7) and the local arithmetic (C0/6A1F..6C68): move.c's CtVmReadPtrFamily /
     // CtVmLocalArithFamily (0x63/0x64 use the $FF20/$FF28 tables; 0x6F is a do-while on $01D9). All SEC. IP from
     // $7F:2001, as for the grid.
     int ni = addr + sc->header;
-    if (op == 0x48 || op == 0x49) CtVmReadPtrFamily(sc->mem->s, B - sc->header, addr + sc->header, &ni);
+    if (op == FOP_LOCAL_PEEK_BYTE ||
+        op == FOP_LOCAL_PEEK_WORD) CtVmReadPtrFamily(sc->mem->s, B - sc->header, addr + sc->header, &ni);
     else CtVmLocalArithFamily(sc->mem->s, gRomImg, (int)gRomImgLen, B - sc->header, addr + sc->header, &ni);
     s->addr = ni - sc->header; return 0;
   }
-  if ((op >= 0x50 && op <= 0x56) || op == 0x58 || op == 0x59) {
+  if ((op >= FOP_LOCAL_SET_WORD && op <= FOP_GLOBAL_SET_BYTE) || op == FOP_GLOBAL_FROM_LOCAL_BYTE ||
+      op == FOP_GLOBAL_FROM_LOCAL_WORD) {
     // ---- The variable-assignment grid: C0/68C6 (0x50 imm word->local), 68E9/6913 (0x51/0x52 local->local),
     // 693D/6964 (0x53/0x54 global->local), 698B (0x55 storyline->local), 69A6 (0x56 imm->global), 69C4/69EB
     // (0x58/0x59 local->global), 8 and 16 bits; move.c's CtVmVarFamily (it also spills $01D9 as the ROM does).
@@ -1191,7 +1217,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     CtVmVarFamily(sc->mem->s, B - sc->header, addr + sc->header, &ni);
     s->addr = ni - sc->header; return 0;
   }
-  if (op == 0x2E) {
+  if (op == FOP_PALETTE_COLOR_EFFECT) {
     // ---- C0/4A4E, the colour-effect record: move.c's CtVmColorSlotOp (the service is FD/E5ED's). Same IP
     // convention and carry as op 0x88 below.
     CtHRet cs; cs.ip = nxt + sc->header; cs.carry = 1; cs.ok = 0;
@@ -1199,7 +1225,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     s->addr = cs.ip - sc->header;
     return cs.carry ? 0 : 1;
   }
-  if (op == 0x88) {
+  if (op == FOP_OBJ_COLOR_EFFECT) {
     // ---- C0/4892, the per-object colour effect: move.c's CtVmColorFx. The record lands in $0520 and the VM pass ticks it
     // (CtObjSlotService, src/core/room/objslot.c); the C mirrors stay for the renderer's rotation (palRot). The two allocating arms
     // exit CLC when the eight slots are taken (C0/491E / C0/4975). The IP is the ROM's (`4892 STY $C7`), so the body gets
@@ -1210,8 +1236,9 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     s->addr = cf.ip - sc->header;
     return cf.carry ? 0 : 1;
   }
-  if (op == 0xCF || op == 0xD0 || op == 0xD1 || op == 0xD3 || op == 0xD4 || op == 0xD5 || op == 0xD6 || op == 0xD7 ||
-      op == 0xF8 || op == 0xF9 || op == 0xFA) {
+  if (op == FOP_IF_PC_IN_ROSTER || op == FOP_ADD_PC_TO_RESERVE || op == FOP_REMOVE_PC_FROM_ROSTER || op == FOP_ADD_PC_TO_PARTY ||
+      op == FOP_MOVE_PC_TO_RESERVE || op == FOP_EQUIP_ITEM || op == FOP_DROP_PC_FROM_PARTY || op == FOP_COUNT_ITEM ||
+      op == FOP_HEAL_ALL_PCS || op == FOP_HEAL_ALL_PCS_HP || op == FOP_HEAL_ALL_PCS_MP) {
     // ---- The $C2 party / roster family: C0/388D (0xCF), C0/38BE (0xD0), C0/38D3 (0xD1), C0/3919 (0xD3), C0/394E (0xD4),
     // C0/3A68 (0xD5), C0/37F9 (0xD7), C0/3E5C/3E6E/3E75 (0xF8/0xF9/0xFA); move.c's CtVmPartyGateFamily. With no ROM image
     // the gate takes the routine's own zero-fill arm. 0xD2 has its own arm below. field_party_gate_family.md.
@@ -1234,13 +1261,13 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     s->addr = pg.ip;
     return pg.carry ? 0 : 1;      // this runner's protocol is inverted: 1 = yield, and carry 0 = yield
   }
-  if (op >= 0x02 && op <= 0x07) {
+  if (op >= FOP_CALL && op <= FOP_CALL_PARTY_WAIT_END) {
     // The call family C0/5FB6 (02), 607E (03), 6109 (04) and their party-slot forms 61E9 / 61FE / 6214 (05-07): move.c's
     // CtVmSchedFamily (vmSchedOp). A 04/07 parks on its own byte with the latch $7F0980,X armed and polls there on
     // every visit (61A7). call_wait_latch_preempt.md.
     return vmSchedOp(sc, s, B, addr, obj);
   }
-  if (op == 0xD2) {                                  // party-membership test (C0/38E8 -> C2/8C36
+  if (op == FOP_IF_PC_IN_PARTY) {                    // party-membership test (C0/38E8 -> C2/8C36
     // mode 0): byte1 = PC char id, byte2 = jump offset. The query scans the 3 active-party char ids at
     // $7E2980/81/82 (C2/8CD1, limit 3) and returns 0 if found, 0xFF if not; op 0xD2's BNE takes the jump when
     // the PC is absent. Target = (addr+2) + B[addr+2]; present falls through (addr+3).
@@ -1255,20 +1282,21 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   }
   // (0x2D, C0/66A5's skip-unless-held: move.c's CtVmPadBranchFamily through vmSharedOp above)
   // (0x10-0x16 / 0x18, the jumps and the compare-and-branch ops: CtVmJumpCmpFamily through vmSharedOp above)
-  if (op == 0x8F || op == 0x92 || (op >= 0x94 && op <= 0x9A) || (op >= 0x9C && op <= 0xA1) || op == 0xB5 || op == 0xB6)
+  if (op == FOP_WALK_TO_PARTY_OR_VIEW || op == FOP_WALK_HEADING || (op >= FOP_WALK_TO_OBJ && op <= FOP_WALK_TO_TILE_TIMED) ||
+      (op >= FOP_MOVE_HEADING && op <= FOP_MOVE_TO_TILE_LOCAL) || op == FOP_FOLLOW_OBJ || op == FOP_FOLLOW_PARTY)
     return moveOp(sc, s, obj, addr, op);             // the move ops: move.c's CtVmMoverFamily (ct_vm_mover.c)
-  if (op == 0xE3) {                                 // explore mode: 0 = lock the player (C0/3C05: $011F)
+  if (op == FOP_SET_PLAYER_CONTROL) {               // explore mode: 0 = lock the player (C0/3C05: $011F)
     vmObjByteOp(sc->mem, &sc->actors[obj], B, sc->header, addr, obj);   // 3C0B STA $1F: the byte the A handler
     sc->explore = sc->mem->s[FR_PLAYER_CONTROL] ? 1 : 0;                           // (C0/1AC1), the treasure probe and the d-pad gate test
     s->addr = nxt;
     return 0;
   }
-  if (op == 0xD9 || op == 0xDA) {
+  if (op == FOP_WALK_PARTY_TO_TILES || op == FOP_REGROUP_PARTY) {
     // MOVEPARTY 0xD9 (C0/326C) and the hand-back 0xDA (C0/345A): move.c's CtVmPartyWalkFamily (vmPartyWalkOp).
     // field_d9_party_walk.md, scene439_control_release.md.
     return vmPartyWalkOp(sc, s, B, addr, obj);
   }
-  if (op == 0xE5) {
+  if (op == FOP_COPY_TILES_REDRAW) {
     // C0/3DC5: the queued copy stages and yields: $013E/$0140/$0142 (16-bit), $0144, $0145 = $0144 & 7, `TSB $17`
     // bit 5, CLC. The copy is the main loop's, a frame later (the $0117 bit-5 service at the top of CtSceneTick:
     // C0/1770 -> `1790 JSR C0/AF4E`, then the style branch's frames with the event VM held).
@@ -1276,7 +1304,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     s->addr = nxt;
     return 1;
   }
-  if (op == 0xE4) {                                 // copy tiles (curtains/doors/switches), immediate
+  if (op == FOP_COPY_TILES) {                       // copy tiles (curtains/doors/switches), immediate
     ctTileCopyQueue(sc, B[addr + 1], B[addr + 2], B[addr + 3], B[addr + 4], B[addr + 5], B[addr + 6], B[addr + 7]);
     // E4's copy is C0/3D97's `JSR C0/AF4E` on the map in WRAM, the $7E:3000 the ROM's readers see (the door
     // handlers, C0/28E1, the next copy's source); the queue above is the render's copy (SceneData.l1t) and the
@@ -1287,7 +1315,8 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     s->addr = nxt;
     return 1;
   }
-  if (op == 0xAA || op == 0xAB || op == 0xAC || op == 0xAE || op == 0xB3 || op == 0xB4 || op == 0xB7) {
+  if (op == FOP_ANIM_LOOP || op == FOP_ANIM_ONCE || op == FOP_ANIM_FRAME || op == FOP_ANIM_AUTO || op == FOP_ANIM_LOOP_0 ||
+      op == FOP_ANIM_LOOP_1 || op == FOP_ANIM_REPEAT) {
     // ---- The animation family: C0/2E67 (0xAA), 2E9A (0xAB), 2F71 (0xAC), 2E8F (0xAE), 2E87 (0xB3), 2E8B (0xB4), 2F01
     // (0xB7); move.c's CtVmAnimFamily. A blocking 0xAB/0xB7 ends on one byte: C0/2E9C `LDA $7F0B01,X` / 2EA2 `DEC A / BEQ`,
     // driven 2 -> 1 by the frame legs. The carry is the handler's. anim_family_delegation.md.
@@ -1302,14 +1331,14 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     ctAnimSyncActor(&sc->actors[obj], W, X);
     // The renderer restarts its playback on a generation change. Every animeset/shape issue is a restart in the ROM
     // too (STZ $1681 / STZ $1601); a 0xAB/0xB7 park visit writes nothing and must not restart the anim it waits on.
-    if (changed || (op != 0xAB && op != 0xB7)) sc->actors[obj].animGen++;
+    if (changed || (op != FOP_ANIM_ONCE && op != FOP_ANIM_REPEAT)) sc->actors[obj].animGen++;
     g_ctVmAnimOps++;
     s->addr = ah.ip;
     return ah.carry ? 0 : 1;
   }
   // 0xE6 (C0/3DF4, the per-layer drift $1D24-$1D29 + $1D4D; the camera bit feeds the commit accumulate 9238) and 0xF4
   // (C0/3D84, the auto-scroll mode $01BC; 0 also zeroes $1D4E/$1D4F) run move.c's CtVmScrollFamily through vmSharedOp.
-  if (op == 0xF2 || op == 0xF3) {
+  if (op == FOP_WAIT_BRIGHTNESS_FADE || op == FOP_WAIT_COLOR_MATH_FADE) {
     // C0/3CFD / C0/3D7A, the waits on $0118: bit 1 (op 0xF0's timed fade, cleared by C0/1F24) and bit 3 (op 0xF1's
     // colour-math fade, cleared by C0/1F5A when $0121 reaches $0122). `TYX / LDA $18 / BIT #n / BNE / INX / CLC / RTS`:
     // set parks on the op, clear advances; CLC either way, so the visit ends (vmFadeOp).
@@ -1317,7 +1346,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     s->addr = fh.ip - sc->header;
     return 1;
   }
-  if (op == 0xE0) {
+  if (op == FOP_CHANGE_LOCATION) {
     // ChangeLocation with fade (C0/3AB7, D = $0100; move.c's CtVmChangeLocFade, the graded body): unless $0117 bit 7 is
     // already set, $D9 = the first word, $0112 = its nine-bit location, $0114 = the tile word, $0116 = the facing (+ bit
     // 7), $0117 |= 0x80, $0119 = 0x0F; the visit ends with the IP on this op either way (the skip path C0/3AEE too: the
@@ -1336,7 +1365,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     s->addr = h.ip - sc->header;
     return 1;                                 // park: s->addr stays on the op, visit ends
   }
-  if (op == 0xE2) {
+  if (op == FOP_CHANGE_LOCATION_LOCAL) {
     // C0/3B9E: op 0xE0 with the destination in four locals (move.c CtVmChangeLocVars). It parks like 0xE0 and the
     // same drain (C0/0C8A, top of CtSceneTick) commits $0112/$0114/$0116. Its IP delta is zero on both paths (3BA2
     // `STY $C7` saves the entry IP before the INYs, 3BFE `LDX $C7` restores it).
@@ -1346,13 +1375,13 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     s->addr = h.ip - sc->header;
     return 1;                                 // CLC on both paths: park, visit ends
   }
-  if (op == 0xDF || op == 0xE1) {
+  if (op == FOP_CHANGE_LOCATION_NOW_NO_RAMP || op == FOP_CHANGE_LOCATION_NOW) {
     // The non-returning half of the family. 0xE1 = C0/3B4B, 0xDF = C0/3B98 (`LDA #01 / STA $1E / BRA ->3B4B`): the stores
     // into $0112 / $0114 / $0116, the vblank-flag spin (3B71), C0/0B4E (3B76), the location copies (3B79, 3B85) and the
     // reboot (3B91). Here the stores are made, the visit parks on the op, and the host performs the rest at the vblank
     // (field.c, 'THE DF/E1 REBOOT'). field_op_e0_fadechange.md.
     if (sc->rebootReq) return 1;                    // (a dead main loop never gets back here: no second staging)
-    if (op == 0xDF) setRam8(sc->mem, MR_FIELD_LOAD_RAMP_SKIP, 1);   // 3B98 LDA #01 / 3B9A STA $1E
+    if (op == FOP_CHANGE_LOCATION_NOW_NO_RAMP) setRam8(sc->mem, MR_FIELD_LOAD_RAMP_SKIP, 1);  // 3B98 LDA #01 / 3B9A STA $1E
     int word = B[addr + 1] | (B[addr + 2] << 8);
     setRam8(sc->mem, TMP_DEST_OPERAND, word & 0xFF);   // 3B53 STA $D9 (16-bit)
     setRam8(sc->mem, TMP_DEST_OPERAND + 1, (word >> 8) & 0xFF);
@@ -1369,27 +1398,28 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
   // The CLC-only ops: they advance the IP and end the visit. Each handler was traced from its C0/5D6E entry to its RTS and
   // ends CLC with no SEC verdict; confirm a new op the same way before adding it. The list with every handler's address:
   // field_tick.md.
-  if (op == 0x90 || op == 0x91 || op == 0x7C || op == 0x7D || op == 0x7E ||   // C0/4CD9 tail
-      op == 0x2A || op == 0x2C || op == 0xAC ||                               // C0/3ED6 3EE6 2F71
-      op == 0xE4 || op == 0xE5 ||                                            // C0/3D97 3DC5 (tile copy)
-      op == 0xE8 || op == 0xEA || op == 0xEC || op == 0xED || op == 0xEE ||   // C0/3C11 3C2F 3C98 3CBC 3CC5
-      op == 0xF0 ||                                                          // C0/3CD0
+  if (op == FOP_SHOW || op == FOP_HIDE || op == FOP_SHOW_OBJECT || op == FOP_HIDE_OBJECT || op == FOP_HIDE_SELF_FOR_BATTLE ||  // C0/4CD9 tail
+      op == FOP_CAPTION_CLEAR_PAGE_0 || op == FOP_SET_BG3_SCROLL || op == FOP_ANIM_FRAME ||  // C0/3ED6 3EE6 2F71
+      op == FOP_COPY_TILES || op == FOP_COPY_TILES_REDRAW ||                 // C0/3D97 3DC5 (tile copy)
+      op == FOP_PLAY_SOUND || op == FOP_PLAY_SONG || op == FOP_SOUND_COMMAND || op == FOP_WAIT_MUSIC_FADE ||
+          op == FOP_WAIT_SONG_END ||   // C0/3C11 3C2F 3C98 3CBC 3CC5
+      op == FOP_FADE_BRIGHTNESS ||                                           // C0/3CD0
       // 0x2B (C0/3EDE) and 0x32 (C0/3EE2) are `LDA #n / BRA ->3ED8` into 0x2A's tail:
       //     3ED6: LDA #04 / 3ED8: TSB $54 / TYX / INX / CLC / RTS
       // differing only in the bit written to $54 (04 / 08 / 10). 0xFE (C0/3F26) has one reachable RTS,
       // `3FAB: LDX $C7 / 3FAD: CLC / 3FAE: RTS`, IP +18.
-      op == 0x2B || op == 0x32 || op == 0xFE ||                               // C0/3EDE 3EE2 3F26
+      op == FOP_CAPTION_CLEAR_PAGE_1 || op == FOP_CAPTION_WRITE || op == FOP_QUAD_WINDOW ||  // C0/3EDE 3EE2 3F26
       // The C0/554B family, all ten, one tail: `554D STA $1600,X / STZ $1601,X / 5553 TYX / INX / CLC / RTS` (0xA6 enters
       // at 5545; the self ops reach 554B `LDX $6D`, the cross-object ones 554D with X still the operand). The effect is
       // move.c's CtVmFacingFamily. field_tick.md.
-      op == 0x0F || op == 0x17 || op == 0x1B || op == 0x1D ||
-      op == 0x1E || op == 0x1F || op == 0x25 || op == 0x26 ||
-      op == 0xA6 || op == 0xA7) return 1;                                     // C0/5535..5593 -> 554B
+      op == FOP_FACE_UP || op == FOP_FACE_DOWN || op == FOP_FACE_LEFT || op == FOP_FACE_RIGHT ||
+      op == FOP_OBJECT_FACE_UP || op == FOP_OBJECT_FACE_DOWN || op == FOP_OBJECT_FACE_LEFT || op == FOP_OBJECT_FACE_RIGHT ||
+      op == FOP_SET_FACING || op == FOP_SET_FACING_LOCAL) return 1;           // C0/5535..5593 -> 554B
   // 0xA8 / 0xA9 (C0/55A0 / C0/5605, face toward an object / a party slot's object) end the same way once they have
   // set the facing: `55FB TYX / INX / INX / CLC / RTS`. Only the decline (the target's $1100 bit 7, `55AC BMI ->5600`)
   // takes `5600 TYX / INX / INX / SEC / RTS` and lets the visit run on.
-  if (op == 0xA8 || op == 0xA9) {
-    int off = (op == 0xA8) ? B[addr + 1] : vmSlotTarget(sc->mem, op, B[addr + 1]);
+  if (op == FOP_FACE_OBJ || op == FOP_FACE_PARTY) {
+    int off = (op == FOP_FACE_OBJ) ? B[addr + 1] : vmSlotTarget(sc->mem, op, B[addr + 1]);
     return (ram8(sc->mem, FV_OBJ_STATE + (uint32_t)off) & 0x80) ? 0 : 1;
   }
   // The runner's carry is "may the visit keep spending its op budget" (C0/5AB4 `BCC ->5ABA` ends the visit, `DEC $67 / BNE
@@ -1407,8 +1437,8 @@ static int scanForTable(const uint8_t* B, int blen, int addr) {
   for (int k = 0; addr >= 0 && addr < blen && k < 256; k++) {
     uint8_t op = B[addr]; int ln = opLen(B, addr);
     if (addr + ln > blen) return -1;
-    if (op == 0xB8) return (B[addr + 1] | (B[addr + 2] << 8) | (B[addr + 3] << 16)) - 0xC00000;
-    if (op == 0x00) return -1;                          // Return ends this function
+    if (op == FOP_SET_STRING_TABLE) return (B[addr + 1] | (B[addr + 2] << 8) | (B[addr + 3] << 16)) - 0xC00000;
+    if (op == FOP_RETURN) return -1;                    // Return ends this function
     addr += ln;
   }
   return -1;
@@ -1509,9 +1539,9 @@ CtScene* CtSceneCreateIn(CtWram* w, const uint8_t* raw0, int rawLen, const uint8
     int a = fpPtr(sc, o, 0); int found = 0;
     for (int k = 0; a >= 0 && a < sc->blen && k < 32; k++) {
       uint8_t op = sc->body[a];
-      if (op == 0x57) { sc->playerObj = o; found = 1; break; }
-      if (op == 0x80 && sc->body[a + 1] == 0x00) { sc->playerObj = o; found = 1; break; }   // `80 00` = lead char-id 0
-      if (op == 0x00) break;
+      if (op == FOP_LOAD_CRONO) { sc->playerObj = o; found = 1; break; }
+      if (op == FOP_LOAD_PC && sc->body[a + 1] == 0x00) { sc->playerObj = o; found = 1; break; }  // `80 00` = lead char-id 0
+      if (op == FOP_RETURN) break;
       a += opLen(sc->body, a);
     }
     if (found) { sc->playerLoaded = 1; break; }
@@ -1601,8 +1631,9 @@ CtScene* CtSceneCreateIn(CtWram* w, const uint8_t* raw0, int rawLen, const uint8
     // ->5A01`) enqueues every object, and an object of period 4 makes its first visit at once.
     s->dc = ram8(sc->mem, FV_OBJ_SCHED_COUNTDOWN + (uint32_t)n * 2);
     s->waitObj = -1; s->waitPrio = 0;   // (the wait counter is $7F0A01: the load clears that page)
-    if (stopOp == 0x00) s->addr = stopAddr + 1;
-    else if (stopOp == 0xAF || stopOp == 0xB0 || stopOp == 0xB1 || stopOp == 0xB2) s->addr = stopAddr;
+    if (stopOp == FOP_RETURN) s->addr = stopAddr + 1;
+    else if (stopOp == FOP_PC_CONTROLLER_ONCE || stopOp == FOP_PC_CONTROLLER || stopOp == FOP_YIELD ||
+        stopOp == FOP_HALT) s->addr = stopAddr;
     else s->addr = -1;
     // C0/5915-591B, the init runner's IP writeback: `LDA $7F2001,X / BEQ ->5915` leaves the loop on fn0's
     // terminator, then `INX / TXA / LDX $6D / STA $1180,X` commits the address after it (the fill at
@@ -1630,8 +1661,8 @@ CtScene* CtSceneCreateIn(CtWram* w, const uint8_t* raw0, int rawLen, const uint8
       for (int k = 0; a >= 0 && a < sc->blen && k < 512; k++) {
         uint8_t op = sc->body[a]; int ln = opLen(sc->body, a);
         if (a + ln > sc->blen) break;
-        if (op == 0x88) { uint8_t c = sc->body[a + 1]; if (c >= 0x80 && c < 0x90) { emit = 1; break; } }
-        if (op == 0x00) break;
+        if (op == FOP_OBJ_COLOR_EFFECT) { uint8_t c = sc->body[a + 1]; if (c >= 0x80 && c < 0x90) { emit = 1; break; } }
+        if (op == FOP_RETURN) break;
         a += ln;
       }
     }
@@ -1664,7 +1695,7 @@ CtScene* CtSceneCreateIn(CtWram* w, const uint8_t* raw0, int rawLen, const uint8
   if (getenv("CT_SHOWVORTEX"))       // DEBUG: run the emitter's open fn (its fn3 starts with op 0x88) to arm colorFx
     for (int n = 0; n < count; n++) if (sc->actors[n].colorGated) {
       int op3 = fpPtr(sc, n, 3);
-      if (op3 >= 0 && op3 < sc->blen && sc->body[op3] == 0x88) {
+      if (op3 >= 0 && op3 < sc->blen && sc->body[op3] == FOP_OBJ_COLOR_EFFECT) {
         int la = sc->st[n].addr;
         sc->st[n].addr = op3; sc->st[n].prio = 0; ctSetDc(sc, n, 1);
         for (int g = 0; g < 200 && sc->st[n].addr >= 0; g++) if (step(sc, n)) break;
@@ -1917,7 +1948,7 @@ void CtSceneTick(CtScene* sc) {
     // dispatch that returns carry set (5AB6 `DEC $67`), control-flow ops included. field_tick.md.
     for (int k = 0; k < 5; k++)
       if (step(sc, n)) break;
-    if (n < 64) g_landedB0[n] = !g_ranB0[n] && s->addr >= 0 && s->addr < sc->blen && sc->body[s->addr] == 0xB0;
+    if (n < 64) g_landedB0[n] = !g_ranB0[n] && s->addr >= 0 && s->addr < sc->blen && sc->body[s->addr] == FOP_PC_CONTROLLER;
     ctFolInline(sc, n);                                 // the PCs' op B0 (C0/3002): the push / A26B / A2CE in this visit
     // C0/5ABC-5ABF `REP #20 / TXA / LDX $6D / STA $1180,X`: the runner writes the object's script pointer back
     // to WRAM at the end of every visit (C0/59AB is the same store on the autorun path), so a saved state carries
@@ -2449,8 +2480,9 @@ void CtSceneReinitObj(CtScene* sc, int obj) {
   // (The visit countdown $1001,X is left as it is: C0/597D-59D8 writes $1180, $7F:0580-0900 and $1C00 and nothing
   //  else. menu2_shell_exit.md.)
   s->waitObj = -1; s->waitPrio = 0;   // (C0/597D: no $1001 write, and no $7F0A01 one)
-  if (stopOp == 0x00) s->addr = stopAddr + 1;
-  else if (stopOp == 0xAF || stopOp == 0xB0 || stopOp == 0xB1 || stopOp == 0xB2) s->addr = stopAddr;
+  if (stopOp == FOP_RETURN) s->addr = stopAddr + 1;
+  else if (stopOp == FOP_PC_CONTROLLER_ONCE || stopOp == FOP_PC_CONTROLLER || stopOp == FOP_YIELD ||
+      stopOp == FOP_HALT) s->addr = stopAddr;
   else s->addr = -1;
   // C0/59A5-59AB `INX / TXA / LDX $6D / STA $1180,X`: the walk's end is the object's script pointer in WRAM at once --
   // a respawned object the runner then skips (dead, `$1100` bit 7: C0/58F6) keeps it. MEASURED, the ending's leg e16
@@ -2532,7 +2564,7 @@ int CtSceneRunObj0Slot1(CtScene* sc, const char* site) {
   for (int guard = 0; guard < 600; guard++) {
     int at = sc->st[0].addr;
     if (at < 0 || at >= sc->blen) { why = "off"; break; }
-    if (sc->body[at] == 0x00) { why = "end"; break; }  // 5967 LDA / BEQ ->597C
+    if (sc->body[at] == FOP_RETURN) { why = "end"; break; }  // 5967 LDA / BEQ ->597C
     if (tr && ln < (int)sizeof line - 16) ln += snprintf(line + ln, sizeof line - ln, " %02X@%04X", sc->body[at], at);
     vmOpCost(sc->mem, sc->body, sc->blen, at, 0);       // a load's op, priced as C0/5977 dispatches it
     if (gRomImg)                                        // 5967 LDA / BEQ (32), 596D-5977 dispatch (154), 597A BRA (18)
@@ -2541,7 +2573,8 @@ int CtSceneRunObj0Slot1(CtScene* sc, const char* site) {
     step(sc, 0);                                        // 5977 JSR ($5D6E,X): its carry is ignored
     // 597A BRA ->5967 whatever the handler returned: a wait op (C0/2F96, C0/2FC6-2FF9) is dispatched again at once and
     // counts out here, so a wait inside fn1 costs no frame. obj0_slot1_runner.md.
-    if (sc->st[0].addr == at && (op == 0xAD || op == 0xB9 || op == 0xBA || op == 0xBC || op == 0xBD)) continue;
+    if (sc->st[0].addr == at && (op == FOP_WAIT || op == FOP_WAIT_4 || op == FOP_WAIT_8 || op == FOP_WAIT_16 ||
+        op == FOP_WAIT_32)) continue;
     if (sc->st[0].addr == at) { why = "parked"; break; } // the ROM would never leave C0/595C
   }
   int endAt = sc->st[0].addr;
@@ -2642,7 +2675,7 @@ int CtSceneActorActivatable(const CtScene* sc, int obj) {
   if (a->dead || !a->hasPos) return 0;
   if (ram8((Mem*)sc->mem, FV_OBJ_ACTIVE + (uint32_t)obj * 2) == 0) return 0;
   int fn = fpPtr((CtScene*)sc, obj, 1);
-  return fn >= 0 && fn < sc->blen && sc->body[fn] != 0x00;   // fn1 exists and is not an empty Return
+  return fn >= 0 && fn < sc->blen && sc->body[fn] != FOP_RETURN;  // fn1 exists and is not an empty Return
 }
 // Can the player touch-trigger this object (walk onto it)? Like Activatable but for function 2 (the touch
 // slot). The proximity scan C0/9923 gates on the activation latch, not on a sprite: C0/9933 `LDA $0F00,X /
@@ -2653,7 +2686,7 @@ int CtSceneActorTouchable(const CtScene* sc, int obj) {
   if (a->dead || !a->hasPos) return 0;
   if (ram8((Mem*)sc->mem, FV_OBJ_ACTIVE + (uint32_t)obj * 2) == 0) return 0;
   int fn = fpPtr((CtScene*)sc, obj, 2);
-  return fn >= 0 && fn < sc->blen && sc->body[fn] != 0x00;   // fn2 exists and is not an empty Return
+  return fn >= 0 && fn < sc->blen && sc->body[fn] != FOP_RETURN;  // fn2 exists and is not an empty Return
 }
 // Has the VM explicitly hidden this object (op 0x91 draw = 1 / op 0x7E draw = 2)? Distinct from "not placed":
 // it needs a positioned sprite that was hidden, so the field renderer can drop the lead PC during a script hide
@@ -2867,7 +2900,8 @@ int CtSceneLoadState(CtScene* sc, const char* path, double player[4]) {
   if (sc->mem && ver < 6u)                           // v3-v5: the latches the mover kept in C -> $7F0B00,X and $1A80,X, which
     for (int i = 0; i < sc->nobj && i < 64; i++) {   //   is set only while the object is parked on a leg-counted op
       int at = sc->st[i].addr, op = at >= 0 && at < sc->blen ? sc->body[at] : 0;
-      int leg = op == 0x7A || op == 0x92 || (op >= 0x98 && op <= 0x9A) || op == 0x9C || op == 0x9D;
+      int leg = op == FOP_LEAP_TO_TILE || op == FOP_WALK_HEADING || (op >= FOP_WALK_TO_OBJ_TIMED && op <= FOP_WALK_TO_TILE_TIMED) ||
+          op == FOP_MOVE_HEADING || op == FOP_MOVE_HEADING_LOCAL;
       sc->mem->s[FV_OBJ_STEP_FREE + i * 2] = (uint8_t)sc->b00[i];
       sc->mem->s[FV_OBJ_LEG_ARMED + i * 2] = (uint8_t)(leg && sc->hasTask[i] != 0);
     }

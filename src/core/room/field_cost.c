@@ -3,6 +3,8 @@
 // tools/pass_cost_consts.py prints them; ranges in bank C0); the walk is the ROM's control flow over the WRAM it reads.
 // tools/pass_cost_proto.py is the Python twin that grades it block by block.
 #include <stdio.h>
+#include "rom_tables.h"
+#include "field_ops.h"
 #include "romview.h"
 #include <stdlib.h>
 #include <string.h>
@@ -798,7 +800,7 @@ static long vm595C(Walk* c) {
     if (op == 0) return k + 58;                            // VM_END
     k += 154;                                              // VM_DISPATCH
     int c3, truth;
-    if (op == 0x12) {
+    if (op == FOP_IF_LOCAL_BYTE) {
       int d9 = b8(c, FV_LOCAL_VARS + b8(c, FV_SCRIPT_IMAGE + 1 + pos + 1) * 2), db = b8(c, FV_SCRIPT_IMAGE + 1 + pos + 2);
       int cmp = b8(c, FV_SCRIPT_IMAGE + 1 + pos + 3);
       if ((cmp & 0x7F) >= 8) { unpriced(c, "slot-1 op 12: comparator >= 8"); return k; }
@@ -806,7 +808,7 @@ static long vm595C(Walk* c) {
       truth = vmCmp(cmp & 7, d9, db, &k);
       c3 = pos + 4;
       k += truth ? 122 : 294;                              // OP12_FALL / OP12_JUMP
-    } else if (op == 0x16) {
+    } else if (op == FOP_IF_GLOBAL_BYTE) {
       int idx = b8(c, FV_SCRIPT_IMAGE + 1 + pos + 1), db = b8(c, FV_SCRIPT_IMAGE + 1 + pos + 2), cmp = b8(c, FV_SCRIPT_IMAGE + 1 + pos + 3), d9;
       k += 184;                                            // OP16_HEAD
       if (cmp & 0x80) { k += 258; d9 = b8(c, B7_IMAGE(B7_STORYLINE) + (idx | 0x100)); cmp &= 0x7F; }   // OP16_HI
@@ -815,7 +817,7 @@ static long vm595C(Walk* c) {
       truth = vmCmp(cmp, d9, db, &k);
       c3 = pos + 4;
       k += truth ? 128 : 312;                              // OP16_FALL / OP16_JUMP
-    } else if (op == 0xE4) {
+    } else if (op == FOP_COPY_TILES) {
       // C0/3D97 -> C0/AF4E, the map copy: the handler ct_vm_op_cycles prices for the load's runners; only the runner
       // around it differs (VM_TOP / VM_DISPATCH / VM_BRA here). disasm/notes/field_load_cost.md sec. 17.
       int fl = b8(c, FV_SCRIPT_IMAGE + 1 + pos + 7);
@@ -828,7 +830,7 @@ static long vm595C(Walk* c) {
         for (int i = 6; i < 8; i++) if (fl >> i & 1) k += 822 + 266L * dx * (dy + 1) + 558L * dy;
       }
       truth = 1; c3 = pos + 7;                             // the next op, 8 bytes on
-    } else if (op == 0x75) {
+    } else if (op == FOP_LOCAL_SET_ONE_BYTE) {
       // C0/6CBD `INY / TYX / LDA $7F2001,X / AND #00FF / ASL / TAX / LDA #01 / STA $7F0200,X`: the local the operand names
       // set to 1, one straight path (VM_OP_STRAIGHT's 306), stored so a later op 12 of the run reads it. MEASURED, playthrough
       // leg 55 (loc 1D0, the exchange screen's reload): the walk refused it and the load estimate stood in, 3 frames short.
@@ -863,7 +865,7 @@ static long ptr24(Walk* c, long fileOff) {
 // C0/7F7E, the map (decompressed and built), the properties, the BG3 assembly, the script -- and the JSRs between them.
 // The location load (C0/00F4) and the menu's reload (C0/01A5) run the same chain; what each runs around it is theirs.
 static long loadPackets(Walk* c, int loc) {
-  const long REC = 0x360000L + (long)loc * 14;
+  const long REC = ROM_LOCATION_RECS + (long)loc * 14;
   long k = 0;
   if (getenv("CT_PASSCOST_DEBUG")) printf("pre: %-6s %ld\n", "0960", k);
   // C0/0960: the tileset's list ($F6:1C00 + t*8), six VRAM packets (C0/6D2F, the sixth $0F80 bytes) and two for
@@ -873,8 +875,8 @@ static long loadPackets(Walk* c, int loc) {
   else {
     k += 1286 + 40;                                        // 0960's body (its six JSRs, the BRL), JSR 6DCF
     for (int i = 0; i < 8; i++) {
-      int idx = CtRomByte(c->rom, c->romLen, (long)(0x361C00L + (long)ts * 8 + i));
-      long src = (idx == 0xFF) ? 0 : ptr24(c, 0x362220L + (long)idx * 3);
+      int idx = CtRomByte(c->rom, c->romLen, (long)(ROM_TILESET_PACKETS + (long)ts * 8 + i));
+      long src = (idx == 0xFF) ? 0 : ptr24(c, ROM_TILE_PACKET_PTRS + (long)idx * 3);
       if (i < 6) k += (idx == 0xFF) ? 112 : 578 + pack(c, src, 0) + dma2DC8(i == 5 ? 0x0F80 : 0x1000);
       else if (i == 6) k += ((idx == 0xFF) ? 72 : 498 + pack(c, src, 1)) + 122;
       else k += (idx == 0xFF) ? 58 : 484 + pack(c, src, 1);
@@ -884,14 +886,14 @@ static long loadPackets(Walk* c, int loc) {
   // C0/6DCF: the BG3 tileset (record byte 2) -> $7F:5080 + a $1000 DMA; FF sets $BB
   int b3 = CtRomByte(c->rom, c->romLen, (long)(REC + 2));
   if (b3 == 0xFF) { k += 160; sb(c, FR_NO_BG3_TILESET, 1); }
-  else k += 824 + pack(c, ptr24(c, 0x362220L + (long)b3 * 3), 1) + dma2DC8(0x1000);
+  else k += 824 + pack(c, ptr24(c, ROM_TILE_PACKET_PTRS + (long)b3 * 3), 1) + dma2DC8(0x1000);
   if (getenv("CT_PASSCOST_DEBUG")) printf("pre: %-6s %ld\n", "7084", k);
   k += 40 + 10152 + 40 + 2820 + 40;                        // JSR 7084, C0/7084, JSR 7F7E, C0/7F7E, JSR A33B
   if (getenv("CT_PASSCOST_DEBUG")) printf("pre: %-6s %ld\n", "A33B", k);
   // C0/A33B: the map, decompressed (lz.c) and built (lz.c ct_map_load_cycles: walked, exact on the traces)
   {
     int mapId = CtRomByte(c->rom, c->romLen, (long)(REC + 4)) | (CtRomByte(c->rom, c->romLen, (long)(REC + 5)) << 8);
-    long me = ptr24(c, 0x361E00L + (long)mapId * 3), mo = ((me >> 16) & 0x3F) << 16 | (me & 0xFFFF);
+    long me = ptr24(c, ROM_MAP_PTRS + (long)mapId * 3), mo = ((me >> 16) & 0x3F) << 16 | (me & 0xFFFF);
     k += ct_lz_rom_cycles(c->rom, (size_t)c->romLen, (size_t)mo, 0);
     uint8_t* img = (uint8_t*)malloc(0x20000);
     if (img) {
@@ -908,20 +910,20 @@ static long loadPackets(Walk* c, int loc) {
   }
   if (getenv("CT_PASSCOST_DEBUG")) printf("pre: %-6s %ld\n", "09DD", k);
   // C0/09DD: the properties (record byte 1 again) -> $7E:B000
-  if (ts == 0xFF) k += 128; else k += 554 + pack(c, ptr24(c, 0x362100L + (long)ts * 3), 0);
+  if (ts == 0xFF) k += 128; else k += 554 + pack(c, ptr24(c, ROM_TILE_ASSEMBLY_PTRS + (long)ts * 3), 0);
   k += 40;                                                 // JSR 0A14
   if (getenv("CT_PASSCOST_DEBUG")) printf("pre: %-6s %ld\n", "0A14", k);
   // C0/0A14: the BG3 assembly -> $7E:C000, unless $BB
   if (b8(c, FR_NO_BG3_TILESET)) k += 78;
   else if (b3 == 0xFF) k += 160;
-  else k += 586 + pack(c, ptr24(c, 0x3621C0L + (long)b3 * 3), 0);
+  else k += 586 + pack(c, ptr24(c, ROM_BG3_ASSEMBLY_PTRS + (long)b3 * 3), 0);
   k += 40;                                                 // JSR 56D4
   if (getenv("CT_PASSCOST_DEBUG")) printf("pre: %-6s %ld\n", "56D4", k);
   // C0/56D4: the script (record word 8) -> $7F:2000, over the menu's stash (C0/011B's $0920 copy), then C0/5CC7 /
   // C0/5CEC. The rest of the walk reads the object count $7F:2000 and object 0's slot-1 run from this copy.
   {
     int sid = CtRomByte(c->rom, c->romLen, (long)(REC + 8)) | (CtRomByte(c->rom, c->romLen, (long)(REC + 9)) << 8);
-    long sp = ptr24(c, 0x3CF9F0L + (long)sid * 3);
+    long sp = ptr24(c, ROM_SCRIPT_PTRS + (long)sid * 3);
     k += 7186 + pack(c, sp, 1);
     size_t so = (size_t)(((sp >> 16) & 0x3F) << 16 | (sp & 0xFFFF));
     if (!ct_lz_decompress_bounded(c->rom, (size_t)c->romLen, c->w + FV_SCRIPT_IMAGE, 0xE000, so)) unpriced(c, "script packet");
@@ -1018,32 +1020,32 @@ long ct_field_reload_cycles_slot1(const uint8_t* rom, long romLen, const uint8_t
 
 // The handlers with one path (the dispatch's JSR to the RTS), 0 = branchy (below) or not walked.
 static const short VM_OP_STRAIGHT[256] = {
-  [0x08] = 200, [0x09] = 218, [0x0A] = 332, [0x0C] = 320, [0x0D] = 292, [0x0E] = 274, [0x0F] = 250, [0x10] = 306,
-  [0x11] = 324, [0x17] = 250, [0x19] = 388, [0x1B] = 250, [0x1C] = 360, [0x1D] = 250, [0x1E] = 320, [0x1F] = 320,
-  [0x20] = 326, [0x21] = 702, [0x22] = 758, [0x23] = 464, [0x24] = 520, [0x25] = 320, [0x26] = 320, [0x2A] = 174,
-  [0x2B] = 192, [0x2C] = 526, [0x2F] = 268, [0x32] = 192, [0x47] = 222, [0x48] = 654, [0x49] = 670, [0x4A] = 488,
-  [0x4F] = 390, [0x50] = 454, [0x51] = 488, [0x52] = 504, [0x53] = 478, [0x54] = 494, [0x55] = 326, [0x56] = 380,
-  [0x58] = 470, [0x59] = 486, [0x5A] = 204, [0x5B] = 434, [0x5D] = 532, [0x5E] = 556, [0x5F] = 434, [0x60] = 506,
-  [0x61] = 532, [0x63] = 496, [0x64] = 496, [0x65] = 536, [0x66] = 536, [0x67] = 422, [0x69] = 422, [0x6B] = 422,
-  [0x71] = 338, [0x72] = 354, [0x73] = 338, [0x75] = 306, [0x76] = 320, [0x77] = 306, [0x7C] = 288, [0x7D] = 288,
-  [0x7E] = 218, [0x7F] = 460, [0x81] = 2632, [0x84] = 244, [0x87] = 372, [0x89] = 244, [0x8A] = 354, [0x90] = 200,
-  [0x91] = 218, [0xA6] = 276, [0xA7] = 404, [0xAA] = 396, [0xAE] = 370, [0xB1] = 128, [0xB2] = 116, [0xB3] = 370,
-  [0xB4] = 370, [0xB8] = 320, [0xDC] = 524, [0xDD] = 524, [0xDE] = 574, [0xE3] = 204, [0xE5] = 582, [0xE8] = 384,
-  [0xEA] = 378, [0xEB] = 790, [0xEC] = 448,
+  [FOP_REFUSE_CALLS] = 200, [FOP_ACCEPT_CALLS] = 218, [FOP_REMOVE_OBJECT] = 332, [FOP_RESUME_OBJECT] = 320, [FOP_SET_COLLISION_FLAGS] = 292, [FOP_SET_SNAP_FLAGS] = 274, [FOP_FACE_UP] = 250, [FOP_JUMP_FORWARD] = 306,
+  [FOP_JUMP_BACK] = 324, [FOP_FACE_DOWN] = 250, [FOP_RESULT_FROM_LOCAL] = 388, [FOP_FACE_LEFT] = 250, [FOP_RESULT_FROM_GLOBAL] = 360, [FOP_FACE_RIGHT] = 250, [FOP_OBJECT_FACE_UP] = 320, [FOP_OBJECT_FACE_DOWN] = 320,
+  [FOP_GET_LEAD_CHARACTER] = 326, [FOP_GET_OBJECT_TILE] = 702, [FOP_GET_PARTY_TILE] = 758, [FOP_GET_OBJECT_FACING] = 464, [FOP_GET_PARTY_FACING] = 520, [FOP_OBJECT_FACE_LEFT] = 320, [FOP_OBJECT_FACE_RIGHT] = 320, [FOP_CAPTION_CLEAR_PAGE_0] = 174,
+  [FOP_CAPTION_CLEAR_PAGE_1] = 192, [FOP_SET_BG3_SCROLL] = 526, [FOP_CAPTION_SET_POSITION] = 268, [FOP_CAPTION_WRITE] = 192, [FOP_SET_ANIM_DEADLINE] = 222, [FOP_LOCAL_PEEK_BYTE] = 654, [FOP_LOCAL_PEEK_WORD] = 670, [FOP_POKE_BYTE] = 488,
+  [FOP_LOCAL_SET_BYTE] = 390, [FOP_LOCAL_SET_WORD] = 454, [FOP_LOCAL_COPY_BYTE] = 488, [FOP_LOCAL_COPY_WORD] = 504, [FOP_LOCAL_FROM_GLOBAL_BYTE] = 478, [FOP_LOCAL_FROM_GLOBAL_WORD] = 494, [FOP_LOCAL_FROM_STORY] = 326, [FOP_GLOBAL_SET_BYTE] = 380,
+  [FOP_GLOBAL_FROM_LOCAL_BYTE] = 470, [FOP_GLOBAL_FROM_LOCAL_WORD] = 486, [FOP_SET_STORY] = 204, [FOP_LOCAL_ADD_BYTE] = 434, [FOP_LOCAL_ADD_LOCAL_BYTE] = 532, [FOP_LOCAL_ADD_LOCAL_WORD] = 556, [FOP_LOCAL_SUB_BYTE] = 434, [FOP_LOCAL_SUB_WORD] = 506,
+  [FOP_LOCAL_SUB_LOCAL_BYTE] = 532, [FOP_LOCAL_SET_BIT] = 496, [FOP_LOCAL_CLEAR_BIT] = 496, [FOP_GLOBAL_SET_BIT] = 536, [FOP_GLOBAL_CLEAR_BIT] = 536, [FOP_LOCAL_AND_BYTE] = 422, [FOP_LOCAL_OR_BYTE] = 422, [FOP_LOCAL_XOR_BYTE] = 422,
+  [FOP_LOCAL_INC_BYTE] = 338, [FOP_LOCAL_INC_WORD] = 354, [FOP_LOCAL_DEC_BYTE] = 338, [FOP_LOCAL_SET_ONE_BYTE] = 306, [FOP_LOCAL_SET_ONE_WORD] = 320, [FOP_LOCAL_SET_ZERO_BYTE] = 306, [FOP_SHOW_OBJECT] = 288, [FOP_HIDE_OBJECT] = 288,
+  [FOP_HIDE_SELF_FOR_BATTLE] = 218, [FOP_LOCAL_RANDOM] = 460, [FOP_LOAD_PC_AS_NPC] = 2632, [FOP_SET_SOLID] = 244, [FOP_SET_SCRIPT_PERIOD] = 372, [FOP_SET_SPEED] = 244, [FOP_SET_SPEED_LOCAL] = 354, [FOP_SHOW] = 200,
+  [FOP_HIDE] = 218, [FOP_SET_FACING] = 276, [FOP_SET_FACING_LOCAL] = 404, [FOP_ANIM_LOOP] = 396, [FOP_ANIM_AUTO] = 370, [FOP_YIELD] = 128, [FOP_HALT] = 116, [FOP_ANIM_LOOP_0] = 370,
+  [FOP_ANIM_LOOP_1] = 370, [FOP_SET_STRING_TABLE] = 320, [FOP_SET_RELOAD_LOCATION] = 524, [FOP_SET_LOCATION] = 524, [FOP_SET_LOCATION_NO_RAMP] = 574, [FOP_SET_PLAYER_CONTROL] = 204, [FOP_COPY_TILES_REDRAW] = 582, [FOP_PLAY_SOUND] = 384,
+  [FOP_PLAY_SONG] = 378, [FOP_FADE_MUSIC] = 790, [FOP_SOUND_COMMAND] = 448,
 };
 // ...and, for a branchy handler not walked below, its path with every branch not taken: what the load is charged, with
 // the op reported (*why) -- a number off the ROM, not the arm the WRAM picks.
 static const short VM_OP_FALLTHROUGH[256] = {
-  [0x02] = 1486, [0x03] = 1512, [0x04] = 798, [0x05] = 1560, [0x06] = 1586, [0x07] = 1686, [0x27] = 282, [0x28] = 602,
-  [0x2D] = 234, [0x30] = 208, [0x31] = 208, [0x34] = 208, [0x35] = 208, [0x36] = 208, [0x37] = 190,
-  [0x38] = 208, [0x39] = 208, [0x3B] = 236, [0x3C] = 374, [0x3F] = 374, [0x40] = 374, [0x41] = 374, [0x42] = 374,
-  [0x43] = 374, [0x44] = 374, [0x4B] = 552, [0x4C] = 654, [0x4D] = 670, [0x4E] = 698, [0x6F] = 460, [0x7A] = 232,
-  [0x7B] = 232, [0x8F] = 188, [0x92] = 232, [0x94] = 188, [0x95] = 188, [0x96] = 188, [0x97] = 188, [0x98] = 232,
-  [0x99] = 232, [0x9A] = 232, [0x9C] = 232, [0x9D] = 232, [0x9E] = 188, [0x9F] = 188, [0xA0] = 188, [0xA1] = 188,
-  [0xA8] = 1880, [0xA9] = 1942, [0xAB] = 358, [0xAD] = 300, [0xAF] = 240, [0xB0] = 148, [0xB5] = 336, [0xB6] = 324,
-  [0xB7] = 358, [0xB9] = 274, [0xBA] = 274, [0xBC] = 256, [0xBD] = 274, [0xC8] = 360, [0xD6] = 500, [0xD8] = 440,
-  [0xD9] = 212, [0xDA] = 218, [0xE0] = 628, [0xE2] = 1008, [0xE7] = 240, [0xED] = 166, [0xEE] = 178,
-  [0xF0] = 402, [0xF1] = 624, [0xF2] = 172, [0xF3] = 172, [0xF4] = 256, [0xFE] = 1244,
+  [FOP_CALL] = 1486, [FOP_CALL_WAIT_START] = 1512, [FOP_CALL_WAIT_END] = 798, [FOP_CALL_PARTY] = 1560, [FOP_CALL_PARTY_WAIT_START] = 1586, [FOP_CALL_PARTY_WAIT_END] = 1686, [FOP_IF_OBJECT_ACTIVE] = 282, [FOP_IF_OBJECT_IN_VIEW] = 602,
+  [FOP_IF_ANY_INPUT_HELD] = 234, [FOP_IF_DASH_HELD] = 208, [FOP_IF_CONFIRM_HELD] = 208, [FOP_IF_A_HELD] = 208, [FOP_IF_B_HELD] = 208, [FOP_IF_X_HELD] = 208, [FOP_IF_Y_HELD] = 190,
+  [FOP_IF_L_HELD] = 208, [FOP_IF_R_HELD] = 208, [FOP_IF_DASH_PRESSED] = 236, [FOP_IF_CONFIRM_PRESSED] = 374, [FOP_IF_A_PRESSED] = 374, [FOP_IF_B_PRESSED] = 374, [FOP_IF_X_PRESSED] = 374, [FOP_IF_Y_PRESSED] = 374,
+  [FOP_IF_L_PRESSED] = 374, [FOP_IF_R_PRESSED] = 374, [FOP_POKE_WORD] = 552, [FOP_POKE_LOCAL_BYTE] = 654, [FOP_POKE_LOCAL_WORD] = 670, [FOP_COPY_BYTES] = 698, [FOP_LOCAL_SHIFT_RIGHT] = 460, [FOP_LEAP_TO_TILE] = 232,
+  [FOP_LEAP_BY_SPEED] = 232, [FOP_WALK_TO_PARTY_OR_VIEW] = 188, [FOP_WALK_HEADING] = 232, [FOP_WALK_TO_OBJ] = 188, [FOP_WALK_TO_PARTY] = 188, [FOP_WALK_TO_TILE] = 188, [FOP_WALK_TO_TILE_LOCAL] = 188, [FOP_WALK_TO_OBJ_TIMED] = 232,
+  [FOP_WALK_TO_PARTY_TIMED] = 232, [FOP_WALK_TO_TILE_TIMED] = 232, [FOP_MOVE_HEADING] = 232, [FOP_MOVE_HEADING_LOCAL] = 232, [FOP_MOVE_TO_OBJ] = 188, [FOP_MOVE_TO_PARTY] = 188, [FOP_MOVE_TO_TILE] = 188, [FOP_MOVE_TO_TILE_LOCAL] = 188,
+  [FOP_FACE_OBJ] = 1880, [FOP_FACE_PARTY] = 1942, [FOP_ANIM_ONCE] = 358, [FOP_WAIT] = 300, [FOP_PC_CONTROLLER_ONCE] = 240, [FOP_PC_CONTROLLER] = 148, [FOP_FOLLOW_OBJ] = 336, [FOP_FOLLOW_PARTY] = 324,
+  [FOP_ANIM_REPEAT] = 358, [FOP_WAIT_4] = 274, [FOP_WAIT_8] = 274, [FOP_WAIT_16] = 256, [FOP_WAIT_32] = 274, [FOP_OPEN_MENU] = 360, [FOP_DROP_PC_FROM_PARTY] = 500, [FOP_START_BATTLE] = 440,
+  [FOP_WALK_PARTY_TO_TILES] = 212, [FOP_REGROUP_PARTY] = 218, [FOP_CHANGE_LOCATION] = 628, [FOP_CHANGE_LOCATION_LOCAL] = 1008, [FOP_SCROLL_TO] = 240, [FOP_WAIT_MUSIC_FADE] = 166, [FOP_WAIT_SONG_END] = 178,
+  [FOP_FADE_BRIGHTNESS] = 402, [FOP_FADE_COLOR_MATH] = 624, [FOP_WAIT_BRIGHTNESS_FADE] = 172, [FOP_WAIT_COLOR_MATH_FADE] = 172, [FOP_SET_AUTO_SCROLL] = 256, [FOP_QUAD_WINDOW] = 1244,
 };
 
 // ---- the $6467 comparators (C0/6487-653A), `JSR ($6467,X)` to their RTS: lt / eq / gt (the AND / OR pairs, 6-7 and
@@ -1085,29 +1087,29 @@ long ct_vm_op_cycles(const uint8_t* rom, long romLen, const uint8_t* w, const ui
     //   a miss scans all 16 and pass 2 the same 92 a step to the first free ($FF) slot, then C0/466B decompresses.
     //   $73 picks one of three stores (C0/4639 / 4686): -6 when it is 1, +6 when it is past 1 (signed: `$73 - 1` < 0
     //   is the 0 arm)
-    case 0x82: case 0x83: {
+    case FOP_LOAD_NPC: case FOP_LOAD_ENEMY: {
       int id = OPB(1), k, j = -1;
       long base;
-      int g = op == 0x82 ? CtRomByte(rom, romLen, 0x24F023L + 5L * id) : CtRomByte(rom, romLen, 0x24F600L + 10L * id);
-      if (op == 0x83 && id >= 0xF8) { base = 3812; goto tail83; }   // C0/477E BRL ->4845: the sheet straight from the table
+      int g = op == FOP_LOAD_NPC ? CtRomByte(rom, romLen, ROM_NPC_SPRITE_RECS + 5L * id) : CtRomByte(rom, romLen, ROM_FIELD_RECS + 10L * id);
+      if (op == FOP_LOAD_ENEMY && id >= 0xF8) { base = 3812; goto tail83; }  // C0/477E BRL ->4845: the sheet straight from the table
       for (k = 0; k < 16 && W8(FV_GFX_SLOT_SPRITE_ID + k) != g; k++) ;
       if (k == 16) for (j = 0; j < 16 && W8(FV_GFX_SLOT_SPRITE_ID + j) != 0xFF; j++) ;
       if (j == 16) { if (why && !*why) *why = "C0/5CB0: no free sheet slot (the diagnostic halt)"; j = 15; }
-      if (op == 0x82) {
+      if (op == FOP_LOAD_NPC) {
         int p = W8(FV_OP82_LOAD_COUNT), arm = (((p - 1) & 0x80) != 0) ? 0 : (p == 1 ? -6 : 6);
         return (k < 16 ? 3064 + 92L * k : 5166 + 92L * j) + arm;
       }
       base = k < 16 ? 3778 + 92L * k : 5916 + 92L * j;   // C0/4789 shares, C0/47FE decompresses (C0/4842 BRL 4799)
     tail83:
       if (OPB(2) & 0x80) base += 58;                      // C0/47EC `LDA $E1 / BPL`: the 06 arm's `LDA #06 / STA $1100,X`
-      if ((CtRomByte(rom, romLen, 0x24F600L + 10L * id + 4) & 3) == 3) {
+      if ((CtRomByte(rom, romLen, ROM_FIELD_RECS + 10L * id + 4) & 3) == 3) {
         // C0/47E9 JSR C0/E12A (+74 with the BCC not taken): a size-3 sheet goes to VRAM at once -- frame 0's 96 tiles
         // (C0/E173-E194, the pieces' loop of class 1), a $0C00-byte DMA (C0/E1C0, 8 a byte), the 24 template rows from
         // +$C0 (12 more each negative one) and its stores: 6690 besides. The assembly is the record's (byte 1 -> $E4:FFE2's
         // table, C0/4708-4715), the bank C0/4579's 7F.
         Walk wk = { (uint8_t*)w, rom, romLen, NULL, 0 };
-        long at = 0x240000L + (CtRomByte(rom, romLen, 0x24FFE2L) | (CtRomByte(rom, romLen, 0x24FFE3L) << 8))
-                + 3L * CtRomByte(rom, romLen, 0x24F600L + 10L * id + 1);
+        long at = ROM_BANK_E4 + (CtRomByte(rom, romLen, ROM_SPRITE_ASSEMBLY_TBL_PTR) | (CtRomByte(rom, romLen, ROM_SPRITE_ASSEMBLY_TBL_PTR + 1) << 8))
+                + 3L * CtRomByte(rom, romLen, ROM_FIELD_RECS + 10L * id + 1);
         int d3 = CtRomByte(rom, romLen, at) | (CtRomByte(rom, romLen, at + 1) << 8), fb = CtRomByte(rom, romLen, at + 2);
         long k = 74 + 6690 + 8L * 0x0C00 + pieces(&wk, 0x7F, fb, d3, 96) + 48 * longRead(fb, 1);
         for (int i = 0; i < 24; i++) if (mem8(&wk, fb, d3 + 0xC0 + 2 * i) & 0x80) k += 12;
@@ -1117,21 +1119,22 @@ long ct_vm_op_cycles(const uint8_t* rom, long romLen, const uint8_t* w, const ui
       return base;
     }
     // ---- the placements: with $0F80,X bit 7 (AUTO) the tile's property pair is looked up (C0/4B98 / 4BFC / 4C42)
-    case 0x8B: return (W8(FV_OBJ_PRIO_MODE + X) & 0x80) ? 852 : 538;
-    case 0x8C: return (W8(FV_OBJ_PRIO_MODE + X) & 0x80) ? 1028 : 714;
-    case 0x8D: return (W8(FV_OBJ_PRIO_MODE + X) & 0x80) ? 882 : 502;
-    case 0x8E: return (OPB(1) & 0x80) ? 730 : 526;          // C0/4C7F `BIT #80 / BEQ`: the operand's own bit 7
+    case FOP_PLACE_AT_TILE: return (W8(FV_OBJ_PRIO_MODE + X) & 0x80) ? 852 : 538;
+    case FOP_PLACE_AT_TILE_LOCAL: return (W8(FV_OBJ_PRIO_MODE + X) & 0x80) ? 1028 : 714;
+    case FOP_PLACE_AT_POS: return (W8(FV_OBJ_PRIO_MODE + X) & 0x80) ? 882 : 502;
+    case FOP_SET_SPRITE_PRIORITY: return (OPB(1) & 0x80) ? 730 : 526;  // C0/4C7F `BIT #80 / BEQ`: the operand's own bit 7
     // ---- the PC loaders C0/41E4-421E (57 5C 62 6A 68 6C 6D: the slot is the op; 80: C0/4226's chain of compares), then
     // C0/426A: which party slot ($7E2980-82) the PC is in -- the lead (C0/429C), slot 1 (C0/4310), slot 2 (C0/43C3) or
     // none (C0/428C, the object is hidden). The lead and a follower whose lead is absent ($97 bit 7, C0/435E / 4411)
     // place themselves from the arrival ($02-$04: bit 3 the Y fraction, bit 2 the X one); a follower copies the lead.
     // $78 set: C0/4332 `LDA #02 / STA $78 / STZ $1601,X` (+58).
-    case 0x57: case 0x5C: case 0x62: case 0x68: case 0x6A: case 0x6C: case 0x6D: case 0x80: {
+    case FOP_LOAD_CRONO: case FOP_LOAD_MARLE: case FOP_LOAD_LUCCA: case FOP_LOAD_FROG: case FOP_LOAD_ROBO: case FOP_LOAD_AYLA:
+    case FOP_LOAD_MAGUS: case FOP_LOAD_PC: {
       int id; long k;
       static const short e80[8] = { 210, 240, 270, 300, 330, 360, 372, 338 };
-      if (op == 0x80) { id = OPB(1); k = e80[id < 7 ? id : 7]; }
-      else { id = op == 0x57 ? 0 : op == 0x5C ? 1 : op == 0x62 ? 2 : op == 0x6A ? 3 : op == 0x68 ? 4 : op == 0x6C ? 5 : 6;
-             k = op == 0x6D ? 142 : 160; }
+      if (op == FOP_LOAD_PC) { id = OPB(1); k = e80[id < 7 ? id : 7]; }
+      else { id = op == FOP_LOAD_CRONO ? 0 : op == FOP_LOAD_MARLE ? 1 : op == FOP_LOAD_LUCCA ? 2 : op == FOP_LOAD_ROBO ? 3 : op == FOP_LOAD_FROG ? 4 : op == FOP_LOAD_AYLA ? 5 : 6;
+             k = op == FOP_LOAD_MAGUS ? 142 : 160; }
       int slot = id == W8(BR_PARTY_CHAR_ID) ? 0 : id == W8(BR_PARTY_CHAR_ID + 1) ? 1 : id == W8(BR_PARTY_CHAR_ID + 2) ? 2 : 3;
       int a4 = W8(MR_FIELD_LEAD_FACING), own;
       if (slot == 3) return k + 370;
@@ -1144,40 +1147,40 @@ long ct_vm_op_cycles(const uint8_t* rom, long romLen, const uint8_t* w, const ui
       return k;
     }
     // ---- the comparisons (C0/62DE-6440): the op's own cycles + the comparator's arm
-    case 0x12: return vmCmpOp(0x12, OPB(3), W8(FV_LOCAL_VARS + 2 * OPB(1)), OPB(2), why);
-    case 0x13: return vmCmpOp(0x13, 8 + (OPB(4) & 7),
+    case FOP_IF_LOCAL_BYTE: return vmCmpOp(0x12, OPB(3), W8(FV_LOCAL_VARS + 2 * OPB(1)), OPB(2), why);
+    case FOP_IF_LOCAL_WORD: return vmCmpOp(0x13, 8 + (OPB(4) & 7),
                               (unsigned)(W8(FV_LOCAL_VARS + 2 * OPB(1)) | W8(FV_LOCAL_VARS + 1 + 2 * OPB(1)) << 8),
                               (unsigned)(OPB(2) | OPB(3) << 8), why);
-    case 0x14: return vmCmpOp(0x14, OPB(3), W8(FV_LOCAL_VARS + 2 * OPB(1)), W8(FV_LOCAL_VARS + 2 * OPB(2)), why);
-    case 0x15: return vmCmpOp(0x15, 8 + (OPB(3) & 7),
+    case FOP_IF_LOCALS_BYTE: return vmCmpOp(0x14, OPB(3), W8(FV_LOCAL_VARS + 2 * OPB(1)), W8(FV_LOCAL_VARS + 2 * OPB(2)), why);
+    case FOP_IF_LOCALS_WORD: return vmCmpOp(0x15, 8 + (OPB(3) & 7),
                               (unsigned)(W8(FV_LOCAL_VARS + 2 * OPB(1)) | W8(FV_LOCAL_VARS + 1 + 2 * OPB(1)) << 8),
                               (unsigned)(W8(FV_LOCAL_VARS + 2 * OPB(2)) | W8(FV_LOCAL_VARS + 1 + 2 * OPB(2)) << 8), why);
-    case 0x16: {
+    case FOP_IF_GLOBAL_BYTE: {
       int m = OPB(3), hi = (m & 0x80) != 0;
       return vmCmpOp(0x16, m & 0x7F, W8(B7_IMAGE(B7_STORYLINE) + OPB(1) + (hi ? 0x100 : 0)), OPB(2), why) + (hi ? 42 : 0);
     }
-    case 0x18: return (W8(B7_IMAGE(B7_STORYLINE)) >= OPB(1)) ? 400 : 228;      // C0/6448 `CMP / BCS`: the jump
-    case 0x0B: return (OPB(1) == X) ? 342 : 348;                // C0/627A `CPX $6D / BNE`: itself ends the visit
-    case 0x1A: return (W8(FV_OBJ_RESULT + X) == OPB(1)) ? 256 : 428;  // C0/6570 `CMP / BNE`: the case's jump
-    case 0xAC: return W8(FV_OBJ_ANIM_PLAY + X) ? 414 : 452;  // C0/2F85 `BNE`: $1680 = FF only from a zero $1780
+    case FOP_IF_STORY_BELOW: return (W8(B7_IMAGE(B7_STORYLINE)) >= OPB(1)) ? 400 : 228;  // C0/6448 `CMP / BCS`: the jump
+    case FOP_PAUSE_OBJECT: return (OPB(1) == X) ? 342 : 348;    // C0/627A `CPX $6D / BNE`: itself ends the visit
+    case FOP_IF_RESULT_EQUALS: return (W8(FV_OBJ_RESULT + X) == OPB(1)) ? 256 : 428;  // C0/6570 `CMP / BNE`: the case's jump
+    case FOP_ANIM_FRAME: return W8(FV_OBJ_ANIM_PLAY + X) ? 414 : 452;  // C0/2F85 `BNE`: $1680 = FF only from a zero $1780
     // ---- C0/6846 (4E): the script's own bytes copied out, `4E dst(2) bank len(2) data`: `MVN $7E,$7F` (C0/6897) when the
     // bank is 7E, else `MVN $7F,$7F` (C0/6872), len - 2 bytes at 46 each (the WRAM read, the write, two idles; the
     // traces' MVN from ROM costs 44, C2/8369)
-    case 0x4E: { long n = ((OPB(4) | OPB(5) << 8) - 2) & 0xFFFF; return (OPB(3) == 0x7E ? 660 : 654) + 46 * (n ? n : 0x10000); }
-    case 0x6F: { int n = OPB(1) ? OPB(1) : 256; return 460 + 64L * (n - 1); }   // C0/6C5B-6C5E: LSR / DEC / BNE, n times
-    case 0xF0: return (OPB(1) & 0x0F) ? 402 : 322;              // C0/3CDB `BEQ`: the low nibble zero sets $19 instead
-    case 0x33: return 2938;                                     // C0/3740 / 374D: two 24-byte MVNs from bank E4
+    case FOP_COPY_BYTES: { long n = ((OPB(4) | OPB(5) << 8) - 2) & 0xFFFF; return (OPB(3) == 0x7E ? 660 : 654) + 46 * (n ? n : 0x10000); }
+    case FOP_LOCAL_SHIFT_RIGHT: { int n = OPB(1) ? OPB(1) : 256; return 460 + 64L * (n - 1); }  // C0/6C5B-6C5E: LSR / DEC / BNE, n times
+    case FOP_FADE_BRIGHTNESS: return (OPB(1) & 0x0F) ? 402 : 322;  // C0/3CDB `BEQ`: the low nibble zero sets $19 instead
+    case FOP_SET_SELF_PALETTE: return 2938;                     // C0/3740 / 374D: two 24-byte MVNs from bank E4
     // ---- C0/3E84 (29 xx), the caption plane's setup (field_caption_plane.md): the head (the dispatch's JSR, PHY, `TSB
     // $1D36 / $1D35`, two STZ, JSR) 264; C0/6E27: $0300-$0305 (234 to the JSL), the font `$FD:0000 -> $7F:5080` (the
     // vector's JMP + C3/0557), 242, C0/2DC8's $0400 bytes to VRAM; RTS + JSR 80; C0/75A0: 92, `MVN $7E,$D2` of $20 (44 a
     // byte), six `LDX / LDA` (36) and `MVN $7E,$7E` doubling it to $800 (2016 bytes at 46), 84; C0/3E99-3EB9 244 (the BMI's
     // two arms cost the same). Then C0/3EBB's scan of the ASCII records at $FD:A000 for record xx & 7F: a record passed
     // 52, each byte 72, its end byte 112 in place of 72; the match 58 and C0/3ECF-3ED5 114 (field_load_cost.md sec. 14).
-    case 0x29: {
-      long k = 264 + 234 + 18 + ct_lz_rom_cycles(rom, (size_t)romLen, 0x3D0000, 1) + 242 + dma2DC8(0x400) + 80
+    case FOP_CAPTION_BEGIN: {
+      long k = 264 + 234 + 18 + ct_lz_rom_cycles(rom, (size_t)romLen, ROM_BANK_FD, 1) + 242 + dma2DC8(0x400) + 80
              + 92 + 32 * 44 + 6 * 36 + 2016L * 46 + 84 + 244 + 58 + 114;
       int rec = OPB(1) & 0x7F;
-      long x = 0x3DA000L;
+      long x = ROM_CAPTION_TEXT;
       for (int r = 0; r < rec; r++) {
         k += 52;
         for (int guard = 0; guard < 0x10000; guard++, x++) {
@@ -1190,7 +1193,7 @@ long ct_vm_op_cycles(const uint8_t* rom, long romLen, const uint8_t* w, const ui
     // ---- C0/3D97 (E4) -> C0/AF4E: the map copy `E4 x0 y0 x1 y1 dx dy flags`, dx = x1 - x0 and dy = y1 - y0 (8-bit, $DB / $DD).
     // Flags 0 return at once (C0/AF50); each of bits 0-5 copies one layer (C0/B096: a row's dx + 1 bytes by `MVN $7E,$7E`,
     // 46 a byte, then the next row), bits 6 and 7 one property bit of $7E:30C0 cell by cell (C0/AFAB / C0/B023)
-    case 0xE4: {
+    case FOP_COPY_TILES: {
       int fl = OPB(7), dx = (OPB(3) - OPB(1)) & 0xFF, dy = (OPB(4) - OPB(2)) & 0xFF;
       if (!fl) return 672;
       long k = 672 + 266;
@@ -1201,7 +1204,7 @@ long ct_vm_op_cycles(const uint8_t* rom, long romLen, const uint8_t* w, const ui
     // ---- C0/38E8 (D2): `JSL C2/8004` with A = 0 -- leaf 0 (C2/8C75 -> 8CD1) scans $2980-82 for the operand, then the
     // same epilogue C2/834D the load's own C2/8004 runs (ct_c28004_cycles, whose leaf 11 is a bare RTS: -40); C0/38FC
     // `BNE` jumps when the PC is absent. Found in slot 0 / 1 / 2, absent: the handler's head, the scan and its tail.
-    case 0xD2: {
+    case FOP_IF_PC_IN_PARTY: {
       int id = OPB(1), i = 0;
       while (i < 3 && W8(BR_PARTY_CHAR_ID + i) != id) i++;
       static const short d2[4] = { 522, 630, 738, 960 };
@@ -1236,10 +1239,10 @@ long ct_vm_op_cycles(const uint8_t* rom, long romLen, const uint8_t* w, const ui
 // FD:F310: 80 = none (1 byte), else a kind and two bytes, then the kind's VRAM tables -- 2: 6 bytes (FD:DF02), 4: 12
 // (FD:DF69, two passes of four words), any other: 24 (FD:DFCE). 4194 for twelve empty ones; what each kind adds.
 long ct_fd_de98_cycles(const uint8_t* rom, long romLen, int loc) {
-  int r1 = CtRomByte(rom, romLen, 0x360000L + loc * 14L + 1) & 0x3F;
-  long x = CtRomByte(rom, romLen, 0x3DF290L + r1 * 2) | (CtRomByte(rom, romLen, 0x3DF291L + r1 * 2) << 8), k = 4194;
+  int r1 = CtRomByte(rom, romLen, ROM_LOCATION_RECS + loc * 14L + 1) & 0x3F;
+  long x = CtRomByte(rom, romLen, ROM_TILE_ANIM_OFS + r1 * 2) | (CtRomByte(rom, romLen, ROM_TILE_ANIM_OFS + 1 + r1 * 2) << 8), k = 4194;
   for (int e = 0; e < 12; e++) {
-    int b = CtRomByte(rom, romLen, 0x3DF310L + x); x++;
+    int b = CtRomByte(rom, romLen, ROM_TILE_ANIM_PROGRAMS + x); x++;
     if (b == 0x80) continue;
     x += 2;
     if (b == 2) { k += 3258; x += 6; } else if (b == 4) { k += 5096; x += 12; } else { k += 3812; x += 24; }
@@ -1250,10 +1253,10 @@ long ct_fd_de98_cycles(const uint8_t* rom, long romLen, int loc) {
 // by the high nibble: 0 = none (1 byte), 10 = a cycle (7 bytes, FD:E30A), 80 = the same with its colours inline
 // (7 + 1 + the low nibble, FD:E350), else a short one (4 bytes, FD:E2DA). 2202 for six empty ones.
 long ct_fd_e292_cycles(const uint8_t* rom, long romLen, int loc) {
-  int r3 = CtRomByte(rom, romLen, 0x360000L + loc * 14L + 3);
-  long x = CtRomByte(rom, romLen, 0x3DF9C7L + r3 * 2) | (CtRomByte(rom, romLen, 0x3DF9C8L + r3 * 2) << 8), k = 2202;
+  int r3 = CtRomByte(rom, romLen, ROM_LOCATION_RECS + loc * 14L + 3);
+  long x = CtRomByte(rom, romLen, ROM_PALETTE_CYCLE_OFS + r3 * 2) | (CtRomByte(rom, romLen, ROM_PALETTE_CYCLE_OFS + 1 + r3 * 2) << 8), k = 2202;
   for (int e = 0; e < 6; e++) {
-    int b = CtRomByte(rom, romLen, 0x3DFA77L + x), h = b & 0xF0;
+    int b = CtRomByte(rom, romLen, ROM_PALETTE_CYCLES + x), h = b & 0xF0;
     if (h == 0) { x += 1; continue; }
     if (h == 0x10) { k += 632; x += 7; }
     else if (h == 0x80) { k += 1020; x += 8 + (b & 0x0F); }
@@ -1277,18 +1280,18 @@ long ct_c28004_cycles(const uint8_t* rom, long romLen, const uint8_t* w) {
   int a3 = 0xFE;
   for (int y = 8; y >= 0; y--) {
     int id = w[BR_PARTY_CHAR_ID + y];
-    if (id & 0x80) k += 56; else { k += 114; a3 &= ~CtRomByte(rom, romLen, 0x3FF9BBL + (id & 0xFF)); }
+    if (id & 0x80) k += 56; else { k += 114; a3 &= ~CtRomByte(rom, romLen, (long)ROM_BIT_MASKS_MSB + (id & 0xFF)); }
     k += y ? 18 : 12;
   }
   k += 20;
   for (int p = 0; p < 5; p++) {
-    if (CtRomByte(rom, romLen, 0x0C2983L + p) & a3) k += 114;          // FF:F980 BNE: a member is missing
+    if (CtRomByte(rom, romLen, ROM_TRIPLE_TECH_MEMBERS + p) & a3) k += 114;          // FF:F980 BNE: a member is missing
     else {
       k += 204;
       int t = 0;
       for (; t < 3; t++) {
-        int a2 = (CtRomByte(rom, romLen, 0x0C2953L + p * 3 + t) - 1) & 0xFF;
-        if (!(CtRomByte(rom, romLen, 0x3FF9BBL + (a2 & 7)) & w[BR_TECH_LEARNED_BITS + (a2 >> 3)])) { k += 274; break; }
+        int a2 = (CtRomByte(rom, romLen, ROM_TRIPLE_TECH_PREREQS + p * 3 + t) - 1) & 0xFF;
+        if (!(CtRomByte(rom, romLen, ROM_BIT_MASKS_MSB + (a2 & 7)) & w[BR_TECH_LEARNED_BITS + (a2 >> 3)])) { k += 274; break; }
         k += 314 + (t < 2 ? 18 : 12);
       }
       if (t == 3) k += 60;                                 // FF:F9AC INC $A4,X

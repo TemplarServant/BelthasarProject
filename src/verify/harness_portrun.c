@@ -4,6 +4,7 @@
 #include <time.h>
 #include <stdlib.h>
 #include <string.h>
+#include "field_ops.h"
 #include "ct_cpu_infra.h"
 #include "dma.h"
 #include "field_ram.h"
@@ -166,7 +167,7 @@ int runCheckStep(const char* romPath) {
       for (int idx = 0; idx < 0x80; idx += 2) {
         int ip = prev[FV_OBJ_IP + idx] | (prev[FV_OBJ_IP + 1 + idx] << 8);
         int oa = 0x12001 + ip;
-        if (oa + 2 >= 0x20000 || prev[oa] != 0xA0) continue;     // only the 0xA0 move-to-target command
+        if (oa + 2 >= 0x20000 || prev[oa] != FOP_MOVE_TO_TILE) continue;  // only the 0xA0 move-to-target command
         if (prev[FV_OBJ_STEP_TICKET + idx] != 0) continue;                    // a step issues only when the counter was 0
         if (r[FV_OBJ_STEP_TICKET + idx] == 0) continue;                       // ...and the oracle actually reloaded it this
                                                                   // frame = a real step issue (else it was idle /
@@ -255,11 +256,11 @@ int runPortTick(const char* romPath) {
           own[idx] = 0; runLen[idx] = 0;
         }
         int ip = r[FV_OBJ_IP + idx] | (r[FV_OBJ_IP + 1 + idx] << 8), oa = 0x12001 + ip;
-        if (arrived[idx] || oa + 2 >= 0x20000 || r[oa] != 0xA0) { own[idx] = 0; runLen[idx] = 0; }
+        if (arrived[idx] || oa + 2 >= 0x20000 || r[oa] != FOP_MOVE_TO_TILE) { own[idx] = 0; runLen[idx] = 0; }
       }
       if (!own[idx]) {                                       // start owning on a real step-issue
         int ip = r[FV_OBJ_IP + idx] | (r[FV_OBJ_IP + 1 + idx] << 8), oa = 0x12001 + ip;
-        if (oa + 2 < 0x20000 && r[oa] == 0xA0 && prevCnt[idx] == 0 && r[FV_OBJ_STEP_TICKET + idx] != 0) {
+        if (oa + 2 < 0x20000 && r[oa] == FOP_MOVE_TO_TILE && prevCnt[idx] == 0 && r[FV_OBJ_STEP_TICKET + idx] != 0) {
           own[idx] = 1; moves++;
           for (int k = 0; k < 9; k++) cram[OFF[k] + idx] = r[OFF[k] + idx];   // seed from the oracle's just-issued state
         }

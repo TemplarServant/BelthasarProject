@@ -3,6 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "rom_tables.h"
+#include "ai_ops.h"
 #include "battle_ram.h"
 #include "romview.h"
 #include "battle.h"
@@ -122,7 +124,7 @@ void battleArriveDecode(CtBattleHost* h, int atk) {
   h->actCrit = 0; h->actMiss = 0;             // battle_miss_evade.md: reset (physical compute sets it; a tech never misses here)
   // An enemy tech runs the pipeline an attack runs (C1/8E15 JSR C1/D7C4 stages its class-2 header, whose +0 = 03
   // dispatches the same C1/D2DE chain -- DC64, E0F5, E65F, DCAD, D338's rider); $AEE3 is the turn's op, C1/8D7E.
-  s[BR_ENEMY_TURN_OP] = isTech ? 0x02 : 0x01;
+  s[BR_ENEMY_TURN_OP] = isTech ? AIT_TECH : AIT_ATTACK;
   battleShowRecordsClear(s);                                        // FD/ACEE at the enemy's command (C1/8835..)
   { int list[8], n = h->mvPendTgtN;                                // the effect, on the turn's frame, on the victim
     if (n < 1 || n > 8) n = 1;                                     //   list C1/C1DD built (records staged per victim)
@@ -152,7 +154,7 @@ void battleArrive(CtBattleHost* h, int atk) {
   h->actOpenWiped = 0;
   battleOpen409C(h);                                        // CC/F102 at C1/409C, before INC $A013
   battleOpenPass40A3(h);                                    // C1/40A3 JSR C1/10FA
-  s[BR_ENEMY_TURN_OP] = hdr ? (uint8_t)h->mvPendAee3 : (isTech ? 0x02 : 0x01);   // (C1/8D7E's op: another enemy's eval may run in
+  s[BR_ENEMY_TURN_OP] = hdr ? (uint8_t)h->mvPendAee3 : (isTech ? AIT_TECH : AIT_ATTACK);  // (C1/8D7E's op: another enemy's eval may run in
                                                                     //   the port's think between the decode and the open;
                                                                     //   a C1/AC57-at-once turn's is its handler's: 05/07/02/10/16)
   h->actActive = 1; h->actAttacker = atk; h->actTarget = tgt;
@@ -241,7 +243,7 @@ static void battleMul00A7(uint8_t* s) {
 // $A5/$A6 = $AE (zero-extended), C1/00A7; returns $AA -- the low byte of $AE * sin, over 256 (battleTrigMul's value).
 static int battleTrig01F9(uint8_t* s, int a) {
   int idx = (a << 2) & 0x3FF;
-  unsigned t = gRom ? CtRomByte(gRom, 0x400000L, (long)(0x00F900 + idx)) : 0;
+  unsigned t = gRom ? CtRomByte(gRom, 0x400000L, (long)(ROM_SINE_1024 + idx)) : 0;
   if (idx >= 0x200) t = (0u - t) & 0xFFFF;                         // 1020D EOR #FFFF / INC A
   s[0xA7] = (uint8_t)t; s[0xA8] = (uint8_t)(t >> 8);
   s[0xA5] = s[0xAE]; s[0xA6] = 0;                                  // 10213-10218

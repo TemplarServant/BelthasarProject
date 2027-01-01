@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include "rom_tables.h"
 #include "field_vm.h"
 #include "move.h"
 #include "tileanim.h"
@@ -175,7 +176,7 @@ static int mbStrWalk(MbStr* s, long p, int depth) {            // 1 = parsed to 
 static int mbStringReach(const uint8_t* rom, long rl, int base, int at, int idx, int f5F, int* lo, int* hi) {
   MbStr s; memset(&s, 0, sizeof s);
   s.rom = rom; s.rl = rl; s.base = base; s.x = s.line = at; s.c87 = f5F & 0x7F; s.c88 = f5F; s.lo = 0x10000; s.hi = -1;
-  long sp = 0x3F0000L + (CtRomByte(rom, rl, 0x3FC457L + 2L * idx) | (CtRomByte(rom, rl, 0x3FC458L + 2L * idx) << 8));
+  long sp = ROM_BANK_FF + (CtRomByte(rom, rl, ROM_MENU_STRING_PTRS + 2L * idx) | (CtRomByte(rom, rl, ROM_MENU_STRING_PTRS + 1 + 2L * idx) << 8));
   if (!mbStrWalk(&s, sp, 0)) return 0;
   *lo = s.lo; *hi = s.hi;
   return 1;
@@ -186,7 +187,7 @@ static int mbStringReach(const uint8_t* rom, long rl, int base, int at, int idx,
 void mbProgram(const uint8_t* s7, int prog) {
   if (!g_mbOn) return;
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  long p = 0x3F0000L + prog;
+  long p = ROM_BANK_FF + prog;
   int base = -1;
   if (!rom || CtRomByte(rom, rl, p) != 0x08) { mbPoison("program not readable"); return; }
   int ended = 0;
@@ -194,7 +195,7 @@ void mbProgram(const uint8_t* s7, int prog) {
     int op = CtRomByte(rom, rl, p);
     if (op & 0x80) { ended = 1; break; }
     if ((op & 1) || op > 0x14) { mbPoison("program op"); return; }
-    int len = CtRomByte(rom, rl, 0x3FBD18L + op) + 1;
+    int len = CtRomByte(rom, rl, ROM_MENU_PROGRAM_LENS + op) + 1;
     uint8_t g[8] = { 0 };
     for (int i = 0; i < len && i < 8; i++) g[i] = (uint8_t)CtRomByte(rom, rl, p + 1 + i);
     p += 1 + len;

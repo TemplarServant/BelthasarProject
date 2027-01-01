@@ -1,6 +1,7 @@
 // menu_tech.c -- the Tech screen (menu screen 3), out of menu.c (D8): its lists and costs, and CtMenuTechFill, which
 // describes the screen as a frame part (frame.h). The picture is menu_tech_pic.c's.
 #include <string.h>
+#include "rom_tables.h"
 #include "romview.h"
 #include "rom_verify.h"   // CtRomImage
 #include <stdio.h>
@@ -31,7 +32,6 @@
 #include "battle_ram.h"
 
 #define ROM_ITEM_STRIDE 11         /* fixed record width (items and techs; menu.c) */
-#define ROM_TECH_NAMES  0x0C15C4u  /* SNES $CC/15C4, the single-tech name table (menu.c) */
 
 // ---------------------------------------------------------- Screen 3 = Tech (menu2_tech_screen.md)
 // One list machine over 37 tech groups: C2/BD40 = the cumulative id boundaries (groups 0-6 the characters' singles
@@ -80,7 +80,7 @@ int CtMenuTechDesc(const uint8_t* mem, int techId, char* out, int cap) {
   if (!out || cap < 2 || techId < 0 || techId > 0x78) return 0;
   long romLen = 0; const uint8_t* rom = CtRomImage(&romLen);
   #define TECH_RB(off) CtRomByte(rom, romLen, (long)(off))
-  long a = 0x0C0000L + (TECH_RB(0x0C3A09L + techId * 2) | (TECH_RB(0x0C3A0AL + techId * 2) << 8));
+  long a = ROM_BANK_CC + (TECH_RB(ROM_TECH_DESC_PTRS + techId * 2) | (TECH_RB(ROM_TECH_DESC_PTRS + 1 + techId * 2) << 8));
   int n = 0;
   for (uint8_t v; n < cap - 1 && (v = TECH_RB(a)) >= 0x13; a++) {
     if (v <= 0x19) {
@@ -88,7 +88,7 @@ int CtMenuTechDesc(const uint8_t* mem, int techId, char* out, int cap) {
       for (const char* p = CtNameText(mem + BR_CHAR_NAME + (v - 0x13) * 6, nm); *p && n < cap - 1; p++) out[n++] = *p;
     } else if (v < 0xA0) {
       if (v < 0x21) break;
-      long d = 0x1E0000L + (TECH_RB(0x1EFA00L + (v - 0x21) * 2) | (TECH_RB(0x1EFA01L + (v - 0x21) * 2) << 8));
+      long d = ROM_BANK_DE + (TECH_RB(ROM_TEXT_DICT_PTRS + (v - 0x21) * 2) | (TECH_RB(ROM_TEXT_DICT_PTRS + 1 + (v - 0x21) * 2) << 8));
       for (int k = TECH_RB(d); k > 0 && n < cap - 1; k--) out[n++] = CtCodeChar(TECH_RB(++d));
     } else out[n++] = CtCodeChar(v);
   }
@@ -147,9 +147,9 @@ int CtMenuTechList(const CtMenuHost* h, int charId, int tab, int* techId, int* m
 // Nav cell `cell` of the screen's graph $FF:B7A5 (a length byte, 0x54 = fourteen records, then [x, y, up, down, left,
 // right]): cells 0-7 = the rows, (128, 59 + 12 i), a line above the text's origin; 8-10 = the target overlay's members.
 static CtFrameHand mTechNavHand(const CtMenuHost* h, int cell) {
-  if (cell < 0 || cell >= 14 || !h->rom || h->romLen <= 0x3FB7A6L + 14 * 6) return (CtFrameHand){ 0, 0, 0 };
-  return (CtFrameHand){ 1, CtRomByte(h->rom, 0x400000L, (long)(0x3FB7A6L + cell * 6)),
-                        CtRomByte(h->rom, 0x400000L, (long)(0x3FB7A6L + cell * 6 + 1)) };
+  if (cell < 0 || cell >= 14 || !h->rom || h->romLen <= ROM_TECH_NAV + 14 * 6) return (CtFrameHand){ 0, 0, 0 };
+  return (CtFrameHand){ 1, CtRomByte(h->rom, 0x400000L, (long)(ROM_TECH_NAV + cell * 6)),
+                        CtRomByte(h->rom, 0x400000L, (long)(ROM_TECH_NAV + cell * 6 + 1)) };
 }
 static CtFrameTechSprite mTechSpr(int charId, int pose, int cx, int feetY) {
   return (CtFrameTechSprite){ 1, charId, pose, cx, feetY };
@@ -178,11 +178,11 @@ static void mTechParticipantsFill(const CtMenuHost* h, int charId, int tab, int 
     // Triple partner's is its own block: C2/BBA7's loop runs C2/BAFC for participant i -- `STA $1800,Y` (the char),
     // `STZ $1818,Y` (+0x18 = 0: C2/F657 emits its OAM), +0x0F = 1C, +0x0E = C2:BB1A[i] (38 / 68 / 98) -- while the
     // caster's own block and the other members' stay at +0x18 = 40 (not drawn).
-    if (!h->rom || h->romLen <= 0x2BB1A + 3) continue;
+    if (!h->rom || h->romLen <= ROM_TECH_PARTNER_Y + 3) continue;
     if (i == 0 && CtMenuSprChar7() == part[0])
-      o->spr = mTechSpr(part[0], CtMenuSprShown7(), 0x1C, CtRomByte(h->rom, 0x400000L, (long)(0x2BB1A)));
+      o->spr = mTechSpr(part[0], CtMenuSprShown7(), 0x1C, CtRomByte(h->rom, 0x400000L, (long)(ROM_TECH_PARTNER_Y)));
     else if (i > 0)
-      o->spr = mTechSpr(part[i], CtMenuSprShown(part[i]), 0x1C, CtRomByte(h->rom, 0x400000L, (long)(0x2BB1A + i)));
+      o->spr = mTechSpr(part[i], CtMenuSprShown(part[i]), 0x1C, CtRomByte(h->rom, 0x400000L, (long)(ROM_TECH_PARTNER_Y + i)));
   }
 }
 // The char select's column: the member window's rows ($041A). C2/B5C8 slides it by one member: the incoming panel goes
@@ -217,17 +217,17 @@ static void mTechOverlayFill(const CtMenuHost* h, const CtMenuTechState* s, int 
     if (s->casterHp >= 0) c->panel.hp = s->casterHp;               // (THE CASTER'S HP AS LAST DRAWN)
     if (techId >= 0) c->mpUsed = mTechCost(h, caster, techId, tab);
   }
-  if (CtMenuSprChar7() == caster && h->rom && h->romLen > 0x2BB1A + 3)   // block 7 at $19CE (0x1C, 0x38), its
-    c->spr = mTechSpr(caster, CtMenuSprShown7(), 0x1C, CtRomByte(h->rom, 0x400000L, (long)(0x2BB1A)));   // own animation
-  const int popup = s->popCurve >= 0 && h->rom && h->romLen > 0x3FCEBA + 0x60;   // C2/9016 at each anchor
-  const int dy = popup ? CtRomByte(h->rom, 0x400000L, (long)(0x3FCEBA + s->popCurve)) : 0;
+  if (CtMenuSprChar7() == caster && h->rom && h->romLen > ROM_TECH_PARTNER_Y + 3)   // block 7 at $19CE (0x1C, 0x38), its
+    c->spr = mTechSpr(caster, CtMenuSprShown7(), 0x1C, CtRomByte(h->rom, 0x400000L, (long)(ROM_TECH_PARTNER_Y)));   // own animation
+  const int popup = s->popCurve >= 0 && h->rom && h->romLen > ROM_POPUP_BOUNCE + 0x60;   // C2/9016 at each anchor
+  const int dy = popup ? CtRomByte(h->rom, 0x400000L, (long)(ROM_POPUP_BOUNCE + s->popCurve)) : 0;
   f->popDigits = s->popPool == 2 ? 1 : 3;
   for (int k = 0; k < 3; k++) {                                    // C2/BEDC: the party in the list's window
     CtFrameTechTarget* o = &f->target[k];
     int w = -1;
-    if (h->rom && h->romLen > 0x2BF2F + 6)
-      w = CtRomByte(h->rom, 0x400000L, (long)(0x2BF2F + 2 * k))
-          | (CtRomByte(h->rom, 0x400000L, (long)(0x2BF30 + 2 * k)) << 8);
+    if (h->rom && h->romLen > ROM_TECH_TARGET_POS + 6)
+      w = CtRomByte(h->rom, 0x400000L, (long)(ROM_TECH_TARGET_POS + 2 * k))
+          | (CtRomByte(h->rom, 0x400000L, (long)(ROM_TECH_TARGET_POS + 1 + 2 * k)) << 8);
     if (mPanelFill(h->mem, k, &o->panel)) {
       o->panel.hp = s->shown[k][0]; o->panel.mp = s->shown[k][1];
       if (w >= 0) o->spr = mTechSpr(o->panel.charId, CtMenuSprShown(o->panel.charId), (w >> 8) & 0xFF, w & 0xFF);

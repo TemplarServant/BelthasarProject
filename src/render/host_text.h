@@ -1,6 +1,7 @@
 // host_text.h - what the host (field.c) and its parts use from host_text.c. Private to the Belthasar program.
 #ifndef CT_HOST_TEXT_H
 #define CT_HOST_TEXT_H
+#include "rom_tables.h"
 #include "field_canvas.h"
 #include "frame.h"
 #include "assets.h"   // CtAssets
@@ -42,7 +43,7 @@
 // CT charset bytes (cGlyph maps 0xA0+ directly). A types a character (max 5), B backspaces, accept writes the name to
 // the character's $7E:2C23 record (C2/E381).
 // the ROM's own naming grid (FF:C9AC, 80 bytes): the container's (CT_ASSET_TABLE), else the user's dump
-#define NAME_GRID (CtRomViewHas(0x3FC9AC) ? CtRomPtr(NULL, 0, 0x3FC9AC, 80) : CtRomImage(NULL) + 0x3FC9AC)
+#define NAME_GRID (CtRomViewHas(ROM_NAME_KEYS) ? CtRomPtr(NULL, 0, ROM_NAME_KEYS, 80) : CtRomImage(NULL) + ROM_NAME_KEYS)
 
 extern const uint8_t* tbWinPx;
 extern int tbWinH;

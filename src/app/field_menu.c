@@ -1,4 +1,5 @@
 // The X menu's phase 2 in the field host (field_menu.h). Moved out of field.c unchanged (docs/ROADMAP.md D8).
+#include "rom_tables.h"
 #include "rom_verify.h"
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)
 #include "SDL.h"
@@ -1559,7 +1560,7 @@ void fieldMenuTechTarget(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHe
     // C2/8F55 waits on $E8 while C2/9016 floats the number up FF/CEBA, one entry a frame (the Item's own run)
     long rlp = 0; const uint8_t* rp = CtBattleRom(&rlp);
     int nx = fm->menuTechPopCurve + 1;
-    if (!rp || rlp <= 0x3FCEBA + nx || (CtRomByte(rp, rlp, 0x3FCEBA + nx) & 0x80)) {
+    if (!rp || rlp <= ROM_POPUP_BOUNCE + nx || (CtRomByte(rp, rlp, ROM_POPUP_BOUNCE + nx) & 0x80)) {
       int more = 0;
       if (fm->menuTechPopPool == 1) for (int k = 0; k < 3; k++) if (fm->menuTechPopAmt[k][1] >= 0) more = 1;
       if (more) { fm->menuTechPopPool = 2; nx = 0x2A; fieldMenuSfxCmd19(fm->s7, 0x07, "tech-heal-mp"); }
@@ -1896,7 +1897,7 @@ void fieldMenuItemInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
   } else if (fm->menuItemTgt >= 0 && fm->menuItemPopCurve >= 0) {   // C2/8F55 waits on $E8 while C2/9016 floats the
     long rlp = 0; const uint8_t* rp = CtBattleRom(&rlp);    //   number up FF/CEBA, one entry a frame; no input
     int nx = fm->menuItemPopCurve + 1;
-    if (!rp || rlp <= 0x3FCEBA + nx || (CtRomByte(rp, rlp, 0x3FCEBA + nx) & 0x80)) {   // the run's FF: nothing drawn
+    if (!rp || rlp <= ROM_POPUP_BOUNCE + nx || (CtRomByte(rp, rlp, ROM_POPUP_BOUNCE + nx) & 0x80)) {   // the run's FF: nothing drawn
       if (fm->menuItemPopPool == 1 && (fm->menuItemPopBits & 2)) {  // C2/902C: the MP number next, from $2A, in
         fm->menuItemPopPool = 2; nx = 0x2A;                     //   the same frame, with its own chime (C2/9047)
         fieldMenuSfxCmd19(fm->s7, 0x07, "heal-mp");
@@ -1943,10 +1944,10 @@ void fieldMenuItemInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
         for (int k = 0; k < 3; k++) fm->menuItemPopAmt[k][0] = fm->menuItemPopAmt[k][1] = -1;
         fm->menuItemPopAmt[fm->menuItemTgt][0] = 1;
         fm->menuItemPopBits = 1; fm->menuItemPopPool = 1; fm->menuItemPopCurve = 0;
-        fm->menuItemPopPal = 0x3FCBACL; fm->menuItemTabX = tabX;
+        fm->menuItemPopPal = ROM_TAB_POPUP_COLOURS; fm->menuItemTabX = tabX;
         fieldMenuSfxCmd19(fm->s7, 0x06, "tab-pop");
       } else {
-        fm->menuItemPopPal = 0x3FCB9CL; fm->menuItemTabX = 0;
+        fm->menuItemPopPal = ROM_RESTORE_POPUP_COLOURS; fm->menuItemTabX = 0;
         // C2/8F55: C2/8E2D changes the sheets on the A frame, then spawns C2/9016 and waits for it; the
         // consume and the panels' redraw follow in C2/B31C. The success chime is cmd $19 id $06 (HP) / $07
         // (MP), posted by C2/9016 through C2/EAF9 as each number starts; C2/EAF9 clears the throttle first.

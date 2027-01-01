@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "rom_tables.h"
 #include "battle_ram.h"
 #include "romview.h"
 #include "battle.h"
@@ -175,8 +176,8 @@ void battlePcAtkArm(CtBattleHost* h) {
     // the mm operand `02` only picks the Z-hop height $A4AF (CF/F130-F193). battle_crit_timeline.md, "Source notes".
     int gx = hx, gy = hy;
     { long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-      if (rom && 0x0CFB7FL + 9 < rl) {                             // CC/FB7F[4] = (2, 6)
-        int wA = CtRomByte(rom, 0x400000L, (long)(0x0CFB7F + 8)), wB = CtRomByte(rom, 0x400000L, (long)(0x0CFB7F + 9));
+      if (rom && ROM_LERP_WEIGHTS + 9 < rl) {                             // CC/FB7F[4] = (2, 6)
+        int wA = CtRomByte(rom, 0x400000L, (long)(ROM_LERP_WEIGHTS + 8)), wB = CtRomByte(rom, 0x400000L, (long)(ROM_LERP_WEIGHTS + 9));
         gx = ((wA * hx + wB * vx) >> 3) & 0xFF; gy = ((wA * hy + wB * vy) >> 3) & 0xFF;
       } }
     int stepX = 0, stepY = 0;

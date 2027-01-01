@@ -1,5 +1,6 @@
 // menu_config.c -- the Config screen (menu screen 4) and its toggle machine, out of menu.c (D8).
 #include <string.h>
+#include "rom_tables.h"
 #include "romview.h"
 #include <stdio.h>
 #include <stdlib.h>   // atoi (config number-strip values)
@@ -37,14 +38,12 @@
 #define ROM_CFG_CELLRAM  0x02C4F9u   /* C2/C4F9, per-cell offset into the unpacked config bytes (12) */
 #define ROM_CFG_CELLBASE 0x02C505u   /* C2/C505, per-cell value-string base index (12) */
 #define ROM_CFG_STRTAB   0x03FD3FEu  /* FF/D3FE, master string pointer table (16-bit LE, bank-FF rel) */
-#define ROM_CFG_STRBANK  0x3F0000u   /* bank FF file base: string @ STRBANK + tableEntry */
 #define CFG_PACKED       0x2990      /* $7E2990-92, the persistent packed config (3 bytes, save data) */
 #define CFG_WORK         0x0D86      /* $7E0D86-91, the 12 working bytes (C2/92F4 unpack; menu lifetime) */
 #define CFG_MIRROR       0x0F09      /* $7E0F09-12, the checkbox mirror; +4/+5/+6 are the sub-mode flags */
 #define CFG_BTN_WORK     0x0F00      /* $7E0F00-08, the editor's working copy (C2/C11D MVN) */
 #define CFG_BTN_MERGED   0x2993      /* $7E2993-9B, the live merged map the game reads (C2/C54F) */
 #define ROM_CFG_NAV      0x3FB5A0u   /* FF/B5A0, the 21x6 cursor graph, copied to $7E:9380 */
-#define ROM_CFG_DEFAULT  0x02FCA6u   /* C2/FCA6, 12 new-game bytes -> $2990..$299B (+3 = C2/FCA9 -> $0408) */
 #define ROM_CFG_BTNCYCLE 0x02C207u   /* C2/C207, the assignable-button cycle order, FF-terminated (7) */
 #define ROM_CFG_ROWIDX   0x02C2BDu  /* C2/C2BD, row -> map index (identity 00..07) */
 #define ROM_CFG_CONFLICT 0x02C2C5u   /* C2/C2C5, per-row conflict-list pointer table (16-bit LE, bank C2) */
@@ -77,7 +76,7 @@ static int mCfgStr(const uint8_t* rom, long romLen, int strIdx, char* out, int c
   if (cap < 2 || strIdx < 0) return 0;
   long pe = (long)ROM_CFG_STRTAB + (long)strIdx * 2;
   unsigned p = mnuRom(pe) | (mnuRom(pe + 1) << 8);
-  long so = (long)ROM_CFG_STRBANK + p;
+  long so = (long)ROM_BANK_FF + p;
   int w = 0;
   for (int i = 0; i < 24; i++) {
     uint8_t c = mnuRom(so + i);
@@ -158,7 +157,7 @@ void CtMenuConfigPack(uint8_t* mem) {                   // C2/934F, from the B-e
 // column 26, a row every two tile rows): the label word at +0, then +2 / +4 = the "-> new" pair C2/C5C7 lays.
 #define CFG_LABEL_BUF 0x2E00
 static unsigned cfgLabelOff(int row) {
-  return (unsigned)mnuRom(0x02C5A7u + (unsigned)row * 2) | ((unsigned)mnuRom(0x02C5A8u + (unsigned)row * 2) << 8);
+  return (unsigned)mnuRom(ROM_CFG_BUTTON_ROW_CELLS + (unsigned)row * 2) | ((unsigned)mnuRom(ROM_CFG_BUTTON_ROW_CELLS + 1 + (unsigned)row * 2) << 8);
 }
 static void cfgPutWord(uint8_t* mem, unsigned a, unsigned w) { mem[a] = (uint8_t)w; mem[a + 1] = (uint8_t)(w >> 8); }
 // C2/C5B3: a single-bit mask -> its glyph word: SEC, then INX INX / ROL A until the carry comes out (8-bit A), and the
@@ -166,7 +165,7 @@ static void cfgPutWord(uint8_t* mem, unsigned a, unsigned w) { mem[a] = (uint8_t
 static unsigned cfgMaskGlyph(int mask) {
   unsigned a = (unsigned)mask & 0xFF, c = 1, x = 0xFFFE;
   do { x = (x + 2) & 0xFFFF; unsigned out = a >> 7; a = ((a << 1) | c) & 0xFF; c = out; } while (!c);
-  return (unsigned)mnuRom(0x3FD554u + x) | ((unsigned)mnuRom(0x3FD555u + x) << 8);
+  return (unsigned)mnuRom(ROM_BUTTON_GLYPHS + x) | ((unsigned)mnuRom(ROM_BUTTON_GLYPHS + 1 + x) << 8);
 }
 // C2/C57A: the six labels from the live map $2993+0..5, and the two words after each blanked (00FF).
 static void cfgLabels(uint8_t* mem) {
@@ -267,12 +266,12 @@ void CtMenuRosterLists(uint8_t* mem) {
 // build (C2/C340), not by the substate-3 / substate-2 handlers, so leaving the 3-option row (C2/BFC5 clears $0F0D)
 // shows the old mark until the next frame's C2/BFD4 redraws it.
 static unsigned cfgBoxAddr(int i) {
-  return (unsigned)mnuRom(0x02C41Bu + (unsigned)i * 2) | ((unsigned)mnuRom(0x02C41Cu + (unsigned)i * 2) << 8);
+  return (unsigned)mnuRom(ROM_CFG_CHECKBOX_CELLS + (unsigned)i * 2) | ((unsigned)mnuRom(ROM_CFG_CHECKBOX_CELLS + 1 + (unsigned)i * 2) << 8);
 }
 static void cfgCheckboxes(uint8_t* mem) {
   for (int i = 9; i >= 0; i--) {
     unsigned y = cfgBoxAddr(i);
-    unsigned t = 0x1530u + 4u * ((unsigned)(mnuRom(0x02C42Fu + (unsigned)i) ^ mem[CFG_MIRROR + i]) & 1u);
+    unsigned t = 0x1530u + 4u * ((unsigned)(mnuRom(ROM_CFG_CHECKBOX_POLARITY + (unsigned)i) ^ mem[CFG_MIRROR + i]) & 1u);
     cfgPutWord(mem, y, t); cfgPutWord(mem, y + 2, t + 1); cfgPutWord(mem, y + 0x40, t + 2); cfgPutWord(mem, y + 0x42, t + 3);
   }
 }
@@ -337,9 +336,9 @@ static void cfgConflict(uint8_t* mem, int row, int newMask, int* lastSwapped) {
   int oldMask = mem[CFG_BTN_MERGED + y];                 // C2/C247 LDA $2993,Y = the live mask it had
   unsigned pe = ROM_CFG_CONFLICT + (unsigned)row * 2;
   unsigned lp = (unsigned)mnuRom(pe) | ((unsigned)mnuRom(pe + 1) << 8);   // a bank-C2 pointer
-  int len = mnuRom(0x020000u + lp);                      // list = [len, rows...]
+  int len = mnuRom(ROM_BANK_C2 + lp);                      // list = [len, rows...]
   for (int i = len - 1; i >= 0; i--) {                   // C2/C26C walks it downward (LDX $02 / DEX / BPL)
-    int r2 = mnuRom(0x020000u + lp + 1 + (unsigned)i);
+    int r2 = mnuRom(ROM_BANK_C2 + lp + 1 + (unsigned)i);
     if (mem[CFG_BTN_WORK + r2] == (uint8_t)newMask) {
       mem[CFG_BTN_WORK + r2] = (uint8_t)oldMask;
       if (lastSwapped) *lastSwapped = r2;
@@ -549,9 +548,9 @@ void CtMenuConfigFill(const CtMenuHost* h, const CtMenuConfigState* s, CtFrameCo
   f->bar = 1; f->barIcon = -1;
   // C2/C4BC lays the bar's 2x2 icon from FF/D562[$0417]: cells 10 / 11 (the two strips) carry cell 5's word (1538, the
   // speed icon), so the grid cell whose word it is names the picture.
-  { unsigned want = (unsigned)mnuRom(0x3FD562L + bar * 2) | ((unsigned)mnuRom(0x3FD563L + bar * 2) << 8);
+  { unsigned want = (unsigned)mnuRom(ROM_CFG_BAR_ICONS + bar * 2) | ((unsigned)mnuRom(ROM_CFG_BAR_ICONS + 1 + bar * 2) << 8);
     for (int c = 0; c < 10; c++)
-      if (((unsigned)mnuRom(0x3FD562L + c * 2) | ((unsigned)mnuRom(0x3FD563L + c * 2) << 8)) == want) {
+      if (((unsigned)mnuRom(ROM_CFG_BAR_ICONS + c * 2) | ((unsigned)mnuRom(ROM_CFG_BAR_ICONS + 1 + c * 2) << 8)) == want) {
         f->barIcon = c; break; } }
   char* nm = f->barName; char* vl = f->barValue;
   CtMenuConfigItem(h, bar, nm, sizeof f->barName, vl, sizeof f->barValue);

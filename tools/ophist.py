@@ -23,6 +23,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tools.ctlib import script as S
+from tools import src_tree
 
 
 def histogram(rom):
@@ -57,7 +58,7 @@ def histogram(rom):
 
 def ported_opcodes(path='src/core/room/move.c'):
     """The runner's dispatch set, read from the switch in CtFieldRunnerOne."""
-    src = open(path, encoding='utf-8', errors='replace').read()
+    src = src_tree.numbered(open(path, encoding='utf-8', errors='replace').read())
     body = src[src.index('int CtFieldRunnerOne'):]
     return set(int(x, 16) for x in re.findall(r'case 0x([0-9A-Fa-f]{2}):', body))
 

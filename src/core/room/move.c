@@ -1,6 +1,8 @@
 // move.c -- field objects: movement, the event-script runner and its opcode handlers, and the sprite
 // animation pipeline (enqueue, drain, release, draw). See move.h and disasm/notes/field_tick.md.
 #include <stdio.h>
+#include "rom_tables.h"
+#include "field_ops.h"
 #include "romview.h"     // the ROM's small tables from ct_assets.dat (CT_ASSET_TABLE)
 // A byte of the ROM the sprite engine reads (the sprite tables, frames, palettes, tiles): the container's named
 // table when one covers it (CT_ASSET_TABLE, romview.h), else the ROM's.
@@ -563,22 +565,22 @@ enum {
 // the $7F:2001 image. Returns 1 if `op` is in the family (new IP in *outIp), else 0. field_item_gold_family.md.
 int CtVmItemFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
   int op = script[ip];
-  if (op != 0xC7 && op != 0xC9 && op != 0xCA && op != 0xCB &&
-      op != 0xCC && op != 0xCD && op != 0xCE) return 0;
+  if (op != FOP_ADD_ITEM_LOCAL && op != FOP_IF_HAS_ITEM && op != FOP_ADD_ITEM && op != FOP_REMOVE_ITEM &&
+      op != FOP_IF_HAS_GOLD && op != FOP_ADD_GOLD && op != FOP_REMOVE_GOLD) return 0;
   int c1ip1 = (ip + 1) & 0xFFFF;
-  int wide = (op == 0xCC || op == 0xCD || op == 0xCE);
+  int wide = (op == FOP_IF_HAS_GOLD || op == FOP_ADD_GOLD || op == FOP_REMOVE_GOLD);
   int spill = wide ? (ip + 3) & 0xFFFF : (ip + 2) & 0xFFFF;      // 3831/3865/387E vs 37BA
   r[FV_SCRIPT_IP_SPILL] = (uint8_t)spill; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(spill >> 8); // STX $C7, 16-bit
   int arg;
   if (wide) arg = script[c1ip1] | (script[(ip + 2) & 0xFFFF] << 8);   // 382B, 16-bit
-  else if (op == 0xC7) {
+  else if (op == FOP_ADD_ITEM_LOCAL) {
     int n = script[c1ip1];                                       // 37CB
     arg = r[FV_LOCAL_VARS + ((n * 2) & 0xFFFF)];                       // 37DD LDA $7F0200,X, 8-bit
   } else arg = script[c1ip1];                                    // 3784 etc, zero-extended
-  int leaf = (op == 0xC9) ? 0 : (op == 0xCA || op == 0xC7) ? 1 : (op == 0xCB) ? 2 :
-             (op == 0xCC) ? 3 : (op == 0xCD) ? 4 : 5;            // LDA #imm before the JSL
+  int leaf = (op == FOP_IF_HAS_ITEM) ? 0 : (op == FOP_ADD_ITEM || op == FOP_ADD_ITEM_LOCAL) ? 1 : (op == FOP_REMOVE_ITEM) ? 2 :
+             (op == FOP_IF_HAS_GOLD) ? 3 : (op == FOP_ADD_GOLD) ? 4 : 5;  // LDA #imm before the JSL
   int a = ctVmC1Gate(r, leaf, arg);
-  if (op == 0xC9 || op == 0xCC) {
+  if (op == FOP_IF_HAS_ITEM || op == FOP_IF_HAS_GOLD) {
     // 3792/383C CMP #00 / BEQ: branch when the leaf returned 0 (0xC9: item absent; 0xCC: gold not affordable).
     // The target is spill + disp, with the displacement read at the spill.
     if (a == 0) {
@@ -626,7 +628,7 @@ static int ctVmC2Find(uint8_t* r, int limit, int* yOut) {
 // C2/8C93: the shared place tail: OR the PC's bit into $7E:29AF and store the id in slot Y. $FF:F9BB is the bit
 // table 80 40 20 10 08 04 02 01; LDX $C0 is 8-bit, so an id above 7 reads past it, as in the ROM.
 static int ctVmC2Place(uint8_t* r, const uint8_t* rom, int y) {
-  r[BR_RECRUITED_CHARS_MASK] = (uint8_t)(r[BR_RECRUITED_CHARS_MASK] | (rom ? MR(0x3FF9BB + r[FV_C2_GATE_ARG_Y]) : 0));   // 8C95 LDA $FFF9BB,X / 8C99 TSB (no-ROM run: none)
+  r[BR_RECRUITED_CHARS_MASK] = (uint8_t)(r[BR_RECRUITED_CHARS_MASK] | (rom ? MR(ROM_BIT_MASKS_MSB + r[FV_C2_GATE_ARG_Y]) : 0));   // 8C95 LDA $FFF9BB,X / 8C99 TSB (no-ROM run: none)
   r[BR_PARTY_CHAR_ID + y] = r[FV_C2_GATE_ARG_Y];                             // 8C9C LDA $C0 / 8C9E STA $2980,Y
   return r[FV_C2_GATE_ARG_Y];
 }
@@ -767,7 +769,7 @@ static int ctVmC2Leaf10(uint8_t* r, const uint8_t* rom, int romLen) {
   int rec = (0x2600 + pc * 0x50) & 0xFFFF;               // 8D91 $4202 = $C0 / 8D97 $4203 = 50 -> 8DA9 $4216 + 2600
   r[FV_C2_ITEM_QTY] = 0x01;                                      // 8D9B LDA #01 / 8D9D STA $CB
   r[FV_C2_EQUIP_NEW_ITEM] = (uint8_t)item;                             // 8D9F LDA $C9 / 8DA1 STA $C5
-  int ok = (size_t)romLen > 0x28DE2;
+  int ok = (size_t)romLen > ROM_EMPTY_GEAR_IDS + 3;
   if (item == 0) {                                       // 8DA5 BNE ->8DE3
     int k = (rec == 0x2790) ? 1 : 0;                     // 8DA7 STZ $CC / 8DB3 CMP #2790 / 8DB8 INC $CC
     r[FV_C2_EQUIP_SHEET_PTR] = (uint8_t)rec; r[FV_C2_EQUIP_SHEET_PTR + 1] = (uint8_t)(rec >> 8);       // 8DB1 STA $C3
@@ -778,7 +780,7 @@ static int ctVmC2Leaf10(uint8_t* r, const uint8_t* rom, int romLen) {
     return r[rec + 3] | (r[rec + 4] << 8);
   }
   int x = 0;                                             // 8DE3 JSR C2/8881
-  while (x < 4 && item >= (ok ? MR(0x288A8 + x) : 0xFF)) x++;     // 8887 CMP $C288A8,X / BCC / INX / CPX #04
+  while (x < 4 && item >= (ok ? MR(ROM_ITEM_CLASS_STARTS + 1 + x) : 0xFF)) x++;     // 8887 CMP $C288A8,X / BCC / INX / CPX #04
   r[FV_C2_ITEM_CLASS_INDEX] = (uint8_t)(item - (ok ? MR(0x288A7 + x) : 0)); r[FV_C2_ITEM_CLASS_INDEX + 1] = 0x00;   // 8892 SEC / SBC $C288A7,X
   r[FV_C2_ITEM_CLASS] = (uint8_t)x; r[FV_C2_ITEM_CLASS + 1] = 0x00;              // 889D TXA / STA $04CC / STZ $04CD
   if (x >= 4) return 0x0004;                             // 8DE6 LDX $CC / CPX #0004 / BCS ->8E1D (A = 8881's TXA)
@@ -798,8 +800,8 @@ static int ctVmC2Leaf10(uint8_t* r, const uint8_t* rom, int romLen) {
 static int ctVmC2F5ED(uint8_t* r, const uint8_t* rom, int romLen, int pc) {
   int w = r[(BR_CHAR_SHEET + 0x29 + pc * 0x50) & 0xFFFF];              // F601 $4216 / F606 LDA $2629,X / AND #00FF
   r[FV_C2_WEAPON_ID_SPILL] = (uint8_t)w; r[FV_C2_WEAPON_ID_SPILL + 1] = 0x00;              // F60C STA $041B -- 16-bit
-  int v = ((size_t)(0xD6CEC + w) < (size_t)romLen) ? MR(0xD6CEC + w) : 0;   // F610 LDA $CD6CEC,X
-  return 0x114B00 + v * 6;                               // F617-F61F: v*2 + v*4 + $4B00, bank $D1
+  int v = ((size_t)(ROM_WEAPON_COLOUR_INDEX + w) < (size_t)romLen) ? MR(ROM_WEAPON_COLOUR_INDEX + w) : 0;   // F610 LDA $CD6CEC,X
+  return ROM_WEAPON_COLOURS + v * 6;                               // F617-F61F: v*2 + v*4 + $4B00, bank $D1
 }
 
 // $FF:F958: the five triple-tech availability flags; no hardware, three ROM tables, owns $7E:04A0-$04A8
@@ -809,20 +811,20 @@ static void ctVmC2F958(uint8_t* r, const uint8_t* rom) {
   for (int y = 8; y >= 0; y--) {                         // F964 LDY #08 / F971 DEY / F972 BPL
     int pc = r[BR_PARTY_CHAR_ID + y];                              // F966 LDX $2980,Y
     if (pc & 0x80) continue;                             // F969 BMI
-    have &= ~MR(0x3FF9BB + pc);                         // F96B LDA $FFF9BB,X / F96F TRB $A3
+    have &= ~MR(ROM_BIT_MASKS_MSB + pc);                         // F96B LDA $FFF9BB,X / F96F TRB $A3
   }
   r[FV_ROCK_ABSENT_MASK] = (uint8_t)have;
   r[FV_ROCK_SCAN_COMBO] = 0x00;                                      // F974 STZ $A0
   do {
     int i = r[FV_ROCK_SCAN_COMBO];                                   // F976 LDX $A0
     r[FV_ROCK_TRIPLE_READY + i] = 0x00;                                // F978 STZ $A4,X -- before any test
-    if (!(MR(0xC2983 + i) & have)) {                    // F97A LDA $CC2983,X / AND $A3 / F980 BNE
+    if (!(MR((int)ROM_TRIPLE_TECH_MEMBERS + i) & have)) {                    // F97A LDA $CC2983,X / AND $A3 / F980 BNE
       int x = i * 3, ok = 0;                             // F982 ASL A / ADC $A0 -> i*3
       r[FV_ROCK_SCAN_PREREQ_LEFT] = 0x03;                                  // F988 LDA #03 / F98A STA $A1
       for (;;) {
-        int t = (MR(0xC2953 + x) - 1) & 0xFF;           // F98C LDA $CC2953,X / F990 DEC A
+        int t = (MR(ROM_TRIPLE_TECH_PREREQS + x) - 1) & 0xFF;           // F98C LDA $CC2953,X / F990 DEC A
         r[FV_ROCK_SCAN_TECH_BIT] = (uint8_t)t;                          // F991 STA $A2
-        if (!(MR(0x3FF9BB + (t & 7)) & r[BR_TECH_LEARNED_BITS + (t >> 3)])) break;   // F99D / F9A2 / F9A5 BEQ
+        if (!(MR(ROM_BIT_MASKS_MSB + (t & 7)) & r[BR_TECH_LEARNED_BITS + (t >> 3)])) break;   // F99D / F9A2 / F9A5 BEQ
         x++;                                             // F9A7 INX
         r[FV_ROCK_SCAN_PREREQ_LEFT] = (uint8_t)(r[FV_ROCK_SCAN_PREREQ_LEFT] - 1);            // F9A8 DEC $A1
         if (r[FV_ROCK_SCAN_PREREQ_LEFT] == 0) { ok = 1; break; }           // F9AA BNE ->F98C
@@ -1010,7 +1012,7 @@ void CtAnimTimerTick(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   // scratch.
   PUT16(r, TMP_ANIM_DURATIONS, c1);
   int ix = ((r[FV_OBJ_ANIM_PHASE + idx] & 0xFF) + c1 + (sum > 0xFFFF)) & 0xFFFF;  // phase-indexed offset into $E4
-  int a = (0x240000 + ix < romLen) ? MR(0x240000 + ix) : 0;
+  int a = (ROM_BANK_E4 + ix < romLen) ? MR(ROM_BANK_E4 + ix) : 0;
   if (a != 0) { r[FV_OBJ_ANIM_TIMER + idx] = (uint8_t)a; return; }     // CA72: store, phase persists
   a = (0x240000 + c1 < romLen) ? MR(0x240000 + c1) : 0;    // CA45: re-look-up at the phaseless base
   r[FV_OBJ_ANIM_TIMER + idx] = (uint8_t)a;
@@ -1040,7 +1042,7 @@ int CtFieldFrameLookup(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   int ph = r[FV_OBJ_ANIM_PHASE + idx] & 0xFF;                          // phase
   int mod = (cfg == 2) ? r[FV_OBJ_ANIM_ONCE_ID + idx] : r[FV_OBJ_ANIM_MODE + idx]; // CB8D ($1781) vs CBB1 ($1680)
   d6 = (d6 + ((mod & 0xFF) << 2) + ph) & 0xFFFF;
-  int fb = (0x240000 + d6 < romLen) ? MR(0x240000 + d6) : 0xFF;  // CB9E/CBC2: [$D6] in bank $E4
+  int fb = (ROM_BANK_E4 + d6 < romLen) ? MR(ROM_BANK_E4 + d6) : 0xFF;  // CB9E/CBC2: [$D6] in bank $E4
   if (fb == 0xFF && cfg == 2) {
     // C0/CBA4-CBB0, the mode-2 arm of the sentinel: decrement the repeat state (unless v == 1, CBA9 BEQ) and
     // return CLC, "do not commit this frame". The wrap below is the cfg != 2 path only (CB8B BNE ->CBB1).
@@ -1488,7 +1490,7 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
   CtHRet h; h.ip = ip; h.carry = 0; h.ok = 1;
   (void)romLen;
   switch (op) {
-      case 0x92: {
+      case FOP_WALK_HEADING: {
         // C0/4E73: move along a fixed heading for a duration. Three bytes (heading, duration). It aims once (op 0x96
         // re-aims each visit) and runs the clock down, with $1A80,X as its progress flag. It parks on the op; only
         // the arrival visit consumes the bytes.
@@ -1516,7 +1518,7 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         ctMoveStepAnim5614(r, idx);                       // 4EC0 JSR C0/5614
         h.ip = ip; h.carry = 0; h.ok = 1; break;          // 4EC3 LDX $C7 / 4EC5 CLC -- park and yield
       }
-      case 0x9C: {
+      case FOP_MOVE_HEADING: {
         // C0/4EC7: move along a heading without turning. Three bytes; op 0x92's twin ($1A80 progress flag, $1A01
         // ticket, park on the op, three arms) minus three things: no LDA $F700,X / STA $1600,X (the facing is kept),
         // no JSR C0/5614 after the velocity build (the animation is kept), and no JSR C0/568B on arrival (4ED6 only
@@ -1538,7 +1540,7 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         CtBuildVelocityPriority(r, rom, idx);              // 4F03 JSR C0/ACFD (reads $01EE itself)
         h.ip = ip; h.carry = 0; h.ok = 1; break;           // 4F08 CLC -- the arm visit parks too
       }
-      case 0x9D: {
+      case FOP_MOVE_HEADING_LOCAL: {
         // C0/4F0A -- op 0x92 with both operands read through the scene-var array and the anim layer
         // removed: no `JSR C0/568B` on the drain arm (4F19 is `9E 80 1A BB ...` where 0x92 has
         // `9E 80 1A 20 8B 56`), no $1600 write, and no `JSR C0/5614`.
@@ -1558,17 +1560,19 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         CtBuildVelocityPriority(r, rom, idx);             // 4F5A JSR C0/ACFD -- reads $01EE itself
         h.ip = ip; h.carry = 0; h.ok = 1; break;          // 4F5D LDX $C7 -- no 5614, no $1600
       }
-      case 0x94: case 0x95: case 0x9E: case 0x9F: case 0x98: case 0x99: {
+      case FOP_WALK_TO_OBJ: case FOP_WALK_TO_PARTY: case FOP_MOVE_TO_OBJ: case FOP_MOVE_TO_PARTY: case FOP_WALK_TO_OBJ_TIMED:
+      case FOP_WALK_TO_PARTY_TIMED: {
         // C0/5215 / 5410 (0x94/0x95), C0/52C0 / 54F5 (0x9E/0x9F) and C0/534A / 550E (0x98/0x99).
         // The odd member of each pair resolves its operand through the party-slot table -- three
         // inserted bytes, `B5 97 AA` (LDA $97,X / TAX) -- and everything downstream is shared.
-        int legged = (op == 0x98 || op == 0x99);
-        int anim   = (op == 0x94 || op == 0x95 || op == 0x98 || op == 0x99);
-        int viaSlot = (op == 0x95 || op == 0x9F || op == 0x99);
+        int legged = (op == FOP_WALK_TO_OBJ_TIMED || op == FOP_WALK_TO_PARTY_TIMED);
+        int anim   = (op == FOP_WALK_TO_OBJ || op == FOP_WALK_TO_PARTY || op == FOP_WALK_TO_OBJ_TIMED ||
+            op == FOP_WALK_TO_PARTY_TIMED);
+        int viaSlot = (op == FOP_WALK_TO_PARTY || op == FOP_MOVE_TO_PARTY || op == FOP_WALK_TO_PARTY_TIMED);
         ctVmMoveActorOp(r, rom, script, idx, ip, viaSlot, anim, legged, legged ? 3 : 2, &h);
         break;
       }
-      case 0x8F: {
+      case FOP_WALK_TO_PARTY_OR_VIEW: {
         // C0/5429: move toward a party member until adjacent or well inside the camera window. Two bytes. No $1C81
         // test and no snap call (neither 89 01 / C0/305D nor 89 02 / C0/30B3 occurs in 5429-54F4); instead it runs
         // op 0x28's box test on the same halved camera bytes.
@@ -1619,7 +1623,7 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         ctMoveStepAnim5614(r, idx);                       // 54EE JSR C0/5614
         h.ip = ip; h.carry = 0; h.ok = 1; break;          // 54F1 LDX $C7
       }
-      case 0x96: case 0x97: {
+      case FOP_WALK_TO_TILE: case FOP_WALK_TO_TILE_LOCAL: {
         // C0/4F61: move to an absolute tile. Park-on-op: it consumes its three bytes only on the visit that declares
         // arrival. C0/5084 (op 0x97) is the same routine with each operand read from the scene-var array $7F0200 (stride
         // 2); from 50B9 on its bytes equal op 0x96's from 4F7A. field_moveto_reaim_and_snap.md.
@@ -1628,7 +1632,7 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         }
         int t1 = script[(ip + 1) & 0xFFFF];        // 4F6D operand 1 = target tile X
         int t2 = script[(ip + 2) & 0xFFFF];        // 4F74 operand 2 = target tile Y
-        if (op == 0x97) {                                 // 5099/509D and 50AF/50B3
+        if (op == FOP_WALK_TO_TILE_LOCAL) {               // 5099/509D and 50AF/50B3
           t1 = r[FV_LOCAL_VARS + ((t1 * 2) & 0xFFFF)];
           t2 = r[FV_LOCAL_VARS + ((t2 * 2) & 0xFFFF)];
         }
@@ -1662,7 +1666,7 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         ctMoveStepAnim5614(r, idx);                       // 4FE3 JSR C0/5614
         h.ip = ip; h.carry = 0; h.ok = 1; break;          // 4FE6 LDX $C7 / 4FE8 CLC
       }
-      case 0x9A: {
+      case FOP_WALK_TO_TILE_TIMED: {
         // C0/4FEA: one aimed step toward an absolute tile, of the script's own length: op 0x96's body under op 0x92's
         // $1A80 head. Four bytes (tile X, tile Y, duration); no re-aim, the arrival is the leg's end or the tile itself.
         int there = 0;
@@ -1699,10 +1703,10 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         ctMoveStepAnim5614(r, idx);                       // 507D JSR C0/5614
         h.ip = ip; h.carry = 0; h.ok = 1; break;          // 5080 LDX $C7 / CLC
       }
-      case 0xA0:                                          // MOVE_TO_TILE (C0/5129) -- ctMoveStepA0
+      case FOP_MOVE_TO_TILE:                              // MOVE_TO_TILE (C0/5129) -- ctMoveStepA0
         h.ip = ctMoveStepA0(r, rom, script, idx, ip) ? ((ip + 3) & 0xFFFF) : ip;   // arrived -> IP+3 + continue
         h.carry = (h.ip != ip); h.ok = 1; break;          // arrived -> carry set; yield/issue -> clear
-      case 0xA1: {
+      case FOP_MOVE_TO_TILE_LOCAL: {
         // C0/5191: op 0x97 without the anim/facing layer. 51F1 JSR C0/ABA2 is followed directly by 51F4 JSR C0/5B95
         // (no F700 lookup, no STA $1600,X), so the collision test uses the old facing, the +$30 nudge writes only
         // $01EE, the arrival has no JSR C0/568B, and nothing calls C0/5614. Otherwise op 0x97's three-byte
@@ -1729,14 +1733,14 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         CtBuildVelocityPriority(r, rom, idx);             // 520E JSR C0/ACFD
         h.ip = ip; h.carry = 0; h.ok = 1; break;          // 5211 LDX $C7 -- no 5614
       }
-      case 0xB5: case 0xB6: {
+      case FOP_FOLLOW_OBJ: case FOP_FOLLOW_PARTY: {
         // C0/3546 (0xB5) and C0/354F (0xB6): perpetual wrappers around op 0x94 / op 0x95 (JSR C0/5215 / C0/5410): STY
         // $E3 (16-bit) / LDX $E3 discards the inner handler's IP, but its writes stand. 0xB5 always yields (CLC); 0xB6
         // passes the inner carry through. field_moveto_reaim_and_snap.md.
         PUT16(r, TMP_WRAPPER_IP, ip);                                 // 3546 / 354F STY $E3
-        ctVmMoveActorOp(r, rom, script, idx, ip, op == 0xB6, 1, 0, 2, &h);    // 3548 / 3551 JSR
+        ctVmMoveActorOp(r, rom, script, idx, ip, op == FOP_FOLLOW_PARTY, 1, 0, 2, &h);  // 3548 / 3551 JSR
         h.ip = ip;                                                    // 354B / 3554 LDX $E3
-        if (op == 0xB5) h.carry = 0;                                  // 354D CLC -- 0xB6 has none
+        if (op == FOP_FOLLOW_OBJ) h.carry = 0;                        // 354D CLC -- 0xB6 has none
         h.ok = 1; break;
       }
       default: return 0;
@@ -1819,7 +1823,7 @@ int CtVmPartyWalkFamily(uint8_t* r, const uint8_t* S, int ip, const CtVmPartyHoo
 #define PW_REL(dp, xr, lit) do { if (hk && hk->claim) hk->claim(hk->ctx, (xr) & 0xFFFF); \
                              ctVmPartyRelease(r, (dp), (xr), (lit)); \
                              if (hk && hk->release) hk->release(hk->ctx, r[(dp)] & 0xFF); } while (0)
-  if (op == 0xD9) {
+  if (op == FOP_WALK_PARTY_TO_TILES) {
     // C0/326C: scatter the party. Seven bytes (three slots x two coordinates), driven by the phase counter $7F03FC:
     // phase 0 releases each occupied slot and stashes its destination, 1..3 park at ip, >= 4 is the completion check
     // (the only path that consumes the bytes). field_d9_party_walk.md.
@@ -1857,7 +1861,7 @@ int CtVmPartyWalkFamily(uint8_t* r, const uint8_t* S, int ip, const CtVmPartyHoo
     h.ip = ip; h.carry = 0; h.ok = 1;                             // 3456 LDX $C7 / CLC
     goto pwdone;
   }
-  if (op == 0xDA) {
+  if (op == FOP_REGROUP_PARTY) {
     // C0/345A -- the one-byte sibling of 0xD9, releasing slots 1 and 2 only, on its own phase
     // counter $7F03FE and behind the $0154 bit-0 latch. Both its copies park $16FF in $1180,
     // where 0xD9 uses three different literals.
@@ -1953,32 +1957,32 @@ enum {
 // Returns 1 if `script[ip]` is in the grid.
 int CtVmVarFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
   int op = script[ip];
-  if (op < 0x50 || op > 0x59 || op == 0x57) return 0;
+  if (op < FOP_LOCAL_SET_WORD || op > FOP_GLOBAL_FROM_LOCAL_WORD || op == FOP_LOAD_CRONO) return 0;
   // Ops 0x50-0x56, 0x58, 0x59: nine straight-line SEC handlers copying between an immediate, a local (byte index,
   // doubled) and a global (word index, raw), 8 or 16 bits wide. The table per op: events.md.
   struct { int len, sw; } K;
   int val, dst;
   switch (op) {
-    case 0x50: { val = script[(ip + 1) & 0xFFFF] | (script[(ip + 2) & 0xFFFF] << 8);
+    case FOP_LOCAL_SET_WORD: { val = script[(ip + 1) & 0xFFFF] | (script[(ip + 2) & 0xFFFF] << 8);
                  PUT16(r, TMP_VAR_VALUE, val);                                // 68CE, 16-bit
                  dst = FV_LOCAL_VARS + ((script[(ip + 3) & 0xFFFF] * 2) & 0xFFFF);
                  K.len = 4; K.sw = 16; } break;
-    case 0x51: case 0x52: {
+    case FOP_LOCAL_COPY_BYTE: case FOP_LOCAL_COPY_WORD: {
                  int s = FV_LOCAL_VARS + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);
                  val = r[s] | (r[s + 1] << 8);                                // 68F6 / 6920
                  PUT16(r, TMP_VAR_VALUE, val);                                // 68FA / 6924
                  dst = FV_LOCAL_VARS + ((script[(ip + 2) & 0xFFFF] * 2) & 0xFFFF);
-                 K.len = 3; K.sw = (op == 0x52) ? 16 : 8; } break;
-    case 0x53: case 0x54: {
+                 K.len = 3; K.sw = (op == FOP_LOCAL_COPY_WORD) ? 16 : 8; } break;
+    case FOP_LOCAL_FROM_GLOBAL_BYTE: case FOP_LOCAL_FROM_GLOBAL_WORD: {
                  int g = script[(ip + 1) & 0xFFFF] | (script[(ip + 2) & 0xFFFF] << 8);
                  val = r[B7_IMAGE(g & 0xFFFF)] | (r[B7_IMAGE((g + 1) & 0xFFFF)] << 8);
                  PUT16(r, TMP_VAR_VALUE, val);                                // 694A / 6971
                  dst = FV_LOCAL_VARS + ((script[(ip + 3) & 0xFFFF] * 2) & 0xFFFF);
-                 K.len = 4; K.sw = (op == 0x54) ? 16 : 8; } break;
-    case 0x55: { val = r[B7_IMAGE(B7_STORYLINE)];                             // 699A, 8-bit
+                 K.len = 4; K.sw = (op == FOP_LOCAL_FROM_GLOBAL_WORD) ? 16 : 8; } break;
+    case FOP_LOCAL_FROM_STORY: { val = r[B7_IMAGE(B7_STORYLINE)];             // 699A, 8-bit
                  dst = FV_LOCAL_VARS + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);
                  K.len = 2; K.sw = 8; } break;
-    case 0x56: { val = script[(ip + 1) & 0xFFFF];
+    case FOP_GLOBAL_SET_BYTE: { val = script[(ip + 1) & 0xFFFF];
                  r[TMP_VAR_VALUE] = (uint8_t)val;   // 69AC STA $D9 -- 8-bit, the REP is at 69AF
                  dst = B7_IMAGE((script[(ip + 2) & 0xFFFF] |
                                  (script[(ip + 3) & 0xFFFF] << 8)) & 0xFFFF);
@@ -1988,7 +1992,7 @@ int CtVmVarFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
                  PUT16(r, TMP_VAR_VALUE, val);                                // 69D5 / 69FC
                  dst = B7_IMAGE((script[(ip + 2) & 0xFFFF] |
                                  (script[(ip + 3) & 0xFFFF] << 8)) & 0xFFFF);
-                 K.len = 4; K.sw = (op == 0x59) ? 16 : 8; } break;            // 0x58 / 0x59
+                 K.len = 4; K.sw = (op == FOP_GLOBAL_FROM_LOCAL_WORD) ? 16 : 8; } break;  // 0x58 / 0x59
   }
   r[dst] = (uint8_t)val;
   if (K.sw == 16) r[dst + 1] = (uint8_t)(val >> 8);
@@ -2002,22 +2006,22 @@ int CtVmVarFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
 int CtVmPokeFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
   int op = script[ip];
   switch (op) {
-    case 0x4A: {
+    case FOP_POKE_BYTE: {
       // C0/67D7: write a byte through the script's 24-bit pointer (lo/mid/bank at $01D0-$01D2); operand 4 is the
       // value (67DE STA [$D0]). Branchless, ip+5, SEC.
       int p = ctVmPtr67E3(r, script, ip);                       // 67D7 JSR C0/67E3
       ctVmPokeLong(r, p, script[(ip + 4) & 0xFFFF], 0);       // 67DA / 67DE STA [$D0]
       *outIp = (ip + 5) & 0xFFFF; return 1;        // 67E0 INX / SEC
     }
-    case 0x4B: {
+    case FOP_POKE_WORD: {
       // C0/67FB: op 0x4A's 16-bit twin (REP #20 before the load): six bytes, pokes a word.
       int p = ctVmPtr67E3(r, script, ip);
       int v = script[(ip + 4) & 0xFFFF] | (script[(ip + 5) & 0xFFFF] << 8);  // 6800
       ctVmPokeLong(r, p, v, 1);                                      // 6804 STA [$D0] (16-bit)
       *outIp = (ip + 6) & 0xFFFF; return 1;        // 6808 INX / INX / SEC
     }
-    case 0x4C:
-    case 0x4D: {
+    case FOP_POKE_LOCAL_BYTE:
+    case FOP_POKE_LOCAL_WORD: {
       // C0/680C and C0/6829: poke a local: the fourth operand indexes the $7F0200 word array. The two differ only in
       // where SEP #20 sits: before the load in 0x4C (8-bit fetch and store), after the store in 0x4D (16-bit).
       int p = ctVmPtr67E3(r, script, ip);
@@ -2026,7 +2030,7 @@ int CtVmPokeFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
       PUT16(r, TMP_VAR_OP_IP, xs);                                   // 6813 STX $D9 (16-bit)
       int off = (sel * 2) & 0xFFFF;                                  // 681A / 6837 ASL A
       int lo = r[B7_IMAGE((FV_LOCAL_VARS + off) & 0xFFFF)];          // 681E / 6839 LDA $7F0200,X
-      if (op == 0x4C) {
+      if (op == FOP_POKE_LOCAL_BYTE) {
         ctVmPokeLong(r, p, lo, 0);                                   // 6822 (8-bit)
       } else {
         int hi2 = r[B7_IMAGE((FV_LOCAL_VARS + 1 + off) & 0xFFFF)];
@@ -2066,19 +2070,19 @@ static int ctVmOp00(uint8_t* r, int idx, int ip, int* carry) {
 int CtVmSchedFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
   (void)rom; (void)romLen;
   int op = script[ip & 0xFFFF];
-  if (op != 0x00 && (op < 0x02 || op > 0x07)) return 0;
+  if (op != FOP_RETURN && (op < FOP_CALL || op > FOP_CALL_PARTY_WAIT_END)) return 0;
   out->ok = 1;
-  if (op == 0x00) { out->ip = ctVmOp00(r, idx, ip, &out->carry); return 1; }
+  if (op == FOP_RETURN) { out->ip = ctVmOp00(r, idx, ip, &out->carry); return 1; }
   int arg = script[(ip + 1) & 0xFFFF];                  // 5FBA / 6082 / 611E LDA $7F2001,X
   int tgt = arg;
-  if (op >= 0x05) {
+  if (op >= FOP_CALL_PARTY) {
     tgt = ctVmPartySlotTarget(r, arg);                  // 61F2 / 6207 / 6225 LDA $97,X
     if (tgt & 0x80) {                                   // 61F4 / 6209 / 6227 BMI -- the slot is empty
       out->ip = (ip + 3) & 0xFFFF; out->carry = 1; return 1;   // 61F9 / 620E / 622C INY.. / TYX / SEC: ip + 3
     }
   }
-  if (op == 0x02 || op == 0x05) out->ip = ctVmCall02(r, script, ip, tgt, &out->carry);
-  else if (op == 0x03 || op == 0x06) ctVmCall03(r, script, ip, tgt, out);
+  if (op == FOP_CALL || op == FOP_CALL_PARTY) out->ip = ctVmCall02(r, script, ip, tgt, &out->carry);
+  else if (op == FOP_CALL_WAIT_START || op == FOP_CALL_PARTY_WAIT_START) ctVmCall03(r, script, ip, tgt, out);
   else out->ip = ctVmCall04(r, script, idx, ip, tgt, &out->carry);
   return 1;
 }
@@ -2145,12 +2149,12 @@ int CtVmTextFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   int op = script[ip];
   (void)rom; (void)romLen;
   CtHRet h;
-  if (op == 0xBB || op == 0xC1 || op == 0xC2) {
+  if (op == FOP_TEXTBOX_AUTO || op == FOP_TEXTBOX_TOP || op == FOP_TEXTBOX_BOTTOM) {
     // C0/3570 (op 0xBB) and its two siblings C0/35B5 (0xC1) / C0/35FC (0xC2) are one routine with a single hardwired
     // difference: STZ $30 (359E, two bytes) becomes LDA #01 / STA $30 (35E3) or LDA #02 / STA $30 (362A), and every branch
     // displacement around it shifts by 2. All three BRLs reach the same panic handler C0/2E1E. So $0130 is a
     // three-valued selector, 0/1/2.
-    int pos = op == 0xBB ? 0 : op == 0xC1 ? 1 : 2;
+    int pos = op == FOP_TEXTBOX_AUTO ? 0 : op == FOP_TEXTBOX_TOP ? 1 : 2;
     // C0/3570: four arms, only one consumes the op's two bytes. Arm 1: $012D == 0 falls into 3574 LDX #$7FE0 / 3577 BRL
     // C0/2E1E, a fatal-error hang; the port traps (ok = 0).
     if (r[FV_STRING_TABLE_PTR + 2] == 0) { h.ip = ip; h.carry = 0; h.ok = 0; *out = h; return 1; }
@@ -2173,7 +2177,7 @@ int CtVmTextFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
     r[FR_SCRIPT_REQUEST_FLAGS] = (uint8_t)(r[FR_SCRIPT_REQUEST_FLAGS] & (uint8_t)~0x20);
     h.ip = ip; h.carry = 0; h.ok = 1; *out = h; return 1;   // 35A4 TYX / 35A5 CLC -- park on the op
   }
-  if (op != 0xC0 && op != 0xC3 && op != 0xC4) return 0;
+  if (op != FOP_CHOICE_AUTO && op != FOP_CHOICE_TOP && op != FOP_CHOICE_BOTTOM) return 0;
   // C0/3643 / 36AA / 36DD: the decision-box request and wait: four arms over one issue tail at C0/3674; the three differ
   // only in the value put in $0130 (0, 1 or 2). Three bytes.
   if (r[FV_STRING_TABLE_PTR + 2] == 0) {                                  // 3643 / 3645 BNE -- non-zero continues
@@ -2195,7 +2199,7 @@ int CtVmTextFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   }
   // Arm D: arm the request, then park. Both operands are read without moving the IP (36A7 TYX restores ip); only the
   // completion arm consumes the bytes.
-  r[FR_TEXTBOX_POS_REQ] = (uint8_t)(op == 0xC0 ? 0x00 : op == 0xC3 ? 0x01 : 0x02);   // 3659/36C0/36F3
+  r[FR_TEXTBOX_POS_REQ] = (uint8_t)(op == FOP_CHOICE_AUTO ? 0x00 : op == FOP_CHOICE_TOP ? 0x01 : 0x02);  // 3659/36C0/36F3
   r[a0] = 0x01;                                          // 3674 / 3676
   r[FR_TEXTBOX_STRING_ID] = script[(ip + 1) & 0xFFFF];                 // 367C / 3680
   int o2 = script[(ip + 2) & 0xFFFF];                    // 3683
@@ -2357,7 +2361,7 @@ void CtVmColorFx(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* scri
     int dst = (BR_CGRAM_BASE + 0x102 + pal * 16) & 0xFFFF;
     int src = r[FV_OBJ_PAL_OFFSET + idx] | (r[FV_OBJ_PAL_OFFSET + 1 + idx] << 8);
     for (int k = 0; k < 0x18; k++) {                            // 48F5 LDA #0017 -> 24 bytes
-      int s = 0x240000 + ((src + k) & 0xFFFF);
+      int s = ROM_BANK_E4 + ((src + k) & 0xFFFF);
       r[(dst + k) & 0xFFFF] = (s < romLen) ? MR(s) : 0;        // 48F8 MVN $7E,$E4
     }
     for (int k = 0; k < 0x18; k++) {                            // 4902/4905 -- the same source
@@ -2518,20 +2522,21 @@ int CtVmPartyGateFamily(uint8_t* r, const uint8_t* rom, int romLen,
                         const uint8_t* script, int ip, CtHRet* out) {
   int op = script[ip];
   switch (op) {
-      case 0xCF: case 0xD0: case 0xD1: case 0xD2: case 0xD7: {
+      case FOP_IF_PC_IN_ROSTER: case FOP_ADD_PC_TO_RESERVE: case FOP_REMOVE_PC_FROM_ROSTER: case FOP_IF_PC_IN_PARTY:
+      case FOP_COUNT_ITEM: {
         // The simple half: C0/388D (0xCF), 38BE (0xD0), 38D3 (0xD1), 38E8 (0xD2), 37F9 (0xD7). The operand is at ip+1 and
         // $01C7 (16-bit) gets ip+2; 0xCF-0xD2 TAY the operand, 0xD7 TAX it (the item id leaf 12 reads from $04C9).
         // field_party_gate_family.md.
         int arg = script[(ip + 1) & 0xFFFF];                   // 38EC / 37FD
         int spill = (ip + 2) & 0xFFFF;
         r[FV_SCRIPT_IP_SPILL] = (uint8_t)spill; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(spill >> 8);   // 38F1 STX $C7, 16-bit
-        int leaf = (op == 0xD2) ? 0 : (op == 0xCF) ? 3 : (op == 0xD0) ? 4 : (op == 0xD1) ? 5 : 12;
-        int a = ctVmC2Gate(r, rom, romLen, leaf, op == 0xD7 ? ip : arg, op == 0xD7 ? arg : spill, 0);
-        if (op == 0xD0 || op == 0xD1) {
+        int leaf = (op == FOP_IF_PC_IN_PARTY) ? 0 : (op == FOP_IF_PC_IN_ROSTER) ? 3 : (op == FOP_ADD_PC_TO_RESERVE) ? 4 : (op == FOP_REMOVE_PC_FROM_ROSTER) ? 5 : 12;
+        int a = ctVmC2Gate(r, rom, romLen, leaf, op == FOP_COUNT_ITEM ? ip : arg, op == FOP_COUNT_ITEM ? arg : spill, 0);
+        if (op == FOP_ADD_PC_TO_RESERVE || op == FOP_REMOVE_PC_FROM_ROSTER) {
           // 38D0 LDX $C7 / RTS, no SEC or CLC: the gate's PHP/PLP returns the entry carry 0, so the visit ends.
           out->ip = spill; out->carry = 0; out->ok = 1; return 1;
         }
-        if (op == 0xD7) {
+        if (op == FOP_COUNT_ITEM) {
           // 380B STA $D9 (8-bit) then the count is mirrored into the scene array at operand2*2.
           r[TMP_VAR_VALUE] = (uint8_t)a;                              // 380B
           int slot = script[spill];                              // 380F LDA $7F2001,X
@@ -2545,7 +2550,7 @@ int CtVmPartyGateFamily(uint8_t* r, const uint8_t* rom, int romLen,
         PUT16(r, TMP_JUMP_DISTANCE, disp);                            // 390E STA $D9, 16-bit after
         out->ip = (spill + disp) & 0xFFFF; out->carry = 1; out->ok = 1; return 1; //   AND #00FF; 3912 ADC $D9
       }
-      case 0xD5: {
+      case FOP_EQUIP_ITEM: {
         // C0/3A68: equip, `D5 pc item`. TYX / INX / TDC / XBA / LDA $7F2001,X / INX / TAY (Y = the PC) / LDA $7F2001,X
         // / INX / STX $C7 / TAX (X = the item) / LDA #0A / JSL C2/8004 (leaf 10) / LDX $C7 / RTS: no SEC or CLC, so the
         // gate's PHP/PLP hands back the entry carry 0 and the visit ends, as 0xD0/0xD1's.
@@ -2554,7 +2559,7 @@ int CtVmPartyGateFamily(uint8_t* r, const uint8_t* rom, int romLen,
         ctVmC2Gate(r, rom, romLen, 10, script[(ip + 1) & 0xFFFF], script[(ip + 2) & 0xFFFF], 0);
         out->ip = spill; out->carry = 0; out->ok = 1; return 1;
       }
-      case 0xD3: {
+      case FOP_ADD_PC_TO_PARTY: {
         // C0/3919: join. Leaf 1 puts the char id in the active party; then $018D + charid (that PC's object index)
         // goes into the first empty one of $0199 / $019B. Length 2; the visit ends (entry carry).
         int arg = script[(ip + 1) & 0xFFFF];
@@ -2571,7 +2576,7 @@ int CtVmPartyGateFamily(uint8_t* r, const uint8_t* rom, int romLen,
         }
         out->ip = spill; out->carry = 0; out->ok = 1; return 1;                   // 394B LDX $C7 / RTS
       }
-      case 0xD4: {
+      case FOP_MOVE_PC_TO_RESERVE: {
         // C0/394E: leave. It scans the party object slots $0197/$0199/$019B for the operand's $1101,X before the gate;
         // the scan stops at the first empty slot (3998 BMI ->39B1, into the compaction). The carry is the last CMP $D9
         // that ran. field_party_gate_family.md.
@@ -2630,7 +2635,7 @@ int CtVmPartyGateFamily(uint8_t* r, const uint8_t* rom, int romLen,
         ctVmC2Gate(r, rom, romLen, 2, arg, gx, 0);                    // 39D7 TAY / 39D8 LDA #02
         out->ip = spill; out->carry = carry; out->ok = 1; return 1;               // 39DE LDX $C7 / RTS
       }
-      case 0xD6: {
+      case FOP_DROP_PC_FROM_PARTY: {
         // C0/3A07: a PC leaves the active party in place (no gate, no compaction -- the hole op 0xD4 never leaves):
         // the first of $0197 / $0199 / $019B whose object ($1101,X) is the operand's char gets move mode 3, the slot
         // byte 80 and its roster byte $2980 / $2981 / $2982 80. Length 2. The carry is the last `CMP $D9` (or the entry
@@ -2652,17 +2657,17 @@ int CtVmPartyGateFamily(uint8_t* r, const uint8_t* rom, int romLen,
         }
         out->ip = spill; out->carry = carry; out->ok = 1; return 1;   // 3A65 LDX $C7 / RTS
       }
-      case 0xF8: case 0xF9: case 0xFA: {
+      case FOP_HEAL_ALL_PCS: case FOP_HEAL_ALL_PCS_HP: case FOP_HEAL_ALL_PCS_MP: {
         // C0/3E5C / 3E6E / 3E75: heal the party. One byte each (INY / STY $C7, nothing read from the script). 0xF9
         // runs leaf 6 (max HP), 0xFA leaf 7 (refill MP), 0xF8 both, so its epilogue runs twice. X at the JSL is
         // the dispatch's opcode*2 (these ops never load X).
         int spill = (ip + 1) & 0xFFFF, ey = spill;
         r[FV_SCRIPT_IP_SPILL] = (uint8_t)spill; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(spill >> 8);   // 3E5D STY $C7, 16-bit
-        if (op != 0xFA) ctVmC2Gate(r, rom, romLen, 6, spill, op * 2, &ey);   // 3E5F LDA #06 / 3E61
+        if (op != FOP_HEAL_ALL_PCS_MP) ctVmC2Gate(r, rom, romLen, 6, spill, op * 2, &ey);  // 3E5F LDA #06 / 3E61
         // The second call sees neither of the first call's arguments: X is $30 (see the gate) and Y is what
         // C2/82E1's 8306 TAY left, so $04C9 goes $F0 -> $30 and $04C0 goes ip+1 -> a relic id.
-        if (op != 0xF9) ctVmC2Gate(r, rom, romLen, 7, op == 0xF8 ? ey : spill,
-                                   op == 0xF8 ? 0x30 : op * 2, 0);
+        if (op != FOP_HEAL_ALL_PCS_HP) ctVmC2Gate(r, rom, romLen, 7, op == FOP_HEAL_ALL_PCS ? ey : spill,
+                                   op == FOP_HEAL_ALL_PCS ? 0x30 : op * 2, 0);
         out->ip = spill; out->carry = 0; out->ok = 1; return 1;                   // 3E6B LDX $C7 / RTS -- yields
       }
     default: return 0;
@@ -2679,20 +2684,20 @@ int CtVmPartyGateFamily(uint8_t* r, const uint8_t* rom, int romLen,
 int CtVmScreenModeFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx,
                          const CtVmScreenModeHooks* hk, CtHRet* out) {
   (void)idx;
-  if (script[ip & 0xFFFF] != 0xFF) return 0;
+  if (script[ip & 0xFFFF] != FOP_SCREEN_MODE) return 0;
   int sc = script[(ip + 1) & 0xFFFF];                   // 3FAF TYX / INX / 3FB1 LDA $7F2001,X
   r[FV_SCREEN_MODE_SUB] = (uint8_t)sc;                  // 3FB5 STA $DF -- before the CMP
   out->ip = ip; out->carry = 0; out->ok = 0;
-  if (sc < 0x90) {                                      // 3FB9 BCS not taken: the field engine is left
+  if (sc < FOP_SCREEN_MODE_IRIS_OPEN) {                 // 3FB9 BCS not taken: the field engine is left
     if (hk && hk->leave) { hk->leave(hk->ctx, sc); out->ok = 1; }
     return 1;
   }
-  if (sc == 0x96) {                                     // C0/4181
+  if (sc == FOP_SCREEN_MODE_REBOOT) {                   // C0/4181
     if (hk && hk->reboot) { hk->reboot(hk->ctx); out->ok = 1; }
     return 1;
   }
-  if (sc > 0x9F) return 1;                              // table entries 16-19 ($5F6E) and beyond: not ported
-  if (sc == 0x9F) {
+  if (sc > FOP_SCREEN_MODE_TITLE_FLAG) return 1;        // table entries 16-19 ($5F6E) and beyond: not ported
+  if (sc == FOP_SCREEN_MODE_TITLE_FLAG) {
     // C0/3E7C `INY / INY / STY $C7 / LDA #08 / BRA ->3E67`, 3E67 `JSL C2:8004 / LDX $C7 / RTS`. X at the JSL is
     // 4008's `TAX` of (9F - 90) * 2 = $1E (3E7C loads none); Y = ip + 2. Leaf 8 (C2/8D63) is `LDA #FF / STA $30:7FE2 /
     // RTS`: the title screen's fourth-option flag (menu2_save_rest.md) goes to FF, in the cart's SRAM, which this body
@@ -2705,30 +2710,31 @@ int CtVmScreenModeFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8
     return 1;
   }
     switch (sc) {
-      case 0x90: case 0x97: {
+      case FOP_SCREEN_MODE_IRIS_OPEN: case FOP_SCREEN_MODE_CIRCLE_OPEN: {
         // C0/4036 and C0/4191: identical but for the mode they arm. Five bytes: three operands from ip+2..ip+4;
         // $013C is zeroed.
         r[FR_IRIS_CENTER_X] = r[FV_SCRIPT_IMAGE + 1 + ((ip + 2) & 0xFFFF)];         // 4039 / 4194
         r[FR_IRIS_CENTER_Y] = r[FV_SCRIPT_IMAGE + 1 + ((ip + 3) & 0xFFFF)];         // 4040 / 419B
         r[FR_IRIS_TARGET_RADIUS] = r[FV_SCRIPT_IMAGE + 1 + ((ip + 4) & 0xFFFF)];         // 4047 / 41A2
         r[FR_IRIS_RADIUS] = 0x00;                             // 404D / 41A8 STZ $3C
-        r[FR_WINDOW_FX_STATE] = (uint8_t)(sc == 0x90 ? 0x01 : 0x04);      // 404F / 41AA -- the only difference
+        r[FR_WINDOW_FX_STATE] = (uint8_t)(sc == FOP_SCREEN_MODE_IRIS_OPEN ? 0x01 : 0x04);  // 404F / 41AA -- the only difference
         out->ip = (ip + 5) & 0xFFFF; out->carry = 0; out->ok = 1; break;
       }
-      case 0x91:                                              // C0/4055
+      case FOP_SCREEN_MODE_IRIS_CLOSE:                        // C0/4055
         r[FR_WINDOW_FX_STATE] = 0x02;                                     // 4058 / 405A
         out->ip = (ip + 2) & 0xFFFF; out->carry = 0; out->ok = 1; break;
-      case 0x98: case 0x99: case 0x9A: case 0x9B: case 0x9C:
+      case FOP_SCREEN_MODE_CIRCLE_CLOSE: case FOP_SCREEN_MODE_CIRCLE_FIXED_1: case FOP_SCREEN_MODE_CIRCLE_FIXED_2:
+      case FOP_SCREEN_MODE_VORTEX: case FOP_SCREEN_MODE_WINDOW_OFF:
         // C0/41B0/41B4/41B8/41C0/41C4 -- five two-byte entries into one tail at C0/41BA
         // (`STA $39 / TYX / INX / INX`). $41B8 is the fall-through case and the other four BRA in.
-        r[FR_WINDOW_FX_STATE] = (uint8_t)(sc == 0x98 ? 0x05 : sc == 0x99 ? 0x07 :
-                              sc == 0x9A ? 0x09 : sc == 0x9B ? 0x0B : 0x0E);
+        r[FR_WINDOW_FX_STATE] = (uint8_t)(sc == FOP_SCREEN_MODE_CIRCLE_CLOSE ? 0x05 : sc == FOP_SCREEN_MODE_CIRCLE_FIXED_1 ? 0x07 :
+                              sc == FOP_SCREEN_MODE_CIRCLE_FIXED_2 ? 0x09 : sc == FOP_SCREEN_MODE_VORTEX ? 0x0B : 0x0E);
         out->ip = (ip + 2) & 0xFFFF; out->carry = 0; out->ok = 1; break;
-      case 0x9D:                                              // C0/41DC
+      case FOP_SCREEN_MODE_PUSH_DONE:                         // C0/41DC
         // LDA #02 / TRB $54 clears bit 1 of $0154.
         r[FR_SCRIPT_REQUEST_FLAGS] = (uint8_t)(r[FR_SCRIPT_REQUEST_FLAGS] & (uint8_t)~0x02);    // 41DE
         out->ip = (ip + 2) & 0xFFFF; out->carry = 0; out->ok = 1; break;
-      case 0x9E:                                              // C0/41C8
+      case FOP_SCREEN_MODE_WARP_CIRCLE:                       // C0/41C8
         if (r[FR_WINDOW_FX_STATE] == 0x00) {                              // 41CA BEQ ->41D6
           r[FR_WINDOW_FX_STATE] = 0x0C;                                   // 41D6 / 41D8
           out->ip = ip; out->carry = 0; out->ok = 1; break;            // 41DA TYX -- parks
@@ -2740,9 +2746,9 @@ int CtVmScreenModeFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8
       default: {
         // C0/405D / 40EF / 40B3 / 4145 -- ops 0x92/0x93/0x94/0x95, one shape with two finish
         // bodies. Each is a three-state handshake against $0139 and $0350.
-        int p = (sc == 0x92 || sc == 0x94) ? 0x01 : 0x02;     // 4098 / 412A / 40D4 / 4166
-        int c = (sc == 0x92) ? 0x00 : (sc == 0x93) ? 0x01 : (sc == 0x95) ? 0x02 : 0x03;
-        int shortFinish = (sc == 0x94 || sc == 0x95);         // 40C2 / 4154 vs 406C / 40FE
+        int p = (sc == FOP_SCREEN_MODE_WIPE_OPEN_1 || sc == FOP_SCREEN_MODE_WIPE_CLOSE_1) ? 0x01 : 0x02;  // 4098 / 412A / 40D4 / 4166
+        int c = (sc == FOP_SCREEN_MODE_WIPE_OPEN_1) ? 0x00 : (sc == FOP_SCREEN_MODE_WIPE_OPEN_2) ? 0x01 : (sc == FOP_SCREEN_MODE_WIPE_CLOSE_2) ? 0x02 : 0x03;
+        int shortFinish = (sc == FOP_SCREEN_MODE_WIPE_CLOSE_1 || sc == FOP_SCREEN_MODE_WIPE_CLOSE_2);  // 40C2 / 4154 vs 406C / 40FE
         if (r[FR_WINDOW_FX_STATE] == 0x00) {                              // 405F BEQ ->408E
           if (r[FV_WIPE_MODE] != 0) { out->ip = ip; out->carry = 0; out->ok = 1; break; }   // 4091 -- busy, park
           r[FV_WIPE_STEP] = 0x00;                                   // 4095 STZ $0351
@@ -2778,7 +2784,7 @@ int CtVmScreenModeFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8
 // location's obj0 init reads where the party came from ($0105). Carry set. Returns 1 if in the family.
 int CtVmReadPtrFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
   int op = script[ip];
-  if (op != 0x48 && op != 0x49) return 0;
+  if (op != FOP_LOCAL_PEEK_BYTE && op != FOP_LOCAL_PEEK_WORD) return 0;
   // C0/6792 / C0/67C7: read a byte (0x48) or word (0x49) through the pointer the prologue C0/67A2 stages at
   // $01CD-$01CF (op 0x4A writes through $01D0-$01D2). Five bytes, SEC; 67BD STX $D9 spills ip+4 (16-bit). events.md.
   int lo = script[(ip + 1) & 0xFFFF];         // 67A4 / 67A8
@@ -2792,10 +2798,10 @@ int CtVmReadPtrFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
   unsigned io = (unsigned)((mid << 8) | lo);
   if ((bk <= 0x3F || (bk >= 0x80 && bk <= 0xBF)) && io >= 0x2140 && io <= 0x2143) {   // the SPC's output ports (B bus)
     r[a] = g_ctApuOut[io & 3];
-    if (op == 0x49) r[a + 1] = g_ctApuOut[(io + 1) & 3];
+    if (op == FOP_LOCAL_PEEK_WORD) r[a + 1] = g_ctApuOut[(io + 1) & 3];
   } else if (fa >= 0) {
     r[a] = r[fa];
-    if (op == 0x49) {                                // the 16-bit twin: the second byte comes
+    if (op == FOP_LOCAL_PEEK_WORD) {                 // the 16-bit twin: the second byte comes
       int fb = ctFlatAddr24(bk, (((mid << 8) | lo) + 1) & 0xFFFF);   // from the same bank,
       r[a + 1] = (fb >= 0) ? r[fb] : 0;              //   the offset wrapping within it
     }
@@ -2809,17 +2815,18 @@ int CtVmReadPtrFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
 // Shared with the live VM. tent_hostage_local_inc.md.
 int CtVmLocalIncFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
   int op = script[ip];
-  if (op != 0x71 && op != 0x72 && op != 0x73 && op != 0x75 && op != 0x76 && op != 0x77) return 0;
+  if (op != FOP_LOCAL_INC_BYTE && op != FOP_LOCAL_INC_WORD && op != FOP_LOCAL_DEC_BYTE && op != FOP_LOCAL_SET_ONE_BYTE &&
+      op != FOP_LOCAL_SET_ONE_WORD && op != FOP_LOCAL_SET_ZERO_BYTE) return 0;
   int v = script[ip + 1];
   int a = FV_LOCAL_VARS + ((v * 2) & 0xFFFF);
   switch (op) {
-    case 0x71: r[a] = (uint8_t)(r[a] + 1); break;                     // 6C78-6C7D, 8-bit INC
-    case 0x73: r[a] = (uint8_t)(r[a] - 1); break;                     // 6CB0-6CB5, 8-bit DEC
-    case 0x75: r[a] = 0x01; break;                                    // 6CCC-6CCE, 8-bit
-    case 0x77: r[a] = 0x00; break;                                    // 6CFF-6D01, 8-bit
-    case 0x72: { int w = ((r[a] | (r[a + 1] << 8)) + 1) & 0xFFFF;     // 6C92-6C97, 16-bit
+    case FOP_LOCAL_INC_BYTE: r[a] = (uint8_t)(r[a] + 1); break;       // 6C78-6C7D, 8-bit INC
+    case FOP_LOCAL_DEC_BYTE: r[a] = (uint8_t)(r[a] - 1); break;       // 6CB0-6CB5, 8-bit DEC
+    case FOP_LOCAL_SET_ONE_BYTE: r[a] = 0x01; break;                  // 6CCC-6CCE, 8-bit
+    case FOP_LOCAL_SET_ZERO_BYTE: r[a] = 0x00; break;                 // 6CFF-6D01, 8-bit
+    case FOP_LOCAL_INC_WORD: { int w = ((r[a] | (r[a + 1] << 8)) + 1) & 0xFFFF;  // 6C92-6C97, 16-bit
                  r[a] = (uint8_t)w; r[a + 1] = (uint8_t)(w >> 8); } break;
-    case 0x76: r[a] = 0x01; r[a + 1] = 0x00; break;                   // 6CE3-6CE6, 16-bit
+    case FOP_LOCAL_SET_ONE_WORD: r[a] = 0x01; r[a + 1] = 0x00; break;  // 6CE3-6CE6, 16-bit
   }
   *outIp = ip + 2;
   return 1;
@@ -2830,37 +2837,39 @@ int CtVmLocalIncFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
 int CtVmLocalArithFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int* outIp) {
   int op = script[ip];
   switch (op) {
-    case 0x5B: case 0x5E: case 0x5F: case 0x60: case 0x61:
-    case 0x63: case 0x64: case 0x67: case 0x69: case 0x6B: case 0x6F: break;
+    case FOP_LOCAL_ADD_BYTE: case FOP_LOCAL_ADD_LOCAL_WORD: case FOP_LOCAL_SUB_BYTE: case FOP_LOCAL_SUB_WORD:
+    case FOP_LOCAL_SUB_LOCAL_BYTE:
+    case FOP_LOCAL_SET_BIT: case FOP_LOCAL_CLEAR_BIT: case FOP_LOCAL_AND_BYTE: case FOP_LOCAL_OR_BYTE: case FOP_LOCAL_XOR_BYTE:
+    case FOP_LOCAL_SHIFT_RIGHT: break;
     default: return 0;
   }
   // Ops 0x5B-0x6F: eleven read-modify-write handlers on $7F0200 + index*2, all SEC, three bytes (0x60 four). 0x63 /
   // 0x64 index C0:$FF20 / $FF28 with the full operand byte (no AND #0F); 0x6F's count is a do-while (6C5B-6C5E: 0
   // shifts 256 times). The table per op: events.md.
   int o1 = script[(ip + 1) & 0xFFFF];
-  int len = (op == 0x60) ? 4 : 3, wide = (op == 0x5E || op == 0x60);
+  int len = (op == FOP_LOCAL_SUB_WORD) ? 4 : 3, wide = (op == FOP_LOCAL_ADD_LOCAL_WORD || op == FOP_LOCAL_SUB_WORD);
   int src;
-  if (op == 0x60) { src = o1 | (script[(ip + 2) & 0xFFFF] << 8);
+  if (op == FOP_LOCAL_SUB_WORD) { src = o1 | (script[(ip + 2) & 0xFFFF] << 8);
                     PUT16(r, TMP_VAR_VALUE, src); }                               // 6AD1, 16-bit
-  else if (op == 0x5E || op == 0x61) {
+  else if (op == FOP_LOCAL_ADD_LOCAL_WORD || op == FOP_LOCAL_SUB_LOCAL_BYTE) {
     int s = FV_LOCAL_VARS + ((o1 * 2) & 0xFFFF);
     src = r[s] | (r[s + 1] << 8);                                   // 6A81 / 6AFE, 16-bit
     PUT16(r, TMP_VAR_VALUE, src);                                   // 6A85 / 6B02
-  } else if (op == 0x63 || op == 0x64) {
-    int mt = (op == 0x63) ? 0xFF20 : 0xFF28;                        // 6B29 / 6B54 -- no mask
+  } else if (op == FOP_LOCAL_SET_BIT || op == FOP_LOCAL_CLEAR_BIT) {
+    int mt = (op == FOP_LOCAL_SET_BIT) ? 0xFF20 : 0xFF28;           // 6B29 / 6B54 -- no mask
     src = ctVmBitMask(rom, romLen, mt + o1);
     r[TMP_VAR_VALUE] = (uint8_t)src;                                // 6B2C / 6B57, 8-bit
   } else { src = o1; r[TMP_VAR_VALUE] = (uint8_t)src; }             // 6A25 / 6AA9 / ..., 8-bit
-  int di = (op == 0x60) ? script[(ip + 3) & 0xFFFF]
+  int di = (op == FOP_LOCAL_SUB_WORD) ? script[(ip + 3) & 0xFFFF]
                         : script[(ip + 2) & 0xFFFF];
   int a = FV_LOCAL_VARS + ((di * 2) & 0xFFFF);
   int cur = wide ? (r[a] | (r[a + 1] << 8)) : r[a], res;
   switch (op) {
-    case 0x5B: case 0x5E: res = cur + src; break;                   // 6A39 / 6A96 CLC / ADC
-    case 0x5F: case 0x60: case 0x61: res = cur - src; break;        // SEC / SBC
-    case 0x63: case 0x69: res = cur | src; break;                   // 6B41 / 6C11 ORA
-    case 0x64: case 0x67: res = cur & src; break;                   // 6B6C / 6BEC AND
-    case 0x6B: res = cur ^ src; break;                              // 6C36 EOR
+    case FOP_LOCAL_ADD_BYTE: case FOP_LOCAL_ADD_LOCAL_WORD: res = cur + src; break;  // 6A39 / 6A96 CLC / ADC
+    case FOP_LOCAL_SUB_BYTE: case FOP_LOCAL_SUB_WORD: case FOP_LOCAL_SUB_LOCAL_BYTE: res = cur - src; break;  // SEC / SBC
+    case FOP_LOCAL_SET_BIT: case FOP_LOCAL_OR_BYTE: res = cur | src; break;  // 6B41 / 6C11 ORA
+    case FOP_LOCAL_CLEAR_BIT: case FOP_LOCAL_AND_BYTE: res = cur & src; break;  // 6B6C / 6BEC AND
+    case FOP_LOCAL_XOR_BYTE: res = cur ^ src; break;                // 6C36 EOR
     // 6C5B LSR A / 6C5C DEC $D9 / 6C5E BNE ->6C5B: a do-while (see above); the counter is $01D9 in memory, left at
     // 0 on every path.
     default: { res = cur;
@@ -2880,16 +2889,16 @@ int CtVmLocalArithFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8
 int CtVmFacingFamily(uint8_t* r, const uint8_t* script, int ip, int idx, int* outIp, int* outTgt) {
   int op = script[ip & 0xFFFF], tgt = idx, f, len;
   switch (op) {
-    case 0x0F: case 0x17: case 0x1B: case 0x1D:                    // 5535 A9 00 80 14 | 5539 A9 01 80 10 | ...
-      f = (op == 0x0F) ? 0 : (op == 0x17) ? 1 : (op == 0x1B) ? 2 : 3; len = 1; break;   // Y never moves: one byte
-    case 0xA6:                                                     // 5545 INY / TYX / 5547 LDA $7F2001,X
+    case FOP_FACE_UP: case FOP_FACE_DOWN: case FOP_FACE_LEFT: case FOP_FACE_RIGHT:  // 5535 A9 00 80 14 | 5539 A9 01 80 10 | ...
+      f = (op == FOP_FACE_UP) ? 0 : (op == FOP_FACE_DOWN) ? 1 : (op == FOP_FACE_LEFT) ? 2 : 3; len = 1; break;  // Y never moves: one byte
+    case FOP_SET_FACING:                                           // 5545 INY / TYX / 5547 LDA $7F2001,X
       f = script[(ip + 1) & 0xFFFF]; len = 2; break;
-    case 0xA7: {                                                   // 5557 INY / TYX / LDA $7F2001,X
+    case FOP_SET_FACING_LOCAL: {                                   // 5557 INY / TYX / LDA $7F2001,X
       int v = script[(ip + 1) & 0xFFFF];                           // 555D REP #20 / AND #00FF / ASL A / TAX
       f = r[FV_LOCAL_VARS + ((v * 2) & 0xFFFF)]; len = 2; break; }       // 5566 LDA $7F0200,X (8-bit again at 554B)
-    case 0x1E: case 0x1F: case 0x25: case 0x26:                    // 5570 LDA $7F2001,X / TAX -- then 554D, not 554B:
+    case FOP_OBJECT_FACE_UP: case FOP_OBJECT_FACE_DOWN: case FOP_OBJECT_FACE_LEFT: case FOP_OBJECT_FACE_RIGHT:  // 5570 LDA $7F2001,X / TAX -- then 554D, not 554B:
       tgt = script[(ip + 1) & 0xFFFF];                             //   `LDX $6D` is skipped, X stays the operand
-      f = (op == 0x1E) ? 0 : (op == 0x1F) ? 1 : (op == 0x25) ? 2 : 3; len = 2; break;
+      f = (op == FOP_OBJECT_FACE_UP) ? 0 : (op == FOP_OBJECT_FACE_DOWN) ? 1 : (op == FOP_OBJECT_FACE_LEFT) ? 2 : 3; len = 2; break;
     default: return 0;
   }
   r[FV_OBJ_FACING + tgt] = (uint8_t)f;                                    // 554D STA $1600,X
@@ -2906,7 +2915,7 @@ static int ctLoaderTbl(const uint8_t* r, const uint8_t* rom, int romLen, int dp,
 int CtVmScreenFxOp(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
   CtHRet h = { ip, 1, 0 };
   switch (script[ip]) {
-    case 0xF1: {
+    case FOP_FADE_COLOR_MATH: {
       // C0/3D07: stage a colour-math transition. $0BDF shadows $2131 (CGADSUB): the operand's top three bits (#E0) and
       // low five (#1F). It only stages: $0118 |= 0x18, the main loop runs it (op 0xF3 waits on bit 3). A zero first
       // operand takes two bytes (3D0F's INX skipped), the other arms three. events.md.
@@ -2946,7 +2955,7 @@ int CtVmScreenFxOp(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
       r[FR_ACK_FADE_FLAGS] = (uint8_t)(r[FR_ACK_FADE_FLAGS] | 0x18);                      // 3D3F TSB $18 -- request it
       h.ip = (ip + 3) & 0xFFFF; h.carry = 0; h.ok = 1; break;       // 3D41 INX / CLC -- yields
     }
-    case 0xFE: {
+    case FOP_QUAD_WINDOW: {
       // C0/3F26: build eight interpolation channels. Eighteen bytes: a duration, then eight (start, target) pairs.
       // Each pair gets a per-frame delta in 8.8 fixed point through the hardware divider and a seeded running value;
       // $0139 = 6 then arms the effect dispatcher C0/21E1. Single exit, ip+18, CLC.
@@ -3000,7 +3009,7 @@ int CtVmScreenFxOp(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
 int CtVmOp7A(uint8_t* r, const uint8_t* rom, const uint8_t* script, int ip, int idx, CtHRet* out) {
   CtHRet h = { ip, 1, 0 };
   switch (script[ip]) {
-    case 0x7A: {
+    case FOP_LEAP_TO_TILE: {
       // Four bytes: target tile X, tile Y, and a fallback ticket / scale. Three arms on $1A80,X: armed with the ticket
       // running (ip, CLC), armed and drained (clear $1A80 / $1B80, ip+4, SEC), not armed (arm: C0/ABA2, C0/AC69, the
       // leg's ticks by $4204/$4206; park). All arms adjust $1980 (4D97, 4DEA, 4E11). field_tick.md.
@@ -3061,7 +3070,7 @@ int CtVmObjEnableFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen; (void)idx;
   switch (op) {
-      case 0x0A: {
+      case FOP_REMOVE_OBJECT: {
         // C0/6254: despawn another object: $1100,X = $80 (625D-625F; C0/A88D then deactivates it on bit 7) and
         // $1A81,X = 0 (6262-6264), X = operand 1 (6258). Two bytes, ip+2, carry set (6267 BRA ->6247). events.md.
         if (getenv("PORTRUN_CLAIMS")) printf("  OP0A  self=%02X tgt=%02X\n", idx, script[ip + 1]);
@@ -3070,7 +3079,7 @@ int CtVmObjEnableFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_
         r[FV_OBJ_VISIBLE + tgt] = 0x00;                           // 6264
         h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0x0B: {
+      case FOP_PAUSE_OBJECT: {
         // C0/6269: disable an object: set bit 7 of $1000,X for the target the operand names (6272-6277). Disabling
         // another object continues (627C BNE ->6247: ip+2, SEC); disabling self yields the visit (627E: ip+2, CLC).
         // events.md.
@@ -3079,7 +3088,7 @@ int CtVmObjEnableFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_
         h.ip = (ip + 2) & 0xFFFF; h.carry = (tgt != idx);  // 627A CPX $6D
         h.ok = 1; break;
       }
-      case 0x0C: {
+      case FOP_RESUME_OBJECT: {
         // C0/6282: the inverse of 0x0B (clears bit 7), with no CPX $6D: it goes straight to 62B1 TYX / INX / SEC /
         // RTS, carry set.
         int tgt = script[ip + 1];        // 6286
@@ -3098,11 +3107,11 @@ int CtVmSpeedFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen; (void)idx;
   switch (op) {
-      case 0x89:                                          // C0/4B49 -- set move speed
+      case FOP_SET_SPEED:                                 // C0/4B49 -- set move speed
         // `4B51 STA $1A00,X`. It does not touch $1A01, the mover ticket sharing the slot.
         r[FV_OBJ_SPEED + idx] = script[ip + 1];
         h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      case 0x8A: {
+      case FOP_SET_SPEED_LOCAL: {
         // C0/4B58: op 0x89's indirect twin: the speed comes from the scene-local array at $7F0200 (stride 2).
         int v = script[ip + 1];           // 4B5A
         r[FV_OBJ_SPEED + idx] = r[FV_LOCAL_VARS + ((v * 2) & 0xFFFF)];  // 4B63 ASL A / 4B67 / 4B6D
@@ -3122,22 +3131,22 @@ int CtVmShowFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen;
   switch (op) {
-      case 0x90:
+      case FOP_SHOW:
         // C0/4CD5: show. The head of the family sharing the tail 4CD9 STA $1A81,X / TYX / INX / CLC / RTS: 0x90
         // enters with #$01, 0x91 (C0/4CE0) with #$00, 0x7E (C0/4CE6) with #$80. One byte, ip+1, carry clear. $1A81 is
         // the visibility latch C0/A88D rejects on (0 or bit 7 set).
         r[FV_OBJ_VISIBLE + idx] = 0x01;                               // 4CD7 LDA #01 / 4CD9 STA $1A81,X
         h.ip = (ip + 1) & 0xFFFF; h.carry = 0; h.ok = 1; break;
-      case 0x7C: case 0x7D:
+      case FOP_SHOW_OBJECT: case FOP_HIDE_OBJECT:
         // C0/4CEC (#01) and C0/4CF9 (#00): the other-object entries into the 4CD9 tail: they TAX an operand (4CF4), so
         // the store lands on that object's $1A81. Two bytes each; the tail's CLC yields the visit. events.md.
-        r[FV_OBJ_VISIBLE + script[(ip + 1) & 0xFFFF]] = (uint8_t)(op == 0x7C ? 0x01 : 0x00);
+        r[FV_OBJ_VISIBLE + script[(ip + 1) & 0xFFFF]] = (uint8_t)(op == FOP_SHOW_OBJECT ? 0x01 : 0x00);
         h.ip = (ip + 2) & 0xFFFF; h.carry = 0; h.ok = 1; break;
-      case 0x7E:
+      case FOP_HIDE_SELF_FOR_BATTLE:
         // C0/4CE6: the third entry, with #$80. A88D also rejects on $1A81 bit 7 (A899 BMI ->A910).
         r[FV_OBJ_VISIBLE + idx] = 0x80;                               // 4CE8 LDA #80 / 4CEA BRA ->4CD9
         h.ip = (ip + 1) & 0xFFFF; h.carry = 0; h.ok = 1; break;
-      case 0x91:
+      case FOP_HIDE:
         // C0/4CE0: LDX $6D / LDA #00 / BRA ->4CD9, op 0x90's tail with 0 (hide). One byte, ip+1, carry clear (yield).
         r[FV_OBJ_VISIBLE + idx] = 0;                              // 4CD9 with A = #00
         h.ip = (ip + 1) & 0xFFFF; h.carry = 0; h.ok = 1; break;
@@ -3156,26 +3165,26 @@ static int ctVmSoundPostHook(uint8_t* r, void* ctx) { (void)ctx; return ctVmSoun
 int CtVmSoundFamily(uint8_t* r, const uint8_t* script, int ip, int (*post)(uint8_t* r, void* ctx), void* ctx, CtHRet* out) {
   int op = script[ip];
   CtHRet h; h.ip = ip; h.carry = 0; h.ok = 1;
-  if (op != 0xE8 && op != 0xEA && op != 0xEB && op != 0xEC) return 0;
+  if (op != FOP_PLAY_SOUND && op != FOP_PLAY_SONG && op != FOP_FADE_MUSIC && op != FOP_SOUND_COMMAND) return 0;
   int a1 = script[((ip + 1) & 0xFFFF)];
   int a2 = script[((ip + 2) & 0xFFFF)];
   int a3 = script[((ip + 3) & 0xFFFF)];
   int spill, len;
-  if (op == 0xE8) {                             // C0/3C11 -- play SFX
+  if (op == FOP_PLAY_SOUND) {                   // C0/3C11 -- play SFX
     spill = ip + 1; len = 2;                    // 3C13 STY $C7 -- Y, not X
     r[FV_SCRIPT_IP_SPILL] = (uint8_t)spill; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(spill >> 8);
     r[BR_SOUND_CMD + 1] = (uint8_t)a1;                    // 3C19
     r[BR_SOUND_CMD + 2] = 0x80;                           // 3C1E
     r[BR_SOUND_CMD] = 0x18;                           // 3C23
     if (!post(r, ctx)) { h.ip = ip; h.carry = 0; h.ok = 0; *out = h; return 1; }
-  } else if (op == 0xEA) {                      // C0/3C2F -- play song
+  } else if (op == FOP_PLAY_SONG) {             // C0/3C2F -- play song
     spill = ip + 1; len = 2;                    // 3C41 STX $C7
     r[MR_FIELD_SONG_ID] = (uint8_t)a1;                    // 3C35 STA $7E29AE -- the shadow copy, and
     r[BR_SOUND_CMD + 1] = (uint8_t)a1;                    //   it is written even when the driver goes
     r[BR_SOUND_CMD] = 0x10;                           //   on to reject the id ($C7:0AE9 = $53)
     r[FV_SCRIPT_IP_SPILL] = (uint8_t)spill; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(spill >> 8);
     if (!post(r, ctx)) { h.ip = ip; h.carry = 0; h.ok = 0; *out = h; return 1; }
-  } else if (op == 0xEB) {                      // C0/3C4C -- three round-trips back to back
+  } else if (op == FOP_FADE_MUSIC) {            // C0/3C4C -- three round-trips back to back
     spill = ip + 2; len = 3;                    // 3C78 STX $C7, spilled once before the 1st
     r[BR_SOUND_CMD + 1] = (uint8_t)a1; r[BR_SOUND_CMD + 2] = (uint8_t)a2;
     r[BR_SOUND_CMD + 3] = 0xFF; r[BR_SOUND_CMD] = 0x81;         // the only writer of $1E03 in the family
@@ -3205,7 +3214,7 @@ int CtVmFadeFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen; (void)idx;
   switch (op) {
-      case 0xF0: {
+      case FOP_FADE_BRIGHTNESS: {
         // C0/3CD0: screen fade / brightness. Two bytes, CLC, ip+2 on both arms: low nibble != 0 -> $011C = $011D = low,
         // $011B = high, and LDA #02 / TSB $18 (the wait op 0xF2 spins on); low == 0 -> $0119 = high (the brightness
         // byte). events.md.
@@ -3222,12 +3231,12 @@ int CtVmFadeFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
         }
         h.ip = (ip + 2) & 0xFFFF; h.carry = 0; h.ok = 1; break;
       }
-      case 0xF2:
+      case FOP_WAIT_BRIGHTNESS_FADE:
         // C0/3CFD -- wait on $0118 bit 1, the bit op 0xF0's non-zero arm sets with `TSB $18`. One
         // byte, always CLC, park while set. Same shape as 0xF3, one bit over.
         h.ip = (r[FR_ACK_FADE_FLAGS] & 0x02) ? ip : ((ip + 1) & 0xFFFF);
         h.carry = 0; h.ok = 1; break;
-      case 0xF3:
+      case FOP_WAIT_COLOR_MATH_FADE:
         // C0/3D7A: wait on $0118 bit 3. TYX / LDA $18 / BIT #08 / BNE ->3D82 / INX / CLC / RTS. One byte, CLC either
         // way: bit set parks on this byte, bit clear advances to ip+1.
         h.ip = (r[FR_ACK_FADE_FLAGS] & 0x08) ? ip : ((ip + 1) & 0xFFFF);
@@ -3245,7 +3254,7 @@ int CtVmFadeFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
 // the graded runner and the live VM (F11). menu_shell_timing.md, menu2_form_screen.md.
 int CtVmMenuReqFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
   (void)rom; (void)romLen; (void)idx;
-  if (script[ip] != 0xC8) return 0;
+  if (script[ip] != FOP_OPEN_MENU) return 0;
   out->ok = 1;
   if (r[FR_TRANSFER_REQ] & 0x40) { out->ip = ip; out->carry = 0; return 1; }  // 375B / 377D TYX / CLC
   if (r[FR_ACK_FADE_FLAGS] & 0x40) {
@@ -3265,8 +3274,8 @@ int CtVmMenuReqFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
 int CtVmChangeLocNow(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
   int op = script[ip];
   (void)rom; (void)romLen; (void)idx;
-  if (op != 0xDD && op != 0xDE) return 0;
-  if (op == 0xDE) r[MR_FIELD_LOAD_RAMP_SKIP] = 0x01;                                   // 3B45 LDA #01 / 3B47 STA $1E
+  if (op != FOP_SET_LOCATION && op != FOP_SET_LOCATION_NO_RAMP) return 0;
+  if (op == FOP_SET_LOCATION_NO_RAMP) r[MR_FIELD_LOAD_RAMP_SKIP] = 0x01;               // 3B45 LDA #01 / 3B47 STA $1E
   int w1 = script[(ip + 1) & 0xFFFF] | (script[(ip + 2) & 0xFFFF] << 8);   // 3B1F
   PUT16(r, TMP_DEST_OPERAND, w1);                                     // 3B23 STA $D9 (16-bit)
   int loc = w1 & 0x01FF;                                              // 3B25 AND #01FF -- nine bits
@@ -3286,7 +3295,7 @@ int CtVmChangeLocNow(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
 // intro), STZ $011F -- and parks. One body for the graded runner and the live VM (F11). events.md.
 int CtVmBattleReqFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
   (void)rom; (void)romLen; (void)idx;
-  if (script[ip] != 0xD8) return 0;
+  if (script[ip] != FOP_START_BATTLE) return 0;
   out->ip = ip; out->carry = 0; out->ok = 1;                          // every exit is TYX(-ish) / CLC
   if (r[FR_TRANSFER_REQ] & 0x01) return 1;                                     // 3A87 -> 3AAA: pending, park
   if (r[FR_ACK_FADE_FLAGS] & 0x01) {                                             // 3A8D -> 3AAD: the ack
@@ -3307,8 +3316,8 @@ int CtVmBattleReqFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_
 uint8_t ctVmApuPortHost(void* ctx, int k) { (void)ctx; return k == 1 ? g_ctApuPort1 : k == 3 ? g_ctApuPort3 : 0; }
 int CtVmApuPollFamily(const uint8_t* script, int ip, uint8_t (*port)(void*, int), void* ctx, CtHRet* out) {
   int op = script[ip], busy;
-  if (op == 0xED) busy = port(ctx, 1) != 0;                           // 3CBD LDA $2141 / BNE
-  else if (op == 0xEE) busy = (port(ctx, 3) & 0x0F) != 0;             // 3CC6 LDA $2143 / AND #0F / BNE
+  if (op == FOP_WAIT_MUSIC_FADE) busy = port(ctx, 1) != 0;            // 3CBD LDA $2141 / BNE
+  else if (op == FOP_WAIT_SONG_END) busy = (port(ctx, 3) & 0x0F) != 0;  // 3CC6 LDA $2143 / AND #0F / BNE
   else return 0;
   out->ip = busy ? ip : ((ip + 1) & 0xFFFF);                          // INX only when the port reads zero
   out->carry = 0; out->ok = 1;                                        // CLC
@@ -3320,8 +3329,8 @@ int CtVmApuPollFamily(const uint8_t* script, int ip, uint8_t (*port)(void*, int)
 int CtVmYieldFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
   int op = script[ip];
   (void)r; (void)rom; (void)romLen; (void)idx;
-  if (op == 0xB1) out->ip = (ip + 1) & 0xFFFF;                         // 3540 INX
-  else if (op == 0xB2) out->ip = ip;                                  // 3543 TYX
+  if (op == FOP_YIELD) out->ip = (ip + 1) & 0xFFFF;                    // 3540 INX
+  else if (op == FOP_HALT) out->ip = ip;                              // 3543 TYX
   else return 0;
   out->carry = 0; out->ok = 1;                                        // CLC: the visit ends
   return 1;
@@ -3333,10 +3342,10 @@ int CtVmYieldFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
 int CtVmStageFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
   int op = script[ip];
   (void)rom; (void)romLen; (void)idx;
-  if (op == 0x5A) {                                                   // 6A12 INY / TYX / LDA $7F2001,X / STA $7F0000
+  if (op == FOP_SET_STORY) {                                          // 6A12 INY / TYX / LDA $7F2001,X / STA $7F0000
     r[B7_IMAGE(B7_STORYLINE)] = script[(ip + 1) & 0xFFFF];
     out->ip = (ip + 2) & 0xFFFF;                                      // 6A1C INX
-  } else if (op == 0xB8) {
+  } else if (op == FOP_SET_STRING_TABLE) {
     r[FV_STRING_TABLE_PTR] = script[(ip + 1) & 0xFFFF];                            // 3559 / 355D
     r[FV_STRING_TABLE_PTR + 1] = script[(ip + 2) & 0xFFFF];                            // 3560 / 3564
     r[FV_STRING_TABLE_PTR + 2] = script[(ip + 3) & 0xFFFF];                            // 3567 / 356B
@@ -3354,7 +3363,7 @@ int CtVmWaitFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen;
   switch (op) {
-      case 0xAD: {
+      case FOP_WAIT: {
         // C0/2F96: wait N visits, counting in $7F0A01,X (used only by this handler and ops 0xB9/0xBA/0xBC/0xBD).
         int n = script[((ip + 1) & 0xFFFF)];
         int c = r[FV_OBJ_WAIT_COUNT + idx];                         // 2F9E
@@ -3367,11 +3376,11 @@ int CtVmWaitFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
                                                           //   this visit, now against counter 0
         h.ok = 1; break;
       }
-      case 0xB9: case 0xBA: case 0xBC: case 0xBD: {
+      case FOP_WAIT_4: case FOP_WAIT_8: case FOP_WAIT_16: case FOP_WAIT_32: {
         // C0/2FC6 (0xB9, #04), 2FCA (0xBA, #08), 2FD2 (0xBC, #10), 2FCE (0xBD, #20): wait a fixed number of visits, the
         // limit against op 0xAD's counter $7F0A01,X in the tail C0/2FD4: equal -> 2FE7 (clear, ip+1, SEC), greater ->
         // 2FF1 (INC, ip, CLC), less -> 2FDE (clear, ip, SEC). field_wait_ops.md.
-        int lim = (op == 0xB9) ? 0x04 : (op == 0xBA) ? 0x08 : (op == 0xBC) ? 0x10 : 0x20;
+        int lim = (op == FOP_WAIT_4) ? 0x04 : (op == FOP_WAIT_8) ? 0x08 : (op == FOP_WAIT_16) ? 0x10 : 0x20;
         int cnt = r[FV_OBJ_WAIT_COUNT + idx];                       // 2FD6 CMP $7F0A01,X
         if (lim == cnt) {                                 // 2FDA BEQ ->2FE7
           r[FV_OBJ_WAIT_COUNT + idx] = 0x00;                        // 2FE9
@@ -3397,12 +3406,12 @@ int CtVmFaceToFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)romLen;
   switch (op) {
-      case 0xA8: case 0xA9: {
+      case FOP_FACE_OBJ: case FOP_FACE_PARTY: {
         // C0/55A0 (0xA8, an object index) and C0/5605 (0xA9, a party slot by 560E LDA $97,X, then BRL ->55A9): turn to
         // face another object. Two bytes each. 0xA9 does not test the slot for empty ($80 is used as an index). An
         // inactive target exits SEC at 5603, the turn CLC at 55FE. field_party_slot_table.md.
         int tgt;
-        if (op == 0xA8) tgt = script[((ip + 1) & 0xFFFF)];        // 55A4 / 55A8 TAX
+        if (op == FOP_FACE_OBJ) tgt = script[((ip + 1) & 0xFFFF)];  // 55A4 / 55A8 TAX
         else            tgt = r[(FV_PARTY_LEAD + script[((ip + 1) & 0xFFFF)]) & 0x1FFFF];   // 560E
         if (r[FV_OBJ_STATE + tgt] & 0x80) {                                  // 55A9 / 55AC BMI ->5600
           h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;      // 5600 TYX / INX / INX / SEC
@@ -3437,22 +3446,22 @@ int CtVmObjByteFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen;
   switch (op) {
-      case 0x08:
+      case FOP_REFUSE_CALLS:
         // C0/6240: arm this object's busy flag: LDX $6D / LDA #01 / STA $1C01,X / TYX / INX / SEC / RTS. One byte.
         // $1C01,X is what op 0x02 rejects on (5FC3) and op 0x04 parks on (6127).
         r[FV_OBJ_CALL_BUSY + idx] = 0x01;                            // 6244
         h.ip = (ip + 1) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      case 0x09:
+      case FOP_ACCEPT_CALLS:
         // C0/624B -- its partner: `LDA #00 / STA $1C01,X / BRA ->6247`, joining 0x08's own tail.
         r[FV_OBJ_CALL_BUSY + idx] = 0x00;                            // 624F
         h.ip = (ip + 1) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      case 0x84:
+      case FOP_SET_SOLID:
         // C0/4867: set the solidity byte $1B01,X from the operand (4869 / 486F). Two INYs (4867, 4872) and a bare TYX /
         // SEC exit: ip+2. $1B01 is what C0/5B95's actor-collision scan tests at 5BDB; the object loaders set it to 1.
         // collision.md.
         r[FV_OBJ_SOLID + idx] = script[((ip + 1) & 0xFFFF)];   // 4869 / 486F
         h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      case 0x87: {
+      case FOP_SET_SCRIPT_PERIOD: {
         // C0/4876: set the scheduler period. Branchless, ip+2, SEC. 487E INC A is 8-bit, so operand $FF wraps to $00;
         // $01D9 gets the value before the bit-7 merge; $1000 (the period) and $1001 (the live countdown) both take
         // (old & 0x80) | v, keeping the halted flag in bit 7 and restarting the countdown at once.
@@ -3463,18 +3472,18 @@ int CtVmObjByteFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         r[FV_OBJ_SCHED_COUNTDOWN + idx] = (uint8_t)((old & 0x80) | v);    // 488B
         h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0x0D:
+      case FOP_SET_COLLISION_FLAGS:
         // C0/6295: set the per-object collision gate $1C80,X from the operand (6299-629F). Two bytes, ip+2, carry set
         // (62A2 BRA ->62B1). $1C80 bit 0 is what C0/ACFD tests (ADA1-ADA6) to decide whether the bounce arm exists.
         // collision.md.
         r[FV_OBJ_COLLISION_FLAGS + idx] = script[((ip + 1) & 0xFFFF)];
         h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      case 0x0E:
+      case FOP_SET_SNAP_FLAGS:
         // C0/62A4: op 0x0D with STA $1C81,X, and its own tail (`BB E8 38 60`). $1C81 bit 0 is op 0x96's
         // snap-to-tile-centre opt-in (C0/4F90 BIT #01).
         r[FV_OBJ_SNAP_FLAGS + idx] = script[((ip + 1) & 0xFFFF)];
         h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      case 0xE3:                                          // C0/3C05 -- the control-lock flag $011F
+      case FOP_SET_PLAYER_CONTROL:                        // C0/3C05 -- the control-lock flag $011F
         // 3C0B STA $1F with A 8-bit: one byte (a 16-bit store would spill into $0120, which C0/8840 tests to gate
         // the player collision). The operand is stored as is (values 2/3/4 occur).
         r[FR_PLAYER_CONTROL] = script[((ip + 1) & 0xFFFF)];
@@ -3493,7 +3502,7 @@ int CtVmPlaceFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen;
   switch (op) {
-      case 0x8B: {
+      case FOP_PLACE_AT_TILE: {
         // C0/4B74: place at an absolute tile. Three bytes, always SEC. The sub-position literals are the engine's
         // placement convention: 4B81 LDA #80 / STA $1800,X (X = tile centre) and 4B93 LDA #FF / STA $1880,X (Y =
         // tile foot).
@@ -3513,7 +3522,7 @@ int CtVmPlaceFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         // 4BBF `TYX` with Y = ip+2 (both INYs ran) / 4BC0 INX / 4BC1 SEC.
         h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0x8C: {
+      case FOP_PLACE_AT_TILE_LOCAL: {
         // C0/4BC3: op 0x8B's indirect twin: both operands index the scene-local array $7F0200 (stride 2; 4BCE ASL A is
         // 16-bit), with its own copy of the tile-attribute block (4C03-4C22: ctVmTileAttr). Three bytes, SEC. It does
         // not write $1800,X; $1880,X still gets $FF. field_op8c_place_from_vars.md.
@@ -3531,7 +3540,7 @@ int CtVmPlaceFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         }
         h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 4C23 TYX / INX / SEC
       }
-      case 0x8E: {
+      case FOP_SET_SPRITE_PRIORITY: {
         // C0/4C74: set the priority / OAM-group byte $0F80,X. Two bytes; both arms end TYX / INX / SEC (4CB3, 4CD1):
         // ip+2, SEC. This writes the bit 7 that op 0x8B and C0/ACFD gate their tile-property blocks on. The operand is
         // stored as is, before the test.
@@ -3563,7 +3572,7 @@ int CtVmPlaceFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         r[FV_OBJ_ANIM_TIMER + idx] = 0x00;
         h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0x8D: {
+      case FOP_PLACE_AT_POS: {
         // C0/4C27: place at an absolute pixel position. Five bytes; both coordinates are 16-bit reads (4C2B from ip+1 ->
         // 4C31 STA $1800,X; 4C37 from ip+3 -> 4C3D STA $1880,X): the low byte the sub-tile offset, the high byte the
         // tile. events.md.
@@ -3591,7 +3600,7 @@ int CtVmWramOpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen; (void)idx;
   switch (op) {
-      case 0x4E: {
+      case FOP_COPY_BYTES: {
         // C0/6846: copy an inline script blob to WRAM: `4E <dst16> <dstbank> <len16> <data...>`; 6872 MVN $7F,$7F, or
         // 6897 MVN $7E,$7F when the bank operand is $7E. The count is len - 3 (685F-6864) and MVN moves count+1; the
         // returned IP is ip+6+count. events.md.
@@ -3606,7 +3615,7 @@ int CtVmWramOpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
           r[dbase + ((dst + k) & 0xFFFF)] = script[(ip + 6 + k) & 0xFFFF];
         h.ip = (ip + 6 + cnt + 1) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 6876-687B / 687E SEC
       }
-      case 0x4F: {
+      case FOP_LOCAL_SET_BYTE: {
         // C0/68A5: local variable = immediate. Three bytes: the value first (ip+1), the index second (ip+2). The index
         // is doubled (68B7 ASL A, stride 2), and the store is 8-bit (SEP #20 at 68B9).
         int v = script[(ip + 1) & 0xFFFF];          // 68A7
@@ -3615,18 +3624,18 @@ int CtVmWramOpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         r[FV_LOCAL_VARS + ((vi * 2) & 0xFFFF)] = (uint8_t)v;     // 68BD STA $7F0200,X
         h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0x65: case 0x66: {
+      case FOP_GLOBAL_SET_BIT: case FOP_GLOBAL_CLEAR_BIT: {
         // C0/6B76 (0x65) and C0/6BA4 (0x66): set / clear a bit in the global flag page. Three bytes: the mask is
         // C0:$FF20 / $FF28 [operand1 & $0F], the page bit 7 of operand 1 (6B88-6B95), the byte $7F0000 + page*256 +
         // operand2. A low nibble >= 8 reads past each table's eight masks, as in the ROM (both read from `rom`).
         // events.md.
         int o1 = script[(ip + 1) & 0xFFFF];         // 6B7A
         r[TMP_BIT_OPERAND] = (uint8_t)o1;                  // 6B7E STA $DB
-        int mt = (op == 0x65) ? 0xFF20 : 0xFF28;           // 6B83 / 6BB1 LDA $FFxx,X
+        int mt = (op == FOP_GLOBAL_SET_BIT) ? 0xFF20 : 0xFF28;  // 6B83 / 6BB1 LDA $FFxx,X
         int m = ctVmBitMask(rom, romLen, mt + (o1 & 0x0F));
         r[TMP_VAR_VALUE] = (uint8_t)m;                     // 6B86 STA $D9
         int a = 0x10000 + ((((o1 >> 7) & 1) << 8) | script[(ip + 2) & 0xFFFF]);
-        r[a] = (uint8_t)(op == 0x65 ? (r[a] | m) : (r[a] & m));        // 6B9A ORA / 6BC8 AND
+        r[a] = (uint8_t)(op == FOP_GLOBAL_SET_BIT ? (r[a] | m) : (r[a] & m));  // 6B9A ORA / 6BC8 AND
         h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       default: return 0;
@@ -3641,12 +3650,12 @@ int CtVmResultFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen; (void)idx;
   switch (op) {
-      case 0x19: case 0x1C: {
+      case FOP_RESULT_FROM_LOCAL: case FOP_RESULT_FROM_GLOBAL: {
         // C0/653B (0x19) and C0/654E (0x1C): load this object's result word $7F0A80,X (the join C0/655C; the store at
         // 655E is 16-bit). 0x19: a local index, the whole word (6548, stride 2); 0x1C: a 16-bit index used raw against
         // $7F0000, three bytes. events.md.
         int val;
-        if (op == 0x19) {
+        if (op == FOP_RESULT_FROM_LOCAL) {
           int vi = script[ip + 1];       // 653D
           int a = FV_LOCAL_VARS + ((vi * 2) & 0xFFFF);     // 6546 ASL A
           val = r[a] | (r[a + 1] << 8);                    // 6548, 16-bit
@@ -3660,7 +3669,7 @@ int CtVmResultFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         r[FV_OBJ_RESULT + 1 + idx] = (uint8_t)(val >> 8);
         h.carry = 1; h.ok = 1; break;
       }
-      case 0x1A: {
+      case FOP_IF_RESULT_EQUALS: {
         // C0/6568: branch on the result word. Three bytes, SEC on both exits. 6570 CMP $7F2001,X / 6574 BNE ->657A
         // takes the displacement when the result does not match and falls through to ip+3 when it does. The compare is
         // 8-bit. The branch base is ip+2, the displacement's own address, as in ops 0x10/0x11.
@@ -3686,11 +3695,11 @@ int CtVmObjQueryFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen; (void)idx;
   switch (op) {
-      case 0x21: case 0x22: {
+      case FOP_GET_OBJECT_TILE: case FOP_GET_PARTY_TILE: {
         // C0/65AA and C0/65EB: read an object's tile pair into two scene variables. 0x22 names the object by party
         // slot and BRAs into 0x21's body at 65B2; both are four bytes. LDA $97,X indexes by the operand as is (no
         // ASL), unlike the stride-2 $7F0200 accesses here.
-        int o = (op == 0x21) ? script[((ip + 1) & 0xFFFF)]
+        int o = (op == FOP_GET_OBJECT_TILE) ? script[((ip + 1) & 0xFFFF)]
                              : ctVmPartySlotTarget(r, script[((ip + 1) & 0xFFFF)]);   // 65F4
         r[TMP_VAR_VALUE] = r[MR_FIELD_OBJ_X + 1 + o];                     // 65B3 / 65B6 (8-bit; $01DA untouched)
         r[TMP_VAR_VALUE_Y] = r[MR_FIELD_OBJ_Y + 1 + o];                   // 65B8 / 65BB (8-bit; $01DC untouched)
@@ -3701,17 +3710,17 @@ int CtVmObjQueryFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t
         r[FV_LOCAL_VARS + ((vy * 2) & 0xFFFF)] = r[TMP_VAR_VALUE_Y];   // 65DD ASL (16-bit) / 65E3
         h.ip = (ip + 4) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0x20: {
+      case FOP_GET_LEAD_CHARACTER: {
         // C0/658F -- copy the party byte $7E2980 into a scene variable. The family's only reader of
         // $2980, and its only member with no per-object indexing at all.
         int v = script[ip + 1];             // 6591
         r[FV_LOCAL_VARS + ((v * 2) & 0xFFFF)] = r[BR_PARTY_CHAR_ID];          // 659A ASL (16-bit) / 659E / 65A2
         h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0x23: case 0x24: {
+      case FOP_GET_OBJECT_FACING: case FOP_GET_PARTY_FACING: {
         // C0/65F8 and C0/661F -- read an object's facing into a scene variable. Same split as
         // 0x21/0x22: 0x24 names the object by party slot and BRAs into 0x23's body at 6600.
-        int o = (op == 0x23) ? script[ip + 1]
+        int o = (op == FOP_GET_OBJECT_FACING) ? script[ip + 1]
                              : ctVmPartySlotTarget(r, script[ip + 1]);   // 6628
         r[TMP_VAR_VALUE] = r[FV_OBJ_FACING + o];                     // 6601 / 6604
         int vf = script[ip + 2];            // 6608
@@ -3732,7 +3741,7 @@ int CtVmJumpCmpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen; (void)idx;
   switch (op) {
-      case 0x10: {
+      case FOP_JUMP_FORWARD: {
         // C0/62B5: jump forward: 62C2 TXA takes X = ip+1 (the operand's own address) and 62C4 ADC $D9 adds the operand,
         // so the target is ip + 1 + operand; SEC. events.md.
         int d = script[(ip + 1) & 0xFFFF];
@@ -3740,14 +3749,14 @@ int CtVmJumpCmpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         PUT16(r, TMP_JUMP_DISTANCE, d);
         h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0x11: {
+      case FOP_JUMP_BACK: {
         // C0/62CB: jump backward: op 0x10 with SBC for ADC; 62DC BRA ->62C6 reuses op 0x10's tail.
         //   62D8 8A TXA / 62D9 38 SEC / 62DA E5 D9 SBC $D9   -> target = ip + 1 - operand
         int d = script[(ip + 1) & 0xFFFF];
         PUT16(r, TMP_JUMP_DISTANCE, d);   // 62D6, 16-bit as above
         h.ip = (ip + 1 - d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0x12: {
+      case FOP_IF_LOCAL_BYTE: {
         // C0/62DE: branch on a scene-local variable. Five bytes: var, comparand, mode, disp. 62E9 ASL A / 62ED LDA
         // $7F0200,X: stride 2.
         int v = script[(ip + 1) & 0xFFFF];
@@ -3764,7 +3773,7 @@ int CtVmJumpCmpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
           PUT16(r, TMP_JUMP_DISTANCE, disp); h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 630A BCS ->6349
         break;
       }
-      case 0x13: {
+      case FOP_IF_LOCAL_WORD: {
         // C0/6313: op 0x12 with wider operands. Six bytes: [var][immLo][immHi][mode][disp]. It lacks op 0x12's SEP #20
         // at 62EB (its only one is at 6330), so the local read, its $D9 spill, the script fetch and its $DB spill are
         // all 16-bit, which makes operand 2 a two-byte immediate.
@@ -3785,7 +3794,7 @@ int CtVmJumpCmpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
           PUT16(r, TMP_JUMP_DISTANCE, disp); h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 6340 BCS ->6349
         break;
       }
-      case 0x14: {
+      case FOP_IF_LOCALS_BYTE: {
         // C0/6361: op 0x12 with the right operand a second local. Five bytes: [var1][var2][mode][disp]. Both SEP #20
         // are present (636E, 6383), so the reads and spills are 8-bit and $01DA/$01DC are untouched.
         int v1 = script[(ip + 1) & 0xFFFF];        // 6363 / 636C ASL / 636D TAX
@@ -3801,7 +3810,7 @@ int CtVmJumpCmpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
           PUT16(r, TMP_JUMP_DISTANCE, disp); h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 639B BCS ->6349
         break;
       }
-      case 0x15: {
+      case FOP_IF_LOCALS_WORD: {
         // C0/63A4: both operands are local words. Five bytes: [var1][var2][mode][disp]. Its only SEP #20 is at 63CA,
         // after both reads, so all four accesses are 16-bit.
         int v1 = script[(ip + 1) & 0xFFFF];        // 63A6 -- 8-bit, the REP #20 is at 63AA
@@ -3820,7 +3829,7 @@ int CtVmJumpCmpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
           PUT16(r, TMP_JUMP_DISTANCE, disp); h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 63DA BCC ->63DF / 63DC BRL ->6349
         break;
       }
-      case 0x16: {
+      case FOP_IF_GLOBAL_BYTE: {
         // C0/63E6: branch on a global (storyline) byte. Five bytes: index, comparand, mode byte, disp. The mode byte's
         // bit 7 selects the high page and is masked off before dispatch (63FC arm only).
         int li = script[(ip + 1) & 0xFFFF];
@@ -3838,7 +3847,7 @@ int CtVmJumpCmpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
           PUT16(r, TMP_JUMP_DISTANCE, disp); h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 6436 BCC ->643B / 6438 BRL ->6349
         break;
       }
-      case 0x18: {
+      case FOP_IF_STORY_BELOW: {
         // C0/6442: branch on the storyline byte ($7F0000). Three bytes, SEC on both exits; op 0x1A's twin: 6448 CMP
         // $7F2001,X / 644C BCS ->6452 takes the displacement when storyline >= operand and falls through to ip+3 when
         // it is less. The branch base is ip+2.
@@ -3861,7 +3870,7 @@ int CtVmObjBranchFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen; (void)idx;
   switch (op) {
-      case 0x27: {
+      case FOP_IF_OBJECT_ACTIVE: {
         // C0/662C -- skip if the object is inactive. The active arm writes nothing at all.
         int o = script[ip + 1];             // 6630
         if (r[FV_OBJ_ACTIVE + o] != 0) {                             // 6635 / 6638 BEQ
@@ -3873,7 +3882,7 @@ int CtVmObjBranchFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_
         PUT16(r, TMP_JUMP_DISTANCE, d);   // 664A STA $D9 -- 16-bit
         h.ip = (ip + 2 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0x28: {
+      case FOP_IF_OBJECT_IN_VIEW: {
         // C0/6655: skip unless the object is inside a box around the camera. The camera halves are read 8-bit and
         // shifted right once, so the box is in half-tiles.
         int o = script[ip + 1];             // 6659
@@ -3902,7 +3911,7 @@ int CtVmPadBranchFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen; (void)idx;
   switch (op) {
-      case 0x2D: {
+      case FOP_IF_ANY_INPUT_HELD: {
         // C0/66A5 -- skip if nothing is held. $00F8 is the button latch and $00F9 the direction
         // latch; either one non-zero falls through, and only both-zero branches.
         if (r[BR_JOYPAD_HELD_WORD] != 0 || r[BR_JOYPAD_HELD_WORD + 1] != 0) {               // 66A6/66A9 BNE, 66AB/66AE BEQ
@@ -3914,33 +3923,35 @@ int CtVmPadBranchFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_
         PUT16(r, TMP_JUMP_DISTANCE, d);   // 66DA (16-bit)
         h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0x30: case 0x31: case 0x34: case 0x35: case 0x36: case 0x37: case 0x38: case 0x39:
-      case 0x3B: case 0x3C: case 0x3F: case 0x40: case 0x41: case 0x42: case 0x43: case 0x44:
-      case 0x47: {
+      case FOP_IF_DASH_HELD: case FOP_IF_CONFIRM_HELD: case FOP_IF_A_HELD: case FOP_IF_B_HELD: case FOP_IF_X_HELD:
+      case FOP_IF_Y_HELD: case FOP_IF_L_HELD: case FOP_IF_R_HELD:
+      case FOP_IF_DASH_PRESSED: case FOP_IF_CONFIRM_PRESSED: case FOP_IF_A_PRESSED: case FOP_IF_B_PRESSED: case FOP_IF_X_PRESSED:
+      case FOP_IF_Y_PRESSED: case FOP_IF_L_PRESSED: case FOP_IF_R_PRESSED:
+      case FOP_SET_ANIM_DEADLINE: {
         // C0/66B2..6790: the button-branch family, each testing one bit of one byte: bit clear -> 66D0 jumps to
         // ip+1+disp (SEC), bit set -> 6701 / 6784 fall through to ip+2. Ops 0x30-0x39 read the live pad ($7E:00F2 /
         // $00F8), ops 0x3B-0x44 the latched edge ($0150 / $0151) and consume their bit (TRB). 0x47 (C0/6788) stores the
         // operand to $016B. events.md.
-        if (op == 0x47) {
+        if (op == FOP_SET_ANIM_DEADLINE) {
           r[FV_DRAIN_RASTER_DEADLINE] = script[ip + 1];               // 678A / 678E STA $6B
           h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;     // 6790 BRA ->6784
         }
-        int src, bit, latched = (op >= 0x3B);
-        if (op == 0x30)      { src = 0x00F8; bit = 0x02; }            // 66B3 LDA $00F8 / BIT #02
-        else if (op == 0x31) { src = 0x00F8; bit = 0x80; }            // 66BD
-        else if (op == 0x34) { src = 0x00F2; bit = 0x80; }            // 66C7
-        else if (op == 0x35) { src = 0x00F2; bit = 0x08; }            // 66E6
-        else if (op == 0x36) { src = 0x00F2; bit = 0x40; }            // 66F0
-        else if (op == 0x37) { src = 0x00F2; bit = 0x04; }            // 66FA
-        else if (op == 0x38) { src = 0x00F2; bit = 0x20; }            // 6706
-        else if (op == 0x39) { src = 0x00F2; bit = 0x10; }            // 6710
-        else if (op == 0x3B) { src = 0x0150; bit = 0x02; }            // 671A LDA $50 / AND #02
-        else if (op == 0x3C) { src = 0x0150; bit = 0x80; }            // 6725
-        else if (op == 0x3F) { src = 0x0151; bit = 0x80; }            // 6733 LDA $51 / AND #80
-        else if (op == 0x40) { src = 0x0151; bit = 0x08; }            // 6741
-        else if (op == 0x41) { src = 0x0151; bit = 0x40; }            // 674F
-        else if (op == 0x42) { src = 0x0151; bit = 0x04; }            // 675D
-        else if (op == 0x43) { src = 0x0151; bit = 0x20; }            // 676B
+        int src, bit, latched = (op >= FOP_IF_DASH_PRESSED);
+        if (op == FOP_IF_DASH_HELD)      { src = 0x00F8; bit = 0x02; }  // 66B3 LDA $00F8 / BIT #02
+        else if (op == FOP_IF_CONFIRM_HELD) { src = 0x00F8; bit = 0x80; }  // 66BD
+        else if (op == FOP_IF_A_HELD) { src = 0x00F2; bit = 0x80; }   // 66C7
+        else if (op == FOP_IF_B_HELD) { src = 0x00F2; bit = 0x08; }   // 66E6
+        else if (op == FOP_IF_X_HELD) { src = 0x00F2; bit = 0x40; }   // 66F0
+        else if (op == FOP_IF_Y_HELD) { src = 0x00F2; bit = 0x04; }   // 66FA
+        else if (op == FOP_IF_L_HELD) { src = 0x00F2; bit = 0x20; }   // 6706
+        else if (op == FOP_IF_R_HELD) { src = 0x00F2; bit = 0x10; }   // 6710
+        else if (op == FOP_IF_DASH_PRESSED) { src = 0x0150; bit = 0x02; }  // 671A LDA $50 / AND #02
+        else if (op == FOP_IF_CONFIRM_PRESSED) { src = 0x0150; bit = 0x80; }  // 6725
+        else if (op == FOP_IF_A_PRESSED) { src = 0x0151; bit = 0x80; }  // 6733 LDA $51 / AND #80
+        else if (op == FOP_IF_B_PRESSED) { src = 0x0151; bit = 0x08; }  // 6741
+        else if (op == FOP_IF_X_PRESSED) { src = 0x0151; bit = 0x40; }  // 674F
+        else if (op == FOP_IF_Y_PRESSED) { src = 0x0151; bit = 0x04; }  // 675D
+        else if (op == FOP_IF_L_PRESSED) { src = 0x0151; bit = 0x20; }  // 676B
         else                 { src = 0x0151; bit = 0x10; }            // 6779 (0x44)
         if (r[src] & bit) {
           if (latched) r[src] = (uint8_t)(r[src] & ~bit);             // 6720/672E/673C/... TRB
@@ -4013,7 +4024,7 @@ int CtVmCaption274D(uint8_t* r, const uint8_t* rom, int romLen) {
     r[FV_TILEMAP_STAGE + 0x1000 + k] = (rom && 0x120000 + (k & 0x1F) < romLen) ? MR(0x120000 + (k & 0x1F)) : 0;   // second at Y = $D820
   int x = r[FV_CAPTION_CURSOR] | (r[FV_CAPTION_CURSOR + 1] << 8), w = FV_TILEMAP_STAGE + 0x1000;                  // 27AA-27B5 WMADD = $7E:D800, LDX $0BE1
   for (;;) {
-    long at = 0x3DA000L + x;                                         // 27B8 LDA $FDA000,X (long,X: no bank wrap)
+    long at = ROM_CAPTION_TEXT + x;                                         // 27B8 LDA $FDA000,X (long,X: no bank wrap)
     uint8_t c = (rom && at < romLen) ? MR(at) : 0x80;               // (no ROM: no table -- the record ends here)
     if (c & 0x80) {                                                  // 27BC BMI 27E0
       r[FR_SCRIPT_REQUEST_FLAGS] = (uint8_t)(r[FR_SCRIPT_REQUEST_FLAGS] & ~0x10);                      // 27E0 LDA #10 / TRB $54
@@ -4374,7 +4385,7 @@ int CtVmCaptionFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen; (void)idx;
   switch (op) {
-      case 0x29: {
+      case FOP_CAPTION_BEGIN: {
         // C0/3E84: arm the BG3 caption/credits plane, then point $0BE1 at record N of the ASCII table at $FD:A000.
         // Length 2, carry set. It calls C0/6E27 (the caption font: JSL $C3:0002, then C0/2DC8) and C0/75A0 (zero the
         // staging buffer). field_caption_plane.md.
@@ -4390,7 +4401,7 @@ int CtVmCaptionFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         {
           static uint8_t scr29[BANK_BYTES];
           int sz29 = (int)ct_lz_decompress_bounded(rom, (size_t)romLen, scr29,
-                                                   sizeof scr29, (size_t)0x3D0000);
+                                                   sizeof scr29, (size_t)ROM_BANK_FD);
           r[BR_LZ_OUTPUT_LENGTH] = (uint8_t)sz29; r[BR_LZ_OUTPUT_LENGTH + 1] = (uint8_t)(sz29 >> 8);   // C3/0002's size report
           for (int q = 0; q < sz29 && 0x5080 + q < BANK_BYTES; q++)
             r[FV_BG3_CHARS_STAGE + q] = scr29[q];                   // $7F:5080 upward
@@ -4418,8 +4429,8 @@ int CtVmCaptionFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         // with X = 0.
         int x29 = 0;                                     // 3EB6 LDX #0000
         r[TMP_CAPTION_COUNT] = 0x00;                     // 3EB9 STZ $DD
-        while ((r[TMP_CAPTION_RECORD] & 0xFF) != (r[TMP_CAPTION_COUNT] & 0xFF) && 0x3DA000 + x29 < romLen) {   // 3EBB/3EBD/3EBF CMP / BEQ (no ROM: no table)
-          int by29 = (0x3DA000 + x29 < romLen) ? MR(0x3DA000 + x29) : 0;   // 3EC1
+        while ((r[TMP_CAPTION_RECORD] & 0xFF) != (r[TMP_CAPTION_COUNT] & 0xFF) && ROM_CAPTION_TEXT + x29 < romLen) {   // 3EBB/3EBD/3EBF CMP / BEQ (no ROM: no table)
+          int by29 = (ROM_CAPTION_TEXT + x29 < romLen) ? MR(ROM_CAPTION_TEXT + x29) : 0;   // 3EC1
           x29 = (x29 + 1) & 0xFFFF;                                  // 3EC7 or 3ECA -- both INX
           if (by29 & 0x80) r[TMP_CAPTION_COUNT] = (uint8_t)(r[TMP_CAPTION_COUNT] + 1);   // 3ECB INC $DD, 8-bit
         }
@@ -4428,12 +4439,12 @@ int CtVmCaptionFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         // so carry is set on every path, operand 0 included.
         h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;      // 3ED2 LDX $C7 / 3ED4 INX
       }
-      case 0x2A: case 0x2B: case 0x32:
+      case FOP_CAPTION_CLEAR_PAGE_0: case FOP_CAPTION_CLEAR_PAGE_1: case FOP_CAPTION_WRITE:
         // C0/3ED6 (0x2A) / 3EDE (0x2B) / 3EE2 (0x32): set bit $04 / $08 / $10 of $0154 (3ED8 TSB $54). One-byte ops; the
         // tail exits CLC (yield). Op 0xDA tests bit 0 of the same latch. events.md.
-        r[FR_SCRIPT_REQUEST_FLAGS] = (uint8_t)(r[FR_SCRIPT_REQUEST_FLAGS] | (op == 0x2A ? 0x04 : op == 0x2B ? 0x08 : 0x10));   // 3ED8
+        r[FR_SCRIPT_REQUEST_FLAGS] = (uint8_t)(r[FR_SCRIPT_REQUEST_FLAGS] | (op == FOP_CAPTION_CLEAR_PAGE_0 ? 0x04 : op == FOP_CAPTION_CLEAR_PAGE_1 ? 0x08 : 0x10));   // 3ED8
         h.ip = (ip + 1) & 0xFFFF; h.carry = 0; h.ok = 1; break;        // 3EDA TYX / INX / CLC
-      case 0x2C: {
+      case FOP_SET_BG3_SCROLL: {
         // C0/3EE6: clear three scroll/window bytes, then store two operands shifted left by three. The STZs run with
         // A 8-bit (one byte each); STA $1D8F / STA $1D91 are 16-bit (REP #20 at 3EF7). $1D92 is written twice: by the
         // STZ at 3EEC and as the high half of 3F0A's store, which wins.
@@ -4447,7 +4458,7 @@ int CtVmCaptionFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         r[BR_FIELD_SCROLL_COUNTERS + 10] = (uint8_t)v2; r[BR_FIELD_SCROLL_COUNTERS + 11] = (uint8_t)(v2 >> 8);     // 3F0A STA $1D91 (16-bit)
         h.ip = (ip + 3) & 0xFFFF; h.carry = 0; h.ok = 1; break;      // 3F0F INX / CLC
       }
-      case 0x2F:
+      case FOP_CAPTION_SET_POSITION:
         // C0/3F12: two operand bytes into $0BE3/$0BE4 (the caption column and row, see vm27EB). Branchless, ip+3,
         // SEC.
         r[FV_CAPTION_COLUMN] = script[ip + 1];       // 3F14 / 3F18
@@ -4465,7 +4476,7 @@ int CtVmPalOp33(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* scrip
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen; (void)idx;
   switch (op) {
-      case 0x33: {
+      case FOP_SET_SELF_PALETTE: {
         // C0/3711: assign this object's palette slot, pal = (operand & 7) * 2 (371E ASL A / 371F AND #0E), into $0F81,X
         // and upload it by op 0x88's restore tail (48DE-490B). It opens with LDA #80 / TSB $54. Two bytes (371C STX $C7
         // spills ip+2), SEC. field_op88_objslot.md.
@@ -4497,7 +4508,7 @@ int CtVmRandOp7F(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* scri
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen; (void)idx;
   switch (op) {
-      case 0x7F: {
+      case FOP_LOCAL_RANDOM: {
         // C0/6D09: step the $01F8 cursor and read the $C0:FE00 table into a scene variable. The increment comes
         // first and is stored back, so two calls read two entries (the cursor and table of C0/ACFD's bounce).
         // DB = $00, and $00:$FE00 mirrors $C0:$FE00 = file offset $FE00.
@@ -4521,7 +4532,7 @@ int CtVmScrollFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 1;
   (void)rom; (void)romLen; (void)idx;
   switch (op) {
-      case 0xE7:
+      case FOP_SCROLL_TO:
         // C0/3E30: a three-state op on the counter $1D00: 0 -> 3E41 arms (both operands doubled into $1D02/$1D03, INC
         // the counter, clear $011F) and parks (3E59); 1 -> parks, no writes; otherwise 3E38 clears the counter, ip+3,
         // SEC. events.md.
@@ -4535,7 +4546,7 @@ int CtVmScrollFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         if (r[FV_CAM_SEEK_STATE] == 1) { h.ip = ip; h.carry = 0; h.ok = 1; break; }  // 3E36 -> 3E59
         r[FV_CAM_SEEK_STATE] = 0x00;                                                 // 3E38 STZ $1D00
         h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      case 0xE6: {
+      case FOP_SET_SCROLL_DRIFT: {
         // C0/3DF4: write one 16-bit value into up to three scroll registers selected by a mask. Five bytes: the value
         // at ip+1, the mask at ip+3, and a byte at ip+4 for $1D4D. Mask bits 0/1/2 gate $1D24/$1D26/$1D28, each a
         // 16-bit LDY $DB / STY with the same value.
@@ -4549,7 +4560,7 @@ int CtVmScrollFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         if (mask & 0x04) { r[FV_SCROLL_DRIFT + 4] = (uint8_t)v; r[FV_SCROLL_DRIFT + 5] = (uint8_t)(v >> 8); }   // 3E2A
         h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0xF4: {
+      case FOP_SET_AUTO_SCROLL: {
         // C0/3D84: set $01BC. STA $BC / BNE ->3D94 skips the next two stores for a non-zero operand, so $1D4E/$1D4F
         // are cleared (with A = 0) only by an operand of 0. Two bytes, ip+2, SEC.
         int v = script[ip + 1];          // 3D86
@@ -4565,99 +4576,122 @@ int CtVmScrollFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
 
 // See move.h. The order is the order of --sweepops' per-opcode report lines.
 const CtVmOpInfo g_ctVmOps[CT_VM_NOPS] = {
-  { 0x00, 0x5F74, "return"    }, { 0x4A, 0x67D7, "poke24"   }, { 0x5A, 0x6A12, "storyline" },
-  { 0x87, 0x4876, "period"    }, { 0x89, 0x4B49, "speed"    }, { 0xAA, 0x2E67, "animeset"  },
-  { 0xAB, 0x2E9A, "animeonce" }, { 0xAD, 0x2F96, "wait"     }, { 0xB3, 0x2E87, "animeset0" },
-  { 0xE3, 0x3C05, "ctllock"   },
-  { 0x8B, 0x4B74, "placetile" }, { 0x92, 0x4E73, "movehdg"  }, { 0xB4, 0x2E8B, "animeset1" },
-  { 0xEE, 0x3CC5, "waitsound" }, { 0x0A, 0x6254, "despawn"  }, { 0x91, 0x4CE0, "hide"      },
-  { 0x96, 0x4F61, "movetile"  }, { 0x8E, 0x4C74, "setprio"  },
-  { 0x9A, 0x4FEA, "steptile"  }, { 0xA0, 0x5129, "paceto"   },
-  { 0x10, 0x62B5, "jmpfwd"   }, { 0x11, 0x62CB, "jmpback"  },
-  { 0x0D, 0x6295, "collgate" }, { 0x0E, 0x62A4, "snapopt"  }, { 0xAC, 0x2F71, "animasm"  },
-  { 0x90, 0x4CD5, "show"     }, { 0x7E, 0x4CE6, "hide80"   },
-  { 0x12, 0x62DE, "brlocal"  }, { 0x16, 0x63E6, "brglobal" }, { 0xBB, 0x3570, "textreq"  },
-  { 0xC1, 0x35B5, "textreq1" }, { 0xC2, 0x35FC, "textreq2" },
-  { 0x82, 0x4590, "loadnpc"  }, { 0x04, 0x6109, "callwait" },
-  { 0x8D, 0x4C27, "placepix" }, { 0xAE, 0x2E8F, "animeoff" },
-  { 0x80, 0x421E, "loadpc"   },
-  { 0x0F, 0x5535, "face0"    }, { 0x17, 0x5539, "face1"    }, { 0x1B, 0x553D, "face2"   },
-  { 0x1D, 0x5541, "face3"    }, { 0xA6, 0x5545, "faceop"   },
-  { 0x71, 0x6C69, "locinc"   }, { 0x72, 0x6C85, "locinc16" }, { 0x73, 0x6CA1, "locdec"  },
-  { 0x75, 0x6CBD, "locset1"  }, { 0x76, 0x6CD6, "locset1w" }, { 0x77, 0x6CF0, "locset0" },
-  { 0x57, 0x41E4, "loadpc0"  }, { 0x5C, 0x41EC, "loadpc1"  }, { 0x62, 0x41F4, "loadpc2" },
-  { 0x6A, 0x4204, "loadpc3"  }, { 0x68, 0x41FC, "loadpc4"  }, { 0x6C, 0x420C, "loadpc5" },
-  { 0x6D, 0x4214, "loadpc6"  },
-  { 0x08, 0x6240, "busyset"  }, { 0x09, 0x624B, "busyclr"  },
-  { 0x0B, 0x6269, "objoff"   }, { 0x0C, 0x6282, "objon"    },
-  { 0x02, 0x5FB6, "call2"    }, { 0x03, 0x607E, "call3"    }, { 0x05, 0x61E9, "pcall2" },
-  { 0x06, 0x61FE, "pcall3"   }, { 0x07, 0x6214, "pcallwait" },
-  { 0xF3, 0x3D7A, "waitbit"  }, { 0xF4, 0x3D84, "setBC"    }, { 0xF1, 0x3D07, "colormath" },
-  { 0xD9, 0x326C, "scatter3" }, { 0xDA, 0x345A, "scatter2" }, { 0x2E, 0x4A4E, "slot/blob" },
-  { 0x4B, 0x67FB, "poke24w"  }, { 0x4C, 0x680C, "pokevar"  }, { 0x4D, 0x6829, "pokevarw" },
-  { 0xE0, 0x3AB7, "chglocfade" }, { 0xE2, 0x3B9E, "chglocvars" },
-  { 0xB9, 0x2FC6, "wait4"     }, { 0x2A, 0x3ED6, "setbit54a" }, { 0x2B, 0x3EDE, "setbit54b" },
-  { 0x32, 0x3EE2, "setbit54c" }, { 0x33, 0x3711, "palupload" },
-  { 0x29, 0x3E84, "captionrec" }, { 0x83, 0x46DF, "loadenemy" },
-  { 0xC9, 0x3780, "hasitem"   }, { 0xCA, 0x37B1, "additem"   },
-  { 0xC7, 0x37C7, "additemvar"}, { 0xCB, 0x37E3, "delitem"   },
-  { 0xCC, 0x3827, "hasgold"   }, { 0xCD, 0x385B, "addgold"   },
-  { 0xCE, 0x3874, "subgold"   },
-  { 0xD2, 0x38E8, "inparty"   }, { 0xCF, 0x388D, "inroster"  },
-  { 0xD0, 0x38BE, "addreserve"}, { 0xD1, 0x38D3, "dropparty" },
-  { 0xD3, 0x3919, "joinparty" }, { 0xD4, 0x394E, "leaveparty"},
-  { 0xD6, 0x3A07, "leaveslot" },
-  { 0xD7, 0x37F9, "itemcount" }, { 0xC8, 0x3757, "reqack"    },
-  { 0xDD, 0x3B1B, "chgloc"    }, { 0xDE, 0x3B45, "chgloc1"   },
-  { 0x30, 0x66B2, "brF8b1"    }, { 0x31, 0x66BC, "brF8b7"    },
-  { 0x34, 0x66C6, "brF2b7"    }, { 0x35, 0x66E5, "brF2b3"    },
-  { 0x36, 0x66EF, "brF2b6"    }, { 0x37, 0x66F9, "brF2b2"    },
-  { 0x38, 0x6705, "brF2b5"    }, { 0x39, 0x670F, "brF2b4"    },
-  { 0x3B, 0x6719, "br50b1"    }, { 0x3C, 0x6724, "br50b7"    },
-  { 0x3F, 0x6732, "br51b7"    }, { 0x40, 0x6740, "br51b3"    },
-  { 0x41, 0x674E, "br51b6"    }, { 0x42, 0x675C, "br51b2"    },
-  { 0x43, 0x676A, "br51b5"    }, { 0x44, 0x6778, "br51b4"    },
-  { 0x47, 0x6788, "set016B"   }, { 0x4E, 0x6846, "blobcopy"  },
-  { 0xF8, 0x3E5C, "healall"   }, { 0xF9, 0x3E6E, "healhp"    },
-  { 0xFA, 0x3E75, "healmp"    },
-  { 0xE8, 0x3C11, "sfxpost"   }, { 0xEA, 0x3C2F, "songpost"  },
-  { 0xEB, 0x3C4C, "sndtriple" }, { 0xEC, 0x3C98, "sndraw"    },
-  { 0x1E, 0x556C, "facetgt0"  }, { 0x1F, 0x5579, "facetgt1"  },
-  { 0x25, 0x5586, "facetgt2"  }, { 0x26, 0x5593, "facetgt3"  }, { 0xA7, 0x5557, "faceind"   },
-  { 0x2F, 0x3F12, "set0BE3"   }, { 0x8A, 0x4B58, "speedind"  }, { 0xFE, 0x3F26, "interp8"   },
-  { 0x81, 0x4476, "loadnpc81" }, { 0x2C, 0x3EE6, "scrollset2" }, { 0x7F, 0x6D09, "fe00step" },
-  { 0x8C, 0x4BC3, "placeind" }, { 0x13, 0x6313, "brloc16i" }, { 0x14, 0x6361, "brloc8loc8" },
-  { 0x15, 0x63A4, "brloc16loc16" }, { 0xC0, 0x3643, "choice0" }, { 0xC3, 0x36AA, "choice1" },
-  { 0xC4, 0x36DD, "choice2" },
-  { 0x20, 0x658F, "rdparty"  }, { 0x21, 0x65AA, "rdtile"   }, { 0x22, 0x65EB, "rdtileslot" },
-  { 0x23, 0x65F8, "rdface"   }, { 0x24, 0x661F, "rdfaceslot" }, { 0x27, 0x662C, "skipinact" },
-  { 0x28, 0x6655, "skipfarcam" }, { 0x2D, 0x66A5, "skipnoinput" },
-  { 0x97, 0x5084, "movetileind" }, { 0xA1, 0x5191, "movetilesil" }, { 0x9D, 0x4F0A, "movehdgind" },
-  { 0x9E, 0x52C0, "movetoobj" }, { 0x9F, 0x54F5, "movetoslot" }, { 0x98, 0x534A, "movetoobjd" },
-  { 0x99, 0x550E, "movetoslotd" }, { 0x8F, 0x5429, "movetopc" },
-  { 0x94, 0x5215, "movetoactor" }, { 0x95, 0x5410, "movetoactorS" },
-  { 0xB5, 0x3546, "movetoactorP" }, { 0xB6, 0x354F, "movetoactorPS" },
-  { 0xE4, 0x3D97, "tilecopy" }, { 0xFF, 0x3FAF, "screenmode" },
-  { 0xE5, 0x3DC5, "copyreq"  }, { 0xE6, 0x3DF4, "scrollset" }, { 0xE7, 0x3E30, "scrollwait" },
-  { 0x84, 0x4867, "setsolid" }, { 0x7C, 0x4CEC, "showobj"  }, { 0x7D, 0x4CF9, "hideobj" },
-  { 0x4F, 0x68A5, "locsetimm" }, { 0x19, 0x653B, "resfromloc" }, { 0x1C, 0x654E, "resfromglb" },
-  { 0x1A, 0x6568, "brresult" }, { 0x65, 0x6B76, "glbset"   }, { 0x66, 0x6BA4, "glbclr" },
-  { 0x18, 0x6442, "brstory"  }, { 0xED, 0x3CBC, "waitapu1" },
-  { 0xF0, 0x3CD0, "fadeset"  }, { 0xF2, 0x3CFD, "fadewait" },
-  { 0x9C, 0x4EC7, "slide"    }, { 0xA8, 0x55A0, "faceobj"  }, { 0xA9, 0x5605, "facepc" },
-  { 0x50, 0x68C6, "loc=imm16" }, { 0x51, 0x68E9, "loc=loc8" }, { 0x52, 0x6913, "loc=loc16" },
-  { 0x53, 0x693D, "loc=glb8"  }, { 0x54, 0x6964, "loc=glb16"}, { 0x55, 0x698B, "loc=story" },
-  { 0x56, 0x69A6, "glb=imm8"  }, { 0x58, 0x69C4, "glb=loc8" }, { 0x59, 0x69EB, "glb=loc16" },
-  { 0x5B, 0x6A1F, "loc+=i8"  }, { 0x5E, 0x6A74, "loc+=l16" }, { 0x5F, 0x6AA3, "loc-=i8"  },
-  { 0x60, 0x6AC9, "loc-=i16" }, { 0x61, 0x6AF1, "loc-=l8"  }, { 0x63, 0x6B20, "locbitset" },
-  { 0x64, 0x6B4B, "locbitclr"}, { 0x67, 0x6BD2, "loc&=i8"  }, { 0x69, 0x6BF7, "loc|=i8"  },
-  { 0x6B, 0x6C1C, "loc^=i8"  }, { 0x6F, 0x6C41, "loc>>=i8" },
-  { 0xB8, 0x3557, "textstage" }, { 0x48, 0x6792, "peek8"   }, { 0x49, 0x67C7, "peek16" },
-  { 0x88, 0x4892, "colorfx"  }, { 0xD8, 0x3A83, "rendezvous" },
-  { 0xB7, 0x2F01, "animerep" }, { 0xBA, 0x2FCA, "wait08"   },
-  { 0xBC, 0x2FD2, "wait10"   }, { 0xBD, 0x2FCE, "wait20"   },
-  { 0x7A, 0x4D06, "movetick" },
-  { 0xB0, 0x3002, "pcctl"    }, { 0xAF, 0x2FFD, "pcctlstep" },
+  { FOP_RETURN, 0x5F74, "return"    }, { FOP_POKE_BYTE, 0x67D7, "poke24"   }, { FOP_SET_STORY, 0x6A12, "storyline" },
+  { FOP_SET_SCRIPT_PERIOD, 0x4876, "period"    }, { FOP_SET_SPEED, 0x4B49, "speed"    }, { FOP_ANIM_LOOP, 0x2E67, "animeset"  },
+  { FOP_ANIM_ONCE, 0x2E9A, "animeonce" }, { FOP_WAIT, 0x2F96, "wait"     }, { FOP_ANIM_LOOP_0, 0x2E87, "animeset0" },
+  { FOP_SET_PLAYER_CONTROL, 0x3C05, "ctllock"   },
+  { FOP_PLACE_AT_TILE, 0x4B74, "placetile" }, { FOP_WALK_HEADING, 0x4E73, "movehdg"  }, { FOP_ANIM_LOOP_1, 0x2E8B, "animeset1" },
+  { FOP_WAIT_SONG_END, 0x3CC5, "waitsound" }, { FOP_REMOVE_OBJECT, 0x6254, "despawn"  }, { FOP_HIDE, 0x4CE0, "hide"      },
+  { FOP_WALK_TO_TILE, 0x4F61, "movetile"  }, { FOP_SET_SPRITE_PRIORITY, 0x4C74, "setprio"  },
+  { FOP_WALK_TO_TILE_TIMED, 0x4FEA, "steptile"  }, { FOP_MOVE_TO_TILE, 0x5129, "paceto"   },
+  { FOP_JUMP_FORWARD, 0x62B5, "jmpfwd"   }, { FOP_JUMP_BACK, 0x62CB, "jmpback"  },
+  { FOP_SET_COLLISION_FLAGS, 0x6295, "collgate" }, { FOP_SET_SNAP_FLAGS, 0x62A4, "snapopt"  },
+  { FOP_ANIM_FRAME, 0x2F71, "animasm"  },
+  { FOP_SHOW, 0x4CD5, "show"     }, { FOP_HIDE_SELF_FOR_BATTLE, 0x4CE6, "hide80"   },
+  { FOP_IF_LOCAL_BYTE, 0x62DE, "brlocal"  }, { FOP_IF_GLOBAL_BYTE, 0x63E6, "brglobal" }, { FOP_TEXTBOX_AUTO, 0x3570, "textreq"  },
+  { FOP_TEXTBOX_TOP, 0x35B5, "textreq1" }, { FOP_TEXTBOX_BOTTOM, 0x35FC, "textreq2" },
+  { FOP_LOAD_NPC, 0x4590, "loadnpc"  }, { FOP_CALL_WAIT_END, 0x6109, "callwait" },
+  { FOP_PLACE_AT_POS, 0x4C27, "placepix" }, { FOP_ANIM_AUTO, 0x2E8F, "animeoff" },
+  { FOP_LOAD_PC, 0x421E, "loadpc"   },
+  { FOP_FACE_UP, 0x5535, "face0"    }, { FOP_FACE_DOWN, 0x5539, "face1"    }, { FOP_FACE_LEFT, 0x553D, "face2"   },
+  { FOP_FACE_RIGHT, 0x5541, "face3"    }, { FOP_SET_FACING, 0x5545, "faceop"   },
+  { FOP_LOCAL_INC_BYTE, 0x6C69, "locinc"   }, { FOP_LOCAL_INC_WORD, 0x6C85, "locinc16" }, { FOP_LOCAL_DEC_BYTE, 0x6CA1, "locdec"  },
+  { FOP_LOCAL_SET_ONE_BYTE, 0x6CBD, "locset1"  }, { FOP_LOCAL_SET_ONE_WORD, 0x6CD6, "locset1w" },
+  { FOP_LOCAL_SET_ZERO_BYTE, 0x6CF0, "locset0" },
+  { FOP_LOAD_CRONO, 0x41E4, "loadpc0"  }, { FOP_LOAD_MARLE, 0x41EC, "loadpc1"  }, { FOP_LOAD_LUCCA, 0x41F4, "loadpc2" },
+  { FOP_LOAD_ROBO, 0x4204, "loadpc3"  }, { FOP_LOAD_FROG, 0x41FC, "loadpc4"  }, { FOP_LOAD_AYLA, 0x420C, "loadpc5" },
+  { FOP_LOAD_MAGUS, 0x4214, "loadpc6"  },
+  { FOP_REFUSE_CALLS, 0x6240, "busyset"  }, { FOP_ACCEPT_CALLS, 0x624B, "busyclr"  },
+  { FOP_PAUSE_OBJECT, 0x6269, "objoff"   }, { FOP_RESUME_OBJECT, 0x6282, "objon"    },
+  { FOP_CALL, 0x5FB6, "call2"    }, { FOP_CALL_WAIT_START, 0x607E, "call3"    }, { FOP_CALL_PARTY, 0x61E9, "pcall2" },
+  { FOP_CALL_PARTY_WAIT_START, 0x61FE, "pcall3"   }, { FOP_CALL_PARTY_WAIT_END, 0x6214, "pcallwait" },
+  { FOP_WAIT_COLOR_MATH_FADE, 0x3D7A, "waitbit"  }, { FOP_SET_AUTO_SCROLL, 0x3D84, "setBC"    },
+  { FOP_FADE_COLOR_MATH, 0x3D07, "colormath" },
+  { FOP_WALK_PARTY_TO_TILES, 0x326C, "scatter3" }, { FOP_REGROUP_PARTY, 0x345A, "scatter2" },
+  { FOP_PALETTE_COLOR_EFFECT, 0x4A4E, "slot/blob" },
+  { FOP_POKE_WORD, 0x67FB, "poke24w"  }, { FOP_POKE_LOCAL_BYTE, 0x680C, "pokevar"  }, { FOP_POKE_LOCAL_WORD, 0x6829, "pokevarw" },
+  { FOP_CHANGE_LOCATION, 0x3AB7, "chglocfade" }, { FOP_CHANGE_LOCATION_LOCAL, 0x3B9E, "chglocvars" },
+  { FOP_WAIT_4, 0x2FC6, "wait4"     }, { FOP_CAPTION_CLEAR_PAGE_0, 0x3ED6, "setbit54a" },
+  { FOP_CAPTION_CLEAR_PAGE_1, 0x3EDE, "setbit54b" },
+  { FOP_CAPTION_WRITE, 0x3EE2, "setbit54c" }, { FOP_SET_SELF_PALETTE, 0x3711, "palupload" },
+  { FOP_CAPTION_BEGIN, 0x3E84, "captionrec" }, { FOP_LOAD_ENEMY, 0x46DF, "loadenemy" },
+  { FOP_IF_HAS_ITEM, 0x3780, "hasitem"   }, { FOP_ADD_ITEM, 0x37B1, "additem"   },
+  { FOP_ADD_ITEM_LOCAL, 0x37C7, "additemvar"}, { FOP_REMOVE_ITEM, 0x37E3, "delitem"   },
+  { FOP_IF_HAS_GOLD, 0x3827, "hasgold"   }, { FOP_ADD_GOLD, 0x385B, "addgold"   },
+  { FOP_REMOVE_GOLD, 0x3874, "subgold"   },
+  { FOP_IF_PC_IN_PARTY, 0x38E8, "inparty"   }, { FOP_IF_PC_IN_ROSTER, 0x388D, "inroster"  },
+  { FOP_ADD_PC_TO_RESERVE, 0x38BE, "addreserve"}, { FOP_REMOVE_PC_FROM_ROSTER, 0x38D3, "dropparty" },
+  { FOP_ADD_PC_TO_PARTY, 0x3919, "joinparty" }, { FOP_MOVE_PC_TO_RESERVE, 0x394E, "leaveparty"},
+  { FOP_DROP_PC_FROM_PARTY, 0x3A07, "leaveslot" },
+  { FOP_COUNT_ITEM, 0x37F9, "itemcount" }, { FOP_OPEN_MENU, 0x3757, "reqack"    },
+  { FOP_SET_LOCATION, 0x3B1B, "chgloc"    }, { FOP_SET_LOCATION_NO_RAMP, 0x3B45, "chgloc1"   },
+  { FOP_IF_DASH_HELD, 0x66B2, "brF8b1"    }, { FOP_IF_CONFIRM_HELD, 0x66BC, "brF8b7"    },
+  { FOP_IF_A_HELD, 0x66C6, "brF2b7"    }, { FOP_IF_B_HELD, 0x66E5, "brF2b3"    },
+  { FOP_IF_X_HELD, 0x66EF, "brF2b6"    }, { FOP_IF_Y_HELD, 0x66F9, "brF2b2"    },
+  { FOP_IF_L_HELD, 0x6705, "brF2b5"    }, { FOP_IF_R_HELD, 0x670F, "brF2b4"    },
+  { FOP_IF_DASH_PRESSED, 0x6719, "br50b1"    }, { FOP_IF_CONFIRM_PRESSED, 0x6724, "br50b7"    },
+  { FOP_IF_A_PRESSED, 0x6732, "br51b7"    }, { FOP_IF_B_PRESSED, 0x6740, "br51b3"    },
+  { FOP_IF_X_PRESSED, 0x674E, "br51b6"    }, { FOP_IF_Y_PRESSED, 0x675C, "br51b2"    },
+  { FOP_IF_L_PRESSED, 0x676A, "br51b5"    }, { FOP_IF_R_PRESSED, 0x6778, "br51b4"    },
+  { FOP_SET_ANIM_DEADLINE, 0x6788, "set016B"   }, { FOP_COPY_BYTES, 0x6846, "blobcopy"  },
+  { FOP_HEAL_ALL_PCS, 0x3E5C, "healall"   }, { FOP_HEAL_ALL_PCS_HP, 0x3E6E, "healhp"    },
+  { FOP_HEAL_ALL_PCS_MP, 0x3E75, "healmp"    },
+  { FOP_PLAY_SOUND, 0x3C11, "sfxpost"   }, { FOP_PLAY_SONG, 0x3C2F, "songpost"  },
+  { FOP_FADE_MUSIC, 0x3C4C, "sndtriple" }, { FOP_SOUND_COMMAND, 0x3C98, "sndraw"    },
+  { FOP_OBJECT_FACE_UP, 0x556C, "facetgt0"  }, { FOP_OBJECT_FACE_DOWN, 0x5579, "facetgt1"  },
+  { FOP_OBJECT_FACE_LEFT, 0x5586, "facetgt2"  }, { FOP_OBJECT_FACE_RIGHT, 0x5593, "facetgt3"  },
+  { FOP_SET_FACING_LOCAL, 0x5557, "faceind"   },
+  { FOP_CAPTION_SET_POSITION, 0x3F12, "set0BE3"   }, { FOP_SET_SPEED_LOCAL, 0x4B58, "speedind"  },
+  { FOP_QUAD_WINDOW, 0x3F26, "interp8"   },
+  { FOP_LOAD_PC_AS_NPC, 0x4476, "loadnpc81" }, { FOP_SET_BG3_SCROLL, 0x3EE6, "scrollset2" },
+  { FOP_LOCAL_RANDOM, 0x6D09, "fe00step" },
+  { FOP_PLACE_AT_TILE_LOCAL, 0x4BC3, "placeind" }, { FOP_IF_LOCAL_WORD, 0x6313, "brloc16i" },
+  { FOP_IF_LOCALS_BYTE, 0x6361, "brloc8loc8" },
+  { FOP_IF_LOCALS_WORD, 0x63A4, "brloc16loc16" }, { FOP_CHOICE_AUTO, 0x3643, "choice0" }, { FOP_CHOICE_TOP, 0x36AA, "choice1" },
+  { FOP_CHOICE_BOTTOM, 0x36DD, "choice2" },
+  { FOP_GET_LEAD_CHARACTER, 0x658F, "rdparty"  }, { FOP_GET_OBJECT_TILE, 0x65AA, "rdtile"   },
+  { FOP_GET_PARTY_TILE, 0x65EB, "rdtileslot" },
+  { FOP_GET_OBJECT_FACING, 0x65F8, "rdface"   }, { FOP_GET_PARTY_FACING, 0x661F, "rdfaceslot" },
+  { FOP_IF_OBJECT_ACTIVE, 0x662C, "skipinact" },
+  { FOP_IF_OBJECT_IN_VIEW, 0x6655, "skipfarcam" }, { FOP_IF_ANY_INPUT_HELD, 0x66A5, "skipnoinput" },
+  { FOP_WALK_TO_TILE_LOCAL, 0x5084, "movetileind" }, { FOP_MOVE_TO_TILE_LOCAL, 0x5191, "movetilesil" },
+  { FOP_MOVE_HEADING_LOCAL, 0x4F0A, "movehdgind" },
+  { FOP_MOVE_TO_OBJ, 0x52C0, "movetoobj" }, { FOP_MOVE_TO_PARTY, 0x54F5, "movetoslot" },
+  { FOP_WALK_TO_OBJ_TIMED, 0x534A, "movetoobjd" },
+  { FOP_WALK_TO_PARTY_TIMED, 0x550E, "movetoslotd" }, { FOP_WALK_TO_PARTY_OR_VIEW, 0x5429, "movetopc" },
+  { FOP_WALK_TO_OBJ, 0x5215, "movetoactor" }, { FOP_WALK_TO_PARTY, 0x5410, "movetoactorS" },
+  { FOP_FOLLOW_OBJ, 0x3546, "movetoactorP" }, { FOP_FOLLOW_PARTY, 0x354F, "movetoactorPS" },
+  { FOP_COPY_TILES, 0x3D97, "tilecopy" }, { FOP_SCREEN_MODE, 0x3FAF, "screenmode" },
+  { FOP_COPY_TILES_REDRAW, 0x3DC5, "copyreq"  }, { FOP_SET_SCROLL_DRIFT, 0x3DF4, "scrollset" },
+  { FOP_SCROLL_TO, 0x3E30, "scrollwait" },
+  { FOP_SET_SOLID, 0x4867, "setsolid" }, { FOP_SHOW_OBJECT, 0x4CEC, "showobj"  }, { FOP_HIDE_OBJECT, 0x4CF9, "hideobj" },
+  { FOP_LOCAL_SET_BYTE, 0x68A5, "locsetimm" }, { FOP_RESULT_FROM_LOCAL, 0x653B, "resfromloc" },
+  { FOP_RESULT_FROM_GLOBAL, 0x654E, "resfromglb" },
+  { FOP_IF_RESULT_EQUALS, 0x6568, "brresult" }, { FOP_GLOBAL_SET_BIT, 0x6B76, "glbset"   },
+  { FOP_GLOBAL_CLEAR_BIT, 0x6BA4, "glbclr" },
+  { FOP_IF_STORY_BELOW, 0x6442, "brstory"  }, { FOP_WAIT_MUSIC_FADE, 0x3CBC, "waitapu1" },
+  { FOP_FADE_BRIGHTNESS, 0x3CD0, "fadeset"  }, { FOP_WAIT_BRIGHTNESS_FADE, 0x3CFD, "fadewait" },
+  { FOP_MOVE_HEADING, 0x4EC7, "slide"    }, { FOP_FACE_OBJ, 0x55A0, "faceobj"  }, { FOP_FACE_PARTY, 0x5605, "facepc" },
+  { FOP_LOCAL_SET_WORD, 0x68C6, "loc=imm16" }, { FOP_LOCAL_COPY_BYTE, 0x68E9, "loc=loc8" },
+  { FOP_LOCAL_COPY_WORD, 0x6913, "loc=loc16" },
+  { FOP_LOCAL_FROM_GLOBAL_BYTE, 0x693D, "loc=glb8"  }, { FOP_LOCAL_FROM_GLOBAL_WORD, 0x6964, "loc=glb16"},
+  { FOP_LOCAL_FROM_STORY, 0x698B, "loc=story" },
+  { FOP_GLOBAL_SET_BYTE, 0x69A6, "glb=imm8"  }, { FOP_GLOBAL_FROM_LOCAL_BYTE, 0x69C4, "glb=loc8" },
+  { FOP_GLOBAL_FROM_LOCAL_WORD, 0x69EB, "glb=loc16" },
+  { FOP_LOCAL_ADD_BYTE, 0x6A1F, "loc+=i8"  }, { FOP_LOCAL_ADD_LOCAL_WORD, 0x6A74, "loc+=l16" },
+  { FOP_LOCAL_SUB_BYTE, 0x6AA3, "loc-=i8"  },
+  { FOP_LOCAL_SUB_WORD, 0x6AC9, "loc-=i16" }, { FOP_LOCAL_SUB_LOCAL_BYTE, 0x6AF1, "loc-=l8"  },
+  { FOP_LOCAL_SET_BIT, 0x6B20, "locbitset" },
+  { FOP_LOCAL_CLEAR_BIT, 0x6B4B, "locbitclr"}, { FOP_LOCAL_AND_BYTE, 0x6BD2, "loc&=i8"  },
+  { FOP_LOCAL_OR_BYTE, 0x6BF7, "loc|=i8"  },
+  { FOP_LOCAL_XOR_BYTE, 0x6C1C, "loc^=i8"  }, { FOP_LOCAL_SHIFT_RIGHT, 0x6C41, "loc>>=i8" },
+  { FOP_SET_STRING_TABLE, 0x3557, "textstage" }, { FOP_LOCAL_PEEK_BYTE, 0x6792, "peek8"   },
+  { FOP_LOCAL_PEEK_WORD, 0x67C7, "peek16" },
+  { FOP_OBJ_COLOR_EFFECT, 0x4892, "colorfx"  }, { FOP_START_BATTLE, 0x3A83, "rendezvous" },
+  { FOP_ANIM_REPEAT, 0x2F01, "animerep" }, { FOP_WAIT_8, 0x2FCA, "wait08"   },
+  { FOP_WAIT_16, 0x2FD2, "wait10"   }, { FOP_WAIT_32, 0x2FCE, "wait20"   },
+  { FOP_LEAP_TO_TILE, 0x4D06, "movetick" },
+  { FOP_PC_CONTROLLER, 0x3002, "pcctl"    }, { FOP_PC_CONTROLLER_ONCE, 0x2FFD, "pcctlstep" },
 };
 
 static int ctObjLoadS(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int idx, int ip, int state);
@@ -4670,7 +4704,7 @@ int CtVmLoaderFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
   int op = script[ip];
   CtHRet h; h.ip = ip; h.carry = 0; h.ok = 0;
   switch (op) {
-      case 0x80: {
+      case FOP_LOAD_PC: {
         // C0/421E: load a PC, party-aware. Two bytes, SEC on every path (disasm/notes/pc_loader_op80.md). Not the
         // same as op 0x81 (C0/4476), the always-NPC loader.
         int id = script[(ip + 1) & 0xFFFF];           // 4220 LDA $7F2001,X
@@ -4681,14 +4715,15 @@ int CtVmLoaderFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         ctVmPcLoad(r, rom, romLen, idx, id, (ip + 1) & 0xFFFF, &h);   // 421E INY, then join 426A
         break;
       }
-      case 0x57: case 0x5C: case 0x62: case 0x68: case 0x6A: case 0x6C: case 0x6D: {
+      case FOP_LOAD_CRONO: case FOP_LOAD_MARLE: case FOP_LOAD_LUCCA: case FOP_LOAD_FROG: case FOP_LOAD_ROBO: case FOP_LOAD_AYLA:
+      case FOP_LOAD_MAGUS: {
         // C0/41E4 / 41EC / 41F4 / 41FC / 4204 / 420C / 4214: seven one-byte siblings of op 0x80 with the PC id
         // hardwired: LDA $6D / STA $8D+id / LDA #id / BRA ->421A (STA $D9 / BRA ->426A, op 0x80's party test). Y stays
         // the op's own IP, so C0/448D's INY gives ip+1. The op -> id mapping is not in address order: op 0x68
         // (C0/41FC) is id 4 and op 0x6A (C0/4204) id 3.
         static const struct { int op, id; } PCIMM[7] = {
-          { 0x57, 0 }, { 0x5C, 1 }, { 0x62, 2 }, { 0x6A, 3 },     // 41E4 / 41EC / 41F4 / 4204
-          { 0x68, 4 }, { 0x6C, 5 }, { 0x6D, 6 },                  // 41FC / 420C / 4214
+          { FOP_LOAD_CRONO, 0 }, { FOP_LOAD_MARLE, 1 }, { FOP_LOAD_LUCCA, 2 }, { FOP_LOAD_ROBO, 3 },  // 41E4 / 41EC / 41F4 / 4204
+          { FOP_LOAD_FROG, 4 }, { FOP_LOAD_AYLA, 5 }, { FOP_LOAD_MAGUS, 6 },  // 41FC / 420C / 4214
         };
         int id = 0;
         for (int k = 0; k < 7; k++) if (PCIMM[k].op == op) { id = PCIMM[k].id; break; }
@@ -4697,7 +4732,7 @@ int CtVmLoaderFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         ctVmPcLoad(r, rom, romLen, idx, id, ip, &h);       // 421C BRA ->426A, with Y unmoved
         break;
       }
-      case 0x81: {
+      case FOP_LOAD_PC_AS_NPC: {
         // C0/4476: the always-NPC object loader: straight-line, ip+2, carry set; a four-store prologue ($1100,X = 3, the
         // always-NPC marker) that falls into the descriptor walk at C0/448D (ctPcLoad, record base $E4:F000). Nothing
         // overwrites $1600,X afterwards. pc_loader_op80.md.
@@ -4709,14 +4744,14 @@ int CtVmLoaderFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         h.ip = ctPcLoad(r, rom, romLen, idx, id, (ip + 1) & 0xFFFF);
         h.carry = 1; h.ok = 1; break;                       // 4555 SEC
       }
-      case 0x82: {
+      case FOP_LOAD_NPC: {
         // C0/4590: load an NPC: LDA #04 / JSR C0/4557 (the $1100,X state, 4559), then the object loader CtObjLoad
         // (`ct.exe --sweeploader`). Two bytes (459A STY $C7; 4667 / 46DB LDX $C7), carry always set. Op 0x83 (C0/46DF) is
         // a separate handler. object_loader.md.
         h.ip = ctObjLoadS(r, rom, romLen, script, idx, ip, 4) & 0xFFFF;
         h.carry = 1; h.ok = 1; break;
       }
-      case 0x83: {
+      case FOP_LOAD_ENEMY: {
         // C0/46DF: load a field enemy / big sprite. Body C0/46DF..4866, three bytes, one RTS (47FD), carry always set.
         // Its first half is the object loader: C0/4557 is shared (JSR at 46E1 with A = 5), and C0/46E4-476A is
         // C0/4595-461B with the stride and five table offsets changed. The tail differs: no ctLoaderPartySlot and no
@@ -4732,7 +4767,7 @@ int CtVmLoaderFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         r[FV_OBJ_ANIM_MODE + idx] = 0x00; r[FV_OBJ_ANIM_PHASE + idx] = 0x00;          // 4583 / 4588
         r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip832; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip832 >> 8);  // 46E9 STY $C7, 16-bit --
         r[FV_OBJ_SOLID + idx] = 0x01;                                  // 46EF    the only surviving IP
-        int rec83 = ctLoaderWalk(r, rom, romLen, idx, id83, 0x24F600, 10);   // 46E4-476A
+        int rec83 = ctLoaderWalk(r, rom, romLen, idx, id83, ROM_FIELD_RECS, 10);   // 46E4-476A
         int e383 = (romLen > rec83) ? MR(rec83) : 0;            // 476F $E4F600,X
         r[TMP_SPRITE_ID] = (uint8_t)e383;                        // 4773 STA $E3
         // The three graphics arms. 4777 LDA $1101,X / CMP #F8 / BCC; the walk above has already run for every id.
@@ -4893,7 +4928,7 @@ int CtVmFollowerStep(uint8_t* w, const uint8_t* rom, int romLen, int member, int
 int CtVmPlayerCtlFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx,
                         const CtVmPlayerCtlHooks* hk, CtHRet* out) {
   int op = script[ip];
-  if (op != 0xAF && op != 0xB0) return 0;
+  if (op != FOP_PC_CONTROLLER_ONCE && op != FOP_PC_CONTROLLER) return 0;
   if (r[FV_CAMERA_ALIGN_BUSY] == 0) {                                       // 3002 LDA $38 / BEQ
     r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);  // 3009 STY $C7
     int st = r[FV_OBJ_STATE + idx];                                 // 300D LDX $6D / 300F LDA $1100,X
@@ -4914,7 +4949,7 @@ int CtVmPlayerCtlFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_
     }
   }
   CtHRet h;
-  h.ip = (op == 0xAF) ? ((ip + 1) & 0xFFFF) : ip;             // 2FFD's INX vs 3002's bare RTS
+  h.ip = (op == FOP_PC_CONTROLLER_ONCE) ? ((ip + 1) & 0xFFFF) : ip;  // 2FFD's INX vs 3002's bare RTS
   h.carry = 0; h.ok = 1; *out = h;                            // both exits are CLC = yield
   return 1;
 }
@@ -4926,180 +4961,196 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
     int op = r[FV_SCRIPT_IMAGE + 1 + ip];                             // fetch opcode from $7F2001 + IP
     CtHRet h;
     switch (op) {
-      case 0x00: case 0x02: case 0x03: case 0x04: case 0x05: case 0x06: case 0x07:
+      case FOP_RETURN: case FOP_CALL: case FOP_CALL_WAIT_START: case FOP_CALL_WAIT_END: case FOP_CALL_PARTY:
+      case FOP_CALL_PARTY_WAIT_START: case FOP_CALL_PARTY_WAIT_END:
         CtVmSchedFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
-      case 0x82:
+      case FOP_LOAD_NPC:
         CtVmLoaderFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x4A: case 0x4B: case 0x4C: case 0x4D: {
+      case FOP_POKE_BYTE: case FOP_POKE_WORD: case FOP_POKE_LOCAL_BYTE: case FOP_POKE_LOCAL_WORD: {
         // C0/67D7 / 67FB / 680C / 6829, the poke family; the body (CtVmPokeFamily) is shared with the live VM. SEC
         // on every exit.
         int ni = ip;
         CtVmPokeFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, &ni);
         h.ip = ni & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0x5A:
+      case FOP_SET_STORY:
         CtVmStageFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x08: case 0x09: case 0x84: case 0x87: case 0xE3: case 0x0D: case 0x0E:
+      case FOP_REFUSE_CALLS: case FOP_ACCEPT_CALLS: case FOP_SET_SOLID: case FOP_SET_SCRIPT_PERIOD: case FOP_SET_PLAYER_CONTROL:
+      case FOP_SET_COLLISION_FLAGS: case FOP_SET_SNAP_FLAGS:
         CtVmObjByteFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x89: case 0x8A:
+      case FOP_SET_SPEED: case FOP_SET_SPEED_LOCAL:
         CtVmSpeedFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x8B: case 0x8C: case 0x8D: case 0x8E:
+      case FOP_PLACE_AT_TILE: case FOP_PLACE_AT_TILE_LOCAL: case FOP_PLACE_AT_POS: case FOP_SET_SPRITE_PRIORITY:
         CtVmPlaceFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0xAA:
-      case 0xAE:
+      case FOP_ANIM_LOOP:
+      case FOP_ANIM_AUTO:
         CtVmAnimFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step() -- see the definition
-      case 0xB3:
-      case 0xB4:
+      case FOP_ANIM_LOOP_0:
+      case FOP_ANIM_LOOP_1:
         CtVmAnimFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step() -- see the definition
-      case 0x7A:
+      case FOP_LEAP_TO_TILE:
         // C0/4D06; the body (CtVmOp7A) is shared with the live VM.
         CtVmOp7A(r, rom, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;
-      case 0xAD: case 0xB9: case 0xBA: case 0xBC: case 0xBD:
+      case FOP_WAIT: case FOP_WAIT_4: case FOP_WAIT_8: case FOP_WAIT_16: case FOP_WAIT_32:
         CtVmWaitFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0xB7:
-      case 0xAB:
+      case FOP_ANIM_REPEAT:
+      case FOP_ANIM_ONCE:
         CtVmAnimFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step() -- see the definition
-      case 0x80:
+      case FOP_LOAD_PC:
         CtVmLoaderFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x57: case 0x5C: case 0x62: case 0x68: case 0x6A: case 0x6C: case 0x6D:
+      case FOP_LOAD_CRONO: case FOP_LOAD_MARLE: case FOP_LOAD_LUCCA: case FOP_LOAD_FROG: case FOP_LOAD_ROBO: case FOP_LOAD_AYLA:
+      case FOP_LOAD_MAGUS:
         CtVmLoaderFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x10: case 0x11: case 0x12: case 0x13: case 0x14: case 0x15: case 0x16: case 0x18:
+      case FOP_JUMP_FORWARD: case FOP_JUMP_BACK: case FOP_IF_LOCAL_BYTE: case FOP_IF_LOCAL_WORD: case FOP_IF_LOCALS_BYTE:
+      case FOP_IF_LOCALS_WORD: case FOP_IF_GLOBAL_BYTE: case FOP_IF_STORY_BELOW:
         CtVmJumpCmpFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x0A: case 0x0B: case 0x0C:
+      case FOP_REMOVE_OBJECT: case FOP_PAUSE_OBJECT: case FOP_RESUME_OBJECT:
         CtVmObjEnableFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0xBB: case 0xC1: case 0xC2:
+      case FOP_TEXTBOX_AUTO: case FOP_TEXTBOX_TOP: case FOP_TEXTBOX_BOTTOM:
         CtVmTextFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
-      case 0x20: case 0x23: case 0x24:
+      case FOP_GET_LEAD_CHARACTER: case FOP_GET_OBJECT_FACING: case FOP_GET_PARTY_FACING:
         CtVmObjQueryFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x21: case 0x22:
+      case FOP_GET_OBJECT_TILE: case FOP_GET_PARTY_TILE:
         CtVmObjQueryFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x2D:
+      case FOP_IF_ANY_INPUT_HELD:
         CtVmPadBranchFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x27: case 0x28:
+      case FOP_IF_OBJECT_ACTIVE: case FOP_IF_OBJECT_IN_VIEW:
         CtVmObjBranchFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0xC0: case 0xC3: case 0xC4:
+      case FOP_CHOICE_AUTO: case FOP_CHOICE_TOP: case FOP_CHOICE_BOTTOM:
         CtVmTextFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
-      case 0xD8:
+      case FOP_START_BATTLE:
         CtVmBattleReqFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
-      case 0x88:
+      case FOP_OBJ_COLOR_EFFECT:
         CtVmColorFx(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
-      case 0xB8:
+      case FOP_SET_STRING_TABLE:
         CtVmStageFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x48: case 0x49: {
+      case FOP_LOCAL_PEEK_BYTE: case FOP_LOCAL_PEEK_WORD: {
         // C0/6792 / C0/67C7 -- the pointer read; the body is CtVmReadPtrFamily (the live VM runs it too). SEC.
         int ni = ip;
         CtVmReadPtrFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, &ni);
         h.ip = ni & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0x5B: case 0x5E: case 0x5F: case 0x60: case 0x61:
-      case 0x63: case 0x64: case 0x67: case 0x69: case 0x6B: case 0x6F: {
+      case FOP_LOCAL_ADD_BYTE: case FOP_LOCAL_ADD_LOCAL_WORD: case FOP_LOCAL_SUB_BYTE: case FOP_LOCAL_SUB_WORD:
+      case FOP_LOCAL_SUB_LOCAL_BYTE:
+      case FOP_LOCAL_SET_BIT: case FOP_LOCAL_CLEAR_BIT: case FOP_LOCAL_AND_BYTE: case FOP_LOCAL_OR_BYTE: case FOP_LOCAL_XOR_BYTE:
+      case FOP_LOCAL_SHIFT_RIGHT: {
         // C0/6A1F..6C68 -- the local arithmetic; the body is CtVmLocalArithFamily (the live VM runs it too). SEC.
         int ni = ip;
         CtVmLocalArithFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, &ni);
         h.ip = ni & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0x50: case 0x51: case 0x52: case 0x53: case 0x54:
-      case 0x55: case 0x56: case 0x58: case 0x59: {
+      case FOP_LOCAL_SET_WORD: case FOP_LOCAL_COPY_BYTE: case FOP_LOCAL_COPY_WORD: case FOP_LOCAL_FROM_GLOBAL_BYTE:
+      case FOP_LOCAL_FROM_GLOBAL_WORD:
+      case FOP_LOCAL_FROM_STORY: case FOP_GLOBAL_SET_BYTE: case FOP_GLOBAL_FROM_LOCAL_BYTE: case FOP_GLOBAL_FROM_LOCAL_WORD: {
         // C0/68C6..6A11, the variable-assignment grid; the body (CtVmVarFamily) is shared with the live VM's step()
         // and init pass. SEC on every exit.
         int ni = ip;
         CtVmVarFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, &ni);
         h.ip = ni & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0xA8: case 0xA9:
+      case FOP_FACE_OBJ: case FOP_FACE_PARTY:
         CtVmFaceToFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0xED: case 0xEE:
+      case FOP_WAIT_MUSIC_FADE: case FOP_WAIT_SONG_END:
         CtVmApuPollFamily(r + FV_SCRIPT_IMAGE + 1, ip, ctVmApuPortHost, NULL, &h); break;   // one body, shared with ct_vm.c step()
-      case 0x4F:
+      case FOP_LOCAL_SET_BYTE:
         CtVmWramOpFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x19: case 0x1C: case 0x1A:
+      case FOP_RESULT_FROM_LOCAL: case FOP_RESULT_FROM_GLOBAL: case FOP_IF_RESULT_EQUALS:
         CtVmResultFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x65: case 0x66:
+      case FOP_GLOBAL_SET_BIT: case FOP_GLOBAL_CLEAR_BIT:
         CtVmWramOpFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0xF0: case 0xF2: case 0xF3:
+      case FOP_FADE_BRIGHTNESS: case FOP_WAIT_BRIGHTNESS_FADE: case FOP_WAIT_COLOR_MATH_FADE:
         CtVmFadeFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0xE0:
+      case FOP_CHANGE_LOCATION:
         CtVmChangeLocFade(r, r + FV_SCRIPT_IMAGE + 1, ip, &h); break;             // C0/3AB7, shared with ct_vm.c step()
-      case 0xE2:
+      case FOP_CHANGE_LOCATION_LOCAL:
         CtVmChangeLocVars(r, r + FV_SCRIPT_IMAGE + 1, ip, &h); break;             // C0/3B9E, shared with ct_vm.c step()
-      case 0x2E:
+      case FOP_PALETTE_COLOR_EFFECT:
         CtVmColorSlotOp(r, r + FV_SCRIPT_IMAGE + 1, ip, &h); break;   // one body, shared with ct_vm.c step() + the init pass
-      case 0xD9: case 0xDA:
+      case FOP_WALK_PARTY_TO_TILES: case FOP_REGROUP_PARTY:
         CtVmPartyWalkFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, NULL, &h); break;   // one body, shared with ct_vm.c step()
-      case 0xF1: case 0xFE:
+      case FOP_FADE_COLOR_MATH: case FOP_QUAD_WINDOW:
         // C0/3D07 / C0/3F26; the bodies (CtVmScreenFxOp) are shared with the live VM.
         CtVmScreenFxOp(r, r + FV_SCRIPT_IMAGE + 1, ip, &h); break;
-      case 0xFF:
+      case FOP_SCREEN_MODE:
         CtVmScreenModeFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, NULL, &h); break;   // one body, shared with ct_vm.c step()
-      case 0xE4:
+      case FOP_COPY_TILES:
         // C0/3D97: the immediate scripted tile copy (CtVmTileCopyE4, shared with the live VM); this runner keeps the
         // script at $7F:2001.
         CtVmTileCopyE4(r, r + FV_SCRIPT_IMAGE + 1, ip);
         h.ip = (ip + 8) & 0xFFFF; h.carry = 0; h.ok = 1; break;       // 3DC0 LDX $C7 / INX / CLC
-      case 0xE5:
+      case FOP_COPY_TILES_REDRAW:
         // C0/3DC5: stage a tile copy (CtVmTileStageE5, shared with the live VM): $013E-$0145 and $0117 bit 5; the main
         // loop's C0/1770 copies (ct_vm.c, the $0117 bit-5 service). Exits CLC.
         CtVmTileStageE5(r, r + FV_SCRIPT_IMAGE + 1, ip);
         h.ip = (ip + 8) & 0xFFFF; h.carry = 0; h.ok = 1; break;
-      case 0xE6: case 0xF4: case 0xE7:
+      case FOP_SET_SCROLL_DRIFT: case FOP_SET_AUTO_SCROLL: case FOP_SCROLL_TO:
         CtVmScrollFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0xAC:
+      case FOP_ANIM_FRAME:
         CtVmAnimFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step() -- see the definition
-      case 0x90: case 0x91: case 0x7C: case 0x7D: case 0x7E:
+      case FOP_SHOW: case FOP_HIDE: case FOP_SHOW_OBJECT: case FOP_HIDE_OBJECT: case FOP_HIDE_SELF_FOR_BATTLE:
         CtVmShowFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0xA6:                                           // SET_FACING (C0/5545) -- CtVmFacingFamily, with its nine
-      case 0x0F: case 0x17: case 0x1B: case 0x1D:          //   siblings: one tail, C0/554B-5556, which also zeroes
-      case 0x1E: case 0x1F: case 0x25: case 0x26: case 0xA7: {   // the anim timer $1601,X
+      case FOP_SET_FACING:                                 // SET_FACING (C0/5545) -- CtVmFacingFamily, with its nine
+      case FOP_FACE_UP: case FOP_FACE_DOWN: case FOP_FACE_LEFT: case FOP_FACE_RIGHT:  //   siblings: one tail, C0/554B-5556, which also zeroes
+      case FOP_OBJECT_FACE_UP: case FOP_OBJECT_FACE_DOWN: case FOP_OBJECT_FACE_LEFT: case FOP_OBJECT_FACE_RIGHT:
+      case FOP_SET_FACING_LOCAL: {   // the anim timer $1601,X
         int ni, tg; CtVmFacingFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, idx, &ni, &tg);
         h.ip = ni; h.carry = 0; h.ok = 1; break; }
-      case 0x81:
+      case FOP_LOAD_PC_AS_NPC:
         CtVmLoaderFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x7F:
+      case FOP_LOCAL_RANDOM:
         CtVmRandOp7F(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x33:
+      case FOP_SET_SELF_PALETTE:
         CtVmPalOp33(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x29: case 0x2A: case 0x2B: case 0x32: case 0x2C: case 0x2F:
+      case FOP_CAPTION_BEGIN: case FOP_CAPTION_CLEAR_PAGE_0: case FOP_CAPTION_CLEAR_PAGE_1: case FOP_CAPTION_WRITE:
+      case FOP_SET_BG3_SCROLL: case FOP_CAPTION_SET_POSITION:
         CtVmCaptionFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0xC7: case 0xC9: case 0xCA: case 0xCB: case 0xCC: case 0xCD: case 0xCE: {
+      case FOP_ADD_ITEM_LOCAL: case FOP_IF_HAS_ITEM: case FOP_ADD_ITEM: case FOP_REMOVE_ITEM: case FOP_IF_HAS_GOLD:
+      case FOP_ADD_GOLD: case FOP_REMOVE_GOLD: {
         // The $C1 item and gold family; the body (CtVmItemFamily) is shared with the live VM
         // (disasm/notes/vm_two_implementations.md). Carry is set on every exit.
         int ni = ip;
         CtVmItemFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, &ni);
         h.ip = ni & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0xCF: case 0xD0: case 0xD1: case 0xD2: case 0xD7:
-      case 0xD3: case 0xD4: case 0xD5: case 0xD6:
-      case 0xF8: case 0xF9: case 0xFA:
+      case FOP_IF_PC_IN_ROSTER: case FOP_ADD_PC_TO_RESERVE: case FOP_REMOVE_PC_FROM_ROSTER: case FOP_IF_PC_IN_PARTY:
+      case FOP_COUNT_ITEM:
+      case FOP_ADD_PC_TO_PARTY: case FOP_MOVE_PC_TO_RESERVE: case FOP_EQUIP_ITEM: case FOP_DROP_PC_FROM_PARTY:
+      case FOP_HEAL_ALL_PCS: case FOP_HEAL_ALL_PCS_HP: case FOP_HEAL_ALL_PCS_MP:
         // The $C2 party family; the body (CtVmPartyGateFamily) is shared with the live VM and sets ip, carry and ok
         // itself (the carry varies).
         CtVmPartyGateFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, &h);
         break;
-      case 0x4E:
+      case FOP_COPY_BYTES:
         CtVmWramOpFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0xC8:
+      case FOP_OPEN_MENU:
         CtVmMenuReqFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0xDD: case 0xDE:
+      case FOP_SET_LOCATION: case FOP_SET_LOCATION_NO_RAMP:
         CtVmChangeLocNow(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x30: case 0x31: case 0x34: case 0x35: case 0x36: case 0x37: case 0x38: case 0x39:
-      case 0x3B: case 0x3C: case 0x3F: case 0x40: case 0x41: case 0x42: case 0x43: case 0x44:
-      case 0x47:
+      case FOP_IF_DASH_HELD: case FOP_IF_CONFIRM_HELD: case FOP_IF_A_HELD: case FOP_IF_B_HELD: case FOP_IF_X_HELD:
+      case FOP_IF_Y_HELD: case FOP_IF_L_HELD: case FOP_IF_R_HELD:
+      case FOP_IF_DASH_PRESSED: case FOP_IF_CONFIRM_PRESSED: case FOP_IF_A_PRESSED: case FOP_IF_B_PRESSED: case FOP_IF_X_PRESSED:
+      case FOP_IF_Y_PRESSED: case FOP_IF_L_PRESSED: case FOP_IF_R_PRESSED:
+      case FOP_SET_ANIM_DEADLINE:
         CtVmPadBranchFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x83:
+      case FOP_LOAD_ENEMY:
         CtVmLoaderFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0xE8: case 0xEA: case 0xEB: case 0xEC:
+      case FOP_PLAY_SOUND: case FOP_PLAY_SONG: case FOP_FADE_MUSIC: case FOP_SOUND_COMMAND:
         CtVmSoundFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, ctVmSoundPostHook, NULL, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x71: case 0x72: case 0x73: case 0x75: case 0x76: case 0x77: {
+      case FOP_LOCAL_INC_BYTE: case FOP_LOCAL_INC_WORD: case FOP_LOCAL_DEC_BYTE: case FOP_LOCAL_SET_ONE_BYTE:
+      case FOP_LOCAL_SET_ONE_WORD: case FOP_LOCAL_SET_ZERO_BYTE: {
         // C0/6C69..6CF0 -- the local INC/DEC/SET; the body is CtVmLocalIncFamily (the live VM runs it too). SEC.
         int ni = ip;
         CtVmLocalIncFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, &ni);
         h.ip = ni & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
-      case 0xB1: case 0xB2:
+      case FOP_YIELD: case FOP_HALT:
         CtVmYieldFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x8F: case 0x92: case 0x94: case 0x95: case 0x96: case 0x97: case 0x98: case 0x99: case 0x9A:
-      case 0x9C: case 0x9D: case 0x9E: case 0x9F: case 0xA0: case 0xA1: case 0xB5: case 0xB6:
+      case FOP_WALK_TO_PARTY_OR_VIEW: case FOP_WALK_HEADING: case FOP_WALK_TO_OBJ: case FOP_WALK_TO_PARTY: case FOP_WALK_TO_TILE:
+      case FOP_WALK_TO_TILE_LOCAL: case FOP_WALK_TO_OBJ_TIMED: case FOP_WALK_TO_PARTY_TIMED: case FOP_WALK_TO_TILE_TIMED:
+      case FOP_MOVE_HEADING: case FOP_MOVE_HEADING_LOCAL: case FOP_MOVE_TO_OBJ: case FOP_MOVE_TO_PARTY: case FOP_MOVE_TO_TILE:
+      case FOP_MOVE_TO_TILE_LOCAL: case FOP_FOLLOW_OBJ: case FOP_FOLLOW_PARTY:
         CtVmMoverFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
-      case 0xAF: case 0xB0:                                // C0/2FFD / C0/3002, the PC controller
+      case FOP_PC_CONTROLLER_ONCE: case FOP_PC_CONTROLLER:  // C0/2FFD / C0/3002, the PC controller
         CtVmPlayerCtlFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, NULL, &h); break;
       default:                                             // not ported -> trap
         h.ip = ip; h.carry = 0; h.ok = 0; break;
@@ -5874,7 +5925,7 @@ static int ctObjLoadS(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
   // 45B8 on and both exits reload LDX $C7 (4667 / 46DB).
   r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);
   r[FV_OBJ_SOLID + idx] = 0x01;                                  // 459E
-  int rec = ctLoaderWalk(r, rom, romLen, idx, id, 0x24F023, 5);   // C0/45A3-4620
+  int rec = ctLoaderWalk(r, rom, romLen, idx, id, ROM_NPC_SPRITE_RECS, 5);   // C0/45A3-4620
 
   // C0/5C90, the per-scene graphics dedup. $0920[0..15] holds the sprite ids loaded this scene and $0930[0..15] the
   // owner's $6D. A hit returns the owner with carry set and the caller copies its $1280 (4631); a miss claims the
@@ -5944,7 +5995,7 @@ int CtObjLoad(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip, int s
 static int ctPcLoad(uint8_t* r, const uint8_t* rom, int romLen, int idx, int id, int yIn) {
   int ip = (yIn + 1) & 0xFFFF;                             // 4490 INY -- this routine's own, only
   r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8); // 4496 STY $C7 (16-bit)
-  int rec = ctLoaderWalk(r, rom, romLen, idx, id, 0x24F000, 5);       // C0/449B-4518
+  int rec = ctLoaderWalk(r, rom, romLen, idx, id, ROM_PC_SPRITE_RECS, 5);       // C0/449B-4518
   // The PC tail, C0/4518-4551.
   int e0 = (romLen > rec) ? MR(rec) : 0;                  // 4518 LDA $E4F000,X
   PUT16(r, TMP_TABLE_ENTRY, e0);                           // 4521 STA $D9 -- 16-bit, so $01DA is
@@ -6252,11 +6303,12 @@ int CtObjSlotFree(uint8_t* r, int idx) {
 // drive 2 -> 1. Returns 1 if `script[ip]` is in the family (and fills *out). anim_family_delegation.md.
 int CtVmAnimFamily(uint8_t* r, const uint8_t* script, int ip, int idx, CtHRet* out) {
   int op = script[ip];
-  if (op != 0xAA && op != 0xAB && op != 0xAC && op != 0xAE && op != 0xB3 && op != 0xB4 && op != 0xB7)
+  if (op != FOP_ANIM_LOOP && op != FOP_ANIM_ONCE && op != FOP_ANIM_FRAME && op != FOP_ANIM_AUTO && op != FOP_ANIM_LOOP_0 &&
+      op != FOP_ANIM_LOOP_1 && op != FOP_ANIM_REPEAT)
     return 0;
   CtHRet h; h.ip = ip; h.carry = 1; h.ok = 0;
   switch (op) {
-      case 0xAA:                                          // C0/2E67 -- looping animeset (operand id)
+      case FOP_ANIM_LOOP:                                 // C0/2E67 -- looping animeset (operand id)
         // Five unconditional writes; op 0xB3 below is the same tail entered with A = 0 and without the leading INY,
         // so its IP delta is one less.
         r[FV_OBJ_ANIM_MODE + idx] = script[(ip + 1) & 0xFFFF];   // 2E6F
@@ -6265,7 +6317,7 @@ int CtVmAnimFamily(uint8_t* r, const uint8_t* script, int ip, int idx, CtHRet* o
         r[FV_OBJ_ANIM_OP_STATE + idx] = 0x00;                              // 2E7C
         r[FV_OBJ_ANIM_PHASE + idx] = 0x00;                               // 2E80
         h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      case 0xAE:
+      case FOP_ANIM_AUTO:
         // C0/2E8F: a fourth entry into the same tail: it stores $1680,X = 0 itself (2E93) and branches to 2E74 past 2E72
         // LDA #01, so $1780,X receives 0 (0xB3: $1680=0, $1780=1; 0xB4: 1, 1; 0xAE: 0, 0). $1780 is the anim mode.
         // anim_family_delegation.md.
@@ -6275,14 +6327,14 @@ int CtVmAnimFamily(uint8_t* r, const uint8_t* script, int ip, int idx, CtHRet* o
         r[FV_OBJ_ANIM_OP_STATE + idx] = 0x00;                              // 2E7C
         r[FV_OBJ_ANIM_PHASE + idx] = 0x00;                               // 2E80
         h.ip = (ip + 1) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // one byte: no INY anywhere
-      case 0xB3:                                          // C0/2E87 -- animeset 0. `LDA #00 / BRA ->2E6D`
+      case FOP_ANIM_LOOP_0:                               // C0/2E87 -- animeset 0. `LDA #00 / BRA ->2E6D`
         r[FV_OBJ_ANIM_MODE + idx] = 0x00;                               // the shared 2E6D tail, A = 0
         r[FV_OBJ_ANIM_PLAY + idx] = 0x01;
         r[FV_OBJ_ANIM_TIMER + idx] = 0x00;
         r[FV_OBJ_ANIM_OP_STATE + idx] = 0x00;
         r[FV_OBJ_ANIM_PHASE + idx] = 0x00;
         h.ip = (ip + 1) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // one byte: no operand
-      case 0xB4:                                          // C0/2E8B -- animeset 1. `LDA #01 / BRA ->2E6D`
+      case FOP_ANIM_LOOP_1:                               // C0/2E8B -- animeset 1. `LDA #01 / BRA ->2E6D`
         // The third entry into the shared tail 2E6D-2E83 (STA $1680,X, the only difference; $1780,X = 1; STZ $1601,X;
         // $7F0B01,X = 0; STZ $1681,X; TYX / INX / SEC). 0xAA (2E67) opens with INY (ip+2); 0xB3 (2E87) and 0xB4 (2E8B)
         // leave Y alone (ip+1). No operand. anim_family_delegation.md.
@@ -6292,8 +6344,8 @@ int CtVmAnimFamily(uint8_t* r, const uint8_t* script, int ip, int idx, CtHRet* o
         r[FV_OBJ_ANIM_OP_STATE + idx] = 0x00;                              // 2E7C
         r[FV_OBJ_ANIM_PHASE + idx] = 0x00;                               // 2E80
         h.ip = (ip + 1) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-      case 0xB7:
-      case 0xAB: {
+      case FOP_ANIM_REPEAT:
+      case FOP_ANIM_ONCE: {
         // C0/2E9A: anime once. Four arms on $7F0B01,X; the handler never executes INY, so only the completion arm
         // (TYX/INX at its exit) consumes the op's bytes. The others re-park on the op, so a one-shot animation
         // blocks the script until the drain reports it finished.
@@ -6308,7 +6360,7 @@ int CtVmAnimFamily(uint8_t* r, const uint8_t* script, int ip, int idx, CtHRet* o
           r[FV_OBJ_ANIM_PLAY + idx] = (uint8_t)((was == 0xFF) ? 0 : 1);   // 2ED0
           // Op 0xB7 (C0/2F01) has one extra INX (2F3D) before its SEC, so it advances three bytes (the third is
           // consumed and ignored here).
-          h.ip = (ip + (op == 0xB7 ? 3 : 2)) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 2ED3 / 2F3D
+          h.ip = (ip + (op == FOP_ANIM_REPEAT ? 3 : 2)) & 0xFFFF; h.carry = 1; h.ok = 1; break;  // 2ED3 / 2F3D
         }
         if (st >= 2 && oper == r[FV_OBJ_ANIM_ONCE_ID + idx]) {         // park: the same anim is already running
           h.ip = ip; h.carry = 0; h.ok = 1; break;        // no writes
@@ -6322,12 +6374,12 @@ int CtVmAnimFamily(uint8_t* r, const uint8_t* script, int ip, int idx, CtHRet* o
         // Here 0xB7 differs: 0xAB stores the literal 2 (2EF8 LDA #02 / 2EFA STA $7F0B01,X); 0xB7 does 2F60 TYX / INX
         // / INX / 2F63 LDA $7F2001,X / 2F67 INC A / 2F6A STA $7F0B01,X, storing its third operand + 1 (the repeat
         // count).
-        r[FV_OBJ_ANIM_OP_STATE + idx] = (op == 0xB7)
+        r[FV_OBJ_ANIM_OP_STATE + idx] = (op == FOP_ANIM_REPEAT)
                            ? (uint8_t)(script[(ip + 2) & 0xFFFF] + 1)   // 2F63-2F6A
                            : 0x02;                                             // 2EF8-2EFA
         h.ip = ip; h.carry = 0; h.ok = 1; break;          // 2EFE / 2F6E TYX / CLC
       }
-      case 0xAC: {
+      case FOP_ANIM_FRAME: {
         // C0/2F71: animeset from a sprite-assembly id, the $1780 = 3 member (0xAA/0xB3/0xB4 use mode 1, 0xAB 2). Two
         // bytes, ip+2, carry clear (it yields, unlike the mode-1 ops). It never executes INY: 2F71 TYX / 2F72 INX
         // reads the operand, and the exit 2F91 TYX / INX / INX gives ip+2.

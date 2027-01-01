@@ -2,6 +2,7 @@
 // is read again from the packet its id names and compared with the one the map draws; each cell of the map is compared with
 // the metatile it says it is a corner of; and the visible picture is worked out a second time with every named character
 // taken from its packet, against the canvas. Reads only.
+#include "rom_tables.h"
 #include "tile_ids_check.h"
 #include "romview.h"
 #include "lz.h"
@@ -45,7 +46,7 @@ static int resource(int32_t id, int bpp, uint8_t* out) {
 // Does metatile `t`'s corner k hold this cell's word?
 static int metaHolds(const CtTileIds* ids, int L, int t, int k, uint32_t c) {
   const int set = L == 2 ? ids->set3 : ids->set12; size_t n = 0;
-  const uint8_t* s = set < 0 ? NULL : stream(L == 2 ? 0x3621C0L : 0x362100L, set, &n);
+  const uint8_t* s = set < 0 ? NULL : stream(L == 2 ? ROM_BG3_ASSEMBLY_PTRS : ROM_TILE_ASSEMBLY_PTRS, set, &n);
   const size_t o = (size_t)t * 8 + (size_t)k * 2;
   if (!s || o + 2 > n) return 0;
   const int v = s[o] | s[o + 1] << 8;

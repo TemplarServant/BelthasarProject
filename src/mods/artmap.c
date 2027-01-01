@@ -1,4 +1,5 @@
 // artmap.c - the art packs' scenery: the sheets of the field's characters, written, read and checked. See artmap.h.
+#include "rom_tables.h"
 #include "artmap.h"
 #include "artfile.h"
 #include "artpack.h"
@@ -13,7 +14,7 @@
 #include <string.h>
 
 enum { PACKETS = 256, LOCATIONS = 512, WIDE = 16, MOST = 256 };   // (WIDE: the sheet's characters a row; MOST: a packet's at most)
-enum { REC = 0x360000, SETS = 0x361C00, PALETTES = 0x3624C0, ERAS = 0x11ECDB, WORLDS = 0x06FD00, TRIGGERS = 0x06FFC0, TEXT_PAL = 0x3FB212 };
+enum { REC = ROM_LOCATION_RECS, SETS = ROM_TILESET_PACKETS, PALETTES = ROM_LOCATION_PALETTES, ERAS = ROM_ERA_BG_TILE_PACKETS, WORLDS = ROM_WORLD_HEADER_PTRS, TRIGGERS = ROM_WORLD_TRIGGER_PTRS, TEXT_PAL = ROM_WINDOW_COLOURS + 2 };
 
 // ---- What the ROM says of a packet ----
 static void rom(void* to, long at, int n) { memset(to, 0xFF, (size_t)n); CtRomCopy(to, NULL, 0, at, n); }
@@ -264,7 +265,7 @@ static void namesKnow(const CtAssets* a) {
   memset(s_name, 0, sizeof s_name);
   for (int w = 0; w < 8; w++) {
     uint8_t e[3], idx; size_t n = 0; int len = 0;
-    rom(e, WORLDS + 2L * w, 2); rom(&idx, 0x060000L + (e[0] | e[1] << 8) + 0x15, 1);
+    rom(e, WORLDS + 2L * w, 2); rom(&idx, ROM_BANK_C6 + (e[0] | e[1] << 8) + 0x15, 1);
     if (idx & 0x80) continue;                              // 2A55 BMI
     rom(e, TRIGGERS + 3L * idx, 3);
     const uint8_t* pk = ct_lz_asset(ct_lz_hirom_offset((unsigned)(e[0] | e[1] << 8 | e[2] << 16)), &n, NULL, NULL);

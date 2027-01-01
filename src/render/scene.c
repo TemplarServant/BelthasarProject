@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include "rom_tables.h"
 #include "scene.h"
 #include "ct_need.h"
 #include "field_vm.h"
@@ -20,18 +21,18 @@
 #include "map_layers.h"
 #include "field_ram.h"
 
-#define SCENE_HDR 0x360000
-#define SCENE_TS  0x361C00
-#define SCENE_PAL 0x3624C0
-#define MAP_PTRS  0x361E00
-#define TS_PTRS   0x362220
-#define ASM_PTRS  0x362100
-#define ASM3_PTRS 0x3621C0
-#define ANIM_PTRS 0x3DF290
-#define ANIM_REL  0x3DF310
+#define SCENE_HDR ROM_LOCATION_RECS
+#define SCENE_TS  ROM_TILESET_PACKETS
+#define SCENE_PAL ROM_LOCATION_PALETTES
+#define MAP_PTRS  ROM_MAP_PTRS
+#define TS_PTRS   ROM_TILE_PACKET_PTRS
+#define ASM_PTRS  ROM_TILE_ASSEMBLY_PTRS
+#define ASM3_PTRS ROM_BG3_ASSEMBLY_PTRS
+#define ANIM_PTRS (int)ROM_TILE_ANIM_OFS
+#define ANIM_REL  ROM_TILE_ANIM_PROGRAMS
 #define ANIM_END  0x3DF9CC
-#define PAL_ADDR  0x3DF9C7
-#define PAL_ANIM  0x3DFA77
+#define PAL_ADDR  (int)ROM_PALETTE_CYCLE_OFS
+#define PAL_ANIM  (int)ROM_PALETTE_CYCLES
 #define PAL_COLOR 0x367380
 #define BL1 0x01
 #define BL2 0x02

@@ -1,5 +1,6 @@
 // menu_form.c -- the Form screen (menu screen 5) and the exchange with reserves (screen 7), out of menu.c (D8).
 #include <string.h>
+#include "rom_tables.h"
 #include "romview.h"
 #include "menu.h"
 #include "lz.h"            // ct_lz_decompress_bounded: the exchange's BG3 characters (FF/F677's C3/0002)
@@ -63,29 +64,29 @@ void CtMenuExchEntry(uint8_t* mem) {
 // overwrites the hand X with 38 (C2/CB18); screen 7 keeps the table's 08 / E8.
 void CtMenuExchGraph(uint8_t* mem, const uint8_t* rom, long romLen) {
   if (!mem || !rom || romLen < 0x3FB77A + 43) return;
-  CtRomCopy(mem + MR_NAV_NODE, rom, romLen, 0x3FB77B, 42);
+  CtRomCopy(mem + MR_NAV_NODE, rom, romLen, ROM_EXCHANGE_NAV, 42);
 }
 // The exchange's BG3 wave: C2/CE86 runs `JSL FF/F677` (C3/0002 unpacks $FF:E8DC to $7E:B000, the map at $7E:4E00 from
 // $FF:F6F2, $0D0E = 01FF) and queues the uploads (C2/CE96, $FF:FC14); C2/CE9D spawns the task C2/CECE, `JSL FF/F716`
 // every second frame. HOFS comes by HDMA from $9240 + 2 * (y & 15). menu2_form_screen.md 2.11.
 void CtMenuExchWaveInit(uint8_t* m, const uint8_t* rom, long romLen) {
-  if (!m || !rom || romLen < 0x3FF7D8) return;
-  { static uint8_t out[0x10000]; size_t n = ct_lz_decompress_bounded(rom, (size_t)romLen, out, sizeof out, 0x3FE8DC);
+  if (!m || !rom || romLen < ROM_EXCHANGE_WAVE_TBL + 0x7F) return;
+  { static uint8_t out[0x10000]; size_t n = ct_lz_decompress_bounded(rom, (size_t)romLen, out, sizeof out, ROM_EXCHANGE_WAVE_PACKET);
     if (n > 0x5000) n = 0x5000;
     memcpy(m + MR_FORM_WAVE_CHR, out, n); }                                  // 3FF678-3FF690 JSL C3/0002
   m[MR_BG3_VOFS] = 0xFF; m[MR_BG3_VOFS + 1] = 0x01;                              // 3FF694-3FF697
   int y = MR_BG3_MAP_BUF;
   for (int k = 0; k < 6; k++) {                                    // 3FF69A-3FF6CA
-    int row = y, v = CtRomByte(rom, 0x400000L, (long)(0x3FF6F2 + 2 * k)) | (CtRomByte(rom, 0x400000L, (long)(0x3FF6F3 + 2 * k)) << 8);
+    int row = y, v = CtRomByte(rom, 0x400000L, (long)(ROM_EXCHANGE_MAP_ROWS + 2 * k)) | (CtRomByte(rom, 0x400000L, (long)(ROM_EXCHANGE_MAP_ROWS + 1 + 2 * k)) << 8);
     for (int i = 0; i < 16; i++, v++, y += 2) { m[y] = (uint8_t)v; m[y + 1] = (uint8_t)(v >> 8); }
     for (int i = 0; i < 0x20; i++) m[y + i] = m[row + i];          // 3FF6BA-3FF6BF MVN, $20 bytes
     y += 0x20;
   }
   for (int i = 0; i < 0x680; i++) m[MR_BG3_MAP_BUF + 0x180 + i] = m[MR_BG3_MAP_BUF + i];   // 3FF6CC-3FF6D5: byte by byte, over itself
-  CtRomCopy(m + MR_CGRAM_SHADOW + 2 * 24, rom, romLen, 0x3FF706, 16);                          // 3FF6D8-3FF6E1
-  CtRomCopy(m + MR_HDMA_CH2_TABLE, rom, romLen, 0x3FF6FE, 8);                           // 3FF6E4-3FF6ED
+  CtRomCopy(m + MR_CGRAM_SHADOW + 2 * 24, rom, romLen, ROM_EXCHANGE_WAVE_COLOURS, 16);                          // 3FF6D8-3FF6E1
+  CtRomCopy(m + MR_HDMA_CH2_TABLE, rom, romLen, ROM_EXCHANGE_TM_HDMA, 8);                           // 3FF6E4-3FF6ED
   m[MR_FORM_WAVE_PHASE] = 0; m[MR_FORM_WAVE_TICK] = 0;                                    // 2CEA8 STZ $0F10 (16-bit)
-  CtRomCopy(m + 0x0F12, rom, romLen, 0x3FD57A, 12);                          // 2CEB4-2CEBD MVN $7E,$FF
+  CtRomCopy(m + 0x0F12, rom, romLen, ROM_EXCHANGE_HDMA_SEED, 12);                          // 2CEB4-2CEBD MVN $7E,$FF
 }
 // The prompt's text (C2/C9E5): string 4, or 5 when $0D7C is set, of the table $FF:CF3B, drawn by C2/F905 through the
 // VWF (C2/57DF / C2/5823) into the strip $7E:5E00 and laid by C2/FBB4 at BG1 (6, 21) and (6, 23). The prompt's figure:
@@ -121,14 +122,14 @@ void CtMenuExchPrompt(uint8_t* m, const uint8_t* rom, long romLen) {
 // in the carry -- Y = `$51`, and while Y < $20: `$9240,Y = $FF:F759,X + $00 + C` (the first sum takes the ASL's carry, the rest
 // the CPY's clear one), X += 4, Y += 2.
 void CtMenuExchWaveTick(uint8_t* m, const uint8_t* rom, long romLen) {
-  if (!m || !rom || romLen < 0x3FF7D8) return;
+  if (!m || !rom || romLen < ROM_EXCHANGE_WAVE_TBL + 0x7F) return;
   m[MR_FORM_WAVE_PHASE]++; m[MR_FORM_WAVE_TICK]++;                                        // 3FF719-3FF71C
   if (!(m[MR_FORM_WAVE_TICK] & 3)) { m[MR_BG3_HOFS]++; m[MR_BG3_VOFS]--; m[MR_FORM_WAVE_PHASE] -= 2; }   // 3FF71F-3FF72F
   int base = m[MR_BG3_HOFS] | (m[MR_BG3_HOFS + 1] << 8);                         // 3FF734-3FF737
   int w = m[MR_FORM_WAVE_PHASE] | (m[MR_FORM_WAVE_TICK] << 8), c = (w >> 15) & 1;         // 3FF739-3FF73C ASL A
   int x = (w << 1) & 0x3E, y = m[MR_ZERO_WORD] | (m[MR_ZERO_WORD + 1] << 8);       // 3FF73D-3FF741
   while (y < 0x20) {                                               // 3FF743-3FF755
-    int v = (CtRomByte(rom, 0x400000L, (long)(0x3FF759 + x)) | (CtRomByte(rom, 0x400000L, (long)(0x3FF75A + x)) << 8)) + base + c;
+    int v = (CtRomByte(rom, 0x400000L, (long)(ROM_EXCHANGE_WAVE_TBL + x)) | (CtRomByte(rom, 0x400000L, (long)(ROM_EXCHANGE_WAVE_TBL + 1 + x)) << 8)) + base + c;
     m[MR_FORM_WAVE_HOFS + y] = (uint8_t)v; m[MR_FORM_WAVE_HOFS + 1 + y] = (uint8_t)(v >> 8);
     c = 0; x += 4; y += 2;
   }
@@ -138,13 +139,13 @@ void CtMenuExchWaveTick(uint8_t* m, const uint8_t* rom, long romLen) {
 // makes when one is due (`due`, from field_menu.c's schedule of the task). menu2_form_screen.md.
 static void mExchWaveTable(const uint8_t* m, const uint8_t* rom, long romLen, int due, uint8_t* out) {
   memcpy(out, m + MR_FORM_WAVE_HOFS, 32);
-  if (!due || !rom || romLen < 0x3FF7D8) return;
+  if (!due || !rom || romLen < ROM_EXCHANGE_WAVE_TBL + 0x7F) return;
   uint8_t f10 = (uint8_t)(m[MR_FORM_WAVE_PHASE] + 1), f11 = (uint8_t)(m[MR_FORM_WAVE_TICK] + 1), d0c = m[MR_BG3_HOFS];   // FF/F716 on copies
   if (!(f11 & 3)) { d0c++; f10 -= 2; }
   int base = d0c | (m[MR_BG3_HOFS + 1] << 8), w = f10 | (f11 << 8), c = (w >> 15) & 1;
   int x = (w << 1) & 0x3E, y = m[MR_ZERO_WORD] | (m[MR_ZERO_WORD + 1] << 8);
   while (y < 0x20) {
-    int v = (CtRomByte(rom, 0x400000L, (long)(0x3FF759 + x)) | (CtRomByte(rom, 0x400000L, (long)(0x3FF75A + x)) << 8)) + base + c;
+    int v = (CtRomByte(rom, 0x400000L, (long)(ROM_EXCHANGE_WAVE_TBL + x)) | (CtRomByte(rom, 0x400000L, (long)(ROM_EXCHANGE_WAVE_TBL + 1 + x)) << 8)) + base + c;
     out[y] = (uint8_t)v; out[y + 1] = (uint8_t)(v >> 8);
     c = 0; x += 4; y += 2;
   }

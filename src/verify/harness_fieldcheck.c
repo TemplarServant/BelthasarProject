@@ -3,6 +3,7 @@
 #include <time.h>
 #include <stdlib.h>
 #include <string.h>
+#include "field_ops.h"
 #include "ct_cpu_infra.h"
 #include "dma.h"
 #include "ct_shadow.h"
@@ -814,7 +815,7 @@ int runCheckDir(const char* romPath) {
     for (int idx = 0; idx < 0x80; idx += 2) {
       int ip = r[FV_OBJ_IP + idx] | (r[FV_OBJ_IP + 1 + idx] << 8);   // per-actor event-script IP
       int oa = 0x12001 + ip;                               // $7F2001 + IP (opcode address)
-      if (oa + 2 >= 0x20000 || r[oa] != 0xA0) { pHave[idx] = 0; continue; }  // only the move-toward-target cmd
+      if (oa + 2 >= 0x20000 || r[oa] != FOP_MOVE_TO_TILE) { pHave[idx] = 0; continue; }  // only the move-toward-target cmd
       int dx = (int8_t)(r[oa + 1] - r[MR_FIELD_OBJ_X + 1 + idx]);      // tgtX - curX (high bytes), this frame
       int dy = (int8_t)(r[oa + 2] - r[MR_FIELD_OBJ_Y + 1 + idx]);      // tgtY - curY
       int sp = r[FV_OBJ_SPEED + idx];

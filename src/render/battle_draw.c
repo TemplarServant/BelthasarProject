@@ -7,6 +7,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <math.h>
+#include "rom_tables.h"
 #include "battle_ram.h"
 #include "romview.h"
 #include "ct_vm.h"
@@ -87,7 +88,7 @@ static void battleHudRenderStrip(uint8_t* fb, const uint8_t* mem, const uint8_t*
   //    CC/E1B0). The tiles are the field window's (F0..FF and 3FC..3FF of the $1000 char base, palette 0), coloured
   //    from the live page $2200, then channel 5's colour math ($C948). disasm/notes/battle_hud_render.md.
   long romLen = 0; const uint8_t* rom = CtBattleRom(&romLen);
-  const uint8_t* winTiles = CtRomPtr(rom, romLen, 0x3F9E10L + (long)(mem[BR_CONFIG_CURSOR_MEMORY] & 7) * 0x280, 0x280);   // C0/6E5C's source
+  const uint8_t* winTiles = CtRomPtr(rom, romLen, ROM_WINDOW_TILES + (long)(mem[BR_CONFIG_CURSOR_MEMORY] & 7) * 0x280, 0x280);   // C0/6E5C's source
   uint8_t mathOp[CT_BHUD_H], mathFix[CT_BHUD_H][3];
   {
     int sy0 = CT_BHUD_Y0 + g_bhudStripDy, acc = 0, ind = 0, n = 0, rep = 0, a = 0xC948;
@@ -371,8 +372,8 @@ static const uint16_t* battleFlashPalFor(const CtBattleHost* h, int idx) {
     long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
     row4[0] = 0;
     for (int k = 1; k < 16; k++)
-      row4[k] = k <= 12 ? (uint16_t)(CtRomByte(rom, 0x400000L, 0x114D90L + 2 * (k - 1)) |
-                                     (CtRomByte(rom, 0x400000L, 0x114D90L + 2 * (k - 1) + 1) << 8)) : 0xFFFF;
+      row4[k] = k <= 12 ? (uint16_t)(CtRomByte(rom, 0x400000L, ROM_FLASH_COLOURS + 2 * (k - 1)) |
+                                     (CtRomByte(rom, 0x400000L, ROM_FLASH_COLOURS + 2 * (k - 1) + 1) << 8)) : 0xFFFF;
     return row4;
   }
   for (int k = 0; k < 16; k++) row4[k] = (uint16_t)(h->fxCgram[(128 + 64 + k) * 2] | (h->fxCgram[(128 + 64 + k) * 2 + 1] << 8));
@@ -768,7 +769,7 @@ static uint16_t battleMsgWindowWord(int row, int col) {
 }
 static void battleMsgWindowDraw(uint8_t* fb, const uint8_t* mem, const uint8_t* tiles, int top) {
   long romLen = 0; const uint8_t* rom = CtBattleRom(&romLen);
-  const uint8_t* frame = CtRomPtr(rom, romLen, 0x3F9E10L + (long)(mem[BR_CONFIG_CURSOR_MEMORY] & 7) * 0x280, 0x280);   // the Window Color's tiles
+  const uint8_t* frame = CtRomPtr(rom, romLen, ROM_WINDOW_TILES + (long)(mem[BR_CONFIG_CURSOR_MEMORY] & 7) * 0x280, 0x280);   // the Window Color's tiles
   int below = (top == CT_BRESULT_Y_BOTTOM);
   int r1 = below ? 0xCA02 : 0xCA06, r3 = below ? 0xCA0E : 0xCA12;
   int h1 = (mem[r1] | (mem[r1 + 1] << 8)) & 0x3FF, v1 = (mem[r1 + 2] | (mem[r1 + 3] << 8)) & 0x3FF;
@@ -1230,9 +1231,9 @@ static int battleObjPcRuns(const uint8_t* mem, int group, int cmb) {
   if (!rr) return 0;
   if (group == 0) {                                               // CF/E404-E473 on `$A4` = 0: $64AD x $100 -> $0080,
     for (int r = 0; r < 2; r++) {                                 //   $66AD x $500 -> $0180 (the three seats)
-      const int by = battleObjRd16(rr, 0x0CF977L + r * 8);
+      const int by = battleObjRd16(rr, ROM_OBJ_UPLOAD_BYTES + r * 8);
       if (r == 1 && !by) break;                                   // CF/E45B: no second run
-      battleObjShip(mem, battleObjRd16(rr, 0x0CF957L + r * 8), -1, battleObjRd16(rr, 0x0CF967L + r * 8), by);
+      battleObjShip(mem, battleObjRd16(rr, ROM_OBJ_UPLOAD_SRC + r * 8), -1, battleObjRd16(rr, (long)ROM_OBJ_UPLOAD_VRAM + r * 8), by);
     }
     return 1;
   }
@@ -1248,8 +1249,8 @@ static int battleObjPcRuns(const uint8_t* mem, int group, int cmb) {
       if (type == 2)                                              // CC/EF50-EF92 (combatant 3 only: $6BAD / $71AD) and
         battleObjShip(mem, r ? 0x72AD : 0x70AD, -1, r ? 0x0780 : 0x0680, r ? 0x500 : 0x100);   //   CC/EF94-EFCD, the rest
       else
-        battleObjShip(mem, battleObjRd16(rr, 0x0CF987L + r * 0x16 + cmb * 2), -1, battleObjRd16(rr, 0x0CF9B3L + r * 0x16 + cmb * 2),
-                      battleObjRd16(rr, 0x0CF9DFL + r * 0x0A + type * 2));
+        battleObjShip(mem, battleObjRd16(rr, ROM_CMB_UPLOAD_SRC + r * 0x16 + cmb * 2), -1, battleObjRd16(rr, ROM_CMB_UPLOAD_VRAM + r * 0x16 + cmb * 2),
+                      battleObjRd16(rr, ROM_CMB_UPLOAD_BYTES + r * 0x0A + type * 2));
     }
     return 1;
   }
@@ -1269,18 +1270,18 @@ static void battleObjDissolveLevels(const uint8_t* mem, int cmb, int levels, int
   int vw = 0, by = 0;
   if (!rr || cmb < 3 || cmb >= 11 || levels < 0 || !CtBattleDissolveRegion(cmb, mem[BR_CELL_LAYOUT + cmb] & 7, &vw, &by)) return;
   const int chunk = mem[BR_VRAM_POST_WIDE] ? 0x1000 : 0x400;               // CD/3EF8 `LDA $CE0F / BEQ`
-  const int stepv = CtRomByte(rr, 0x400000L, 0x0EEFEAL + (mem[BR_DISSOLVE_STEP_SEL] & 7));   // CD/0121-012B
+  const int stepv = CtRomByte(rr, 0x400000L, ROM_DISSOLVE_STEPS + (mem[BR_DISSOLVE_STEP_SEL] & 7));   // CD/0121-012B
   uint16_t mask[2 * BT_DISSOLVE_LEVELS]; int row[2 * BT_DISSOLVE_LEVELS];
   uint8_t v = 0;                                                  // CD/00C7 `STZ $CCFF`
   for (int k = 0; k < 2 * BT_DISSOLVE_LEVELS; k++) {
     v = (uint8_t)(v + stepv);
-    mask[k] = (uint16_t)battleObjRd16(rr, 0x0EF1C2L + 2 * (v & 7));   // CD/0135-013E
+    mask[k] = (uint16_t)battleObjRd16(rr, ROM_DISSOLVE_MASKS + 2 * (v & 7));   // CD/0135-013E
     row[k] = (v & 0x38) >> 3;                                     // CD/0141-0146 (bytes / 2: the row's word)
   }
   int t = mem[BR_CELL_LAYOUT + cmb];
   if (t == 2 && cmb == 6) t = 5;                                  // CD/0113 CMP #02 / CPX #0006 / LDA #05
   for (int run = 0; run < 2; run++) {
-    const long e = 0x0EF192L + (long)((t * 8) & 0xFF) + run * 4;  // CD/0156-016E
+    const long e = ROM_DISSOLVE_RUNS + (long)((t * 8) & 0xFF) + run * 4;  // CD/0156-016E
     const int off = battleObjRd16(rr, e), cnt = battleObjRd16(rr, e + 2);
     for (int k = 0; k < cnt; k++) {
       const int b = off + k * 0x20, w0 = vw + b / 2;              // the tile's byte in the region, its VRAM word
@@ -1310,13 +1311,13 @@ static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
     // from 278, the sheet $7E:2D00 at $1800 from 279 (step 3, CtBattleBootSheetFrame): steps 1 and 2 two and one frame
     // before it.
     if (cmb == 1) {                                               // CC/E047-E0A1 (after FF:8C60 x $1000 -> $5800, BG)
-      battleObjShip(mem, 0, 0x115EC2L, 0x0060, 0x40);             //   the selection bracket's corner, names 06 07
-      battleObjShip(mem, 0, 0x115E82L, 0x0020, 0x40);             //   the ground shadow, names 02 03
+      battleObjShip(mem, 0, ROM_BRACKET_TILES, 0x0060, 0x40);             //   the selection bracket's corner, names 06 07
+      battleObjShip(mem, 0, ROM_BATTLE_SHADOW_TILE, 0x0020, 0x40);             //   the ground shadow, names 02 03
     } else if (cmb == 2) {                                        // CC/E0EB-E147 (between the strip's BG uploads)
-      battleObjShip(mem, 0, 0x115F02L, 0x0160, 0x40);             //   names 16 17
-      battleObjShip(mem, 0, 0x115F02L, 0x0120, 0x40);             //   names 12 13
-      battleObjShip(mem, 0, 0x3F9CF0L, 0x0000, 0x40);             // CC/E1A9 JSR CC/E22E: the target hand, names 00 01
-      battleObjShip(mem, 0, 0x3F9D30L, 0x0100, 0x40);             //   ...and 10 11
+      battleObjShip(mem, 0, ROM_BLANK_UI_TILES, 0x0160, 0x40);             //   names 16 17
+      battleObjShip(mem, 0, ROM_BLANK_UI_TILES, 0x0120, 0x40);             //   names 12 13
+      battleObjShip(mem, 0, ROM_HAND_TILES_TOP, 0x0000, 0x40);             // CC/E1A9 JSR CC/E22E: the target hand, names 00 01
+      battleObjShip(mem, 0, ROM_HAND_TILES_BOTTOM, 0x0100, 0x40);             //   ...and 10 11
     }
     return;
   }
@@ -1347,7 +1348,7 @@ static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
       int t = mem[BR_CELL_LAYOUT + cmb];
       if (t == 2 && cmb == 6) t = 5;                              // CD/0113 CMP #02 / CPX #0006 / LDA #05
       for (int run = 0; rr && run < 2; run++) {
-        long e = 0x0EF192L + (long)((t * 8) & 0xFF) + run * 4;
+        long e = ROM_DISSOLVE_RUNS + (long)((t * 8) & 0xFF) + run * 4;
         int off = CtRomByte(rr, 0x400000L, e) | (CtRomByte(rr, 0x400000L, e + 1) << 8);
         int cnt = CtRomByte(rr, 0x400000L, e + 2) | (CtRomByte(rr, 0x400000L, e + 3) << 8);
         for (int k = 0; k < cnt; k++) {
@@ -1575,11 +1576,11 @@ static void battleDissolveLivePal(const CtBattleHost* h, int cmb, uint16_t* out)
 static void battleDissolveMatrix(const uint8_t* mem, uint8_t D[8][8]) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   memset(D, 0xFF, 64);
-  int stepv = CtRomByte(rom, 0x400000L, 0x0EEFEAL + (mem ? (mem[BR_DISSOLVE_STEP_SEL] & 7) : 7));
+  int stepv = CtRomByte(rom, 0x400000L, ROM_DISSOLVE_STEPS + (mem ? (mem[BR_DISSOLVE_STEP_SEL] & 7) : 7));
   uint8_t v = 0;
   for (int k = 0; k < 2 * BT_DISSOLVE_LEVELS; k++) {
     v = (uint8_t)(v + stepv);
-    int m = CtRomByte(rom, 0x400000L, 0x0EF1C2L + 2 * (v & 7)), y = (v >> 3) & 7;   // the mask's low byte (plane 0)
+    int m = CtRomByte(rom, 0x400000L, ROM_DISSOLVE_MASKS + 2 * (v & 7)), y = (v >> 3) & 7;   // the mask's low byte (plane 0)
     for (int x = 0; x < 8; x++)
       if (!(m >> (7 - x) & 1) && D[y][x] == 0xFF) D[y][x] = (uint8_t)(k >> 1);
   }
@@ -1721,7 +1722,7 @@ static void battleDissolveRender(CtFramePieces* fp, const uint8_t* mem, const Ct
 static const uint8_t* battleFxGlyph(int k) {
   static uint8_t t[32];
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  for (int i = 0; i < 16; i++) { t[i] = CtRomByte(rom, 0x400000L, 0x114C80L + 16L * k + i); t[16 + i] = 0; }
+  for (int i = 0; i < 16; i++) { t[i] = CtRomByte(rom, 0x400000L, ROM_POPUP_GLYPHS + 16L * k + i); t[16 + i] = 0; }
   return t;
 }
 // The OBJ palette row `row` as the battle's NMI uploaded it (CF/E3C0; h->fxCgram).

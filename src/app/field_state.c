@@ -2,6 +2,7 @@
 // a scene's free, the title sequence's sound mailbox, the location song's lookup, the X-menu resume snapshot, the
 // loader's menu host, the window wipe's per-line window 2 and the wide picture's assembly. Moved out of field.c
 // unchanged (docs/ROADMAP.md D8).
+#include "rom_tables.h"
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)
 #include "SDL.h"
 #include <stdio.h>
@@ -245,7 +246,7 @@ uint8_t fieldSoundPort(void* ctx, int k) {
 }
 int fieldLocationSong(int loc) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  long rec = 0x360000L + (long)loc * 14;              // HiROM: bank $F6 -> file (0xF6-0xC0)<<16
+  long rec = ROM_LOCATION_RECS + (long)loc * 14;              // HiROM: bank $F6 -> file (0xF6-0xC0)<<16
   if (!rom || rec >= rl) return -1;                   // no ROM -> same as "declined": leave $29AE alone
   uint8_t song = FR(rec);
   return (song & 0x80) ? -1 : song;                   // C0/1B7D BMI

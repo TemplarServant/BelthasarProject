@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include "rom_tables.h"
 #include "battle.h"      // CtBattleRom
 #include "romview.h"
 #include "host_text.h"   // tbWinPx / tbWinH, g_winIdx
@@ -57,12 +58,12 @@ uint8_t g_winRom[256 * 80 * 3];
 int g_winRomColour = -1;
 void fieldWindowFromRom(const uint8_t* s) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  if (!s || !CtRomPtr(rom, rl, 0x3F9E10L, 8 * 0x280) || !CtRomPtr(rom, rl, 0x3FB210L, 0x80)) return;   // no ROM: the lift stays
+  if (!s || !CtRomPtr(rom, rl, ROM_WINDOW_TILES, 8 * 0x280) || !CtRomPtr(rom, rl, ROM_WINDOW_COLOURS, 0x80)) return;   // no ROM: the lift stays
   int v = s[BR_CONFIG_CURSOR_MEMORY] & 7;
   if (v == g_winRomColour) return;
   uint16_t map[320]; fieldWin29F7(map);                           // C0/29F7
-  const uint8_t* tl = CtRomPtr(rom, rl, 0x3F9E10L + (long)v * 0x280, 0x280);   // C0/6E5C's source
-  const uint8_t* cw = CtRomPtr(rom, rl, 0x3FB210L + (long)v * 16, 16);   // C0/70E9: colour p of row 0 = word p of the record
+  const uint8_t* tl = CtRomPtr(rom, rl, ROM_WINDOW_TILES + (long)v * 0x280, 0x280);   // C0/6E5C's source
+  const uint8_t* cw = CtRomPtr(rom, rl, ROM_WINDOW_COLOURS + (long)v * 16, 16);   // C0/70E9: colour p of row 0 = word p of the record
   for (int y = 0; y < 80; y++) {
     int ramp = (y >= 79) ? 0 : (y < 40) ? 8 - y / 5 : -((y - 40) / 5);
     for (int x = 0; x < 256; x++) {

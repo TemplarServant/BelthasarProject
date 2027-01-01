@@ -1,6 +1,7 @@
 // menu_shop_pic.c - the drawer of the shop (screen $0C; docs/DECOUPLING_PLAN.md, phase P3). It reads its frame part
 // (frame.h CtFrameShop) alone, filled once a frame by menu_shop.c's CtMenuShopFill.
 #include <string.h>
+#include "rom_tables.h"
 #include "romview.h"
 #include "menu.h"
 #include "tables/menu_chrome.h"       // the BG2 chrome's tiles and colours
@@ -53,8 +54,8 @@ static void sbNum(ShopBg1* b, int col, int row, uint32_t v, int digits, int attr
 }
 // C2/F2DC: the 11-byte name record $CC:0B5E + 11*id (its first byte is the category icon glyph).
 static void sbItemName(ShopBg1* b, const CtMenuHost* h, int col, int row, int id, int attr) {
-  if (!h->rom || h->romLen < 0x0C0B5EL + 11L * 256) return;
-  sbCodes(b, col, row, CtRomPtr(h->rom, h->romLen, 0x0C0B5EL + 11L * (id & 0xFF), 11), 11, attr);
+  if (!h->rom || h->romLen < ROM_ITEM_NAMES + 11L * 256) return;
+  sbCodes(b, col, row, CtRomPtr(h->rom, h->romLen, ROM_ITEM_NAMES + 11L * (id & 0xFF), 11), 11, attr);
 }
 // The menu's string interpreter as the shop uses it (C2/ED31's `06` string command -> the $FF:C457 table, ids
 // $33-$3C): 00 end, 02 goto [word, relative to $2E00], 03 number [addr16, fmt, bank] (C2/F114), 04 include
@@ -93,9 +94,9 @@ static void sbRomStr(ShopBg1* b, const CtMenuHost* h, const CtFrameShop* f, long
   }
 }
 static long sbRomStrAddr(const CtMenuHost* h, int id) {                        // $FF:C457 word table
-  long t = 0x3FC457L + id * 2;
+  long t = ROM_MENU_STRING_PTRS + id * 2;
   if (!h->rom || h->romLen <= t + 1) return -1;
-  return 0x3F0000L + (CtRomByte(h->rom, 0x400000L, (long)(t)) | (CtRomByte(h->rom, 0x400000L, (long)(t + 1)) << 8));
+  return ROM_BANK_FF + (CtRomByte(h->rom, 0x400000L, (long)(t)) | (CtRomByte(h->rom, 0x400000L, (long)(t + 1)) << 8));
 }
 static int shopBg1V(const CtMenuHost* h, const CtFrameShop* f, int L, int col) {
   if (!f->equipLines && shopHdma(h, SHOP_HDMA_MODE_MAIN, 1, L) == 0x02 && col >= 1) {   // mode 2: entry col-1
