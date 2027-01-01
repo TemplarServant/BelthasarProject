@@ -4,6 +4,7 @@
 // 0 in $7F01EC).
 #include <stdio.h>
 #include "rom_tables.h"
+#include "timing_rule.h"
 #include "fx_ops.h"
 #include "ai_ops.h"
 #include "battle_ram.h"
@@ -5467,7 +5468,7 @@ int CtBattleTick(CtBattleHost* h, int endRequest) {
 // wait: CC/F058 `INC $98CA`, then CC/F05B waits for $98CA = 4 (the NMI's staged uploads CC/E000, steps 1-3, one an
 // NMI), then the #08 post and the seed: 1 + apu + 3 frames. A --battletest fixture (no post priced) moves by 11 frames.
 int battleRuleNmiOnHold(void) {
-  static int v = -1; if (v < 0) { const char* e = getenv("CT_ORACLE_NMION_HOLD"); v = !(e && *e == '0'); } return v;
+  return fieldRuleNmiOnHold();
 }
 // The combatants' OAM, as the compose built it and as the NMI uploaded it (disasm/notes/battle_picture_lags.md). The
 // frame service runs the walk stepper, the part link, then the compose (CF/E748 `JSR CF/EFAF`, CF/E761 `JSR CF/F9D3`,

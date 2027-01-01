@@ -1,6 +1,7 @@
 // field_scene.c - field.c's scene state helpers: a $C3 stage's picture and its wide/tall begin and end, the VRAM image's
 // seed, step and dumps, the gate warp's buffers, the entry's tilemap fill and a fight's sound posts.
 #include "rom_tables.h"
+#include "timing_rule.h"
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)
 #include "SDL.h"
 #include <stdio.h>
@@ -284,7 +285,7 @@ int fieldBattleBootPost(CtAudio* audio, CtScene* vm) {
   // ...and its background is the battle's: C1/0000 has set the battle's NMI up before the JSL, so the frames the upload
   // spans carry the battle NMI, its DMA and the battle's eight HDMA channels, not the field's (LD_BG[1]).
   // CT_ORACLE_NMION_HOLD=0 (measurement only) leaves the engine mode alone (battle.c battleBootBandArm).
-  { const char* e = getenv("CT_ORACLE_NMION_HOLD"); if (audio && !(e && *e == '0')) CtAudioSetEngineMode(audio, 1); }
+  if (audio && fieldRuleNmiOnHold()) CtAudioSetEngineMode(audio, 1);
   { uint8_t* bs = CtSceneMem7E(vm);
     fieldBattleSndPost(audio, bs, fightEntrySoundCmd(bs), 1); }   // C0/1BCE, C0/1BDF JSL $C7:0004
   return (int)g_battleSndFrames;

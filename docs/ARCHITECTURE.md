@@ -85,7 +85,8 @@ says beside the name what it does and where the cartridge keeps it.
 |---|---|
 | `boot.c` | The reset path: native-mode entry and the boot register init. |
 | `plain_post.c` | A sound command the game posts and has served at once: the hook the program with a sound machine sets. |
-| `timing_rule.c` | Which parts of the timing rule are on: its measurement switches, read once; the frame of a load in cycles and `CT_COSTBIAS`. |
+| `timing_rule.c` | Which parts of the timing rule are on: its measurement switches, read once; cycles to frames, on the CPU's clock and the beam's; `CT_COSTBIAS`. |
+| `load_clock.c` | The black frames the load of a room or of the world map takes: the work priced, with the sound driver's time of the posts inside it. |
 | `vwf.c` | Bank `$C2`'s proportional-text engine (`C2/57DF`, `C2/5823`). |
 
 ### `src/core/room`: a room
@@ -129,6 +130,7 @@ says beside the name what it does and where the cartridge keeps it.
 | File | Role |
 |---|---|
 | `fight_entry.c`, `fight_return.c` | A room's side of a fight: which of its objects are the enemies (`C0/0617`) and all the fight reads of the room (`C0/024C`, `fightEntryStage`); at the end the acknowledge, who stays and where (`C0/0715`), the outcome (`C0/0283`) and the room built again (`C0/0304`, `fieldBattleResume`). |
+| `fight_end.c` | The waits a fight ends with: the room's sounds put back (C0/1BE6), its reload and the five passes of the main loop it waits through (C0/0304). |
 | `fight_list.c` | The fight's draw list as the compose met it (`CF/E83A`): whose each OAM entry is, by combatant, kind and place in the run. |
 | `battle.c` | The battle module's core: boot and staging, the main loop, the ATB, the action pipeline, the exit back to the field. The rest of the module is split over the `battle_*.c` files below (`battle_module.h` is what each of them sees; `battle.h` the public interface; `battle_ram.h` names the battle's work-RAM bytes). The battle's picture (combatants, HUD strip, results box, popups) is drawn in `battle_draw.c`. |
 | `battle_effects.c` | The battle's effect layer: the effect program (bank CD) and its ops, the effect's sprites, the screen shake, the per-line scroll records, the palette fades, the windows and the colour math. `battle_effects.h` is what `battle.c` calls. |
@@ -314,6 +316,7 @@ says beside the name what it does and where the cartridge keeps it.
 | `battle_hd.c` | Which of a fight's figures take other art on the enlarged picture, and where they show. |
 | `field_hd.c` | Which of the field's figures take other art on the enlarged picture (every piece has to show what its ids name), those of the widescreen's sides and of the display's extra lines included, and where each sprite shows. The drawing is `hdraster.c`'s. |
 | `field_maphd.c` | The frame's map composed again at an art pack's scale, by the frame's own steps: the field, a fight's arena, the extra lines (a mod). |
+| `host_clock.c` | What of the cartridge's timing this run keeps: whether the sound processor stands for the console's, whether its time costs frames, the free sync and instant uploads options. |
 | `host_world.c` | The overworld in the Belthasar program: the frame's parts its picture is drawn from and its sound calls. The overworld engine itself is `world.c`, its load `world_load.c`; `host_world.h` is what `field.c` calls, `field_host.h` what the host's parts use of `field.c`. |
 
 ### `src/verify`: the oracle harness and the development tools
