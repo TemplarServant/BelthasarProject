@@ -123,7 +123,7 @@ def run(argv, extra):
 
 # case: scene, the lead's place, the margins' plane (docs/WIDESCREEN.md: 0 BG1's high tiles, 2 its low ones, 3 BG2's, 4 BG3's),
 # the priority of the pattern's tiles, the BG3 flags (widext.h; 4: the table the Steam release draws see-through, 06B's)
-MARGINS = {'margin-low': (27, 2, 47, 2, 0, 0), 'margin-high': (27, 253, 47, 0, 1, 0), 'margin-bg2': (27, 2, 47, 3, 0, 0),
+MARGINS = {'margin-low': (27, 2, 47, 2, 0, 0), 'margin-high': (113, 2, 47, 0, 1, 0), 'margin-bg2': (27, 2, 47, 3, 0, 0),
            'margin-bg3': (27, 253, 47, 4, 0, 0), 'omen': (107, 128, 128, 2, 0, 4)}
 
 
@@ -132,6 +132,8 @@ def margins_file(path, loc, plane, prio, flags, w=28, h=64, cell=1, flat=0):    
     chip = bytes(flat or 1 + (x + y) // 2 % 3 for y in range(8) for x in range(8))
     planes = [0] * (5 * w * h)
     planes[plane * w * h:(plane + 1) * w * h] = [cell] * (w * h)
+    if prio:                                           # (one tile everywhere would be a fill, under the sprites: field_wide.c)
+        planes[plane * w * h] = cell + 1
     corner = struct.pack('<HBB', 0, 2, 4 * prio)
     with open(path, 'wb') as f:
         f.write(b'CTWD' + struct.pack('<IIII', 4, 1, 1, 0) + b'\0' + chip * 128)

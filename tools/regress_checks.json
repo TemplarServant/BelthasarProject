@@ -3132,9 +3132,9 @@
       "note_pass": "Crono walks out of the forest into the overworld headlessly, and the entry reproduces the user's own owsong line byte for byte",
       "mutations": [
         {
-          "file": "src/app/field.c",
-          "find": "    if (fm->f.vm) fm->lead.plane = CtSceneMem7E(fm->f.vm)[0x0155] & 3;\n    else if (z >= 0) fm->lead.plane = z & 3; }",
-          "replace": "    if (fm->f.vm) CtSceneMem7E(fm->f.vm)[0x0155] = (uint8_t)fm->lead.plane;   /*MUT: back to the scene record's spawnZ*/\n    else if (z >= 0) fm->lead.plane = z & 3; }",
+          "file": "src/core/room/lead_collide.c",
+          "find": "    ram[FR_LEAD_PLANE] = vw ? vw[FR_LEAD_PLANE] : (uint8_t)*pz; }",
+          "replace": "    ram[FR_LEAD_PLANE] = 0; (void)vw; }   /* MUT: the scene's $0155 is not read */",
           "why": "the Z plane comes from spawnZ again -- the player cannot move at all"
         }
       ]
@@ -17488,9 +17488,9 @@
       "notes": "OUR ENGINE, UNAIDED. lockstep-forest-hop-crossing crosses the same exit, but only because CT_FIELDLOCK injects the oracle's lead position over ours every frame -- so it grades what happens ACROSS the hop, never our ability to REACH it. Without the oracle this drive used to end `play: goto FAILED -- stuck at (19,46)`: every step south refused, the exit unreachable, and the whole overworld untestable by our own engine.\nTHE CAUSE WAS A SEED, NOT COLLISION. $0155 is the player's Z PLANE -- collision.c reads it as `plane`, C0/9C5C writes it back, and a location load defaults it to 1 (C0/0C4C LDA #01 / STA $55). It is a plain WRAM byte, so an oracle state carries it; but `pz` is a C-side mirror that kept the SCENE'S SPAWN plane, and field.c pushes pz into $0155 before every collision call, so frame 1 overwrote the seeded value with a stale one. The lead was then walking plane 0 while standing on plane 1 (foot tile (19,46) reads zb=01) and C0/881E refused every step. --loadwram now adopts $0155 with the position it already adopts.\n⚠ THE FIRST PROBE POINTED THE WRONG WAY: CT_DRIVEDBG said `gate=1` and the tile was `walkable=1`, so it read as neither the control gate nor the map. Both were true and both were irrelevant -- fieldTileWalkable is not the test the real path runs (fieldPlayerCollide -> CtPlayerControl, the ROM's own feelers). The probe now prints the foot tile, the tile being stepped into, and their raw shp/zb bytes, which is what made the plane mismatch visible.\nThe pinned arrival (280,280) is the same cell the ORACLE lands on in the lockstep run, so this is not merely 'it moved' -- it reached the right place. No frame numbers are pinned. || MOVED 2026-10-22 TO THE RECIPE TWIN (saves/forest_exit.lakewram = tools/recipes/fxr_forest_alone.json + 'Right 6, Down 14'; the owner's capture is retired): the port walks out unaided and lands on world 0's cell (280,280), as on the capture.",
       "mutations": [
         {
-          "file": "src/app/field_setup.c",
-          "find": "          fm->lead.plane = wram[FR_LEAD_PLANE] & 3;",
-          "replace": "          /* MUT: the seeded player plane is ignored */",
+          "file": "src/core/room/lead_collide.c",
+          "find": "    ram[FR_LEAD_PLANE] = vw ? vw[FR_LEAD_PLANE] : (uint8_t)*pz; }",
+          "replace": "    ram[FR_LEAD_PLANE] = 0; (void)vw; }   /* MUT: not the load's plane, not the seed's $0155 */",
           "why": "--loadwram goes back to ignoring the state's $0155, so the lead walks the wrong plane and the exit is unreachable again"
         }
       ]
@@ -39755,7 +39755,7 @@
         {
           "file": "src/app/field_worldloop.c",
           "find": "} else worldPassStream(&fm->world.run, &fm->world.data, owBootstrapObjects() ? CtWorldHasLead(fm->world.data.wram) : 1);",
-          "replace": "} else { worldPassStream(&fm->world.run, &fm->world.data, owBootstrapObjects() ? CtWorldHasLead(fm->world.data.wram) : 1); if (!CtWorldHasLead(fm->world.data.wram)) owLeadSlotVisit(&g_owLead); }   /* MUT: the lead's pose machine on any world */",
+          "replace": "} else { worldPassStream(&fm->world.run, &fm->world.data, owBootstrapObjects() ? CtWorldHasLead(fm->world.data.wram) : 1); if (!CtWorldHasLead(fm->world.data.wram)) CtWorldLeadAnimFrame(fm->world.data.wram, -1, 1, 0); }   /* MUT: the lead's pose machine on any world */",
           "why": "with no $3404 block the lead's pose machine falls back to $0D70, the scene's script object, and puts the stand / idle pose on it"
         }
       ],
@@ -57931,7 +57931,7 @@
       ],
       "timeout_s": 300,
       "note_pass": "the native frames-between drawer (a mod) keeps a figure whole over the Steam margins, under their high layer, and the glow's lowest row of loc 06B the band's, as the composed frame",
-      "notes": "2026-12-23 (issue #441; MODS, outside the ROM mandate). The frame draws a figure past the room's edge over the margins' low layers; the frames between took the margin's pixel there from the frame -- with the figure in it -- or none, so the part of the figure past the edge was cut and a hole stood in its place. CtMotFrame.world / .under now keep the margin under a sprite. The margins file is made by the check (a plain pattern on one plane; no data of the Steam release). Before: margin-low 36500 px, -bg2 36500, -bg3 28500 over 500 frames; -high 0 (the margins' high layer covers the figure in the frame as well: it guards that rule). omen: the bake gives the glow's lowest row to the air's band (CtFieldSceneSetGlowBand), the drawer did not: 256 px a frame. With the player's own ct_wide.dat the lead was put at 391 places on the side edges of the rooms with margins: 126 differed before, 0 now. margin-walk: the lead walks off both edges of scene 113, the pictures at t = 128 with the ROM's figures against the same art drawn again as a pack's, whose drawer keeps the margin by itself: they are one picture (22 of 72 differ when the frame does not record the margin under a sprite). Not graded: a figure in front of the margins' high layer (OBJ priority 3).",
+      "notes": "2026-12-23 (issue #441; MODS, outside the ROM mandate). The frame draws a figure past the room's edge over the margins' low layers; the frames between took the margin's pixel there from the frame -- with the figure in it -- or none, so the part of the figure past the edge was cut and a hole stood in its place. CtMotFrame.world / .under now keep the margin under a sprite. The margins file is made by the check (a plain pattern on one plane; no data of the Steam release). Before: margin-low 36500 px, -bg2 36500, -bg3 28500 over 500 frames; -high 0 (the margins' high layer covers the figure in the frame as well: it guards that rule). omen: the bake gives the glow's lowest row to the air's band (CtFieldSceneSetGlowBand), the drawer did not: 256 px a frame. With the player's own ct_wide.dat the lead was put at 391 places on the side edges of the rooms with margins: 126 differed before, 0 now. margin-walk: the lead walks off both edges of scene 113, the pictures at t = 128 with the ROM's figures against the same art drawn again as a pack's, whose drawer keeps the margin by itself: they are one picture (22 of 72 differ when the frame does not record the margin under a sprite). 2027-01-01: margin-high stood on a margin of one tile, which is a fill and under the sprites, so its fault survived; it is scene 113 with two tiles now, a figure of priority 2 under the high layer and one of priority 3 over it.",
       "mutations": [
         {
           "file": "src/app/field_tall.c",

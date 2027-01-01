@@ -906,8 +906,8 @@ void fieldSeedFromLoadWram(FieldMain* fm) {
           fm->lead.px = lx / 16.0; fm->lead.py = ly / 16.0;                             // real lead position (oracle states do; a hand-
           fm->camSeeded = 1;                                              // built seed leaves $1800 zero -> keep the scene's
           // ...and the plane the lead stands on. $0155 is the player's z (collision.c's `plane`, written back
-          // by C0/9C5C, defaulted to 1 by the location load at C0/0C4C LDA #01 / STA $55). `pz` is the host's
-          // mirror, and the host pushes it into $0155 before every collision call, so it must take the seed's value.
+          // by C0/9C5C, defaulted to 1 by the location load at C0/0C4C LDA #01 / STA $55). `lead.plane` is the host's
+          // mirror: the collision reads $0155 itself (lead_collide.c).
           fm->lead.plane = wram[FR_LEAD_PLANE] & 3;
           // ...and the lead's facing. The A handler probes with the lead's own byte (C0/1ACA LDX $97 /
           // LDA $1600,X / ASL A / JSR C0/1CFC); `pfac` is the host's mirror of it.

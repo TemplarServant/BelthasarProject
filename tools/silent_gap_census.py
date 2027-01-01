@@ -206,7 +206,7 @@ def field(rom, use):
         test = re.search(r'int %s\(uint8_t operand\) \{(.*?)\}' % name, text, re.S).group(1)
         for e in (int(v) for v in re.findall(r'(?:0x1F\)|\be) == (\d+)', test)):
             modes |= {o for o in range(0x80) if o & 0x1F == e and not (o & 0x40 and '0x40' in test)}
-    own = {int(v) for v in re.findall(r'\bseq(?:Id|Entry) == (\d+)', flow)}                 # the race's two, the title
+    own = {int(v) for v in re.findall(r'\b(?:seqEntry|stage\.id) == (\d+)', flow)}                 # the race's two, the title
     own |= {int(v) for v in re.findall(r'case (\d+):', body_of(text, 'ctSeqEntry'))}          # the staff credits
     modes |= {o for o in range(0x80) if o & 0x1F in own}
     has['screen mode'], real['screen mode'] = modes, set(range(0xA0))
