@@ -2,6 +2,7 @@
 // scroll, the animation tick, the frame legs, a stage's title, the state round trip, a cold reset, the BG windows and
 // BG3 plane, the load's posts, the loader, the choice box, the fight's HUD, the battle test's shot and a stage end's
 // reboot.
+#include "textpack.h"
 #include "SDL.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -682,6 +683,9 @@ void fieldTextBoxFill(const FieldMain* fm, CtFrameTextBox* tb) {
 void fieldTextBoxDraw(FieldMain* fm) {
   const CtFrameTextBox* tb = &g_frame.textBox;
   if (!tb->on) return;
+  static CtFrameTextBox own;                                 // (a pack's words in the game's box, a mod: textpack.h)
+  own = *tb;
+  if (CtTextPackBox(&own, fm->text.table, fm->text.index, fm->f.vm)) tb = &own;
   int fdy = fillBoxBegin(fm->fb, tb->top, TB_H);
   drawTextBox(fm->fb, fm->font, tb);
   fillBoxEnd(fm->fb, fdy);

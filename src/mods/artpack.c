@@ -41,14 +41,14 @@ static int folderPackScale(const char* folder, const char** why) {
   if (!ctArtPathIs(folder, 1)) return 0;
   snprintf(path, sizeof path, "%s/pack.ini", folder);
   FILE* f = ctArtOpen(path);
-  const int soundOnly = (folderHas(folder, "music") || folderHas(folder, "sfx")) && !folderHas(folder, "field") && !folderHas(folder, "map");
-  *why = soundOnly ? NULL : "it has no pack.ini";
+  const int noPictures = (folderHas(folder, "music") || folderHas(folder, "sfx") || folderHas(folder, "texts")) && !folderHas(folder, "field") && !folderHas(folder, "map");
+  *why = noPictures ? NULL : "it has no pack.ini";
   if (!f) return 0;
   ini[fread(ini, 1, sizeof ini - 1, f)] = 0;
   fclose(f);
   for (char* l = !strncmp(ini, "\xEF\xBB\xBF", 3) ? ini + 3 : ini; l; l = strpbrk(l, "\r\n"), l = l ? l + 1 : NULL)
     if (scaleOf(l)) scale = scaleOf(l);
-  *why = scale || soundOnly ? NULL : "its pack.ini has no line scale=1, 2, 3 or 4";
+  *why = scale || noPictures ? NULL : "its pack.ini has no line scale=1, 2, 3 or 4";
   return scale;
 }
 // A name the options can keep (settings.c trims a line's ends) and the list can show (ImGui hides what follows ##).

@@ -276,6 +276,11 @@ static void namesKnow(const CtAssets* a) {
     }
   }
 }
+const char* CtMapArtPlace(const CtAssets* a, int loc) {
+  static const uint8_t* known;
+  if (known != a->data) { namesKnow(a); known = a->data; }
+  return loc >= 0 && loc < LOCATIONS ? s_name[loc] : "";
+}
 static int closeFile(FILE* f, int ok, const char* path) {  // (a cut one would stay: an export leaves what is there)
   if (f && fclose(f)) ok = 0;
   if (f && !ok) ctArtGone(path);
@@ -359,15 +364,15 @@ static int writeSheet(const char* path, int p, int chars, int scale, const uint8
   free(big);
   return ok;
 }
-static struct { int view, lz; } s_ours;                    // what dataOpen put in use (a running game has its own there, of the same file)
-static int dataOpen(CtAssets* a) {
+static struct { int view, lz; } s_ours;                    // what CtMapArtData put in use (a running game has its own there, of the same file)
+int CtMapArtData(CtAssets* a) {
   if (!CtAssetsOpen(a, ctArtDataFile())) { fprintf(stderr, "art pack: cannot open %s\n", ctArtDataFile()); return 0; }
   s_ours.view = !CtRomViewOn(); s_ours.lz = !ct_lz_has_assets(); s_known = 0;
   if (s_ours.view) CtRomViewUse(a);
   if (s_ours.lz) ct_lz_use_assets(a, NULL);
   return 1;
 }
-static void dataClose(CtAssets* a) {
+void CtMapArtDataDone(CtAssets* a) {
   if (s_ours.view) CtRomViewUse(NULL);
   if (s_ours.lz) ct_lz_use_assets(NULL, NULL);
   CtAssetsClose(a); s_known = 0;
@@ -375,7 +380,7 @@ static void dataClose(CtAssets* a) {
 int CtMapArtExport(const char* folder, int byLocation, int lo, int hi, int scale, int row, int* kept) {
   char path[CT_ART_PATH]; uint8_t want[PACKETS] = { 0 }, drawn[MOST]; int n = 0; CtAssets a;
   *kept = 0;
-  if (!dataOpen(&a)) return -1;
+  if (!CtMapArtData(&a)) return -1;
   packetsKnow(); namesKnow(&a);
   for (int i = lo; i <= hi && i < (byLocation ? LOCATIONS : PACKETS); i++) {
     uint8_t u[9];
@@ -399,7 +404,7 @@ int CtMapArtExport(const char* folder, int byLocation, int lo, int hi, int scale
     ok = ok && writeSheetText(folder, p, t, drawn);
     if (!ok) fprintf(stderr, "art pack: cannot write %s\n", path);
   }
-  free(t); dataClose(&a);
+  free(t); CtMapArtDataDone(&a);
   return ok ? n : -1;
 }
 
@@ -430,7 +435,7 @@ static int unseen(const Seen* t, int p, const Art* a) {
 int CtMapArtCheck(const char* folder) {
   char path[CT_ART_PATH], one[96] = ""; CtAssets a; int hidden = 0;
   const int scale = ctArtScaleOf(folder);
-  if (!scale || !dataOpen(&a)) return -1;
+  if (!scale || !CtMapArtData(&a)) return -1;
   memset(&s_check, 0, sizeof s_check);
   mapOpen(folder, scale);
   snprintf(path, sizeof path, "%s/map", folder);
@@ -450,6 +455,6 @@ int CtMapArtCheck(const char* folder) {
   printf("art pack: %s: scenery: %d sheets good (%d in colours of their own), %d refused\n", folder, s_map.good, s_map.own, s_map.refused);
   if (s_check.odd) printf("art pack: %d of map/ the game never looks for (a sheet is three digits and .png, or .row0 to .row7 and .png: map/list.txt has them all). The first: %s\n", s_check.odd, s_check.oddOne);
   if (hidden) printf("art pack: %d good sheets changed where no location's map shows them. The first: %s\n", hidden, one);
-  free(t); mapDrop(); s_map.turn = -1; dataClose(&a);
+  free(t); mapDrop(); s_map.turn = -1; CtMapArtDataDone(&a);
   return bad;
 }

@@ -8,6 +8,7 @@
 #include "field_vm.h"
 #include "menu_ram.h"
 #include "move.h"
+#include "field_op_len.h"
 
 // Script memory: global $7F0000, local $7F0200, system $7E0000; one CtWram for the whole process (a location change
 // never wipes it, disasm/notes/wram_lifetime.md sec. 1). The field order matters: a flat 128 KB image ($7E at [0,
@@ -240,7 +241,6 @@ extern int g_daRingPend, g_daObj, g_daSaveIdx; extern uint8_t g_daPreAC, g_daPre
 void ctAnimSyncActor(CtVmActor* a, const uint8_t* w, int x);
 extern int gHdmaBuilt;                        // the tables in $7F are a builder's (CtScenePubCounter)
 int legsOn(void);                             // the frame legs switch (frame_wiring.md)
-int opLen(const uint8_t* b, int o);         // an op's length at b[o]
 extern int gDrawGraded, gDrawTotal;         // (ct_vm_seed.c) the draw grade's counters
 extern int gE0CWait;                        // C0/21E1's entry 0C (C0/264F) waits
 extern int gTbResumeArmed;                  // the box machine's resume

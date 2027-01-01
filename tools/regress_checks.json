@@ -62454,7 +62454,7 @@
         },
         {
           "file": "src/mods/artpack.c",
-          "find": "*why = soundOnly ? NULL : \"it has no pack.ini\";",
+          "find": "*why = noPictures ? NULL : \"it has no pack.ini\";",
           "replace": "*why = \"it has no pack.ini\";",
           "why": "a pack of songs alone is no pack"
         },
@@ -62511,6 +62511,113 @@
           "find": "w->loopFrom = from; w->loopTo = to + 1;",
           "replace": "w->loopFrom = from; w->loopTo = to - 40;",
           "why": "the loop's end is not where the file says"
+        }
+      ]
+    },
+    {
+      "name": "text-pack-dialogue-in-the-games-time",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/text_pack_check.py"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "tools/text_pack_check.py"
+      ],
+      "expect": [
+        "text pack: 4341 boxes of dialogue written, 0 in files already there left as they are",
+        "text pack: 4341 boxes, 0 remarks",
+        "text-pack: box same: 199 pictures, 0 differ; the box ends the same",
+        "text-pack: box accents: 199 pictures, 54 differ, by 79 points at most, rows 138-158; the box ends the same",
+        "text-pack: box short: 199 pictures, 57 differ, by 1193 points at most, rows 140-167; the box ends the same",
+        "text-pack: decision same: 543 pictures, 0 differ; the box ends the same",
+        "text-pack: decision accents: 543 pictures, 217 differ, by 179 points at most, rows 17-174; the box ends the same",
+        "text-pack: decision short: 543 pictures, 222 differ, by 2508 points at most, rows 17-182; the box ends the same",
+        "text-pack: item same: 139 pictures, 0 differ; the box ends the same",
+        "text-pack: item accents: 139 pictures, 38 differ, by 7 points at most, rows 33-35; the box ends the same",
+        "text-pack: item short: 139 pictures, 47 differ, by 703 points at most, rows 33-44; the box ends the same",
+        "text-pack: typed spaces same: 159 pictures, 0 differ; the box ends the same",
+        "text-pack: typed spaces accents: 159 pictures, 86 differ, by 65 points at most, rows 138-142; the box ends the same",
+        "text-pack: typed spaces short: 159 pictures, 96 differ, by 1064 points at most, rows 140-168; the box ends the same",
+        "text-pack: item first: 1088 points differ with the box full, rows 18-44; the box ends the same",
+        "text pack: 18D000.txt line 2: a box is a number from 0 to 255 in brackets",
+        "text pack: 18D000.txt line 5: the box is in the file already",
+        "text pack: 18D000.txt line 6: words before any box",
+        "text pack: 18D000.txt line 12: a page has four lines: this one is not shown",
+        "text pack: 18D000.txt line 14: no such word in braces",
+        "text pack: 18D000.txt line 14: the game's font has no such letter",
+        "text pack: 18DD80.txt line 2: a zero byte: the file is not UTF-8 text, and none of it is read",
+        "text pack: 1EE300.txt.txt: a table is six digits and .txt: this file is not read",
+        "text pack: notes.txt: not a table's name, so not read",
+        "text pack: 18D000.txt box 001 page 1: a line is 440 points wide, and the window holds 240",
+        "text pack: 18D000.txt box 002: the game shows 2 pages of it, the file has fewer: the last stay the game's",
+        "text pack: 18D000.txt box 003: the game shows 2 pages of it, the file has more",
+        "text pack: 18D000.txt box 003 page 1: a line with the widest names is 306 points wide, and the window holds 240",
+        "text pack: 1EC000.txt box 001: the game shows 3 pages of it, the file has fewer: the last stay the game's",
+        "text pack: 4 boxes, 20 remarks"
+      ],
+      "pin": [
+        "^text pack: ",
+        "^text-pack: "
+      ],
+      "timeout_s": 300,
+      "notes": "The game's own dialogue exported and put on as a pack changes no picture of four boxes: one page, a decision of two, an item found (an empty first line), a line whose spaces are typed. Accents and shorter words change the box alone, and the box ends in the same state; each kind of line --pack-check refuses. Not graded: the other tables in play, and the treasure chests' box, which no pack changes.",
+      "mutations": [
+        {
+          "file": "src/mods/textpack.c",
+          "find": "  int left = seen >= all ? mine : (int)((int64_t)seen * mine / all), pos = 0;",
+          "replace": "  int left = mine, pos = 0;",
+          "why": "the page's words all at once"
+        },
+        {
+          "file": "src/mods/textpack.c",
+          "find": "if (b->linePos[k] < 0 && own.typed[k]) gone = k + 1;",
+          "replace": ";",
+          "why": "the page that turns loses letters as its lines go"
+        },
+        {
+          "file": "src/mods/textpack.c",
+          "find": "n < own.still[k] && i < len",
+          "replace": "i < len",
+          "why": "spaces the game types take no time"
+        },
+        {
+          "file": "src/render/host_text.c",
+          "find": "      if (mark && tb->band >= CT_TB_OPEN && y0 > top + 4) tbClipY0 = top + 4;\n",
+          "replace": "",
+          "why": "the first line's accents lose their top"
+        },
+        {
+          "file": "src/render/host_text.c",
+          "find": "    if ((c == 'i' || c == 'j') && r < 2) continue;\n",
+          "replace": "",
+          "why": "an i keeps its dot under the accent"
+        },
+        {
+          "file": "src/mods/textpack.c",
+          "find": "if (open && lines++ >= LINES)",
+          "replace": "if (0)",
+          "why": "a fifth line is let through"
+        },
+        {
+          "file": "src/mods/textpack.c",
+          "find": "if (b->linePos[k] < 0 && own.typed[k])",
+          "replace": "if (b->linePos[k] < 0)",
+          "why": "an empty first line is taken for a page that turns"
+        },
+        {
+          "file": "src/mods/textpack.c",
+          "find": "  if (strlen(in) != n) {",
+          "replace": "  if (0) {",
+          "why": "a zero byte ends the file unsaid"
+        },
+        {
+          "file": "src/mods/textpack.c",
+          "find": "w += TAG[t2].wide;",
+          "replace": "w += 0;",
+          "why": "names are measured as nothing"
         }
       ]
     },
