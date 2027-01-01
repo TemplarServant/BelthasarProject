@@ -174,11 +174,13 @@ static void shopDrawBg3(const CtMenuHost* h, uint8_t* fb, const CtFrameShop* f) 
 static void shopWords(const CtMenuHost* h, const CtFrameShop* f, ShopBg1* b) {
   if (!h->words) return;
   h->words->cells(&b->w[6][2], 12, 0);                                           // Buy, Sell, Equip
+  h->words->cells(&b->w[9][2], 12, 0);                                           // the purse's G
   h->words->cells(&b->w[13][2], 12, 0);                                          // the "Owned" and "Equipped" numbers' names
   h->words->cells(&b->w[16][2], 12, 0);
   for (int r = 0; r < f->rowN; r++) if (f->row[r].id) h->words->cells(&b->w[5 + 2 * r][15], 10, 1);
   if (!f->qtyOpen) return;
   h->words->cells(&b->w[55][16], 10, 1);
+  h->words->cells(&b->w[58][15], 16, 0);                                         // the total's G
   h->words->cells(&b->w[61][15], 16, 0);                                         // Attack, Defense
 }
 

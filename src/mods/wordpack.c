@@ -83,18 +83,20 @@ typedef struct Label { const char* own; int room; const char* where; } Label;
 #define ALL ", every menu"
 #define SHEET ", the Equip menu and the shop"
 #define SAVES ", the Save and Load menus"
+#define COLON "; the game puts its : after it"
+#define MIDDLE "; the blanks before it bring it to the middle"
 static const Label LABEL[] = {
   { "LV", 2, ALL }, { "HP", 2, ALL }, { "MP", 3, ALL }, { "TIME", 5, ", the Equip, Save and Load menus" }, { "G", 1, ALL },
   { "LEVEL", 5, ", the Equip menu" }, { "PWR.", 4, SHEET }, { "SPD.", 5, SHEET }, { "HIT", 4, SHEET }, { "EV.", 5, SHEET }, { "MAG.", 4, SHEET },
   { "STAM.", 5, SHEET }, { "M DEF.", 11, SHEET }, { "EXP", 6, ", the Equip menu" }, { "NEXT", 6, ", the Equip menu" },
   { "Weapon", 10, ", the Equip menu" }, { "Helmet", 10, ", the Equip menu" }, { "Armor", 10, ", the Equip menu" }, { "Accessory", 10, ", the Equip menu" },
-  { "Use/Move", 10, ", the Item menu" }, { "Organize", 10, ", the Item menu" }, { "Can be used", 11, ", the Item menu" }, { "by", 2, ", the Item menu" },
-  { "Attack", 6, ", the Item menu and the shop" }, { "Defense", 7, ", the Item menu and the shop" },
+  { "Use/Move", 10, ", the Item menu" }, { "Organize", 10, ", the Item menu" }, { "Can be used", 11, ", the Item menu" }, { "by", 2, ", the Item menu" COLON },
+  { "Attack", 6, ", the Item menu and the shop" COLON }, { "Defense", 7, ", the Item menu and the shop" COLON },
   { "Skill Pts", 10, ", the Tech menu" }, { "Need", 5, ", the Tech menu" }, { "MP Used", 7, ", the Tech menu" },
   { "Fast", 5, ", the Config menu" }, { "Slow", 5, ", the Config menu" }, { "Off", 4, ", the Config menu" }, { "Confirm", 7, ", the Config menu" },
   { "Cancel", 7, ", the Config menu" }, { "Menu", 7, ", the Config menu" }, { "Dash", 7, ", the Config menu" }, { "Map", 7, ", the Config menu" },
   { "Warp", 7, ", the Config menu" }, { "Exchange", 8, ", the Form menu" },
-  { "Save", 5, SAVES }, { "Erase", 5, SAVES }, { "old", 5, SAVES }, { "save?", 5, SAVES }, { "Yes", 4, SAVES }, { "No", 4, SAVES },
+  { "Save", 5, SAVES "; the game puts its # after it" }, { "Erase", 5, SAVES }, { "old", 5, SAVES }, { "save?", 5, SAVES }, { "Yes", 4, SAVES }, { "No", 4, SAVES },
   { "New Game", 10, ", the Load menu" }, { "New Game +", 11, ", the Load menu" },
   { "Buy", 4, ", the shop" }, { "Sell", 4, ", the shop" }, { "Equip", 8, ", the shop" }, { "Owned", 8, ", the shop" }, { "Equipped", 8, ", the shop" },
   { "ACTIVE", 12, ", the battle mode's screen" }, { "WAIT", 12, ", the battle mode's screen" } };
@@ -156,8 +158,8 @@ static const List LIST[CT_WORD_LISTS] = {
   { CT_WORDS_MESSAGES,    0,  14, 240, 1, ownMessage,   0, MESSAGE, "" },
   { CT_WORDS_PLACES,      0, 112,  96, 1, ownPlace,     0, MEMBERS "\x20", "" },
   { CT_WORDS_MENUS,      80,  10,   9, 0, ownKind,      1, "", ", the Item menu" },
-  { CT_WORDS_MENUS,      90,  27, 128, 1, ownChapter,   1, "", ", the Save and Load menus" },
-  { CT_WORDS_MENUS,     120,   8,  72, 1, ownEra,       1, "", ", the Save and Load menus" },
+  { CT_WORDS_MENUS,      90,  27, 128, 1, ownChapter,   1, "", SAVES MIDDLE },
+  { CT_WORDS_MENUS,     120,   8,  72, 1, ownEra,       1, "", SAVES MIDDLE },
   { CT_WORDS_MENUS,     130,  50,  56, 1, ownConfig,    0, "", ", the Config menu's bar" },
   { CT_WORDS_MENUS,       0, LABELS, 0, 0, ownLabel,    1, "", "" },
   { CT_WORDS_MENUS,      76, LABEL_LINES, 0, 1, ownLabelLine, 1, "", "" },
@@ -261,6 +263,7 @@ int CtWordInPlaceOf(int list, const char* own, char* out, int cap) {
 int CtWordEntry(int list, int i, const uint8_t* mem, char* out, int cap) {
   const List* const l = &LIST[list]; char all[1024]; int n = 0;
   if (i < 0 || i >= l->count || !CtWordPackOn()) return 0;
+  if (l->named) return l->own(i, all, sizeof all) > 0 && CtWordInPlaceOf(list, all, out, cap);   // (one word wherever it stands: the lists have its spelling alone)
   const char* e = entry(l, i);
   if (!e) return 0;
   for (; *e && n < (int)sizeof all - 8; e++) {
@@ -351,9 +354,9 @@ static void cells(uint16_t* cell, int n, int name) {
     if (CtWordInPlaceOf(CT_LIST_ITEMS, own, mine, sizeof mine)) ctWordCells(cell, n, mine, 0);
     return;
   }
-  for (int i = 0; i < n;) {                                // a whole label, and the blanks up to the next thing
+  for (int i = 0; i < n;) {                                // a whole label, which may follow a number at once, and the blanks up to the next thing
     const Label* l = NULL; int room;
-    for (int k = 0; k < LABELS && !(i && own[i - 1] != ' '); k++) {
+    for (int k = 0; k < LABELS && (!i || own[i - 1] == ' ' || (own[i - 1] >= '0' && own[i - 1] <= '9')); k++) {
       const int m = (int)strlen(LABEL[k].own);
       const char* const s = LABEL[k].own; const char after = strncmp(own + i, s, (size_t)m) ? 'A' : own[i + m];
       if (!(after >= 'A' && after <= 'Z') && !(after >= 'a' && after <= 'z') && (!l || m > (int)strlen(l->own))) l = &LABEL[k];   // (a number may follow at once)
@@ -451,6 +454,7 @@ int CtWordsExport(const char* folder, int* kept, int* absent) {   // (into the f
 }
 
 // ---- --pack-check ----
+static int timesIn(const char* s, int tag) { int n = 0; for (; *s; s++) if (*s == 1 && s[1]) n += *++s == tag; return n; }
 static void checkOne(const uint8_t* font, int file, int number, const char* e, int* changed) {
   char where[48], why[160], own[1024], other[1024];
   const List* const l = listOf(file, number); const int i = l ? number - l->first : 0, n = l ? l->own(i, own, sizeof own) : 0;
@@ -463,9 +467,9 @@ static void checkOne(const uint8_t* font, int file, int number, const char* e, i
            w, strchr(e, 1) ? " with the widest names" : "", room);
   if (w > room) ctTextRefused(where, 0, why);
   if (strchr(l->tags, CT_TAG_NAME) && *l->tags) for (const char* t = l->tags; *t; t++) {   // (a message's numbers and names come with it)
-    const char word[3] = { 1, *t, 0 }; const int his = n > 0 && strstr(own, word) != NULL, mine = strstr(e, word) != NULL;
-    if (mine && !his) ctTextRefused(where, 0, "a word in braces the game's own line has not: nothing stands there");
-    if (his && !mine) ctTextRefused(where, 0, "the game's own line has a word in braces that this one has not");
+    const int his = n > 0 ? timesIn(own, *t) : 0, mine = timesIn(e, *t);
+    if (mine > his) ctTextRefused(where, 0, "a word in braces the game's own line has not: nothing stands there");
+    if (his > mine) ctTextRefused(where, 0, mine ? "the game's own line has a word in braces more times than this one" : "the game's own line has a word in braces that this one has not");
   }
   for (int k = 0; l->named && k < i; k++) {                // (the first one changed is shown for both)
     const char* const first = l->own(k, other, sizeof other) > 0 && !strcmp(own, other) ? entry(l, k) : NULL;

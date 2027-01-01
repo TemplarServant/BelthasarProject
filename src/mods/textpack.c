@@ -31,7 +31,7 @@ void ctTextRefused(const char* file, int line, const char* why) {
 
 // ---- The letters ----
 // The game's font has no accents: one is its own code before the letter it stands on (host_text.c draws it there).
-static int letter(const char** at, char* out) {            // one character of UTF-8 as the font's codes; 0 = the font has none
+static int letter(const char** at, char* out) {            // one character of UTF-8 as the font's codes; 0 = the font has none, -1 = it is not UTF-8
   static const char* const BASE = "AAAAAA?CEEEEIIII?NOOOOO?OUUUUY??aaaaaa?ceeeeiiii?nooooo?ouuuuy?y";
   static const char MARK[] = "gactdr?,gacdgacd?tgactd??gacda??gactdr?,gacdgacd?tgactd??gacda?d";
   static const struct { uint16_t code; char base, mark; } MORE[] = {
@@ -44,9 +44,9 @@ static int letter(const char** at, char* out) {            // one character of U
     { 0x2013, "-" }, { 0x2014, "-" }, { 0x2018, "'" }, { 0x2019, "'" }, { 0x201C, "\xE1" }, { 0x201D, "\xE2" }, { 0x2026, "\xF1" },
     { 0x2665, "\xF0" }, { 0x266B, "\xEE" }, { 0x221E, "\xF2" } };
   const uint8_t* s = (const uint8_t*)*at; uint32_t c = *s++; int more = c < 0x80 ? 0 : c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : -1;
-  if (more < 0) { *at = (const char*)s; return 0; }
+  if (more < 0) { *at = (const char*)s; return -1; }
   if (more) c &= 0x3F >> more;
-  for (; more; more--) { if ((*s & 0xC0) != 0x80) { *at = (const char*)s; return 0; } c = c << 6 | (*s++ & 0x3F); }
+  for (; more; more--) { if ((*s & 0xC0) != 0x80) { *at = (const char*)s; return -1; } c = c << 6 | (*s++ & 0x3F); }
   *at = (const char*)s;
   if (c < 0x80) { out[0] = (char)c; return c >= ' ' && (c == ' ' || ctTextHas((int)c)); }
   if (c == 0xA1 || c == 0xBF) { out[0] = (char)CT_MARK_TURNED; out[1] = c == 0xA1 ? '!' : '?'; return 2; }
@@ -111,7 +111,7 @@ static void fileRead(void* to, const char* name) {
   }
   Table* const t = &s_txt.t[s_txt.n++];
   memset(t, 0, sizeof *t); t->id = id; t->text = text;
-  const char* p = in; int open = 0, lines = 0, blank = 0, box = 0;
+  const char* p = in; int open = 0, shut = 0, lines = 0, blank = 0, box = 0, foreign = 0;   // (shut: what follows a number refused is not told again)
   if (!strncmp(p, "\xEF\xBB\xBF", 3)) p += 3;
   for (int line = 1; *p; line++) {
     const char* const end = p + strcspn(p, "\r\n");
@@ -119,15 +119,18 @@ static void fileRead(void* to, const char* name) {
     else if (*p == '[') {
       char* stop; box = (int)strtol(p + 1, &stop, 10);
       if (open) *out++ = 0;
-      open = 0; lines = blank = 0;
-      if (stop == p + 1 || *stop != ']' || box < 0 || box >= STRINGS) ctTextRefused(name, line, "a box is a number from 0 to 255 in brackets");
-      else if (t->box[box]) ctTextRefused(name, line, "the box is in the file already");
-      else { t->box[box] = out; open = 1; if (words < 0) s_txt.boxes++; else s_txt.words++; }
+      open = 0; shut = 1; lines = blank = 0;
+      if (stop == p + 1 || *stop != ']' || box < 0 || box >= STRINGS) ctTextRefused(name, line, words < 0 ? "a box is a number from 0 to 255 in brackets" : "an entry is a number from 0 to 255 in brackets");
+      else if (t->box[box]) ctTextRefused(name, line, words < 0 ? "the box is in the file already" : "the entry is in the file already");
+      else {
+        t->box[box] = out; open = 1; shut = 0; if (words < 0) s_txt.boxes++; else s_txt.words++;
+        if (stop + 1 + strspn(stop + 1, " \t") < end) ctTextRefused(name, line, "words beside the number are not read: they stand on the line below it");
+      }
       p = end;
     } else if (words < 0 && !strncmp(p, "---", 3) && p + 3 + strspn(p + 3, " \t") == end) { if (open) *out++ = PAGE; lines = blank = 0; p = end; }
     else if (p == end) blank++;                            // (between lines it is a line of its own; before the next box it is nothing)
     else {
-      if (!open) { if (*p != ' ') ctTextRefused(name, line, "words before any box"); p = end; }
+      if (!open) { if (!shut && *p != ' ') ctTextRefused(name, line, words < 0 ? "words before any box" : "words before any entry"); p = end; }
       if (words >= 0) { blank = 0; if (open && lines++) { ctTextRefused(name, line, "an entry has one line: this one is not shown"); p = end; } }
       for (; open && blank; blank--) if (lines++ && lines <= LINES) *out++ = '\n';
       if (words >= 0) {}
@@ -135,8 +138,12 @@ static void fileRead(void* to, const char* name) {
       else if (open && lines > 1) *out++ = '\n';
       while (p < end) {
         char c[4]; int n = *p == '{' ? tag(&p, c, known) : 0;
-        if (!n && *p == '{') { ctTextRefused(name, line, "no such word in braces"); p++; continue; }
-        if (!n && !(n = letter(&p, c))) { ctTextRefused(name, line, "the game's font has no such letter"); continue; }
+        if (!n && *p == '{') {                                // (all of it is left out)
+          const char* const shuts = p + strcspn(p, "}");
+          ctTextRefused(name, line, words < 0 ? "no such word in braces" : "this file has no such word in braces"); p = shuts < end ? shuts + 1 : p + 1; continue;
+        }
+        if (!n && (n = letter(&p, c)) < 0) { if (!foreign++) ctTextRefused(name, line, "the file is not UTF-8 text: save it as UTF-8, or its accents are left out"); continue; }
+        if (!n) { ctTextRefused(name, line, "the game's font has no such letter"); continue; }
         if (words >= 0 && !(n = ctWordLetter(words, box, c, n))) { ctTextRefused(name, line, "the menus' font has no such letter"); continue; }
         memcpy(out, c, (size_t)n); out += n;
       }
@@ -232,14 +239,14 @@ static int itemInText(int chest, int item, char* out, int cap) {
 }
 int CtTextPackBox(CtFrameTextBox* b, int table, int index, CtScene* sc) {
   static char shown[2048];
-  static struct { int table, index, item; } s_at = { -1 };   // (the item the box was opened with)
+  static struct { int table, index, item; } s_at = { -1 };   // (the item the box was opened with, a pack on or not)
   packSync();
-  if (!s_txt.n || !b->str) return 0;
-  const char* box = boxOf(table, index);
+  if (!b->str) return 0;
   int last = -1, at = 0, from, to, seen = 0, len, gone = 0;
   for (int k = 0; k < LINES; k++) if (b->linePos[k] > last) { last = b->linePos[k]; at = k; }
   if (sc && (last < 0 || table != s_at.table || index != s_at.index)) { s_at.table = table; s_at.index = index; s_at.item = CtSceneMemGlb(sc)[B7_TEXT_ARGS]; }
-  if (last < 0) return 0;                                  // (no line typed yet)
+  if (!s_txt.n || last < 0) return 0;                      // (no pack; no line typed yet)
+  const char* box = boxOf(table, index);
   const int turn = pageAt(b->str, b->len, last, &from, &to);
   const char* page = box ? pageOf(box, turn, &len) : NULL; // (NULL: the pack has no such box, or a shorter one, and the game's own page is shown)
   char name[24], its[24];

@@ -62624,7 +62624,6 @@
         "text-pack: item first: 1088 points differ with the box full, rows 18-44; the box ends the same",
         "text pack: 18D000.txt line 2: a box is a number from 0 to 255 in brackets",
         "text pack: 18D000.txt line 5: the box is in the file already",
-        "text pack: 18D000.txt line 6: words before any box",
         "text pack: 18D000.txt line 12: a page has four lines: this one is not shown",
         "text pack: 18D000.txt line 14: no such word in braces",
         "text pack: 18D000.txt line 14: the game's font has no such letter",
@@ -62636,7 +62635,7 @@
         "text pack: 18D000.txt box 003: the game shows 2 pages of it, the file has more",
         "text pack: 18D000.txt box 003 page 1: a line with the widest names is 306 points wide, and the window holds 240",
         "text pack: 1EC000.txt box 001: the game shows 3 pages of it, the file has fewer: the last stay the game's",
-        "text pack: 4 boxes, 20 remarks"
+        "text pack: 4 boxes, 18 remarks"
       ],
       "pin": [
         "^text pack: ",
@@ -62728,18 +62727,17 @@
         "word-pack: files: no dump: 4344 boxes of dialogue written, 0 in files already there left as they are",
         "word-pack: files: no dump: 1217 names and lines of the menus, the fights and the maps written, 0 in files already there; the data has not 27",
         "word-pack: files: 36 files, 0 of them others with no dump",
+        "word-pack: files: check: enemies.txt line 2: the file is not UTF-8 text: save it as UTF-8, or its accents are left out",
         "word-pack: files: check: item.txt: not a table's name, so not read",
-        "word-pack: files: check: items.txt line 1: words before any box",
-        "word-pack: files: check: items.txt line 2: a box is a number from 0 to 255 in brackets",
+        "word-pack: files: check: items.txt line 1: words before any entry",
+        "word-pack: files: check: items.txt line 2: an entry is a number from 0 to 255 in brackets",
         "word-pack: files: check: items.txt line 7: an entry has one line: this one is not shown",
-        "word-pack: files: check: items.txt line 8: the box is in the file already",
-        "word-pack: files: check: items.txt line 9: words before any box",
-        "word-pack: files: check: items.txt line 13: no such word in braces",
-        "word-pack: files: check: items.txt line 13: the game's font has no such letter",
+        "word-pack: files: check: items.txt line 8: the entry is in the file already",
+        "word-pack: files: check: items.txt line 13: this file has no such word in braces",
         "word-pack: files: check: items.txt line 15: the menus' font has no such letter",
         "word-pack: files: check: items.txt line 17: the game's font has no such letter",
-        "word-pack: files: check: places.txt line 4: no such word in braces",
-        "word-pack: files: check: places.txt line 4: the game's font has no such letter",
+        "word-pack: files: check: items.txt line 22: words beside the number are not read: they stand on the line below it",
+        "word-pack: files: check: places.txt line 4: this file has no such word in braces",
         "word-pack: files: check: techs.txt line 2: a zero byte: the file is not UTF-8 text, and none of it is read",
         "word-pack: files: check: 1EFF00.txt box 003: the game has no such box",
         "word-pack: files: check: items.txt [002]: 15 letters, and its place holds 10: the rest is cut",
@@ -62747,11 +62745,13 @@
         "word-pack: files: check: items.txt [245]: the game has no such entry",
         "word-pack: files: check: battle_messages.txt [000]: the game's own line has a word in braces that this one has not",
         "word-pack: files: check: battle_messages.txt [000]: a word in braces the game's own line has not: nothing stands there",
+        "word-pack: files: check: battle_messages.txt [011]: the game's own line has a word in braces more times than this one",
+        "word-pack: files: check: battle_messages.txt [011]: the game's own line has a word in braces that this one has not",
         "word-pack: files: check: places.txt [003]: 296 points wide with the widest names, and its place holds 96: the rest is cut",
         "word-pack: files: check: menus.txt [060]: the game has no such entry",
         "word-pack: files: check: menus.txt [078]: the game has no such entry",
-        "word-pack: files: check: 14 names and lines of the menus, the fights and the maps, 10 of them not the game's",
-        "word-pack: files: check: 2 boxes, 23 remarks"
+        "word-pack: files: check: 18 names and lines of the menus, the fights and the maps, 12 of them not the game's",
+        "word-pack: files: check: 2 boxes, 24 remarks"
       ],
       "pin": [
         "^word-pack: "
@@ -62785,7 +62785,7 @@
         },
         {
           "file": "src/mods/wordpack.c",
-          "find": "if (mine && !his) ctTextRefused",
+          "find": "if (mine > his) ctTextRefused",
           "replace": "if (0) ctTextRefused",
           "why": "a message names what its line does not know, unsaid"
         },
@@ -62800,6 +62800,24 @@
           "find": "if (words >= 0 && !(n = ctWordLetter(words, box, c, n)))",
           "replace": "if (0)",
           "why": "a letter the menus' font has not is let through"
+        },
+        {
+          "file": "src/mods/textpack.c",
+          "find": "if (stop + 1 + strspn(stop + 1, \" \\t\") < end)",
+          "replace": "if (0)",
+          "why": "words beside their number are dropped unsaid"
+        },
+        {
+          "file": "src/mods/textpack.c",
+          "find": "if (!foreign++) ctTextRefused(name, line, \"the file",
+          "replace": "if (0) ctTextRefused(name, line, \"the file",
+          "why": "a file that is not UTF-8 loses its accents unsaid"
+        },
+        {
+          "file": "src/mods/wordpack.c",
+          "find": "mine = timesIn(e, *t);",
+          "replace": "mine = timesIn(e, *t) ? his : 0;",
+          "why": "a message that keeps one of two numbers passes unsaid"
         }
       ]
     },
@@ -62822,8 +62840,8 @@
         "text pack: 4344 boxes of dialogue written, 0 in files already there left as they are",
         "text pack: 1217 names and lines of the menus, the fights and the maps written, 0 in files already there; the data has not 27",
         "word-pack: same: 1217 names and lines of the menus, the fights and the maps, 0 of them not the game's / 4344 boxes, 0 remarks",
-        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1217 of them not the game's / 0 boxes, 51 remarks",
-        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1217 of them not the game's / 3 boxes, 1223 remarks",
+        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 0 boxes, 44 remarks",
+        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 3 boxes, 1222 remarks",
         "word-pack: save same: 130 pictures, 0 differ, by 0 points in all, in 0 of 14 places; the memory is the same, looked at 7 times",
         "word-pack: save changed: 130 pictures, 130 differ, by 423990 points in all, in 14 of 14 places; the memory is the same, looked at 7 times",
         "word-pack: save long: 130 pictures, 130 differ, by 429870 points in all, in 14 of 14 places; the memory is the same, looked at 7 times",
@@ -62880,8 +62898,8 @@
         "text pack: 4344 boxes of dialogue written, 0 in files already there left as they are",
         "text pack: 1217 names and lines of the menus, the fights and the maps written, 0 in files already there; the data has not 27",
         "word-pack: same: 1217 names and lines of the menus, the fights and the maps, 0 of them not the game's / 4344 boxes, 0 remarks",
-        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1217 of them not the game's / 0 boxes, 51 remarks",
-        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1217 of them not the game's / 3 boxes, 1223 remarks",
+        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 0 boxes, 44 remarks",
+        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 3 boxes, 1222 remarks",
         "word-pack: load same: 172 pictures, 0 differ, by 0 points in all, in 0 of 15 places; the memory is the same, looked at 8 times",
         "word-pack: load changed: 172 pictures, 74 differ, by 274762 points in all, in 15 of 15 places; the memory is the same, looked at 8 times",
         "word-pack: load long: 172 pictures, 74 differ, by 278388 points in all, in 15 of 15 places; the memory is the same, looked at 8 times",
@@ -62892,8 +62910,8 @@
         "word-pack: equip changed: 442 pictures, 442 differ, by 2220769 points in all, in 16 of 16 places; the memory is the same, looked at 23 times",
         "word-pack: equip long: 442 pictures, 442 differ, by 2233738 points in all, in 16 of 16 places; the memory is the same, looked at 23 times",
         "word-pack: tech same: 380 pictures, 0 differ, by 0 points in all, in 0 of 11 places; the memory is the same, looked at 19 times",
-        "word-pack: tech changed: 380 pictures, 380 differ, by 1304339 points in all, in 11 of 11 places; the memory is the same, looked at 19 times",
-        "word-pack: tech long: 380 pictures, 380 differ, by 1409447 points in all, in 11 of 11 places; the memory is the same, looked at 19 times",
+        "word-pack: tech changed: 380 pictures, 380 differ, by 1310544 points in all, in 11 of 11 places; the memory is the same, looked at 19 times",
+        "word-pack: tech long: 380 pictures, 380 differ, by 1415652 points in all, in 11 of 11 places; the memory is the same, looked at 19 times",
         "word-pack: config same: 260 pictures, 0 differ, by 0 points in all, in 0 of 5 places; the memory is the same, looked at 13 times",
         "word-pack: config changed: 260 pictures, 260 differ, by 641667 points in all, in 5 of 5 places; the memory is the same, looked at 13 times",
         "word-pack: config long: 260 pictures, 260 differ, by 656354 points in all, in 5 of 5 places; the memory is the same, looked at 13 times"
@@ -62969,14 +62987,14 @@
         "text pack: 4344 boxes of dialogue written, 0 in files already there left as they are",
         "text pack: 1217 names and lines of the menus, the fights and the maps written, 0 in files already there; the data has not 27",
         "word-pack: same: 1217 names and lines of the menus, the fights and the maps, 0 of them not the game's / 4344 boxes, 0 remarks",
-        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1217 of them not the game's / 0 boxes, 51 remarks",
-        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1217 of them not the game's / 3 boxes, 1223 remarks",
+        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 0 boxes, 44 remarks",
+        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 3 boxes, 1222 remarks",
         "word-pack: info same: 260 pictures, 0 differ, by 0 points in all, in 0 of 7 places; the memory is the same, looked at 13 times",
         "word-pack: info changed: 260 pictures, 260 differ, by 1501736 points in all, in 7 of 7 places; the memory is the same, looked at 13 times",
         "word-pack: info long: 260 pictures, 260 differ, by 1502642 points in all, in 7 of 7 places; the memory is the same, looked at 13 times",
         "word-pack: need same: 280 pictures, 0 differ, by 0 points in all, in 0 of 7 places; the memory is the same, looked at 14 times",
-        "word-pack: need changed: 280 pictures, 280 differ, by 737648 points in all, in 7 of 7 places; the memory is the same, looked at 14 times",
-        "word-pack: need long: 280 pictures, 280 differ, by 821580 points in all, in 7 of 7 places; the memory is the same, looked at 14 times",
+        "word-pack: need changed: 280 pictures, 280 differ, by 740728 points in all, in 7 of 7 places; the memory is the same, looked at 14 times",
+        "word-pack: need long: 280 pictures, 280 differ, by 824660 points in all, in 7 of 7 places; the memory is the same, looked at 14 times",
         "word-pack: form same: 70 pictures, 0 differ, by 0 points in all, in 0 of 7 places; the memory is the same, looked at 4 times",
         "word-pack: form changed: 70 pictures, 70 differ, by 55720 points in all, in 7 of 7 places; the memory is the same, looked at 4 times",
         "word-pack: form long: 70 pictures, 70 differ, by 55720 points in all, in 7 of 7 places; the memory is the same, looked at 4 times",
@@ -63042,14 +63060,14 @@
         "text pack: 4344 boxes of dialogue written, 0 in files already there left as they are",
         "text pack: 1217 names and lines of the menus, the fights and the maps written, 0 in files already there; the data has not 27",
         "word-pack: same: 1217 names and lines of the menus, the fights and the maps, 0 of them not the game's / 4344 boxes, 0 remarks",
-        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1217 of them not the game's / 0 boxes, 51 remarks",
-        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1217 of them not the game's / 3 boxes, 1223 remarks",
-        "word-pack: shop same: 560 pictures, 0 differ, by 0 points in all, in 0 of 6 places; the memory is the same, looked at 28 times",
-        "word-pack: shop changed: 560 pictures, 560 differ, by 519206 points in all, in 6 of 6 places; the memory is the same, looked at 28 times",
-        "word-pack: shop long: 560 pictures, 560 differ, by 519206 points in all, in 6 of 6 places; the memory is the same, looked at 28 times",
-        "word-pack: shopgear same: 420 pictures, 0 differ, by 0 points in all, in 0 of 9 places; the memory is the same, looked at 21 times",
-        "word-pack: shopgear changed: 420 pictures, 420 differ, by 997155 points in all, in 9 of 9 places; the memory is the same, looked at 21 times",
-        "word-pack: shopgear long: 420 pictures, 420 differ, by 1026662 points in all, in 9 of 9 places; the memory is the same, looked at 21 times"
+        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 0 boxes, 44 remarks",
+        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 3 boxes, 1222 remarks",
+        "word-pack: shop same: 560 pictures, 0 differ, by 0 points in all, in 0 of 8 places; the memory is the same, looked at 28 times",
+        "word-pack: shop changed: 560 pictures, 560 differ, by 545846 points in all, in 8 of 8 places; the memory is the same, looked at 28 times",
+        "word-pack: shop long: 560 pictures, 560 differ, by 545846 points in all, in 8 of 8 places; the memory is the same, looked at 28 times",
+        "word-pack: shopgear same: 420 pictures, 0 differ, by 0 points in all, in 0 of 10 places; the memory is the same, looked at 21 times",
+        "word-pack: shopgear changed: 420 pictures, 420 differ, by 1002339 points in all, in 10 of 10 places; the memory is the same, looked at 21 times",
+        "word-pack: shopgear long: 420 pictures, 420 differ, by 1031846 points in all, in 10 of 10 places; the memory is the same, looked at 21 times"
       ],
       "pin": [
         "^text pack: ",
@@ -63075,6 +63093,12 @@
           "find": "cells(&s->bg1[r][15], 16, 0);",
           "replace": "{}",
           "why": "the sheet's labels stay the game's"
+        },
+        {
+          "file": "src/mods/wordpack.c",
+          "find": " || (own[i - 1] >= '0' && own[i - 1] <= '9')",
+          "replace": "",
+          "why": "the G behind a sum of money stays the game's in the shop"
         }
       ]
     },
@@ -63097,8 +63121,8 @@
         "text pack: 4344 boxes of dialogue written, 0 in files already there left as they are",
         "text pack: 1217 names and lines of the menus, the fights and the maps written, 0 in files already there; the data has not 27",
         "word-pack: same: 1217 names and lines of the menus, the fights and the maps, 0 of them not the game's / 4344 boxes, 0 remarks",
-        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1217 of them not the game's / 0 boxes, 51 remarks",
-        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1217 of them not the game's / 3 boxes, 1223 remarks",
+        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 0 boxes, 44 remarks",
+        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 3 boxes, 1222 remarks",
         "word-pack: chest same: 288 pictures, 0 differ, by 0 points in all, in 0 of 2 places; the memory is the same, looked at 15 times",
         "word-pack: chest changed: 288 pictures, 105 differ, by 40294 points in all, in 1 of 2 places; the memory is the same, looked at 15 times",
         "word-pack: chest long: 288 pictures, 215 differ, by 186273 points in all, in 1 of 2 places; the memory is the same, looked at 15 times",
@@ -63149,14 +63173,14 @@
         "text pack: 4344 boxes of dialogue written, 0 in files already there left as they are",
         "text pack: 1217 names and lines of the menus, the fights and the maps written, 0 in files already there; the data has not 27",
         "word-pack: same: 1217 names and lines of the menus, the fights and the maps, 0 of them not the game's / 4344 boxes, 0 remarks",
-        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1217 of them not the game's / 0 boxes, 51 remarks",
-        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1217 of them not the game's / 3 boxes, 1223 remarks",
+        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 0 boxes, 44 remarks",
+        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 3 boxes, 1222 remarks",
         "word-pack: fight same: 1451 pictures, 0 differ, by 0 points in all, in 0 of 5 places; the memory is the same, looked at 73 times, 73 in a fight",
         "word-pack: fight changed: 1451 pictures, 1426 differ, by 1618005 points in all, in 5 of 5 places; the memory is the same, looked at 73 times, 73 in a fight",
         "word-pack: fight long: 1451 pictures, 1426 differ, by 1719739 points in all, in 5 of 5 places; the memory is the same, looked at 73 times, 73 in a fight",
         "word-pack: lists same: 501 pictures, 0 differ, by 0 points in all, in 0 of 7 places; the memory is the same, looked at 25 times, 25 in a fight",
-        "word-pack: lists changed: 501 pictures, 501 differ, by 809734 points in all, in 7 of 7 places; the memory is the same, looked at 25 times, 25 in a fight",
-        "word-pack: lists long: 501 pictures, 501 differ, by 860240 points in all, in 7 of 7 places; the memory is the same, looked at 25 times, 25 in a fight"
+        "word-pack: lists changed: 501 pictures, 501 differ, by 810302 points in all, in 7 of 7 places; the memory is the same, looked at 25 times, 25 in a fight",
+        "word-pack: lists long: 501 pictures, 501 differ, by 860808 points in all, in 7 of 7 places; the memory is the same, looked at 25 times, 25 in a fight"
       ],
       "pin": [
         "^text pack: ",
@@ -63222,11 +63246,11 @@
         "text pack: 4344 boxes of dialogue written, 0 in files already there left as they are",
         "text pack: 1217 names and lines of the menus, the fights and the maps written, 0 in files already there; the data has not 27",
         "word-pack: same: 1217 names and lines of the menus, the fights and the maps, 0 of them not the game's / 4344 boxes, 0 remarks",
-        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1217 of them not the game's / 0 boxes, 51 remarks",
-        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1217 of them not the game's / 3 boxes, 1223 remarks",
+        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 0 boxes, 44 remarks",
+        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 3 boxes, 1222 remarks",
         "word-pack: won same: 1361 pictures, 0 differ, by 0 points in all, in 0 of 5 places; the memory is the same, looked at 68 times, 34 in a fight",
-        "word-pack: won changed: 1361 pictures, 661 differ, by 654782 points in all, in 5 of 5 places; the memory is the same, looked at 68 times, 34 in a fight",
-        "word-pack: won long: 1361 pictures, 661 differ, by 816125 points in all, in 5 of 5 places; the memory is the same, looked at 68 times, 34 in a fight",
+        "word-pack: won changed: 1361 pictures, 661 differ, by 655024 points in all, in 5 of 5 places; the memory is the same, looked at 68 times, 34 in a fight",
+        "word-pack: won long: 1361 pictures, 661 differ, by 816367 points in all, in 5 of 5 places; the memory is the same, looked at 68 times, 34 in a fight",
         "word-pack: fled same: 1251 pictures, 0 differ, by 0 points in all, in 0 of 5 places; the memory is the same, looked at 63 times, 63 in a fight",
         "word-pack: fled changed: 1251 pictures, 1224 differ, by 1601092 points in all, in 5 of 5 places; the memory is the same, looked at 63 times, 63 in a fight",
         "word-pack: fled long: 1251 pictures, 1224 differ, by 1797660 points in all, in 5 of 5 places; the memory is the same, looked at 63 times, 63 in a fight"
@@ -63249,6 +63273,12 @@
           "find": "w.code[i] = 0;",
           "replace": "",
           "why": "of two numbers in a line the first stands twice"
+        },
+        {
+          "file": "src/mods/wordpack.c",
+          "find": "  if (l->named) return l->own(",
+          "replace": "  if (0) return l->own(",
+          "why": "a message names a tech otherwise than the list does"
         }
       ]
     },
@@ -63271,8 +63301,8 @@
         "text pack: 4344 boxes of dialogue written, 0 in files already there left as they are",
         "text pack: 1217 names and lines of the menus, the fights and the maps written, 0 in files already there; the data has not 27",
         "word-pack: same: 1217 names and lines of the menus, the fights and the maps, 0 of them not the game's / 4344 boxes, 0 remarks",
-        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1217 of them not the game's / 0 boxes, 51 remarks",
-        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1217 of them not the game's / 3 boxes, 1223 remarks",
+        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 0 boxes, 44 remarks",
+        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 3 boxes, 1222 remarks",
         "word-pack: place same: 240 pictures, 0 differ, by 0 points in all, in 0 of 1 places; the memory is the same, looked at 12 times",
         "word-pack: place changed: 240 pictures, 105 differ, by 28524 points in all, in 1 of 1 places; the memory is the same, looked at 12 times",
         "word-pack: place long: 240 pictures, 105 differ, by 61975 points in all, in 1 of 1 places; the memory is the same, looked at 12 times",

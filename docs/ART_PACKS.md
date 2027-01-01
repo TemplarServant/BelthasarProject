@@ -234,7 +234,8 @@ packs/<name>/texts/1EFF00.txt          the three boxes of a treasure: 0 an item,
 - **A choice**: each answer stays on its line, with the six spaces before it, where the hand points.
 - `Belthasar --pack-check <folder>` names every line that would be cut or not shown, with its file and number.
   A line with names in it is measured with the widest a player can give.
-- **An item the pack renames** (below) has its new name in the dialogue too: where you write `{item}`, and in the boxes you leave to the game.
+- **An item the pack renames** (below) has its new name in the dialogue too, where the box takes it from the game: where the exported file has
+  `{item}`, in the boxes you leave to the game as well. Many boxes spell an item's name in plain letters: those keep it until you change the box.
 
 The exported texts are the game's own: they are for your work, not for passing on.
 
@@ -263,7 +264,10 @@ Machado
 
 - **A file** is written as the dialogue's: UTF-8, `#` a remark, `[012]` the entry's number, the same letters and accents. An entry has **one line**.
   Over each the export says how much its place holds and, in `menus.txt`, where it stands. The numbers of `menus.txt` never change: they
-  are this project's, not the game's.
+  are this project's, not the game's. The words go on the line **below** the number, never beside it.
+- **The blanks before a word count.** The titles of the saves (`menus.txt` 090 to 116) and their eras (120 to 127) stand in the middle only by the
+  blanks in front of them: count yours anew for a longer or a shorter title.
+- **Signs the game adds**: a `:` after `menus.txt` 022 to 024, a `#` after 038. Leave them out; the export tells where.
 - **Leave out what you do not change**, or leave it as it is: an entry that is not there, or is the game's own, leaves the game's drawing alone.
 - **Letters and points**: most names stand in the small font, a cell a letter, accents included (a capital is pressed down a little to make
   room for its accent). That font has no heart, note or infinity sign. Lines and places are in the dialogue's font, about six points a
@@ -272,13 +276,14 @@ Machado
   `{number1}` to `{number3}`, each only where the game's own line has it; you may put them in another order.
   `tech_descriptions.txt` has the characters' names, `places.txt` those and `{epoch}`. The other files have none.
 - **Two entries the game spells alike** (some items, techs and words of `menus.txt`) cannot have different words: the first one you change is shown for
-  both. Enemies, descriptions and places can.
+  both, wherever they are named. Enemies, descriptions and places can.
 - **Only the picture changes.** The game counts, types and waits by its own words: a line of yours is typed in the time the game's takes. A name the player
   chose stays, whatever it is.
-- `Belthasar --pack-check <folder>` names every entry that would be cut, is not the game's, has a letter the font lacks, or misses a word in
-  braces. *Pack*, in the options, counts the entries read and tells the first remark.
+- `Belthasar --pack-check <folder>` names every entry that would be cut, is not the game's, has a letter the font lacks, misses a word in
+  braces or has its words beside its number, and a file that is not UTF-8. *Pack*, in the options, counts the entries read and tells the first remark.
 
-Not words but pictures, so not in these files: MISS and the numbers of a fight, the MP over a tech's cost there, the titles of the panels, the signs of the eras, the screen that asks for a
+Not words but pictures, so not in these files: MISS and the numbers of a fight, the HP and MP over the party there and the MP over a tech's cost, the titles of the panels, the plate of a member's element in the
+Equip menu, the signs of the eras, the screen that asks for a
 name and the one that picks the battle mode (its texts are), the captions and the credits. Twenty-seven names in the
 game's list of places that no place of it uses are not in the player's data, and so not in the export.
 

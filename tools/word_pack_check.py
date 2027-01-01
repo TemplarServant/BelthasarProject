@@ -82,7 +82,7 @@ NAME = (80, 64, 176, 80)                                          # the place's,
 HEADER = [(56, 32, 136, 40), (152, 32, 232, 40)]                  # Use/Move, Organize
 BAGS = HEADER + [(48, 84, 128, 208), (160, 84, 232, 208)]
 TECHS = panel(40, 24) + [(40, 48, 96, 56), (144, 52, 240, 156), (24, 174, 232, 196)]
-MERCHANT = [(24, 48, 104, 56), (32, 104, 96, 112), (32, 128, 96, 136)]   # Buy and Sell or Equip, Owned, Equipped
+MERCHANT = [(24, 48, 104, 56), (80, 72, 88, 80), (32, 104, 96, 112), (32, 128, 96, 136)]   # Buy and Sell or Equip, the purse's G, Owned, Equipped
 TITLES = (80, 36, 208, 132)
 SCENES = {
     'load': (OMEN, 'n:198,s:1,n:125,u:1,n:19,u:1,n:19', 370, 198, [(104, 23, 184, 31), TITLES] + saved(149)),
@@ -104,7 +104,7 @@ SCENES = {
     'plus': (OMEN, 'n:198,s:1,n:125,u:1,n:19,u:1,n:19,u:1,n:19,r:1,n:20,a:1,n:60,u:1,n:30', 490, 340,
              [(40, 23, 120, 31), (144, 23, 232, 31), TITLES, (32, 165, 104, 197)] + saved(149), {'finished': 1}),
     'shop': (SHOP, 'n:10,a:1,n:150,a:1,n:40,a:1,n:40,b:1,n:30,b:1,n:30,r:1,n:30,a:1,n:40,a:1,n:40,b:1,n:20,d:1,n:30,d:1,n:30,d:1,n:20,a:1,n:40', 620, 60,
-             MERCHANT + [(120, 48, 200, 148), (128, 72, 208, 80), (136, 120, 192, 128)], {'CT_POKEWRAM': BAG}),
+             MERCHANT + [(120, 48, 200, 148), (128, 72, 208, 80), (136, 120, 192, 128), (224, 96, 232, 104)], {'CT_POKEWRAM': BAG}),
     'shopgear': (SHOP, 'n:10,a:1,n:50,d:1,n:90,a:1,n:90,u:1,n:30,a:1,n:30,d:1,n:30,u:1,n:30,a:1,n:30,d:1,n:30,b:1,n:30', 480, 60,
                  MERCHANT + [(24, 48, 104, 148), (152, 48, 232, 96), (128, 100, 160, 136), (184, 100, 224, 136), (128, 136, 216, 144), (24, 16, 232, 36)],
                  {'CT_POKEWRAM': BAG}),
@@ -198,7 +198,8 @@ def points(a, b):
 
 
 def reworded(source, to, longer):
-    """The exported files with other words in every entry: as many letters as its place holds, or more."""
+    """The exported files with other words in every entry: as many letters as its place holds, or more. Of the items and the techs the
+    game spells alike the first stays the game's: the next one's words must stand for it wherever it is named."""
     os.makedirs(os.path.join(to, 'texts'))
     for p in glob.glob(os.path.join(source, 'texts', '*.txt')):
         name, out, room = os.path.basename(p), [], ''
@@ -210,10 +211,15 @@ def reworded(source, to, longer):
         with open(p, encoding='utf-8') as f:
             own = f.read()
         tags = {int(k): re.findall(r'{\w+}', words) for k, words in re.findall(r'\[(\d+)\]\n(.*)', own)}
+        words = dict(re.findall(r'\[(\d+)\]\n(.*)', own)) if name in ('items.txt', 'techs.txt') else {}
+        alike = {k for k in words if list(words.values()).count(words[k]) > 1 and k == next(n for n in words if words[n] == words[k])}
         for ln in own.split('\n'):
             room = ln if re.match(r'# \d+ (letters|points)', ln) else room
             number = re.match(r'\[(\d+)\]', ln)
             out.append(ln)
+            if number and number[1] in alike:
+                out.append(words[number[1]])
+                continue
             if not number:
                 if ln[:1] != '#' and ln:
                     out.pop()
@@ -252,11 +258,13 @@ Brasão ♥
 Ágil
 [066]
 Lento
+[007] Machado
 """,
     'places.txt': '[003]\nA casa de {crono} e de {epoch}, à beira do mar\n[004]\n{first}\n',
     'menus.txt': '[000]\nNv\n[060]\nNada\n[078]\nNada\n',
     '1EFF00.txt': '[000]\nUm {item}!\n[003]\nNada\n',
     'item.txt': 'not a file the game looks for\n',
+    'enemies.txt': '[001]\nÇão\n[002]\nÓrfão\n'.encode('cp1252'),
     'techs.txt': '[001]\nÁgua\0\n[002]\nGelo\n'}
 
 
@@ -273,10 +281,12 @@ def files(tmp):
     print('word-pack: files: %d files, %d of them others with no dump' % (len(made[0]), sum(made[0].get(n) != made[1].get(n) for n in {**made[0], **made[1]})))
     os.makedirs(os.path.join(bad, 'texts'))
     with open(os.path.join(own, 'texts', 'battle_messages.txt'), encoding='utf-8') as f:
-        named = re.search(r'\[(\d+)\]\n[^\n{]*\{\w+\}', f.read())[1]      # the first of the game's messages with a word in braces
-    for name, body in dict(FAULTY, **{'battle_messages.txt': '[%s]\nSó {tech}\n' % named}).items():
+        own = f.read()
+    named = re.search(r'\[(\d+)\]\n[^\n{]*\{\w+\}', own)[1]   # the first of the game's messages with a word in braces
+    twice = re.search(r'\[(\d+)\]\n[^\n]*(\{\w+\})[^\n]*\2', own)         # ...and the first that has one of them twice
+    for name, body in dict(FAULTY, **{'battle_messages.txt': '[%s]\nSó {tech}\n[%s]\nSó %s\n' % (named, twice[1], twice[2])}).items():
         with open(os.path.join(bad, 'texts', name), 'wb') as f:
-            f.write(body.encode('utf-8'))
+            f.write(body if isinstance(body, bytes) else body.encode('utf-8'))
     out = game(['--pack-check', bad])
     said(out[out.index('text pack: '):], 'check: ')
 

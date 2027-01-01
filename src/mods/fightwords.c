@@ -164,7 +164,7 @@ static int lettersOf(const uint8_t* mem, int item) {                 // the game
 }
 // The NMI sends half of the strip's characters a frame ($CE14's bit 0 says which; cleared while the window is down), as the last frame
 // left them (battle_nmi.c battleMsgStripUpload): the pack's line goes the same way, a frame and a half behind the typing.
-static struct { int live, mine, halfMine[2]; uint8_t count, preset, strip[STRIP], made[STRIP], half[2][HALF]; } s_msg;
+static struct { int live, serial, mine, halfMine[2]; uint8_t count, preset, strip[STRIP], made[STRIP], half[2][HALF]; } s_msg;
 static void halfSent(int k, int up) {
   s_msg.halfMine[k] = up && s_msg.mine;
   memcpy(s_msg.half[k], s_msg.made + k * HALF, HALF);
@@ -180,7 +180,9 @@ static void lineMade(const uint8_t* mem, int item) {
 }
 void CtFightWordsMessage(CtBattleHost* h, int item) {
   const uint8_t* const mem = h->mem; const uint8_t count = mem[BR_MSG_STRIP_HALF_PARITY]; const int step = (uint8_t)(count - s_msg.count);
-  if (!CtWordPackOn() || !h->msgStripLive) { s_msg.live = 0; return; }
+  int serial;
+  if (!ctTextPackWords(&serial) || !h->msgStripLive) { s_msg.live = 0; return; }
+  if (serial != s_msg.serial) { s_msg.live = 0; s_msg.serial = serial; }   // (another pack's words, or its own read again)
   if (s_msg.live && step == 1) halfSent(count & 1 ? 0 : 1, s_msg.preset == 0x10);
   // (the line is read again only when the game's has moved: its arguments may be another's by then)
   if (!s_msg.live || memcmp(s_msg.strip, mem + BR_MSG_STRIP, STRIP)) lineMade(mem, item);
