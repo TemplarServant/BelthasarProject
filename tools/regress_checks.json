@@ -14478,6 +14478,42 @@
       ]
     },
     {
+      "name": "functions-and-shared-state-do-not-grow",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/size_check.py"
+      ],
+      "inputs": [
+        "tools/size_check.py",
+        "tools/size_baseline.json",
+        "tools/layer_check.py"
+      ],
+      "expect": [
+        "size-check: ratchet OK"
+      ],
+      "pin": [
+        "^size-check: ratchet"
+      ],
+      "timeout_s": 30,
+      "note_pass": "no function over 300 lines but the instruction sets, and no header shares more variables than before",
+      "notes": "2027-01-01 (docs/DECOUPLING_PLAN.md, steps 1 and 12): a RATCHET read from the sources, no build. A function has at most 300 lines; the five instruction sets (one switch, a case an op) are named in tools/size_check.py SETS, the tests' own long functions in tools/size_baseline.json, which only goes down. A header declares no more extern variables than it did.",
+      "mutations": [
+        {
+          "file": "tools/size_check.py",
+          "find": "LIMIT = 300",
+          "replace": "LIMIT = 290   # MUT",
+          "why": "menu_input.c menuInput has 294 lines: with ten lines less allowed it is over, and it is not in the baseline"
+        },
+        {
+          "file": "src/core/room/exits.h",
+          "find": "#endif",
+          "replace": "extern int gMutShared;\n#endif",
+          "why": "a header declares one variable more than the baseline"
+        }
+      ]
+    },
+    {
       "name": "layer-check-ratchet",
       "tier": "quick",
       "argv": [

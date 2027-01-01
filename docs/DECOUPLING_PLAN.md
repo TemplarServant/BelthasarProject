@@ -430,7 +430,7 @@ collision, chests, the room's load, a fight's entry and exit).
 | 12 | `battle.c`, `move.c`, `battleAscOp`, `CtSceneTick` in parts | the sweeps, the A/B |
 | 13 | `docs/MODDING.md`: a question a line, to the data, the rule and the drawer, held by a check | the check |
 
-**Done so far (2027-01-01).** Step 1, but for the 1.0 state and save and the new ratchets; step 2; step 3: 998 includes and 35 functions out,
+**Done so far (2027-01-01).** Step 1, but for the 1.0 state and save (the lengths and the shared variables: `tools/size_check.py`); step 2; step 3: 998 includes and 35 functions out,
 every header compiles by itself (`tools/header_check.py`), the stages' screen (`seq_screen.c`) apart from its drawer. The stages' own files
 hand over registers and memories, not pixels, so they are the game's: the rule crossings went from 22 to 6, none of them in the core.
 Step 4: 398 files in folders, the same compiled code file by file; the layer is the folder; one list a folder in `CMakeLists.txt`, which `ct.exe`
@@ -466,6 +466,9 @@ Step 11: a fight's figures are a list, `g_fightPic.figs` (`src/render/fight_figu
 pieces move together. The painter, the art pack and the widescreen's sides read the list. `battle_draw.c` (2,150 lines) is seven files by
 subject, and `fieldBattleCompose` (351 lines) sixteen named steps. The list still carries the pixels the recorder made, for the fights the
 checks seed without a VRAM image.
+Step 12: `battle.c` (6,493 lines), `move.c` (6,426), `ct_vm.c` (3,080) and `battle_script.c` (2,464) are forty-three files by subject. The
+room's tick, an action's frame and the fight script's instructions are named steps and families. No function of the game has over 300
+lines but five instruction sets, named in `tools/size_check.py`; it holds them there, and keeps the variables the headers share from growing.
 
 The packs go between: sound effects and the exports after 4, texts after 10, the techs' art after 11.
 
