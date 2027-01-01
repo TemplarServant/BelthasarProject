@@ -48,7 +48,7 @@ at every rate. They were sleeps that woke 9-14 ms late, i.e. refreshes the model
 
 ## 3. The mod
 
-`hostDisplaySync` (src/field.c), called by `hostPaceDo`:
+`hostDisplaySync` (src/app/field.c), called by `hostPaceDo`:
 
 - **Wanted** when the option is on, VSync is on and the screen's rate as SDL names it is 59-61 Hz.
 - **Taking the clock.** `hostSwap` notes when each present comes back. After 45 presents in a row a refresh apart

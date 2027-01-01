@@ -1,7 +1,7 @@
 # BATTLE ACTION FEEDBACK — damage numbers, attack sequence, hurt flash (GATO fight)
 
 Derives the battle **action feedback** the module renders on a hit — the user report *"there is no
-attack or damage animation at all"* (`src/battle.c` draws the HUD strip + the static entry stance only, no
+attack or damage animation at all"* (`src/core/battle/battle.c` draws the HUD strip + the static entry stance only, no
 action feedback). Picks up from `battle_stance.md` S5 (the enumerated-but-not-derived attack/hurt
 boundary) and `battle_loop.md` S3 (the damage pipeline `$AD89`→`$B328`→`$5E30`, whose value is what the
 popup shows). Priority order **P1 damage numbers ▸ P2 attack sequence ▸ P3 hurt flash ▸ P4 GATO attack.**
@@ -429,7 +429,7 @@ changes ONCE (idle→rearup at f508), then holds. So the replay: while GATO's re
 
 # ADDENDUM MA — MARLE's crossbow ATTACK (PC_RANGED) — DERIVED + baked (closes "marle's attack animation is not working")
 
-Our engine renders Marle **only as her static waiting stance** (`src/field.c:1763-1770`, explicit comment
+Our engine renders Marle **only as her static waiting stance** (`src/app/field.c:1763-1770`, explicit comment
 *"there is NO Marle idle-variant layer… no Marle attack layer"*) — she never animates an attack. This pins her
 full physical. **Method** = the same OAM-shadow monitor as A2 (`--monitor "0700:512,0900:32"`, strip `*`) + the
 canonical **42× A-MASH** from `saves/battle_re/gato_press_action.state`; in that mash Marle takes her turn at **f869** and her
@@ -507,7 +507,7 @@ spark E0 0x12E 15/15 · E1 0x108 148/148 · E2 0x10C 132/132 · E3 0x10E 60/60
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **`battleEnemyFlashing`**
 
@@ -584,7 +584,7 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **Action feedback: the deferred action window (item 1, part 2).** On dispatch the damage is computed and a window
@@ -603,7 +603,7 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
   constants count from the arrival, except the first three (from dispatch). They are observed constants; the dossier
   has the captures.
 
-* **CT_BATTLESHOT_AT=<frame> (V2/V3)** (`src/field.c`). A --battletest fight (CT_BATTLE_MASHA/SCRIPT) runs the whole
+* **CT_BATTLESHOT_AT=<frame> (V2/V3)** (`src/app/field.c`). A --battletest fight (CT_BATTLE_MASHA/SCRIPT) runs the whole
   battle inside one CtBattleRun call, so the plain CT_BATTLESHOT captures only the post-resolve frame. This rides the
   host's per-module-frame h->frame callback to snapshot the combatant and action-feedback layers (no field BG) at a
   chosen liveHost.frames value, in the same [u32 w][u32 h][RGB] CT_BATTLESHOT format. Inert unless both CT_BATTLESHOT
@@ -615,7 +615,7 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
   end-teardown, ... N counts occurrences, and battleTrace counts them itself (h->watchSeen): one frame may fire
   several events, so polling the last event once per frame would miss some.
 
-* **The arena's colour math and screens (the host's bake)** (`src/field.c`). ...and with the battle's colour math, not
+* **The arena's colour math and screens (the host's bake)** (`src/app/field.c`). ...and with the battle's colour math, not
   the map header's: the arena's lines take CGWSEL/CGADSUB from the shadow block the battle's NMI ships ($BE95 CGWSEL
   CGADSUB COLDATA SETINI, D1/E7BB: HDMA channel 3, CtBattleFxLayerCompose). They are the field's until an effect
   changes them: e.g. the Frog Squash's load clears CGWSEL (CD:0F3F -> 00, the sub screen no longer added) and CD/0CF6
@@ -629,7 +629,7 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
 ## 2026-12-14: the bake is retired -- the popup from the ROM
 
 `src/data/battle_fx.h` (its generator `tools/gen/battle_fx.py`, recipe `battle_gato_press_action`) is gone; P1's baked
-tables above are history. Where each piece comes from now (src/battle_draw.c, src/battle.c):
+tables above are history. Where each piece comes from now (src/render/battle_draw.c, src/core/battle/battle.c):
 
 - **Glyphs.** CC/EE8F-EEB3 (in the boot's JSL CC/ED87) builds sixteen 4bpp tiles at `$7E:2F00`, the strip that is
   OBJ 0x190-0x19F: for each, the sixteen bytes `$D1:4C80 + 16k` (the low planes) and sixteen zeros (the high

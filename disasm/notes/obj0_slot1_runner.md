@@ -93,10 +93,10 @@ dispatched (that location's slot 1 is a bare `00`).
 
 ## 4. The port
 
-- `CtSceneRunObj0Slot1(sc, site)` (src/ct_vm.c) is the runner: saves obj0's `CtSS`, steps slot 1 with the live
+- `CtSceneRunObj0Slot1(sc, site)` (src/core/room/ct_vm.c) is the runner: saves obj0's `CtSS`, steps slot 1 with the live
   stepper until op 00 (or a park), restores the saved state. The load site calls it (unchanged behaviour: the
   load still forces `prio = 7`, `dc = 1` and lands queued copies before frame 1).
-- `fieldBattleResume` (src/field.c) is C0/0304-038C: it runs for `$7F01EC` 0, for 1 with `$2A1F` bit5, and for
+- `fieldBattleResume` (src/app/field.c) is C0/0304-038C: it runs for `$7F01EC` 0, for 1 with `$2A1F` bit5, and for
   >= 3; it calls the runner, then (outcome 0, as before) `CtSceneBattleReturn`. Both battle paths call it right
   after `fieldBattleFinish`; the interactive one AFTER the C0/1BE6 sound chain, which keeps the cartridge's
   mailbox order (the ROM's 1BE6 posts at f260, one frame before the dispatch).
@@ -205,10 +205,10 @@ object's own counter `$7F0A01` (C0/595C does not touch it; what fn1 leaves in it
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **CtSceneRunObj0Slot1's return and its pricing** (`src/ct_vm.c`, above `static long gSlot1Cyc = -1; static const char* gSlot1Why = NULL;`):
+* **CtSceneRunObj0Slot1's return and its pricing** (`src/core/room/ct_vm.c`, above `static long gSlot1Cyc = -1; static const char* gSlot1Why = NULL;`):
 
   ```
   ---- C0/595C: obj0's slot 1, run to its terminator (disasm/notes/obj0_slot1_runner.md) ----

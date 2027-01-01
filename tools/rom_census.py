@@ -3,7 +3,7 @@ r"""Which ROM pages Belthasar still reads at run time, and which code reads them
 
     python tools/rom_census.py 'build/_census/*.txt' [--map build/Belthasar.map] [--functions] [--pages]
 
-The files are CT_ROM_CENSUS outputs (src/rom_census.h: `PAGE IMAGE CODEADDR` lines, one per 4 KB page a run read first).
+The files are CT_ROM_CENSUS outputs (src/assets/rom_census.h: `PAGE IMAGE CODEADDR` lines, one per 4 KB page a run read first).
 The union is printed per bank (C0..FF), per source file (the code address resolved through the MSVC link map) and per
 work package of the ROM-free plan (docs/ROM.md, "The ROM-free runtime"):
 
@@ -78,7 +78,7 @@ def main():
     paths = [p for f in a.files for p in (glob.glob(f) or [f]) if os.path.exists(p)]
     syms, base = load_map(a.map)
     addrs = [s[0] for s in syms]
-    if a.lzmiss:                                      # `OFFSET CALLER kind` lines (src/lz.c CT_LZ_MISSLOG)
+    if a.lzmiss:                                      # `OFFSET CALLER kind` lines (src/assets/lz.c CT_LZ_MISSLOG)
         by = collections.defaultdict(set)
         for p in paths:
             for line in open(p):
@@ -93,7 +93,7 @@ def main():
         for k, offs in sorted(by.items(), key=lambda kv: -len(kv[1])):
             print('lz-miss: %4d  %s  (banks %s)' % (len(offs), k, ' '.join(sorted({'%02X' % (0xC0 + (o >> 16)) for o in offs}))))
         return 0
-    if a.viewmiss:                                    # `PAGE CALLER kind exe` lines (src/romview.c CT_ROMVIEW_MISSLOG)
+    if a.viewmiss:                                    # `PAGE CALLER kind exe` lines (src/assets/romview.c CT_ROMVIEW_MISSLOG)
         by = collections.defaultdict(set)
         for p in paths:
             for line in open(p):

@@ -237,7 +237,7 @@ WRAM, per post (all three party posts; the ROM's bytes, nothing host-side except
 
 ## 6b. PORT STATUS (2026-09-30)
 
-Ported (src/battle.c, src/field.c): items 1, 2, 3 (the step law; it steps on every frame, the C1/007E skip is not
+Ported (src/core/battle/battle.c, src/app/field.c): items 1, 2, 3 (the step law; it steps on every frame, the C1/007E skip is not
 modelled), 4 and 7 of section 6; items 5 (the NMI's half latches by `$CE14` parity) and 6 (the `$7C` band gate) are
 not. What the port reads now, against the rule's oracle:
 

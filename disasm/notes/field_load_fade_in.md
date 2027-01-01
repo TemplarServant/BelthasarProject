@@ -84,8 +84,8 @@ After: load f19 (the `C0/286C` entry frame — no VM tick), `$0119` 01→0F over
 frame f35, next flight staged f38 — **three frames of running after control, exactly as the oracle's
 f67→f70.** The shape is now the ROM's: `15 + 1 + [black] + 16 + 3`.
 
-Ported in `src/field.c` (the fade machine drives `$0119` itself, `inLoadFade` kills the frame's input
-and `loadFadeEntry` the entry frame's tick) and `src/ct_vm.c` (`CtSceneSetLoadFadeIn` — `CtSceneTick`
+Ported in `src/app/field.c` (the fade machine drives `$0119` itself, `inLoadFade` kills the frame's input
+and `loadFadeEntry` the entry frame's tick) and `src/core/room/ct_vm.c` (`CtSceneSetLoadFadeIn` — `CtSceneTick`
 then skips the three legs that belong to `C0/0097`: the `$0151` latch, `tbMachineTick`, the `$0117`
 drain, plus the op-0xF0 ramp).
 
@@ -151,10 +151,10 @@ does not say so; a tool that carries its seeds itself asks with `playthrough.loa
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **C0/1F24, the armed fade** (`src/ct_vm.c`, above `if (head && !parked && !sc->loadFadeIn && (r8(sc->mem, 0x7E0118) & 0x02)) {`):
+* **C0/1F24, the armed fade** (`src/core/room/ct_vm.c`, above `if (head && !parked && !sc->loadFadeIn && (r8(sc->mem, 0x7E0118) & 0x02)) {`):
 
   ```
   The armed fade, C0/0C76 -> C0/1F24, once per main-loop frame (C0/00A4), gated on $0118 bit 1:
@@ -168,9 +168,9 @@ and points here.
   waits out the $0117 bit 5 service with the rest of the head (`head`).
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The load's fade-in ramp C0/2848 (CtScene loadFadeIn)** (`src/ct_vm.c`, above `int locChange;               // the pending change committed (C0/0C9A, CtSceneEx`):
+* **The load's fade-in ramp C0/2848 (CtScene loadFadeIn)** (`src/core/room/ct_vm.c`, above `int locChange;               // the pending change committed (C0/0C9A, CtSceneEx`):
 
   ```
   from C0/0094, between the load and the first main-loop frame). Its body is

@@ -3,7 +3,7 @@
 Every comment block the pass shortened, verbatim, by file and by the code line under it. The topical notes hold
 the same detail where it belongs; this file is the complete record.
 
-## src/battle.c (rc_battle_1.py)
+## src/core/battle/battle.c (rc_battle_1.py)
 
 Above `#include <stdio.h>`:
 
@@ -818,7 +818,7 @@ Above `static int battlePcTargetList(const uint8_t* s, int grp, int caster, int*
 // Returns the count; the cursor $9614 indexes it.
 ```
 
-## src/battle.c (rc_battle_2.py)
+## src/core/battle/battle.c (rc_battle_2.py)
 
 Above `static void battleTargetCancel(CtBattleHost* h) {`:
 
@@ -1580,7 +1580,7 @@ Above `#define CT_PC_ACT_PREROLL     21  /* dispatch ($A013 <- 1) -> the first C
 // They are observed constants; the dossier has the captures.
 ```
 
-## src/battle.c (rc_battle_3.py)
+## src/core/battle/battle.c (rc_battle_3.py)
 
 Above `#define CT_CRONO_CRIT_STRIKE 20 // A -> beat-A strike (the screen wash peaks at A+22: this + the 2-frame rende`:
 
@@ -2439,7 +2439,7 @@ Above `if (!h->composeHeld && X < (int)sizeof h->fxObjMatCmp) h->fxObjMatCmp[X] 
 // it in front, entry 8 at (111,71)); the port drew it in front for one more picture (13 px).
 ```
 
-## src/battle.c (rc_battle_4.py)
+## src/core/battle/battle.c (rc_battle_4.py)
 
 Above `static void battleAscFlashOn(CtBattleHost* h, int t, int k, const uint8_t* rom, long romLen) {`:
 
@@ -3292,7 +3292,7 @@ Above `for (int seat = 0; seat < 3; seat++) {`:
 // byte is never published ($96F5 = 0).
 ```
 
-## src/battle.c (rc_battle_5.py)
+## src/core/battle/battle.c (rc_battle_5.py)
 
 Above `static void battleUploadService(CtBattleHost* h) {`:
 
@@ -3980,7 +3980,7 @@ Above `if (h->demoPass && !h->actActive && h->schedN == 0) { battleDemoEnd(h); r
 // in CtBattleVictoryRewards, the common exit's in battleModuleTail).
 ```
 
-## src/battle_move.c (rc_battle_move.py)
+## src/core/battle/battle_move.c (rc_battle_move.py)
 
 Above `BT_MVREQ(h, slot) = mode; (void)tgtCmb;`:
 
@@ -4168,7 +4168,7 @@ Above `if (!gEarlyScan) for (int k = 0; k < 8; k++) if (h->dissolveActive[k]) { 
 // f13845, after the dissolve, with its draw on `$26`; the port evaluated on the close's frame.
 ```
 
-## src/field.c (rc_field_1.py)
+## src/app/field.c (rc_field_1.py)
 
 Above `#define HOST_FRAME_MS (1000.0 / 60.0)   // the frame the SPC's 17088 cycles are defined at (32040*32/60)`:
 
@@ -4599,7 +4599,7 @@ Above `int fromShadow = shadowRow != NULL;                // (A ZEROED ROW IS BL
 // from), op 0x88's inline blob (C0/49F8, any colour index: Manoria's flame blue at 2-6, Frog's weapon row at 13-15),
 // the $C2 party epilogue's weapon rows (C2/8358 -> $21BA/$21DA/$21FA). The baked palette carries only the record's 12
 // colours and pads 13-15 black. `shadowRow` = the 32-byte row for the object's slot ($0F81,X >> 1) on the live page
-// $7E:2300 (+ slot*32), the one the NMI uploads: the per-frame effect records (FD/E39C, src/objslot.c: op 0x88's
+// $7E:2300 (+ slot*32), the one the NMI uploads: the per-frame effect records (FD/E39C, src/core/room/objslot.c: op 0x88's
 // fades, scales and the FD/E532 rotation) write only that page; every other writer puts the same bytes on both pages
 // (the allocator's two MVNs, the blob's two, C0/48C0's restore, C0/70E9's whole-page copy at the load). Colour 0 is
 // transparent regardless.
@@ -4842,7 +4842,7 @@ Above `#define MB_LO 0x3E00`:
 // FB5E, the lists) writes there and the model does not follow it, and FC45 / FC3E read only from $5C80 up.
 ```
 
-## src/field.c (rc_field_2.py)
+## src/app/field.c (rc_field_2.py)
 
 Above `static void mbForgetRecordSpans(void) {`:
 
@@ -5597,7 +5597,7 @@ Above `if (getenv("CT_BATTLE_IDLETRACE")) {`:
 // seed's $E5 (1 = the CPU in the idle tick's first wait, 0 = its second).
 ```
 
-## src/field.c (rc_field_3.py)
+## src/app/field.c (rc_field_3.py)
 
 Above `for (int slot = 0; slot < 8; slot++) {`:
 
@@ -6555,7 +6555,7 @@ Above `{ long rl = 0; const uint8_t* rom = CtBattleRom(&rl);`:
 // frame), C2/816A over the roster: 16 with no save, 17 with one, 19 with three.
 ```
 
-## src/field.c (rc_field_4.py)
+## src/app/field.c (rc_field_4.py)
 
 Above `memcpy(menuStash, s7 + 0x0920, 0x14E0); menuStashOw = 0;   // C0/011B, before C0/1960 'JSL $C2:8000'`:
 
@@ -6973,7 +6973,7 @@ Above `if (f.vm && CtSceneReboot(f.vm) && !rebootReq) {`:
 //                  #02FF DA00 / #00FF DA5F / #009F DABE / #02FF DB1D  (767 / 255 / 159 / 767)
 //   JSR FD/EAC8    force blank + NMI off;   JSR FD/EAB7  flags restored from $7F74B3
 //   JML $C0:0000   the reboot: C0/0066 `LDX $0100` loads what the preceding DD/DE staged
-// The native program (src/seq_gwarp.c, below) draws the tunnel; CT_GWARP_FLOWONLY=1 keeps the flow-only
+// The native program (src/core/stages/seq_gwarp.c, below) draws the tunnel; CT_GWARP_FLOWONLY=1 keeps the flow-only
 // machine here, black for the ROM's duration.
 // ---- The DF/E1 reboot (event op 0xDF = C0/3B98, 0xE1 = C0/3B4B) ----
 // The op staged $0112/$0114/$0116 on an earlier tick and then spun on `LDA $4210 / BPL`, a flag the vblank
@@ -7000,7 +7000,7 @@ Above `int ffGo = 1;`:
 Above `long xrl = 0; const uint8_t* xrb = CtBattleRom(&xrl);`:
 
 ```
-// The warp runs native (src/seq_gwarp.c, gate_warp_fd_family.md sec. 11): C0/3FD3's quiesce and `LDX #06FF / TXS`,
+// The warp runs native (src/core/stages/seq_gwarp.c, gate_warp_fd_family.md sec. 11): C0/3FD3's quiesce and `LDX #06FF / TXS`,
 // then C0/3FE8.. `JML $FD:FFF1..` -- FD/DB97's setup, the mode-7 tunnel, its own NMI, the flags' save and restore, and
 // the `JML $C0:0000` that ends it -- over a copy of the field's WRAM (the program owns the machine until the reboot:
 // nothing of the field touches it, and its image is what the reboot gets), its picture through the native compositor
@@ -7168,7 +7168,7 @@ Above `int nact = CtSceneActorCount(f.vm);`:
 // down and taking the first hit, not the nearest. 28 px reaches across a counter.
 ```
 
-## src/field.c (rc_field_5.py)
+## src/app/field.c (rc_field_5.py)
 
 Above `if (f.vm && nameId < 0 && !atbGate && !gameOver && mlHead) {`:
 
@@ -8087,7 +8087,7 @@ Above `int tf, bf, tp, bp;                               // tp/bp = the OBJ prio
 
 ```
 // The lead's OAM priority is its stored pair, $0C00/$0C01,X (X = the lead's obj * 2), as the OAM builder reads it
-// (C0/CE84 / CE8F; src/oam.c). Its writers are the ROM's: the loader's 2020 (C0/453B), op 0x8E (C0/4C74: its
+// (C0/CE84 / CE8F; src/render/oam.c). Its writers are the ROM's: the loader's 2020 (C0/453B), op 0x8E (C0/4C74: its
 // nibbles, or the tile when auto), the placement ops (C0/4B98..), C0/9DC3 at the load (the arrival tile, for all
 // three PCs), the step commit C0/9D62 (the tile each step lands on), the mover's tile change (C0/ADB6) and the
 // restores (C0/A2BD). The top half comes from bits 0-1 of op 0x8E's byte (C0/4CB7-4CC8). Priority 3 ($30) = in
@@ -8338,7 +8338,7 @@ Above `if (f.vm && getenv("CT_OBJDUMP")) {`:
 // and `selftest: playeranim` reports the lead only.
 ```
 
-## src/ct_vm.c (rc_vm_2.py)
+## src/core/room/ct_vm.c (rc_vm_2.py)
 
 Above `for (int n = 0; n < count; n++) {`:
 
@@ -9033,7 +9033,7 @@ Above `if (legsOn()) {`:
 ```
 // ---- C0/00D6 `JSR C0/CA76`: the drain, once per frame ----
 // C0/CA76 is called only from 00D6 (not per object; the per-object visit C0/CAD9 is inside it).
-// The pass's deadline is the virtual beam (scanline -1; move.c CtAnimDrainPass, src/ct_vbeam.h; see CLAUDE.md,
+// The pass's deadline is the virtual beam (scanline -1; move.c CtAnimDrainPass, src/core/room/ct_vbeam.h; see CLAUDE.md,
 // the zelda3 model, and disasm/notes/anim_drain_cad9.md sec. 16): the V the ROM reads at CA88/CA8C advances with
 // the pass's visits and CA99 stops it at line $6B, two visits a pass. The oracle reads the same V under
 // CT_ORACLE_VIRTUAL_BEAM.
@@ -9423,7 +9423,7 @@ Above `w8(mem, 0x7E1E00, 0x00);                     // C7/0192-0194`:
 // byte out of the write mask.
 ```
 
-## src/move.c (rc_move.py)
+## src/core/room/move.c (rc_move.py)
 
 Above `void CtBuildVelocityPriority(uint8_t* r, const uint8_t* rom, int idx) {`:
 
@@ -9481,7 +9481,7 @@ Above `static int ctVmSoundPost(uint8_t* r) {`:
 // cleared and $1E01-$1E03 stay (which keeps $1E03 sticky between ops). $1E05 is the driver's latch: $E0 when
 // uploaded and idle ($C7:013B, $C7:0614), the song id during a load ($C7:01B3).
 // Not ported: the open-gate path ($C7:061C writes $2140-$2143 and waits for the SPC's echo). It returns 0 and
-// the caller traps; the driver itself is src/audio.c.
+// the caller traps; the driver itself is src/audio/audio.c.
 ```
 
 Above `int ctVmC1Gate(uint8_t* r, int leaf, int y) {          // declared in move.h; ct_vm.c calls this body too`:
@@ -9711,7 +9711,7 @@ Above `static int ctVmCompare(const uint8_t* r, int mode) {`:
 // not, so the branch ops jump on SEC ("jump if not").
 // Sixteen modes: 0-7 compare the 8-bit $01D9 with $01DB; 8-15 are the same predicates on the 16-bit pairs
 // $01D9/$01DA vs $01DB/$01DC (each opens with REP #20: C0/64CF, 64DB, 64E7, 64F5, 6503, 6511, 6523, 652F).
-// Note: src/ct_vm.c's cmp_ masks the mode with & 7.
+// Note: src/core/room/ct_vm.c's cmp_ masks the mode with & 7.
 ```
 
 Above `static void ctVmBranchTakenAt(uint8_t* r, int base, CtHRet* h) {`:
@@ -9853,7 +9853,7 @@ Above `int CtVmFacingFamily(uint8_t* r, const uint8_t* script, int ip, int idx, 
 //   0x1E / 0x1F / 0x25 / 0x26   C0/556C / 5579 / 5586 / 5593 `INY / TYX / TDC / XBA / LDA $7F2001,X / TAX / LDA #imm /
 //                               BRA ->554D`: facing 0/1/2/3 on the object the operand names, 2 bytes
 // The tail zeroes the walk-anim timer ($1601,X, the countdown C0/C98A decrements), so the object re-enqueues on its
-// next anim leg instead of when its old countdown runs out; with the drain's deadline (src/ct_vbeam.h) the queue
+// next anim leg instead of when its old countdown runs out; with the drain's deadline (src/core/room/ct_vbeam.h) the queue
 // order decides which objects are served. Shared with the live VM (applyEffect / init pass). `*outTgt` = the X index
 // written. Carry always clear. Returns 1 if `script[ip]` is in it.
 ```
@@ -10295,7 +10295,7 @@ Above `h.ip = ((g_ctApuPort3 & 0x0F) == 0) ? ((ip + 1) & 0xFFFF) : ip;`:
 // $2143 reads the SPC's output port 3 (CPU writes to $2140-$2143 go to its input ports); the bank-$C7 driver
 // writes it and the field engine reads it only here, a CPU<->APU handshake the host supplies (g_ctApuPort3 in
 // move.h). C2/CBE0 (LDA $00:2143 / AND #0F / BEQ back) spins on the same nibble.
-// Note: src/ct_vm.c has the same test for the live VM (vmSoundPort(3) & 0x0F, park on non-zero); change both
+// Note: src/core/room/ct_vm.c has the same test for the live VM (vmSoundPort(3) & 0x0F, park on non-zero); change both
 // together.
 ```
 
@@ -10360,7 +10360,7 @@ Above `{`:
 // calls JSL $C7:0004; all exit CLC (yield). The handlers (staging, $01C7 spill, length, carry) are ported; the
 // driver is not modelled here (see ctVmSoundPost): with $1E05 bit 7 clear its only WRAM effect is $1E00 = 0.
 // The command byte ($18, $10, $81/$82/$83, 0xEC's script byte) is wiped by that STZ $00 before the handler
-// returns, so no WRAM sweep can check it; src/ct_vm.c's live path exercises it (--vmdiff, --audiotest).
+// returns, so no WRAM sweep can check it; src/core/room/ct_vm.c's live path exercises it (--vmdiff, --audiotest).
 // $1E03 is sticky: only 0xEB writes it, and $C7:061C sends whatever the previous command left there.
 ```
 
@@ -10552,7 +10552,7 @@ Above `int gCtDrawSkipped;   // objects the B701 gate refused (SEC) on the last 
 // cursor bookkeeping (B341 / B397 / B3BB; the group by $0F80,X & 0x0C: 0 -> $0181/$01DB, bit 2 -> $0185/$01DD,
 // else $0189/$01DF), and the three hide-the-stale-tail loops (B2C4-B306).
 // Not ported here: the OAM bytes. Stage 2 copies them through $2180 from the $7F:4Bxx and $7F:4F00 records;
-// src/oam.c's CtBuildFieldOAM models that copy (`ct.exe --checkoam`), so the buffer is not written here.
+// src/render/oam.c's CtBuildFieldOAM models that copy (`ct.exe --checkoam`), so the buffer is not written here.
 // `unresolved` (may be NULL) counts objects whose B701 gate could not be decided; every class returns a derived
 // carry, so it stays 0 unless a new undecidable case appears.
 ```
@@ -10564,7 +10564,7 @@ Above `static int16_t g_ctOamTagObj[128]; static uint8_t g_ctOamTagFrame[128], g
 // at $7F:4BC0 + $1700,X go to the OAM mirror at the group's main cursor through the WRAM port -- B36E `LDA $7F4BC0,X` (the
 // placed X), B374 `LDA $7F4BC1,X` (the clamped Y), B37A `LDA $7F4BC6,X` (the tile), B380 `LDA $7F4BC7,X` (the attribute),
 // 4 / 8 / 12 / 24 pieces by class (B369 / B42D / B510 / B625) -- and one high byte a group of four to the high cursor
-// (B341 $7F:4F00,X; B3FB + $4F01; B4D4 + $4B40; B5CB + $4B41 / $4F80 / $4F81). The same bytes src/oam.c's model writes
+// (B341 $7F:4F00,X; B3FB + $4F01; B4D4 + $4B40; B5CB + $4B41 / $4F80 / $4F81). The same bytes src/render/oam.c's model writes
 // (`--checkoam`, `--sweepstage2`), but in the walk that releases: an object B701 refuses emits nothing and the next one
 // takes its cursor, which the model's second walk could not see. Each main entry written is tagged with the object, the
 // frame its template holds and the piece (CtFieldOamTag): what a renderer that draws the mirror needs to hand a piece to
@@ -10589,7 +10589,7 @@ Above `int v = scanline < 0 ? CT_DRAIN_VBEAM_ENTRY + visits * CT_DRAIN_VBEAM_STE
 // (0x0078 = line 120 in the states measured; op C0/678E can set it from a script).
 // The clock is the virtual beam of the zelda3 model (scanline < 0, the live VM's call; see CLAUDE.md and
 // disasm/notes/anim_drain_cad9.md sec. 16): V = CT_DRAIN_VBEAM_ENTRY + visits * CT_DRAIN_VBEAM_STEP
-// (src/ct_vbeam.h), the same V the oracle reads under CT_ORACLE_VIRTUAL_BEAM. At $6B = 0x78 a pass makes two
+// (src/core/room/ct_vbeam.h), the same V the oracle reads under CT_ORACLE_VIRTUAL_BEAM. At $6B = 0x78 a pass makes two
 // visits. A fixed `scanline` (the harnesses' 0xF0 = vblank) drains the queue fully.
 ```
 
@@ -10752,7 +10752,7 @@ Above `void CtObjSceneDefaults(uint8_t* r, const uint8_t* body16, int nobj) {`:
 // here would leave $7F:0B80 = FF where the ROM leaves 0.
 ```
 
-## src/menu.c (rc_menu.py)
+## src/core/menu/menu.c (rc_menu.py)
 
 Above `static const uint8_t* g_charSelMem = NULL;`:
 
@@ -11894,7 +11894,7 @@ Above `#define SHOP_DESC_X 24`:
 //     (C2/DF76; C2/DFCF zeroes them): the window is buffer rows 55-61 brought over the list.
 ```
 
-## src/world.c (rc_world.py)
+## src/core/world/world.c (rc_world.py)
 
 Above `int CtWorldSoundRequest(uint8_t* ram) {`:
 
@@ -12470,7 +12470,7 @@ Above `void CtWorldNmiVramQueue(uint8_t* ram, uint8_t* vram) {`:
 // (CtWorldStream.pend); this is the rest of the ROM's, the anim op 6 entries.
 ```
 
-## src/ct_vm.c (rc_vm_1.py)
+## src/core/room/ct_vm.c (rc_vm_1.py)
 
 Above `static int gLoadPostMode = 0, gLoadPostOn = 0, gLoadPostN = 0, gLoadPostDone = 0;`:
 
@@ -12798,7 +12798,7 @@ Above `static void vmOp8E(Mem* m, CtVmActor* a, int obj, uint8_t v) {`:
 // $0C01,X := (($7E7000,X & #40) >> 2) | #20 (via $D9, 4CA8) and $0C00,X := (($7E7040,X & #40) >> 2) | #20 (4CA3).
 // FIXED (C0/4CB7-4CD4): $0C01,X := op & #30 (4CBB); $0C00,X := (op << 4) & #30 (4CC6). Both arms end
 // `$0F01,X := #FF / STZ $1601,X`. $0F80 bits 2-3 pick the OAM write group (C0/B334), $0C00/$0C01 the two halves'
-// OBJ priority (C0/CE84/CE8F); src/oam.c reads those bytes.
+// OBJ priority (C0/CE84/CE8F); src/render/oam.c reads those bytes.
 ```
 
 Above `static int vmSharedOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHRet* h) {`:
@@ -12991,7 +12991,7 @@ Above `static const uint8_t* mvTab;                       // [0x400 atan32x32][0
 Above `static int mvAngle(int dx, int dy) {               // C0/ABA2: quadrant split + 32x32 atan`:
 
 ```
-// Note: a second port of C0/ABA2. The other, CtMoveDirAngle (src/oam.c), is what move.c calls and what
+// Note: a second port of C0/ABA2. The other, CtMoveDirAngle (src/render/oam.c), is what move.c calls and what
 // --sweepaba2 checks: it reads the bytes the callers stage at $01F0-$01F3, models the routine's WRAM side
 // effects and branches on an unsigned borrow. This one takes deltas already computed in the tile domain
 // (`tgtTile - curTile`, see the op-0xA0 arm). The suite covers it indirectly; no check compares the two ports.
@@ -13557,7 +13557,7 @@ Above `return 1;`:
 // ...and it ends the visit: C0/3FAF's half is `4000 ... 4009 JSR ($400E,X) / 400C CLC / 400D RTS`, and that CLC
 // is unconditional, so the runner's `5AB4 BCC` closes the visit and the next ops wait for the next frame. (opLen
 // gives 5 for 0x90/0x97 and 2 otherwise, C0/4036's four INXs and C0/41BA's two; the parking subs 0x92-0x95 run
-// above, ctWipeOp; 0x9E parks on C0/21E1's entry 0C.) src/move.c's CtFieldRunnerOne has the whole ladder
+// above, ctWipeOp; 0x9E parks on C0/21E1's entry 0C.) src/core/room/move.c's CtFieldRunnerOne has the whole ladder
 // (--sweepops FF:60).
 ```
 
@@ -13621,7 +13621,7 @@ Above `CtHRet cf; cf.ip = nxt + sc->header; cf.carry = 1; cf.ok = 0;`:
 
 ```
 // ---- C0/4892, the per-object colour effect: move.c's CtVmColorFx. The record lands in $0520 and the VM pass
-// ticks it (CtObjSlotService, src/objslot.c, the battle's body: `88 4x` fade to white FD/E82C, `88 5x` scale
+// ticks it (CtObjSlotService, src/core/room/objslot.c, the battle's body: `88 4x` fade to white FD/E82C, `88 5x` scale
 // FD/E5A4). The C mirrors stay (applyEffect below): the renderer draws the rotation (modes 2/3, FD/E532, not
 // ported into the page) from palRot. Carry: the two allocating arms exit CLC when the eight slots are taken
 // (C0/491E / C0/4975): the op is consumed and the visit ends.

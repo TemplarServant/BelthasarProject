@@ -415,14 +415,14 @@ derived block), `$5D5A..$5D77` OPT window, `$1811+40·c` anims, OAM slot 29 ▼,
    scripts were not scanned).
 6. `$85` vs `$1055` semantics (active vs roster count) — the fixture has 2 = 2, so the reserve-dimming loop
    of `C2/E017` was not exercised.
-7. `src/ct_vm.c:3100` comments mode 6 (screen `$0B`) as "the shop screen"; it is the save-point save — noted
+7. `src/core/room/ct_vm.c:3100` comments mode 6 (screen `$0B`) as "the shop screen"; it is the save-point save — noted
    only, not changed.
 
 ---
 
 ## 12. The port (2026-09-24) -- what is in, what was measured on the way, what is open
 
-**In** (src/menu.c `CtMenuShop*`, src/field.c's menu host, src/ct_vm.c's op 0xC8 arm): the VM parks `C8 80..BF` like
+**In** (src/core/menu/menu.c `CtMenuShop*`, src/app/field.c's menu host, src/core/room/ct_vm.c's op 0xC8 arm): the VM parks `C8 80..BF` like
 the naming screen (`CtSceneShop`, released at the end of the resume fade = C0/0D33's handshake); the host opens the
 menu with screen $0C (no `$0407 = FF` on this path); substates 0-5 as above (list, prices, owned/equipped, the
 per-member Attack/Defense preview, the picker, both commits, the sell list, the sounds); the whole picture.
@@ -470,7 +470,7 @@ Check `shop-equip-mode-vs-oracle` (tools/shop_equip_cmp.py): the fair merchant w
 bag, a drive through every substate-6/7/8 path (party row L/R, A, member switch R/L, Up to the accessory row, the list,
 Down/Up over the two candidates, the commit, Down, B, B, the buy list, B, B = close); a thumbnail of every frame on both
 sides; f50-f501 = 0 of 452 frames differ; the bag and Crono's sheet after the close = 0 bytes differ. The logic is §8
-verbatim (src/menu.c: mShopEquipEnter / mShopEquipOpen1+2 / mShopEqList / mShopPreview / mShopCompare /
+verbatim (src/core/menu/menu.c: mShopEquipEnter / mShopEquipOpen1+2 / mShopEqList / mShopPreview / mShopCompare /
 mShopEquipCommit / mShopEquipBack8 / mShopMemberSwitch / mShopEqCursor; substates 6/7/8 in mShopFrameSub). Measured
 on the way (none of it was in §1-12):
 
@@ -558,16 +558,16 @@ frames (regress `menu-shop-equip-list-scrollbar-slide-vs-oracle`). This closes i
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/menu/menu.c`; the code keeps the ROM reference and points here.
 
-* **The shop's cursor graphs** (`src/menu.c`, above `static int mShopGraphStep(CtMenuShop* s, const ...`).
+* **The shop's cursor graphs** (`src/core/menu/menu.c`, above `static int mShopGraphStep(CtMenuShop* s, const ...`).
   C2/E9E2 (inside C2/E984, the head of every handler): $81 = $54, then one step over the node graph $9380 (s->nav, 6
   bytes per cell: x, y, up, dn, lf, rt). The lowest set bit of the d-pad's new presses picks the byte (Right, Left,
   Down, Up = +5, +4, +3, +2); $54 = that byte & 0x7F, and bit 7 marks an edge ($5A bit 7: the byte names the cell
   itself). The shop's graph ($FF:B63E): cells 0-7 the list rows (0x80 / 0x87 at the ends), 8/9 Buy/Sell, 10 the
   quantity, 11 the down arrow, 12-18 the party row; the equip sub-mode's ($FF:B6B1): 0-3 the gear rows (wrapping),
   4-11 the candidate list (0x84 / 0x8B). Returns 1 on an edge.
-* **The shop's picture** (`src/menu.c`, above `#define SHOP_DESC_X 24`).
+* **The shop's picture** (`src/core/menu/menu.c`, above `#define SHOP_DESC_X 24`).
   The shop's picture (disasm/notes/shop_screen.md). BG2 = the captured window chrome (menu_shop.h) under the
   window-gradient list FF/BC53. BG1 = the ROM's text buffer $7E:2E00 (32x64 words, VRAM $5800), written at the ROM's
   addresses and composed line by line as the PPU shows it (L = the 1-based scanline, our row y = L - 1). The per-line
@@ -588,9 +588,9 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
       (C2/DF76; C2/DFCF zeroes them): the window is buffer rows 55-61 brought over the list.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **Op 0xC8 mode 2, the shop's handshake (C0/3757)** (`src/ct_vm.c`, above `if (arg >= 0x80 && arg < 0xC0) {`):
+* **Op 0xC8 mode 2, the shop's handshake (C0/3757)** (`src/core/room/ct_vm.c`, above `if (arg >= 0x80 && arg < 0xC0) {`):
 
   ```
   Mode 2 = the shop (screen $0C; C2/808F[2]). C0/0D09: X = operand & $3F -> $0A01 = the shop number, which the

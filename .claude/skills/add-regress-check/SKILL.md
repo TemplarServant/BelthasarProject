@@ -22,7 +22,7 @@ appear in its output.
   "tier": "quick",                             // <20s observed -> quick, else full
   "timeout_s": 60,                             // ceil(observed x5), min 30
   "notes": "GATO D8->staging->module->debug-end->0x0F pinned",
-  "mutations": [{"file": "src/field.c", "find": "<exact source text>", "replace": "<the defect>",
+  "mutations": [{"file": "src/app/field.c", "find": "<exact source text>", "replace": "<the defect>",
                  "why": "what the check must see break"}]   // "edits": [...] for a multi-edit mutation
 }
 ```

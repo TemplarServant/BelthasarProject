@@ -1,6 +1,6 @@
 # Structural audit — modularising the monoliths (BEHAVIOR-PRESERVING ONLY)
 
-> **Historical.** This audit measured an older tree (`src/field.c` at 7,359 lines, `src/main.c` at 5,154), so its line
+> **Historical.** This audit measured an older tree (`src/app/field.c` at 7,359 lines, `src/verify/main.c` at 5,154), so its line
 > ranges, file sizes and split plan no longer match the sources; sec. 1.4's plan for `main.c` (around a
 > `src/harness_cli.c` that does not exist) is superseded. The current layout is [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md#source-layout).
 
@@ -20,7 +20,7 @@ it is not in this plan.**
 * Build wiring: `src/…` ↔ target mapping read from `CMakeLists.txt` (lines 14–32 = `ct`, line 56 = `Belthasar`,
   line 46 = `ct_viewer`, line 69 = `ct_world`).
 
-**One known false positive** in the mapper output below: `uint8_t(fn@2477)` in `src/field.c` — the
+**One known false positive** in the mapper output below: `uint8_t(fn@2477)` in `src/app/field.c` — the
 column-0 line `static const uint8_t (*ctAnimengGatoSheet(void))[32] {` parses as a definition named
 `uint8_t`. Every group therefore "needs `uint8_t`". Ignore it; it is not a real edge.
 
@@ -32,11 +32,11 @@ column-0 line `static const uint8_t (*ctAnimengGatoSheet(void))[32] {` parses as
 
 | file | lines | bytes | links into |
 |---|---:|---:|---|
-| `src/field.c`  | 7359 | 551 715 | `Belthasar` only |
-| `src/main.c`   | 5154 | 295 339 | `ct` only |
-| `src/battle.c` | 5075 | 409 761 | `Belthasar` only |
-| `src/ct_vm.c`  | 3051 | 231 030 | **`ct` AND `Belthasar`** |
-| `src/menu.c`   | 1487 | 102 244 | `Belthasar` only |
+| `src/app/field.c`  | 7359 | 551 715 | `Belthasar` only |
+| `src/verify/main.c`   | 5154 | 295 339 | `ct` only |
+| `src/core/battle/battle.c` | 5075 | 409 761 | `Belthasar` only |
+| `src/core/room/ct_vm.c`  | 3051 | 231 030 | **`ct` AND `Belthasar`** |
+| `src/core/menu/menu.c`   | 1487 | 102 244 | `Belthasar` only |
 | all other `.c` | ~3 500 | — | mixed |
 
 Header census (`ls src/*.h | wc -l` → **67**; classified by counting `^…\(`-shaped declarations vs
@@ -58,13 +58,13 @@ carry 22 126 of ~25 600 lines of hand-written C.
 
 ## 1. Section inventory
 
-### 1.1 `src/field.c` (7359 lines) — SIX systems in one file
+### 1.1 `src/app/field.c` (7359 lines) — SIX systems in one file
 
-`python dep.py src/field.c '[["world",117,333],["carry",334,348],["world2",349,583],["coll",585,727],["plot",728,734],["portal",735,783],["text",784,1309],["mid",1310,1606],["battlerender",1607,3979],["bridge",3980,4406],["rest",4407,7359]]'`
+`python dep.py src/app/field.c '[["world",117,333],["carry",334,348],["world2",349,583],["coll",585,727],["plot",728,734],["portal",735,783],["text",784,1309],["mid",1310,1606],["battlerender",1607,3979],["bridge",3980,4406],["rest",4407,7359]]'`
 
 | lines | group | system | contents | outward coupling (mapper) |
 |---:|---|---|---|---|
-| 1–79 | prologue | — | file banner + **43 project `#include`s** (`grep -cE '^#include "' src/field.c` → 44, one of which is `SDL.h`); **33 of the 43 are baked data blobs** | — |
+| 1–79 | prologue | — | file banner + **43 project `#include`s** (`grep -cE '^#include "' src/app/field.c` → 44, one of which is `SDL.h`); **33 of the 43 are baked data blobs** | — |
 | 80–116 | `dbg` | harness | `dbg` env-cache struct + `dbgInit()` (`getenv` once, hot loops read `dbg.*`) | none |
 | 117–333 | `world` | **overworld render** | `World` struct, `worldBg3Px`, `worldPalRefresh`, `worldInit`, `worldEnterAt`, `worldOverlayIntroSeed`, `OW_FERRY_BOAT[0x40]`, `NG_PAN_END` | **none** |
 | 334–348 | `carry` | field session | `g_owNoMarker`, `g_itemDemo`, `g_sheetCarry[0x280]`, `g_sheetCarryValid` — misfiled *inside* the world block | — |
@@ -81,11 +81,11 @@ carry 22 126 of ~25 600 lines of hand-written C.
 | 4407–7359 | `main` | **SDL app + harness (2953 lines)** | `main()`: argv parse (4419–4496), one-shot probe/test modes (4497–5072), then the single **frame loop** (5073–7359) containing the fade machine (5104), overworld mode (5180), menu phase machine (5425–6124), ATB selector (6125), name entry (6174), battle phase (6545), compose (6793), textbox overlay (7093), stance/HUD overlays (7129/7179), screenshot dumps (7223/7264) | everything above |
 
 `field.c` also carries a **verbatim duplicate** of `main.c`'s dialogue-font helpers — its own comment
-says so (`src/field.c:784`: "ports the cGlyph/cGlyphW/cText helpers from main.c runField").
+says so (`src/app/field.c:784`: "ports the cGlyph/cGlyphW/cText helpers from main.c runField").
 
-### 1.2 `src/battle.c` (5075 lines) — ONE tightly-meshed system + one detachable data API
+### 1.2 `src/core/battle/battle.c` (5075 lines) — ONE tightly-meshed system + one detachable data API
 
-`python dep.py src/battle.c '[["romdata",1,412],["stage_dbg",413,542],["helpers",543,650],["ai",651,1008],["queue_menu",1009,1671],["damage",1672,2070],["fx",2071,2399],["choreo",2400,3021],["animparse",3022,3371],["trig_mover",3372,3762],["sched",3763,4322],["rewards",4323,4486],["loop",4487,5075]]'`
+`python dep.py src/core/battle/battle.c '[["romdata",1,412],["stage_dbg",413,542],["helpers",543,650],["ai",651,1008],["queue_menu",1009,1671],["damage",1672,2070],["fx",2071,2399],["choreo",2400,3021],["animparse",3022,3371],["trig_mover",3372,3762],["sched",3763,4322],["rewards",4323,4486],["loop",4487,5075]]'`
 
 | lines | group | contents | outward coupling |
 |---:|---|---|---|
@@ -108,9 +108,9 @@ says so (`src/field.c:784`: "ports the cGlyph/cGlyphW/cText helpers from main.c 
 `ai`/`damage`/`sched`/`loop` apart would require exporting ~40 internal functions and gains nothing —
 **NOT SPLITTABLE cheaply; do not attempt.**
 
-### 1.3 `src/ct_vm.c` (3051 lines)
+### 1.3 `src/core/room/ct_vm.c` (3051 lines)
 
-`python dep.py src/ct_vm.c '[["core",1,104],["loadmirror",105,268],["initvm",269,421],["sched_state",422,571],["effect",572,803],["mover",804,1066],["step",1067,1573],["create",1574,1805],["wram",1806,1997],["camera",1998,2211],["tick",2212,2414],["api",2415,2488],["followers",2489,2680],["api2",2681,3051]]'`
+`python dep.py src/core/room/ct_vm.c '[["core",1,104],["loadmirror",105,268],["initvm",269,421],["sched_state",422,571],["effect",572,803],["mover",804,1066],["step",1067,1573],["create",1574,1805],["wram",1806,1997],["camera",1998,2211],["tick",2212,2414],["api",2415,2488],["followers",2489,2680],["api2",2681,3051]]'`
 
 | lines | group | contents | outward coupling |
 |---:|---|---|---|
@@ -130,12 +130,12 @@ says so (`src/field.c:784`: "ports the cGlyph/cGlyphW/cText helpers from main.c 
 | 2681–3051 | `api2` | battle bridge (`CtSceneBattleRemoveObj/Return`), activate/touch, textbox, naming, names, poll, F5/F9 state, anim accessors, `CtSceneFree` | `fpPtr`, `w8` |
 
 **The single blocker for every `ct_vm.c` split is that `struct CtScene` is private to the `.c`
-(`src/ct_vm.c:431`; `src/ct_vm.h:74` only forward-declares it).** Move that declaration to a private
+(`src/core/room/ct_vm.c:431`; `src/core/room/ct_vm.h:74` only forward-declares it).** Move that declaration to a private
 internal header and three groups become trivially separable.
 
-### 1.4 `src/main.c` (5154 lines) — the ORACLE HARNESS
+### 1.4 `src/verify/main.c` (5154 lines) — the ORACLE HARNESS
 
-`python dep.py src/main.c '[["datmodes",1,378],["fbdraw",379,444],["render",445,601],["datutil",602,737],["oracle_dump",738,985],["fieldchecks",986,2537],["frame_oam_state",2538,2777],["navworld",2778,2972],["peek",2973,3065],["owprobes",3066,4302],["readwatch",4303,4419],["stream_follow",4420,4752],["dispatch",4753,5154]]'`
+`python dep.py src/verify/main.c '[["datmodes",1,378],["fbdraw",379,444],["render",445,601],["datutil",602,737],["oracle_dump",738,985],["fieldchecks",986,2537],["frame_oam_state",2538,2777],["navworld",2778,2972],["peek",2973,3065],["owprobes",3066,4302],["readwatch",4303,4419],["stream_follow",4420,4752],["dispatch",4753,5154]]'`
 
 | lines | group | modes | outward coupling |
 |---:|---|---|---|
@@ -168,7 +168,7 @@ The good news: the mapper shows the mode bodies are almost perfectly independent
 have **zero** outward edges, and the rest depend only on 4 shared helpers. `main.c` is by far the
 easiest of the five files to split.
 
-Also noted: `src/main.c:668` `static const char* DEFAULT_ROM = "Chrono_Trigger_USA_SNES.sfc";` is a
+Also noted: `src/verify/main.c:668` `static const char* DEFAULT_ROM = "Chrono_Trigger_USA_SNES.sfc";` is a
 byte-identical duplicate of `src/harness_cli.h:11` `#define CT_DEFAULT_ROM`. Both are live
 (`main.c:4827` uses the local, `harness_cli.c:122` uses the macro).
 
@@ -219,11 +219,11 @@ content-hash/skew trap keeps working across the move.
 
 ### Step 1 — `src/battle_romdata.c` (+ no new header) — **RISK: LOW**
 
-* **Cut**: `src/battle.c` lines **34–393** (from `static uint8_t* gRom;` through the closing `}` of
+* **Cut**: `src/core/battle/battle.c` lines **34–393** (from `static uint8_t* gRom;` through the closing `}` of
   `CtBattleEnemyName`), plus the `#include`s it needs (`<stdio.h>`, `<stdlib.h>`, `<string.h>`,
   `"battle.h"`, `"lz.h"`).
 * **New file**: `src/battle_romdata.c`. **No new header** — all 18 entry points are already declared
-  in `src/battle.h:557–648`.
+  in `src/core/battle/battle.h:557–648`.
 * **One required edit in the remainder**: `battle.c:453–454` currently reads the file-static `gRom`/
   `gRomLen`. Replace with the existing public accessor:
   `long rl; const uint8_t* rr = CtBattleRom(&rl); if (rr && rl >= (long)(ROM_ENEMY_STATS + 256*23)) { const uint8_t* rec = rr + ROM_ENEMY_STATS + (size_t)id*23;`
@@ -236,7 +236,7 @@ content-hash/skew trap keeps working across the move.
 
 ### Step 2 — `src/ct_vm_internal.h` (header only, ZERO code moves) — **RISK: LOWEST**
 
-* **Move** (textually, same TU semantics) out of `src/ct_vm.c` into a new private header:
+* **Move** (textually, same TU semantics) out of `src/core/room/ct_vm.c` into a new private header:
   `Mem` (line 60), `CtSS` (426), **`struct CtScene` (431–571)**, `#define GLB/LOC`, `CTW_IPOFF` (1814);
   and add prototypes for the shared micro-helpers `opLen`, `r8/w8/r16/w16`, `cmp_`, `dbgFlags`,
   `fpPtr`, `w8`. Those helpers stay `static` in `ct_vm.c` **for now** (the header declares them only
@@ -245,20 +245,20 @@ content-hash/skew trap keeps working across the move.
 * This is the enabler for steps 3–5. Verify with build + quick suite anyway (it proves the header
   is self-contained and both `ct` and `Belthasar` still compile).
 
-### Step 3 — `src/ct_vm_camera.c` — **RISK: LOW**
+### Step 3 — `src/core/room/ct_vm_camera.c` — **RISK: LOW**
 
-* **Cut**: `src/ct_vm.c` lines **1998–2211** (banner `UNIFIED FIELD CAMERA` through `CtSceneCameraPx`).
+* **Cut**: `src/core/room/ct_vm.c` lines **1998–2211** (banner `UNIFIED FIELD CAMERA` through `CtSceneCameraPx`).
 * **Outward deps: ZERO** (mapper output above). Entry points `CtSceneCameraTick/Entry/Input/Px` are
   already public in `ct_vm.h`; the four `cam*` helpers stay `static` in the new file.
 * **New header**: none needed — `ct_vm_internal.h` (step 2) + `ct_vm.h`.
-* **CMake**: `src/ct_vm_camera.c` must be added to **BOTH** `ct` (line 14–32 block) **and** `Belthasar`
+* **CMake**: `src/core/room/ct_vm_camera.c` must be added to **BOTH** `ct` (line 14–32 block) **and** `Belthasar`
   (line 56). This is the one trap in the whole plan: `ct_vm.c` is the only monolith linked into two
   targets. Forgetting `ct` gives `LNK2019 CtSceneCameraTick` on the headless build.
 * **Result**: ~214 lines out; `field_camera_unification.md`'s mechanism becomes one addressable file.
 
-### Step 4 — `src/ct_vm_wram.c` — **RISK: LOW**
+### Step 4 — `src/core/room/ct_vm_wram.c` — **RISK: LOW**
 
-* **Cut**: `src/ct_vm.c` lines **1806–1997** (the `--vmdiff` WRAM bridge: `CtSceneScriptDiffWram`,
+* **Cut**: `src/core/room/ct_vm.c` lines **1806–1997** (the `--vmdiff` WRAM bridge: `CtSceneScriptDiffWram`,
   `CtSceneSeedFromWram`, `CtSceneDiffWram`, `CtSceneObjIp`).
 * **Only outward dep**: `opLen` (`ct_vm.c:35`). Drop its `static` and declare it in
   `ct_vm_internal.h` as `int CtVmOpLen(const uint8_t*, int);`, or simply un-`static` `opLen` and
@@ -268,7 +268,7 @@ content-hash/skew trap keeps working across the move.
 
 ### Step 5 — `src/ct_vm_followers.c` — **RISK: LOW**
 
-* **Cut**: `src/ct_vm.c` lines **2489–2680** (`CtSceneDebugMakeFollower`, the conga-line comment block,
+* **Cut**: `src/core/room/ct_vm.c` lines **2489–2680** (`CtSceneDebugMakeFollower`, the conga-line comment block,
   `CtSceneUpdateFollowers`, `CtSceneSetButtons`, `CtSceneRegroupFollowers`).
 * **Outward deps**: `w8` (un-`static` + declare, as in step 4) and `CtSceneSetActorPos` (already public
   in `ct_vm.h`).
@@ -277,7 +277,7 @@ content-hash/skew trap keeps working across the move.
 
 ### Step 6 — `src/field_coll.c` + `src/field_coll.h` — **RISK: LOW-MEDIUM**
 
-* **Cut**: `src/field.c` lines **585–727** (the `Coll` typedef, `g_collRam`, `g_fc`,
+* **Cut**: `src/app/field.c` lines **585–727** (the `Coll` typedef, `g_collRam`, `g_fc`,
   `fieldCollCopyTiles`, `fieldTileWalkable`, `fieldNpcTileSolid`, `fieldTileFetch`,
   `fieldPlayerCollide`) **and** `footPrio` (769–783, which also takes `const Coll*`).
 * **Outward deps: ZERO.**
@@ -291,7 +291,7 @@ content-hash/skew trap keeps working across the move.
 
 ### Step 7 — `src/field_world.c` + `src/field_world.h` — **RISK: MEDIUM**
 
-* **Cut**: `src/field.c` lines **117–333** and **349–583** (two ranges — the four session globals at
+* **Cut**: `src/app/field.c` lines **117–333** and **349–583** (two ranges — the four session globals at
   334–348 stay behind).
 * **Requires remedy S1 first**: relocate `g_owNoMarker` into the `World` struct as `w->noMarker`
   and rewrite its 8 use sites (533 + the seven in `main`). Justification for byte-identity is in §2.
@@ -305,7 +305,7 @@ content-hash/skew trap keeps working across the move.
 
 ### Step 8 — `src/field_text.c` + `src/field_text.h` — **RISK: MEDIUM**
 
-* **Cut**: `src/field.c` lines **728–734** (`plot`) and **784–1309** (the whole CT text/window/
+* **Cut**: `src/app/field.c` lines **728–734** (`plot`) and **784–1309** (the whole CT text/window/
   menu-font/naming/ATB-selector block).
 * **Requires remedies S2 + S3.** New header exports:
   * primitives: `plot`, `cGlyph`, `cGlyphW`, `cDrawGlyph`, `cDrawGlyphP`, `drawCtWindow`,
@@ -317,12 +317,12 @@ content-hash/skew trap keeps working across the move.
   * setters/getter (S2) + `CtTbStyleGet/Set` (S3).
 * **Includes** that move with it: `"atbsel.h"`, plus the CT window/menu-font asset plumbing.
 * **CMake**: `Belthasar` only.
-* **Note**: the new TU is **SDL-free** (`awk 'NR<4407 && /SDL_/' src/field.c` → only the
+* **Note**: the new TU is **SDL-free** (`awk 'NR<4407 && /SDL_/' src/app/field.c` → only the
   `#define SDL_MAIN_HANDLED` at line 14). Same for steps 6, 7, 9, 10.
 
 ### Step 9 — `src/battle_render.c` + `src/battle_render.h` — **RISK: MEDIUM (biggest, but mechanical)**
 
-* **Cut**: `src/field.c` lines **1607–3979** — one contiguous 2373-line range (contiguity is what
+* **Cut**: `src/app/field.c` lines **1607–3979** — one contiguous 2373-line range (contiguity is what
   remedy S3 buys; without it the range would have to be split around `battleResultsRender`).
 * **Depends on**: `field_text.h` (step 8) only. Nothing else.
 * **New header `battle_render.h`** exports the ~26 symbols `main()` and the bridge call:
@@ -347,27 +347,27 @@ content-hash/skew trap keeps working across the move.
 
 ### Step 10 — `src/field_battle_bridge.c` + header — **RISK: LOW (after 9)**
 
-* **Cut**: `src/field.c` lines **3980–4406** (`fieldBattleFinish`, `battleShotAtCb`,
+* **Cut**: `src/app/field.c` lines **3980–4406** (`fieldBattleFinish`, `battleShotAtCb`,
   `fieldBattleConsumer`, `MtSnap`/`mtSnapshot`).
 * **Depends on**: `battle_render.h` (step 9) + `field_coll.h`'s `FieldCollCur()` (step 6).
 * **New header** exports `fieldBattleFinish`, `fieldBattleConsumer`, `MtSnap`, `mtSnapshot`.
 * **CMake**: `Belthasar` only.
 * **Result**: `field.c` 7359 → **~3600 lines**, of which `main()` is 2953.
 
-### Steps 11-17 — `src/main.c` → per-family harness TUs — **RISK: LOW each**
+### Steps 11-17 — `src/verify/main.c` → per-family harness TUs — **RISK: LOW each**
 
 The mapper shows 7 of 13 groups with **zero** outward edges, so these can be done in any order after
 step 11. **Every new file goes into the `ct` target only** (`CMakeLists.txt` lines 14–32).
 
-| # | new file | cut from `src/main.c` | outward deps | risk |
+| # | new file | cut from `src/verify/main.c` | outward deps | risk |
 |---|---|---|---|---|
 | 11 | `src/harness_util.c` + `.h` | 379–444 (`fbdraw`), 2778–2826 (`ctLeadPass`/`ctFindLeadSlot`/`ctEventWait`), 2973–2991 (`ctLoadStateOracle`), 4303–4419 (`ctWramOff`/`ctParseAddr`/`ctParseWatch`/`ctHexRegion` — **not** `runRead`), 4420–4451 (`CtFrameCb`/`ctStream`) | none | LOW — do this first; it is the shared substrate for 12–17 |
 | 12 | `src/harness_selfcheck.c` + `.h` | **986–2537** (30 field/collision/mover/player selfcheck modes) | none | LOW — 1552 lines, the single biggest win |
-| 13 | `src/harness_ow.c` + `.h` | 3066–4302 (21 overworld modes) + 2827–2972 (`runNavWorld`) | harness_util | LOW — 1382 lines |
+| 13 | `src/verify/harness_ow.c` + `.h` | 3066–4302 (21 overworld modes) + 2827–2972 (`runNavWorld`) | harness_util | LOW — 1382 lines |
 | 14 | `src/harness_dump.c` + `.h` | 738–985 (`dumpWram`, `--portcheck`, `--bootcheck`, `--cgram`, `--fb`, `--vram`, `--dumpflags`, `--playflags`) + 2538–2777 (`--verifyframe`, OAM, save/load state) + 4270–4302 (`--cgramseq`) | none | LOW |
 | 15 | `src/harness_dat.c` + `.h` | 1–378 (`--assetinfo`/`--vm`/`--vmdemo`/`--vmdiff`/`--datfield`) + 445–601 (`--field`/`--scene`/`--datonly`) + 602–737 (`--datverify`/`--textdump`/`--lz`/`--sheetcheck`) | harness_util | LOW |
-| 16 | `src/harness_probe.c` + `.h` | 2992–3065 (`--peek`), 4359–4419 (`runRead`), 4452–4752 (`--followscene`/`--monitor`/`--followvm`/`--followtest`/`--teleport`) | harness_util | LOW |
-| 17 | `src/main.c` (what remains) | 4753–5154 only | all of the above headers | — |
+| 16 | `src/verify/harness_probe.c` + `.h` | 2992–3065 (`--peek`), 4359–4419 (`runRead`), 4452–4752 (`--followscene`/`--monitor`/`--followvm`/`--followtest`/`--teleport`) | harness_util | LOW |
+| 17 | `src/verify/main.c` (what remains) | 4753–5154 only | all of the above headers | — |
 
 **Result**: `main.c` 5154 → ~410 lines of pure dispatch, exactly matching what `harness_cli.c`
 already promises structurally. While in step 15, delete `main.c:668`'s `DEFAULT_ROM` and use
@@ -417,13 +417,13 @@ upload once, then drive it with the real port writes.** No SPC700 or DSP code ge
 
 ### 4.2 Proposed placement
 
-> **STATUS AT WRITE TIME:** `src/audio.h` (85 lines, opaque `CtAudio` handle: `CtAudioFree`,
+> **STATUS AT WRITE TIME:** `src/audio/audio.h` (85 lines, opaque `CtAudio` handle: `CtAudioFree`,
 > `CtAudioReady`, `CtAudioFrame`, `CtAudioSamples`, `CtAudioPost`, `CtAudioService`,
 > `CtAudioSeedMailboxPage`, `CtAudioAram`/`CtAudioAramFnv`/`CtAudioPorts`/`CtAudioVoicesSounding`)
 > **already exists**, untracked, produced by the parallel audio front alongside `audio_boot.md`.
 > The placement below matches it. Do **not** design a second API — adopt that header.
 
-* `src/audio.c` + `src/audio.h` — a thin, canonical wrapper over the **vendored** APU, exposing an
+* `src/audio/audio.c` + `src/audio/audio.h` — a thin, canonical wrapper over the **vendored** APU, exposing an
   **opaque `CtAudio*`** (no struct in the header, so no state is exported at all): create/free,
   the `$C7` IPL upload (`audio_boot.md` §7), a `$2140-$2143` post/service pair, a per-frame tick, a
   sample pull, and read-only ARAM/port introspection for regression pins.
@@ -441,16 +441,16 @@ include dirs. So:
 
 ```cmake
 # line 56 — add the audio module + the minimal vendored APU set
-  add_executable(Belthasar src/field.c src/scene.c src/lz.c src/assets.c src/ct_vm.c
-    src/collision.c src/player.c src/world.c src/battle.c src/menu.c src/oam.c
-    src/audio.c                                  # NEW
+  add_executable(Belthasar src/app/field.c src/render/scene.c src/assets/lz.c src/assets/assets.c src/core/room/ct_vm.c
+    src/core/room/collision.c src/core/room/player.c src/core/world/world.c src/core/battle/battle.c src/core/menu/menu.c src/render/oam.c
+    src/audio/audio.c                                  # NEW
     snes/apu.c snes/spc.c snes/dsp.c snes/statehandler.c)   # NEW (minimal APU set)
 
 # line 57 — 'snes' must join the include path (apu.h pulls snes.h/spc.h/dsp.h/statehandler.h)
   target_include_directories(Belthasar PRIVATE src snes ${SDL2_DIR}/include)
 ```
 
-`ct` needs **only** `src/audio.c` added to its source list (line 14–32); `snes/*.c` and the `snes`
+`ct` needs **only** `src/audio/audio.c` added to its source list (line 14–32); `snes/*.c` and the `snes`
 include dir are already there via the GLOB and line 33.
 
 `ct_viewer` and `ct_world` need **no** change (they do not run the engine loop).
@@ -496,8 +496,8 @@ its §8 gap 5 explicitly leaves the runtime mailbox path to "front 2".
 The derivation tooling for the runtime half already exists and is exact:
 
 * `CtOracleInstallWriteHook(s)` + `CtWriteLogStart/Stop` + `CtWriteLogData`
-  (`src/ct_cpu_infra.h:50-56`), filtered to `adr & 0xFFFF` in `0x2140..0x2143`. This is the same
-  mechanism `runPortCheck` (`src/main.c:758`) already uses, with the filter
+  (`src/verify/ct_cpu_infra.h:50-56`), filtered to `adr & 0xFFFF` in `0x2140..0x2143`. This is the same
+  mechanism `runPortCheck` (`src/verify/main.c:758`) already uses, with the filter
   `(a >= 0x2100 && a <= 0x21FF)` — which **already covers the APU ports**, so the capture is a
   filter-narrowing away, not new infrastructure.
 * `python tools/romdis.py <hexaddr> <len>` on `$C7:0140` / the `$C7:0AD9` handler table
@@ -541,7 +541,7 @@ string `src/<header>`? `ls tools/_gen_*.py` → 28 scripts):
   either add the missing `_gen_` script or record the exact `ct.exe` command in the header banner.
   This is orthogonal to the directory move, but the move is the natural moment to do it.
 
-`src/ct_owobj.h` is **not** a data blob — it is a pure `#define` ABI header shared by `world.c` and
+`src/core/world/ct_owobj.h` is **not** a data blob — it is a pure `#define` ABI header shared by `world.c` and
 `field.c`. It stays in `src/`.
 
 ### 5.2 Is `src/data/` safe? — YES, with two caveats
@@ -579,10 +579,10 @@ rewritten once, in their final homes, instead of twice.
 
 | file | before | after |
 |---|---:|---:|
-| `src/field.c` | 7359 | ~3600 (of which `main()` = 2953) |
-| `src/main.c` | 5154 | ~410 |
-| `src/battle.c` | 5075 | ~4715 |
-| `src/ct_vm.c` | 3051 | ~2450 |
+| `src/app/field.c` | 7359 | ~3600 (of which `main()` = 2953) |
+| `src/verify/main.c` | 5154 | ~410 |
+| `src/core/battle/battle.c` | 5075 | ~4715 |
+| `src/core/room/ct_vm.c` | 3051 | ~2450 |
 | new engine TUs | — | `field_coll.c`, `field_world.c`, `field_text.c`, `battle_render.c`, `field_battle_bridge.c`, `battle_romdata.c`, `ct_vm_camera.c`, `ct_vm_wram.c`, `ct_vm_followers.c` |
 | new harness TUs | — | `harness_util.c`, `harness_selfcheck.c`, `harness_ow.c`, `harness_dump.c`, `harness_dat.c`, `harness_probe.c` |
 | `src/*.h` at top level | 67 | 18 (49 → `src/data/`) |

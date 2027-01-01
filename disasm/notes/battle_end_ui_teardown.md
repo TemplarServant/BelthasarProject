@@ -33,10 +33,10 @@ are untouched by this pass.
    restores verbatim from ROM **`D1/5800`** (0x180 bytes → `$0B40`) whenever `C1/0C2D` sees `$95D5 < 0`
    (`C1/0C71-0C76`) or the queue head changed (`C1/0C4E-0C59`). There is **no `$AF02`/"all dead" test anywhere
    in the render path** — clear the state and both renders follow.
-4. **Our engine performs NONE of these writes.** `CtBattleTick` step G (`src/battle.c:4370-4382`) sets
+4. **Our engine performs NONE of these writes.** `CtBattleTick` step G (`src/core/battle/battle.c:4370-4382`) sets
    `glb[0x1EC]=0` + `h->victoryHold=1` and returns; `$9609`, `$9614`, `$95D5`, `$95DB`, `$A6D9/$A6DD/$A6DE`
-   are left exactly as the chooser left them, so `battleTargetCursorRender` (`src/field.c:3853`, gate
-   `mem[0x9609]!=1`) and the command strip (`bhPhase = (mem[0x95D5] < 3)`, `src/field.c:7108`) keep drawing
+   are left exactly as the chooser left them, so `battleTargetCursorRender` (`src/app/field.c:3853`, gate
+   `mem[0x9609]!=1`) and the command strip (`bhPhase = (mem[0x95D5] < 3)`, `src/app/field.c:7108`) keep drawing
    for the whole celebration + results + handoff.
 
 ---
@@ -302,7 +302,7 @@ bakes — i.e. **no new art is needed**, only the `$95D5` write.
 
 ## 4. WHAT OUR ENGINE DOES INSTEAD (and why the defect is visible)
 
-### 4.1 The victory branch writes no UI state — `src/battle.c:4370-4382`
+### 4.1 The victory branch writes no UI state — `src/core/battle/battle.c:4370-4382`
 
 ```c
 if (!anyEnemy) {                          // VICTORY (C1/817A -> $7F01EC=0): enter the hold
@@ -318,21 +318,21 @@ if (!anyEnemy) {                          // VICTORY (C1/817A -> $7F01EC=0): ent
 No `$9609`, `$960E`, `$9614`, `$95DB`, `$99E0`, `$95D5`, `$A6D9/$A6DD/$A6DE/$A6DF` write — the ROM's
 `C1/1BAA` + `C1/35A3` block is entirely absent.
 
-`battleRemoveDead` (`src/battle.c:1046`) only purges **dead PC seats** from the queue/FIFO, and the enemy
-delist (`src/battle.c:1765`, `s[0xAF02 + (tgt-3)] = 0xFF`) touches nothing UI-side (correctly — the ROM's
+`battleRemoveDead` (`src/core/battle/battle.c:1046`) only purges **dead PC seats** from the queue/FIFO, and the enemy
+delist (`src/core/battle/battle.c:1765`, `s[0xAF02 + (tgt-3)] = 0xFF`) touches nothing UI-side (correctly — the ROM's
 death path doesn't either, `battle_queue_death.md` A.2). And `$9614` is never re-validated while target-select
 is merely HELD (`battle_queue_death.md` A.5) — with the last enemy dead there is no living slot to move to
 anyway, so the ROM's answer is *close*, not *re-resolve*.
 
 ### 4.2 The renders faithfully mirror the ROM — so they keep drawing the stale state
 
-* `battleTargetCursorRender` — `src/field.c:3852-3853`: `if (!mem || mem[0x9609] != 1) return;` then the hand
-  over `mem[0x9614]`. Called unconditionally at `src/field.c:7090` (interactive) and `4102` (shot path), with
+* `battleTargetCursorRender` — `src/app/field.c:3852-3853`: `if (!mem || mem[0x9609] != 1) return;` then the hand
+  over `mem[0x9614]`. Called unconditionally at `src/app/field.c:7090` (interactive) and `4102` (shot path), with
   **no `victoryHold` gate**.
-* `battleBracketRender` — `src/field.c:3797-3802`: returns if `$95D5 >= 3` or `$9609 != 0`. With `$95D5`
+* `battleBracketRender` — `src/app/field.c:3797-3802`: returns if `$95D5 >= 3` or `$9609 != 0`. With `$95D5`
   left at the chooser's seat and `$9609`=1 it correctly draws nothing here — but it WOULD wrongly draw the
   bracket for the sibling case (chooser at the plain command menu when the last enemy dies).
-* Command strip — `src/field.c:7108` `int bhPhase = (bs2[0x95D5] < 3) ? 1 : 0;` (same at `4108`/`7204`).
+* Command strip — `src/app/field.c:7108` `int bhPhase = (bs2[0x95D5] < 3) ? 1 : 0;` (same at `4108`/`7204`).
   This IS the ROM's `C1/0C71` rule; with `$95D5` left at 1 the strip stays in COMMAND phase forever.
 
 ### 4.3 Live repro in our engine (headless, `build/Belthasar.exe`)
@@ -379,15 +379,15 @@ queue/menu teardown on the **victory** path only. Defeat/flee end the module imm
 
 ## 6. IMPLEMENTATION SPEC (mandate-safe; every constant cited)
 
-Two independent changes, both in `src/battle.c`. **No render change is required** — `battleTargetCursorRender`
+Two independent changes, both in `src/core/battle/battle.c`. **No render change is required** — `battleTargetCursorRender`
 (`field.c:3853`, `$9609`), `battleBracketRender` (`field.c:3800/3802`, `$95D5`/`$9609`) and the HUD phase
 (`field.c:7108`, `$95D5 < 3`) already mirror the ROM's own gates exactly.
 
 ### 6.1 CHANGE A — close target-select when the eligible target set empties (mirror `C1/1F79` + `C1/1561`)
 
 Add one helper and call it **per render frame, immediately after `battleAdvanceAction(h)`** in `CtBattleTick`
-(that is where a span-end kill lands, `src/battle.c:4101`) — i.e. BEFORE the `victoryHold` early-return
-(`src/battle.c:4168`) and BEFORE the `wasFrozen` return (`src/battle.c:4141`), so it also runs on the frozen
+(that is where a span-end kill lands, `src/core/battle/battle.c:4101`) — i.e. BEFORE the `victoryHold` early-return
+(`src/core/battle/battle.c:4168`) and BEFORE the `wasFrozen` return (`src/core/battle/battle.c:4141`), so it also runs on the frozen
 frames when the pointing PC is mid-freeze (the oracle case: Marle's cursor is open during `$A013`=1).
 
 ```
@@ -424,9 +424,9 @@ lag as the ROM's own tick), so the faithful gate is:
 #define CT_BATTLE_END_TEARDOWN 43   /* ROM: $AF02 delist -> C1/356D = 45 real frames (oracle f817->f862 and
                                        f720->f765); our victoryHold starts at delist+3 => 45-3+1 = 43 */
 ```
-In the `victoryHold` block (`src/battle.c:4168`, before the results/dismiss logic), fire **once** when
+In the `victoryHold` block (`src/core/battle/battle.c:4168`, before the results/dismiss logic), fire **once** when
 `h->victoryHold == CT_BATTLE_END_TEARDOWN` (a `h->endTornDown` latch, or the `==` itself since `victoryHold`
-increments by 1 per real frame at `src/battle.c:4120`):
+increments by 1 per real frame at `src/core/battle/battle.c:4120`):
 
 ```
 battleEndTeardown(h):                              // == C1/356D @13589-135A6
@@ -464,7 +464,7 @@ Ordering / hygiene notes:
   identical — the oracle's own seat writes all land in a single frame (f863) because only one seat is queued.
 * Do **not** clear `$95DC` (the ROM does not) and do **not** clear `$99D4/$99D8` (our `schedAtk` FIFO's
   analog) — `C1/356D` leaves them alone; the FIFO is already inert because `victoryHold` freezes
-  `battleDispatchScheduled` (`src/battle.c:3342`).
+  `battleDispatchScheduled` (`src/core/battle/battle.c:3342`).
 * Do **not** add a `victoryHold` gate to `battleTargetCursorRender` / `battleBracketRender` / `bhPhase`:
   §5 proves the ROM gates the STATE. Once A + B write the state, all three renders switch by themselves
   (the hand vanishes, the bracket stays absent, `bhPhase` falls to 0 = the enemy-name strip that the ROM
@@ -671,7 +671,7 @@ covers 11; `s[0xA862]=0` writes a byte no code in `src/` reads.
 
 # IMPLEMENTATION ADDENDUM (session 24) — SHIPPED
 
-Both halves landed in `src/battle.c`; **no render change** (the dossier's §5 finding that the ROM gates the
+Both halves landed in `src/core/battle/battle.c`; **no render change** (the dossier's §5 finding that the ROM gates the
 STATE, not the render, holds — `battleTargetCursorRender` / `battleBracketRender` / the HUD phase are the
 ROM's own gates already).
 
@@ -725,7 +725,7 @@ kill (tools/battle_ab.py's pokes on saves/battle_re/gato_wait.state; Magus's eig
 | Magus solo | c1322 | V / V+1 / V+2 | (empty) | V+3 | V+5 |
 
 The port made the three removals in V+1 and published the first victory pose in V+2 — three frames early.
-`battleVictoryTeardownFrame` (src/battle.c) now runs one call per frame from V: the removal of seat `victoryHold - 1`
+`battleVictoryTeardownFrame` (src/core/battle/battle.c) now runs one call per frame from V: the removal of seat `victoryHold - 1`
 with `$A1`, and in V+3 `$95D5 = FF`, `battleMenuPassHead` (C1/0C2D) and `CtBattlePcLadderArm(0x28)`. The ladder's stepper
 runs ahead of it in the frame, so its loop begins in V+4 as C1/367D's does. `CT_BATTLE_VICTORY_CELEBRATE` counts from V, not
 from the arm, so the results are unchanged: the cartridge's `$5DC9` runs 40 (c1325 = V+3) to 00 (c1389), and the results
@@ -744,10 +744,10 @@ unchanged by this section's work -- not derived yet.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
-* **C1/356D's teardown as frames (`battleVictoryTeardownFrame`, src/battle.c).**
+* **C1/356D's teardown as frames (`battleVictoryTeardownFrame`, src/core/battle/battle.c).**
 
       C1/356D's teardown as the frames it takes, one call per frame from the victory's frame V (victoryHold 1):
         1358B-1359E  `STZ $A1 / JSR C1/1BAA / JSR C1/007E`, then `INC $A1 / JSR C1/1BAA / JSR C1/007E` twice: seat 0's removal

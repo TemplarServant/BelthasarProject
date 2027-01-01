@@ -1,6 +1,6 @@
 """Field event-VM opcode usage histogram and the runner's coverage.
 
-Counts the static reachable sites of each opcode over every scene and which of them the runner in src/move.c
+Counts the static reachable sites of each opcode over every scene and which of them the runner in src/core/room/move.c
 executes, so the next porting target is chosen by measured usage.
 
     python tools/ophist.py [rom]
@@ -10,7 +10,7 @@ executes, so the next porting target is chosen by measured usage.
    object's 16-entry fn-pointer table is the set of entry points, and a body offset already walked is counted once,
    so functions that several slots share do not inflate their opcodes.
 
-2. The ported set is read out of src/move.c, not kept here by hand: a hand-kept list drifts, and an actor that sits
+2. The ported set is read out of src/core/room/move.c, not kept here by hand: a hand-kept list drifts, and an actor that sits
    on a missing entry does not look like a bug, it looks like a clean run.
 """
 import os as _ctos, sys as _ctsys
@@ -55,7 +55,7 @@ def histogram(rom):
     return hist, scenes
 
 
-def ported_opcodes(path='src/move.c'):
+def ported_opcodes(path='src/core/room/move.c'):
     """The runner's dispatch set, read from the switch in CtFieldRunnerOne."""
     src = open(path, encoding='utf-8', errors='replace').read()
     body = src[src.index('int CtFieldRunnerOne'):]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""The ending's $C3 stage, native (src/seq_ending.c: CtEndingStageOpen + one CtEndingStageFrame a frame) against the cartridge.
+r"""The ending's $C3 stage, native (src/core/stages/seq_ending.c: CtEndingStageOpen + one CtEndingStageFrame a frame) against the cartridge.
 
     python tools/ending_stage_cmp.py [-v]
 

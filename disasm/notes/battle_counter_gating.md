@@ -291,7 +291,7 @@ unchanged. Census 222/255, no enemy lost; 19 improved (#10 -> #18).
 ## §8 — 2026-10-16: THE FALLEN VICTIM, AND THE DEATH SCAN AFTER THE LOOP (battle_sim census family 4)
 
 Derived on the rule's cartridge with `tools/battle_sim.py` (any formation staged by op 0x83, every staged enemy's HP 1 at
-f600, A mashed). Ported in `src/battle.c`; check `battle-sim-fallen-enemy-counter-vs-rule-cartridge`.
+f600, A mashed). Ported in `src/core/battle/battle.c`; check `battle-sim-fallen-enemy-counter-vs-rule-cartridge`.
 
 ### 8.1 What the ROM does, in order (one pass of the ATB handler's tail, all on the action's closing frame)
 
@@ -426,7 +426,7 @@ vs-cartridge. Leg 92's Flea? fight is 0 px from f33080 to f33600.
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **`battleDissolveRender`, a fallen enemy listed again**
 
@@ -441,7 +441,7 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **The counter path's arm, as the ROM decides it (C1/8626-8704;** the turn it then runs is battleOpenAction's reactive
@@ -457,7 +457,7 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
     and, when one section holds, C1/8780 JSR C1/8CF9 -- the counter's turn.
   * So a miss can provoke a counter, and so can an always-true block 2 (enemy D9's `00 00 00 00 / 02 76 05`).
 
-* **The counter drain, as its comment had it** (`src/battle.c`). On expiry the enemy's block 2 is dispatched via
+* **The counter drain, as its comment had it** (`src/core/battle/battle.c`). On expiry the enemy's block 2 is dispatched via
   battleOpenAction(reactive = 1); a failed condition is a no-op that leaves his ATB alone (sec. 3). Held while the
   engine is busy (actActive), so the counter waits out any window in flight. One dispatch per hit. Only an enemy with
   a counter arms it (battleEnemyHasCounter). `decodeOnly`: the close's own pass (battleTickBody, right after
@@ -467,7 +467,7 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
   loop's last victim done with no action of its own, the handler returns into the loop -- C1/8120's head on this
   frame, as after an action's end (the close deferred it while the counter loop ran).
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 * **C1/881C -> C1/AC75 -> CF/FE20 comes after the counters' actions.** C1/881C -> C1/AC75 -> CF/FE20: the deaths with
   no routine, after the loop -- after each counter's whole action (C1/8780 `JSR C1/8CF9` plays it), not at its decode.
@@ -482,7 +482,7 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
   corpse's routine, and then the counter loop's own: `$0027` 3F -> 41 against 40, the ATB handler's parity flipped and
   the next enemy acted two frames early).
 
-Detail that stood as comments in `src/battle_move.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle_move.c`; the code keeps the ROM reference and points here.
 
 * **The end of an enemy's turn: the step and the eval wait for the counters (`battleCountersPending`).** The end of an
   enemy's turn: C1/8E4A's step (the action ran inside the turn, so the ROM steps the entry when it returns) and

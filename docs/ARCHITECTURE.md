@@ -7,18 +7,18 @@ behaviour is derived and checked see [METHODOLOGY.md](METHODOLOGY.md).
 ## The programs
 
 `CMakeLists.txt` builds these executables into `build/`. Two more are not listed: `ct_oracle.exe`, built with `ct.exe`, is
-`src/main.c` with only the oracle modes (`--peek`, `--monitor`, `--hdma`, `--fb`, and `--serve`, the oracle kept in one
+`src/verify/main.c` with only the oracle modes (`--peek`, `--monitor`, `--hdma`, `--fb`, and `--serve`, the oracle kept in one
 process for `tools/ctlib/oracle_session.py`); its bytes key the suite's oracle cache, which caches the first four. The
 optional `ct_tables_proof.exe` (`tests/tables_proof.c`) is built only when named (`python tools/gen/tables_proof.py`).
 The Android app builds the same sources as `Belthasar` into `libmain.so` (`android/CMakeLists.cmake`,
-[ANDROID.md](ANDROID.md)), and a macOS build adds the `src/macos_*.m` files ([MACOS.md](MACOS.md)).
+[ANDROID.md](ANDROID.md)), and a macOS build adds the `src/platform/macos_*.m` files ([MACOS.md](MACOS.md)).
 
 | Program | Sources | What it is |
 |---|---|---|
-| `ct.exe` | `src/main.c` + `src/harness_*.c` + the engine + `snes/*.c` | **The oracle harness.** Headless. It loads your ROM into the vendored LakeSnes core (the *oracle*) and runs the original game next to the C engine: lockstep differentials (`--vmdiff`), the 512-scene check (`--vm`), micro-execution sweeps of single ROM routines (`--sweep*`), RAM probes (`--peek`, `--monitor`, `--read`, `--followvm`), savestates. Always built; needs no SDL. |
-| `Belthasar.exe` | `src/field.c`, `src/field_modes.c` + the engine + the frontend + `snes/*.c` | **The game.** SDL2. Boots like the cartridge (`--boot`), runs the field, battles, menus, overworld, title and attract, plays the sound, and carries the F1 overlay and the mods. Its many headless flags (`--selftest`, `--battletest`, `--menutest`, `--walkscript`, ...) are what most regression checks drive. It links the LakeSnes core for two things only: the reference SPC700/DSP (`CT_AUDIO_SPC=ref`; the game plays the sound machine in C) and `CT_FIELDLOCK` (the oracle running inside the game for live comparison). It runs no translated program. |
-| `ct_world.exe` | `src/ct_world.c`, `src/world.c` | An overworld viewer: walks the lead over the world map with the C mover and camera. A development tool. |
-| `ct_viewer.exe` | `src/viewer.c`, `src/scene.c` | A field-scene browser over `ct_assets.dat` (`--datonly`) or the ROM. A development tool. |
+| `ct.exe` | `src/verify/main.c` + `src/verify/harness_*.c` + the engine + `snes/*.c` | **The oracle harness.** Headless. It loads your ROM into the vendored LakeSnes core (the *oracle*) and runs the original game next to the C engine: lockstep differentials (`--vmdiff`), the 512-scene check (`--vm`), micro-execution sweeps of single ROM routines (`--sweep*`), RAM probes (`--peek`, `--monitor`, `--read`, `--followvm`), savestates. Always built; needs no SDL. |
+| `Belthasar.exe` | `src/app/field.c`, `src/app/field_modes.c` + the engine + the frontend + `snes/*.c` | **The game.** SDL2. Boots like the cartridge (`--boot`), runs the field, battles, menus, overworld, title and attract, plays the sound, and carries the F1 overlay and the mods. Its many headless flags (`--selftest`, `--battletest`, `--menutest`, `--walkscript`, ...) are what most regression checks drive. It links the LakeSnes core for two things only: the reference SPC700/DSP (`CT_AUDIO_SPC=ref`; the game plays the sound machine in C) and `CT_FIELDLOCK` (the oracle running inside the game for live comparison). It runs no translated program. |
+| `ct_world.exe` | `src/verify/ct_world.c`, `src/core/world/world.c` | An overworld viewer: walks the lead over the world map with the C mover and camera. A development tool. |
+| `ct_viewer.exe` | `src/verify/viewer.c`, `src/render/scene.c` | A field-scene browser over `ct_assets.dat` (`--datonly`) or the ROM. A development tool. |
 
 The three SDL programs are built only when SDL2 is present (`third_party/SDL2` on Windows, the system package on
 Linux).
@@ -26,7 +26,7 @@ Linux).
 ## Data flow
 
 ```
-your ROM (verified: src/rom_verify.c, tools/ctlib/rom.py)
+your ROM (verified: src/assets/rom_verify.c, tools/ctlib/rom.py)
    |
    +--> assets/extract_assets.py --------------------> ct_assets.dat ----------+
    |       (lz.py, gfx.py, maps.py, sprites.py, text.py, script.py)            |
@@ -57,7 +57,7 @@ your ROM (verified: src/rom_verify.c, tools/ctlib/rom.py)
 
 ## Source layout
 
-The C sources in `src/`, one line each (a family of files shares a row). The headers mostly match the `.c` names; a few stand
+The C sources under `src/`, one line each (a family of files shares a row). The headers mostly match the `.c` names; a few stand
 alone: `ct_vbeam.h` (the virtual beam's constants, shared by the oracle and the engine), `ct_owobj.h` (the overworld
 ambient-object block layout), `seq_wram.h` (the `$C3` stages' 16-bit WRAM access, one body for every stage file),
 `seq_stage_int.h` (private to `seq_stage.c` and `seq_race.c`: their shared state and task-list helpers),
@@ -66,39 +66,27 @@ and `scene.c`, kept out of the headers the oracle includes so a host change does
 `data_revision.h` (generated by `tools/gen/data_revision.py write`: the extractor's revision stamp) and `macos.h` (the
 macOS integration's interface).
 
+The sources live in folders, and a file's folder is its layer: `tools/layer_check.py` reads it, and the core may not include
+anything of the host. A header is included by its bare name; the ones of `src/sound`, `src/tables` and `src/art` by
+their path from `src/`. `CMakeLists.txt` keeps one source list a folder. Three headers stay in `src/` itself, because
+the generators name them by that place: `data_revision.h`, `datapack.h` and `seq_xlat.h`.
+
+### `src/core`: the game itself: no window, no picture, no option. What every part of it uses
+
 | File | Role |
 |---|---|
-| `main.c` | `ct.exe`: the oracle harness. Now only `main()`: the mode dispatch over `MainArgs`; every mode family moved out of it unchanged to the files below (docs/ROADMAP.md D8). |
-| `harness_sweep_field.c`, `harness_sweep_battle.c` | The micro-execution sweeps (`--sweep*`): the field engine's; the overworld's and the battle's. |
-| `harness_sweep_act.c` | `--sweepact` (the activate invoke's four guards, C0/5AC5), `--sweepops` (the field VM's opcodes) and `--sweepbits` (ops 63-66 with no dump), moved out of `harness_sweep_field.c` unchanged. |
-| `harness_sweep_scripts.c` | `--sweepbits` with `CT_SWEEPSCRIPTS=<directory>`: every instruction of the field scripts, with the dump and with no dump (`tools/sweep_scripts.py`). |
-| `harness_sweep_battle_ai.c` | The battle logic sweeps (`--sweepaitarget`, `--sweepaieval`, `--sweeptechpass`, `--sweepmoveclass`, `--sweephitroll`, `--sweepstatfetch`, `--sweeprevalidate`, `--sweeprng`, `--sweepredirect`, `--sweepmuldiv`, `--sweepdeadflag`, `--sweepdeadflagpc`), moved out of `harness_sweep_battle.c` unchanged. |
-| `harness_seq.c` | The sequence stages' harness (the native stages and the translations against the oracle). |
-| `harness_ow.c` | The overworld's probes and checks (`--owwatch` ... `--owprobe`). |
-| `harness_fieldcheck.c` | The field's player, collision and mover checks (`--checkjoy` ... `--checksort`), frame by frame against the oracle. |
-| `harness_probe.c` | The agent-facing oracle probes (`--read`, `--monitor`, `--followscene`, `--followvm`, `--teleport`, `--lifetrace`, `--callrom`, `--loadcost`) and their WRAM watch helpers. Linked into `ct_oracle` too, which dispatches `--peek` / `--monitor`. |
-| `main_args.c` | `ct.exe`'s command line: `MainArgs` (main()'s options and the modes they select) and its parser `mainParseArgs`; a mode that runs during the parse returns its exit code, `MAIN_ARGS_GO` goes on to main()'s dispatch. |
-| `harness_audio.c` | The sound harness: `--audiotest` (the port's driver upload against the oracle's), `--songdirs`, `--songload`, the mixer and driver fuzzers and replays, `--sndassets` and `--sndtiming`. |
-| `harness_portrun.c` | The port-run harness: the early field-sprite-engine checks that run the port next to the oracle (`--checkstage1`, `--checkprio`, `--checkstep`, `--porttick`, `--portrun`, `--hookpc`, `--verifyframe`). |
-| `harness_serve.c` | The oracle server and probes the slim oracle dispatches: `--serve`, `--peek` (with `PEEK_APUTRACE`, the sound handshake seen from both processors) and `--hdma`. Linked into `ct` and `ct_oracle`. |
-| `harness_assets.c` | The packed field's demo and checks and the asset modes: `--datfield`, `--field`, `--scene`, `--datverify`, `--textdump`, `--lztest`, `--sheetcheck`, and (`ct` only) `--lzpack`, `--animoplen`, `--lzassets`, `--tabassets`. |
-| `harness_dumps.c` | The oracle's dumps and state modes: `--dumpcgram` (and its sequence), the ARAM dump, `--dumpfb`, `--dumpvram`, `--dumpflags`, `--playflags`, `--savestate`, `--loadstate`, the WRAM dump, `ctFindLeadSlot` and `ctLoadStateOracle`; `ct` only: `--portcheck`, `--bootcheck`, `--checkoam`, `--dumpoam`, `--findoam`. Linked into `ct` and `ct_oracle`. |
-| `harness_census.c` | `--loadcensus` (every CPU write of a location load, reconciled against before/after WRAM images) and `--shadow` (the port's shadow run against the oracle). `ct` only. |
-| `harness_vm.c` | `--assetinfo` (a ct_assets.dat's directory), `--vm` and `--vmdemo` (the field VM from the packed assets) and `--vmdiff` (the VM in lockstep with the oracle, first divergence). `ct` only. |
-| `harness_drive.c` | Timed pad scripts that drive the oracle from power-on (for example, to Crono's bedroom). |
-| `ct_cpu_infra.c` | The comparison core: loads the ROM into the oracle (`CtOracleCreate`), snapshots, verification, micro-execution of single routines. |
-| `ct_lake_state.c` | The `CTLS` savestate container (magic, length, CRC-32) around LakeSnes's state stream. |
-| `rom_verify.c` | SHA-1 check of the supported dump; strips a copier header. |
 | `boot.c` | The reset path: native-mode entry and the boot register init. |
-| `assets.c` | Loader for `ct_assets.dat`. |
-| `lz.c` | The game's LZ decompressor (the format reverse-engineered by Michael Springer, via CTViewer), graded on its output. |
-| `scene.c` | Field-scene rendering: one load path (ROM or `ct_assets.dat`) feeding one compose path (layers, priorities, colour math). |
+| `vwf.c` | Bank `$C2`'s proportional-text engine (`C2/57DF`, `C2/5823`). |
+
+### `src/core/room`: a room
+
+| File | Role |
+|---|---|
 | `tileanim.c` | The field's animated background tiles (`FD/DE98`, `FD/E022`). |
 | `ct_vm.c` | The live field event-script VM and its scheduler, the textbox and naming machines, and `CtWram` (the engine's `$7E`/`$7F` work RAM). |
 | `ct_vm_window.c` | The field's window effects out of `ct_vm.c`: the window wipe (ops `FF 92`-`95`), the iris (C0/21E1 entries 1-2, C3/0077's circle), the colour-window circle (4-5), the fixed circles (7-A) and the quad window (6/0E, C3/0EFA). `ct_vm_priv.h` is the private model the `ct_vm*.c` files share (`Mem`, `r8`/`w8`, `struct CtScene`). |
 | `ct_vm_follow.c` | The party followers out of `ct_vm.c`: the ROM's velocity ring (C0/A26B's conga, the followers' anim arm C0/9F17, the inline follower pass). |
 | `ct_vm_camera.c` | The field camera out of `ct_vm.c`: the seek C0/91AC, the commit C0/93E1, the gate C0/99DE, the entry's camera law C0/7506 and the layers' scroll (C0/74AC's half window, the parallax decode, the published counters). |
-| `ct_vm_bridge.c` | The WRAM bridge of the lockstep oracle differential (`--vmdiff`) out of `ct_vm.c`: the scene <-> 128 KB image sync, the write mask (`gWm*`) and its byte compare. |
 | `ct_vm_textbox.c` | The textbox unpark out of `ct_vm.c`: the box machine's own `$0129` (C0/1F87's arms after a box opens, the reveal, the A press, the close), field_textbox_unpark.md. |
 | `ct_vm_objload.c` | The OBJ palette allocator (C0/7170 / C0/734C) and the object loaders' WRAM mirrors (NPC, PC, monster; the PC slot and follower arms; the op bodies' C-field mirrors `vmObjByteOp` / `vmPlaceOp` / `vmFadeOp`) out of `ct_vm.c`. |
 | `ct_vm_wram.c` | The WRAM image's life out of `ct_vm.c`: cold init (C0/000E), the location load's clears (C0/58CA), `CT_WATCH`, the `CtWram*` API and the opened-door list `$7F:1CC8`. |
@@ -106,11 +94,148 @@ macOS integration's interface).
 | `ct_vm_frame.c` | The frame's services around `CtSceneTick` out of `ct_vm.c`: the box machine C0/1F87, the `$0117` bit 5 copy service (C0/1770-188B), C0/21E1's entry 0C (the warp circle's wait), obj0's slot-1 frame and the exit commit. |
 | `move.c` | The mover chain, the object loader, the animation drain (`C0/CA76`), and the graded field-op runner `CtFieldRunnerOne` that `--sweepops` checks. Shared op families are called from both runners. |
 | `draw_list.c` | The field's draw list as the draw pass met it (`C0/B271`): whose each OAM entry is. A recording; the drawers read the OAM. |
-| `fight_list.c` | The fight's draw list as the compose met it (`CF/E83A`): whose each OAM entry is, by combatant, kind and place in the run. |
 | `collision.c` | Field tile collision and z-planes. |
 | `player.c` | The lead's input-to-velocity controller (`C0/881E` and its helpers). |
-| `oam.c` | Field sprite assembly into OAM (`C0/B276` onward), checked byte for byte against the oracle. |
 | `objslot.c` | The palette-effect record service (`FD/E39C`), one body shared by the field and the battle. |
+| `field_cost.c` | What the field's reload after a menu costs, priced from the ROM's control flow (`C0/01A5`, `C0/286C`). |
+| `wipe.c` | The window wipe `C3/01E4` with its seed `C3/02DD`, and the overworld's window object `C6/E241` / `E27E`, native. |
+| `hdma_table.c` | The field's HDMA table builder `FD/C2C1`, native. |
+
+### `src/core/battle`: the fights
+
+| File | Role |
+|---|---|
+| `fight_list.c` | The fight's draw list as the compose met it (`CF/E83A`): whose each OAM entry is, by combatant, kind and place in the run. |
+| `battle.c` | The battle module's core: boot and staging, the main loop, the ATB, the action pipeline, the exit back to the field. The rest of the module is split over the `battle_*.c` files below (`battle_module.h` is what each of them sees; `battle.h` the public interface; `battle_ram.h` names the battle's work-RAM bytes). The battle's picture (combatants, HUD strip, results box, popups) is drawn in `battle_draw.c`. |
+| `battle_effects.c` | The battle's effect layer: the effect program (bank CD) and its ops, the effect's sprites, the screen shake, the per-line scroll records, the palette fades, the windows and the colour math. `battle_effects.h` is what `battle.c` calls. |
+| `battle_move.c` | The enemies' movement on the battlefield: the mode machine C1/3714 and its classes, the arrival, the facing toward a target. `battle_move.h` is what the module's other files call. |
+| `battle_formula.c` | What an action does to its targets: the software multiply and divide (C1/C90B, C1/C92A), the 12-byte attack header, the damage formulas' shared stages (C1/E0F5), a tech's effects and its executor (C1/D523), the counters and the death dissolve's steps. `battle_formula.h` is what the module's other files call. |
+| `battle_hud.c` | The HUD strip of a fight: the band animator CD/05B2, the frame rows at `$7E:0B40`, the status-icon machine, the run-away counter, the selection bracket's clocks, the strip's WRAM images and the message window. `battle_hud.h` is what the module's other files call. |
+| `battle_script.c` | The battle action script interpreter C1/4CA2: the tracks' position and facing ops, slides and hops, the pose engine C1/423A, the effect objects' movers and animation, and the tick. |
+| `battle_command.c` | The player's command in a fight: the target select and its commit C1/1626, the Tech and Item menus, the pad latch CD/0340 and the menu pass C1/1153. |
+| `battle_status.c` | The timer machine C1/8120-8345: the staging C1/FCFE, the status timers and their handlers C1/B92D, Lifeline, and the turn a disabled PC loses (C1/883D, FD/AB30). |
+| `battle_victory.c` | What a won fight pays: the level-up C1/F623, the tech pass C1/F205, the drops, the rewards and the results message machine CD/01B3. |
+| `battle_timing.c` | The action-timing layer of the anim scripts: an opcode's length and class from its handler, the parse, and an action's span. |
+| `battle_walk.c` | The idle walk of a fight: the PC group's and the enemies' roster walk C1/2DA9, the pose gather C1/1C4A, and the walk's seeds and probes. |
+| `battle_pc.c` | A PC's physical: the walk to the target, the bank-CE engage choreography on mvLive, and the linear slide every move op shares (C1/6299, CF/F113). |
+| `battle_ai.c` | The enemy AI interpreter (CC/8B08's scripts: conditions, the action cursor, targeting and its redirects, the counter turn). `battle_ai.h` is what `battle.c` calls; `battle_internal.h` is what the module's files use of `battle.c`; `battle_rom.h` holds the offsets of the ROM tables the module reads. |
+
+### `src/core/menu`: the menus and the save file
+
+| File | Role |
+|---|---|
+| `menu.c` | The X-menu screens. `menu_priv.h` declares what it shares with the `menu_*.c` files split out of it. |
+| `menu_shop.c` | The shop (menu mode 2, screen `$0C`): buy, sell, the quantity windows and the equip sub-mode, and the fill of its frame part (`CtMenuShopFill`). |
+| `menu_load.c` | The load screen (menu mode 0, screen `$0E`): the cursor and its graph, and the fill of its frame part (`CtMenuLoaderFill`). |
+| `menu_config.c` | The Config screen (menu screen 4): its toggle machine, and the fill of its frame part (`CtMenuConfigFill`). |
+| `save_repair.c` | What a save lost to the no-ROM defects of 0.25.0-0.37.0, put back as a slot is loaded (docs/DECISIONS.md, 2026-12-24); the copy of the file kept before it is written. |
+| `menu_save.c` | The save screen's write and checksum, the slot gate and load (`FF/F9C4`, `FF/FAA3`), the new-game wipes (C2/95BB, C2/956E) and the boot SRAM scan (C2/8D6A), moved out of `menu.c` unchanged; and the fill of the Save screen's frame part (`CtMenuSaveFill`). |
+| `menu_tech.c` | The Tech screen (menu screen 3): the tech lists and their costs, and `CtMenuTechFill`, which describes the screen as a frame part (`CtFrameTechMenu`). |
+| `menu_form.c` | The Form screen (menu screen 5, C2/C621) and the exchange with reserves (screen 7, C2/C7A6): their rosters and cursor, and the fills of their frame parts (`CtMenuFormFill`, `CtMenuExchFill`). |
+| `menu_equip.c` | The Equip/Status screen (menu screen 1) as a frame part: `CtMenuEquipFill` fills `CtFrameEquipMenu` from the WRAM image and a `CtMenuEquipState` (the gear slots, the candidate list and its preview, the entry slide and way back C2/A71E, C2/A7B7, C2/A85C). |
+| `menu_cost.c` | What the menu's open costs, priced instruction by instruction. |
+
+### `src/core/world`: the world map
+
+| File | Role |
+|---|---|
+| `world.c` | The overworld: camera and scroll engine (bank `$C2`), mover, tilemap streaming, the ambient-object VM, party followers. |
+| `world_epoch.c` | The Epoch on the overworld map (classes `$309E`, `$42DD`, `$495E` and the lead's modules 2/4/5), moved out of `world.c` unchanged; `world_epoch.h` declares what the two files share. |
+| `world_dactyl.c` | Vehicle B, the Dactyls (loc 1F3): the ride, its mate and their shadows, moved out of `world.c` unchanged. |
+| `world_map.c` | The world map (`$027C` = 6, C2/631F), the time gauge (`$027C` = 8, C2/6A34) and the rest of the file's tail (the ambient-object frame, the stream apply), moved out of `world.c` unchanged. |
+| `world_vehicle.c` | Boarding and leaving a vehicle (`$027E` 4 / 5), the native object addresses behind them and the iris hook, moved out of `world.c` unchanged. |
+
+### `src/core/stages`: the sequence stages and the title
+
+| File | Role |
+|---|---|
+| `title_intro.c` | The title sequence as the overlay's own machine (the `$C3` script interpreter and its NMI hooks), not a recording; the credits run on it too. What it shows is a frame part, `CtFrameTitle` (`frame.h`). |
+| `title_figs.c` | The figures the title's sprites are, by name: each one's package and the sprites it gives. The machine draws them into the OAM, the drawer reads them. |
+| `seq_stage.c`, `seq_stagelib.c` | The `$C3` stage machine every sequence stage shares (declared in `seq_race.h`): the script interpreter `C3/0AFF`, the overlay and common init, the stage NMI and its song check, the fades, the curtain `C3/01E4`; and the overlay's routines several entries call (the RNG `C3/02DD`, the stars, the mode-7 matrix). |
+| `seq_race.c`, `seq_ending.c`, `seq_entry3.c` ... `seq_entry7.c` | The `$C3` sequence stages, native: the motorcycle race, the ending, and entries 3, 4, 5, 6 and 7, each one's setup and tasks on that machine. |
+| `seq_screen.c` | The stages' screen: the registers, memories and line records their code fills. No pixel is drawn here. |
+| `seq_racepic.c`, `seq_endingpic.c`, `seq_entry*pic.c` | What each of those stages puts on that screen. |
+| `seq_gwarp.c` | The gate warp (bank `$FD`, ops `FF 80`-`8F`), native: logic and picture. |
+
+### `src/assets`: the player's data
+
+| File | Role |
+|---|---|
+| `rom_verify.c` | SHA-1 check of the supported dump; strips a copier header. |
+| `assets.c` | Loader for `ct_assets.dat`. |
+| `lz.c` | The game's LZ decompressor (the format reverse-engineered by Michael Springer, via CTViewer), graded on its output. |
+| `romview.c`, `rom_census.c` | ROM-free reads: each ROM read served from `ct_assets.dat`'s tables, and `CT_ROM_CENSUS`, which records which code reads which ROM page. |
+| `datapack.c` | The data-free build's loader of the table pack (inside `ct_assets.dat`, or `ct_tables.dat`; [ROM.md](ROM.md#the-data-free-belthasar)). |
+| `ct_need.h` (in `assets.c`) | `CtNeed` / `CtNeedZero`: the memory a room, a fight or a decompression cannot do without. Refused, it calls the host (`fieldStop`: the report, a message, exit code 5); it never returns NULL. `CtSpare`: what the game goes on without; it may. |
+
+### `src/render`: the pictures
+
+| File | Role |
+|---|---|
+| `scene.c` | Field-scene rendering: one load path (ROM or `ct_assets.dat`) feeding one compose path (layers, priorities, colour math). |
+| `oam.c` | Field sprite assembly into OAM (`C0/B276` onward), checked byte for byte against the oracle. |
+| `map_layers.c` | a pixel of the field's map worked out from its layers (the rules of scene.c's bake, one pixel at a time); checked against the canvas by CT_LAYERCHECK; draws what window 1 shows, the split arena rows and a fight's layer alone |
+| `map_verify.c` | CT_MAPVERIFY: what a bake left of the map as it was, against the same drawn from nothing |
+| `tile_ids.c` | Which picture of the ROM each character of the field's map is (a packet and a place in it): from the load's list and from the animated tiles' DMAs. `tile_ids_check.c` is `CT_TILECHECK`, which reads the art again by the ids. |
+| `sheet.c` | A sprite sheet's frames as the ROM packs them: a unit's pixels, a frame's box and its units' places in it. |
+| `world_pic.c` | The overworld's drawers: the map's view (BG1-BG3, the OBJ layer, window 1, the colour math), the time gauge, the world map and the frames between. They read the frame's parts (`frame.h`) alone: no `World`, no WRAM, no VRAM. |
+| `host_text.c` | The text the Belthasar program draws: the dialogue font and its glyphs, the field's text box and its window, the decision box and the menu font. `host_text.h` is its interface. |
+| `battle_draw.c` | The battle's picture, drawn over the host's composed frame: the HUD strip, the combatants (stance, pose engines, enemy sheets), the effects' sprites, the popups, the results box and the target hand. `battle_draw.h` is what the host calls; `field_canvas.h` is what a drawer in its own file uses from the host's compositor (the plot, the per-pixel records, the field's VRAM image). |
+| `menu_shop_pic.c` | The shop's drawer: it reads `CtFrameShop` (`frame.h`) alone, no WRAM. That part borrows the shop's two tilemaps for the frame. |
+| `menu_save_pic.c` | The drawer of the save and load screens and the overwrite prompt: it reads `CtFrameSaveMenu` (`frame.h`) alone, no WRAM or SRAM. |
+| `menu_tech_pic.c` | The Tech screen's drawer: reads that part alone, no WRAM. |
+| `menu_form_pic.c` | The drawers of the Form screen (its ribbon preview too) and of the exchange, windows included: they read `CtFrameFormMenu` / `CtFrameExchMenu` (`frame.h`) alone. The exchange's part borrows the wave's and the prompt's tile buffers for the frame. |
+| `menu_equip_pic.c` | The drawer of that part, `CtMenuDrawEquip`: no WRAM. Also the shared pieces of the party's column (the hand, the ATK/DEF row, the text layer the slides move). |
+| `menu_pic.c` | The menus' drawers that read a frame part alone (`frame.h`), no WRAM: the Item screen (filled by `menu.c` `CtMenuItemFill`) and the lists' scroll bar. |
+| `menu_config_pic.c` | The drawers of the Config screen (filled by `menu_config.c` `CtMenuConfigFill`) and of the battle-mode selector (`menu.c` `CtMenuAtbSelFill`), from their frame parts alone, no WRAM. |
+| `menu_name_pic.c` | The naming screen's drawer: it reads `CtFrameNaming` (`frame.h`, filled by `field_menu.c`) alone, no WRAM. |
+| `title_pic.c` | The drawer of the title and the credits: reads that part alone, nothing of the machine. |
+| `seq_pic.c` | The drawing of that screen, and its frames between. |
+
+### `src/audio`: the sound
+
+| File | Role |
+|---|---|
+| `audio.c` | The sound system: the bank `$C7` driver upload, the song loader, the command channel, and pricing of each transfer on SPC time. It drives the sound machine in C (`sound/`); `CT_AUDIO_SPC=ref` runs the vendored SPC700/DSP instead. |
+| `sound/*.c` | The sound processor in C: `driver.c` (the SPC700 program, routine by routine), `machine.c` (its clock, timers, ports and S-DSP), `mixer.c` (the S-DSP, sample-exact against `snes/dsp.c`), `timing.c` (the cost table's asset), `coro.c`; `keep_music.c`, a mod: the song on a machine of its own, so that a sound effect takes no voice from it; the references and tests `lockstep.c`, `fuzz.c`, `keep_check.c`, `mixer_replay.c`, `mixer_dsp.c`, `timing_build.c`. |
+
+### `src/mods`: the player's options that go past the cartridge
+
+| File | Role |
+|---|---|
+| `title_intro_mods.c` | The title sequence's picture at the host's options (wider, sharper, frames between: `CtTitleIntroRenderEx`). A mod, outside the ROM mandate; compiled as part of `title_pic.c`, whose static compositor it draws with. |
+| `motion.c` | Mods: what each pixel of the picture moves with (its owner), and the redraw at a higher internal scale or between two frames. |
+| `hdraster.c` | Mods: a field figure drawn from other art than its tiles, on the enlarged picture: the player's art pack or one of three test sources, what shows at each pixel, the frame without those figures for the frames between, the census (docs/DECOUPLING_PLAN.md, P6). |
+| `artpack.c` | Mods: the art packs, folders of pictures shown in place of the game's own: the packs there are, the pictures of the one that is on, and the export of the game's art as a pack ([ART_PACKS.md](ART_PACKS.md)). |
+| `soundpack.c` | Mods: a pack's songs, WAV files heard in place of the game's own: found, read as they play and brought to the sound processor's rate ([ART_PACKS.md](ART_PACKS.md)). |
+| `artmap.c` | Mods: the art packs' part for the scenery: a sheet a graphics packet, read, checked and exported, with the lists of the locations and palette rows that use each ([ART_PACKS.md](ART_PACKS.md)). |
+| `maphd.c` | Mods: the scenery of an art pack on the enlarged picture, where the frame still shows the map; the layers' rows for the frames between. |
+| `png.c` | The art packs' pictures: PNG files read, those of up to 16 colours written, with no library. |
+| `fieldnative.c` | Mods: the field's frames between drawn natively from the map's layers and the sprites' own pixels. |
+| `widext.c` | Mods: the loader of `ct_wide.dat`, the Steam release's widescreen margins, read from the player's own copy by `tools/steam_wide.py` ([WIDESCREEN.md](WIDESCREEN.md)). |
+| `scene_art.c`, `art/entry3_sides.h` | Mods: the scene adjustments' new art for the special scenes; `art/entry3_sides.h` is generated by `tools/scene_art_entry3.py` and holds no ROM pixel ([WIDESCREEN.md](WIDESCREEN.md)). |
+
+### `src/platform`: the window, the files, each system
+
+| File | Role |
+|---|---|
+| `launcher.c`, `launcher_ui.cpp`, `launcher_ui_stub.c` | The player's first start: the ROM screen that runs the setup (Windows and Linux). |
+| `macos_paths.m`, `macos_window.m`, `macos_menu.m` | macOS only (`macos.h`): the bundle's data folder and writable Application Support paths, the window's aspect constraint, the app menu's Settings item (it opens the F1 overlay). |
+| `android.c`, `touchpad.c` | The Android host, the on-screen gamepad. |
+| `player_files.c` | Which of the player's files the Android app runs on, and why not: asked by its start and by its file screen. |
+| `settings.c` | `ct_settings.ini`: the player's options. Headless runs never read it. |
+| `omp_policy.c` | gcc builds only (`CT_OPENMP`): parks the option pictures' OpenMP threads between pictures (issue #6). |
+| `crash_report.c` | The player's crash report (host only): on a fault, `ct_crash.txt` (the fault, the frame, the location, the mode), a snapshot through `fieldCrashSave` and, on Windows, a minidump. `CtCrashStop` writes the same file when the game must stop with no fault (`fieldStop`, field.c: no memory left, a location that is not in the data). |
+| `debug_sections.c` | A debugging aid: the program's writable sections to a file, to diff two runs' globals (Windows only). |
+| `overlay.cpp` | The F1 options overlay (Dear ImGui) over the paused game. |
+| `overlay_stub.c` | The no-overlay build, used when `third_party/imgui` is absent. |
+| `present.c` | The presenter: the window and its backend behind one interface; the SDL_Renderer and OpenGL 3.3 backends. |
+| `present_vk.c` | The Vulkan backend (headers only; the driver's loader is reached through SDL at run time). |
+
+### `src/app`: the game's main loop around the core
+
+| File | Role |
+|---|---|
 | `field.c` | `Belthasar.exe`: the host. The frame loop (`main()`'s state is one struct, `FieldMain`, and its phases are functions), the field compositor, location loads, the battle and menu hand-offs, the overworld bridge, the sound host, the widescreen and frames-between composition, and the headless drives (`--selftest`, `--battletest`, `--menutest`, `--walkscript`, ...). |
 | `field_modes.c` | `Belthasar`'s headless test modes that run field-side logic without a window (`--menucost` ... `--itemtest`), moved out of `field.c` unchanged. |
 | `field_treasure.c` | The location's treasure chests: the records at $F5:F000, the opened bits, the chest plane's pre-bump, the award's AddItem / AddGold and the $DE:FF00 message, moved out of `field.c` unchanged. |
@@ -144,99 +269,46 @@ macOS integration's interface).
 | `field_scene.c` | field.c's scene state helpers: a $C3 stage's picture and its wide/tall begin and end, the field's VRAM image and its known words (the ring), the gate warp's buffers, the palette rows and text colours, the animated tiles' load, the door list, the menu panels' poses, the map header's stage, the entry's tilemap fill and a fight's sound posts, moved out of `field.c` unchanged. |
 | `field_state.c` | field.c's process state and small host helpers: the process-lifetime $7E image, the cart's SRAM, a scene's free, the title sequence's sound mailbox, the location song's lookup, the X-menu resume snapshot, the loader's menu host, the window wipe's per-line window 2 and the wide picture's assembly, moved out of `field.c` unchanged. |
 | `field_frames.c` | field.c main()'s small frame-loop blocks: the lockstep oracle's frame, a talk, the arena's apart and scroll, the animation tick, the frame legs, a stage's title, the state round trip, a cold reset, the BG windows and BG3 plane, the load's posts, the loader, the choice box, the fight's HUD, the battle test's shot and a stage end's reboot, moved out of `field.c` unchanged; the shared reboot macro `FIELD_REBOOT_PEND` is in `field_main.h`. |
-| `map_layers.c` | a pixel of the field's map worked out from its layers (the rules of scene.c's bake, one pixel at a time); checked against the canvas by CT_LAYERCHECK; draws what window 1 shows, the split arena rows and a fight's layer alone |
-| `map_verify.c` | CT_MAPVERIFY: what a bake left of the map as it was, against the same drawn from nothing |
-| `tile_ids.c` | Which picture of the ROM each character of the field's map is (a packet and a place in it): from the load's list and from the animated tiles' DMAs. `tile_ids_check.c` is `CT_TILECHECK`, which reads the art again by the ids. |
 | `field_menubuf.c` | The menu's tilemap buffers ($7E:3E00-$5DFF) as the field host models them: C2's writers it follows (window programs, tabs, equip and list screens), the four records into VRAM and their drain C2/8663, moved out of `field.c` unchanged. |
 | `field_sprite.c` | The field's sprites: the sprite-animation player (`animTickActor`), the sprite pixel plot with priority halves, window clip and stencil (`spritePixels`, `drawSprite`), the boot OBJ sheet and the OAM pass (`fieldOamDraw`), moved out of `field.c` unchanged. |
-| `sheet.c` | A sprite sheet's frames as the ROM packs them: a unit's pixels, a frame's box and its units' places in it. |
 | `field_hd.c` | Which of the field's figures take other art on the enlarged picture (every piece has to show what its ids name), those of the widescreen's sides and of the display's extra lines included, and where each sprite shows. The drawing is `hdraster.c`'s. |
 | `field_maphd.c` | The frame's map composed again at an art pack's scale, by the frame's own steps: the field, a fight's arena, the extra lines (a mod). |
 | `host_world.c` | The overworld in the Belthasar program: the world loader (C2/2C1D and its OBJ half), the placement on entry, the frame's parts its picture is drawn from and the load costs. The overworld engine itself is `world.c`; `host_world.h` is what `field.c` calls, `field_host.h` what the host's parts use of `field.c`. |
-| `world_pic.c` | The overworld's drawers: the map's view (BG1-BG3, the OBJ layer, window 1, the colour math), the time gauge, the world map and the frames between. They read the frame's parts (`frame.h`) alone: no `World`, no WRAM, no VRAM. |
-| `host_text.c` | The text the Belthasar program draws: the dialogue font and its glyphs, the field's text box and its window, the decision box and the menu font. `host_text.h` is its interface. |
-| `battle_draw.c` | The battle's picture, drawn over the host's composed frame: the HUD strip, the combatants (stance, pose engines, enemy sheets), the effects' sprites, the popups, the results box and the target hand. `battle_draw.h` is what the host calls; `field_canvas.h` is what a drawer in its own file uses from the host's compositor (the plot, the per-pixel records, the field's VRAM image). |
-| `field_cost.c` | What the field's reload after a menu costs, priced from the ROM's control flow (`C0/01A5`, `C0/286C`). |
-| `world.c` | The overworld: camera and scroll engine (bank `$C2`), mover, tilemap streaming, the ambient-object VM, party followers. |
-| `world_epoch.c` | The Epoch on the overworld map (classes `$309E`, `$42DD`, `$495E` and the lead's modules 2/4/5), moved out of `world.c` unchanged; `world_epoch.h` declares what the two files share. |
-| `world_dactyl.c` | Vehicle B, the Dactyls (loc 1F3): the ride, its mate and their shadows, moved out of `world.c` unchanged. |
-| `world_map.c` | The world map (`$027C` = 6, C2/631F), the time gauge (`$027C` = 8, C2/6A34) and the rest of the file's tail (the ambient-object frame, the stream apply), moved out of `world.c` unchanged. |
-| `world_vehicle.c` | Boarding and leaving a vehicle (`$027E` 4 / 5), the native object addresses behind them and the iris hook, moved out of `world.c` unchanged. |
-| `battle.c` | The battle module's core: boot and staging, the main loop, the ATB, the action pipeline, the exit back to the field. The rest of the module is split over the `battle_*.c` files below (`battle_module.h` is what each of them sees; `battle.h` the public interface; `battle_ram.h` names the battle's work-RAM bytes). The battle's picture (combatants, HUD strip, results box, popups) is drawn in `battle_draw.c`. |
-| `battle_effects.c` | The battle's effect layer: the effect program (bank CD) and its ops, the effect's sprites, the screen shake, the per-line scroll records, the palette fades, the windows and the colour math. `battle_effects.h` is what `battle.c` calls. |
-| `battle_move.c` | The enemies' movement on the battlefield: the mode machine C1/3714 and its classes, the arrival, the facing toward a target. `battle_move.h` is what the module's other files call. |
-| `battle_formula.c` | What an action does to its targets: the software multiply and divide (C1/C90B, C1/C92A), the 12-byte attack header, the damage formulas' shared stages (C1/E0F5), a tech's effects and its executor (C1/D523), the counters and the death dissolve's steps. `battle_formula.h` is what the module's other files call. |
-| `battle_hud.c` | The HUD strip of a fight: the band animator CD/05B2, the frame rows at `$7E:0B40`, the status-icon machine, the run-away counter, the selection bracket's clocks, the strip's WRAM images and the message window. `battle_hud.h` is what the module's other files call. |
-| `battle_script.c` | The battle action script interpreter C1/4CA2: the tracks' position and facing ops, slides and hops, the pose engine C1/423A, the effect objects' movers and animation, and the tick. |
-| `battle_command.c` | The player's command in a fight: the target select and its commit C1/1626, the Tech and Item menus, the pad latch CD/0340 and the menu pass C1/1153. |
-| `battle_status.c` | The timer machine C1/8120-8345: the staging C1/FCFE, the status timers and their handlers C1/B92D, Lifeline, and the turn a disabled PC loses (C1/883D, FD/AB30). |
-| `battle_victory.c` | What a won fight pays: the level-up C1/F623, the tech pass C1/F205, the drops, the rewards and the results message machine CD/01B3. |
-| `battle_timing.c` | The action-timing layer of the anim scripts: an opcode's length and class from its handler, the parse, and an action's span. |
-| `battle_walk.c` | The idle walk of a fight: the PC group's and the enemies' roster walk C1/2DA9, the pose gather C1/1C4A, and the walk's seeds and probes. |
-| `battle_pc.c` | A PC's physical: the walk to the target, the bank-CE engage choreography on mvLive, and the linear slide every move op shares (C1/6299, CF/F113). |
-| `battle_ai.c` | The enemy AI interpreter (CC/8B08's scripts: conditions, the action cursor, targeting and its redirects, the counter turn). `battle_ai.h` is what `battle.c` calls; `battle_internal.h` is what the module's files use of `battle.c`; `battle_rom.h` holds the offsets of the ROM tables the module reads. |
-| `menu.c` | The X-menu screens. `menu_priv.h` declares what it shares with the `menu_*.c` files split out of it. |
-| `menu_shop.c` | The shop (menu mode 2, screen `$0C`): buy, sell, the quantity windows and the equip sub-mode, and the fill of its frame part (`CtMenuShopFill`). |
-| `menu_shop_pic.c` | The shop's drawer: it reads `CtFrameShop` (`frame.h`) alone, no WRAM. That part borrows the shop's two tilemaps for the frame. |
-| `menu_load.c` | The load screen (menu mode 0, screen `$0E`): the cursor and its graph, and the fill of its frame part (`CtMenuLoaderFill`). |
-| `menu_config.c` | The Config screen (menu screen 4): its toggle machine, and the fill of its frame part (`CtMenuConfigFill`). |
-| `save_repair.c` | What a save lost to the no-ROM defects of 0.25.0-0.37.0, put back as a slot is loaded (docs/DECISIONS.md, 2026-12-24); the copy of the file kept before it is written. |
-| `menu_save.c` | The save screen's write and checksum, the slot gate and load (`FF/F9C4`, `FF/FAA3`), the new-game wipes (C2/95BB, C2/956E) and the boot SRAM scan (C2/8D6A), moved out of `menu.c` unchanged; and the fill of the Save screen's frame part (`CtMenuSaveFill`). |
-| `menu_save_pic.c` | The drawer of the save and load screens and the overwrite prompt: it reads `CtFrameSaveMenu` (`frame.h`) alone, no WRAM or SRAM. |
-| `menu_tech.c` | The Tech screen (menu screen 3): the tech lists and their costs, and `CtMenuTechFill`, which describes the screen as a frame part (`CtFrameTechMenu`). |
-| `menu_tech_pic.c` | The Tech screen's drawer: reads that part alone, no WRAM. |
-| `menu_form.c` | The Form screen (menu screen 5, C2/C621) and the exchange with reserves (screen 7, C2/C7A6): their rosters and cursor, and the fills of their frame parts (`CtMenuFormFill`, `CtMenuExchFill`). |
-| `menu_form_pic.c` | The drawers of the Form screen (its ribbon preview too) and of the exchange, windows included: they read `CtFrameFormMenu` / `CtFrameExchMenu` (`frame.h`) alone. The exchange's part borrows the wave's and the prompt's tile buffers for the frame. |
-| `menu_equip.c` | The Equip/Status screen (menu screen 1) as a frame part: `CtMenuEquipFill` fills `CtFrameEquipMenu` from the WRAM image and a `CtMenuEquipState` (the gear slots, the candidate list and its preview, the entry slide and way back C2/A71E, C2/A7B7, C2/A85C). |
-| `menu_equip_pic.c` | The drawer of that part, `CtMenuDrawEquip`: no WRAM. Also the shared pieces of the party's column (the hand, the ATK/DEF row, the text layer the slides move). |
-| `menu_pic.c` | The menus' drawers that read a frame part alone (`frame.h`), no WRAM: the Item screen (filled by `menu.c` `CtMenuItemFill`) and the lists' scroll bar. |
-| `menu_config_pic.c` | The drawers of the Config screen (filled by `menu_config.c` `CtMenuConfigFill`) and of the battle-mode selector (`menu.c` `CtMenuAtbSelFill`), from their frame parts alone, no WRAM. |
-| `menu_name_pic.c` | The naming screen's drawer: it reads `CtFrameNaming` (`frame.h`, filled by `field_menu.c`) alone, no WRAM. |
-| `menu_cost.c` | What the menu's open costs, priced instruction by instruction. |
-| `title_intro.c` | The title sequence as the overlay's own machine (the `$C3` script interpreter and its NMI hooks), not a recording; the credits run on it too. What it shows is a frame part, `CtFrameTitle` (`frame.h`). |
-| `title_figs.c` | The figures the title's sprites are, by name: each one's package and the sprites it gives. The machine draws them into the OAM, the drawer reads them. |
-| `title_pic.c` | The drawer of the title and the credits: reads that part alone, nothing of the machine. |
-| `title_intro_mods.c` | The title sequence's picture at the host's options (wider, sharper, frames between: `CtTitleIntroRenderEx`). A mod, outside the ROM mandate; compiled as part of `title_pic.c`, whose static compositor it draws with. |
-| `audio.c` | The sound system: the bank `$C7` driver upload, the song loader, the command channel, and pricing of each transfer on SPC time. It drives the sound machine in C (`sound/`); `CT_AUDIO_SPC=ref` runs the vendored SPC700/DSP instead. |
-| `sound/*.c` | The sound processor in C: `driver.c` (the SPC700 program, routine by routine), `machine.c` (its clock, timers, ports and S-DSP), `mixer.c` (the S-DSP, sample-exact against `snes/dsp.c`), `timing.c` (the cost table's asset), `coro.c`; `keep_music.c`, a mod: the song on a machine of its own, so that a sound effect takes no voice from it; the references and tests `lockstep.c`, `fuzz.c`, `keep_check.c`, `mixer_replay.c`, `mixer_dsp.c`, `timing_build.c`. |
-| `seq_stage.c`, `seq_stagelib.c` | The `$C3` stage machine every sequence stage shares (declared in `seq_race.h`): the script interpreter `C3/0AFF`, the overlay and common init, the stage NMI and its song check, the fades, the curtain `C3/01E4`; and the overlay's routines several entries call (the RNG `C3/02DD`, the stars, the mode-7 matrix). |
-| `seq_race.c`, `seq_ending.c`, `seq_entry3.c` ... `seq_entry7.c` | The `$C3` sequence stages, native: the motorcycle race, the ending, and entries 3, 4, 5, 6 and 7, each one's setup and tasks on that machine. |
-| `seq_screen.c` | The stages' screen: the registers, memories and line records their code fills. No pixel is drawn here. |
-| `seq_racepic.c`, `seq_endingpic.c`, `seq_entry*pic.c` | What each of those stages puts on that screen. |
-| `seq_pic.c` | The drawing of that screen, and its frames between. |
-| `seq_gwarp.c` | The gate warp (bank `$FD`, ops `FF 80`-`8F`), native: logic and picture. |
-| `wipe.c` | The window wipe `C3/01E4` with its seed `C3/02DD`, and the overworld's window object `C6/E241` / `E27E`, native. |
-| `hdma_table.c` | The field's HDMA table builder `FD/C2C1`, native. |
-| `vwf.c` | Bank `$C2`'s proportional-text engine (`C2/57DF`, `C2/5823`). |
+
+### `src/verify`: the oracle harness and the development tools
+
+| File | Role |
+|---|---|
+| `main.c` | `ct.exe`: the oracle harness. Now only `main()`: the mode dispatch over `MainArgs`; every mode family moved out of it unchanged to the files below (docs/ROADMAP.md D8). |
+| `harness_sweep_field.c`, `harness_sweep_battle.c` | The micro-execution sweeps (`--sweep*`): the field engine's; the overworld's and the battle's. |
+| `harness_sweep_act.c` | `--sweepact` (the activate invoke's four guards, C0/5AC5), `--sweepops` (the field VM's opcodes) and `--sweepbits` (ops 63-66 with no dump), moved out of `harness_sweep_field.c` unchanged. |
+| `harness_sweep_scripts.c` | `--sweepbits` with `CT_SWEEPSCRIPTS=<directory>`: every instruction of the field scripts, with the dump and with no dump (`tools/sweep_scripts.py`). |
+| `harness_sweep_battle_ai.c` | The battle logic sweeps (`--sweepaitarget`, `--sweepaieval`, `--sweeptechpass`, `--sweepmoveclass`, `--sweephitroll`, `--sweepstatfetch`, `--sweeprevalidate`, `--sweeprng`, `--sweepredirect`, `--sweepmuldiv`, `--sweepdeadflag`, `--sweepdeadflagpc`), moved out of `harness_sweep_battle.c` unchanged. |
+| `harness_seq.c` | The sequence stages' harness (the native stages and the translations against the oracle). |
+| `harness_ow.c` | The overworld's probes and checks (`--owwatch` ... `--owprobe`). |
+| `harness_fieldcheck.c` | The field's player, collision and mover checks (`--checkjoy` ... `--checksort`), frame by frame against the oracle. |
+| `harness_probe.c` | The agent-facing oracle probes (`--read`, `--monitor`, `--followscene`, `--followvm`, `--teleport`, `--lifetrace`, `--callrom`, `--loadcost`) and their WRAM watch helpers. Linked into `ct_oracle` too, which dispatches `--peek` / `--monitor`. |
+| `main_args.c` | `ct.exe`'s command line: `MainArgs` (main()'s options and the modes they select) and its parser `mainParseArgs`; a mode that runs during the parse returns its exit code, `MAIN_ARGS_GO` goes on to main()'s dispatch. |
+| `harness_audio.c` | The sound harness: `--audiotest` (the port's driver upload against the oracle's), `--songdirs`, `--songload`, the mixer and driver fuzzers and replays, `--sndassets` and `--sndtiming`. |
+| `harness_portrun.c` | The port-run harness: the early field-sprite-engine checks that run the port next to the oracle (`--checkstage1`, `--checkprio`, `--checkstep`, `--porttick`, `--portrun`, `--hookpc`, `--verifyframe`). |
+| `harness_serve.c` | The oracle server and probes the slim oracle dispatches: `--serve`, `--peek` (with `PEEK_APUTRACE`, the sound handshake seen from both processors) and `--hdma`. Linked into `ct` and `ct_oracle`. |
+| `harness_assets.c` | The packed field's demo and checks and the asset modes: `--datfield`, `--field`, `--scene`, `--datverify`, `--textdump`, `--lztest`, `--sheetcheck`, and (`ct` only) `--lzpack`, `--animoplen`, `--lzassets`, `--tabassets`. |
+| `harness_dumps.c` | The oracle's dumps and state modes: `--dumpcgram` (and its sequence), the ARAM dump, `--dumpfb`, `--dumpvram`, `--dumpflags`, `--playflags`, `--savestate`, `--loadstate`, the WRAM dump, `ctFindLeadSlot` and `ctLoadStateOracle`; `ct` only: `--portcheck`, `--bootcheck`, `--checkoam`, `--dumpoam`, `--findoam`. Linked into `ct` and `ct_oracle`. |
+| `harness_census.c` | `--loadcensus` (every CPU write of a location load, reconciled against before/after WRAM images) and `--shadow` (the port's shadow run against the oracle). `ct` only. |
+| `harness_vm.c` | `--assetinfo` (a ct_assets.dat's directory), `--vm` and `--vmdemo` (the field VM from the packed assets) and `--vmdiff` (the VM in lockstep with the oracle, first divergence). `ct` only. |
+| `harness_drive.c` | Timed pad scripts that drive the oracle from power-on (for example, to Crono's bedroom). |
+| `ct_cpu_infra.c` | The comparison core: loads the ROM into the oracle (`CtOracleCreate`), snapshots, verification, micro-execution of single routines. |
+| `ct_lake_state.c` | The `CTLS` savestate container (magic, length, CRC-32) around LakeSnes's state stream. |
+| `ct_vm_bridge.c` | The WRAM bridge of the lockstep oracle differential (`--vmdiff`) out of `ct_vm.c`: the scene <-> 128 KB image sync, the write mask (`gWm*`) and its byte compare. |
 | `seq_xlat.c`, `seq_ppu.c` | `ct.exe`'s references: a `src/xlat/*.c` program run over the vendored 65816, DMA and PPU (`--xlatcmp`), and a stage's picture on the vendored PPU (`--seqppucmp`). `CMakeLists.txt`'s `CT_FIELD_SRC` compiles both into `Belthasar` too, where nothing calls them. |
-| `romview.c`, `rom_census.c` | ROM-free reads: each ROM read served from `ct_assets.dat`'s tables, and `CT_ROM_CENSUS`, which records which code reads which ROM page. |
-| `datapack.c` | The data-free build's loader of the table pack (inside `ct_assets.dat`, or `ct_tables.dat`; [ROM.md](ROM.md#the-data-free-belthasar)). |
-| `launcher.c`, `launcher_ui.cpp`, `launcher_ui_stub.c` | The player's first start: the ROM screen that runs the setup (Windows and Linux). |
-| `macos_paths.m`, `macos_window.m`, `macos_menu.m` | macOS only (`macos.h`): the bundle's data folder and writable Application Support paths, the window's aspect constraint, the app menu's Settings item (it opens the F1 overlay). |
-| `android.c`, `touchpad.c` | The Android host, the on-screen gamepad. |
-| `player_files.c` | Which of the player's files the Android app runs on, and why not: asked by its start and by its file screen. |
 | `ct_shadow.c` | `ct.exe --shadow`: routine-level validation against the oracle ([SHADOW_PROPOSAL.md](SHADOW_PROPOSAL.md)). |
-| `settings.c` | `ct_settings.ini`: the player's options. Headless runs never read it. |
-| `omp_policy.c` | gcc builds only (`CT_OPENMP`): parks the option pictures' OpenMP threads between pictures (issue #6). |
-| `crash_report.c` | The player's crash report (host only): on a fault, `ct_crash.txt` (the fault, the frame, the location, the mode), a snapshot through `fieldCrashSave` and, on Windows, a minidump. `CtCrashStop` writes the same file when the game must stop with no fault (`fieldStop`, field.c: no memory left, a location that is not in the data). |
-| `ct_need.h` (in `assets.c`) | `CtNeed` / `CtNeedZero`: the memory a room, a fight or a decompression cannot do without. Refused, it calls the host (`fieldStop`: the report, a message, exit code 5); it never returns NULL. `CtSpare`: what the game goes on without; it may. |
-| `debug_sections.c` | A debugging aid: the program's writable sections to a file, to diff two runs' globals (Windows only). |
-| `overlay.cpp` | The F1 options overlay (Dear ImGui) over the paused game. |
-| `overlay_stub.c` | The no-overlay build, used when `third_party/imgui` is absent. |
-| `present.c` | The presenter: the window and its backend behind one interface; the SDL_Renderer and OpenGL 3.3 backends. |
-| `present_vk.c` | The Vulkan backend (headers only; the driver's loader is reached through SDL at run time). |
-| `motion.c` | Mods: what each pixel of the picture moves with (its owner), and the redraw at a higher internal scale or between two frames. |
-| `hdraster.c` | Mods: a field figure drawn from other art than its tiles, on the enlarged picture: the player's art pack or one of three test sources, what shows at each pixel, the frame without those figures for the frames between, the census (docs/DECOUPLING_PLAN.md, P6). |
-| `artpack.c` | Mods: the art packs, folders of pictures shown in place of the game's own: the packs there are, the pictures of the one that is on, and the export of the game's art as a pack ([ART_PACKS.md](ART_PACKS.md)). |
-| `soundpack.c` | Mods: a pack's songs, WAV files heard in place of the game's own: found, read as they play and brought to the sound processor's rate ([ART_PACKS.md](ART_PACKS.md)). |
-| `artmap.c` | Mods: the art packs' part for the scenery: a sheet a graphics packet, read, checked and exported, with the lists of the locations and palette rows that use each ([ART_PACKS.md](ART_PACKS.md)). |
-| `maphd.c` | Mods: the scenery of an art pack on the enlarged picture, where the frame still shows the map; the layers' rows for the frames between. |
-| `png.c` | The art packs' pictures: PNG files read, those of up to 16 colours written, with no library. |
-| `fieldnative.c` | Mods: the field's frames between drawn natively from the map's layers and the sprites' own pixels. |
-| `widext.c` | Mods: the loader of `ct_wide.dat`, the Steam release's widescreen margins, read from the player's own copy by `tools/steam_wide.py` ([WIDESCREEN.md](WIDESCREEN.md)). |
-| `scene_art.c`, `art/entry3_sides.h` | Mods: the scene adjustments' new art for the special scenes; `art/entry3_sides.h` is generated by `tools/scene_art_entry3.py` and holds no ROM pixel ([WIDESCREEN.md](WIDESCREEN.md)). |
 | `ct_world.c` | `ct_world.exe`. |
 | `viewer.c` | `ct_viewer.exe`. |
+
+### The other folders
+
+| File | Role |
+|---|---|
 | `tables/` | Generated, no data, tracked (`python tools/gen/pack_tables.py headers`, from the shapes): the header the engine includes for each `src/data/*.h` table (the real header in a normal build, its declarations in a data-free one), the data-free storage `tables_storage.c` with its layout asserts, and `tables_real.c` for `ct_tables_proof` ([ROM.md](ROM.md#the-data-free-belthasar)). |
 | `data/`, `xlat/` | Generated from your ROM by `tools/setup.py`, never committed: the tables above and the translated stages ([Translated stages](#translated-stages)). |
 
@@ -333,11 +405,11 @@ none of them. The translations stay in `ct.exe` as references the native code is
 
 | File | Program | Native replacement |
 |---|---|---|
-| `src/xlat/seq_c3.c` | The `$C3` sequence stages (the race and others), with their overlay in `$7E`. | `src/seq_race.c`, `seq_ending.c`, `seq_entry*.c` and their `*pic.c` |
-| `src/xlat/wipe_c3.c` | The field's window wipe (`C3/01E4` and its seed routine `C3/02DD`). | `src/wipe.c` |
-| `src/xlat/owwin_c6.c` | The same window routine called from the overworld (`$C6:E241`). | `src/wipe.c` |
-| `src/xlat/gwarp_fd.c` | The gate warp effect (bank `$FD`). | `src/seq_gwarp.c` |
-| `src/xlat/hdma_fd.c` | The HDMA table builder `FD/C2C1` (`--hdmafuzz`). | `src/hdma_table.c` |
+| `src/xlat/seq_c3.c` | The `$C3` sequence stages (the race and others), with their overlay in `$7E`. | `src/core/stages/seq_race.c`, `seq_ending.c`, `seq_entry*.c` and their `*pic.c` |
+| `src/xlat/wipe_c3.c` | The field's window wipe (`C3/01E4` and its seed routine `C3/02DD`). | `src/core/room/wipe.c` |
+| `src/xlat/owwin_c6.c` | The same window routine called from the overworld (`$C6:E241`). | `src/core/room/wipe.c` |
+| `src/xlat/gwarp_fd.c` | The gate warp effect (bank `$FD`). | `src/core/stages/seq_gwarp.c` |
+| `src/xlat/hdma_fd.c` | The HDMA table builder `FD/C2C1` (`--hdmafuzz`). | `src/core/room/hdma_table.c` |
 
 `tools/gen/xlat_all.py` makes all five from the ROM: it runs the oracle's unique traces from the recipe states and
 then `tools/gen/xlat.py` with the options each file was made with (`tools/gen/manifest.json`; made from the recipes

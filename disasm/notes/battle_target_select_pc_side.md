@@ -356,7 +356,7 @@ and setups 2, 3, 5, 7 are used by no PC tech.
 
 ---
 
-## 6 -- WHERE THE PORT DIFFERS TODAY (pointers, `src/battle.c`)
+## 6 -- WHERE THE PORT DIFFERS TODAY (pointers, `src/core/battle/battle.c`)
 
 - `battleItemSubmenu` (~4337): A on an item opens target-select unconditionally and sets the PC cursor to the
   chooser; target nav (~4352) walks every PRESENT seat (`$2980` bit7) -- no gates, no group-03 dead-only list, no
@@ -387,10 +387,10 @@ and setups 2, 3, 5, 7 are used by no PC tech.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
-* **The select's radius handlers, `$9613` and the one-hand flag `$960A` (above `battleSelectOneHand`, src/battle.c).**
+* **The select's radius handlers, `$9613` and the one-hand flag `$960A` (above `battleSelectOneHand`, src/core/battle/battle.c).**
 
       The radius around a party member, the select's side (C1/1F79 -> C1/1FF8[grp & 7F]): [11] = C1/224B `STZ $9604 / LDA
       $960F / STA $9605 / LDA #10 / STA $9607 / JSR C1/2701 / JMP C1/27E8` -- every enemy around the chooser ($960F = $95D5,
@@ -407,7 +407,7 @@ the comment as it stood.
       [12] [1A] C1/2262, [0F] C1/22F8). No other handler counts it ([01] [04] C1/209A, [02] C1/20D6, [08] [0A] C1/20B6,
       [09] C1/20C6, [11] C1/224B, [13] [14] C1/22A4, [18] C1/2329, [1B] C1/22D3).
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **The PC-side select's tick and its cancel (`battleTargetCancel`).** The tick (C1/1561 -> C1/1F79 again, C1/1564,

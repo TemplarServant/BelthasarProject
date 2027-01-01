@@ -3,7 +3,7 @@
 
     python tools/no_memory_check.py [--frames N] [--points N] [--jobs N]
 
-Belthasar plays the demo's first rooms and its fight. src/ct_need.h's blocks -- what a room, a fight or a decompression
+Belthasar plays the demo's first rooms and its fight. src/assets/ct_need.h's blocks -- what a room, a fight or a decompression
 cannot do without -- are counted (CT_ALLOCFAIL=0), then refused one at a time (CT_ALLOCFAIL=n), at points spread over the
 whole run and at the first blocks of every room. Each refused run must end with exit code 5, the reason on its output and
 in ct_crash.txt. Then a location that is not in the data (CT_LOADFAIL), and the map's buffer, which must be asked for once.
@@ -54,20 +54,19 @@ def save(**env):
             return r.returncode, r.stdout + r.stderr, f.read()
 
 
-def save_check(jobs):
+def save_check(ex):
     """Every block of a run that saves refused in turn: the file is the one before or the new one whole, nothing between."""
     rc, out, new = save(CT_ALLOCFAIL='0')
     total = max([int(n) for n in re.findall(r'^ctneed: (\d+)', out, re.M)] or [0])
     wrote = rc == 0 and len(new) == len(OLD_FILE) and new != OLD_FILE
-    with ThreadPoolExecutor(jobs) as ex:
-        got = list(ex.map(lambda n: save(CT_ALLOCFAIL=str(n)), range(1, total + 1)))
+    got = list(ex.map(lambda n: save(CT_ALLOCFAIL=str(n)), range(1, total + 1)))
     torn = sum(g[2] not in (OLD_FILE, new) for g in got)
     silent = sum(g[0] != STOP_EXIT or REASON not in g[1] for g in got)
     before = sum(g[2] == OLD_FILE for g in got)
-    print('no-memory: a save over a file: %s; %d blocks refused one at a time, %d before it was written'
+    said = ('no-memory: a save over a file: %s; %d blocks refused one at a time, %d before it was written'
           % ('written' if wrote else 'NOT WRITTEN', total, before))
-    print('no-memory: the save file after a refusal: %d torn, %d without telling' % (torn, silent))
-    return bool(wrote and total and not torn and not silent)
+    said += '\nno-memory: the save file after a refusal: %d torn, %d without telling' % (torn, silent)
+    return bool(wrote and total and not torn and not silent), said
 
 
 # What the game goes on without (CtSpare), refused for the whole demo in a wide picture: the layers apart (a mod), the
@@ -89,16 +88,24 @@ def spare_check(spare=SPARE, frames=11000):
         there = os.path.exists(os.path.join(d, 's.bmp'))
     said = set(re.findall(r'^ctspare: (\w+) refused', r.stdout, re.M))
     on = r.returncode == 0 and there
-    print('no-memory: without %s: the game %s' % (', '.join(sorted(said)), 'goes on' if on else 'STOPS (exit %d)' % r.returncode))
-    return on and said == set(spare)
+    line = 'no-memory: without %s: the game %s' % (', '.join(sorted(said)), 'goes on' if on else 'STOPS (exit %d)' % r.returncode)
+    return on and said == set(spare), line
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--frames', type=int, default=4000)
     ap.add_argument('--points', type=int, default=40)
-    ap.add_argument('--jobs', type=int, default=4)
+    ap.add_argument('--jobs', type=int, default=8)
     a = ap.parse_args()
+    # `runs` plays the games, never more than --jobs at once; `parts` only waits for them, so the parts go side by side
+    with ThreadPoolExecutor(a.jobs) as runs, ThreadPoolExecutor(1) as parts:
+        return check(a, runs, parts)
+
+
+def check(a, runs, parts):
+    others = [runs.submit(spare_check), runs.submit(spare_check, CELLS, 3000)]
+    saved = parts.submit(save_check, runs)
     rc, out, crash = play(a.frames, CT_ALLOCFAIL='0', CT_MAPDBG='1', CT_FIELD_MEMMON='0100:2')
     total, rooms, last = 0, [], None
     for m in re.finditer(r'^ctneed: (\d+)|^fmemmon f\d+ loc=(\w+)', out, re.M):
@@ -115,20 +122,24 @@ def main():
     spread = {1 + i * (total - 1) // (a.points - 1) for i in range(a.points)}
     spread |= {n + k for _, n in rooms[:-1] for k in (1, 2, 3) if n + k <= total}
     points = sorted(spread)
-    with ThreadPoolExecutor(a.jobs) as ex:
-        got = list(ex.map(lambda n: (n, play(a.frames, CT_ALLOCFAIL=str(n))), points))
+    room = next(loc for loc, _ in rooms[1:])
+    absent = runs.submit(play, a.frames, CT_LOADFAIL=room)
+    got = list(runs.map(lambda n: (n, play(a.frames, CT_ALLOCFAIL=str(n))), points))
     bad = [(n, r[0]) for n, r in got if r[0] != STOP_EXIT or REASON not in r[1] or REASON not in r[2]]
     for n, r in bad[:12]:
         print('  block %d of %d refused: exit %s' % (n, total, r))
     print('no-memory: %s: %d of the refused runs left without telling (exit %d, the reason in the output and the report)'
           % ('PASS' if not bad else 'FAIL', len(bad), STOP_EXIT))
-    room = next(loc for loc, _ in rooms[1:])
-    rc2, out2, crash2 = play(a.frames, CT_LOADFAIL=room)
+    rc2, out2, crash2 = absent.result()
     said = 'the location %s could not be loaded' % room
     good = rc2 == STOP_EXIT and said in out2 and said in crash2
     print('no-memory: a location that is not in the data: %s (exit %d)' % ('told' if good else 'NOT TOLD', rc2))
     print('no-memory: %d blocks refused one at a time, of %d' % (len(points), total))
-    safe = save_check(a.jobs) & spare_check() & spare_check(CELLS, 3000)
+    safe = True
+    for part in [saved] + others:
+        ok, line = part.result()
+        print(line)
+        safe = safe and ok
     return 0 if safe and not bad and good and rc == 0 and not crash and buffers == 1 else 1
 
 

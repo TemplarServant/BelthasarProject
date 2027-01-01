@@ -1,4 +1,4 @@
-"""save_repair.py -- a save damaged by a version up to 0.37.0 is put back as it is loaded (src/save_repair.c).
+"""save_repair.py -- a save damaged by a version up to 0.37.0 is put back as it is loaded (src/core/menu/save_repair.c).
 
 The damage is planted here in a sound public save, as the two defects made it, so what the repair must give back is known:
 the sound save itself (with the sword in the bag, not in the hand).

@@ -199,7 +199,7 @@ port of the F39A/F45F/F4DF loop:
 
 ---
 
-## PART 6 — IMPLEMENTATION ✅ LANDED (`src/battle.c` + `src/field.c`)
+## PART 6 — IMPLEMENTATION ✅ LANDED (`src/core/battle/battle.c` + `src/app/field.c`)
 
 - **`CtBattleTechLearn(mem, glb, rom, romLen, block, charId, tpEarned, apply, learnedIds)`** (`battle.c`) —
   a faithful port of the F39A/F45F/F4DF loop (tables `ROM_TECH_TP`/`ROM_TECH_LEARN_RANGE`/`ROM_TECH_META` =

@@ -7,7 +7,7 @@ The optional arguments (all three, e.g. `360,8040,8640,9120,10740 8100-9025 1073
 port's numbering moves with the attract's clock, so they keep the same moments of the demo sampled.
 
 The port's output plays one frame of SPC per displayed frame, 534 samples; every sample the SPC produces beyond that
-waits in src/audio.c's FIFO, and a backlog that only grows is sound drifting behind the picture. CT_AUDIO_FIFOTRACE=1
+waits in src/audio/audio.c's FIFO, and a backlog that only grows is sound drifting behind the picture. CT_AUDIO_FIFOTRACE=1
 prints the FIFO before each output frame's take (534 = one frame queued: the frame about to play, no latency) and the
 SPC's cycle carry. A song load legitimately runs the SPC ahead (carry < 0: the frames it will then stand still for,
 carry/32 samples); those samples play on the frames they belong to, so the backlog graded here is the FIFO less that

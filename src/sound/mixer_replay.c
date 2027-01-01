@@ -1,5 +1,5 @@
 // mixer_replay.c -- `ct.exe --mixreplay <capture>`: the native mixer (mixer.c) against the vendored S-DSP (snes/dsp.c),
-// sample for sample, over a CT_MIXER_CAPTURE (src/audio.c) of a real run.
+// sample for sample, over a CT_MIXER_CAPTURE (src/audio/audio.c) of a real run.
 //
 // Each segment of the capture starts from the S-DSP's whole state and the 64 KB the SPC had. Both mixers get the same
 // state, their own copy of the RAM, and the run's register writes and RAM changes at the APU cycle they came at: the

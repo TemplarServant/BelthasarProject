@@ -6,7 +6,7 @@ r"""The anim drain's raster deadline in the attract (C0/CA76, the virtual beam t
 port_shift (optional, default 0) moves the port's side of the leg pairs and its stop frame: the port's numbering moves
 with the attract's clock, the cartridge's does not.
 
-The drain stops at the ROM's own line $6B against the virtual beam (src/ct_vbeam.h). Without the deadline the queue
+The drain stops at the ROM's own line $6B against the virtual beam (src/core/room/ct_vbeam.h). Without the deadline the queue
 empties in one pass and the objects past the fourth arena slot are popped with CLC and lose their frame every step:
 the bats at the entrance of Magus's castle (0A5) fly with other poses and Zombor's legs on the bridge (087) move less
 (disasm/notes/anim_drain_cad9.md sec. 8).

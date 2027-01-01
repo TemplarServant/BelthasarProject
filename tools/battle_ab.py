@@ -227,7 +227,7 @@ def run(pokes, drive, total, tag, regs=None, raw=False, timed=None, vram=False, 
         venv = {'CT_SEED_VRAM': os.path.abspath(sv + '.vram'), 'CT_SEED_VRAM_KNOWN': '1'}
     for attempt in range(2):
         if os.path.exists(pth): os.remove(pth)
-        # CT_AUDIO_SEEDSTATE: the port's SPC is the state's own (src/field.c fieldSeedStateLoad; read only under the rule,
+        # CT_AUDIO_SEEDSTATE: the port's SPC is the state's own (src/app/field.c fieldSeedStateLoad; read only under the rule,
         # CT_ORACLE_NMION_HOLD=1 + CT_ORACLE_IFAST=1): the WRAM image is that state's, so its driver is the console's and the
         # boot's song upload is priced on the rule's clock. With a cold driver the field-started fight runs 6 frames
         # behind the rule's cartridge.
@@ -244,7 +244,7 @@ def run(pokes, drive, total, tag, regs=None, raw=False, timed=None, vram=False, 
                             '--loadwram', lw, '--walkscript', port_field_pad(drive, total) if field_pad else 'a:8'], env=penv, capture_output=True, text=True,
                            errors='replace')
         p = r.stdout
-        # The battle's frame 0 on the field's clock: src/field.c prints it on stderr, and only under CT_BATTLE_TRACE.
+        # The battle's frame 0 on the field's clock: src/app/field.c prints it on stderr, and only under CT_BATTLE_TRACE.
         # Note: it is not on stdout; with the default `start` every port button would land early.
         m = re.search(r'battlephase: begins at field f(\d+)', r.stderr)
         if not m or int(m.group(1)) == start: break

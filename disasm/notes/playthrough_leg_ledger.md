@@ -897,7 +897,7 @@ picture 0 px). On the port's own clock DIFFERENT: fight 2's exit lands a frame l
 CLAUDE.md 2026-11-07), the pilot's inputs fall out of step in fight 3 and the party is lost.
 What it found: the ambush writes the conveyor momentum `$7E:1D2A = 0000` with op 4B as it takes control, and the port's
 collision image kept its own copy, so its lead slid on and the room staged one Mohavor where the cartridge has three
-(src/field_collide.c now takes the momentum from the scene's WRAM and hands it back; [collision.md](collision.md) 3d).
+(src/app/field_collide.c now takes the momentum from the scene's WRAM and hands it back; [collision.md](collision.md) 3d).
 
 `137i_retinite_marle_ayla` (15700 frames, from 137h's end): 0A1's scene (Robo: the monsters cause the desert), control on f812; the
 exchange (Y): Ayla for Magus and Crono for Robo (the cursor stays on the reserve column after a swap; Right / Left keep
@@ -973,12 +973,12 @@ What it found, two port errors:
   `LDA $A018,X` up to a byte with bit 7, and the other parking ops' waits (C1/4E62, C1/57CB) the same. The port walked
   its per-track role copy, which holds the list's first four, so the fifth victim (slot 10) took no publish slot from
   the pose engine C1/423A, and Magus's own poses came 2 frames sooner each (cartridge `$9679` 03 04 05 06 09 0A 01, the
-  port 03 04 05 06 09 01). src/battle_script.c battleAscRoleOf now reads roles 4 on from the WRAM table (`$A014 + k`),
+  port 03 04 05 06 09 01). src/core/battle/battle_script.c battleAscRoleOf now reads roles 4 on from the WRAM table (`$A014 + k`),
   for the list walks and the role-indexed point and facing modes.
 - 0FA's arrival: the lead stands on a conveyor (`$7E:1D2A` = 00F0 from the scene's op), and the port moved him one
   frame early (2 px on the first lit frame, the cartridge 1). The load's last frame is C0/2848's `JSR C0/286C`, which
   ends in its own vblank wait (C0/28A4); the ramp's first C0/881E (C0/2854) is on the next frame, with `INC $19`. The
-  port ran its controller on that entry frame. src/field.c now holds the loop's legs off on it (`loadFadeEntry`), as it
+  port ran its controller on that entry frame. src/app/field.c now holds the loop's legs off on it (`loadFadeEntry`), as it
   already held the VM tick.
 
 `137o_geno_dome_charge` (6936 frames, from 137n's end): 0FA's box, the exit (23, 53) to the hub 100 (arriving at
@@ -1004,7 +1004,7 @@ change on the same frame, the end picture 0 px.
 What it found, one port error: an enemy turn whose handler resolved no target (`$AECB` = 0) runs no action in the ROM
 (C1/8E23 `LDA $AECB / BEQ C1/8E78`), even after C1/8DE4 re-draws a PC; the port attacked that PC. At f4846 a Laser
 Guard's tech 14 hit Magus on the port, the gauges froze 173 frames, and the fight ended 18 frames late with Robo one
-HP apart. battle_ai_interp.md sec. 27; src/battle.c battleOpenAction `enemy-notarget`.
+HP apart. battle_ai_interp.md sec. 27; src/core/battle/battle.c battleOpenAction `enemy-notarget`.
 
 `137q_geno_dome_third_power_door` (20733 frames, from 137p's end, 2026-12-20): the hall 100 has two halves the
 start cannot join on foot: the gate at (38, 17-19) shuts the east side, and the conveyor (cols 34-35) runs south. The
@@ -1082,7 +1082,7 @@ said below of the port is the port before it; after it the same pictures are 0 p
   `$0BE0` = 17 and `$0121` = 68. The fight's return C0/0304 calls `JSR C0/A33B` at C0/0316, which decodes the whole map
   header again: C0/A40B-A412 stores the header's byte 5 (00 here) into `$0BDF` and `$0BE0` (picture f11037),
   FD/C6F0-C6F3 and FD/C840-C843 ship it into channel 6's rows (`$7F:152C` / `152E` = 00), and the quad draws nothing.
-  The port's `fieldResumeRebuild` part 1 (src/field_battle.c) runs A33B's decompression, its cells and the exit plane,
+  The port's `fieldResumeRebuild` part 1 (src/app/field_battle.c) runs A33B's decompression, its cells and the exit plane,
   not the header decode C0/A36A-A4FD: C0/0905's page copy brings the 17 back and nothing stores the 00.
 - **The whole screen is yellow for 14 pictures as the fight ends** (loc 10C, f11024-f11037; 50188 px), and the port
   draws none of it. The fight's exit tail D1/F4C0 builds the field's HDMA tables (D1/F4E2 `JSL C0/0005`) and D1/F4E6
@@ -1094,8 +1094,8 @@ said below of the port is the port before it; after it the same pictures are 0 p
 - **The damage number loses the wrong digit** on three pictures of the fight, f6321, f8112 and f9892 (78, 77 and 71 px).
   Picture rows 80-85 hold 35 sprite tiles and the PPU draws 34: it fetches the sprites in range from the last slot found
   to the first (snes/ppu.c), so the lowest slot's tile goes, here slot 13, the first digit. The port has the same rule
-  (src/field.c `battleObjCellLimits`) but takes the last recorded piece as the lowest slot, and `battleFxPopupRender`
-  (src/battle_draw.c) records the digits left to right: it loses the last digit.
+  (src/app/field.c `battleObjCellLimits`) but takes the last recorded piece as the lowest slot, and `battleFxPopupRender`
+  (src/render/battle_draw.c) records the digits left to right: it loses the last digit.
 
 `137w_sun_palace` (16720 frames, from 137v's end, 2026-12-23): the Sun Stone, first part. It was the cheapest quest left to
 reach: 137v ends beside the Epoch on 1F2, and 2300 A.D.'s entrance list holds the Sun Palace (0FB) with no story gate on the
@@ -1243,7 +1243,7 @@ What it found: back on 1F1 the port drew a sprite at (32, 40) in another sprite'
 loader runs C2/26D6 (the flag block `$7F:01F0` -> `$1BA7`) at C2/23BA, before the `$027C` dispatch whose arms call
 C2/2C93, the sprites' and palettes' load. There C2/2DE1 reads `$1BA8` bit 7 for where 1F1's Black Omen palette goes
 (`$0A60` set, `$0A80` clear). The port copied the block after its own load, so `$1BA8` still held the first visit's
-flags and the palette landed on `$0A80`, over OBJ palette 3. src/host_world.c now copies the block before the load. On
+flags and the palette landed on `$0A80`, over OBJ palette 3. src/app/host_world.c now copies the block before the load. On
 the cartridge's clock the tape reports an SPC store mismatch at store 100 (`$2143` 04 against FF); the leg grades SAME
 all the same.
 
@@ -2059,7 +2059,7 @@ this audit; a new one found later is a port bug until it is shown to belong to o
 ## Source notes (moved out of the source, 2026-12-10)
 
 
-* **Leg 29, the ball's re-drawn victim: the measurement** (comment in `src/battle.c` at the C1/8DE4 arm). C1/8DF7-8DFF
+* **Leg 29, the ball's re-drawn victim: the measurement** (comment in `src/core/battle/battle.c` at the C1/8DE4 arm). C1/8DF7-8DFF
   `TXA / STA $AD8E / TXA / STA $AECC / JSR C1/AD09`: the drawn PC is the victim list's first and the mask `$AE95` the
   animation's roles come from (CC/F186: `$A017`). MEASURED on the rule's cartridge, playthrough leg 29 (the fight from
   f778): the ball's turn chose Lucca (01) on f1422; she fell before it acted, and on f1686 the re-draw gives Marle
@@ -2067,9 +2067,9 @@ this audit; a new one found later is a port bug until it is shown to belong to o
   her. The port kept `$AECC` 01 and `$AE95` 0040 -- the script's target the fallen Lucca, the ball rolled the other
   way (up to 1378 px, f1724-f1800) though the hit landed on Marle.
 
-Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/app/field.c`; the code keeps the ROM reference and points here.
 
-* **CT_SEED_LOADFADE: a WRAM seed taken inside C0/2848's ramp (legs 119, 121)** (`src/field.c`, above `{ const char* sl = getenv("CT_SEED_LOADFADE");`).
+* **CT_SEED_LOADFADE: a WRAM seed taken inside C0/2848's ramp (legs 119, 121)** (`src/app/field.c`, above `{ const char* sl = getenv("CT_SEED_LOADFADE");`).
   A WRAM seed taken INSIDE that ramp (`--loadwram` of a cartridge state whose CPU stands in the loop C0/284D-2864,
   `$0119` between 01 and 0E): no byte of WRAM says so -- the loop is the program counter -- so the harness that made
   the seed says it, CT_SEED_LOADFADE=1 (tools/playthrough.py asks the cartridge: the state's first frame writes

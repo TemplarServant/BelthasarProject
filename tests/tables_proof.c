@@ -3,7 +3,7 @@
 //   ct_tables_proof <pack>
 //
 // Fills the data-free storage (src/tables/tables_storage.c) from the pack exactly as a data-free Belthasar does
-// (src/datapack.c), then compares every table with the same table compiled from the real header
+// (src/assets/datapack.c), then compares every table with the same table compiled from the real header
 // (src/tables/tables_real.c): every byte the same, padding included, except the pointer members, whose strings must be
 // equal (both NULL or the same text); and every #define with the real header's value (a run-time one as the loader
 // filled its variable). Prints one line per difference and a summary; exit 0 only if all are identical.

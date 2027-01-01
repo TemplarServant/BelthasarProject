@@ -3,8 +3,8 @@ r"""How many field-script opcodes the graded runner and the live VM run through 
 
     python tools/vm_shared_census.py [--list]
 
-`src/move.c`'s CtFieldRunnerOne is the runner `ct.exe --sweepops` micro-executes against the ROM; the game runs
-`src/ct_vm.c`'s step() and its init pass. An opcode is SHARED when its arm in CtFieldRunnerOne is a call to a
+`src/core/room/move.c`'s CtFieldRunnerOne is the runner `ct.exe --sweepops` micro-executes against the ROM; the game runs
+`src/core/room/ct_vm.c`'s step() and its init pass. An opcode is SHARED when its arm in CtFieldRunnerOne is a call to a
 `CtVm...` body that ct_vm.c calls too (then what is graded is what runs); otherwise the live VM has its own arm
 (or none) and the count is PRIVATE. Read from the two sources, no build needed. Prints
 

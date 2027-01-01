@@ -63,7 +63,7 @@ The port drew the strip from three captured pictures and a set of gates:
 * **The hand**: col 7 for seat 1 (an extrapolation) and one column back while `$960A` was up -- the two errors cancelled on
   the one fixture. The ROM's column is 6 x `$A6DD` for every seat (oracle f560: `$0D0C/$0D0E` = 62 63).
 
-## 5. The port now (src/battle.c, src/field.c, tools/gen/battle_hud_chrome.py)
+## 5. The port now (src/core/battle/battle.c, src/app/field.c, tools/gen/battle_hud_chrome.py)
 
 > 2026-12-12: `src/data/battle_hud_chrome.h` and its generator are RETIRED (ROADMAP D7). The strip's windows are the
 > field window's own tiles since 0651caf8 and nothing read the table; what this section says of it is the record.
@@ -112,10 +112,10 @@ The residual cells are the ATB gauges of a running timer: the picture comes from
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
-* **The strip's frame rows, $7E:0B40 (`battleHudChromeBase`, src/battle.c).**
+* **The strip's frame rows, $7E:0B40 (`battleHudChromeBase`, src/core/battle/battle.c).**
 
       ---- The strip's frame rows, $7E:0B40 (battle_hud_command_windows.md) ----
       In the strip's lines BG1 and BG3 read one tilemap (VRAM $7800, the HDMA block $BE9B = 78 78 78 78): BG3 the text rows

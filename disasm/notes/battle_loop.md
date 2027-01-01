@@ -164,7 +164,7 @@ taken (GATO would need ~15 counters). Marked as in the prior dossier's open list
 
 ---
 
-# PART 2 — IMPLEMENTATION-READY SPEC (minimal GATO loop, `src/battle.c CtBattleTick`)
+# PART 2 — IMPLEMENTATION-READY SPEC (minimal GATO loop, `src/core/battle/battle.c CtBattleTick`)
 
 Interface in = the staged blocks from the field handoff (`battle_menu_synthesis.md §(b/c)`): PC blocks
 `$5E2D+seat*0x80`, enemy blocks `$5FAD+slot*0x80` (GATO slot3=`$612D`), alive-list `$AF02+slot`, id-list
@@ -361,7 +361,7 @@ mechanism, and the BOUNDARY.** The module builds the OAM shadow `$7E0700` from t
 So the stance is an **animated idle-ready loop**, not a static frame, emitted by the C1/CC combatant OBJ
 builder + each character's battle-animation scripts.
 
-**Our-engine gap:** `src/battle.c` (355 lines) implements ATB/damage/outcome + the HUD strip ONLY; it renders
+**Our-engine gap:** `src/core/battle/battle.c` (355 lines) implements ATB/damage/outcome + the HUD strip ONLY; it renders
 **no combatant sprites**, so no stance appears — exactly the user's report. This is the documented boundary
 "Animations, sprite movement, techs…" (PART 2, "NOT derivable / omitted").
 
@@ -454,7 +454,7 @@ AI-delay jitter). The leading gap 4 is combat-start-specific (the intro→combat
 phase); a later reload (GATO post-action) resumes with no leading-4 (`cad/idle_diff.txt` gap after his
 f635 reload = 2), which the ACC0 seed does not re-apply (it only fires once, at battleCombatStart).
 
-**Clock separation (which counter uses which clock — stated in `src/battle.c`):**
+**Clock separation (which counter uses which clock — stated in `src/core/battle/battle.c`):**
 - `h->frames` = **RENDER frames**, 1/frame. Drives the **intro delay** (`CT_BATTLE_INTRO=80`) and the
   **HUD settle** (`field.c frames>=82`) — both REAL-frame per battle_hud Q6/ADDENDUM 2 (settle f304−boot
   f222 = 82 real frames), UNCHANGED. Also the debug-end / cap / trace / `CT_BATTLE_SCRIPT` timing.
@@ -674,7 +674,7 @@ canonical hang — use a slower A-cadence like `100:20,0:40` for a clean full ca
 
 # PART 2 (freeze) — IMPLEMENTATION-READY SPEC (the pacing fix)
 
-Our engine (`src/battle.c`) already applies the 2.5f/tick cadence to the ATB (ADDENDUM 2 §C) but keeps the
+Our engine (`src/core/battle/battle.c`) already applies the 2.5f/tick cadence to the ATB (ADDENDUM 2 §C) but keeps the
 ATB TICKING through action windows — it only blocks dispatch. The fix ADDS the `$A013` action-freeze:
 
 1. **Mirror `$A013` with an engine flag `battleActionFreeze`** (or reuse an existing "action animating" state):
@@ -1004,7 +1004,7 @@ is C1/D677 in the target re-validation C1/D63F (`LDX #0003 / LDA #0B / JSR C1/AF
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **The shared physical-attack pipeline as ported** (sec. 5 and addendum sec. A), split into compute (at dispatch)
@@ -1013,7 +1013,7 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
   def) / 256 + bonus. Compute stages base, defence, the RNG bonus ($26 advances there, at dispatch) and $B328,Y, and
   returns the damage the strike frame applies.
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 * **The module frame, the scheduler model and the idle-tick cursor walk (the header above `battleUploadService`).**
   One module frame (CtBattleTick / battleTickBody, further below). The battle plays on the live field scene

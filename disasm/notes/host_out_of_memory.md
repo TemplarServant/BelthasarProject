@@ -15,19 +15,19 @@ code was not kept. Windows warned that memory was low at 06:51. The same input t
 The port's own process was limited to its size at that moment plus a little (a Windows job object) and played the same input:
 
 - twice it closed with exit code 0 and no word, on the first frame of a new room (1D3 at 46616, 06B at 45446);
-- once it crashed on entering a fight (1A6, frame 24852, src/field.c:3258): it read the room's composed map through a pointer to
+- once it crashed on entering a fight (1A6, frame 24852, src/app/field.c:3258): it read the room's composed map through a pointer to
   memory already released.
 
-Both come from src/map_layers.c `canvasSize`. The buffer of a room's composed map (15 bytes a pixel, up to 16 MB) was released
-and asked for again at every room of another size. Refused, `fieldLoad` failed, and src/field_flow.c only stopped the main loop.
+Both come from src/render/map_layers.c `canvasSize`. The buffer of a room's composed map (15 bytes a pixel, up to 16 MB) was released
+and asked for again at every room of another size. Refused, `fieldLoad` failed, and src/app/field_flow.c only stopped the main loop.
 (That this is the block refused in the crash is read from the code; the run did not name it.)
 
 ## What it does now
 
 - The composed map's buffer is asked for once, at the first room, for the largest map a header can name (64 x 64 tiles, its
   size bits): 16 MB for the whole run. A larger one, which no header can name, would grow it.
-- What a room, a fight or a decompression cannot do without comes from `CtNeed` / `CtNeedZero` (src/ct_need.h), which never
-  return NULL. Refused, they call `fieldStop` (src/field.c), once: `ct_crash.txt`, a message box in a game with a window, exit
+- What a room, a fight or a decompression cannot do without comes from `CtNeed` / `CtNeedZero` (src/assets/ct_need.h), which never
+  return NULL. Refused, they call `fieldStop` (src/app/field.c), once: `ct_crash.txt`, a message box in a game with a window, exit
   code 5. It releases a 1 MB reserve first, so the message has what it needs.
 - A room that cannot be loaded for another reason takes the same way out.
 - The rule for a new block: without it, does the game still show the right room, or nearly? `CtSpare`, which may return NULL;
@@ -44,7 +44,7 @@ and asked for again at every room of another size. Refused, `fieldLoad` failed, 
 ## Not seen
 
 The message box itself: the check reads the output and the report. Android and Switch were not run. On Android SDL shows its own
-dialog; on Switch there is no `ct_crash.txt` (src/crash_report_nx.c), and whether SDL shows a message there is not known.
+dialog; on Switch there is no `ct_crash.txt` (src/platform/crash_report_nx.c), and whether SDL shows a message there is not known.
 
 ## Memory over a long run
 
@@ -56,7 +56,7 @@ change, 200 visits to the menu from the overworld (109,310 frames) hold 120,648 
 
 `layers`, `ring`, `held` and `ahead` over the whole demo in 16:9 (the check). `margins` by hand, 4,000 frames of it: the file it
 needs comes from the player's own Steam copy. `still` was not refused in play: only `CtComposeScene` uses it, and Belthasar's map
-no longer goes through there (src/map_layers.c), except to be compared with it.
+no longer goes through there (src/render/map_layers.c), except to be compared with it.
 
 ## Check
 

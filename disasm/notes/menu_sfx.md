@@ -74,7 +74,7 @@ Legend — **confirmed-by**: `[dis]` ROM listing/raw bytes only; `[orc]` driven 
 `[dis+orc]` both. **thr** = goes through the C2/EB03 throttle (`y`) or ships unconditionally (`n`).
 `—` in cmd/id = the action makes **no sound**, and that silence is a measured/derived result.
 
-### 1.1 OPEN — `src/field.c:7688-7706` (menuPhase 0 → 1) and `:7712-7743` (the fade)
+### 1.1 OPEN — `src/app/field.c:7688-7706` (menuPhase 0 → 1) and `:7712-7743` (the fade)
 
 | # | action | ROM site | cmd | id | gate | thr | confirmed-by |
 |---|---|---|---|---|---|---|---|
@@ -86,10 +86,10 @@ Legend — **confirmed-by**: `[dis]` ROM listing/raw bytes only; `[orc]` driven 
 **Correction carried from the skeptic pass:** row A1's operands `$1F/$62/$10/$19` are DIRECT-PAGE
 with **D = $0100** in that routine, so the real bytes are **`$011F` (explore), `$0162` (cutscene
 lock), `$0110`, `$0119` (brightness)**. Proof the DP is $0100: C0/195E `TDC` / C0/195F `XBA` yields
-A = the HIGH byte of D, and the measured kind is `$7E0A00 = 01` (writer `C2:8020`). `src/field.c:
+A = the HIGH byte of D, and the measured kind is `$7E0A00 = 01` (writer `C2:8020`). `src/app/field.c:
 7689-7691` already gates on those bytes.
 
-### 1.2 RIBBON, screen $00 — `src/field.c:7771-7819`
+### 1.2 RIBBON, screen $00 — `src/app/field.c:7771-7819`
 
 | # | action | ROM site | cmd | id | gate | thr | confirmed-by |
 |---|---|---|---|---|---|---|---|
@@ -115,7 +115,7 @@ A = the HIGH byte of D, and the measured kind is `$7E0A00 = 01` (writer `C2:8020
 | S1 | **Save opens — gate PASSES** | C2/CED4 sub-table `DC CE FD CE 61 CF 92 CF`; C2/CEDC `LDA $0D34 / ORA $0294 / ORA $0299 / ORA $029E / AND #40 / CEEA BEQ ->CEF5` → **C2/CEF5 `JSR C2/EAC2`** / CEF8 `INC $68` / CEFA `JMP C2/D0E5` | 18 | 00 | **C2/CEEA BEQ TAKEN**. `$0D34` is built at menu-open by C2/9875: `9898 STZ $0D34`, `98A1 LDA $0100 / 98A4 CMP #01F0 / 98A7 BCS ->98B5` (overworld skips), `98A9 DEC $0D32`, `98AC LDA $7F01CE / 98B0 BMI ->98B5` (save point), else `98B2 DEC $0D34` → $FFFF | y | [dis+orc] `saves/ow_w0.state`: `f143 $0067=06*(C2:9A83) $0D76=00` → `f144 $0054=00*(C2:D0EC) $0D76=03*(C2:EB15)` |
 | S2 | **Save opens — gate REFUSES → bounce to ribbon.** THE REFUSAL SOUNDS | C2/CEEC `STZ $67` / CEEE `LDA #01 STA $68` / **C2/CEF2 `JMP C2/EACC`** | 18 | **01** | `BEQ` NOT taken: low byte of `$0D34|$0294|$0299|$029E` has bit6 set (field map, no save point ⇒ `$0D34=FFFF`) | y | [dis+orc] `out_s8.state` ($0100=0008, $7F01CE=0001): `f144 7E1E00=00018005*(C7:0196) 7E0067=00*(C2:CEEE) 7E0D76=03*(C2:EB15)` |
 
-### 1.4 EQUIP/STATUS (screen 1) and TECH (screen 3) — `src/field.c:7820-7844`
+### 1.4 EQUIP/STATUS (screen 1) and TECH (screen 3) — `src/app/field.c:7820-7844`
 
 | # | action | ROM site | cmd | id | gate | thr | confirmed-by |
 |---|---|---|---|---|---|---|---|
@@ -137,7 +137,7 @@ A = the HIGH byte of D, and the measured kind is `$7E0A00 = 01` (writer `C2:8020
 | E17 | TECH screen L/R over `$0418` | C2/B353 sub-table `5D B3 65 B3 6D B3 AE B3 8E B4`; sites C2/B386 B392 B3C5 B43A B49C | 18 | 00 | — | y | **⚠ the source batch's row is TRUNCATED mid-citation in the material handed to me; everything legible was confirmed by disassembly and by a drive, but I will not restate a gate I cannot quote in full.** See §4 |
 | E18 | TECH refusals | five `JMP C2/EACC` sites inside screen 3: C2/B38F B3EF B406 B437 B4E3 | 18 | **01** | per-site, **not individually derived here** | y | [dis] site census only — see §4 |
 
-### 1.5 ITEM (screen 2) — `src/field.c:7845-7902`
+### 1.5 ITEM (screen 2) — `src/app/field.c:7845-7902`
 
 | # | action | ROM site | cmd | id | gate | thr | confirmed-by |
 |---|---|---|---|---|---|---|---|
@@ -160,7 +160,7 @@ Byte scan over the whole item region `0x2AA34..0x2B353` for wrapper calls and di
 reproduces exactly: `AA40 AA5A AA5E AA99 AAAD AAD5 AC2A AC65 ACB9 → EAC2`, `B1BA B23D → EACC`,
 `B1C9 B288 → EAC2`, **direct mailbox stores in range: NONE**.
 
-### 1.6 CONFIG (screen 4) — `src/field.c:7903-7910`
+### 1.6 CONFIG (screen 4) — `src/app/field.c:7903-7910`
 
 | # | action | ROM site | cmd | id | gate | thr | confirmed-by |
 |---|---|---|---|---|---|---|---|
@@ -177,7 +177,7 @@ reproduces exactly: `AA40 AA5A AA5E AA99 AAAD AAD5 AC2A AC65 ACB9 → EAC2`, `B1
 | G11 | **sub-state 3 exit (A/B)** | C2/BFA7 `BNE ->BFC5` → C2/BFC5 … → **C2/BFD1 `JMP C2/EAC2`** (JMP-form, `4c c2 ea` at 0x2BFD1) | 18 | 00 | A or B | y | [dis] |
 | G12 | Config **B → ribbon** | C2/BF50 `BVS ->BF5F` → C2/BF6A `JMP C2/9A98` → C2/9AAA | 18 | 00 | shared back-path | y | [dis] |
 
-### 1.7 FORM (screen 5) — `src/field.c:7911-7933`
+### 1.7 FORM (screen 5) — `src/app/field.c:7911-7933`
 
 | # | action | ROM site | cmd | id | gate | thr | confirmed-by |
 |---|---|---|---|---|---|---|---|
@@ -189,7 +189,7 @@ reproduces exactly: `AA40 AA5A AA5E AA99 AAAD AAD5 AC2A AC65 ACB9 → EAC2`, `B1
 and rebuilt by **C2/CD2B when the ribbon cursor lands on the Form tab**, not by C2/C627 itself —
 measured `f85 7E0F0B=01*(C2:CD54) 7E0F0C=00*(C2:CD43) 7E0411=04*(C2:9A48)`.
 
-### 1.8 SAVE (screen 6) — `src/field.c:7934-7942`
+### 1.8 SAVE (screen 6) — `src/app/field.c:7934-7942`
 
 | # | action | ROM site | cmd | id | gate | thr | confirmed-by |
 |---|---|---|---|---|---|---|---|
@@ -259,21 +259,21 @@ Measured, one drive, `--lifetrace --wwatch "7E1E00:4"`:
 Actions the ROM sounds that our `menuPhase` machine cannot even reach (so the sound is missing
 *with* the behaviour, not instead of it):
 
-1. **The whole open prelude** (5 posts) — `src/field.c:7712-7743` fades and posts nothing.
-2. **Ribbon auto-repeat** (R4) — our nav is EDGE-only (`src/field.c:7772`), so the +32/then-every-5
+1. **The whole open prelude** (5 posts) — `src/app/field.c:7712-7743` fades and posts nothing.
+2. **Ribbon auto-repeat** (R4) — our nav is EDGE-only (`src/app/field.c:7772`), so the +32/then-every-5
    repeat train, and its blips, do not exist.
-3. **Char-select confirm's SECOND blip** (E5) — our `A → detail` at `src/field.c:7830-7833` is
+3. **Char-select confirm's SECOND blip** (E5) — our `A → detail` at `src/app/field.c:7830-7833` is
    instantaneous; the ROM's coroutine yield produces a second post 25 frames later.
 4. **Equip detail L/R character switch** (E8/E9) — not implemented at all.
 5. **The equip gear list** in full: E10 (the id-$01 refusal), E11, E12, E14, E15 and **E16, the only
    id-$B5 sound in the menu** — our Equip detail never opens a list and never commits gear.
 6. **The Item USE target-select's buzz** (I14) and its cursor/exit blips (I13/I15) — we have a
-   target-select (`src/field.c:7858-7869`) but no `$0DBC` validity test, hence no refusal at all.
+   target-select (`src/app/field.c:7858-7869`) but no `$0DBC` validity test, hence no refusal at all.
 7. **Config's raw `cmd $F3` stereo toggle** (G3) — our Config defers every toggle
-   (`src/field.c:7903-7910`), so this driver command is never posted.
+   (`src/app/field.c:7903-7910`), so this driver command is never posted.
 8. **Config's sliders and sub-modes** (G4, G5, G6, G9, G10, G11) — no slider sub-mode exists in C.
 9. **The Save write and its jingle** (S4, S7, cmd $19 id $8A) and **the overwrite-confirm prompt**
-   (S5, S6, S8) — `src/field.c:7941` is the marked deferral, so A on a slot is inert.
+   (S5, S6, S8) — `src/app/field.c:7941` is the marked deferral, so A on a slot is inert.
 10. **The Tech screen's five `JMP C2/EACC` refusals** (E18) — our Tech detail is read-only.
 11. **`C2/9047` → `C2/EAF9`: cmd $19 with id $06 (from C2/9027) and id $07 (from C2/903F)** —
     unthrottled by construction (`STZ $0D76` before the test). `C2/9016 SEP #30 / LSR $0F5D /
@@ -324,23 +324,23 @@ Actions the ROM sounds that our `menuPhase` machine cannot even reach (so the so
 
 ### 5.0 What already exists (do NOT re-derive or duplicate)
 
-* **`fieldMenuSfx(uint8_t* m, uint8_t id)` — `src/field.c:1607`** is already C2/EB03, byte-exact:
+* **`fieldMenuSfx(uint8_t* m, uint8_t id)` — `src/app/field.c:1607`** is already C2/EB03, byte-exact:
   `m[0x1E00]=0x18` / `m[0x1E01]=id` / `if (m[0x0D76]) return 0;` / `m[0x0D76]=3` / `m[0x1E02]=0x80` /
   `fieldSoundFlush(m)`. It returns 1 = shipped, 0 = throttled. **Reuse it. Do not write a second
   stager.**
-* **`fieldMenuSfxTick(uint8_t* m)` — `src/field.c:1622`** is C2/845E-8463.
+* **`fieldMenuSfxTick(uint8_t* m)` — `src/app/field.c:1622`** is C2/845E-8463.
 * **The env probes already exist**: `CT_MENUSFX` (per-post line) and `CT_MENUSFX_COUNT`
   (one summary at the end), plus the liveness line **`menusfx-menu: phase=… screen=… opt=… sub=…
-  itemrow=… label=… pick=…`** already printed at **`src/field.c:8347`**.
+  itemrow=… label=… pick=…`** already printed at **`src/app/field.c:8347`**.
 * **The drive token for X already exists** — the task brief's premise is wrong. `'m'` is the X key:
-  `src/field.c:7206` (`int wsB = 0, wsStart = 0, wsMenu = 0;  // wsMenu = the X key`),
+  `src/app/field.c:7206` (`int wsB = 0, wsStart = 0, wsMenu = 0;  // wsMenu = the X key`),
   `:7283`, `:7312` (`else if (c == 'm' && frameNo == at) wsMenu = 1;   // X (open the menu)`),
   consumed at `:7678` (`if (wsMenu) xHeld = 1;`). **No new hook is needed.** In the `--play`
   grammar the token is `m:1` and, like `a`/`b`/`s`, it fires on the frame the step begins.
 
 ### 5.1 A new tally namespace (mirror of `nameSfx`)
 
-Add beside `g_nameSfx*` (`src/field.c:1638-1653`) — **separate counters**, because
+Add beside `g_nameSfx*` (`src/app/field.c:1638-1653`) — **separate counters**, because
 `menusfx-count:` is already pinned by two ATB checks whose wording is row-specific:
 
 ```c
@@ -360,10 +360,10 @@ menusfx-menu-count: N post(s) from M event(s), K silent
 
 ### 5.2 Where each call goes
 
-| src/field.c anchor | action | call |
+| src/app/field.c anchor | action | call |
 |---|---|---|
 | `:7734` (`menuPhase = 2` — the moment the mode-3 shell comes up) | **the OPEN PRELUDE** | five `menuSfxRaw`: `(0x70,0x00,-,no pan)`, `(0x18,0xFF,0x80)`, `(0x19,0xFF,0x80)`, `(0x82,0x01,0xFF)`, `(0x83,0x01,0xFF)` — in that order, **all in one frame, none throttled**. See §2's port risk before enabling 4/5. |
-| inside the `menuPhase == 2` block, once per frame (`:7745`) | the throttle drain | **`fieldMenuSfxTick(s7);`** ⚠ **the existing call at `src/field.c:8700` is UNREACHABLE from the menu** — the menu block `continue`s at `:8353` before it. Its guard is `(atbGate && atbSelPhase) \|\| (nameId >= 0 && nmPhase)`. **NOT** in `menuPhase == 1`: the C0/1943 fade runs *before* mode-3 exists. |
+| inside the `menuPhase == 2` block, once per frame (`:7745`) | the throttle drain | **`fieldMenuSfxTick(s7);`** ⚠ **the existing call at `src/app/field.c:8700` is UNREACHABLE from the menu** — the menu block `continue`s at `:8353` before it. Its guard is `(atbGate && atbSelPhase) \|\| (nameId >= 0 && nmPhase)`. **NOT** in `menuPhase == 1`: the C0/1943 fade runs *before* mode-3 exists. |
 | `:7712-7743` (phase 1 fade) | A2 | `menuSfxSilent("entry-fade")` once, so the silence is graded and not a dead arm. |
 | `:7773` (`menuOpt = CtMenuRibbonStep(...)`) | R1/R2 | `menuSfx(s7, 0x00, "ribbon-tab")` **only when the tab actually changed** (mirror C2/9A2C: compare before/after). |
 | `:7771` ribbon, Up/Down | R3 | nothing — and our engine already polls no Up/Down here. |
@@ -384,9 +384,9 @@ menusfx-menu-count: N post(s) from M event(s), K silent
 | `:7872-7876` (A on Organize) | I12 | `menuSfx(...)` for the A itself (C2/AA5E path), then `menuSfxSilent("organize-sort")` for the sort. |
 | `:7860-7869` (target-select) | I13/I15 | `menuSfx(s7, 0x00, "target-cursor")` on a move, `menuSfx(s7, 0x00, "target-b")` on B. **I14's buzz needs the `$0DBC` test we do not have — leave it out and say so.** |
 | `:7908-7909` (config Up/Down) | G1 | `menuSfx(s7, 0x00, "config-cursor")` when the cell changed. |
-| config A (we have none — `src/field.c:7903-7910` has no `aHeld` arm) | G2 | **add nothing until the toggles exist.** G2 is unconditional in the ROM, so wiring it to our deferred no-op A would be sound without a mechanism. |
+| config A (we have none — `src/app/field.c:7903-7910` has no `aHeld` arm) | G2 | **add nothing until the toggles exist.** G2 is unconditional in the ROM, so wiring it to our deferred no-op A would be sound without a mechanism. |
 | `:7939-7940` (save slot Up/Down) | S3 | `menuSfx(s7, 0x00, "save-cursor")` when `menuSaveCur` changed. |
-| `:7941` (the deferred A) | S4/S5 | **the ROM's two arms are already distinguishable with data we HAVE** — `CtMenuSaveSlot()` (src/menu.c, used by `CtMenuRenderSave` for the "No data" marker) is the `$0D49,X` occupancy. Occupied → `menuSfx(s7, 0x00, "save-overwrite-prompt")`. Empty → the save WRITE is deferred, so post **nothing** and `menuSfxSilent("save-write-deferred")`; **do not post the $8A jingle for a save that does not happen.** |
+| `:7941` (the deferred A) | S4/S5 | **the ROM's two arms are already distinguishable with data we HAVE** — `CtMenuSaveSlot()` (src/core/menu/menu.c, used by `CtMenuRenderSave` for the "No data" marker) is the `$0D49,X` occupancy. Occupied → `menuSfx(s7, 0x00, "save-overwrite-prompt")`. Empty → the save WRITE is deferred, so post **nothing** and `menuSfxSilent("save-write-deferred")`; **do not post the $8A jingle for a save that does not happen.** |
 | `:7917-7923` / `:7924-7929` / `:7930-7932` (Form) | P2 | **hold.** The Form rows are under-specified (§4). |
 
 ### 5.3 What must NOT be invented
@@ -433,7 +433,7 @@ already had a frame-pinned SFX check rot green with its mutation alive.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-From `src/field.c` (the menu's sound posts).
+From `src/app/field.c` (the menu's sound posts).
 
 * **C2/EB03, the stager, whole.** EB03 `LDX #18 / STX $1E00` (cmd $18 = play SFX); EB08 `STA $1E01` (the id, A from the
   caller); EB0B `LDA $0D76 / BNE ->EB1E` (throttle: non-zero -> operands written, post skipped); EB10 `LDA #03 / STA

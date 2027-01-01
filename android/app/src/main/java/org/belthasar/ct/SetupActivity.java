@@ -43,7 +43,7 @@ public class SetupActivity extends Activity {
         return d;
     }
 
-    // The checks are the game's own (src/player_files.c, in its library): the start (src/android.c) asks the same function,
+    // The checks are the game's own (src/platform/player_files.c, in its library): the start (src/platform/android.c) asks the same function,
     // so this screen opens for every file the start would refuse, whatever a later version changes in them.
     static native String assetsProblem(String dir);              // null = the game runs on this folder's ct_assets.dat
     static native String wideProblem(String path);               // null = this version reads these Steam margins

@@ -199,7 +199,7 @@ $ VMDIFF_ANIM=1 VMDIFF_ANIMDBG=9 VMDIFF_TRACK=9 ct_probe --vmdiff saves/slide.st
 ```
 
 ⚠ **Two reporting traps in that line, both of which look like defects and are not:**
-- `ours ip=FFFF` for a prio-7 object is a *printing* artifact: `CtSceneObjIp` (src/ct_vm.c:3265)
+- `ours ip=FFFF` for a prio-7 object is a *printing* artifact: `CtSceneObjIp` (src/core/room/ct_vm.c:3265)
   returns −1 whenever `s->prio >= 7`. It does **not** mean our object has no script.
 - `ours pos` is always a multiple of 16 because the trk prints `actors[].x * 16` (integer pixels)
   while the oracle prints raw `$1800/$1880` sub-pixels. The 4/8/11/15-unit "differences" are the
@@ -246,7 +246,7 @@ POS f3   obj9 at(376,127) ... anim=3/-1
 
 ### 6.1 DEFECT A — `CtSceneSeedFromWram` restores anim mode **2 only**; modes 1 and 3 are dropped
 
-`src/ct_vm.c:3080`:
+`src/core/room/ct_vm.c:3080`:
 
 ```c
 uint8_t am = w[0x1780 + x], aid = w[0x1781 + x], b01 = w[0x10B01 + x];
@@ -344,7 +344,7 @@ not going to guess (see §7).
 
 ## 8. Fix spec (mandate-safe, no scene gate) — for the implementer, NOT applied here
 
-**Defect A**, `src/ct_vm.c` `CtSceneSeedFromWram`, the block opening at **line 3080**: the anim
+**Defect A**, `src/core/room/ct_vm.c` `CtSceneSeedFromWram`, the block opening at **line 3080**: the anim
 restore is gated `am == 2`. Widen it to dispatch on the same `$1780,X` value the ROM keeps, using
 only per-object RAM the function already has in `w[]`:
 
@@ -353,7 +353,7 @@ only per-object RAM the function already has in `w[]`:
   (`$1301` is what `C0/CBF2` reads and `C0/CC17` commits; `$1680 == 0xFF` is what `C0/2F87` writes.)
 - `am == 1` → `animMode = 1`; `animIndex = w[0x1680 + x]`; resume the play cursor from
   `w[0x1681 + x]` (the existing `animSeedFrame` field is the vehicle — it is already read by
-  `animTickActor`, src/field.c:1497-1500); `animGen++`.
+  `animTickActor`, src/app/field.c:1497-1500); `animGen++`.
 - `am == 0` → leave the engine's idle/walk selector (already the default).
 - `am == 2` → unchanged.
 

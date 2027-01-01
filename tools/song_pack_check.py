@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A pack's songs in the game (src/soundpack.c, src/sound/keep_music.c) -- a check.
+"""A pack's songs in the game (src/mods/soundpack.c, src/sound/keep_music.c) -- a check.
 
     python tools/song_pack_check.py [files|game]
 

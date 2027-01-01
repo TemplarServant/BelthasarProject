@@ -25,18 +25,18 @@ Record byte +2 = FF: no packet and no DMA (`$01BB` = 1). The fight's return (C0/
 - `$7F:6000` is animation packet 6, which C0/0960 decompresses before 6DCF runs (characters 0F8-0FF).
 
 The bytes depend on the way to the room, so there is no table of them: the port decompresses the packet to the same place
-in its work RAM (`ct_lz_load_bg3_chars`) and ships the same `$1000` bytes (src/field_scene.c, `fieldMapHeaderStage`).
+in its work RAM (`ct_lz_load_bg3_chars`) and ships the same `$1000` bytes (src/app/field_scene.c, `fieldMapHeaderStage`).
 
 **The window's text.** C0/20B2 clears the line buffer (zeros), C2/5823 draws into it. The strip is 256 x 16: characters
 00-0F are the left half's upper row, 10-1F its lower one, 20-2F and 30-3F the right half's. A line stays in VRAM after its
 window closes, until another line takes its slot. The port draws its text from the string, so it now also writes the line
-into its VRAM image where the NMI ships it (`CtTextLineChars`, src/host_text.c).
+into its VRAM image where the NMI ships it (`CtTextLineChars`, src/render/host_text.c).
 
 Characters 200 and up are the tilemaps themselves (`$6000` on), which the port's image already follows.
 
 ## 2. What the port draws
 
-`CtFieldSceneBg3Chars` (src/scene.c) takes every character, 000 to 3FF, from the VRAM image before the frame's bake (until
+`CtFieldSceneBg3Chars` (src/render/scene.c) takes every character, 000 to 3FF, from the VRAM image before the frame's bake (until
 2026-12-24 only those from the file's end on: sec. 5). `SceneData.nfile3` keeps how many the file has.
 
 A character's eight words may not be known (`g_bg3CharKnown`, or the tilemaps' own flags): then the file's is drawn, and past

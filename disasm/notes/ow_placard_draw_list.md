@@ -6,7 +6,7 @@ right (op 0x30 → `$C3:E000[id]`) and named its counter, but not the thing that
 
 ## 1. What the port had
 
-`src/field.c` drew the placard whenever the class-`$0F63` attr-`$31` object held an anim pointer whose
+`src/app/field.c` drew the placard whenever the class-`$0F63` attr-`$31` object held an anim pointer whose
 `$C3:E000` id was in `$75..$7B`. That pointer is written **once**, by the `op 0x30` at the top of the
 world's own script, and is never cleared — so the placard was permanent. The same was true of every
 other ambient object: boats, gulls and fair balloons were drawn straight off their block state on every
@@ -99,14 +99,14 @@ lead. Not introduced here, and not closed here.
 
 ## 5. What the port does now
 
-- **`src/world.c`** keeps the list: `CtWorldDrawListReset()` (C2/0C4D) runs at the top of
+- **`src/core/world/world.c`** keeps the list: `CtWorldDrawListReset()` (C2/0C4D) runs at the top of
   `CtWorldAmbientFrame`, and `owDrawListEnqueue()` is called from the op-4 case on exactly the paths
   the ROM falls through `0EC9` on (`adv == 0`), never on the expiring dwell (`adv == 4`).
   `obAnimTick` now takes `ram` so it can name the block. `CtWorldObjShown(blockAddr)` /
   `CtWorldObjShownDesc(blockAddr)` are the readers.
-- **`src/world.c` `CtWorldLeadAnimFrame`** ports `36E7 STZ $1BF7` onto the step-issued arm (the `else`
+- **`src/core/world/world.c` `CtWorldLeadAnimFrame`** ports `36E7 STZ $1BF7` onto the step-issued arm (the `else`
   of the existing `blocked` test, which is the port's `C2/39C3` carry).
-- **`src/field.c`**: every ambient draw loop (boat, gull, balloon, placard) starts with
+- **`src/app/field.c`**: every ambient draw loop (boat, gull, balloon, placard) starts with
   `if (!CtWorldObjShown(b)) continue;`, and the placard's `g_placardEra/X/W/Px` are reset per frame
   instead of being sticky.
 
@@ -183,7 +183,7 @@ skips the cartridge's 65 M B.C. visit (087 -> 1B1 -> **1F3** -> 1B1 -> 1B0) -- C
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/world.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/world/world.c`; the code keeps the ROM reference and points here.
 
 * **The draw list** (above `OW_DRAWLIST_N`). Every path that parks at C2/0EC9 calls C2/0B53 (enqueue); the expiring DEC
   (C2/0EC2) does not. C2/0B53 copies the object's X (+14), Y (+18), attr (+0F), tile base (+10) and descriptor into a

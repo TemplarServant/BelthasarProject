@@ -114,7 +114,7 @@ $0940 = (empty)               ⚠ no vblank hooks
 $0A20 = 0000                  ⚠ no $C3 script
 ```
 
-So the parts `src/title_intro.c` already carries — the task list and its two dispatchers, the NMI's
+So the parts `src/core/stages/title_intro.c` already carries — the task list and its two dispatchers, the NMI's
 own order (`C3/08D0` then `C3/09A4`), the `$C3` byte-code interpreter, the sprite-package drawers,
 the ROM's palette-job runner, the brightness trio and the mailbox — are the ENGINE, and every entry
 runs on them. An entry brings:
@@ -161,7 +161,7 @@ measured installing it (`$0920 = 0000 34E3` at the end of the credits).
 ## 6. ⭐ ENTRY 1 — THE STAFF CREDITS (`$7E:6B04`), PORTED
 
 Five pages of names, 105 frames each, and **0 mismatching pixels of 57344** against the oracle on
-every one of them. `src/title_intro.c` runs it; `tools/gen/seq_credits.py` captures the two things
+every one of them. `src/core/stages/title_intro.c` runs it; `tools/gen/seq_credits.py` captures the two things
 it cannot compute.
 
 ### 6.1 The common init every entry shares (`$7E:3063`)
@@ -261,7 +261,7 @@ the `$0384` diff in section 3 misses the visits where the word was already `$61`
 
 ### 6.6 What the port carries, and what it captures
 
-`CtTitleIntroResetStage(t, 1)` is 6.1 + 6.2; the three tasks are in `src/title_intro.c` next to the
+`CtTitleIntroResetStage(t, 1)` is 6.1 + 6.2; the three tasks are in `src/core/stages/title_intro.c` next to the
 title's. **Captured** (`tools/gen/seq_credits.py`, with refusals): the two fonts, VRAM words
 `$0000..$03FF`, because the boot's decompressor built them; and the overlay's own text streams and
 pointer tables. **Not captured:** the tilemap, the OAM, the palette and every frame count.
@@ -275,7 +275,7 @@ order but no ported stage enables them in `$212C`, so `$2109/$210A/$210C` were n
 
 ### 6.7 ⚠ The field wiring is STRUCTURAL, and unexercised
 
-`src/field.c` now opens any ported table entry the same way the ROM does — `seqId & 0x1F` into the
+`src/app/field.c` now opens any ported table entry the same way the ROM does — `seqId & 0x1F` into the
 dispatch, `CtTitleIntroResetStage`, tick-then-render, and the reboot when `$7E:0000` comes up. It is
 the title's own path with the music taken out, and that path is graded.
 
@@ -453,9 +453,9 @@ both trig routines.
 > 2026-12-22: history. Entries 0 and 3 have had stages and drawers of their own since (`seq_racepic.c`, `seq_entry3pic.c`,
 > over `seq_pic.c`), whose pictures are compared with the cartridge's. The title and the credits, all that this machine
 > still runs, use neither HDMA nor windows, so the walker, the windows and their check `seq-hdma-walker-vs-oracle` are
-> gone from it; the drawer is `src/title_pic.c`.
+> gone from it; the drawer is `src/render/title_pic.c`.
 
-`src/title_intro.c` now renders from a **per-line register file** seeded from the vblank latch, and
+`src/core/stages/title_intro.c` now renders from a **per-line register file** seeded from the vblank latch, and
 the HDMA walker rewrites it exactly where the hardware would. Transliterated from `snes/dma.c`:
 `dma_initHdma` at line 0, `dma_doHdma` at the end of every visible line (so the line about to be
 drawn has had one run per line above it), `bAdrOffsets`/`transferLength` verbatim, indirect mode
@@ -517,7 +517,7 @@ executes **op `$05`**, the "enter this location" opcode.
 
 ### 9.2 What the port does
 
-`src/world.c`, in `obRun` — the same VM, reading the same bank-`$7F` scripts at `ram + 0x10000 + pc`:
+`src/core/world/world.c`, in `obRun` — the same VM, reading the same bank-`$7F` scripts at `ram + 0x10000 + pc`:
 
 ```c
 case 0x05: adv = 5; break;                    // queue transition command: ambience no-op
@@ -545,7 +545,7 @@ scope; those never execute op `$05`. The attract's driver does.
 
 ### 9.4 ⚠ Op `$05` is implemented — and the attract STILL cannot reach it
 
-`CtWorldObjOp05` (`src/world.c`) is the opcode, byte-for-byte: all seventeen writes `ct.exe
+`CtWorldObjOp05` (`src/core/world/world.c`) is the opcode, byte-for-byte: all seventeen writes `ct.exe
 --callrom C21100 --writes` reports, pinned by `ow-objvm-op05-vs-rom` (five mutations, five killed).
 Three quirks are in the pin — operand byte 2 is read twice (16-bit as the destination's ninth bit,
 masked `$01FF`, and again 8-bit shifted right as the arrival flags); `$0107`/`$04FE` take a 16-bit
@@ -638,7 +638,7 @@ and with that plus ops `$4D` and `$3E` world 0 now builds 18 of 18.
 for this — a per-FRAME pc is far too coarse, since the bootstrap runs dozens of opcodes inside one
 frame) found two things, one of which was the port's own.
 
-**⭐⭐ `$1BAB` was seeded by the port and the ROM never sets it.** `src/ct_vm.c`'s cold init carried
+**⭐⭐ `$1BAB` was seeded by the port and the ROM never sets it.** `src/core/room/ct_vm.c`'s cold init carried
 
 ```c
 m->s[0x0104] |= 192; m->s[0x1BA7] |= 14; m->s[0x1BAA] |= 4; m->s[0x1BAB] |= 1; m->s[0x1BA8] |= 16;
@@ -1785,7 +1785,7 @@ $49 ...) sets `$0A20/$0B20`, `$038E`, windows `$2123-$2125 = 22`, `$2127 = FF`, 
 
 ### 10.5 The picture: the vendored PPU, graded (user decision 2026-09-14)
 
-The stage is drawn by snes/ppu.c through src/seq_ppu.c (a Ppu on a zeroed Snes shell; it reads only hPos, vPos,
+The stage is drawn by snes/ppu.c through src/verify/seq_ppu.c (a Ppu on a zeroed Snes shell; it reads only hPos, vPos,
 openBus and palTiming), fed with what the stage's code writes -- the audio precedent -- instead of extending
 title_intro.c's hand transliteration. `ct.exe --seqppucmp <state> <n>` grades that path alone: copy the oracle's
 PPU + DMA channels as it leaves vblank, draw with the port's HDMA walk, compare every line byte for byte.
@@ -2348,7 +2348,7 @@ ENDS at f2877 (`$7E:0000 = 01`, then the teardown's `JML $C0:0000` into the stag
 climbs ~224 a frame with no input. Next: the task that owns `$78` and its phases, the position's speed law (the boost),
 Johnny's, and REST's source.
 
-**Stage 1, step one: the race task `$7E:485D` is NATIVE** (src/seq_race.c, CtRaceStep485D, 2026-10-14) and graded call by
+**Stage 1, step one: the race task `$7E:485D` is NATIVE** (src/core/stages/seq_race.c, CtRaceStep485D, 2026-10-14) and graded call by
 call (check race-step-485d-vs-oracle): 253 frames along four drives and 22 poked ones (both finishes, every jackpot, the
 eight bumps), every WRAM byte and APU write equal to the cartridge's. What the task is, in full: the clock `$BC`; the two
 finishes (`$53 == 8` the player, `$78 == 8` Johnny); the HUD's two markers on the camera point `$9C/$9E` (vblank hooks
@@ -2530,7 +2530,7 @@ mode-7 matrix), `$56C0` (`$0A16/$0A18`), `$9DBC` once `$7B` is set (r3/r4 = r1/r
 The overlay's RNG `$039B` (`$3448`) is drawn only by the shooting stars (the setup's `$9BB8`, task `$9BF9`); task `$9B4F`
 advances `$0382` a credits line every 264 frames. All of those are the picture (stage 2).
 
-**Stage 1 (src/seq_ending.c) -- byte for byte.** `ct.exe --seqstage saves/ending_re/ending_handoff_f130.state 2B ...`
+**Stage 1 (src/core/stages/seq_ending.c) -- byte for byte.** `ct.exe --seqstage saves/ending_re/ending_handoff_f130.state 2B ...`
 runs the native stage from the cartridge's state at the hand-off, its SPC seeded into the port's (CtAudio): against the
 cartridge (tools/ending_stage_cmp.py), **4747 frames, 0 differing, END f4925 on both, the four markers on the same
 frames** (the port's frame 0 = the cartridge's f179, its SPC 50 frames ahead of the hand-off). The shared machine moved
@@ -2595,7 +2595,7 @@ Tasks that write the logic's bytes: `$37FA` = FD/E39C (`JSL FD/FFF7`, the palett
 **How it was graded without a capture.** The attract's own hand-off at loc 06B (saves/attract_entry3_handoff_rule_f8859.state)
 with the story's two bytes put back -- `$7F0057` bit 2 cleared, `$7F0000 = D3` (saves/blackbird_re/ff23_story_poked.state, the
 CTLS CRC fixed): the cartridge then takes the story's arm itself, `DD F6` f21, `FF 23` f26, the END f601 (the teardown's reboot
-in the same frame: the field clears both IPs), world 1F6, loc 1DD f1029. Native (src/seq_entry3.c, `ct.exe --seqstage
+in the same frame: the field clears both IPs), world 1F6, loc 1DD f1029. Native (src/core/stages/seq_entry3.c, `ct.exe --seqstage
 .../ff23_handoff_f25.state 23`): **582 frames, 0 differing, END f601 on both** (tools/ending_stage_cmp.py drive 23). The port
 (field.c) from f18 of that run: 1F6 f3, the stage f5 (17 black frames: the overlay's decompression; the setup 120000 cycles),
 the reboot into 1F6, whose world script needed two more natives (C2/7B5A: C6:FDF0's packet 3 into $7F:9000; C2/7B9F:
@@ -2779,7 +2779,7 @@ hold. Page B's r5 and `$0386-7` are theirs alone; nothing the logic reads comes 
 
 **The cockpit hung in the port first.** obj11's `48 42 21 00 0E` read nothing: ops 0x48/0x49 go through ctFlatAddr24, which has
 no I/O, so the marker never came. Now a read of `$2140-$2143` (banks 00-3F/80-BF) takes the SPC's output ports (`g_ctApuOut`,
-move.c; field.c fills it from src/audio.c before the VM's tick). Other readers of the ports (ED/3CC6's port 1/3) are not routed.
+move.c; field.c fills it from src/audio/audio.c before the VM's tick). Other readers of the ports (ED/3CC6's port 1/3) are not routed.
 
 **Graded.** tools/ending_stage_cmp.py drive 26 (SHIFT 42 / HOLD 33; check lavos-epoch-ff26-stage-logic-vs-oracle): byte for byte
 to f1512; at f1513 page B's `F5 04` passes on the cartridge and two frames later in the port (the port's SPC answers late; HOLD
@@ -2883,7 +2883,7 @@ frames, r0 += 1), `$038A = 3A`, 48 x (3 frames, r0 += 1), 40 frames, task 72FF, 
 ENDs), `JUMP 7282` (yield).
 **The RNG.** Task `$737E` draws every fourth frame (`AND #03 / BNE`): `JSR $3443` (C3/02DD), `AND #30 / ADC #20`, redrawn
 while equal to `$4D`, then `$4D` = it, `ORA #01`... -- it advances `$0386`, which the field keeps after the reboot.
-**Ported (stage 1, the logic), 2026-11-07: src/seq_entry5.c, C0/21E1 entry 0B in ct_vm.c, the host in field.c.**
+**Ported (stage 1, the logic), 2026-11-07: src/core/stages/seq_entry5.c, C0/21E1 entry 0B in ct_vm.c, the host in field.c.**
 - The common init with A's bit 7 (`30BD BIT #80 / BEQ`): only the clear from `$0920`, then `30D7 RTS` -- no `STZ $038A`, no
   driver reset, no OAM shadow, no `$13`, no PPU reset (the field's song 2C plays on). seq_stage.c had no such arm.
 - C3:003B with bit 7 turns the NMI back on before C3/0557 (`$4200 = A1`, INIDISP 0F, CLI): the opening is NMI-on work and costs
@@ -2898,7 +2898,7 @@ while equal to `$4D`, then `$4D` = it, `ORA #01`... -- it advances `$0386`, whic
 - In play: leg 95 SYNC-ONLY (7 warps; the reboot into 10F, then 002 three frames apart). (The picture and C0/260E's
   screen work: below, 2026-11-14.)
 
-**The picture (stage 2), 2026-11-14: src/seq_entry5pic.c.** The stage is entered with A's bit 7, so the common init leaves
+**The picture (stage 2), 2026-11-14: src/core/stages/seq_entry5pic.c.** The stage is entered with A's bit 7, so the common init leaves
 the PPU alone: the room stands, and the setup changes only what the vortex needs.
 
 - **The field's PPU it finds** (field.c `stagePicFieldRegs`): FD/C0D7, the field's own init (BGMODE 09, BG12NBA 11,
@@ -2967,7 +2967,7 @@ flash's blocks.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **C0/A415-A456, in the map build** (`src/field.c`): `LDA $7EB504 / STA $50` (byte 4 of the map image C0/A33B put at
+* **C0/A415-A456, in the map build** (`src/app/field.c`): `LDA $7EB504 / STA $50` (byte 4 of the map image C0/A33B put at
   $7E:B500), then `$0BD7 = ($50 & 07) | (($50 & 08) << 1)` and `$0BD8 = (($50 & 70) >> 4) | (($50 & 80) >> 3)`, each
   `AND #13` when `$01BB` is set. The battle staging copies them to $2C66/$2C67 (C0/0691) and the effect load reads bit
   2 of their OR to run a fifteen-packet clear (CD/0F16-0F25): loc 07D has it (byte 4 = 4B -> $0BD8 = 04), loc 0AD does
@@ -2982,9 +2982,9 @@ flash's blocks.
 * **The battle's field-side sound routines.** C0/1BAB (enter) and C0/1BE6 (exit) each make `JSL $C7:0004` posts;
   CT_SNDTRACE=1 prints one like the VM's own posts, to read beside an oracle PEEK_WRITEWATCH=1E00:4 run.
 
-Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/app/field.c`; the code keeps the ROM reference and points here.
 
-* **CT_OWBOAT_SHOT / CT_OWBOOTSTRAP (the overworld bootstrap diagnostic, sec. 9.4)** (`src/field.c`, above `if (getenv("CT_OWBOOTSTRAP") && haveWorld) {`).
+* **CT_OWBOAT_SHOT / CT_OWBOOTSTRAP (the overworld bootstrap diagnostic, sec. 9.4)** (`src/app/field.c`, above `if (getenv("CT_OWBOOTSTRAP") && haveWorld) {`).
   headless verify: CT_OWBOAT_SHOT=<out.raw> -> enter the overworld next to the coastal boat,
   run the ambient VM a couple of seconds, and write the composed 256x224 view (the boat renders and
   bobs). Player is placed offset from the boat so it doesn't sit on top of it.
@@ -2993,19 +2993,19 @@ Detail that stood as comments in `src/field.c`; the code keeps the ROM reference
   that script's op $09s spawn the rest (`09 DB 04 7F / 09 00 05 7F / 09 C3 04 7F` at the head of the blob). This
   runs the bootstrap on the port's VM and compares what it builds with the capture.
 
-* **The pad latch under a native $C3 stage (`src/field.c`).** C0/EC15's pad latch: after the compare, before the
+* **The pad latch under a native $C3 stage (`src/app/field.c`).** C0/EC15's pad latch: after the compare, before the
   field's tick -- the field's NMI. A native $C3 stage has its own (C3/08D0: the pad into `$02` alone, C3/0A99), so
   while one is open the field's latch does not run and `$00F0-$00FF` are the stage's scratch: entry 5's RNG C3/02DD
   folds `$F0` / `$F2` / `$F4` in, which its records' step $77E7 and its setup's $5872 leave there. MEASURED on the
   rule's cartridge, playthrough leg 95: `$F0-$F5` 00 00 F0 00 B0 AF on row f84226, where the port's latch had zeroed
   them every frame and the vortex's flashes were other draws.
-* **The $C3 sequences' hand-over (`src/field.c`).** The $C3 special sequences (event op 0xFF, operand < $90;
+* **The $C3 sequences' hand-over (`src/app/field.c`).** The $C3 special sequences (event op 0xFF, operand < $90;
   disasm/notes/sequence_table.md) C0/3FBB fades to black, C0/3FD6 resets the stack and C0/3FE0 `JML $C3:0000` hands
   the operand over: $C3:0038 stores it at $0384, $C3:0056-306F LZ-decompresses $C3:1313 (34175 bytes) into $7E:3000
   and jumps there, and $7E:3003 dispatches `$0384 & 1F` through the table at $7E:3043 (entry 2 = $7E:5978, the title;
   the attract's `FF 60`, `FF 61` are other entries). Every sequence ends with $7E:303B `LDX #06FF / TXS / JML
   $C0:0000`, so the field re-enters at C0/0066 and the location's script runs from the top.
-* **The ending in the host (`src/field.c`).** The ending (stage 1: its logic). Entries 10, 11, 14, 15 (`FF 2A` / `FF
+* **The ending in the host (`src/app/field.c`).** The ending (stage 1: its logic). Entries 10, 11, 14, 15 (`FF 2A` / `FF
   2B` in scene 81, `FF 2E` / `FF 2F` in scene 90) are one setup, $7E:8538: seq_ending.c runs the stage over the host's
   WRAM, its scripts keeping time with the song the field left playing (bit 5: no driver reset). `FF 2B` ends on its
   own fade and the teardown reboots into the location obj10 staged (`CHANGELOC 02D`); `FF 2E` / `FF 2F` stay on "The
@@ -3013,9 +3013,9 @@ Detail that stood as comments in `src/field.c`; the code keeps the ROM reference
   sequence_table.md sec. 13). Its picture is native (seq_endingpic.c) for entries 11, 14 and 15. Not ported: entry
   10's picture (black).
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **Op 0xFF below $90: the fade and the jump out of the field (C0/3FB7-3FE4)** (`src/ct_vm.c`, above `if (B[addr + 1] < 0x90 && !sc->seqHas && !sc->warpReq) {`):
+* **Op 0xFF below $90: the fade and the jump out of the field (C0/3FB7-3FE4)** (`src/core/room/ct_vm.c`, above `if (B[addr + 1] < 0x90 && !sc->seqHas && !sc->warpReq) {`):
 
   ```
   The operand splits the opcode at $90 (C0/3FB7 `CMP #90 / BCS ->4000`). Only the >= $90 half is the
@@ -3033,7 +3033,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   else of the field runs meanwhile (the scheduler is inside this visit). Only the op's first visit takes the DEC.
   ```
 
-* **Op 0x2D, C0/66A5** (`src/ct_vm.c`, above `if (r8(sc->mem, 0x7E00F8) || r8(sc->mem, 0x7E00F9)) s->addr = nxt;    // 6701`):
+* **Op 0x2D, C0/66A5** (`src/core/room/ct_vm.c`, above `if (r8(sc->mem, 0x7E00F8) || r8(sc->mem, 0x7E00F9)) s->addr = nxt;    // 6701`):
 
   ```
   C0/66A5: skip unless something is held. $00F8 is the button latch, $00F9 the direction

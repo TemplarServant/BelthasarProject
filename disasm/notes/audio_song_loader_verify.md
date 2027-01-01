@@ -74,7 +74,7 @@ build/ct.exe --savestate pN.state --frames N ; build/ct.exe --trace 1 --from pN.
 ### 1.4 The window, the release and the acceptance signature — HOLD verbatim
 
 My own per-frame sweep (`--savestate --frames N` + `--read "wram:1E00+8" --settle 0`, default settle
-is 0, `src/main.c:4520`):
+is 0, `src/verify/main.c:4520`):
 
 ```
 f98 .. f132   $1E00..$1E07 = 10 30 C0 06 00 30 00 00      <- cmd $10, song $30, $1E05 = BUSY
@@ -188,7 +188,7 @@ Also ⟦OBS⟧ `aram[$004D] = $1E02` and `aram[$0081] = $1E03` on both states (f
 Both halves are wrong.
 
 *(a) The evidence is an artifact of a harness trap front 3 documented in the same session.*
-`--trace N --from STATE` runs **30 settle frames before tracing** (`src/main.c:5222`,
+`--trace N --from STATE` runs **30 settle frames before tracing** (`src/verify/main.c:5222`,
 `for (int sf = 0; sf < 30; sf++) … CtOracleRunFrame(s);`). So `--trace 1 --from b120.state` prints the
 PC at **frame 150**, not 120. That is the entire source of "the restored CPU PC is outside bank `$C7`
 (`C3:06DA`, `7E:3026`)". Corrected for the offset, the PC is inside `$C7` at every frame f98…f132

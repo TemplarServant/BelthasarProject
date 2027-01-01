@@ -9,8 +9,8 @@ Probe binary: `scratchpad/menu/ct_probe.exe` (never `build/ct.exe`). ROM: `Chron
 > (2) The screen is **not** a task-spawned slide-in: it is fully settled **2 frames** after the A press
 >     (`scratchpad/menu/sl2.png` … `sl24.png` are pixel-identical). `menu_phase2.md`'s "never settles
 >     headlessly" was the *refusal* — `$0067` bouncing 5→0 one frame later — misread as an animation.
->     That misreading is already named correctly in `src/menu.c` (the CtMenuFormRoster comment); this
->     dossier retires the "slide-in" wording from `src/menu.h` and `CtMenuRenderForm` too.
+>     That misreading is already named correctly in `src/core/menu/menu.c` (the CtMenuFormRoster comment); this
+>     dossier retires the "slide-in" wording from `src/core/menu/menu.h` and `CtMenuRenderForm` too.
 
 ---
 
@@ -859,8 +859,8 @@ scene reload**.
 
 ## 5. IMPLEMENTATION SPEC
 
-Targets: `src/menu.c` (`CtMenuRenderForm`, plus a small roster helper), `src/menu.h` (retire the
-"task-spawned slide-in / never settles" wording — it is wrong), `src/field.c` (the screen-5 input block
+Targets: `src/core/menu/menu.c` (`CtMenuRenderForm`, plus a small roster helper), `src/core/menu/menu.h` (retire the
+"task-spawned slide-in / never settles" wording — it is wrong), `src/app/field.c` (the screen-5 input block
 around `:8290`, the screen-5 render at `:8476`, and a NEW menu-exit reconcile).
 
 ### 5.0 What is already correct — do not touch
@@ -914,7 +914,7 @@ state that happens to leave `$0D36 == 0` would make our engine count reserves th
 
 ### 5.4 SFX — the five sites, now with their conditions (answers (e))
 
-All are `cmd $18` through the throttle `fieldMenuSfx` (`src/field.c:1607`), id `$00` unless noted:
+All are `cmd $18` through the throttle `fieldMenuSfx` (`src/app/field.c:1607`), id `$00` unless noted:
 
 | site | when | engine hook |
 |---|---|---|
@@ -1249,12 +1249,12 @@ the same instruction: the indices simply run 0..8"* / *"`menuFormSlot` is also t
 `CtMenuFormSwap` (identical for active and reserve)"*. The shipped function refuses anything above 2:
 
 ```c
-// src/menu.c:645
+// src/core/menu/menu.c:645
 void CtMenuFormSwap(uint8_t* mem, int a, int b) {
   if (!mem || a < 0 || a > 2 || b < 0 || b > 2) return;
 ```
 
-and `src/menu.h:302-305` documents the clamp (*"a/b out of 0..2 (or NULL mem) = no-op"*). `C2/C70C` has
+and `src/core/menu/menu.h:302-305` documents the clamp (*"a/b out of 0..2 (or NULL mem) = no-op"*). `C2/C70C` has
 no such guard (`LDX $0F00 / LDA $2980,X` — 8-bit X, uniform over `$2980..$2988`). Inert **today**
 (`$0F0C == 0` on screen 5, so cells >= 3 are never selectable), but the two sections cannot both be
 followed, and §5.0's "do not touch" is what a reader will act on.
@@ -1384,17 +1384,17 @@ instruction; I found no address that does not contain what the dossier says.
 
 **§5.0's claims about the C engine also hold** (verified against `src/`, read-only):
 
-* `ctMenuChromeEnteredTM[4]` (selected by `CtMenuChrome`'s `si = screen - 1`, `src/menu.c:166`) is
+* `ctMenuChromeEnteredTM[4]` (selected by `CtMenuChrome`'s `si = screen - 1`, `src/core/menu/menu.c:166`) is
   **0 differing tiles out of 896** against the oracle's Form BG2 tilemap — I parsed the header and
   compared. Against the *ribbon opt-4* BG2 it differs by exactly the same 96 tiles in rows 12-17.
-* The engine cursor really does skip only `& 0x80` and not the lock bit: `src/field.c:8521`
-  `if (!(s7[0x2980 + menuFormSlot] & 0x80)) break;` and `src/field.c:8276`. §5.2's correction is needed.
-* The invented second hand is real: `src/menu.c:1504-1506` `if (picked >= 0 ...) mHandCursor(h, fb,
-  MP_X + MP_W - 4, ...)`; the lead-bright dim is real: `src/menu.c:1494` `mPartyPanels(h, fb, 24,
+* The engine cursor really does skip only `& 0x80` and not the lock bit: `src/app/field.c:8521`
+  `if (!(s7[0x2980 + menuFormSlot] & 0x80)) break;` and `src/app/field.c:8276`. §5.2's correction is needed.
+* The invented second hand is real: `src/core/menu/menu.c:1504-1506` `if (picked >= 0 ...) mHandCursor(h, fb,
+  MP_X + MP_W - 4, ...)`; the lead-bright dim is real: `src/core/menu/menu.c:1494` `mPartyPanels(h, fb, 24,
   h->mem[0x2980] & 7)`. Both are correctly called invention by §5.5.
-* The refusal path (`src/field.c:8267-8274`) matches `C2/C636-C63A`.
-* The "slide-in" wording is still in `src/menu.h:290-299` and `src/menu.c:1486/1492`, and
-  `CtMenuFormRoster`'s comment (`src/menu.c:664`) already names the refusal correctly — exactly as the
+* The refusal path (`src/app/field.c:8267-8274`) matches `C2/C636-C63A`.
+* The "slide-in" wording is still in `src/core/menu/menu.h:290-299` and `src/core/menu/menu.c:1486/1492`, and
+  `CtMenuFormRoster`'s comment (`src/core/menu/menu.c:664`) already names the refusal correctly — exactly as the
   frontmatter says.
 
 ---
@@ -1490,8 +1490,8 @@ Left f168, A f190, B f232): `$0119` 0E..00 f21-35, `$0A00 = 05` f36, `$0067 = 07
 f250 (`$2141` busy f240-249), `81 10 FF FF` f278 (C2:CC09), C0/0905 f281, `$0119` 01..0F f305-319. With the song suppressed
 (`$7F01CF` bit 6): `$54` f54, `$0D10 = 02` f56.
 
-**The port** (src/menu.c CtMenuExch*, CtMenuOpenFlags; src/menu_form.c CtMenuExchFill, src/menu_form_pic.c CtMenuDrawExch; src/field.c the Y and `C8 00` launchers, the
-song task, the close; src/ct_vm.c CtSceneExchange): `tools/menu_exchange_cmp.py` -- every byte above, frame for frame, 0
+**The port** (src/core/menu/menu.c CtMenuExch*, CtMenuOpenFlags; src/core/menu/menu_form.c CtMenuExchFill, src/render/menu_form_pic.c CtMenuDrawExch; src/app/field.c the Y and `C8 00` launchers, the
+song task, the close; src/core/room/ct_vm.c CtSceneExchange): `tools/menu_exchange_cmp.py` -- every byte above, frame for frame, 0
 differing over 2267 frame-fields (check menu-exchange-vs-oracle). On the way: the menu fades now write `$0119` (C0/1949 /
 C0/0CD4 / C0/19B2 `DEC $19`, C0/2829 `INC $19`), and C2/9875's head runs at every open.
 
@@ -1578,30 +1578,30 @@ f11799) -- the SPC/C7 pace, the timing class closed on 2026-11-07.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The exchange screen's input (`src/field.c`, screen $07).** C2/E984 decodes A and B on their edge ($00F0); C2/E9E2
+* **The exchange screen's input (`src/app/field.c`, screen $07).** C2/E984 decodes A and B on their edge ($00F0); C2/E9E2
   walks the graph on $F5, the d-pad's repeat byte (R, L, D, U: the first set bit). The picker C2/C7E0: A -> C2/C7F7
   (refused on a locked entry) -> C2/C674, the first pick, `INC $68`; B -> C2/C7FF `JSR C2/CC0E / JMP C2/82B2`, the
   menu closes (no ribbon in mode 5); else C2/C805 and the blip when $54 moved. The second pick C2/C6B9 (the Form's): A
   -> C2/C6D0 (the swap, unless locked), B -> the cancel, both C2/C6DE's one blip and `DEC $68`; else the same move.
-* **The second pick and the swap (`src/field.c`, the Form screen).** C2/C6D0 `BIT $0F0D / BVS` refuses the second pick
+* **The second pick and the swap (`src/app/field.c`, the Form screen).** C2/C6D0 `BIT $0F0D / BVS` refuses the second pick
   on a locked panel (bit 6), not on slot equality; either way C2/C6DE falls through into C2/C6E7, which clears the
   picks, stays in the picker and blips once. C2/C70C swaps the two picked entries, not the cursor cells: C2/C6A8 and
   C2/C6D5 store $0F0D (the panel entry under the cursor) into $0F00/$0F01, and C2/C70F loads X/Y from them. After
   C2/CD2B's compaction a cell and its roster slot differ once a slot ahead is empty.
-* **The sprite animator and the Form hover's dim (`src/field.c`).** Menu sprite animator (C2/F643's task): one tick
+* **The sprite animator and the Form hover's dim (`src/app/field.c`).** Menu sprite animator (C2/F643's task): one tick
   per menu frame over all seven blocks; only the Form screen asks anyone to move (C2/C973), so the other screens keep
   the standing pose. C2/CC4F: the Form views' per-panel dim follows the live roster, not the one the chrome tilemap
   was captured on. The ribbon tests the hover on screen: while the next tab's builder yields, the Form hover stays up
   with C2/CC4F's map.
-* **Screen $07's close fade (`src/field.c`).** Screen $07's close is C2/CC0E's own fade (C2/83CA), not C2/82B2's: no
+* **Screen $07's close fade (`src/app/field.c`).** Screen $07's close is C2/CC0E's own fade (C2/83CA), not C2/82B2's: no
   task is killed until the song is back, so BG3's wave (FF/F716, stepped above) and C2/F643's sprite blocks go on
   under the fade. MEASURED on the rule's cartridge, playthrough leg 130 (B on f11752): `$0D10` 0D .. 00 over
   f11753-f11760 while `$0F10/$0F11` step every second frame and Lucca's block `$1891` counts on (its frame wrapping on
   f11754). The port faded the frozen image: the wave stood still under the fade (818-1797 px, f11756-f11761).
 
-Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/menu/menu.c`; the code keeps the ROM reference and points here.
 
-* **C2/CC4F's per-panel dim** (now `src/menu_form_pic.c`, above `mFormWindows`; the rows' dim is filled in menu_form.c).
+* **C2/CC4F's per-panel dim** (now `src/render/menu_form_pic.c`, above `mFormWindows`; the rows' dim is filled in menu_form.c).
   C2/CC4F's per-panel dim, applied to the captured chrome:
 
   ```
@@ -1616,7 +1616,7 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
   r covers tile rows 2 + 6r .. 7 + 6r, columns 8..23. The ribbon capture came from a two-member party (panel 2 dim),
   so the live array decides instead. Only the Form views run it (C2/CA3F, the screen and its ribbon hover);
   Equip/Status tones its panels through the char select, and Tech dims nothing.
-* **The party-exchange swap, C2/C70C** (`src/menu.c`, above `void CtMenuFormSwap(uint8_t* mem, int a, int b) {`).
+* **The party-exchange swap, C2/C70C** (`src/core/menu/menu.c`, above `void CtMenuFormSwap(uint8_t* mem, int a, int b) {`).
   The party-exchange swap, C2/C70C. $0F00/$0F01 = the two picked roster slots; the two bytes are swapped in place.
 
   ```
@@ -1627,7 +1627,7 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
 
   X and Y are 8-bit and index $2980..$2988 uniformly, so a reserve <-> active exchange is the same swap (screen 5
   never selects a reserve: $0D36 = 0xFF in the X menu, so cells 3..5 hold 0x80).
-* **The exchange prompt's text and figure** (`src/menu.c`, above `#define MEXCH_FIG_SPR 0x4F`).
+* **The exchange prompt's text and figure** (`src/core/menu/menu.c`, above `#define MEXCH_FIG_SPR 0x4F`).
   The prompt's text (C2/C9E5, substate 0 at S0: C2/CA6D-CAD5). The string -- 4, "Who'll you" 05 "replace?", or 5 when
   `$0D7C` (16-bit) is set, "Can't" 05 "do that." -- from the table $FF:CF3B, drawn by C2/F905 into the 4bpp strip
   $7E:5E00: `$0214 = 81`, `$0210-$0212 = $0DC5 / 7E`, JSL C2/57DF, then JSL C2/5823 with `$0213 = 20` again while it
@@ -1639,13 +1639,13 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
   0x4F) -- `$0E-$0F = CA 20` (y 202, x 32), `$1A = 20` (attr: priority 2, palette 0). C2/F871 places each 16 x 16 unit
   at (x + dx, y + dy) of the assembly's offsets ($19E2.. = 15 D6 / F8 E4 / F8 D4 / F8 F4), the frame the block's +3
   names (0); the tiles go up at P (the task C2/F657).
-* **The wave table the picture reads** (`src/menu_form.c`, above `mExchWaveTable`).
+* **The wave table the picture reads** (`src/core/menu/menu_form.c`, above `mExchWaveTable`).
   The table the picture reads. A frame shows what its NMI uploaded -- the OAM, BG3's VOFS ($0D0E), INIDISP, the colour
   math's double-buffered tables: the main thread's work of the frame before -- but the HDMA reads $9240 while the
   frame is drawn, after this frame's main thread (the rule's CPU runs before line 0) has stepped the task. So the
   port's picture of a frame takes BG3's HOFS from the step the next frame makes when one is due (CtMenuExchState.waveNext,
   from field_menu.c's schedule of the task).
-* **The exchange's cursor move (C2/E9E2 + C2/C805)** (`src/menu.c`, above `int CtMenuExchMove(uint8_t* m, int ...`).
+* **The exchange's cursor move (C2/E9E2 + C2/C805)** (`src/core/menu/menu.c`, above `int CtMenuExchMove(uint8_t* m, int ...`).
   C2/E9E2 + C2/C805, one call per input frame: `dir` is the pad latch's auto-repeat byte $F5 (bit 0 R, 1 L, 2 D, 3 U).
   E9E2: $81 = $54; the first set bit picks the neighbour (R, L, D, U in that order: 2E9F4's LSR loop); a neighbour
   with bit 7 sets $5A bit 7 (scroll) and lands on its low bits. C805: the reserve scroll C2/C85B (only with five
@@ -1653,7 +1653,7 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
   the entry under the cursor ($0F02 + $54, + the scroll $80 on the reserve column) re-drives (C2/C9AE) while it is
   locked or empty -- and finally $0F0D = the entry, $7F = $54, $56 = 1 on the reserve column. Returns 1 when the
   cursor moved ($81 != $54: the blip C2/EAC2 of C2/C7EA / C2/C6C6).
-* **The exchange's two hands** (`src/menu.c`, above `if (m[0x0F00] != 0xFF && pickBlink) {`).
+* **The exchange's two hands** (`src/core/menu/menu.c`, above `if (m[0x0F00] != 0xFF && pickBlink) {`).
   The hand: the graph's (x, y), its attribute $58-$59 with bit 6 (H flip) set when C2/C805 left $56 != 0 -- the
   reserve column (C2/E964-E977 `LDA $56 / BEQ / LDA #40 / TSB $0773`): it points left there. The picked cell's second
   hand takes the word the first had at the pick (C2/8A31 `LDA $0772 / STA $0DA1`, C2/8A8B `LDX $0DA1 / STX $0776`):
@@ -1662,16 +1662,16 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
   drawn first here, as on the Form and Item screens. MEASURED on the rule's cartridge, playthrough leg 130 (Lucca
   picked, f11634): on the blink's visible half (`$0DA0` bit 0 clear, C2/8A45 `JSR C2/8B6E / BCS`) the cursor's hand
   shows whole over the second; the port drew the second on top (70 px a picture, four frames in eight, f11641-f11668).
-* **The Form screen's picture** (`src/menu.c`, above `{ uint8_t local[9]; const uint8_t* pan = panel9;`).
+* **The Form screen's picture** (`src/core/menu/menu.c`, above `{ uint8_t local[9]; const uint8_t* pan = panel9;`).
   The entered-Form BG1 tilemap equals the ribbon's opt-4 hover, and the BG2 map differs only in rows 12-17 x cols
   8-23, where the ribbon icon box was: the Form frame is the opt-4 frame minus the box. The panel text starts at x =
   72 (tile col 9) on every panel (inset 56); the hand (x 56..71, the $7E:9380 nav column) sits left of it. The dim is
   per panel: C2/CC4F loops $0F02,X for X = 0..2 and acts only where `AND #00C0` is non-zero, locked (bit 6) or empty
   (bit 7). The panel array is compacted (C2/CD2B), so row r shows roster slot panel9[r] & 0x3F.
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **Op 0xC8: the launcher dispatch C0/0CF2-0D18** (`src/ct_vm.c`, above `if (arg >= 0xC0 && arg <= 0xC7) {               // mode 3 -> screen $0D: the ATB`):
+* **Op 0xC8: the launcher dispatch C0/0CF2-0D18** (`src/core/room/ct_vm.c`, above `if (arg >= 0xC0 && arg <= 0xC7) {               // mode 3 -> screen $0D: the ATB`):
 
   ```
     0CF4  BEQ ->0D04        operand $00        -> mode 5   (BRL C0/19C7)
@@ -1682,7 +1682,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
     (a >= $80 operand below $C0 is mode 2 = screen $0C, the shop; see the arm further down)
   ```
 
-* **Op 0xC8 modes 6 and 5 (the save point, the party exchange)** (`src/ct_vm.c`, above `if (!(arg & 1) && arg < 0x80) {`):
+* **Op 0xC8 modes 6 and 5 (the save point, the party exchange)** (`src/core/room/ct_vm.c`, above `if (!(arg & 1) && arg < 0x80) {`):
 
   ```
   Mode 6 = the save point's save (screen $0B; C2/808F[6]): an even operand (`C8 40`, C0/0CFC `LDA #06`) in the

@@ -5,7 +5,7 @@ absent from `src/`**. A chest is not an event object and uses no event opcode (o
 script sites for CT's **249** treasures, and every site sampled is a hidden Tab/key-item pickup, not a chest);
 it is a dedicated engine subsystem with four parts, all running with **DP = `$0100`**.
 
-Ported in this pass: `src/field.c` (the table reader, the probe, the award, the message) and `src/scene.c`
+Ported in this pass: `src/app/field.c` (the table reader, the probe, the award, the message) and `src/render/scene.c`
 (`CtFieldSceneChestOpen` = the chest arm of C0/16DC, beside the door arm we already had).
 
 ---
@@ -50,7 +50,7 @@ the bit is set.
 non-`$80` cells — `(30,37)=00 (26,39)=01 (27,39)=02`, the three records in slot order. Off-map is done by the
 `$1D1E/$1D1F` mask. The behaviour coincides with the old label (`C0/9AA1 LDA $7E70C0,X / BMI ->9AB2 / SEC`
 returns SOLID for a cell whose bit7 is clear, so a chest tile is impassable *because of the plane*), which is
-why the mislabel survived. Corrected in `collision.md` and `src/collision.h` / `src/collision.c`.
+why the mislabel survived. Corrected in `collision.md` and `src/core/room/collision.h` / `src/core/room/collision.c`.
 
 ## 3. The probe — `C0/1DF4`, reached by `C0/1ADC BRL ->1DF4`
 
@@ -264,7 +264,7 @@ The §193 caveat stands for the render's half only (its asset has no b0 plane); 
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/field.c`.
+Detail that stood as comments in `src/app/field.c`.
 
 * **The chest handler's own half, C0/16F0-176F, and the IRQ arm it requests (`$015F` bit 1, C0/EFD6-F05D).**
 

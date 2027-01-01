@@ -22,9 +22,9 @@ Probe: a copy of `build/ct.exe`.
 > **Neither is gated on the `$A013` action freeze.** Measured on the oracle:
 > `f21 001E01=00*(C1:1B58) 0095DC=01*(C1:126B) 00A013=00` (blip, un-frozen) and
 > `f2 001E01=42(C1:1B46) 00A6DE=01 00A013=00` (chime, un-frozen).
-> **Our port posts BOTH sounds only inside `battleMenuFrozen()` (`src/battle.c:2095` and `:2106`), whose
-> ONE call site is `if (wasFrozen) { ...; return 0; }` at `src/battle.c:6728`** with
-> `int wasFrozen = s[0xA013];` at `src/battle.c:6629`. No action freeze in flight => no battle UI sound at
+> **Our port posts BOTH sounds only inside `battleMenuFrozen()` (`src/core/battle/battle.c:2095` and `:2106`), whose
+> ONE call site is `if (wasFrozen) { ...; return 0; }` at `src/core/battle/battle.c:6728`** with
+> `int wasFrozen = s[0xA013];` at `src/core/battle/battle.c:6629`. No action freeze in flight => no battle UI sound at
 > all. That is the user's defect, and it is **structural, not a missing constant.**
 
 ---
@@ -275,17 +275,17 @@ do carry their own `JSL C7/0004` sites (`CD:03AB`, `CD:0D70`, `CD:0D81`, `CD:3B7
 
 ### D1 — both posts are unreachable un-frozen (THE defect)
 ```
-src/battle.c:6629   int wasFrozen = s[0xA013];
-src/battle.c:6728   if (wasFrozen) { battleMenuFrozen(h, aP, bP, upE, dnE, upH, dnH, lP, rP); return 0; }
-src/battle.c:2077   static void battleMenuFrozen(...)          <- the ONLY function with either post
-src/battle.c:2095     if (winOpen && !h->cmdWinOpen && (battleSfxPost(h, 0x19, 0x42, 0x80) || !gBattleSndOn))
-src/battle.c:2106       if (battleSfxPost(h, 0x19, 0x00, 0x80) || !gBattleSndOn)
+src/core/battle/battle.c:6629   int wasFrozen = s[0xA013];
+src/core/battle/battle.c:6728   if (wasFrozen) { battleMenuFrozen(h, aP, bP, upE, dnE, upH, dnH, lP, rP); return 0; }
+src/core/battle/battle.c:2077   static void battleMenuFrozen(...)          <- the ONLY function with either post
+src/core/battle/battle.c:2095     if (winOpen && !h->cmdWinOpen && (battleSfxPost(h, 0x19, 0x42, 0x80) || !gBattleSndOn))
+src/core/battle/battle.c:2106       if (battleSfxPost(h, 0x19, 0x00, 0x80) || !gBattleSndOn)
 ```
-`grep -n battleMenuFrozen src/battle.c` -> definition 2077, **one call site 6728**. Step F (the ordinary
-un-frozen menu, `src/battle.c:6887-6958`) contains **zero** `battleSfxPost` — it only traces
+`grep -n battleMenuFrozen src/core/battle/battle.c` -> definition 2077, **one call site 6728**. Step F (the ordinary
+un-frozen menu, `src/core/battle/battle.c:6887-6958`) contains **zero** `battleSfxPost` — it only traces
 (`"ready-switch"` 6902, `"cursor"` 6915, `"target-select"` 6929, `"tech-open"` 6935, `"item-open"` 6939,
 `"target-nav"` 6943, `"target-cancel"` 6953). It does not even track `h->cmdWinOpen`, which is written
-only at `src/battle.c:2080/2085/2097` and reset at `:6413`.
+only at `src/core/battle/battle.c:2080/2085/2097` and reset at `:6413`.
 
 **MEASURED consequence** (audio sink live, `[audio] SPC700 up: driver in ARAM, 48000 Hz, 800
 samples/frame`):
@@ -321,17 +321,17 @@ item `f242 id=00 ... 95DB=00*(C1:14E1)`. Our rising-edge model would post a `$42
 **a sound the ROM never makes there.**
 
 ### D3 — the blip's gate is a state-change test, not a button edge
-`src/battle.c:2105` posts only `if (s[0x95DC] != oldCur)`. The ROM posts on the BUTTON EDGE, before the
+`src/core/battle/battle.c:2105` posts only `if (s[0x95DC] != oldCur)`. The ROM posts on the BUTTON EDGE, before the
 handler, and blips even when the handler no-ops (measured f129/f173 tech nav, f153/f197 item nav — no
 monitored byte moved). Our gate is also the wrong SHAPE and covers only **one** of the seven blip
 contexts (of the 20 UI transitions in our engine, 18 are silent even inside the freeze — the tech and
 item submenus and target-select post nothing on either path).
 
 ### D4 — no check grades battle sound on OUTPUT
-`--battletest` forces `selftest = 1` (`src/field.c:6258`), and the audio block is gated
-`if (audioOn && (!selftest || getenv("CT_AUDIO_FORCE")) && ...)` (`src/field.c:6841`), so the sink
-(`src/field.c:6860-6862`, the tree's ONLY `CtBattleSetSoundSink` call) is OFF for every battle regress
-check. With `gBattleSndOn == 0`, `battleSfxPost` returns 0 before writing anything (`src/battle.c:693`),
+`--battletest` forces `selftest = 1` (`src/app/field.c:6258`), and the audio block is gated
+`if (audioOn && (!selftest || getenv("CT_AUDIO_FORCE")) && ...)` (`src/app/field.c:6841`), so the sink
+(`src/app/field.c:6860-6862`, the tree's ONLY `CtBattleSetSoundSink` call) is OFF for every battle regress
+check. With `gBattleSndOn == 0`, `battleSfxPost` returns 0 before writing anything (`src/core/battle/battle.c:693`),
 yet the trace line still prints via the `|| !gBattleSndOn` escape hatch. **The 10 battle-SFX checks grade
 the TRACE, never the sound.** Measured: `field-battle-menu-sfx`'s exact argv+env produces 17 `battlesfx`
 lines and **zero** `battlesfxout` lines even with `CT_BATTLE_SFXVOICES=1`; adding `CT_AUDIO_FORCE=1`
@@ -339,13 +339,13 @@ produces 12. By contrast all 20+ field/naming/menu SFX checks DO set `CT_AUDIO_F
 `SDL_AUDIODRIVER=dummy`.
 
 Two further blind spots in the same wire:
-- `battleSfxPostNoPan` (`src/battle.c:710-716`) has **no** `CT_BATTLE_SFXVOICES` block, so the act-end
+- `battleSfxPostNoPan` (`src/core/battle/battle.c:710-716`) has **no** `CT_BATTLE_SFXVOICES` block, so the act-end
   `$FF` post can never be graded on output.
 - **The `voices N -> N` probe never registers a delta.** In every run `v0 == v1` for ALL posts (11/11 on
   the interactive path, including combat SFX that certainly sound), because it samples immediately around
   the post, before the SPC driver has run. `battlesfxout` proves the SINK IS WIRED (the line only prints
   past `if (!gBattleSndOn) return 0;`) — it does **not** grade audibility. The comment at
-  `src/field.c:6861` ("so a battle SFX can be graded on OUTPUT") overstates it.
+  `src/app/field.c:6861` ("so a battle SFX can be graded on OUTPUT") overstates it.
 
 ---
 
@@ -431,7 +431,7 @@ The fix is **structural**, as PART 3 D1 says it must be: the ROM has ONE menu ma
 two passes (`battleMenuFrozen`, whose single call site is `if (wasFrozen)`, and step F's live pass). The
 sound now lives with the DISPATCH, which both passes call, instead of in one caller.
 
-`src/battle.c`
+`src/core/battle/battle.c`
 - **`battleUiBlipDispatch(h, aE, bE, upE, dnE, lE, rE, pass)`** = `C1/115F`. It reproduces the ROM's
   dispatch ORDER (target-select `$9609` first even with a submenu open, then tech `C1/1320`, then item
   `C1/143D`, then the command level `C1/118F`) and posts `C1/1B55` on the BUTTON EDGE, before the handler
@@ -480,10 +480,10 @@ re-pinned and now grades BOTH passes (`pass=frozen` f380/f401, `pass=live` f422)
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
-* **The blip dispatch C1/115F (`battleUiBlipDispatch`, src/battle.c).**
+* **The blip dispatch C1/115F (`battleUiBlipDispatch`, src/core/battle/battle.c).**
 
       The blip dispatch, C1/115F. Each of the 29 sites is a `JSR C1/1B55` right before the dispatcher's
       `JMP <handler>`, so the ROM blips on the button edge and the handler's own veto comes afterwards.
@@ -492,7 +492,7 @@ the comment as it stood.
         `LDA $95DB / BEQ / DEC A / BNE / JMP C1/1320` tech, `JMP C1/143D` item, else the command level C1/118F
       Called from battleMenuInput, the handler both passes (C1/10C6 and C1/10FA) run.
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 * **The ready chime is the enqueue's (`battleTurnHandler12`).** The ready chime (disasm/notes/battle_ui_sfx_sites.md
   part 1/1.1). C1/856D `LDA #01 / JSR C1/0003` -> C1/0051 entry [1] = C1/1B19, the ready-enqueue routine, whose `INC

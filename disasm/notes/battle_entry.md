@@ -93,7 +93,7 @@ vs-cartridge. Not measured: a class-3 enemy with `$1201,Y` bit 2 set (the `& 03`
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/field.c` (the $0117 consumer and the staging).
+Detail that stood as comments in `src/app/field.c` (the $0117 consumer and the staging).
 
 * **The $0117 transfer-request consumer, C0/1770-18D6.** Run once per frame right after the VM pass (the ROM polls it
   in the field main loop after C0/00BF). Op 0xD8 (ct_vm.c) sets bits 0 and 5: bit 5 = the screen-effect / battle-intro

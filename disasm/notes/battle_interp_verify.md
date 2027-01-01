@@ -208,7 +208,7 @@ ctrando `DamageFormula` enum (ENEMY_PHYS=4, PC_AYLA=5) is **VERIFIED**.
 
 # PART 2 — INTERPRETER PORT SPEC (skeleton)
 
-Both interpreters replace pinned tables in `src/battle.c` with genuine bytecode execution. **All addresses above
+Both interpreters replace pinned tables in `src/core/battle/battle.c` with genuine bytecode execution. **All addresses above
 are the port contract.** The current `battle.c` fakes GATO's AI ("physical-attack lead PC") and pins the freeze
 spans (157/224/125) — an interpreter makes both EMERGE.
 

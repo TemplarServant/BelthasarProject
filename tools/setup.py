@@ -26,7 +26,7 @@ file the build needs that comes from the game (docs/ROM.md):
 Each step says what it did. A generator that still needs a capture that is not a recipe yet is reported (see
 docs/ROADMAP.md) and setup exits 1 at the end if any generated file is missing.
 
-The player's setup (Belthasar's ROM screen, src/launcher.c) runs the same steps without a compiler:
+The player's setup (Belthasar's ROM screen, src/platform/launcher.c) runs the same steps without a compiler:
 
     python tools/setup.py --rom <dump> --no-build --oracle <ct.exe> --workdir <dir> --out <dir>
 

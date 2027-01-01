@@ -65,7 +65,7 @@ So `$7E:ACBC` is the strip's own **name text buffer**: three 24-byte slots (11 n
 
 ## 3. Shipped
 
-- `battleStageEnemyNames()` (`src/battle.c`, called at the end of `stageAll`) = §1 verbatim: dedupe the
+- `battleStageEnemyNames()` (`src/core/battle/battle.c`, called at the end of `stageAll`) = §1 verbatim: dedupe the
   staged slots' ids into `$98FF` (3 entries, high byte 0xFF = unused) with per-type counts in `$98CC`, and
   write each used entry's ROM name record into `$7EACBC + k*24` (11 bytes + `FF`, then the 12-byte blank
   row). Gates: `rec[6] & 0x80` = EMPTY (== `$96F8`), `rec[7] & 0x80` = HIDDEN (== `$9FFA` via CC/EAB5).

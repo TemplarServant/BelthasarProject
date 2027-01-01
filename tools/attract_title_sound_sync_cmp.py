@@ -6,7 +6,7 @@ r"""The title's first pendulum tick against the title's picture, port against ca
 The title's setup posts its song ($3775 `JSL $C7:0004`, synchronous: the loader keeps the CPU until the driver has it)
 and spins on $2143 ($5AAA), both with the NMI off, so the pendulum starts when they end -- and how long the upload
 takes depends on what the driver already holds (power-on 35 + 6 frames, after the demo 15 + 6). The port holds the
-loader clock's price of the post plus the spin (src/field.c, the title's opening), not a fixed count.
+loader clock's price of the post plus the spin (src/app/field.c, the title's opening), not a fixed count.
 
 Port: the interactive attract (--scene 433, CT_AUDIO_LOCKSTEP=1): CT_DSP_KONTRACE's key-ons at their own sample frame
 (from the first presented frame) and CT_SHOTS_LUMA's picture: for each title, the frame of the first tick

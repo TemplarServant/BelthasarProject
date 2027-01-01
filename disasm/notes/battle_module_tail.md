@@ -86,7 +86,7 @@ late), not the tail's.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 * **The reward routine runs whatever the rewards are (C1/83E0-83F2, `CtBattleVictoryRewards`).** A flee leaves $7F01EC
   = 0 as a victory does (C1/81F8), but its chain C1/8212-821E never calls the reward routine (endReason 3,

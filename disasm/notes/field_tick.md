@@ -207,7 +207,7 @@ at C0/5184): on a step's FIRST integrate frame `$7F0B00 > 0` -> zero it and cros
 on later frames `$7F0B00 == 0` -> a move that would cross a tile instead `STZ $1A01` (stop the counter)
 and does NOT cross (AA7E) — the 1-frame pause; the crossing then happens on the next step's first frame.
 (`$1B80 != 0` actors take the `AAC7` simple 16-bit-add path with a `$1B81` sub-pixel accumulator instead.)
-Ported as `src/move.c:CtActorIntegrate`; `--portrun` dispatches state-3..6 actors to it -> 1592/1592.
+Ported as `src/core/room/move.c:CtActorIntegrate`; `--portrun` dispatches state-3..6 actors to it -> 1592/1592.
 Found via `--tracenpc` (per-frame chain) + `--watchnpcpos` (per-opcode pos-write watch).
 Players/focus actors (`$99`/`$97`) are excluded from the runner (they move via C0/A846/A858, the
 input-driven distinguished-actor pass — now byte-exact via `--playerframe` 270/270).
@@ -248,7 +248,7 @@ arrival tail calls `C0/568B`.
 finds the object not-arrived. Arrival is TILE-INDEX EQUALITY, and `$1C81` bit0 CLEAR completes
 immediately — the same law as op 0xA0.
 
-> **Consequence for the port, recorded rather than acted on.** `src/ct_vm.c`'s op-0x96/0x97 "fresh-move
+> **Consequence for the port, recorded rather than acted on.** `src/core/room/ct_vm.c`'s op-0x96/0x97 "fresh-move
 > SETUP delay" (first visit sets only the facing, `cycles = 0`, and yields) is **INVENTED** — its own
 > comment justifies it from oracle timing, not from this handler. It also double-counts against the
 > ROM's real SHOW/HIDE/REMOVE visit-yield (C0/4CD9 ends CLC): `vmdiff-DEMO8` moves 109 -> 69 when that
@@ -546,7 +546,7 @@ either. `--porttick` (128/136) and `--portrun` (1592/1592) are unchanged by all 
 
 ### Scope ceiling
 
-`CtAnimTimerTick` is called from the **harnesses only** (`--porttick`, `--sweepc98a`); `src/field.c`
+`CtAnimTimerTick` is called from the **harnesses only** (`--porttick`, `--sweepc98a`); `src/app/field.c`
 does not call it and `move.c` is not linked into `Belthasar`. So this grades a ported ROM routine,
 **not shipped engine behaviour** — which is also why porting the enqueue could not jam the live
 engine. The drain's *body* (`C0/CAD9` → the sprite assembler) remains unported; only its bookkeeping
@@ -606,10 +606,10 @@ field.c fieldWaitEC60 in the menu phases 1 and 3 and on the reload's last frame:
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **The integrate's tile byte (C0/AA7E-AAC3)** (`src/ct_vm.c`, above `int ntx = vmTileByte(nfx), nty = vmTileByte(nfy);`):
+* **The integrate's tile byte (C0/AA7E-AAC3)** (`src/core/room/ct_vm.c`, above `int ntx = vmTileByte(nfx), nty = vmTileByte(nfy);`):
 
   ```
   The tile the step would move into, as the BYTE the ROM's clamp carries into (vmTileByte): AA7E-AAC3 add the
@@ -619,9 +619,9 @@ and points here.
   moved on the cartridge and was held on the port, which lost 3 frames to the re-issue.
   ```
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `void CtBuildVelocityPriority(uint8_t* r, const uint8_t* rom, int idx) {`:
+* `src/core/room/move.c`, above `void CtBuildVelocityPriority(uint8_t* r, const uint8_t* rom, int idx) {`:
 
   ```
   ---- C0/ACFD: field velocity + priority builder ----
@@ -637,7 +637,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   copy (AF46/AF4B -> AE97).
   ```
 
-* `src/move.c`, above `int CtVmFacingFamily(uint8_t* r, const uint8_t* script, int ip, int idx, int* outIp, int* outTgt) {`:
+* `src/core/room/move.c`, above `int CtVmFacingFamily(uint8_t* r, const uint8_t* script, int ip, int idx, int* outIp, int* outTgt) {`:
 
   ```
   The facing family: ten ops sharing the tail C0/554B-5556 (LDX $6D / STA $1600,X / STZ $1601,X / TYX / INX / CLC /
@@ -648,12 +648,12 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
     0x1E / 0x1F / 0x25 / 0x26   C0/556C / 5579 / 5586 / 5593 `INY / TYX / TDC / XBA / LDA $7F2001,X / TAX / LDA #imm /
                                 BRA ->554D`: facing 0/1/2/3 on the object the operand names, 2 bytes
   The tail zeroes the walk-anim timer ($1601,X, the countdown C0/C98A decrements), so the object re-enqueues on its
-  next anim leg instead of when its old countdown runs out; with the drain's deadline (src/ct_vbeam.h) the queue
+  next anim leg instead of when its old countdown runs out; with the drain's deadline (src/core/room/ct_vbeam.h) the queue
   order decides which objects are served. Shared with the live VM (applyEffect / init pass). `*outTgt` = the X index
   written. Carry always clear. Returns 1 if `script[ip]` is in it.
   ```
 
-* `src/move.c`, above `if (r[0x1A80 + idx] != 0) {                        // 4D08`:
+* `src/core/room/move.c`, above `if (r[0x1A80 + idx] != 0) {                        // 4D08`:
 
   ```
   Four bytes: target tile X, target tile Y, and a third operand that is both a fallback ticket and a scale.
@@ -668,9 +668,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   All three arms adjust $1980 (the Y velocity): 4D97, 4DEA and 4E11 are the same ADC $1980,X.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **Op 0x16 = C0/63E6** (`src/ct_vm.c`, above `else if (op == 0x16) { int li = B[addr + 1]; if (B[addr + 3] & 0x80) li += 0x100`):
+* **Op 0x16 = C0/63E6** (`src/core/room/ct_vm.c`, above `else if (op == 0x16) { int li = B[addr + 1]; if (B[addr + 3] & 0x80) li += 0x100`):
 
   ```
   Op 0x16 = C0/63E6, five bytes `16 [idx] [val] [mode] [skip]`:
@@ -682,7 +682,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
     6349, the jump arm, counts the skip from the skip byte: the target is addr+4+skip.
   ```
 
-* **Ops 0xA8/0xA9, face toward an object (C0/55A0 / 5605)** (`src/ct_vm.c`, above `int off = (op == 0xA8) ? B[addr + 1] : vmSlotTarget(mem, op, B[addr + 1]);   // `):
+* **Ops 0xA8/0xA9, face toward an object (C0/55A0 / 5605)** (`src/core/room/ct_vm.c`, above `int off = (op == 0xA8) ? B[addr + 1] : vmSlotTarget(mem, op, B[addr + 1]);   // `):
 
   ```
   The ROM's body, as step() runs it -- the load's init pass calls the same handler. One decline only, the target's
@@ -694,7 +694,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   the frozen figure faced the camera for the whole scene (268 px, 2838 frames).
   ```
 
-* **The mover's units** (`src/ct_vm.c`, above `static const uint8_t* mvTab;                       // [0x400 atan32x32][0x100 fa`):
+* **The mover's units** (`src/core/room/ct_vm.c`, above `static const uint8_t* mvTab;                       // [0x400 atan32x32][0x100 fa`):
 
   ```
   ---- Mover (C0/4E73-5215 handlers, C0/ABA2 angle, C0/ACFD step) ----
@@ -704,7 +704,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   ticket = the actor's $1000 script speed; 92/9C take the ticket from the operand.
   ```
 
-* **The pad branches (CtVmPadBranchFamily)** (`src/ct_vm.c`, above `if (op == 0xAD || op == 0xB9 || op == 0xBA || op == 0xBC || op == 0xBD) {`):
+* **The pad branches (CtVmPadBranchFamily)** (`src/core/room/ct_vm.c`, above `if (op == 0xAD || op == 0xB9 || op == 0xBA || op == 0xBC || op == 0xBD) {`):
 
   ```
   The pad branches 0x30/0x31/0x34-0x39/0x3B/0x3C/0x3F-0x44 (C0/66B2..6782) and 0x47 (C0/6788) run move.c's
@@ -714,17 +714,17 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   the operand from its own address (66D0).
   ```
 
-* **Op 0xFF >= $90 ends the visit** (`src/ct_vm.c`, above `return 1;`):
+* **Op 0xFF >= $90 ends the visit** (`src/core/room/ct_vm.c`, above `return 1;`):
 
   ```
   ...and it ends the visit: C0/3FAF's half is `4000 ... 4009 JSR ($400E,X) / 400C CLC / 400D RTS`, and that CLC
   is unconditional, so the runner's `5AB4 BCC` closes the visit and the next ops wait for the next frame. (opLen
   gives 5 for 0x90/0x97 and 2 otherwise, C0/4036's four INXs and C0/41BA's two; the parking subs 0x92-0x95 run
-  above; 0x9E parks on C0/21E1's entry 0C.) src/move.c's CtVmScreenModeFamily is the whole ladder, on both sides
+  above; 0x9E parks on C0/21E1's entry 0C.) src/core/room/move.c's CtVmScreenModeFamily is the whole ladder, on both sides
   (--sweepops FF:60).
   ```
 
-* **The CLC-only ops** (`src/ct_vm.c`, above `if (op == 0x90 || op == 0x91 || op == 0x7C || op == 0x7D || op == 0x7E ||   // C`):
+* **The CLC-only ops** (`src/core/room/ct_vm.c`, above `if (op == 0x90 || op == 0x91 || op == 0x7C || op == 0x7D || op == 0x7E ||   // C`):
 
   ```
   The CLC-only ops: they advance the IP and end the visit. Each handler below was traced from its C0/5D6E entry
@@ -738,7 +738,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
     and below: 0x2B / 0x32 / 0xFE, and the ten ops of the C0/554B tail.
   ```
 
-* **The C0/554B family** (`src/ct_vm.c`, above `op == 0x0F || op == 0x17 || op == 0x1B || op == 0x1D ||`):
+* **The C0/554B family** (`src/core/room/ct_vm.c`, above `op == 0x0F || op == 0x17 || op == 0x1B || op == 0x1D ||`):
 
   ```
   The C0/554B family, all ten, one ROM mechanism; every one exits through the same tail:

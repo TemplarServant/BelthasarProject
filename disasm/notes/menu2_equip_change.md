@@ -22,7 +22,7 @@ The candidate list is `C2/8953`: walk `$7E:2400[0..0xF1]`, keep an id iff it is 
 `$7E:7A00[id] & (0x80 >> charId)` (`C2/93A8` + `$FF:F9BB`), then selection-sort ascending by
 `$7E:7C00[id]`. The commit is `C2/9CC1`: give the old piece back (`C2/8791`), write the new id into
 the **live sheet** at `$0D26 = C2/A4AB[$0077] = 0x29/0x27/0x28/0x2A` (Weapon/Helm/Armor/Accessory —
-`src/menu.h`'s guess, now ROM-proven), take the new piece out (`C2/87D5`), post SFX id `$B5`, and on a
+`src/core/menu/menu.h`'s guess, now ROM-proven), take the new piece out (`C2/87D5`), post SFX id `$B5`, and on a
 WEAPON change zero `$7F:00B4 + charId`. Every cursor move first previews into the 0x50-byte **sheet
 copy `$7E:9A90`** (`C2/A5C3`), so the live sheet is untouched until A. The recompute is `C2/916E` —
 four equipment passes (accessory, helm, armor, weapon) into `$0DAE[7]/$0DB5/$0DB6`, seven capped stats,
@@ -194,7 +194,7 @@ four (low, high) pairs:
 | 3 | **Accessory** | +0x2A | `[0x94, 0xBC)` | `0x94` |
 
 `C2/A4AB` raw = **`29 27 28 2A`** (`d[0x2A4AB:0x2A4AF]`), read by `C2/A47E LDX $0077 / LDA $C2A4AB,X /
-STA $0D26`. **This is the ROM proof of `src/menu.h`'s "Weapon +0x29, Helm +0x27, Armor +0x28,
+STA $0D26`. **This is the ROM proof of `src/core/menu/menu.h`'s "Weapon +0x29, Helm +0x27, Armor +0x28,
 Accessory +0x2A" — verified.**
 
 The same four boundaries appear independently in the item CLASSIFIER `C2/8881`, whose table
@@ -312,7 +312,7 @@ in `C2/A5E7`) is the scratch immediately above it, so `$9AE6 + off` for `off = 0
 ```
 `C2/EA1F` raw = `45 EA 40 EA 3B EA 36 EA` -> dir 0 Right = `C2/EA45` (**graph +5**), 1 Left =
 `C2/EA40` (**+4**), 2 Down = `C2/EA3B` (**+3**), 3 Up = `C2/EA36` (**+2**) — the nav-graph field order
-`src/menu.h` already documents. The handler tail:
+`src/core/menu/menu.h` already documents. The handler tail:
 ```
 2EA48: STA $54 / BPL ->2EA52
 2EA4C: LDA #80 / TSB $5A / TRB $54     ; ** neighbour byte bit7 = EDGE: set $5A bit7, strip bit7 of $54 **
@@ -895,7 +895,7 @@ scratchpad/menu/ct_probe.exe Chrono_Trigger_USA_SNES.sfc --peek saves/com_jogo_s
 Lucca's `HIT 8 / EV. 7` fixes **HIT = +0x3A (offset 4)** and **EV. = +0x3B (offset 5)**; Frog's
 `MAG. 8 / M DEF. 9` fixes **MAG. = +0x39 (offset 3)** and **M DEF. = +0x3C (offset 6)**. With the
 Speed cap of 16 at `$FF:CF33[1] -> offset 2` this pins the whole block **by measurement**, not by
-inheriting `src/menu.h`'s labels:
+inheriting `src/core/menu/menu.h`'s labels:
 
 ```
 base +0x0B / derived +0x36 = Power      base +0x0F / derived +0x3A = Hit
@@ -929,9 +929,9 @@ gap (c)'s commit cannot be driven on this repo's captures.
 
 ## 5. IMPLEMENTATION SPEC (in the engine's own terms)
 
-Today `src/field.c` has `menuScreen` (`$0067`), `menuStatSub` (0 = char-select, 1 = detail),
+Today `src/app/field.c` has `menuScreen` (`$0067`), `menuStatSub` (0 = char-select, 1 = detail),
 `menuStatSlot` / `menuStatChar`, `menuEquipSlot` (`$0077`), `menuEquipRise` / `menuEquipHold`, and
-`src/menu.h` exposes `CtMenuRenderCharSelect` / `CtMenuRenderEquip` / `CtMenuRenderEquipSliding`.
+`src/core/menu/menu.h` exposes `CtMenuRenderCharSelect` / `CtMenuRenderEquip` / `CtMenuRenderEquipSliding`.
 Screen 1's A on a gear row is a no-op.
 
 **Map the ROM's `$68` onto `menuStatSub`:** ROM 1 = engine 0 (char-select), ROM 2 = engine 1 (gear
@@ -950,7 +950,7 @@ int      menuEqDirty;        // $00:0084  = menuEquipSlot + rosterIndex, FF forc
 uint8_t  menuEqSheet[0x50];  // $7E:9A90  the sheet COPY (the preview target)
 ```
 
-### 5.2 The functions to add to `src/menu.c` / `src/menu.h`
+### 5.2 The functions to add to `src/core/menu/menu.c` / `src/core/menu/menu.h`
 
 ```c
 // ROM C2/8953 + C2/93A8. Fills cand[]/cnt[], returns the count. gearSlot 0..3, charId 0..6.
@@ -1053,14 +1053,14 @@ sub 3 list         : Up/Dn move cells 4..11; at an edge with count <= 8 it WRAPS
 Input suppression: the frame a substate CHANGES, `C2/E984` publishes **no** button edges
 (`$0D17 != $68`) — the engine must do the same or an A press will be eaten twice.
 
-### 5.4 Deltas against `src/field.c` as it stands today (lines ~8231-8264)
+### 5.4 Deltas against `src/app/field.c` as it stands today (lines ~8231-8264)
 
 1. **`menuStatSub == 1` is the ROM's substate 2, and it has nowhere to go.** Add substate 2 (ROM 3)
    and make `aHeld` in the gear panel branch on `menuEqCount`:
    `count ? (blip, sub 2, 7-frame slide, build the panel) : menuSfx(s7, 0x01, "equip-list-empty")`.
    Today the press is swallowed with no sound at all; the ROM **buzzes** (`C2/9C8D JMP C2/EACC`,
    measured `$7E:1E01 = 01` at §4.2 f187/f251).
-2. **The second blip is now a measured constant, not a cadence to eyeball.** `src/field.c:8239-8244`
+2. **The second blip is now a measured constant, not a cadence to eyeball.** `src/app/field.c:8239-8244`
    declines to post `C2/9C5E`'s blip because "timing a second post to about 25 frames would be
    eyeballing". It is `C2/A71E`'s 24 yields + `C2/9C5B`'s 1 = **25 frames**, from the ROM's own loop
    bounds and measured f125 -> f150 (§4.2). It can be ported as a counter with a citation.
@@ -1228,7 +1228,7 @@ scratchpad/menu/ct_probe.exe Chrono_Trigger_USA_SNES.sfc \
 The engine must reproduce this: **accessory rows come out in bag order.**
 
 *Already biting:* the in-flight port bakes `static const uint8_t ctEqPower[148]` (`src/data/menu_equip.h`,
-correctly 148 = ids 0..0x93) and then sorts with `ctEqPower[cand[b]]` (`src/menu.c` `CtMenuEquipCandidates`).
+correctly 148 = ids 0..0x93) and then sorts with `ctEqPower[cand[b]]` (`src/core/menu/menu.c` `CtMenuEquipCandidates`).
 For the accessory row `cand[]` holds ids `0x94..0xBB` = 148..187 — an **out-of-bounds read** on every
 accessory list. The fix is the ROM's own shape: key = `id < 0x94 ? power[id] : 0`, plus A2's terminator.
 
@@ -1537,7 +1537,7 @@ drew nothing there.
 
 ## F.4 The port, and what it was doing wrong
 
-`src/menu.c` reused `CtMenuChromeEquip` (the substate-2 chrome) for substate 3, so the first two list
+`src/core/menu/menu.c` reused `CtMenuChromeEquip` (the substate-2 chrome) for substate 3, so the first two list
 rows landed inside the slot-type box and the rest spilled across its bottom edge — the user's report.
 Fixed structurally: `ctMenuChromeEquipListTM` (captured), `CtMenuChromeEquipList`, and ONE row renderer
 `mEquipCandRows(..., yOff, hand)` called with `yOff = CT_MENU_EQ_LIST_RISE (32)` from the gear panel and
@@ -1820,7 +1820,7 @@ ribbon hover and from `$041A`, C2/BA4F, on the Tech screen),
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-From `src/field.c` (menuEqSlideDp).
+From `src/app/field.c` (menuEqSlideDp).
 
 * **The slide's direct-page words outlive the menu.** C2/A4AF (the climb) `$22 := 60FF, $24 := 402F, $26 := 0004`,
   C2/A697 (the descent) `$22 := 611F, $24 := 404F, $26 := FFFC`, and each pass C2/A518 `$22 += $26`, `$24 += $26`
@@ -1830,18 +1830,18 @@ From `src/field.c` (menuEqSlideDp).
   pass or the next (playthrough leg 93: C2:A6CD left FF at f28546, the cartridge's first window came at f29431, the
   port's at f29427).
 
-* **--equiptest <wram> [<wram2> ...]** (`src/field.c`): compare the equip recompute with the ROM's output. Each
+* **--equiptest <wram> [<wram2> ...]** (`src/app/field.c`): compare the equip recompute with the ROM's output. Each
   argument is a 128 KB oracle WRAM image, so every char sheet holds the derived block C2/916E/C2/9137 wrote at
   +0x36..+0x40; the port recomputes it from the same sheet. That covers the four equipment passes, the $7B00 bonus
   sets (walked from bit 7), the per-k caps (indexed by k, not by stat offset), the per-class attack divide, Def =
   Stamina + armour, the accessory max-HP scaling and the Third Eye evade doubling.
 
-* **The gear list's climb end, C2/A441-A45A (`src/field.c`, the Equip screen).** C2/A44D-A45A, the climb's end: `INC
+* **The gear list's climb end, C2/A441-A45A (`src/app/field.c`, the Equip screen).** C2/A44D-A45A, the climb's end: `INC
   $00C1 / LDA #DF / STA $0D13 / LDA #04 / STA $54 / PLP / JMP C2/EAC2` -- the list is live and blips (the cartridge's
   second `18 00` of every list opened, seven frames after C2/9C90's) Before them C2/A441-A44D: `LDX #0025 / STX $9698
   / LDA $0F00,X / JSR C2/F2F3 / INC $00C1` -- the bar takes the list's byte $25 (0 past a short list's end: a blank
   line unless $0D77 is that already), and the string task, if one runs, waits a pass more.
-* **The scrollbar task C2/8BB8 (`src/field.c`, the menu frame's tail).** C2/8BB8, the scrollbar task (slot 4): after
+* **The scrollbar task C2/8BB8 (`src/app/field.c`, the menu frame's tail).** C2/8BB8, the scrollbar task (slot 4): after
   the handler, every frame it lives -- `$0D96 &= 7 / DEC`, and on the wrap `$0D97 ^= 1` -- its arrows show while $0D97
   bit0 is set (and $0D9A is 0). It is spawned by C2/8B93 from the gear panel's list build (C2/A45D / A463), the Item
   build (C2/AE02) and the Tech build (C2/B9DA) -- also by C2/A170 when $0FC4 (a roster over three, not modelled here)
@@ -1849,7 +1849,7 @@ From `src/field.c` (menuEqSlideDp).
   masks of the back-to-ribbon C2/9A98 and the tab change C2/9A45, and by C2/9CF7 (#10). The two bytes start at 0
   (C2/940D's fill) and hold while no task runs, so the Item screen's blink carries over every frame the Equip panel
   ran it.
-* **CT_MENUGEOM's two scans (`src/field.c`).** Debug/check: CT_MENUGEOM=1 profiles the composed equip frame with two
+* **CT_MENUGEOM's two scans (`src/app/field.c`).** Debug/check: CT_MENUGEOM=1 profiles the composed equip frame with two
   scans, matched against the oracle's renders (disasm/notes/menu2_equip_change.md F.3): `rules` = the horizontal
   chrome edges in x118..132, a column no list name or count reaches. It does not depend on the save's data and shows
   what the two substates differ in: the gear-row hand (y82-86, substate 2 only), the EXP/NEXT rows (y184-198, masked
@@ -1857,15 +1857,15 @@ From `src/field.c` (menuEqSlideDp).
   in the left box (x22..112, y64..176): the slot-type label + the candidate rows. Substate 2: 80,108,120,132. Substate
   3: 76,88,100.
 
-Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/menu/menu.c`; the code keeps the ROM reference and points here.
 
-* **C2/F0D1, the stat caps and their stars** (`src/menu.c`, above `static const uint8_t kStatCap[7] = { 0, 2, ...`).
+* **C2/F0D1, the stat caps and their stars** (`src/core/menu/menu.c`, above `static const uint8_t kStatCap[7] = { 0, 2, ...`).
   C2/F0D1, the menu string's code 0C [cap, addr16]: the byte in two digits (C2/F114 fmt 11), or, once it reaches
   FF:CF33[cap], tile 2F twice (two stars) in the same attr. The strings name the cap per field: LV (FF:C4ED string 01,
   FF:C535 string 04, FF:C7DF string 17) cap 7; the seven stats of strings 04 / 05 / 09 -- Power +0x36 cap 0, Stamina
   +0x37 cap 2, Speed +0x38 cap 1, Magic +0x39 cap 5, Hit +0x3A cap 3, Evade +0x3B cap 4, M.Def +0x3C cap 6 (kStatCap,
   by offset - 0x36). FF:CF33 = 63 10 63 63 63 63 63 63: Speed stars at 16, the rest and the level at 99.
-* **The TIME box's kept clock** (`src/menu.c`, above `static int mClockKept = -1;`).
+* **The TIME box's kept clock** (`src/core/menu/menu.c`, above `static int mClockKept = -1;`).
   The TIME / G box (bottom left of the main screen), as C2/F28E: HH:MM from the digit pairs $0404-05 / $0402-03
   (tens*10+units, C2/F2CC), capped at 99:59 when $0406 != 0. The clock's five cells are tilemap ($7E:3390 on, BG1):
   they read what the LAST C2/F28D wrote. C2/F28D has four callers in bank C2 (`20 8D F2`: C2/9A3A, A0B7, A238, D3AA;

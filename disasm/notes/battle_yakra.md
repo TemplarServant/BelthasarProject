@@ -66,7 +66,7 @@ Measured (the decision frame D): `$CCEC = 10` at D + C + 2, `$CCEB / $CE17` at D
 1,002,430 main-thread cycles (+ 341,844 of interrupts: three NMIs, ~114k each) and message 09 308,570 -- the valve
 (oracle_logical_frames.md §2) lets a held frame finish work under 357,368 cycles and rolls back otherwise, so C = the
 failed holds: 1,002,430 - n * (F - I) < 357,368 gives 3 with I = 114k, and 309k finishes in its first hold (0). A
-price needs W (the VWF walk -- src/menu_cost.c prices C2/58B2 -> C2/5DC4 already, but not the dictionary codes, which
+price needs W (the VWF walk -- src/core/menu/menu_cost.c prices C2/58B2 -> C2/5DC4 already, but not the dictionary codes, which
 switch to `$30 = 1` at C2/58D4-58FA and run C2/5BF5..5C3C) AND I (the battle NMI's cost in each spanned frame).
 
 **Ported (2026-09-26 b):** battle.c `battleNameBoxPost` (C1/9B2A's read in `battleAiTurn`, CD/0295's head and CD/025E's bytes, posted at the think arm) and `battleNameBoxFrame` (the 11 waits: the band on the 2nd, the dwell on the 10th), D1/E7EC's `$CE17 = FF`, the boot's `$CE16/$CE17 = FF` (D1/F28A-F28D); field.c draws CC:CBC9[`$020C`] (`fieldCtDecodeAt`, the `$DE:FA00` dictionary) in the message window while `$CCEC = 10`. Graded then: post/band/dwell/close 0/2/10/170 from the turn against the cartridge's 0/5/13/173 -- C = 3 unpriced.
@@ -75,7 +75,7 @@ switch to `$30 = 1` at C2/58D4-58FA and run C2/5BF5..5C3C) AND I (the battle NMI
 on either side (CLAUDE.md, "NMI-on work never costs frames"): `tools/yakra_cmp.py` reads 0/2/10/170 on both sides and
 13 frames from the tech's turn to `$A013`. Nothing is left to price.
 
-**The three parts once listed as not ported are ported** (src/battle_ai.c `aiTurnMsg`, src/battle.c's four
+**The three parts once listed as not ported are ported** (src/core/battle/battle_ai.c `aiTurnMsg`, src/core/battle/battle.c's four
 `battleNameBoxPost` sites): a message-only turn (the handlers that reach CD/0033 with no action -- the box holds the
 turn, `enMsgHold`), a name after a non-zero second-target byte (C1/AC14, `aiAC14`), and a counter's name (C1/8671's
 loop, `ctrMsgHold`).
@@ -98,7 +98,7 @@ slots, not pursued. **F7** attacked is not the box: the sweep also watched `$AE9
 ## Source notes (moved out of the source, 2026-12-10)
 
 
-* **CC/EBE3-EC0B, the instructions** (comment in `src/battle.c`). CC/EBE3-EBFA: the handler pass's reload `$989F,Y` =
+* **CC/EBE3-EC0B, the instructions** (comment in `src/core/battle/battle.c`). CC/EBE3-EBFA: the handler pass's reload `$989F,Y` =
   CC/F544[((period >> 1) << 2) + (step >> 1)] (`LSR / ASL / ASL / STA $82`, `LDA $98C2,Y / LSR / ADC $82 / TAX`), and
   the counter `$9897,Y` = it + `$80` (the slot): GATO / Hetake 0x41 -> 0x20, Yakra 0x21 -> 0x10. CC/EBFD-EC0B: `LDA
   $80 / ASL / TAX / LDA $8C / STA $9853,X / LDA $8D / STA $9854,X` -- the enemy's id as a word (the loader's `$8C`,

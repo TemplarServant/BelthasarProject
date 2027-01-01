@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-r"""The player's files as the Android app takes them (src/player_files.c), with no ROM and no phone.
+r"""The player's files as the Android app takes them (src/platform/player_files.c), with no ROM and no phone.
 
     python tools/player_files_check.py            build ct_player_files, ask it, read the sources
     python tools/player_files_check.py --keep     leave the made-up files in <build>/_playerfiles
 
-The app's file screen (SetupActivity.java) and its start (src/android.c) ask one function whether the game runs on the
+The app's file screen (SetupActivity.java) and its start (src/platform/android.c) ask one function whether the game runs on the
 folder's ct_assets.dat, so a file the start refuses always opens the screen. Until 0.39.0 the screen had its own copy of
 the checks: it took a container of another version, the start refused it on every launch, and the way out it left was
 clearing the app's storage, the save with it. It also asked for version 3 of ct_wide.dat when the game read version 4.
@@ -131,7 +131,7 @@ def main():
     print('player-files: a folder: %d of %d answers right' % (n, len(folders)))
 
     # a picked file, known by its content
-    version = int(re.search(r'memcmp\(d, "CTWD", 4\) \|\| rd32\(d \+ 4\) != (\d+)', read('src/widext.c')).group(1))   # the game's reader
+    version = int(re.search(r'memcmp\(d, "CTWD", 4\) \|\| rd32\(d \+ 4\) != (\d+)', read('src/mods/widext.c')).group(1))   # the game's reader
     wide = os.path.join(OUT, 'wide.dat')
     ask('wide%d' % version, wide)
     w = open(wide, 'rb').read()
@@ -152,16 +152,16 @@ def main():
     print('player-files: a picked file: %d of %d answers right' % (n, len(picks)))
 
     # one number for the margins in its three places, and no check of the screen's own
-    app = re.search(r'WIDE_VERSION = (\d+)', read('src/player_files.c')).group(1)
-    want('sources', 'ct_wide.dat: src/player_files.c takes the version src/widext.c reads', app, str(version))
+    app = re.search(r'WIDE_VERSION = (\d+)', read('src/platform/player_files.c')).group(1)
+    want('sources', 'ct_wide.dat: src/platform/player_files.c takes the version src/mods/widext.c reads', app, str(version))
     py = re.search(r"b'CTWD' \+ struct\.pack\('<IIII', (\d+)", read('tools/steam_wide.py'))
-    want('sources', 'ct_wide.dat: tools/steam_wide.py writes the version src/widext.c reads', py.group(1) if py else 'not found', str(version))
-    java, jni = read(JAVA), read('src/android.c')
+    want('sources', 'ct_wide.dat: tools/steam_wide.py writes the version src/mods/widext.c reads', py.group(1) if py else 'not found', str(version))
+    java, jni = read(JAVA), read('src/platform/android.c')
     natives = re.findall(r'static native \w+ (\w+)\(', java)
     want('sources', 'the screen asks the library', ' '.join(sorted(natives)), 'assetsProblem fileName wideProblem')
     for f in natives:
         if 'Java_org_belthasar_ct_SetupActivity_%s(' % f not in jni:
-            bad.append('sources: SetupActivity.%s has no function in src/android.c' % f)
+            bad.append('sources: SetupActivity.%s has no function in src/platform/android.c' % f)
     if 'CtPlayerAssetsRun(' not in jni.split('int CtAndroidConfigure', 1)[1]:
         bad.append('sources: the start does not ask CtPlayerAssetsRun')
     copied = re.findall(r"RandomAccessFile|== '[A-Z]'|\b(?:8192|4194304|1024 \* 1024)\b", java)

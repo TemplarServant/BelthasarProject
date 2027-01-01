@@ -6,7 +6,7 @@ gets from ROM into WRAM `$7F8000`.** It turns "an enemy's poses need a live `$7F
 sheet loads from the ROM alone". Every claim is anchored to a ROM disassembly (`tools/romdis.py`, HiROM flat =
 `(bank−0xC0)<<16|addr`) or a byte-exact oracle/ROM diff; nothing invented.
 
-**RESULT: the enemy sheet is the SAME `ct_lz_decompress` (Evil Peer LZ, `src/lz.c`) already in-tree, run on a
+**RESULT: the enemy sheet is the SAME `ct_lz_decompress` (Evil Peer LZ, `src/assets/lz.c`) already in-tree, run on a
 ROM source resolved by a two-table pointer chain keyed on the enemy id. Verified BYTE-EXACT on 4 enemies
 (GATO / Naga-ette / Hetake / Diablos) against the live oracle `$7F` sheets, and the chain resolves 227/256 enemy
 ids to clean CT-LZ sheets.**
@@ -27,7 +27,7 @@ enemy id  (= field object enemy id $1101,X = battle pack rec +5 = stat/name id; 
    ▼   E4:2000 + (rec+0)*3   = 24-bit ROM POINTER to the COMPRESSED sheet   (GATO 0x7B → $DF:0000)
    │        (E4:2000 is ONE shared graphics-source table: PC sheets by charid, enemy field sprites by
    │         packet(+1), enemy BATTLE sheets by (+0). E4:2300[pkt] is the parallel E3-assembly table.)
-   ▼   ct_lz_decompress(ROM, source)   = the CT LZ (Evil Peer / src/lz.c)      → the 4bpp sheet
+   ▼   ct_lz_decompress(ROM, source)   = the CT LZ (Evil Peer / src/assets/lz.c)      → the 4bpp sheet
    ▼   written to WRAM $7F**dest**  (per-combatant slot dest; GATO $7F8000, Naga-ette $7F8CE0,
         Diablos $7FB0A0, Hetake $7FC040 — the $1C57[slot] sheet ptr)
 ```
@@ -47,10 +47,10 @@ assembly (matches `animeng_e3_gato.h`), confirming the packet index and the para
 
 ---
 
-## 2. THE DECOMPRESSOR = CT LZ (Evil Peer), bank C3 — byte-for-byte `src/lz.c`
+## 2. THE DECOMPRESSOR = CT LZ (Evil Peer), bank C3 — byte-for-byte `src/assets/lz.c`
 
 The routine that fills `$7F8000` is CT's standard graphics decompressor (bank C3), the **same segmented LZ**
-already ported in `src/lz.c` / `assets/lz.py`. It reads the compressed source **directly from ROM** (data-bank =
+already ported in `src/assets/lz.c` / `assets/lz.py`. It reads the compressed source **directly from ROM** (data-bank =
 the source bank) and writes the 4bpp output straight into WRAM via the **WMDATA port**:
 
 - **Literal byte** → `STA $002180` (WMDATA, auto-increments WMADD) — `C3:0840` `LDA $0000,X / STA $2180`.
@@ -58,18 +58,18 @@ the source bank) and writes the 4bpp output straight into WRAM via the **WMDATA 
   (resync WMADDL) — the destination bank is $7F, WMADD pre-set to the slot dest ($7F8000 for GATO).
 - **8 raw literals fast path** (flag byte `00`) → `C3:07E5` `LDA $0001,X / STA $2180 …` ×8.
 
-Two window variants, exactly `src/lz.c`'s `small`:
+Two window variants, exactly `src/assets/lz.c`'s `small`:
 | variant | ROM | count shift | offset mask | dest bank |
 |---|---|---|---|---|
 | SMALL (11-bit window) | `C3:0850` (MVN@`C3:087A`, store `C3:087D`) | `>>3` | `&0x07FF` | `MVN $7F,$7F` |
 | LARGE (12-bit window) | `C3:06D7` (MVN@`C3:06F6`, store `C3:06F9`) | `>>4` | `&0x0FFF` | `MVN $7F,$7F` |
 | (SMALL, $7E dest)     | `C3:07B0` (MVN@`C3:07B8`) | `>>3` | `&0x07FF` | `MVN $7E,$7E` |
 
-`src/lz.c` picks small/large once from `data[byte_after] & 0xC0` (the byte just past the first segment) — the
+`src/assets/lz.c` picks small/large once from `data[byte_after] & 0xC0` (the byte just past the first segment) — the
 same discriminant; it reproduced all four sheets byte-exact, so the format is fully captured by the existing port.
 No new decompressor code is needed — only the pointer chain (§1) to feed it the right ROM source.
 
-**Format recap (already documented in `src/lz.c`):** `+0/+1` = 2-byte compressed-size header; then flag bytes
+**Format recap (already documented in `src/assets/lz.c`):** `+0/+1` = 2-byte compressed-size header; then flag bytes
 whose bits select literal(0)/backref(1); backref = 2 bytes `off|count`; segments rebased via a 3-byte control
 (`ctl&0x3F` = next bit-count, `0` ends the stream). The enemy sheet's leading tile-0 is a 32-byte zero run — it
 is NOT encoded as a flag-`00` fast path (that was a wrong scan prefilter); the true stream mixes literal+backref

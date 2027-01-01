@@ -145,13 +145,13 @@ level-up (only maxHP grew) — level-up does not heal.
 
 ## PART 4 — IMPLEMENTATION (SHIPPED, byte-exact vs oracle)
 
-- **`CtBattleLevelUp(mem, rom, romLen, block, id, xpEarned, apply)`** (`src/battle.c`): the whole law above, block-
+- **`CtBattleLevelUp(mem, rom, romLen, block, id, xpEarned, apply)`** (`src/core/battle/battle.c`): the whole law above, block-
   relative, reading tables `ROM_XP_THRESH`/`ROM_HP_GROW`/`ROM_MP_GROW`/`ROM_STAT_RATE` (`0x0C2632/258A/25C2/25FA`)
   from `CtBattleRom`. `apply==0` = read-only prediction (levels gained, for the message); `apply!=0` = write block.
-- **Apply** (`src/field.c` `fieldBattleFinish`): after the existing XP/TP block application, before the block→sheet
+- **Apply** (`src/app/field.c` `fieldBattleFinish`): after the existing XP/TP block application, before the block→sheet
   writeback, `CtBattleLevelUp(..., apply=1)` per surviving PC. The writeback (`memcpy` whole 0x50 block→`$2600`)
   carries the new level/stats to the sheet — the field menu shows them for free.
-- **Message** (`src/battle.c` `battleBuildResults` + `src/field.c` `battleResultsRender`): a **`{name} level up!`**
+- **Message** (`src/core/battle/battle.c` `battleBuildResults` + `src/app/field.c` `battleResultsRender`): a **`{name} level up!`**
   results line (kind 4, string `CE/EF68`) is appended per PC that gains a level; the name is decoded from the
   `$7E2C23+id*6` CT glyph codes to ASCII. Predicted read-only at victory (`apply=0`) so the line exists before the
   box shows; the block itself is applied at battle-end (block+0x12/+0x2B are untouched between, so predict == apply).

@@ -15,7 +15,7 @@ What a player downloads (docs/RELEASE.md) is a folder -- zipped on Windows, a .t
         LICENSE, CREDITS.md, README.txt
         ct_mapedits.dat           the owner's painted world-map cells (the scene adjustments mod reads them)
 
-The player opens Belthasar, chooses their own dump on its setup screen (src/launcher_ui.cpp), and the setup makes
+The player opens Belthasar, chooses their own dump on its setup screen (src/platform/launcher_ui.cpp), and the setup makes
 ct_assets.dat (the tables inside) in their data folder; from then on the game reads only that (docs/ROM.md, the ROM-free
 runtime).
 

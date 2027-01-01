@@ -60,7 +60,7 @@ What the sides show where the room ends, in order:
    The builder's fixed per-location cases are applied when `ct_wide.dat` is written (they live in the Steam executable,
    so `tools/steam_wide.py` reads its tables from `Chrono Trigger.exe` beside the data, checked by SHA-256): cells from
    one of 25 tables on 0x4DFA30's stack instead of the mapext file (plane 3 of 06B and 107; BG3 of 06B -- the Black
-   Omen's glow band, which `src/scene_art.c` also draws in the panorama -- 091-095, 09F, 117-11A, 125/126, 15A-15E,
+   Omen's glow band, which `src/mods/scene_art.c` also draws in the panorama -- 091-095, 09F, 117-11A, 125/126, 15A-15E,
    188-18A, 1A6/1A7, 1C8-1CB, 1D3), plane 3 left out where BG2 is a background (01C, 0AD, 15B, 16A-16E, 179, 188-18B,
    1A6/1A7, 1C1, 1D3, 1D8/1D9, 1DD, 1E1), 16C's priority planes 16 cells right (0x4DEE43), and the Blackbird's BG3
    filled with metatile 0 (0x550190: 16F, 172-177, 1BA-1BD). Left out: the cases the event code switches at run time
@@ -76,7 +76,7 @@ What the sides show where the room ends, in order:
    colour vote; an index the room itself shows there keeps its own colour -- the art goes on with the room's pixel --
    else the majority wins; `CtFieldSceneBakeExt`). The Black Omen's exterior (06B): the wings past the machine were
    0x2A, 080808 on Steam like the body's 0x5A but the ROM's navy sky; they take the body's 0x6A (000000) -- in the
-   field's margins and in the panorama's sides (sequence entry 3, `src/scene_art.c`, the same vote at the machine's edge
+   field's margins and in the panorama's sides (sequence entry 3, `src/mods/scene_art.c`, the same vote at the machine's edge
    columns). The courtroom (01B): its sheet's 0x5A (101008 on Steam) meets the room's own 0x5A, the floor's navy
    181828, on both planes; by the majority alone BG2's plane took 0x6A (181818), a grey block beside the navy floor
    (the owner, 2026-11-02: the sides the middle's blue).
@@ -88,7 +88,7 @@ What the sides show where the room ends, in order:
      Telepod's warp swirl in 008 (`fieldHiddenBg`). Not so for one the colour math adds to what covers it (1D3's waves), nor
      for a BG3 in front of the room (104's snow, 188's light) unless it is a still picture in a room of one view (15A's shell);
    - **without the Steam margins drawn**, a side where the Steam release draws scenery over the background ends black:
-     `kSteamCovers` in `src/field_wide.c`, 41 locations, location numbers and sides only, printed by
+     `kSteamCovers` in `src/app/field_wide.c`, 41 locations, location numbers and sides only, printed by
      `tools/steam_bgcover.py` from a Steam copy (the skywalk past its tower wall, 01C);
    - **with the Steam margins drawn**, such a side ends black past the margins' own columns: a 16:9 side ends inside
      them, a 21:9 one reaches past them, where the skywalk's sky showed again beyond its tower wall (01C);
@@ -96,7 +96,7 @@ What the sides show where the room ends, in order:
      the pan; with the scene adjustments on (below) the sky is drawn 5 lines higher.
 3. Otherwise **black**, as the room's own end.
 
-All three are composed by one rule, `fieldPastEdge` and `fieldPastEdgeMath` (`src/field_wide.c`): each thing goes on the main
+All three are composed by one rule, `fieldPastEdge` and `fieldPastEdgeMath` (`src/app/field_wide.c`): each thing goes on the main
 and the sub screen by TM / TS, as in the room, and then takes the frame's colour math -- the domes' fog halved with the void,
 a flash's or a tint's fixed colour. The frame's sides, the extra lines, a fight's arena, an art pack's scenery and the frames
 between follow it. Check `widescreen-past-the-edge-takes-the-rooms-math`.
@@ -125,7 +125,7 @@ A margin's tiles stand still where the room's own would animate, but hardly anyw
 
 Many maps pack several rooms with a few empty cells between them, under one scroll mask. The SNES's 256 columns and 211 lines
 never reach the next one; the sides, the filled bottom lines and the taller picture did (the prison's cells 047 / 048, the
-bridge 01C whose map is drawn four times over, the top of another room under 0D7, 100, 129, 12C). `src/field_wide_rooms.c` has
+bridge 01C whose map is drawn four times over, the top of another room under 0D7, 100, 129, 12C). `src/app/field_wide_rooms.c` has
 the rooms of those maps as rectangles, and which of them the SNES shows together; the ones the view is not in are left out of
 the map's own picture (`CtFieldSceneSetAway`: their cells show the map's empty cell), so everything made from that picture
 follows, and the objects standing in them are not drawn past the view. The picture is made again only when the set of rooms
@@ -144,7 +144,7 @@ Checks `wide-rooms-table-is-the-maps`, `wide-rooms-other-rooms-are-left-out`.
 The ROM latches and draws an object only inside its camera window (C0/A88D: two tiles past the 256 columns). An object
 that is live and stands only in the extra columns is drawn by the widescreen itself, in the picture only: its own
 animation stepped by the port's model of the ROM's ticker on a play state of its own, nothing written to the game
-(`sidePlay` in `src/field.c`; an unlatched object whose sprite cannot reach the view is the sides' -- Crono in the robot
+(`sidePlay` in `src/app/field.c`; an unlatched object whose sprite cannot reach the view is the sides' -- Crono in the robot
 fight). The latch does not draw at once: it writes `$0F01,X` = FF (C0/A902) and the anim drain commits a frame later, or
 many frames later when its deadline defers the object, so an object the sides drew stays theirs past the latch until the
 ROM's draw list holds it, while its foot is outside the view (the attract's Zombor at 087: the torso a frame, the legs
@@ -157,7 +157,7 @@ the flaps and the 30-frame glide at their own dwell (`owGhosts` in host_world.c,
 changed.
 
 Some scripts count on the 256 columns: they place an object just past them and walk it in, or walk it out and hide it there. In
-the sides it appeared or vanished in the open. Those scenes have a row each in `src/field_wide_scenes.c` (issue #50): the soldiers
+the sides it appeared or vanished in the open. Those scenes have a row each in `src/app/field_wide_scenes.c` (issue #50): the soldiers
 of the arrest and the enemies of Heckran's cave and Zenan Bridge come in from the picture's edge; a knight and Ozzie on
 the bridge and the figure on Denadoro's ledge walk out of it; Truce Canyon's bird stands there from the start -- until the view has shown its
 tile empty, or the fight there removes the object that would show it. Picture only, on
@@ -196,8 +196,8 @@ of repeated (`g_seqPicWideSkip`: the Black Omen panorama's machinery). A fight's
 picture round the battle's own 256 view, its colour math and the HUD's bands by line (`CtBattleLinesFill`). An effect whose
 picture covers BG3 from side to side (the Flare's fire, a flood) goes on in the sides as its own mirror. One that scatters
 figures over the screen (Antipode 3's discs, Fire 2's blasts) scatters more past it, by the same life, pace and spacing and at places
-of their own (`src/battle_fxscatter.c`; battle_effect_orbit.md sec. 14). Any other figure (a bolt, a tail) shows once: clear of the
-edge it is not repeated, cut by the edge it goes on alone, and a ring that closes at the edge is whole (`src/battle_fxpic.c`; checks
+of their own (`src/core/battle/battle_fxscatter.c`; battle_effect_orbit.md sec. 14). Any other figure (a bolt, a tail) shows once: clear of the
+edge it is not repeated, cut by the edge it goes on alone, and a ring that closes at the edge is whole (`src/core/battle/battle_fxpic.c`; checks
 `wide-battle-fx-scatter-spreads-over-the-sides`, `wide-battle-fx-flare-reaches-the-sides`). A figure the effect's program has placed or
 moved (Frog Squash's frog, an iceberg) stands in one place and is drawn once (disasm/notes/battle_effect_orbit.md sec. 13). An effect's shape goes on in the sides with its own edges: a window's
 edge is a byte, cut at the view's columns 0 and 255, so the ops whose shapes go past them -- the circles of op 8B (Aura
@@ -211,7 +211,7 @@ take the registers of the nearest arena row, but the colour ramp their own line'
 from the line over it (`btFxBandRow`; check `wide-battle-fx-colours-beside-the-windows-at-the-top`). The ramp goes on
 past its table's end too: under the bottom windows and past the picture's first and last line. A circle the game stops
 growing at the limit of its own screen goes on, at its pace and as thick, until it has left the wide picture -- Aura Whirl's
-ring, Slurp Kiss, Ice 2, Fire 2, Cure Wave (`src/battle_fxwide.c`; battle_fx_program_census.md, "A circle past the game's own
+ring, Slurp Kiss, Ice 2, Fire 2, Cure Wave (`src/core/battle/battle_fxwide.c`; battle_fx_program_census.md, "A circle past the game's own
 screen"; check `wide-battle-fx-ring-leaves-the-picture`); it is faster than the game's when the effect would end first. The
 frames between hold a shape as they hold every effect of a fight: it moves once a game frame. The fight's sprites are the game's
 OAM entries; the part of one past the view's 256 columns is drawn in the sides (`battleSideSprites`, field_bcompose.c), under
@@ -222,7 +222,7 @@ flash (`fieldFightDark`), as the effects are drawn over it too (check `wide-batt
 (check `wide-battle-sprites-past-the-view-are-drawn-whole`). A flee's mosaic covers the
 arena beside the HUD, on the rows a lowered box
 leaves and on the extra lines with the block grid of the nearest arena row (battle_flee.md sec. 13)
-(`src/battle_effects.c`; the dual and triple
+(`src/core/battle/battle_effects.c`; the dual and triple
 techs, the enemies' techs and the row shakes are not surveyed yet: ROADMAP X5). A line record that
 moves the arena (a shake, a wave) shows the tilemap's own cells past the view (scene.c RingOv); in the wide fight they
 are kept only on the side the lines move the view towards, as the other side's are columns the tilemap has not streamed
@@ -246,11 +246,11 @@ art direction for the wide picture, scene by scene, where what the sides show by
   undo, the patch's border; the ROM's patch is locked). It draws from the player's ct_assets.dat and saves block
   numbers and the fill era only to `ct_mapedits.dat` (version 2: a fill table of 8 bytes, one per world, after the
   count; version 1 files keep the default) (CT_MAPEDITS, else the working folder, else the executable's), which Belthasar
-  reads every 60 frames: paint with the game open and the sides follow (`owExtGrids` in `src/host_world.c`).
+  reads every 60 frames: paint with the game open and the sides follow (`owExtGrids` in `src/app/host_world.c`).
 - **Magus's castle (0A5):** the sky is drawn 5 lines higher for the whole visit (BG2's offset in the picture only,
   `fieldWideBg2Dy`), so the pan ends with the band of flat grey over it just above the screen (the owner, 2026-10-24).
 - **The trial's public (01B):** the Steam margins hold one still picture of it, so it sat frozen beside the room's own when
-  that one moves. `src/field_wide_crowd.c` makes the other picture at run time from the margins' own pixels: a table of the
+  that one moves. `src/app/field_wide_crowd.c` makes the other picture at run time from the margins' own pixels: a table of the
   heads' outlines, from the back to the front, each with the room's tile record it follows (`$05B0`) and how far it goes down
   (1 or 2 px) while that record's characters are not the ones it rests on. What a head uncovers takes the pixel over it. The
   heads that go on inside the room, whose half there stands still, stand still too. The pixels are remade only when a record
@@ -260,10 +260,10 @@ art direction for the wide picture, scene by scene, where what the sides show by
   stands clear of the tower's wall and the body still comes out of the door. It rolls those 68 px while the game's tank rolls its
   96; from its stop on it is the ROM's. It is told from the frame alone, so F9 or `--loadstate` in the middle finds it. The picture is drawn whole at that place,
   in the view too, and the ROM's own sprites of the three are left out meanwhile (`WideScenePic.whole`). `SIDE_AHEAD` in
-  `src/field_wide_scenes.c`; the attract's tank, which stands elsewhere, is as it was. Check `wide-scenes-stand-whole`.
+  `src/app/field_wide_scenes.c`; the attract's tank, which stands elsewhere, is as it was. Check `wide-scenes-stand-whole`.
 - **The machine rising over the planet (sequence entry 3: `FF 23` after the Blackbird, `FF 63` in the attract):** its
   layers are one screen wide, so past the 256 the red moon stood three times and the planet repeated. The sides' sky
-  rows take the moonless column and the planet is mirrored about the screen's edge (`src/scene_art.c`, the stage's
+  rows take the moonless column and the planet is mirrored about the screen's edge (`src/mods/scene_art.c`, the stage's
   `g_seqPicArt`). Room for new art of the machine's own past its edge is there (stamps of its layer by place, cut at run
   time from the player's VRAM, and new pixels: `src/art/entry3_sides.h`, generated by `tools/scene_art_entry3.py`; no ROM
   pixel in it) -- none is drawn yet.
@@ -305,7 +305,7 @@ rows of the room's own metatiles keep the rules above (one moon).
 
 Both `FF 23` and the attract's `FF 63` move the machine with mode 2's offset per tile: a triangle wave of 32 entries
 in BG3's map that the stage scrolls through BG3's H scroll. Past the screen's edge the sides read the same row on, at
-their columns' place in that map (it wraps at 32 entries, as in the middle; `optSide` in `src/seq_pic.c`, only while a
+their columns' place in that map (it wraps at 32 entries, as in the middle; `optSide` in `src/render/seq_pic.c`, only while a
 stage's art draws its sides), so the wave travels through the sides with the middle. (Before 2026-10-25 they carried
 the line through the two edge entries on, which ran off the triangle: the sides jumped and stretched, the owner.) (Until 2026-10-25 this
 document said the Steam release had no art for the scene: its `Game/special` folder has none, the margins of 06B do.)
@@ -314,7 +314,7 @@ document said the Steam release had no art for the scene: its `Game/special` fol
 
 A native `$C3` stage's sides show its layers at their own place past the screen's edge (`seq_pic.c`). A layer drawn as one
 screen -- a scene, not a background -- would show the same picture again in each side, so per stage (`stageWideBegin` in
-`src/field.c`, `g_seqPicWideSkip` / `g_seqPicWideSkipModes`):
+`src/app/field.c`, `g_seqPicWideSkip` / `g_seqPicWideSkipModes`):
 
 - **the race** (and the attract's): its road, ground and mountains are made to wrap -- they go on;
 - **entry 4, Lavos falls**: mode 7 and the stars -- the sides are space (the stars are sprites, the middle's only);
@@ -407,7 +407,7 @@ a window the picture follows the window's size; in one taller than wide the widt
 lines, twice the game's, black above and below it. (`tools/display_pic_cmp.py`, the check
 `display-picture-size-follows-the-screen`.)
 
-**The field's extra lines** (R2, 2026-12-13; `fieldTallRows`, `fieldTallViewY` in `src/field.c`). The lines above and
+**The field's extra lines** (R2, 2026-12-13; `fieldTallRows`, `fieldTallViewY` in `src/app/field.c`). The lines above and
 below the game's 224 show the room's map there, by the sides' rules turned vertical:
 
 - *The camera.* The view stands in the picture as the sides' camera stands it ([above](#the-camera-the-steam-releases)),
@@ -547,7 +547,7 @@ says so and the option stays greyed in F1. By hand:
     python tools/steam_wide.py ["<Steam's Chrono Trigger folder>"] [-o ct_wide.dat]
     python tools/steam_wide.py --find
 
-A file from another version is not read (the header's version, `src/widext.c`). With the option and the widescreen on the game
+A file from another version is not read (the header's version, `src/mods/widext.c`). With the option and the widescreen on the game
 says so over the picture at the start, once, with how to make it again (`hostMarginsNotice`, check `old-steam-margins-file-is-said`).
 `ct_wide.dat` holds data from the player's own purchase: it is made on the player's machine, never committed or
 shipped (`.gitignore` `*.dat`). The reader of the Steam archive follows GitExl/CTViewer (MIT). The tree holds only the
@@ -560,7 +560,7 @@ reader and facts derived from an analysis (the 41 locations of `kSteamCovers`); 
 |---|---|
 | `tools/steam_wide.py` | the Steam copy's margins -> `ct_wide.dat` (`--find`: where the copy is; `--list`: the locations) |
 | `tools/steam_bgcover.py` | per room and side, whether the Steam release draws over the background: kSteamCovers' lines |
-| `tools/wide_rooms.py` | the separate rooms of each map -> the table in `src/field_wide_rooms.c` (checks `wide-rooms-*`) |
+| `tools/wide_rooms.py` | the separate rooms of each map -> the table in `src/app/field_wide_rooms.c` (checks `wide-rooms-*`) |
 | `tools/widescreen_check.py` | the 16:9 picture's middle against the 256 one (check `options-widescreen-view-equals-the-256-picture`) |
 | `tools/wide_attract_087_cmp.py` | the attract's Zombor at 16:9: his entry by the left side and the fight's shake beside the view (check `wide-attract-087-zombor-side-hold-and-shake-margin`) |
 | `tools/wide_fx_cmp.py` | a battle effect's layer at 16:9: does it reach the sides or stop at the view (check `wide-battle-fx-flare-reaches-the-sides`); `edges`: does a shape keep its form there (check `wide-battle-fx-shapes-keep-their-form-in-the-sides`); `hud`: the colours beside the windows at the top; `sprites`: a fighter past the view (checks `wide-battle-fx-colours-beside-the-windows-at-the-top`, `wide-battle-sprites-past-the-view-are-drawn-whole`); `joins`: an effect over the view's first and last lines (check `wide-battle-fx-crosses-the-views-first-and-last-line`) |

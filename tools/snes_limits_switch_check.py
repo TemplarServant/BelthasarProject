@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""The F1 overlay's switch "Ignore the SNES's limits" (src/settings.c CtSettingsIgnoreSnesLimits), worked by a controller.
+r"""The F1 overlay's switch "Ignore the SNES's limits" (src/platform/settings.c CtSettingsIgnoreSnesLimits), worked by a controller.
 
     python tools/snes_limits_switch_check.py
 

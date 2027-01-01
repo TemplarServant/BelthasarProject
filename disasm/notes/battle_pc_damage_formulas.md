@@ -159,7 +159,7 @@ Crono/Marle fight, i.e. the two charIds the bake covered.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
 * **C1/CE3A, the base stats (in the equipment derive).**
@@ -170,7 +170,7 @@ the comment as it stood.
       C1/CF69 for +3F..+42. This matters where the sheets come straight from CC:0000 (FD/B2DE, the demo
       battle), whose +36.. are FF placeholders.
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **The three shipped PC formulas, disassembled.** C1/E0F5 `LDA $16 / CMP #01 / BEQ (type 1) / JMP C1/E184`, then

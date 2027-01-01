@@ -462,7 +462,7 @@ Font glyph index == CT charset code (same table the name-entry keyboard uses, Ct
 Left column = FOUR stacked windows, ~48px vertical pitch, first window interior top ~y24; window left border ~x32, right border ~x160 (marble margin fills x0-31; text is indented to x48). Windows top-to-bottom: PC-slot0 (Crono), PC-slot1 (Marle), PC-slot2 (EMPTY here — its empty frame IS still drawn, matching current menu.c), TIME/GOLD.
 Party = active-party $7E2980-82 (GATO = Crono id0, Marle id1, slot2 = $80 empty). Per-panel data (already pinned, menu.h/menu.c): char sheet $7E2600 + (id&7)*0x50 -> +3 curHP, +5 maxHP, +7 curMP, +9 maxMP, +$12 LEVEL; name = the record at $7E:2C23 + 6 * id.
 
->>> GAUGE BARS — VERIFIED ABSENT (reporting the canonical truth per the no-invention mandate). There are NO proportional HP/MP fill bars anywhere in this menu. Layer isolation (BG1 text, BG2 chrome, BG3 blank, OBJ = ribbon only) shows the PC panels contain ONLY glyphs — HP and MP are rendered as right-aligned decimal cur/max pairs, identical to what src/menu.c already draws. Confirmed on BOTH menu_open_gato2 and menu_open (identical). No routine draws a bar; the "fill length maps to HP/maxHP" premise does not exist in this ROM's field main menu. If a proportional bar is still wanted it would be an INVENTION — do not add one. (Caveat per verify-negatives rule: this is the mode-1 field menu; the in-BATTLE HUD is a different module and out of scope here.)
+>>> GAUGE BARS — VERIFIED ABSENT (reporting the canonical truth per the no-invention mandate). There are NO proportional HP/MP fill bars anywhere in this menu. Layer isolation (BG1 text, BG2 chrome, BG3 blank, OBJ = ribbon only) shows the PC panels contain ONLY glyphs — HP and MP are rendered as right-aligned decimal cur/max pairs, identical to what src/core/menu/menu.c already draws. Confirmed on BOTH menu_open_gato2 and menu_open (identical). No routine draws a bar; the "fill length maps to HP/maxHP" premise does not exist in this ROM's field main menu. If a proportional bar is still wanted it would be an INVENTION — do not add one. (Caveat per verify-negatives rule: this is the mode-1 field menu; the in-BATTLE HUD is a different module and out of scope here.)
 
 >>> WHAT THE PANELS ACTUALLY HAVE THAT menu.c LACKS = a 4th "equip" row per panel (menu.c draws only 3 rows). Structure per panel (screen-x, each glyph on an 8px cell; cur/max fields RIGHT-ALIGNED; measured off Crono panel y32-63):
   Row 1 (name/LV),   Crono y32-38: name at x48 (up to 5 glyphs), "LV" label ~x96, LV value right-aligned, ones-digit cell = x144 (the '1').
@@ -688,7 +688,7 @@ RESERVE ROSTER: the Form screen also manages reserve members (chars recruited bu
 the $0F02+/$0D9C/$0DA8 panel buffers (C2/C674 reads $80/$7F, C2/C728 CMP #03 branch). At storyline 08 there
 are NO reserve chars, so the screen only reorders the 2 active members — reserve handling DEFERRED.
 
-PORTED (this pass): src/menu.c CtMenuFormSwap (= C2/C70C) + CtMenuRenderForm (layout-faithful: the 3 party
+PORTED (this pass): src/core/menu/menu.c CtMenuFormSwap (= C2/C70C) + CtMenuRenderForm (layout-faithful: the 3 party
 panels + an "Exchange" action header + the picker/pick hand markers; the exact slide-in animation + icon-grid
 pixels are the documented approximation). field.c menuScreen==5 input: Up/Down cycle occupied slots, A picks
 two members -> swap, B cancels a pick / exits to the ribbon. Validated: scripted menutest branch (menuform:

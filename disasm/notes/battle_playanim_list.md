@@ -78,7 +78,7 @@ f274-f303. Timing is graded on the logical oracle.
 The `$A012 = 2` gate (one publish every other frame) staggers the five publishes. cmb 3 and 4 (HOLD) drop
 `$A124` on their first publish; cmb 5/6/7 keep mode 1 and walk the anim.
 
-## 4. The port (src/battle.c, battleAscTick, cases 0x02 and 0x03/04/05/06/26)
+## 4. The port (src/core/battle/battle.c, battleAscTick, cases 0x02 and 0x03/04/05/06/26)
 
 `battleAscPoseArm` took `h->ascRole[t]` as a single combatant. Track 3 armed the primary (cmb 3). Track 4
 armed `ascRole[4]` = `$A018[0]` (cmb 4). Tracks 5-7 never run (C1/4BBE). So only two enemies left idle
@@ -110,9 +110,9 @@ The HEAD build before the fix differed on 236 of them.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`, verbatim; the code keeps the ROM reference and points here.
 
-* **playAnim's latch on track 4** (`src/battle.c`):
+* **playAnim's latch on track 4** (`src/core/battle/battle.c`):
 
   ```
   The latch, the hold and the 04-06 wait belong to one combatant: the track's own ($A014,X) on 0-3,

@@ -310,9 +310,9 @@ handoff is pixel-continuous (modulo the pose-bake open item) in BOTH fights.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **Op 0xE7, scroll-to (C0/3E30) in the VM** (`src/ct_vm.c`, above `Mem* me = sc->mem;`):
+* **Op 0xE7, scroll-to (C0/3E30) in the VM** (`src/core/room/ct_vm.c`, above `Mem* me = sc->mem;`):
 
   ```
   (the scroll target, 8 px units); the camera then seeks $1D0A/$1D0E toward it while the op blocks on $1D00

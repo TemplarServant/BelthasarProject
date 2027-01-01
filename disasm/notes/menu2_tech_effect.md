@@ -567,7 +567,7 @@ amt=2000  mp=10  max=20  $0DC0=05 -> disp=2000  newMP=20
 amt=5     mp=10  max=20  $0DC0=40 -> disp=20    newMP=20   FULL MP
 ```
 The max-MP cases were driven by patching **`sheet+9`** while `sheet+$41` held `FF FF` — the clamp
-followed `+9`, so `+9` is the cap the ROM reads. (This is the defect in `src/menu.c`, §5.3.)
+followed `+9`, so `+9` is the cap the ROM reads. (This is the defect in `src/core/menu/menu.c`, §5.3.)
 
 ### 4.4 THE INPUTS MOVE — the caster's MAGIC, end to end
 
@@ -613,7 +613,7 @@ T3 +2 frames: f351  7E0DBF=08 7E0F63=4600 7E2603=3800 7E0D00=26      (46, pred 4
 T4 +3 frames: f352  7E0DBF=08 7E0F63=4600 7E2603=3800 7E0D00=27      (46, pred 46)
 ```
 
-### 4.4b The MAGIC clamp is **99**, and the MP cap is **`+$09`** (the `src/menu.c` defect, isolated)
+### 4.4b The MAGIC clamp is **99**, and the MP cap is **`+$09`** (the `src/core/menu/menu.c` defect, isolated)
 
 ```
 for M in 62 63 64 6E FF; do tfx_splice … 265E=$M ; ct_probe --monitor "7E0DBF:1,7E2689:1,7E0F63:2" … ; done
@@ -632,7 +632,7 @@ saturates the derived stat at **99 (`$63`)**.
   sheet+09 = 99  sheet+41 = 7    -> newMP = 50     <- +$41 does nothing
   sheet+09 = 33  sheet+41 = 0    -> newMP = 33
 ```
-`src/menu.c:781` reads the effective max MP from `sh[0x41]|sh[0x42]<<8`. It must read `sh[9]|sh[10]<<8`.
+`src/core/menu/menu.c:781` reads the effective max MP from `sh[0x41]|sh[0x42]<<8`. It must read `sh[9]|sh[10]<<8`.
 
 ### 4.5 ALL-PARTY, measured with a spliced **Lapis** (`$CA`)
 
@@ -761,7 +761,7 @@ framebuffer pixels differing (pre-cast vs +5f): 504     <- the blinking target c
 
 ## 5. IMPLEMENTATION SPEC (in the engine's own terms)
 
-### 5.1 New state (`src/field.c`, alongside `menuItemFx` / the screen-3 arm from `menu2_tech_screen.md`)
+### 5.1 New state (`src/app/field.c`, alongside `menuItemFx` / the screen-3 arm from `menu2_tech_screen.md`)
 ```c
 int menuTechCaster;      /* $0F4D  — the caster's party slot (0..2)                                  */
 int menuTechId;          /* $0F4C  — the highlighted tech id                                          */
@@ -775,7 +775,7 @@ int menuCastWait;        /* the 10-frame pre-roll, then the 42-frame popup block
 unsigned menuRngCursor;  /* $0D00  — ++ once per frame for the WHOLE menu, not just this screen       */
 ```
 
-### 5.2 `src/menu.c` — the shared amount + apply (replaces the private half of `mItemApplyOne`)
+### 5.2 `src/core/menu/menu.c` — the shared amount + apply (replaces the private half of `mItemApplyOne`)
 ```c
 /* C2/8ECC.  amtSrc = $0DBF, nib = $0DC0, cur = $0D00.  out[0..2] = HP per target, out[3..5] = MP. */
 void CtMenuRestoreAmounts(int amtSrc, int nib, unsigned cur, int out[6]) {
@@ -828,7 +828,7 @@ void CtMenuRestoreApply(uint8_t* mem, const uint8_t* slots, int n,
 }
 ```
 
-### 5.3 `src/menu.c` — **two defects in the already-ported item path**
+### 5.3 `src/core/menu/menu.c` — **two defects in the already-ported item path**
 
 1. **`mItemApplyOne` (L779) reads the effective max MP from `sh[0x41]|sh[0x42]<<8`. The ROM reads
    `+0x09/+0x0A`** (`C2/8EBF`/`C2/8EC4`, and the `--callrom C2/8EAB` sweep in §4.3, where `+0x41` was
@@ -841,7 +841,7 @@ void CtMenuRestoreApply(uint8_t* mem, const uint8_t* slots, int n,
 
 Both are one-line fixes; neither is in scope for this dossier's own change.
 
-### 5.4 `src/menu.c` — the tech entry point (new)
+### 5.4 `src/core/menu/menu.c` — the tech entry point (new)
 ```c
 /* C2/B3E6 + C2/B4DE.  Returns: 1 cast, 0 refused (the caller plays the buzz, sound id $01). */
 int CtMenuTechUse(uint8_t* mem, const uint8_t* slots, int n,
@@ -944,7 +944,7 @@ Nothing in the spec would make the engine spend MP for an invented amount.
 | `C2/8F55` is shared by item + tech, and by nothing else | byte scan of all 4 MB for `20 55 8F` / `4C 55 8F` / `22 55 8F C2`: **exactly two** hits, `0x2B1BF` (item) and `0x2B4FC` (tech). `20 2D 8E` → 1 hit, `20 CC 8E` → 1, `20 82 8E` → 1, `20 AB 8E` → 1, `20 6C 8F` → 2 (`28F67`, `2B2D6`) | ✔ |
 | the amount formula, **both arms** | my own model, 26 cases, `--callrom C2/8ECC` (§AV.1) | **26/26 exact** |
 | the two `BIT $0DBF` in the appliers and the one at `C2/8F41` are 16-bit | raw bytes: `28E87`, `28EB0` and `28F41` all read `2C BF 0D` (`BIT` absolute) with M=16 at that point (`REP #30` at `28E83`/`28EAE`, `REP #20` at `28F36`) | ✔ |
-| sheet `+$09/$0A` is the max-MP cap, not `+$41` | `--callrom C2/8EAB` with `sheet+$41 = 63 00` and `sheet+9 = 07 00`, amount 50, MP 0 → **newMP = 7** (§AV.2) | ✔ the `src/menu.c` `sh[9]` fix is right |
+| sheet `+$09/$0A` is the max-MP cap, not `+$41` | `--callrom C2/8EAB` with `sheet+$41 = 63 00` and `sheet+9 = 07 00`, amount 50, MP 0 → **newMP = 7** (§AV.2) | ✔ the `src/core/menu/menu.c` `sh[9]` fix is right |
 | the 999 clamp is HP-only | `--callrom C2/8EAB` amount 2000 → **disp = 2000**, no clamp | ✔ |
 | `$0DBF` (tech) = the caster's derived MAGIC, clamped to 99 | 11 spliced states (§AV.3): patching `+$39` directly does nothing; patching `+$0E` moves it; `$64/$7F/$FF` all land on `$63` | ✔ |
 | `$0DBD` b7/b6/b3 and the count-`$73` loop | `romdis.py 28E2D`; `--callrom C2/8E2D` with `$0DBD = $88` returns `x=0004 y=26A0` (the loop reached party index 2) vs `x=0000 y=2600` for `$84` | ✔ |
@@ -1015,7 +1015,7 @@ mismatches: 0 of 26
   +41=99 +9=7      amt=50 mp=0  max+9=7  DC0=05 -> disp=50    newMP=7    ** the cap is +$09, not +$41 **
   NEG b7        amt=65491 mp=10 max+9=20 DC0=85 -> disp=65491 newMP=20
 ```
-The `+41=99 +9=7` row is the discriminating one the shipped `src/menu.c` fix depends on, re-run here
+The `+41=99 +9=7` row is the discriminating one the shipped `src/core/menu/menu.c` fix depends on, re-run here
 with the two candidate fields set to **different** values in the same call.
 
 ### AV.3 The caster's MAGIC really is the input (`scratchpad/menu/adv2_mag.py`, 11 spliced states)
@@ -1176,7 +1176,7 @@ evidence that separates the two.
 
 Measured: `$0DC0 = $40`, max HP 2000, cur 10 → **disp 999, newHP 1009** (not 2000). The ROM order is
 `amount := max` → `clamp 999` → `+ cur` → `clamp max`. §5.2's `mRestorePool` models this correctly.
-The **shipped** `mItemApplyOne` (`src/menu.c:773`) does not — `int nv = (kind == ITFX_FULL) ? mx :
+The **shipped** `mItemApplyOne` (`src/core/menu/menu.c:773`) does not — `int nv = (kind == ITFX_FULL) ? mx :
 cur + (amt > 999 ? 999 : amt);` short-circuits straight to `mx` — so it diverges whenever effective
 max HP > 999. §5.3 lists two defects in that function and this is a third. Unreachable while CT caps
 max HP at 999; recorded because §5.3 claims to enumerate the divergences.
@@ -1226,7 +1226,7 @@ ROM-derived, unmeasured reserve-caster refusal.)
    once for accessory `$9ABA == $A2` and twice for `$A3`, each halving being `LSR A / ADC #00`
    (round **up**), then `STA $9890`. §5.4 step 3 should say the cost is rounded up, not just
    "`CtMenuTechMp`".
-5. `--callrom … --writes` truncates its log at **64 writes** (`src/main.c:10635`), which silently
+5. `--callrom … --writes` truncates its log at **64 writes** (`src/verify/main.c:10635`), which silently
    hides the per-target stores of a full `C2/8E2D` all-party run. Use the returned `x`/`y` (they are
    the loop's last index and sheet pointer) or call the appliers individually.
 
@@ -1261,14 +1261,14 @@ the cast: no overlay, no pose, no number, and the MP spent at the heal.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **--techtest** (`src/field.c`): print C2/8ECC's amount for a fixed sweep of ($0DBF, $0DC0, $7E:0D00). The regression
+* **--techtest** (`src/app/field.c`): print C2/8ECC's amount for a fixed sweep of ($0DBF, $0DC0, $7E:0D00). The regression
   check holds the expected numbers, taken from the cartridge (`--callrom C2/8ECC`, AV.1). Cases: the ordinary Aura
   shape, two cursors 1 apart (the six rolls are consumed in reverse, so a cursor step shifts the window), the 99-magic
   ceiling, and cursors 0xFB..0xFF, where the ROM's unmasked index reads past the 256-byte table.
 
-Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/menu/menu.c`; the code keeps the ROM reference and points here.
 
-* **C2/8ECC's store on the direct page** (`src/menu.c`, above `static void mRestoreAmountsDp(uint8_t* mem, int ...`).
+* **C2/8ECC's store on the direct page** (`src/core/menu/menu.c`, above `static void mRestoreAmountsDp(uint8_t* mem, int ...`).
   C2/8ECC with its store: the six amount words land on the menu's direct page (D = 0: `STA $0022,Y`, Y = 10..0), and
   they outlive the menu -- the field takes $0920-$1DFF back at the RTL (C0/011B) and nothing below, and its own direct
   page is elsewhere. $0027, the high byte of the third word, is the battle main loop's iteration count (C1/8121 `INC

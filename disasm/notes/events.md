@@ -313,7 +313,7 @@ O=40 anchor. Build: 8.5 MB, 3031 entries. NOTE: actor *positions* come only from
 `xy`/`dotxy` init ops, so scenes that place NPCs another way (e.g. Lucca's house) pack 0
 positioned actors — a pre-existing actor-extraction gap, not a packing one.
 
-## C scene-script VM (`src/ct_vm.c`)
+## C scene-script VM (`src/core/room/ct_vm.c`)
 The scene-script interpreter is now ported to C — the foundation of a fully native (no
 Python) field engine. `pack_scripts` packs each scene's **decompressed bytecode** into the
 .dat (`CT_ASSET_SCRIPT`, 489 scripts). `CtVmResolveActors` is a faithful port of
@@ -336,7 +336,7 @@ last divergence — the move-speed op). Surfaced + fixed a latent engine.py bug 
 mid-scene rendered wrong; `tick()` now refreshes it live. The remaining layer (an SDL input
 loop in C) is the last step to a self-contained interactive C field.
 
-## Native C field (`src/field.c`, `Belthasar`)
+## Native C field (`src/app/field.c`, `Belthasar`)
 The whole field now runs in native C + SDL2 with no Python — `play.py` ported. `Belthasar
 --assets ct_assets.dat [--scene N]` opens an SDL window and per frame: reads held arrow
 keys and walks Crono with the verified sub-tile + z-plane **collision**, ticks the **C VM
@@ -412,7 +412,7 @@ instead of op time (now snapshotted). The VM changes are read-only w.r.t. the sc
 512/512 init + live-tick cross-checks against the Python engine still pass.
 
 ## C field engine (headless demo) — consumes the packed field (no ROM)
-`ct.exe --field <dat> [--scene N] [--out f.raw]` (src/main.c `runField`) drives the field
+`ct.exe --field <dat> [--scene N] [--out f.raw]` (src/verify/main.c `runField`) drives the field
 entirely from `ct_assets.dat`: it renders the scene via `CtRenderSceneFromAssets`, places
 the actors from `CT_ASSET_ACTORS` (markers), outlines the doors from `CT_ASSET_EXITS`,
 walks a player with **collision ported from the engine** (`cSolidShape` = the sub-tile
@@ -435,9 +435,9 @@ trail, and on-screen dialogue — no ROM touched. (A full native field would sti
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `struct { int len, sw; } K;`:
+* `src/core/room/move.c`, above `struct { int len, sw; } K;`:
 
   ```
   Nine handlers, all INY-driven, SEC and straight-line, varying in source, destination and store width:
@@ -458,7 +458,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   sits relative to the store.
   ```
 
-* `src/move.c`, above `static int ctVmCompare(const uint8_t* r, int mode) {`:
+* `src/core/room/move.c`, above `static int ctVmCompare(const uint8_t* r, int mode) {`:
 
   ```
   C0/6467: the comparison predicate table the conditional branches dispatch through (6307 / 6433 JSR ($6467,X),
@@ -466,10 +466,10 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   not, so the branch ops jump on SEC ("jump if not").
   Sixteen modes: 0-7 compare the 8-bit $01D9 with $01DB; 8-15 are the same predicates on the 16-bit pairs
   $01D9/$01DA vs $01DB/$01DC (each opens with REP #20: C0/64CF, 64DB, 64E7, 64F5, 6503, 6511, 6523, 652F).
-  Note: src/ct_vm.c's cmp_ masks the mode with & 7.
+  Note: src/core/room/ct_vm.c's cmp_ masks the mode with & 7.
   ```
 
-* `src/move.c`, above `static void ctVmBranchTakenAt(uint8_t* r, int base, CtHRet* h) {`:
+* `src/core/room/move.c`, above `static void ctVmBranchTakenAt(uint8_t* r, int base, CtHRet* h) {`:
 
   ```
   C0/6349: the taken-branch tail shared by ops 0x12 (630A BCS ->6349) and 0x16 (6436 BCC ->643B / 6438 BRL ->6349):
@@ -479,7 +479,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   0x16, ip+5 for op 0x13 (a two-byte immediate comparand).
   ```
 
-* `src/move.c`, above `int lo = script[(ip + 1) & 0xFFFF];         // 67A4 / 67A8`:
+* `src/core/room/move.c`, above `int lo = script[(ip + 1) & 0xFFFF];         // 67A4 / 67A8`:
 
   ```
   C0/6792 / C0/67C7: read a byte (0x48) or word (0x49) through the pointer the shared prologue C0/67A2 stages at
@@ -489,7 +489,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   679D LDX $D9 (ip+4, then INX).
   ```
 
-* `src/move.c`, above `int o1 = script[(ip + 1) & 0xFFFF];`:
+* `src/core/room/move.c`, above `int o1 = script[(ip + 1) & 0xFFFF];`:
 
   ```
   Eleven read-modify-write handlers on $7F0200 + index*2, all SEC, all three bytes except 0x60 (four):
@@ -512,7 +512,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   0x6F's count is a do-while (6C5B LSR A / 6C5C DEC $D9 / 6C5E BNE): a count of 0 shifts 256 times.
   ```
 
-* `src/move.c`, above `int o1 = script[((ip + 1) & 0xFFFF)];                    // 3D09`:
+* `src/core/room/move.c`, above `int o1 = script[((ip + 1) & 0xFFFF)];                    // 3D09`:
 
   ```
   C0/3D07: stage a colour-math transition. $0BDF is the shadow of $2131 (CGADSUB; read only at C0/A515), so
@@ -523,7 +523,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   bytes and the others three.
   ```
 
-* `src/move.c`, above `if (getenv("PORTRUN_CLAIMS")) printf("  OP0A  self=%02X tgt=%02X/n", idx, script[ip + 1]);`:
+* `src/core/room/move.c`, above `if (getenv("PORTRUN_CLAIMS")) printf("  OP0A  self=%02X tgt=%02X/n", idx, script[ip + 1]);`:
 
   ```
   C0/6254: despawn. Writes another object's state (C0/A88D then deactivates it on the bit-7 reject).
@@ -535,7 +535,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   Two bytes, ip+2, carry set. Both stores are plain assignments.
   ```
 
-* `src/move.c`, above `int tgt = script[ip + 1];        // 626D`:
+* `src/core/room/move.c`, above `int tgt = script[ip + 1];        // 626D`:
 
   ```
   C0/6269: disable an object: set bit 7 of $1000,X for the target the operand names.
@@ -546,7 +546,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   Disabling another object continues; disabling self yields the visit.
   ```
 
-* `src/move.c`, above `int val;`:
+* `src/core/room/move.c`, above `int val;`:
 
   ```
   C0/653B and C0/654E: load this object's result word $7F0A80,X, joining at C0/655C LDX $6D / STA
@@ -558,7 +558,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   The store at 655E is 16-bit either way ($7F0A80+idx and +idx+1).
   ```
 
-* `src/move.c`, above `if (op == 0x47) {`:
+* `src/core/room/move.c`, above `if (op == 0x47) {`:
 
   ```
   C0/66B2..6790: the button-branch family, seventeen slots and two shared tails, each testing one bit of one
@@ -571,7 +571,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   0x47 is not a branch: C0/6788 stores the operand to $016B and falls into the 6784 tail.
   ```
 
-* `src/move.c`, above `r[0x0154] = (uint8_t)(r[0x0154] | (op == 0x2A ? 0x04 : op == 0x2B ? 0x08 : 0x10));   // 3ED8`:
+* `src/core/room/move.c`, above `r[0x0154] = (uint8_t)(r[0x0154] | (op == 0x2A ? 0x04 : op == 0x2B ? 0x08 : 0x10));   // 3ED8`:
 
   ```
   C0/3ED6 / 3EDE / 3EE2: set a bit in $0154. Three entries into one tail:
@@ -582,7 +582,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   Op 0xDA tests bit 0 of the same latch and TRBs it on completion.
   ```
 
-* `src/move.c`, above `int d = r[0x12001 + ((ip + 1) & 0xFFFF)];`:
+* `src/core/room/move.c`, above `int d = r[0x12001 + ((ip + 1) & 0xFFFF)];`:
 
   ```
   C0/62B5: jump forward. 62C2 TXA takes X = ip+1 (the operand's own address) and 62C4 ADC $D9 adds the
@@ -593,7 +593,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
     62C6 AA TAX / 62C7 E2 20 SEP #20 / 62C9 38 SEC / 62CA 60 RTS
   ```
 
-* `src/move.c`, above `int px = r[0x12001 + ((ip + 1) & 0xFFFF)] | (r[0x12001 + ((ip + 2) & 0xFFFF)] << 8);`:
+* `src/core/room/move.c`, above `int px = r[0x12001 + ((ip + 1) & 0xFFFF)] | (r[0x12001 + ((ip + 2) & 0xFFFF)] << 8);`:
 
   ```
   C0/4C27: place at an absolute pixel position. Five bytes; both coordinates are 16-bit reads:
@@ -605,7 +605,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   $1801/$1881 directly and fills $1800/$1880 with its literals).
   ```
 
-* `src/move.c`, above `if (r[0x0117] & 0x01) { h.ip = ip; h.carry = 0; h.ok = 1; break; }          // 3A87 -> 3AAA`:
+* `src/core/room/move.c`, above `if (r[0x0117] & 0x01) { h.ip = ip; h.carry = 0; h.ok = 1; break; }          // 3A87 -> 3AAA`:
 
   ```
   C0/3A83: a request/ack rendezvous on $0117/$0118 bit 0. Three bytes, always CLC; only one arm moves the IP:
@@ -616,7 +616,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   The ack is raised inside bank $C0 (LDA #01 / TSB $18 at C0/18BF and C0/18D4).
   ```
 
-* `src/move.c`, above `int v = r[0x12001 + ((ip + 1) & 0xFFFF)];          // 3CD2`:
+* `src/core/room/move.c`, above `int v = r[0x12001 + ((ip + 1) & 0xFFFF)];          // 3CD2`:
 
   ```
   C0/3CD0: screen fade / brightness. Two bytes, CLC on both arms, selected on the operand's low nibble:
@@ -626,7 +626,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   Both exits are ip+2 (3CD6 INX runs before the split). $0119 is the screen brightness.
   ```
 
-* `src/move.c`, above `int o1 = r[0x12001 + ((ip + 1) & 0xFFFF)];         // 6B7A`:
+* `src/core/room/move.c`, above `int o1 = r[0x12001 + ((ip + 1) & 0xFFFF)];         // 6B7A`:
 
   ```
   C0/6B76 and C0/6BA4: set and clear a bit in the global flag page. Three bytes: operand 1 selects the bit,
@@ -639,11 +639,11 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   The index is the whole low nibble. $FF20 is `01 02 04 08 10 20 40 80 FE FD FB F7 EF DF BF 7F` and $FF28
   starts at its ninth byte, so $FF28[8..15] runs into `00 00 01 00 02 00 03 00`: a low nibble >= 8 makes 0x65
   OR with an AND mask and 0x66 AND with 0-3, as in the ROM.
-  The sixteen mask bytes are constants in src/move.c (`ctVmBitMask`): `ct_assets.dat` holds the eight at $FF20 alone, and
+  The sixteen mask bytes are constants in src/core/room/move.c (`ctVmBitMask`): `ct_assets.dat` holds the eight at $FF20 alone, and
   a clear mask read as 0 wiped the byte in a game with no dump. No script indexes past 7 (`ct.exe --sweepbits`).
   ```
 
-* `src/move.c`, above `int sc = r[0x12001 + ((ip + 1) & 0xFFFF)];        // 3FB1`:
+* `src/core/room/move.c`, above `int sc = r[0x12001 + ((ip + 1) & 0xFFFF)];        // 3FB1`:
 
   ```
   C0/3FAF: the screen-mode op. 3FB7 CMP #90 / 3FB9 BCS ->4000 splits it:
@@ -655,7 +655,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   $01DF = subcmd is written first on every call, so the trapped arms commit it too.
   ```
 
-* `src/move.c`, above `if (r[0x1D00] == 0) {`:
+* `src/core/room/move.c`, above `if (r[0x1D00] == 0) {`:
 
   ```
   C0/3E30: a three-state op on the counter $1D00, each arm with its own IP:
@@ -665,7 +665,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
     otherwise  -> 3E38: clear the counter and advance three bytes, SEC.
   ```
 
-* `src/move.c`, above `r[0x1A81 + r[0x12001 + ((ip + 1) & 0xFFFF)]] = (uint8_t)(op == 0x7C ? 0x01 : 0x00);`:
+* `src/core/room/move.c`, above `r[0x1A81 + r[0x12001 + ((ip + 1) & 0xFFFF)]] = (uint8_t)(op == 0x7C ? 0x01 : 0x00);`:
 
   ```
   C0/4CEC and C0/4CF9: the other-object entries into the 4CD9 tail. They TAX an operand, so the store lands
@@ -675,7 +675,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   Two bytes each (the extra INY), and the tail's CLC yields the visit as for self.
   ```
 
-* `src/move.c`, above `int dst = r[0x12001 + ((ip + 1) & 0xFFFF)] | (r[0x12001 + ((ip + 2) & 0xFFFF)] << 8);  // 684A`:
+* `src/core/room/move.c`, above `int dst = r[0x12001 + ((ip + 1) & 0xFFFF)] | (r[0x12001 + ((ip + 2) & 0xFFFF)] << 8);  // 684A`:
 
   ```
   C0/6846: copy an inline script blob to WRAM. Two arms differing in one byte (6872 MVN $7F,$7F vs 6897 MVN

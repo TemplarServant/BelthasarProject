@@ -175,7 +175,7 @@ freely — confirming the top ring never freezes.
 
 ## PART 2 — IMPLEMENTATION SPEC
 
-Two pieces: **(A)** the selector in `--newgame`; **(B)** the Wait gate in `CtBattleTick` (`src/battle.c`).
+Two pieces: **(A)** the selector in `--newgame`; **(B)** the Wait gate in `CtBattleTick` (`src/core/battle/battle.c`).
 
 ### (A) Battle-Mode selector (new-game, before naming)
 
@@ -244,7 +244,7 @@ Repro command lines:
 
 ## ADDENDUM — implementation (PART A: the selector) + 3 new oracle facts
 
-Implements PART 2(A) in `src/data/atbsel.h` (baked) + `src/field.c` (flow) + `src/ct_vm.c`/`.h` (the flag write
+Implements PART 2(A) in `src/data/atbsel.h` (baked) + `src/app/field.c` (flow) + `src/core/room/ct_vm.c`/`.h` (the flag write
 + its carry across scene transitions). Three facts left open above are now pinned, all fresh `--monitor`
 probes on `saves/battle_re/atb_vram.state` (the same source state PART 1 used):
 
@@ -253,13 +253,13 @@ probes on `saves/battle_re/atb_vram.state` (the same source state PART 1 used):
 "0:6,20:2,0:10"` (DOWN alone) → **also** `$0054` 0→1, same writer. From row1, DOWN→0 and UP→0 (both
 directions land on the other row). This is the expected property of a 2-item **circular** neighbor graph
 (`$7E9380`/`C2/E267`, S1.3): a single step in EITHER direction around a 2-node cycle lands on the other
-node, so UP and DOWN are behaviorally identical here — not a bug, not asymmetric. `src/field.c` implements
+node, so UP and DOWN are behaviorally identical here — not a bug, not asymmetric. `src/app/field.c` implements
 this as a plain toggle (`atbSelRow = 1 - atbSelRow`) on either edge, byte-exact to both observed directions.
 
 **2. B is INERT (was "if unprobed, mark OPEN" — now probed).** `--monitor
 "0054:1,0067:1,0A00:1,2990:1,0068:1,0D13:1" --input "0:6,1:2,0:20" --diff` (B = bit 0x01): **zero** rows
 printed after f0 — all six watched cells (cursor, screen id, menu mode, the config flag, the substate byte,
-the sub-phase byte) unchanged over 26 frames. `src/field.c` wires no key for B on this screen (a documented
+the sub-phase byte) unchanged over 26 frames. `src/app/field.c` wires no key for B on this screen (a documented
 no-op, matching the ROM exactly — implementing "B does nothing" as no code IS the byte-exact implementation).
 Left/Right re-confirmed inert the same way (`$0054`/`$2990` unchanged under `40:2`/`80:2`).
 
@@ -281,7 +281,7 @@ disassembly quoted in §1.4 (`C2/E258 TRB $2990`) is authoritative for the clear
 
 ### The bake (`src/data/atbsel.h`, `tools/_gen_atbsel.py`)
 
-Unlike the naming screen (dynamic typed content → font/tile composite, `tools/gen/ct_namewin.py` + `src/menu_name_pic.c`),
+Unlike the naming screen (dynamic typed content → font/tile composite, `tools/gen/ct_namewin.py` + `src/render/menu_name_pic.c`),
 this screen has exactly **two static states** (cursor row 0 or 1), so it bakes as a literal indexed-color
 **full-frame capture** — guaranteed byte-exact because it IS the oracle's own composited framebuffer, not a
 re-derivation. Measured: only **76 distinct RGB colours** across both frames, and only a **168×81 rect**
@@ -291,7 +291,7 @@ re-derivation. Measured: only **76 distinct RGB colours** across both frames, an
 capture (`tools/_gen_atbsel.py --verify`). Captures: ROW0 `--btnscript "0:8"` (0-diff vs 20f — stable
 immediately); ROW1 `--btnscript "0:6,20:2,0:40"` (settles f30, +margin per fact 3 above).
 
-### The flow (`src/field.c`)
+### The flow (`src/app/field.c`)
 
 There is no separate field-VM op for this screen (open question above) — our engine's naming screen is
 ALREADY the field-VM's own modal-overlay pattern (triggered by `CtSceneNaming`, rendered as a full-frame
@@ -307,7 +307,7 @@ machinery and `FADE_STEP` — the transition TIMING itself isn't oracle-derived,
 this reuses an already-established value rather than inventing a new one). Headless (`--selftest`) skips
 straight to "live" and auto-resolves the same frame it would otherwise wait for input (see CT_ATBSEL below).
 
-### The flag write + its carry (`src/ct_vm.c`/`.h`)
+### The flag write + its carry (`src/core/room/ct_vm.c`/`.h`)
 
 `CtSceneSetAtbMode(sc, active)` — the C2/E24C TSB/TRB semantics, byte-exact (only bit6 touched). Persistence
 across a scene transition needed its OWN carry mechanism, `CtSceneSetCarryConfig`/`g_carryConfig2990`,
@@ -387,7 +387,7 @@ tools/_gen_atbsel.py --verify` (0/57344).
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-From `src/field.c` (the ATB selector's host drawing).
+From `src/app/field.c` (the ATB selector's host drawing).
 
 * **The baked screen.** Two static oracle-captured states (cursor row 0 ACTIVE, row 1 WAIT) baked as indexed full
   frames (src/atbsel.h); row 1 = row 0 with a small override patch (the description text and the hand cursor). `row`
@@ -408,7 +408,7 @@ From `src/field.c` (the ATB selector's host drawing).
 ## 2026-12-14: the bake is retired -- the selector drawn from the ROM
 
 `src/data/atbsel.h` (and its generator `tools/gen/atbsel.py`, recipe `atb_vram`) is gone; the sections above that
-describe the bake are history. `CtMenuDrawAtbSel` (src/menu_config_pic.c) draws screen $0D's selector the way C2/E576 builds it:
+describe the bake are history. `CtMenuDrawAtbSel` (src/render/menu_config_pic.c) draws screen $0D's selector the way C2/E576 builds it:
 
 - BG1: the display list `$FF:C429` (C2/ED31's ops): op 08 base $2E00, op 06 string 0x24 (`$FF:C8C4`) at (0x0A, 3),
   flag 0x80 -- the title (characters 0x180-0x1A3, 4bpp from `$FF:F008`, MVN'd to $7E:3600 = VRAM $1800), the subtitle

@@ -4422,7 +4422,7 @@
       "present_when_recorded": true
     },
     {
-      "path": "src/battle.c",
+      "path": "src/core/battle/battle.c",
       "kind": "unknown",
       "regenerable": false,
       "how": "Auto-added from regress_checks.json; fill in provenance.",
@@ -4437,7 +4437,7 @@
       "present_when_recorded": true
     },
     {
-      "path": "src/ct_vm.c",
+      "path": "src/core/room/ct_vm.c",
       "kind": "unknown",
       "regenerable": false,
       "how": "Auto-added from regress_checks.json; fill in provenance.",
@@ -4486,7 +4486,7 @@
       "present_when_recorded": true
     },
     {
-      "path": "src/field.c",
+      "path": "src/app/field.c",
       "kind": "unknown",
       "regenerable": false,
       "how": "Auto-added from regress_checks.json; fill in provenance.",
@@ -4506,7 +4506,7 @@
       "present_when_recorded": true
     },
     {
-      "path": "src/title_intro.c",
+      "path": "src/core/stages/title_intro.c",
       "kind": "unknown",
       "regenerable": false,
       "how": "Auto-added from regress_checks.json; fill in provenance.",
@@ -4524,7 +4524,7 @@
       "present_when_recorded": true
     },
     {
-      "path": "src/title_figs.c",
+      "path": "src/core/stages/title_figs.c",
       "kind": "unknown",
       "regenerable": false,
       "how": "The title's figures, in the repository.",
@@ -4536,7 +4536,7 @@
       "present_when_recorded": true
     },
     {
-      "path": "src/title_pic.c",
+      "path": "src/render/title_pic.c",
       "kind": "unknown",
       "regenerable": false,
       "how": "The title's drawer, in the repository.",
@@ -4550,7 +4550,7 @@
       "present_when_recorded": true
     },
     {
-      "path": "src/world.c",
+      "path": "src/core/world/world.c",
       "kind": "unknown",
       "regenerable": false,
       "how": "Auto-added from regress_checks.json; fill in provenance.",

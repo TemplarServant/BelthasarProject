@@ -25,7 +25,7 @@ After: 1055/1056.
 ## 2. The arena is drawn with that CGRAM (item #2, the render)
 
 The arena is the field's BG. The field's frames bake it from the page (`CtFieldSceneSetCgram`, C0/712E's upload); the
-battle's frames froze it at the field's last CGRAM, and the battle's palette records (FD/E39C, `src/objslot.c`, writing
+battle's frames froze it at the field's last CGRAM, and the battle's palette records (FD/E39C, `src/core/room/objslot.c`, writing
 the page word by word) reached it as ONE factor per 16-word palette (`palK`), palette 1's applied to the whole
 composite — "the port's BG composite has no per-palette split", which was never true: the bake is palette-indexed.
 

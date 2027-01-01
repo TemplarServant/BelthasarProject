@@ -22,16 +22,16 @@ CALLS = re.compile(r'\b(time|clock|rand|srand|random|drand48|rand_r|gettimeofday
                    r'SDL_GetTicks|SDL_GetTicks64|SDL_GetPerformanceCounter|mach_absolute_time)\s*\(')
 # (file relative to src/, enclosing function, token): the host's own clock, never the game's state.
 ALLOWED = {
-    ('field.c', 'hostNowMs', 'SDL_GetPerformanceCounter'),     # the presentation's pacing (hostPace): frame k due at T0 + k/60 s
-    ('field_load.c', 'fieldDebugLogCapture', 'time'),         # the debug log's timestamp (ct_debug_log.txt)
-    ('crash_report.c', 'reportHead', 'time'),                 # the crash report's timestamp (ct_crash.txt, after a fault)
-    ('harness_seq.c', 'runRacePicCmp', 'clock'),               # RACEPICCMP_BENCH: the compositor's time a frame (a harness)
-    ('field.c', 'hostCursorEvent', 'SDL_GetTicks'),            # the mouse cursor's idle hide (the window, not the game)
-    ('field.c', 'hostCursorUpdate', 'SDL_GetTicks'),
-    ('field.c', 'fieldOptionsModal', 'SDL_GetTicks'),          # the F1 overlay's close restarts the cursor's idle time
-    ('launcher_ui.cpp', 'saveShot', 'SDL_GetTicks'),           # the launcher's own screen (no game running)
-    ('ct_world.c', 'main', 'SDL_GetTicks'),                    # ct_world, the world viewer (its own program)
-    ('viewer.c', 'main', 'SDL_GetTicks'),                      # ct_viewer (its own program)
+    ('app/field.c', 'hostNowMs', 'SDL_GetPerformanceCounter'),     # the presentation's pacing (hostPace): frame k due at T0 + k/60 s
+    ('app/field_load.c', 'fieldDebugLogCapture', 'time'),         # the debug log's timestamp (ct_debug_log.txt)
+    ('platform/crash_report.c', 'reportHead', 'time'),                 # the crash report's timestamp (ct_crash.txt, after a fault)
+    ('verify/harness_seq.c', 'runRacePicCmp', 'clock'),               # RACEPICCMP_BENCH: the compositor's time a frame (a harness)
+    ('app/field.c', 'hostCursorEvent', 'SDL_GetTicks'),            # the mouse cursor's idle hide (the window, not the game)
+    ('app/field.c', 'hostCursorUpdate', 'SDL_GetTicks'),
+    ('app/field.c', 'fieldOptionsModal', 'SDL_GetTicks'),          # the F1 overlay's close restarts the cursor's idle time
+    ('platform/launcher_ui.cpp', 'saveShot', 'SDL_GetTicks'),           # the launcher's own screen (no game running)
+    ('verify/ct_world.c', 'main', 'SDL_GetTicks'),                    # ct_world, the world viewer (its own program)
+    ('verify/viewer.c', 'main', 'SDL_GetTicks'),                      # ct_viewer (its own program)
 }
 FUNC = re.compile(r'^[A-Za-z_][\w \*\t]*?\b([A-Za-z_]\w*)\s*\([^;{}]*\)\s*\{?\s*$')
 

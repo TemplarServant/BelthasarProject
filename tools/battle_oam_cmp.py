@@ -5,7 +5,7 @@ r"""The fight's OAM as the ROM builds it from the port's state, against the OAM 
                                                                 #        tonic attack-with-marle (default: all)
 
 Step 0 of disasm/notes/battle_oam_build.md sec. 4 (a check, no pixel): the port's side is Belthasar's
-CT_BATTLE_OAMBUILD -- at each NMI head the mirror $0700-$091F built by src/battle_oam.c (the park CE/F066 and the
+CT_BATTLE_OAMBUILD -- at each NMI head the mirror $0700-$091F built by src/render/battle_oam.c (the park CE/F066 and the
 compose CF/E83A, ported) from the state the port kept at its compose -- and the cartridge's is the PPU's OAM after each
 frame (ct.exe --monitor O0:544: what CF/E300's DMA put there). The fights are tools/battle_ab.py's (GATO's arena from
 saves/battle_re/gato_wait.state, a party and a drive poked/pressed on both sides alike).

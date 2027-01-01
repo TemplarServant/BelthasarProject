@@ -139,7 +139,7 @@ battle-lost-fight-continues-vs-oracle (tools/battle_lost_continue_cmp.py), every
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 * **The defeat sequence C1/813F-8164, frame by frame (above `battleFleeStageTick`).**
 
@@ -154,7 +154,7 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
     8164       JMP C1/8423: the end tail (C1/EAE8, C1/B442's writeback, `$29AD`)      (D+81)
   ```
 
-* **The host's battle compose and the defeat's picture** (`src/field.c`). Battle compose: in battle the field object
+* **The host's battle compose and the defeat's picture** (`src/app/field.c`). Battle compose: in battle the field object
   layer is replaced by the combatant stance; the module wipes the field object arrays at boot (C1:CE04), so no field
   sprite survives in battle (battle_stance.md addendum (1)). So skip the field sprite draw and the occluder stencil
   pass and draw the stance instead (below). True in the interactive battlePhase and on the headless --battletest

@@ -57,7 +57,7 @@ running the grader rather than by reading:
 | `move.c` CC17-CDBE "NOT PORTED, deliberately: the TILE half" | **LANDED** | `ctAnimBlit` / `ctAnimAppend` / `ctAnimTemplate`. `--sweepcad9` compares `$7F:3800-3FFF`, `$7F:4802+` and `$0940-$09B3`: 165888/165888, `0 class1/2-tilehalf`. Mis-scaling the blit's tile offset one bit → **8704 mismatches**, so it is graded, not merely present. |
 | `move.c` CF5F/D2C9/D33C "NOT PORTED: the tile halves" | **LANDED** | the same three, reached through the `$1B00,X` pass selector; the `CtBlitSeg` descriptors sit ten lines below the comment that denied them. |
 | `move.c` 0xE8 "the #1 unported opcode" | **LANDED (handlers)** | its own body already said "byte-exact and graded"; what is unmodelled is the DRIVER, which is §4's permanent floor, not a gap. |
-| `move.c` `C0/A26B` / `C0/A2CE` "BOTH UNPORTED" | **REALLY OPEN, and correctly worded** | they ARE ported — in `src/ct_vm.c` (`[[ct-field-party-follower]]`). `move.c`'s runner is the SECOND VM in the tree (`[[ct-ab-scene254-lockstep]]`) and still traps. Wiring one to the other is its own item, not a comment fix. |
+| `move.c` `C0/A26B` / `C0/A2CE` "BOTH UNPORTED" | **REALLY OPEN, and correctly worded** | they ARE ported — in `src/core/room/ct_vm.c` (`[[ct-field-party-follower]]`). `move.c`'s runner is the SECOND VM in the tree (`[[ct-ab-scene254-lockstep]]`) and still traps. Wiring one to the other is its own item, not a comment fix. |
 
 `C0/C73A` was the fourth item examined and was genuinely open; it is now done (above). Marker counts
 after the pass: `move.c` 13 → 12, `main.c` 18 → 15.
@@ -150,7 +150,7 @@ bytes, two dispatches around the `JSL $C2:0009`, and `$0131` is the **page-vs-li
 break waits for a press only when `$31` has already reached 3 (`21CB`), so the engine counts lines to
 four and never asks "is there more text". The port already hand-writes this routine's *effects*
 (`CtSceneTextboxRevealDone` is literally `21D8` + `21C2`). What blocks `$0131` is that
-`src/field.c` ends the reveal with `CtSceneTextboxRevealDone(f.vm, tbMore ? (isChoice ? 0x0B : 0x05)
+`src/app/field.c` ends the reveal with `CtSceneTextboxRevealDone(f.vm, tbMore ? (isChoice ? 0x0B : 0x05)
 : 0x00)` — **the host DECIDING a control code**, a heuristic standing in for a ROM byte — because the
 text model normalises the codes into `'
 '` / `''` / `TB_IND` and `05` vs `07` (and `09/0A` vs
@@ -175,7 +175,7 @@ The largest single coherent block left, and the one that keeps other sweeps from
 * ~~`C0/C73A`~~ — **DONE (2026-09-11)**, and the item's premise was wrong twice. Its carry is not
   underivable, only data-dependent (path A's last `ADC $C5`, paths B/C's last `ADC #0008`); and class
   3 is **six groups of four — 24 pieces, not 16**, so the `(class & 3) + 1` entry count the draw pass
-  and `src/oam.c` both used would have been wrong the moment class 3 reached a draw list. `C0/B5AF`
+  and `src/render/oam.c` both used would have been wrong the moment class 3 reached a draw list. `C0/B5AF`
   *is* class 3's draw arm (six high bytes, `+$60`), not a dead end. `--sweepdrain` 144 → **192/192**
   with `emitters-left-unported` at 0; `--sweepdraw` 162 → **270/270** with class 3 in `CLSPAT`, which
   is what grades the 1/2/3/6 table. 6 mutations, 6 killed. See `anim_drain_cad9.md` §15.
@@ -272,9 +272,9 @@ There is no caller: `C2/2FDA` is state 1's body inside `C2/2F94`, **the music-zo
 not called by name at all — the generic ambient dispatcher `C2/0535` loads a block's CLASS WORD (+0)
 and uses it *as* the handler address, so the music machine is simply the block carrying `$2F94`
 (block 14, `$7E:0EB0`, on world 0). That is why no `JSR $2FDA`, no `JSL`, and no word `2FDA` anywhere
-in bank `$C2` exists to find. `src/world.c:142` has the four-state cycle and
-`src/world.c:942` runs it live under the dispatcher's own contract (CLC bumps `+3`, SEC kills the
-class word); the ENTRY path `C2/2F0F-2F49` is `src/field.c:440`.
+in bank `$C2` exists to find. `src/core/world/world.c:142` has the four-state cycle and
+`src/core/world/world.c:942` runs it live under the dispatcher's own contract (CLC bumps `+3`, SEC kills the
+class word); the ENTRY path `C2/2F0F-2F49` is `src/app/field.c:440`.
 ⭐ What was actually missing was the **grading**: `sweepowmusic-zone-switch` and
 `sweepowregion-music-zoning` were two green micro-execution sweeps with **zero declared mutations**,
 so nothing proved they were still wired to the code. The mutations their notes described had been run
@@ -284,7 +284,7 @@ still report the same song, and the histogram over all 6144 cells of world 0 is 
 
 ### Phase E — boot, title, and the long tail
 
-* `src/boot.c`'s `$FD:C000` stub (the only real TODO in the tree besides one in `field.c`).
+* `src/core/boot.c`'s `$FD:C000` stub (the only real TODO in the tree besides one in `field.c`).
 * the title screen's mode-2 logo phase and the intro animation before it.
 * `C0/17A0-1866` (DP-`$1D00` zoom/camera variants + `JSL FD/FFF7 -> FD/E39C`).
 * `$7F:1CC8` door-list replay (`C0/28E1`, called from `C0/18C4` right after the battle-return ack the

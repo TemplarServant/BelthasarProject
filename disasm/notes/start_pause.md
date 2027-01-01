@@ -35,8 +35,8 @@ Consequences, each measured on the rule's cartridge:
 
 `$0151` keeps the Start that began the pause, not the one that ended it: C0/0097-009F had run already in that pass.
 
-Port: `src/field_flow.c` fieldPauseInput. The paused frames are the held ones the menus' fades use (`fieldHeld`, menuPhase
-MENU_PHASE_PAUSE); on an exit's black frame `src/field.c` takes the commit after the poll (`exitDue`).
+Port: `src/app/field_flow.c` fieldPauseInput. The paused frames are the held ones the menus' fades use (`fieldHeld`, menuPhase
+MENU_PHASE_PAUSE); on an exit's black frame `src/app/field.c` takes the commit after the poll (`exitDue`).
 
 ## A fight: D1/E80C and CD/3E44
 
@@ -63,7 +63,7 @@ pause acts on the frame it ends.
 The pause begins at the END of an NMI's service, so that frame's service is whole (a damage number takes its step) and the
 main loop's iteration it owes runs on the frame the pause ends.
 
-Port: `src/battle.c` battlePauseFrame. battleTickBody ends at the compose, the service's last step; battleTickMain is the main
+Port: `src/core/battle/battle.c` battlePauseFrame. battleTickBody ends at the compose, the service's last step; battleTickMain is the main
 loop's iteration, held back by the press's frame and run by the one that ends the pause. In an action the script is still
 ticked with the service half, so it is one step ahead of the cartridge's while the pause stands; nothing on the screen shows it.
 
@@ -75,7 +75,7 @@ they add as it holds the rest. Three things did not stand:
 - an object only the widescreen's sides (or the display's extra lines) show has its own animation clock, which ran on
   (`fieldWideLatchFrame`, `fieldTallObjsFill`: held with the loop now);
 - the frames between place the camera and the figures a fraction behind the drawn frame, and slid on for five frames after
-  Start (`hostPauseHold` in src/field.c keeps the places of the pause's first frame);
+  Start (`hostPauseHold` in src/app/field.c keeps the places of the pause's first frame);
 - a fight's sides took `$2100` twice, a quarter of the light beside the view's half; any fade of a fight had it.
 
 `python tools/pause_mods_check.py`: the picture at three moments of every frame's slot, 4x, and the wide picture. One picture in

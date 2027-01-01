@@ -22,7 +22,7 @@ with its real palette (no need for the data to be on-screen).
 ## Compression rule
 `bitmap_index <= 6` → the **7 playable characters**, graphics stored
 **uncompressed**. `bitmap_index > 6` → NPC/enemy graphics, **LZ-compressed**
-(`src/lz.c` / `assets/lz.py`).
+(`src/assets/lz.c` / `assets/lz.py`).
 
 ## Sprite assembly (chip → frame composition)
 A raw decoded tile sheet is a 16-wide "chip sheet"; the recognizable sprite is

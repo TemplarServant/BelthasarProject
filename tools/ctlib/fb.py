@@ -4,9 +4,9 @@ Three capture formats exist in this repo:
   1. oracle fb (ct.exe --peek .fb / <peek>.bin): 512x480, 4 bytes per pixel
      [pad, B, G, R] (R at +3), 983040 bytes. It is a 2x pixel-doubled image,
      so the visible frame is every other column (2*x) and row (2*y) -> 256x240.
-  2. Belthasar shot (--shot / CT_OWBOAT_SHOT / .pan.raw, src/field.c):
+  2. Belthasar shot (--shot / CT_OWBOAT_SHOT / .pan.raw, src/app/field.c):
      [u32le w][u32le h][w*h*3 RGB rows]  (e.g. SHOT.raw = 256x224).
-  3. ct_world WORLD_SHOT (src/ct_world.c): [u16le w][u16le h][w*h*3 RGB rows].
+  3. ct_world WORLD_SHOT (src/verify/ct_world.c): [u16le w][u16le h][w*h*3 RGB rows].
 
 API:
   load(path)              -> (w, h, rgb bytes), format auto-sniffed by size

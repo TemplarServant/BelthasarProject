@@ -2,7 +2,7 @@
 
 CT compresses graphics, maps and other bulk data with a custom LZ, reverse
 engineered by Michael Springer ("Evil Peer", author of Temporal Flux). Ported to
-C (`src/lz.c`) and Python (`assets/lz.py`) from the canonical algorithm (as in
+C (`src/assets/lz.c`) and Python (`assets/lz.py`) from the canonical algorithm (as in
 CTViewer's `util/lz_decompress.rs`).
 
 ## Format

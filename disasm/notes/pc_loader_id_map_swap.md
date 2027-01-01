@@ -27,7 +27,7 @@ carries the HIGHER id (4) and the LATER one (`4204`, op 0x6A) the lower (3). Eve
 order — which is precisely the shape that invites arithmetic on the opcode and gets exactly two of
 the seven wrong.
 
-`src/move.c`'s graded arm already had this right, in a table, with a comment warning about it:
+`src/core/room/move.c`'s graded arm already had this right, in a table, with a comment warning about it:
 
 ```c
 static const struct { int op, id; } PCIMM[7] = {
@@ -42,7 +42,7 @@ static const struct { int op, id; } PCIMM[7] = {
 
 Two other copies of the map existed, and **both** had the swap:
 
-* `src/ct_vm.c` `pcSprite()` — the LIVE VM: `case 0x68: return 3; case 0x6A: return 4;`
+* `src/core/room/ct_vm.c` `pcSprite()` — the LIVE VM: `case 0x68: return 3; case 0x6A: return 4;`
 * `assets/script.py` `_PC` — the PACKER: `{... 0x68: 3, 0x6A: 4 ...}`
 
 `--vm` compares the first against a table built by the second. **A check whose reference is derived
@@ -98,7 +98,7 @@ against the ROM directly, or the pair can drift together.
 
 * **The other hand-written table in the packer was audited, and it is clean.** `assets/script.py`'s
   only other one is `OPLEN` (the script op lengths, built by the `_set(n, …)` calls). Compared
-  opcode by opcode against `src/ct_vm.c`'s `OPLEN[256]`, excluding the eight the engine's `opLen()`
+  opcode by opcode against `src/core/room/ct_vm.c`'s `OPLEN[256]`, excluding the eight the engine's `opLen()`
   special-cases as variable-length: **239 opcodes in common, 0 disagreements**, and 17 opcodes the
   packer has no length for at all (`01 2E 4E 88 93 9B BE BF C6 DB E9 EF …`).
 

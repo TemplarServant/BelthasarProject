@@ -93,9 +93,9 @@ END waits for the ShowDamage FX to complete (+ ~5-7 f), so `HP write = (op-50 fi
 
 ---
 
-## (c) IMPLEMENTATION SPEC for our C engine (`src/battle.c`) — mandate-safe, minimal
+## (c) IMPLEMENTATION SPEC for our C engine (`src/core/battle/battle.c`) — mandate-safe, minimal
 
-**Diagnosis of our bug.** Our `battleAdvanceAction` (src/battle.c ~L1177) spawns the popup INSIDE the visual-strike
+**Diagnosis of our bug.** Our `battleAdvanceAction` (src/core/battle/battle.c ~L1177) spawns the popup INSIDE the visual-strike
 block, at `rel >= strikeRel` (Crono 29 / Marle 67 / GATO 27), and applies HP at `rel >= spanRel` (the span end,
 125/146/157/224). So our popup dies at `strikeRel + CT_FX_LIFETIME(56)` and the HP write is FAR later:
 

@@ -5,7 +5,7 @@ r"""The frames between (a mod) of the sequence stages that draw their own art pa
 
 Entry 3 (`FF 23`, the Blackbird) with the scene adjustments, or with --steam the Steam margins (the player's own
 ct_wide.dat), and entry 6 (`FF 26`, the Epoch into Lavos's shell) in any widescreen draw what lies past the 256 columns
-from src/scene_art.c, asked by the stage's compositor (seq_pic.h g_seqPicArt). The story's run into the stage is played at
+from src/mods/scene_art.c, asked by the stage's compositor (seq_pic.h g_seqPicArt). The story's run into the stage is played at
 16:9 twice through the port's own present, every presented picture dumped (CT_WIDESHOTS):
 
   1. with CT_SEQBETWEENCHECK=1: every stage frame redrawn at t = 256, 128 and 0 (and at 4x), the art asked again under

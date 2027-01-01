@@ -13,7 +13,7 @@ Scenario RAM: `$AF02 = 5E 5E 5E FF` (three Hetakes, enemy id `0x5E`), enemies = 
 
 | half of the report | reproduced? | verdict |
 |---|---|---|
-| **"do not even move"** (never move) | **YES, deterministically** | **REAL BUG, byte-derived.** The Hetake's AI arms movement **mode `0x0E`**. The ROM maps mode → class through **`CC/FBAB`** and dispatches **`JSR ($3760,X)`**; `0x0E` → class **5** → handler **`C1/3BC2`**. Our `battleMoveTick` hard-codes `mvMode==1 → approach` / `mvMode==6 → return` and silently ignores every other mode, so the Hetakes never take a single walking step outside their own attack lunge. `src/battle.c:4167-4170`. |
+| **"do not even move"** (never move) | **YES, deterministically** | **REAL BUG, byte-derived.** The Hetake's AI arms movement **mode `0x0E`**. The ROM maps mode → class through **`CC/FBAB`** and dispatches **`JSR ($3760,X)`**; `0x0E` → class **5** → handler **`C1/3BC2`**. Our `battleMoveTick` hard-codes `mvMode==1 → approach` / `mvMode==6 → return` and silently ignores every other mode, so the Hetakes never take a single walking step outside their own attack lunge. `src/core/battle/battle.c:4167-4170`. |
 | **"they never attack"** (never attack) | **NO — not reproduced as a turn-selection defect** | In the oracle **and** in our engine all three Hetakes take turns and all three land attacks. Frame-by-frame evidence in §D. The parent lane's lead ("`AE93=01` every time ⇒ the same seat acts forever") is a **misread**: `$AE93` is the attack **A/B selector** (`C1/AD02`, `LDA $AEE4 / STA $AE93`), not the acting-enemy index — see §E. What is genuinely wrong on the selector side is only the **direction of the `$B163` walk** (§C.3), which changes the turn ORDER, not who acts. |
 
 The visible symptom the user reports is best explained by the movement half: in the ROM the two
@@ -27,7 +27,7 @@ but one of them is doing anything".
 
 ### A.1 The Hetake AI script arms mode `0x0E`
 
-Pointer table `CC/8B08` (`ROM_AI_PTR_TABLE`, `src/battle.c:68`), id `0x5E`:
+Pointer table `CC/8B08` (`ROM_AI_PTR_TABLE`, `src/core/battle/battle.c:68`), id `0x5E`:
 `CC/8B08 + 0x5E*2` → **`CC/9E36`** (file `0x0C9E36`). Raw bytes, split on the `FE` terminators:
 
 ```
@@ -132,7 +132,7 @@ In the forest fight **`$A2B5 = 0x04`** (measured, §B.1) so neither variant fire
 
 `CF/F98F`: phase 0..8, `$1D26,X = $98B7,X + trig(angle)·phase>>8` (writer CF:F9C5),
 `$1D0F,X = $98AF,X + trig(angle+0x40)·phase>>8`; cadence `DEC $9819,X` reload `$9742,X` (=4).
-Our `battleMoveTick` mover half (`src/battle.c:4174-4184`) already implements exactly this — only
+Our `battleMoveTick` mover half (`src/core/battle/battle.c:4174-4184`) already implements exactly this — only
 the **handler that arms a segment for class 5** is missing.
 
 ---
@@ -178,7 +178,7 @@ Staging: PCs `A0 7F 8F` / `47 90 A0`; enemies `78 58 A8` / `3F 5F 7F`.
 - **Inside the action span** (`$A013=1`, `$98A7` all zero) each acting Hetake performs its
   **attack lunge from the anim script**: slot0 f87→f100 X `78 → 94` (+28) then f134→f140 back to
   `78`; slot1 f286→f315 (`58,5F`) → (`94,4A`) then f349→f364 home. This half **is already ported**
-  (`battleAscSetPos`, `src/battle.c:4673`) and works — see §D.3.
+  (`battleAscSetPos`, `src/core/battle/battle.c:4673`) and works — see §D.3.
 - **Outside the span** (`$A013=0`, class-5 handler running) both Hetakes that latched mode `0x0E`
   **drift continuously**:
   - slot0 (cmb3): f465→f635 X `78→6A`, Y `3F→32`; then reverses.
@@ -190,7 +190,7 @@ Staging: PCs `A0 7F 8F` / `47 90 A0`; enemies `78 58 A8` / `3F 5F 7F`.
 
 ## C — OUR ENGINE
 
-### C.1 The bug site — `battleMoveTick`, `src/battle.c:4167-4170`
+### C.1 The bug site — `battleMoveTick`, `src/core/battle/battle.c:4167-4170`
 
 ```c
       if (h->mvPendAtk != cmb && !(h->mvMode[slot] & 0x80)) {
@@ -198,7 +198,7 @@ Staging: PCs `A0 7F 8F` / `47 90 A0`; enemies `78 58 A8` / `3F 5F 7F`.
         else if (h->mvMode[slot] == 6) battleMoveReturn(h, slot);     // <- 4169
       }
 ```
-and, two lines below, `src/battle.c:4172`:
+and, two lines below, `src/core/battle/battle.c:4172`:
 ```c
     if (h->mvMode[slot] == 0 || (h->mvMode[slot] & 0x80)) continue; // none / halted
 ```
@@ -208,8 +208,8 @@ Only modes 1 and 6 are dispatched. **Grep proof that the class table does not ex
 `disasm/notes/battle_enemy_move_target.md:96-99`).
 
 **Consequence chain, verified:** the only writer of an ENEMY's live foot in the whole engine is
-`battleMoveTick` (`src/battle.c:4182-4183`) plus the in-span anim-script setter
-(`battleAscSetPos`, `src/battle.c:4659-4674`, gated `c == h->actAttacker`); every other
+`battleMoveTick` (`src/core/battle/battle.c:4182-4183`) plus the in-span anim-script setter
+(`battleAscSetPos`, `src/core/battle/battle.c:4659-4674`, gated `c == h->actAttacker`); every other
 `mvLiveX/Y` assignment is `[0]` (Crono) or the PC walker. So a mode whose handler is missing ⇒ the
 enemy is frozen at its staged foot forever (`field.c:3811` even carries the comment
 *"walk displacement (0 if this Hetake never moves)"*).
@@ -217,7 +217,7 @@ enemy is frozen at its staged foot forever (`field.c:3811` even carries the comm
 ### C.2 Our AI decode is NOT the problem
 
 Our decoder already reads the 4th (mode) byte of an `01` attack entry
-(`src/battle.c:1186`, `int mode = (len > 3) ? rom[q + 3] : 0;` → `battleMoveArm`) and the arm lands:
+(`src/core/battle/battle.c:1186`, `int mode = (len > 3) ? rom[q + 3] : 0;` → `battleMoveArm`) and the arm lands:
 `CT_BATTLE_SCANTRACE=1` shows `mode=4` and then `mode=14` (0x0E) on all three enemy slots (§D.1).
 So `mvMode` holds the canonical value; nothing consumes it.
 
@@ -239,7 +239,7 @@ and the cursor is **INCREMENTED**, not decremented — the per-frame loop at `C1
 `f0=04 f2=0A f8=00 f13=04 f18=0A f23=00 … f48=09`.
 
 Our port walks it **downward** and indexes without the `-1`:
-`src/battle.c:6345-6346`
+`src/core/battle/battle.c:6345-6346`
 ```c
     if (--h->scanCur < 0) h->scanCur = h->scanTotal - 1;                 // cursor $B185: DEC, wrap to count-1
     int cmb = s[0xB163 + (h->scanCur % 11)];
@@ -266,7 +266,7 @@ but a real byte-level divergence; the exact per-frame increment RATE of `$B185` 
 ```
 So the `$9826` arrival gate applies to modes **1,2,3,5,7,8,9 and ≥0x11** — mode `0x0E` PASSES
 freely, which is why the Hetakes still get turns in both engines. Our port
-(`src/battle.c:6368`, `if (h->mvMode[slot] == 1 && !h->enArrive[slot])`) happens to agree for
+(`src/core/battle/battle.c:6368`, `if (h->mvMode[slot] == 1 && !h->enArrive[slot])`) happens to agree for
 modes 0/1/4/6/0x0E but is wrong for 2/3/5/7/8/9 — latent, no in-scope user.
 
 ---
@@ -339,7 +339,7 @@ equivalent is `h->actAttacker` / the `atk=` field of the `hitroll` line — both
 
 ## F — WHAT TO CHANGE (minimal, mandate-safe; **not applied — read-only lane**)
 
-**Exact site:** `src/battle.c:4167-4172`, inside `battleMoveTick`.
+**Exact site:** `src/core/battle/battle.c:4167-4172`, inside `battleMoveTick`.
 
 **Change:** replace the two hard-coded `mvMode == 1 / == 6` comparisons with the ROM's own
 **mode → class** lookup and a class-keyed dispatch, i.e. read `rom[0x0CFBAB + (mode & 0x0F)]` and
@@ -361,7 +361,7 @@ on the reference distance (`0x20` vs `0x40`) — then validate the wander geomet
 the oracle before claiming class 5 is byte-exact, since `C1/3C81`'s tail is *not* identical to
 `C1/3AF7`'s.
 
-The scanner/actor-selection site (`src/battle.c:6344-6390`) needs **no change for this report**;
+The scanner/actor-selection site (`src/core/battle/battle.c:6344-6390`) needs **no change for this report**;
 the `$B163` walk-direction divergence of §C.3 is a separate, smaller ticket.
 
 **Do not** gate anything on the enemy id, the slot index, or the scene. The Hetake is frozen
@@ -640,17 +640,17 @@ C1/2B49:  |dx| , |dy|  (SEC SBC / BPL / EOR #FFFF / INC)  -> squares via JSR $00
 (`0x12AE5/0x12AF1/0x12AFD/0x12B09/0x12B15/0x12B21/0x12B2D/0x12B39`).
 
 **So class 5's settle test is `dist² <= 0x0100` (16 px), not class 4's `dist² <= 0x0010` (4 px).**
-Our port hard-codes `0x10` at `src/battle.c:4111`. That constant is now derived, not guessable —
+Our port hard-codes `0x10` at `src/core/battle/battle.c:4111`. That constant is now derived, not guessable —
 without it an implementer would have had to invent it.
 
 ---
 
-## R6 — MISSED BUG (and a live mandate violation already in the tree): `src/battle.c` branches on a WRAM byte the engine never writes.
+## R6 — MISSED BUG (and a live mandate violation already in the tree): `src/core/battle/battle.c` branches on a WRAM byte the engine never writes.
 
 ```
-src/battle.c:4079   int scale = (s[0xA2B5] == 0x10) ? 0x80 : 0x40;   // "double-distance arena variant"
-src/battle.c:4111   if (dx*dx + dy*dy <= 0x10 && s[0xA2B5] != 0x10) { ... }
-src/battle.c:4126   if (s[0xA2B5] != 0x10) { ... both deflectors ... }
+src/core/battle/battle.c:4079   int scale = (s[0xA2B5] == 0x10) ? 0x80 : 0x40;   // "double-distance arena variant"
+src/core/battle/battle.c:4111   if (dx*dx + dy*dy <= 0x10 && s[0xA2B5] != 0x10) { ... }
+src/core/battle/battle.c:4126   if (s[0xA2B5] != 0x10) { ... both deflectors ... }
 ```
 `grep -rn "A2B5" src/` returns **reads only — no writer anywhere in the engine.** The value is
 whatever the loaded WRAM happened to hold, and every fixture in the tree holds the same thing:
@@ -695,12 +695,12 @@ dispatch gate at `0x1373D`, which our port substitutes with `battlePresent(s, cm
 
 ## R8 — Claims left standing but still UNPROVEN
 
-* `src/battle.c:4160` `if (s[0xA013] || s[0x99E0]) return;` — `C1/3714` gates on **`$99E0` only**
+* `src/core/battle/battle.c:4160` `if (s[0xA013] || s[0x99E0]) return;` — `C1/3714` gates on **`$99E0` only**
   (`AD E0 99 / D0 21`). Its two call sites (`C1/10B5`, `C1/10DC`, the only `20 14 37` in bank C1)
   show no local `$A013` test. The `$A013` half of our gate is consistent with the oracle
   (`$98A7` stays 0 through every span) but is not cited to a branch.
-* `C1/373B`'s `$9752,X <- $5E15,X` refresh is not ported (`grep -n "9752\|5E15" src/battle.c` finds
-  it only in comments; `mvTarget` is written once, at `src/battle.c:3976`). Harmless only while
+* `C1/373B`'s `$9752,X <- $5E15,X` refresh is not ported (`grep -n "9752\|5E15" src/core/battle/battle.c` finds
+  it only in comments; `mvTarget` is written once, at `src/core/battle/battle.c:3976`). Harmless only while
   `$5E15` cannot change between arms — unverified.
 * `$B185` advance cadence (dossier H.2) — my own `--writer` run reproduces the non-flat samples
   (`f0=04 f2=0A f8=00 f13=04 f18=0A f23=00 f48=09`), so H.2 genuinely stands open.
@@ -714,11 +714,11 @@ dispatch gate at `0x1373D`, which our port substitutes with `battlePresent(s, cm
 Land in this order. Steps 1 and 2 introduce **no new geometry** and by themselves repair class-4
 mode `0x10`.
 
-1. **`src/battle.c:4079 / 4111 / 4126`** — replace `s[0xA2B5]` with `h->mvMode[slot]`. Byte-exact:
+1. **`src/core/battle/battle.c:4079 / 4111 / 4126`** — replace `s[0xA2B5]` with `h->mvMode[slot]`. Byte-exact:
    the ROM stores the mode into `$A2B5` at `C1:3755` immediately before entering the handler
    (single writer in the ROM), so the two are the same value by construction. Removes a read of a
    never-written WRAM byte.
-2. **`src/battle.c:4167-4172`** — dispatch on the CLASS, not the mode:
+2. **`src/core/battle/battle.c:4167-4172`** — dispatch on the CLASS, not the mode:
    `class = rom[0x0CFBAB + mode]` with the **raw** mode (bit 7 already excluded by the existing
    `& 0x80` test, matching `BMI` at `0x13750`) — **no `& 0x0F`** — then
    `class 0 -> nothing (C1/3772)`, `class 1 -> battleMoveApproach (C1/379A; modes 01/02/03/05)`,
@@ -811,7 +811,7 @@ CT_BATTLE_TRACE=1     ...                    --battletest saves/battle_re/ambush
 
 ## R12 — Adversarial verdict
 
-* **Bug site:** correct (`src/battle.c:4167-4172`), reproduced independently.
+* **Bug site:** correct (`src/core/battle/battle.c:4167-4172`), reproduced independently.
 * **Mechanism:** correct in shape (`CC/FBAB` -> `($3760,X)`), but the dossier's `C1/373B`
   transcription drops `STA $A2B5`, and everything the dossier concludes about `$A2B5` follows from
   that omission.
@@ -850,7 +850,7 @@ R10 impact list is **measured and largely refuted** (§S9): the forest/GATO chec
 | R9 step | claim | this lane's verdict |
 |---|---|---|
 | 1 | `$A2B5` has exactly ONE writer in the ROM, `C1:3752 STA $A2B5`, and it stores THE MODE BEING DISPATCHED | **CONFIRMED.** `STA $A2B5` (`8D B5 A2`) occurs at `0x13752` and nowhere else in the 4 MB image; `STZ $A2B5` (`9C B5 A2`) and `STA long` (`8F B5 A2`) occur **zero** times. The 19 `LDA $A2B5` sites all lie in `0x13813..0x13F6C`, i.e. inside the class handlers themselves. |
-| 1 | `s[0xA2B5]` in our engine is a read of a never-written byte | **CONFIRMED**, at three sites — the tree has moved since R9 wrote "4079/4111/4126": today they are **`src/battle.c:4085`, `:4117`, `:4132`**. `grep -rn "A2B5" src/` returns those three plus one comment; no writer. |
+| 1 | `s[0xA2B5]` in our engine is a read of a never-written byte | **CONFIRMED**, at three sites — the tree has moved since R9 wrote "4079/4111/4126": today they are **`src/core/battle/battle.c:4085`, `:4117`, `:4132`**. `grep -rn "A2B5" src/` returns those three plus one comment; no writer. |
 | 1 | oracle: `$A2B5` == the dispatched mode | **CONFIRMED independently.** `forest_battle_3hetake.state`: `$A2B5 = 04` at f0, flips to **`0E`** at **f461** — the exact frame `$98A7[0]` goes 1, i.e. the frame class 5 first runs. |
 | 2 | `class = rom[0x0CFBAB + mode]`, **raw** mode, bit 7 already excluded, **no `& 0x0F`** | **CONFIRMED.** Full decode of `C1/373B` below (§S2.1): `LDA $974A,X / BMI skip / STA $A2B5 / TAX / LDA $CCFBAB,X`. The `TDC` at `0x13719` is what makes the `TAX` a clean 16-bit index (B is never touched by the 8-bit loads in between), so the index is the raw mode. `CC/FBAB[0x10] = 04`, so `& 0x0F` really does delete class 4 for mode `0x10`. |
 | 2 | class 0 -> nothing (`C1/3772`), class 1 -> approach (`C1/379A`), class 4 -> return (`C1/3A3D`, modes 06 **and** `0x10`) | **CONFIRMED** from `C1/3760` (9 entries: `72 37 9A 37 BF 38 59 39 3D 3A C2 3B 33 3E 5A 3F 21 40`, table ends at `0x13772` where `C1/3772` begins) and `CC/FBAB[0x00..0x1F]`. Max class in `[0x00..0x1F]` is 8 -> the 9-entry table is exactly consumed. |
@@ -862,7 +862,7 @@ R10 impact list is **measured and largely refuted** (§S9): the forest/GATO chec
 | 4 | class 6 (`C1/3E33`) is underived and `ambush_pre` (id `0x19`) needs it | **claim CONFIRMED, gap CLOSED** — id `0x19`'s script arms mode `0x0A` (§S4.3), and `C1/3E33` is fully decoded in §S4. |
 
 **One correction to R9 itself:** R9 step 2 says the bit-7 filter is "the existing `& 0x80` test". In
-our engine that test lives at `src/battle.c:4173` (`!(h->mvMode[slot] & 0x80)`) and again at `:4178`,
+our engine that test lives at `src/core/battle/battle.c:4173` (`!(h->mvMode[slot] & 0x80)`) and again at `:4178`,
 i.e. in two places with slightly different meaning (`:4178` also treats mode 0 as "skip the mover").
 The ROM has only ONE filter — the `BMI` at `0x13750` — plus a *separate* `BEQ` at `0x13722` that is
 not a filter at all but the cadence freeze of §S2.2. Do not fold them together.
@@ -931,7 +931,7 @@ f231 9897 = 15 17 1D ...                 <- slot 0 latches mode 0E at f231 and O
 
 and the countdown that follows explains the arm frame exactly: slot 0 resumes at `0x16` = 22 ticks,
 ticks 4 frames out of 5, is frozen again for the whole `$A013` span f250-f452, and reaches 0 at
-**f461** — the observed first segment. Our port ticks unconditionally (`src/battle.c:4169`,
+**f461** — the observed first segment. Our port ticks unconditionally (`src/core/battle/battle.c:4169`,
 `if (cadFrame && --h->mvModeCad[slot] <= 0)`), i.e. it free-runs through the whole "mode 0" era. On
 the GATO fixtures this is invisible (the mode is armed before the staged `0x20+slot` counter has
 wrapped once, so free-run and freeze coincide — which is why `battle_ai_interp.md` §7's "arm+45
@@ -941,7 +941,7 @@ match the oracle**, and it is byte-cited (`F0 0E` at `0x13722`).
 
 Note also that `$A013` is NOT part of `C1/3714`'s own gate (which is `$99E0` only) — but the freeze
 is real: every counter stops for the whole span f250-f452 in the trace above, so our
-`if (s[0xA013] || s[0x99E0]) return;` at `src/battle.c:4160` is behaviourally right even though the
+`if (s[0xA013] || s[0x99E0]) return;` at `src/core/battle/battle.c:4160` is behaviourally right even though the
 `$A013` half is still uncited to a branch (R8's open point stands).
 
 ---
@@ -1144,7 +1144,7 @@ Eight entry stubs at `0x12AE3..0x12B3F` each write a 16-bit threshold into `$989
 (`0x0640`, `0x0400`, `0x1000`, `0x0010`, **`0x0010`** = `C1/2B13`, **`0x0100`** = `C1/2B1F`,
 `0x0900`, `0x0400`), then fall into `C1/2B49`: `|d$A039|`, `|d$A050|`, squares via `C1/0089`, sum in
 `$AF`, `0x12BA5 CMP $9893` -> `$9872 := 00` (within) or `FF` (outside). Our port hard-codes `0x10` at
-`src/battle.c:4117`; class 5 needs `0x0100`.
+`src/core/battle/battle.c:4117`; class 5 needs `0x0100`.
 
 ---
 
@@ -1206,7 +1206,7 @@ Long-horizon snapshot (positions at each `$A013` rise, `--input "0:2500"`):
   the value that lands for slot 1 is **`01`** (`$5E15 = 00 01 00` at f452 -> `$9752 = 00 01 01` at
   f483). Combatant 1 is an EMPTY PC seat at `(0x7F,0x90)` in this solo-Crono fight, and cmb4's whole
   wander is computed against it — §S7.2 reproduces its first bearing `F3` exactly from that seat and
-  from no other. Our port writes `mvTarget` once (`src/battle.c:3976`) and never refreshes. Without
+  from no other. Our port writes `mvTarget` once (`src/core/battle/battle.c:3976`) and never refreshes. Without
   the refresh cmb4's trajectory cannot match, whatever the class dispatch does.
 
 ---
@@ -1247,20 +1247,20 @@ exactly; `0x20` predicts the reverse. And `$A5FC` reads **`0x40`** directly on t
 
 Order matters; each step is independently validatable.
 
-1. **`src/battle.c:4085 / :4117 / :4132`** — replace `s[0xA2B5]` with the live mode of the slot being
+1. **`src/core/battle/battle.c:4085 / :4117 / :4132`** — replace `s[0xA2B5]` with the live mode of the slot being
    handled. `C1:3752` is the single writer in the ROM and it stores the dispatched mode immediately
    before `JSR ($3760,X)`, so `s[0xA2B5] == 0x10` **is** `mode == 0x10` by construction. (R9 step 1;
    line numbers corrected for today's tree.)
-2. **`src/battle.c:4173-4178`** — dispatch on the CLASS: `class = rom[0x0CFBAB + mode]`, **raw** mode,
+2. **`src/core/battle/battle.c:4173-4178`** — dispatch on the CLASS: `class = rom[0x0CFBAB + mode]`, **raw** mode,
    bit 7 filtered exactly once as the ROM's `BMI` at `0x13750` does, **no `& 0x0F`**. Route
    `0 -> nothing (C1/3772)`, `1 -> battleMoveApproach (C1/379A; modes 01/02/03/05)`,
    `4 -> battleMoveReturn (C1/3A3D; modes 06 AND 0x10)`. Steps 1+2 introduce no new geometry and by
    themselves repair mode `0x10` (measured broken, §S1).
-3. **`src/battle.c:4169`** — add the ROM's mode-0 cadence freeze (`BEQ` at `0x13722`, §S2.2): a slot
+3. **`src/core/battle/battle.c:4169`** — add the ROM's mode-0 cadence freeze (`BEQ` at `0x13722`, §S2.2): a slot
    whose live mode is 0 must not decrement its counter. Without this the class-5 segments cannot land
    on the oracle's frames even if the geometry is perfect. **Validate `field-battle-gato-walk` right
    after this step in isolation** — it is the only pinned check that can see it.
-4. **`src/battle.c:3976`** — port the `$9752,X <- $5E15,X` refresh of `C1:3742-374A` (§S6.4). cmb4's
+4. **`src/core/battle/battle.c:3976`** — port the `$9752,X <- $5E15,X` refresh of `C1:3742-374A` (§S6.4). cmb4's
    whole trajectory depends on it.
 5. **Class 5** = `C1/3BC2` + tail `C1/3C81` + **`C1/3D40`** + the mode-`0x0D` arm. Same body as
    `battleMoveReturn`, parameterised by: radius `$AE` = `0x40` iff mode `0x0E` else `0x20`
@@ -1281,7 +1281,7 @@ of `CC/FBAB[0x04] = 0`, not out of any special case.
 
 ### S8.1 an uncited line already in the tree (adjacent, not this report's bug)
 
-`src/battle.c` sets `h->mvFacing[slot] = 1` on settle, commented "settle re-faces the party
+`src/core/battle/battle.c` sets `h->mvFacing[slot] = 1` on settle, commented "settle re-faces the party
 (C1/3B40 park)". `C1/3B40-3B5B` is `INC $9829,X / $5E1D,X := $5E0D,X / $9831,X := $1D0C,Y /
 $9839,X := $1D23,Y / STZ $98A7,X` — **there is no facing write there**. Flagged, not investigated.
 
@@ -1361,8 +1361,8 @@ its mode census only, with its `CT_BATTLESHOT` output redirected into scratch.
    `$9875` plumbing must be honoured, not dropped.
 5. **`$B185` advance cadence** (session 1, H.2) — untouched here; still open.
 6. **`$96F8,X`** (the per-slot dispatch gate at `0x1373D`) reads `01 01 01 00 ...` on the forest state;
-   our port substitutes `battlePresent(s, cmb)` (`src/battle.c:4168`) — still uncited (R8).
-7. **`src/battle.c`'s `mvFacing = 1` on settle** is not in `C1/3B40` (§S8.1).
+   our port substitutes `battlePresent(s, cmb)` (`src/core/battle/battle.c:4168`) — still uncited (R8).
+7. **`src/core/battle/battle.c`'s `mvFacing = 1` on settle** is not in `C1/3B40` (§S8.1).
 8. **"they never attack"** — not re-tested in this lane; §D.2's *"not reproduced under the headless
    forest scenario"* stands as written.
 
@@ -1477,7 +1477,7 @@ reverse of the measured `88`/2.)
 
 ---
 
-## V1 — BLOCKER. S8 step 1 makes mode `0x10` WRONG at `src/battle.c:4132`
+## V1 — BLOCKER. S8 step 1 makes mode `0x10` WRONG at `src/core/battle/battle.c:4132`
 
 `0x13AF7` (class-4 tail), re-disassembled in full:
 
@@ -1496,7 +1496,7 @@ reverse of the measured `88`/2.)
 13BB2 STZ $9791,X / $98A7,X := 1              ; ARM
 ```
 
-Our port wraps **both** probes in `if (s[0xA2B5] != 0x10)` (`src/battle.c:4132`, comment "the doubled
+Our port wraps **both** probes in `if (s[0xA2B5] != 0x10)` (`src/core/battle/battle.c:4132`, comment "the doubled
 variant skips both (3B22)"). That comment is wrong about the ROM. It is **inert today** only because
 `$A2B5` is never written and every fixture holds `0x80`. **The moment S8 step 1 substitutes the live
 mode, mode-`0x10` slots stop testing the arena grid and the victim box — a behaviour the ROM never
@@ -1609,7 +1609,7 @@ every `C1/3D40` and class-6 bearing **180 degrees out**. (S3.4 and S4's own code
 
 ## V6 — S8 step 4 names a blank line, the wrong routine, and an input the engine does not have
 
-* `src/battle.c:3976` is a **blank line**. The `mvTarget` write is `:3982`, inside
+* `src/core/battle/battle.c:3976` is a **blank line**. The `mvTarget` write is `:3982`, inside
   `battleMoveArm` (`:3981`).
 * More important: the ROM's refresh is **at dispatch**, `C1/373B` `0x13742-0x1374A`, i.e. once per
   cadence wrap for every `$96F8`-present slot, *before* the bit-7 filter at `0x13750`. Putting it in
@@ -1707,7 +1707,7 @@ What actually restores `B = 0` before the next iteration's `TAX` at `0x13755` is
 
 ## V11 — uncited gates the fix leaves sitting on the same path (S10 does not list them)
 
-* **`src/battle.c:4173` `h->mvPendAtk != cmb`** and **`:4179` `if (h->mvPendAtk == cmb) continue;`** —
+* **`src/core/battle/battle.c:4173` `h->mvPendAtk != cmb`** and **`:4179` `if (h->mvPendAtk == cmb) continue;`** —
   no ROM address anywhere in the comment; the justification is an oracle observation ("the f461 pass
   ... never armed"). The ROM's per-slot dispatch gate is `$96F8,X` (`0x1373D`), which is **flat
   `01 01 01 00 00 00 00 00` for the whole 900-frame window and never drops for the acting enemy** —
@@ -1909,7 +1909,7 @@ was already right.)
 
 ### V16.6 LANDED, and what grades it
 
-`battleMoveWander` is in `src/battle.c`, routed from the class dispatch as `cls == 5`. On the plain
+`battleMoveWander` is in `src/core/battle/battle.c`, routed from the class dispatch as `cls == 5`. On the plain
 drive the Hetakes move, and the **first class-5 segment lands at f724** — which is not a number chosen
 here: V13 itself restated the acceptance target as *"`forest_pre.raw.wram` plain, first `0x0E` arm at
 **f724** (re-measured this lane)"*. Ours arms and moves on that frame.
@@ -2085,7 +2085,7 @@ anything grades it. Do not read the green suite as validation of it.
   claimed instruction (with the two citation slips in V4/V9), every oracle value I re-measured on a
   state I loaded myself matches, and an independent scratch model built only from `C0/F300`,
   `C0/F700`, `C0/F900` and the disassembly reproduces three of the acceptance segments byte-exactly.
-  The bug in `src/battle.c` (dispatch on the MODE, not the CLASS) is real and measured twice
+  The bug in `src/core/battle/battle.c` (dispatch on the MODE, not the CLASS) is real and measured twice
   (`166 mode=14` / 0 moves; `72 mode=16` / 0 moves).
 * **Fix: NOT LANDABLE AS WRITTEN.** V1 (step 1 breaks mode `0x10`), V6 (step 4 wrong site, missing
   input), V7 (step 3 half-done), V2 (class 0 is not "nothing"), V3 (class 6's init flag), V13 (no
@@ -2351,7 +2351,7 @@ early return runs it where it stood). Verified frame by frame: `$9897`, the walk
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle_move.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle_move.c`; the code keeps the ROM reference and points here.
 
 * **The arm is a request (`battleMoveArm`).** The arm is a request. $5E0D,X (mvReq) is what every arm site writes --
   C1/9833 / C1/9891 (the AI decode, mode 0 included), C1/3793 (class 0) -- and the live mode $974A,X (mvMode) has one

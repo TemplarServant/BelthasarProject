@@ -118,7 +118,7 @@ Staged bytes at `$0112..$0119` during the drain (`--monitor "0112:8"`):
   0104 = 00   1804 = 8008 (0x0880)   1884 = FF0A (0x0AFF)
 ```
 X low `$80`, Y low `$FF`. (`--teleport` masks its facing argument with `& 3`
-— `src/main.c:11083` — so it cannot drive bits 2/3; that is why case C below uses a real door.)
+— `src/verify/main.c:11083` — so it cannot drive bits 2/3; that is why case C below uses a real door.)
 
 ### C. bit2 SET, bit3 clear — scene 4 -> 3 (`$0104 = 0x04`)
 ROM record `scene 4 rec1 @0x25044F` = `07 0a 01 03 08 08 0c` -> dest 3, tile (8,12),
@@ -153,7 +153,7 @@ bit3(Ylow 7F)=True  bit2(Xlow 00)=True  :  11
 ## 3. Our engine — the defect, and the freeze it causes
 
 ### The site
-`src/field.c:8449` (inside the `CtScenePollLocChange` consumer):
+`src/app/field.c:8449` (inside the `CtScenePollLocChange` consumer):
 ```c
 pendX = lx * 16 + 8; pendY = ly * 16 + 16; pendFac = lf;    // tile -> pixel (op 0x8B convention)
 ```
@@ -168,8 +168,8 @@ sc->lcFacing = r8(sc->mem, 0x7E0104) & 3;
 (same at `ct_vm.c:2555` and `2571`), so **bits 2 and 3 of `$0104` never leave the VM**.
 `lcStyle` is unrelated (it is the op-0xDE/0xDF `$1E` skip-fade flag).
 
-`pendX`/`pendY` are declared `int` at `src/field.c:6232`, so even the correct value's
-sub-pixel (`.9375` / `.0625`) cannot survive; they are consumed at `src/field.c:6470-6471`
+`pendX`/`pendY` are declared `int` at `src/app/field.c:6232`, so even the correct value's
+sub-pixel (`.9375` / `.0625`) cannot survive; they are consumed at `src/app/field.c:6470-6471`
 into the `double px/py`.
 
 ### The reproduction (our engine)
@@ -241,15 +241,15 @@ Two edits, both a straight port of `C0/42B8-430F`; **no scene gate, no heuristic
 that is not in the ROM**:
 
 1. **Carry the whole `$0104` byte out of the VM.** Add `int lcArrive;` next to
-   `lcFacing` (`src/ct_vm.c:1089`) and set it to the raw byte at all three fill sites
+   `lcFacing` (`src/core/room/ct_vm.c:1089`) and set it to the raw byte at all three fill sites
    (`ct_vm.c:2555`, `2571`, `3652` — the last one is `r8(sc->mem, 0x7E0104)` unmasked; the
    first two are `B[addr+2]` run through the same `((hi>>1)&0x0F) | (hi&0x80)` the ROM uses at
    `C0/3B34-3B3F`). Expose it through `CtScenePollLocChange` (a new out-param, or reuse the
    already-plumbed `style` slot only if nothing else reads it). Leave `lcFacing` alone — its
    `& 3` is `C0/42E3` and is correct.
 
-2. **Apply the ROM's low-byte rule at `src/field.c:8449`**, and widen `pendX/pendY`
-   (`src/field.c:6232`) to `double` so the sub-pixel survives into `px/py`:
+2. **Apply the ROM's low-byte rule at `src/app/field.c:8449`**, and widen `pendX/pendY`
+   (`src/app/field.c:6232`) to `double` so the sub-pixel survives into `px/py`:
    ```c
    // C0/42BC-430F: the arrival TILE is the HIGH byte of the 16-bit position; the LOW byte is
    // picked from $0104 -- X: bit2 ? $00 : $80, Y: bit3 ? $7F : $ FF.
@@ -257,13 +257,13 @@ that is not in the ROM**:
    pendY = (ly * 256 + ((la & 0x08) ? 0x7F : 0xFF)) / 16.0;
    pendFac = lf;
    ```
-   The `-1` sentinel test at `src/field.c:6470` (`pendX >= 0`) still works.
+   The `-1` sentinel test at `src/app/field.c:6470` (`pendX >= 0`) still works.
 
-The same rule belongs at `src/field.c:8469` (the `CT_CHANGELOC` test hook) and
-`src/field.c:6693` (the hard-coded new-game loc-271 hop) for consistency; both are literal
+The same rule belongs at `src/app/field.c:8469` (the `CT_CHANGELOC` test hook) and
+`src/app/field.c:6693` (the hard-coded new-game loc-271 hop) for consistency; both are literal
 tile constants today.
 
-**Do NOT** touch `f.spawnX/spawnY` (`src/field.c:2256/2263`) or op-0x8B (`ct_vm.c:858/1311`) —
+**Do NOT** touch `f.spawnX/spawnY` (`src/app/field.c:2256/2263`) or op-0x8B (`ct_vm.c:858/1311`) —
 those are different ROM routines with their own (correct) `+8/+16` convention.
 
 ---
@@ -274,10 +274,10 @@ those are different ROM routines with their own (correct) `+8/+16` convention.
   was **not observed live**. Worth one measurement before pinning a check.
 * **The follower PCs.** `C0/429C` is only the slot-0 (lead) arm; slot 1 branches to `C0/4310`
   and slot 2 to `C0/43C3`. Whether those also read `$0104`'s bits was not derived here.
-* **The overworld -> scene entry** (`pendKind == 3`, `src/field.c:6817`) uses a *third*
+* **The overworld -> scene entry** (`pendKind == 3`, `src/app/field.c:6817`) uses a *third*
   convention, `destX*16+8 / destY*16+15`. That path is the C2 loader, not `C0/42B8`; it was not
   derived in this pass and may carry the same class of defect.
-* **`pz` on arrival.** `src/field.c:6471-6473` sets `pz = 1` then re-derives it from `f.C.zb`
+* **`pz` on arrival.** `src/app/field.c:6471-6473` sets `pz = 1` then re-derives it from `f.C.zb`
   at the arrival tile. The ROM sets `$0155 = 1` unconditionally at `C0/0C4C` (`LDA #01 / STA $55`)
   and lets `C0/9C5C` update it while walking. The oracle reads `$0155 = 01` in both scenes here,
   so nothing diverged in this scenario — but the re-derivation is not the ROM's rule.
@@ -442,8 +442,8 @@ the dossier's thesis than anything in the dossier, and it kills the competing hy
 
 ## F. The bug site is correctly identified — but the "different cause" list is incomplete
 
-Verified in the tree: `src/field.c:8449`, `:6232`, `:6470-6471`, `:6483`, `:6693`, `:6817`, `:8469`;
-`src/ct_vm.c:1089`, `:2551`, `:2555`, `:2571`, `:3640`, `:3652`, `:4732-4736`, `:413`.
+Verified in the tree: `src/app/field.c:8449`, `:6232`, `:6470-6471`, `:6483`, `:6693`, `:6817`, `:8469`;
+`src/core/room/ct_vm.c:1089`, `:2551`, `:2555`, `:2571`, `:3640`, `:3652`, `:4732-4736`, `:413`.
 `CT_EXITDBG=1` reproduces `$0116=0A` and `changeloc: scene 113 -> 112 at f120 tile(30,13)`, and the
 390-frame LEFT run ends at `player (488,224)`. Reproduced exactly.
 
@@ -451,11 +451,11 @@ Two things the dossier did not weigh:
 
 1. **The `+16` is wrong even on the bit3-CLEAR arm.** The ROM's clear arm is `$FF` =
    `tile*16 + 15.9375`; ours is `tile*16 + 16.0`. That is 1/16 px, but it crosses a TILE boundary
-   under integer division, and `src/field.c:6474` feeds
+   under integer division, and `src/app/field.c:6474` feeds
    `CtSceneCameraEntry(f.vm, (int)px / 16, (int)py / 16)` — today `224/16 = 14`, i.e. the camera is
    seeded from row **14** when the ROM's arrival tile is **13**. The fix silently repairs that for
    all 651 bit3-clear records. Blast radius the dossier does not quantify.
-2. **`src/field.c:6817` (overworld -> scene) uses `destY * 16 + 15`.** That constant is in neither
+2. **`src/app/field.c:6817` (overworld -> scene) uses `destY * 16 + 15`.** That constant is in neither
    arm of `C0/42E8-42F7` (`$FF` = 15.9375, `$7F` = 7.9375) and is cited to no ROM address anywhere
    in this repo. Whether the C2 entry path also ends in `C0/42B8` was not derived (the dossier's
    open question 3). Until it is, the fix as scoped leaves one of the two arrival paths on an
@@ -463,23 +463,23 @@ Two things the dossier did not weigh:
 
 ## G. Three defects in the proposed fix
 
-1. **`src/field.c:6693` must be dropped from the change.** It is the synthetic new-game loc-271
+1. **`src/app/field.c:6693` must be dropped from the change.** It is the synthetic new-game loc-271
    hop (tile 31,31, facing 1) — a host-side shortcut with no `$0104` behind it. Applying the flag
    rule there requires *choosing* an `la`, which is an invented constant. Leave it alone.
-2. **Widening `pendX`/`pendY` to `double` breaks `src/field.c:6483`:**
+2. **Widening `pendX`/`pendY` to `double` breaks `src/app/field.c:6483`:**
    `printf("worldtest: ENTERED location %03X at tile (%d,%d)\n", pendDest, pendX / 16, (pendY - 15) / 16);`
    would pass two doubles through `%d` (undefined behaviour, garbled line). The same edit must add
    explicit `(int)` casts there. `pendX = -1` at `:6423` and `pendX >= 0` at `:6470` survive the
    widening.
 3. **A simpler, more canonical plumbing exists — no new struct field, no ABI change.**
-   `CtWramCommitLocation` (`src/ct_vm.c:413`) already writes `$7E0104 = $7E0116`, and the op-0xE0
-   arm (`src/ct_vm.c:2551`) already writes the full flags byte to `$7E0116`. The ONE hole is the
-   immediate arm (`src/ct_vm.c:2565-2577`, ops 0xDD/DE/DF/E1): the ROM's `C0/3B39 STA $04` /
+   `CtWramCommitLocation` (`src/core/room/ct_vm.c:413`) already writes `$7E0104 = $7E0116`, and the op-0xE0
+   arm (`src/core/room/ct_vm.c:2551`) already writes the full flags byte to `$7E0116`. The ONE hole is the
+   immediate arm (`src/core/room/ct_vm.c:2565-2577`, ops 0xDD/DE/DF/E1): the ROM's `C0/3B39 STA $04` /
    `C0/3B3F TSB $04` puts the byte in RAM and our port does not. Port that missing store —
    `w8(sc->mem, 0x7E0104, ((B[addr + 2] >> 1) & 0x0F) | (B[addr + 2] & 0x80));` — and then
-   `src/field.c:8449` can read `$7E0104` out of WRAM at the consume site. That is strictly closer
+   `src/app/field.c:8449` can read `$7E0104` out of WRAM at the consume site. That is strictly closer
    to the ROM (which keeps the byte in `$0104`, not in a C mirror) and avoids touching
-   `CtScenePollLocChange`'s signature (`src/ct_vm.c:4729`, `src/ct_vm.h:318`). Either plumbing is
+   `CtScenePollLocChange`'s signature (`src/core/room/ct_vm.c:4729`, `src/core/room/ct_vm.h:318`). Either plumbing is
    mandate-safe; this one is smaller and adds a store the port is currently missing.
 
 ## H. Regression risk (`tools/regress_checks.json` read; suite NOT run)
@@ -516,7 +516,7 @@ constants `$00 / $80 / $7F / $FF` and the test masks `#04 / #08` are literally `
 * **Why `y >= 221` and not `y >= 217`** at (488, ·) in map 99 — the freeze threshold our engine and
   the oracle share is not explained by the feeler arithmetic quoted in the dossier. Derive the real
   box (`C0/9923`'s 14-px box? a `+3` bottom offset?) before pinning any check on that number.
-* **`src/field.c:6817` (`destY * 16 + 15`)** — an underived constant on the other arrival path.
+* **`src/app/field.c:6817` (`destY * 16 + 15`)** — an underived constant on the other arrival path.
   Does the C2 overworld-entry loader also end in `C0/42B8`? If it does, `+15` is wrong for BOTH arms
   and `CtWorldEntryDecode`'s `flags` needs the same bit2/bit3 treatment.
 * **The follower PCs** (`C0/4310`, `C0/43C3`) — the dossier's open question 2 stands; not derived
@@ -593,9 +593,9 @@ Crono stood at 0008/FF1C on the load and jumped to 8008/F01C at the port's f151,
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The lead PC's arrival arm C0/42B8-430F (pcPlaceDefault)** (`src/ct_vm.c`, above `static void pcPlaceDefault(Mem* m, int obj, CtVmActor* a) {`):
+* **The lead PC's arrival arm C0/42B8-430F (pcPlaceDefault)** (`src/core/room/ct_vm.c`, above `static void pcPlaceDefault(Mem* m, int obj, CtVmActor* a) {`):
 
   ```
   C0/42B8-430F: the lead PC's arrival arm, run by the slot-0 branch of the PC loader after the C0/448D tables.

@@ -165,12 +165,12 @@ palette is authoritative: pal 0.)
 
 ---
 
-## F — IMPLEMENTATION SPEC (`src/battle.c`) — mandate-safe
+## F — IMPLEMENTATION SPEC (`src/core/battle/battle.c`) — mandate-safe
 
 1. **Add a SECOND RNG stream for the crit roll** (mirror `C1/AF79`'s `$B3E6`): a new independent index into the
    SAME `battleRng` table (`FD/BA61`), separate from the existing `$26` stream. Because it is independent, adding
    it does **not** shift any existing `$26` draw → **no pinned damage/HP/turn value changes** (see §G).
-2. **In `battleComputeDamage`** (src/battle.c ~L676, called at dispatch L1165/L1210 — where the `$26` draws
+2. **In `battleComputeDamage`** (src/core/battle/battle.c ~L676, called at dispatch L1165/L1210 — where the `$26` draws
    already happen, so the order is preserved): AFTER the normal damage is computed, for a **PC physical** attack:
    ```
    critRate = attacker crit stat        // block+0x45; Crono 10, Marle 20 (or read the char stat)
@@ -253,7 +253,7 @@ Dir: `%TEMP%/claude/C--Users-…-e5608df4-…/scratchpad/`
 
 ## ADDENDUM (Wave 2 implementer — IMPLEMENTED + measured refinements)
 
-**SHIPPED (src/battle.c + src/field.c):** the crit roll (separate `$B3E6` stream via `battleRngCrit`, rate =
+**SHIPPED (src/core/battle/battle.c + src/app/field.c):** the crit roll (separate `$B3E6` stream via `battleRngCrit`, rate =
 block+0x45, ×2 at `battleComputeDamage`), the Crono crit anim selector `$9877=0x01` + span, the Marle ×2
 no-flash asymmetry, and the whole-screen BG→white flash (`battleCritFlashRender`, brightens the framebuffer
 BEFORE the combatant sprites, ~28% lerp-to-white peak, linear fade over `CT_CRIT_FLASH_DUR`=15f).

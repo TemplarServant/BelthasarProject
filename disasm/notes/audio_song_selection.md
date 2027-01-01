@@ -123,7 +123,7 @@ each matches the live `$1E02/$1E03` after the corresponding play
 # B — FIELD LOCATIONS: the record byte, the shadow, the skip
 
 ## B.1 The record — offset, stride, extent
-* Table base **`$F6:0000` = flat `0x360000`** (`src/scene.c:19 #define SCENE_HDR 0x360000`, and the ROM's own
+* Table base **`$F6:0000` = flat `0x360000`** (`src/render/scene.c:19 #define SCENE_HDR 0x360000`, and the ROM's own
   `C0/1B79 LDA $F60000,X` / `C0/0962 LDA $F60001,X` / `C0/6DD1 …0002` / `C0/7086 …0003` / `C0/A33F …0004`
   / `C0/56D8 …0008` / `C0/747A-748E …000A-000D`).
 * **Stride = 14 (`$0E`)**, from `C0/092B`:
@@ -134,11 +134,11 @@ each matches the live `$1E02/$1E03` after the corresponding play
   095B STA $FE                                 ; $01FE = loc * 14
   ```
   512 records × 14 = `0x1C00` → the table spans `0x360000-0x361BFF`, exactly abutting
-  `SCENE_TS 0x361C00` (`src/scene.c:20`) — an independent extent check.
+  `SCENE_TS 0x361C00` (`src/render/scene.c:20`) — an independent extent check.
 * **Byte +0 = the MUSIC id.** Range from the data ⟦OBS ROM histogram over all 512 records⟧:
   every value is either `<= $46` **or** `$FF`; `$FF` occurs **87** times. No value lies in `$47..$FE`.
   This matches the driver's `< $53` range check (A.2) and the `BMI` skip (B.3) exactly.
-* The rest of the record (already used by `src/scene.c:506`): +1 tileset L12, +2 tileset L3, +3 palette,
+* The rest of the record (already used by `src/render/scene.c:506`): +1 tileset L12, +2 tileset L3, +3 palette,
   +4/+5 map, +8/+9 event script, +10..+13 scroll mask. `$FF` is the generic "none" sentinel here too
   (`C0/0966 CMP #FF / BNE ->096B / RTS` for the tileset).
 
@@ -239,7 +239,7 @@ memory index: op `$DD`→`C0/3B1B` @`5F28`, op `$E0`→`C0/3AB7` @`5F2E`, op `$E
 | `$ED` | `C0/3CBC` | 1 | **WAIT** until `$2141 == 0` (re-executes the op while non-zero: `TYX / LDA $2141 / BNE ->3CC3 / INX`) |
 | `$EE` | `C0/3CC5` | 1 | **WAIT** until `($2143 & $0F) == 0` |
 
-The port's `src/ct_vm.c` `OPLEN` row `0xE0-0xEF` is `5,5,5,2,8,8,5,3,`**`2,1,2,3,4,1,1,1`** — i.e.
+The port's `src/core/room/ct_vm.c` `OPLEN` row `0xE0-0xEF` is `5,5,5,2,8,8,5,3,`**`2,1,2,3,4,1,1,1`** — i.e.
 `E8=2, EA=2, EB=3, EC=4, ED=1, EE=1`: **already byte-correct**, the ops are simply parsed and dropped
 (no audio handler exists anywhere in `src/`). `ct_vm.c:1190` even documents that op `$E8` yields the
 visit — "(audio)" — which is the ROM's `CLC/RTS` tail.
@@ -443,11 +443,11 @@ thunk one slot earlier in the same vector page is `C0/0008 → C0/1BAB`.
 battle, like the ROM's WRAM), plus, for the overworld, `owSong` mirroring `$02AE`, and `sndBusy`
 mirroring the `$1E05` mutex if the port ever needs to drop a command mid-load.
 
-**H.2 Field scene load.** In the port's at-black transition (`src/field.c` ~5160-5185, `fieldLoad(...)`
+**H.2 Field scene load.** In the port's at-black transition (`src/app/field.c` ~5160-5185, `fieldLoad(...)`
 for `pendKind==1|3`, and the initial load) run the `C0/1B53` law **in this order**:
 1. issue `cmd $81 (00,FF,FF)` (the fade);
 2. `m = CtAssetGet(a, CT_ASSET_SCENE_HEADER, loc, &n)[0]` — the packer already emits all 14 bytes
-   (`assets/extract_assets.py:68` `rom[SCENE_HDR + s*14 : +14]`, `src/assets.h:14`);
+   (`assets/extract_assets.py:68` `rom[SCENE_HDR + s*14 : +14]`, `src/assets/assets.h:14`);
 3. **if `m & 0x80` → stop** (no shadow write, no play);
 4. else `songShadow = m`; issue `cmd $10` with `$1E01 = m`.
    Do **not** run this on the menu-return reload (mirror `C0/01A5`), and **not** for `loc >= 0x1F0`.
@@ -668,7 +668,7 @@ op 10->1285  11->1296  12->12A7  13->12B8  14->12CE  15->12E7  16->1302  17->131
 op 18->1336  19->1350  1A->136A  1B->1375  1C->1398  1D->13B8  1E->13D8  1F->13FC
 ```
 
-**This is the SAME VM the port already runs.** `src/world.c:359`'s ambient-object switch cites
+**This is the SAME VM the port already runs.** `src/core/world/world.c:359`'s ambient-object switch cites
 handlers from this very table (`op 0x30` = `C2/1CDA`, `op 0x32` = `C2/164B`, `op 0x3B` = `C2/18C7`).
 The difference is the SCRIPT SOURCE: our `CtWorldAmbientFrame` reads scripts out of WRAM bank `$7F`
 (`ram + 0x10000 + pc`), whereas the world INIT script -- the one that pokes `$1B9B` -- lives in ROM

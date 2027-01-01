@@ -1,8 +1,8 @@
 # Op 0xE5, the queued tile copy, and the `$0117` bit-5 service C0/1770
 
-Derived 2026-09-26 (ROM + the logical oracle, `CT_ORACLE_LOGICAL=1`). Ported in `src/ct_vm.c` (the `xfer` machine at the
-top of `CtSceneTick`), `src/move.c` (`CtVmTileStageE5`, `CtVmTileCopyAF4E`), `src/field.c` (the host's legs, the
-battle consumer's bit 0, the picture's upload) and `src/scene.c` (`CtFieldSceneMapFromWramRect`). Graded by
+Derived 2026-09-26 (ROM + the logical oracle, `CT_ORACLE_LOGICAL=1`). Ported in `src/core/room/ct_vm.c` (the `xfer` machine at the
+top of `CtSceneTick`), `src/core/room/move.c` (`CtVmTileStageE5`, `CtVmTileCopyAF4E`), `src/app/field.c` (the host's legs, the
+battle consumer's bit 0, the picture's upload) and `src/render/scene.c` (`CtFieldSceneMapFromWramRect`). Graded by
 `tools/e5_copy_cmp.py` (check `field-e5-copy-service-vs-logical-oracle`).
 
 It retires three stand-ins: `copyFreeze = 8` / `copyLatency = 1` with the issuer re-timed to `dc = 17 - 8`
@@ -184,7 +184,7 @@ Tracing: `CT_XFERTRACE=1` prints `xfer: t<tick> C0/1790 AF4E <rect> mask <m> sty
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The main loop's legs under C0/1770 (`src/field.c`, xferKind).** The $0117 bit-5 service (ct_vm.c,
+* **The main loop's legs under C0/1770 (`src/app/field.c`, xferKind).** The $0117 bit-5 service (ct_vm.c,
   CtSceneXferFrame): while C0/1770 holds the main loop -- the frame after an op 0xE5 or D8 (ENTER), the align loop
   (ALIGN), the style branch (STYLE) -- the legs C0/00A7-00B4 do not run: no player controller (881E, and the exits and
   doors it reaches), no A handler (1AAC), no box machine (1F87, whose state 6 is the typewriter). C0/0097-00A4 (the
@@ -192,10 +192,10 @@ Tracing: `CT_XFERTRACE=1` prints `xfer: t<tick> C0/1790 AF4E <rect> mask <m> sty
   into (RESUME: C0/00A7 on). The kind is known before the frame's legs because the ROM dispatches $0117 at C0/00A4,
   ahead of 881E.
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **C0/179A's styles, frame by frame** (`src/ct_vm.c`, above `static const int kXferStyleFrames[8] = { 0, 2, 2, 4, 2, 0, 0, 0 };`):
+* **C0/179A's styles, frame by frame** (`src/core/room/ct_vm.c`, above `static const int kXferStyleFrames[8] = { 0, 2, 2, 4, 2, 0, 0, 0 };`):
 
   ```
   C0/179A's styles, on $0145 = the low three bits of op 0xE5's mask, i.e. which of BG1/BG2/BG3 the copy touched. The
@@ -211,9 +211,9 @@ and points here.
   the one change the picture shows), then rebuilds the front one and swaps back. Styles 1/2/4 show on the 1st.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The $0117 bit-5 service's state (CtScene xfer)** (`src/ct_vm.c`, above `int xfer, xferStyle, xferStep;`):
+* **The $0117 bit-5 service's state (CtScene xfer)** (`src/core/room/ct_vm.c`, above `int xfer, xferStyle, xferStep;`):
 
   ```
   The $0117 bit-5 service, C0/1770-188B (disasm/notes/field_tile_copy_e5.md). C0/0C76 -> C0/16DC -> C0/1770 takes
@@ -224,7 +224,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   frame the branch returns into (C0/00A7 on: 881E .. 00BF, without C0/0097, C0/18D9 and C0/0C76).
   ```
 
-* **The align loop's pass has no C0/881E (g_vmBodyLeg)** (`src/ct_vm.c`, above `static int g_vmBodyLeg = 1;`):
+* **The align loop's pass has no C0/881E (g_vmBodyLeg)** (`src/core/room/ct_vm.c`, above `static int g_vmBodyLeg = 1;`):
 
   ```
   Whether this tick's frame runs C0/00A7's leg (C0/881E among it): set by CtSceneTick before its event pass. The align

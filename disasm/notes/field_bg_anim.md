@@ -3,8 +3,8 @@
 Ported 2026-09-24. Found from the user's report "the FIELD picture differs from the logical oracle before any menu is
 opened" (tbcolour: the tent keeper, `saves/field_re/tent_keeper_lake.state` vs `tent_keeper.lakewram`, scene 5, 2353 px
 at f2; party3_field, scene 130, ~455 thumbnail px). Four mechanisms, none of them scene-specific.
-Code: `src/scene.c` (CtComposeScene, CtFieldSceneTileDma / SetCgram / MapFromWram), `src/tileanim.c`, `src/objslot.c`
-(CtObjSlotLoad, modes 1/2/3/8), `src/lz.c` (ct_lz_load_anim_tiles), `src/field.c` (fieldBgAnimLoad, fieldIrqTiles, the
+Code: `src/render/scene.c` (CtComposeScene, CtFieldSceneTileDma / SetCgram / MapFromWram), `src/core/room/tileanim.c`, `src/core/room/objslot.c`
+(CtObjSlotLoad, modes 1/2/3/8), `src/assets/lz.c` (ct_lz_load_anim_tiles), `src/app/field.c` (fieldBgAnimLoad, fieldIrqTiles, the
 fades). Checks: `sweep-bganim-machines` (micro-executed), `field-bg-seed-tent-keeper-vs-oracle`,
 `field-bg-seed-party3-vs-oracle`, `field-bg-seed-loc13B-colour-cycle-vs-oracle`. Trace: `CT_TILEANIMTRACE=1`.
 
@@ -89,7 +89,7 @@ any other         : mode ci cc period, +3 = +4 = 0
 then the mode byte of records 6-11 = 0. ROM census over the 512 locations: `1x` 219, `2x` 152, `3x` 24, `8x` 513 --
 modes 4-7 are never loaded (they are op 0x88's and the battle's).
 
-**Run**, FD/E39C (already ported for modes 4/5, src/objslot.c). On the tick's wrap (+4 == +5), 1x/8x step +3; then:
+**Run**, FD/E39C (already ported for modes 4/5, src/core/room/objslot.c). On the tick's wrap (+4 == +5), 1x/8x step +3; then:
 
 ```
 1 FD/E437  cc words from $F6:(+6/7 + frame * (cc*2 & FF)) to $7E:2200 + ci*2        (the live page only)
@@ -225,15 +225,15 @@ for a frame the IRQ is off on; `=2` adds the fade state of every frame.
   gate. $7C is the count the fight's NMI steps (D1/E7E7), zeroed at the install (D1/F253), so the arena animates on
   every other frame of the fight and, the tail's NMI leaving $7C alone, on every frame of the tail or none.
 
-Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/app/field.c`; the code keeps the ROM reference and points here.
 
-* **The arena's tile animation under a `--battletest` seed** (`src/field.c`, above `if (f.sd && fieldTileAnimSeedShown(f.sd, CtSceneMem7E(f.vm))) {`).
+* **The arena's tile animation under a `--battletest` seed** (`src/app/field.c`, above `if (f.sd && fieldTileAnimSeedShown(f.sd, CtSceneMem7E(f.vm))) {`).
   The arena is the field's BG as the IRQ last left it: a battle keeps the tile machine's records, its step tables
   and the $7F:6000 characters (gato_t0: loc 006, acc FA00, $7F:6000-7FFF equal to the fair's), so what each
   animated record shows is read from them as for a --loadwram seed. (The map at $7E:3000 is not taken: nothing
   has checked it survives a battle.)
 
-* **The host's BG animation and layer scroll** (`src/field.c`). ---- The BG animation, the ROM's machines in WRAM
+* **The host's BG animation and layer scroll** (`src/app/field.c`). ---- The BG animation, the ROM's machines in WRAM
   (disasm/notes/field_bg_anim.md). Tiles: the field's IRQ (C0/ECCC) blanks the screen and, on a frame the main loop
   left $0153 bit 0 set (FD/C2C1 flips it every iteration, the VM pass above), calls FD/E022 (C0/ED08 `JSL FD/FFFD`):
   half the records step their accumulators and DMA their frame's characters out of $7F:6000.., unless $010F bit 7
@@ -243,7 +243,7 @@ Detail that stood as comments in `src/field.c`; the code keeps the ROM reference
   header's md[1..3]): the VM steps each layer's counter every frame beside the camera's; a layer that has moved away
   from BG1 is re-baked sampled at its offset, because the field crops one canvas at the camera (e.g. the Blackbird's
   parallax clouds, loc 16E; Zeal's starfield, 0AD).
-* **No tile IRQ on a load's frames** (`src/field.c`). The line-211 IRQ is the NMI's to arm -- C0/EA70 re-arms it on
+* **No tile IRQ on a load's frames** (`src/app/field.c`). The line-211 IRQ is the NMI's to arm -- C0/EA70 re-arms it on
   every field NMI -- and a location load runs with both off (C0/00F4): none fires on a frame of the load, the commit's
   included (under the infinitely fast CPU the load's `STZ $4200` lands before line 211), nor on the first frame after
   it, whose vblank has armed none yet. MEASURED, the rule's cartridge: leg 130's load at f1108 (`$0153` 01 on f1107

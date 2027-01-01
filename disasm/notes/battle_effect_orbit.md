@@ -1,6 +1,6 @@
 # The animation script's ORBIT (op $C1), the scratch-object mover, and the Zombor demo (2026-09-16)
 
-Port: `src/battle.c` -- `battleEffectMoverFrame` (CF/EFED), `battleFxSinScaled` (CF/F9FB), the `case 0xC1` / `case 0xD4..0xD6`
+Port: `src/core/battle/battle.c` -- `battleEffectMoverFrame` (CF/EFED), `battleFxSinScaled` (CF/F9FB), the `case 0xC1` / `case 0xD4..0xD6`
 arms in the track executor, and FD/A982's page clear in the staging. Check: `battle-anim-orbit-op-c1-vs-oracle`
 (tools/zombor_orbit_cmp.py). Fixture: `saves/attract_zombor_pre.lakewram`. Trace: `CT_BATTLE_ORBTRACE=1`.
 
@@ -540,7 +540,7 @@ anchor's X, `$CA5E` the offset's (`$CA5C` / `$CA60` for Y), both zeroed when the
 * A **figure** is drawn once and moved to its target: the iceberg, Hypno Wave's rings, the bolts and the pillars by the
   anchor; Frog Squash's frog by the offset alone (its anchor is 0, and the offset passes through 0 on its way).
 
-So `gBattleFxBg3Placed` (src/battle_effects.c) is set at the first fill with `$CA5A` not 0 or `$CA5E`'s low byte not 0 and
+So `gBattleFxBg3Placed` (src/core/battle/battle_effects.c) is set at the first fill with `$CA5A` not 0 or `$CA5E`'s low byte not 0 and
 cleared when the slots are armed. The shake (`$CCAC`) is not the program's and does not count. Two things follow, in the
 mods' columns and lines only:
 
@@ -561,7 +561,7 @@ Check: `wide-battle-fx-figure-is-drawn-once` (tools/wide_sides_cmp.py figure).
 line scroll swings. The point stays 0, so they were mirrored with the rest and showed copies. All of them use 16-pixel cells on a
 512-wide map (`$2109` = 7C, BGMODE bit 6) and stand on 256 columns of it, the half the offset names (0 or 0100); the other half
 is blank. So nothing in the ROM says what is past the edge, and the map's own cells are what there is to go by
-(src/battle_fxpic.c):
+(src/core/battle/battle_fxpic.c):
 
 * most drawn lines cover all 256 columns, or are one cell all across (the hearts of combo 60): a picture, its own mirror past
   its columns. Counted from the map's columns, not the view's: a flood waved by the line scroll (59, 58, 1A, 28, 39, 18) has a few
@@ -596,7 +596,7 @@ The other effects of the 139 are not scatters: the rings of 0F, 44, 68, 69, 71 a
 rows the anchor puts there; the bolts of 02, 3E, 22 (Shock) and 48 (Supervolt) are drawn once each, with no life they share; 0E
 (Dino Tail) is one page and one tail, swung by the line scroll; 67 is pillars, on 15 rows. These stay as sec. 13 has them.
 
-**What the mod adds** (src/battle_fxscatter.c). An effect is a scatter when its pages have 16 rows and one life of three stages or
+**What the mod adds** (src/core/battle/battle_fxscatter.c). An effect is a scatter when its pages have 16 rows and one life of three stages or
 more with six births or more gives back 15 of every 16 cells. The life and the births are read from the pages, not listed. Around
 the page the mod sets births of its own: as many a cell as the page has, each with the moment, first stage and turn of one of the
 game's; the place from a generator of the mod's, seeded by the effect's number, on the cell grid and the rows the game's are on,
@@ -613,7 +613,7 @@ Checks: `battle-fx-scatters-read-back` (`ct --sweepfxscatter`, all 139 effects),
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it
+Comment blocks that stood in `src/core/battle/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it
 stood (the "port left / drew" sentences are the history of the fix the block documented).
 
 * **The screen shake's arm (D1/F692, D1/F6B4).**
@@ -846,9 +846,9 @@ stood (the "port left / drew" sentences are the history of the fix the block doc
   BG2's ($BD09..$BD88), i.e. the rows that are the arena's.
   ```
 
-Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`, verbatim; the code keeps the ROM reference and points here.
 
-* **battleAscMoverFrame (CF/EFAF before the script)** (`src/battle.c`):
+* **battleAscMoverFrame (CF/EFAF before the script)** (`src/core/battle/battle.c`):
 
   ```
   The tracks' own movers tick with the others, before the script. The slides (ops 10-12, 98-9D, D3: mover modes 0 / 1) and
@@ -860,7 +860,7 @@ Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the RO
   ShowDamage (C1/4C07 holds only the effect tracks), and its visit finds the done flag when the track runs again.
   ```
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 * **The battle NMI's head, in its order (`battleNmiHead`).**
 

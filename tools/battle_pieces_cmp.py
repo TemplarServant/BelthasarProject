@@ -5,7 +5,7 @@ r"""The fight's sprite pieces against the OAM the port builds, drawn through the
 
 Step 2 of disasm/notes/battle_oam_build.md (sec. 7): before a piece takes its pixels from the ROM's source (name -> the
 port's OBJ VRAM image, attribute -> the shipped CGRAM row, position / flips / size from the built OAM), measure that the
-two paint the same thing. Belthasar with CT_BATTLE_PIECESCMP=1 (src/field_bpieces_cmp.c) prints, for every fight
+two paint the same thing. Belthasar with CT_BATTLE_PIECESCMP=1 (src/app/field_bpieces_cmp.c) prints, for every fight
 picture, the sprite layer of the recorded pieces against the layer the built OAM (battle_oam.c on the compose's copy,
 as the NMI shipped it; entries 0-3 from the host's bracket / hand latch) paints -- each class ALONE on both sides (the
 pieces the painter drew for it, the entries the builder laid for it), no BG, no priority, no line limits.
@@ -15,7 +15,7 @@ Prints per fight and class
     battle-pieces: <case>: <class>: <k>/<n> pictures identical; px differ <d> (coverage <c>, index <i>, colour <p>);
                    pieces <np> (<r> not on their palette's shipped CGRAM row), entries <ne>
 
-Since the source switch (step 3, sec. 8: src/field_bpieces_oam.c) the picture draws the pieces with their OAM entries'
+Since the source switch (step 3, sec. 8: src/app/field_bpieces_oam.c) the picture draws the pieces with their OAM entries'
 tiles and colours; the class lines above still lay the PAINTER's pieces (as recorded: the list's order, the fallback)
 against the OAM, and one more line per fight grades the pieces the picture draws:
 
@@ -158,7 +158,7 @@ def grade(label, lines, verbose=False):
     nd = sum(1 for l in lines if int(l.split(' diff ')[1].split()[0]))
     rows = ['battle-pieces: %s: %d pictures, %d with the whole layer differing; OBJ VRAM image %s' % (
         label, len(lines), nd, 'on' if not noimg else 'OFF on %d' % noimg)]
-    # the pieces the picture draws (since the source switch, src/field_bpieces_oam.c): against the same OAM layer
+    # the pieces the picture draws (since the source switch, src/app/field_bpieces_oam.c): against the same OAM layer
     drawn = [l for l in lines if ' drawn ' in l]
     if drawn:
         dd = sum(1 for l in drawn if int(l.split(' drawn ')[1].split()[0]))

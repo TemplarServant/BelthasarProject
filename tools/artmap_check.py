@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""An art pack's scenery on the screen (src/artmap.c, src/maphd.c, src/field_maphd.c) -- a check.
+"""An art pack's scenery on the screen (src/mods/artmap.c, src/mods/maphd.c, src/app/field_maphd.c) -- a check.
 
     python tools/artmap_check.py [unedited:|noise:|own<r>:]<scene>:<frames>[+<WRAM image>[,]][~<t>[!]][@<widescreen>] ...
     python tools/artmap_check.py list:<location> running:<scene>:<frames> refusals

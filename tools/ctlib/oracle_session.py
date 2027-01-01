@@ -1,4 +1,4 @@
-"""The oracle kept in one process (ct.exe / ct_oracle.exe --serve, src/main.c runServe), for authoring tools.
+"""The oracle kept in one process (ct.exe / ct_oracle.exe --serve, src/verify/main.c runServe), for authoring tools.
 
 A state reloaded at a --peek end does not resume like the run that never stopped: the logical-frame rule's statics
 (snes/snes.c snes_ruleStateSave) are not in the savestate, so a pad played in pieces of separate --peek runs parts, a few

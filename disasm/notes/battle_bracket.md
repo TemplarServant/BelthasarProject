@@ -76,11 +76,11 @@ from a captured palette whose colour 14 was frozen at 6B5A (check field-battle-t
 
 ## 5. The port
 
-* src/battle.c: `battleRebuildReqFrame` (CF/E73B) and `battlePulseFrame` (CF/E5AA) in the frame service from
+* src/core/battle/battle.c: `battleRebuildReqFrame` (CF/E73B) and `battlePulseFrame` (CF/E5AA) in the frame service from
   `battleBootBandArm`; `$A4EF = FF` in stageAll; `$9931 = 0` in CtBattlePcLadderWipe; `CtBattleBracketBuild`
   (C1/1115 + C1/17DD); `battleBracketRebuild` consumes `$993A` from `battleBootIntro` on, in CtBattleTick's wrapper;
   battleNmiHead copies the latch to `brkOamShown`; `CtBattleUiObjTile` (section 4).
-* src/field.c `battleBracketRender`: the latch (a live battle) or a rebuild from the seed (the WRAM render host),
+* src/app/field.c `battleBracketRender`: the latch (a live battle) or a rebuild from the seed (the WRAM render host),
   the boot's tiles, the uploaded palette. The WRAM host puts the previous grey step back into its CGRAM copy.
 * Traces: `bracket f<N> seat<S> oam=...` / `bracket f<N> off` under CT_BATTLE_TRACE; `renderwram: bracket ...` /
   `renderwram: bracket none` in the WRAM host.
@@ -104,7 +104,7 @@ picture, and the top two at E4 (228), on no line. The port wrote FC as 252, belo
 missing. The same byte holds for every piece the fight draws: the target hand (C1/19D4), a cell and its shadow (CF/EAA5),
 a number (C1/5C16).
 
-* src/battle_draw.c `bpBegin`: the piece is placed once, at `Y - 256` when its byte reaches past line 255 back to line 0;
+* src/render/battle_draw.c `bpBegin`: the piece is placed once, at `Y - 256` when its byte reaches past line 255 back to line 0;
   `bpPix` moves its pixels with it. A picture taller than the 224 lines (a mod) shows lines above and below them, 76 and 41 at
   4:3, so there the sum's sign decides: below 0 the piece stays above, from 0 up it stays below, where the fighter is.
 * Measured: enemy C5 (tech 40) and 8E, 1800 frames each in gato_wait's arena, the technique leaves a character at
@@ -119,7 +119,7 @@ a number (C1/5C16).
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **`battleBracketRender`**
 

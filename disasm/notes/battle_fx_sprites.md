@@ -196,7 +196,7 @@ Still open, not ported or not graded:
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it
+Comment blocks that stood in `src/core/battle/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it
 stood (the "port left / drew" sentences are the history of the fix the block documented).
 
 * **The staging's seven bytes (battleFxStageCfg).**
@@ -252,7 +252,7 @@ stood (the "port left / drew" sentences are the history of the fix the block doc
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **`battleFxDrawOam`**
 

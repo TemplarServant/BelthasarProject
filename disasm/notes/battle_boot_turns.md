@@ -221,7 +221,7 @@ RESULT, tools/attract_battle_rng_cmp.py (both sides live; values, not frames): 0
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
 * **C1/FD5E-FDA3 and $2E at the first draw.**
@@ -233,7 +233,7 @@ the comment as it stood.
       product of an 8-bit id and 7 has no high word, so every multiply leaves $2E = 0000, and nothing between here
       and C1/8072 multiplies or divides. The carry into C1/C90B is FD69's `CMP #FF` on an id < FF: clear.
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **The demo's command (`battleCommitDemoTech`).** It is decoded and run in the same call: C1/8588 -> C1/B725 ->
@@ -244,7 +244,7 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
   rule (CLAUDE.md, the infinitely fast CPU) it costs no frame, so the cursor find -> `$A013 = 1` is the two waits.
   CT_DEMO_STAGING_SPILL is C1/B967's staging spill in the real-time model, used only without the rule.
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 * **The boot's frames (above `CT_BATTLE_BOOT_CPU`).** The boot's frames (disasm/notes/battle_boot_turns.md sec. 1;
   oracle_logical_frames.md). C1/0000 runs one frame after the field's D8; C0/1BAB's `JSL C7:0004` (the battle's sample

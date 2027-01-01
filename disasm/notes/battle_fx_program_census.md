@@ -82,7 +82,7 @@ F9 (whose word operand would overlap the next op) is used by no program; nor are
 
 ## 3. Opcode table (b)
 
-`len` = bytes including the op; `*` = control transfer. `port` = has a case in `battleFleeProgOp` (src/battle.c;
+`len` = bytes including the op; `*` = control transfer. `port` = has a case in `battleFleeProgOp` (src/core/battle/battle.c;
 80 by sub-op {00 01 09 0A 0B 10 1B}, 88 by sub-op {00}); every other op STOPs the slot. `progs` = of the 148
 programs, how many contain it; `PC acts` = of the 79 PC actions that run programs, how many reach it.
 
@@ -429,7 +429,7 @@ request f826 (`$CA35` CD:1689), last op f943, `$5D9B = 0` / `$CCEA = 1` f944 (CD
 
 ## 8. The load's frames, and the frames its CPU work spills over (2026-09-30)
 
-### 8.1 The frames (ported: src/battle_effects.c battleFxActionLoadFrame)
+### 8.1 The frames (ported: src/core/battle/battle_effects.c battleFxActionLoadFrame)
 
 C1/4833-48EB on the rule's machine is one wait per frame (a CD/3E75 packet or a C1/007E), rel from the action's
 `$A013` rise, A = the arm frame, w = the palette wait (0 / 15 / 31):
@@ -513,7 +513,7 @@ The menu pass C1/10E3 (55-66k on GATO, ~110k on the 07D) also runs inside a load
 fourth frame from CC/F0E6's reset: on a w = 0 load at CD/0F33's wait and the third sheet's, on the 07D's w = 15 at
 CD/0F3F's and the fourth sheet's -- the fill's own frame).
 
-So the spill is the CPU-time class (CLAUDE.md, the zelda3 model) and, unlike the NMI-off reload (src/field_cost.c,
+So the spill is the CPU-time class (CLAUDE.md, the zelda3 model) and, unlike the NMI-off reload (src/core/room/field_cost.c,
 the phase-0 rule), an NMI-ON stretch's frame count needs the battle NMI's own CPU in every frame it spans -- the OAM
 compose, the objslot service, the IRQ, HDMA -- which the port does not price. Predicted at GATO's budget for every
 multi-block effect: fx 00 15, 01 2, 02 1, 0F 3, 10 1, 1C 9, 1F 1, 22 9, 23 1, 3E 1, 3F 7, 44 3, 47 4, 48 13, 5F 1,
@@ -751,7 +751,7 @@ stops a circle with its counted loops (ops 83 / 84). Program 03 (Aura Whirl, Aur
 then `88 00` clears the windows, 64 idle frames keep the tint, and the common teardown (D1/A208) runs. On the SNES the ring is out
 of the screen by then, for a caster near its middle.
 
-`src/battle_fxwide.c` (the wide picture alone; no game state, nothing by program or tech number) follows each circle as op 8B
+`src/core/battle/battle_fxwide.c` (the wide picture alone; no game state, nothing by program or tech number) follows each circle as op 8B
 draws it. One of shape 4 or 5 whose radius was growing and has reached 64 goes on at its pace once it stands; of a ring (the two
 windows' circles, one centre and shape, both growing) both do, also over the clear. When a circle reaches 64 the program is read
 ahead (loops, calls, the length law) for the frames left until its setup ends; if the pace does not take it past the picture's
@@ -765,7 +765,7 @@ Of the 256 enemies' own first turns (the forest's fight, 1500 frames each) two d
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it
+Comment blocks that stood in `src/core/battle/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it
 stood (the "port left / drew" sentences are the history of the fix the block documented).
 
 * **CD/107D, the effect's BG3 tile blocks (battleFxBlocksBuild).**

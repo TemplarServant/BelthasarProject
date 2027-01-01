@@ -247,7 +247,7 @@ Oracle, the rule (saves/battle_re/forest_battle_3hetake.state, A mashed, `--moni
 the end state is the old `ctDissolvePal4Forest`. The Roly Rider (saves/battle_re/roly_rider_battle.state) does the same
 from its own palette (`A508 FF7F B957 4F3E ..` at f324): it ends `BE08 FF7F BE57 5E3E ..`, not the Hetake's colours.
 
-**Port** (src/battle.c battleDeathPalCopy + battleDeathSfxTick; src/battle_draw.c battleDissolveLivePal): the copy runs at
+**Port** (src/core/battle/battle.c battleDeathPalCopy + battleDeathSfxTick; src/render/battle_draw.c battleDissolveLivePal): the copy runs at
 the corpse's routine start (the frame before its #95 post), the record is staged at the post, and the existing commit
 and objslot service fade the live page; the dissolve draws with the palette its `$993C` names, read from the CGRAM
 the NMI uploaded (`h->fxCgram`). The forest fixture (`--battletest forest_pre.raw.wram`, mash A) and the Roly
@@ -272,7 +272,7 @@ the same pose and place. The one-frame white silhouette -- every index of the ce
 **Cause.** CF/FE57 `$993C,X := 08` and CF/FE61-FE72's copy happen in one main-loop pass. That frame's NMI uploads the
 page (CF/E3C0); the OAM attribute is written by the next frame's compose (CF/EA11, the IRQ chain) and uploaded by the
 NMI after it. So the picture shows the old palette row (unchanged colours) for those frames, then palette 4 already
-holding the copy. `battleDissolveLivePal` (src/field.c) took the row from the LIVE `$993C` (`h->objPal`, set by
+holding the copy. `battleDissolveLivePal` (src/app/field.c) took the row from the LIVE `$993C` (`h->objPal`, set by
 battleDeathPalCopy at the corpse's routine start) and the colours from the UPLOADED page (`h->fxCgram`, the NMI head
 at the start of the tick): for one frame palette 4 as the hurt flash had left it (C1/5E40's whites). **Fix:** the row
 is `$993C` as the compose read it and the NMI shipped it -- `h->objPalShown`, the law battleCmbObjPal already uses for
@@ -329,7 +329,7 @@ Dir: `%TEMP%/claude/…/e5608df4-…/scratchpad/`
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **`battleDissolveLivePal`**
 
@@ -345,7 +345,7 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **The death sound (battle_enemy_anim_script.md 8.5).** The enemy's death runs CD/0043 (vector #12, `JSL CD/0024`

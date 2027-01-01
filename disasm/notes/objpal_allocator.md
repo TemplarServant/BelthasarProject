@@ -117,7 +117,7 @@ nxt not nil: prv nil -> $0B00[nxt] = 0x80                 # 7390-7394  I was the
              else    -> $0B00[nxt]=prv; $0B01[prv]=nxt     # 7385/738B  middle unlink
 ```
 
-`$0F81` is deliberately not cleared — `7361`/`7373` recover the slot from it, and `src/oam.c` ORs it
+`$0F81` is deliberately not cleared — `7361`/`7373` recover the slot from it, and `src/render/oam.c` ORs it
 into every sprite's OAM attribute.
 
 ## 7. THE TRIGGER — and the one thing still open
@@ -339,9 +339,9 @@ order), ow-600ad-motion-owners-under-the-mist. Every vs-oracle check holds; suit
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The allocator's RAM map and dispatch table** (`src/ct_vm.c`, above `static const struct { int kind, a, b; } kPalDispatch[12] = {   // kind 0 = fixed`):
+* **The allocator's RAM map and dispatch table** (`src/core/room/ct_vm.c`, above `static const struct { int kind, a, b; } kPalDispatch[12] = {   // kind 0 = fixed`):
 
   ```
   ---- OBJ palette allocator, C0/7170 / C0/734C (disasm/notes/objpal_allocator.md) ----
@@ -360,7 +360,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   The port only emits {0..7, 0x80}, so that case is a tripwire below rather than a clamp.
   ```
 
-* **The scene-entry sweep C0/B0E6 -> C0/B127 (palSweepB0E6)** (`src/ct_vm.c`, above `static void palSweepB0E6(CtScene* sc) {`):
+* **The scene-entry sweep C0/B0E6 -> C0/B127 (palSweepB0E6)** (`src/core/room/ct_vm.c`, above `static void palSweepB0E6(CtScene* sc) {`):
 
   ```
   The scene-entry sweep, C0/B0E6 -> C0/B127. Not the per-frame pass, and not to be unified with it: the two

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The frames an art pack's export writes for each figure (src/artpack.c framesHas), against the ROM -- a check.
+"""The frames an art pack's export writes for each figure (src/mods/artpack.c framesHas), against the ROM -- a check.
 
     python tools/artpack_frames.py
 

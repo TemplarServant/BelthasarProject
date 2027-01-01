@@ -998,7 +998,7 @@ including presses that changed nothing (`f211`, `f233`, cursor on cell 1 with no
 
 ---
 
-## 5. IMPLEMENTATION SPEC (for `src/menu.c` + the `menuScreen` loop in `src/field.c`)
+## 5. IMPLEMENTATION SPEC (for `src/core/menu/menu.c` + the `menuScreen` loop in `src/app/field.c`)
 
 **S1. State.** Add to the menu state: `cfgCursor` (0..20, the ROM's `$54`), `cfgSubstate` (0..3, the
 ROM's `$68`), and the working button map `btnWork[9]`. The twelve setting bytes must live in
@@ -1227,7 +1227,7 @@ and `0x28`==`0x1B`=='On', `0x29`==`0x1A`=='Off', so Stereo 0='On'/1='Off' while 
 
 ### AV-4. DEFECT (FATAL for the port): "edge-triggered, no auto-repeat" is REFUTED
 
-What the port does at the edges of the latch (src/field_flow.c fieldMenuPhaseFrame, src/field_menu.c fieldMenuInput):
+What the port does at the edges of the latch (src/app/field_flow.c fieldMenuPhaseFrame, src/app/field_menu.c fieldMenuInput):
 
 - **The opening.** The init chain has the NMI off, so no latch runs. C2/807F `LDA #01 / STA $FC / STA $FD` precedes the NMI's
   return (C2/8085), and C2/940D's fill left `$0D18` = `$0D19` = 0: an arrow already held repeats at the first latch.
@@ -1338,7 +1338,7 @@ written by `C2/84B8`, and `$FD` counts down one per frame (`f168 051F`, `f169 05
   (**never repeating**).
 
 `$18` / `$19` here are `$0D18` / `$0D19` (the direct page is `$0D00`). In the port the machine is the ROM's own words: CtJoypadPoll
-(C2/84EC) between C2/8473's head and tail, `fieldPadMenuNmi` (src/field_pad.c), on every frame the menu's NMI is installed (from the
+(C2/84EC) between C2/8473's head and tail, `fieldPadMenuNmi` (src/app/field_pad.c), on every frame the menu's NMI is installed (from the
 shell's first NMI to the end of the close); the screens read `$F3` / `$F5`. `$0D19` steps down on the press itself, so the second
 repeat comes 5 frames after the first. `$0D18` is a request of one frame: C2/EA5E makes it while START is held in a list that
 scrolls ("a repeat every frame" for what is held with it) and C2/84BB clears it. And C2/EB9B, a list's one-row slide, turns a
@@ -1602,14 +1602,14 @@ exactly the eleven defaults 2.10 lists.
 ### AV-16. The engine has MOVED since this dossier was written - and it inherited the one defect
 
 The dossier's opening gap (*"the CONFIG screen is read-only - no setting can be changed"*) and S1's
-*"add `cfgCursor` / `cfgSubstate`"* are now stale: `src/menu.c` already carries
+*"add `cfgCursor` / `cfgSubstate`"* are now stale: `src/core/menu/menu.c` already carries
 `CtMenuConfigFrame` (line 1955), `CtMenuConfigNav`, `CtMenuConfigRebuildLive`, `CtMenuConfigPack`,
 `cfgAssign`, and the ROM constants `ROM_CFG_NAV 0x3FB5A0` / `ROM_CFG_BTNCYCLE 0x02C207` /
-`ROM_CFG_CONFLICT 0x02C2C5` / `ROM_CFG_DEFAULT 0x02FCA6`, and `src/field.c:7148` already has
+`ROM_CFG_CONFLICT 0x02C2C5` / `ROM_CFG_DEFAULT 0x02FCA6`, and `src/app/field.c:7148` already has
 `menuCfgCur` / `menuCfgSub`. The implementation reads as a faithful transcription of 2.1-2.6
 (I checked `mCfgUnpack`'s eleven bit extractions against `C2/92F4` - all correct).
 
-**But it took S3 literally.** `src/field.c:8557`:
+**But it took S3 literally.** `src/app/field.c:8557`:
 
 ```c
 cio.dir = (rHeld && !prevRBtn) ? 0 : (lHeld && !prevLBtn) ? 1     // C2/E9F4's own scan order,
@@ -1629,7 +1629,7 @@ Two smaller notes on the same call site, for whoever picks this up:
   restore-factory-defaults is currently unreachable in the port. That is an honest gap, correctly
   labelled, but it means S6's START branch is dead code today.
 - `cio.a` / `cio.b` come from `aHeld` / `bHeld`, which are physical keys
-  (`src/field.c:8217-8218`, Z/Space/Return and X/Backspace). The ROM reads Confirm/Cancel through
+  (`src/app/field.c:8217-8218`, Z/Space/Return and X/Backspace). The ROM reads Confirm/Cancel through
   `$2993` / `$2994` (AV-10 drives this end to end: after remapping, physical **B** toggles the
   checkbox and physical **A** exits). This is a *host input-layer* boundary that applies to the
   whole menu, not a screen-4 bug - but it is the mandate's "a heuristic where the ROM branches on
@@ -1759,7 +1759,7 @@ cartridge's (regress `menu-config-every-cell-vs-oracle`).
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The config bar's value run (`src/field.c`, C2/F9B2's task).** The value run types the id it latched at its start
+* **The config bar's value run (`src/app/field.c`, C2/F9B2's task).** The value run types the id it latched at its start
   (C2/FA08 `LDA $0DCF / STA $020C / STA $0D78`), not the setting's value of this frame: a toggle under a running task
   changes $0DCF alone, the old string goes on to its terminator, and C2/F988's `LDA $00C0 / BNE` lets the restart in
   on the pass after. MEASURED, playthrough leg 82 f163-168 (A on Battle Mode, 'Activ' typed): the cartridge shows

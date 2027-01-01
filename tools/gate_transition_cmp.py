@@ -18,7 +18,7 @@ differs by more than 24 -- one INIDISP step does not; 128x112):
     frame P (docs/TESTING.md, the alignment), before the warp and after it;
   * the op's fade is the field's too (C0/3FBB-3FD1 run in the field's frame): graded at P+2, and by the mean brightness,
     which sees an INIDISP step the pixel threshold does not;
-  * the tunnel and the load are the warp stage's frames (src/seq_gwarp.c), opened on the jump's own frame (`gatewarp: ...
+  * the tunnel and the load are the warp stage's frames (src/core/stages/seq_gwarp.c), opened on the jump's own frame (`gatewarp: ...
     takes over at f<J>`, C0/3FD3): a native stage's picture P is the cartridge's P+1, as every stage's. (Until 2026-11-18
     the port opened the warp a frame after the jump, and this tool had the stage at P+0 and the arrival at P+1, "the load
     one frame long": one late frame read as two relations.)

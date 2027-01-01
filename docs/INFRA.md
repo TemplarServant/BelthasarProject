@@ -69,7 +69,7 @@ absent), `python3 tools/get_imgui.py` fetches Dear ImGui and `python3
 tools/get_vulkan_headers.py` the Vulkan headers (the same two steps on Windows; only
 `get_sdl2.ps1` is Windows-only, because it fetches the Visual C++ SDL2 libraries). With
 gcc the option pictures draw on every core as under MSVC: `libgomp` is linked statically
-and `src/omp_policy.c` parks its threads between pictures (`-DCT_OPENMP=OFF` turns it
+and `src/platform/omp_policy.c` parks its threads between pictures (`-DCT_OPENMP=OFF` turns it
 off; clang builds draw them on one core). The binaries keep their
 Unix names, and CMake adds `build/<target>.exe` aliases beside them, so
 `regress_checks.json`'s `build/ct*.exe` and the tools run unchanged. Without the ROM and
@@ -212,7 +212,7 @@ invalidates every payload (CRC will not save you from a layout change — re-cap
 | 12..15 | IEEE CRC-32 of payload `u32LE` |
 | 16.. | raw handleState stream (unchanged from historical files) |
 
-Load (`ctLoadStateOracle` / `CtLakeStateLoadPath` in `src/ct_lake_state.c`):
+Load (`ctLoadStateOracle` / `CtLakeStateLoadPath` in `src/verify/ct_lake_state.c`):
 
 - **CTLS** → verify length + CRC; refuse on mismatch (no silent zeros).
 - **Legacy** (all existing pinned regress states) → accepted when size ≥ min and the

@@ -119,7 +119,7 @@ whole story.
 `C0/ABA2` reads only `$F0/$F1` (current tile) and `$F2/$F3` (target tile) and writes the scratch
 `$EE`. **There is no per-object heading storage anywhere in this path.** The velocity looks
 "held" across a diagonal only because 4F63 refuses to re-issue while the ticket `$1A01,X` is
-non-zero — a gate our port already models (`src/ct_vm.c:1676`, head of `moveOp`: `if (sc->cycles[obj] > 0) return 1;`).
+non-zero — a gate our port already models (`src/core/room/ct_vm.c:1676`, head of `moveOp`: `if (sc->cycles[obj] > 0) return 1;`).
 
 ---
 
@@ -216,11 +216,11 @@ Even when it does **not** hang, our path is wrong. Same seed, `--walkscript "u:6
 
 ---
 
-## 6. Root cause — `src/ct_vm.c`
+## 6. Root cause — `src/core/room/ct_vm.c`
 
 ### The defect
 
-`src/ct_vm.c:1858-1860` (inside `moveOp`):
+`src/core/room/ct_vm.c:1858-1860` (inside `moveOp`):
 
 ```c
   int _ang;
@@ -229,16 +229,16 @@ Even when it does **not** hang, our path is wrong. Same seed, `--walkscript "u:6
   else { _ang = mvAngle(dtx - atx, dty - aty); sc->moveAngle[obj] = _ang; }   // fresh / axis landed -> (re)aim
 ```
 
-`sc->moveAngle[64]` (declared `src/ct_vm.c:1023`) is only ever (re)filled in two places:
+`sc->moveAngle[64]` (declared `src/core/room/ct_vm.c:1023`) is only ever (re)filled in two places:
 
-* `src/ct_vm.c:2907` — scene create, `= -1`;
-* `src/ct_vm.c:1838` — inside the "fresh move" block whose gate is
-  `src/ct_vm.c:1830`: `if ((op == 0x96 || op == 0x97) && !sc->hasTask[obj]) {`.
+* `src/core/room/ct_vm.c:2907` — scene create, `= -1`;
+* `src/core/room/ct_vm.c:1838` — inside the "fresh move" block whose gate is
+  `src/core/room/ct_vm.c:1830`: `if ((op == 0x96 || op == 0x97) && !sc->hasTask[obj]) {`.
 
 `hasTask[obj]` is a **mover-state** flag ("a scripted step is in flight"), not a
-move-op-identity flag. `reqOp` (`src/ct_vm.c:1915`, the CALL/REQ implementation) rewrites the target's
+move-op-identity flag. `reqOp` (`src/core/room/ct_vm.c:1915`, the CALL/REQ implementation) rewrites the target's
 `ts->addr`/`ts->prio` and **deliberately touches nothing else** — no `hasTask`, no `cycles`, no
-`moveAngle`. Only the op-0x00 RETURN path (`src/ct_vm.c:2054/2058`) clears `hasTask`.
+`moveAngle`. Only the op-0x00 RETURN path (`src/core/room/ct_vm.c:2054/2058`) clears `hasTask`.
 
 So when a CALL preempts an object that is *mid* MOVETO:
 
@@ -255,12 +255,12 @@ reaches its target TILE … it does NOT recompute the angle from the integer til
 frame". C0/4F61 says otherwise: **4FAB `JSR C0/ABA2` is unconditional** on the not-arrived path,
 and `$EE` is scratch. What actually keeps the oracle's velocity constant is the ticket gate at
 4F63 (`LDA $1A01,X / BEQ`), which we already model at the head of `moveOp`
-(`src/ct_vm.c:1676`). The cache is a second, un-derived copy of that
+(`src/core/room/ct_vm.c:1676`). The cache is a second, un-derived copy of that
 mechanism — and unlike the ticket it is never invalidated, so it leaks across script functions.
 
 ### Minimal mandate-safe change (DO NOT apply — reported only)
 
-**Preferred (ROM-exact, deletes the invention):** remove the hold at `src/ct_vm.c:1858-1859` so
+**Preferred (ROM-exact, deletes the invention):** remove the hold at `src/core/room/ct_vm.c:1858-1859` so
 op 0x96 always re-aims:
 
 ```c
@@ -278,7 +278,7 @@ op that filled it. The smallest correct form is to key it to the owning script a
 `int moveAngleAddr[64];`, store `addr` beside the angle at 1860, and require
 `sc->moveAngleAddr[obj] == addr` at 1858. This is still a stand-in and should be labelled as one.
 
-Note the sibling leak: the facing set at `src/ct_vm.c:1836` is behind the same stale
+Note the sibling leak: the facing set at `src/core/room/ct_vm.c:1836` is behind the same stale
 `!hasTask` gate, so a preempted actor also keeps the *old* facing on the new move's first step
 (visible as `face=3(R)` while walking to an up-left target).
 
@@ -331,7 +331,7 @@ be pinned — `.:0` passes today and would grade nothing.
   deleting the cache, re-run it: if we still jitter with the cache gone, our re-issue cadence
   (`cycles` vs `$1A01`/`$1000,X`) is wrong and that is the real defect.
 * **`C0/5B95` / `C0/ACFD` interaction.** 4FBD's object-solid sidestep adds `+0x30` to `$EE`
-  *after* ABA2 and *before* the velocity issue; the port does the same (src/move.c `CtVmMoverFamily`), but I did not
+  *after* ABA2 and *before* the velocity issue; the port does the same (src/core/room/move.c `CtVmMoverFamily`), but I did not
   grade it in this scenario (obj25 runs `0D 00`, so the map-collision arm never fires here).
 * **Phase coverage.** I sampled 7 approach delays in ours (2 hang) and 6 in the oracle (0 hang).
   I did not enumerate every patrol phase, nor the other three ambush groups (obj18-20 /
@@ -351,9 +351,9 @@ be pinned — `.:0` passes today and would grade nothing.
 THE WRONG SITE, and the reviewer never disassembled the op that does the preempting.** The ROM's
 CALL/REQ handlers END THEIR INSTALL ARM WITH `STZ $1A80,X` + `STZ $1A01,X` -- i.e. the ROM
 explicitly DROPS the target's in-flight move when a function preempts it. Our `reqOp`
-(`src/ct_vm.c:1915`) ports neither store. That single omission produces every symptom the dossier
+(`src/core/room/ct_vm.c:1915`) ports neither store. That single omission produces every symptom the dossier
 reports (the infinite walk, the L-shaped path, AND the stale-facing "sibling leak"), and the
-project ALREADY carries the byte-exact port of those two stores in `src/move.c:1259` / `:1351`.
+project ALREADY carries the byte-exact port of those two stores in `src/core/room/move.c:1259` / `:1351`.
 
 Everything below was re-run by me, from my own snapshots
 (`%TMP%\ctwf3\nostart-adv\ct_probe.exe` / `Belthasar.exe`), on states I built myself.
@@ -437,21 +437,21 @@ Both are reached ONLY on the preempt arm (`5FE7 BEQ` = same prio, `5FE9 BCS` = l
 the defer/park arms, which touch neither store). That is the canonical, RAM-flag answer to
 "what happens to a mover when a function preempts it": **the ROM throws it away.**
 
-Our `reqOp` (`src/ct_vm.c:1915-1938`) writes `ts->addr` and `ts->prio` and stops. The dossier
+Our `reqOp` (`src/core/room/ct_vm.c:1915-1938`) writes `ts->addr` and `ts->prio` and stops. The dossier
 records this as *"deliberately touches nothing else"* and treats it as correct. It is not -- it is
 two missing ROM stores.
 
 **This is not a new derivation: the project already ported them.**
-* `src/move.c:1259` -- `r[0x1A80+tgt] = 0; r[0x1A01+tgt] = 0;   // 6031/6034: drop any in-flight move`
-* `src/move.c:1351` -- `r[0x1A80+tgt] = 0x00;   // 6196 STZ $1A80,X -- drop any in-flight move`
-* `src/move.c:1419` -- `// 60FA / 60FD`
+* `src/core/room/move.c:1259` -- `r[0x1A80+tgt] = 0; r[0x1A01+tgt] = 0;   // 6031/6034: drop any in-flight move`
+* `src/core/room/move.c:1351` -- `r[0x1A80+tgt] = 0x00;   // 6196 STZ $1A80,X -- drop any in-flight move`
+* `src/core/room/move.c:1419` -- `// 60FA / 60FD`
 
-and `src/ct_vm.c` already fixes the mapping of that byte pair to our two fields, twice:
-* `src/ct_vm.c:2367` -- `sc->hasTask[o] = 0; sc->cycles[o] = 0;   // 3526 STZ $1A80,X / 3529 STZ $1A01,X`
-* `src/ct_vm.c:4432` -- `sc->hasTask[o] = 0; sc->cycles[o] = 0;   // 5B59/5B5C: STZ $1A80 / $1A01`
+and `src/core/room/ct_vm.c` already fixes the mapping of that byte pair to our two fields, twice:
+* `src/core/room/ct_vm.c:2367` -- `sc->hasTask[o] = 0; sc->cycles[o] = 0;   // 3526 STZ $1A80,X / 3529 STZ $1A01,X`
+* `src/core/room/ct_vm.c:4432` -- `sc->hasTask[o] = 0; sc->cycles[o] = 0;   // 5B59/5B5C: STZ $1A80 / $1A01`
 
 So the mandate-minimal change is **two lines in `reqOp`, on the install arm only**, right after
-`ts->addr = fpPtr(...); ts->prio = priority;` (`src/ct_vm.c:1937`), matching the ROM's own order
+`ts->addr = fpPtr(...); ts->prio = priority;` (`src/core/room/ct_vm.c:1937`), matching the ROM's own order
 (`$1180` -> `$1C00` -> `$1A80` -> `$1A01`):
 
 ```c
@@ -464,12 +464,12 @@ It must NOT be added to the two early-return arms (`ts->prio == priority`, and t
 priority` defer) -- the ROM's `BEQ`/`BCS` skip both stores there.
 
 **Why this is the right fix and the dossier's is not.** With `hasTask[target]` cleared, the
-callee's first `moveOp` visit takes the fresh-move block at `src/ct_vm.c:1830`, which refills BOTH
+callee's first `moveOp` visit takes the fresh-move block at `src/core/room/ct_vm.c:1830`, which refills BOTH
 `sc->moveAngle[obj]` (1838) **and** `a->facing` (1836). One ROM-cited store pair therefore closes:
 1. the infinite walk (D=80/D=120 hang);
 2. the L-shaped fn4 path (its first leg is pure-X *because the stale pure-X heading is held until
    that axis lands* -- same root, not a separate "hold" defect);
-3. the stale-facing sibling leak the dossier names at `src/ct_vm.c:1836` -- **which its own PREFERRED
+3. the stale-facing sibling leak the dossier names at `src/core/room/ct_vm.c:1836` -- **which its own PREFERRED
    fix does not touch at all**, because that line is behind the same `!hasTask` gate.
 
 The dossier's PREFERRED fix (delete `moveAngle[]`) is a **spot fix on the symptom**: it makes the
@@ -494,7 +494,7 @@ is not proof either -- see R6, which shows exactly why that seed passes for the 
 
 ## R6. A SECOND, INDEPENDENT divergence the dossier missed -- our op-0x04 does not park
 
-`src/ct_vm.c:2213-2219`:
+`src/core/room/ct_vm.c:2213-2219`:
 ```c
   s->addr = nxt;                       // <== the caller's IP ADVANCES BEFORE the wait
   reqOp(sc, tgt, B[addr + 2] & 0x0F, pr);
@@ -520,7 +520,7 @@ a live, ROM-cited divergence on the very state the user supplied.
 * **`sc->moveAngle[]` IS invention.** Re-confirmed: `C0/4F61` stores no heading anywhere, `4FAB` is
   unconditional, `C0/ABA2`'s only output is the scratch `$EE`.
 * But **DELETING it is not validated**, and the dossier says so itself: the justification at
-  `src/ct_vm.c:1023` (Crono's candy diagonal, "oracle holds 14/28 for 16 f, we jittered
+  `src/core/room/ct_vm.c:1023` (Crono's candy diagonal, "oracle holds 14/28 for 16 f, we jittered
   0x2D->0x20->0x40") was never re-measured. Note also that the dossier's stated reason for the
   ROM's constant velocity -- "it is the ticket gate `4F63`" -- is **incomplete**: `C0/ABA2` is fed
   `$F0/$F1` and `$F2/$F3`, the position HIGH BYTES, i.e. **integer TILE deltas**, which do not
@@ -540,7 +540,7 @@ Adding the R4 stores changes every scenario in which a REQ/CALL preempts a live 
   **vmdiff-draw-visibility**, **vmdiff-oam-lockstep**;
 * **vmdiff-DEMO8**, **vmdiff-S5**, **vmdiff-bedslide**, **vmdiff-withpos-bedslide**,
   **vmdiff-im_so_sorry**, **vmdiff-forest-idle-wanderers** (then vmdiff-forest-battle-entry), **field-cat-anime-once-duration**;
-* the two that the `src/ct_vm.c:2695` note already names as sensitive to this exact gate:
+* the two that the `src/core/room/ct_vm.c:2695` note already names as sensitive to this exact gate:
   **field-battle-ambush-generic-dissolve**, **camera-reenter-scene5**;
 * scene-5/439 movers: **render-scene5-snapshot**, **field-solid-liveness-fair**,
   **harness-play-goal-and-failure**; plus **vm-op-a0-pace-arrival**, **field-battle-bat9-return**,
@@ -549,7 +549,7 @@ Adding the R4 stores changes every scenario in which a REQ/CALL preempts a live 
 Deleting `moveAngle[]` on top of that additionally moves every op-0x96 **diagonal**, i.e. the same
 `--vmdiff` set again plus the scene-439 candy move (**harness-play-goal-and-failure**).
 
-Should NOT move (they exercise `src/move.c` / the packed-actor path, not `ct_vm.c`'s `reqOp`):
+Should NOT move (they exercise `src/core/room/move.c` / the packed-actor path, not `ct_vm.c`'s `reqOp`):
 **npc-move-integration** (`--checkmove`), **actor-move-step** (`--checkstep`), **move-dir-angle**
 (`--checkdir`), **porttick-autonomous-mover** (`--porttick`), **vm-512-scene-actors** (`--vm`).
 
@@ -557,14 +557,14 @@ Should NOT move (they exercise `src/move.c` / the packed-actor path, not `ct_vm.
 
 1. Is `$1A80,X` the exact analogue of our `hasTask`? `C0/4E1B` sets it to 1 and `C0/4FEC` /
    `C0/4D08` / `C0/5510` gate on it -- but `C0/4F61` (op 0x96) never READS it, and
-   `src/move.c:1444` calls it "op 0x92's leg counter" while `src/ct_vm.c:4432` calls it
+   `src/core/room/move.c:1444` calls it "op 0x92's leg counter" while `src/core/room/ct_vm.c:4432` calls it
    "velocity". The STZ pair is unambiguous; the FIELD it maps to should be re-checked before the edit.
 2. Does our `mvAngle(dtx - atx, dty - aty)` quantize the same way `C0/ABA2` does (tile high bytes,
    `$F300`/`$F400` atan tables)? This decides whether `moveAngle[]` can be deleted.
 3. The op-0x04 park/latch port (R6): `$7F0980,X` and the `614A BEQ ->61A4` "target already at this
    priority -> park" arm are unmodelled. Needs its own derivation.
 4. Our op-0x00 RETURN deliberately PRESERVES `hasTask`/`cycles` when resuming a lower prio
-   (`src/ct_vm.c:2028-2034` comment). With the ROM dropping the mover at PREEMPT time, is that
+   (`src/core/room/ct_vm.c:2028-2034` comment). With the ROM dropping the mover at PREEMPT time, is that
    preservation still needed, or is it a second stand-in for the missing R4 stores?
 5. Which of the four scene-19 ambushes does the user's report actually refer to? The
    `battle_crono_solo` seed (obj1-polled, walk LEFT) reaches `$2989 = 02` in both engines; the
@@ -576,15 +576,15 @@ stores un-ported and the facing leak unfixed), "reproduced" DOWNGRADED to `parti
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
 (`mvAngle` is gone since 2026-12-22: the live movers run `CtMoveDirAngle` on the bytes they stage at $01F0-$01F3.
 live_vm_op_gaps.md "The movers".)
 
-* **mvAngle, the second port of C0/ABA2** (`src/ct_vm.c`, above `static int mvAngle(int dx, int dy) {               // C0/ABA2: quadrant split + `):
+* **mvAngle, the second port of C0/ABA2** (`src/core/room/ct_vm.c`, above `static int mvAngle(int dx, int dy) {               // C0/ABA2: quadrant split + `):
 
   ```
-  Note: a second port of C0/ABA2. The other, CtMoveDirAngle (src/oam.c), is what move.c calls and what
+  Note: a second port of C0/ABA2. The other, CtMoveDirAngle (src/render/oam.c), is what move.c calls and what
   --sweepaba2 checks: it reads the bytes the callers stage at $01F0-$01F3, models the routine's WRAM side
   effects and branches on an unsigned borrow. This one takes deltas already computed in the tile domain
   (`tgtTile - curTile`, see the op-0xA0 arm). The suite covers it indirectly; no check compares the two ports.
@@ -593,7 +593,7 @@ live_vm_op_gaps.md "The movers".)
   (tile FC) aims at tile 03 the long way round -- 03 - FC borrows, |dx| = F9 -- and not 7 tiles to the right.
   ```
 
-* **The movers work on the tile bytes (leg 118)** (`src/ct_vm.c`, above `int atx = vmTileByte(sc->fx[obj]), aty = vmTileByte(sc->fy[obj]);`):
+* **The movers work on the tile bytes (leg 118)** (`src/core/room/ct_vm.c`, above `int atx = vmTileByte(sc->fx[obj]), aty = vmTileByte(sc->fy[obj]);`):
 
   ```
   4F7C `LDA $1801,X / STA $F0 / LDA $1881,X / STA $F1` (0x96; the same in 50B9, 5006, 5144, 51C8 and the pair's

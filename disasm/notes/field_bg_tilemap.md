@@ -292,7 +292,7 @@ fights' WMDATA / DMA writers measured first (an oracle hook on `$2180` and on DM
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-From `src/field.c` (the VRAM image and the ring's known flags).
+From `src/app/field.c` (the VRAM image and the ring's known flags).
 
 * **`g_lowKnown`: BG1 / BG2's characters 0-255, VRAM $1000-$1FFF (FD/C0D7 `$210B` = 11).** The OBJ's second name table,
   which the field's sprite uploads, a fight's sheets (CC/E1B0, CD/3ED2), the menu (C2/94F4's clear, C2/869C's uploads)
@@ -358,7 +358,7 @@ From `src/field.c` (the VRAM image and the ring's known flags).
     strings, C2/FA67 / FB5E, the lists) writes there and the model does not follow it, and FC45 / FC3E read only from
     $5C80 up.
 
-Detail that stood as comments in `src/field.c` (the menu-buffer model, the picture's streamed window, the load's
+Detail that stood as comments in `src/app/field.c` (the menu-buffer model, the picture's streamed window, the load's
 packets); the code keeps the ROM reference and points here.
 
 * **`mbForgetRecordSpans` (a writer the model does not follow).** Nothing in the buffers is known from there, and
@@ -421,10 +421,10 @@ packets); the code keeps the ROM reference and points here.
   tail of the entry's C0/74A6 (after the camera's window): `REP #20 / STZ $99 / STZ $9B / STZ $9D / SEP #20 / BRL
   7F9A` -- each tilemap's origin back at column 0, row 0 (87F1's 7F9A names the addresses).
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **The half-camera map mode's BG2 committers** (`src/ct_vm.c`, above `if (i < 2 && (s[0x0BC9] & 0x80)) {`):
+* **The half-camera map mode's BG2 committers** (`src/core/room/ct_vm.c`, above `if (i < 2 && (s[0x0BC9] & 0x80)) {`):
 
   ```
   The half-camera map mode steps BG2 on a 32 px phase. 93F5 `LDA $0BC9 / BMI ->9408` swaps BG2's four committers:
@@ -436,7 +436,7 @@ and points here.
   committers (96B7..), and no normal arm needs the phase for its counter.
   ```
 
-* **C0/A385-A4FB, the layer-scroll setup, and C0/74AC-74C5** (`src/ct_vm.c`, above `static void layerHalfWindow74AC(uint8_t* s) {`):
+* **C0/A385-A4FB, the layer-scroll setup, and C0/74AC-74C5** (`src/core/room/ct_vm.c`, above `static void layerHalfWindow74AC(uint8_t* s) {`):
 
   ```
   C0/A385-A4FB, the location load's layer-scroll setup from the decompressed map header at $7E:B500
@@ -457,9 +457,9 @@ and points here.
   the camera, `$12 = ($0A >> 1) & FE`, `$14 = $12 + 20`, `$16 = $0E >> 1`, `$18 = $16 + 1C` (chip units).
   ```
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `static uint8_t* gBgW;                                    // $2180's cursor ($2181-$2183 = the buffer`:
+* `src/core/room/move.c`, above `static uint8_t* gBgW;                                    // $2180's cursor ($2181-$2183 = the buffer`:
 
   ```
   The field's BG tilemaps in VRAM: the entry's fill and the camera's edge streamer
@@ -485,7 +485,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
     $7E:C800 / D000 / D800  the row buffers (BG1 / BG2 / BG3), +$80 the column buffers
   ```
 
-* `src/move.c`, above `static uint8_t gBgOut[0x1800 / 2];                       // per word of $7E:C800-$DFFF`:
+* `src/core/room/move.c`, above `static uint8_t gBgOut[0x1800 / 2];                       // per word of $7E:C800-$DFFF`:
 
   ```
   A word read from a cell OUTSIDE the layer's own map -- past its width or height ($0BCB / $0BCD BG1, $0BCF / $0BD1
@@ -495,7 +495,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   words of another room on the cartridge). Such words go to the image marked (g_ctVramMapDma 2), one flag a buffer word.
   ```
 
-* `src/move.c`, above `static uint8_t gBgKnownFight[0x1800 / 2], gBgWramFight[0x1800];`:
+* `src/core/room/move.c`, above `static uint8_t gBgKnownFight[0x1800 / 2], gBgWramFight[0x1800];`:
 
   ```
   A fight: field.c forgets every word at the boot (fieldMapVouchForget) and keeps, at the ack, those the fight left as
@@ -505,7 +505,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   whose CPU stores there are only CD/1070 / 1159 / 1189 (the effect load, on fights that run it).
   ```
 
-* `src/move.c`, above `static void bgNmiRow(const uint8_t* r, const uint8_t* d, int buf, int len, int adr) {`:
+* `src/core/room/move.c`, above `static void bgNmiRow(const uint8_t* r, const uint8_t* d, int buf, int len, int adr) {`:
 
   ```
   The NMI's twelve uploaders, C0/EB91-EC13 -> C0/8445..87BF: a row is up to three DMAs a word apart (VMAIN $80, C0/84A7),

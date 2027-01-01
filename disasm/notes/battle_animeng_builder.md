@@ -268,7 +268,7 @@ Dir: `%TEMP%/claude/C--Users-…-e5608df4-…/scratchpad/`
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **`ctAnimengPcRec`, the PC pose engine**
 

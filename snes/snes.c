@@ -698,7 +698,7 @@ static void snes_doAutoJoypad(Snes* snes) {
 // BCS -> 5A90` against the ROM's line $69 = 0x48. V = 0 never reaches it: the runner visits its whole queue every frame,
 // on both sides (the port's runner, ct_vm.c, has no cut). On the real beam the cartridge cuts it on busy frames -- 253
 // times over the attract, 115 of them at 0A5.
-#include "../src/ct_vbeam.h"
+#include "../src/core/room/ct_vbeam.h"
 int g_ctVirtualBeam = 0;
 // ...and THE ANIM DRAIN's raster deadline (C0/CA76, user decision 2026-09-27: "faca como zelda3", the beam that ADVANCES).
 // CA82 `LDA $213F` / CA85 `LDA $2137` / CA88 `LDA $213D` (low) / CA8C `LDA $213D` (high bit) at the pass's entry and again

@@ -4,7 +4,7 @@ r"""The field's circle window as what it is -- a centre and a radius -- against 
     python tools/iris_intent_check.py [cases | scenes] [--jobs N]
 
 C0/21E1 asks C3/0077 for a circle and HDMA channel 5 hands window 1 out line by line. The frame keeps both: the lines, which
-the picture is drawn from, and the request (src/frame.h CtFrameCircle, from $0350-$0354 and C3/0077's argument). With
+the picture is drawn from, and the request (src/core/frame.h CtFrameCircle, from $0350-$0354 and C3/0077's argument). With
 CT_CIRCLECHECK=1 Belthasar makes the lines again from the request alone, every frame the channel runs, and compares all 256.
 
   cases   each entry of C0/21E1's table that builds a circle, started by the store its op makes (`$0139`) -- the iris (1, 2),

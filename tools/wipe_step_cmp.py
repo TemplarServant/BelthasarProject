@@ -3,7 +3,7 @@ r"""The field's window wipe (C3/01E4 through C0/22FA, op 0xFF 0x92-0x95) against
 
   * one call on the cartridge's own inputs: `ct.exe --wipedump <state> <k> in out` runs the oracle to the k-th call of
     C3/000E, dumps its 128 KB WRAM and the beam there (vPos, hPos), runs to the RTL's landing C0:22FE and dumps the WRAM
-    again; `Belthasar --wipecall in port` runs the port's native routine (src/wipe.c CtWipeRoutine, with the registers the
+    again; `Belthasar --wipecall in port` runs the port's native routine (src/core/room/wipe.c CtWipeRoutine, with the registers the
     field's ct_vm.c ctWipeFrame hands it) on that WRAM. Graded: the two HDMA tables + the working copy at $7F:17C8-$19A7
     (the routine's output), DP $0300's page ($50-$57: the counters and the seed pointer) and $0386 (C3/02DD's
     accumulator), byte for byte, and the whole 128 KB but the 32 stack bytes below the caller's S (dead_stack).

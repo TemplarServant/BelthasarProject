@@ -73,7 +73,7 @@ blocks identify themselves.
 
 ## 3. What the port did, and the fix
 
-`src/field.c` composed a FIXED layer stack: `GATO → notes → Hetake → generic enemies → dissolve → [FG punch]
+`src/app/field.c` composed a FIXED layer stack: `GATO → notes → Hetake → generic enemies → dissolve → [FG punch]
 → PC stance → entrance → Crono idle → Crono swing → Marle swing → victory pose`. So every PC beat every
 enemy in an overlap — and GATO's own fight, where the oracle puts him in FRONT of Marle, was wrong the other
 way round.
@@ -191,7 +191,7 @@ Not measured: two halves of one object at different priorities through a boot.
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **The sprite z-order (section header)**
 
@@ -295,7 +295,7 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
 * **The status icon's tiles and the ground shadow (above `ROM_BATTLE_SHADOW_TILE`).**
@@ -306,7 +306,7 @@ the comment as it stood.
       D1/5E82 (32 bytes each), found by byte search on a capture; the upload routine is not derived. Names
       $12/$13 are blank. OBJ palette 1's colours 13-15 come from the boot's copy CC/E6D5 (FF:9E0A -> $213A).
 
-* **OBJ on both screens: the sub-pixel mask (the host's compose)** (`src/field.c`). (OBJ on both screens: the
+* **OBJ on both screens: the sub-pixel mask (the host's compose)** (`src/app/field.c`). (OBJ on both screens: the
   priority-1 pixels -- BG3's, above every OBJ, and BG1's / BG2's, above an OBJ of priority 2 or less. A priority-0
   pixel over an OBJ of priority 0 / 1 stays the stencil's, drawSprite -- on the field. A fight's sprites are plot()'s,
   each with its cells' own priority (`$99B5 + cmb`), and every BG pixel that beats one is in the mask. MEASURED on the
@@ -314,18 +314,18 @@ the comment as it stood.
   arena's lines, and the enemy's twelve OAM entries go from attribute 38 to 08 -- priority 0, under BG1 and BG2 at
   either priority; it shows as the sub pixel added to the cave's, where the port drew it opaque on top (1474-2066 px a
   picture).)
-* **A priority tile over a sprite that is the sub pixel** (`src/field.c`). (the sprite under it is its sub pixel,
+* **A priority tile over a sprite that is the sub pixel** (`src/app/field.c`). (the sprite under it is its sub pixel,
   mixed -- with OBJ on BOTH screens: the tile is the main screen's and the sprite showed through it. With OBJ on the
   sub screen ALONE the tile is on the sub screen with the sprite and beats it there like anywhere: the sub pixel is
   the tile's. MEASURED on the rule's cartridge, playthrough leg 43 (Arris Dome's info centre: TM 04, TS 13, CGWSEL 02,
   CGADSUB 44, the room seen through BG3): Marle fallen, OAM 4-7 at y 159, attribute 2E, over BG1 tiles of priority 1
   -- not on the picture, where the port showed her whole: 391 px on f600, 231 on f620.)
-* **A priority tile's pixel is the composed arena's** (`src/field.c`). The tile's pixel is the arena's as composed,
+* **A priority tile's pixel is the composed arena's** (`src/app/field.c`). The tile's pixel is the arena's as composed,
   not the raw tile: a priority tile is a BG1 / BG2 pixel like any other to the rows' colour math. Measured on the
   rule's cartridge, GATO's song (gato_wait, f1049-f1230): the beam -- BG3 on the sub screen added to BG1 / BG2,
   CGADSUB 03 -- tints the tree's canopy and the tent's edge at the top of the cone, where the raw tiles left 443 px a
   picture (lines 0-14, x 150-185) untinted. The port's BG3 map and tiles are the cartridge's VRAM word for word.
-* **Cells of OBJ priority 0 / 1 under the arena's layers** (`src/field.c`). ...and a cell of OBJ priority 0 or 1 is
+* **Cells of OBJ priority 0 / 1 under the arena's layers** (`src/app/field.c`). ...and a cell of OBJ priority 0 or 1 is
   behind EVERY BG1 / BG2 pixel, the low-priority tiles' too (mode 1: OBJ3 > BG1H > BG2H > OBJ2 > BG1L > BG2L > OBJ1 >
   BG3H > OBJ0 > BG3L): it shows only where the main screen has neither -- the backdrop, BG3, or where a window took
   the layers away. MEASURED on the rule's cartridge, playthrough leg 159 (the Lavos Core calls its bits back): `$99B8`

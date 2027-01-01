@@ -133,9 +133,9 @@ bytes over 180 gameplay frames, 0 mismatches, 100% coverage (2880 built == 2880 
 sprites; all 3 priority groups)**. The field sprite -> OAM build (stages 1+2) is reproduced
 byte-for-byte against the real machine.
 
-## Production function `CtBuildFieldOAM` (`src/oam.c`)
+## Production function `CtBuildFieldOAM` (`src/render/oam.c`)
 The validated build is now a reusable C function `CtBuildFieldOAM(ram, oamMain, oamHigh,
-wroteMain, wroteHigh)` (`src/oam.h/.c`) — it reads the sprite-object WRAM and writes the visible
+wroteMain, wroteHigh)` (`src/render/oam.h/.c`) — it reads the sprite-object WRAM and writes the visible
 field sprites' OAM slots, marking which it wrote. `--checkoam` calls it and compares to the
 oracle: still **0 mismatches, 100% coverage** (11520 main bytes == the oracle's visible sprites).
 The `--vm` 512/512 regression is unaffected.
@@ -172,7 +172,7 @@ either way.)
 
 ## Upstream port: actor -> screen transform (DONE, byte-exact) — `CtActorScreenCoords`
 The sprite-object screen coords the OAM build consumes are computed by C0/AB45..ABA1, now ported
-to `src/oam.c` (`CtActorScreenCoords`) and validated: **`$0A00[idx]` = ((`$1800[idx]` >> 4) -
+to `src/render/oam.c` (`CtActorScreenCoords`) and validated: **`$0A00[idx]` = ((`$1800[idx]` >> 4) -
 camX) & $1FF**, **`$0A80[idx]` = ((`$1880[idx]` >> 4) - camY) & $1FF**, where the camera origin is
 **camX = (`$1D0A` << 3) + (`$1D87` & 7)** (tile scroll * 8 + fine scroll), **camY = (`$1D0E` << 3)
 + (`$1D89` & 7)**. `$1800`/`$1880` are the actor world position (sub-pixel; >> 4 = pixels).
@@ -189,7 +189,7 @@ step is reproduced byte-for-byte; the OAM build now needs only `$1800`/`$1880` +
    `$0E00`/`$0E81`/`$0E80`/`$0E01`, and validate it tracks the oracle frame-by-frame.
 ## Upstream port: OBJ-assembly decoder (DONE, byte-exact) — `CtDecodeSpriteAssembly`
 The sprite-frame OBJ assembly (the `$7F4802` template the engine consumes) is decoded by C0/CC22..
-CDxx, now ported to `src/oam.c` and validated. The frame's per-tile **X/Y offsets** come from ROM
+CDxx, now ported to `src/render/oam.c` and validated. The frame's per-tile **X/Y offsets** come from ROM
 at the long pointer **`$D3` = bank `$1300[idx]` : (`$1380[idx]` + frame(`$0F01[idx]`) * 40)** — each
 frame record is 40 bytes, the 4 tiles' offsets at +0x20 (X0,Y0,X1,Y1,...; X sign-extended to 16-bit,
 the decoder's `$D3` is built by a hardware multiply frame*0x28 + base). The **tile#** is `$0D00[idx]
@@ -239,7 +239,7 @@ quadrant_base(sign dx,sign dy) + F300[idx]`**, where: the quadrant base is `0x00
 from the signs, with an **axis swap of the table row/col** in the `dx<0,dy>=0` and `dx>=0,dy<0`
 quadrants; `F300` is a 32×32 atan2 brad table at ROM `$C0:F300`; and the index is **folded by a
 per-bit magnitude dispatch** (bit6 set -> `>>2`, bit5 -> `>>1`, else `>>0`) to keep it in range.
-This is now `CtMoveDirAngle(rom, dx, dy)` in `src/oam.c`. A persistent facing field `$1600,X =
+This is now `CtMoveDirAngle(rom, dx, dy)` in `src/render/oam.c`. A persistent facing field `$1600,X =
 F700[$EE]` (`F700` = a 256-entry angle->cardinal quantizer at ROM `$C0:F700`) is the 4-way shadow,
 but it is **stale under the dominant move opcode 0xA0** (it is only rewritten by the directional
 opcodes 0x97/0x99/0x9E/0x9F and the explicit-facing 0xA6) — so the velocity, not the facing, is the
@@ -273,7 +273,7 @@ $7E7000" was wrong):
 - **Move-command source** = the per-object event-script VM (runner C0/5A93: IP `$1180`, opcode
   `$7F2001`, dispatch table @C0/5D6E; carry SET = advance IP). The 0xA0 target = static script
   immediates `$7F2001[IP+1/+2]`; speed `$1A00` set by opcode 0x89. **This is the same VM faithfully
-  partly ported in `src/ct_vm.c`** (moveOp) — the C version uses host trig + has no collision yet.
+  partly ported in `src/core/room/ct_vm.c`** (moveOp) — the C version uses host trig + has no collision yet.
 
 So the field movement is fully mapped: layers 1-3 (integration, velocity-trig, direction atan2)
 validated byte-exact; layer 4 RE'd (actor-vs-actor collision dormant here; tile map -> sprite
@@ -281,14 +281,14 @@ priority, the half-on gate = the existing field.c logic; move-source = the event
 
 ## Integration: the field render path wired into the C-port frame (`--verifyframe`)
 The validated render functions are now composed and wired into the C port's per-frame path (the
-zelda3 lockstep model — `src/ct_cpu_infra.c`: `g_ram` = the port's WRAM, copy-stub for un-ported
+zelda3 lockstep model — `src/verify/ct_cpu_infra.c`: `g_ram` = the port's WRAM, copy-stub for un-ported
 routines, verify `g_ram == oracle`). ⚠ **SUPERSEDED 2026-08-08 — `CtBuildFieldOAMFull` IS GONE.** It composed `CtActorScreenCoords`
 (world->screen) + `CtDecodeSpriteAssembly` (anim frame + ROM -> OBJ assembly) + a placement of its own,
 building the OAM from the upstream WRAM + ROM and reading none of the intermediate `$7F4Bxx`. That was a
 COPY-STUB standing in for the record pipeline, and it carried the same two defects `CtBuildFieldOAM` did
 (one OAM entry per object regardless of piece class, and a plain Y add where `C0/B788` clamps). Both
 halves of the real pipeline are graded now — the emit by `--sweepdrain`, `C0/B309`'s stage-2 copy by
-`--sweepstage2` — so `CtPortRunFrame` (`src/main.c`) runs the real chain instead: copy-stub the upstream
+`--sweepstage2` — so `CtPortRunFrame` (`src/verify/main.c`) runs the real chain instead: copy-stub the upstream
 into `g_ram`, then `CtAnimDrawPass` (the emit, which recomputes each piece's placed X and clamped Y into
 the record) and then `CtBuildFieldOAM` (the copy). The emit-before-copy order is load-bearing: without it
 the stubbed records would make `--verifyframe` a memcpy grade, which is why its report line now asserts
@@ -335,7 +335,7 @@ already byte-exact (`--verifyframe`) with that one narrow stub.
 
 ## --sweepstage2 and class 3
 
-`--sweepstage2` (src/main.c, runSweepStage2) grades CtBuildFieldOAM but does not seed class 3, so `GRP[3] = 6`
+`--sweepstage2` (src/verify/main.c, runSweepStage2) grades CtBuildFieldOAM but does not seed class 3, so `GRP[3] = 6`
 (24 pieces, six groups of four, B5AF `LDA #18`) is ungraded there; a mutation of GRP to { 1, 2, 3, 4 } passes it.
 `--sweepdraw` carries class 3 in its CLSPAT (with `T = cls + 1`, which is inert for class 3).
 
@@ -392,7 +392,7 @@ which OAM byte, which high byte at which slot, how many entries per object), not
 `--sweepdrain` covers where the ROM keeps it. `--sweepstage2` checks the addressing on synthetic records in which
 every byte is distinguishable.
 
-**CtBuildFieldOAM is a model, not the renderer.** Only src/main.c calls it (`--checkoam`, `--verifyframe`,
+**CtBuildFieldOAM is a model, not the renderer.** Only src/verify/main.c calls it (`--checkoam`, `--verifyframe`,
 `--sweepstage2`); the field renderer draws from the actor list through field.c's drawSprite(). C0/B309 opens with
 `JSR C0/B701 / BCC ->B30F / RTS`: an object whose arena release is refused emits nothing. CtAnimDrawPass models that
 (it advances the cursors only on the CLC arm and counts the rest in gCtDrawSkipped), but CtBuildFieldOAM walks the
@@ -556,7 +556,7 @@ equals its pin.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-From `src/field.c` (the sprite drawers).
+From `src/app/field.c` (the sprite drawers).
 
 * **A fight's sprites as sub pixels (`g_bObjSubPrio`).** The field's TM / TS / CGADSUB stand through a fight outside the
   HUD's lines, so a fight's sprites are the same OBJ layer under the same screens. MEASURED, the rule's cartridge,
@@ -574,7 +574,7 @@ From `src/field.c` (the sprite drawers).
   blue at 2-6, Frog's weapon row at 13-15), the $C2 party epilogue's weapon rows (C2/8358 -> $21BA/$21DA/$21FA). The
   baked palette carries only the record's 12 colours and pads 13-15 black. `shadowRow` = the 32-byte row for the object's
   slot ($0F81,X >> 1) on the live page $7E:2300 (+ slot*32), the one the NMI uploads: the per-frame effect records
-  (FD/E39C, src/objslot.c: op 0x88's fades, scales and the FD/E532 rotation) write only that page; every other writer
+  (FD/E39C, src/core/room/objslot.c: op 0x88's fades, scales and the FD/E532 rotation) write only that page; every other writer
   puts the same bytes on both pages (the allocator's two MVNs, the blob's two, C0/48C0's restore, C0/70E9's whole-page
   copy at the load). Colour 0 is transparent regardless.
 * **A row of zeros is the row: fifteen black colours.** A colour record's fade-in starts there -- MEASURED on the rule's
@@ -592,7 +592,7 @@ From `src/field.c` (the sprite drawers).
   cartridge's OBJ layer alone: 212184 at (126,51) on f2101, EFE742 at (133,51) on f2102) -- 2 px the asset drawer and
   this pass drew from entry 6 before the limit.
 
-* **The return's draw pass, as the host comments had it** (`src/field.c`). C0/0304-0311 (`LDX #0900 / STX $7D`, `#0770
+* **The return's draw pass, as the host comments had it** (`src/app/field.c`). C0/0304-0311 (`LDX #0900 / STX $7D`, `#0770
   / $7F`, `#08A0 / $7B`): the draw pass's three stale marks set to their groups' ends, so the pass hides every entry
   the fight left in the OAM mirror; and C0/072B `JSR C0/B271`, the pass itself, after the two epilogues (C0/0715 =
   0723 JSR C0/076B / 0726 JSR C0/0871 / 072B JSR C0/B271): the mirror is the field's again from the return's first
@@ -600,9 +600,9 @@ From `src/field.c` (the sprite drawers).
   fight (the oracle's f5087): the mirror's default group holds the field's Hench and party (tiles 40-4E, attribute
   24); the port's still held the fight's own (tiles C0-CE, attribute 30) until its main loop's first pass.
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `int gCtDrawSkipped;   // objects the B701 gate refused (SEC) on the last pass -- see --sweepdraw`:
+* `src/core/room/move.c`, above `int gCtDrawSkipped;   // objects the B701 gate refused (SEC) on the last pass -- see --sweepdraw`:
 
   ```
   ---- C0/B271: the draw pass, ported for the arena lifecycle ----
@@ -613,26 +613,26 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   cursor bookkeeping (B341 / B397 / B3BB; the group by $0F80,X & 0x0C: 0 -> $0181/$01DB, bit 2 -> $0185/$01DD,
   else $0189/$01DF), and the three hide-the-stale-tail loops (B2C4-B306).
   Not ported here: the OAM bytes. Stage 2 copies them through $2180 from the $7F:4Bxx and $7F:4F00 records;
-  src/oam.c's CtBuildFieldOAM models that copy (`ct.exe --checkoam`), so the buffer is not written here.
+  src/render/oam.c's CtBuildFieldOAM models that copy (`ct.exe --checkoam`), so the buffer is not written here.
   `unresolved` (may be NULL) counts objects whose B701 gate could not be decided; every class returns a derived
   carry, so it stays 0 unless a new undecidable case appears.
   ```
 
-* `src/move.c`, above `static int16_t g_ctOamTagObj[128]; static uint8_t g_ctOamTagFrame[128], g_ctOamTagPiece[128];`:
+* `src/core/room/move.c`, above `static int16_t g_ctOamTagObj[128]; static uint8_t g_ctOamTagFrame[128], g_ctOamTagPiece[128];`:
 
   ```
   C0/B309's stage 2, the copy (oam.md "C0/B309's stage 2 is a copy"): for an object the B701 gate accepted, its records
   at $7F:4BC0 + $1700,X go to the OAM mirror at the group's main cursor through the WRAM port -- B36E `LDA $7F4BC0,X` (the
   placed X), B374 `LDA $7F4BC1,X` (the clamped Y), B37A `LDA $7F4BC6,X` (the tile), B380 `LDA $7F4BC7,X` (the attribute),
   4 / 8 / 12 / 24 pieces by class (B369 / B42D / B510 / B625) -- and one high byte a group of four to the high cursor
-  (B341 $7F:4F00,X; B3FB + $4F01; B4D4 + $4B40; B5CB + $4B41 / $4F80 / $4F81). The same bytes src/oam.c's model writes
+  (B341 $7F:4F00,X; B3FB + $4F01; B4D4 + $4B40; B5CB + $4B41 / $4F80 / $4F81). The same bytes src/render/oam.c's model writes
   (`--checkoam`, `--sweepstage2`), but in the walk that releases: an object B701 refuses emits nothing and the next one
   takes its cursor, which the model's second walk could not see. Each main entry written is tagged with the object, the
   frame its template holds and the piece (CtFieldOamTag): what a renderer that draws the mirror needs to hand a piece to
   a mod (the frames between, other art) as the object it belongs to.
   ```
 
-* `src/move.c`, above `static const int ENT[4] = { 1, 2, 3, 6 };               // B341 / B3FB / B4D4 / B5CB`:
+* `src/core/room/move.c`, above `static const int ENT[4] = { 1, 2, 3, 6 };               // B341 / B3FB / B4D4 / B5CB`:
 
   ```
   The stride is per class: B309 dispatches on the class first (B316 BEQ ->B329 / B31C BRL ->B3DF / B323 BRL
@@ -642,9 +642,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   on all three priority arms (B619 / B6A1 / B6F8). So the entry count is 1/2/3/6 by class.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The load hides OAM entries 0-3 (THE LOAD HIDES ENTRIES 0-3)** (`src/ct_vm.c`, above `void CtSceneOamHideLow(CtScene* sc) {`):
+* **The load hides OAM entries 0-3 (THE LOAD HIDES ENTRIES 0-3)** (`src/core/room/ct_vm.c`, above `void CtSceneOamHideLow(CtScene* sc) {`):
 
   ```
   C0/B262, in C0/286C after the sweep (289B JSR C0/B262): `LDA #E0 / STA $0701 / $0705 / $0709 / $070D` -- OAM entries 0-3

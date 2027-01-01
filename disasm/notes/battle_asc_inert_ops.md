@@ -187,7 +187,7 @@ Equivalent; nothing to port.
 ## Source notes (moved out of the source, 2026-12-10)
 
 
-* **ShowDamage's second visit, C1/5B3B-5CD4** (comment of `battleSpawnActionPopups`, src/battle.c). It walks the eleven
+* **ShowDamage's second visit, C1/5B3B-5CD4** (comment of `battleSpawnActionPopups`, src/core/battle/battle.c). It walks the eleven
   combatants' records of ITS set (CC/F829[set], the set = the op's low bits, battleShowRecordPut) and paints one number
   per nonzero kind: 5 = the "MISS" glyph (C1/5B7A; battle_miss_evade.md sec. 2, the same anchor, rise and 58 f life as
   a number), 1 and 2 = the restores in OAM attr 0x39 = OBJ palette 4, the green digits (C1/5B9D-5BAF), 3 = damage in
@@ -197,9 +197,9 @@ Equivalent; nothing to port.
   held to the terminator -- 57 frames after the spawn -- whether the batch drew a number or not. An Elixir's MP
   number, on the second curve (D1/5E49), ends 18 px above its HP number.
 
-Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`, verbatim; the code keeps the ROM reference and points here.
 
-* **the ground shadow D0 / D1 and ShowDamage (op 50)** (`src/battle.c`):
+* **the ground shadow D0 / D1 and ShowDamage (op 50)** (`src/core/battle/battle.c`):
 
   ```
   ---- The ground shadow. D0 = C1/6FFC `INC $A5D8,X`, D1 = C1/702B `STZ $A5D8,X`, both on the same split:

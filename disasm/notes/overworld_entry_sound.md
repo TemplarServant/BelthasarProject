@@ -276,7 +276,7 @@ ngintro: pan complete (1533 f) -> loc 271 (wake-up intro)
 [snd] blen=2075 … cmd=10 p1=12 …                            (loc 271, at the END of the pan — correct scene)
 ```
 
-**No `cmd=10 p=11` anywhere in the run.** The trace site is `src/field.c:5864`
+**No `cmd=10 p=11` anywhere in the run.** The trace site is `src/app/field.c:5864`
 (`if (wr[0x1E00] && getenv("CT_OWSONG"))`, fired after `CtWorldAmbientFrame` with `$1E00` cleared
 first), so any op-`0x3D` post would be printed. It never is.
 
@@ -297,25 +297,25 @@ frame, and both follow from the same cause.
 
 ### The defect, named
 
-- `src/field.c:401` — `worldEnterAt()` calls `worldEnterSong(w, px>>3, py>>3)` **unconditionally**.
-- `src/field.c:357-395` — `worldEnterSong()` is a faithful transcription of `C2/2F0F` (its comment
+- `src/app/field.c:401` — `worldEnterAt()` calls `worldEnterSong(w, px>>3, py>>3)` **unconditionally**.
+- `src/app/field.c:357-395` — `worldEnterSong()` is a faithful transcription of `C2/2F0F` (its comment
   block cites `2C50 / 2F0F / 2F15 / 2F21 / 2F25 / 2F3A / 2F3F` line by line). The *transcription* is
   right; the *invocation* is invented. The ROM has no "the world entry issues the region song" step:
   `C2/2F0F` is one arm of a script branch, reached only through op `0x34` at `$7F:0445`.
-- `src/world.c:622` — `case 0x34: obNative(ram, B, op[1]|(op[2]<<8), c)` already exists, and
-  `obNative` (`src/world.c:514`) handles `0x78A1 / 0x7575 / 0x754D / 0x7598` — **`0x2F0F` is not
+- `src/core/world/world.c:622` — `case 0x34: obNative(ram, B, op[1]|(op[2]<<8), c)` already exists, and
+  `obNative` (`src/core/world/world.c:514`) handles `0x78A1 / 0x7575 / 0x754D / 0x7598` — **`0x2F0F` is not
   among them.** The one native the entry song needs is the one missing.
-- `src/world.c:670-681` — `case 0x3D` is already byte-exact against `C2/18F1` (gate `$7F01ED`,
+- `src/core/world/world.c:670-681` — `case 0x3D` is already byte-exact against `C2/18F1` (gate `$7F01ED`,
   `$1BE8=10`, `$1BE9=op[1]`, `$02AE=op[1]`, `$1BEA=$1BEB=FF`, `$1BED=0`, `adv 2`). It is never
   reached because the script that contains `3D 11` is never run.
-- `src/field.c:414` (called from `src/field.c:5740`) — `worldOverlayIntroSeed()` replaces the branch
+- `src/app/field.c:414` (called from `src/app/field.c:5740`) — `worldOverlayIntroSeed()` replaces the branch
   with a **baked object snapshot**.
   Its own comment names both arms — *"the two ROM loaders (intro 7F:046F vs interactive 7F:044B)
   genuinely produce different object sets"* — i.e. the port already found `$046F` and `$044B`, the
   two `35 C3 75` loader calls, and baked their results. It baked the *object-loading half* of each
   arm and dropped the *sound half*: `$046D 3D 11` sits **two bytes before** `$046F`, and `$0445
   34 0F 2F` three bytes before `$0448`.
-- `src/ct_vm.c:111` — `m->s[0x0104] |= 192;` is flagged in its own comment as an **UNCITED PORT
+- `src/core/room/ct_vm.c:111` — `m->s[0x0104] |= 192;` is flagged in its own comment as an **UNCITED PORT
   SEED**. The branch byte the whole mechanism turns on is therefore a constant `0xC0` in our engine,
   not the ROM's `C0/0CBC-0CBE` store from `$0116`. `C0/0CB4-0CC0` is not ported.
 
@@ -361,14 +361,14 @@ the region lookup on this entry) but it is a real disagreement at the same momen
 
 Structural, one mechanism, no scene gate:
 
-1. **Delete the `worldEnterSong()` call at `src/field.c:401`.** No ROM site issues the region song at
+1. **Delete the `worldEnterSong()` call at `src/app/field.c:401`.** No ROM site issues the region song at
    world-entry time; `C2/2F0F` has zero static callers (§2).
-2. **Move `worldEnterSong()`'s body into `obNative()` (`src/world.c:514`) as the `addr == 0x2F0F`
-   arm**, reached by the existing `case 0x34` (`src/world.c:622`). The body is already cited
+2. **Move `worldEnterSong()`'s body into `obNative()` (`src/core/world/world.c:514`) as the `addr == 0x2F0F`
+   arm**, reached by the existing `case 0x34` (`src/core/world/world.c:622`). The body is already cited
    line-by-line against `C2/2F0F`; only its call site moves.
 3. **Run the world-entry script at `$7F:0400` in the world sub-VM instead of baking its result.**
    Every op it uses is already cased in `world.c` (`0x00, 0x09, 0x13, 0x1A, 0x26, 0x27, 0x34, 0x35,
-   0x36, 0x37, 0x3D, 0x50`); `case 0x27` (`src/world.c:600`) already implements
+   0x36, 0x37, 0x3D, 0x50`); `case 0x27` (`src/core/world/world.c:600`) already implements
    `mem[addr]&mask ? adv 5 : pc += (int8)rel` exactly as `C2/151C` does. The intro arm then runs
    `$046D 3D 11` through the already byte-exact `case 0x3D`, and the door arm runs `$0445 34 0F 2F`
    through `case 0x34`.
@@ -449,9 +449,9 @@ load end +1670; at the end it was +1684), 01B's two `10 18` at +2075 / +2074 (en
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The load's last sound JSLs (gLoadPost)** (`src/ct_vm.c`, above `static int gLoadPostMode = 0, gLoadPostOn = 0, gLoadPostN = 0, gLoadPostDone = 0`):
+* **The load's last sound JSLs (gLoadPost)** (`src/core/room/ct_vm.c`, above `static int gLoadPostMode = 0, gLoadPostOn = 0, gLoadPostN = 0, gLoadPostDone = 0`):
 
   ```
   The load's last sound JSLs. A location load runs its scripts' init (C0/5709) and obj0's slot 1 (C0/56C8 -> C0/595C)

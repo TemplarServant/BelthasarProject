@@ -1,6 +1,6 @@
 # The widescreen's adjustments scene by scene (issue #50, a mod)
 
-`src/field_wide_scenes.c`. Outside the ROM mandate: it runs only with the widescreen on, changes the picture alone and writes
+`src/app/field_wide_scenes.c`. Outside the ROM mandate: it runs only with the widescreen on, changes the picture alone and writes
 nothing to the game (the object's words, its latch `$0F00,X` and every collision stay the ROM's). The owner's decision
 (2026-12-22): adjust the scenes one by one, as the Steam release does, instead of fading every object that pops.
 
@@ -83,14 +83,14 @@ an object that comes back has its own colours until its script runs the op again
 **What the mods did.** They drew an object outside the window from its sprite sheet. One the script had recoloured changed colour as it left
 the window, in the sides or in the extra lines, where it is seen.
 
-**What they do** (`objRowsStep`, `fieldWideObjRow`: src/field_flow.c; read by the sides and by `fieldTallSprites`). Every object is in one of
+**What they do** (`objRowsStep`, `fieldWideObjRow`: src/app/field_flow.c; read by the sides and by `fieldTallSprites`). Every object is in one of
 three states:
 
 - *Its sheet's colours.* It has not been near the view, or it has been out of all that the mods draw since. They are the colours the ROM
   will give it as it latches.
 - *The row it last had.* While it is latched the picture copies its row from the live page. Once the latch has fallen the copy stays as it
   is: the row is no longer the object's.
-- *Its loop's colours*, for an object whose own script recolours it at every pass (`kTinted`, src/field_wide_scenes.c): near or far, computed from its sheet
+- *Its loop's colours*, for an object whose own script recolours it at every pass (`kTinted`, src/app/field_wide_scenes.c): near or far, computed from its sheet
   by the ROM's own service. Of the loops in the scripts, those that can be seen to cross the view's edge are Mt. Woe's two sparkles, 188 object 15 (0219-0242)
   and 189 object 12 (011D-0146), both `88 44 0F FF 01`, blue at full; and the Sun Keep's stone, object 8 of 040, 0BF, 0FD and 0FF, which goes up and down (`88 40 0F 0F 08`,
   then `88 40 0F F0 08`).
@@ -159,7 +159,7 @@ drawn without one, so their pixels passed for the map's:
 - where the map has a light, the map's pixel was drawn over the figure. This needs no math on the sprites: 050 opened by itself has `$0BE0` = 03.
 
 Now they have the number of the row the object last had, or, when it has not been near the view, the one it would get as it latches
-(`fieldWideObjPal`, src/field_flow.c). There are two ways to a row:
+(`fieldWideObjPal`, src/app/field_flow.c). There are two ways to a row:
 
 - *The allocator's.* `objRowNext` follows C0/7170's dispatch: classes 0-2 have a row of their own, 5-7 (C0/7199); 5 and 6 take one of rows 1-3
   (C0/72B4); the others, of rows 0-4 (C0/721C). With none free the object keeps the number it had (C0/72B2 writes nothing).

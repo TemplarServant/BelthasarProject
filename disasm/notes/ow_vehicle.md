@@ -1,7 +1,7 @@
 # The Epoch on the overworld: classes $309E, $42DD, $495E and the lead's modules (2026-10-16)
 
-ROADMAP G1a item 3. Port: `src/world.c` (obBoardManager, obLeadModule, obEpoch, obEpochShadow, folBoard,
-owVehicleLeave) and the host's switch in `src/field.c` (`owVehicleModule`). Check: `ow-epoch-boarding-and-liftoff-vs-oracle`
+ROADMAP G1a item 3. Port: `src/core/world/world.c` (obBoardManager, obLeadModule, obEpoch, obEpochShadow, folBoard,
+owVehicleLeave) and the host's switch in `src/app/field.c` (`owVehicleModule`). Check: `ow-epoch-boarding-and-liftoff-vs-oracle`
 (`tools/epoch_board_cmp.py`).
 
 ## 1. The state
@@ -139,7 +139,7 @@ aside: they turn on the world's clock since the save's load, a frame the port's 
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/world.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/world/world.c`; the code keeps the ROM reference and points here.
 
 * **Class $49CF, the Black Omen's marker** (above `obOmenMarker`; an object of the world's, every pass; CLC either way).
   With the party riding (`$027E` = 2) and no time gauge (`$0294` bit 4), the Epoch's box (C2:4946 at $0290/$0292) against

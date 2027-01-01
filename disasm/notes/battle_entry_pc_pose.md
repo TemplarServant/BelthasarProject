@@ -13,7 +13,7 @@ They are TWO INDEPENDENT DEFECTS in our render, derived below from the ROM + the
 |---|---|---|---|---|
 | **A** | battle entry, before the draw | pose **`0x00`** (front / DOWN standing) | pose **`0x03`** (facing-0 = back to camera) | `battleEntranceRender` replays a BAKED GATO capture (`src/data/battle_entrance.h`) instead of the ROM's staged pose |
 | **A'** | weapon-draw ladder | **`30 31 32 33`** (facing-2 window `+0x30`) | **`38 39 3A`** (facing-**0** window `+0x30`) | same bake |
-| **B** | the attack SWING | **`5A 5B 5C`** (facing-2 STRIKE window `+0xC4`) | **`50 51 52`** (facing-**0** STRIKE window) | `src/field.c:4274-4278` aims at the victim's render **ANCHOR**, not its live foot |
+| **B** | the attack SWING | **`5A 5B 5C`** (facing-2 STRIKE window `+0xC4`) | **`50 51 52`** (facing-**0** STRIKE window) | `src/app/field.c:4274-4278` aims at the victim's render **ANCHOR**, not its live foot |
 
 The FACING ENGINE ITSELF IS CORRECT in our port: `$96DB[0] = 02` (LEFT) in the oracle and
 `pcFacing[0] = 2` in ours (`CT_BATTLE_FACETRACE`: `pcface ENTRY f0 fac=2,1,1 crono=(160,70) e0=(120,63)`),
@@ -121,7 +121,7 @@ Measured here: `$29B0..B4 = 0A 04 00 06 `**`00`** -> `$A4DC[0] = 0x00` -> `$9907
 E3 record `0x00` is Crono's **front/DOWN standing assembly** (it is also `ptrA[facing1] + 0x00`; the
 `+0x00` window is `03 / 00 / 01 / 02` for facings 0/1/2/3 — §2.2). **This byte is DATA, not a facing
 computation**: it is whatever field frame the sprite happened to be on. `saves/battle_re/forest_pre.raw.wram`
-carries `$29B4 = 0x00` too. Our own stager already writes it (`src/field.c:5290`,
+carries `$29B4 = 0x00` too. Our own stager already writes it (`src/app/field.c:5290`,
 `r[4] = s[0x0F01 + po*2]`, and `:5313` for the enemy pass) — **nothing in our engine ever reads it back.**
 
 ### 2.2 The weapon-draw ladder = ROM window `+0x30`, indexed by `$96DB`
@@ -174,9 +174,9 @@ relative to theirs, which is exactly why a facing bug is invisible on Marle and 
 
 ### 2.3 What our engine does instead (DEFECT A)
 
-`src/field.c:4677 battleEntranceRender` + `src/data/battle_entrance.h` replay a **captured GATO fight**:
+`src/app/field.c:4677 battleEntranceRender` + `src/data/battle_entrance.h` replay a **captured GATO fight**:
 4 Crono keyframes (`P0_field` t290-314, `P1_gatherA` 315-324, `P2_gatherB` 325-334, `P3_spread` 335-344)
-against `CT_ENT_BOOT_F 222` (`src/field.c:4660`), i.e. module frames 0-92 / 93-102 / 103-112 / 113-122.
+against `CT_ENT_BOOT_F 222` (`src/app/field.c:4660`), i.e. module frames 0-92 / 93-102 / 103-112 / 113-122.
 Measured against the ROM records: **P0 == E3 `0x03`, P1 == `0x38`, P2 == `0x39`, P3 == `0x3A`**
 (IoU 1.000 each, at the observed frames f5/f60, f95, f105, f115). The bake is a verbatim capture of
 **`ptrA[facing 0] + 0x00`** followed by **`ptrA[facing 0] + 0x30`** entries 0..2 — the right MECHANISM
@@ -216,10 +216,10 @@ faceTab — both ported verbatim as `battleAtan2` / `ctBattleFaceTab`):
 | ours: self `(128,70)` -> victim **RENDER ANCHOR** `(120-16, 63-28) = (104,35)` | `0xA6` | **0** | `50 51 52` (wrong) |
 
 The ROM re-stamps `$96DB` at the arrival from the victim's `$1D0C`/`$1D23` (the engage block's `72 0D`
-face-target op; the same operands `C1/353B` feeds the entry law) — and **`src/battle.c:3060-3062` already
+face-target op; the same operands `C1/353B` feeds the entry law) — and **`src/core/battle/battle.c:3060-3062` already
 does exactly that**, into `h->pcFacing[0]`, using `h->mvLiveX/Y[h->actTarget]`. The render simply does not
-use it: `src/field.c:4274-4278` re-derives its own aim from `battleEnemyComputedAnchor()`
-(`src/field.c:2707`), which returns `stagedFoot + CT_EXT_HETAKE_{X,Y} = (-16,-28)` — a **sprite min-corner
+use it: `src/app/field.c:4274-4278` re-derives its own aim from `battleEnemyComputedAnchor()`
+(`src/app/field.c:2707`), which returns `stagedFoot + CT_EXT_HETAKE_{X,Y} = (-16,-28)` — a **sprite min-corner
 extent**, not a position. `C0/F300` is indexed `(|dy|>>3)*32 + (|dx|>>3)`, so at this geometry even +-1px
 of Y crosses a quadrant boundary (`(128,70)->(120,63)` = facing 2 but `(128,71)->(120,63)` = facing 0);
 28px of bogus Y is far past it.
@@ -229,8 +229,8 @@ of Y crosses a quadrant boundary (`(128,70)->(120,63)` = facing 2 but `(128,71)-
 ## 4. THE MINIMAL MANDATE-SAFE CHANGES (derived; NOT applied — read-only session)
 
 **B (small, do this first — it is a pure "use the byte the ROM uses" fix).**
-`src/field.c:4274-4278`: the strike aim must be the victim's LIVE FOOT, i.e. the same
-`h->mvLiveX[h->actTarget] / h->mvLiveY[h->actTarget]` operands `src/battle.c:3062` already aims with —
+`src/app/field.c:4274-4278`: the strike aim must be the victim's LIVE FOOT, i.e. the same
+`h->mvLiveX[h->actTarget] / h->mvLiveY[h->actTarget]` operands `src/core/battle/battle.c:3062` already aims with —
 or, more canonically, read `h->pcFacing[0]`, which IS `$96DB` and already carries the arrival re-stamp.
 Delete the `battleEnemyComputedAnchor + battleEnemyLiveDelta` aim origin: an OAM extent is not a
 combatant position and has no counterpart in `C1/0222`'s operands.
@@ -243,7 +243,7 @@ drive the entry from the ROM, exactly as §2:
 1. at battle begin, publish `pose = mem[0x29B0 + 5*seat + 4]` (= `$A4DC`, `CC/E965` -> `C1/34BA`) and hold it;
 2. stage the ladder per seat: `poses[k] = CtBattlePcWinPose(charId, 0x30, k, pcFacing[seat])` and
    `dwellTicks[k] = CtBattlePcWinDwell(charId, 0x30, k) >> 1` (the `LSR A` at `C1/363D`). Both accessors
-   already exist in `src/battle.c` (`CtBattlePcWinPose` / `CtBattlePcWinDwell`), and both are already
+   already exist in `src/core/battle/battle.c` (`CtBattlePcWinPose` / `CtBattlePcWinDwell`), and both are already
    ROM-verified by the `animengcheck-*` selfchecks;
 3. step one entry per `dwellTicks[k]` **logic ticks of 2 render frames** (`C1/36C7`), terminating on the
    `0xFF` pose / `0x00` dwell, then hand over to the idle stepper (`C1/2EF2`) — which our `pcStanceIdx`
@@ -320,7 +320,7 @@ for a reason that is fatal in exactly the scenario the user reported.
 | `C1/35F0 $A5=$96DB,X`; `C1/3617 $A1FE = $1CBA,X + $5DF1,Y` (no facing); `C1/3621 $A1E8 = $1C99,X + $5DF1,Y + $A9`; `C1/3639 LSR to $922D,Y`; `C1/3650 to $9245,Y` | identical | OK |
 | `C1/3665 $5DBD = 1/2/3`, `$5DC1 = FF` | identical | OK |
 | `C1/36C7 DEC $5DBD,X` / `36CC INC $5DC1,X` / `36E7 reload` / `36FC LDA $9245,Y` / `3702 JSR C1/1C4A` | identical (+ `136D2 CMP #08` cursor cap) | OK |
-| `C1/0222` atan2 index `(abs dy>>3)*32 + (abs dx>>3)` | identical to `battleAtan2`, `src/battle.c:3895` | OK |
+| `C1/0222` atan2 index `(abs dy>>3)*32 + (abs dx>>3)` | identical to `battleAtan2`, `src/core/battle/battle.c:3895` | OK |
 
 **Every ROM window table reproduces.** Independent read of `E4:2600[0]=0x3000` (ptrA),
 `E4:2800[0]=0xA800` (ptrB), `ptrA[1]-ptrA[0] = 0x4A0`, `>>2 = 0x128` stride: all six rows of the
@@ -365,8 +365,8 @@ Defect A and A' are real and user-visible exactly as reported.
 
 ### AR.2.1 (FATAL to fix A as written) our `$29B4` is **0x01**, not `0x00`
 
-The dossier says: *"Our own stager already writes it (`src/field.c:5290`) -- nothing in our engine ever
-reads it back."* The second half is true (grep: `$29B0 + 5*seat` is read only by `src/battle.c:4267`,
+The dossier says: *"Our own stager already writes it (`src/app/field.c:5290`) -- nothing in our engine ever
+reads it back."* The second half is true (grep: `$29B0 + 5*seat` is read only by `src/core/battle/battle.c:4267`,
 for the FOOT). **The first half implies the datum is correct. It is not.**
 
 ```
@@ -386,7 +386,7 @@ wrong**. By the ROM's own `+0x00` window (`03/00/01/02` for facings 0/1/2/3), E3
 back-facing `0x03` with a LEFT-facing `0x01`, **not** the DOWN-facing `0x00` the user asked for.
 
 This is the same one-frame `$0F01` drain lead that `--battletest` already declares an ACCEPTED SCOPE
-LIMIT and EXCLUDES from the staging compare (`src/field.c:8324-8331`; its own printout for this scene
+LIMIT and EXCLUDES from the staging compare (`src/app/field.c:8324-8331`; its own printout for this scene
 reads `anim-frame bytes (+4 = $0F01, EXCLUDED ...): got 00 00 00, oracle 05 05 04`). The dossier never
 mentions it, yet fix A rests on that byte.
 
@@ -411,7 +411,7 @@ FIRST pose is still wrong.
 
 The stated repro (`--loadwram saves/forest_re/battle_crono_solo.dumpwram ... CT_BATTLE_MASHA=1`)
 emits **no `pcatk` line at all**: `CT_BATTLE_MASHA` runs the whole battle synchronously inside one
-`CtBattleRun` (`src/field.c:5108`), so there is no per-frame compose and `battleAttackRender` is never
+`CtBattleRun` (`src/app/field.c:5108`), so there is no per-frame compose and `battleAttackRender` is never
 called. I confirmed this (only `pcface` logic lines appear). What DOES reproduce the dossier's exact
 frame numbers is the forest_pre `--battletest` fixture:
 
@@ -446,7 +446,7 @@ moving foot and actually CHANGES mid-action: `s2` at f225, `s0` at f235..f275, `
 the aim TARGET from the render anchor to the live foot leaves that per-frame recomputation in place; it
 merely happens to agree at the frames we look at. Only variant (2) branches on the byte the ROM
 branches on. (Variant (2) is not a drop-in either: `retFac`/`apFac` would then also have to come from
-the same latch, and `src/battle.c` writes `pcFacing[0]` at 2961/3062/3266/3345/4283/4706 -- the home
+the same latch, and `src/core/battle/battle.c` writes `pcFacing[0]` at 2961/3062/3266/3345/4283/4706 -- the home
 re-aim `$96DB<-03` at f685 and the nearest-enemy re-aim at f716 are not among them.)
 
 ### AR.2.4 "the ROM re-stamps `$96DB` at arrival" is asserted, not observed here
@@ -486,7 +486,7 @@ For fix A the dossier names no check at all. Reading `tools/regress_checks.json`
   Crono's `P3_spread` keyframe (t=342). Its pinned MUTATION targets the exact presence-gate line inside
   `battleEntranceRender` and would have to be re-authored against the new mechanism.
 * `field-battle-forest-camera-composite` -- `CT_BATTLESHOT_FIELD_AT=90` is compared against
-  `liveHost.frames` (`src/field.c:8965`), i.e. a BATTLE-HOST frame, so f90 sits inside the entrance
+  `liveHost.frames` (`src/app/field.c:8965`), i.e. a BATTLE-HOST frame, so f90 sits inside the entrance
   window (P0 held) and the shot contains the baked Crono.
 
 Unaffected: `field-battle-bat3-stance-facing` (the `CT_BATTLE_RENDERWRAM` path forces `hh.frames=400`,
@@ -509,11 +509,11 @@ The oracle line quoted as `$966E stride = 0x128` in section 1 is really `$966E =
 * Fix B variant 1: **a heuristic standing in for a ROM latch** (AR.2.3). Variant 2 is the
   mandate-clean one. Neither is a scene/enemy gate, and deleting
   `battleEnemyComputedAnchor`/`battleEnemyLiveDelta` from the aim is correct in both -- an OAM
-  min-corner extent (`CT_EXT_HETAKE_{X,Y} = (-16,-28)`, `src/field.c:2693-2694`) has no counterpart
+  min-corner extent (`CT_EXT_HETAKE_{X,Y} = (-16,-28)`, `src/app/field.c:2693-2694`) has no counterpart
   among `C1/0222`'s operands (`$D3/$D4` = self `$1D0C/$1D23`, `$D5/$D6` = target `$1D0C/$1D23`,
   verified at `C1/3523-3539`).
 * **The same anchor-as-position mistake is repeated twice more and the dossier names neither:**
-  `src/field.c:4391` (Marle close-melee `mfac`) and `src/field.c:4406` (crossbow `cfac`) both do
+  `src/app/field.c:4391` (Marle close-melee `mfac`) and `src/app/field.c:4406` (crossbow `cfac`) both do
   `battleEnemyComputedAnchor + battleEnemyLiveDelta -> CtBattleAimFacing`. Fixing only 4274-4278
   leaves the shared mistake alive in two more call sites -- by the mandate's own "fix the MECHANISM"
   rule, all three must go together.
@@ -553,7 +553,7 @@ CT_BATTLE_MASHA=1 CT_BATTLESHOT=ours60.raw CT_BATTLESHOT_AT=60 SDL_VIDEODRIVER=d
 ## AR.5 Open questions added by this review
 
 1. Why is our staged `$29B4 = 01` while our live `$0F01(obj2)` reaches `00`? The `--battletest`
-   comment (`src/field.c:8324-8331`) calls it a one-frame drain lead and declares it out of scope --
+   comment (`src/app/field.c:8324-8331`) calls it a one-frame drain lead and declares it out of scope --
    but fix A depends on that byte, so the scope limit has to be revisited or the fix bounded.
 2. Our `$1604(obj2)` stays `02` through the whole ambush; the oracle's script drives it
    `02 -> 03 -> 01 -> 00` (writers C0:4FBD / C0:5550 / C1:CE04). Which field-VM op is missing, and does
@@ -573,10 +573,10 @@ CT_BATTLE_MASHA=1 CT_BATTLESHOT=ours60.raw CT_BATTLESHOT_AT=60 SDL_VIDEODRIVER=d
 "one-frame drain lead".** The ambush script's turns ARE reproduced by our field engine, at the same
 frames, with the correct DOWN facing -- but only in the C struct `sc->actors[].facing`. The ROM
 routine that turns the field facing into the staged pose (`C0/CAD9` -> `C0/CC12`, the animation
-drain) **is ported and does run every frame in `Belthasar.exe`** (`src/ct_vm.c:4090` ->
-`CtAnimDrainVisit`, `src/move.c:5144`), and it reads WRAM `$1600,X` / `$1680,X` / `$1681,X`.
-`src/ct_vm.c` writes **none** of those three -- `$1600,X` appears in it exactly once, as a READ at
-seed time (`src/ct_vm.c:3127`). So the drain publishes `$0F01` for a facing that never changed, and
+drain) **is ported and does run every frame in `Belthasar.exe`** (`src/core/room/ct_vm.c:4090` ->
+`CtAnimDrainVisit`, `src/core/room/move.c:5144`), and it reads WRAM `$1600,X` / `$1680,X` / `$1681,X`.
+`src/core/room/ct_vm.c` writes **none** of those three -- `$1600,X` appears in it exactly once, as a READ at
+seed time (`src/core/room/ct_vm.c:3127`). So the drain publishes `$0F01` for a facing that never changed, and
 the staging (which runs BEFORE the render mirror, exactly as the ROM's mainloop does) reads it.
 
 Everything below was re-measured this session from my own snapshots
@@ -664,24 +664,24 @@ o.raw --frames 260 --walkscript "l:200,."`, obj1 address transitions:
 | OURS | t5 | t9 | t21 | t33 | **t113** | **t125** |
 
 `CT_CATTRACE=2`, same run: obj2 walks x 141 -> 160 over f111-f119 with `face=3(R)`, **arrives f120
-with `face=1(D)`**, and holds DOWN through f123. Our op-0xD9 (`src/ct_vm.c:2455`) decodes the
+with `face=1(D)`**, and holds DOWN through f123. Our op-0xD9 (`src/core/room/ct_vm.c:2455`) decodes the
 operands exactly as `C0/3322-333C` does (`faceB = ((bx>>6)&2) | ((by>>7)&1)`, line 2480; `0x26,0xA8`
 -> 1) and stamps `sc->actors[po].facing = faceB` on arrival (line 2487).
 
 **So AR.2.1's cause (ii) -- "our field `$1604` never follows the ambush script's turns" -- is a
 MEASUREMENT ARTEFACT.** `$1600,X` is a WRAM mirror our field VM does not maintain: every facing write
-in `src/ct_vm.c` targets `a->facing` (lines 870-874, 1137-1138, 1223, 1324-1328, 1472, 1837, 2487,
-3864, 4361) and `$1600,X` is read exactly once, at seed (`src/ct_vm.c:3127`). Ditto `$1804`
+in `src/core/room/ct_vm.c` targets `a->facing` (lines 870-874, 1137-1138, 1223, 1324-1328, 1472, 1837, 2487,
+3864, 4361) and `$1600,X` is read exactly once, at seed (`src/core/room/ct_vm.c:3127`). Ditto `$1804`
 "oscillating": that is the D9 walk RIGHT (141->160) followed by the post-battle walk LEFT (the
 walkscript is still holding LEFT), not a failure to reach the trigger.
 
 ## S3.3 THE ACTUAL ROOT CAUSE of `$29B4 = 01`: the ported drain reads WRAM, the VM writes a struct
 
 `$0F01,X` is committed by **`C0/CAD9` -> `C0/CC12-CC14`**, and that routine **is ported and live**:
-`src/ct_vm.c:4090 CtAnimDrainPass(...)` (ROM `C0/CA76`, called from the mainloop at `C0/00D6`) ->
-`src/move.c:5144 CtAnimDrainVisit` -> `src/move.c:4991-4995` (`if (fb == r[0x0F01+idx]) return 0;` /
+`src/core/room/ct_vm.c:4090 CtAnimDrainPass(...)` (ROM `C0/CA76`, called from the mainloop at `C0/00D6`) ->
+`src/core/room/move.c:5144 CtAnimDrainVisit` -> `src/core/room/move.c:4991-4995` (`if (fb == r[0x0F01+idx]) return 0;` /
 `r[0x0F01 + idx] = fb;` = `CC04/CC07` + `CC12-CC14`). Its frame resolution reads the **facing byte
-`$1600,X`** (`src/move.c:902 int facing = r[0x1600 + idx];`) and the anim cells `$1680/$1681/$1601`
+`$1600,X`** (`src/core/room/move.c:902 int facing = r[0x1600 + idx];`) and the anim cells `$1680/$1681/$1601`
 (`C0/CB3A`: `CB7A LDA $1681,X`, `CBB1 LDA $1680,X`).
 
 Per-frame inputs of that drain, obj2, both engines:
@@ -702,7 +702,7 @@ and `01` is precisely the facing-2 standing record of the ROM's own `+0x00` wind
 which is why AR.2.1 saw a LEFT-facing byte.
 
 **Why the staging sees the drain's byte and not our render's.** Our render mirror
-(`src/field.c:8724`, `CtSceneMem7E[0x0F01 + pObj*2] = af`) computes the *visually correct* value --
+(`src/app/field.c:8724`, `CtSceneMem7E[0x0F01 + pObj*2] = af`) computes the *visually correct* value --
 `CT_PDBG` prints `[p f121..f123] pfa=1 af=0`, i.e. our composited Crono really does face DOWN -- but
 it runs LATE in the frame, and the ROM's own mainloop order is:
 
@@ -714,14 +714,14 @@ C0/0097 (loop top)
                                            00D6 JSR C0/CA76  (THE ANIM DRAIN -> CC17 commits $0F01)
 ```
 so the staging at frame N canonically reads the `$0F01` the drain committed at frame N-1. We keep
-that order (`src/field.c:8206` VM+drain, `:8212` consumer, `:8600+` compose), which is correct -- the
+that order (`src/app/field.c:8206` VM+drain, `:8212` consumer, `:8600+` compose), which is correct -- the
 byte it reads is simply produced by an anim state the field VM never updates. Measured, ONE run,
 `CT_PDBG=1 CT_BATTLE_STAGEDBG=1 CT_DUMPWRAM_AT=123`: `[p f122] af=0`, then `[dumpwram@f123]` reads
 `$0F05 = 01` (the drain overwrote it at the top of f123), then `[stage] PC seat0 obj2` -> `$29B4 = 01`.
 
 So **AR.2.1's "one-frame `$0F01` drain lead" diagnosis is wrong**: a one-frame lead would have staged
 `00` (our compose wrote `0` at both f121 and f122). The staged byte is not late -- it is produced by
-a **second, un-synced anim engine**. `--battletest`'s scope-limit comment (`src/field.c:8324-8331`)
+a **second, un-synced anim engine**. `--battletest`'s scope-limit comment (`src/app/field.c:8324-8331`)
 excludes byte +4 for a reason that does not hold here.
 
 ## S3.4 Answers to the four questions asked
@@ -738,24 +738,24 @@ excludes byte +4 for a reason that does not hold here.
    -- with `$1684` (`$1680,X`, `C0:569C`) right behind it at f123.
 3. **Cause (i) vs (ii).** Neither, as framed. The field turns ARE reproduced (so (ii) is refuted as
    stated), and the residue is not a drain LEAD (so (i) is refuted as stated). The live defect is a
-   **WRAM-mirror gap**: `src/ct_vm.c` keeps facing/anim in C fields while the ported ROM drain
-   (`src/move.c`) reads `$1600,X` / `$1680,X` / `$1681,X` / `$1601,X`.
+   **WRAM-mirror gap**: `src/core/room/ct_vm.c` keeps facing/anim in C fields while the ported ROM drain
+   (`src/core/room/move.c`) reads `$1600,X` / `$1680,X` / `$1681,X` / `$1601,X`.
 4. **Can fix A produce `0x00` now?** Not yet -- with today's tree step 1 publishes `0x01`. It will,
    with **no change to fix A itself**, once the field VM writes the facing/anim bytes the ROM writes.
    The change is structural, not scene-scoped, and every store is already cited AND already ported in
    the sibling engine:
    * op-0x96 MOVETO re-issue: `C0/4FB5 LDA $F700,X / 4FBA STA $1600,X` (plus `4FCA/4FCF`, the second
-     write on the object-solid sidestep arm) -- `src/move.c:3843` / `:3847`.
+     write on the object-solid sidestep arm) -- `src/core/room/move.c:3843` / `:3847`.
    * op-0xA6 FACE and the `0x0F/0x17/0x1B/0x1D` family: `C0/554D STA $1600,X` **and `C0/5550 STZ
-     $1601,X`** -- `src/move.c:4598` / `:4608` / `:4620`.
+     $1601,X`** -- `src/core/room/move.c:4598` / `:4608` / `:4620`.
    * the anim-stop helper `C0/5690-56A2`: `$1680,X = 0`, `STZ $1681,X`, `STZ $1601,X`.
-   `src/move.c` carries all of them; `src/ct_vm.c` carries none. Closing that gap is what the
+   `src/core/room/move.c` carries all of them; `src/core/room/ct_vm.c` carries none. Closing that gap is what the
    mandate's "fix the MECHANISM" clause asks for -- it is ONE shared mirror, not a battle-entry patch,
    and it will move every drain-fed byte (`$0F01`, the OAM assembly, `$1B00`) for every scripted
    actor. Expect the `--vmdiff` set and every `$0F01`-sensitive pin to move; grade before and after.
 5. **The SWING half is untouched by this session.** Nothing here bears on defect B. AR.2.3 stands
    (branch on the `$96DB` latch -- `h->pcFacing[0]` -- not on a per-frame recompute), and AR.3's
-   corollary stands: `src/field.c:4274-4278`, `:4391` (Marle close-melee) and `:4406` (crossbow) all
+   corollary stands: `src/app/field.c:4274-4278`, `:4391` (Marle close-melee) and `:4406` (crossbow) all
    feed `battleEnemyComputedAnchor + battleEnemyLiveDelta` into the aim and must go together.
    AR.2.5's warning is unchanged: nothing pinned guards it (`$29B3 = 06`, foot Y = 70, is the solo
    state only).
@@ -773,7 +773,7 @@ excludes byte +4 for a reason that does not hold here.
    `$0F05 = 00` from f123 to f195; ours cycles `00/01`. Once `$1600,X` is mirrored this may resolve
    by itself (same anim set, right facing), but it was NOT verified and may be a second
    `$1601`/`$1681` reset gap (`C0/5550`, `C0/569F`, `C0/56A2`).
-4. **Two anim engines for the lead.** With the drain fed correctly, `src/field.c`'s `animTickActor`
+4. **Two anim engines for the lead.** With the drain fed correctly, `src/app/field.c`'s `animTickActor`
    render path and the ported ROM drain will both be producing a pose for the lead PC. Which one the
    ROM's renderer actually consumes -- and whether the render mirror at `field.c:8724` should exist
    at all -- is not derived here.
@@ -863,7 +863,7 @@ So the whole S3 timeline, the writers, the canned block and the staged `00` repr
 ## S3A.3 THREE NEW MEASUREMENTS the derivation did not have
 
 **(a) A causal discriminator that isolates the drain.** `CT_FRAMELEGS` toggles the ported
-`C0/CA76` drain (`src/ct_vm.c:518-521` `legsOn()`; note the default is **ON**, not "Default OFF" as
+`C0/CA76` drain (`src/core/room/ct_vm.c:518-521` `legsOn()`; note the default is **ON**, not "Default OFF" as
 `docs/DEBUG_SURFACE.md:314` still says). Same run, same frame, the only difference being the drain:
 
 ```
@@ -872,7 +872,7 @@ CT_DUMPWRAM=q123.wram CT_DUMPWRAM_AT=123 Belthasar --scene 19 \
   CT_FRAMELEGS unset (drain ON) :  $0F05 = 01   $1604=02 $1684=00 $1605=05 $1685=00
   CT_FRAMELEGS=0   (drain OFF) :  $0F05 = 00   $1604=02 $1684=00 $1605=04 $1685=00
 ```
-With the drain off, the only surviving writer of `$0F05` is the compose mirror (`src/field.c:8724`),
+With the drain off, the only surviving writer of `$0F05` is the compose mirror (`src/app/field.c:8724`),
 and it stages the oracle's `00`. With the drain on it stages `01`. **The ported drain, fed an
 un-mirrored `$1600,X`, IS the writer of the wrong byte** -- measured, not inferred. S3.3 is right.
 
@@ -888,12 +888,12 @@ the ROM's own answer for facing 2.** The only wrong input is `$1600,X`; the drai
 
 ### AR3.1 (LOAD-BEARING) the fix's site list misses the site that turns Crono in this fight
 `Belthasar.exe`'s op-0xD9 is a **REIMPLEMENTATION, not a port**, and says so in its own comment
-(`src/ct_vm.c:2455-2500`): *"The ROM saves each PC's IP to the $7F0580 stack and forces the global
+(`src/core/room/ct_vm.c:2455-2500`): *"The ROM saves each PC's IP to the $7F0580 stack and forces the global
 walk routine 0x171F ... our port drives each PC's mover from this visit instead (no repoint)"*.
 Measured on our f123 WRAM dump: **`$1184 = 062F` and `$1C04 = 07`** -- our obj2's IP is never
 repointed and its prio never drops, where the oracle holds `171F` / `00` from f112 to f124.
 Consequently **our engine never executes op 0x96 or op 0xA6 for Crono in this fight at all**; the
-facing is stamped directly at `src/ct_vm.c:2487` (the op's own arrival arm) and `:3864` (the
+facing is stamped directly at `src/core/room/ct_vm.c:2487` (the op's own arrival arm) and `:3864` (the
 per-frame `d9Active` arrival in `run_tasks`), with the walk facing coming from `mvStartStep`'s
 `T[0x400+angle]` at `:1472`.
 
@@ -924,15 +924,15 @@ Measured: `C0/18D9` never reaches `C0/1890`. A byte scan of bank `$C0` finds
   called from **`C0/0265`** -- inside `C0/024C`.
 
 So the staging hangs off the `$0117` consumer, whose position in the mainloop is **not established
-in this dossier**. Worse, the dossier says *"We keep that order (`src/field.c:8206` VM+drain,
+in this dossier**. Worse, the dossier says *"We keep that order (`src/app/field.c:8206` VM+drain,
 `:8212` consumer ...), which is correct"* while describing the ROM as staging BEFORE the VM: 8206
 before 8212 is **drain-then-stage**, the opposite of the stage-then-drain it claims to be matching.
 **Not fatal to this scenario** -- measured, the oracle holds `$0F05 = 00` from f123 to f195, so any
 offset of a few frames stages the same byte -- but "the ordering is not the bug" currently rests on a
 citation that does not hold. Re-derive the consumer's mainloop position before relying on it.
 
-### AR3.3 "src/ct_vm.c writes none of those three" is false
-`src/ct_vm.c:4030-4031` writes `$1681,X` and `$1601,X` (`C0/A8F7` / `C0/A8FA`), and `:4033` writes
+### AR3.3 "src/core/room/ct_vm.c writes none of those three" is false
+`src/core/room/ct_vm.c:4030-4031` writes `$1681,X` and `$1601,X` (`C0/A8F7` / `C0/A8FA`), and `:4033` writes
 `$0F01,X = 0xFF` (`C0/A902`). Only **`$1600,X` and `$1680,X`** are genuinely never written. The
 conclusion survives; the sentence does not.
 
@@ -941,7 +941,7 @@ conclusion survives; the sentence does not.
 `0x7F3720` (ip `0x171F`). `0x5D58` starts **eight bytes into** that block.
 
 ### AR3.5 the grader named for the fix is BLIND to the fix
-`--vmdiff` does run `CtSceneTick` (`src/main.c:519`) so it can move -- but it grades through a WRITE
+`--vmdiff` does run `CtSceneTick` (`src/verify/main.c:519`) so it can move -- but it grades through a WRITE
 MASK, and a byte our engine has **never written** is not in our mask. `$1600,X` / `$1680,X` are
 precisely such bytes, which is the structural reason this gap survived every green run (the
 `ct-sweepops-blindness-classes` failure mode). "Expect the whole `--vmdiff` set to move" is
@@ -952,18 +952,18 @@ op-0xD9 completion EVENT**, not at a frame number -- the more so because our own
 `[vm f132]` numbering a third way. Frame-pinned acceptance numbers here are fragile by construction.
 
 ### AR3.6 minor mis-mappings
-* op 0xA6 is mapped to `src/move.c:4598`; `:4598` is the op `0x1E/0x1F/0x25/...` family that writes
+* op 0xA6 is mapped to `src/core/room/move.c:4598`; `:4598` is the op `0x1E/0x1F/0x25/...` family that writes
   **another object's** facing (`r[0x1600 + tgt]`). Self-targeting 0xA6/0xA7 is `:4608`, the
   immediate family `0x0F/0x17/0x1B/0x1D` is `:4620`.
 * `C0/4FCA/4FCF` is called "the object-solid sidestep arm"; the branch is `4FBD JSR C0/5B95 / 4FC0
   BCC` (`CtCollisionActorMovable`) plus `ADC #30`. The label is plausible, not derived here.
 * `docs/DEBUG_SURFACE.md:314` ("`CT_FRAMELEGS` ... **Default OFF**") and `CMakeLists.txt:63-73`
   ("nothing in field.c calls it yet ... none of it runs live") are both **stale**: `legsOn()`
-  defaults ON and `src/ct_vm.c:4090` calls `CtAnimDrainPass` every tick. Those two stale notes are
+  defaults ON and `src/core/room/ct_vm.c:4090` calls `CtAnimDrainPass` every tick. Those two stale notes are
   why a live second anim engine went unnoticed.
 
 ### AR3.7 the double-writer is not closed by the fix
-`src/field.c:8628` mirrors `$0F01,X` for **every** non-lead actor and `:8724` for the lead, both
+`src/app/field.c:8628` mirrors `$0F01,X` for **every** non-lead actor and `:8724` for the lead, both
 AFTER the drain, every frame. After the fix there will still be two writers of a ROM address, with
 the drain's value visible only to the mid-frame readers (`field.c:5096`, `:5299`, `:5322`). The
 claim that the `--battletest` `+4` exclusion "should become removable" also covers the **enemy**
@@ -972,7 +972,7 @@ records (`field.c:5322`, `kFRec` byte +4), whose drain inputs were never measure
 ## S3A.5 Forbidden-pattern audit
 
 * No scene/loc/enemy/id gate anywhere in the proposal. CLEAN.
-* Items 1-3 are verbatim ROM stores at the ROM's own sites, already carried in `src/move.c`. CLEAN.
+* Items 1-3 are verbatim ROM stores at the ROM's own sites, already carried in `src/core/room/move.c`. CLEAN.
 * **WARNING -- the unstated item 4** (whatever makes `$1604` move in THIS fight) is, as written, a
   mirror bolted onto a reimplemented op-0xD9 -- a stand-in for `C0/326C`, not a port of it (AR3.1).
 * **WARNING -- mirroring in `mvStartStep` (`ct_vm.c:1472`) would over-write**: the ROM stores
@@ -1000,7 +1000,7 @@ is both reachable and re-measurable:
 
 1. Where in the mainloop is the `$0117` consumer (`C0/1770`) reached from? Until that is derived,
    the "staging reads the drain of frame N-1" claim is unsupported (AR3.2).
-2. Can `src/ct_vm.c` execute script bytes from the `$7F` WRAM image? If not, `C0/326C` cannot be
+2. Can `src/core/room/ct_vm.c` execute script bytes from the `$7F` WRAM image? If not, `C0/326C` cannot be
    ported faithfully and the mandate-clean route (AR3.1 option ii) is blocked -- say so explicitly
    rather than shipping the mirror silently.
 3. Does our ported drain, given `($1604=01,$1684=00,$1685=00,$1605=05)`, actually publish `00`? The

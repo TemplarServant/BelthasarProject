@@ -56,13 +56,13 @@ $0A80 (the anchor) = 0x8F = 143 for obj17/18. The picture: only the helmets over
 
 ## 4. What the port did, and the fix
 
-`src/field.c drawSprite` knew two things: a boolean "front" (priority 3) per half, split by a PIXEL ROW 16
+`src/app/field.c drawSprite` knew two things: a boolean "front" (priority 3) per half, split by a PIXEL ROW 16
 above the anchor; and, separately, the whole-object OCCLUDER (both nibbles of the op-0x8E byte < 2) stencilled
 back to the map. An object with only ONE half below priority 2 — `8E 12` — fell in neither: its priority-1
 units were drawn as priority 2, over the chairs (BG priority 0, so the foreground pass did not cover them).
 
 Fix (one mechanism, every scene):
-* `src/scene.c CtComposeSpriteHalves`: the compose also returns, per opaque pixel, its unit's byte — the
+* `src/render/scene.c CtComposeSpriteHalves`: the compose also returns, per opaque pixel, its unit's byte — the
   table in sec. 2 (class 0 by `oy >= 0xE8`, classes 1/2 by index, class 3 fixed 2).
 * `drawSprite` takes the two bytes' priorities (`$0C00 >> 4`, `$0C01 >> 4`); per pixel `p` = its unit's:
   `p < 2` and BG1/BG2 not windowed off → stencilled back to the map (the occluder's own rule, now per unit);
@@ -119,8 +119,8 @@ line's OBJ pixel (snes/ppu.c `ppu_evaluateSprites`), whatever its priority. That
 priority (`ppu_getPixel`). So a priority-0/1 sprite over a priority-2/3 one, with a BG1 / BG2 tile over it, leaves the
 BACKGROUND's pixel on screen, and the colour math takes it by the background layer's CGADSUB bit.
 
-**What the port did.** `spritePixels` (src/field_sprite.c) painted the map back and cleared `front`, but left the hidden
-sprite's palette in `g_bObjPalMask`, which `fieldColWindowApply` (src/field_window.c) reads as "a sprite is on top here".
+**What the port did.** `spritePixels` (src/app/field_sprite.c) painted the map back and cleared `front`, but left the hidden
+sprite's palette in `g_bObjPalMask`, which `fieldColWindowApply` (src/app/field_window.c) reads as "a sprite is on top here".
 It now writes FF, as the foreground pass does for the pixels it paints back. That pass already cleaned the pixels under a
 priority-1 tile, so only those under a priority-0 tile were wrong.
 

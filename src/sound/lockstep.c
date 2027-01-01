@@ -4,7 +4,7 @@
 // The original's side: four hooks on the vendored core (snes/apu.c) queue what it does (each instruction about to run,
 // each S-DSP write, each read of an S-DSP register, a port or a timer, each write of a port or a control register; the
 // SPC700's dummy read before a store is dropped). The host runs the original first, then the machine to the same time
-// (src/audio.c); the machine's trace and observer take the queue's events in order and every field must be equal. At
+// (src/audio/audio.c); the machine's trace and observer take the queue's events in order and every field must be equal. At
 // the run's end the queue is empty, both stopped on the same cycle, the ports equal.
 // A mismatch is reported (the events before it on both sides) and the machine rejoins with the original's state at its
 // next $0299, so a run counts every stretch.

@@ -3,8 +3,8 @@ r"""The fight's draw list against a search by place, piece by piece, over real f
 
     python tools/fight_list_check.py [attract] [tank] [status] [lost]        (default: all four)
 
-Belthasar with CT_FIGHTLISTCHECK=1 (src/field_bpieces_oam.c; disasm/notes/object_list_above_oam.md sec. 8): for every piece
-of every fight picture, the OAM entry the builder's list (src/fight_list.c) names for its combatant, kind and place in the
+Belthasar with CT_FIGHTLISTCHECK=1 (src/app/field_bpieces_oam.c; disasm/notes/object_list_above_oam.md sec. 8): for every piece
+of every fight picture, the OAM entry the builder's list (src/core/battle/fight_list.c) names for its combatant, kind and place in the
 run, beside the entry found by the piece's class, place on the picture, size and flips. One line a case, all of a run's:
 
     fight-list: <case>: <n> pictures, <p> pieces: another entry on <a>, not in the list <b>, no entry at the place <c>,

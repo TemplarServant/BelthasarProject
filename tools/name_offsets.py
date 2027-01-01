@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """name_offsets.py -- give raw WRAM offsets their names (docs/DECOUPLING_PLAN.md, phase P1).
 
-    python tools/name_offsets.py <table.json> [<table.json> ...] --header src/battle_ram.h --files 'src/battle*.c'
+    python tools/name_offsets.py <table.json> [<table.json> ...] --header src/core/battle/battle_ram.h --files 'src/battle*.c'
                                  [--arrays s,m,mem,w,h->mem,c->s] [--image 'h->mem,c->s'] [--also <header,...>]
                                  [--dry]
 

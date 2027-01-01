@@ -21,13 +21,13 @@ operands (`$0197`, `$0A00,X`, `$0C00,X`, `$0155`) are literal `$7E` addresses, n
 ## 1. The per-frame player controller — C0/881E (call order)
 
 ```
-881E  LDA #$80; STA $01EB                 ; (already in src/player.c)
+881E  LDA #$80; STA $01EB                 ; (already in src/core/room/player.c)
 8823  PHD; D = $1D00
 882C  JSR $88E5   seed:  $1D2E=$1D2A, $1D30=$1D2B     ; carry-over velocity (the "momentum")
 882F  STZ $1D2C; STZ $1D2D                            ; clear d-pad facing intent
 8833  if ($0162==0 && $011F!=0): JSR $88EE  d-pad dispatch (gated also by $0138==0)
 8840  if ($0120 != 0):  SEP#$10; JSR $8A6D ; *** the player TILE-COLLISION + position path ***
-884C  JSR $9175   screen/map edge clamp -> APPLIED velocity $1D32/$1D33   ; (in src/player.c)
+884C  JSR $9175   screen/map edge clamp -> APPLIED velocity $1D32/$1D33   ; (in src/core/room/player.c)
 884F  JSR $99DE   finer map-RECT clamp: zero $1D2E/$1D30 at a scroll bound ; (PORTED: ct_vm.c camGate99DE)
 8852  JSR $91AC   accel / auto-target integrator + subpixel->pixel split ($1D41..$1D4C)
 8855  JSR $93E1   camera scroll + VRAM tilemap-strip redraw scheduler (NOT collision)
@@ -183,7 +183,7 @@ a persistent velocity = "momentum."
 
 The momentum is a byte of the scene's WRAM, and a script may write it: the Sunken Desert's ambush (loc 0A0) runs event op
 4B (C0/67FB, writer C0/6806) `$7E:1D2A = 0000` on the frame it takes control (`$011F` = 0 at C0/3E59), and the cartridge's
-lead stops on the sand. The port runs C0/881E on its own image (`g_collRam`, src/field_collide.c `fieldPlayerCollide`), so
+lead stops on the sand. The port runs C0/881E on its own image (`g_collRam`, src/app/field_collide.c `fieldPlayerCollide`), so
 the image takes `$1D2A/$1D2B` from the scene's WRAM before C0/881E and hands them back after it (playthrough leg 137h,
 2026-12-15). Before that the port's lead kept sliding, the camera moved on, and C0/0617's window held one Mohavor of three.
 
@@ -208,7 +208,7 @@ The NPC move-step `C0/5129` flows: arrival-check -> (not arrived) `JSR $ABA2` (h
 `$1A01` -> `ACFD` velocity build. So `5B95` is the NPC's actor-vs-actor collision; on a block it nudges
 the heading by `+0x30` (which re-aims the velocity).
 
-`5B95` (`src/collision.c:CtCollisionActorMovable`, returns 1=blocked): `STZ $EA`; if the mover
+`5B95` (`src/core/room/collision.c:CtCollisionActorMovable`, returns 1=blocked): `STZ $EA`; if the mover
 (`$6D`) is inactive (`$0F00`==0) -> movable; **GATE: if `$1C80[mover] & 0x02` is clear -> movable**
 (no scan); else scan the actor list (`X = $7F2000 * 2`, step -2, **idx*2 stride**) skipping inactive
 (`$0F00`==0 / `$1100` bit7), self (`CPX $6D`), and non-solid (`$1B01` bit0 clear); for each solid
@@ -247,7 +247,7 @@ straight from the copied RAM (as `--playerframe` already copies `s->ram`).
 
 ## 7. Incremental port plan (each step byte-exact-validatable vs the oracle)
 
-**STEP 1 — Empirical probe `--watchcollide` — DONE (`src/main.c:runWatchCollide`).**
+**STEP 1 — Empirical probe `--watchcollide` — DONE (`src/verify/main.c:runWatchCollide`).**
 Drives Crono in his room holding each direction, per-opcode-tallies the collision PCs, and samples
 `$0120`/velocity/plane at each `C0/881E` entry. **RESULT (oracle, in Crono's room):**
 - `$0120 == 0x01` while walking in **all four** directions ⇒ **the `8A6D` path IS the normal
@@ -262,9 +262,9 @@ Drives Crono in his room holding each direction, per-opcode-tallies the collisio
 - TODO: dump a multi-plane scene (scene 7, `zplane.md`) for the z-gate.
 
 **STEP 2 — Shape decoder `CtCollisionShapeDecode` (port of C0/9AD3) — DONE + VALIDATED.**
-`src/collision.c` ports 9AD3 byte-exact (clears + `$1D56=$1D68>>2`, `shape=(byte0&0xFC)>>2`, the two
+`src/core/room/collision.c` ports 9AD3 byte-exact (clears + `$1D56=$1D68>>2`, `shape=(byte0&0xFC)>>2`, the two
 tails, the slope-table evaluator over `C0/9BF5/9C0B/9C21` (embedded as verified consts), the one-way
-specials, and the conveyor `$1D30` force). Harness `--checkcollide` (`src/main.c:runCheckCollide`):
+specials, and the conveyor `$1D30` force). Harness `--checkcollide` (`src/verify/main.c:runCheckCollide`):
 hooks the oracle at each `C0/9AD3` entry, snapshots its inputs, runs the C port on the snapshot, steps
 the oracle to the routine's RTS, and diffs the outputs `$1D5E/$60/$6A/$6C/$6E/$6F` + conveyor `$1D30`.
 **Result: 975/975 byte-exact, 0 mismatch**, over shapes 0 (walk, ×740), 1 (full-solid, ×28), 0x18/0x19
@@ -272,7 +272,7 @@ the oracle to the routine's RTS, and diffs the outputs `$1D5E/$60/$6A/$6C/$6E/$6
 The prop-fetch (9AA1) + z-gate (9C37) are trivial and will be folded into the end-to-end STEP 3.
 
 **STEP 2b — exhaustive validation by MICRO-EXECUTION — DONE.** `--sweepcollide`
-(`src/main.c:runSweepCollide`) calls the real ROM routine `C0/9AD3` in the oracle on synthetic inputs:
+(`src/verify/main.c:runSweepCollide`) calls the real ROM routine `C0/9AD3` in the oracle on synthetic inputs:
 for each combo it writes the inputs to WRAM, sets up a 65816 call (DP=$1D00, A/X 8-bit, sentinel return
 addr, PC=C0/9AD3), runs the CPU to the RTS via `CtOracleRunToPC` (`cpu_runOpcode` only — no PPU/IRQ),
 and diffs the oracle outputs against the C port. Sweep = all 64 shape ids × 3 byte1 × 4 byte2 × 7 subX ×
@@ -282,9 +282,9 @@ the conveyor (0x1E, all three `$30` branches) against the real ROM — closing t
 (Reusable technique: micro-execute any pure ROM leaf with swept inputs to validate a port exhaustively.)
 
 **STEP 3a — collision DECISION primitive `CtCollisionSolidAt` — DONE + VALIDATED.**
-`src/collision.c`: `CtCollisionSolidAt` composes prop-fetch (9AA1: cell = `(($1D69<<8|$1D67)) &
+`src/core/room/collision.c`: `CtCollisionSolidAt` composes prop-fetch (9AA1: cell = `(($1D69<<8|$1D67)) &
 ($1D1F<<8|$1D1E)`, off-map iff `$7E70C0[X]` bit7 clear) + the validated shape-decode (9AD3) + z-gate
-(9C37 -> `CtCollisionZGate`). Harness `--checksolidat` (`src/main.c:runCheckSolidAt`) hooks the oracle's
+(9C37 -> `CtCollisionZGate`). Harness `--checksolidat` (`src/verify/main.c:runCheckSolidAt`) hooks the oracle's
 real `C0/8A9E` player probe while walking, runs the C port on the snapshot, and diffs the solid verdict
 (vs oracle carry), the off-map flag (vs oracle A), and the decoded props. **Result: verdict 630/630,
 props 630/630 byte-exact** (630 in-situ probes). This is the primitive the 8A6D handlers call.
@@ -302,7 +302,7 @@ with cardinal fallbacks). Transcribed with carry-tracked 16-bit ALU helpers (`ad
 ROM's carry-chained feeler math is byte-exact per-site. `--checkclamp` in-situ: **cardinal 143/143 +
 diagonal 137/137** byte-exact vs the oracle's 8A6D.
 
-**STEP 3 (wiring) — DONE.** `src/player.c:CtPlayerControl` calls `CtPlayerCollide` between the d-pad
+**STEP 3 (wiring) — DONE.** `src/core/room/player.c:CtPlayerControl` calls `CtPlayerCollide` between the d-pad
 dispatch and the 9175 edge clamp, gated by `$0120 != 0` (the C0/881E order at 8847).
 
 **STEP 4 — the "momentum residual" was a real bug + a harness artifact (both fixed). DONE.**
@@ -333,14 +333,14 @@ clean byte-exact position over the full d-pad sweep.
   64 shapes. The **99DE leaves** remain static-only (0 trace hits) — validate against a clamped map edge.
 - `9CA1` trigger-lookup / door-on-step writes side state (`$0112-$0116`, `$015B`, `$0117`) — not
   needed for the position byte-exactness, but port it before relying on door/touch triggers.
-- `5B95` actor collision + the `5B63-5B86` edge clamps already in `src/player.c` — re-verify the
+- `5B95` actor collision + the `5B63-5B86` edge clamps already in `src/core/room/player.c` — re-verify the
   four edge clamps match exactly.
 
 ---
 
 ## CORRECTION — `$7E:70C0` is the TREASURE plane, not an "off-map / hard-solid sentinel"
 
-This dossier (and `src/collision.h` / `src/collision.c`, which quote it) labelled `$7E:70C0` an off-map
+This dossier (and `src/core/room/collision.h` / `src/core/room/collision.c`, which quote it) labelled `$7E:70C0` an off-map
 sentinel. It is not. Its **only two ROM writers** are inside `C0/A712`, the routine that builds the
 location's treasure map at every load: it fills the whole 64x64 plane (stride `$100`) with `$80` and then
 stores each treasure record's SLOT at `(record.tile & $1D1E)`. A `--peek` of the entire plane in loc 26 has
@@ -390,7 +390,7 @@ Check field-picture-lead-steps-from-its-own-words-vs-cartridge.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-From `src/field.c` (fieldCollFromWramRect, fieldNpcTileSolid, fieldArrivalTileMode).
+From `src/app/field.c` (fieldCollFromWramRect, fieldNpcTileSolid, fieldArrivalTileMode).
 
 * **The planes as WRAM holds them.** prop0 at $7E:30C0, prop1 at $7E:7000 and prop2 at $7E:7040, tile (row << 8) | col,
   which the location load streams (C0/A630) and ops E4/E5 move (C0/AF4E: flag bit 3 = $30C0, bit 4 = $7000, bit 5 =
@@ -406,9 +406,9 @@ From `src/field.c` (fieldCollFromWramRect, fieldNpcTileSolid, fieldArrivalTileMo
   $0197/$0199/$019B, go to the scene's WRAM through CtSceneArrivalPriorities (ct_vm.c). With no collision plane the ROM's
   off-map path (9AC8's solid sentinel) never reaches the 9E20 store, so $1D34 stays clear.
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `r[0x1B01 + idx] = r[0x12001 + ((ip + 1) & 0xFFFF)];   // 4869 / 486F`:
+* `src/core/room/move.c`, above `r[0x1B01 + idx] = r[0x12001 + ((ip + 1) & 0xFFFF)];   // 4869 / 486F`:
 
   ```
   C0/4867: set the solidity byte $1B01,X from the operand. Two INYs (4867, 4872) and a bare TYX / SEC exit:
@@ -418,7 +418,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   $1B01 is what C0/5B95's actor-collision scan tests at 5BDB; the object loaders set it to 1.
   ```
 
-* `src/move.c`, above `r[0x1C80 + idx] = r[0x12001 + ((ip + 1) & 0xFFFF)];`:
+* `src/core/room/move.c`, above `r[0x1C80 + idx] = r[0x12001 + ((ip + 1) & 0xFFFF)];`:
 
   ```
   C0/6295: set the per-object collision gate $1C80,X. Two bytes, ip+2, carry set.
@@ -428,12 +428,12 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   $1C80 bit 0 is what C0/ACFD tests (ADA1-ADA6) to decide whether the bounce arm exists.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-(Since 2026-12-22 the live movers run `CtCollisionActorMovable`, src/collision.c, and --sweepsolid grades that; the names
+(Since 2026-12-22 the live movers run `CtCollisionActorMovable`, src/core/room/collision.c, and --sweepsolid grades that; the names
 `CtVmSolid...` and `npcSolidTile` in the four items below are the copies it replaced. live_vm_op_gaps.md "The movers".)
 
-* **C0/5B95, the object-solid test: the gates** (`src/ct_vm.c`, above `int CtVmSolidMoverGate(const uint8_t* ram, int mover2) {`):
+* **C0/5B95, the object-solid test: the gates** (`src/core/room/ct_vm.c`, above `int CtVmSolidMoverGate(const uint8_t* ram, int mover2) {`):
 
   ```
   ---- C0/5B95, the object-solid test (objects only; it reads no map tile) ----
@@ -451,7 +451,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
     5BE6: JSR ($5BF2,X)                 the per-heading distance box; carry set = blocked
   ```
 
-* **C0/5BFA / 5C20 / 5C47 / 5C6D, the per-heading distance box (CtVmSolidBoxAt)** (`src/ct_vm.c`, above `int CtVmSolidBoxAt(int mx, int my, int cx, int cy, int carry0, int heading) {`):
+* **C0/5BFA / 5C20 / 5C47 / 5C6D, the per-heading distance box (CtVmSolidBoxAt)** (`src/core/room/ct_vm.c`, above `int CtVmSolidBoxAt(int mx, int my, int cx, int cy, int carry0, int heading) {`):
 
   ```
   C0/5BFA / 5C20 / 5C47 / 5C6D, the per-heading distance box. `5BE6 JSR ($5BF2,X)` picks one of the four by
@@ -477,7 +477,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   mover can pass its own position and --sweepsolid the ROM's $1800/$1880, through one copy of the rule.
   ```
 
-* **C0/5B95's scan loop (CtVmSolidScan)** (`src/ct_vm.c`, above `int CtVmSolidScan(const uint8_t* ram, int nobj, int mover2, int heading,`):
+* **C0/5B95's scan loop (CtVmSolidScan)** (`src/core/room/ct_vm.c`, above `int CtVmSolidScan(const uint8_t* ram, int nobj, int mover2, int heading,`):
 
   ```
   ---- C0/5B95's scan loop ----
@@ -490,7 +490,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   `pos` supplies positions; NULL reads the ROM's $1800/$1880 (what --sweepsolid and npcSolidTile use).
   ```
 
-* **npcSolidTile reads the committed positions** (`src/ct_vm.c`, above `static int npcSolidTile(const CtScene* sc, int obj, int heading) {`):
+* **npcSolidTile reads the committed positions** (`src/core/room/ct_vm.c`, above `static int npcSolidTile(const CtScene* sc, int obj, int heading) {`):
 
   ```
   Note: the positions are the committed $1800/$1880, not the live sc->fx/fy. The ROM's nine `JSR C0/5B95`

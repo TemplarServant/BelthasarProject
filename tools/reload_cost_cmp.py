@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""The field's reload after a menu close (C0/0B5D -> C0/0B38), priced by the port (src/field_cost.c) against the
+r"""The field's reload after a menu close (C0/0B5D -> C0/0B38), priced by the port (src/core/room/field_cost.c) against the
 cartridge, leg by leg.
 
     python tools/reload_cost_cmp.py [--make]
@@ -43,7 +43,7 @@ FIXTURES = [
 
 
 def wait_frames(c):
-    """ct_nmi_wait_frames (src/field_cost.h): floor(C / F), + 1 when C0/0B38's read lands past the vblank's 37 lines"""
+    """ct_nmi_wait_frames (src/core/room/field_cost.h): floor(C / F), + 1 when C0/0B38's read lands past the vblank's 37 lines"""
     return c // beam.F + (1 if c % beam.F + 18 >= 37 * 1324 else 0)
 
 

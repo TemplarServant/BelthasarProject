@@ -3,7 +3,7 @@
 
     python tools/pace_judder.py <log> [--hz RATE] [--from FRAME] [--own-work]
 
-<log> is what `CT_PACE_LOG=<path>` writes (src/field.c hostPaceLog): a line per paced engine frame,
+<log> is what `CT_PACE_LOG=<path>` writes (src/app/field.c hostPaceLog): a line per paced engine frame,
 `frame ms presented locked queue ratio work present`. Under VSync a present comes back at a refresh of the screen, so
 the presents' times on the screen's timeline say what it showed: a present that came back a refresh after the last = a new
 frame at the next refresh; one that took another refresh or more = the frame before stood for that many (a REPEAT: the

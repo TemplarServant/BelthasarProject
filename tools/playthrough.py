@@ -40,7 +40,7 @@ SAME nor DIFFERENT, `playthrough: <leg> NOT FINISHED -- <why>`, and counts as no
 after n seconds of wall clock.
 
 `cmp ... --clock` (or PT_CLOCK=1) grades the port ON THE CARTRIDGE'S CLOCK: the leg's SPC stores are read off the cartridge
-(oracle_tape) and the port makes each on the same SPC cycle (CT_APUTAPE, src/audio.c). A song upload's last line and a
+(oracle_tape) and the port makes each on the same SPC cycle (CT_APUTAPE, src/audio/audio.c). A song upload's last line and a
 fight's exit release follow the SPC driver's tick lattice, which follows C7's pace to a few hundred cycles -- timing the
 game does not reproduce (CLAUDE.md, the 2026-11-07 decision); on the tape they are the cartridge's, so what still differs
 is behaviour. The plain `cmp` stays the port's own clock.
@@ -461,25 +461,26 @@ PICTURE_ONLY = {'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04': 'src4:901be8bed
 # {an oracle's key: the key of the same oracle before it}, for a change of the source that compiles to the same program: what
 # was made under the second is accepted under the first whole, its pictures too, and what the second accepts (PICTURE_ONLY, a
 # pair of its own here) as well. Exact keys, as above. A pair needs its proof: the same ct_oracle.exe from the two sources.
-#   2026-12-26: src/world.h (#589, #590) gives the port's stream another shape and declares the port's own functions; the
+#   2026-12-26: src/core/world/world.h (#589, #590) gives the port's stream another shape and declares the port's own functions; the
 #   oracle includes it and uses neither. Proof: built in one folder from 84e09898 and from 3756a86b (tools/build.py
 #   ct_oracle), ct_oracle.exe is the same file byte for byte, and so are the sections and relocations of its 21 objects.
-#   2026-12-26: src/world.h (#594, #599, #600, #601) keeps the world map's camera in the WRAM's own words and declares the
+#   2026-12-26: src/core/world/world.h (#594, #599, #600, #601) keeps the world map's camera in the WRAM's own words and declares the
 #   port's functions so; the oracle uses none of it. Proof, as above: from 36fbfbba and from 686d05f1, the same file.
-#   2026-12-26: src/world.h (#626) drops the port's second copy of the map's cursors; the oracle never used it. Proof, as
+#   2026-12-26: src/core/world/world.h (#626) drops the port's second copy of the map's cursors; the oracle never used it. Proof, as
 #   above: from a2cc867a and from 06c6e510, the same file.
 #   2026-12-30 (#643): the world map's drawing; the oracle uses none of it. Proof: 8 states made again, the same bytes.
 #   2026-12-30 (#593, #632): snes/ppu.c also keeps each line's scrolls, screens and mosaic row for `ct --peek` PEEK_LINES, and
 #   nothing of the emulation reads them. ct_oracle.exe is NOT the same file here, so the proof is by play: 13 legs (field,
 #   fights, world map, Magus, the shops, the Epoch, the Black Omen, the end) on both programs from the same states, their end
 #   states and last pictures the same bytes.
-#   2026-12-30: src/frame.h (the title's figures) changes a struct of the port's picture; the oracle uses none of it. Proof:
+#   2026-12-30: src/core/frame.h (the title's figures) changes a struct of the port's picture; the oracle uses none of it. Proof:
 #   built in one folder before and after, ct_oracle.exe differs in the 69 bytes of its link identity alone (_exe_sha: equal).
 #   2026-12-30: scene.h, world.h, battle.h, field_vm.h and frame.h (the widescreen's sides, the frames between) declare the
 #   port's own; the oracle uses none of it. Proof: the ct_oracle.exe of the two sources, _exe_sha equal (e072f08c...).
 #   2026-12-31: main.c copies the work RAM without boot.c's stub, and includes nothing used are gone; the emulation is the
 #   same. Proof: ten legs played again from their own starts (field, fights, world map, race, Black Omen), the same bytes.
-SAME_PROGRAM = {'src4:7c530faa108ce323264da5784064e98b0dc7466d': 'src4:78265f8f3f9686046cfbd04f73c8aa429cfe394c',
+SAME_PROGRAM = {'src4:0dc0e1a1f5d4383f0558b47af9e7e46b0a43d5d6': 'src4:78265f8f3f9686046cfbd04f73c8aa429cfe394c',
+                'src4:7c530faa108ce323264da5784064e98b0dc7466d': 'src4:78265f8f3f9686046cfbd04f73c8aa429cfe394c',
                 'src4:78265f8f3f9686046cfbd04f73c8aa429cfe394c': 'src4:0a81da30a630401e9a73c7ca27b223922387419b',
                 'src4:0a81da30a630401e9a73c7ca27b223922387419b': 'src4:3effe70553dc05969cfd392cb1ccf2537559a992',
                 'src4:3effe70553dc05969cfd392cb1ccf2537559a992': 'src4:ec8b1ee3e9b214dc1ccd32b7f97ab8dd9c1530ec',
@@ -557,25 +558,25 @@ def key_selftest():
             copy_rel(rel)
         forms = (oracle_source_sha, oracle_source_sha_v3, oracle_source_sha_v2)
         base = [form(tmp) for form in forms]
-        verify, setp = 'src/rom_verify.h', 'void CtRomSetPath(const char* path);'
+        verify, setp = 'src/assets/rom_verify.h', 'void CtRomSetPath(const char* path);'
         layers = 'int CtFieldSceneLayers(void* h, CtSceneLayers* out);'
         # (name, file, old, new, stays the same under src4, src3, src2?)
         cases = [
             ('a comment added', verify, setp, setp + '   // a comment', (True, True, True)),
-            ('an unused prototype', 'src/scene.h', layers, layers + '\nuint32_t CtFieldSceneBakeGenX(void* h);',
+            ('an unused prototype', 'src/render/scene.h', layers, layers + '\nuint32_t CtFieldSceneBakeGenX(void* h);',
              (True, True, False)),
-            ('two unused prototypes', 'src/scene.h', layers,
+            ('two unused prototypes', 'src/render/scene.h', layers,
              layers + '\nint Aaa1(void);\nstatic long* Bbb2(int x, const char* y);', (True, True, False)),
-            ('an unused prototype on two lines', 'src/scene.h', layers,
+            ('an unused prototype on two lines', 'src/render/scene.h', layers,
              layers + '\nint Aaa1(int x,\n         const char* y);', (True, False, False)),
-            ('unused extern variables', 'src/scene.h', layers,
+            ('unused extern variables', 'src/render/scene.h', layers,
              layers + '\nextern int g_aaa1, *g_bbb2;\nextern const uint8_t g_ccc3[4][2];', (True, False, False)),
-            ('an unused type of functions and the prototype that names it', 'src/scene.h', layers,
+            ('an unused type of functions and the prototype that names it', 'src/render/scene.h', layers,
              layers + '\ntypedef void (*AaaFn1)(void* c, int* x);\nint Bbb2(AaaFn1 f,\n         void* c);', (True, False, False)),
-            ('an unused macro of the tree', 'src/scene.h', layers, layers + '\n#define CT_AAA1 7', (True, False, False)),
-            ('an unused macro and the variable it sizes', 'src/scene.h', layers,
+            ('an unused macro of the tree', 'src/render/scene.h', layers, layers + '\n#define CT_AAA1 7', (True, False, False)),
+            ('an unused macro and the variable it sizes', 'src/render/scene.h', layers,
              layers + '\n#define CT_AAA1 7\nextern int g_bbb2[CT_AAA1];', (True, False, False)),
-            ('a macro a system header may read', 'src/scene.h', layers, layers + '\n#define WIN32_AAA1 7', (False,) * 3),
+            ('a macro a system header may read', 'src/render/scene.h', layers, layers + '\n#define WIN32_AAA1 7', (False,) * 3),
             ('extern variables, one of them used', verify, setp, setp + '\nextern int g_aaa1, CtRomSetPath;', (False,) * 3),
             ('a macro the code uses', verify, setp, setp + '\n#define CT_AAA1 7\nstatic int b(void) { return CT_AAA1; }',
              (False,) * 3),
@@ -1179,7 +1180,7 @@ CLOCK_MON = [('clk', '7E0400', '0400', 2)]                             # the pla
 
 
 def load_tapes(start, pad, otl):
-    """cmp --clock: where the cartridge's loads end, for the port's NMI-off loads (src/field.c fieldTapeNext). CT_LITTAPE: the
+    """cmp --clock: where the cartridge's loads end, for the port's NMI-off loads (src/app/field.c fieldTapeNext). CT_LITTAPE: the
     frames its `$0119` leaves 00 on (a loader ramp's first step); CT_CLKTAPE: the frames its play clock `$0400` ticks again
     after a pause of two frames or more -- the load's end where the room lights itself (op DE / DF / E1, `$011E` = 1)."""
     lit = os.path.join(TMP, 'littape.txt'); prev = None
@@ -1201,7 +1202,7 @@ def load_tapes(start, pad, otl):
 # --------------------------------------------------------------------------------------------------------------- the port
 def oracle_tape(start, pad, out):
     """The cartridge's clock for a leg (cmp --clock): every store its CPU makes to $2140-$2143, `port value apuc` a line,
-    in order -- the port's CT_APUTAPE (src/audio.c). Read off `--peek` PEEK_APUTRACE; nothing of the oracle changes."""
+    in order -- the port's CT_APUTAPE (src/audio/audio.c). Read off `--peek` PEEK_APUTRACE; nothing of the oracle changes."""
     frames = sum(n for _, n in pad)
     ck = _cart_key('tape', start, pad)
     if ck and os.path.exists(ck):
@@ -1430,8 +1431,8 @@ def port_unfinished(pics):
 
 
 def uncovered_reads(path):
-    """The ROM pages (`C2:8000`) the port asked for and no table of ct_assets.dat covers (CT_ROMVIEW_MISSLOG, src/romview.c;
-    `tools/rom_census.py --viewmiss` names the callers), or the packed streams it lacks (CT_LZ_MISSLOG, src/lz.c). With the ROM beside the port the bytes come from it and the leg plays
+    """The ROM pages (`C2:8000`) the port asked for and no table of ct_assets.dat covers (CT_ROMVIEW_MISSLOG, src/assets/romview.c;
+    `tools/rom_census.py --viewmiss` names the callers), or the packed streams it lacks (CT_LZ_MISSLOG, src/assets/lz.c). With the ROM beside the port the bytes come from it and the leg plays
     right; a player has no ROM and gets 0 there."""
     if not os.path.exists(path):
         return []

@@ -32,10 +32,10 @@ against the scanline minus one.
 
 ## 2. What the port did
 
-`worldCompose` (src/field.c) sampled `vofs + y` for BG1/BG2 and `bg3v + y` for BG3 -- one line short -- and
+`worldCompose` (src/app/field.c) sampled `vofs + y` for BG1/BG2 and `bg3v + y` for BG3 -- one line short -- and
 `worldObjLine` then read `line = y - 1` to pull the sprites down with the map, so the two halves agreed with each
 other and the whole overworld picture sat one scanline below the cartridge's. The FIELD composite already carried
-the same law (`camy += 1`, measured there on loc 26, src/field.c); only the overworld never got it.
+the same law (`camy += 1`, measured there on loc 26, src/app/field.c); only the overworld never got it.
 
 ## 3. Measured, cartridge against port
 
@@ -72,9 +72,9 @@ the same law (`camy += 1`, measured there on loc 26, src/field.c); only the over
 
 ## 4. The port
 
-* src/field.c: `#define OW_BG_VLINE 1` added to the BG1/BG2 sample in `worldCompose` and to all three
+* src/app/field.c: `#define OW_BG_VLINE 1` added to the BG1/BG2 sample in `worldCompose` and to all three
   `worldBg3Px` calls; `worldObjLine`'s `int line = y - 1` -> `int line = y`.
-* src/ct_world.c: the same `+ 1` in the world viewer's own compositor.
+* src/verify/ct_world.c: the same `+ 1` in the world viewer's own compositor.
 * tools/attract_bg_cmp.py: `ATTRACT_CMP_DY` stays as a measuring knob but no longer documents an open residual.
 
 GRADED:

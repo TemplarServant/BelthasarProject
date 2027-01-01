@@ -170,12 +170,12 @@ have no right to share.
 
 ## How it works
 
-`src/artpack.c` reads the packs (`src/png.c` the pictures), `src/field_hd.c` (`src/battle_hd.c` in a fight) decides which
-figures of a frame take them and `src/hdraster.c` draws those on the enlarged picture. The plan behind it is
-[DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), "P6, step by step". The scenery's part is `src/artmap.c` (the files) and `src/maphd.c`,
-`src/field_maphd.c` (the drawing): beside the frame the map is composed again at the pack's scale, by the steps the frame
+`src/mods/artpack.c` reads the packs (`src/mods/png.c` the pictures), `src/app/field_hd.c` (`src/app/battle_hd.c` in a fight) decides which
+figures of a frame take them and `src/mods/hdraster.c` draws those on the enlarged picture. The plan behind it is
+[DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), "P6, step by step". The scenery's part is `src/mods/artmap.c` (the files) and `src/mods/maphd.c`,
+`src/app/field_maphd.c` (the drawing): beside the frame the map is composed again at the pack's scale, by the steps the frame
 took, once with the pack's art and once with the game's; where the finished frame still shows the second, the enlarged
-picture takes the first. `tools/artmap_check.py` is its check. The songs: `src/soundpack.c` reads the files, and `src/sound/keep_music.c` puts
+picture takes the first. `tools/artmap_check.py` is its check. The songs: `src/mods/soundpack.c` reads the files, and `src/sound/keep_music.c` puts
 them in place of the second sound machine, which plays the game's song beside the one the game talks to (`tools/song_pack_check.py`,
 `ct.exe --keepmusic files`). `tools/artpack_check.py` is the check of the figures:
 a pack of the game's own art has to give the plain game's picture, saved in either way; a pack of random pixels has to land

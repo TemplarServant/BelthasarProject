@@ -362,7 +362,7 @@ clear. Confirmed empirically — the real cart's `0xE41B` sits at image offset *
 
 ### 2.3 ⭐ The stride: `$0A00`, not `0x800`
 
-`src/menu.c` at HEAD (`29d7c26`) carried `#define SRAM_SLOT_STRIDE 0x0800u`. That is
+`src/core/menu/menu.c` at HEAD (`29d7c26`) carried `#define SRAM_SLOT_STRIDE 0x0800u`. That is
 **ROM-contradicted** and it is now fixed in the working tree.
 
 It is provably wrong two ways: a slot **body is `0x0834` bytes**, which is *larger* than `0x800` (so
@@ -371,7 +371,7 @@ It survived only because `h->sram` was always `NULL` — every line past the NUL
 that had never executed, and slot 0 coincides (`0*0x800 == 0*0xA00`), which is the only slot the one
 reference save uses.
 
-The working tree now reads (`src/menu.c:1541-1542`):
+The working tree now reads (`src/core/menu/menu.c:1541-1542`):
 
 ```c
 static const unsigned CT_SAVE_SLOT_BASE[CT_MENU_SAVE_SLOTS] = { 0x0000u, 0x0A00u, 0x1400u };
@@ -551,7 +551,7 @@ minute digits, hour digits and overflow. How the summary prints them (C2/F28D) i
 suppresses that member's *line* in `C2/D19F`).
 
 **4.6 `$299E`'s high byte.** ⭐ The *mechanism* IS derived, contrary to the note currently in
-`src/menu.c`. `python tools/romdis.py 2E640 0x60 1 0` shows the new-game path:
+`src/core/menu/menu.c`. `python tools/romdis.py 2E640 0x60 1 0` shows the new-game path:
 
 ```
   2E660: LDA #01 / STA $7F0061        ; the new-game flag
@@ -574,14 +574,14 @@ to 1. Only the **low** byte participates (both `E66A` and `FA6F` run 8-bit); wha
 
 | thing | anchor |
 |---|---|
-| slot bases (ROM table, not a stride) | `src/menu.c` `CT_SAVE_SLOT_BASE` / `CT_SAVE_SLOT_SPAN` |
-| the 8-record table | `src/menu.c` `CT_SAVE_RECS` |
-| FF/FBE7, carry-propagating | `src/menu.c` `ctSaveChecksum` |
-| the writer | `src/menu.c` `CtMenuSaveWrite` |
-| the cart image + battery file | `src/field.c:1988-2012` (`g_sram`, `CT_SRAM`, `CT_SRAM_FRESH`) |
-| the press, the jingle, the branch | `src/field.c:8330-8385` |
-| host wiring | `src/field.c:8424` (`mh.sram = fieldSram()`) |
-| the cartridge-graded checksum probe | `src/field.c` `--sramcheck` |
+| slot bases (ROM table, not a stride) | `src/core/menu/menu.c` `CT_SAVE_SLOT_BASE` / `CT_SAVE_SLOT_SPAN` |
+| the 8-record table | `src/core/menu/menu.c` `CT_SAVE_RECS` |
+| FF/FBE7, carry-propagating | `src/core/menu/menu.c` `ctSaveChecksum` |
+| the writer | `src/core/menu/menu.c` `CtMenuSaveWrite` |
+| the cart image + battery file | `src/app/field.c:1988-2012` (`g_sram`, `CT_SRAM`, `CT_SRAM_FRESH`) |
+| the press, the jingle, the branch | `src/app/field.c:8330-8385` |
+| host wiring | `src/app/field.c:8424` (`mh.sram = fieldSram()`) |
+| the cartridge-graded checksum probe | `src/app/field.c` `--sramcheck` |
 
 The fresh cart is filled **`0xFF`**, matching a real erased cart — this matters, because FF/FBE7 spans
 the whole `$0A00` slot including the `0x1CC`-byte tail the pack never fills.
@@ -633,7 +633,7 @@ Two design points worth keeping:
 record 0** at slot offset **`+0x059C`** — which is exactly the field the summary reads back and
 displays as **"Save #"** (`C2/D21B`, capped at 999).
 
-`grep -n "299C\|0414" src/field.c src/menu.c` returns **nothing**. So our port packs the
+`grep -n "299C\|0414" src/app/field.c src/core/menu/menu.c` returns **nothing**. So our port packs the
 *un-incremented* value: every save records the same Save #, it never counts up, and the resulting
 checksum differs from the one the ROM would have produced for the same game state. Measured proof that
 the ROM does it: `f269 7E299C=0100*(FF:FA0E)` — `0` → `1` during the save — and the real cart's
@@ -652,9 +652,9 @@ every record, so it does not affect the pack, but it is part of the writer.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/menu/menu.c`; the code keeps the ROM reference and points here.
 
-* **The Save screen's validity test, summary reader and slot bases** (`src/menu.c`, above `static const ...`).
+* **The Save screen's validity test, summary reader and slot bases** (`src/core/menu/menu.c`, above `static const ...`).
   Screen 6 = Save (disasm/notes/save_write.md). The validity test is FF/F9C4 and the summary reader C2/D19F, both with
   DB = $30 (PEA $3030/PLB/PLB at FF/F9C9), the 8 KB SRAM at $30:6000-7FFF (bank $30 wraps every 0x2000, so $30:7FF8 is
   image offset 0x1FF8).
@@ -671,7 +671,7 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
 
   The slot bases are a ROM table: FF/FBD3 `LDA $79 / AND #0003 / ASL A / TAX / LDA $FFFBE1,X / STA $7B / RTS`, and
   $FF:FBE1 = `00 60 00 6A 00 74` = $30:6000 / $6A00 / $7400, a stride of $0A00 (the span FF/FBE7's LDY #$09FE sums).
-* **The pack's record table** (`src/menu.c`, above `static const struct { unsigned short addr; unsigned char ...`).
+* **The pack's record table** (`src/core/menu/menu.c`, above `static const struct { unsigned short addr; unsigned char ...`).
   The pack: the record table at $FF:FA7B, 8 x {srcAddr:2, srcBank:1, len:2}, raw bytes
 
   ```
@@ -683,7 +683,7 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
   records). Each record patches the source bank into a `MVN $30,$xx / RTL` trampoline the routine builds at $7E:9690
   (FF/FA0E `LDA #3054` / FF/FA14 `LDA #6B7E`) and MVNs len bytes to the slot, Y running on consecutively, so record k
   lands at base + the sum of the preceding lengths. Bank $00's low addresses are the $7E mirror: every source is WRAM.
-* **FF/FAA3, the load** (`src/menu.c`, above `int CtMenuSaveLoad(const unsigned char* sram, long sramLen, int ...`).
+* **FF/FAA3, the load** (`src/core/menu/menu.c`, above `int CtMenuSaveLoad(const unsigned char* sram, long sramLen, int ...`).
   FF/FAA3, the load, the inverse of FF/F9FB. It walks the same table: FF/FAB2 copies $FF:FA7B (8 x {addr:2, bank:1,
   len:2}) to $7E:9890, FF/FABE `JSR FF/FBD3` puts the slot base in A and `TAX` makes it the MVN source index, and the
   trampoline it builds at $7E:9690 is `LDA #3054 / STA $9690` + `LDA #6B30 / STA $9692` = `54 30 30 6B` = `MVN $30,$30
@@ -694,7 +694,7 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
   C2/E743, but A with a direction reaches `JSL FF/FAA3` at C2/E657 before it: boot_loader.md sec. 5), and it does not reboot
   (C2/E694's tail `JMP C2/8320` ends `JML $C0:0000`, the field engine's re-entry, which re-reads the $0100 this load
   overwrote).
-* **The scratch FF/FAA3 leaves** (`src/menu.c`, above `wram[0x9690] = 0x54; wram[0x9692] = 0x30; wram[0x9693] ...`).
+* **The scratch FF/FAA3 leaves** (`src/core/menu/menu.c`, above `wram[0x9690] = 0x54; wram[0x9692] = 0x30; wram[0x9693] ...`).
   The scratch it leaves (its one caller, C2/E657, runs with D = 0): D1/E7A1's `MVN $7E,$7E` copies $0000-$002A to
   $CC65 in the next fight, so the $00 this load leaves reaches the battle.
 
@@ -707,7 +707,7 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
 
 ## The battery's file (not the ROM's)
 
-`fieldSramStore` (src/field_state.c) writes the whole 8 KB on every store: a save, op FF 9F's `$30:7FE2`. Up to 0.38.0 it went
+`fieldSramStore` (src/app/field_state.c) writes the whole 8 KB on every store: a save, op FF 9F's `$30:7FE2`. Up to 0.38.0 it went
 straight over the old file, which `fopen(.., "wb")` empties first: a process that ended there, or a full disk, left the player
 with neither the old saves nor the new one, and in silence. Now `CtSaveRepairSwapIn` writes `<file>.new`, flushes it to the disk
 and puts it in the file's place with one rename, so what is there is the old file or the new one, whole. If it cannot, the old
@@ -718,7 +718,7 @@ asks only the folder), and a link keeps: the file it names is the one replaced. 
 
 ## Repair of saves damaged by versions up to 0.37.0 (not the ROM's)
 
-`src/save_repair.c`, run on WRAM right after `FF/FAA3`'s copy, in an interactive run. The damage came from two ops reading tables
+`src/core/menu/save_repair.c`, run on WRAM right after `FF/FAA3`'s copy, in an interactive run. The damage came from two ops reading tables
 that `ct_assets.dat` lacked (docs/ROM.md): D5 (from 0.25.0) wrote the item over the sheet's +0 and put the number in the bag
 as an item, which stays there; 66 (from 0.36.0) cleared a whole flag byte.
 

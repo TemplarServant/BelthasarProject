@@ -47,7 +47,7 @@ The victory's and the flee's sequences (`gLastEnd.t`, `fleeT`) count their own f
 
 On leg 155h it came from a run of ours, not from the game: a scratch script that did not give the port the pad of the frame
 before the leg (`last_key`; the leg begins mid-walk). The port ran one frame off the cartridge's clock tape, sent a menu
-blip twice (the driver's counted poll), and `tapeHold` (src/audio.c) took the resend for the cartridge's next command, which
+blip twice (the driver's counted poll), and `tapeHold` (src/audio/audio.c) took the resend for the cartridge's next command, which
 has the same four bytes, 20 frames later. With that pad the whole leg (35,864 frames) makes the tape's 211,552 stores, no
 command is sent twice and nothing stalls.
 

@@ -4,7 +4,7 @@
 movement is not being released"*.
 
 **Verdict: REPRODUCED and DERIVED.** The candy CONCLUSION ends with event op `0xDA` (body `0x0446`).
-Our port of that op (`src/ct_vm.c:2285-2297`) hands control back only when **`glb[0x54]` bit 0 is
+Our port of that op (`src/core/room/ct_vm.c:2285-2297`) hands control back only when **`glb[0x54]` bit 0 is
 CLEAR** — and `glb[0x54]` bit 0 is *the cat-delivery story flag* set by scene 439's own cat girl
 (obj12, `0x0352: 65 00 54`). Deliver the cat first, then do the candy shop, and our engine locks
 forever. The ROM's C0/345A tests **`$7E0154`** (DP `$54` under DP=`$0100`), its own re-entry latch —
@@ -140,7 +140,7 @@ already matches.
   353D: CLC / 353E RTS                 <- PARK
 ```
 
-The release block itself (already ported verbatim in `src/move.c:1506` `ctVmPartyRelease`, and swept
+The release block itself (already ported verbatim in `src/core/room/move.c:1506` `ctVmPartyRelease`, and swept
 by `--sweepops`) parks the released PC's script pointer at the literal **`$16FF`**:
 
 ```
@@ -162,7 +162,7 @@ ct_probe.exe --read "7F36F0+0x60" --from tele439.state
 ```
 
 Byte-for-byte identical to `src/data/ct_regroup.h`'s `ctRegroupReturn` — the block `C0/5CEC` copies to
-`$7F3700`, which our engine **already materializes** at `sc->rgBase` (`src/ct_vm.c:2704-2717`).
+`$7F3700`, which our engine **already materializes** at `sc->rgBase` (`src/core/room/ct_vm.c:2704-2717`).
 Decoded:
 
 ```
@@ -184,7 +184,7 @@ Decoded:
 `E3` = `C0/3C05 ... 3C0B STA $1F` (`romdis.py 3C05 0x14`) = `$7E011F`.
 
 **So the barrier law is `phase := 3 - nFollowers`** (2 for one follower, 1 for two) — the identical
-law our `CtSceneBattleReturn` already uses (`src/ct_vm.c:4270`, `w8(... LOC + 0xFF*2, (3 - nf))`).
+law our `CtSceneBattleReturn` already uses (`src/core/room/ct_vm.c:4270`, `w8(... LOC + 0xFF*2, (3 - nf))`).
 
 ---
 
@@ -281,13 +281,13 @@ Held out to 2100 frames with `CT_STORYOBJ=14`: still `explore=0`. WRAM dump of t
 (`CT_DUMPWRAM_AT=1500`) confirms the good path ends at `011F=01 0162=00 0138=00`, `glb[55]=80`
 (bit3 correctly cleared).
 
-**The single line responsible — `src/ct_vm.c:2294`:**
+**The single line responsible — `src/core/room/ct_vm.c:2294`:**
 
 ```c
 if (!(r8(sc->mem, GLB + 0x54) & 1)) sc->explore = 1;
 ```
 
-with `#define GLB 0x7F0000u` (`src/ct_vm.c:98`). `grep -rn "GLB + 0x54\|0x7F0054" src/*.c` returns
+with `#define GLB 0x7F0000u` (`src/core/room/ct_vm.c:98`). `grep -rn "GLB + 0x54\|0x7F0054" src/*.c` returns
 **exactly this one site**, so the A/B above isolates it completely.
 
 The flag it reads is set by scene 439 itself — the cat-delivery girl, obj12
@@ -306,7 +306,7 @@ into the candy zone. Both are ordinary post-join fair activities.
 
 ## 6. Where our port stands vs. the ROM
 
-| ROM (C0/345A) | our `src/ct_vm.c:2285-2297` |
+| ROM (C0/345A) | our `src/core/room/ct_vm.c:2285-2297` |
 |---|---|
 | tests `$7E0154` bit0 (its own re-entry latch) | tests `$7F0054` bit0 (the cat story flag) |
 | BLOCKS: parks the IP until `$7F03FE >= 3` | never blocks (`s->addr = nxt; return 0`) |
@@ -316,23 +316,23 @@ into the candy zone. Both are ordinary post-join fair activities.
 | clears `$0154` bit0 + the five stores on completion | — |
 
 The mechanism is not missing from the codebase: `ctVmPartyRelease` / `ctVmPartyClear` /
-`case 0xDA` already exist micro-executed in `src/move.c:1506` / `src/move.c:3266` (swept by
+`case 0xDA` already exist micro-executed in `src/core/room/move.c:1506` / `src/core/room/move.c:3266` (swept by
 `--sweepops`), the `$7F3700` block is already baked (`src/data/ct_regroup.h`) and materialized at
 `sc->rgBase`, and the `3 - nFollowers` barrier seed + the "CALL the block on each follower" loop
-already exist in `CtSceneBattleReturn` (`src/ct_vm.c:4261-4283`). Only the *field VM's* op-0xDA
+already exist in `CtSceneBattleReturn` (`src/core/room/ct_vm.c:4261-4283`). Only the *field VM's* op-0xDA
 handler was left as a net-effect shortcut.
 
 ---
 
 ## 7. FIX SPEC (no code — the mandate-safe change)
 
-`src/ct_vm.c:2285-2297`, op `0xDA`. Delete the `glb[0x54]` gate outright and run C0/345A's arms:
+`src/core/room/ct_vm.c:2285-2297`, op `0xDA`. Delete the `glb[0x54]` gate outright and run C0/345A's arms:
 
 1. **C0/345F-3465** — if there is no follower in party slot 1, `s->addr = nxt` and return 0. Nothing
    else. (Follower identity: reuse the pair `CtSceneBattleReturn` already derives —
-   move-mode 1 then 2, cited to C0/0330 at `src/ct_vm.c:4263-4268`. The raw `$0197/$0199/$019B`
+   move-mode 1 then 2, cited to C0/0330 at `src/core/room/ct_vm.c:4263-4268`. The raw `$0197/$0199/$019B`
    bytes in our `Mem` are **not** the live party slots: `memBoot` seeds them `0x80`
-   (`src/ct_vm.c:180`) and `field.c:805` reuses them as collision scratch.)
+   (`src/core/room/ct_vm.c:180`) and `field.c:805` reuses them as collision scratch.)
 2. **C0/3466-3476** — if `$7E0154` bit0 is set: if `loc[0xFF]` (`$7F03FE`) `< 3`, **yield with the IP
    parked** (`return 1`, `s->addr` unchanged). Otherwise clear `$7E0154` bit0 (C0/3477-3479), run the
    C0/3484 five-store clear, `s->addr = nxt`, end the visit.
@@ -343,7 +343,7 @@ handler was left as a net-effect shortcut.
    (C0/34E6) else 1 (C0/3533), set `$7E0154` bit0 (C0/34F0 / C0/353B), and **yield with the IP parked**.
 
 Control then comes back where the ROM puts it: the block's own `71 FF` / `12 FF 03 04 04` / `E3 01`,
-through the existing op-0xE3 handler (`src/ct_vm.c:2280`), when the last follower arrives. No scene
+through the existing op-0xE3 handler (`src/core/room/ct_vm.c:2280`), when the last follower arrives. No scene
 gate, no story flag, and the same machine as the post-battle regroup.
 
 ---
@@ -377,15 +377,15 @@ the objects of move-mode 1 and 2 instead; a member who has LEFT the party keeps 
 leg 27 (the rule's cartridge, from leg 26's end in 078, the throne room after Yakra): the scene's `5A 1C / D4 04 / D1 04 /
 DA` leaves `$0197/$0199/$019B` = `02 06 8A` (Frog's slot emptied) on both sides; at the DA the cartridge stores `$7F03FE` =
 02 (f584) and gives control back at f602 when Lucca arrives, where the port stored 01, waited for Frog as well and gave it
-back at f659 -- and every press of the leg after that missed. Both now read the slots (src/ct_vm.c ctPartyFollowers):
+back at f659 -- and every press of the leg after that missed. Both now read the slots (src/core/room/ct_vm.c ctPartyFollowers):
 control at f602, and legs 01-26 unchanged. The solo-party arm of sec. 8 is the same read: with `$0199` = 80 the DA steps
 over itself.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **Op 0xDA = C0/345A in the VM** (`src/ct_vm.c`, above `Mem* m = sc->mem;`):
+* **Op 0xDA = C0/345A in the VM** (`src/core/room/ct_vm.c`, above `Mem* m = sc->mem;`):
 
   ```
   Op 0xDA = C0/345A, "hand back to the player": a blocking, follower-releasing op

@@ -280,7 +280,7 @@ void ppu_handleFrameStart(Ppu* ppu) {
   ppu->evenFrame = !ppu->evenFrame;
 }
 
-// THE PORT'S WIDESCREEN (a host mod, src/settings.h; never set by the oracle): g_ppuWideSide > 0 renders that many columns
+// THE PORT'S WIDESCREEN (a host mod, src/platform/settings.h; never set by the oracle): g_ppuWideSide > 0 renders that many columns
 // each side of the 256 into g_ppuWideOut (RGB, 256 + 2 * side wide, row = line - 1; its middle is left for the caller) --
 // the layers at their own place past the screen's edge (BG at x + scroll, mode 7 along its matrix), the windows as at the
 // nearest screen column, no sprite (OAM's X has no column there).

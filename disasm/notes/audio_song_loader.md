@@ -7,7 +7,7 @@
 >    region is rewritten per 40 frames. §12's rationale — "the top of ARAM is reserved for the SFX
 >    bank's own samples" — is uncited and false. `audio_song_data.md` had this right.
 > 2. **§17 item 9 is REFUTED**: "mid-load savestates are not a reliable resume point" was an artefact
->    of the `--trace --from` 30-settle-frame trap (`src/main.c:5222`). Resuming `cb110.state` for 23
+>    of the `--trace --from` 30-settle-frame trap (`src/verify/main.c:5222`). Resuming `cb110.state` for 23
 >    frames reproduces a cold boot to f133 bit-identically (fnv32=F2DF1C42).
 > 3. **§2's "`$1E03` survives because SFX callers never write it" is UNSUPPORTED**: `C0/1C20` does
 >    `LDA #FF / STA $1E03` right before `$1E00=$81`. Not load-bearing (the loader refills it), but
@@ -765,7 +765,7 @@ routine just wrote. **The loader's output is what the DSP is reading.**
    *do* catch the loader (e.g. `--frames 90` → PC `$C7:09E3`) exist. **This is a harness/savestate
    observation, not a ROM behaviour** — flagged so nobody builds a regression pin on a mid-load
    state. **Closes it:** compare `snes_handleState`'s save point against the CPU's instruction
-   boundary in `src/main.c`'s savestate path.
+   boundary in `src/verify/main.c`'s savestate path.
 
 ---
 
@@ -881,7 +881,7 @@ or they come out as garbage. X/Y are **16-bit throughout** (`REP #10` at `$C7:01
 
 ## PORT STATUS + THE EXACT REMAINING DEFECT (2026-07-25, measured by `ct.exe --songload`)
 
-`src/audio.c` now implements steps 2-9 of `audio_song_loader_verify.md`'s plan end to end. It RUNS:
+`src/audio/audio.c` now implements steps 2-9 of `audio_song_loader_verify.md`'s plan end to end. It RUNS:
 loading song `$06` on a freshly booted SPC700 leaves `$1EF6 = $C53F` -- the predicted high-water
 (`$C53F - $4901` = 31806 B of BRR) -- and twelve frames later the DSP reports **three voices
 sounding**. It is GATED OFF (`CT_AUDIO_SONGLOAD=1`) because it is not byte-exact yet.

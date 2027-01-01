@@ -5,7 +5,7 @@ r"""Which opcodes of the PC battle anim scripts the port's interpreter executes 
 
 Runs `build/Belthasar.exe --asccensus` (battle.c CtBattleAscCensus: every tech's, consumable's and physical selector's
 bank-CE script, walked track by track with the interpreter's own opcode lengths, `1E ss` supers descended) and
-classifies every opcode against battleAscTick's `switch (op)`, whose case labels this tool reads out of src/battle.c:
+classifies every opcode against battleAscTick's `switch (op)`, whose case labels this tool reads out of src/core/battle/battle.c:
 
   run    the op has a case (or is a terminator / 1F / a class the tick handles before the switch);
   inert  its length is known but no case exists -- the track passes over it doing nothing;
@@ -24,11 +24,13 @@ import re
 import subprocess
 import sys
 
+import src_tree
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def handled_ops():
-    src = open(os.path.join(ROOT, 'src', 'battle.c'), encoding='utf-8', errors='replace').read().splitlines()
+    src = open(os.path.join(ROOT, src_tree.find('battle.c')), encoding='utf-8', errors='replace').read().splitlines()
     start = next(i for i, l in enumerate(src) if l.startswith('static void battleAscTick('))
     sw = next(i for i in range(start, len(src)) if 'switch (op) {' in src[i])
     # The switch's extent by its layout, not by a comment's text: it closes at the first `}` alone at its own

@@ -23,8 +23,8 @@ XP 9 / TP 3 / 48G / one Tonic drop). Probe: a copy of `build/ct.exe` (never `bui
 > **window CLOSES COMPLETELY for ~19-20 dark frames** (`CD/01FD STZ $CCEC` + a second `CD/020A` 16-frame
 > ramp + ~4 frames of rebuild) before the next line opens. **Lines AUTO-ADVANCE with zero input**; a held
 > A only cuts the dwell to 1 frame, and never skips the 16+16 ramps.
-> Our engine: `CT_BATTLE_VICTORY_CELEBRATE 212` (src/battle.h:92) puts the box at victory+211 instead of
-> victory+71, and `src/field.c:3816` forces ONE permanently-open box that never closes between lines.
+> Our engine: `CT_BATTLE_VICTORY_CELEBRATE 212` (src/core/battle/battle.h:92) puts the box at victory+211 instead of
+> victory+71, and `src/app/field.c:3816` forces ONE permanently-open box that never closes between lines.
 
 ---
 
@@ -252,24 +252,24 @@ which is exactly why the port constant must be anchored at the DISPATCH, not at 
 ## PART 3 — WHAT OUR ENGINE DOES (three defects)
 
 ### D1 — the constant is ~3x too long
-`src/battle.h:92`:
+`src/core/battle/battle.h:92`:
 ```c
 #define CT_BATTLE_VICTORY_CELEBRATE 212   // pacing_v2 FIX E: the oracle VICTORY class = 231f vs our old 219f
 ```
-Only two sites compare against it: `src/battle.c:6783` (A-edge acceptance) and `src/field.c:3794` (the
-box draw gate). `h->victoryHold = 1` at `src/battle.c:6979`, incremented once per REAL frame at
-`src/battle.c:6678` (above both the `$A013` freeze gate and the logic-tick gate), so the box first draws
+Only two sites compare against it: `src/core/battle/battle.c:6783` (A-edge acceptance) and `src/app/field.c:3794` (the
+box draw gate). `h->victoryHold = 1` at `src/core/battle/battle.c:6979`, incremented once per REAL frame at
+`src/core/battle/battle.c:6678` (above both the `$A013` freeze gate and the logic-tick gate), so the box first draws
 at `victoryFrame + (C - 1)` = **victory + 211**. Measured on the forest fixture: victory `f935`, box
 `f1146`, with the screen **bit-identical from f997 to f1148**
 (`CT_BATTLESHOT_AT` fnv sweep: `f997 fnv=C9BA4E1B`, `f1050`, `f1100`, `f1145`, `f1146`, `f1148` all
 `C9BA4E1B`; with `CT_BATTLESHOT_HUD=1` all `F865E998`) — **149 frames / 2.48 s of frozen nothing**.
 
 **`h->victoryHold = 1` is the port twin of the ROM's `C1/35CA STA $5DF1,Y = 0x28`**: the very next line,
-`src/battle.c:6982`, is `CtBattlePcLadderArm(h, 0x28, 0);`, the same window arm. So `victoryHold == 1`
+`src/core/battle/battle.c:6982`, is `CtBattlePcLadderArm(h, 0x28, 0);`, the same window arm. So `victoryHold == 1`
 == ROM `f777` (the dispatch), and the box must render at `victoryHold == 72`.
 
 ### D2 — the box never closes between lines
-`src/field.c:3816-3818` forces the window permanently open and only swaps the text:
+`src/app/field.c:3816-3818` forces the window permanently open and only swaps the text:
 ```c
 int sb = tbAnimBand, sc = tbCream, s0 = tbClipY0, s1 = tbClipY1;
 tbAnimBand = 1 << 20; tbCream = 0; tbClipY0 = -1; tbClipY1 = 1 << 30;   // full window, grey scheme
@@ -283,7 +283,7 @@ Note the port's instant DRAW is **correct** (the ROM pops the box fully formed i
 typewriter) — what is missing is the CLOSE.
 
 ### D3 — there is no auto-advance at all
-`src/battle.c:6783` advances a line ONLY on an A edge:
+`src/core/battle/battle.c:6783` advances a line ONLY on an A edge:
 ```c
 if (h->handoffLeft == 0 && h->victoryHold >= CT_BATTLE_VICTORY_CELEBRATE && tA) {
 ```
@@ -309,11 +309,11 @@ non-skippable part is **67 frames** from the dispatch (112 from the alive-list c
 not a celebration.
 
 **TRAP 3 — `battle_pacing_v2.md` FIX E raised 200 -> 212 against the WRONG event.**
-`git show c08f4cc -- src/battle.h` cites ledger row
+`git show c08f4cc -- src/core/battle/battle.h` cites ledger row
 `f1938->2169 (231) | VICTORY-HOLD -> field-ack $0117->0001 (C0:18C1)`. That is **kill -> FIELD RESUMED**:
 the whole module, including the box phase and the ~90f teardown — not kill -> first glyph. Worse, the two
 compared runs used **different A cadences** (oracle mash = A every 16f; our `CT_BATTLE_MASHA` emits an
-A-edge every 5 real frames — the toggle at `src/battle.c:6749-6764` sits AFTER the 2.5-real-frame logic
+A-edge every 5 real frames — the toggle at `src/core/battle/battle.c:6749-6764` sits AFTER the 2.5-real-frame logic
 tick gate), so a 12-frame difference that lived entirely in the box phase was charged to the pre-box hold.
 
 **TRAP 4 — mixing the `--monitor` and `--peek` clocks costs exactly 1 frame.**
@@ -401,7 +401,7 @@ where the region was actually written) to detect a repeated identical post.
 
 ## PART 5 — PORTED (this session)
 
-`src/battle.h`
+`src/core/battle/battle.h`
 - `CT_BATTLE_VICTORY_CELEBRATE` **212 -> 72**. `victoryHold == 1` is the port twin of the ROM's victory
   DISPATCH (the next statement is `CtBattlePcLadderArm(h, 0x28, 0)` = `C1/35CA STA $5DF1,Y`), so the box
   first draws at `victoryHold == 72` = dispatch + 71 = the 64 + 5 + 2 of PART 2.
@@ -415,7 +415,7 @@ where the region was actually written) to detect a repeated identical post.
   `CD/01F2` is `LDA $F8 / BPL` (the HELD copy), not the `$00F6` edge.
 - `CtBattleHost.resultPhase` / `.resultPhaseT` = `CD/01B3`'s per-line phase.
 
-`src/battle.c`
+`src/core/battle/battle.c`
 - `battleResultsTick(h, aHeld)` -- `CD/01B3` as a phase counter, driven REAL-frame beside `victoryHold`
   (CD/3E75 spins on the NMI's `$CA20`, not on the `$993A` logic tick). Dwell = `CD/019D[($2991>>3)&7]`
   read from the ROM at run time; `aHeld` cuts it after exactly ONE frame, matching the ROM's
@@ -423,7 +423,7 @@ where the region was actually written) to detect a repeated identical post.
 - The old `if (... && tA)` line advance is **deleted**: the ROM has no wait-for-A. `CT_BATTLE_MASHA`
   counts as A-held (it models a continuous masher -- the same drive as the oracle's own mash-A capture).
 
-`src/field.c`
+`src/app/field.c`
 - `battleResultsRender` returns early on `resultPhase >= 2`, i.e. the window is CLOSED between lines
   (`CD/01FD STZ $CCEC`). Its one-pass, fully-formed draw is unchanged and correct.
 - `CT_BATTLESHOT_RESULTS` composites the results box into the headless shot; `g_font` is the
@@ -455,7 +455,7 @@ the anchor never fire). Re-pinned for the shorter victory tail, damage/HP byte-i
 `$2991` reads **0xA0 -> index 4 -> dwell 160** in EVERY fixture in the tree -- all `saves/**/*.raw.wram`
 AND all `saves/**/*.lakewram` (those carry an 18-byte `HEADER\nRAM:131072:` prefix; read at +18 or the
 byte looks like 0x00 and the dwell like 32 -- that off-by-header is its own trap). The engine never writes
-`$2991`; `src/menu.c` only reads it (the config screen's Message Speed). The **new-game default** is still
+`$2991`; `src/core/menu/menu.c` only reads it (the config screen's Message Speed). The **new-game default** is still
 unpinned, which is why the port does the table lookup and never a literal 160.
 
 ### Still OPEN after this change
@@ -505,9 +505,9 @@ victory is 11 frames early in that drive (`$A5A9` f2471 against f2482) -- a sepa
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`, verbatim; the code keeps the ROM reference and points here.
 
-* **the results message machine and the module's exit** (`src/battle.c`):
+* **the results message machine and the module's exit** (`src/core/battle/battle.c`):
 
   ```
   ---- Results message machine (CD/01B3; disasm/notes/battle_results_box_timing.md 1.4) ----

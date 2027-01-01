@@ -72,9 +72,9 @@ over the whole entry. Open.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `static int ctVmOp00(uint8_t* r, int idx, int ip, int* carry) {`:
+* `src/core/room/move.c`, above `static int ctVmOp00(uint8_t* r, int idx, int ip, int* carry) {`:
 
   ```
   C0/5F74: op 0x00, the return that partners op 0x02's call.

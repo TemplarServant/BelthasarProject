@@ -47,7 +47,7 @@ the bag), and the story flags that block the Millennial Fair, the queen's rescue
   given up when a later scene wrote over the mark, the gold the Blackbird took. Nor are the
   weapons the numbers became in the bag (item 04, a Lode Sword, for Frog) taken away: they may be the player's own.
 
-**Where.** `src/save_repair.c`; `fieldSaveRepair` and `fieldSramStore` in `src/field_state.c`; disasm/notes/save_write.md, "Repair".
+**Where.** `src/core/menu/save_repair.c`; `fieldSaveRepair` and `fieldSramStore` in `src/app/field_state.c`; disasm/notes/save_write.md, "Repair".
 
 ## 2026-12-24: The scenery in an art pack
 
@@ -60,14 +60,14 @@ of the ROM, `map/<sheet>.png`, at the pack's scale.
   palette rows, and every row, fade and tint is right by itself. The export writes beside each sheet in which rows each
   character appears, and which locations use it.
 - **Or colours of the picture's own**, for one palette row that its file name gives (`map/<sheet>.row<r>.png`), several a sheet if the
-  artist wants: each pixel follows the nearest of the game's colours of its character, by the figures' rule (`src/tone.h`), through
+  artist wants: each pixel follows the nearest of the game's colours of its character, by the figures' rule (`src/mods/tone.h`), through
   fades, other locations and the rows that have no picture. In the name, so that a mis-saved indexed file is refused and not
   taken for this.
 - **Kept out of the frame.** The 256x224 picture is composed as always, and the scenery's art is laid on the enlarged one where
   the frame still shows the map. Rejected: composing the frame itself at the pack's scale (every pass that reads a pixel of
   the map, the sprites', the windows', the fights', would have needed a second form).
 
-**Where.** `src/artmap.c`, `src/maphd.c`, `src/field_maphd.c`; [ART_PACKS.md](ART_PACKS.md); [field_tile_ids.md](../disasm/notes/field_tile_ids.md).
+**Where.** `src/mods/artmap.c`, `src/mods/maphd.c`, `src/app/field_maphd.c`; [ART_PACKS.md](ART_PACKS.md); [field_tile_ids.md](../disasm/notes/field_tile_ids.md).
 
 ## 2026-12-23: The object list is recorded beside the OAM placement
 
@@ -88,7 +88,7 @@ two placements, byte-exact ports with sweeps on them. The overworld, which alrea
 title, whose sprites name no object. The menus, which read no OAM. The field and the fight share no walk: their orders and
 their cuts differ.
 
-**Where.** `src/draw_list.c`; [object_list_above_oam.md](../disasm/notes/object_list_above_oam.md); [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), P3.
+**Where.** `src/core/room/draw_list.c`; [object_list_above_oam.md](../disasm/notes/object_list_above_oam.md); [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), P3.
 
 ## 2026-12-23: The field's map is drawn from its cells, where the frame looks
 
@@ -105,7 +105,7 @@ grids of cells, and the picture is composed from them a 32x32 block at a time, f
   different, and so do the layers' pictures the frames between and the art packs read: most changes touch a few cells, or none.
   `CT_MAPVERIFY` compares what was kept with the whole drawn from nothing (`tools/map_keep_check.py`).
 
-**Where.** `src/map_layers.c` (`CtMapCanvas`), `src/field_frames.c` (`fieldMapNeed`); [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), P3.
+**Where.** `src/render/map_layers.c` (`CtMapCanvas`), `src/app/field_frames.c` (`fieldMapNeed`); [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), P3.
 
 ## 2026-12-22: The art packs' format
 
@@ -130,11 +130,11 @@ grids of cells, and the picture is composed from them a 32x32 block at a time, f
 - **Between frames** (step 6, 2026-12-23) a figure's art is laid once, at the figure's place at that moment, in whole
   pixels of the enlarged picture, over a frame made without it. Rejected: moving the finished picture's pixels, art and all
   (what a figure uncovers behind it would be a guess at the art's finer edges).
-- The PNG reader and writer are the project's own (250 lines, `src/png.c`): no library on any of the five platforms.
+- The PNG reader and writer are the project's own (250 lines, `src/mods/png.c`): no library on any of the five platforms.
 - The game's art is exported from the player's own data file, on the player's machine. The project ships no pack made from
   it.
 
-**Where.** `src/artpack.c`, `src/hdraster.c`; [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), "P6, step by step".
+**Where.** `src/mods/artpack.c`, `src/mods/hdraster.c`; [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), "P6, step by step".
 
 ## 2026-12-22: The order of the work is delegated until the roadmap is complete
 
@@ -241,7 +241,7 @@ scale** a player asked for (GitHub issue #9) -- the next integer scale up, cutti
 stays unported; a picture taller than 224 is now the plan. The ROM's vertical camera still decides the 224 in the middle.
 What fills the extra lines past a room's top and bottom, and the menus' layout, are open (ROADMAP X13).
 
-**Where:** `hostDstRect` in `src/field.c` (the overscan scale), [WIDESCREEN.md](WIDESCREEN.md#the-overscan-scale);
+**Where:** `hostDstRect` in `src/app/field.c` (the overscan scale), [WIDESCREEN.md](WIDESCREEN.md#the-overscan-scale);
 ROADMAP X13.
 
 ## 2026-10-23 / 2026-10-24: The widescreen follows the Steam release
@@ -290,7 +290,7 @@ fails on a check that reads a state from none of those sources, and the list of 
 call ("Decisions waiting for the owner"). It started inside loc 1B1 with a cold sound processor,
 22 ticks of the play clock off the cartridge's, while only `--boot` matched the cartridge from power-on. Since
 2026-10-21 that start plays the power-on itself on a blank cart: the reset's driver upload, scene 0's boot script and
-1B1's load with its sound posts. Its frame 0 is the power-on run's frame 91 (`ATTRACT_FRAME0`, `src/field_setup.h`); the 91
+1B1's load with its sound posts. Its frame 0 is the power-on run's frame 91 (`ATTRACT_FRAME0`, `src/app/field_setup.h`); the 91
 frames before print as f-91..f-1.
 
 **Why.** A sound handshake could land a frame off where the cartridge's did not (1C00 and 7D00 +1, and a `18 FF` post
@@ -300,7 +300,7 @@ the cartridge never makes), because the vehicle's SPC had its own history.
 cartridge's frames. Checks re-anchored: 35 in 014bb4e, 43 in 404971a (the power-on ported: `--boot` and the cold
 start begin at the reset).
 
-**Where.** `src/field_setup.h` (`ATTRACT_LOC`, `ATTRACT_FRAME0`), `src/field_setup.c`; [TESTING.md](TESTING.md#the-attract-vehicle-belthasar---scene-433-from-cold);
+**Where.** `src/app/field_setup.h` (`ATTRACT_LOC`, `ATTRACT_FRAME0`), `src/app/field_setup.c`; [TESTING.md](TESTING.md#the-attract-vehicle-belthasar---scene-433-from-cold);
 [disasm/notes/boot_loader.md](../disasm/notes/boot_loader.md) sec. 10.
 
 ## 2026-10-18: The sound processor in C
@@ -316,7 +316,7 @@ songs, samples, instruments and effect sets as assets. Its PCM is identical to t
 (`snd-machine-pcm-attract`, `snd-machine-pcm-quick`), and it is the default in `Belthasar` and on Android (753c98e,
 2026-10-19). The vendored SPC700/DSP stays as the reference (`CT_AUDIO_SPC=ref`, `CT_AUDIO_SPC=lockstep`).
 
-**Where.** `src/sound/`, `src/audio.c`; [disasm/notes/audio_spc_driver.md](../disasm/notes/audio_spc_driver.md),
+**Where.** `src/sound/`, `src/audio/audio.c`; [disasm/notes/audio_spc_driver.md](../disasm/notes/audio_spc_driver.md),
 [disasm/notes/audio_mixer.md](../disasm/notes/audio_mixer.md).
 
 ## 2026-10-13: The load clock is a timing artefact
@@ -352,7 +352,7 @@ op.
 
 **Why.** Legal safety (no ROM bytes, captures or savestates may ship) and an open path for contributors.
 
-**Consequences.** The ROM check landed in C and Python (`src/rom_verify.c`, `tools/ctlib/rom.py`); a leak scanner
+**Consequences.** The ROM check landed in C and Python (`src/assets/rom_verify.c`, `tools/ctlib/rom.py`); a leak scanner
 (`tools/release/scan_rom_leaks.py`); LICENSE and CREDITS. Work in progress: the recipes, the setup flow, and moving
 the generators into the tree ([ROADMAP.md](ROADMAP.md#1-the-public-release-and-what-it-left-open)). The audit behind it: 51 generated
 headers (12 from the ROM alone, 2 from oracle runs from power-on, 37 from captured states), and 807 regression checks
@@ -380,7 +380,7 @@ contrived than they needed to be.
   changes.
 - Native frames-between drawers for the field and the overworld followed, plus the widescreen battle.
 
-**Where.** CLAUDE.md, "Mods are outside the mandate"; `src/motion.c`, `src/fieldnative.c`, `src/field.c`.
+**Where.** CLAUDE.md, "Mods are outside the mandate"; `src/mods/motion.c`, `src/mods/fieldnative.c`, `src/app/field.c`.
 
 ## 2026-10-09: No emulation in the port
 
@@ -424,8 +424,8 @@ OpenGL 3.3 and Vulkan backends; free sync; internal resolution; frames between; 
 mode keeps on purpose: the title's upload wait (it keeps the pendulum in time with the music), the menu-open stretch,
 the battle return's four waits, the gate warp, and the cold reset.
 
-**Where.** `src/overlay.cpp`, `src/settings.c`, `src/present.c`, `src/present_vk.c`, `src/motion.c`,
-`src/fieldnative.c`.
+**Where.** `src/platform/overlay.cpp`, `src/platform/settings.c`, `src/platform/present.c`, `src/platform/present_vk.c`, `src/mods/motion.c`,
+`src/mods/fieldnative.c`.
 
 ## 2026-10-08 / 2026-10-09: The main thread's vblank-flag poll under the rule
 
@@ -449,7 +449,7 @@ caption-plane offset. `CT_ORACLE_RDNMI=0` measures without it.
 Select=Backspace, Start=Enter). Running is the B button, which is what the ROM reads (`$00F8` bit 1, `C0/8925`). The
 old Shift-to-run binding was an invention and was retired.
 
-**Where.** `src/settings.c`; [disasm/notes/field_dash_run.md](../disasm/notes/field_dash_run.md).
+**Where.** `src/platform/settings.c`; [disasm/notes/field_dash_run.md](../disasm/notes/field_dash_run.md).
 
 ## 2026-10-01: The SPC under the rule, the infinitely fast CPU, and the rule as the default
 
@@ -488,7 +488,7 @@ rewrites per-line records. Under the rule the beam holds at line 64 while that s
 line 64 on both sides. On the real cartridge they land about 20 lines lower, which is the CPU-timing class this
 model removes.
 
-**Where.** CLAUDE.md; `snes/snes.c`; `src/battle.c` (`battleLineCut`).
+**Where.** CLAUDE.md; `snes/snes.c`; `src/core/battle/battle.c` (`battleLineCut`).
 
 ## 2026-09-27: No exception, the zelda3 model is the rule
 
@@ -504,7 +504,7 @@ measurements, the owner chose a **virtual beam that advances** for the animation
 have made the defect canonical: the attract's bats and Zombor's legs lost their frames. The owner wanted the port
 to look like the real game, through a model that is deterministic and equal on both sides.
 
-**Where.** `src/ct_vbeam.h`; `snes/snes.c` (`snes_readBBus`); `src/move.c` (`CtAnimDrainPass`);
+**Where.** `src/core/room/ct_vbeam.h`; `snes/snes.c` (`snes_readBBus`); `src/core/room/move.c` (`CtAnimDrainPass`);
 [disasm/notes/anim_drain_cad9.md](../disasm/notes/anim_drain_cad9.md) sec. 16.
 
 ## 2026-09-26: Both sides deterministic, and then equal
@@ -526,7 +526,7 @@ the same way.
 **Why.** The overworld menu's stash (3.29 frames of block moves) crossed 3 or 4 boundaries depending on the world's
 frame phase.
 
-**Where.** CLAUDE.md, "NMI-off loads"; `snes/snes.c` (`g_ctLogicalLoads`); `src/field_cost.c`, `src/menu_cost.c`.
+**Where.** CLAUDE.md, "NMI-off loads"; `snes/snes.c` (`g_ctLogicalLoads`); `src/core/room/field_cost.c`, `src/core/menu/menu_cost.c`.
 
 ## 2026-09-18: Adopt the zelda3 timing model in full
 
@@ -554,7 +554,7 @@ first chose "build the clock", then "whichever you think best". The clock was me
 cycle since power-on and never resets, so an exact route means a cycle-exact emulator from power-on. **Decided: not
 pursued.** The fixed beam stays, documented. The later rule (virtual beam, 2026-09-27) superseded the question.
 
-**Where.** `src/xlat/wipe_c3.c`, `src/seq_xlat.c` (native since 2026-10-17/18: `src/wipe.c`);
+**Where.** `src/xlat/wipe_c3.c`, `src/verify/seq_xlat.c` (native since 2026-10-17/18: `src/core/room/wipe.c`);
 [disasm/notes/field_window_wipe.md](../disasm/notes/field_window_wipe.md), "The curtain turns SQUARE".
 
 ## 2026-09-14: Translate the clock-dependent stages

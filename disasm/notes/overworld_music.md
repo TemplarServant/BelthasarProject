@@ -81,8 +81,8 @@ field shadow still reads `$1E`. The formula predicts both.
 
 ## 3. THE PORT
 
-`CtWorldRegion` (`src/world.c`, beside its sibling `CtWorldProp` = `C2/62AE`) + `worldEnterSong`
-(`src/field.c`, called from `worldEnterAt`). The tables are read out of the WORLD's own image
+`CtWorldRegion` (`src/core/world/world.c`, beside its sibling `CtWorldProp` = `C2/62AE`) + `worldEnterSong`
+(`src/app/field.c`, called from `worldEnterAt`). The tables are read out of the WORLD's own image
 (`w->wram`); the mailbox is staged in the **HOST** image, because `$1E00` is CPU-global and outlives
 every scene — which is exactly why this was unportable before `b970585`: on the overworld there was
 no `$7E` to stage it in. The existing unconditional `CtAudioService` then hands it to the driver.
@@ -153,7 +153,7 @@ and `C2/0454` is what finally posts it: `LDA $1BEC / BEQ skip / LDA #FF / STA $1
 STZ $1BEC`. ⚠ `C2/2ED9` writes the **command byte FIRST**, where the entry path `C2/2F3A` writes it
 LAST. Kept as the ROM has it.
 
-Ported as `CtWorldSoundRequest` + `CtWorldMusicObj` (`src/world.c`), dispatched from
+Ported as `CtWorldSoundRequest` + `CtWorldMusicObj` (`src/core/world/world.c`), dispatched from
 `CtWorldAmbientFrame` on the class word — the ROM's own mechanism, not a slot lookup.
 
 ### ⚠ NO ORACLE CAPTURE OF A REAL CROSSING EXISTS

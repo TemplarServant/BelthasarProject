@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Two controllers on the port, connected and disconnected: SDL's virtual ones (CT_VPADS), through the code a player's go
-through (src/field_pad.c). No cartridge here: the console has two sockets, and which controller is which is the host's.
+through (src/app/field_pad.c). No cartridge here: the console has two sockets, and which controller is which is the host's.
 
     python tools/pad_two.py [<battery.srm>]
     python tools/pad_two.py --options

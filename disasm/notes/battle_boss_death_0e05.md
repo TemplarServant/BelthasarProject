@@ -2,7 +2,7 @@
 
 Census family 5 (battle_sim_census.md sec. 6). Every claim cites a ROM address (`tools/romdis.py`) or the rule's cartridge
 (`build/ct.exe`, `CT_ORACLE_LOGICAL=1`, through `tools/battle_sim.py fight <id> hp=1` from `saves/battle_re/gato_wait.state`).
-Port: src/battle.c `battleDeathFxFrame`, `battleDissolvePackets`, `battleDeathSfxTick`, `battleAdvanceDissolves`, the
+Port: src/core/battle/battle.c `battleDeathFxFrame`, `battleDissolvePackets`, `battleDeathSfxTick`, `battleAdvanceDissolves`, the
 FD/B121 store in `stageAll`, the CC/EBA4 and CC/EC63 stores in `battleMoveInit`, program op 80 sub-ops 0F and 11.
 
 ## 1. CD/0043 after its `$CCEA` wait (romdis.py 0D0043 0x90 1 0)
@@ -82,7 +82,7 @@ the port draws the level when its last packet ships.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **CD/0E05, the boss's death effect** (D008E `LDA #38 / JMP CD/0E05`, and D0073 `LDA #40 / JSL CD0E05` after the

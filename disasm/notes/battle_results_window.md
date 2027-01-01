@@ -170,8 +170,8 @@ persistent field stores directly (no writeback needed).
 
 ## PART 4 — IMPLEMENTATION SPEC (for the re-implement lane; NOT applied here)
 
-Our engine (`src/battle.c`) currently ends the fight at the victory hold with **no reward computation or
-results window** — `fieldBattleFinish` (`src/field.c`) does the HP/MP block→sheet writeback (§P3.4, already
+Our engine (`src/core/battle/battle.c`) currently ends the fight at the victory hold with **no reward computation or
+results window** — `fieldBattleFinish` (`src/app/field.c`) does the HP/MP block→sheet writeback (§P3.4, already
 ported) but never adds XP/G/TP/items. The spec:
 
 **S1 — reward VALUES (data).** Bake or read the reward table **`CC/5E00`, 7-byte records** (a
@@ -253,7 +253,7 @@ Dir: `%TEMP%/claude/…/e5608df4-…/scratchpad/results/`
 
 ## ADDENDUM (Wave 2 implementer — IMPLEMENTED)
 
-**SHIPPED (src/battle.c + src/field.c):** the full reward VALUES + accumulation + application + the results
+**SHIPPED (src/core/battle/battle.c + src/app/field.c):** the full reward VALUES + accumulation + application + the results
 message box.
 
 - **Reward table:** READ from ROM at runtime (`ROM_REWARD_TBL = 0x0C5E00`, `rec[id*7]`) rather than a baked

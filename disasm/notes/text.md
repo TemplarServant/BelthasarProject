@@ -64,10 +64,10 @@ dialogue at `0x18D000`).
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **The {item} token in a field string (C2/5D23)** (`src/ct_vm.c`, above `if (!sc || !sc->mem || !gRomImg) { const char* t = "{item}"; for (; *t && o < cap - 1; t++`):
+* **The {item} token in a field string (C2/5D23)** (`src/core/room/ct_vm.c`, above `if (!sc || !sc->mem || !gRomImg) { const char* t = "{item}"; for (; *t && o < cap - 1; t++`):
 
   ```
   `LDA $7F0200 / AND #00FF`: the item id is the script's local 0 (the item ops' `4F id 00` put it there),

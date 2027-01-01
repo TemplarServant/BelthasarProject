@@ -5,7 +5,7 @@ r"""A sprite's pixel given back to the map takes the map's colour math -- port a
 
 A sprite of OBJ priority 0 / 1 that hides another sprite and is itself behind BG1 / BG2 leaves the background's pixel on
 screen (the PPU picks the OBJ pixel by OAM index alone, then the BG beats it), so that pixel is the background's to the
-colour math too. src/field_sprite.c spritePixels; disasm/notes/field_obj_unit_priority.md sec. 7.
+colour math too. src/app/field_sprite.c spritePixels; disasm/notes/field_obj_unit_priority.md sec. 7.
 
 FORCED: no room met so far has such a pixel while a fixed colour is on the map. saves/field_re/inn_sleep_10f.state plays
 the inn's night (loc 00C: the bed's sheet hides the sleeper's lower half), whose CGADSUB is 03 -- the map takes the math,

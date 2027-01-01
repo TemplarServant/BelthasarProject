@@ -30,7 +30,7 @@ cartridge's `03 07 08`), so the pilot's attack hit the Guardian and his counter 
 0..0A in order, each stored 16-bit as `idx | FF00` (index registers 16-bit). `$AC5C..` gets the same values. The
 revive has `$AE95` = 0100 and `$AE99` = 0080, so `$A017 = 07` and `$A018 = 08 FF` (CC:F1A7 / F1BF). The port built
 both from its own target list, which held Bit 7 alone, so the track-4 op 2C brought back one Bit. The fix is
-`battleRoleVictims` in src/battle.c.
+`battleRoleVictims` in src/core/battle/battle.c.
 
 ## 3. A PC item's command header, C1/BAC9-BB09
 

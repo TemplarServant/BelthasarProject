@@ -72,7 +72,7 @@ MEASURED both directions on the oracle:
 ## 3. What the port did instead
 
 ```c
-src/field.c   int alive = (s[0xAF02 + slot] != 0xFF) || h->deadStanding[slot];
+src/app/field.c   int alive = (s[0xAF02 + slot] != 0xFF) || h->deadStanding[slot];
               if (!alive) CtSceneBattleRemoveObj(vm, obj); else CtSceneSetActorPos(...);
 ```
 
@@ -111,8 +111,8 @@ changed (obj22 `$1201 = 0x01`, the `(… & 3)` source of the record's `+7`).
 ## 5. OPEN
 
 * **The in-battle DISSOLVE gate is a different, still-underived mechanism.** `h->deadStanding` is set by
-  `src/battle.c`'s `animSet == 2` test (`$E4:F600 + id*0x10 + 4`), which has no ROM citation, and
-  `src/battle.h` documents a *contradictory* law ("the FIGHT-ENDING kill does not dissolve … set when a
+  `src/core/battle/battle.c`'s `animSet == 2` test (`$E4:F600 + id*0x10 + 4`), which has no ROM citation, and
+  `src/core/battle/battle.h` documents a *contradictory* law ("the FIGHT-ENDING kill does not dissolve … set when a
   death empties the alive-list"). NEW here: the ROM's own arm is `C1/B3A0`, and it has **no anim-set gate**
   — `LDA $AE82,Y / BNE skip` (already armed; `$AE82` is set to 1 at `C1/B7B6` and `C1/EC71` whenever a
   dissolve is armed) and `LDA $AF12,Y / BIT #80 / BNE skip` (**hidden**), then `$AEB0,Y = 1`. A per-enemy
@@ -126,7 +126,7 @@ changed (obj22 `$1201 = 0x01`, the `(… & 3)` source of the record's `+7`).
   `$0A00/$0A80`, `STZ $1601`, the unlink/link pair and the `C0/CB0A` stamp, for the enemies and the PCs alike.
 * **`FD/B25F`'s 8-entry zero-init of `$AF15` is missing** from `stageAll` (currently inert — bit 7 is
   written but never read and bit 6 never written — but it becomes live the moment `FD/B8B8` is ported).
-* **`src/field.c`'s `slot > 7` guard has no ROM counterpart.** `C0/0557`/`C0/0560` accept any `$0D00 <
+* **`src/app/field.c`'s `slot > 7` guard has no ROM counterpart.** `C0/0557`/`C0/0560` accept any `$0D00 <
   0xC0`, and `0xB8..0xBF` yields slot 8, whose `STA $7E29BF,X` with X=96 lands on **`$7E2A1F`** — the op-`D8`
   operand-2 flags byte. Keep the guard; that is what it is protecting.
 * **The user's actual scene was never identified.** All six scene-119 formations behave identically in
@@ -172,7 +172,7 @@ the drain's legs, not a hold in `pPlay`.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **C1/B3BB as the host runs it** (`src/field.c`):
+* **C1/B3BB as the host runs it** (`src/app/field.c`):
 
       1B3BB TDC / TAX / TAY
       1B3BE LDA $29C6,Y / AND #40 / STA $29C6,Y

@@ -18,7 +18,7 @@ checkout unless "branch" = the P3 frame branch (PR #324 and the windows cuts sta
   bytes hand-read: `E2 10 A2 10 A9 F0 9D 0D 07 ... CA CA CA CA D0 9D C2 20 A2 1E A9 AA AA 9D 00 09 CA CA D0 F9 8D 01 09
   ... 6B`): Y = F0 for entries 4-127 (`$0711 + 4k`), and the high table `$0901-$091F` = AA (every entry from 4 on is
   16x16, X bit 8 clear). `$0900` (entries 0-3) is not touched. `$CD2D` = program op E0's "no clear" (port name
-  BR_FX_OAM_CLEAR_OFF, src/battle_ram.h:761).
+  BR_FX_OAM_CLEAR_OFF, src/core/battle/battle_ram.h:761).
 * The compose: **[ROM]** CD/0997 `JSL C1/000C` -> `JML CF/E58A` (`01000C`), the frame service: CF/E5A7 the status
   colour cycle CF/E7D7, CF/E6AA-E6D3 entries 0-3's palette bits (`$0703/07/0B/0F & F1 | $9F46`), CF/E748 `JSR CF/EFAF`
   (stepper), CF/E74B-E759 while `$A013`: CF/EC78, CF/ECC2, CF/ED18 (afterimage record), CF/E781 (popup animator),
@@ -80,31 +80,31 @@ boot / victory teardown), CE/F0D6 (the park), and the CF/E8xx-EFxx compose store
 
 * **No builder of the fight's `$0700` bytes.** Nothing ports CE/F066 or CF/E83A's stores. **[PORT]** grep of src/
   for `0x0700`/`0x0900`/`BR_OAM*`: the only battle writes are CD/2BFC's cloud (`$0710-$074F`, its MVP, `$0901-$0904`:
-  src/battle_effects.c:2797-2818), `$0900` byte 0 (src/battle.c:5157, src/battle_victory.c:383), and the number rows'
-  staging `$922D` (F0 fill src/battle_script.c:2216, rise src/battle.c:1911 -- but the drawer reads h->popups, not
-  these bytes, src/battle_draw.c:1544-1590). (Since sec. 5 item 5 the port lays the digit rows there too.)
-* **"The compose" in the port is a STATE snapshot, not OAM** (src/battle.c:5322-5420): battleOamCompose copies the whole
+  src/core/battle/battle_effects.c:2797-2818), `$0900` byte 0 (src/core/battle/battle.c:5157, src/core/battle/battle_victory.c:383), and the number rows'
+  staging `$922D` (F0 fill src/core/battle/battle_script.c:2216, rise src/core/battle/battle.c:1911 -- but the drawer reads h->popups, not
+  these bytes, src/render/battle_draw.c:1544-1590). (Since sec. 5 item 5 the port lays the digit rows there too.)
+* **"The compose" in the port is a STATE snapshot, not OAM** (src/core/battle/battle.c:5322-5420): battleOamCompose copies the whole
   host + 64 KB WRAM (gOamCmpHost/gOamCmpMem) at CF/E778's point, with the gates the ROM reads a frame stale
   (battleOamPrioBefore `$99B5`, `$A013`, `$A0FE`, `$9FF7`; battleOamPosesKeep `$9907`, popups, shadows, teleports, hops);
-  battleOamUpload (the NMI head, src/battle.c:4590-4620) promotes it to gOamShown; CtBattleOamShown hands the picture
+  battleOamUpload (the NMI head, src/core/battle/battle.c:4590-4620) promotes it to gOamShown; CtBattleOamShown hands the picture
   that copy. The painter then re-derives every piece from it.
-* **The nearest thing to an OAM image: the line-limit listing** (src/field.c:1302-1345). field_bcompose.c (branch
+* **The nearest thing to an OAM image: the line-limit listing** (src/app/field.c:1302-1345). field_bcompose.c (branch
   ~310-317) runs battleCombatantsRender + cloud + bracket + hand once with g_bCellMode = 1: every blitter calls
   battleObjCellBegin(x, y, size) once per OAM entry, so g_bCell[] is the entries' (x, y, size) in PAINT order (the
   reverse of OAM order). No name, attribute, palette or pixels.
-* Per-entry data the port does keep in WRAM, ROM-shaped: `$9F47/$9F49` (C1/1C4A's position pass, src/battle_walk.c:83-87),
-  the OBJ tile mirror / VRAM image for enemies and effect sheets (g_bObjVram, src/battle_draw.c:1106-1196), `$1D0C/$1D23`,
+* Per-entry data the port does keep in WRAM, ROM-shaped: `$9F47/$9F49` (C1/1C4A's position pass, src/core/battle/battle_walk.c:83-87),
+  the OBJ tile mirror / VRAM image for enemies and effect sheets (g_bObjVram, src/render/battle_draw.c:1106-1196), `$1D0C/$1D23`,
   `$A5CD` (BR_FRONT_ENTRY), `$A3DF`, `$A240..`, `$A2C0`, `$A48E/$A4DB`, `$AB93..`. NOT in WRAM: the `$11B0` template (read
-  from CC:FAF3 directly, src/battle.c:379-411), `$1D73` (byte counts), `$1D39`, `$1D8A/$1DA1` (the list); the shadow
+  from CC:FAF3 directly, src/core/battle/battle.c:379-411), `$1D73` (byte counts), `$1D39`, `$1D8A/$1DA1` (the list); the shadow
   flag, popups, effect-object state and afterimage flags live in host structs (h->ascShadow, h->popups, h->fxObjShown,
   h->trailShown).
-* Field-only OAM checks exist (CtBuildFieldOAM src/oam.c; runCheckOAM src/harness_dumps.c:375-395; the B271 sweep
-  src/harness_sweep_battle.c:1871-2004). Battle-side scripts read only entries 0-3 (tools/target_hand_page_cmp.py:84,
+* Field-only OAM checks exist (CtBuildFieldOAM src/render/oam.c; runCheckOAM src/verify/harness_dumps.c:375-395; the B271 sweep
+  src/verify/harness_sweep_battle.c:1871-2004). Battle-side scripts read only entries 0-3 (tools/target_hand_page_cmp.py:84,
   tools/caster_radius_dispatch_cmp.py:123). No check compares the port's fight OAM with the oracle's.
 * Could the picture be drawn from what exists? **No**: there are no names/attributes, and the palettes the painter uses
   are not all CGRAM rows (sec. 3).
 
-## 3. battleCombatantsRender, piece by piece (src/battle_draw.c:1766-1842)
+## 3. battleCombatantsRender, piece by piece (src/render/battle_draw.c:1766-1842)
 
 | Port layer (file:line) | ROM OAM it stands for | Mismatch with an OAM cut |
 |---|---|---|
@@ -122,7 +122,7 @@ boot / victory teardown), CE/F0D6 (the park), and the CF/E8xx-EFxx compose store
 | battleBracketRender (1844), battleTargetCursorRender (1883) | entries 0-3 (C1) | from brkOam/handOam structs = the bytes C1 writes |
 
 Drawn by the battle compositor with NO OAM counterpart (BG / colour / port-side):
-* plot()'s side channels (src/field.c ~1347): g_bObjPrioMask stamped from "pixels that CHANGED" (memcmp prevFb, e.g.
+* plot()'s side channels (src/app/field.c ~1347): g_bObjPrioMask stamped from "pixels that CHANGED" (memcmp prevFb, e.g.
   battle_draw.c:1824-1830) rather than "pixels drawn"; g_bObjPalMask; the OBJ-on-sub-screen mix (g_bObjSubPrio);
   g_motOwn (the frames-between mod). These are PPU compositing derived from attr prio/pal, not content -- but the
   "changed" stamping is a port artefact a piece-drawing backend would not reproduce bit-for-bit (risk, sec. 4).
@@ -136,17 +136,17 @@ Drawn by the battle compositor with NO OAM counterpart (BG / colour / port-side)
 What blocks "CtFrameObjs straight from a port-built `$0700`" today (DERIVED from secs. 2-3):
 1. No port code produces names/attributes; `$11B0`, `$1D73`, `$1D39` and the list are not in the port's WRAM; the
    shadow/popups/effect objects/trail are host structs.
-2. CtFrameObjs (branch src/frame.h) carries 8 palettes and a 512-tile image. The painter's colours are not always a
+2. CtFrameObjs (branch src/core/frame.h) carries 8 palettes and a 512-tile image. The painter's colours are not always a
    shipped CGRAM row (enemy E4 rows + tail, flee factors palK, the flash fallback, palette-1 shadow tail) and its PC
    and dissolve pixels are not a VRAM image. Reading fxCgram/g_bObjVram instead is a behaviour change that needs proof
    each is equal (HYPOTHESIS: likely for most frames; the flee and the "no script" flash are the doubtful ones).
 3. The priority mask is stamped on changed pixels; the 32/34 line limits are already modelled from the listing.
 
 **Recommended step 0 (check-only, zero pixels):** port CE/F066 + CF/E83A as `battleOamBuild(const uint8_t* mem,
-const CtBattleHost* h, uint8_t oam[0x220])`, run on the compose snapshot (gOamCmpMem/gOamCmpHost, src/battle.c:5353),
+const CtBattleHost* h, uint8_t oam[0x220])`, run on the compose snapshot (gOamCmpMem/gOamCmpHost, src/core/battle/battle.c:5353),
 and add a lockstep compare of `$0700-$091F` against the oracle at the NMI (the bytes CF/E300 ships), entries 4-127, on
 the recipe fights (attract 087, GATO, the playthrough legs' fights). Needs: `$11B0` (CC/ED87 + CC/EDEB's enemy attrs --
-battle_enemy_cells.md sec. 3; the port already computes the same names, src/battle.c:405-411), `$73,obj`, the shadow /
+battle_enemy_cells.md sec. 3; the port already computes the same names, src/core/battle/battle.c:405-411), `$73,obj`, the shadow /
 popup / fx / trail state from the host structs (the ROM's bytes where the port keeps them: `$922D`, `$A3DF`, `$A240..`).
 Grades positions, names, attributes, size bits, order and the shadow's 4-slot stride at once; first divergences are
 the work list. Pin it with add-regress-check.
@@ -160,7 +160,7 @@ frame-struct extension: per-piece pixels or a per-frame tile pool, and a palette
 per-piece row) -- the field's `tilePx[512]`/`pal[8]` cannot hold the painter's synthesized colours. Then, entry by
 entry, swap the piece's pixels/colours for the ROM-shaped source (name -> g_bObjVram/fxObjChr tile, attr pal -> the
 shipped CGRAM row) once step 0 and a pixel gate show equality; when all are swapped, the extension collapses into the
-field's CtFrameObjs and one backend (fieldOamDraw, branch src/field_sprite.c:370) can draw fights too.
+field's CtFrameObjs and one backend (fieldOamDraw, branch src/app/field_sprite.c:370) can draw fights too.
 
 Risks: the "changed-pixel" priority stamping (a recorded piece must stamp exactly as now -- keep plot as the step-1
 backend); the boot window (battleFieldOamOrder, g_bFieldOam -- already drawn via fieldFrameObjsFill on the branch);
@@ -182,14 +182,14 @@ marked so, and that step 0's compare will be close (the per-piece state exists, 
 
 ## 5. Step 0 results (2026-12-18)
 
-**What was built.** src/battle_oam.c `CtBattleOamBuild(mem, h, oam[0x220])`: the park CE/F066 and the compose CF/E83A
+**What was built.** src/render/battle_oam.c `CtBattleOamBuild(mem, h, oam[0x220])`: the park CE/F066 and the compose CF/E83A
 with every callee of sec. 1 (the list and its exchange sort, EB94's template groups, EAC5's cells, EDB8 -> EE9F / EE2C
 / EEEB, EDF7, EA8A, E92C), on the compose snapshot; it writes only the caller's image. The template `$11B0` and the
 byte counts `$73,X` are rebuilt from the ROM (CC/ED87 + CC/EDEB, CC/E960 / CC/EA7E) because the port does not run
 those boot writers; the high-table masks from CC:F4C4. State the port keeps in host structs is read there (shadow
 flag `h->ascShadow`, afterimage countdown `h->trailCmp`, number rows `h->popups`, `$A028` = `h->composeHeld` because
 the port copies `$CD29` into `$A028` before its compose point); with `h == NULL` the ROM's own bytes are read instead.
-New names in src/battle_ram.h: `BR_OAM_MIRROR` (0700), `BR_CELL_BYTE_COUNT` (1D7F), `BR_ENEMY_TEMPLATE_PAL` (988B),
+New names in src/core/battle/battle_ram.h: `BR_OAM_MIRROR` (0700), `BR_CELL_BYTE_COUNT` (1D7F), `BR_ENEMY_TEMPLATE_PAL` (988B),
 `BR_CELL_OFFSET` (9F47), `BR_POPUP_ROW_ON` (A3D4), `BR_SHADOW_ON` (A5D8).
 
 Two checks, both in docs/DEBUG_SURFACE.md:
@@ -198,8 +198,8 @@ Two checks, both in docs/DEBUG_SURFACE.md:
   at each CF/E83A the WRAM and the mirror are snapshot, the builder runs with `h == NULL`, and its `$0710-$091F` is
   compared with the ROM's at CF/E77B (`$0900` aside: entries 0-3 are the menu's). This grades the derivation alone.
 * **Port mode** -- `python3 tools/battle_oam_cmp.py [case|attract] [-v]`: Belthasar with `CT_BATTLE_OAMBUILD=<file>`
-  (src/battle.c battleOamBuildCheck, after battleOamUpload; the cloud's CD/2BFC moves applied when it ran) against
-  `ct.exe --monitor O0:544` (the PPU OAM the frame's NMI shipped; `O` is new in src/harness_probe.c) under the rule,
+  (src/core/battle/battle.c battleOamBuildCheck, after battleOamUpload; the cloud's CD/2BFC moves applied when it ran) against
+  `ct.exe --monitor O0:544` (the PPU OAM the frame's NMI shipped; `O` is new in src/verify/harness_probe.c) under the rule,
   entries 4-127 per field (Y, 9-bit X, name, attr, size; Y F0 on both = parked = equal). This grades the port's state.
 
 **ROM mode: 0 differ everywhere measured.** GATO (saves/battle_re/gato_wait.state, tools/battle_ab.py's six drives:
@@ -247,7 +247,7 @@ port's STATE, not the builder (the builder is exact on the cartridge's state, ab
    it (the field's entries), and the first compose is that NMI's own, shipped a frame later. The port's upload frames
    were already right (CtBattleNmiUploads: from the arm); its check built the arm frame's image from a copy
    battleOamComposeIfNone takes on the boot's frames, which is no CF/E83A run (`$7E` = 0: CD/09F1 composes nothing).
-   Fixed in the check (src/battle.c battleOamBuildCheck): a copy taken before battleBootBandArm builds nothing, the image
+   Fixed in the check (src/core/battle/battle.c battleOamBuildCheck): a copy taken before battleBootBandArm builds nothing, the image
    is the port's WRAM mirror as it stands, and the first build is the arm frame's copy on the next NMI. (The pre-arm copy
    stays: the picture's boot window reads it -- g_bFieldOam keeps the field's OAM while the shown copy's frame is before
    the arm -- and the picture must not move.) The port's WRAM `$0700-$091F` at the arm is the cartridge's byte for byte
@@ -272,7 +272,7 @@ port's STATE, not the builder (the builder is exact on the cartridge's state, ab
    the pose byte `$9907,X` at the five other sites by hand and never ran the gather, so `$9F47` kept the walks'
    idle offsets (GATO's attack, PC offsets after an action) or stayed zero (the attract fights, whose combatants are
    posed by the boot, the ladder and the scripts before any walk publishes -- the "X off by 8" was the same zero
-   offset). Fixed by calling the ported gather at every site: src/battle_walk.c `CtBattleCellGather(s, cmb, pose,
+   offset). Fixed by calling the ported gather at every site: src/core/battle/battle_walk.c `CtBattleCellGather(s, cmb, pose,
    typeGate)` (typeGate 0 = the C1/1C55 entry), called from battle_script.c (C1/4307), battle.c `CtBattlePcLadderTick`
    (C1/3702), `CtBattlePcLadderFallen` (C1/416A..41AC) and `battleBootFirstPublish` (C1/34A7; the boot's `$9907` of
    the enemies is now FF from battleMoveInit, CC/E366, as the PCs' was). The compose's copy keeps `$9F47` from ahead
@@ -309,7 +309,7 @@ port's STATE, not the builder (the builder is exact on the cartridge's state, ab
    kinds 1 and 2 (C1/5B49, C1/5B9D-5BAF) -- the high byte `$92DD,Y` = 55 less each laid digit's bits (C1/5BF9-5CB5) and
    `$A3D4,Y` = 1 (C1/5CBA); the action's wipe clears `$A3D4` (CC/F08E). MEASURED before the change: the cartridge's
    `$922D` row of Marle at f524 `82 93 99 31` (C1:5CA7) where the port's WRAM kept F0. The builder's number row now
-   reads those bytes in both modes (the h->popups stand-in is gone from src/battle_oam.c); the painter still draws
+   reads those bytes in both modes (the h->popups stand-in is gone from src/render/battle_oam.c); the painter still draws
    h->popups.
 6. Ground shadows: no mismatch seen.
 7. **Palette phase of a flash -- RESOLVED 2026-12-18.** The cells' palette field `$993C,X` (CF/EB1E's `$9930,X`, X =
@@ -380,7 +380,7 @@ lists each differing frame); `python3 tools/regress.py --only battle-oam-builder
 The cut of sec. 4 "Step 1", pixel-identical by construction. No behaviour moves: the pieces are what the painter plotted,
 in the order it plotted them.
 
-**The struct** (src/frame.h, next to CtFrameObjs): `CtFramePieces` = `n` + `CtFramePiece e[CT_FRAME_PIECES_MAX]`
+**The struct** (src/core/frame.h, next to CtFrameObjs): `CtFramePieces` = `n` + `CtFramePiece e[CT_FRAME_PIECES_MAX]`
 (1024) + `limits` (the host asks for the PPU's per-line OBJ limits on this list). A piece is one of three kinds:
 
 * `CT_PIECE_OBJ` -- one OAM entry as the painter drew it: `x`, `y` (the entry's top-left as the painter opened it,
@@ -397,7 +397,7 @@ in the order it plotted them.
   with `prio = pr`. The backend does both on its own canvas at that point of the list, so the stamp sees exactly the
   pixels it saw before. These are replay instructions, not OAM entries; they carry no pixels.
 
-**Where recording starts and ends** (src/field_bcompose.c): the list is cleared after the arena and the crit flash.
+**Where recording starts and ends** (src/app/field_bcompose.c): the list is cleared after the arena and the crit flash.
 The combatants are recorded where they were drawn (after `fieldBootObjSheet`; on the boot's pictures the entries of the
 field's last OAM take their place, `battleBootPieces`, since 2026-12-23), then the cloud, the bracket and the hand (formerly drawn after the foreground repaint; they read only the host
 and the WRAM page, which the repaint does not touch) with the context their draw had (`g_bObjPrioMask` set, `g_mot`
@@ -447,7 +447,7 @@ Measured: sec. 6.1.
 from `CtBattleOamBuild`, sec. 5) rendered through the port's OBJ VRAM image and CGRAM? Measured per owner class before
 any change of source; nothing in the picture was changed.
 
-**How.** `CT_BATTLE_PIECESCMP=1` (src/field_bpieces_cmp.c, called from src/field_bcompose.c before the backend draws):
+**How.** `CT_BATTLE_PIECESCMP=1` (src/app/field_bpieces_cmp.c, called from src/app/field_bcompose.c before the backend draws):
 for every battle picture it takes the OAM image the port's NMI shipped that frame (`CtBattleOamShipped`, the builder's
 image as the check keeps it, entries 0-3 from the menu's hand / bracket), renders each entry through the port's OBJ VRAM
 (`g_bObjVram` below word `$1800`, `g_fieldVram` above: the boot sheet) and the shipped CGRAM (`fxCgram`, OBJ rows at
@@ -584,8 +584,8 @@ a check's input and the enemies' tile source; their words are untouched).
 **What moved.** The builder is on the picture path: battle.c battleOamBuildCheck builds the mirror `$0700-$091F` from
 the compose's copy at every NMI head of a fight (before, only under `CT_BATTLE_OAMBUILD` / `CT_BATTLE_PIECESCMP`) and
 keeps the image the last OAM-shipping NMI sent with each entry's tag (`CtBattleOamShipped`). In the compose
-(src/field_bcompose.c), after the painter recorded the pieces and before the line limits, `CtBattlePiecesFromOam`
-(src/field_bpieces_oam.c) gives each recorded OBJ piece what its OAM entry shows on the PPU:
+(src/app/field_bcompose.c), after the painter recorded the pieces and before the line limits, `CtBattlePiecesFromOam`
+(src/app/field_bpieces_oam.c) gives each recorded OBJ piece what its OAM entry shows on the PPU:
 
 * the pixels: the entry's name (bit 8 from the attribute: the second table at word `$1000`; a 16x16 takes the names n,
   n+1, n+16, n+17 with the PPU's wrap inside the row and column) through the fight's OBJ VRAM image (`g_bObjVram`
@@ -653,7 +653,7 @@ painter's pixels; (4) fold into `CtFrameObjs` and one backend.
 
 ### 8.1 Step 4, the storage: the fight's sprites in `CtFrameObjs` (2026-12-20)
 
-**The fit.** The field's sprite part (src/frame.h `CtFrameObjs`: 128 entries, `tilePx[512]` as colour indexes, `pal[8]`
+**The fit.** The field's sprite part (src/core/frame.h `CtFrameObjs`: 128 entries, `tilePx[512]` as colour indexes, `pal[8]`
 as RGB888) holds the fight's shipped OAM without a change to its shape or to the field's readers:
 
 * 128 entries: the OAM's, entries 4-127 from the shipped image, 0-3 from the host's hand / bracket latch
@@ -673,9 +673,9 @@ the SNAP / STAMP marks among it, the plot order (rows / quads), the place as pai
 measured derivable from the entry (x as the signed 9 bits, y - 256 when y > 256 - size): 0 of the attract's switched
 pieces differed (port_ab run, >= 32,768 pieces); it stays the piece's because a mod's picture was not measured.
 
-**What moved.** `CtBattlePiecesFromOam` (src/field_bpieces_oam.c) fills the fight's `CtFrameObjs` (`frameObjsFill`) and,
+**What moved.** `CtBattlePiecesFromOam` (src/app/field_bpieces_oam.c) fills the fight's `CtFrameObjs` (`frameObjsFill`) and,
 instead of copying each switched piece's pixels and colours into it, points the piece at its entry (`src =
-CT_PIECE_SRC_OBJS`, `obj` = the entry's index). The compositor (src/battle_pieces.c `CtFramePiecesDraw`) reads such a
+CT_PIECE_SRC_OBJS`, `obj` = the entry's index). The compositor (src/render/battle_pieces.c `CtFramePiecesDraw`) reads such a
 piece's pixels from `tilePx` through the entry's name and flips, its colours from `pal[entry.pal]`, its palette and its
 priority (when the piece keeps one) from the entry. The pieces check reads resolved copies (`CtFramePieceResolve`).
 
@@ -750,7 +750,7 @@ A combatant's cells are the field's: CC/FA45 uploads the 16x16 units of the figu
   equal to the unit they name. A corpse that dissolves carries no name: its pixels are not a unit's.
 * The boot's pictures: the entries take the field's names; one off the picture is not recorded (the motion record holds 96
   sprites). The held picture of a lost fight keeps the owners and the names, wide too (`battleMotWiden`).
-* `src/battle_hd.c` decides which figures take other art. Two colour maths on one pixel keep the ROM's art.
+* `src/app/battle_hd.c` decides which figures take other art. Two colour maths on one pixel keep the ROM's art.
 * Between the ROM's frames, a bracket or a number over a figure in a colour the figure also has is taken for the figure by the
   colours alone; with other art it is not, so there the art's picture is the better one (1-9 px on 18 of 800 pictures of the
   lost fight), and no check pins that case.

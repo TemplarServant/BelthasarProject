@@ -140,9 +140,9 @@ byte-identical to a ROM render. Chip/palette animation is data-driven
 the same appliers run on ROM- or `.dat`-sourced descriptors. `ct.exe --datverify
 ct_assets.dat` checks all 512 scenes × 3 ticks match the ROM path (1536/1536).
 
-## C engine port (`src/scene.c`)
+## C engine port (`src/render/scene.c`)
 The full scene renderer is also implemented in C (`CtRenderScene`, reusing
-`src/lz.c`) — the project's own engine, not the Python tools. `ct.exe --scene <i>
+`src/assets/lz.c`) — the project's own engine, not the Python tools. `ct.exe --scene <i>
 --out <raw>` produces a raw `[W][H][RGB]` dump (convert with `palettes.py raw`).
 It is validated **byte-identical** to `assets/maps.py`: scenes 1/5/48 match on an
 FNV-1a/32 of the pixels (e.g. Leene Square = `92B5D43B` in both). So the C engine

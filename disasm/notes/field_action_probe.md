@@ -4,11 +4,11 @@ Derived from the ROM only. Every claim cites `tools/romdis.py <fileoffset>` (ban
 directly). The field/event code runs with **D = $0100**, so a direct-page `$97` in the disasm is
 WRAM **$0197**, and `$C3`/`$C5`/`$DB`/`$EB` are `$01C3`/`$01C5`/`$01DB`/`$01EB`.
 
-Written 2026-08-15 because `src/field.c`'s activate search was an INVENTION -- a hand-written
+Written 2026-08-15 because `src/app/field.c`'s activate search was an INVENTION -- a hand-written
 proximity box ("ACTIVATE search v2", reach 1-2 tiles, `dx <= 10 && dy <= 12`, nearest-wins) whose own
 comment admitted the case it missed: *"the curtain obj 10 is sprite-less"*.
 
-**PORTED 2026-08-22** as `CtSceneActionProbe` + `CtVmActBoxAt` (`src/ct_vm.c`), which is where it
+**PORTED 2026-08-22** as `CtSceneActionProbe` + `CtVmActBoxAt` (`src/core/room/ct_vm.c`), which is where it
 belongs -- the probe reads per-object WRAM (`$0F00`, `$1100`, `$1800`/`$1880`), so it is a VM routine,
 not a render-level one, and `field.c` now just calls it. Pinned by `field-scene2-curtain-activate`
 (3 mutations, all killed: the `$0F00` latch, the `#01C0` limit, the up/down arm sense).
@@ -107,7 +107,7 @@ The fn-slot table is `$7F2001 + obj*32 + slot*2`, the same addressing the touch 
 
 ## 5. The port, and what porting it EXPOSED
 
-`src/ct_vm.c`: `CtVmActBoxAt` is the four handlers (one body, `facing` picking the axis and the sign,
+`src/core/room/ct_vm.c`: `CtVmActBoxAt` is the four handlers (one body, `facing` picking the axis and the sign,
 `#01C0` / `#00C0`), `CtSceneActionProbe` is the scan. Both are transcriptions, and the box shares its
 shape with `CtVmSolidBoxAt` (C0/5BFA) line for line -- signed test, one's-complement absolute value,
 `CMP` limit, cross axis with carry 0 -- which is a useful cross-check: two independently disassembled
@@ -168,10 +168,10 @@ already touches, or a half-tile offset in the player's collision probe point -- 
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **The invoke prologue (C0/5AC5, C0/3154)** (`src/ct_vm.c`, above `int CtVmInvokeGate(const uint8_t* w, int obj, int prio, int minPrio) {`):
+* **The invoke prologue (C0/5AC5, C0/3154)** (`src/core/room/ct_vm.c`, above `int CtVmInvokeGate(const uint8_t* w, int obj, int prio, int minPrio) {`):
 
   ```
   ---- Invoke prologue (C0/5AC5 activate, C0/3154 touch) ----

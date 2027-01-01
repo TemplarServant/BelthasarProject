@@ -29,7 +29,7 @@ Three pieces, all ROM, none of them new to the tree -- the port simply never con
    negative** (48C8 BMI). After a load the ref is 0 (C0/58BC's DMA clear), so an `88 00` on an object that never
    rotated frees record 0 and restores its palette.
 
-2. **FD/E39C** (src/objslot.c, the battle's own body): every record ticks `+4` against `+5`; on the wrap mode 4
+2. **FD/E39C** (src/core/room/objslot.c, the battle's own body): every record ticks `+4` against `+5`; on the wrap mode 4
    (FD/E82C) walks the acc toward the limit and writes `[dst, dst+cnt)` of the **live** CGRAM page `$7E:2200`
    from the **base** page `$7E:2000` -- sub-mode 0 = FD/E8D7, each 5-bit component `c + (acc * (31 - c)) >> 8`
    (toward white); mode 5 (FD/E5A4) sub-mode 0 = FD/E64F, `(acc * c) >> 8`. A mode-4 walk that borrows below 0
@@ -95,10 +95,10 @@ f3641 = cart f1572.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **colorGated, the scene build's stand-in** (`src/ct_vm.c`, above `for (int n = 0; n < count; n++) {`):
+* **colorGated, the scene build's stand-in** (`src/core/room/ct_vm.c`, above `for (int n = 0; n < count; n++) {`):
 
   ```
   Op 0x88 colour-effect visibility gating. Effect sprites (e.g. the Telepod vortex, 94/95) load and
@@ -110,9 +110,9 @@ and points here.
   ref form (cmd 0x20-0x5F) tints a normally visible sprite and is not gated; PC sprites (0-6) never are.
   ```
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `void CtVmColorFx(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx,`:
+* `src/core/room/move.c`, above `void CtVmColorFx(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx,`:
 
   ```
   C0/4892: op 0x88, the per-object colour/palette effect, shared with the live VM in ct_vm.c like CtVmItemFamily
@@ -126,7 +126,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   (ctVmOp88Alloc); on a full table the allocating arms still consume their operands and exit CLC.
   ```
 
-* `src/move.c`, above `r[0x0154] = (uint8_t)(r[0x0154] | 0x80);                       // 3711 LDA #80 / TSB $54`:
+* `src/core/room/move.c`, above `r[0x0154] = (uint8_t)(r[0x0154] | 0x80);                       // 3711 LDA #80 / TSB $54`:
 
   ```
   C0/3711: assign this object's palette slot from the operand, then upload it. Straight-line (3711..3756),
@@ -140,9 +140,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   16-bit on entry from the runner, so idx is a full index for $0F81,X and $1400,X.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **Op 0x88's blob arm (C0/49F8-4A43)** (`src/ct_vm.c`, above `int start = c & 0x0F, len = B[addr + 2] | (B[addr + 3] << 8), nbytes = len - 2;`):
+* **Op 0x88's blob arm (C0/49F8-4A43)** (`src/core/room/ct_vm.c`, above `int start = c & 0x0F, len = B[addr + 2] | (B[addr + 3] << 8), nbytes = len - 2;`):
 
   ```
   The blob is a CGRAM-shadow write per palette slot, for any object. C0/49F8: $DB = 0x80 + ($0F81,X >> 1) * 16
@@ -152,11 +152,11 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   CtVmColorFx); this arm keeps the C mirror.
   ```
 
-* **Op 0x88, C0/4892, in the VM** (`src/ct_vm.c`, above `CtHRet cf; cf.ip = nxt + sc->header; cf.carry = 1; cf.ok = 0;`):
+* **Op 0x88, C0/4892, in the VM** (`src/core/room/ct_vm.c`, above `CtHRet cf; cf.ip = nxt + sc->header; cf.carry = 1; cf.ok = 0;`):
 
   ```
   ---- C0/4892, the per-object colour effect: move.c's CtVmColorFx. The record lands in $0520 and the VM pass
-  ticks it (CtObjSlotService, src/objslot.c, the battle's body: `88 4x` fade to white FD/E82C, `88 5x` scale
+  ticks it (CtObjSlotService, src/core/room/objslot.c, the battle's body: `88 4x` fade to white FD/E82C, `88 5x` scale
   FD/E5A4). The C mirrors stay (applyEffect below): the renderer draws the rotation (modes 2/3, FD/E532, not
   ported into the page) from palRot. Carry: the two allocating arms exit CLC when the eight slots are taken
   (C0/491E / C0/4975): the op is consumed and the visit ends.

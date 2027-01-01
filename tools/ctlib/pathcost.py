@@ -1,5 +1,5 @@
 """One path through ROM code, priced instruction by instruction off the beam traces' costs -- how the block constants of a
-hand-written cost model (src/field_cost.c) are derived.
+hand-written cost model (src/core/room/field_cost.c) are derived.
 
     P = PathCost(costtab)                     # a ctlib.costtab.CostTab over the traces
     P.cost(pc, decide, m=1, x=0, d=0x0100, db=0x7E, stop=None, mvn=None, ind=None, skip=())

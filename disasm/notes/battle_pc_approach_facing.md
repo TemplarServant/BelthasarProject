@@ -280,7 +280,7 @@ Dir: `%TEMP%/claude/C--Users-Icaro-Ferris-Desktop-Crono-Trigger-Decompile/e5608d
 
 # IMPLEMENTATION ADDENDUM 2026-07-12 — both parts SHIPPED; conventions pinned in-engine
 
-**PART 1 (PC approach)** — src/battle.c `battlePcAtkArm`/`battlePcAtkTick` + `src/data/battle_tracks.h`
+**PART 1 (PC approach)** — src/core/battle/battle.c `battlePcAtkArm`/`battlePcAtkTick` + `src/data/battle_tracks.h`
 (tools/_gen_battle_tracks.py: CC/F494/F594 baked verbatim, 24×8 signed pairs; cardinals 0=UP/8=DOWN/16=LEFT
 assert-checked; RIGHT = negated LEFT per §1.4 — no (+2,0) track exists in the ROM table). Modelled as an
 OFFSET (home foot − arrival foot) added to the swing pose: full at dispatch → 0 at arrival (adjacent =

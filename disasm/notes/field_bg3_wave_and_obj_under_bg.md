@@ -12,7 +12,7 @@ the lag that fits best (the port's picture P is the cartridge's P+2).
 
 - FD/C1EE programs channel 3 as DMAP 43 on `$2111` (BG3HOFS twice, BG3VOFS twice), indirect, bank $7F, the table at
   `$7F:1085` (set A) or `$7F:133D` (set B) by `$0153 & 0F`, as the other channels (field_hdma_tables.md).
-- FD/C2C1 builds the table each frame (native: src/hdma_table.c). With the window wave on (`$1DF9`, a location
+- FD/C2C1 builds the table each frame (native: src/core/room/hdma_table.c). With the window wave on (`$1DF9`, a location
   property) channel 3's entries are thirteen `90 <wave>` runs of 16 lines over the wave's sixteen dwords, which the
   field tail C5E2 / C732 fills: `$1DFB` += 1, X = `$1DFB & 3E`, `LDA $C0FF30+4k,X / ADC $001D8F / STA wave+4k` and
   `$1D91` at wave+2+4k.
@@ -251,7 +251,7 @@ Check: `frames-between-put-each-layer-back-at-its-own-level`.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The BG3 wave under a fight's boot** (`src/field.c`). Under a fight's boot the tables are still the field's: the
+* **The BG3 wave under a fight's boot** (`src/app/field.c`). Under a fight's boot the tables are still the field's: the
   fight's NMI and IRQ come on the module's third tick (battle.c battleFightNmiOn; D1/F1B0), and until then the field's
   NMI C0/EA63 runs FD/C1EE on the set $0153 names -- the entry's build C0/1899-18A2 (FD/C2C1 under $53 bit 7: the
   battle tail, no wave step) is one of them. The page ($1D87-$1D92) is C0/0918's copy; $0128, $0153 and the tables in

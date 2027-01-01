@@ -70,7 +70,7 @@ f172  $AE94 →0            miss marker cleared for the next action
 
 ### 1.1b ⚠ THE PORT RAN THIS PC-ONLY UNTIL 2026-08-22 — enemies could never miss
 
-The gate transcribed above is `$AE4D & 0x20`, and it says nothing about who is attacking. `src/battle.c`
+The gate transcribed above is `$AE4D & 0x20`, and it says nothing about who is attacking. `src/core/battle/battle.c`
 nevertheless ran the roll behind `battleIsPc(atk)`, on a comment claiming "the DC64 hit/miss roll belongs
 to the PC pipeline only -- the enemy type-4 physical goes straight to the formula ... a hit roll there
 would make it two draws". That was wrong, and the dossier already said so on the line above it.
@@ -197,7 +197,7 @@ The physical hit test only fires when `hit < evade`, so a miss is forced by **pa
 
 ---
 
-## 5 — IMPLEMENTATION ✅ LANDED (`src/battle.c`, `src/battle.h`, `src/field.c`, `src/data/battle_fx.h`)
+## 5 — IMPLEMENTATION ✅ LANDED (`src/core/battle/battle.c`, `src/core/battle/battle.h`, `src/app/field.c`, `src/data/battle_fx.h`)
 
 - **`battleRollHit(h, atk, tgt)`** (battle.c): the DC64 test — `hit = block+0x3A`, `evade = block+0x3B`; if
   `hit ≥ evade` return HIT **without drawing**; else `roll = battleRng(0..99)` (the `$26` stream), MISS iff
@@ -384,7 +384,7 @@ the divide is entered with the multiply's carry.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **The physical to-hit roll.** The D306 executor's D174 -> DE9E -> DEF0 -> DC64 chain. hit = attacker block[$AEE9]

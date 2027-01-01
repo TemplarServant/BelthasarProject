@@ -79,7 +79,7 @@ obj12: `$1100 = 07`, `$1A81 = 01`, `$0F00 = 80`. Oracle scene 129 at storyline 0
 
 ### The fix
 
-`src/ct_vm.c`, the class-7 pass: the four compares became signed 8-bit differences
+`src/core/room/ct_vm.c`, the class-7 pass: the four compares became signed 8-bit differences
 (`(int8_t)(tx - c3) >= 0`, `(int8_t)(tx - c4) < 0`, …), matching BMI/BPL. Nothing else changed —
 the pass already ran unconditionally for every mode-7 object with a position.
 
@@ -149,10 +149,10 @@ Regression checks: `field-scene8-telepod-touch-trigger`, `field-scene129-class7-
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **A947's signed compares** (`src/ct_vm.c`, above `#define CT_S8(v) ((int)(int8_t)(uint8_t)(v))`):
+* **A947's signed compares** (`src/core/room/ct_vm.c`, above `#define CT_S8(v) ((int)(int8_t)(uint8_t)(v))`):
 
   ```
   A947's four compares are signed, and unlike A88D it does not clamp the edges:
@@ -163,7 +163,7 @@ and points here.
   wraps to 0xFC, which the signed test still handles.
   ```
 
-* **The $0F00 activation pass (C0/A810 + C0/A88D)** (`src/ct_vm.c`, above `{`):
+* **The $0F00 activation pass (C0/A810 + C0/A88D)** (`src/core/room/ct_vm.c`, above `{`):
 
   ```
   (The iris is WRAM: $0139..$013D and the window tables, stepped by C0/21E1 before the pass: ctIrisFrame.)

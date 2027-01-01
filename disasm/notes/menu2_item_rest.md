@@ -441,7 +441,7 @@ scroll = 232 = `$0D94` and the maximum absolute slot is 241. `row=0, scroll=0` g
 `$FF:B310 + id*2` -> `$FF:B4F5 "WEAPON"` / `$B4FC "HELMET"` / `$B503 "ARMOR"` / `$B509 "ACCESSORY"` /
 `$B513 "ITEM"`, NUL-terminated, CT mapped encoding. 242 entries, boundaries
 **00-59 WEAPON, 5A-7A ARMOR, 7B-93 HELMET, 94-BB ACCESSORY, BC-F1 ITEM**.
-(The `ct-field-item-menu-use` memory note and `src/menu.c`'s Organize comment both label `5A-7A`
+(The `ct-field-item-menu-use` memory note and `src/core/menu/menu.c`'s Organize comment both label `5A-7A`
 "helmets" and `7B-93` "armor" — the ROM's own class table says the opposite. Behaviourally harmless:
 Organize's emit order comes from the id ranges at `$CC:AC12`, not from the labels. Worth correcting.)
 
@@ -828,7 +828,7 @@ scroll clamp (`0..232`), the pick/Move/Organize logic, the blip-on-every-A rule,
 pick-cancel are all confirmed correct against the ROM this pass.
 
 *(Provenance note: `build/Belthasar.exe` used for §4.6/§4.9 was built before a parallel lane's
-Config/Tech edits landed in `src/menu.c` / `src/field.c`. `git diff` shows those hunks start at the
+Config/Tech edits landed in `src/core/menu/menu.c` / `src/app/field.c`. `git diff` shows those hunks start at the
 old `field.c:8365` (the `menuScreen == 4` branch) and inside `CtMenuRenderConfig`/`CtMenuRenderTech` —
 the Item block, `field.c:8265-8364` and `menu.c:470-631`, is untouched, so the differential holds.)*
 
@@ -1121,7 +1121,7 @@ Two refinements, not defects:
 * `C2/AEB6` reads `LDX $04C9 / LDA $7A00,X / **AND $29AF**` — the equip-mask is ANDed with a party mask
   before the name list is built (§3 cites `$7A00` correctly but omits the mask).
 * the TAB validator `C2/B275` sets `$0DBC` with `LDA #02 / STA`, not `INC` — consistent with "bit1",
-  and its cursor-move blip is `C2/B288` (the item loop's is `C2/B88A`; `src/field.c:8301` cites `B288`).
+  and its cursor-move blip is `C2/B288` (the item loop's is `C2/B88A`; `src/app/field.c:8301` cites `B288`).
 
 **Oracle measurements re-run** (all `scratchpad/menu/ct_probe.exe` + `Chrono_Trigger_USA_SNES.sfc`;
 button grammar checked each time: `A = 0x100`, `X = 0x200`, `Right = 0x80`, `Down = 0x20`, `B = 0x01`):
@@ -1159,7 +1159,7 @@ button grammar checked each time: `A = 0x100`, `X = 0x200`, `Right = 0x80`, `Dow
   `src/data/menu_romdata.h`'s `ctItemCat[]`: **0 mismatches over `0x00..0xF1`**. Runs:
   `00-59 -> $B4F5 WEAPON`, `5A-7A -> $B503 ARMOR`, `7B-93 -> $B4FC HELMET`, `94-BB -> $B509 ACCESSORY`,
   `BC-F1 -> $B513 ITEM`. **The label swap §2.11 reports is real and still in the tree**:
-  `src/menu.c:785` reads "weapons(00-59) -> helmets(5A-7A) -> armor(7B-93)".
+  `src/core/menu/menu.c:785` reads "weapons(00-59) -> helmets(5A-7A) -> armor(7B-93)".
 * `$CC:2EB1 + id*2` decoded with `load_dict` — **all 25 rows of §2.12's table reproduce character for
   character**, including `C9 'Recovers from "?"'`, `CD/CE/CF '"Power"/"Magic"/"Speed" +1'`,
   `C8 'Recovers HP/MP at Save Pts.'`, and the empty entries for `BC / D6 / 03 / 5D`.
@@ -1186,21 +1186,21 @@ inventory is all equipment (`03 04 0F 5D 97 69 60 AD A3 8F …`, every id `< 0xB
 the live full-HP refusal.** The capture §6.3 asks for is genuinely required.
 
 **Engine-side differential re-verified from SOURCE, not from the stale binary.** The provenance caveat is
-now moot in the other direction: `src/field.c` is clean in the working tree today, and the uncommitted
-`src/menu.c` hunks are at `@@ -26,0 +27`, `@@ -774,0 +776` and `@@ -1228,0 +1393` (plus
-`src/menu.h @@ -151,0 +152`) — **none inside the Item block**. Reading the current tree confirms every
+now moot in the other direction: `src/app/field.c` is clean in the working tree today, and the uncommitted
+`src/core/menu/menu.c` hunks are at `@@ -26,0 +27`, `@@ -774,0 +776` and `@@ -1228,0 +1393` (plus
+`src/core/menu/menu.h @@ -151,0 +152`) — **none inside the Item block**. Reading the current tree confirms every
 divergence §1(e)/§4.9 lists:
-* `src/field.c:8302-8305` — an explicit comment *"NOT PORTED: the ROM's INVALID-target refusal … gated
+* `src/app/field.c:8302-8305` — an explicit comment *"NOT PORTED: the ROM's INVALID-target refusal … gated
   on `$0DBC == 0`"*: no validity mask, no buzz, no chime.
-* `src/field.c:8306-8311` — leaves target-select when the count hits 0 (the ROM's `C2/B31C` only does
+* `src/app/field.c:8306-8311` — leaves target-select when the count hits 0 (the ROM's `C2/B31C` only does
   `STZ $0DBD` and stays).
-* `src/field.c:8299-8300` — `% partyN` **wrap**; the ROM `C2/B858-B864` **clamps**.
-* `src/field.c:8362` — `if (s7[0x2400 + absSlot]) menuItemPicked = absSlot;` refuses the empty slot.
-* `src/field.c:8367-8368` — no substate 5: a non-usable pick just deselects; no equipment info panel.
-* `src/menu.c:593-595` — the scrollbar is two FIXED blits at `MI_LY+6` / `MH-16` gated on
+* `src/app/field.c:8299-8300` — `% partyN` **wrap**; the ROM `C2/B858-B864` **clamps**.
+* `src/app/field.c:8362` — `if (s7[0x2400 + absSlot]) menuItemPicked = absSlot;` refuses the empty slot.
+* `src/app/field.c:8367-8368` — no substate 5: a non-usable pick just deselects; no equipment info panel.
+* `src/core/menu/menu.c:593-595` — the scrollbar is two FIXED blits at `MI_LY+6` / `MH-16` gated on
   `pinnedBlinkOn` (the pinned hand's **4-on/4-off** phase), inside `if (!targetMode)` — no `$0D95` ramp,
   no `$0D96/$0D97` 8/8 blink, no `$0D9A`.
-* `src/menu.c:506-517` — `mItemDesc()` is a generator capped at `id <= 0xCF`, so every equipment
+* `src/core/menu/menu.c:506-517` — `mItemDesc()` is a generator capped at `id <= 0xCF`, so every equipment
   description is empty and `C3/C4/C5/C9/CA/CD` differ in wording (`ctItemFxPool[13] = 3` confirms the
   `C9 PowerMeal -> "Restores all HP/MP"` row of §2.12's table).
 
@@ -1399,7 +1399,7 @@ fallback (for a ROM that is no longer needed: the names are baked) printed text 
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **C2/AFED's panel loop** (`src/field.c`, menuItemPanelPoses): `B02B LDA $0D5D / BEQ / LDA #12 / B032 STA $1811,Y`
+* **C2/AFED's panel loop** (`src/app/field.c`, menuItemPanelPoses): `B02B LDA $0D5D / BEQ / LDA #12 / B032 STA $1811,Y`
   (Y = C2/F626's block of the member; the member is C2/8820's `LDA $0D5F,X` with X = $71 the panel, the menu's
   compacted party (C2/8115), and the loop ends on an empty entry, C2/8839's `BMI` -> B000 `BNE ->B03D`): the member's
   sprite asks for the weak pose 12 when C2/A1EF set $0D5D -- `LDA $0D38,X / CMP $9A93 / BCC`: the HP bar's scale
@@ -1412,22 +1412,22 @@ fallback (for a ROM that is no longer needed: the names are baked) printed text 
   whose id equals the row (C2/A1EF reads $0D38 by $9A90 for the HP's colour; this loop does not). MEASURED, the ending
   route's e02 f13200 (Marle at 50/718 in row 0, $0D38[0] = Crono's 79): the kneeling Marle beside the hand.
 
-* **The interactive item menu's cursor (`src/field.c`, screen 2).** Interactive item menu (see
+* **The interactive item menu's cursor (`src/app/field.c`, screen 2).** Interactive item menu (see
   ct-field-item-menu-use). The $54 cursor is unified: list rows (menuItemRow/Scroll), the Use/Move & Organize labels
   (menuItemLabel) and the Use target members (menuItemTgt). The list is direct-indexed (holes kept, C2/AE43): a fixed
   10-row window over all 242 slots (ROM C2/ADF6 LDY #$00F2), so the cursor can traverse empty slots past the last
   item; scroll $0416 clamps to [0..232], row $54 to [0..9].
 
-Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/menu/menu.c`; the code keeps the ROM reference and points here.
 
-* **The item list and its cursor graph** (`src/menu.c`, above `#define ROM_ITEM_NAV 0x3FB53Eu                  ...`).
+* **The item list and its cursor graph** (`src/core/menu/menu.c`, above `#define ROM_ITEM_NAV 0x3FB53Eu                  ...`).
   The item list is direct-indexed (C2/AE43): visible row r = inventory slot ($0416 scroll + r) for 10 rows, and an
   empty slot (id 0) draws a blank row (C2/B04B `BEQ`), so a used-up item leaves a gap until Organize. Returns the
   extent = 1 + the highest non-empty slot (the cursor clamps to the last real item); ids[]/cnts[] are the raw
   $2400/$2500 slots. The Item screen's cursor graph: the build copies FF/B53E -> $7E:9380 (the Config screen fills the
   same place from FF/B5A0), and C2/E964 `LDA $9380,X / STA $0770` places the hand sprite at record[cell]'s first two
   bytes. The hand's ink starts 3 px inside the sprite, so record 0 (24, 87) inks at y90.
-* **The Item screen's scrollbar** (`src/menu.c`, above `if (barBlinkOn && cell >= 0) CtMenuRenderScrollbar(h, fb);`).
+* **The Item screen's scrollbar** (`src/core/menu/menu.c`, above `if (barBlinkOn && cell >= 0) CtMenuRenderScrollbar(h, fb);`).
   The scrollbar (C2/8BB8, task slot 4): two sprites that move -- the up and down arrows are the thumb. Both sit at X
   $0D92 = 0xE8 (232), 8 px apart, and the pair's Y is an 8.8 ramp $0D93 + (($0D95 * $0D98.w) >> 8): C2/ADD0 writes
   Ybase $0D93 = 0x50, and C2/EA81 derives the scroll max $0D94 = 0xE8 (242 slots - 10 visible) and the step $0D98 =
@@ -1436,7 +1436,7 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
   arrow's (0x22, a 16x16 OBJ; attr 30 = up, B0 = down, vflipped), and OBJ pal 0 has pal 7's three inks. C2/8C0B parks
   both sprites when $0D94 is zero, as on the ribbon's hover; the port does not stage $0D92..$0D9A, so `cell < 0` (the
   preview marker) stands in for that gate. disasm/notes/menu2_item_rest.md.
-* **The Item target overlay, offset-per-tile** (`src/menu.c`, above `static void mItemPopDigits(const ...`).
+* **The Item target overlay, offset-per-tile** (`src/core/menu/menu.c`, above `static void mItemPopDigits(const ...`).
   The target overlay (C2/B17F -> C2/AF42), offset-per-tile. C2/AFB5 writes BG3 buffer rows 0-1 from column 15 --
   0x6090 (H: BG1 and BG2 + 144) and 0x60AF (V: + 175) -- and FC37 uploads them to map rows 62-63, the rows BG3 V 496
   (channel 5, FF/B8F4) fetches on the lines channel 2 (FF/BAD8) puts in mode 2: 80-207. So screen columns 16-28 (x
@@ -1446,27 +1446,27 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
   78/A0/C8, the Form's convention, C2/CE6E). `shown` = the HP/MP C2/AFED last drew (it redraws on the build's second
   frame and in C2/B31C, not when C2/8E2D changes the sheet); `pop*` = C2/9016's digits (below).
   disasm/notes/menu2_item_rest.md.
-* **An all-party item's hands** (`src/menu.c`, above `for (int k = 0; k < 3; k++) {`).
+* **An all-party item's hands** (`src/core/menu/menu.c`, above `for (int k = 0; k < 3; k++) {`).
   An all-party item: C2/8AD5's task (slot 6, in place of the pinned hand's) and no nav hand. Every frame C2/8AFD steps
   three 2-bit counters $0DA3 / $0DA4 / $0DA5 (seeded 3 / 1 / 2) and toggles bit k of $0DA0 (seeded 02) when counter k
   wraps; a hand (tile 20, attr 30) is drawn for each member whose bit is clear, at its nav cell's x + 2 and the same
   y: C2/8B85 runs with A 16-bit, so its `LDA $9381,X / DEC A / XBA` is overwritten by the following `LDA $9380,X` (the
   pinned hand's C2/89FA, in 8-bit, keeps its y - 1). The nav hand ($0770) is still up on the task's first frame and
   gone after ($0D9B, above).
-* **The field-usable gate and the Shelter** (`src/menu.c`, above `static int g_mItemShelterGate = 0;           ...`).
+* **The field-usable gate and the Shelter** (`src/core/menu/menu.c`, above `static int g_mItemShelterGate = 0;           ...`).
   Item screen Use / Move / Organize (the ct-field-item-menu-use notes). Field-menu usable gate (C2/AB14): $7E7700[id]
   bit 1 (0x02). Consumables only (id >= 0xBC); the rest (equipment, key items, the battle-only Heal/Revive/Shelter)
   make the A press do nothing. C2/9969, the last step of C2/9875's $7700 build at every open: `LDA $0D34 / BEQ / LDA
   #02 / TRB $77C8` -- off a save point ($0D34 != 0, CtMenuSaveCanOpen's rule) the Shelter (C8) loses its field-usable
   bit. ctItemProp holds the table before that step (tools/gen/menu_itemuse.py takes C8's bit from $CC), so the step is
   applied here.
-* **The pick's store of $0DBF** (`src/menu.c`, above `void CtMenuItemPick(uint8_t* mem, int id) {`).
+* **The pick's store of $0DBF** (`src/core/menu/menu.c`, above `void CtMenuItemPick(uint8_t* mem, int id) {`).
   The pick's store of $0DBF, the first operand of C2/8ECC (C2/B0AB's dispatch, `JSR ($B0EE,X)`): the restore handler
   C2/B17F stores the constant B2 for an item with the HP bit and 8A without (`LDA #B2 / BIT $0DBD / BMI / LDA #8A /
   STA $0DBF`), the Power Meal's C2/B107 jumps there, and the Shelter's C2/B1F8 enters past the store (`JMP C2/B18B`),
   so its use runs C2/8ECC on whatever the visit's last pick left -- zero after C2/940D's fill. The Tabs' C2/B200 has
   its own loop and never reaches C2/8ECC.
-* **The Item preview's kept scroll (text continues a trailing comment)** (`src/menu.c`, above `case 2: ...`).
+* **The Item preview's kept scroll (text continues a trailing comment)** (`src/core/menu/menu.c`, above `case 2: ...`).
   entered yet), the list at its kept scroll $0416 (C2/9A4D zeroes it on a ribbon move unless $0D88, the cursor memory,
   is set: the ending route's e17 f29700, the list at MaidenSuit under the ribbon). The zeroing rebuilds nothing: the
   hover that stays up while the next tab builds is the list as it was BUILT (drawn from the ribbon's state kept at

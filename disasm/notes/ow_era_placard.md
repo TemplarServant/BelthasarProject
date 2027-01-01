@@ -5,7 +5,7 @@ Everything below was re-run and cross-verified; where a prior note was wrong thi
 
 ## 1. What the port had
 
-`src/field.c` drew the era indicator itself: a hand-written `eraIdx[8]` world → string map, a captured
+`src/app/field.c` drew the era indicator itself: a hand-written `eraIdx[8]` world → string map, a captured
 bitmap (`src/data/era_hud.h`) for world 0, and for **every other world** the era name stamped with the
 **dialogue font** inside a hand-drawn box, gated on `owIdle >= 84`. Nothing in the ROM does any of that.
 The "600 A.D." the user reported was that font fallback. Both the selection and the gate were invented.
@@ -114,10 +114,10 @@ The port's `owIdle >= 84` had the wrong mechanism and the wrong number.
 
 ## 5. What the port does now
 
-- `src/world.c` op 0x30 is `CtWorldAnimPtrForId(op[1])` = the ROM's own `$C3:E000[id]`, unguarded, over
+- `src/core/world/world.c` op 0x30 is `CtWorldAnimPtrForId(op[1])` = the ROM's own `$C3:E000[id]`, unguarded, over
   `ctOwAnimC3` — which was **already in the tree**, byte-for-byte `$C3:E000..FFFF`. `obAnimTbl` is gone.
 - `CtWorldAnimPiece(B, i, …)` walks the whole piece list.
-- `src/field.c` finds the class-`$0F63` attr-`$31` object, resolves its anim pointer back to an era id
+- `src/app/field.c` finds the class-`$0F63` attr-`$31` object, resolves its anim pointer back to an era id
   through the ROM's table (`CtWorldAnimIdForPtr`), walks the descriptor's pieces for the strip's span,
   and blits pixels captured per era id from the oracle's isolated OBJ layer
   (`tools/_gen_ow_placard.py` → `src/data/ow_era_placard.h`). `era_hud.h`, `eraIdx[]`, the dialogue-font

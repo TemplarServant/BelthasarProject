@@ -1,6 +1,6 @@
 # BATTLE END — victory celebration, party regroup, PC fallen/dead pose (GATO fight)
 
-Derives the three user-reported battle-**END** behaviors our `src/battle.c` is missing:
+Derives the three user-reported battle-**END** behaviors our `src/core/battle/battle.c` is missing:
 1. **Victory celebration** (*"at the end of the battle there should be a celebration animation if you win"*)
 2. **Party regroup walk** (*"marle ... should walk to the same position as crono, she is ending up a little to the side"*)
 3. **PC fallen/dead pose** (*"when a character dies, he should 'lie fallen on the ground' and he is vanishing"*)
@@ -266,7 +266,7 @@ forest FG foliage); the 3 prior poses unchanged (400/400, 397/397, 321/321) → 
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The return chain's stall on a sound post** (`src/field.c`). (under the rule each of these frames is one of the
+* **The return chain's stall on a sound post** (`src/app/field.c`). (under the rule each of these frames is one of the
   chain's C0/00EB waits: CtSceneReturnWaitFrame, see the ack) A segment whose sound post waits on the SPC (C0/0330's
   C0/595C: obj0's slot 1 re-posts the room's song, `EC 11 ..`, C7/0A5A's counted poll) holds the chain there: no
   C0/00EB ends those frames, so no leg advances and no wait's work (C0/881E, C0/00DE's flip) runs. MEASURED on the
@@ -275,12 +275,12 @@ forest FG foliage); the 3 prior poses unchanged (400/400, 397/397, 321/321) → 
   ran the rest of the chain two frames early (the torches a step off, then obj0's ambush and the fight's places 1-2
   px). The poll is INSIDE the segment, before its C0/00EB: the cartridge's `$0153` stays 00 on f3012-f3013 (no C0/00DE
   flip, no tile step) and the wait ends the segment on f3014.
-* **The return's reload, the non-rule path** (`src/field.c`). ...and the reload is not free (sequence_table.md 11.10):
+* **The return's reload, the non-rule path** (`src/app/field.c`). ...and the reload is not free (sequence_table.md 11.10):
   C0/18C1 -> C0/0283 -> C0/0304: C0/A33B (the map, decompressed and built again), C0/00EB, C0/09DD, C0/00EB, C0/0A14,
   C0/56D4, C0/0330 (C0/595C), C0/A712, C0/00EB. The work is priced on the load's clock (ct_lz_return_cost) and the
   four counted frames (three C0/00EB, C0/0330's own) are added; the event VM does not tick until it is paid. Not
   ported on this (non-rule) path: the camera steps of the C0/00EB ticks inside it.
-* **The return's five waits under the rule** (`src/field.c`). Under the rule (NMI-on work never costs frames; see
+* **The return's five waits under the rule** (`src/app/field.c`). Under the rule (NMI-on work never costs frames; see
   docs/DECISIONS.md): C0/0304's reload is CPU work with the NMI on, and what is left of the return is the chain's own
   waits. C0/18B9 (the ack) `JSR C0/0283` -> C0/0304 calls C0/00EB four times (C0/0319, C0/0327, C0/0340 and the gate's
   `BRL C0/00EB`: C0/0365 for a scripted battle, C0/038C after the regroup; C0/5B1F has no wait) and C0/18C1's tail a
@@ -289,7 +289,7 @@ forest FG foliage); the 3 prior poses unchanged (400/400, 397/397, 321/321) → 
   iteration after the fifth wait: the ack's frame carries the first C0/00EB and the VM stands still four frames.
   (C0/0283's other arms, the game over C0/0298 and the run-off's reload C0/02CD, do not reach C0/0304 and keep the
   count above.)
-* **The IRQ against the return's flips** (`src/field.c`). ...and the field's IRQ (C0/ECCC at line 211: FD/E022's tile
+* **The IRQ against the return's flips** (`src/app/field.c`). ...and the field's IRQ (C0/ECCC at line 211: FD/E022's tile
   step when $0153 bit 0 is set) lands before a wait's C0/00DE flip in the three segments that carry the reload's heavy
   work (the ack's: C0/0905, C0/A33B; C0/0327's: C0/09DD; C0/0340's: C0/56D4 + C0/595C + C0/A712), each past line 211's
   ~288k cycles from its frame's start, and after it in the gate's (C0/2B78) and C0/18CA's (C0/28E1 + C0/E935): the

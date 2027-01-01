@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""What is drawn over the picture during play: the touch buttons (src/touchpad.c, src/overlay.cpp) and a notice.
+r"""What is drawn over the picture during play: the touch buttons (src/platform/touchpad.c, src/platform/overlay.cpp) and a notice.
 
     python tools/touch_draw_check.py [--keep DIR]
 

@@ -151,10 +151,10 @@ claim it", and the port writing somewhere else is not the same as the port not w
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **The byte census (ct_vm.c)** (`src/ct_vm.c`, above `static int wmIsStack(uint32_t a) { return a >= 0x7E0508u && a < 0x7E0700u; }`):
+* **The byte census (ct_vm.c)** (`src/core/room/ct_vm.c`, above `static int wmIsStack(uint32_t a) { return a >= 0x7E0508u && a < 0x7E0700u; }`):
 
   ```
   The byte census: lists the unmodelled bytes (the oracle changed them, the port never claims them) on the

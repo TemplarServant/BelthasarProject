@@ -197,7 +197,7 @@ Both peak **exactly 2 frames after their slash's STRIKE pose** (A+20 / A+60), co
 hurt pose only (`CE/D47D`, no `50`); beat B = the same + the single `50` ShowDamage (`CE/D428`) whose
 popup lives 58 f. So: **the crit is ONE damage application (×2 value) presented as two visual beats.**
 
-⚠ **Correction to `battle_facing_engine.md` ADDENDUM-CRIT / `src/battle.c:3583`:** the claim "Beat B:
+⚠ **Correction to `battle_facing_engine.md` ADDENDUM-CRIT / `src/core/battle/battle.c:3583`:** the claim "Beat B:
 NOTHING here — the 14-HP Hetake died at slash A" is **wrong on this state**. The Hetake is alive until
 f202, the role-3 IP runs the whole beat-B block (`CE/D42A` f117 → `6A` f125), and the beat-B wash
 **does** fire (peak 107.4 @f118). The shipped `battleAlive()` gate on the beat-B effects is unfounded —
@@ -214,13 +214,13 @@ Measured, not assumed — `CT_BATTLE_CRITRATE=255 CT_BATTLE_ROUTETRACE=1 CT_BATT
 * FOREST `--scene 19 --battletest saves/battle_re/forest_pre.raw.wram`
   (`CT_BATTLE_SCRIPT="n:20,a:1,n:3,a:1,n:400"`): dispatch f198; leap f222-f228 (rel 24-30) → **A = 30**.
 
-**The crit leap DOES arm on every dispatch path** — `battleOpenAction` (`src/battle.c:3291` reset, `:3292`
+**The crit leap DOES arm on every dispatch path** — `battleOpenAction` (`src/core/battle/battle.c:3291` reset, `:3292`
 `battleComputeDamage`, `:3312` `battlePcAtkArm`), `battleDispatchScheduled` (`:3370` reset, `:3400`
 compute, `:3404` arm) and `battleArrive` (`:2918`/`:2919`/`:2930`, enemy-only so the arm is a no-op) all
 set `h->actCrit` **before** `battlePcAtkArm`. The hypothesised "arm bails →
 `pcAtkMvCritLeap`=0 → return at rel 60" is **REFUTED for both pinned fights**: `pcroute` shows `arr=1`
 and a live leap in each (GATO f223, forest f228), and the second GATO crit (f1171, GATO having walked
-closer) still arms with a 1-step 4 px leap. The bail-out `src/battle.c:2360`
+closer) still arms with a 1-step 4 px leap. The bail-out `src/core/battle/battle.c:2360`
 (`if (!arrived || (ax==hx && ay==hy)) return;`) never fired here — the sim advances a constant 4 px per
 phase so it cannot step over the box, and the 64-guard covers 256 px. (It is *not* provably dead in
 general: the ROM's 8 px-quantized atan2 bearing could drift laterally past the box on a very long leap.
@@ -250,9 +250,9 @@ CT_BATTLESHOT_AT=310 build/Belthasar.exe --assets ct_assets.dat --battletest sav
   -> pcatk f310 pose=-1 idx=0x54 foot=(134,136) arr=(134,124) fac(a0,s0,r1) CRIT
 ```
 f310 = rel 115 = **mid-return** (home 144, arrival 124, foot 136) and the drawn assembly is **0x54 = the
-SECOND-SLASH STRIKE pose**. Because `ctAnimengCronoCritPose()` is dispatch-keyed (`src/field.c:3353`,
+SECOND-SLASH STRIKE pose**. Because `ctAnimengCronoCritPose()` is dispatch-keyed (`src/app/field.c:3353`,
 `h->frames - h->actStart`) the 0x54 window runs rel 89→121, while `battlePcAtkTick` starts the home
-slide at rel 114 (`src/battle.c:2410-2411`). So Crono **slides home holding the second-slash strike
+slide at rel 114 (`src/core/battle/battle.c:2410-2411`). So Crono **slides home holding the second-slash strike
 pose**, reaches home at rel 119, and only at rel 121 switches to the recover pose 0x8B — i.e. the second
 slash visibly *finishes after he is back in position*. Canonically the recover pose is published at
 A+90 = rel 118 **before** the travel begins at A+94 = rel 122; the slash pose is never on screen during
@@ -278,14 +278,14 @@ the leap length too (the popup already emerges from the span at `span − 63`, s
 **No scene gates, no new heuristics.** The single change is: *re-anchor the crit ladder, the return, the
 snap and the span to the LEAP ARRIVAL frame that `battlePcAtkArm/Tick` already computes.*
 
-### 5.1 Host state (`src/battle.h`)
+### 5.1 Host state (`src/core/battle/battle.h`)
 Add two ints next to the existing `pcAtkMvCritLeap` block:
 * `int pcAtkArrRel;`  — the arrival frame **relative to `actStart`** (`A`). Set at the arm (5.2), and
   re-asserted by the tick on the frame `pcAtkMvArrived` flips to 1.
 * `int pcAtkRetEndRel;` — `R`, set when the return step counter reaches 0 (the last travel frame).
   Until the return arms, `R = INT_MAX` (the R-keyed steps simply do not fire).
 
-### 5.2 `battlePcAtkArm` (`src/battle.c` ~L2344-2367) — compute `A` deterministically at dispatch
+### 5.2 `battlePcAtkArm` (`src/core/battle/battle.c` ~L2344-2367) — compute `A` deterministically at dispatch
 The crit branch already simulates the trig leap and yields the arrival `(ax,ay)`. After it succeeds:
 ```
 int dom = max(abs(ax - hx), abs(ay - hy));           // dominant-axis leap distance
@@ -298,13 +298,13 @@ Cited: cap1 dominant 28 px → 7 travel frames → A=30 (f26→f56); cap2 domina
 **Zero-travel / already-adjacent crit (explicitly requested).** The ROM has **no bail-out**: the base
 script always executes `1E 2B` → `98 02 28`, and an op-98 with zero distance retires with `$ABFE`=0
 steps, so the block pops immediately and `A` collapses to its floor. Therefore replace
-`src/battle.c:2360`'s `if (!arrived || (ax == hx && ay == hy)) return;` (which today leaves
+`src/core/battle/battle.c:2360`'s `if (!arrived || (ax == hx && ay == hy)) return;` (which today leaves
 `pcAtkMvActive=0`, so **no return op ever runs**) with: keep `pcAtkMvActive = 1` and
 `pcAtkMvCritLeap = 1` with `arrX/arrY = hx/hy` and `pcAtkArrRel = CT_CRONO_CRIT_LEAP0` (= 23, i.e.
 `dom/4 = 0`). The ladder, the `98 02 19` home slide (a 0-step no-op) and the `1B 19` snap all still run,
 byte-consistent with the script. ⚠ The exact floor for `dom == 0` (23 vs 24) is **UNMEASURED** (see OPEN).
 
-### 5.3 The pose ladder (`src/data/animeng_e4_pc.h` `ctAnimengCronoCrit`, `src/field.c:3292/3353`)
+### 5.3 The pose ladder (`src/data/animeng_e4_pc.h` `ctAnimengCronoCrit`, `src/app/field.c:3292/3353`)
 Replace the single dispatch-relative table with a **three-anchor** table (same E3 ids, same window/entry
 mapping in `battleAttackRender` — that part is already correct and is re-confirmed by cap1's facing-2
 instances 5A/5B/5C = win 0xC4 ent 0/1/2, 5D/5E = win 0xC8 ent 0/1, 8F = win 0x38 ent 1, 4B = win 0x38
@@ -326,7 +326,7 @@ ent 0):
 `ctAnimengCronoCritPose` becomes `(rel, A, R)` → pick the last step whose resolved absolute rel ≤ `rel`
 (the three anchors are monotone by construction because `A+90 < A+94 ≤ R+2`).
 
-### 5.4 The strike / flash events (`battleAdvanceAction`, `src/battle.c:3477` and `:3574`)
+### 5.4 The strike / flash events (`battleAdvanceAction`, `src/core/battle/battle.c:3477` and `:3574`)
 * `CT_CRONO_CRIT_STRIKE` 50 → **`A + 20`** (pose) — keep the existing single "strike" event (hurt-flash +
   knock + wash 1) on it; the wash's measured peak is A+22, i.e. the existing 2-frame render lag is
   already right.
@@ -334,9 +334,9 @@ ent 0):
   (`CE/D42A` `69 00`, role-3 IP f117) and closes at **A+69** (`6A`, f125). Beat A's victim flash opens at
   **A+17** and closes at **A+25** (role-3 IP `CE/D47D` region, f74-f81) — matches the already-pinned
   "pal4 pulse A at rel 47-55".
-* Drop the `battleAlive()` gate on the beat-B effects (`src/battle.c:3582-3585`) — §3.2.
+* Drop the `battleAlive()` gate on the beat-B effects (`src/core/battle/battle.c:3582-3585`) — §3.2.
 
-### 5.5 The return + the snap (`battlePcAtkTick`, `src/battle.c:2408-2431`)
+### 5.5 The return + the snap (`battlePcAtkTick`, `src/core/battle/battle.c:2408-2431`)
 * `CT_CRONO_CRIT_RETURN` 113 → **`A + 92`** = the frame the op-98 home slide ARMS (IP `CE/D781`, cap1
   f148, cap2 f172).
 * Insert the canonical **2-frame arm→move gap**: the first position change is **`A + 94`** (cap1 f150,
@@ -349,13 +349,13 @@ ent 0):
   (IP `CE/D792`, cap1 f173 = 147, cap2 f200 = 153). `battleAttackRender`'s `retFac`/idle facing already
   models this; only the R-anchored switch frame moves.
 
-### 5.6 The span (`battleActionSpan`, `src/battle.c:2034/2671`)
+### 5.6 The span (`battleActionSpan`, `src/core/battle/battle.c:2034/2671`)
 `CT_SPAN_PC_CRIT` 177 → **`h->pcAtkArrRel + 146`** for `$9877==0x01`. Evidence: cap1 A=30 → 176
 (f26→f202), cap2 A=33 → 179 (f47→f226). Keep the existing universal decomposition — it stays exact:
 `span = WINDUP + 58 + 5` with `WINDUP = A + 83` (the `50` ShowDamage / popup birth: cap1 rel 113, cap2
-rel 116), so the late-popup spawn at `spanRel − 63` (`src/battle.c:3595`) needs **no** change.
+rel 116), so the late-popup spawn at `spanRel − 63` (`src/core/battle/battle.c:3595`) needs **no** change.
 Ordering note: `battleActionSpan` runs *after* `battlePcAtkArm` on every dispatch path
-(`src/battle.c:3312`/`:3314`, `:3404`/`:3409`, `:2930`/`:2932`), so `pcAtkArrRel` is available.
+(`src/core/battle/battle.c:3312`/`:3314`, `:3404`/`:3409`, `:2930`/`:2932`), so `pcAtkArrRel` is available.
 
 ### 5.7 Re-pin
 `field-battle-crit-x2`, `crit-leap-mid`, `crit-beatB-dead-suppressed` and every crit render canary shift:
@@ -394,7 +394,7 @@ third leap distance** was added, plus an independent fb sweep of both washes on 
 
 ### V.0 — the §1 cap1 command does NOT run as written (finding)
 
-`--input "(100:8,0:8)x16"` is not a supported grammar. `runMonitor` (`src/main.c:4559-4571`) parses with
+`--input "(100:8,0:8)x16"` is not a supported grammar. `runMonitor` (`src/verify/main.c:4559-4571`) parses with
 `strtol(p,&p,16)`; on the leading `(` strtol consumes nothing, so `p` never advances → **infinite loop
 running button 0x0000 forever**. Run verbatim it never dispatches the crit (first `$A013` 0→1 at f106 with
 `$9877`=0x14, IP in bank **CD**, and the run does not terminate). Everything below uses the explicit
@@ -481,7 +481,7 @@ arrival sync (`CE/03F6` at A+2), but enters beat B off a `23 01` sync to role-0'
 §3.1's mean-lerp percentages are method-dependent and should not be re-used as intensities.)
 
 **(d) §4's engine-side delta row is wrong about our own code.** `battlePcAtkTick` arms **and** takes the
-first 4 px step in the same tick (`src/battle.c:2410` arm, `:2419` step, no gap) — §5.5 says this
+first 4 px step in the same tick (`src/core/battle/battle.c:2410` arm, `:2419` step, no gap) — §5.5 says this
 correctly, but §4's table says "arm 113, travel 114-118". Our first travel frame is rel **113**, so the
 "8 f / 15 f EARLY" deltas are each one frame off.
 
@@ -514,7 +514,7 @@ leap: `A = CT_CRONO_CRIT_LEAP0 + dom/4`).
 * The return: `CT_CRONO_CRIT_RETURN 113` (dispatch-relative) → **arm A+92, first move A+94**
   (`CT_CRONO_CRIT_RET_ARM` + `CT_CRONO_CRIT_RET_GAP`), snap held **R+8** (`CT_CRONO_CRIT_SNAP_HOLD`).
 * Span 177 → **A + 146** (`CT_CRONO_CRIT_SPANEND`).
-* The pose ladder in `src/field.c` became a THREE-ANCHOR table (`ctCronoCritLadder`: dispatch / A / R) with
+* The pose ladder in `src/app/field.c` became a THREE-ANCHOR table (`ctCronoCritLadder`: dispatch / A / R) with
   the verifier's corrected offsets **A+4 / A+19 / A+32 / A+44 / A+59**, `0x8B` A+90, `0x47` R+2, `0xC6` R+19.
 * The zero-travel bail-out at the old `battle.c:2360` is GONE: the ROM has no bail (the base script always
   runs `1E 2B`), so an already-adjacent crit now keeps the route armed with `A = LEAP0`. That bail was the
@@ -533,7 +533,7 @@ oracle evidence that exists for it.
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **`CtCronoCritStep`**
 
@@ -548,7 +548,7 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
 ## Source notes (moved out of the source, 2026-12-10)
 
 
-* **The crit leap's block** (comment in `src/battle.c`). The crit script's `1E 2B` super is CE/D795 = `0C | 02 26 | D0
+* **The crit leap's block** (comment in `src/core/battle/battle.c`). The crit script's `1E 2B` super is CE/D795 = `0C | 02 26 | D0
   | 98 02 28 | D1 | 1F` -- speed 4, loop the windup anim, hide the shadow, slide to resolver mode 0x28, show the
   shadow, pop. Mode 0x28 is C1/780B's weighted point (2*self + 6*victim) >> 3 (CC/FB7F idx 4), and the slide is the
   same C1/6299 -> CF/F113 law every move op uses (battleSlideArmSteps). There is no box test in it (CF/F130-F193: the

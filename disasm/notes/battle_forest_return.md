@@ -544,8 +544,8 @@ ROM's own no-follower branch), no unconditional enemy hiding.
 
 # IMPLEMENTATION ADDENDUM 2026-07-12 (post-AD.5) — SHIPPED; one mechanism refinement found in-engine
 
-AD.5 is implemented (src/ct_vm.c `CtSceneBattleRemoveObj`/`CtSceneBattleReturn` + `ct_regroup.h` baked from
-C0/5D37/5D50/5D68; src/field.c fieldBattleFinish epilogue — dead-mark via the `$AF02!=FF || deadStanding`
+AD.5 is implemented (src/core/room/ct_vm.c `CtSceneBattleRemoveObj`/`CtSceneBattleReturn` + `ct_regroup.h` baked from
+C0/5D37/5D50/5D68; src/app/field.c fieldBattleFinish epilogue — dead-mark via the `$AF02!=FF || deadStanding`
 persist test, alive-restore + PC tile-snap from staging + arena origin, then the resume CALL). Validated:
 interactive forest MASHA victory → `returnprobe: f1100 explore=1 placed=2 placed_enemies=0` (deterministic
 ×2, pinned as `field-battle-forest-return`); GATO persists (alive-restore path, zero id checks).
@@ -583,7 +583,7 @@ bytes. Check field-picture-removed-enemy-shown-again-is-drawn-vs-cartridge.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/field.c` (the battle's return to the field).
+Detail that stood as comments in `src/app/field.c` (the battle's return to the field).
 
 * **The battle tail.** The C0/18B9 ack (TRB $17 bit 0 + TSB $18 bit 0) and the C0/0283 outcome dispatch on $7F01EC. It
   runs on the frame the battle ends: headless right after the synchronous CtBattleRun, interactive at the consumer
@@ -670,10 +670,10 @@ Detail that stood as comments in `src/field.c` (the battle's return to the field
   bounds. ct_lz_map_to_wram gave 0 there; it reads on now, as the load's price already did (field_load_cost.md), and those
   cells are not vouched for (move.c g_ctMapVouch). The check's page is A5 from `$7E:3000` up, so a 0 shows.
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **The dead mark is not `dead` (CtSceneBattleRemoveObj)** (`src/ct_vm.c`, above `void CtSceneBattleRemoveObj(CtScene* sc, int obj) {`):
+* **The dead mark is not `dead` (CtSceneBattleRemoveObj)** (`src/core/room/ct_vm.c`, above `void CtSceneBattleRemoveObj(CtScene* sc, int obj) {`):
 
   ```
   battle_forest_return.md AD.3c: the battle epilogue's dead mark. Marks a battle enemy's field object removed: the
@@ -685,7 +685,7 @@ and points here.
   `$0F00` 80 by C0/A8F5, and they rise on the screen; with `dead` set they stayed off it (1199 px on f18900).
   ```
 
-* **C0/07ED-080C, the two bytes of the dead mark** (`src/ct_vm.c`, above `w8(sc->mem, 0x7E1A81 + (uint32_t)obj * 2, 0x00);                       // C0/0809`):
+* **C0/07ED-080C, the two bytes of the dead mark** (`src/core/room/ct_vm.c`, above `w8(sc->mem, 0x7E1A81 + (uint32_t)obj * 2, 0x00);                       // C0/0809`):
 
   ```
   ...and the ROM's own dead mark, two bytes. C0/07ED-080C (m=1/x=0), the enemy epilogue:
@@ -698,9 +698,9 @@ and points here.
   0x80 would make a defeated enemy eligible again. Derived from the scan; not yet checked on a two-battle capture.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The engine's own programs in the script image (C0/5CEC)** (`src/ct_vm.c`, above `size_t sysHi = 0x1786, cap = ((size_t)rawLen + 8 > sysHi ? (size_t)rawLen + 8 : `):
+* **The engine's own programs in the script image (C0/5CEC)** (`src/core/room/ct_vm.c`, above `size_t sysHi = 0x1786, cap = ((size_t)rawLen + 8 > sysHi ? (size_t)rawLen + 8 : `):
 
   ```
   The engine's own programs in the script image at their ROM addresses. After the script is decompressed

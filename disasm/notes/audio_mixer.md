@@ -132,7 +132,7 @@ of this sample bends this voice's step by up to about +-100%.
 
 ## 9. The proof: sample-exact against snes/dsp.c
 
-**The capture** (`CT_MIXER_CAPTURE=<file>` on Belthasar, src/audio.c; hooks NULL by default in snes/apu.c and
+**The capture** (`CT_MIXER_CAPTURE=<file>` on Belthasar, src/audio/audio.c; hooks NULL by default in snes/apu.c and
 snes/dsp.c). Binary, little-endian: `CTMX`, u32 version 1, then records:
 
 | record | content |
@@ -186,7 +186,7 @@ RAM at the gato battle's segment end; all the others by the first run's samples.
 The mixer has no APU: the host says how many samples to make. `ct_mixer_clock_frame(&clock, oddFrame)` gives the samples
 of one displayed frame in exact integers: samples = master cycles x 32,040 / (1364 x 262 x 60) = master x 267 / 178,684;
 an even field (357,368 master cycles) is exactly 534 samples, an odd one 4 master cycles shorter (line 240's short line,
-snes.c; memory spc-phase-sensitivity), so now and then a frame holds 533. Today src/audio.c gets the same rate from the
+snes.c; memory spc-phase-sensitivity), so now and then a frame holds 533. Today src/audio/audio.c gets the same rate from the
 vendored SPC's cycle count (17,088 / 17,087.81 APU cycles a frame, run in whole opcodes with a carry), so the per-frame
 counts can differ by one sample at a frame boundary while the long-run count is the same; switching Belthasar to the
 mixer (step 5) decides which clock feeds it, and the timing of each register write within the frame comes from the

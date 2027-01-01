@@ -42,7 +42,7 @@ output; every frame number is an oracle `--monitor` row. Probe = `ct_probe.exe` 
 6. **The poses** all come from the shared PC pose engine (`C1/424C`): `$967B = E4[ptrA + facing*stride +
    animId*4 + cursor]`, `dwell = E4[ptrB + animId*4 + cursor]` (0 = end of run). Cyclone's spin pose = animId
    **0x33** → Crono window `E4/30CC` = `7F 80 B7 81`, dwells `E4/A8CC` = `04 04 04 04` — **oracle-measured
-   identical**. Our engine ALREADY has this reader: `CtBattlePcWinPose()` (`src/battle.c:287`).
+   identical**. Our engine ALREADY has this reader: `CtBattlePcWinPose()` (`src/core/battle/battle.c:287`).
 
 ---
 
@@ -272,7 +272,7 @@ that satisfies all measured (animId, facing, pose) triples.
 | `26 0E 02` | 0x0E | **0x38**, entry **1** | `49 8D 8E 49` → holds `8D` | `08 08 08 08` |
 | `06 03` | 0x03 | **0x0C** | `C6 4F C7 4F` (the idle bob) | `05 05 05 05` |
 
-**This CLOSES the `CtBattlePcIdleWin` "ptrB decode is OPEN" note (`src/battle.c:283`)**: the dwell is
+**This CLOSES the `CtBattlePcIdleWin` "ptrB decode is OPEN" note (`src/core/battle/battle.c:283`)**: the dwell is
 `E4[ptrB(char) + winOff + entry]`, facing-independent, terminator `0x00`.
 ⚠ The *observed* cadence equals the table byte only when the `C1/424C` round-robin is uncontended: forest =
 a clean 4f per pose; the GATO fight showed 6/4/5/7 before settling to 4 (the `$A012`/`$A21F` lattice, the
@@ -355,23 +355,23 @@ approach target and the spin centre follow the confirmed primary — no fixed co
 
 ## 5 — WHAT OUR ENGINE DOES INSTEAD (and why the user sees only the FX)
 
-1. **No route is armed for a tech.** `src/battle.c:3404`
+1. **No route is armed for a tech.** `src/core/battle/battle.c:3404`
    ```c
    if (techId == 0 && itemId == 0) battlePcAtkArm(h);   // "a PC tech/item has NO melee run-up"
    ```
-   `battlePcAtkArm` (`src/battle.c:2333`) is therefore never called for Cyclone → `pcAtkMvActive = 0`,
-   `mvLiveX[0]/mvLiveY[0]` never move. `battlePcAtkTick` (`src/battle.c:2370`, called at
-   `src/battle.c:3483`) returns immediately. **This is the root cause of "he is not even leaving his
+   `battlePcAtkArm` (`src/core/battle/battle.c:2333`) is therefore never called for Cyclone → `pcAtkMvActive = 0`,
+   `mvLiveX[0]/mvLiveY[0]` never move. `battlePcAtkTick` (`src/core/battle/battle.c:2370`, called at
+   `src/core/battle/battle.c:3483`) returns immediately. **This is the root cause of "he is not even leaving his
    position".** The comment's premise ("the CE presentation is the T3 boundary") is now refuted: the CE
    script's travel ops are the SAME `98`/`1B`/`49`/`11`/`99`/`9B` family already ported for the physical.
-2. **Even a moved live foot would not render.** `battleStanceRender` (`src/field.c:2135`) draws every PC
+2. **Even a moved live foot would not render.** `battleStanceRender` (`src/app/field.c:2135`) draws every PC
    seat at the **STAGED** foot `mem + 0x29B0 + seat*5` (`16*r[0]+r[2]`), never at `h->mvLiveX/Y`; only
-   `battleAttackRender` (`src/field.c:3306`) reads the live foot, and it early-returns unless
+   `battleAttackRender` (`src/app/field.c:3306`) reads the live foot, and it early-returns unless
    `h->fxAtkPose ∈ [0,6)` or `h->critAnim` — neither is set for a tech. So during Cyclone Crono is drawn
    by the stance/idle-bob layer, pinned at his seat, with the default stance pose.
 3. **No pose ladder.** Nothing selects animIds 0x1D/0x26/0x33/0x0E/0x03 for a tech, so his sprite never
    shows the spin frames (`0x7F/0x80/0xB7/0x81`) nor the recovery `0x8D`.
-4. **The FX are right, which is exactly why only they show.** `battleWhirlRender` (`src/field.c:3629`) draws
+4. **The FX are right, which is exactly why only they show.** `battleWhirlRender` (`src/app/field.c:3629`) draws
    the pinned oracle fixture at `rel ∈ [60, 201)` (`src/battle_fx_whirl.h:16`) with the fixture's own
    absolute (x,y) — captured from the oracle, i.e. **around the victim**, where Crono is supposed to be.
    Our Crono stays at his seat → the whirl plays alone in the middle of the arena.
@@ -389,7 +389,7 @@ interpreter that already drives the physical. Nothing below is keyed on a tech i
 
 ### (a) Arm the route for a TECH — a per-tech CHOREOGRAPHY, not a physical run-up
 
-Replace the physical-only gate at `src/battle.c:3404` with a dispatcher that arms *whatever the tech's
+Replace the physical-only gate at `src/core/battle/battle.c:3404` with a dispatcher that arms *whatever the tech's
 role-0 CE track says*. Minimum faithful shape (the ops Cyclone uses; all already have ported analogues):
 
 ```
@@ -418,9 +418,9 @@ already computed in `battleActionSpan`), walking the track with the op-length ta
 **`resolve(tt)`** must use the mode table already derived (`battle_ai_interp.md` §11b): mode 0 → the
 attacker's live foot (`mvLive[0]`); mode 3 → the **confirmed primary victim** `h->actTarget`'s live foot
 (the oracle's `$A014[3]`, proven §4.2); mode `0x19+seat` → the seat's staged home (`mem+0x29B0+seat*5`,
-`16*r[0]+r[2]` — the same read `battlePcAtkArm` already does at `src/battle.c:2341`).
+`16*r[0]+r[2]` — the same read `battlePcAtkArm` already does at `src/core/battle/battle.c:2341`).
 
-**The slide arm/tick is ALREADY in the engine** — `battlePcAtkTick`'s op-98 branch (`src/battle.c:2419`):
+**The slide arm/tick is ALREADY in the engine** — `battlePcAtkTick`'s op-98 branch (`src/core/battle/battle.c:2419`):
 `dom = max(|dx|,|dy|)`, `count = dom / speed`, per-frame accumulate `battleTrigMul(angle, speed)` with the
 `0x80` rounding seed. Generalise it to take `(goalX, goalY, speed)` and reuse it verbatim for every slide
 op (approach speed 4, the 8 legs speed 2, the return speed 4). Do **not** snap to the goal on arrival —
@@ -438,29 +438,29 @@ a table **generated by parsing that ROM range**, never from typed-in coordinates
 
 ### (c) Pose ladder — reuse `CtBattlePcWinPose`
 
-`src/battle.c:287` already implements `E4[ptrA(char) + facing*stride + winOff + entry]` with
+`src/core/battle/battle.c:287` already implements `E4[ptrA(char) + facing*stride + winOff + entry]` with
 `stride = (E4/2600[cid+1] − E4/2600[cid]) >> 2` (= 0x128 for Crono — matches the measured
 `$966E|$A2C8<<8`). So:
 - `winOff = animId * 4`; `entry` = the run cursor.
 - **dwell** (new, now derivable): `E4[ptrB(char) + winOff + entry]`, `ptrB = E4/2800[cid*2]`, terminator
   `0x00`; `03/06` = one-shot (park until the run ends), `02` = loop, `26 aa nn` = hold entry `nn-1`.
-  This closes the `CtBattlePcIdleWin` dwell TODO (`src/battle.c:283`).
+  This closes the `CtBattlePcIdleWin` dwell TODO (`src/core/battle/battle.c:283`).
 - Cyclone's ladder (from the script, §3): `06 1D`→win 0x74 · `06 26`→win 0x98 · `03 33`/`02 33`→win 0xCC
   entries 0..3 dwell 4 (loops through the whole spin) · `26 0E 02`→win 0x38 entry 1 · `06 03`→win 0x0C.
 
 ### (d) Render — let the tech draw Crono from the LIVE foot
 
-`battleStanceRender` (`src/field.c:2135`) must skip seat 0 while a PC tech animates (the same shape as its
+`battleStanceRender` (`src/app/field.c:2135`) must skip seat 0 while a PC tech animates (the same shape as its
 existing `cronoAtk` / `marleAtk` gates), and a tech render path (extend `battleAttackRender`,
-`src/field.c:3306`, or add a sibling) must blit `ctAnimengPcBlit(fb, charId, poseIdx, mvLiveX[0],
+`src/app/field.c:3306`, or add a sibling) must blit `ctAnimengPcBlit(fb, charId, poseIdx, mvLiveX[0],
 mvLiveY[0], pal)` with `poseIdx` from (c) and `facing` from the route's current stamp. The
-`battleCronoIdleRender` active-bob gate (`src/field.c:3751`) needs the same exclusion.
+`battleCronoIdleRender` active-bob gate (`src/app/field.c:3751`) needs the same exclusion.
 Optional fidelity: the render Y may add `$A4AF` (§2.2) — a ±1..4px hop; it is derived but small, and can be
 deferred to OPEN **C4** without affecting the report.
 
 ### (e) Timing / span
 
-- Keep `CT_SPAN_PC_TECH_CYCLONE = 313` (`src/battle.c:2050`): it IS the GATO ledger's f438→f751 and the
+- Keep `CT_SPAN_PC_TECH_CYCLONE = 313` (`src/core/battle/battle.c:2050`): it IS the GATO ledger's f438→f751 and the
   choreography above fits inside it exactly (return snap at rel 217, popup rel 227, idle rel 238).
 - Anchor every route/pose step on `rel = h->frames − h->actStart` using the §4.1 GATO table, since that is
   the arena all the pinned checks use. The **true** span is emergent (forest = 318) — see OPEN **C2**.
@@ -564,7 +564,7 @@ items in the second table must be fixed before code is written.
 exactly `26 aa 01`. Measured: `06 1D` 091A->091C in **2 f** (f411->f413) although anim 1D's entry-0 dwell
 is `0A`; `06 03` 0944->0946 in **2 f** (f638->f640) although anim 03 is 4 entries x 5 f; while the true
 one-shot `03 33` (`C1/4E22`, latch `$A145` — a variable the tick never touches) parked **21 f**
-(f617->f638). Our own source already states this: `src/battle.c:2518  // 04/05/06 aa play first-frame only`.
+(f617->f638). Our own source already states this: `src/core/battle/battle.c:2518  // 04/05/06 aa play first-frame only`.
 Section 1.2's "play anim, WAIT" annotations and implSpec (4)/(c) "op 03/06 = one-shot, park until the run
 ends" are WRONG and would add about 9 f at `06 1D` plus about 18 f at `06 03`, drifting the whole ledger.
 
@@ -590,10 +590,10 @@ not 3) and GATO's live foot is `$1D0C[6]/$1D23[6] = (136,113)`. The approach lan
 `rel` in `[60, 202)` -> **last drawn rel = 201**, not 200. Section 5.4 / 6(f) / the summary's "60 + 141 ->
 rel 200" is wrong (the conclusion survives: the last drawn frame IS the teardown frame).
 
-**V6. "`battleAnimOpLen` has `DA = 2`" is FALSE of our code.** `battleAnimOpLenRom` (`src/battle.c:2483`)
+**V6. "`battleAnimOpLen` has `DA = 2`" is FALSE of our code.** `battleAnimOpLenRom` (`src/core/battle/battle.c:2483`)
 scans C1/7579 for `A9 nn 4C BB 75`, hits `A9 01 4C BB 75` at C1/75B6 with no earlier `4C/60/6B`, and
 returns **1** — `battleAnimOpLen` returns that and never reaches the fallback switch, so
-`case 0x7579: return 2;` (`src/battle.c:2547`) is DEAD CODE. The stale `DA=2` pin lives in
+`case 0x7579: return 2;` (`src/core/battle/battle.c:2547`) is DEAD CODE. The stale `DA=2` pin lives in
 `battle_ai_interp.md` section 13b (a NOTE), not in the parser. There is **no live parse bug**; do not
 "fix" `battleAnimOpLenRom`.
 
@@ -612,7 +612,7 @@ both run that frame).
 
 # IMPLEMENTATION ADDENDUM (session 24) — SHIPPED
 
-A general **CE role-0 route interpreter** landed in `src/battle.c` (`battleTechOpLen` /
+A general **CE role-0 route interpreter** landed in `src/core/battle/battle.c` (`battleTechOpLen` /
 `battleTechRouteParse` / `battleTechRouteArm` / `battleTechRouteTick` / `battleTechPoseTick` /
 `battleTechResolvePt` / `battleTechSlideArm`), armed from `battleDispatchScheduled` for any PC tech. The
 track is PARSED from the ROM at dispatch (header `CD/5EF0[$9877*2]`, role-0 = `ROM16[header+4]`, `1E ss`
@@ -781,7 +781,7 @@ see sequence_table.md 9.29). GATO: the approach is 6 steps, not the ledger's 7, 
 ## Source notes (moved out of the source, 2026-12-10)
 
 
-Detail that stood as comments in `src/battle.c` over the slide and its hop.
+Detail that stood as comments in `src/core/battle/battle.c` over the slide and its hop.
 
 * **The linear slide's arithmetic (battleSlideArmSteps).** The unit step is normalised on the dominant axis, not the
   Euclidean length (sec. 4.1/4.2), and the count truncates, so a slide can stop short (the script's `1B 19` snap then

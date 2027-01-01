@@ -1,4 +1,4 @@
-"""The frames between two frames (src/motion.c CtMotRaster, a mod) put each layer back at its own level.
+"""The frames between two frames (src/mods/motion.c CtMotRaster, a mod) put each layer back at its own level.
 
 With nothing moved, a frame redrawn from its own owners must be the frame itself: a sprite painted back over what covers it
 shows here, on every frame, moving or not (CT_MOTSTILL=1). And where a sprite is seen through the map (mixed in under its

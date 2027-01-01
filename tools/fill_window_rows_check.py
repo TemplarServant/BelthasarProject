@@ -8,7 +8,7 @@ Two cases on the Telepod's warp (scene 8): (1) above the lowered dialogue box, n
 screen -- channel 5's table gives a box's 2n lines one word ($1534 / set B $1536, field_hdma_tables.md modes 1/2), the
 box's window, which takes BG1/BG2 off the whole line, and the lowered box (fillBoxBegin) leaves the top of its band to
 the picture; (2) the gate's iris stays on its gate where the field holds its origin (fillHold: the map and the objects a
-line lower than the SNES's, which would leave the window rows on the SNES's lines). src/field.c fieldCh5Rows /
+line lower than the SNES's, which would leave the window rows on the SNES's lines). src/app/field.c fieldCh5Rows /
 fillWinRowsHold. Regression check: options-fill-bottom-lines-window-rows-follow-the-picture.
 
 And (3), scene 1 with `FF 9A`'s circle armed ($0139 = 09 poked at frame 150; loc 001's own script uses the op): the window on

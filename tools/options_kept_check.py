@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""An option changed in the F1 window is in the file while the window is still open (src/settings.c CtSettingsKeep).
+r"""An option changed in the F1 window is in the file while the window is still open (src/platform/settings.c CtSettingsKeep).
 
     python tools/options_kept_check.py
 

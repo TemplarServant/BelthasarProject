@@ -1,6 +1,6 @@
 # The object LOADER — what populates the animation tree's inputs
 
-Derived 2026-07-31. This is the routine family that blocks wiring `src/move.c` into `field.c`: the
+Derived 2026-07-31. This is the routine family that blocks wiring `src/core/room/move.c` into `field.c`: the
 whole `C0/CAD9` tree is byte-exact but reads WRAM tables the live engine never fills. **Not ported.**
 
 ## The four ROM tables it reads
@@ -291,9 +291,9 @@ base pointers, `$71`/`$73`, run `C0/4590` to its RTS and compare `$1100`/`$1101`
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `h.ip = CtObjLoad(r, rom, romLen, idx, ip, 4) & 0xFFFF;`:
+* `src/core/room/move.c`, above `h.ip = CtObjLoad(r, rom, romLen, idx, ip, 4) & 0xFFFF;`:
 
   ```
   C0/4590: load an NPC. The handler is LDA #04 / JSR C0/4557, and the rest is the object loader CtObjLoad (the
@@ -306,7 +306,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   $E4:F600, three bytes, an inline OBJ-slot allocation, a CMP #F8 early-out at 477A, JSR C0/E12A).
   ```
 
-* `src/move.c`, above `static int ctLoaderWalk(uint8_t* r, const uint8_t* rom, int romLen, int idx, int id, int recBase,`:
+* `src/core/room/move.c`, above `static int ctLoaderWalk(uint8_t* r, const uint8_t* rom, int romLen, int idx, int id, int recBase,`:
 
   ```
   The descriptor walk, shared by the NPC loader (C0/45A3-4620), the PC loader (C0/449B-4518) and op 0x83 (C0/46E4).
@@ -316,9 +316,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   Returns the record's flat ROM offset (the NPC tail's dedup key).
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **Ops 0x81/0x82/0x83: the per-object WRAM the loaders write** (`src/ct_vm.c`, above `static const uint8_t* gEnemyRecTab; static int gEnemyRecLen;`):
+* **Ops 0x81/0x82/0x83: the per-object WRAM the loaders write** (`src/core/room/ct_vm.c`, above `static const uint8_t* gEnemyRecTab; static int gEnemyRecLen;`):
 
   ```
   ---- Ops 0x81/0x82/0x83: the per-object WRAM the loaders write (C0/4476 / C0/4590 / C0/46DF, shared
@@ -343,7 +343,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   Without a ROM image (CtSceneSetRomImage) fresh loads leave these bytes 0.
   ```
 
-* **The sheet in the heap (THE SHEET IN THE HEAP)** (`src/ct_vm.c`, above `{ uint8_t* heap = (uint8_t*)m + 0x10000;`):
+* **The sheet in the heap (THE SHEET IN THE HEAP)** (`src/core/room/ct_vm.c`, above `{ uint8_t* heap = (uint8_t*)m + 0x10000;`):
 
   ```
   ...and the sheet itself, where the JSL writes it (`$0303` = the cursor, `$0305` = 7F): the drain's blit reads the
@@ -354,7 +354,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   (tools/field_objdata_cmp.py). The ROM's heap ends at $FFFF (C0/46CA: past it the machine halts). (THE SHEET IN THE HEAP)
   ```
 
-* **Ops 0x81/0x82 and the placement ops' position words (vmPosWordsMirror)** (`src/ct_vm.c`, above `static void vmPosWordsMirror(Mem* m, int obj, int px16, int py16) {`):
+* **Ops 0x81/0x82 and the placement ops' position words (vmPosWordsMirror)** (`src/core/room/ct_vm.c`, above `static void vmPosWordsMirror(Mem* m, int obj, int px16, int py16) {`):
 
   ```
   Ops 0x81/0x82, the NPC loaders: the same header consumption over the NPC header table. The claims matter for
@@ -367,7 +367,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   every placed object's tile byte. Written here at the prescan, once, as the handlers do.
   ```
 
-* **The slot is a word (THE SLOT IS A WORD)** (`src/ct_vm.c`, above `w16(m, X + 0x0D00, (uint16_t)(((slot & 0xFE) << 4) | ((slot & 1) << 3)));`):
+* **The slot is a word (THE SLOT IS A WORD)** (`src/core/room/ct_vm.c`, above `w16(m, X + 0x0D00, (uint16_t)(((slot & 0xFE) << 4) | ((slot & 1) << 3)));`):
 
   ```
   47AD REP #20 .. 47C6 STA $0D00,X: a WORD -- `$0D01,X` is the attribute half the template ORs into every piece (C0/CD47

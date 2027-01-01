@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""An art pack's pictures on the screen (src/artpack.c, src/hdraster.c) -- a check.
+"""An art pack's pictures on the screen (src/mods/artpack.c, src/mods/hdraster.c) -- a check.
 
     python tools/artpack_check.py <scene>:<frames>:<sheets>[+<WRAM image>] ...      (sheets: `0`, `0-6`)
     python tools/artpack_check.py unedited:<scene>:<frames>:<sheets> painted:<scene>:<frames>:<sheet> tinted:<scene>:<frames>:<sheet> refusals

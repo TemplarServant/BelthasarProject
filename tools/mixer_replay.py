@@ -3,7 +3,7 @@
 
     python tools/mixer_replay.py [RUN ...] [--keep] [--list]
 
-Each RUN is Belthasar run with CT_MIXER_CAPTURE=<file> (src/audio.c: the S-DSP's state and the SPC's RAM at the start,
+Each RUN is Belthasar run with CT_MIXER_CAPTURE=<file> (src/audio/audio.c: the S-DSP's state and the SPC's RAM at the start,
 every register write, RAM change and register read at its APU cycle, the live stream's hashes), then
 `build/ct.exe --mixreplay <file>`: both mixers from the same state, the same events at the same sample. Prints per run
 

@@ -5,7 +5,7 @@ jump as a fight begins or ends.
     python tools/fill_battle_hold_check.py
 
 With the mod on and the ROM's camera at a room's bottom the field draws the picture one line lower than the SNES (its
-origin held so the room's last row stays on line 223, src/field.c fillHold). A fight composed at the SNES's origin would
+origin held so the room's last row stays on line 223, src/app/field.c fillHold). A fight composed at the SNES's origin would
 move the whole picture up a line at the fight's first frame and down at the field's first frame after it. The attract's
 0AD fight (the camera at the bottom of its room: mask rows 256-480, camera 256) shows both edges: f3807 (the fight
 begins) and f4211 (the field again). Regression check: options-fill-bottom-lines-fight-keeps-the-held-picture.

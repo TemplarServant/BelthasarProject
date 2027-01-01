@@ -5,8 +5,8 @@ r"""Every instruction the eight worlds' event scripts can reach, against what th
 
 The worlds' scripts (C6:FFE0's packets, run at $7F:0400 by C2/0F67) are walked by control flow from their first op: both
 arms of every branch, every gosub, jump, spawned child (ops 08, 09, 43) and the bank C2 scripts those name. Each op is then
-looked for in the source: an op needs a `case` in obRun (src/world.c), an op 34 its C2 native in obNative
-(src/world_vehicle.c) or CtWorldMapNative (src/world_map.c), an op 4E its far target in CtWorldObjOp4E (src/world.c). At run time a missing `case` parks the
+looked for in the source: an op needs a `case` in obRun (src/core/world/world.c), an op 34 its C2 native in obNative
+(src/core/world/world_vehicle.c) or CtWorldMapNative (src/core/world/world_map.c), an op 4E its far target in CtWorldObjOp4E (src/core/world/world.c). At run time a missing `case` parks the
 object for ever and a missing routine is stepped over with a line on stderr -- either can stop the story
 (disasm/notes/black_omen_after_zeal.md) and neither shows unless something plays that script.
 
@@ -18,6 +18,8 @@ object for ever and a missing routine is stepped over with a line on stderr -- e
 import os
 import re
 import sys
+
+import src_tree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, 'tools'), os.path.join(ROOT, 'assets')]
@@ -42,7 +44,7 @@ SPAWN, SLOT, GOSUB, JUMP, ENDS = (0x09, 0x43), 0x08, 0x36, 0x1A, (0x37, 0x52, 0x
 def source_has():
     """(ops with a case, C2 natives, far targets) the C source handles, comments and strings taken out."""
     def code(name):
-        s = open(os.path.join(ROOT, 'src', name), encoding='utf8').read()
+        s = open(os.path.join(ROOT, src_tree.find(name)), encoding='utf8').read()
         return re.sub(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"', ' ', s, flags=re.S)
 
     def body(s, head):

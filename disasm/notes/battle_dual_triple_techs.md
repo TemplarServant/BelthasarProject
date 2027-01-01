@@ -510,7 +510,7 @@ byte-identical to today). Clear the owner's and partners' queue records.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **Tech records and lists.** Record areas FD/A84F = $1A80 / $1B0C / $1B98 (0x8C bytes = 20 slots x 7, CC/F395 = 0000
@@ -565,7 +565,7 @@ reading the loop's 06 although the rings before it are parked on their own leg. 
 fix: it touches only those ops and makes every picture the cartridge's; the script's bytes were not decoded here.)
 
 The port keeps the mm a parked 98/9A re-stores (`ascMv90[t]`) and never dropped it when the track went on to a 99: ring
-1's re-visits put ring 1's old 00 back into `$90`, and rings 2-4 armed with 00. Fix (src/battle_script.c): the
+1's re-visits put ring 1's old 00 back into `$90`, and rings 2-4 armed with 00. Fix (src/core/battle/battle_script.c): the
 stored-point ops 11 / 99 / 9B / 9D and op 10 set `ascMv90[t] = -1`. After: 0 differing pictures.
 
 
@@ -581,7 +581,7 @@ CF/E753: `LDA $A437,X / BMI` skip, else `LDA $1D0C,Y / STA $A240,X`, `LDA $1D23,
 main loop's, after the frame's chain. Measured on 5B (`--monitor 7EA437:1,7EA250:2 --writer`): C1:56B3 stores `$A437` = 00
 at f1082, CF:ECED moves `$A250` 66 -> 93 at f1083; the port's CT_FIELD_MEMMON had both on f1082. The object is gone
 before another compose, so the cartridge never shows the linked point. The port ran battleFxObjFollow after the frame's
-script with the link just stored. Fix (src/battle_script.c): the pass reads `$A437` as it stood at the tick's start
+script with the link just stored. Fix (src/core/battle/battle_script.c): the pass reads `$A437` as it stood at the tick's start
 (before the script), so a link 1C stores is followed from the next frame and one 1D clears is still followed this frame.
 Check `battle-dual-techs-new-link-waits-a-frame-vs-rule-cartridge`.
 
@@ -614,7 +614,7 @@ whatever X is), or -- `$39` zero -- X's high byte `$33` is not zero (EB6C-EB6E).
 (`--monitor 7E0906:1,7E0760:16 --writer`, f1065): `$0760` = `04 E4 20 3C / F4 E4 22 3C / 04 F4 24 3C / F4 F4 26 3C`
 (CF:EB60), `$0906` = AF (CF:EB7F) -- bits 1,1,0,0 where X's sign alone gives 0,1,0,1; the cartridge's picture has
 the fourth cell at x 244-255 on lines 1-4 and nothing at x 0-3. The port drew the four at X's sign. Fix
-(src/battle_draw.c battleBlitCellEB60): the PCs' and the enemies' cells take the compose's rule.
+(src/render/battle_draw.c battleBlitCellEB60): the PCs' and the enemies' cells take the compose's rule.
 
 Check `battle-dual-edges-vs-rule-cartridge` (tools/dual_edge_cmp.py): 4A, 56 and 47, every picture, 0 differing; and
 all sixty combos with the VRAM seed (`BATTLE_AB_VRAM=1 python tools/battle_ab.py combos`): 0 differing pictures.

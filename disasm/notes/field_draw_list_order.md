@@ -154,9 +154,9 @@ whatever the last object is).
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `// C0/A98A. Removes the object from its bucket. Returns 1 if it did work, 0 if it was already out`:
+* `src/core/room/move.c`, above `// C0/A98A. Removes the object from its bucket. Returns 1 if it did work, 0 if it was already out`:
 
   ```
   ---- C0/A98A / C0/A9CD: the Y-sorted sprite list's unlink and link ----
@@ -170,9 +170,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   incrementally; a per-frame rebuild does not match (`ct.exe --checksort`).
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The menu's reload, C0/286C's object legs (CtSceneMenuReloadObjects)** (`src/ct_vm.c`, above `void CtSceneMenuReloadObjects(CtScene* sc) {`):
+* **The menu's reload, C0/286C's object legs (CtSceneMenuReloadObjects)** (`src/core/room/ct_vm.c`, above `void CtSceneMenuReloadObjects(CtScene* sc) {`):
 
   ```
   The menu's reload runs C0/286C whole. Its object legs after the camera (C0/0A50) and the OBJ slots (C0/6F79, the

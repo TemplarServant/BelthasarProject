@@ -5,7 +5,7 @@ Note the **some** — the report is conditional, so this dossier's job is the CO
 
 **Verdict: REPRODUCED, byte-isolated, and both ends derived.**
 * The ROM writes the victim's flash byte `$993C` **twice** per Crono crit, **unconditionally** (§1, oracle-measured).
-* Our engine gates the second write on `battleAlive(s, h->actTarget)` (`src/battle.c:5584`) — a test the ROM
+* Our engine gates the second write on `battleAlive(s, h->actTarget)` (`src/core/battle/battle.c:5584`) — a test the ROM
   does not have (§2).
 * That gate lies whenever the victim's `block+0x1D` bit7 is **stale-set**, and our engine puts *every* enemy
   into that state from the **second battle of a session onward** (§3, measured: post-battle field WRAM has
@@ -72,7 +72,7 @@ Facts this pins:
 
 ### 1.3 ⚠ Correction to `battle_facing_engine.md` ADDENDUM-CRIT
 
-That addendum claims *"Beat B: NOTHING here — the 14-HP Hetake died at slash A"* (and `src/battle.c:5581-5583`
+That addendum claims *"Beat B: NOTHING here — the 14-HP Hetake died at slash A"* (and `src/core/battle/battle.c:5581-5583`
 still quotes it). **It is wrong on this very state**: the monitor above shows HP 14 / dead-flag 00 through both
 beats and an `08` at f118. `battle_crit_timeline.md` §3.2 already said so; this dossier is the direct
 measurement. The "f202-212 all pal1" observation behind it looked at the *post-death* window, where the
@@ -82,14 +82,14 @@ combatant is no longer drawn by the live layer at all (and where `$993C` is in f
 
 ## 2 — WHAT OUR ENGINE DOES: the only alive-gated visual in the engine
 
-`src/battle.c:5575-5590` (the beat-B one-shot):
+`src/core/battle/battle.c:5575-5590` (the beat-B one-shot):
 
 ```c
 { int flash2Rel = h->pcAtkAnchored && h->pcAtkArrRel >= 0 ? h->pcAtkArrRel + CT_CRONO_CRIT_STRIKE2 : INT_MAX;
 if (h->actActive && h->actCrit && h->actCritFlash && !h->critFlash2Done && rel >= flash2Rel) {
   h->critFlash2Done = 1;
   h->critFlashLeft = CT_CRIT_FLASH_DUR; h->critFlashDur = CT_CRIT_FLASH_DUR;
-  if (h->actTarget >= 0 && battleAlive(s, h->actTarget)) {          // <-- src/battle.c:5584  THE GATE
+  if (h->actTarget >= 0 && battleAlive(s, h->actTarget)) {          // <-- src/core/battle/battle.c:5584  THE GATE
     h->flashTarget = h->actTarget; h->fxFlashPal = battleFlashPal(h->actTarget);
     h->flashLeft = CT_FX_FLASH_DUR;
   } else { h->critFlashLeft = 0; h->critFlashDur = 0; }             // <-- :5587 also kills the WASH
@@ -120,7 +120,7 @@ done      # every fixture: "pc-act …9877=01" count == "crit-flash2" count
 ```
 
 Note the asymmetry that produces *exactly* the reported shape: the **beat-A** flash
-(`src/battle.c:5511`, inside the `wantStrike` arm) has **no** alive test, and **targeting** everywhere uses
+(`src/core/battle/battle.c:5511`, inside the `wantStrike` arm) has **no** alive test, and **targeting** everywhere uses
 `$AF02` only (`:815 :822 :834 :842 :1326 :1334 :1680 :1691 :4479`). So a combatant that is "present but
 flagged dead" is fully targetable, gets hit, gets the first white — and loses only the second.
 
@@ -128,16 +128,16 @@ flagged dead" is fully targetable, gets hit, gets the first white — and loses 
 
 ## 3 — THE CONDITION: a STALE `block+0x1D` bit7
 
-`battleAlive` (`src/battle.c:851`) = `battlePresent(idx) && !(s[battleBlock(idx)+0x1D] & 0x80)`.
+`battleAlive` (`src/core/battle/battle.c:851`) = `battlePresent(idx) && !(s[battleBlock(idx)+0x1D] & 0x80)`.
 `battlePresent` for an enemy is `s[0xAF02+slot] != 0xFF`. Those two can disagree in our engine.
 
 ### 3.1 How our engine gets there (both paths measured)
 
 **(a) The dead flag is never cleared for enemies.**
-* SET: `src/battle.c:2295` `s[tb + 0x1D] |= 0x80;` at every death (with `$AF02[slot] = 0xFF` at `:2304`).
-* CLEARED: only the item revive (`:2479`) and the end-of-battle clear (`src/field.c:5011-5026`), which is the
+* SET: `src/core/battle/battle.c:2295` `s[tb + 0x1D] |= 0x80;` at every death (with `$AF02[slot] = 0xFF` at `:2304`).
+* CLEARED: only the item revive (`:2479`) and the end-of-battle clear (`src/app/field.c:5011-5026`), which is the
   ROM's `C1/EAE8 TDC / STA $5E4A,X` over **the 3 PC seats only** (549706b).
-* STAGING never initializes it: the enemy block staging step (iv), `src/battle.c:658-679`, writes
+* STAGING never initializes it: the enemy block staging step (iv), `src/core/battle/battle.c:658-679`, writes
   `+0`, `+3..+6`, `+0x12`, `+0x19..+0x1B`, `+0x22..+0x26`, `+0x37..+0x42` — **`+0x1D` is left as-is**, and
   step (v) (`:691-692`) deliberately zeroes only `+0x1E`, with the comment *"+0x1D/dead-flag is governed by
   `$AF02` + battleAlive's bit7"*.
@@ -288,7 +288,7 @@ mutation of op 0x69's colour record kills it.
 
 ## 5 — THE FIX (minimal, mandate-safe) — host arm, not the interpreter
 
-**5.1 Primary — delete the invented gate.** `src/battle.c:5584-5587`: drop the
+**5.1 Primary — delete the invented gate.** `src/core/battle/battle.c:5584-5587`: drop the
 `&& battleAlive(s, h->actTarget)` test and the `else { critFlashLeft = 0; critFlashDur = 0; }` arm, leaving
 
 ```c
@@ -348,7 +348,7 @@ Recording them so they are not re-measured, and deliberately not bundling them (
 2. Which refresh(es) call the `C1/B227` sweep, and how often — needed before 5.2 lands.
 3. `$AF0A,Y` vs `$AF02,Y` in `C1/B279`'s presence test (offset +8 into the same region) is not decoded here.
 4. Whether a stale flag has already been silently perturbing multi-battle sessions elsewhere (ATB skip at
-   `src/battle.c:1286`, AI/target pools at `:1004/:1024`) — not measured; `--battletest` always starts from a
+   `src/core/battle/battle.c:1286`, AI/target pools at `:1004/:1024`) — not measured; `--battletest` always starts from a
    clean single-fight seed, which is why the suite never saw it.
 5. The beat-B `50` ShowDamage in `CE/D428` proves the popup is beat-B-anchored (A+83); our late-spawn model
    derives it from the span end instead. Consistent today; not re-checked here.
@@ -379,7 +379,7 @@ badly understates the defect, and its fix ORDERING is the CLAUDE.md spot-fix sha
 | beat A byte-identical, beat B differs | `f250` `4F75DA7B` in BOTH; `f290` `90ACA583` (control) vs `50A41E8D` (slot-0 flag set) | CONFIRMED, identical |
 | the RENDER | I looked at both PNGs (`tools/ct.py fb2png`): control = solid-white Hetake + washed grey BG; stale = Hetake in normal colours, BG black. Exactly the user's report | CONFIRMED |
 | the beat-B ARM always fires | 3/3 crits in a live forest run (`crit-flash2` f284/f1120/f1538, targets 3/4/5) + 1/1 on `forest_pre` | CONFIRMED (spot check) |
-| the ASC projection cannot clobber the host arm | `src/battle.c:5333` is gated on `ascDrives = animParsed && (!isPc || actIsTech)` = 0 for a PC physical | CONFIRMED |
+| the ASC projection cannot clobber the host arm | `src/core/battle/battle.c:5333` is gated on `ascDrives = animParsed && (!isPc || actIsTech)` = 0 for a PC physical | CONFIRMED |
 
 ### B — REFUTED / CORRECTED
 
@@ -404,15 +404,15 @@ would hit it on the FIRST battle.
 **B2. The blast-radius citation is mis-attributed.** SS5.2 says a stale flag is "also read at
 `:1286` ATB tick and `:1004/:1024` AI/target pools". Those three sites loop over **PC seats 0..2
 only** (`for (int seat = 0; seat < 3; ...)`), and PC `+0x1D` **is** cleared at battle end
-(`src/field.c:5020-5026`, `C1/EAE8`). They can never see a stale ENEMY flag. The sites that
+(`src/app/field.c:5020-5026`, `C1/EAE8`). They can never see a stale ENEMY flag. The sites that
 actually break are:
 
-* `src/battle.c:6330` — `for (int i = 0; i < 11; i++) if (battleAlive(s, i) && ...) s[0xAFAB + i]--;`
+* `src/core/battle/battle.c:6330` — `for (int i = 0; i < 11; i++) if (battleAlive(s, i) && ...) s[0xAFAB + i]--;`
   -> a stale-flagged enemy's **ATB never decrements**;
-* `src/battle.c:6366` — `if (cmb >= 3 && cmb < 11 && battleAlive(s, cmb) && s[0xAFAB+cmb] == 0)`
+* `src/core/battle/battle.c:6366` — `if (cmb >= 3 && cmb < 11 && battleAlive(s, cmb) && s[0xAFAB+cmb] == 0)`
   -> and he **never opens a turn**;
-* `src/battle.c:2861` — no footprint in the PC walk-grid occupancy;
-* `src/battle.c:4214` — invisible to the PC entry-facing nearest-enemy pick (`C1/2A73`).
+* `src/core/battle/battle.c:2861` — no footprint in the PC walk-grid occupancy;
+* `src/core/battle/battle.c:4214` — invisible to the PC entry-facing nearest-enemy pick (`C1/2A73`).
 
 **B3. Open question 2 ("which refresh calls the sweep -- needed before 5.2 lands") is NOT open.**
 The sweep's ENTRY is `C1/B223` (`TDC / STA $B2D3`), not `B221`/`B227` (`C1/B222` is an `RTS`).
@@ -534,7 +534,7 @@ symptom the user reported disappear while leaving that intact. That is the CLAUD
    uses (`C1/8130`, immediately after staging), for combatants 0..10. This alone restores the
    beat-B white (`battleAlive` stops lying) AND un-freezes the enemies. Cadence is derived (B3);
    the two in-loop call sites (`C1/8626`, `C1/8787`) can follow once their routines are decoded.
-2. **THEN — delete the invented gate** at `src/battle.c:5584-5587` plus the falsified comments at
+2. **THEN — delete the invented gate** at `src/core/battle/battle.c:5584-5587` plus the falsified comments at
    `:5580-5583` / `:5589-5592`. After (1) the gate is *unreachable* (targeting picks alive; the HP
    write lands at span end `A+146`, long after beat B at `A+59`), so this is code hygiene, not the
    fix. It is still required: the ROM has no such branch (`C1/5DD3`).
@@ -553,7 +553,7 @@ symptom the user reported disappear while leaving that intact. That is the CLAUD
   `E616CF03` — the pinned frame IS the flashing one. Rename + re-note it in the same commit, or
   the suite keeps asserting the falsified ADDENDUM-CRIT claim in prose.
 * `field-battle-crit-flash1` / `-flash2` (`gato_t0`): GATO stages into **slot 3**
-  (`src/field.c:3583`), and `gato_t0.raw.wram` slot 3 `+0x1D = 0x00`. Alive branch -> unaffected.
+  (`src/app/field.c:3583`), and `gato_t0.raw.wram` slot 3 `+0x1D = 0x00`. Alive branch -> unaffected.
 * `field-battle-crit-leap-mid` (f223 = rel 25) is before beat B.
 
 **Porting `C1/B223` — the fixtures at risk are the two with a present, stale-flagged enemy:**
@@ -568,7 +568,7 @@ symptom the user reported disappear while leaving that intact. That is the CLAUD
 
 ### E — Open items this review ADDS
 
-1. **Beat B is not gated on `actMiss`, beat A is.** `wantStrike` (`src/battle.c:5502`) carries
+1. **Beat B is not gated on `actMiss`, beat A is.** `wantStrike` (`src/core/battle/battle.c:5502`) carries
    `&& !h->actMiss`, so a MISS suppresses beat A; the beat-B one-shot at `:5578` has no such term.
    `battle_miss_evade.md` measured "a MISS gives the victim NO hurt-flash". Whether a missed crit
    can occur, and what the ROM's miss script does with the role-3 `69`, is underived. The fix

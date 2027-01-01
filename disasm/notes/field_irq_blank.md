@@ -50,7 +50,7 @@ other writer is FD/EB87 `STZ $4209`, the $FD sequences).
 
 ## 3. The port
 
-`src/field.c`, at the end of the frame's composition and before the overlays that replace the buffer
+`src/app/field.c`, at the end of the frame's composition and before the overlays that replace the buffer
 (the $FD sequences, the loader screen): when the frame is a field or battle frame (not the overworld,
 not the C2 program's screens -- naming, the ATB selector, the menu) and `$010F` bit 7 is clear, rows
 211..223 are set to black. The selftest hash is computed after that point, so the pinned frame hashes
@@ -75,7 +75,7 @@ those now; the tent, the fair and the pod states all carry zeros there.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The host's force blank** (`src/field.c`). ...and so is the load screen (menu mode 0 / screen $0E): the ROM's shell
+* **The host's force blank** (`src/app/field.c`). ...and so is the load screen (menu mode 0 / screen $0E): the ROM's shell
   blanks the field and runs its own program (C2/8000 forces INIDISP $80 at 28023 before it draws anything), so it is a
   full-frame modal, not an overlay. A parked $C3 sequence is a full-screen modal too: C0/3FBB has already ramped the
   field to black and C0/3FD6 reset the stack before the overlay took over, so nothing of the field shows behind it.

@@ -4,7 +4,7 @@ r"""The race's tasks and hooks, as its overlay can install them, against the nat
     python tools/race_task_census.py [-v]
 
 The race (sequence entries 0 / 9, `$7E:3B48`) runs in tasks (`$0920`) and vblank hooks (`$0940`) that its own code and its
-two scripts put on the lists. The native stage (src/seq_race.c, src/seq_racepic.c, on src/seq_stage.c) runs a task or a hook
+two scripts put on the lists. The native stage (src/core/stages/seq_race.c, src/core/stages/seq_racepic.c, on src/core/stages/seq_stage.c) runs a task or a hook
 only if it has a `case` for its address; one it does not know is skipped without a word. That is how the win's three tasks
 went unported until a player won the race (GitHub issue 10, 2026-11-15): the finish swapped them in and the stage ran
 nothing in their slots.
@@ -35,7 +35,7 @@ ROM = os.path.join(ROOT, 'Chrono_Trigger_USA_SNES.sfc')
 STATE = os.path.join(ROOT, 'saves', 'race_re', 'race_user.state')
 OUT = os.path.join(ROOT, 'build', '_racecensus')
 CODE = (0x3B48, 0x53BB)
-SOURCES = ['src/seq_race.c', 'src/seq_racepic.c', 'src/seq_stage.c']
+SOURCES = ['src/core/stages/seq_race.c', 'src/core/stages/seq_racepic.c', 'src/core/stages/seq_stage.c']
 INSTALL = {bytes([0x20, 0x5E, 0x39]): 'task', bytes([0x20, 0x74, 0x39]): 'hook',
            bytes([0x4C, 0xB1, 0x39]): 'task', bytes([0x4C, 0xE8, 0x39]): 'hook'}
 

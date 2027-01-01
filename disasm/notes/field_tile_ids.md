@@ -86,7 +86,7 @@ in VRAM, in the animated tiles and in a word the tilemap kept, so it can be chec
 
 ## 4. What the port does
 
-- `src/tile_ids.c`: 768 ids for BG1 / BG2's characters and 256 for BG3's, beside the characters themselves (scene.c, SceneData).
+- `src/render/tile_ids.c`: 768 ids for BG1 / BG2's characters and 256 for BG3's, beside the characters themselves (scene.c, SceneData).
   The id belongs to the character, so a cell never holds one of its own: `CtMapCellId` (map_layers.h) reads it through the cell's
   character. A script's copy, a door, a chest, a held chip or a word of the tilemap changes the cell's character and with it
   the id; there is nothing to forget to update.
@@ -95,7 +95,7 @@ in VRAM, in the animated tiles and in a word the tilemap kept, so it can be chec
   bytes).
 - `CtMapLayers.meta` says which metatile of the map a cell is a corner of, for a picture of a whole metatile later; -1 for a word
   of the tilemap's own. It is one store a cell where the grids are built, and costs nothing that can be measured.
-- `CT_TILECHECK` (src/tile_ids_check.c) reads each visible cell's character again from the packet its id names, compares each cell
+- `CT_TILECHECK` (src/render/tile_ids_check.c) reads each visible cell's character again from the packet its id names, compares each cell
   with its metatile's record, and works the picture out from the packets' characters against the canvas.
 
 Measured, visible cells of the 256x224 view (a cell of every shown layer, once a frame):

@@ -151,7 +151,7 @@ ops ahead of the ROM for the rest of the scene, firing its next `CALL` **four fr
 `return 1` moved the first divergence to f467.
 
 ⚠ **There are two field-VM opcode implementations in this tree** and only one runs the game:
-`src/ct_vm.c`'s `step()` (what `CtSceneTick` calls) and `src/move.c`'s `CtFieldRunnerOne`, a
+`src/core/room/ct_vm.c`'s `step()` (what `CtSceneTick` calls) and `src/core/room/move.c`'s `CtFieldRunnerOne`, a
 149-opcode runner derived instruction-by-instruction from the ROM, graded by `--sweepops` at
 12600/12600 byte-exact including the returned IP and carry — and called only from harness code.
 `move.c:3363-3455` already has the whole op-0xFF ladder: the five-byte `0x90`/`0x97` arms, the
@@ -290,7 +290,7 @@ why a single-box fixture would have been a coin flip, and why the dense scene is
   `$0129 = 1` and `$0127` stays 0 until `CtSceneAdvance` arms it with `0x28`. Porting C0/1FCD's window
   creation (`$0126` = the side) and C0/1FF8's open ramp would collapse the two into the ROM's one, and
   would make `$0126` -- not our `tbTop` -- the position. NOT derived here, NOT implemented.
-* **`--demotrace` (src/main.c:181) re-fires `CtSceneAdvance` every frame while a box is up**, which
+* **`--demotrace` (src/verify/main.c:181) re-fires `CtSceneAdvance` every frame while a box is up**, which
   re-writes `$0129 = 0x0D` and re-arms `tbCloseArmed` before the ramp can run, so on that path the
   ramp never drains. Spotted while auditing the callers of `CtSceneTextbox`; not exercised by any
   check, not touched here.

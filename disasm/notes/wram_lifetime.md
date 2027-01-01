@@ -2,7 +2,7 @@
 
 Derives the lifetime of WRAM across a **location change** (field→field door, field→overworld exit,
 overworld→field entry), to settle a structural question the port had only named in a comment:
-`src/field.c` documents that the sound mailbox `$7E:1E00-$1E03` "is CPU-GLOBAL WRAM that outlives any
+`src/app/field.c` documents that the sound mailbox `$7E:1E00-$1E03` "is CPU-GLOBAL WRAM that outlives any
 scene, whereas ours is tied to the scene VM's lifetime", and papers over the consequence with a NULL
 guard. This file establishes the ROM side of that claim, and states plainly why the corresponding
 structural fix is **NOT executable yet**.
@@ -68,7 +68,7 @@ in **bank $C7** (the Akao driver itself). The mailbox proper is `$1E00-$1E03` pe
 
 So in the ROM the mailbox page **is simply always there** — on the overworld exactly as in a field.
 The port's scene-scoped `$7E` makes it *conditionally absent*. That is a **lifetime divergence, not a
-missing feature**, and the NULL guard at `src/field.c` suppresses the crash without restoring the
+missing feature**, and the NULL guard at `src/app/field.c` suppresses the crash without restoring the
 mailbox.
 
 Not closed: the instruments are frame-granular (`--monitor --writer` keeps only the last writer per
@@ -127,10 +127,10 @@ ROM the party simply persists in WRAM; **the port's `g_carryParty` exists only t
 
 ## 5. THE PORT SIDE (verified facts only)
 
-- `src/ct_vm.h:224` / `src/ct_vm.c:3132` — `CtSceneMem7E(sc)` returns `sc ? sc->mem.s : NULL`
-  (NULL-safe). **33 call sites across 31 lines, all in `src/field.c`** (line 4825 carries three).
-- `src/ct_vm.c:3137` — `CtSceneMemGlb(sc)` returns `sc->mem.g`, **unguarded**. **11 call sites, all in
-  `src/field.c`**: 1586, 4118, 4341, 4832, 5788, 6191, 6197, 6213, 6216, 6822, 6883.
+- `src/core/room/ct_vm.h:224` / `src/core/room/ct_vm.c:3132` — `CtSceneMem7E(sc)` returns `sc ? sc->mem.s : NULL`
+  (NULL-safe). **33 call sites across 31 lines, all in `src/app/field.c`** (line 4825 carries three).
+- `src/core/room/ct_vm.c:3137` — `CtSceneMemGlb(sc)` returns `sc->mem.g`, **unguarded**. **11 call sites, all in
+  `src/app/field.c`**: 1586, 4118, 4341, 4832, 5788, 6191, 6197, 6213, 6216, 6822, 6883.
   (The port audit claimed five sites and cited a line — 4883 — that is `int nw = 0, nh = 0; uint8_t*
   nprio = NULL;`. The verifier's grep is the count above.)
 
@@ -268,7 +268,7 @@ overworld→field entry: `C0 83 → 20 89` and `C0 83 → E0 9B`; the port never
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **Character-sheet init ($7E2600)** (`src/field.c`). The ROM seeds the 8 char records once at new game (C2/956E: `LDX
+* **Character-sheet init ($7E2600)** (`src/app/field.c`). The ROM seeds the 8 char records once at new game (C2/956E: `LDX
   #0; LDY #2600; LDA #027F; MVN $7E,$CC` copies $CC:0000..0280 -> $7E:2600); they then live in $2600 across every
   scene and battle (the battle writes post-fight HP/MP back at C1/B442; see fieldBattleFinish). The port's source is
   ctCharBase, $CC:0000 as the ROM has it (tools/gen/ct_charbase.py), so no runtime ROM is needed. Seeded once: a

@@ -26,8 +26,8 @@ def check(name, code="print('good')", **more):
 
 
 CHECKS = [check("map-walk", tier="quick"), check("map-boat"), check("fight-hit", tier="quick"),
-          check("fight-map-exit"), check("fight-moved", mutations=[{"file": "src/world.c", "find": "a", "replace": "b"}])]
-AREAS = {"map": {"names": ["^map-", "-map-"], "files": ["src/world"]}, "fight": {"names": ["^fight-"]}, "empty": {"names": ["zz"]}}
+          check("fight-map-exit"), check("fight-moved", mutations=[{"file": "src/core/world/world.c", "find": "a", "replace": "b"}])]
+AREAS = {"map": {"names": ["^map-", "-map-"], "files": ["src/core/world"]}, "fight": {"names": ["^fight-"]}, "empty": {"names": ["zz"]}}
 
 
 class TheRepositorysAreas(unittest.TestCase):

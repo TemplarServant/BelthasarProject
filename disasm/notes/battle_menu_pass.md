@@ -2,7 +2,7 @@
 
 Every key the battle menu takes goes through two ROM pieces: the NMI's edge latch (every frame) and the main loop's
 menu pass (every fourth frame). The port used to take each key on the frame it came, with its own hold-repeat; it now
-runs both pieces (src/battle.c `battlePadLatch`, `battleMenuPass`, `battleMenuPassKey`, `battleMenuInput`).
+runs both pieces (src/core/battle/battle.c `battlePadLatch`, `battleMenuPass`, `battleMenuPassKey`, `battleMenuInput`).
 
 All measurements: the rule's oracle (`CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1`), saves/battle_re/gato_wait.state
 made into Lucca alone by `tools/battle_ab.py pokes_for([2])` (PEEK_POKE `26A7=63,26A8=00,26A9=63,26AA=00,2832=08,
@@ -292,7 +292,7 @@ port's PC-side publish did not set it for 01 / 04 (leg 122: a Down in an item's 
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 
 * **Pad latch and menu pass.** The NMI, every frame: C2/84D2 decodes the held word $F8, then CD/0340 (battlePadLatch)
@@ -312,16 +312,16 @@ Detail that stood as comments in `src/battle.c`; the code keeps the ROM referenc
   ($960D = $9EE4), B goes back to the command row. In target select ($9609 == 1): nav enemies, A commits
   (battleCommitPcAction carries the tech id and closes the submenu, sec. 2.6), B goes back to the list.
 
-* **Which action frames C1/10FA follows** (comment of `battleWaitIsC110FA`, src/battle.c). An action's frame whose
+* **Which action frames C1/10FA follows** (comment of `battleWaitIsC110FA`, src/core/battle/battle.c). An action's frame whose
   wait is one of the C1/007E's that C1/10FA follows (C1/485B, 4864, 488D, the eight C1/4943, the script loop's
   C1/40B0 and the `$5D9B` wait's C1/40E1): from the first of the twelve waits to the first op
   (CT_FX_LOAD_TO_FIRST_OP) on. Before it the frames are CD/3E75's -- the sheets' eight packets and, with one, the
   effect load's -- and C1/4841's bare wait; the close's (C1/4116 on) are battleTypewriterHeld's. Not while a death
   routine runs (CD/0043's waits are CD/3E75).
 
-Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`, verbatim; the code keeps the ROM reference and points here.
 
-* **the feet the script loop's menu pass reads (gPassFeet)** (`src/battle.c`):
+* **the feet the script loop's menu pass reads (gPassFeet)** (`src/core/battle/battle.c`):
 
   ```
   The feet as the script loop's menu pass reads them. C1/40B0-40D1 is `JSR C1/007E` (the wait) / `JSR C1/423A` / `JSR
@@ -335,7 +335,7 @@ Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the RO
   bracket moves on f18063's pass. Statics, keyed on the host and its frame (the raw savestates keep CtBattleHost's layout).
   ```
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 * **The ATB handler runs whole on a pending PC turn (C1/847E, the arrival gate C1/84B8).** ...and it is the WHOLE
   handler that runs then, its entry check included: C1/847E reads the combatant at the cursor - 1 again (`$AEC7 - 1`

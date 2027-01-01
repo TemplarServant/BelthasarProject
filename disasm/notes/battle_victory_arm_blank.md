@@ -41,7 +41,7 @@ In between, the ROM keeps drawing whatever `$9907,X` already held.
 
 ## 2. The port
 
-`battleStanceRender` (src/field.c) carried
+`battleStanceRender` (src/app/field.c) carried
 
 ```c
     int ladderPose = CtBattlePcLadderPose(h, seat);

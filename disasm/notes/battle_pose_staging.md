@@ -161,9 +161,9 @@ Dir: `%TEMP%/claude/…-9e84b785-…/scratchpad/`
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`, verbatim; the code keeps the ROM reference and points here.
 
-* **battleLoaderPointers (CC/E97A, CC/EAC4)** (`src/battle.c`):
+* **battleLoaderPointers (CC/E97A, CC/EAC4)** (`src/core/battle/battle.c`):
 
   ```
   The loaders' pointers, CC/E97A-EA30 (the PC seats) and CC/EAC4-EB62 (each present enemy slot): where the gather C1/1C4A finds
@@ -179,9 +179,9 @@ Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the RO
     E4), `$966E / $A2C8,($80+3)` = (E4:2600 + 2P+2 - E4:2600 + 2P) >> 2.
   ```
 
-Detail that stood as comments in `src/field.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/app/field.c`; the code keeps the ROM reference and points here.
 
-* **The staged-enemy dump of `--renderwram`** (`src/field.c`, above `for (int slot = 0; slot < 8; slot++) {`).
+* **The staged-enemy dump of `--renderwram`** (`src/app/field.c`, above `for (int slot = 0; slot < 8; slot++) {`).
   Enemy staging (battle_3pc_lucca_frog.md sec. 3): dump each staged slot's record ($29BF + 12*slot: rel, prio,
   id) and its id-indexed ROM facts (CC/4700 stats and HP, CC/5E00 reward, CC/8B08 AI, CC/6500 name, E4/F600
   anim set). The enemy pose staging is ROM-derived (battle_pose_staging.md, CtBattleEnemyPoseStage/IdleRest;

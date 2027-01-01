@@ -6,7 +6,7 @@ cartridge, on the cartridge's own inputs (field_window_wipe.md sec. 6):
     128 KB WRAM and prints the registers, the beam and PPU2's latch state there (hSecond, bus2 -- the world engine never
     reads the counter ports itself, so C3/02DD's own toggling and the last byte it read are what the next call sees),
     runs to the far call's landing C2/1830 and dumps again, then samples window 1 on every visible line that follows;
-  * `Belthasar --owwincall in <entry> port` runs the port's native routine (src/wipe.c CtOwWindowObject, the call the
+  * `Belthasar --owwincall in <entry> port` runs the port's native routine (src/core/room/wipe.c CtOwWindowObject, the call the
     world's op 4E makes) on that WRAM;
   * `Belthasar --owwinmask out <ch2 on> <wh0> <wh1>` walks the port's channel-2 model (host_world.c owWin1Line) over the WRAM
     after the call, with the channel's state and WH0/WH1 as the last NMI pushed them (--calldump's `regs now` line: the

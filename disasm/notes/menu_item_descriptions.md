@@ -123,7 +123,7 @@ raw code as `{E2}`, so menu-item-descriptions-from-rom grades it.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-From `src/field.c` (the description line's state).
+From `src/app/field.c` (the description line's state).
 
 * **$0D77 / $0D78 live in WRAM like the ROM's.** The string task's C2/0009 step types $0DC9 decoded characters a frame
   (1 for the two descriptions, 10 for the tab name) from the frame the task starts on (g_strN, stepped after the

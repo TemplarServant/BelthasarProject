@@ -52,7 +52,7 @@ The suite and its checks: [docs/TESTING_OVERVIEW.md](../docs/TESTING_OVERVIEW.md
 | `python tools/battle_ab.py` | The battle census: fights enemies on both sides and compares spans, effects and the return to the field. |
 | `python tools/battle_sim.py` | Any battle, port against the rule's cartridge: every enemy formation the ROM stages, any party, any bag. |
 | `python tools/rom_free_gate.py` | The ROM-free gate (the check `rom-free-no-dump-gate`): the whole attract with no dump (`CT_NO_ROM=1`) and with it; pictures and sound identical, no page of the empty image read. |
-| `python tools/doc_surface_check.py [--count]` | Read-only: the `--flag` literals of `src/main.c` / `src/field.c` and the `getenv` names of `src/` / `snes/` that no `docs/*.md` names. |
+| `python tools/doc_surface_check.py [--count]` | Read-only: the `--flag` literals of `src/verify/main.c` / `src/app/field.c` and the `getenv` names of `src/` / `snes/` that no `docs/*.md` names. |
 | `python tools/release/package.py` | Builds a player's release folder and archive from the committed tree, data-free and leak-scanned ([docs/RELEASE.md](../docs/RELEASE.md)). |
 | `python tools/release/scan_rom_leaks.py <dir> [--corpus ct_assets.dat] [--binaries]` | Searches a tree (or a release folder) for byte runs shared with the ROM or the extracted assets; must print `clean` ([docs/ROM.md](../docs/ROM.md#the-leak-scanner)). |
 
@@ -69,7 +69,7 @@ tool a check, a recipe or a mutation names.
 | `*_check.py` | Invariants checked without running the cartridge, mostly for the mods: `widescreen_check.py`, `native_fx_check.py`, `fill_*_check.py`, `options_overlay_check.py`, `sync_free_check.py`; and `dialogue_refs_check.py` (each dialogue box a script can open against the string the ROM reads). |
 | Censuses and surveys | `battle_ab.py`, `battle_sim.py`, `battle_asc_census.py`, `attract_divergence.py`, `attract_survey.py`, `rom_census.py` / `rom_census_attract.py` (which ROM pages the game still reads), `ophist.py` (the field VM's opcode use). |
 | Disassemblers and script readers | `romdis.py`, `disasm65816.py`, `refscan.py`, `wdis.py` (code in WRAM, the `$C3` overlay), `cputrace_dis.py` (a `ct.exe --cputrace` run's code), `spc700dis.py` (the sound driver), `c3script.py` and `race_script_walk.py` (the `$C3` sequence scripts). |
-| Cost models | `*_cost_proto.py`, `*_cost_consts.py`, `cycle_costs.py`, `cycle_legs.py`, `cycle_prof.py`, `menu_init_legs.py`: the priced mechanisms (a load, a menu open, a pass) walked over the ROM and measured on beam traces; `src/field_cost.c` and `src/menu_cost.c` are written from them. |
+| Cost models | `*_cost_proto.py`, `*_cost_consts.py`, `cycle_costs.py`, `cycle_legs.py`, `cycle_prof.py`, `menu_init_legs.py`: the priced mechanisms (a load, a menu open, a pass) walked over the ROM and measured on beam traces; `src/core/room/field_cost.c` and `src/core/menu/menu_cost.c` are written from them. |
 | State formats | `s9x_to_lake.py`, `parse_ppu_state.py`, `wram_peek.py` (a `Belthasar` run's WRAM at a frame), `ct.py` / `ctlib`. |
 | Suite infrastructure | `regress.py` + `regress_checks.json` + `regress_inputs.json`, `regress_share.py`, `mutation_retarget.py`, `input_provenance.py` + `private_captures.json`, `fetch_saves.py` + `third_party_saves.json`, `preflight.py` / `.ps1`, `peekshots_selftest.py`, `doc_surface_check.py`; `layer_check.py` + `layer_baseline.json` (the engine's layers and its raw WRAM offsets as a ratchet, [docs/DECOUPLING_PLAN.md](../docs/DECOUPLING_PLAN.md) P0). `oracle_cache_site/sitecustomize.py` puts the oracle cache in front of the oracle runs of a check's Python tools. |
 | `gen/` | The generators of `src/data/*.h`, `src/xlat/*.c` and `ct_assets.dat`'s captures, run by `setup.py` from `gen/manifest*.json`; `gen/shapes/` holds each generated file's shape (declarations and sizes, no data) for the bootstrap build and the CI; `gen/pack_tables.py` makes `ct_tables.dat` and `src/tables/`. |
@@ -116,7 +116,7 @@ docstring is its reference.
 | `oam` | The 544-byte OAM blob: `decode` (128 sprites), `load` (`.oam` sidecars of every size, or an s9x state). |
 | `fb` | Framebuffers and shots: `load`, `save_png`, `fb_to_png` (a dependency-free PNG writer). |
 | `script` | Field event-VM scene scripts: `load`, `disassemble` (the fn-pointer table and an annotated listing). |
-| `lz` | The ROM's LZ decompressor `C3/0557`, the Python twin of `src/lz.c`'s bounded decompressor. |
+| `lz` | The ROM's LZ decompressor `C3/0557`, the Python twin of `src/assets/lz.c`'s bounded decompressor. |
 | `beam` | Beam traces (`ct.exe --cputrace` with `CPUTRACE_BEAM=1`): each instruction's PC and beam line. |
 | `costtab` | Instruction costs read off beam traces, for hand-walked cost models. |
 | `pathcost` | One path through ROM code priced instruction by instruction off the beam traces' costs. |

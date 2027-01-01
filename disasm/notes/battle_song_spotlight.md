@@ -148,7 +148,7 @@ song, not state-specific.
 
 ## D — OUR-ENGINE SPEC (software-blit; nothing applied — derive lane)
 
-Our compose (`src/field.c`, `battleGatoRender` + the battle composite) is a software blit, so express the two
+Our compose (`src/app/field.c`, `battleGatoRender` + the battle composite) is a software blit, so express the two
 SNES effects directly in raster terms, gated on the 0x10 song span and driven off GATO's **live foot** anchor
 (the same one the movement port uses):
 

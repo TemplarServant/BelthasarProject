@@ -28,7 +28,7 @@ static void dma_transferByte(Dma* dma, uint16_t aAdr, uint8_t aBank, uint8_t bAd
 static void dma_waitCycle(Dma* dma);
 
 // CT: called before every A-bus access a DMA or HDMA transfer makes, and before a B-bus access to WMDATA ($2180, the
-// WRAM port, resolved through its latch by the caller) -- the routine-level shadow's liveness watch (src/ct_shadow.c)
+// WRAM port, resolved through its latch by the caller) -- the routine-level shadow's liveness watch (src/verify/ct_shadow.c)
 // sees what the DMA reads and writes as it sees the CPU's. NULL = off. The transfers themselves do not change.
 void (*g_dmaBusHook)(void* snes, uint32_t adr, int isRead) = NULL;
 static uint8_t dma_tableRead(Dma* dma, uint32_t adr) {

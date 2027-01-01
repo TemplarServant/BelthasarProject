@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fetch the pinned Khronos Vulkan headers (Apache-2.0 / MIT) on any platform.
 
-Belthasar's Vulkan backend (src/present_vk.c) needs only `include/`: no SDK, nothing linked -- the functions are
+Belthasar's Vulkan backend (src/platform/present_vk.c) needs only `include/`: no SDK, nothing linked -- the functions are
 loaded at run time from the driver through SDL. Without the headers Belthasar builds without that backend. They go
 to third_party/vulkan (git-ignored), as tools/get_vulkan_headers.ps1 puts them on Windows.
 

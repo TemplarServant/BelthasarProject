@@ -12,7 +12,7 @@ the frame through the line's colour math and the text in CGRAM 9-11. The cartrid
     $7E:B400-$B7FF   the text's tile strip, drawn by the text engine (C2/0003 / C2/0009 from CD/025E, CD/027F, CD/04DF)
     $0200-$023F      the engine's block and state (the id, the table, the pen, the cursors)
 
-and the port keeps the same bytes (battle.c battleMsgWindowImage, battleMsgVwfBegin / battleMsgVwfRun on src/vwf.c) and
+and the port keeps the same bytes (battle.c battleMsgWindowImage, battleMsgVwfBegin / battleMsgVwfRun on src/core/vwf.c) and
 draws the window from them (battle_draw.c battleMsgWindowDraw; the rows from battle.c CtBattleMsgWindowRows, what VRAM holds).
 disasm/notes/battle_message_window.md. The image is compared where the fight has not reused it yet (`image=True`).
 

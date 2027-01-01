@@ -9,7 +9,7 @@ transfer-cost models tried, the one that does not fit yet, and the design a port
 
 `EA nn` (C0/3C2F) stores the song id to `$7E29AE` and `$1E01`, `$1E00 = $10`, and `JSL $C7:0004`
 (C0/3C43). `$C7:0140` gates on `$1E05` bit 7 (driver idle), dispatches on the command, and for a
-song load runs the loader ($C7:01A1, ported byte-exact in `src/audio.c CtAudioLoadSong`): the
+song load runs the loader ($C7:01A1, ported byte-exact in `src/audio/audio.c CtAudioLoadSong`): the
 instrument-set diff, the sample blocks, the sequence block and the per-song block are pushed to the
 SPC700 through the ports, THREE BYTES PER TOKEN HANDSHAKE (C7/06CD-06F3 + C7/09DA `STA $2140 / CMP
 $2140 / BNE`), and the JSL does not return until the last echo. Nothing else in the field runs
@@ -427,7 +427,7 @@ The lines are 211-224: C0/ECEB holds the CPU to line 211's H-blank, so a return 
 echo, runs C7/0614-0616 with the cull C7/0A12 and is at C7/0192 on line 228, past the vblank. On the tape the port came back
 on line 224: code runs free there (each store waits for its cycle), and what C7 runs after its last store has no store to
 hold it. The pass resumed a frame early, and the test above took the IRQ for the earlier one: the 0A6's candle flames stood
-two frames ahead (the leg's end picture at port -4 for -2). `tapeOwedRun` (src/audio.c) prices that code at the JSL's exit,
+two frames ahead (the leg's end picture at port -4 for -2). `tapeOwedRun` (src/audio/audio.c) prices that code at the JSL's exit,
 less the time the SPC took to answer meanwhile: line 228, as on the port's own clock. The game never runs this mode.
 
 **Route leg 94, whose pin moved with the rule**: the last `10 40`, after a fight. On the cartridge (`--peek`, PEEK_WRITEWATCH)
@@ -503,10 +503,10 @@ bd8234b87bc33a27f1d59286149485af55392156c04f267d344f919e677b63f9).
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **The published layer counters (ctPubCounter)** (`src/ct_vm.c`, above `static int ctPubCounter(const CtScene* sc, const uint8_t* s, int live, int tab, int bg1, i`):
+* **The published layer counters (ctPubCounter)** (`src/core/room/ct_vm.c`, above `static int ctPubCounter(const CtScene* sc, const uint8_t* s, int live, int tab, int bg1, i`):
 
   ```
   The same read of a page kept elsewhere: during a battle the field's $0920-$1DFF is C0/0918's copy at $7F:2000
@@ -530,7 +530,7 @@ and points here.
   back): BG2 measured against the live BG1 sat a pixel off for the 42 pictures (8388 px each).
   ```
 
-* **Each layer's own lag (CtSceneShownCounter)** (`src/ct_vm.c`, above `int CtSceneShownCounter(const CtScene* sc, const uint8_t* s, int L, int v, int* out) {`):
+* **Each layer's own lag (CtSceneShownCounter)** (`src/core/room/ct_vm.c`, above `int CtSceneShownCounter(const CtScene* sc, const uint8_t* s, int L, int v, int* out) {`):
 
   ```
   A layer's own shown word (L = 1 BG2, 2 BG3; v = 0 H, 1 V), for a reader that places the layer by its counter alone (the
@@ -541,7 +541,7 @@ and points here.
   pixel off for the four pictures, 8864 px each).
   ```
 
-* **The tick's head and the park (CtSceneTick)** (`src/ct_vm.c`, above `const int e0cHold = gE0CWait != 0;`):
+* **The tick's head and the park (CtSceneTick)** (`src/core/room/ct_vm.c`, above `const int e0cHold = gE0CWait != 0;`):
 
   ```
   C0/0097, the first instruction of the field frame: `LDA $00F0 / TSB $51`. $00F0 is the newly pressed
@@ -559,7 +559,7 @@ and points here.
   `JSR C0/00DE / JSR C0/EC60` and the one its RTS returns into, which goes on from C0/00B4.
   ```
 
-* **CtSceneMainLoopParked** (`src/ct_vm.c`, above `int  CtSceneMainLoopParked(const CtScene* sc) { return sc ? (sc->sndPostResumeFreeze || sc`):
+* **CtSceneMainLoopParked** (`src/core/room/ct_vm.c`, above `int  CtSceneMainLoopParked(const CtScene* sc) { return sc ? (sc->sndPostResumeFreeze || sc`):
 
   ```
   The main loop is parked; asked before this frame's tick (the host's legs run ahead of it). A sound op whose
@@ -570,9 +570,9 @@ and points here.
   ...and a frame inside C0/21E1's entry 0C (C0/264F, the main loop's C0/00B1), or the one its RTS returns into.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The song-upload freeze (CtScene sndWait)** (`src/ct_vm.c`, above `int sndWait;                 // frames still to lose before the resume tick`):
+* **The song-upload freeze (CtScene sndWait)** (`src/core/room/ct_vm.c`, above `int sndWait;                 // frames still to lose before the resume tick`):
 
   ```
   The song-upload freeze (song_load_freeze.md sec. 6). A sound op's `JSL $C7:0004` is synchronous: the main

@@ -71,7 +71,7 @@ typedef struct SndMachine {
   int replaying;
 } SndMachine;
 
-// The state a machine is handed at its main loop's top ($0299), a running driver's (src/audio.c's seeding from an
+// The state a machine is handed at its main loop's top ($0299), a running driver's (src/audio/audio.c's seeding from an
 // oracle state, the lockstep): the cycle, the ports, the timers, the RAM and the S-DSP.
 typedef struct SndMachineState {
   uint64_t cycles;

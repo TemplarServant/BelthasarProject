@@ -1,8 +1,8 @@
 # FD/C2C1 — the field's HDMA table builder (native since 2026-10-18)
 
 `JSL FD/C2C1` builds, once a frame, the eight HDMA channels' tables of ONE of two sets in bank $7F; the NMI's FD/C1EE
-(field_window_wipe.md, "The channel") points the channels at the other set. Native in `src/hdma_table.c`
-(`CtHdmaBuildNative`), called by `CtHdmaTableBuild` (src/ct_vm.c) at every site the ROM calls it. Before 2026-10-18 the
+(field_window_wipe.md, "The channel") points the channels at the other set. Native in `src/core/room/hdma_table.c`
+(`CtHdmaBuildNative`), called by `CtHdmaTableBuild` (src/core/room/ct_vm.c) at every site the ROM calls it. Before 2026-10-18 the
 port ran the ROM's instructions translated (src/xlat/hdma_fd.c) on the vendored 65816 core; that translation is now ct.exe's
 reference only (`--hdmafuzz`), and Belthasar does not link it.
 
@@ -164,7 +164,7 @@ C0/264F: `$1DFD` = 11, 32 frames of C0/00DE).
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-From `src/field.c` (the HDMA walks).
+From `src/app/field.c` (the HDMA walks).
 
 * **Channel 5's table as the host reads it (fieldCh5Rows).** `$0153` bit 0 clear after the build = set A ($7F:1133),
   set = set B ($7F:13EB): the builder flips the bit after each set, and the window routines write the buffer of the set
@@ -198,7 +198,7 @@ From `src/field.c` (the HDMA walks).
   transfers of lines 0..row, as CtBattleLinesFill reads its channels), whether BG3 is on. The text is clipped by the window
   band like the window itself; the typewriter only fills the buffer (the upload beside fieldPadNmi).
 
-* **The host's BG2 line scroll** (`src/field.c`). BG2's scroll is HDMA channel 2's (FD/C1EE: DMAP 43 on $210F, BG2HOFS
+* **The host's BG2 line scroll** (`src/app/field.c`). BG2's scroll is HDMA channel 2's (FD/C1EE: DMAP 43 on $210F, BG2HOFS
   twice and BG2VOFS twice a line, the table $7F:102E or $7F:12E6 by `$0153` as the other channels'). FD/C2C1 gives it
   one entry for the screen, or -- `$1DFD` set, C0/21E1's entry 0C alone (C0/2675) -- the window wave's thirteen runs
   of sixteen lines (hdma_table.c ch2): then each line has its own scroll, and the layer is its tilemap's words at it
@@ -211,13 +211,13 @@ From `src/field.c` (the HDMA walks).
   (scene.c draw_ring wraps at 32 rows): such a picture keeps one scroll for the screen and says so once. No room in
   hand has it (`$1DFD`'s one writer is entry 0C, C0/2675, which stores BG2SC = `$1D7F` on the same frame).
   disasm/notes/field_hdma_tables.md, Open.
-* **TM / TS as channel 4 ships them** (`src/field.c`). ...and screens: TM / TS as channel 4 ships them every frame,
+* **TM / TS as channel 4 ships them** (`src/app/field.c`). ...and screens: TM / TS as channel 4 ships them every frame,
   `$7F:1520` / `$7F:1521` -- FD/C1AD copies $0BD7 / $0BD8 there only inside FD/C124 (the load's C0/28A1), so a later
   write of the shadows alone is not on the screen. MEASURED on the rule's cartridge, playthrough leg 114 (Mt. Woe's
   summit after Giga Gaia): the fight's return re-decodes the header into $0BD7 / $0BD8 = 13 / 00 (C0/0914,
   C0/A429-A459, f67797) while `$7F:1520` keeps 12 -- TM 12 on every line (`ct.exe --hdma`): BG1, the boss's body, is
   off the screen; the port drew it from $0BD7 (38436 px on f67950).
-* **The picture's scroll is the shown set's word** (`src/field.c`). (No clamp to the canvas: the VM's camera is the
+* **The picture's scroll is the shown set's word** (`src/app/field.c`). (No clamp to the canvas: the VM's camera is the
   ROM's, bounded by the scroll mask the location record gives, and a mask may run past the map -- loc 1B0's record
   says 64 rows on a 32-row map. What shows there is the map again; fieldBaseAt wraps every canvas read below.) The
   picture's scroll is the HDMA table's word, not the live camera: BG1's HOFS / VOFS reach the PPU through channels 1 /

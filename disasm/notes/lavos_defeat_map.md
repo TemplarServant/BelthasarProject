@@ -16,7 +16,7 @@ drew the ordinary map with its clouds there: eight routines the script calls wer
 
 - **C2/26A8** clears the 64 KB of VRAM. **C2/68F4** the backdrop's blue ramp on HDMA channel 1. **C2/27DE** the world's seven char
   packets to $7F:9000. **C2/6400** one colour a tile at $7E:AB25. **C2/65B2** the plane's tiles 1..C0, 12 x 16 at column 2, row 6.
-  The world map screen (ow_world_map.md) calls the same five; the port has them once (src/world_map.c).
+  The world map screen (ow_world_map.md) calls the same five; the port has them once (src/core/world/world_map.c).
 - **C6/E7FA**: C2/645C's cells to pixels, all 60 x 40 cells at once: zero 3000 bytes at $7F:9000; each cell's block definition through
   ($10) with $16, then ($13) with $19 over it, two pixels a layer (C6/E8C7: the tile words +2 and +6, colour from $7E:AB25 OR
   (attr & 1C) << 2, written when the colour is not 0). C2/658E's filter of the sea's and the lava's colours is NOT applied. Then

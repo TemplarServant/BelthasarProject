@@ -5,8 +5,8 @@ developers' rooms (17B and its nine exits), and in 157 (scene 343) the fifth tal
 through the game so fast, we have adjusted the credits to suit your style!" Then `FF 2D`. The port held there
 (`overlay not ported: holding`); it plays the stage since this note.
 
-Code: `src/seq_entry13.c` (logic), `src/seq_entry13pic.c` (the setup's picture). The host opens it as one of the ending's
-entries (`CtEndingStage*`, `src/seq_ending.c`), so no host file has a branch for it.
+Code: `src/core/stages/seq_entry13.c` (logic), `src/core/stages/seq_entry13pic.c` (the setup's picture). The host opens it as one of the ending's
+entries (`CtEndingStage*`, `src/core/stages/seq_ending.c`), so no host file has a branch for it.
 
 Listings: the overlay is C3:1313 decompressed to `$7E:3000`; `python tools/wdis.py <that WRAM> <addr> <len> <m> <x>`.
 

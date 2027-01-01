@@ -14,12 +14,14 @@ import subprocess
 import sys
 import tempfile
 
+import src_tree
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(ROOT, 'build', 'Belthasar.exe' if os.name == 'nt' else 'Belthasar')
 
 
 def main():
-    src = open(os.path.join(ROOT, 'src', 'widext.c'), encoding='utf-8').read()
+    src = open(os.path.join(ROOT, src_tree.find('widext.c')), encoding='utf-8').read()
     version = int(re.search(r'rd32\(d \+ 4\) != (\d+)\)', src).group(1))
     head = lambda v: b'CTWD' + struct.pack('<IIII', v, 0, 0, 0)
     on = 'widescreen=16:9\nsteam_margins=1\n'

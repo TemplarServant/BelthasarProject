@@ -151,9 +151,9 @@ C0:3C0D ✓), `0C 42`, `02 44 34` — landing the IP on `0x0AC9`.
 ## 4. WHAT THE PORT IS MISSING — three divergences, ranked
 
 **(a) `$0F00` is not the ROM's flag. THIS is why no touch can ever fire here.**
-The seeded WRAM gives obj32 `$7E0F40 = 0x00`; `src/ct_vm.c:1993` does
+The seeded WRAM gives obj32 `$7E0F40 = 0x00`; `src/core/room/ct_vm.c:1993` does
 `actors[o].draw = (w[0x0F00 + x] == 0) ? 1 : 0` → draw = 1, and `CtSceneActorTouchable`
-(`src/ct_vm.c:2832`) rejects `draw != 0`. Nothing in the port ever clears it.
+(`src/core/room/ct_vm.c:2832`) rejects `draw != 0`. Nothing in the port ever clears it.
 In the ROM `$0F00,X` is **not** a script hide flag — it is a **per-frame camera-window activation
 latch** maintained by C0/A810's object pass:
 
@@ -170,18 +170,18 @@ A910: LDA $0F00,X / BPL ->A934 / STZ $0F00,X    ; off-screen -> DEACTIVATE
 That is the `$0F00 = 0x80` write observed on the oracle at f73, when the camera scrolled obj32 into
 range.
 
-**(b) op 0xB0 is a bare park.** `src/ct_vm.c:1198` is
+**(b) op 0xB0 is a bare park.** `src/core/room/ct_vm.c:1198` is
 `if (op == 0xB0 || op == 0xB2) return 1;  // forever-yield: park.` — no `$1100` dispatch, no touch
 probe. The preempt has no port at all.
 
-**(c) The touch is hand-rolled, and its feeler is INVENTION.** `src/field.c:6712-6735` runs its own
+**(c) The touch is hand-rolled, and its feeler is INVENTION.** `src/app/field.c:6712-6735` runs its own
 box with `int fwd = moved ? step : (7 + step);` — 1 px on a free walk, the 7 px only when blocked —
 plus an edge-inclusive `(!moved && dxp <= 14 && dyp <= 14)` variant and a `touchLatch[]` array. The
-ROM's offset is unconditional. Relatedly, `CtCollisionActorBlock` (`src/collision.c:403`) is the port
+ROM's offset is unconditional. Relatedly, `CtCollisionActorBlock` (`src/core/room/collision.c:403`) is the port
 of C0/9923 but returns only its carry and **discards the hit index**: a grep for `01EB` / `hitObj`
 across `src/` returns nothing.
 
-Separately, the port's op-0xA0 arrival test (`src/ct_vm.c:974-984`) is *tile centre* —
+Separately, the port's op-0xA0 arrival test (`src/core/room/ct_vm.c:974-984`) is *tile centre* —
 `cx = dtx*16+8; if (fabs(dpx) < 1 …)` — where the ROM tests tile equality. Measured consequence: the
 oracle finishes obj32's first pace leg at f41, the port at f66.
 
@@ -506,7 +506,7 @@ SAME after all three.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **C0/881E with explore off** (`src/field.c`). C0/881E runs with explore off. `8833 LDA $0162 / BNE / LDA $011F / BEQ
+* **C0/881E with explore off** (`src/app/field.c`). C0/881E runs with explore off. `8833 LDA $0162 / BNE / LDA $011F / BEQ
   ->8840` skips only the d-pad (C0/88EE); `8840 LDA $0120 / BEQ ->884C / JSR C0/8A6D` runs the collision on $0120
   alone, and its head C0/88E5 copies the momentum $1D2A/$1D2B into the scroll request $2E/$30 every frame. A conveyor
   tile keeps that momentum up (C0/9DB1 `$1D2B = 20` on loc 083's stairs), so the camera follows a fall the script runs
@@ -515,7 +515,7 @@ SAME after all three.
   lead's own words $1800/$1880,X, and (px, py) is their copy, which a script op that places the lead (8B, C0/5709's
   family) does not update, so read them back first (e.g. Last Village 182's obj1 loop `16 6A 01 06 04 / 8B FF FF / B0`
   with $011F = 0 parks the lead off-map).
-* **The explore-off step of a lead not on his B0** (`src/field.c`). A lead not on his B0 when the frame starts (a
+* **The explore-off step of a lead not on his B0** (`src/app/field.c`). A lead not on his B0 when the frame starts (a
   called function still running) may return onto it within this pass: C0/881E (C0/00A7) runs before the runner
   (C0/00C4) with no gate on the lead's script, and his op 00's return (C0/5F74, SEC: the runner goes on with the same
   visit) reaches B0 -> C0/3040 -> 9E29, whose 9E53/9E5D copy this frame's `$1D32/$1D33` into `$1900/$1980,X`. So the
@@ -523,10 +523,10 @@ SAME after all three.
   above does. MEASURED on the rule's cartridge, playthrough leg 93 (f26684: `$1182` 0435 and `$1882` 0C77 -> 0C57 in
   the same frame); the port stepped a frame later.
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **C0/31B1, the push: the listing** (`src/ct_vm.c`, above `static void vmTouchPush(CtScene* sc, int obj) {`):
+* **C0/31B1, the push: the listing** (`src/core/room/ct_vm.c`, above `static void vmTouchPush(CtScene* sc, int obj) {`):
 
   ```
   C0/31B1, the push: C0/3154's tail (31AD `JSR C0/31B1`), run whether or not the touch installed fn2. A touched object
@@ -543,9 +543,9 @@ and points here.
     own priority); `$1180,X` := 177F, `$1C00,X` := 0, STZ $1A80 / $1A01 / $1001; `LDA #02 / TSB $54`.
   ```
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `void CtVmTouchRedirect(uint8_t* r) {`:
+* `src/core/room/move.c`, above `void CtVmTouchRedirect(uint8_t* r) {`:
 
   ```
   ---- C0/3154: the player's touch redirect ----
@@ -560,7 +560,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   BIT #02 / BNE ->31BB skips it.
   ```
 
-* `src/move.c`, above `int st = r[0x1100 + idx];`:
+* `src/core/room/move.c`, above `int st = r[0x1100 + idx];`:
 
   ```
   The IP pairing mirrors B1/B2: 3002 returns with the IP unchanged (0xB0 is the perpetual player-control op
@@ -572,9 +572,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
     301A  >= 3 -> nothing
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **Op 0xA0's arrival (C0/5129)** (`src/ct_vm.c`, above `double cx = dtx * 16 + 8, cy = dty * 16 + 8;`):
+* **Op 0xA0's arrival (C0/5129)** (`src/core/room/ct_vm.c`, above `double cx = dtx * 16 + 8, cy = dty * 16 + 8;`):
 
   ```
   Arrival is tile-index equality (C0/5129, disasm/notes/field_touch_preempt.md sec. 2):
@@ -587,7 +587,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   (`5162 BCS ->516A TYX / CLC / RTS`, no re-anim), and only the aligned object takes 5164's `INX x3 / SEC`.
   ```
 
-* **The touch pre-empt and the lead's B0 visit (ops 0xB0 / 0xAF)** (`src/ct_vm.c`, above `int leadDefer = op != 0xB2 && r8(sc->mem, 0x7E0138) == 0 && CtSceneActorMode((co`):
+* **The touch pre-empt and the lead's B0 visit (ops 0xB0 / 0xAF)** (`src/core/room/ct_vm.c`, above `int leadDefer = op != 0xB2 && r8(sc->mem, 0x7E0138) == 0 && CtSceneActorMode((co`):
 
   ```
   The touch pre-empt (C0/3002, disasm/notes/field_touch_preempt.md sec. 3): op 0xB0 is where a walked-into

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""What a change of the field's map leaves as it was, against the whole map drawn from nothing (src/map_verify.c, CT_MAPVERIFY).
+r"""What a change of the field's map leaves as it was, against the whole map drawn from nothing (src/render/map_verify.c, CT_MAPVERIFY).
 
     python tools/map_keep_check.py [case ...]
     python tools/map_keep_check.py rooms:<first>-<last>[:<frames>] [...]   # every room of a range, in 4:3 and wide with the extra lines
@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.join(ROOT, 'tools'))
 EXE = os.environ.get('MAP_KEEP_EXE') or os.path.join('build', 'Belthasar.exe')
 OUT = re.compile(r'^mapverify: (\d+) frames, (\d+) bakes; blocks kept (\d+), again (\d+); cells kept (\d+), again (\d+); '
                  r'canvas (\d+) px differ.*; layers (\d+) px differ; (\d+) written on; (\d+) not compared', re.M)
-ART = re.compile(r'^artmap: frames (\d+) \| pixels with art (\d+)', re.M)       # (the run's end, with CT_ART_PACK: src/field_maphd.c)
+ART = re.compile(r'^artmap: frames (\d+) \| pixels with art (\d+)', re.M)       # (the run's end, with CT_ART_PACK: src/app/field_maphd.c)
 WIDE = '[video]\nvsync=0\nwidescreen=display\nextra_lines_past_edge=sides\nscene_adjustments=1\nrender_scale=2\n'
 
 

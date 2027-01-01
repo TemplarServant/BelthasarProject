@@ -1,6 +1,6 @@
 # MENU ON THE OVERWORLD — entry / save / fade / exit (RE dossier)
 
-Scope: the gap "the menu does not open on the OVERWORLD in our engine" (`src/field.c` gates the whole
+Scope: the gap "the menu does not open on the OVERWORLD in our engine" (`src/app/field.c` gates the whole
 X-menu entry behind `if (f.vm && !inWorld)`). Everything below is either a ROM address I disassembled
 with `python tools/romdis.py` or an oracle measurement I ran with `scratchpad/menu/ct_probe.exe`; the exact
 commands and their real output are in §4. Anything I could not pin is in §6.
@@ -313,7 +313,7 @@ The object-VM handler table is at **`C2/0F91 + op*2`**; `op 0x28 -> C2/158B`, `o
   C2/1599: SEP #20 / LDX #2105 / JSR C2/048A / REP #20 / LDA #0002 / RTS   ; op 0x29: child handler C2/2105, adv 2
 ```
 
-⚠ **`src/world.c` currently stubs both**: `case 0x28: adv = 2; break; // spawn NATIVE child (20A2): not
+⚠ **`src/core/world/world.c` currently stubs both**: `case 0x28: adv = 2; break; // spawn NATIVE child (20A2): not
 run here` and `case 0x29: adv = 2; break; // (set child draw param; visual only)`. `C2/20A2` is the
 SCREEN FADE-OUT and `C2/2105` is the SCREEN FADE-IN. The comments are wrong; correcting them is part of
 this gap's implementation.
@@ -659,7 +659,7 @@ scratchpad/menu/ct_probe.exe ... --peek saves/ow_w0.state scratchpad/menu/ow_sav
 → the SAVE screen opens (3 × "No data") — the `$0100 >= 0x1F0` gate passing, as `menu_open_items.md` §4.1
 already pinned.
 
-Save-then-look (the emulator's SRAM is in-memory only; `src/main.c` never persists an `.srm`):
+Save-then-look (the emulator's SRAM is in-memory only; `src/verify/main.c` never persists an `.srm`):
 ```
 # ow_w0 (loc 0x1F0, storyline 03) -> A on slot 1
 ... --peek saves/ow_w0.state scratchpad/menu/ow_saved \
@@ -721,14 +721,14 @@ ROM-written save in SRAM slot 0 — and the X-open script works on it unchanged.
 
 ---
 
-## 5. IMPLEMENTATION SPEC (for `src/field.c` + `src/world.c`)
+## 5. IMPLEMENTATION SPEC (for `src/app/field.c` + `src/core/world/world.c`)
 
 Facts the spec rests on, all from §2-§4. The C engine's overworld already runs on the **host** WRAM
-(`worldInit`: `w->wram = CtWramSys(fieldWram())`, `src/field.c:217/225`), which is the *same* pointer
+(`worldInit`: `w->wram = CtWramSys(fieldWram())`, `src/app/field.c:217/225`), which is the *same* pointer
 `CtSceneMem7E(f.vm)` returns on the field (`ct_vm.c:5127` `sc->mem->s`; `CtWramGlb` == `CtSceneMemGlb`,
 `ct_vm.c:349/5153`). So the menu module needs no new data plumbing at all.
 
-### S1 — the entry gate (`src/field.c`, the block that opens `if (f.vm && !inWorld)`)
+### S1 — the entry gate (`src/app/field.c`, the block that opens `if (f.vm && !inWorld)`)
 
 > Anchor on the STRING `if (f.vm && !inWorld)`, not on a line number: while this dossier was being
 > written another change moved that block (it was at ~7941 when I read it, ~7583 afterwards).
@@ -751,7 +751,7 @@ Required:
 3. `menuPhase == 0 && !battlePhase && !gameOver && menuFb` stay as they are (they are the engine's own
    "is another modal up" conditions, and the ROM expresses the same thing through `$027C`).
 
-**S1a — ⚠ THE `$027C` TRAP.** `src/field.c` (world block, ~line 7717) writes `wr[0x027C] = 0;
+**S1a — ⚠ THE `$027C` TRAP.** `src/app/field.c` (world block, ~line 7717) writes `wr[0x027C] = 0;
 wr[0x027E] = 0;` **every frame**. A literal port of `CMP #01 / BNE` would therefore refuse the menu
 forever — the same class of failure as `$1C00` in `ct-invoke-prologue-guards`. Two honest options,
 in order of preference:
@@ -822,7 +822,7 @@ Optional but canonical: implement world.c ops **0x28 / 0x29** properly (they are
 
 ### S4 — the menu content
 
-Nothing in `src/menu.c` needs a location branch. The single location test in the whole menu program is
+Nothing in `src/core/menu/menu.c` needs a location branch. The single location test in the whole menu program is
 `C2/98A1` (`$0100 >= 0x1F0`), already ported as `CtMenuSaveCanOpen`, and it is fed the same `$7E` image
 the overworld writes `$0100` into — so the Save option simply becomes reachable the moment S1 lands.
 Two smaller, derived items the port does not have yet (both optional for this gap, both cited):
@@ -849,10 +849,10 @@ engine's analogue of §4.5's `total saved-region diffs: 5`). Anchor the fade ass
 
 ## 6. OPEN / BLOCKED
 
-1. **`$027C` in our engine is baked to 0** (`src/field.c` world block writes `wr[0x027C] = 0` every
+1. **`$027C` in our engine is baked to 0** (`src/app/field.c` world block writes `wr[0x027C] = 0` every
    frame), so the ROM's real gate `$027C == 1` cannot be read back. Making the world loop a genuine
-   `$027C` state machine is the structural fix (S1a) and is a change to `src/world.c` + the world block
-   in `src/field.c` that this dossier scopes but does not design. Until then any gate is an engine-level
+   `$027C` state machine is the structural fix (S1a) and is a change to `src/core/world/world.c` + the world block
+   in `src/app/field.c` that this dossier scopes but does not design. Until then any gate is an engine-level
    stand-in and must be commented as such.
 2. **`$027C` states 2 and 8 are unidentified.** `2 -> C2/24D5`, `8 -> C2/261D`; not disassembled.
    `6 -> C2/258D` (the Select screen) was only skimmed: same shape as the menu block, its own inline
@@ -902,7 +902,7 @@ WRAM half: the menu uses `$7E:3000..` as its own scratch while it builds its scr
 `C2:971B`, `C2:97B9`, `C2:ECD4`, `C2:F224`, ...), and `C2/2E72`'s six stash blocks do not cover it. The rebuild
 decompresses it again from the world's own packets (`C3:07BB` writes `$7E:3000` and `$7E:3800`, then `$7E:7000`).
 On the cartridge (saves/ow_w0.state, X at f80, then B, B) the block definitions `$7E:3000-3FFF` and `$7E:7000-71FF`
-read the same before the menu and after the return. These are the bytes `worldInit` (src/field.c) copies from the
+read the same before the menu and after the return. These are the bytes `worldInit` (src/app/field.c) copies from the
 world's image, so `worldReloadMenuScratch` copies them again. If the menu's bytes stay there, the map's streaming
 (`owTilemapBuildBg` and the column writers) builds every column that comes into view after the menu from them, and so
 do the widescreen's sides.
@@ -934,7 +934,7 @@ clouds, 2300 A.D.'s dust `$24` and its wave `$01E2`, the sea, the walkers, the d
 three passes further on after every menu than on the cartridge: 3,350-4,044 px in 2300 A.D. for as long as the party stayed
 on the map. The Y (and the Epoch's X) also opened a frame late: the port took them the frame after the store. Now the two
 fades are the ROM's objects, spawned where the ROM spawns them, and the passes are the two waits' NMIs
-(`src/field_worldloop.c`, `owMenuBlack`).
+(`src/app/field_worldloop.c`, `owMenuBlack`).
 
 `C2/2C93`'s `JSR C2/2CC1` ends in `C2/2D2D`, which writes the palettes' CGRAM shadow `$0920` afresh: the sea is back at its
 first colours after a menu, not at the ones the stash holds, and the lead's sheet is that of the party the menu left. The

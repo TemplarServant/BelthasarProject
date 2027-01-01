@@ -1,4 +1,4 @@
-// player_files_ask.c -- src/player_files.c on a desktop, for tools/player_files_check.py.
+// player_files_ask.c -- src/platform/player_files.c on a desktop, for tools/player_files_check.py.
 //
 //   ct_player_files pack <out>        a container this build runs on, of zeros: no byte of the game, every check's fields
 //   ct_player_files run <folder>      runs | refused: <why>

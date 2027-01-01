@@ -19,7 +19,7 @@ built**. Every number below carries the command that produced it.
 
 ## 0. The method, and the one lucky lever
 
-These four are canaries over **our own composed frame** (`battleshot: fN fnv=...`, src/field.c:4594-4599),
+These four are canaries over **our own composed frame** (`battleshot: fN fnv=...`, src/app/field.c:4594-4599),
 so the measurement is the current engine run, not the oracle. Two independent handles were used:
 
 **(a) The mechanism measurement.** `CT_BATTLESHOT_AT` was swept frame by frame, the dumped
@@ -69,7 +69,7 @@ change at all, they only moved in time (−207 and +54 frames respectively).
 > GATO window; f228 = the same grey phase one blink cycle earlier.**
 
 So the frame must satisfy three things: (i) grey phase `(frames/12)&1 == 1`, (ii) Crono CRITICAL
-(`curHP <= maxHP>>3`, src/field.c:2220-2221), (iii) NOT inside the first GATO action window.
+(`curHP <= maxHP>>3`, src/app/field.c:2220-2221), (iii) NOT inside the first GATO action window.
 
 ### All three still hold at f228
 
@@ -102,7 +102,7 @@ battleshot: f228 fnv=DF071B96
 
 **(i) the digits ARE grey at f228 and white at f240** — measured on the pixels, not asserted. Crono's
 HUD row is y=171..178 (`ctBattleHudRowY[2]=171`, src/data/battle_hud.h:25); HP-ones is col 21 (x=168),
-MP-ones col 24 (x=192) (src/field.c:2240-2245):
+MP-ones col 24 (x=192) (src/app/field.c:2240-2245):
 
 ```
 f216  HPones colours [((24,33,41),19), ((255,255,255),15), ((140,148,148),12)]   <- WHITE (pal2)
@@ -122,7 +122,7 @@ f216 vs f240  HUD strip: changed tile-cols=[8,9,10,11,          26,27,28,29]   (
 f228 vs f252  HUD strip: changed tile-cols=[8,9,10,11,          26,27,28,29]   (two GREY frames)
 ```
 Cols **21 (HP ones), 22 (':'), 24 (MP ones)** change *only* across a grey/white pair — that is exactly
-the `hpPal` set (src/field.c:2240-2245). Cols 8-11 and 26-29 (the ATB bar cells + enemy area) change
+the `hpPal` set (src/app/field.c:2240-2245). Cols 8-11 and 26-29 (the ATB bar cells + enemy area) change
 between any two frames and are time-driven, not blink-driven.
 
 ### Why no byte-identical old frame exists (and that is expected)
@@ -133,7 +133,7 @@ The old pin `63B03CAF` does **not** occur anywhere in the current run:
 blink: OLD fnv 63B03CAF NOT FOUND in f1..f699     (exhaustive per-frame sweep)
 ```
 This is the *expected* consequence of cbdd2e4 itself: `CT_BATTLESHOT_HUD=1` composites the strip, and the
-strip draws the ATB gauge straight from `$AFAB+seat` / `$9F22+seat` (src/field.c:2252-2254). cbdd2e4's own
+strip draws the ATB gauge straight from `$AFAB+seat` / `$9F22+seat` (src/app/field.c:2252-2254). cbdd2e4's own
 message records `$9F22` moving from `(c0,m30)` to `(c1,m31)`. So *every* HUD frame of this scenario
 changed by design — which is precisely the `+ "battleshot: f228 fnv=DF071B96"` re-pin, and it is correct.
 
@@ -168,8 +168,8 @@ battletrace f935 victory
 battleloop: victory f1176 pcAttacks=3 cronoHP=70 marleHP=65
 ```
 `$AF02` (the alive-list) flips its last live slot to `FF` on the act-end frame f893. That is the kill
-frame by definition: the HP-apply + `dissolveActive[]` arm happen at SPAN END (src/battle.c:4390-4398 →
-`battleApplyDamage` → src/battle.c:2077-2078), i.e. on the act-end frame.
+frame by definition: the HP-apply + `dissolveActive[]` arm happen at SPAN END (src/core/battle/battle.c:4390-4398 →
+`battleApplyDamage` → src/core/battle/battle.c:2077-2078), i.e. on the act-end frame.
 
 **kill + 18 = f911.**
 
@@ -188,7 +188,7 @@ f920 265   f926 144   f930  62   f932  20   f934 0          <- exhausted ~f933 (
 f1118  0                                                    <- the OLD AT: corpse long gone
 ```
 The `602 → 587` break at exactly kill+9 is an independent confirmation that the kill frame is f893
-(`CT_DISSOLVE_HOLD = 9`, src/battle.c:2078/3619).
+(`CT_DISSOLVE_HOLD = 9`, src/core/battle/battle.c:2078/3619).
 
 Colour histogram of the corpse box (the note's "RED/orange" criterion):
 ```
@@ -246,7 +246,7 @@ battletrace f495 act-end                                    <- 293+202 = 495
 ### The pose ladder, measured in the RENDER
 
 `battleHetakeRender` selects the E3 pose by `rel = frames - actStart`:
-`rel<3 → 0x03, rel<8 → 0x04, rel<29 → 0x05, else 0x06` (src/field.c:3395-3397). Hashing slot0's sprite
+`rel<3 → 0x03, rel<8 → 0x04, rel<29 → 0x05, else 0x06` (src/app/field.c:3395-3397). Hashing slot0's sprite
 region (96,20)-(146,80) of the composed frame, per frame:
 
 ```
@@ -337,7 +337,7 @@ f790  slot0=  0  slot1=  0     <- the OLD AT
 f830  slot0=  0  slot1=  0
 ```
 slot0 holds a **constant 629 px for the entire 50 frames** that slot1 dissolves, then runs its own — the
-exact serialization (`battleAdvanceDissolves`, src/battle.c:2222-2231, highest combatant index first) the
+exact serialization (`battleAdvanceDissolves`, src/core/battle/battle.c:2222-2231, highest combatant index first) the
 check exists to pin.
 
 ### Choosing the new frame

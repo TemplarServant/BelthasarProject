@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 r"""The field's C0/286C pass, priced by walking the ROM's control flow over a WRAM image -- the Python twin of
-src/field_cost.c (the development model; the C one is what the port runs and what the suite grades).
+src/core/room/field_cost.c (the development model; the C one is what the port runs and what the suite grades).
 
     python tools/pass_cost_proto.py <wram at C0/286C> [--objects]
 
@@ -45,7 +45,7 @@ def long_read(bank, nbytes):
 def mean_cost(pc):
     """a DMA's trigger site: LakeSnes aligns the transfer's start to the master clock's multiple of 8 and its end to
     the CPU clock (snes_syncCycles), so its cost carries the absolute phase -- a few cycles either way, the same
-    jitter stage 1 left (src/menu_cost.h). The mean of what the traces measured."""
+    jitter stage 1 left (src/core/menu/menu_cost.h). The mean of what the traces measured."""
     d = T().dist[0xC00000 | pc]
     n = sum(d.values())
     return int(round(sum(k * v for k, v in d.items()) / n))

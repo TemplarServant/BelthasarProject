@@ -95,21 +95,21 @@ and 01E0. The game then goes on as a new one: the reboot, "Battle Mode".
 
 ## 5. In the port
 
-* FF/FAED is `CtMenuSaveLoadPlus` (`src/menu_save.c`), over the wipe the caller runs. The gate C2/8004 is `CtVmC2Command`
-  (`src/move.c`), so the equipment, the HP and the MP go through the code the scripts' ops use. The mark is
+* FF/FAED is `CtMenuSaveLoadPlus` (`src/core/menu/menu_save.c`), over the wipe the caller runs. The gate C2/8004 is `CtVmC2Command`
+  (`src/core/room/move.c`), so the equipment, the HP and the MP go through the code the scripts' ops use. The mark is
   `B7_NEW_GAME_PLUS`.
 * Graded by the shadow (`ct.exe --shadow`, entry FFFAED): at the cartridge's own `JSL FF/FAED` the C runs on a copy of the same
   WRAM and battery, and every live byte is compared at the RTL. 54 of 54 matched: each valid save of every public and local
   battery with a finished game, as the source. Check `shadow-route-new-game-plus`.
-* The screen is `fieldLoaderInput` (`src/field_menu.c`: the list and the question), `CtMenuLoaderStep` / `CtMenuLoaderFill`
-  (`src/menu_load.c`) and `CtMenuDrawLoader` (`src/menu_save_pic.c`). Every pixel of 160 frames equals the cartridge's
+* The screen is `fieldLoaderInput` (`src/app/field_menu.c`: the list and the question), `CtMenuLoaderStep` / `CtMenuLoaderFill`
+  (`src/core/menu/menu_load.c`) and `CtMenuDrawLoader` (`src/render/menu_save_pic.c`). Every pixel of 160 frames equals the cartridge's
   (`tools/boot_loader_cmp.py --walk` with l, r, a, b; check `menu-boot-loader-new-game-plus-vs-oracle`), and on
   technoplaza/ct-state20 (one save, two empty rows) as well.
 * The mark's whole path in the port, over one battery file: `FF 9F` in loc 1DF, a save made elsewhere, a new start, the button;
   and a public battery with its own mark (check `new-game-plus-mark-path`).
 * With no dump (`CT_NO_ROM=1`) the same game has the same 128 KB of WRAM in loc 002. It had not: C2:894F and C2:8DDF, which the
   equip command C2/8D8F reads, are not in `ct_assets.dat`, so the bag and the sheets came out wrong -- and op D5, the
-  Blackbird's confiscation, reads them too. They are in `src/move.c` now, as the shop's copy of 894F is.
+  Blackbird's confiscation, reads them too. They are in `src/core/room/move.c` now, as the shop's copy of 894F is.
 * The game after it, port against cartridge, both driven by the same presses to Crono's room (loc 002, some 3800 frames after the
   pick): `$7F0000-01FF` equal, the mark 01CF and 01E0 included; `$2400-2CFF` equal but `$29AD`; in `$0400-04FF` the clock and
   what the frame's sounds leave. A plain new game, driven the same way, differs in those bytes and no others there. No script

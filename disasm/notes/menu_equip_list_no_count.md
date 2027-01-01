@@ -39,7 +39,7 @@ same in the gear panel (substate 2, f120).
 
 ## The port
 
-`src/menu.c` `mEquipCandRows` (both gear substates) and `mEqListSlideRows` (the slide's strip) drew
+`src/core/menu/menu.c` `mEquipCandRows` (both gear substates) and `mEqListSlideRows` (the slide's strip) drew
 `if (cnt[i] > 1) mNumR(..., cnt[i], 116, y)` -- a count C2/A59A does not write. Both removed; the rows are the name only.
 The shop's equip sub-mode (`mShopEqRows`, the same C2/A569) already wrote the 10 name cells only. The Item screen's
 count is its own routine and is untouched (menu-item-* checks green).

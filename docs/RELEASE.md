@@ -108,7 +108,7 @@ made, a save made in it and one option changed from its default. Keep a copy of 
 In both cases the save's SHA-256 is the same after the first start, its slots load, and the changed option still stands. On
 Android try each file the app takes (`ct_assets.dat`, `ct_wide.dat`, `ct_sram.srm`), in the version of this release.
 
-The Steam margins' file has a format version of its own (`CTWD`, the number in `src/widext.c` and `tools/steam_wide.py`; 4
+The Steam margins' file has a format version of its own (`CTWD`, the number in `src/mods/widext.c` and `tools/steam_wide.py`; 4
 from 0.36.0 to 0.39.0). With the same number an old `ct_wide.dat` goes on working and nothing is asked. With another one the
 desktop game opens without the margins and leaves the file alone: *Steam margins* is greyed in F1, and nothing says that the
 file is an older version's. Only a new setup, on a computer with the Steam copy, writes it again. The Android picker checks
@@ -131,7 +131,7 @@ Write in the release's record which systems ran it, on which files. A system it 
     Belthasar-<version>-android.apk  the app (data-free; arm64-v8a and x86_64), signed with the release key
 
 On Linux the Python is the player's `python3` unless `--python DIR` names one to bundle. macOS keeps its own start
-(src/macos_paths.m, a folder chooser) and is not packaged by this script yet.
+(src/platform/macos_paths.m, a folder chooser) and is not packaged by this script yet.
 
 ## The leak scan of a release
 
@@ -162,7 +162,7 @@ data: an address, a size, a bit mask, the order of the bit planes.
 When it is not clear which one a number is, look at how the ROM holds it: a value that is the operand of an instruction is
 a constant of the program; a value the ROM reads from a table is the game's data.
 
-One exception, decided 2026-12-26: `CT_SAVE_RECS` (`src/menu_save.c`). The ROM reads it from a table, but it holds only
+One exception, decided 2026-12-26: `CT_SAVE_RECS` (`src/core/menu/menu_save.c`). The ROM reads it from a table, but it holds only
 memory addresses and lengths: it defines the format of a save, it is not something of the game that the player meets.
 
 A search finer than the scanner's (0.39.0: every shared run of 16 bytes, numbers of 1 or 2 bytes kept in 2 or 4, the
@@ -170,19 +170,19 @@ columns of a struct, against the ROM and the decompressed data) found these in t
 
 | ROM | Source | Why it stays |
 |---|---|---|
-| `FF/FA7B`, 40 bytes | `src/menu_save.c` `CT_SAVE_RECS` | the save's eight blocks: address, bank, size |
-| `FF/FBC1`, 14 bytes | `src/menu_save.c` `CT_PLUS_RECS` | the two blocks New Game + copies: address, bank, size |
-| `C3/09D9`, 16 bytes | `src/seq_racepic.c` `tab09D9` | the order of the bit planes |
-| `C0/FF20`, 16 bytes | `src/move.c` `kMask` | bit masks, set and clear |
-| `C2/055C`, 12 bytes | `src/world.c` `BASES` | six WRAM addresses |
-| `C2/2D13`-`C2/2D29` | `src/host_world.c` `grey` | four colours, each the operand of an instruction |
-| `FF/F82E` | `src/menu.c` `kNine` | the operands of nine `TSB`s |
-| `C0/29F7` | `src/field_winrom.c` `fieldWin29F7` | the window frame's tiles, each the operand of an `LDA` |
-| `C2/8555` | `src/player.c` `MASK` | the WRAM addresses its instructions read |
-| `$7E:5654` | `src/seq_endingpic.c`, `src/seq_entry4pic.c` | the PPU registers its instructions write, in order |
+| `FF/FA7B`, 40 bytes | `src/core/menu/menu_save.c` `CT_SAVE_RECS` | the save's eight blocks: address, bank, size |
+| `FF/FBC1`, 14 bytes | `src/core/menu/menu_save.c` `CT_PLUS_RECS` | the two blocks New Game + copies: address, bank, size |
+| `C3/09D9`, 16 bytes | `src/core/stages/seq_racepic.c` `tab09D9` | the order of the bit planes |
+| `C0/FF20`, 16 bytes | `src/core/room/move.c` `kMask` | bit masks, set and clear |
+| `C2/055C`, 12 bytes | `src/core/world/world.c` `BASES` | six WRAM addresses |
+| `C2/2D13`-`C2/2D29` | `src/app/host_world.c` `grey` | four colours, each the operand of an instruction |
+| `FF/F82E` | `src/core/menu/menu.c` `kNine` | the operands of nine `TSB`s |
+| `C0/29F7` | `src/app/field_winrom.c` `fieldWin29F7` | the window frame's tiles, each the operand of an `LDA` |
+| `C2/8555` | `src/core/room/player.c` `MASK` | the WRAM addresses its instructions read |
+| `$7E:5654` | `src/core/stages/seq_endingpic.c`, `src/core/stages/seq_entry4pic.c` | the PPU registers its instructions write, in order |
 
-Out of the source with 1.0.0: `FF/CBB4`, the yellow of a usable item's name (`src/menu.c` `CtMenuYellowPal` reads it from the
-data; it was too short for the search to list), and the eight poses a self-check of `src/battle_draw.c` expected (it holds
+Out of the source with 1.0.0: `FF/CBB4`, the yellow of a usable item's name (`src/core/menu/menu.c` `CtMenuYellowPal` reads it from the
+data; it was too short for the search to list), and the eight poses a self-check of `src/render/battle_draw.c` expected (it holds
 their hash).
 
 The search is `tools/release/fine_search.py`. It is a required step of every release, on the programs of the three packages.
@@ -221,7 +221,7 @@ The setup the screen runs also makes `ct_wide.dat` when the player has the Steam
 Steam margins, [WIDESCREEN.md](WIDESCREEN.md)): an optional step that never fails the setup. The release ships none of
 the Steam data, only the kit's `tools/steam_wide.py` that reads the player's own copy.
 
-The first run shows the setup screen (src/launcher_ui.cpp): a desktop form with the system's UI font -- the ROM file
+The first run shows the setup screen (src/platform/launcher_ui.cpp): a desktop form with the system's UI font -- the ROM file
 (Browse... opens the system's own chooser; dropping the file on the window works too), the game data's folder (Open
 folder), the progress with the setup's step and the elapsed time, and Make the game data / Cancel / Try again / Play.
 `CT_LAUNCHER_SHOT=<file.bmp>` with `CT_LAUNCHER_DEMO=choose|bad|verified|running|failed|done` renders a page to a

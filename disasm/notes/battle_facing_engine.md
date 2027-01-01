@@ -516,7 +516,7 @@ Derivations (all on gato_press_action, `--input "100:8,0:1900"` HOLD unless note
 6. Song $9877 = 0x10 = the tech entry's p1 byte (oracle write f1151) — a $9877-selector datum for the
    span table (our pinned selector mapping unaffected; noted for the anim-selector law).
 
-IMPLEMENTATION (src/battle.c/h): battleAiInitialMode2 arms the FIRST entry's movement regardless of op
+IMPLEMENTATION (src/core/battle/battle.c/h): battleAiInitialMode2 arms the FIRST entry's movement regardless of op
 (05-target -> nearest proxy, no RNG); battleSpanEndArm = the cursor law (replaces aiPre/aiPostMode);
 battleOpenAction: every non-reactive enemy action goes through the think latch (the pre-move defer
 branch DELETED); battleArrive opens the window from the live position (it stamped the CD-script facing
@@ -865,14 +865,14 @@ boots as FF (`CC/E34E`), which is what makes the first visit commit unconditiona
 
 ### What the port does with it
 
-`src/battle.c`: `battleSchedAdvance` (the accumulator, now setting `schedWalk` on the two-of-five frames
+`src/core/battle/battle.c`: `battleSchedAdvance` (the accumulator, now setting `schedWalk` on the two-of-five frames
 and frozen with `$A013`), `battleIdleWalk` (the roster, the change detector + row rebuild, the tick with
 the `$9912` budget and the C1/3441 exception, the deferral flags), `CtBattleIdleSeed` / `CtBattleIdleStep`
 (the RENDERWRAM sweep drives the real walk from a seed's own bytes). The host holds `mvReq` (`$5E0D`),
 `mvMode` (`$974A`, boots FF), `enFacingPub` (`$96E9`), the rows, `idleTimer`/`idleCur`/`idlePub`/`idleDefer`.
 `battleMoveArm` writes the REQUEST (mode 0 included — C1/9833/9891 are unconditional, forest3 f243
 `$5E0D[2]` := 00 → f244 committed), class 0's hand-back and the settle's save read/write the request byte,
-the mode-1 turn gate reads it (`C1/84A3 LDA $5E0A,X`). `src/field.c`: the generic enemy render and the
+the mode-1 turn gate reads it (`C1/84A3 LDA $5E0A,X`). `src/app/field.c`: the generic enemy render and the
 death branch read the PUBLISHED pose (`idlePub`, or the seed's `$9907`); the `elapsed/10` cycle is gone.
 
 Graded: `field-battle-idle-dwell-rate` now drives the walk from `bat2.raw.wram` (= bat2_lake f0, byte-
@@ -1001,10 +1001,10 @@ dispatch: it reads `$98A7,X`, `$9819,X`, `$9742,X`, `$98C2,X`).
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
-* **The boot RNG block C1/8040-80E6 (`battleStage`, src/battle.c).**
+* **The boot RNG block C1/8040-80E6 (`battleStage`, src/core/battle/battle.c).**
 
       ---- Boot RNG block (battle_facing_engine.md session 9; C1/8040-80E6): two sampling-with-retry shuffles whose
       draws are the head of the $26 stream:
@@ -1015,7 +1015,7 @@ the comment as it stood.
           slots append $B23A[y] = slot until none remain (C1/80C6).
       The shuffled $B163 is the tie-break base for the later speed sort; firstActor above keeps the staged value.
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 * **The `$A4` counter against the main loop (`battleTickBody`).**
 

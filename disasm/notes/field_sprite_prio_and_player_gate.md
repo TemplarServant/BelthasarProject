@@ -44,7 +44,7 @@ Oracle `o157.raw.wram` (`--teleport 157 52 10 0`): obj8 `$0F80 = 0x23`, `$0C00 =
 `$0C01 = 0x20` — head over the counter, legs behind it. Scene 129 obj9 (also `0x23`) and
 obj4/obj12 (`0x33` → `0x30`/`0x30`) confirm the nibble decode across a second scene.
 
-Fix: `src/field.c`, in the actor draw loop —
+Fix: `src/app/field.c`, in the actor draw loop —
 `if (pv & 0x80) footPrio(...); else { tf = ((pv << 4) & 0x30) == 0x30; bf = (pv & 0x30) == 0x30; }`.
 This subsumes the old 0x33 override (0x33 and 0x3B both decode to 0x30/0x30).
 
@@ -58,7 +58,7 @@ nibbles are sprite-vs-foreground.
 
 User report (translated from Portuguese): *"in scene 129, the nuns should have lower priority than the bench"*.
 
-`CtComposeScene` (`src/scene.c`) draws the scene twice — a MAIN pass over `screen_flags & 7`
+`CtComposeScene` (`src/render/scene.c`) draws the scene twice — a MAIN pass over `screen_flags & 7`
 and a SUB pass over `(screen_flags >> 4) & 7` — and blends them. It passed `priomask` only to
 the MAIN pass.
 
@@ -331,7 +331,7 @@ the round trip, two mutations).
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **The movement gate C0/8833** (`src/field.c`). Field movement gate (player controller C0/8833): the d-pad moves the
+* **The movement gate C0/8833** (`src/app/field.c`). Field movement gate (player controller C0/8833): the d-pad moves the
   lead iff $0162 == 0 && $011F != 0 (`LDA $0162 / BNE skip / LDA $011F / BEQ skip / JSR $88EE`). It does not test the
   textbox flag, so a box alone does not lock the player. $0162 is a cutscene lock set only outside the field banks
   (C4/D9), so in the field the gate is $011F (op 0xE3, handler C0/3C05; CtSceneExplore mirrors it). A script that

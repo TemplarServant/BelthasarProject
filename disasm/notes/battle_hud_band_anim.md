@@ -177,7 +177,7 @@ Thirteen non-settled frames in all: twelve at s = 1,3,...,23 and one more at s =
 
 ## 6. What the port does with it
 
-`src/battle.c battleHudAnimTick()` is `CD/05B2` byte-for-byte, run twice per host tick, writing the
+`src/core/battle/battle.c battleHudAnimTick()` is `CD/05B2` byte-for-byte, run twice per host tick, writing the
 ROM's own `$CA1E/$CA1F/$CA24/$CA25`. `CtBattleHudRender` reads those four bytes and clips the strip
 to `[23-s, 24+s]`. (The install lag of §5 is §9's: the V-IRQ's service and the picture a frame after it.)
 
@@ -284,7 +284,7 @@ The odd frame's `JSL FD/FFFD` = `JMP FD/E022` is the room's tile animation (the 
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **`ctBattleHudBand`**
 
@@ -314,10 +314,10 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
-* **The band animator CD/05B2 and the HDMA tables' preset CE/EE6E (`battleHdmaPreset`, src/battle.c).**
+* **The band animator CD/05B2 and the HDMA tables' preset CE/EE6E (`battleHdmaPreset`, src/core/battle/battle.c).**
 
       ---- HUD strip band animator, CD/05B2 (battle_hud_band_anim.md) ----
       The strip irises open over 23 steps and shut over 23 more. One step changes the same three counts in each of
@@ -336,7 +336,7 @@ the comment as it stood.
       table, and nine `MVN $7E,$CE` of 0x1E bytes copy CE:[F58E+X2], [F590], [F592 -- or F5A0 when $2A21 bit 0], [F594],
       [F596], [F598], [F59A], [F59C], [F59E] into $C867, $C894, $C8C1, $C8EE, $C91B, $C948, $C975, $C9A2, $C9CF.
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here.
 
 * **CD/04FD whole: the seed lands after its frame's animator.** CD/04FD whole: `LDA #08 / LDX #0080 / JSR CD/3B71`
   (the post), `JSR CD/3E7D` (a frame's wait), `LDA #17 / STA $CA1F / LDA #FF / STA $CA1E` (the seed), `JSR CD/3E7D`,

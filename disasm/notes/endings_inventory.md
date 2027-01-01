@@ -79,8 +79,8 @@ F6 01`, page B r0 = FFF9, the stars `$5777`, page A `$93E3`, the rolling text's 
   `fair_entrance`, `$7F0077` poked to 1F, A pressed every 40 frames: `$0384` = 2D and the credits rolling at f400, "The End" at
   f600, `$0384` = 0 and `$038A` = 3 by f900, the same screen at f4000.
 - **MEASURED, the port before 2026-12-23** from the same state: `sequence: op-0xFF 2D -> JML $C3:0000 ($0384=45) -- overlay not ported:
-  holding. (at f253)`. The game could not reach this ending's credits or "The End". `CtEndingStageHas` (`src/seq_ending.c`) took
-  10, 11, 14, 15; `ctSeqEntry` (`src/title_intro.c`) 1.
+  holding. (at f253)`. The game could not reach this ending's credits or "The End". `CtEndingStageHas` (`src/core/stages/seq_ending.c`) took
+  10, 11, 14, 15; `ctSeqEntry` (`src/core/stages/title_intro.c`) 1.
 - Both are forced states: they show the op and the stage, not the walk that leads there.
 
 It plays now, 0 px from the cartridge: `entry13_fast_credits.md`.

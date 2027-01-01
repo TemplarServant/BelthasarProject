@@ -53,7 +53,7 @@ into the VM's script image. saves/attract_demo_battle_pre.lakewram (attract f173
 program's wait loop (IP 172D), the followers on its `96` (1746 / 1766); the walk completes at once as on the cartridge
 and the party stages the cartridge's C0:04DE bytes.
 
-## 6. The port (src/ct_vm.c, src/field.c)
+## 6. The port (src/core/room/ct_vm.c, src/app/field.c)
 
 * CtSceneCreate: the four templates at raw[0x1700..0x1785]; `rgBase` = IP 16FF, `d9Base` = IP 171F (the regroup used
   to be appended past the script body at an IP of the port's own).
@@ -88,9 +88,9 @@ and the party stages the cartridge's C0:04DE bytes.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `static void ctVmPartyRelease(uint8_t* r, int dp, int xr, int lit) {`:
+* `src/core/room/move.c`, above `static void ctVmPartyRelease(uint8_t* r, int dp, int xr, int lit) {`:
 
   ```
   C0/32C8 and its four copies: release one party slot's object. Ops 0xD9 and 0xDA hold five near-identical copies,
@@ -101,7 +101,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
     `lit` $171F / $173F / $175F for 0xD9's three slots, $16FF for both of 0xDA's.
   ```
 
-* `src/move.c`, above `r[0x01C7] = (uint8_t)ip; r[0x01C8] = (uint8_t)(ip >> 8);      // 326C STY $C7 (16-bit)`:
+* `src/core/room/move.c`, above `r[0x01C7] = (uint8_t)ip; r[0x01C8] = (uint8_t)(ip >> 8);      // 326C STY $C7 (16-bit)`:
 
   ```
   C0/326C: scatter the party. Seven bytes (three slots x two coordinates), driven by the phase counter
@@ -112,9 +112,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   The phase reaches 4 elsewhere (the drain that finishes the walk-off).
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **Op 0xD9, MOVEPARTY (C0/326C) in the VM** (`src/ct_vm.c`, above `Mem* m = sc->mem;`):
+* **Op 0xD9, MOVEPARTY (C0/326C) in the VM** (`src/core/room/ct_vm.c`, above `Mem* m = sc->mem;`):
 
   ```
   The ROM does not walk the party itself. The first visit ($7F03FC == 0, 32C8) releases each party slot onto

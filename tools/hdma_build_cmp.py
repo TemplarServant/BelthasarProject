@@ -1,4 +1,4 @@
-r"""FD/C2C1, the field's HDMA table builder: the native builder (src/hdma_table.c) against the cartridge, call for call.
+r"""FD/C2C1, the field's HDMA table builder: the native builder (src/core/room/hdma_table.c) against the cartridge, call for call.
 
     python tools/hdma_build_cmp.py [--keep] [drive ...]
 

@@ -128,10 +128,10 @@ Two new debug surfaces were needed to make any of it observable:
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
+Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **The scene build's $7E image mirror** (`src/ct_vm.c`, above `for (int n = 0; n < count; n++) {`):
+* **The scene build's $7E image mirror** (`src/core/room/ct_vm.c`, above `for (int n = 0; n < count; n++) {`):
 
   ```
   $7E image mirror: $1100,X move mode and the party-slot -> object table $0197/$0199/$019B (written by the
@@ -141,9 +141,9 @@ and points here.
   ran), so the kill is carried over here rather than writing the earlier mode back.
   ```
 
-Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/move.c`, verbatim; the code keeps the ROM reference and points here.
 
-* `src/move.c`, above `int slot = r[0x12001 + ((ip + 1) & 0xFFFF)];                    // 61ED / 6202 / 6220`:
+* `src/core/room/move.c`, above `int slot = r[0x12001 + ((ip + 1) & 0xFFFF)];                    // 61ED / 6202 / 6220`:
 
   ```
   C0/61E9 / 61FE / 6214: the party-slot calls, each its parent op with the target from $0197 + slot and a
@@ -154,7 +154,7 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   the shared bodies need no IP fixup.
   ```
 
-* `src/move.c`, above `int tgt;`:
+* `src/core/room/move.c`, above `int tgt;`:
 
   ```
   C0/55A0 and C0/5605: turn to face another object. Two bytes each. 0xA8 takes an object index; 0xA9 a party
@@ -164,9 +164,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   The carry differs by arm: an inactive target exits SEC at 5603 (keep running); the turn exits CLC at 55FE.
   ```
 
-Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **Op 0x22, GetObjCoords of a party slot (C0/65EB)** (`src/ct_vm.c`, above `int po = vmSlotTarget(m, op, B[addr + 1]) / 2;            // tile x/y -> op2/op3`):
+* **Op 0x22, GetObjCoords of a party slot (C0/65EB)** (`src/core/room/ct_vm.c`, above `int po = vmSlotTarget(m, op, B[addr + 1]) / 2;            // tile x/y -> op2/op3`):
 
   ```
   The operand is a party slot into $0197. C0/65EB is op 0x21's handler with one instruction inserted:

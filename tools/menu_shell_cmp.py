@@ -7,7 +7,7 @@ What is graded is the screen's brightness level on every frame from the press to
 (C0/193E / C0/0CCE), the switch and the 16 black frames of the init chain (C2/800E..808C), the screen's substate 0
 (the ribbon builder's yields / the shop's C2/DACA), the fade-in C2/83B2 -> C2/83D0 (+2 a frame, 15 at P+9), the
 close C2/82B2 -> C2/83CA (-2 a frame over the frozen image, RTL the frame after 0), and after the RTL the field's
-reload (black: C0/0B5D -> C0/0B38 priced by src/field_cost.c, W = floor(C / F) + 1 frames) and C0/2824's fade-in.
+reload (black: C0/0B5D -> C0/0B38 priced by src/core/room/field_cost.c, W = floor(C / F) + 1 frames) and C0/2824's fade-in.
 The level is the frame's mean luma over the full frame of the same phase (the field before the press, the menu once
 lit), scaled to 0..15.
 

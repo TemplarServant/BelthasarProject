@@ -340,9 +340,9 @@ entry.md), every picture of that fight, f15480-f16840, is the cartridge's: 1361 
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`, verbatim; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/battle/battle.c`, verbatim; the code keeps the ROM reference and points here.
 
-* **track 4's heading store (C1/627A)** (`src/battle.c`):
+* **track 4's heading store (C1/627A)** (`src/core/battle/battle.c`):
 
   ```
   ...and on track 4 the byte goes to EVERY entry of the target list: C1/6267 `CMP #04 / BNE` -> C1/627A

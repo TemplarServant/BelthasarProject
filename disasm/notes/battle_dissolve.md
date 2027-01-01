@@ -132,7 +132,7 @@ A single 64-value matrix reproducing 33 frames of a 32×32 sprite (+ a second en
   Beetle/Poly/Avian-Chaos death capture).
 - The exact pal-swap frame vs the dead-flag (measured ~+2f, peek-timeline) and the ~9f hold are peek-frame
   measurements; the anim-engine tick that sets them is the same boundary.
-- Our `src/battle.c` renders no combatant sprites yet (the `battle_stance.md` boundary), so this bake can only
+- Our `src/core/battle/battle.c` renders no combatant sprites yet (the `battle_stance.md` boundary), so this bake can only
   be USED once the battle OBJ builder is ported — the dissolve rule then plugs into it.
 
 ---
@@ -265,7 +265,7 @@ concern, its own boundary). This corrects PART 1 S2's "removed 221-225" framing 
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **The OBJ VRAM image: a corpse's tiles**
 
@@ -312,6 +312,6 @@ each level (CD/00CA-0107, `CMP #20`: 32 levels) calls CD/010A twice. One call:
   (x, y) in every tile.
 
 So pixel (x, y) is cleared by call k where v_k = 0x17 (k + 1) mod 256 has v & 7 = the mask of column x and
-(v >> 3) & 7 = y; its level is k >> 1. Built this way (src/battle_draw.c battleDissolveMatrix) the matrix equals
+(v >> 3) & 7 = y; its level is k >> 1. Built this way (src/render/battle_draw.c battleDissolveMatrix) the matrix equals
 S3's measured one in all 64 cells, and none of the other seven steps does. `src/data/battle_dissolve.h`, its
 generator and the recipe's use for it are gone; the palette was already the live CGRAM's (PART 5).

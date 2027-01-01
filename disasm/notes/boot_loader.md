@@ -296,7 +296,7 @@ Handler `C2/E60B` is a sub-state table `{E613, E61B, E6AE, E705}`.
       C2/E90C ships the rows), the next one the rows with the old summary, the one after the list settled on its new row. The
       window is $FF:C391's op 04, out of the colour math by FF/BBD3's `28 00 50 EF`. Every frame of a 19-press walk and the
       battery are the cartridge's (`tools/boot_loader_cmp.py --walk`, controller 2's keys `e`, `x`, `h`).
-    * Controller 2 (`src/field_pad.c`, `g_pad2`): the second controller connected, same bindings. Only the menu's NMI hears it
+    * Controller 2 (`src/app/field_pad.c`, `g_pad2`): the second controller connected, same bindings. Only the menu's NMI hears it
       (C2/848A `LDA $421A / STA $041F`). The ROM's one other read of the socket, the fight's C1/834B `LDA $421B / AND #20`, never
       runs: C1/8345 `LDA $C1FFFF / BEQ` jumps over it and that byte is 00. Which controller is which is the host's
       (`tools/pad_two.py`): the player's gone, the second takes its place.
@@ -671,7 +671,7 @@ oracle draws for the reference save.
 * **The Save screen always prints the name**: its builder C2/D065 leaves `$0D77` = `$0D78` = FF (C2/D092, the MVN's last A)
   and FF is no era. Measured, ctsave16-lavos.srm's slot 0 loaded and the menu opened: the pair 00 00 at the open, 00 FF
   after the Save tab's build with `$26` = 29: "???" on the tab and on the screen.
-* `$0D77` is shared with the other description lines (src/menu_ram.h lists them); C2/F2F3 keeps the item's id there and in
+* `$0D77` is shared with the other description lines (src/core/menu/menu_ram.h lists them); C2/F2F3 keeps the item's id there and in
   `$0D78`. None of them runs on the Load screen.
 * Port: `CtMenuLoaderEraStep` (menu_load.c), at the build and at each move; `CtMenuLoaderFill` reads the pair. Measured, the
   same values as above. Check `menu-boot-loader-era-drawn-last-vs-oracle` and its two neighbours.
@@ -777,8 +777,8 @@ overwrites them again the moment one happens. Pinned by `field-menu-save-jingle-
 
 ## 7. What this pass PORTED, and what it did not
 
-Ported (`src/menu.c`, `src/ct_vm.c`, `src/field.c`, `src/data/menu_loader.h`,
-`src/title_intro.c`):
+Ported (`src/core/menu/menu.c`, `src/core/room/ct_vm.c`, `src/app/field.c`, `src/data/menu_loader.h`,
+`src/core/stages/title_intro.c`):
 
 * `CtMenuSaveSlotValid` = FF/F9C4 (signature **and** checksum), `CtMenuSaveLoad` = FF/FAA3,
   `CtMenuNewGameWipeLight` = C2/95BB, `CtMenuNewGameWipe` = C2/956E, `CtMenuSaveBootScan` = C2/8D6A.
@@ -796,7 +796,7 @@ NOT ported, and deliberately labelled rather than approximated:
 
 * ~~The title screen's OVERLAY~~ — **no longer a boundary.** This section used to say the 34 KB
   WRAM-resident program could not be reimplemented and that the port baked its settled frame
-  instead. `disasm/notes/title_intro.md` derived the whole thing and `src/title_intro.c` now RUNS
+  instead. `disasm/notes/title_intro.md` derived the whole thing and `src/core/stages/title_intro.c` now RUNS
   it: the `$C3` byte-code interpreter, the NMI's two hook lists, every task the sequence installs,
   the sprite-package drawers and the ROM's palette-job runner, rendered through LakeSnes' own PPU
   fetch for mode 7 and for mode 2 with offset-per-tile. Graded against the cartridge, not against
@@ -848,7 +848,7 @@ loc 0's own `10 00` song upload (10.6 frames), which the port did not charge to 
 ## 9. The list is the SHELL's (2026-09-25)
 
 `C8 41` is C0/0C76 -> C0/0CC7's arm like the shop and the naming (C0/0CF8 `BIT #01 / BNE` -> C0/0D00 `LDA #00` -> C0/0D18
-`JSL C2:8000`), so the port now runs it through the menu shell (src/field.c, `menuScreen == 0x0E`): the park, C0/2848's
+`JSL C2:8000`), so the port now runs it through the menu shell (src/app/field.c, `menuScreen == 0x0E`): the park, C0/2848's
 ramp (C0/0C76 is a main-loop call: an op parked inside a location's fade-in waits for its end), C0/0CCE's fifteen `DEC
 $19`, C0/011B, C = the JSL. Then C2/8000's mode-0 test:
 
@@ -899,7 +899,7 @@ The port spends C's frame (C0/011B, the wipe, the reboot request), commits the l
 ceil(1,841,608 / 346,888) = 6 black frames: C + 7, two late -- the naming's fade-in at the cartridge's f253 + 2. Two
 separate roundings where the cartridge has one stretch, and the load's estimate is `LOADC_FIRST_PASS` (1,426,744, door
 loads' measured pass) where this pass is 1,117,518. The fix is the same as the door path's: price a FRESH load
-C0/0B86 -> C0/0B38 like the menu reload (src/field_cost.c: the packets, the loaders, the walked map build, the pass over
+C0/0B86 -> C0/0B38 like the menu reload (src/core/room/field_cost.c: the packets, the loaders, the walked map build, the pass over
 the objects the loader has placed) and time a reboot's load as the continuation of its caller's NMI-off stretch. NOT
 DONE YET -- the objects-as-loaded state the pass reads has to be validated on fresh loads first (menu_shell_timing.md
 section 10's last paragraph). The save's reboot (C2/8320's tail, the overworld 7 frames early) is the same class.
@@ -908,7 +908,7 @@ section 10's last paragraph). The save's reboot (C2/8320's tail, the overworld 7
 
 `--boot` used to upload the driver at once and light scene 0 on its frame 0: the port's picture was 34 frames ahead of the
 cartridge's (loc 0 lit at f0 against f34, 1B1 committed at f16 against f50) and its SPC ~12 frames younger at every
-later post. The power-on is now the reset of section 8 from c 0 (src/field.c, `powerOn`, before the frame loop), with the
+later post. The power-on is now the reset of section 8 from c 0 (src/app/field.c, `powerOn`, before the frame loop), with the
 SPC in its boot ROM (audio.c CtAudioInitPowerOn) and the cartridge's own timeline:
 
 | leg | the rule's cartridge from power-on (--cputrace, CPUTRACE_BEAM) | the port |
@@ -944,7 +944,7 @@ zero-fill, the port's script-camera poll read them as a move to tile (0,0).
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-* **`--scene 433` from cold: the attract as the power-on reaches it** (`src/field.c`). A cold `--scene` start (no
+* **`--scene 433` from cold: the attract as the power-on reaches it** (`src/app/field.c`). A cold `--scene` start (no
   seed, snapshot, placement or test harness) into the attract (loc 1B1) plays the power-on that enters it: a blank
   cart's reset (C0/000E) with its driver upload, scene 0's boot script (whose 0x001B arm, glb[0x60] == 0, routes
   there) and 1B1's load with its sound posts (C0/1B73 / C0/1B8B), so the SPC driver's phase is the cartridge's. Frames
@@ -955,9 +955,9 @@ zero-fill, the port's script-camera poll read them as a move to tile (0,0).
   $7F0061 = 2, none -> the new-game wipe C2/956E and $7F0061 = 0. $0100 is zero on a cold cart, so scene 0's boot
   script runs and routes on those values. `--newgame` pre-answers it with glb[0x61] = 1.
 
-Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
+Detail that stood as comments in `src/core/menu/menu.c`; the code keeps the ROM reference and points here.
 
-* **The load screen's rows and cursor** (`src/menu.c`, above `// C2/E7C3's occupancy scan, as the four bytes ...`).
+* **The load screen's rows and cursor** (`src/core/menu/menu.c`, above `// C2/E7C3's occupancy scan, as the four bytes ...`).
   The load screen: menu mode 0, screen $0E (C2/E60B, builder C2/E7C3; disasm/notes/boot_loader.md).
 
   ```
@@ -973,7 +973,7 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
                     0) $79 = 3 = New Game. Then $0054 = $79.
     chapter / era   the two ROM string tables baked in menu_loader.h (citations there).
   ```
-* **The load screen's node graph** (`src/menu.c`, above `static const unsigned char CT_LOADER_NODE[4][6] = {`).
+* **The load screen's node graph** (`src/core/menu/menu.c`, above `static const unsigned char CT_LOADER_NODE[4][6] = {`).
   The screen's node graph ($7E:9380). C2/EA27 turns the row into the node offset (`AND #00FF / ASL / PHA / ASL / ADC
   $01,S / TAX` = row*6), so nodes are six bytes: +0 the hand's OAM X, +1 its OAM Y, then the four neighbours the
   direction dispatch reads (C2/EA36 `LDA $9382,Y` (+2), EA3B (+3), EA40 (+4), EA45 (+5)). C2/E9E5 picks the direction
@@ -990,7 +990,7 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
   ```
 
   A four-node vertical ring: New Game is the row above slot 0, and Up/Down wrap through it. Left/Right stay put.
-* **The load screen's per-line chrome** (`src/menu.c`, above `static uint8_t ldrSnap[MW * MH * 3];   /* the ...`).
+* **The load screen's per-line chrome** (`src/core/menu/menu.c`, above `static uint8_t ldrSnap[MW * MH * 3];   /* the ...`).
   The per-line chrome composer (disasm/notes/boot_loader.md). The other menu screens replay their BG2 plane flat (tile
   row R at y = R*8). This screen drives BG2VOFS ($2110) per line in three bands, so the map line a scanline shows is
   `(y + vofs(y)) & 0x1FF` over the 32x64 map, and four bars come out of three button blocks:
@@ -1015,7 +1015,7 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
   The non-cursor rows run `math=07 half=1` (the same gradient with the halve, BG1/BG3 also in the mask), the cursor's
   row and the bottom windows `math=02 half=0`. So the gradient is composed here and the halve applied over the whole
   band afterwards, where the text (BG1/BG3) picks it up too.
-* **The load screen's text rows** (`src/menu.c`, above `void CtMenuRenderLoader(const CtMenuHost* h, uint8_t* ...`).
+* **The load screen's text rows** (`src/core/menu/menu.c`, above `void CtMenuRenderLoader(const CtMenuHost* h, uint8_t* ...`).
   Draw the load screen. `cursor` 0..2 = a save slot, 3 = New Game. Every y below is a BG map row put through its
   layer's own band table; the text layers are scrolled too, by other amounts than BG2 ($210E BG1VOFS: 40 lines @ $FFFF
   then $01F7; $2112 BG3VOFS: 40 @ $01F1, 96 @ $01E7, 80 @ $01F7). Inverting `map_line = (y + vofs) & 0x1FF` for the

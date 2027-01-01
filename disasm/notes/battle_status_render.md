@@ -42,7 +42,7 @@ byte+2 = 0x04 mask, byte+7 |= 0x04). Base state `crono_normal_ready.state`; driv
    `{+0 blockByteOffset (rel. $5E4A; bit7 = END), +1 mask, +2 iconState, +3 POSE CLASS}` and on the FIRST
    match sets `$84 = rec+3`, which lands in **`$A440`** (`13058`). The PC pose tick `C1/2E00` then does
    **`ptrA += $A440×4` and `ptrB += $A440×4`** (`12E6B-12E82`). Normal = class **3** → **+0x0C** (exactly the
-   constant `src/battle.c:CtBattlePcIdleWin` already hardcodes). **Sleep = class 0x1A → +0x68.**
+   constant `src/core/battle/battle.c:CtBattlePcIdleWin` already hardcodes). **Sleep = class 0x1A → +0x68.**
 
 3. **The sleep POSE windows are real ROM data.** `ptrA(Crono) = E4/3000`, stride 0x128;
    `window = ptrA + facing×stride + 0x68` = **`{0xCC, 0xCD, 0xFF}`** (facing 0/1), `{0xCE,0xCF,0xFF}` (facing 2),
@@ -370,7 +370,7 @@ f400  A440=1A  A441=04FF  5E4B=04  968C=000000                 ; ** class 0x1A =
 ### 5.2 The sleep pose WINDOWS in ROM
 
 `ptrA = E4/2600[cid*2]`, `ptrB = E4/2800[cid*2]`, `stride = (ptrA[cid+1] − ptrA[cid]) >> 2`
-(exactly `src/battle.c:CtBattlePcPoseStage`). `window = ptrA + facing×stride + class×4`:
+(exactly `src/core/battle/battle.c:CtBattlePcPoseStage`). `window = ptrA + facing×stride + class×4`:
 
 | PC | ptrA | ptrB | stride | class 3 (**+0x0C**, normal) | class 0x1A (**+0x68**, SLEEP) | dwell bytes |
 |---|---|---|---|---|---|---|
@@ -382,7 +382,7 @@ So the sleep window is a **2-entry cycle** (0xFF terminator), unlike the 4-entry
 ### 5.3 The E3 assembly records reproduce the observed OAM **exactly**
 
 PC E3 record = base `E4/2300[cid*3]` + idx×0x28 = `[16 cell-words +0x00][4 signed (dx,dy) +0x20]`
-(`battle_anim_engine.md` ADDENDUM 1 / the 4-cell PC form; = `src/battle.c:CtBattlePcE3Rec`).
+(`battle_anim_engine.md` ADDENDUM 1 / the 4-cell PC form; = `src/core/battle/battle.c:CtBattlePcE3Rec`).
 Crono base `$DC27B0`, Marle base `$DC9AD8`.
 
 | record | ROM `(dx,dy)` ×4 | observed OAM at `pk700` (origin subtracted) |
@@ -408,7 +408,7 @@ $967B on those frames: CC / 57 / CD / 56 / CC …   (exactly the §5.2 windows)
 **16 render frames per entry, byte-periodic over 8 consecutive periods, the two PCs 8 frames out of phase.**
 `$9689` (the timer) reads **1** every frame, and the ROM reload is `max(dwellByte 5 / 5, 1) = 1` **tick** —
 so the tick↔render-frame mapping (~16 render frames per PC pose tick here) is the **standing pose-engine
-boundary** already flagged in `src/battle.c:CtBattlePcIdleWin` ("the ptrB per-step decode is the dossier's
+boundary** already flagged in `src/core/battle/battle.c:CtBattlePcIdleWin` ("the ptrB per-step decode is the dossier's
 OPEN item (§7) — pose timing stays on the pinned oracle fixtures"). **16 is the measured value; 5 is the ROM
 byte; the multiplier is NOT derived** (§8 G2).
 
@@ -523,7 +523,7 @@ Everything on the right-hand side is a ROM address or an oracle-measured constan
 port's existing foot (`$1D0C/$1D23`-equivalent, proven identical in §4.2).
 
 **Inertness.** `stageAll` already zeroes `block+0x1E` for every combatant at combat start
-(`src/battle.c:470-471`, `battle_status_pipeline.md` §9), so in every pinned fight the scan finds no match →
+(`src/core/battle/battle.c:470-471`, `battle_status_pipeline.md` §9), so in every pinned fight the scan finds no match →
 `cls = 3` → the pose window offset is `3*4 = 0x0C` = the byte the port hardcodes today, and `icon = -1` →
 nothing drawn. **Zero pins can move.**
 
@@ -564,7 +564,7 @@ Disasm anchors (this pass): status scan **`0x12F97`**(+`0x13006`); icon dispatch
 (gate `0xFEDC0`); PC pose tick **`0x12E00`** (class multiply `0x12E6B`, dwell divide `0x12EC5`→`0x100D7`);
 enemy pose tick **`0x13360`** (no `$A440`). ROM tables: `CC/F77F` `0x0CF77F` · `CC/F6D4` `0x0CF6D4` ·
 `CC/F5FD..F603` `0x0CF5FD` · `CC/F8ED` `0x0CF8ED` · icon sheet **`0x113900`** (`$D1/3900`) ·
-`E4/2600`/`E4/2800`/`E4/2300` (pose staging, already in `src/battle.c`).
+`E4/2600`/`E4/2800`/`E4/2300` (pose staging, already in `src/core/battle/battle.c`).
 
 ---
 
@@ -574,14 +574,14 @@ The port is unusually well positioned: the PC pose engine (Stage 3) is already l
 already falls back to **ROM-direct** records/tiles for un-baked indices, `ctBattleAnimPal[2]/[3]` already
 hold the icon palette, and `stageAll` already zeroes `+0x1E` so the whole slice is inert in every pinned fight.
 
-**S1 — `src/battle.c`: the scan (new, ~25 lines).**
+**S1 — `src/core/battle/battle.c`: the scan (new, ~25 lines).**
 `int CtBattleStatusScan(const uint8_t* mem, int cmb, int* poseCls, int* iconState)` — a literal port of
 `C1/2F97`'s record loop over `#define ROM_STATUS_SCAN_TBL 0x0CF77Fu` (same style as the existing
 `ROM_DWELL_REMAP_TBL 0x0CFBCEu`). Base `0x5E4A + cmb*0x80`; default `cls = 3`, `icon = -1`; first match wins;
 `cls == 0xFF → 3`; `iconState & 0x80 → -1`. **Risk: low** — pure read, and with `+0x1E == 0` the loop always
 falls through to the defaults, so byte-identical output today.
 
-**S2 — `src/battle.c`: expose the icon record (new, ~15 lines).**
+**S2 — `src/core/battle/battle.c`: expose the icon record (new, ~15 lines).**
 `int CtBattleStatusIcon(int state, int cursor, int8_t* dx, int8_t* dy, int* tile, int* pal, int* period)` —
 reads the `C1/3216`-derived `state → {groupBase, periodAddr}` map (a 15-entry static table transcribed from
 §3.1, each entry citing its `C1/31xx` handler) and then `ROM[0x0CF6D4 + groupBase + cursor*4]`.
@@ -589,14 +589,14 @@ reads the `C1/3216`-derived `state → {groupBase, periodAddr}` map (a 15-entry 
 Plus `const uint8_t* CtBattleStatusIconTile(int vramTile)` → `gRom + 0x113900 + (vramTile - 0x1A0)*32`
 (`#define ROM_STATUS_ICON_SHEET 0x113900u`), mirroring `CtBattlePcSheetTile`. **Risk: low.**
 
-**S3 — `src/battle.c:CtBattlePcIdleWin` (line 277): the hardcoded `+ 0x0C` becomes `+ cls*4`.**
+**S3 — `src/core/battle/battle.c:CtBattlePcIdleWin` (line 277): the hardcoded `+ 0x0C` becomes `+ cls*4`.**
 Add a `cls` parameter (or a sibling `CtBattlePcStatusWin(charId, facing, cls, poses[4])`). The existing
 comment "idle = class-0 base 0x0C" is **wrong and should be corrected**: 0x0C is class **3**×4 (§1/§5.1).
 Note `CtBattlePcWinPose(charId, winOff, entry, facing)` (line 290) is **already** generic on `winOff`, so
 the sleep window needs no new accessor at all: `CtBattlePcWinPose(charId, 0x68, cursor, facing)`.
 **Risk: low** — every existing caller passes `cls = 3` ⇒ identical bytes.
 
-**S4 — `src/battle_draw.c:pcStanceIdx` (line 2122) + `battleStanceRender` (line 2134): the pose override.**
+**S4 — `src/render/battle_draw.c:pcStanceIdx` (line 2122) + `battleStanceRender` (line 2134): the pose override.**
 In the per-seat loop, before `pcStanceIdx`, call `CtBattleStatusScan(mem, seat, &cls, &icon)`.
 If `cls == 3` keep today's exact `pcStanceIdx(charId, facing)` path (win[0]/win[1], the pinned static
 stance). If `cls != 3`, take `poseIdx = CtBattlePcWinPose(charId, cls*4, cursor, facing)` with
@@ -607,7 +607,7 @@ knockback, flash-palette and skip gates are untouched. `ctAnimengPcBlit` needs *
 existing pinned approximation (the PC idle cursor is the pre-existing `CtBattlePcIdleWin` OPEN, not something
 this change may silently alter); document that explicitly so it is not mistaken for a status special-case.
 
-**S5 — `src/field.c`: `battleStatusIconRender` (new, ~35 lines), called from `battleStanceRender`
+**S5 — `src/app/field.c`: `battleStatusIconRender` (new, ~35 lines), called from `battleStanceRender`
 immediately AFTER `ctAnimengPcBlit` for the same seat (§6.4: the icon is the lower OAM index ⇒ drawn last).**
 ```
 if (icon < 0 || mem[0xA013]) return;                      /* CF/EDC0 gate ($A0FE observed 0, G5) */
@@ -660,7 +660,7 @@ New `tools/regress_checks.json` entry, same shape as the existing `field-battle-
 
 `E9DDFF51` is the **pre-implementation baseline** (no pose override, no icon). After S1-S5 it MUST change —
 and the shot must be eyeballed once (`tools/_fbpng.py` on `build/status_sleep.raw` — the `[u32 w][u32 h][RGB]`
-CT_BATTLESHOT format, `src/field.c:4159`) against the oracle frame regenerated from `sleeppatch/`:
+CT_BATTLESHOT format, `src/app/field.c:4159`) against the oracle frame regenerated from `sleeppatch/`:
 ```
 cd <scratch>/sleeppatch
 ./ct_probe.exe --peek crono_normal_ready.state ref.raw --btnscript "100:10,0:20,100:10,0:660"
@@ -807,7 +807,7 @@ fight from there on differ (f69600-f76500, most of them by 142 px). battle.c: `b
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **`battleStatusIconRender`**
 
@@ -823,10 +823,10 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
 
 ## Source notes (moved out of the source, 2026-12-10)
 
-Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here. Each entry is
+Detail that stood as comments in `src/core/battle/battle.c`; the code keeps the ROM reference and points here. Each entry is
 the comment as it stood.
 
-* **C1/308C's handlers (`battleIconDispatch`, src/battle.c).**
+* **C1/308C's handlers (`battleIconDispatch`, src/core/battle/battle.c).**
 
       C1/308C, per combatant: present ($96F5), and only when the icon state differs from the latch; then the latch,
       four clears, and the handler at C1/3216[state] (a negative state -- FF none, 8x -- dispatches as state 0):
@@ -840,7 +840,7 @@ the comment as it stood.
       LDA CC/F5FD+k / STA $A4C5,X`: the cursor parks at $FF and the timer at 1, so the builder's next pass wraps the
       cursor to 0 and draws record 0.
 
-* **CF/E7D7, the status colour cycle (above `ROM_STATUS_PALCYC_BASE`, src/battle.c).**
+* **CF/E7D7, the status colour cycle (above `ROM_STATUS_PALCYC_BASE`, src/core/battle/battle.c).**
 
       CF/E7D7 (CF/E5A7, the same frame-service pass, just before the bracket's grey): the status colour cycle of the three
       seats. A status whose icon handler is a mark rather than an icon (C1/3185: states 6 Magic Wall, 7 Protect, C Haste,

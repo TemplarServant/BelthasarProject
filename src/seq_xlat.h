@@ -122,7 +122,7 @@ int CtXlat_gwarp_fd(CtXlat* x);  // src/xlat/gwarp_fd.c -- the gate warp, op 0xF
 // C2DA flips the bit. FD/C1EE (the NMI's) then programs the channels at the set the bit names. Run on the host's 128 KB
 // WRAM until its RTL; it touches WRAM only (the translation's stores: bank $7F's tables and data, $1D27-$1D57, $01D9/$01DB,
 // $1DFB). 0 = ran, < 0 = no ROM / a CT_XLAT_* stop (the WRAM is then left as it was). ct.exe only (CT_XLAT_HDMA_REF): the
-// reference `ct.exe --hdmafuzz` compares the native builder src/hdma_table.c with; every caller runs the native one.
+// reference `ct.exe --hdmafuzz` compares the native builder src/core/room/hdma_table.c with; every caller runs the native one.
 int CtXlatHdmaBuild(const uint8_t* rom, long romLen, uint8_t* wram128);
 
 

@@ -187,7 +187,7 @@ void dsp_handleState(Dsp* dsp, StateHandler* sh) {
 // against the moment its voice starts).
 unsigned long ctDspSamples = 0;   // (src/sound/machine.c counts its samples here too: one count a process)
 static int ctKonTrace = -1;
-// CT_MIXER_CAPTURE (src/audio.c): every sample the DSP makes, as it goes into the ring. NULL unless asked for.
+// CT_MIXER_CAPTURE (src/audio/audio.c): every sample the DSP makes, as it goes into the ring. NULL unless asked for.
 void (*g_dspSampleHook)(Dsp* dsp, int16_t l, int16_t r) = NULL;
 void dsp_cycle(Dsp* dsp) {
   ctDspSamples++;

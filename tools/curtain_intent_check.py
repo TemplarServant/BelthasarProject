@@ -5,7 +5,7 @@ r"""The curtain (the window wipe C3/01E4) as what it is -- which way, how far, t
 
 The routine moves one edge of a window 8 to 11 pixels a step, 31 steps, in runs of lines whose lengths and amounts it reads from
 a chain at $C0:FE00 entered at the step's seed (C3/02DD's `$0386`). The frame keeps the mode, the step shown and the seeds
-beside the lines (src/frame.h CtFrameCurtain); with CT_CURTAINCHECK=1 Belthasar makes the lines again from those alone
+beside the lines (src/core/frame.h CtFrameCurtain); with CT_CURTAINCHECK=1 Belthasar makes the lines again from those alone
 (wipe.h CtWipeEdges), every frame the window is up, and compares all 224.
 
   cases   the demo to field frame 9000 (the scripts' own field curtains and the overworld's, C6/E241); the four ops FF 92-95 by

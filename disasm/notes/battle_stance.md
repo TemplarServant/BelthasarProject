@@ -3,7 +3,7 @@
 > **2026-09-17:** the selection bracket this dossier baked (`battle_bracket.h`) is retired; it is the ROM's C1/1115 now, rebuilt from the chooser's live foot on the `$993A` request, with the `$A4EF` grey band and the boot's D1/5EC2 tiles (battle_bracket.md).
 
 Derives the **minimal battle STANCE subsystem** — the combatant sprites shown on battle entry, which
-our `src/battle.c` never renders (the user's report: battle starts "without crono's and marle's
+our `src/core/battle/battle.c` never renders (the user's report: battle starts "without crono's and marle's
 battle animations"). Picks up from `battle_loop.md` **ADDENDUM — entry STANCE** (field object arrays are
 CLEARED at boot C1:CE04; the stance is the module's OWN OBJ engine building the OAM shadow `$7E0700`)
 and pins the pixels: sprite provenance, the idle assembly, placement, the sequence mechanism, and the
@@ -94,7 +94,7 @@ static foot quad.
 ## S3 — placement: `$29B0` is the FIELD-position handoff, NOT the battle anchor
 
 The staged **PC record `$29B0 + 5*seat`** is written field-side at the C0/038F→C0/0430 handoff
-(`src/field.c:1684-1695`): `{+0 relTileX = (ax>>4)-oTX, +1 relTileY, +2 fineX = (ax-camPx)&15,
+(`src/app/field.c:1684-1695`): `{+0 relTileX = (ax>>4)-oTX, +1 relTileY, +2 fineX = (ax-camPx)&15,
 +3 fineY, +4 prio = $0F01,X}` — i.e. **the PC's field tile/fine position when battle triggered** (seat0
 f460 = `08 09 06 00 03`), *not* the on-screen battle anchor (~109,108). The **enemy record
 `$29BF + 12*slot`** carries `+5 = id` (slot3 `$29E3+5` = **0x92 = GATO**), `+6/+7` empty/hidden bits
@@ -583,7 +583,7 @@ Over f0-399 the steady idle (after a ~67-f settle-tail) repeats **exactly every 
   aperiodic** (settles the ADD.4 S4.5 + ADD.5 A5.3 "periodicity/​swap-trigger OPEN": it is a fixed 120-f loop).
 
 ## 8.2 — the replay + keyframes are CORRECT (ruled out)
-- **Replay math** (`src/field.c:1862-1869`): `gi=(frames−COMBAT_LIVE)%CT_GATO_IDLE2_N`; body placed at
+- **Replay math** (`src/app/field.c:1862-1869`): `gi=(frames−COMBAT_LIVE)%CT_GATO_IDLE2_N`; body placed at
   `(104+dx, 62+dy)` normalized `s->y+(62+dy)−kf->anchorY`. Both kf6 (anchorY 58) and kf7 (anchorY 63) normalize
   to body-top `62+dy` — **correct** for the different baked anchors.
 - **Keyframes** (`battle_anim.h` kf6/kf7): the captured settled **arm-A** assembly `068@(47,11) 06A@(47,27)
@@ -612,7 +612,7 @@ slides against the true 120-f cadence.
 the oracle idle is periodic (120), not aperiodic.** Fix = a **one-line generator constant**
 `tools/_gen_battleanim_add.py`: **`GATO_V2_F0 = 72 → 67`** (F1 stays 186 ⇒ exactly one 120-f period). Its own
 derivation with F0=67 re-emits **N=120**, blocks **27×{0,0}+33×{1,0}+27×{0,0}+33×{1,1}**, footDY=0, and matches
-the oracle **120/120**. `src/field.c` needs **no edit** — it reads `CT_GATO_IDLE2_N`, so regenerating
+the oracle **120/120**. `src/app/field.c` needs **no edit** — it reads `CT_GATO_IDLE2_N`, so regenerating
 `battle_anim_add.h` auto-adopts 120. (NOT committed/wired per task; corrected table also written to
 `scratchpad/ctGatoIdleTrajV2_corrected.txt`.)
 
@@ -624,7 +624,7 @@ the oracle **120/120**. `src/field.c` needs **no edit** — it reads `CT_GATO_ID
 
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
-Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
+Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
 
 * **The battle entry stance (section header)**
 
