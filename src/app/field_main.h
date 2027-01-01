@@ -19,6 +19,7 @@ typedef struct Snes Snes;   // (the oracle beside the game, a check: field_lock.
 #include <stdint.h>
 #include "world_run.h"
 #include "menu_session.h"
+#include "timing_rule.h"   // CT_LOAD_FRAME_CYCLES
 // Which bake the scene handle's last CtFieldSceneBake was (scene.c): a count every successful bake of every handle
 // moves on (0 = none yet), so a borrowed pointer into the bake's planes (frame.h CtFrameMap) can say which bake it is
 // from. Declared here, not in scene.h: scene.h is in the oracle's source closure (tools/playthrough.py), and a port-only
@@ -392,7 +393,6 @@ extern FieldSaveBlock mSave;
 #define MENU_RIBBON() (!MENU_VIA_C8() && !fm->menu.exchOn)
 #define FIGHT_IRQ_LINE 211
 #define CT_TALL_HMAX 448                         // the display's picture's lines at most (hostDisplayPic: under 2 x 224)
-#define CT_LOAD_FRAME_CYCLES 346888
 #define CT_OW_LOAD_REST  3087224L   /* 8.90 load frames, measured on world 0 */
 // The shared reboot's at-black pend from $0100-$0104 (C0/0000 -> C0/005D -> C0/0066 `LDX $0100`): main()'s reboots and
 // a native stage's end frame. Needs `fm` in scope.

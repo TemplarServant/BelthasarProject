@@ -12,4 +12,6 @@ int owNmiOffFrames(long cyc, int* early);           // the frames with no NMI; *
 long owRebuildCycles(int world);
 long owMapLzCycles(const uint8_t* rom, size_t rl, int world);   // the map screen's seven packets
 
+long worldReturnCycles(int world);                 // back from a menu: the blocks put back, the world built again
+
 #endif

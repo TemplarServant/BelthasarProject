@@ -4,10 +4,13 @@
 #ifndef CT_FIELD_MENU_H
 #define CT_FIELD_MENU_H
 #include "menu_input.h"
+#include "menu_run.h"
+#include "field_menu_save.h"
 #include "field_main.h"   // FieldMain
 #include "menu_panel_poses.h"
 
 void fieldMenuShellFrame(FieldMain* fm);
+void fieldMenuInputOf(FieldMain* fm, CtMenuHost* lh, CtMenuInput* in);   // (*lh: the save list's host, filled too)
 void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh);
 void fieldMenuHost(FieldMain* fm, CtMenuHost* mh);
 void fieldMenuExchDraw(const FieldMain* fm, const CtMenuHost* mh, uint8_t* fb);

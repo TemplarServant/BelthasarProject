@@ -375,7 +375,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
                                                  // prelude the field open posts (one C2/8000).
       } else {                                   // the fade-in is done (C2/2585 stored `$027C` = 1 above, after its pass)
         fm->menu.phase = 0; fm->menu.t = 0;
-        if (fm->menu.exchOn) fieldMenuExchDone(fm);   // ($027C = 9's visit: the next X opens mode 1)
+        if (fm->menu.exchOn) menuExchangeDone(&fm->menu);   // ($027C = 9's visit: the next X opens mode 1)
       }
     }
   }

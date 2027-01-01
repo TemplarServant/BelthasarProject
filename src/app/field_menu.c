@@ -199,34 +199,20 @@ void fieldMenuHost(FieldMain* fm, CtMenuHost* mh) {
                                                        //   saved reads back through the FF/F9C4 gate
 }
 
-// The menu's phase 2 (the mode-1 main screen, the module-owned frame): moved out of fieldMenuPhaseFrame unchanged (D8).
-void fieldMenuShellFrame(FieldMain* fm) {
-  fm->menu.t++;
-  // C2/83D0's fade-in step: $0D10 = 2 at P+2, +2 a frame, 15 lands at P+9 without a yield (menu_shell_timing.md
-  // sec. 2.4), stepped by C2/83B2's task: C2/83BD `LDA #02 / JSR C2/83D0`, whose step is $0D20, C2/83D0's variable,
-  // one for every caller. A C2/83CA running beside the task (the selector's confirm, C2/E264: its kill mask $74
-  // spares slot 0) stores FE there, and the task steps -2 with it until one of them reaches 0 (four a frame).
-  if (fm->menu.shellF >= fm->menu.shellP + 2 && fm->menu.fadeLive) {
-    int v = fm->menu.bri + (fm->menu.nameOut ? -2 : 2);
-    if (v >= 15) { fm->menu.bri = 15; fm->menu.fadeLive = 0; }          // 283EE CMP #0F / BCS: 15, and the task ends
-    else if (v <= 0) { fm->menu.bri = 0; fm->menu.fadeLive = 0; }       // 283EA BEQ / BMI
-    else fm->menu.bri = v;
-  }
-  // P+1 = the screen's first input call: C2/E984 `LDA $68 / CMP $0D17 / STA $0D17 / BNE` skips the A/B/L/R
-  // build on a new substate's first call (the d-pad, C2/E9E2, is not gated) -- an A or B edge here is lost.
-  fm->menu.shellFirst = (fm->menu.shellF == fm->menu.shellP + 1);
-  // C2/845E-8463 -- the mode-3 NMI drains the throttle once per frame for as long as the shell
-  // is up -- every screen of it, the ATB selector and the naming keyboard (screen $0D) included;
-  // without this the first blip would arm $0D76 = 3 and the menu would go silent for good.
-  // Not in menuPhase 1 -- the C0/1943 fade runs before the mode-3 shell exists.
-  fieldMenuSfxTick(fm->s7);
-  fm->menu.closeReq = 0;
+// What the menu's rules read and may ask of this program (menu_input.h).
+void fieldMenuInputOf(FieldMain* fm, CtMenuHost* lh, CtMenuInput* in) {
   const uint8_t* const grid = NAME_GRID;
-  CtMenuHost lh; fieldLoaderHost(&lh);
-  const CtMenuInput in = { .ms = &fm->menu, .wr = fm->s7, .glb = fm->glb, .shop = &menuShop, .loader = &lh, .vm = fm->f.vm,
+  fieldLoaderHost(lh);
+  *in = (CtMenuInput){ .ms = &fm->menu, .wr = fm->s7, .glb = fm->glb, .shop = &menuShop, .loader = lh, .vm = fm->f.vm,
     .sram = fieldSram(), .sramStore = fieldSramStore, .repair = fieldSaveRepair, .plusImage = fieldSaveRepairPlus,
     .nameGrid = grid, .nameFrames = nameBuildFrames(), .padSerial = fm->padSerial, .eraseOnePad = CtSettingsGet()->eraseOnePad,
     .frameNo = fm->frameNo, .trace = fm->selftest };
+}
+
+// The menu's phase 2 (the mode-1 main screen, the module-owned frame): moved out of fieldMenuPhaseFrame unchanged (D8).
+void fieldMenuShellFrame(FieldMain* fm) {
+  menuShellStep(&fm->menu, fm->s7);
+  CtMenuHost lh; CtMenuInput in; fieldMenuInputOf(fm, &lh, &in);
   menuInput(&in);   // the menu's input: the ribbon and every screen's cursor.
   CtMenuHost mh;
   fieldMenuHost(fm, &mh);
@@ -257,36 +243,7 @@ void fieldMenuShellFrame(FieldMain* fm) {
       { const char* msp2 = getenv("CT_SAVEPROMPT");  // test: raise screen 6's overwrite prompt
         if (msp2) fm->menu.savePrompt = atoi(msp2); }     //   ($54 = 3 Yes / 4 No)
     } }
-  // ---- Menu sprite animator (C2/F643's task): one tick per menu frame over all seven blocks; only the Form
-  // screen asks anyone to move (C2/C973).
-  if (fm->menu.t <= 1 && !fm->menu.sprBuiltAtP) CtMenuSprReset(&mh);   // the blocks are (re)built on menu open (or at P, above)
-  if (fm->menu.t <= 1) CtMenuWeaponPal(&mh, 0, &fm->menu.weapons);                   // the init: colours 13-15 black until a screen's C2/F5A7
-  // ...and the exchange (screen 7): C2/C7AC runs the Form's build C2/CAF3, whose C2/CB0A is `JSR C2/F5A7`. MEASURED on the
-  // rule's cartridge, playthrough leg 158 (the exchange before the Lavos shell, f34651 / f34683: `$95BA`-`$95BF` and
-  // `$95DA`-`$95DF` by C2/F5DC): Crono's pose on f34773 shows colour 13 of his OBJ palette, CGRAM 9D = 7FFF (his
-  // weapon's D1:4B00 + 6 * CD:6CEC[0B]); the port drew it black (1 px).
-  else if (fm->menu.screen == 2 || fm->menu.screen == 3 || fm->menu.screen == 5 || fm->menu.screen == 7) CtMenuWeaponPal(&mh, 1, &fm->menu.weapons);   // C2/AE0A, B8EF, CA21 / CB0A
-  if (fm->menu.screen == 3 && fm->menu.statSub >= 1) CtMenuSprBlock7(&mh, fm->menu.statChar);   // C2/BA09: the caster's copy
-  if (fm->menu.screen == 5) {
-    if (fm->menu.formAnimReq > 0) CtMenuSprFormAnims(&mh, fm->menu.formSlot, fm->menu.formPick);
-    else if (fm->menu.formAnimReq < 0) CtMenuSprFormAnims(&mh, -1, -1);
-    fm->menu.formAnimReq = 0;
-  }
-  else if (fm->menu.screen == 0x07 && fm->menu.exchOn) {         // C2/C973 from C2/C805 (cursor $0F0D, pick $0F00); C2/C6F7 clears
-    if (fm->menu.formAnimReq > 0) CtMenuSprFormAnims(&mh, fm->s7[MR_FORM_CURSOR_ENTRY],   // ($40 with nobody to exchange, C2/C823: C2/C998 reads $29C0)
-                                                fm->s7[MR_FORM_PICK_FIRST] < 0x80 ? fm->s7[MR_FORM_PICK_FIRST] : -1);
-    else if (fm->menu.formAnimReq < 0) CtMenuSprFormAnims(&mh, -1, -1);
-    fm->menu.formAnimReq = 0;
-  }
-  else if (fm->menu.screen == 0x0C)                         // the shop: $1811 as C2/DD7C / C2/D605 left it
-    for (int c = 0; c < 7; c++) CtMenuSprRequest(c, menuShop.anim[c]);
-  // The Item overlay's requests stand as its builds left them (C2/AFED's B032 at the build and C2/B34F's rebuild; no
-  // frame resets them in the ROM), and so do the Tech overlay's (C2/BEDC's BF22). Elsewhere the port still puts
-  // everyone still each frame: bank C2's other writers of `$1811` -- C2/FF3E, ... -- are not modelled, and the
-  // Form's and the shop's are above.
-  else if (fm->menu.screen == 3 && fm->menu.statSub == 2) { }      // the Tech overlay's stand as C2/BEDC left them
-  else if (fm->menu.itemTgt < 0) CtMenuSprFormAnims(&mh, -1, -1);
-  CtMenuSprTick(&mh);
+  menuFiguresStep(&in, &mh);
   // --menutest: the animating member's pose, frame by frame, run-length encoded, so the timing is
   // checked too (C2/F750's second `DEC $13` is the difference between a 7- and an 8-frame pose).
   if (fm->menuTest && fm->menu.screen == 5 && fm->menu.t >= 1 && fm->menu.t <= CT_MSPRSEQ_N) {
@@ -306,9 +263,7 @@ void fieldMenuShellFrame(FieldMain* fm) {
   fieldMenuDrawBegin(fm, &mh);
   fieldMenuScreenDraw(fm, &mh);
   fieldMenuDrawDone(fm, &mh);
-  if (fm->menu.saveRowsHold > 0) fm->menu.saveRowsHold--;        // the frames C2/CF37's yields keep the old picture (above)
-  if (fm->menu.savePanelHold > 0) fm->menu.savePanelHold--;
-  if (fm->menu.savePromptHold > 0) fm->menu.savePromptHold--;
+  menuHoldsStep(&fm->menu);
   // Debug: CT_MENUSHOT=<out.raw> dumps the composed menu frame ([u32 w][u32 h][RGB], fb.py format)
   // at menu frame CT_MENUSHOT_AT (default 20), for comparison with the oracle's menu captures.
   { const char* msp = getenv("CT_MENUSHOT");
