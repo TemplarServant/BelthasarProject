@@ -35684,7 +35684,14 @@
       "timeout_s": 400,
       "note_pass": "a pack's pictures land on a fight's combatants",
       "notes": "2026-12-23 (P6 step 7; a MOD). The pack the port writes itself (--art-export), unedited and with noise painted on it.",
-      "mutations": []
+      "mutations": [
+        {
+          "file": "src/app/field_fill.c",
+          "find": "  to->under = fp->n;",
+          "replace": "  to->under = 0;   /* MUT: the boot's figures over the arena's priority tiles */",
+          "why": "the first pictures of a fight show the field's last sprites, and the bridge still covers the feet on it (528 px at 4x)"
+        }
+      ]
     },
     {
       "name": "field-hd-art-between-frames",

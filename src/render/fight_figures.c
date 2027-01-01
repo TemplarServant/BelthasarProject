@@ -489,6 +489,7 @@ static void battleTargetCursorRender(CtFramePieces* fp, const uint8_t* mem, cons
 // program's cloud (CD/2BFC, OAM 4-19), the chooser's bracket ($9609 = 0) and the hand over a target ($9609 = 1).
 void CtFightFiguresMake(CtFightFigures* to, const CtFightFiguresFrom* from) {
   to->pieces.n = 0; to->owners = 0; to->hasObjs = 0;
+  g_recPrio = g_recPal = -1; g_recOwn = CT_MOT_FIXED;      // (the bracket and the hand leave theirs behind)
   g_bFieldOam = from->fieldOam; g_bNoPopups = from->noNumbers; g_recPriorities = from->priorities; g_recOwners = to;
   battleCombatantsRender(&to->pieces, from->cmbMem, from->cmbHost);
   to->under = to->pieces.n;

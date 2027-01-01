@@ -331,6 +331,7 @@ static void fightBootFigures(CtFightFigures* to) {
     p->sheet = q->sheet; p->frame = q->frame; p->unit = q->unit;
     p->src = CT_PIECE_SRC_OBJS; p->obj = (uint8_t)e;
   }
+  to->under = fp->n;
 }
 
 // The fight's figures as a list. Their tiles and colours are taken from the OAM the NMI shipped: it is published beside the list (the
