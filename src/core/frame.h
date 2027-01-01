@@ -224,7 +224,7 @@ typedef struct CtFrameMap {
 } CtFrameMap;
 
 // A fight's picture, line by line: what the HDMA hands the PPU on each line, read once a picture from the tables in WRAM as
-// that picture has them (battle_effects.c CtBattleLinesFill). The arena's scroll, the flee's mosaic, the effect layer and its
+// that picture has them (battle_fx_lines.c CtBattleLinesFill). The arena's scroll, the flee's mosaic, the effect layer and its
 // colour math, the widescreen's sides and the extra lines read it, never the tables. Registers, not intents: an effect is a
 // program of lines. The cartridge feeds lines 0..210 (its V-IRQ stops the HDMA at 211 and blanks the screen); the ones after
 // are the tables read on, for the mods that show them.

@@ -88,6 +88,9 @@ set(CT_SRC_BATTLE
   src/core/battle/battle_command.c
   src/core/battle/battle_effects.c
   src/core/battle/battle_formula.c
+  src/core/battle/battle_fx_lines.c
+  src/core/battle/battle_fx_ops.c
+  src/core/battle/battle_fx_shapes.c
   src/core/battle/battle_fxpic.c
   src/core/battle/battle_fxscatter.c
   src/core/battle/battle_fxwide.c
@@ -99,9 +102,9 @@ set(CT_SRC_BATTLE
   src/core/battle/battle_timing.c
   src/core/battle/battle_victory.c
   src/core/battle/battle_walk.c
+  src/core/battle/fight_end.c
   src/core/battle/fight_entry.c
   src/core/battle/fight_list.c
-  src/core/battle/fight_end.c
   src/core/battle/fight_return.c)
 # src/core/menu: The menus and the save file.
 set(CT_SRC_MENU
@@ -170,6 +173,7 @@ set(CT_SRC_ASSETS
 # src/render: The pictures.
 set(CT_SRC_RENDER
   src/render/battle_oam.c
+  src/render/fight_fx.c
   src/render/menu_config_pic.c
   src/render/menu_equip_pic.c
   src/render/menu_form_pic.c
@@ -314,7 +318,7 @@ endif()
 # wide picture): drawn on every core -- MSVC's /openmp and gcc's -fopenmp below, Android's -fopenmp
 # (android/CMakeLists.cmake). Every file with an `omp parallel for` is here (title_pic.c includes title_intro_mods.c),
 # and field.c for main()'s OMP_WAIT_POLICY.
-set(CT_OMP_SRC src/core/battle/battle_effects.c src/app/field_bcompose.c src/render/map_layers.c src/render/scene.c src/render/title_pic.c src/mods/fieldnative.c src/app/field.c src/app/field_maphd.c src/app/host_screen.c src/mods/maphd.c src/mods/motion.c src/render/seq_pic.c src/render/world_pic.c)
+set(CT_OMP_SRC src/render/fight_fx.c src/app/field_bcompose.c src/render/map_layers.c src/render/scene.c src/render/title_pic.c src/mods/fieldnative.c src/app/field.c src/app/field_maphd.c src/app/host_screen.c src/mods/maphd.c src/mods/motion.c src/render/seq_pic.c src/render/world_pic.c)
 
 # THE F1 OPTIONS OVERLAY's library (Dear ImGui -- tools/get_imgui.ps1 puts it in third_party/imgui, git-ignored like
 # SDL2): its core and the SDL / SDL_Renderer / OpenGL backends, the same on the desktop and on Android.

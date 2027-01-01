@@ -354,7 +354,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
     }
   }
   // An arena layer's own picture under the view, at its own line records' place, with what the main screen has
-  // there (battle_effects.c CtBattleFxLayerAlone): the layer the sub screen carries and the main screen does not -- the
+  // there (fight_fx.c CtBattleFxLayerAlone): the layer the sub screen carries and the main screen does not -- the
   // sub pixel a BG3 pixel of the effect's layer adds (battleFxSubMore) -- and the one left where a window takes
   // the other of the two away (W12SEL as CD/08B8 latched it). Only while it is so.
   static uint8_t bAlone[2][CAMW * CAMH * 4]; int bAloneOn = 0;

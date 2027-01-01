@@ -404,7 +404,7 @@ void fieldBattleNmiFrame(FieldMain* fm) {
   // FD/E39C runs writes the page word by word (src/core/room/objslot.c), so a fade over CGRAM $10-$1F (CD/0E61's `50 10 10`
   // after the Frog Squash / the Ice Sword) lights only those colours from black, as on the cartridge.
   fm->view.bgDirty |= CtFieldSceneSetCgram(fm->f.sd, fm->fight.host.fxCgram);
-  // ...and the characters and the tilemap a program's background swap ships (D1/ECF3, battle_effects.c battleBgSwapFrame).
+  // ...and the characters and the tilemap a program's background swap ships (D1/ECF3, battle_fx_ops.c battleBgSwapFrame).
   { int vw, bn; const uint8_t* bb;
     while (CtBattleBgDmaTake(&vw, &bb, &bn)) {
       for (int i = 0; i < bn / 2; i++) {

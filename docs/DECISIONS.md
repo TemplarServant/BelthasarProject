@@ -496,7 +496,7 @@ rewrites per-line records. Under the rule the beam holds at line 64 while that s
 line 64 on both sides. On the real cartridge they land about 20 lines lower, which is the CPU-timing class this
 model removes.
 
-**Where.** CLAUDE.md; `snes/snes.c`; `src/core/battle/battle_effects.c` (`battleLineCut`).
+**Where.** CLAUDE.md; `snes/snes.c`; `src/core/battle/battle_fx_ops.c` (`battleLineCut`).
 
 ## 2026-09-27: No exception, the zelda3 model is the rule
 

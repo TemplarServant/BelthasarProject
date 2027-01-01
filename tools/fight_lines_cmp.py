@@ -3,7 +3,7 @@ r"""A fight's registers line by line, the port against the cartridge from one re
 
     python tools/fight_lines_cmp.py [name ...]
 
-The port reads a fight's HDMA tables once a picture into CtFrameFight (src/core/frame.h, battle_effects.c CtBattleLinesFill), and
+The port reads a fight's HDMA tables once a picture into CtFrameFight (src/core/frame.h, battle_fx_lines.c CtBattleLinesFill), and
 every drawer reads that record. This tool plays a recipe's state under its own pad on both sides and compares the record
 with the registers the cartridge's PPU drew each line with (CT_FIGHT_LINES_DUMP against ct --peek's PEEK_LINES), over lines
 0-210: the V-IRQ blanks the screen from 211. The pictures are compared at ONE port lag:

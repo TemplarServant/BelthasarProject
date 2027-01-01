@@ -102,7 +102,7 @@
 #include "frame_phases.h"
 #include "host_screen.h"
 
-// The battle's OBJ palette per pixel (the sprites' colour math, battle_effects.c CtBattleFxObjMath). While the battle compose
+// The battle's OBJ palette per pixel (the sprites' colour math, fight_fx.c CtBattleFxObjMath). While the battle compose
 // records it (g_bObjPalMask != NULL), every plot stamps its pixel with the OBJ palette the drawer is plotting with --
 // g_bObjPalCur, the palette field (bits 1-3) of the OAM attribute the ROM gives those cells -- or 0xFF when the drawer is
 // not a sprite (g_bObjPalCur < 0), so a pixel something else painted over is no sprite's any more.

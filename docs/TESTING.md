@@ -3120,7 +3120,7 @@ would jump into the copy outside its block -- the count is part of the pin. Six 
 mismatches is a port error in these routines; re-pin only if the seeding in main.c changed.
 ### battle-fx-ops-quad-tri-sweep (`ct.exe --sweepfxquad`, effect-program ops 85 86 A1 A3 A4 AC BD C3 D2 DA E0)
 
-disasm/notes/battle_fx_program_census.md section 3. battle_effects.c's `battleFxOpsQuadTri` against the ROM's own handlers,
+disasm/notes/battle_fx_program_census.md section 3. battle_fx_shapes.c's `battleFxOpsQuadTri` against the ROM's own handlers,
 3000 seeded cases per op: each handler is read from the table CD:16B5 and entered as CD/16A6 enters it (M 8-bit, X/Y
 16-bit, DB 7E, DP 0, `$43` = the slot, A = X = op << 1, Y = `$40` = the operands at $7E:0300) over a poisoned WRAM, and
 all of WRAM past `$004F` (the battle NMI restores `$00-$2A` around the runner) and outside the stack is compared, plus
@@ -3133,17 +3133,17 @@ without its `STZ $CA3A`, CD/3DC3 never negating, D2 without `JMP CD/1004`). Re-p
 Byte-exact against the ROM, no capture needed. Each graded op (88.01 88.02 80.00 80.13 C4 C5 A2 A5 A6 A7 B1 B9 D7 EA
 82) is micro-executed through the runner's own dispatch CD/16A6 at one D1 site per distinct operand tuple the 148
 programs hold, on 64 seeded fills of the whole WRAM, and all 128 KB (less `$40-$44` and the stack) plus the operand
-pointer are compared with battle_effects.c's `battleFleeProgOp`. `CT_SWEEPFXOPS_SEED=<128 KB WRAM>` replays one real visit
+pointer are compared with battle_fx_ops.c's `battleFleeProgOp`. `CT_SWEEPFXOPS_SEED=<128 KB WRAM>` replays one real visit
 instead (a `ct --hookpc <handler>` + `CT_HOOK_DUMPWRAM` dump). A new op joins by adding its sites to the SITES list;
 the line changes then, and that re-pin is legitimate. A mismatch on an op already listed is a port bug, never a re-pin.
 ### sweep-battle-fx-op88-subops (`ct --sweepfxops`, its second line `sweepfxops-88:`)
 
 Op 88's four sub-ops through D1/FBCE's own table (X = sub * 2, as CD/29DA enters it): 00 D1/FCF4, 01 FC38, 02 FC96 and
 03 D1/FBDA -- the one no program reaches, so no site-based line can grade it -- on 64 seeded whole-WRAM fills each (both
-`$7C` parities), all 128 KB but the stack against battle_effects.c `CtBattleFxOp88Mem`. Its own seed: the first line stands.
+`$7C` parities), all 128 KB but the stack against battle_fx_ops.c `CtBattleFxOp88Mem`. Its own seed: the first line stands.
 ### battle-fx-obj-colour-math-{lightning2,heal}-vs-oracle (`ct --sweepfxcompose`, its second line `sweepfxcompose-obj:`)
 
-The sprites' share of the effect rows' colour math (battle_effects.c `CtBattleFxObjMath`): the real frame's main layer and CGRAM
+The sprites' share of the effect rows' colour math (fight_fx.c `CtBattleFxObjMath`): the real frame's main layer and CGRAM
 index per pixel (snes/ppu.c `g_ppuMainPix`) stand in for the port's sprite pass -- the OBJ colour pasted raw, then
 FrontApply and ObjMath as field.c runs them -- and every OBJ pixel of a modelled row must equal the real frame. The line
 also carries the non-sprite grade outside the battle V-IRQ's forced blank (lines 212.., drawn by nobody; the first line
@@ -3183,7 +3183,7 @@ Byte-exact against the ROM, no capture needed: the same harness as the sweep abo
 all of WRAM except `$0000-$002A` -- the direct page the battle NMI saves and restores around the runner (D1/E7A9 /
 D1/E885), where B8/A1's slope scratch `$00-$17` and CD/3924's `STZ $0020` die -- so the DP words above it the handlers
 leave ($45-$4A: B3's counters and $49, CD/38B6's / CD/3B10's `$45` `$47`) are graded. A1 rides it because B8's fill
-CD/3952 is the parametrized CD/3685 (battle_effects.c `battleFxTriRasterV`). Five mutations kill it (the wedge's corner, the
+CD/3952 is the parametrized CD/3685 (battle_fx_shapes.c `battleFxTriRasterV`). Five mutations kill it (the wedge's corner, the
 band loop's $45, CD/38B6's `STA $45`, B3's 16-bit `STX` high bytes, 80.12's D4). A new site or op changes the line
 legitimately; a mismatch on a listed one is a port bug, never a re-pin.
 
@@ -3947,7 +3947,7 @@ and with no chooser left the first pass repaints the strip without the command l
 ### fight-lines-are-the-cartridges-registers (`tools/fight_lines_cmp.py`)
 
 A fight is drawn from one record of its 224 lines (src/core/frame.h `CtFrameFight`), read once a picture from the HDMA tables
-(battle_effects.c `CtBattleLinesFill`). The check compares the record with the registers the cartridge's PPU drew each line
+(battle_fx_lines.c `CtBattleLinesFill`). The check compares the record with the registers the cartridge's PPU drew each line
 with, over lines 0-210, in four fights: the Lavos Core felling a party at 1 HP (windows opening and closing, then the exit's
 tail, whose lines come from the FIELD's channels), the demo's Frog Squash (a colour ramp that goes on under the V-IRQ's blank),
 the forest's flee (the mosaic, the line cuts) and Death Peak's (BG3 with a scroll of its own a line, in the one room whose field

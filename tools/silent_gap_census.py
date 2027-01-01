@@ -413,7 +413,7 @@ def fight(rom, use):
     has = {'AI condition': dispatched(ai, 'aiCond', 'op'),
            'AI action': dispatched(ai, 'aiTurnOp', 'op') - ({5} if re.search(guard, turn) else set()),
            'anim op': dispatched(anim, 'battleAscOp', 'op') | dispatched(anim, 'battleAscTrack', 'op') | ends,
-           'effect op': dispatched(source('battle_effects.c'), 'battleFleeProgOp', 'op') | {0xFF}}
+           'effect op': dispatched(source('battle_fx_ops.c'), 'battleFleeProgOp', 'op') | {0xFF}}
     real = {'AI condition': set(range(0x29)), 'AI action': set(range(0x17)),
             'anim op': {op for op in range(0xDB) if lengths[op] > 0}, 'effect op': set(range(0x80, 0xFA))}
     return has, real, '%d animation tracks, %d effect programs, 256 AI scripts' % (tracks, sum(map(bool, programs.values())))
