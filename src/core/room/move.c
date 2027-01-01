@@ -5695,10 +5695,7 @@ int gCtDrawSkipped;   // objects the B701 gate refused (SEC) on the last pass --
 int gCtDrawRunaway;
 int gCtDrawClsMask;   // bitmask of the sprite classes that reached the draw list, i.e. the classes whose OAM bytes
                       // a lockstep check can compare
-// C0/B309's stage 2, the copy (oam.md "C0/B309's stage 2 is a copy"): an accepted object's records at $7F:4BC0 +
-// $1700,X go to the OAM mirror at the group's main cursor (B36E / B374 / B37A / B380; 4 / 8 / 12 / 24 pieces by
-// class) and one high byte a group of four to the high cursor.
-// This file's state outside the WRAM, as one block (ct_vm.c CtSceneHdmaAheadFrame: the next pass run on a copy of the WRAM
+// The state the movers, the animations and the sound ops keep outside the WRAM, as one block (ct_vm.c CtSceneHdmaAheadFrame: the next pass run on a copy of the WRAM
 // puts it back afterwards). save = 1 copies it into buf, 0 copies buf back; returns the block's size (buf NULL: the size only).
 size_t CtVmMoveStatics(uint8_t* buf, int save) {
   struct { void* p; size_t n; } v[] = {
@@ -5717,6 +5714,9 @@ size_t CtVmMoveStatics(uint8_t* buf, int save) {
   }
   return at;
 }
+// C0/B309's stage 2, the copy (oam.md "C0/B309's stage 2 is a copy"): an accepted object's records at $7F:4BC0 +
+// $1700,X go to the OAM mirror at the group's main cursor (B36E / B374 / B37A / B380; 4 / 8 / 12 / 24 pieces by
+// class) and one high byte a group of four to the high cursor.
 static void ctOamStage2Copy(uint8_t* r, int obj, int cls, int ent, int mc, int hc) {
   // What the records show: one writer's run of pieces, or nobody can say (its frame FF).
   CtRecordOf of = cls == 3 ? (CtRecordOf){ (int16_t)(obj >> 1), 0, 0 } : *ctRecord(r, obj, 0);
