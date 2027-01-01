@@ -202,7 +202,7 @@ static void camCommit93E1(uint8_t* s) {
   }
   s[FV_EDGE_CROSS_DOWN] |= bgF[0]; s[FV_EDGE_CROSS_UP] |= bgF[1]; s[FV_EDGE_CROSS_RIGHT] |= bgF[2]; s[FV_EDGE_CROSS_LEFT] |= bgF[3];   // (BG2's and BG3's TSBs)
   // C0/9420-9448: the crossings become the rows and columns the NMI lays into each layer's tilemap ring, and C0/7F9A
-  // names their places (move.c CtVmBgEdgeStream). The uploads are the NMI's that follows (C0/EB91-EC13); they are done
+  // names their places (room_bg.c CtVmBgEdgeStream). The uploads are the NMI's that follows (C0/EB91-EC13); they are done
   // here, with the buffers as this tick built them, so no host of the camera tick can leave them out.
   CtVmBgEdgeStream(s);
   CtVmBgEdgeNmi(s);

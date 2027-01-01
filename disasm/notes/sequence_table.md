@@ -2164,7 +2164,7 @@ What the field's VRAM holds at C3:0000, and what the port hands (tools/entry3_st
   --writer`: C3:0636 (the race's setup) overwrites the row at f6171 on both machines; C2:836C repaints it at f6581 /
   f6718 / f6759 = the 1B1 and 06B LOADS. C0/56CB-56D3 `TDC / XBA / LDA #0B / JSL C2/8004` after the slot-1 runner:
   leaf 11 of the $C2 party gate is C2/8C5A, a bare RTS -- the gate is called for its epilogue alone, and every
-  location load repaints the three weapon rows (move.c CtVmC2LoadTail; the port's gate had folded every leaf above
+  location load repaints the three weapon rows (vm_menu_calls.c CtVmC2LoadTail; the port's gate had folded every leaf above
   7 into leaf 12).
 
 THE PICTURE: with the fill in its slot, the BG3 assembly, both BG2 halves and the reverse hand-off, the port's f8984

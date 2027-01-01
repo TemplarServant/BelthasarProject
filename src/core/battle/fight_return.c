@@ -31,14 +31,14 @@ uint8_t g_battleEndFeet[0x1D2E - 0x1D0C];
 int g_battleEndFeetOn = 0;
 // C0/0837-086E (a surviving enemy) and C0/08CB-0902 (a PC), after the position: the field object takes the record's
 // pose (+4 -> $0F01,Y), its screen position ($0A00,Y / $0A80,Y), `STZ $1601,Y`, the link C0/A9CD and `BRL C0/CB0A`,
-// the drain's twin (anim_drain_cad9.md; move.c CtObjRebuildLive). Listing: battle_forest_return.md, "Source notes".
+// the drain's twin (anim_drain_cad9.md; obj_load.c CtObjRebuildLive). Listing: battle_forest_return.md, "Source notes".
 void fieldEpilogueFrame(uint8_t* s, int X, const uint8_t* r) {
   s[FV_OBJ_FRAME + X] = r[4];
   s[FV_OBJ_SCREEN_X + X] = (uint8_t)((r[0] << 4) | r[2]);
   s[FV_OBJ_SCREEN_Y + X] = (uint8_t)((r[1] << 4) | r[3]);
   s[FV_OBJ_ANIM_TIMER + X] = 0;
   CtObjListLink(s, X);
-  // BRL C0/CB0A: its four gates, then the live records of this $0F01 and `$1B00,X = $80` (move.c CtObjRebuildLive) --
+  // BRL C0/CB0A: its four gates, then the live records of this $0F01 and `$1B00,X = $80` (obj_load.c CtObjRebuildLive) --
   // what the OAM mirror shows of the object until the drain commits another frame.
   { long rl = 0; const uint8_t* rom = CtRomImage(&rl); CtObjRebuildLive(s, rom, (int)rl, X);
     CtObjFightPoseTiles(s, rom, (int)rl, X); }   // (a MODEL: the fight's last upload into the slot -- move.c)

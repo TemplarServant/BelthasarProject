@@ -961,7 +961,7 @@ f36, `$1603` reloaded to 05 by C0:CA48 the same frame; the port counted 05 -> 04
 ```
 
 The live VM stored the facing of five of them and nothing else (`vmSetFacing`); the runner behind --sweepops had all ten
-byte-exact. One body now, `move.c CtVmFacingFamily`, called by both. The nuns' lockstep against the rule's oracle: first
+byte-exact. One body now, `vm_ops_move.c CtVmFacingFamily`, called by both. The nuns' lockstep against the rule's oracle: first
 WRAM divergence f36 -> f107 (110 -> 49 addresses), first OAM divergence f36 -> f258. Marle's join (scene 439,
 field-marle-join-walk-anim): the drawn frames are the rule's oracle's on every frame of the walk.
 
@@ -1022,7 +1022,7 @@ MEASURED on the rule's cartridge. Leg 32 (the cell block), f7495-f7504: object 5
 pieces (--peek's .oam: tiles 168 / 16A / 16C / 16E) carry priority 3; its frame stands, so no template is written, and
 the arch the camera's scroll brings over his head stays behind him (the port: 16 px growing to 81). Leg 21 (the inn),
 f1500-f1503: a follower's feet row at y 191 stays hidden four pictures after she has left the tile that hid it (the
-port: 10 px). field.c's actor loop takes the pair the template took (move.c CtAnimShownPrio, kept in ctAnimTemplate
+port: 10 px). field.c's actor loop takes the pair the template took (obj_anim.c CtAnimShownPrio, kept in ctAnimTemplate
 with the frame of sec. 17). Checks field-picture-sprite-keeps-its-templates-priority-vs-cartridge and
 field-picture-walker-keeps-its-templates-priority-vs-cartridge. Not done: the LEAD, which the host draws apart from
 the actors' loop with the live pair (its template is the host's own).
@@ -1081,7 +1081,7 @@ and points here.
   ```
   ---- C0/00D6 `JSR C0/CA76`: the drain, once per frame ----
   C0/CA76 is called only from 00D6 (not per object; the per-object visit C0/CAD9 is inside it).
-  The pass's deadline is the virtual beam (scanline -1; move.c CtAnimDrainPass, src/core/room/ct_vbeam.h; see CLAUDE.md,
+  The pass's deadline is the virtual beam (scanline -1; obj_anim.c CtAnimDrainPass, src/core/room/ct_vbeam.h; see CLAUDE.md,
   the zelda3 model, and disasm/notes/anim_drain_cad9.md sec. 16): the V the ROM reads at CA88/CA8C advances with
   the pass's visits and CA99 stops it at line $6B, two visits a pass. The oracle reads the same V under
   CT_ORACLE_VIRTUAL_BEAM.

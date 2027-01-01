@@ -135,7 +135,7 @@ void palRelease734C(Mem* m, int obj) {
 // Scratch op 0x87 leaves in the direct page: the new period, before the halted flag joins it (C0/487F, 4886; move.c).
 enum { TMP_SCHED_PERIOD = 0x01D9 };
 
-// Ops 0x08 / 0x09 / 0x84 / 0x87 / 0xE3 (C0/6240, 624B, 4867, 4876, 3C05) run move.c's CtVmObjByteFamily, the graded body
+// Ops 0x08 / 0x09 / 0x84 / 0x87 / 0xE3 (C0/6240, 624B, 4867, 4876, 3C05) run vm_ops_object.c's CtVmObjByteFamily, the graded body
 // (F11): the busy flag $1C01,X, the solidity byte $1B01,X, the scheduler period $1000/$1001,X (and $D9) and the control
 // lock $011F, plus 0x0D / 0x0E (C0/6295 / 62A4: $1C80,X / $1C81,X). This file mirrors its C fields from the stored bytes:
 // `solid` ($1B01 bit 0, what the C collision reads) and `moveAnim` (the period before the bit-7 merge, $D9). The
@@ -147,7 +147,7 @@ void vmObjByteOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int 
   else if (op == FOP_SET_SCRIPT_PERIOD) a->moveAnim = m->s[TMP_SCHED_PERIOD];
 }
 // The placement ops 0x8B (C0/4B74, a tile), 0x8C (C0/4BC3, two locals' tile), 0x8D (C0/4C27, raw 1/16 px words) and the
-// OAM priority byte op 0x8E (C0/4C74) run move.c's CtVmPlaceFamily, the graded body (F11): the position words
+// OAM priority byte op 0x8E (C0/4C74) run vm_ops_move.c's CtVmPlaceFamily, the graded body (F11): the position words
 // $1800/$1801 / $1880/$1881, the $0F80,X-gated priority pair $0C00/$0C01 from the tile planes $7E7000 / $7E7040, and $D9 /
 // $DA. This file then mirrors the C copies from what the body stored (`a->px16`/`py16` and the pixel; op 0x8E's
 // `sprPrio`). field_op8c_place_from_vars.md, field_obj_priority_pair.md.
@@ -163,14 +163,14 @@ void vmPlaceOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int ob
 // C0/3CD0, op 0xF0's timed arm (operand low nibble != 0): rate and countdown $1C = $1D = the low nibble (3CDD/3CDF),
 // target brightness $1B = the high nibble (3CE1-3CE9), `3CEB LDA #02 / TSB $18` arms the ramp (the bit C0/0C76 tests and
 // op 0xF2 waits on). The immediate arm (low nibble 0) is `STA $19` alone.
-// Ops 0xF0 / 0xF2 / 0xF3 (C0/3CD0, 3CFD, 3D7A) run move.c's CtVmFadeFamily, the graded body (F11): op 0xF0's $D9 and
+// Ops 0xF0 / 0xF2 / 0xF3 (C0/3CD0, 3CFD, 3D7A) run vm_ops_screen.c's CtVmFadeFamily, the graded body (F11): op 0xF0's $D9 and
 // either the instant brightness $0119 (low nibble 0) or the timed arm $011B-$011D + `TSB $18` bit 1 that C0/1F24 ticks;
 // ops 0xF2 / 0xF3 park while $0118 bit 1 / bit 3 is set. Returns the body's verdict in *h.
 void vmFadeOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHRet* h) {
   CtVmFadeFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, obj * 2, h);
 }
 // The object loaders, ops 0x57 / 0x5C / 0x62 / 0x68 / 0x6A / 0x6C / 0x6D and 0x80 (the PCs, C0/41E4..4214, C0/421E -> C0/426A),
-// 0x81 / 0x82 (the NPCs, C0/4476, C0/4590) and 0x83 (a field enemy, C0/46DF), run move.c's CtVmLoaderFamily, the graded
+// 0x81 / 0x82 (the NPCs, C0/4476, C0/4590) and 0x83 (a field enemy, C0/46DF), run vm_ops_object.c's CtVmLoaderFamily, the graded
 // body (F11): the descriptor walk, the sheet's allocation and decompression into the $7F heap, the party slot's arms and
 // their placement. This mirrors the C fields from the bytes it stored: the solidity ($1B01 bit 0), the
 // facing ($1600) and, for a follower PC, the position its arm copied from the lead ($1800 / $1880). `sc` is NULL in the

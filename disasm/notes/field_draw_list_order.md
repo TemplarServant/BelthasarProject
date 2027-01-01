@@ -40,7 +40,7 @@ B2C0     DEY / DEY / BPL ->B2A8          the next bucket, DOWN to 0
 The VM keeps `$0E00/$0E80/$0E81/$0E01` byte for byte while the frame legs run:
 
 - ct_vm.c runs C0/A810's legs and the party tail.
-- The two routines are move.c CtObjListUnlink / CtObjListLink.
+- The two routines are obj_draw.c CtObjListUnlink / CtObjListLink.
 - The port's WRAM at p7589 walks the same nine objects in the same order as the cartridge's at c7687.
 
 The renderer (field.c, the compose block) sorted by (group, the actor's Y), stable by index. So two objects on one `$1880`

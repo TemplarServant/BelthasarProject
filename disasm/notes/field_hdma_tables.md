@@ -128,7 +128,7 @@ C0/264F: `$1DFD` = 11, 32 frames of C0/00DE).
   `$00F6`/`$00F7` read 0: the held pad unchanged), the VRAM DMA (none), and the SPC: a staged `JSL C7:0004` is not posted
   and the copy's pass ends at that visit (`CT_HDMAAHEADTRACE=1` prints `STOP-SND` for such a frame and `MISS` when the real
   next tick left the bytes other than the copy). The module state a tick keeps outside the WRAM is put back afterwards
-  (ct_vm.c ctAheadStatics, move.c CtVmMoveStatics). The host state set before a tick is the next frame's on the copy: C0/2848's ramp test (2860
+  (ct_vm.c ctAheadStatics, vm_runner.c CtVmMoveStatics). The host state set before a tick is the next frame's on the copy: C0/2848's ramp test (2860
   `CMP #0F`, the sequence / gate-warp ends, the `$011E` skip) reads what this pass left, so field.c hands the copy the next
   frame's `loadFadeIn` -- a copy that kept this frame's skipped C0/21E1 on the frame after the ramp's `$0F` iteration
   (leg 86, cartridge f15185, C0:2439's first `$7F:1522` = 17: one MISS before, none now). The copy's one store into the

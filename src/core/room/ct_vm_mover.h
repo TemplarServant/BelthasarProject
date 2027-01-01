@@ -1,4 +1,4 @@
-// ct_vm_mover.h -- the live VM's side of the move ops (the body is move.c's CtVmMoverFamily), the facing byte and the call ops' scratch.
+// ct_vm_mover.h -- the live VM's side of the move ops (the body is vm_ops_move.c's CtVmMoverFamily), the facing byte and the call ops' scratch.
 #ifndef CT_VM_MOVER_H
 #define CT_VM_MOVER_H
 #include <stdint.h>

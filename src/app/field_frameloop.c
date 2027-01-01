@@ -765,7 +765,7 @@ void fieldSelftestEnd(FieldMain* fm, const CtFrameWindows* fw) {
       printf("\n"); }
   // CT_BAGDUMP: the shared inventory + the purse ($7E:2400 ids, $7E:2500 counts, C1/D005; $7E:2C53 the 24-bit LE gold,
   // C1/D0A2): the output of the seven script opcodes that call $C1:8003 (0xC7/0xC9/0xCA/0xCB items, 0xCC/0xCD/0xCE
-  // gold; move.c CtVmItemFamily); famops counts the ops that ran.
+  // gold; vm_ops_vars.c CtVmItemFamily); famops counts the ops that ran.
   // CT_OBJDUMP=<n>: per object, $7E:1600,X (facing) and $7E:1801,X / $7E:1881,X (tile x/y), obj*2 strided: what the
   // face-toward ops 0xA8/0xA9 and the party-slot table $0197 produce.
   if (fm->f.vm && getenv("CT_OBJDUMP")) {

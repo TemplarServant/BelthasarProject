@@ -8,7 +8,7 @@ her own colours from the first frame.
 
 Three pieces, all ROM, none of them new to the tree -- the port simply never connected them in the field:
 
-1. **C0/4892, op 0x88** (move.c `CtVmColorFx`, graded by `--sweepops`). Its arms by the operand:
+1. **C0/4892, op 0x88** (vm_ops_screen.c `CtVmColorFx`, graded by `--sweepops`). Its arms by the operand:
    `00` restore (48C0), `20`/`30` rotate (4919), `4x`/`5x` ramp (4970), `8x` inline palette blob (49F8). The two
    allocating arms take a free record from C0/4B2C (`$0520 + 12k`, k < 8, free = byte 0 is zero; CLC when the
    eight are taken: the op is consumed and the visit yields). The ramp arm fills the record:
@@ -155,7 +155,7 @@ Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM
 * **Op 0x88, C0/4892, in the VM** (`src/core/room/ct_vm.c`, above `CtHRet cf; cf.ip = nxt + sc->header; cf.carry = 1; cf.ok = 0;`):
 
   ```
-  ---- C0/4892, the per-object colour effect: move.c's CtVmColorFx. The record lands in $0520 and the VM pass
+  ---- C0/4892, the per-object colour effect: vm_ops_screen.c's CtVmColorFx. The record lands in $0520 and the VM pass
   ticks it (CtObjSlotService, src/core/room/objslot.c, the battle's body: `88 4x` fade to white FD/E82C, `88 5x` scale
   FD/E5A4). The C mirrors stay (applyEffect below): the renderer draws the rotation (modes 2/3, FD/E532, not
   ported into the page) from palRot. Carry: the two allocating arms exit CLC when the eight slots are taken

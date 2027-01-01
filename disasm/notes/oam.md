@@ -430,7 +430,7 @@ an object to work with. Stage 1 builds the data in production and grades it agai
 change yet.
 
 - **The OAM mirror.** C0/B309's stage-2 copy now runs inside CtAnimDrawPass's walk, on the CLC arm of the B701 gate
-  (move.c ctOamStage2Copy): the records at `$7F:4BC0 + $1700,X` to the group's main cursor (X, the clamped Y, the
+  (obj_draw.c ctOamStage2Copy): the records at `$7F:4BC0 + $1700,X` to the group's main cursor (X, the clamped Y, the
   tile, the attribute; 4 / 8 / 12 / 24 pieces), one high byte a group of four from `$7F:4F00,X` (+ `$4F01`, `$4B40`,
   ...). A refused object emits nothing and the next takes its cursor -- the defect of CtBuildFieldOAM's second walk
   ("C0/B309's stage 2 is a copy" above) does not exist here. CtFieldOamTag(entry): object, the frame the
@@ -439,7 +439,7 @@ change yet.
 - **C0/B262** (C0/286C's `289B JSR C0/B262`): `LDA #E0 / STA $0701 / $0705 / $0709 / $070D`, entries 0-3 off the
   screen on a location load and the menu's reload (ct_vm.c CtSceneOamHideLow). The draw pass never writes them; the
   overworld (C2/0DD3) and a fight do.
-- **The OBJ tiles** were already uploaded into the field's VRAM image (move.c ctVramDma -> g_ctVramSink), but from
+- **The OBJ tiles** were already uploaded into the field's VRAM image (obj_load.c ctVramDma -> g_ctVramSink), but from
   chips the drain's blit staged out of an EMPTY sprite heap: ct_vm.c loadGfxMirror decompressed each sheet only to
   measure it. It writes the sheet at `$7F:$71` now (C0/466B's `JSL C3:0002`, `$0305` = 7F).
 
@@ -486,11 +486,11 @@ What it needed beyond stage 1, each measured:
   line 51: 18 entries, 36 slivers; entry 6's two dropped (the 2 px of f2101 / f2102 the asset drawer never matched).
 - AN ENTRY WITH Y >= 224 shows only the rows that wrap past line 255 onto the top: it stands at Y - 256. (Leg 122
   f61500 + 24: a figure cut at the top edge, 102 px before.)
-- C0/E12A, a class-3 sprite's staging (move.c CtObjStageBig, from the enemy loader): frame 0's 96 chips to $7F:3800,
+- C0/E12A, a class-3 sprite's staging (obj_load.c CtObjStageBig, from the enemy loader): frame 0's 96 chips to $7F:3800,
   their DMA to VRAM word $0400, the 24 live records. The attract's Dragon Tank tail: 723 px -> 0.
-- C0/CB0A, the drain's twin at the end of the battle epilogue (move.c CtObjRebuildLive): the live records of the
+- C0/CB0A, the drain's twin at the end of the battle epilogue (obj_load.c CtObjRebuildLive): the live records of the
   object's current `$0F01` into `$7F:4BC0 + $1700,X`, `$1B00,X = $80`. The port stamped `$1B00` only.
-- THE FIGHT'S LAST POSE IN THE SLOT -- a MODEL (move.c CtObjFightPoseTiles): the battle's animator uploads each
+- THE FIGHT'S LAST POSE IN THE SLOT -- a MODEL (obj_load.c CtObjFightPoseTiles): the battle's animator uploads each
   combatant's pose into the slot the field gave it, and the field draws from there after the return (C0/CB0A uploads
   nothing), so the slot holds the chips of the last pose, the `$9907` the epilogue copies to `$0F01`. The port's fight
   writes no VRAM: the epilogue puts those chips (the class-0 blit, two $0100-byte uploads) into the VRAM image only.

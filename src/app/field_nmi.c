@@ -247,7 +247,7 @@ void fieldSpriteOwnersFill(FieldMain* fm) {
     const int lead = fm->figs.order[i] < 0, o = lead ? fm->pObj : fm->figs.order[i];
     if (fm->figs.occluder[i] && !fm->view.winOn) continue;
     if (dbg.pdbg || dbg.drawDbg) {
-      // The pair $0C00 / $0C01,X (top, bottom), as the object's template took it (move.c CtAnimShownPrio): a pair the mover
+      // The pair $0C00 / $0C01,X (top, bottom), as the object's template took it (obj_anim.c CtAnimShownPrio): a pair the mover
       // changed since is on the screen only from the next template. field_obj_priority_pair.md.
       uint8_t p0 = w7[FV_OBJ_PRIO + o * 2], p1 = w7[FV_OBJ_PRIO + 1 + o * 2];
       CtAnimShownPrio(o, &p0, &p1);

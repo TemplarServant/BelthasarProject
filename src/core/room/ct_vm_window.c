@@ -31,7 +31,7 @@ static const uint16_t kWin1Buf[2] = { 0x17C8, 0x1AC8 };
 CtWipeStory g_fieldWipeStory;             // the field's wipe as it was stepped, for the picture (wipe.h)
 
 // ---- Window wipe: op 0xFF 0x92-0x95 (C0/405D, C0/40EF, C0/40B3, C0/4145) arm $0350 / $0139 = 3 and park until C3/01E4
-//      clears $0350: move.c's CtVmScreenModeFamily. field_window_wipe.md.
+//      clears $0350: vm_ops_screen.c's CtVmScreenModeFamily. field_window_wipe.md.
 // C0/00B1 JSR C0/21E1, entry 3 = C0/22D8, once per frame before the object pass: while $0350 is set it arms the
 // window shadows, steps C3/01E4 (wipe.c CtWipeRoutine, seeded on the virtual beam) and holds `$19 = 0F`; after, with
 // $013C < 2, it clears them (C0/2307). field_window_wipe.md.

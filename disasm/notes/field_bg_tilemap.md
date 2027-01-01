@@ -133,7 +133,7 @@ flag bytes are spent. An NMI that takes a `$46` arm (EAD1: a style's tilemap, th
 
 ### 7.5 What the port does
 
-- move.c: `CtVmBgBuildLayer` (75E9 / 78EC / 7CB5), `CtVmBgEntryFill` (0A96-0AF3 + 87F1), `CtVmBgRightCols87F1`,
+- room_bg.c: `CtVmBgBuildLayer` (75E9 / 78EC / 7CB5), `CtVmBgEntryFill` (0A96-0AF3 + 87F1), `CtVmBgRightCols87F1`,
   `CtVmBgEdgeStream` (9420-9448), `CtVmBgAddr7F9A`, `CtVmBgEdgeNmi` (EB91-EC07, the flags spent) -- on the VM's WRAM,
   the scratch written as the ROM leaves it, the DMAs through `g_ctVramSink`.
 - ct_vm.c: `camCommit93E1` steps BG2's and BG3's phases and flags, then streams and uploads (the NMI that ends the
@@ -409,7 +409,7 @@ packets); the code keeps the ROM reference and points here.
   `$0300-$0302` = the packet's address (`$F6:2220` + 3 x the byte), 6D49 `LDA #3000 / STA $0303`, 6D58 `LDA #7E / STA
   $0305`, `JSL C3/0002` and C0/2DC8's DMA of `$7E:3000` to VRAM. Every packet lands at $7E:3000 over the one before,
   and C0/A33B (A521..) then writes the map's own cells only: what is left of the packets stays in the cells past each
-  layer's width, where a mask that reaches further reads them (move.c bgRec). MEASURED on the rule's cartridge,
+  layer's width, where a mask that reaches further reads them (room_bg.c bgRec). MEASURED on the rule's cartridge,
   playthrough leg 40 (the load of loc 0DD at f1957; BG1 and BG2 `$20` wide): PEEK_WRITEWATCH=3020:8 -- C3:0636 on
   f1957-f1958 and no C0:A54F after it; `$7E:3020..` = D1 2E C1 3E.. on f2910, where the port kept loc 0D8's cells
   (1346 bytes of $7E:3000-$3FFF).

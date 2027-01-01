@@ -2550,7 +2550,7 @@ without CT_ACTIVATE prints the wounded pair and `partyops=0`.
 
 Third slice of the delegation. Seven of the ten $C2 opcodes (0xCF/0xD0/0xD1/0xD7/0xF8/0xF9/0xFA, 153
 sites) had NO arm in the live VM while --sweepops reported all ten byte-exact -- because it grades
-move.c's harness-only runner. The BODY is now shared (move.c CtVmPartyGateFamily, 600 micro-executed
+move.c's harness-only runner. The BODY is now shared (vm_ops_party.c CtVmPartyGateFamily, 600 micro-executed
 cases); this check grades the four-line wiring that reaches it. Mutation: restoring the old
 advance-the-IP-and-do-nothing turns it red.
 

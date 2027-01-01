@@ -290,7 +290,7 @@ Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM
   ```
   The PC loader C0/448D (ops 0x57/0x5C/0x62/0x6A/0x68/0x6C/0x6D via C0/41E4-4214, and op 0x80's three in-party
   arms C0/42B5 / 4329 / 43DC): the same descriptor walk as the NPC loader over the seven PC records at
-  $E4:F000 + id*5 (move.c's ctPcLoad shares ctLoaderWalk with CtObjLoad), then its own tail: the graphics
+  $E4:F000 + id*5 (obj_load.c's ctPcLoad shares ctLoaderWalk with CtObjLoad), then its own tail: the graphics
   pointer comes straight from the 3-byte table ([$AF],Y at C0/4529; a PC's sheet is resident, so no C0/5C90 and
   no decompress), and C0/453B-454D store $0C00/$0C01 = $20, $1680 = 0, $1681 = 0, $1600 = 1. It does not write
   $1B01 (three NOPs at 4498-449A); the party arms set that byte. The frame legs read these tables.
@@ -304,7 +304,7 @@ Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM
 * **The two stores before the party test (pcLoaderIdStores)** (`src/core/room/ct_vm.c`, above `static void pcLoaderIdStores(Mem* m, int obj, int id) {`):
 
   ```
-  The two stores every PC load makes before its party test (move.c's ctVmPcLoad has both):
+  The two stores every PC load makes before its party test (vm_ops_party.c's ctVmPcLoad has both):
     41E4/41EC/.../4214 `LDA $6D / STA $8D+id` (the fixed-char ops) and 422A-4268 the same through op 0x80's
     seven-way `CMP #n` chain (no default arm: an id > 6 stores nowhere)
       -> $018D+id = this object's X, the char -> object table op 0xD3 reads (C0/3933 `LDX $D9 / LDA $8D,X`);
@@ -329,7 +329,7 @@ Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM
   The 16-bit `LDX $97` reads at 436E/437D are taken as the byte $0197 (as move.c ctPcLoadSlot does): $0198 is
   0 in every state the engine can produce.
   Before that tail, between C0/448D's tables and 4356, the slot's own block; the two slots differ only in their
-  constants (move.c ctVmPcLoad's PS[] table is the --sweepops-graded copy):
+  constants (vm_ops_party.c ctVmPcLoad's PS[] table is the --sweepops-graded copy):
     432C LDX $6D / LDA $78 / BEQ / LDA #02 / STA $78 / STZ $1601,X          (43DF, the same)
     4339 STX $0B8A                        slot 2: 43EC STX $0B8B (16-bit: the next byte is zeroed too)
     433C REP / LDA #0020 / STA $0D00,X / LDA #0020 / STA $1700,X            slot 2: 0028 / 0040

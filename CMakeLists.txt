@@ -53,32 +53,49 @@ set(CT_SRC_ROOM
   src/core/room/collision.c
   src/core/room/ct_vm.c
   src/core/room/ct_vm_camera.c
-  src/core/room/ct_vm_seed.c
   src/core/room/ct_vm_follow.c
   src/core/room/ct_vm_frame.c
   src/core/room/ct_vm_mover.c
   src/core/room/ct_vm_objload.c
+  src/core/room/ct_vm_seed.c
   src/core/room/ct_vm_textbox.c
   src/core/room/ct_vm_window.c
   src/core/room/ct_vm_wram.c
   src/core/room/door_chest.c
-  src/core/room/exits.c
   src/core/room/draw_list.c
+  src/core/room/exits.c
   src/core/room/field_cost.c
+  src/core/room/field_menu_save.c
   src/core/room/hdma_table.c
   src/core/room/lead_collide.c
-  src/core/room/move.c
-  src/core/room/objslot.c
-  src/core/room/field_menu_save.c
   src/core/room/lead_step.c
+  src/core/room/move.c
+  src/core/room/obj_anim.c
+  src/core/room/obj_draw.c
+  src/core/room/obj_load.c
+  src/core/room/objslot.c
   src/core/room/pad_latch.c
-  src/core/room/room_loop.c
-  src/core/room/room_pause.c
   src/core/room/player.c
+  src/core/room/room_bg.c
+  src/core/room/room_caption.c
   src/core/room/room_irq.c
+  src/core/room/room_loop.c
   src/core/room/room_map.c
+  src/core/room/room_pause.c
+  src/core/room/room_tilecopy.c
   src/core/room/tileanim.c
   src/core/room/treasure.c
+  src/core/room/vm_menu_calls.c
+  src/core/room/vm_ops_anim.c
+  src/core/room/vm_ops_exit.c
+  src/core/room/vm_ops_flow.c
+  src/core/room/vm_ops_move.c
+  src/core/room/vm_ops_object.c
+  src/core/room/vm_ops_party.c
+  src/core/room/vm_ops_screen.c
+  src/core/room/vm_ops_sound.c
+  src/core/room/vm_ops_vars.c
+  src/core/room/vm_runner.c
   src/core/room/vram_image.c
   src/core/room/window_map.c
   src/core/room/wipe.c)

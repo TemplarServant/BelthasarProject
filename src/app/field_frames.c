@@ -304,7 +304,7 @@ void fieldAnimTickFrame(FieldMain* fm) {
     // op 0x83 loaded it (C0/47DC), also under the $FF the latch C0/A88D writes later (A902). anim_drain_cad9.md.
     if (CtSceneFrameLegsOn() && i != fm->pObj && (CtSceneMem7E(fm->f.vm)[0x1201 + i * 2] & 3) == 3) { fm->figs.pose[i] = 0; continue; }
     // THE DRAW GATE: the draw pass draws an object on C0/B701's carry alone (C0/B309 `JSR C0/B701 / BCC -> draw / RTS`).
-    // After the tick's draw pass (move.c CtAnimDrawPass) `$1B00,X` bit 7 is "on the screen": the latch C0/A88D zeroes the
+    // After the tick's draw pass (obj_draw.c CtAnimDrawPass) `$1B00,X` bit 7 is "on the screen": the latch C0/A88D zeroes the
     // counter (A8FD) and every drawing arm leaves bit 7 set. `$0F01,X` is the drain's own byte: the host writes nothing
     // there. anim_drain_cad9.md.
     if (CtSceneFrameLegsOn() && i != fm->pObj && !(CtSceneMem7E(fm->f.vm)[0x1B00 + i * 2] & 0x80)) { fm->figs.pose[i] = -1; continue; }   // (THE DRAW GATE)
@@ -315,7 +315,7 @@ void fieldAnimTickFrame(FieldMain* fm) {
         // A sprite staged over several drain visits shows its new frame when the LAST one writes the template and
         // queues the tiles, not at the commit: class 1 commits `$0F01,X` in pass 1 (C0/D28A, `$1B00,X` -> 1) and
         // finishes in pass 2 (C0/D30D); class 2 commits in p0 and finishes in p2 (`$1B00,X` 1, 2 on the way). Until
-        // then the picture is the template's frame (move.c CtAnimShownFrame). `$1780,X` = 3 is class 1's one-visit arm.
+        // then the picture is the template's frame (obj_anim.c CtAnimShownFrame). `$1780,X` = 3 is class 1's one-visit arm.
         const uint8_t* am7 = CtSceneMem7E(fm->f.vm);
         int acls = am7[0x1201 + i * 2] & 3, apass = am7[0x1B00 + i * 2] & 0x7F;
         uint8_t ashown = CtAnimShownFrame(i);

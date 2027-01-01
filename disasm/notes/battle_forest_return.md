@@ -668,7 +668,7 @@ Detail that stood as comments in `src/app/field.c` (the battle's return to the f
   address only counts up. On nine locations (149 14A 151 162 164 17A 182 185 1BF) the stream ends before the map's rows do and
   the ROM goes on into what stood in WRAM past the image; loc 1BF's such cells, row 31 columns 49-63, are inside the room's
   bounds. ct_lz_map_to_wram gave 0 there; it reads on now, as the load's price already did (field_load_cost.md), and those
-  cells are not vouched for (move.c g_ctMapVouch). The check's page is A5 from `$7E:3000` up, so a 0 shows.
+  cells are not vouched for (room_bg.c g_ctMapVouch). The check's page is A5 from `$7E:3000` up, so a 0 shows.
 
 Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.

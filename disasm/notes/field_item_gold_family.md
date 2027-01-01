@@ -226,7 +226,7 @@ Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM
   id from the locals), C0/37E3 (0xCB remove-item), C0/3827 (0xCC has-gold), C0/385B (0xCD add-gold), C0/3874
   (0xCE sub-gold). All seven share one shape:
     TYX / INX / TDC / XBA / LDA $7F2001,X / INX / STX $C7 / TAY / LDA #leaf / JSL $C1:8003
-  i.e. the operand in Y, a leaf index in A, and the gate, which is move.c's ctVmC1Gate (shared body,
+  i.e. the operand in Y, a leaf index in A, and the gate, which is vm_menu_calls.c's ctVmC1Gate (shared body,
   disasm/notes/vm_two_implementations.md). `mem->s` is the flat 128 KB image it indexes.
   Carry is set on every exit of all seven, so the visit continues. Lengths and branch arms live in the body.
   The IP is the ROM's, counted from $7F:2001 (pointer table included), as runFunc passes it: `STX $C7` spills it.

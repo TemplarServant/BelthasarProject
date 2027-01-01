@@ -914,10 +914,10 @@ int ct_lz_load_assembly3(const uint8_t* rom, size_t romLen, int loc, uint8_t* as
 // from these cells. `s7e` is the whole WRAM, 128 KB from $7E:0000: the streams may read on past the image (below).
 // Returns 1 when written.
 // The cells this routine writes, for a host that keeps count of them (one byte a byte of $7E:3000-$7FFF, set to 1;
-// NULL = no count): the host's g_ctMapVouch, read by move.c bgRec.
+// NULL = no count): the host's g_ctMapVouch, read by room_bg.c bgRec.
 uint8_t* g_ctLzMapVouch = NULL;
 // ...and the bytes of the image it lays at $7E:B500, [lo, hi), for a host that keeps their provenance (the host ->
-// move.c CtVmBgWramMark: the image's tail past $7E:C800 is what a column DMA ships beyond its builder's words). NULL = none.
+// room_bg.c CtVmBgWramMark: the image's tail past $7E:C800 is what a column DMA ships beyond its builder's words). NULL = none.
 void (*g_ctLzMapImageHook)(int lo, int hi) = NULL;
 #define LZV(a) do { if (g_ctLzMapVouch && (a) >= 0x3000 && (a) < 0x8000) g_ctLzMapVouch[(a) - 0x3000] = p <= n; } while (0)
 int ct_lz_map_to_wram(const uint8_t* rom, size_t romLen, int loc, uint8_t* s7e) {

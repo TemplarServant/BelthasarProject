@@ -720,7 +720,7 @@ Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM
   ...and it ends the visit: C0/3FAF's half is `4000 ... 4009 JSR ($400E,X) / 400C CLC / 400D RTS`, and that CLC
   is unconditional, so the runner's `5AB4 BCC` closes the visit and the next ops wait for the next frame. (opLen
   gives 5 for 0x90/0x97 and 2 otherwise, C0/4036's four INXs and C0/41BA's two; the parking subs 0x92-0x95 run
-  above; 0x9E parks on C0/21E1's entry 0C.) src/core/room/move.c's CtVmScreenModeFamily is the whole ladder, on both sides
+  above; 0x9E parks on C0/21E1's entry 0C.) src/core/room/vm_ops_screen.c's CtVmScreenModeFamily is the whole ladder, on both sides
   (--sweepops FF:60).
   ```
 
@@ -747,6 +747,6 @@ Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM
       554D: STA $1600,X / STZ $1601,X          <- 0x1E/0x1F/0x25/0x26 BRA here (cross-object:
       5553: TYX / INX / CLC / RTS                 X is still the operand, so the write targets
                                                   another object)
-  IP deltas +1 (0x0F/0x17/0x1B/0x1D) and +2 (the rest), as in OPLEN. The effect is move.c's CtVmFacingFamily
+  IP deltas +1 (0x0F/0x17/0x1B/0x1D) and +2 (the rest), as in OPLEN. The effect is vm_ops_move.c's CtVmFacingFamily
   (applyEffect and the init pass call it): the facing and the tail's `STZ $1601,X`, the walk-anim timer.
   ```

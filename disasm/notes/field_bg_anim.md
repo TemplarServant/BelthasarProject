@@ -128,7 +128,7 @@ then C0/008E `JSR C0/56A6`, the object init that runs every fn0. Order matters: 
 the script's later `4A .. 7F 01` arms (IP 03CE) and `.. 00` (IP 040C). MEASURED: the attract f1118, FD:DF0A loads the
 records and C0:67E0 writes $7F:0401/0421/../04A1 = 00 in the same frame; at f1384 the six accumulators are still 0000.
 The port runs the loaders in fieldLoad just before CtSceneCreateIn (its C0/56A6), and its init pass (ct_vm.c runFunc)
-now runs the poke family 0x4A-0x4D through move.c CtVmPokeFamily -- it walked over them. The same poke is what puts
+now runs the poke family 0x4A-0x4D through vm_ops_vars.c CtVmPokeFamily -- it walked over them. The same poke is what puts
 $0110 = 01 at the title (loc 000 / 1B1 obj0 fn0 `4A 10 01 00 01`; the oracle reads 01 at power-on f150/f300).
 
 ## 6. Graded

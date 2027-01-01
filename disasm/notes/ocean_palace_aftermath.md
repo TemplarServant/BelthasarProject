@@ -122,7 +122,7 @@ where each stood and the typewriter spends an iteration on each (CtSceneTextboxP
 
 `D3 01` at f9395: `$2985 = 81` (C2:8D01, leaf 5's `| 80` on the joiner's reserve entry) and `$2982 = 01` (C2:8C9E). The live
 VM's own arm took the first empty active slot and stopped; the exchange screen `C8 00` then listed Marle twice. Routed to
-move.c's CtVmPartyGateFamily (C0/3919: leaf 1, `$78`, the object into `$0199`/`$019B`), as D4 already was.
+vm_ops_party.c's CtVmPartyGateFamily (C0/3919: leaf 1, `$78`, the object into `$0199`/`$019B`), as D4 already was.
 
 The exchange screen that follows: B closes it on both sides (back on 1A9 with Lucca leading). Its picture still lacks the
 prompt ("Who'll you replace?") and the hooded figure -- [menu2_form_screen.md](menu2_form_screen.md) 2.14.

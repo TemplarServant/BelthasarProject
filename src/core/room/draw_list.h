@@ -1,7 +1,7 @@
 // draw_list.h -- the field's draw list as the ROM's walk met it (C0/B2A5-B2C2), recorded where an object becomes OAM entries
 // (C0/B309): what the OAM cannot say, whose each entry is. disasm/notes/object_list_above_oam.md.
 //
-// A recording: the walk, the gate and the copy (move.c CtAnimDrawPass) call it and read nothing back, and the drawers go on
+// A recording: the walk, the gate and the copy (obj_draw.c CtAnimDrawPass) call it and read nothing back, and the drawers go on
 // reading the OAM; the frame's sprite part takes each figure from here (frame.h CtFrameFigure), and the widescreen's sides
 // ask it what the ROM draws (field_flow.c). Outside the WRAM. The look-ahead's pass on a copy of the WRAM ends before the
 // draw (ct_vm.c, gAheadSpec).

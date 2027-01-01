@@ -221,7 +221,7 @@ the model did not price:
 
 ...and the object pass decompresses **sprite sheets**: C0/4590's miss arm and C0/46DF's both `JSL $C3:0002` into the
 $7F:8000 heap, and which ones run depends on the objects' load ops and on C0/5C90's per-scene dedup, so no table can
-give them. The port's own loaders (move.c CtObjLoad, ct_vm.c's op-0x82/0x83 mirror) add each one's ct_lz_rom_cycles
+give them. The port's own loaders (obj_load.c CtObjLoad, ct_vm.c's op-0x82/0x83 mirror) add each one's ct_lz_rom_cycles
 into `g_ctLzSpriteCycles`; the host zeroes it before the load and charges it with the rest (field.c).
 
 MEASURED (`--cputrace` of the attract's reboot into loc 112, from f2435, and of the door into 0DB, from f2740): the

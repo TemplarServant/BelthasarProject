@@ -37,7 +37,7 @@ bit when all of its mask is held, so one button may set two (B: Cancel and Dash)
 | C0/1B0C | `$F6` decoded, new | Confirm | spends the press | the same |
 | C0/88F3 | `$F9`, held | directions | walking | player.c |
 | C0/8925-8A3C (8 sites) | `$F8` decoded, held | Dash | the run | player.c |
-| C0/66A6 (op 2D) | `$F8`, then `$F9`, held | any | a script's branch | move.c CtVmPadBranchFamily |
+| C0/66A6 (op 2D) | `$F8`, then `$F9`, held | any | a script's branch | vm_ops_flow.c CtVmPadBranchFamily |
 | C0/66B3, 66BD (ops 30, 31) | `$F8` decoded, held | Dash, Confirm | the same | the same |
 | C0/66C7-6710 (ops 34-39) | `$F2` **raw**, held | A, B, X, Y, L, R | the same | the same |
 | C0/671A, 6725 (ops 3B, 3C) | `$0150` decoded, latched | Dash, Confirm | the same; spends its bit | the same |

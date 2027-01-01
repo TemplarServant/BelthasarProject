@@ -34,7 +34,7 @@ static int rngRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, long r
   return CT_SH_RETURNS;
 }
 
-// The field-script opcode handlers (move.c g_ctVmOps, CtFieldRunnerOne; --sweepops). The runner C0/5A93 latches the
+// The field-script opcode handlers (vm_runner.c g_ctVmOps, CtFieldRunnerOne; --sweepops). The runner C0/5A93 latches the
 // object index (5A9C `STX $6D` -> $016D), then `5AAA AND #00FF / ASL A / TAX / JSR ($5D6E,X)`: D = $0100, X = the
 // opcode doubled, Y = the IP of the opcode byte at $7F:2001+Y. The handler returns the new IP in X (committed at
 // 5ABF) and the carry (1 = keep spending the visit, 0 = yield; 5AB4). The guard requires that X and the byte at the

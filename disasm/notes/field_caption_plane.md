@@ -1,6 +1,6 @@
 # The caption plane -- the endings' staff roll on BG3 through WRAM
 
-2026-10-08. The VM side (ops 0x29 0x2A 0x2B 0x2C 0x2F 0x32, move.c `CtVmCaptionFamily`) came with the op-gap census
+2026-10-08. The VM side (ops 0x29 0x2A 0x2B 0x2C 0x2F 0x32, room_caption.c `CtVmCaptionFamily`) came with the op-gap census
 (live_vm_op_gaps.md). This dossier is their CONSUMERS: the main loop's C0/274D, the field NMI's `$46` arms, the load's
 BG3 register bytes, and what the PPU draws. All addresses are bank C0 unless written otherwise; the field runs with
 D = $0100, so DP `$54` = `$0154`, `$46` = `$0146`, `$D9` = `$01D9`.
@@ -86,7 +86,7 @@ byte-identical).
 
 ## 6. The port
 
-- move.c `CtVmCaption274D` (the leg, bits 2/3/4 + 27EB), `CtVmCaptionNmi` (EB46-EB77), `vmFill75A0` (shared with op
+- room_caption.c `CtVmCaption274D` (the leg, bits 2/3/4 + 27EB), `CtVmCaptionNmi` (EB46-EB77), `vmFill75A0` (shared with op
   0x29), `g_ctVramSink` (a DMA into the host's VRAM image; NULL for the sweeps and `--vm`; muted during
   `CtVmResolveActors`, a probe on its own copy of memory). Op 0x29 now sends its font DMA through it.
 - ct_vm.c `CtSceneTick`: the NMI arm at the frame boundary beside the style's `STZ $46`; the 274D leg after C0/21E1.
@@ -161,7 +161,7 @@ leaves the chest.)
 
 The port: `$015D/$015E` lived in field.c's collision RAM (`g_collRam`), not in the scene's WRAM page the main loop's legs
 run on, and the arm did not exist -- the box stood in state 7 until A. Now the probe writes them into the scene page
-(C0/16DC's metatile bump reads them there), and move.c `CtVmCaption274D` runs the arm in the C0/00B4 slot, after the box
+(C0/16DC's metatile bump reads them there), and room_caption.c `CtVmCaption274D` runs the arm in the C0/00B4 slot, after the box
 machine (C0/00AD) and the camera, so its `$29 = 0D` is ramped from the next frame by the same machine as an A press.
 Port: 0D at f281, 00 at f292 -- the cartridge's frames + 1, the same +1 as every earlier edge of the box (02 / 05 / 06
 at f12 / 15 / 26), the key alignment (memory ct-frame-alignment-p2).

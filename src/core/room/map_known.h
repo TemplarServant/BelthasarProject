@@ -1,5 +1,5 @@
 // map_known.h - which bytes of the room's map in WRAM the port vouches for: what it wrote itself since the map was last forgotten.
-// The picture is built from those alone (move.c bgRec); the rest is another program's leavings.
+// The picture is built from those alone (room_bg.c bgRec); the rest is another program's leavings.
 #ifndef CT_MAP_KNOWN_H
 #define CT_MAP_KNOWN_H
 #include <stdint.h>

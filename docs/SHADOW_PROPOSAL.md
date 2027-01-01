@@ -246,7 +246,7 @@ the live calls' (C0/AB45 is entered with X 8-bit, where its sweep used 16).
 - **What it found.** C0/B701's OAM emitters keep their high-table accumulator in the direct page -- `STA $E6` (the
   piece's X bit 8), `A = ($E5 << 2) | $E6`, `STA $E5` but on the group's last piece -- and from the second group on
   the loop's end too (`$E7` = the record base + $20 per group). The port computed both in locals: 404 calls left
-  $01E5/$01E7 otherwise. move.c's ctOamEmit now stores them; C0/B701 matches 18573/18573 on the attract and
+  $01E5/$01E7 otherwise. obj_draw.c's ctOamEmit now stores them; C0/B701 matches 18573/18573 on the attract and
   37534/37534 on the Magus route.
 
 ## S3, the liveness watch, as built

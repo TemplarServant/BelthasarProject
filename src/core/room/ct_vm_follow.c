@@ -129,7 +129,7 @@ void CtSceneUpdateFollowers(CtScene* sc) {
     }
     sc->folRoamPrev[o] = roaming;
     if (!roaming) continue;                             // 3004 TYX / CLC / RTS, or the ip is not on 3002 at all
-    // C0/A26B / A2CE and their arm C0/9ED1 / 9F20 / 9F6F: move.c's CtVmFollowerStep, the body op 0xB0 runs (and --sweepops
+    // C0/A26B / A2CE and their arm C0/9ED1 / 9F20 / 9F6F: vm_runner.c's CtVmFollowerStep, the body op 0xB0 runs (and --sweepops
     // grades). Here for a host that runs the trail without the follower's visit (--followtest).
     int adv = 0, gap = 0;
     int c = CtVmFollowerStep(w, gRomImg, (int)gRomImgLen, member, o * 2, &adv, &gap);

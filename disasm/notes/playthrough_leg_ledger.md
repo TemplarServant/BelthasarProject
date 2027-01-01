@@ -1928,7 +1928,7 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   - **CC/EE8C-EECB + CC/E1B0** (111 f8131-8134, 110, 114, 135): the boot fills $7E:2F00-$38FF and ships $7E:2D00 x $0C00
     to VRAM $1800 on the boot NMI's step 3; field.c fieldBootObjSheet on CtBattleBootSheetFrame.
   - **Map cells vouched** (40): a cell of $7E:3000-$7FFF comes from the port's packets only where every writer was seen
-    (field.c g_ctMapVouch, lz.c g_ctLzMapVouch, move.c bgRec).
+    (field.c g_ctMapVouch, lz.c g_ctLzMapVouch, room_bg.c bgRec).
   Legs after it (frames that differ, full_a -> full_i8): 137 8083 -> 5235, 110 17 -> 2, 111 9 -> 0, 114 29 -> 22,
   40 315 -> 306, 135 4 -> 2, 136 3 -> 1; 93 stays 8 (the menu's BG2 buffer $7E:3E00 is not modelled).
   **Round 2 FIXED (labs 5 and 6, 2026-12-08):**
@@ -1992,7 +1992,7 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   - **FIXED 93 f54634 (2026-12-09)** (6 px, x = 0, y 51-56): BG2 word `$7E:D0BE` = 1C00 (a column DMA's tail) was right
     in the port's WRAM but forgotten at every fight's boot (fieldMapVouchForget). MEASURED on the rule's cartridge
     (PEEK_WRITEWATCH=D0BE:2, leg 93): its CPU writers are C3/07BB and the effect load CD/1070 / 1159 / 1189 only, and it
-    holds 1C00 from before f30000 to f54636 across the hall's fights. move.c CtVmBgKnownFightEnter / Leave keep, at the
+    holds 1C00 from before f30000 to f54636 across the hall's fights. room_bg.c CtVmBgKnownFightEnter / Leave keep, at the
     ack, each word of $7E:C800-$DFFF that was known and that the fight left as it was (the port's battle writes that RAM
     as the cartridge's: CD/1052's fill, CD/107D's blocks). Leg 93: 4 -> 1 differing frames (f51736 left); legs 20, 100,
     139 unchanged. Pinned: field-picture-fight-leaves-bg-words-known-vs-cartridge.

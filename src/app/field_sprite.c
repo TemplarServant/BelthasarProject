@@ -259,7 +259,7 @@ int drawSprite(CtAssets* a, uint8_t* fb, uint8_t* idx, uint8_t* pal, int spr, in
 }
 
 // Stage 2 of the OAM renderer (disasm/notes/oam.md): the field's sprites drawn from what the PPU draws them from -- the
-// OAM mirror ($7E:0700-$091F, move.c ctOamStage2Copy), the OBJ tiles in the VRAM image (g_fieldVram; OBSEL 00, tile t
+// OAM mirror ($7E:0700-$091F, obj_draw.c ctOamStage2Copy), the OBJ tiles in the VRAM image (g_fieldVram; OBSEL 00, tile t
 // at word t * 16) and the OBJ palettes in CGRAM (row 8 + the attribute's bits 1-3). Entries go from 127 to 0; each
 // pixel meets the BG by its entry's priority (bits 4-5) through spritePixels; the draw list (draw_list.h) names
 // its object. The per-line limits are the PPU's (ppu_evaluateSprites): the first 32 entries in range, their slivers

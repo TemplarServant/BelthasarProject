@@ -40,7 +40,7 @@ ct_vm.c's step (applyEffect) and init pass (runFunc) had 8-bit paraphrases of 0x
 0x76: the two-byte op was stepped over by its length. The counter stayed 0, so 00DE never showed the switch and 00D3
 never took the flames; the descent loop ran for good (the user's "below the fire").
 
-Fix: the body moved out of move.c's CtFieldRunnerOne into `CtVmLocalIncFamily` (move.c, the body --sweepops grades), and
+Fix: the body moved out of vm_runner.c's CtFieldRunnerOne into `CtVmLocalIncFamily` (move.c, the body --sweepops grades), and
 both ct_vm.c sites call it, as they call CtVmLocalArithFamily / CtVmVarFamily for their neighbours.
 
 ## 4. Measured (the rule's cartridge, saves/field_re/s1b2_hostage_lake.state, `--monitor`)

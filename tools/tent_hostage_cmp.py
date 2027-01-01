@@ -13,7 +13,7 @@ Bekkler's choice 2 (obj11 fn1, 05BB) calls the hostage's fn7 (`05 02 37`, the PC
 
 and the switch (obj8 fn1, 01C3) calls the hostage's fn8 (`9C C0 70` up, `60 70 00 12` local[12] -= 0070). Without op
 0x72 (and 0x76) the counter never moves: the switch never appears, the flames never come and the hostage sinks for
-good. (move.c CtVmLocalIncFamily, the body --sweepops grades, also runs in ct_vm.c.)
+good. (vm_ops_vars.c CtVmLocalIncFamily, the body --sweepops grades, also runs in ct_vm.c.)
 
 The cartridge: saves/field_re/s1b2_hostage_lake.state (Crono + Marle in the tent, 96 silver points poked into $7F021A,
 Bekkler's 80-point game chosen; his text 82 is on screen). Two drives, A on f0/f302/f424/f546 (2 frames each) to close

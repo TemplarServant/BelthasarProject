@@ -321,7 +321,7 @@ entries), which `fieldHdDecide` and `CT_IDCHECK` walk. A fight and the overworld
 Three faults of the ids went with it (review_406_407_409_410.md, 407-1, 407-2, 407-4 to 407-6). None reaches the vanilla picture.
 
 - **The writer is known by the record, not by the object.** Every 8-byte record at $7F:4802 / 4BC2 carries the object that
-  wrote it last, its frame and the piece (move.c `g_ctRecord`); the copy C0/B309 takes one writer's whole run of pieces, or says
+  wrote it last, its frame and the piece (obj_anim.c `g_ctRecord`); the copy C0/B309 takes one writer's whole run of pieces, or says
   that nobody knows. Scene 0x145: a 12-piece sprite's records run over the next two sets. `CT_IDCHECK`, `--play 'w:20;u:120;w:100'`:
   every enemy figure agrees; the review had 559 of 1168.
 - **A snapshot's load (F9) and a WRAM seed** clear the list and work the records out again from the image

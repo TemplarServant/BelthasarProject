@@ -35,7 +35,7 @@ builds its byte with eight `LDA $F0,X / AND mask / CMP mask / ROR $F6,X`; the fi
 lists). There is NO "Dash on/off" toggle on the SNES Config screen (menu2_config_toggles.md lists every row); nothing
 inverts the bit -- holding the Dash button runs, releasing it walks.
 
-The anim follows from the deltas, not the button: C0/9E84's dispatch (move.c CtPlayerAnimSelect) picks the run arms
+The anim follows from the deltas, not the button: C0/9E84's dispatch (obj_anim.c CtPlayerAnimSelect) picks the run arms
 (A11D, tail A18C: mode 06, or 17 head-shake when blocked) from the 0x20 magnitude.
 
 ## 2. Measured (logical oracle, `CT_ORACLE_LOGICAL=1`)

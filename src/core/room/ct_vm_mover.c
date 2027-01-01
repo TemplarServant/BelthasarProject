@@ -1,4 +1,4 @@
-// ct_vm_mover.c -- the live VM's side of the move ops (the body is move.c's CtVmMoverFamily), the facing byte and the call ops' scratch.
+// ct_vm_mover.c -- the live VM's side of the move ops (the body is vm_ops_move.c's CtVmMoverFamily), the facing byte and the call ops' scratch.
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -39,7 +39,7 @@ void vmSetFacing(Mem* m, CtVmActor* a, int obj, int fac) {
   a->facing = fac & 3;
   setRam8(m, FV_OBJ_FACING + (uint32_t)obj * 2, (uint8_t)(fac & 3));
 }
-// Ops 0xA8 / 0xA9 (C0/55A0 / C0/5605, face toward an object / a party slot's object) run move.c's CtVmFaceToFamily, the
+// Ops 0xA8 / 0xA9 (C0/55A0 / C0/5605, face toward an object / a party slot's object) run vm_ops_move.c's CtVmFaceToFamily, the
 // graded body (F11): the 55A9 decline on the target's $1100 bit 7, the tile (or same-tile sub-position) staging in
 // $F0-$F3, C0/ABA2's heading and `55F0 LDA $F700,X / STA $1600,X / STZ $1601,X`. The C facing follows $1600,X.
 void vmFaceToOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int obj) {
@@ -68,7 +68,7 @@ int CtVmMoveTrace(CtScene* sc, int obj, int op, int addr, const char* where) {
 // placed" exit: a chase (B5 / B6, C0/3546 / 354F) on it walls at tile (FF, FF) and draws from C0/AE27. gUnplMover marks
 // such a mover for the integrator (the ticket's countdown). field_mover_wall_masks.md.
 uint8_t gUnplMover[64];
-// The move ops 8F 92 94-9A 9C-A1 B5 B6: move.c's CtVmMoverFamily on the WRAM, the body --sweepops grades (F11). Kept here:
+// The move ops 8F 92 94-9A 9C-A1 B5 B6: vm_ops_move.c's CtVmMoverFamily on the WRAM, the body --sweepops grades (F11). Kept here:
 // the C mirrors (the actor's facing and anim fields, the walk mark hasTask / vecMove the picture asks for) and the position
 // an unplaced mover starts from. Returns the step's protocol: 1 = the visit ends (carry clear), 0 = it goes on.
 int moveOp(CtScene* sc, CtSS* s, int obj, int addr, uint8_t op) {

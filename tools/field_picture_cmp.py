@@ -544,7 +544,7 @@ PICTURES = {
     # character below 256 draws them (the x=0 column, 52 px at f54706).
     'fight-sheets-are-low-bg-characters': dict(leg='93_ozzie_way', at=0, frames=54706, lag=-2, own=True, clock=True),
     # Leg 93 (Ozzie's hall, after its fights): BG2's word $7E:D0BE = 1C00, the tail of a column's 32-word DMA, holds from
-    # before the fights on; the hall's fights leave it as it was, so it stays known (move.c CtVmBgKnownFightLeave).
+    # before the fights on; the hall's fights leave it as it was, so it stays known (room_bg.c CtVmBgKnownFightLeave).
     'fight-leaves-bg-words-known': dict(leg='93_ozzie_way', at=49800, frames=4834, lag=-2, own=True, clock=True),
     # The shared indirect HDMA bytes ($7F:1520-1523 TM/TS/TMW/TSW, $7F:14F0-14F3) are read live by the PPU, so picture N
     # shows them as pass N+1 leaves them (ct_vm.c CtSceneHdmaAheadFrame: the whole next pass on a copy). Leg 137: the
