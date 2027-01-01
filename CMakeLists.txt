@@ -218,6 +218,7 @@ set(CT_SRC_ASSETS
 set(CT_SRC_RENDER
   src/render/battle_oam.c
   src/render/fight_fx.c
+  src/render/marks8.c
   src/render/menu_config_pic.c
   src/render/menu_draw.c
   src/render/menu_equip_pic.c
@@ -275,7 +276,7 @@ set(CT_SRC_MODS_HOST
   src/mods/png.c
   src/mods/effects_export.c src/mods/songs_export.c src/mods/sounds_where.c src/mods/wavfile.c
   src/mods/soundpack.c
-  src/mods/textpack.c)
+  src/mods/textpack.c src/mods/wordpack.c src/mods/fightwords.c src/mods/mapwords.c)
 # src/platform: The window, the options' file, the crash report.
 set(CT_SRC_PLATFORM
   src/platform/crash_report.c

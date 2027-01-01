@@ -37,11 +37,11 @@ static void mItemRow(const CtMenuHost* h, uint8_t* fb, const CtFrameItemRow* r, 
   if (!r->id) return;
   mDim = r->usable ? 3 : 0;
   if (r->icon >= 0) mCodeAt(h, fb, r->icon, 40, y);
-  mText(h, fb, r->name, 48, y);
+  mTextRaw(h, fb, r->name, 48, y);
   mDim = 0;
   if (h->drawGlyph) h->drawGlyph(fb, 0x2D, 128, y);       // ": count CATEGORY"; under target select the overlay covers
   mNumR(h, fb, r->count, 152, y);                         //   these columns; on C2/AF42's two build frames they are
-  if (r->category[0]) mText(h, fb, r->category, 160, y);  //   still on screen
+  if (r->category[0]) mTextRaw(h, fb, r->category, 160, y);  //   still on screen
 }
 // C2/AFB5's offset-per-tile window ($FF:C0A6 at (2,32) 14 x 16, shown at map x = (x + 144) & 255, map y = y + 176 over
 // x 128..231, y 80..207): the target overlay's and the equipment info panel's (C2/AE91 starts with the same JSR).
@@ -76,7 +76,7 @@ static void mItemInfo(const CtMenuHost* h, uint8_t* fb, const CtFrameItemMenu* f
   mText(h, fb, "Can be used", IIX(4), IIY(2));
   mText(h, fb, "by", IIX(4), IIY(3));
   mGlyph(h, fb, 0x2D, IIX(6), IIY(3));
-  for (int n = 0; n < f->userN; n++) mText(h, fb, f->user[n], IIX(4 + (n % 2) * 6), IIY(6 + n / 2));   // (05 .. FF 05: five cells and one)
+  for (int n = 0; n < f->userN; n++) mTextRaw(h, fb, f->user[n], IIX(4 + (n % 2) * 6), IIY(6 + n / 2));   // (05 .. FF 05: five cells and one)
   if (f->infoKind == 0) { mText(h, fb, "Attack", IIX(4), IIY(12)); mGlyph(h, fb, 0x2D, IIX(10), IIY(12)); }
   else if (f->infoKind <= 2) { mText(h, fb, "Defense", IIX(4), IIY(12)); mGlyph(h, fb, 0x2D, IIX(11), IIY(12)); }
   mNumR(h, fb, f->infoValue, IIX(15), IIY(12));           // three digits at cols 12-14
@@ -120,7 +120,7 @@ void CtMenuDrawItem(const CtMenuHost* host, uint8_t* fb, const CtFrameItemMenu* 
   mText(h, fb, "Organize", MI_HX + 144, MI_HY + 24);
   if (f->desc[0]) {
     if (h->vwfDraw) h->vwfDraw(fb, f->desc, 24, 60, ctLoaderVwfTone);   // C2/FA49 is a VWF render (the shop's too), lines 60-67
-    else mText(h, fb, f->desc, 24, 60);
+    else mTextRaw(h, fb, f->desc, 24, 60);
   }
   uint8_t* list = f->slide ? mListStrip : fb;               // (a slide moves the rows as one strip, cut to the bands)
   if (f->slide) mListStripClear();

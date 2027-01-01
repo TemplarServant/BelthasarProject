@@ -60,7 +60,7 @@ static void mDetailFill(const CtMenuHost* h, int charId, int brightGear, CtFrame
   o->lv = sh[SH_LEVEL]; o->brightGear = brightGear;
   for (int i = 0; i < 4; i++) {
     o->gearId[i] = eq[i];
-    if (eq[i]) CtMenuItemName(h->rom, h->romLen, eq[i], o->gear[i], sizeof o->gear[i]);
+    if (eq[i]) CtMenuItemName(h->rom, h->romLen, eq[i], o->gear[i], 16);
     // C2/A6F0 -> C2/F2DC: the record as it is (an empty slot's id, e.g. the confiscated 00 / 5A / 7B / 94, is all EF:
     // blank)
   }
@@ -114,7 +114,7 @@ static void mRowsFill(const CtMenuHost* h, const CtMenuEquipState* s, CtFrameEqu
   const int first = s->slideO > 0 ? s->scroll - 1 : s->scroll;
   for (int k = 0; k < f->rowN; k++) {                        // ($0DD8 = page 8), scrolled by $0FC8
     const int i = first + k;
-    if (i >= 0 && i < s->candN) CtMenuItemName(h->rom, h->romLen, s->cand[i], f->row[k], sizeof f->row[k]);
+    if (i >= 0 && i < s->candN) CtMenuItemName(h->rom, h->romLen, s->cand[i], f->row[k], 16);
   }
 }
 // The Equip/Status screen (C2/9C29) as its widgets: the state is described in menu.h, the part in frame.h.
@@ -218,7 +218,8 @@ void CtMenuEquipFill(const CtMenuHost* h, const CtMenuEquipState* s, CtFrameEqui
       } }
     // The bottom bar: C2/A5DF's C2/F2F3, the description of $0D77 (the last id it staged), typed by C2/FA49's string
     // task one character a frame, as on the Item screen.
-    if (s->descN > 0 && CtMenuEquipDesc(m[MR_DESC_DRAWN_ID], f->desc, sizeof f->desc) > 0 && s->descN < (int)strlen(f->desc))
+    f->descId = m[MR_DESC_DRAWN_ID];
+    if (s->descN > 0 && CtMenuEquipDesc(f->descId, f->desc, CT_MENU_DESC_CAP) > 0 && s->descN < (int)strlen(f->desc))
       f->desc[s->descN] = 0;
     break;
   }

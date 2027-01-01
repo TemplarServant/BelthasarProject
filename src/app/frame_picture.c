@@ -101,6 +101,7 @@
 #include "frame_phases.h"
 #include "host_screen.h"
 #include "game_frame.h"
+#include "wordpack.h"     // a pack's words, a mod
 #include "menu_pic.h"
 
 static uint8_t colObjPal[FIELD_WMAX * CAMH];
@@ -632,7 +633,7 @@ static void frameOverlays(FieldMain* fm) {
 void frameDraw(FieldMain* fm) {
   switch (g_frame.kind) {
     case CT_FRAME_WORLD: worldPictureDraw(fm); return;
-    case CT_FRAME_MENU:  CtMenuPictureDraw(fm->fb, &g_frame.menu); return;
+    case CT_FRAME_MENU:  CtMenuPictureDraw(fm->fb, CtWordPackMenu(&g_frame.menu)); return;
   }
   framePictureBegin(fm);
   frameRoomDraw(fm);

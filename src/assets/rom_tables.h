@@ -57,6 +57,7 @@
 #define ROM_SND_INSTR_SETS_M2       0x070E0F   // C7:0E0F: C7_INSTSET (70E11) minus 2; word read downward from ((song+1)*32)
 
 // ---- bank CC: items, techs, enemies ----
+#define ROM_PLACE_NAME_PTRS         0x06F400L  // C6:F400[id*2]: text pointers, the places' names
 #define ROM_BANK_CC                 0x0C0000   // bank CC base: items, techs, enemies, AI
 #define ROM_ITEM_BATTLE_TBL         0x0C0ABCu  // CC/0ABC: 3-byte item records (sub*3); byte0 = [bit 7 battle-usable][bits 0-6 selector, 0x02 = HP]. Bit 7 clear = field-only, left out of the battle list (sec. 2.0/2.1).
 #define ROM_ITEM_NAMES              0x0C0B5Eu  // CC:0B5E[id*11]: icon tile then ten name codes; +1 = the name
@@ -75,6 +76,7 @@
 #define ROM_TECH_RELOAD_TENTHS_3RD  0x0C2BEB   // CC:2BEB[tech] & 0F: tenths added to the third participant's ATB reload
 #define ROM_SHOP_LIST_PTRS          0x0C2C6DL  // CC:2C6D[shop*2]: bank-CC pointer to a shop's 32-byte item list
 #define ROM_TECH_DESC_PTRS          0x0C3A09L  // CC:3A09[id*2]: text pointers, tech descriptions and system battle messages
+#define ROM_ENEMY_TECH_TEXT_PTRS    0x0CCBC9L  // CC:CBC9[id*2]: text pointers, what the message window says of an enemy's tech
 #define ROM_ENEMY_STATS             0x0C4700u  // CC/4700: 23-byte records, +0/+1 HP (FD/B441: id*23)
 #define ROM_REWARD_TBL              0x0C5E00u  // CC/5E00: enemy reward records id*7 (FD/ABD2): +0..1 XP(u16) +2..3 Gold(u16) +4 drop-item +5 charm-item +6 TP(u8) (battle_results_window.md P2)
 #define ROM_ENEMY_ACT_TARGETS       0x0C86C9   // CC:86C9[action*2]: enemy action's target group; +1 its area
@@ -136,6 +138,7 @@
 #define ROM_SFX_TBL_7D              0x0D6DACu  // CD/6DAC: op-0x7D's table (C1/61F5) -- disasm-only, unexercised
 
 // ---- bank CE: a fight's effects ----
+#define ROM_BATTLE_MSG_PTRS         0x0EEF11L  // CE:EF11[id*2]: text pointers, the fight's own messages (the results, the flight)
 #define ROM_BANK_CE                 0x0E0000L  // bank CE base
 #define ROM_LASTFORM_TABLE_0EE08E   0x0EE08E   // CE:E08E: words 0 0 0 0 1 1 1 1 2 2 ..; CE/E18E copies a sliding window of 80 bytes to $CD47
 #define ROM_DEATH_FADE_REC_M1       0x0EEFE0   // CE:EFE0: one before the 9-byte death fade record, read at +9 down to +1
@@ -262,6 +265,7 @@
 #define ROM_ATBSEL_TITLE_ARGS       0x3FC42DL  // FF:C42D: op 06 operands of the battle mode title: string word, +2 x, +3 y, +4 attribute byte
 #define ROM_ATBSEL_WINDOW_ARGS      0x3FC436L  // FF:C436: op 04 operands of the battle mode selector's window, 6 bytes
 #define ROM_MENU_STRING_PTRS        0x3FC457L  // FF:C457[id*2]: bank-FF pointers to op 06's menu strings
+#define ROM_MENU_PROMPT_PTRS        0x3FCF3BL  // FF:CF3B[id*2]: bank-FF pointers to the menus' proportional strings: 1 and 2 the battle modes', 4 and 5 the exchange's
 #define ROM_NAME_KEYS               0x3FC9AC   // FF:C9AC[row*10 + column]: naming screen keyboard, 80 codes (now NAME_KEYS, NAME_GRID)
 #define ROM_RESTORE_POPUP_COLOURS   0x3FCB9CL  // FF:CB9C: four colours of a restore's pop-up digits
 #define ROM_TAB_POPUP_COLOURS       0x3FCBACL  // FF:CBAC: four colours of a Tab's pop-up digits

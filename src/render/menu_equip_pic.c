@@ -9,6 +9,8 @@
 #include "tables/menu_opt0.h"         // the detail's type icons
 #include "tables/menu_saveform.h"     // the grey palettes (ctMenuChromeSavePal)
 #include "tables/menu_loader.h"       // the description line's colours (ctLoaderVwfTone)
+#include "ct_vm.h"                     // CtCodeChar
+#include "marks8.h"
 #include "menu_priv.h"
 
 #define MT_X   16                                    /* TIME/G box: tile rows 20-25, cols 2-13 */
@@ -104,7 +106,7 @@ static void mDetailArt(const CtMenuHost* h, uint8_t* fb, int charId) {
 // x120/x176, values x168/x232), then EXP and NEXT.
 static void mDetailDraw(const CtMenuHost* h, uint8_t* fb, const CtFrameEquipDetail* o) {
   mDetailArt(h, fb, o->charId);
-  mText(h, fb, o->name, 176, 48);                    // name (below the plaque)
+  mTextRaw(h, fb, o->name, 176, 48);                 // name (below the plaque)
   mText(h, fb, "LEVEL", 176, 64);  mStatCap(h, fb, o->lv, 7, 232, 64);   // string 04: code 0C cap 7
   // On the Equip screen the non-cursor rows dim the type icon too: its colours are the Save screen's grey palette 3.
   uint32_t eqIconDimPal[16] = { 0 };                 // (colour 0 is clear)
@@ -118,7 +120,7 @@ static void mDetailDraw(const CtMenuHost* h, uint8_t* fb, const CtFrameEquipDeta
     const uint8_t* ic = o->gearId[i] ? mEquipIcon(o->gearId[i]) : NULL;   // the item's own type icon
     if (ic) mBlitIndexed(fb, ic, 8, 8, 136, y, rowDim ? eqIconDimPal : gen_opt0_pal0);   // type-icon (x136)
     mDim = rowDim ? 2 : 0;                             // Equip: the non-cursor slots use the lighter dim2
-    mText(h, fb, o->gear[i], 144, y);                  // equipped-item name (x144)
+    mTextRaw(h, fb, o->gear[i], 144, y);               // equipped-item name (x144)
     mDim = 0;
   }
   // stats: label column x120, right column x176, 12 px pitch
@@ -230,6 +232,16 @@ static void mSlotLabel(const CtMenuHost* h, uint8_t* fb, int slot, int y) {
   if (!h || !h->rom || h->romLen < ROM_EQUIP_SLOT_LABELS + 40 || !h->drawGlyph) return;
   if (y < mClipTop || y >= mClipBot) return;
   const uint8_t* r = CtRomPtr(h->rom, h->romLen, ROM_EQUIP_SLOT_LABELS + (slot & 3) * 10, 10);
+  char own[11], word[CT_WORD_CELLS]; int at = -1, n = 0;                // (its word, between the blanks)
+  for (int k = 0; h->words && k < 10 && r[k] && !(at >= 0 && (r[k] == 0xFF || r[k] == 0xEF)); k++)
+    if (r[k] != 0xFF && r[k] != 0xEF) { if (at < 0) at = k; own[n++] = CtCodeChar(r[k]); }
+  own[n] = 0;
+  if (n && h->words->label(own, word, sizeof word)) {                   // (a longer one begins further left)
+    int w = 0;
+    for (const char* p = word; *p; p++) w += !ctTextIsMark((uint8_t)*p);
+    mTextRaw(h, fb, word, 24 + 8 * (at + w > 10 ? 10 - w : at), y);
+    return;
+  }
   for (int k = 0; k < 10; k++) {
     if (!r[k]) break;                                                   // C2/EF7E: 00 ends the string
     if (r[k] != 0xFF && r[k] != 0xEF) h->drawGlyph(fb, r[k], 24 + 8 * k, y);
@@ -258,7 +270,7 @@ static void mGearColumn(const CtMenuHost* h, uint8_t* fb, const CtFrameEquipMenu
 static void mEquipRows(const CtMenuHost* h, uint8_t* fb, const CtFrameEquipMenu* f) {
   uint8_t* list = f->slide ? mListStrip : fb;
   if (f->slide) mListStripClear();
-  for (int k = 0; k < f->rowN; k++) mText(h, list, f->row[k], 24, f->gearTop + 44 + (f->row0 + k) * 12);
+  for (int k = 0; k < f->rowN; k++) mTextRaw(h, list, f->row[k], 24, f->gearTop + 44 + (f->row0 + k) * 12);
   // (fb(y) = strip(y + $0DAB))
   if (f->slide) mListStripBlit(fb, CT_MENU_EQ_LIST_BAND0, CT_MENU_EQ_LIST_BAND0 + 96, f->slide);
 }
@@ -375,7 +387,7 @@ void CtMenuDrawEquip(const CtMenuHost* host, uint8_t* fb, const CtFrameEquipMenu
   mEquipHand(h, fb, &f->hand);
   if (f->desc[0]) {                                      // C2/FA49 is a VWF render, as on the Item screen
     if (h->vwfDraw) h->vwfDraw(fb, f->desc, 24, 188, ctLoaderVwfTone);
-    else mText(h, fb, f->desc, 24, 188);
+    else mTextRaw(h, fb, f->desc, 24, 188);
   }
   mScrollbar(fb, &f->bar);
 }

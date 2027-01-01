@@ -173,15 +173,16 @@ static void artPackRows(CtSettings* s) {
     ImGui::EndCombo();
   }
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("A mod: pictures, songs and sound effects from a folder in \"packs\", next to ct_settings.ini, in place of the game's own.\n"
+    ImGui::SetTooltip("A mod: pictures, songs, sound effects and words from a folder in \"packs\", next to ct_settings.ini, in place of the game's own.\n"
                       "The characters and the scenery, in the field and in fights, at up to 4x the original resolution. What the\n"
                       "pack does not have stays as it is. Pick a pack again to read files you have changed. The internal resolution\n"
                       "is at least the pack's. A song or an effect of the pack plays where the game plays the one of its number;\n"
                       "the fades and the pauses stay the game's. With effects of its own, the pack also keeps the music whole\n"
-                      "while they play. Nothing else in the game changes.");
+                      "while they play. Its words stand in the dialogue, the menus, the fights and the maps, typed in the time the\n"
+                      "game's take. Nothing else in the game changes.");
   ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
   if (s->artPack[0]) {
-    char st[256]; CtArtPackStatus(st, sizeof st);
+    char st[400]; CtArtPackStatus(st, sizeof st);
     if (st[0]) ImGui::TextWrapped("%s", st);
     CtMapArtStatus(st, sizeof st);
     if (st[0]) ImGui::TextWrapped("%s", st);
@@ -210,11 +211,12 @@ static void artPackRows(CtSettings* s) {
                       "\"packs/original/sfx\" with a list of them and of where they play. The game stops for some seconds meanwhile. A file that\n"
                       "is there already is left as it is.");
   ImGui::SameLine();
-  if (ImGui::Button("Export the dialogue")) made = CtTextsExport("packs/original", &kept);
+  if (ImGui::Button("Export the texts")) { CtTextsMade m; made = CtTextsExport("packs/original", &m) ? -1 : m.boxes + m.words; kept = m.boxesKept + m.wordsKept; }
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("For translators and writers: every dialogue of the places from your own copy of the game, written to\n"
-                      "\"packs/original/texts\" as files to edit, each box with the places that show it. In a pack, the words\n"
-                      "you change are shown in place of the game's; its timing stays. A file that is there is left as it is.");
+    ImGui::SetTooltip("For translators and writers: every dialogue of the places and the words of the menus, the fights and the\n"
+                      "maps from your own copy of the game, written to \"packs/original/texts\" as files to edit: each box with the\n"
+                      "places that show it, each word with the room it has. In a pack, the words you change are shown in place of\n"
+                      "the game's. Only the picture changes: the timing stays. A file that is there already is left as it is.");
   if (!CtSongsExportGoing()) {
     if (ImGui::Button("Export the songs")) { CtSoundsWhere("packs/original"); CtSongsExport("packs/original", 0, CT_SONGS - 1); g_songsAsked = 1; }
   } else if (ImGui::Button("Stop the songs' export")) CtSongsExportStop();

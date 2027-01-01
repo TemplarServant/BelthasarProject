@@ -8,6 +8,7 @@
 #include "tables/menu_wingrad.h"  // the ROM's window-gradient lists ($FF:BBF2), run through C2/86DD below
 #include "tables/menu_arrow.h"   // the ribbon selection cursor arrow (OBJ tile 0x22, 16x16, pal7)
 #include "tables/menu_saveform.h" // Save-screen (opt5) BG palette: the slot buttons' grey-marble CGRAM
+#include "marks8.h"
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 
 // Alpha-blit an [w x hh] RGBA8888 bitmap (defined with the party sprites).
@@ -262,7 +263,7 @@ int mClipBot = MH;
 // current HP at or under a tenth of the maximum -- and that row dimmed (C2/9E76, palette | 4).
 static void mGlyphPalRow(const CtMenuHost* h, uint8_t* fb, int code, int x, int y, int row) {
   if (!h->menuFont2bpp) return;
-  const uint8_t* g = h->menuFont2bpp + (code & 0xFF) * 16;
+  uint8_t own[16]; const uint8_t* g = CtMarkTile(h->menuFont2bpp, code, own);
   for (int yy = 0; yy < 8; yy++) {
     int b0 = g[yy * 2], b1 = g[yy * 2 + 1];
     for (int xx = 0; xx < 8; xx++) {
@@ -278,12 +279,21 @@ static void mGlyphSel(const CtMenuHost* h, uint8_t* fb, int code, int x, int y) 
   void (*g)(uint8_t*, int, int, int) = (mDim == 5 && h->drawGlyphCyan) ? h->drawGlyphCyan : (mDim == 4 && h->drawGlyphSave) ? h->drawGlyphSave : (mDim == 3 && h->drawGlyphYellow) ? h->drawGlyphYellow : (mDim == 2 && h->drawGlyphDim2) ? h->drawGlyphDim2 : (mDim && h->drawGlyphDim) ? h->drawGlyphDim : h->drawGlyph;
   if (g) g(fb, code, x, y);
 }
-void mText(const CtMenuHost* h, uint8_t* fb, const char* s, int x, int y) {
+void mTextRaw(const CtMenuHost* h, uint8_t* fb, const char* s, int x, int y) {
   if (y < mClipTop || y >= mClipBot) return;           // whole row outside the box window -> clip
-  for (; *s; s++, x += 8) {
+  for (int mark = 0; *s; s++) {
+    if (ctTextIsMark((uint8_t)*s)) { mark = (uint8_t)*s; continue; }   // (a pack's words: marks8.h)
     int c = mCode(*s);
-    if (c >= 0) mGlyphSel(h, fb, c, x, y);
+    if (c >= 0) mGlyphSel(h, fb, mark ? CtMarkCode(c, mark) : c, x, y);
+    mark = 0; x += 8;
   }
+}
+const char* mLabel(const CtMenuHost* h, const char* s, char* buf, int cap) {
+  return h->words && h->words->label(s, buf, cap) ? buf : s;
+}
+void mText(const CtMenuHost* h, uint8_t* fb, const char* s, int x, int y) {
+  char word[CT_WORD_CELLS];
+  mTextRaw(h, fb, mLabel(h, s, word, sizeof word), x, y);
 }
 // One raw glyph code in mText's palette (mDim), for a ROM string's non-ASCII bytes (an item record's icon).
 void mCodeAt(const CtMenuHost* h, uint8_t* fb, int code, int x, int y) {
@@ -454,7 +464,7 @@ void mCharPanel(const CtMenuHost* h, uint8_t* fb, int x, int y, const CtMenuPane
   // palette (BG1 palette 1, red; palette 5 when C2/9E76 dims the panel).
   const int lowHp = p->hpLow >= p->hp;
   mDim = dim;                                        // route mText/mNumR through the dim/bright glyph
-  mText(h, fb, p->name, x0, y + 16);                 // row +16 (BG1 tile row 3): name ...... LV n
+  mTextRaw(h, fb, p->name, x0, y + 16);              // row +16 (BG1 tile row 3): name ...... LV n
   mText(h, fb, "LV", x0 + 48, y + 16);
   mStatCap(h, fb, p->lv, 7, x0 + 80, y + 16);        // string 01: `LV` + code 0C cap 7
   // The numeric fields are tile-aligned: the current value right-aligned to x0+48, the "/" at x0+48 and the maximum

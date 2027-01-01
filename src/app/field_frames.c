@@ -685,7 +685,8 @@ void fieldTextBoxDraw(FieldMain* fm) {
   if (!tb->on) return;
   static CtFrameTextBox own;                                 // (a pack's words in the game's box, a mod: textpack.h)
   own = *tb;
-  if (CtTextPackBox(&own, fm->text.table, fm->text.index, fm->f.vm)) tb = &own;
+  const int chest = fm->text.chest && fm->f.vm;             // (no script's: the table C0/20F2 reads, and its entry)
+  if (CtTextPackBox(&own, chest ? (int)ROM_TREASURE_MSG_PTRS : fm->text.table, chest ? CtSceneMem7E(fm->f.vm)[FR_TEXTBOX_STRING_ID] : fm->text.index, fm->f.vm)) tb = &own;
   int fdy = fillBoxBegin(fm->fb, tb->top, TB_H);
   drawTextBox(fm->fb, fm->font, tb);
   fillBoxEnd(fm->fb, fdy);
@@ -703,7 +704,7 @@ void fieldBattleHudFrame(FieldMain* fm) {
     uint8_t* bpre = getenv("CT_BATTLESHOT_FIELD") ? (uint8_t*)malloc((size_t)CAMW * CAMH * 3) : NULL;
     if (bpre) memcpy(bpre, fm->fb, (size_t)CAMW * CAMH * 3);
     int fdy = fillBoxBegin(fm->fb, CT_BHUD_Y0 + (battleWindowsBottom(bs2) ? 0 : (CT_BHUD_Y0_TOP - CT_BHUD_Y0)), CT_BHUD_H);
-    CtBattleHudRender(fm->fb, bs2, g_fightPic.strip);   // (the image the NMI uploaded)
+    CtBattleHudRender(fm->fb, bs2, g_fightPic.strip, g_fightPic.words);   // (the image the NMI uploaded)
     fillBoxEnd(fm->fb, fdy);
     if (bpre) {
       int bt = -1, bb2 = -1;
@@ -735,7 +736,7 @@ void fieldBattleTestShot(FieldMain* fm) {
       // This post-resolve render is a test composition (the ROM draws no strip here): the strip as the battle's
       // last NMI upload left it in VRAM (CtBattleStripVram) -- C0/0905 has already put the field's object page,
       // $0B40 among it, back in WRAM (fieldBattleFinish), which VRAM does not see.
-      CtBattleHudRender(fm->fb, bs3, g_fightPic.strip);
+      CtBattleHudRender(fm->fb, bs3, g_fightPic.strip, g_fightPic.words);
       FILE* of = fopen(bsp, "wb");
       if (of) { uint32_t wh[2] = { (uint32_t)CAMW, (uint32_t)CAMH };
                 fwrite(wh, 4, 2, of); fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, of); fclose(of); }

@@ -1457,6 +1457,15 @@ not compared there: the game's tremolos do not stand where they stood a pass bef
 if the loop is looked for differently. All 82: `CT_AUDIO_SPC=machine CT_ART_PACK=<folder> ct.exe --keepmusic songfiles 1,2,...`, two minutes in
 eight runs.
 
+### word-pack-save-and-refused-exchange-screens / word-pack-words-in-the-menus / word-pack-words-in-more-menus / word-pack-words-in-the-shop / word-pack-words-in-the-treasure-boxes / word-pack-words-in-a-fight / word-pack-words-at-a-fights-end / word-pack-names-on-the-world-map / word-pack-files-exported-and-refused
+
+A pack's words in the menus, the fights and on the maps (`tools/word_pack_check.py`), a check a group of its 27 drives: public saves, and the
+recipes `shop90`, `gato_wait` and `ow_w0`. Each drive is played four times: with no pack, and with the game's own words exported, other words, and
+words longer than their places. The verdict never moves: `same` differs in 0 pictures, no line says OUTSIDE or DIFFERS, every place a drive names is used
+(a treasure's box stands in one of two). How many pictures and points `changed` and `long` differ by is the port's own drawing: re-pin it when the
+pack's drawing, its places or the words the tool makes up change, after a look at the pictures (`--look`). `files` plays nothing: the export is the same
+with no dump, and `--pack-check` names one fault of each kind. The four of the quick tier take about 25 seconds alone, the full ones a minute and a half each at most.
+
 ### sounds-list-names-every-use
 
 The two `where.txt` (`tools/song_pack_check.py where`) against a second walk, in Python over the ROM: the same songs and effects at the same

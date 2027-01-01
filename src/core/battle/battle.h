@@ -866,6 +866,7 @@ void CtBattleResultLineText(CtBattleHost* h, int line);
 // The message window's tilemap rows as VRAM holds them from the boot on: twelve rows of 32 words, the rows 24.. of the
 // tilemap at $7800 (BG3's text rows 24-27, BG1's frame rows 28-30) -- the boot's image CC/E4FC-E563.
 const uint8_t* CtBattleMsgWindowRows(void);
+int CtBattleMsgItem(void);   // the item a message names ($7F:0200)
 // How many times an effect program slot was killed by an opcode this port has not derived, over the whole process.
 // Zero is the assertion attract-0ad-xstrike-program-vs-rom pins (the host prints it at exit under CT_BATTLE_TRACE).
 int CtBattleFxProgStops(void);

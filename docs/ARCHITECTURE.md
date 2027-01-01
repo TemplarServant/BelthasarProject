@@ -307,7 +307,10 @@ says beside the name what it does and where the cartridge keeps it.
 | `songs_export.c` | Mods: the game's own songs written out as a pack's, in steps, so that the window goes on meanwhile. |
 | `sounds_where.c` | Mods: the lists of where the game plays each song and each effect outside the fights. |
 | `wavfile.c` | Mods: the WAV files the exports write, with their loop. |
-| `textpack.c` | Mods: a pack's dialogue, drawn in the game's boxes in place of its own; the game's written out. |
+| `textpack.c` | Mods: a pack's texts: the files read, the dialogue drawn in the game's boxes in place of its own, the game's written out. |
+| `wordpack.c` | Mods: a pack's words for the menus, the fights and the maps: the game's lists of them, the entry that stands for each, and the menu about to be drawn with them in it ([ART_PACKS.md](ART_PACKS.md)). |
+| `fightwords.c` | Mods: a pack's words in a fight, in the picture's copies of the strip and of the message window. |
+| `mapwords.c` | Mods: a pack's names of places on the overworld and the label of its map, in the picture's copy of the sprites. |
 | `artmap.c` | Mods: the art packs' part for the scenery: a sheet a graphics packet, read, checked and exported, with the lists of the locations and palette rows that use each ([ART_PACKS.md](ART_PACKS.md)). |
 | `maphd.c` | Mods: the scenery of an art pack on the enlarged picture, where the frame still shows the map; the layers' rows for the frames between. |
 | `png.c` | The art packs' pictures: PNG files read, those of up to 16 colours written, with no library. |

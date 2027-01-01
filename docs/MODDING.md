@@ -8,7 +8,7 @@ file that holds it. `tools/modding_check.py` (check `modding-guide-names-the-cod
 There are three ways to change the game, the easiest first.
 
 1. **A pack**: a folder of pictures, songs, sound effects and words, with no programming ([ART_PACKS.md](ART_PACKS.md)). F1, *Video* has the buttons
-   that export the game's own pictures, songs, sound effects and dialogue to start from.
+   that export the game's own pictures, songs, sound effects and texts to start from.
 2. **An option**: F1 in the game, or `ct_settings.ini`.
 3. **The code**: what this page is mostly for. [INFRA.md](INFRA.md) says how to build it, [ARCHITECTURE.md](ARCHITECTURE.md) what each file is.
 
@@ -316,7 +316,7 @@ Heroes take the names the player gave them; enemy names are not read from a pack
 
 ### What writes the message line at the top, such as tech names, descriptions and the target's name?
 
-A pack's texts/ folder covers the dialogue only, not the fights' words; in code, change the message id or the text table those three functions set.
+With no code: a pack's `texts/battle_messages.txt`, `enemy_techs.txt` and `tech_descriptions.txt` ([ART_PACKS.md](ART_PACKS.md), "The other words"); in code, change the message id or the text table those three functions set.
 
 - The values: [`BR_MSG_TABLE_PTR`](../src/core/battle/battle_ram.h), [`ROM_TECH_DESC_PTRS`](../src/assets/rom_tables.h), [`ROM_MSG_DWELL_TBL`](../src/core/battle/battle.h)
 - Decided by: [`battleNameBoxPost`](../src/core/battle/battle_messages.c), [`battleSysMsgPost`](../src/core/battle/battle_hud.c), [`battleTargetMsgPost`](../src/core/battle/battle_hud.c)
@@ -443,7 +443,7 @@ Code only: name the number in `field_ops.h`, give its length in OPLEN, write its
 
 ### Where are the words of the dialogue?
 
-With no code: put `packs/<name>/texts/<table>.txt` (for example `texts/18D000.txt`) in a pack; export the originals from F1, Video, Export the dialogue.
+With no code: put `packs/<name>/texts/<table>.txt` (for example `texts/18D000.txt`) in a pack; export the originals from F1, Video, Export the texts.
 
 - The values: [`CT_ASSET_DIALOGUE`](../src/assets/assets.h), [`FOP_SET_STRING_TABLE`](../src/core/room/field_ops.h), [`FOP_TEXTBOX_AUTO`](../src/core/room/field_ops.h)
 - Decided by: [`CtVmTextFamily`](../src/core/room/vm_ops_screen.c), [`fieldTextboxOpenFrame`](../src/app/field_flow.c), [`CtTextPackBox`](../src/mods/textpack.c)
@@ -634,7 +634,7 @@ In code only: `owEraWorld` gives each of the seven stops its world (by the story
 
 ### Where do the place names on the world map come from?
 
-A pack's texts/ cannot change them yet (it holds the dialogue boxes only); in code, `obNameBanner` picks the string by its number from the game's table at C6:F400.
+With no code: a pack's `texts/places.txt`, an entry a name ([ART_PACKS.md](ART_PACKS.md), "The other words"). In code, `obNameBanner` picks the string by its number from the game's table at C6:F400, and `CtMapWords` puts the pack's in the picture.
 
 - The values: [`WR_PLACE_NAME_ID`](../src/core/world/world_ram.h), [`WR_ENTRANCE_REC`](../src/core/world/world_ram.h)
 - Decided by: [`owScanName`](../src/core/world/world_map.c), [`obNameBanner`](../src/core/world/world_map.c)
@@ -804,7 +804,7 @@ In code only: the limit of 99 is written in `CtMenuInvAdd`, `CtMenuItemOrganize`
 
 ### Where are the names and descriptions of items and techs?
 
-A pack cannot change them yet (its texts/ folder holds the dialogue only); in code, the names come from `ctRomCC` for the menus and from `ROM_ITEM_NAMES` (items: the shop, the fights and an item named inside a dialogue) and `ROM_TECH_NAMES` (techs: the fights), so change both places. Item descriptions are in `ctItemDesc` and tech descriptions are read through `ROM_TECH_DESC_PTRS`; `mVwfDraw` draws the descriptions and `mText` the menus' names.
+With no code: a pack's `texts/items.txt`, `item_descriptions.txt`, `techs.txt` and `tech_descriptions.txt` ([ART_PACKS.md](ART_PACKS.md), "The other words"). In code, the names come from `ctRomCC` for the menus and from `ROM_ITEM_NAMES` (items: the shop, the fights and an item named inside a dialogue) and `ROM_TECH_NAMES` (techs: the fights), so change both places. Item descriptions are in `ctItemDesc` and tech descriptions are read through `ROM_TECH_DESC_PTRS`; `mVwfDraw` draws the descriptions and `mText` the menus' names.
 
 - The values: `ctRomCC` (`src/data/menu_romdata.h`), `ctItemDesc` (`src/data/menu_desc.h`), [`ROM_ITEM_NAMES`](../src/assets/rom_tables.h), [`ROM_TECH_NAMES`](../src/assets/rom_tables.h), [`ROM_TECH_DESC_PTRS`](../src/assets/rom_tables.h)
 - Decided by: [`CtMenuItemName`](../src/core/menu/menu.c), [`CtMenuTechName`](../src/core/menu/menu.c), [`mItemDesc`](../src/core/menu/menu.c), [`CtMenuTechDesc`](../src/core/menu/menu_tech.c)
@@ -956,7 +956,7 @@ No pack or option moves the key: change the `SDLK_F1` tests in `fieldPollEvents`
 
 ### Can the options menu be shown in another language?
 
-There is no language option and no table of strings: the overlay's English words are written inside these functions, so a translation means changing them in code (a pack translates the game's dialogue only).
+There is no language option and no table of strings: the overlay's English words are written inside these functions, so a translation means changing them in code (a pack translates the game's own texts, not this menu's).
 
 - Shown or played by: [`CtOverlayFrame`](../src/platform/overlay.cpp), [`artPackRows`](../src/platform/overlay.cpp)
 
@@ -1071,15 +1071,23 @@ WAV files at `packs/<name>/music/<song>.wav` (or <song>.once.wav), `packs/<name>
 
 ### How do I change or translate the dialogue?
 
-Put UTF-8 text at `packs/<name>/texts/<table>.txt` (for example `texts/18D000.txt`); the words of menus, fights, the overworld and treasure chests, and the names of items, techs and enemies, are not read from a pack.
+Put UTF-8 text at `packs/<name>/texts/<table>.txt` (for example `texts/18D000.txt`; the treasure boxes are `1EFF00.txt`). The other words of the game are files beside it: the next question.
 
 - The values: [`s_txt`](../src/mods/textpack.c), [`TAG`](../src/mods/textpack.c)
 - Decided by: [`CtTextPackBox`](../src/mods/textpack.c), [`fileRead`](../src/mods/textpack.c)
 - Shown or played by: [`fieldTextBoxDraw`](../src/app/field_frames.c), [`drawTextBox`](../src/render/host_text.c)
 
+### How do I change or translate the words of the menus, the fights and the overworld?
+
+Nine files in `packs/<name>/texts/`: `items.txt`, `item_descriptions.txt`, `techs.txt`, `tech_descriptions.txt`, `enemies.txt`, `enemy_techs.txt`, `battle_messages.txt`, `places.txt` and `menus.txt`, an entry a number, one line each ([ART_PACKS.md](ART_PACKS.md), "The other words"). To add a word a new screen draws, give it a number of `menus.txt` that is free in `LABEL`, and draw it with `mText`.
+
+- The values: [`LIST`](../src/mods/wordpack.c), [`LABEL`](../src/mods/wordpack.c), [`STRIP`](../src/mods/wordpack.c)
+- Decided by: [`CtWordPackMenu`](../src/mods/wordpack.c), [`CtFightWordsStrip`](../src/mods/fightwords.c), [`CtFightWordsMessage`](../src/mods/fightwords.c), [`CtMapWords`](../src/mods/mapwords.c)
+- Shown or played by: [`mText`](../src/render/menu_draw.c), [`battleHudRenderStrip`](../src/render/battle_draw.c), [`CtMarkTile`](../src/render/marks8.c)
+
 ### How do I export the game's own art, sounds and texts to start a pack from?
 
-The Export buttons in F1, Video write to `packs/original`, of the figures only the seven heroes (any other needs --art-export with its sheet's number); the dialogue's function is `CtTextsExport` in `src/mods/textpack.c`; --art-export, --art-export-map, --songs-export, --effects-export and --texts-export do it from a command line. The songs and the effects come with a `where.txt`: where the game plays each.
+The Export buttons in F1, Video write to `packs/original`, of the figures only the seven heroes (any other needs --art-export with its sheet's number); the texts' function is `CtTextsExport` in `src/mods/textpack.c`; --art-export, --art-export-map, --songs-export, --effects-export and --texts-export do it from a command line. The songs and the effects come with a `where.txt`: where the game plays each.
 
 - Decided by: [`CtArtExport`](../src/mods/artpack.c), [`CtMapArtExport`](../src/mods/artmap.c), [`CtEffectsExport`](../src/mods/effects_export.c), [`CtSongsExport`](../src/mods/songs_export.c), [`CtSoundsWhere`](../src/mods/sounds_where.c)
 - Shown or played by: [`artPackRows`](../src/platform/overlay.cpp)

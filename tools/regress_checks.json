@@ -13193,8 +13193,8 @@
       "mutations": [
         {
           "file": "src/render/battle_draw.c",
-          "find": "      const uint8_t* g = menuFont + (tile - 0x100) * 16;\n      int fy = (w & 0x8000) ? 7 - fine : fine, px = bx & 7, bit = (w & 0x4000) ? px : 7 - px;",
-          "replace": "      const uint8_t* g = menuFont + (tile - 0x100) * 16;\n      int fy = fine, px = bx & 7, bit = (w & 0x4000) ? px : 7 - px;   // MUT: no V-flip",
+          "find": "      const uint8_t* g = tile >= CT_MARK_TILES ? accent : menuFont + (tile - 0x100) * 16;\n      int fy = (w & 0x8000) ? 7 - fine : fine, px = bx & 7, bit = (w & 0x4000) ? px : 7 - px;",
+          "replace": "      const uint8_t* g = tile >= CT_MARK_TILES ? accent : menuFont + (tile - 0x100) * 16;\n      int fy = fine, px = bx & 7, bit = (w & 0x4000) ? px : 7 - px;   // MUT: no V-flip",
           "why": "the V-flip bit of the word A97F dropped (the down arrow C1/18B0-1903 puts at row 6 col 30 while the top is not FA): the arrow points up"
         },
         {
@@ -13237,7 +13237,7 @@
       "tier": "quick",
       "timeout_s": 60,
       "exclusive": true,
-      "notes": "The battle Tech/Item SUBMENU PANEL render (battle_ai_interp.md sec 15; user report 'in battle, the Tech and Item selector menu is not being shown'): while $95DB==1/2 (and $9609==0) the strip text is replaced by the list panel -- tech names from the staged $94D0 display list (col 5) + the party MP column ('curMP - cost' on the chooser's row, col 23+); item rows from the $1580 staged records (name col 3, ':' col 14, count col 16, 'Item' label cols 21-24) -- all positions/codes derived from the oracle strip tilemap (map 0xF000, tile 0x100+CT-code) captured on the Cyclone/inventory-poked gato state (the fixture saves/battle_re/gato_t0_techitem.raw.wram = gato_t0 + $2837|=0x80 + inventory D6/BD/C6/C8 x 1/3/2/1; the ROM's own battle staging populates $1A80/$94D0/$1580 from it). The oracle layout references: build/techlist.raw / build/itemlist2.raw (strip renders read via the tilemap; the fb itself is interlace-doubled on these states). CHROME BOUNDARY: the panel draws over the phase-1 command chrome (per-box bevels + the cmd HP/MP headers show); the oracle's single-wide-window submenu chrome re-bake is the documented follow-up (ISO-BG1 capture build/techiso.raw saved). The ':' (0xE3) and '-' (0xEB) CT codes were added to battleHudCtEncode from the same tilemap. RE-PIN (SESSION-23, the unified-box chrome): the submenu strip chrome swaps from the 3-box command bake to ctBattleHudBg1Sub (battle_hud_sub.h) -- ONE wide window assembled from the cmd bake's own oracle pixels (outer frames verbatim; interior = the body texture on its measured 32px period, 1.000 exact) per the p600 ISO-BG1 submenu structure (ITEM window = frame dips x6-7/x248-249 only). The baked map text pass is fully suppressed under the panel (the HP/MP header glyph cells 0x164-166 are map-side); the tech 'MP' header is drawn by the panel pass at the oracle tilemap position (cols 21-22). Verified visually (both shots). The oracle tech panel also carries a list|MP divider whose exact column is unresolved between the two capture geometries -- omitted, documented residual. RE-PIN (SESSION-23b, the user's structural pointer 'for TECH it is not unified, there is a smaller one to show the MP' + the hires-decode): the submenu fb dumps are 2x-HORIZONTAL LEFT-HALF (hires+interlace -- Cyclone's 'C' at dump x96 = real x48 = map col 6), so the dump x248 dark dip = the REAL x~124 junction: TECH = the list window (x0-127) + the SMALLER MP window (x128-255, ctBattleHudBg1SubTech), ITEM = one unified window (SubItem). Panel text re-anchored to the map-authoritative columns: tech name c6+, leaders [0xEF] to c16, MP header c24-25, curMP right-aligned ending c25, dash c27, cost c29 (chooser row); item name c3+, leaders to c12, ':' = glyph 0x5F at c14, count c16, 'Item' label c22-25. Verified visually (both shots). ORACLE PIXEL VERIFICATION 2026-09-07 (the first time this panel was pixel-compared, and it found three defects). Method: drive the ORACLE into the same submenu -- build/ct.exe --peek saves/gato_inbattle.state --btnscript '0:600,20:2,0:20,100:2,0:60' for Tech (Down, A) and '0:600,20:2,0:12,20:2,0:20,100:2,0:60' for Item -- and diff our CT_BATTLESHOT_HUD strip (y160..207) against it. Both submenus are now 0 DIFFERING PX, as is the COMMAND phase. (1) THE SUBMENU CHROME WAS ASSEMBLED, AND ITS WINDOW JUNCTION WAS 48 PX OFF. battle_hud_sub.h was built out of the COMMAND phase's own pixels with the structure read off captures believed to be hires/2x (its header said 'the left window's right frame at real x~124 = dump 248-249 dark dip'). Measured on a proper capture, the Tech submenu's junction is at columns 172/175 -- TWO dark columns, not the four at 124/127/128/131 the assembly produced. It is now CAPTURED with PEEK_ISOBG=0 (the strip chrome is 100% BG1, so that is the chrome with no text and no OBJ); regenerate with tools/_gen_battlehud_sub.py. Item is one unified window on both. (2) THE ITEM LIST'S SCROLL ARROW IS V-FLIPPED. Its map word is A97F: tile 0x17F = CT code 0x7F, the menu font's UP triangle, palette 2, priority 1, VFLIP 1. We drew it unflipped, so the arrow pointed the wrong way. (The battle font IS the menu font -- the oracle's battle VRAM at char base 0xA000 holds CT_ASSET_MENUFONT byte for byte -- which is what ruled out a different glyph and left the flip.) (3) THE STRIP'S NUMBERS USE 0x73 + digit, NOT the name charset's 0xD4 + digit. Decoded off the oracle's tilemap: COMMAND row 2/4 cols 20-24 read 179 174 15F 17B ('61' ':' '8') and the TECH MP column reads 17B ('8') and 174 175 ('12'). The two ranges hold the SAME digit shapes ONE PIXEL APART in the menu font, which is why the HP/MP readout (already on 0x73 + d) was exact while the submenu columns, which went through the NAME encoder, were 62 px out. || RE-PINNED 2026-09-17 (fnv only; old/new frames diffed pixel by pixel, every difference inside the selection bracket's 24x40 box): the bracket is the ROM's now (C1/1115 + C1/17DD, disasm/notes/battle_bracket.md) -- its grey band follows $A4EF from the band's arm (CF/E5AA, D1:5980; the bake ran it 12 frames off, from the port's combat frame), it is rebuilt every fourth frame from the chooser's LIVE foot, and after GATO's attack A Crono's live foot is 147, not the staged 144 (oracle gato_inbattle.state f0: $1D23 = 93, OAM 0 = 7A 6F 06 32, C1:1144). ==== 2026-09-18, RE-PINNED (the battle opening, disasm/notes/battle_boot_turns.md): its content moved with the fight: a fixed frame now falls where GATO / the Hetakes stand at another point of their wander, or where the actions came in another order, and the HUD's gauges read other values. Sampled against the old binary at the same event (the song: same spotlight, GATO displaced; the Ice shot's strike#2 is now GATO's song), NOT re-graded against the cartridge one by one. the ROM's turn machinery replaced the port's -- C1/8231's timer pass on the $B03A flags, C1/82A2's cursor on odd $0027, C1/8461's handler, the main loop after the 64-frame entrance loop (arm + 75 + k), #08 on the band's seed - 1, the demo's synchronous C1/B967. Anchors measured against the cartridge: GATO's first chime at #08 + 82 both sides, GATO's first action #08 + 180 (cartridge + 181), the forest's first Hetake action #08 + 205 (+ 207), the 0AD demo turn / $A013 +1. ==== 2026-09-18 (c), RE-PINNED (an enemy action closes at its script's op 01, disasm/notes/battle_boot_turns.md sec. 5): An enemy action now ends as every action does in the ROM -- C1/40CE's `$9876` test after the script's op 01 (C1/4CF7 -> C1/4D00) plus C1/40D3-41BA's tail -- instead of on a stored span (CT_SPAN_ENEMY_AVG 202 for every non-GATO enemy, GATO's 157 / 224 / 311). Measured on the cartridge: every enemy action closes `$9876 = 1` + 5 frames with a PC victim; the forest Hetake's six spans are now the cartridge's (177 202 188 189 192 187, were 202 each). GATO's attack A is 153 (cartridge 157), attack B 213 (222 / 226), the song 300 (311): the difference is the cartridge's LAG frames -- the action loop's every-8th-frame job (C1/10FA -> C1/0C2D, C1/1C3A's 384-byte copy) overrunning the NMI through his flurry, the C0/C4 pre-roll's decompressions -- a CPU overrun the port has no clock for (named, not fitted). The close then exposed the EFFECT TEARDOWN the main loop runs (C1/10A0 JSL CD/0009 -> CD/04AA -> CD/0453, ported): after an action whose programs ran (`$CCEA` set), 21 frames with no main-loop iteration, `$CCEA` / `$CCA2` cleared, the colours and layer shadows put back -- the port had never cleared `$CCEA` (a second program held its action forever) and lost none of those frames. Song end -> GATO's next attack is 281 frames against the cartridge's 279 (was 257). So the fight after each GATO action runs 4 / 11 frames earlier, and where that changes which ATB fills first, the order of later actions and the RNG draws that ride on it. PHOTO MOVED f420 -> f416: the same moment, found by the action's identity with the OLD binary reproducing the pinned hash through the anchor (act-end cur=0 9877=31 #1, anchor act-end#1+15); the only pixels that differ are the target bracket's four corners (52 px) -- its pulse phase, a global counter. ==== 2026-09-18, THE MAIN LOOP'S TWO-FRAME ITERATION (the zelda3 model; disasm/notes/oracle_logical_frames.md §4). The battle's idle loop waits twice per iteration (C1/109D, C1/10BD): frame A runs the walk dispatch and C1/10BB STZ $E5, frame B C1/10C4 INC $E5 and the tail (timers, cursors, handlers), then the next head's C1/8121 INC $0027. The three rates this file carried -- the logic tick at 2.5 frames, the $A4 INC at 3 of 5, the mode pass at 4 of 5 -- were fits of the REAL cartridge's lagging iterations; the logical oracle runs every iteration in two frames, and the port now does: $A4 is the NMI's CF/E3F8 INC on $A013 = 0 and $E5 != 0, an enemy turn is C1/4058's two waits (CT_BATTLE_ENEMY_THINK 3 -> 2, the demo's C1/4058 3 -> 2), the first head is the entrance loop's end + CT_BATTLE_BOOT_CPU 0. battle-gato-fight-vs-logical-oracle grades the whole GATO fight against the logical oracle frame for frame; the ATB fills ~20% faster than on the lagging cartridge (song end -> attack A 231 against 279). This check moved with it and was re-pinned. The shot moved from f416 to the event it was taken after, act-end#1+15 (the old binary reproduces the pinned picture through it): the anchor is the same action; the picture changed where the fight did (ATB bars, the others' poses). ==== 2026-09-30, RE-PINNED (THE MENU PASS, disasm/notes/battle_menu_pass.md): the battle takes its keys the ROM's way -- CD/0340's edge latch in the NMI ($EE/$EF: the new presses, the 15-frame auto-repeat), consumed ONE key per pass on the 4-frame $993A request (C1/10C6 in the idle loop's frame B, before the timers; C1/10FA in the action loops), every handler leaving through C1/179C. A key now acts 1-4 frames after its press instead of on its frame, so a PC's command lands a pass later and the fight's later events move with it; at a fixed event anchor the picture differs only where GATO's idle cycle / the spotlight / a gauge is at another phase (old/new frames diffed). Graded on the rule's oracle: the latch, $9931 and $993A and the pass's effects frame for frame (gato_wait Lucca: Down f640 -> $EF f641 -> cursor f644; A f652 -> $EE f653 -> the list f656; A f676 -> confirm f680). The drive is now `d:1,n:7,d:1,n:7,a:1` (was `n:3` apart: the two Downs merged into one key, and the check showed the TECH list) and the shot `act-end#1+27` (was +15: the A is taken at the pass of f394). The picture is the item list, Tonic under the hand. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now): the same lines, SHIFT -11 (the battle fixtures' boot is 11 frames shorter -- the song upload's CPU side is free; the attract / world legs move with the song loads priced on SPC time). || RE-PINNED 2026-10-01, GATO's IDLE POSE IS THE PUBLISHED ONE ($9907 + 6, C1/1C66), as for every other enemy (src/app/field.c battleGatoRender's idle branch; battleEnemyGenRender's law): the closed-form clock ctAnimengPoseIdx drew a pose of its own on most idle frames. Evidence: the port's idle walk publishes the cartridge's $990D on the cartridge's frames over the whole gato_t0 fight (CT_BATTLE_WALKTRACE idletick slot=3 + 221 against `--monitor 7E990D` from gato_wait under the rule: 00 c360, 01 c384, 05 c408, 04 c432, 03 c611 ... 07 c1832, 06 c1856, 07 c1880, 08 c1904 -- every change identical); field-battle-gato-facing-left's f502 GATO sprite against the cartridge's thumbnail c724: 0 of 2267 sprite pixels differ (the clock's pose: 983). A WRAM-seeded render (CT_BATTLE_RENDERWRAM) draws the seed's own $990D. Only GATO's pixels moved (the same check with the old clock passes). ==== MUTATION [0] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:7061, the battle HUD's BG3 text rows (the comment above names A97F's V-flip bit 15); the other two copies (5470, 5503) are the field's caption plane, so the find takes the preceding menuFont line to be unique). ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/render/battle_draw.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_hud.c; its find is there verbatim, the same edit."
+      "notes": "The battle Tech/Item SUBMENU PANEL render (battle_ai_interp.md sec 15; user report 'in battle, the Tech and Item selector menu is not being shown'): while $95DB==1/2 (and $9609==0) the strip text is replaced by the list panel -- tech names from the staged $94D0 display list (col 5) + the party MP column ('curMP - cost' on the chooser's row, col 23+); item rows from the $1580 staged records (name col 3, ':' col 14, count col 16, 'Item' label cols 21-24) -- all positions/codes derived from the oracle strip tilemap (map 0xF000, tile 0x100+CT-code) captured on the Cyclone/inventory-poked gato state (the fixture saves/battle_re/gato_t0_techitem.raw.wram = gato_t0 + $2837|=0x80 + inventory D6/BD/C6/C8 x 1/3/2/1; the ROM's own battle staging populates $1A80/$94D0/$1580 from it). The oracle layout references: build/techlist.raw / build/itemlist2.raw (strip renders read via the tilemap; the fb itself is interlace-doubled on these states). CHROME BOUNDARY: the panel draws over the phase-1 command chrome (per-box bevels + the cmd HP/MP headers show); the oracle's single-wide-window submenu chrome re-bake is the documented follow-up (ISO-BG1 capture build/techiso.raw saved). The ':' (0xE3) and '-' (0xEB) CT codes were added to battleHudCtEncode from the same tilemap. RE-PIN (SESSION-23, the unified-box chrome): the submenu strip chrome swaps from the 3-box command bake to ctBattleHudBg1Sub (battle_hud_sub.h) -- ONE wide window assembled from the cmd bake's own oracle pixels (outer frames verbatim; interior = the body texture on its measured 32px period, 1.000 exact) per the p600 ISO-BG1 submenu structure (ITEM window = frame dips x6-7/x248-249 only). The baked map text pass is fully suppressed under the panel (the HP/MP header glyph cells 0x164-166 are map-side); the tech 'MP' header is drawn by the panel pass at the oracle tilemap position (cols 21-22). Verified visually (both shots). The oracle tech panel also carries a list|MP divider whose exact column is unresolved between the two capture geometries -- omitted, documented residual. RE-PIN (SESSION-23b, the user's structural pointer 'for TECH it is not unified, there is a smaller one to show the MP' + the hires-decode): the submenu fb dumps are 2x-HORIZONTAL LEFT-HALF (hires+interlace -- Cyclone's 'C' at dump x96 = real x48 = map col 6), so the dump x248 dark dip = the REAL x~124 junction: TECH = the list window (x0-127) + the SMALLER MP window (x128-255, ctBattleHudBg1SubTech), ITEM = one unified window (SubItem). Panel text re-anchored to the map-authoritative columns: tech name c6+, leaders [0xEF] to c16, MP header c24-25, curMP right-aligned ending c25, dash c27, cost c29 (chooser row); item name c3+, leaders to c12, ':' = glyph 0x5F at c14, count c16, 'Item' label c22-25. Verified visually (both shots). ORACLE PIXEL VERIFICATION 2026-09-07 (the first time this panel was pixel-compared, and it found three defects). Method: drive the ORACLE into the same submenu -- build/ct.exe --peek saves/gato_inbattle.state --btnscript '0:600,20:2,0:20,100:2,0:60' for Tech (Down, A) and '0:600,20:2,0:12,20:2,0:20,100:2,0:60' for Item -- and diff our CT_BATTLESHOT_HUD strip (y160..207) against it. Both submenus are now 0 DIFFERING PX, as is the COMMAND phase. (1) THE SUBMENU CHROME WAS ASSEMBLED, AND ITS WINDOW JUNCTION WAS 48 PX OFF. battle_hud_sub.h was built out of the COMMAND phase's own pixels with the structure read off captures believed to be hires/2x (its header said 'the left window's right frame at real x~124 = dump 248-249 dark dip'). Measured on a proper capture, the Tech submenu's junction is at columns 172/175 -- TWO dark columns, not the four at 124/127/128/131 the assembly produced. It is now CAPTURED with PEEK_ISOBG=0 (the strip chrome is 100% BG1, so that is the chrome with no text and no OBJ); regenerate with tools/_gen_battlehud_sub.py. Item is one unified window on both. (2) THE ITEM LIST'S SCROLL ARROW IS V-FLIPPED. Its map word is A97F: tile 0x17F = CT code 0x7F, the menu font's UP triangle, palette 2, priority 1, VFLIP 1. We drew it unflipped, so the arrow pointed the wrong way. (The battle font IS the menu font -- the oracle's battle VRAM at char base 0xA000 holds CT_ASSET_MENUFONT byte for byte -- which is what ruled out a different glyph and left the flip.) (3) THE STRIP'S NUMBERS USE 0x73 + digit, NOT the name charset's 0xD4 + digit. Decoded off the oracle's tilemap: COMMAND row 2/4 cols 20-24 read 179 174 15F 17B ('61' ':' '8') and the TECH MP column reads 17B ('8') and 174 175 ('12'). The two ranges hold the SAME digit shapes ONE PIXEL APART in the menu font, which is why the HP/MP readout (already on 0x73 + d) was exact while the submenu columns, which went through the NAME encoder, were 62 px out. || RE-PINNED 2026-09-17 (fnv only; old/new frames diffed pixel by pixel, every difference inside the selection bracket's 24x40 box): the bracket is the ROM's now (C1/1115 + C1/17DD, disasm/notes/battle_bracket.md) -- its grey band follows $A4EF from the band's arm (CF/E5AA, D1:5980; the bake ran it 12 frames off, from the port's combat frame), it is rebuilt every fourth frame from the chooser's LIVE foot, and after GATO's attack A Crono's live foot is 147, not the staged 144 (oracle gato_inbattle.state f0: $1D23 = 93, OAM 0 = 7A 6F 06 32, C1:1144). ==== 2026-09-18, RE-PINNED (the battle opening, disasm/notes/battle_boot_turns.md): its content moved with the fight: a fixed frame now falls where GATO / the Hetakes stand at another point of their wander, or where the actions came in another order, and the HUD's gauges read other values. Sampled against the old binary at the same event (the song: same spotlight, GATO displaced; the Ice shot's strike#2 is now GATO's song), NOT re-graded against the cartridge one by one. the ROM's turn machinery replaced the port's -- C1/8231's timer pass on the $B03A flags, C1/82A2's cursor on odd $0027, C1/8461's handler, the main loop after the 64-frame entrance loop (arm + 75 + k), #08 on the band's seed - 1, the demo's synchronous C1/B967. Anchors measured against the cartridge: GATO's first chime at #08 + 82 both sides, GATO's first action #08 + 180 (cartridge + 181), the forest's first Hetake action #08 + 205 (+ 207), the 0AD demo turn / $A013 +1. ==== 2026-09-18 (c), RE-PINNED (an enemy action closes at its script's op 01, disasm/notes/battle_boot_turns.md sec. 5): An enemy action now ends as every action does in the ROM -- C1/40CE's `$9876` test after the script's op 01 (C1/4CF7 -> C1/4D00) plus C1/40D3-41BA's tail -- instead of on a stored span (CT_SPAN_ENEMY_AVG 202 for every non-GATO enemy, GATO's 157 / 224 / 311). Measured on the cartridge: every enemy action closes `$9876 = 1` + 5 frames with a PC victim; the forest Hetake's six spans are now the cartridge's (177 202 188 189 192 187, were 202 each). GATO's attack A is 153 (cartridge 157), attack B 213 (222 / 226), the song 300 (311): the difference is the cartridge's LAG frames -- the action loop's every-8th-frame job (C1/10FA -> C1/0C2D, C1/1C3A's 384-byte copy) overrunning the NMI through his flurry, the C0/C4 pre-roll's decompressions -- a CPU overrun the port has no clock for (named, not fitted). The close then exposed the EFFECT TEARDOWN the main loop runs (C1/10A0 JSL CD/0009 -> CD/04AA -> CD/0453, ported): after an action whose programs ran (`$CCEA` set), 21 frames with no main-loop iteration, `$CCEA` / `$CCA2` cleared, the colours and layer shadows put back -- the port had never cleared `$CCEA` (a second program held its action forever) and lost none of those frames. Song end -> GATO's next attack is 281 frames against the cartridge's 279 (was 257). So the fight after each GATO action runs 4 / 11 frames earlier, and where that changes which ATB fills first, the order of later actions and the RNG draws that ride on it. PHOTO MOVED f420 -> f416: the same moment, found by the action's identity with the OLD binary reproducing the pinned hash through the anchor (act-end cur=0 9877=31 #1, anchor act-end#1+15); the only pixels that differ are the target bracket's four corners (52 px) -- its pulse phase, a global counter. ==== 2026-09-18, THE MAIN LOOP'S TWO-FRAME ITERATION (the zelda3 model; disasm/notes/oracle_logical_frames.md §4). The battle's idle loop waits twice per iteration (C1/109D, C1/10BD): frame A runs the walk dispatch and C1/10BB STZ $E5, frame B C1/10C4 INC $E5 and the tail (timers, cursors, handlers), then the next head's C1/8121 INC $0027. The three rates this file carried -- the logic tick at 2.5 frames, the $A4 INC at 3 of 5, the mode pass at 4 of 5 -- were fits of the REAL cartridge's lagging iterations; the logical oracle runs every iteration in two frames, and the port now does: $A4 is the NMI's CF/E3F8 INC on $A013 = 0 and $E5 != 0, an enemy turn is C1/4058's two waits (CT_BATTLE_ENEMY_THINK 3 -> 2, the demo's C1/4058 3 -> 2), the first head is the entrance loop's end + CT_BATTLE_BOOT_CPU 0. battle-gato-fight-vs-logical-oracle grades the whole GATO fight against the logical oracle frame for frame; the ATB fills ~20% faster than on the lagging cartridge (song end -> attack A 231 against 279). This check moved with it and was re-pinned. The shot moved from f416 to the event it was taken after, act-end#1+15 (the old binary reproduces the pinned picture through it): the anchor is the same action; the picture changed where the fight did (ATB bars, the others' poses). ==== 2026-09-30, RE-PINNED (THE MENU PASS, disasm/notes/battle_menu_pass.md): the battle takes its keys the ROM's way -- CD/0340's edge latch in the NMI ($EE/$EF: the new presses, the 15-frame auto-repeat), consumed ONE key per pass on the 4-frame $993A request (C1/10C6 in the idle loop's frame B, before the timers; C1/10FA in the action loops), every handler leaving through C1/179C. A key now acts 1-4 frames after its press instead of on its frame, so a PC's command lands a pass later and the fight's later events move with it; at a fixed event anchor the picture differs only where GATO's idle cycle / the spotlight / a gauge is at another phase (old/new frames diffed). Graded on the rule's oracle: the latch, $9931 and $993A and the pass's effects frame for frame (gato_wait Lucca: Down f640 -> $EF f641 -> cursor f644; A f652 -> $EE f653 -> the list f656; A f676 -> confirm f680). The drive is now `d:1,n:7,d:1,n:7,a:1` (was `n:3` apart: the two Downs merged into one key, and the check showed the TECH list) and the shot `act-end#1+27` (was +15: the A is taken at the pass of f394). The picture is the item list, Tonic under the hand. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now): the same lines, SHIFT -11 (the battle fixtures' boot is 11 frames shorter -- the song upload's CPU side is free; the attract / world legs move with the song loads priced on SPC time). || RE-PINNED 2026-10-01, GATO's IDLE POSE IS THE PUBLISHED ONE ($9907 + 6, C1/1C66), as for every other enemy (src/app/field.c battleGatoRender's idle branch; battleEnemyGenRender's law): the closed-form clock ctAnimengPoseIdx drew a pose of its own on most idle frames. Evidence: the port's idle walk publishes the cartridge's $990D on the cartridge's frames over the whole gato_t0 fight (CT_BATTLE_WALKTRACE idletick slot=3 + 221 against `--monitor 7E990D` from gato_wait under the rule: 00 c360, 01 c384, 05 c408, 04 c432, 03 c611 ... 07 c1832, 06 c1856, 07 c1880, 08 c1904 -- every change identical); field-battle-gato-facing-left's f502 GATO sprite against the cartridge's thumbnail c724: 0 of 2267 sprite pixels differ (the clock's pose: 983). A WRAM-seeded render (CT_BATTLE_RENDERWRAM) draws the seed's own $990D. Only GATO's pixels moved (the same check with the old clock passes). ==== MUTATION [0] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:7061, the battle HUD's BG3 text rows (the comment above names A97F's V-flip bit 15); the other two copies (5470, 5503) are the field's caption plane, so the find takes the preceding menuFont line to be unique). ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/render/battle_draw.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/core/battle/battle.c -> src/core/battle/battle_hud.c; its find is there verbatim, the same edit. ==== MUTATION [0] RE-TARGETED 2027-01-01 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it."
     },
     {
       "name": "field-battle-tech-cyclone-route",
@@ -22909,12 +22909,12 @@
         },
         {
           "file": "src/render/battle_draw.c",
-          "find": "  if (r0 <= 0 && r1 >= CT_BHUD_H - 1) { battleHudRenderStrip(fb, mem, vram); return; }   // whole strip",
-          "replace": "  if (1) { battleHudRenderStrip(fb, mem, vram); return; }   // whole strip",
+          "find": "  if (r0 <= 0 && r1 >= CT_BHUD_H - 1) { battleHudRenderStrip(fb, mem, vram, marks); return; }   // whole strip",
+          "replace": "  if (1) { battleHudRenderStrip(fb, mem, vram, marks); return; }   // whole strip",
           "why": "the defect itself: the strip drawn whole on every frame, which is what the port did before the iris was ported"
         }
       ],
-      "notes": "THE CLOSING half, on an ORACLE capture of the close itself. Fixture: --peek saves/gato_t0.state driven to the victory tail (the A-mash that wins the GATO fight), where CD/03D6's `JSL CD/0516` has armed $CA1E=$80 and $CA1F is down to 13. The oracle's own framebuffer at that frame has the strip on renderY 170..197 (28 rows) and the port renders exactly those -- so this is oracle-vs-port, not port-vs-itself. $CA1F means the opposite of what it means during the open (steps LEFT to shrink, not steps taken), which MUT_CLOSEMODE grades. The close is NOT ramp-shifted (battle_hud_band_anim.md section 4: CD/0577 moves $C94F +4 per step so the ramp tracks the top edge exactly), so unlike the open this render is byte-exact against the oracle. ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/render/battle_draw.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/render/battle_draw.c; its find is there verbatim, the same edit."
+      "notes": "THE CLOSING half, on an ORACLE capture of the close itself. Fixture: --peek saves/gato_t0.state driven to the victory tail (the A-mash that wins the GATO fight), where CD/03D6's `JSL CD/0516` has armed $CA1E=$80 and $CA1F is down to 13. The oracle's own framebuffer at that frame has the strip on renderY 170..197 (28 rows) and the port renders exactly those -- so this is oracle-vs-port, not port-vs-itself. $CA1F means the opposite of what it means during the open (steps LEFT to shrink, not steps taken), which MUT_CLOSEMODE grades. The close is NOT ramp-shifted (battle_hud_band_anim.md section 4: CD/0577 moves $C94F +4 per step so the ramp tracks the top edge exactly), so unlike the open this render is byte-exact against the oracle. ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/render/battle_draw.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/render/battle_draw.c; its find is there verbatim, the same edit. ==== MUTATION [1] RE-TARGETED 2027-01-01 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it."
     },
     {
       "name": "field-battle-results-box-opposite-top",
@@ -23497,8 +23497,8 @@
       "mutations": [
         {
           "file": "src/render/menu_equip_pic.c",
-          "find": "mText(h, list, f->row[k], 24, f->gearTop + 44 + (f->row0 + k) * 12);",
-          "replace": "mText(h, list, f->row[k], 24, 32 + 44 + (f->row0 + k) * 12); /* MUT: no 32px drop */",
+          "find": "  for (int k = 0; k < f->rowN; k++) mTextRaw(h, list, f->row[k], 24, f->gearTop + 44 + (f->row0 + k) * 12);",
+          "replace": "  for (int k = 0; k < f->rowN; k++) mTextRaw(h, list, f->row[k], 24, 32 + 44 + (f->row0 + k) * 12); /* MUT: no 32px drop */",
           "why": "The gear panel's list sits 32 px BELOW the candidate list's ($FF:BEA4's 4-tile-row block copy; $0D93 0x62 vs 0x42). Dropping the offset draws the rows at 76/88/100 -- inside the slot-type box, which is exactly the defect this check pins."
         },
         {
@@ -23508,7 +23508,7 @@
           "why": "C2/9C61 is `JSR C2/8953 / JSR C2/A569` -- the ROM BUILDS and DRAWS the list while the cursor is still on the gear rows. Not drawing it loses rows 108/120/132."
         }
       ],
-      "notes": "THE GEAR PANEL (ROM substate 2, C2/9C70) ALREADY SHOWS THE CANDIDATE LIST, 32 px lower than the candidate-list substate does. Both numbers are the ORACLE's own render: `ct.exe --peek saves/eq_spare.state --btnscript \"0:20,200:2,0:60,100:2,0:40,100:2,0:60\"` profiles to rules 19,24,82,85,86,132,...,205,208 and list rows 108/120/132 with the slot-type label at 80 (disasm/notes/menu2_equip_change.md F.3). `rules` scans x118..132, a column no list name or count reaches, so it is data-independent: the LV3 eq_spare oracle, this LV1 CT_EQUIPDEMO fixture and the user's 600 A.D. capture all profile identically. y82-86 is the gear-row hand, y184-198 the EXP/NEXT rows the full-height right box still shows. ==== MUTATIONS [0], [1] FILE MOVED 2026-12-15 (D8, menu.c's split): src/core/menu/menu.c -> src/core/menu/menu_equip.c; the same edit.",
+      "notes": "THE GEAR PANEL (ROM substate 2, C2/9C70) ALREADY SHOWS THE CANDIDATE LIST, 32 px lower than the candidate-list substate does. Both numbers are the ORACLE's own render: `ct.exe --peek saves/eq_spare.state --btnscript \"0:20,200:2,0:60,100:2,0:40,100:2,0:60\"` profiles to rules 19,24,82,85,86,132,...,205,208 and list rows 108/120/132 with the slot-type label at 80 (disasm/notes/menu2_equip_change.md F.3). `rules` scans x118..132, a column no list name or count reaches, so it is data-independent: the LV3 eq_spare oracle, this LV1 CT_EQUIPDEMO fixture and the user's 600 A.D. capture all profile identically. y82-86 is the gear-row hand, y184-198 the EXP/NEXT rows the full-height right box still shows. ==== MUTATIONS [0], [1] FILE MOVED 2026-12-15 (D8, menu.c's split): src/core/menu/menu.c -> src/core/menu/menu_equip.c; the same edit. ==== MUTATION [0] RE-TARGETED 2027-01-01 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "env": {
         "SDL_VIDEODRIVER": "dummy",
         "SDL_AUDIODRIVER": "dummy",
@@ -44149,8 +44149,8 @@
       "mutations": [
         {
           "file": "src/core/menu/menu_load.c",
-          "find": "  if (f->sum.on) snprintf(f->sum.era, sizeof f->sum.era, \"%s\",",
-          "replace": "  if (0) snprintf(f->sum.era, sizeof f->sum.era, \"%s\",   /* MUT */",
+          "find": "  if (f->sum.on) snprintf(f->sum.era, 32, \"%s\",",
+          "replace": "  if (0) snprintf(f->sum.era, 32, \"%s\",   /* MUT */",
           "why": "the line is the slot's own era again: \"???\" on the opening, where the cartridge has drawn nothing yet"
         },
         {
@@ -44166,7 +44166,7 @@
           "why": "every name drawn: \"???\" as the cursor comes back from New Game, before any other era (and on the opening)"
         }
       ],
-      "notes": "tools/boot_loader_cmp.py --walk: every frame from the settled opening, a press every 10 frames on both sides. Graded: the era line alone (x 32-103, y 149-164 of the port's picture), because this battery's hours past ten and its renamed characters are other parts of the summary (the line's last number, the whole picture's, is not in the pin). disasm/notes/boot_loader.md 5.3: C2/D3C3 CMP $0D77 / BEQ, C2/D3E2 $26, both zero from the shell's open (C2/94F7, C2/9503). Measured on the cartridge: $0D77 / $26 = 00 / 00, 05 / 3E on slot 1, 00 / 29 back on slot 0; the port the same."
+      "notes": "tools/boot_loader_cmp.py --walk: every frame from the settled opening, a press every 10 frames on both sides. Graded: the era line alone (x 32-103, y 149-164 of the port's picture), because this battery's hours past ten and its renamed characters are other parts of the summary (the line's last number, the whole picture's, is not in the pin). disasm/notes/boot_loader.md 5.3: C2/D3C3 CMP $0D77 / BEQ, C2/D3E2 $26, both zero from the shell's open (C2/94F7, C2/9503). Measured on the cartridge: $0D77 / $26 = 00 / 00, 05 / 3E on slot 1, 00 / 29 back on slot 0; the port the same. ==== MUTATION [0] RE-TARGETED 2027-01-01 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it."
     },
     {
       "name": "menu-boot-loader-era-walk-whole-picture-vs-oracle",
@@ -45473,12 +45473,12 @@
         },
         {
           "file": "src/core/menu/menu.c",
-          "find": "  CtMenuItemName(h->rom, h->romLen, id, r->name, sizeof r->name);",
-          "replace": "  if (!CtMenuItemName(h->rom, h->romLen, id, r->name, sizeof r->name)) snprintf(r->name, sizeof r->name, \"Item %02X\", id);   // MUT\n ",
+          "find": "  CtMenuItemName(h->rom, h->romLen, id, r->name, 16);   // a blank record (ids 1B-1D ..) draws no name",
+          "replace": "  if (!CtMenuItemName(h->rom, h->romLen, id, r->name, 16)) snprintf(r->name, sizeof r->name, \"Item %02X\", id);   // MUT\n    // a blank record (ids 1B-1D ..) draws no name",
           "why": "the old invented fallback for a blank name"
         }
       ],
-      "notes": "tools/menu_audit_cmp.py drive itemscroll on saves/battle_re/party3_field.state with weapons 02-1D poked into bag slots 3-30 (1B-1D: the ROM's blank names) and a Tonic, an Ether and a Heal on slots 12 / 22 / 32 (where each page leaves the cursor, so the page frame's missing description is graded): X, Right (Item), A (the list), Down x12 (two slides), L, L, R, R (pages of 10), Up x12 (two slides back), B x3. MEASURED with ct.exe --hdma: the Item rows are BG1 (channel 3, $210E): 40 lines at 1F7, 44 at 0A7, ten bands of 12 from line 84 at 1CF + 4k; mid-slide 9 lines at 1D2, bands of 12 .., 3 lines at 1FA -- the Equip list's machinery (menu2_equip_change.md section 11) with 11 entries; channel 4's TM ($212C) is 12 on lines 72-87 and 13 on 88-207, so the list shows from line 88 (disasm/notes/menu2_item_rest.md section 9). ==== MUTATION [1] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:15790 -- the same line, unchanged except the file's line endings (the old find carried CRLF, the file is LF now)). ==== MUTATION [2] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:15807 -- the same line, unchanged except the file's line endings (the old find carried CRLF, the file is LF now)). ==== MUTATION [3] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (D8 splits: the line the code became, found by similarity, the same edit); verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [2] RE-TARGETED 2026-12-16 (D8 splits: the same code, indented or with other comments, in the file it moved to); verified KILLED by --mutate on the owner's PC."
+      "notes": "tools/menu_audit_cmp.py drive itemscroll on saves/battle_re/party3_field.state with weapons 02-1D poked into bag slots 3-30 (1B-1D: the ROM's blank names) and a Tonic, an Ether and a Heal on slots 12 / 22 / 32 (where each page leaves the cursor, so the page frame's missing description is graded): X, Right (Item), A (the list), Down x12 (two slides), L, L, R, R (pages of 10), Up x12 (two slides back), B x3. MEASURED with ct.exe --hdma: the Item rows are BG1 (channel 3, $210E): 40 lines at 1F7, 44 at 0A7, ten bands of 12 from line 84 at 1CF + 4k; mid-slide 9 lines at 1D2, bands of 12 .., 3 lines at 1FA -- the Equip list's machinery (menu2_equip_change.md section 11) with 11 entries; channel 4's TM ($212C) is 12 on lines 72-87 and 13 on 88-207, so the list shows from line 88 (disasm/notes/menu2_item_rest.md section 9). ==== MUTATION [1] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:15790 -- the same line, unchanged except the file's line endings (the old find carried CRLF, the file is LF now)). ==== MUTATION [2] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:15807 -- the same line, unchanged except the file's line endings (the old find carried CRLF, the file is LF now)). ==== MUTATION [3] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (D8 splits: the line the code became, found by similarity, the same edit); verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [2] RE-TARGETED 2026-12-16 (D8 splits: the same code, indented or with other comments, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION [3] RE-TARGETED 2027-01-01 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it."
     },
     {
       "name": "menu-item-list-slide-with-a-pick-vs-oracle",
@@ -58272,8 +58272,8 @@
       "mutations": [
         {
           "file": "src/core/menu/menu_equip.c",
-          "find": "    if (i >= 0 && i < s->candN) CtMenuItemName(h->rom, h->romLen, s->cand[i], f->row[k], sizeof f->row[k]);\n",
-          "replace": "    if (i >= 0 && i < s->candN) CtMenuItemName(h->rom, h->romLen, s->cand[i], f->row[k], sizeof f->row[k]);\n    if (i >= 0 && i < s->candN) { int id = s->cand[i], n = 0; for (int q = 0; q < 0xF2; q++) if (h->mem[BR_INVENTORY_ID + q] == id) n = h->mem[BR_INVENTORY_COUNT + q];\n                                         size_t l = strlen(f->row[k]); if (n > 1 && !s->slideO) snprintf(f->row[k] + l, sizeof f->row[k] - l, \" %d\", n); }   // MUT\n",
+          "find": "    if (i >= 0 && i < s->candN) CtMenuItemName(h->rom, h->romLen, s->cand[i], f->row[k], 16);\n",
+          "replace": "    if (i >= 0 && i < s->candN) CtMenuItemName(h->rom, h->romLen, s->cand[i], f->row[k], 16);\n    if (i >= 0 && i < s->candN) { int id = s->cand[i], n = 0; for (int q = 0; q < 0xF2; q++) if (h->mem[BR_INVENTORY_ID + q] == id) n = h->mem[BR_INVENTORY_COUNT + q];\n                                         size_t l = strlen(f->row[k]); if (n > 1 && !s->slideO) snprintf(f->row[k] + l, sizeof f->row[k] - l, \" %d\", n); }   // MUT\n",
           "why": "the count C2/8953 keeps in $0F62 drawn after the name (the port's old row, the user's report 2026-10-09)"
         }
       ],
@@ -58302,8 +58302,8 @@
       "mutations": [
         {
           "file": "src/core/menu/menu_equip.c",
-          "find": "    if (i >= 0 && i < s->candN) CtMenuItemName(h->rom, h->romLen, s->cand[i], f->row[k], sizeof f->row[k]);\n",
-          "replace": "    if (i >= 0 && i < s->candN) CtMenuItemName(h->rom, h->romLen, s->cand[i], f->row[k], sizeof f->row[k]);\n    if (i >= 0 && i < s->candN) { int id = s->cand[i], n = 0; for (int q = 0; q < 0xF2; q++) if (h->mem[BR_INVENTORY_ID + q] == id) n = h->mem[BR_INVENTORY_COUNT + q];\n                                         size_t l = strlen(f->row[k]); if (n > 1 && s->slideO) snprintf(f->row[k] + l, sizeof f->row[k] - l, \" %d\", n); }   // MUT\n",
+          "find": "    if (i >= 0 && i < s->candN) CtMenuItemName(h->rom, h->romLen, s->cand[i], f->row[k], 16);\n",
+          "replace": "    if (i >= 0 && i < s->candN) CtMenuItemName(h->rom, h->romLen, s->cand[i], f->row[k], 16);\n    if (i >= 0 && i < s->candN) { int id = s->cand[i], n = 0; for (int q = 0; q < 0xF2; q++) if (h->mem[BR_INVENTORY_ID + q] == id) n = h->mem[BR_INVENTORY_COUNT + q];\n                                         size_t l = strlen(f->row[k]); if (n > 1 && s->slideO) snprintf(f->row[k] + l, sizeof f->row[k] - l, \" %d\", n); }   // MUT\n",
           "why": "the count drawn on the sliding strip's rows (C2/9F84 stages it in $04CA, A59A never reads it)"
         }
       ],
@@ -62607,8 +62607,8 @@
         "tools/text_pack_check.py"
       ],
       "expect": [
-        "text pack: 4341 boxes of dialogue written, 0 in files already there left as they are",
-        "text pack: 4341 boxes, 0 remarks",
+        "text pack: 4344 boxes of dialogue written, 0 in files already there left as they are",
+        "text pack: 4344 boxes, 0 remarks",
         "text-pack: box same: 199 pictures, 0 differ; the box ends the same",
         "text-pack: box accents: 199 pictures, 54 differ, by 79 points at most, rows 138-158; the box ends the same",
         "text-pack: box short: 199 pictures, 57 differ, by 1193 points at most, rows 140-167; the box ends the same",
@@ -62616,7 +62616,7 @@
         "text-pack: decision accents: 543 pictures, 217 differ, by 179 points at most, rows 17-174; the box ends the same",
         "text-pack: decision short: 543 pictures, 222 differ, by 2508 points at most, rows 17-182; the box ends the same",
         "text-pack: item same: 139 pictures, 0 differ; the box ends the same",
-        "text-pack: item accents: 139 pictures, 38 differ, by 7 points at most, rows 33-35; the box ends the same",
+        "text-pack: item accents: 139 pictures, 38 differ, by 26 points at most, rows 33-35; the box ends the same",
         "text-pack: item short: 139 pictures, 47 differ, by 703 points at most, rows 33-44; the box ends the same",
         "text-pack: typed spaces same: 159 pictures, 0 differ; the box ends the same",
         "text-pack: typed spaces accents: 159 pictures, 86 differ, by 65 points at most, rows 138-142; the box ends the same",
@@ -62624,7 +62624,6 @@
         "text-pack: item first: 1088 points differ with the box full, rows 18-44; the box ends the same",
         "text pack: 18D000.txt line 2: a box is a number from 0 to 255 in brackets",
         "text pack: 18D000.txt line 5: the box is in the file already",
-        "text pack: 18D000.txt line 6: words before any box",
         "text pack: 18D000.txt line 12: a page has four lines: this one is not shown",
         "text pack: 18D000.txt line 14: no such word in braces",
         "text pack: 18D000.txt line 14: the game's font has no such letter",
@@ -62636,15 +62635,21 @@
         "text pack: 18D000.txt box 003: the game shows 2 pages of it, the file has more",
         "text pack: 18D000.txt box 003 page 1: a line with the widest names is 306 points wide, and the window holds 240",
         "text pack: 1EC000.txt box 001: the game shows 3 pages of it, the file has fewer: the last stay the game's",
-        "text pack: 4 boxes, 20 remarks"
+        "text pack: 4 boxes, 18 remarks"
       ],
       "pin": [
         "^text pack: ",
         "^text-pack: "
       ],
       "timeout_s": 300,
-      "notes": "The game's own dialogue exported and put on as a pack changes no picture of four boxes: one page, a decision of two, an item found (an empty first line), a line whose spaces are typed. Accents and shorter words change the box alone, and the box ends in the same state; each kind of line --pack-check refuses. Not graded: the other tables in play, and the treasure chests' box, which no pack changes.",
+      "notes": "The game's own dialogue exported and put on as a pack changes no picture of four boxes: one page, a decision of two, an item found (an empty first line), a line whose spaces are typed. Accents and shorter words change the box alone, and the box ends in the same state; each kind of line --pack-check refuses. {item} says the pack's name of the item found. Not graded: the other tables in play; the treasure boxes are tools/word_pack_check.py's.",
       "mutations": [
+        {
+          "file": "src/mods/textpack.c",
+          "find": "if (page && renamed)",
+          "replace": "if (0)",
+          "why": "{item} says the game's name of an item the pack renames"
+        },
         {
           "file": "src/mods/textpack.c",
           "find": "  int left = seen >= all ? mine : (int)((int64_t)seen * mine / all), pos = 0;",
@@ -62698,6 +62703,643 @@
           "find": "w += TAG[t2].wide;",
           "replace": "w += 0;",
           "why": "names are measured as nothing"
+        }
+      ]
+    },
+    {
+      "name": "word-pack-files-exported-and-refused",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/word_pack_check.py",
+        "files"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "tools/word_pack_check.py"
+      ],
+      "expect": [
+        "word-pack: files: 4344 boxes of dialogue written, 0 in files already there left as they are",
+        "word-pack: files: 1217 names and lines of the menus, the fights and the maps written, 0 in files already there; the data has not 27",
+        "word-pack: files: again: 0 boxes of dialogue written, 4344 in files already there left as they are",
+        "word-pack: files: again: 0 names and lines of the menus, the fights and the maps written, 1217 in files already there; the data has not 27",
+        "word-pack: files: no dump: 4344 boxes of dialogue written, 0 in files already there left as they are",
+        "word-pack: files: no dump: 1217 names and lines of the menus, the fights and the maps written, 0 in files already there; the data has not 27",
+        "word-pack: files: 36 files, 0 of them others with no dump",
+        "word-pack: files: check: enemies.txt line 2: the file is not UTF-8 text: save it as UTF-8, or its accents are left out",
+        "word-pack: files: check: item.txt: not a table's name, so not read",
+        "word-pack: files: check: items.txt line 1: words before any entry",
+        "word-pack: files: check: items.txt line 2: an entry is a number from 0 to 255 in brackets",
+        "word-pack: files: check: items.txt line 7: an entry has one line: this one is not shown",
+        "word-pack: files: check: items.txt line 8: the entry is in the file already",
+        "word-pack: files: check: items.txt line 13: this file has no such word in braces",
+        "word-pack: files: check: items.txt line 15: the menus' font has no such letter",
+        "word-pack: files: check: items.txt line 17: the game's font has no such letter",
+        "word-pack: files: check: items.txt line 22: words beside the number are not read: they stand on the line below it",
+        "word-pack: files: check: places.txt line 4: this file has no such word in braces",
+        "word-pack: files: check: techs.txt line 2: a zero byte: the file is not UTF-8 text, and none of it is read",
+        "word-pack: files: check: 1EFF00.txt box 003: the game has no such box",
+        "word-pack: files: check: items.txt [002]: 15 letters, and its place holds 10: the rest is cut",
+        "word-pack: files: check: items.txt [066]: the game spells it as [061], whose words are shown in place of these",
+        "word-pack: files: check: items.txt [245]: the game has no such entry",
+        "word-pack: files: check: battle_messages.txt [000]: the game's own line has a word in braces that this one has not",
+        "word-pack: files: check: battle_messages.txt [000]: a word in braces the game's own line has not: nothing stands there",
+        "word-pack: files: check: battle_messages.txt [011]: the game's own line has a word in braces more times than this one",
+        "word-pack: files: check: battle_messages.txt [011]: the game's own line has a word in braces that this one has not",
+        "word-pack: files: check: places.txt [003]: 296 points wide with the widest names, and its place holds 96: the rest is cut",
+        "word-pack: files: check: menus.txt [060]: the game has no such entry",
+        "word-pack: files: check: menus.txt [078]: the game has no such entry",
+        "word-pack: files: check: 18 names and lines of the menus, the fights and the maps, 12 of them not the game's",
+        "word-pack: files: check: 2 boxes, 24 remarks"
+      ],
+      "pin": [
+        "^word-pack: "
+      ],
+      "timeout_s": 60,
+      "notes": "The files of a pack's words, with no play: --texts-export twice into one folder and once with no dump (the same bytes), and --pack-check on one fault of each kind, each told with its file and entry; the good entries beside them are counted. 2027-01-01.",
+      "mutations": [
+        {
+          "file": "src/mods/wordpack.c",
+          "find": "if (!CtRomViewHas(at)) return -1;",
+          "replace": "if (0) return -1;",
+          "why": "words the player's data has not are written as nothing, unsaid"
+        },
+        {
+          "file": "src/mods/wordpack.c",
+          "find": "if (!f) { *kept += made; return 0; }",
+          "replace": "if (!f) return 0;",
+          "why": "the files left as they are are not told"
+        },
+        {
+          "file": "src/mods/wordpack.c",
+          "find": "  if (w > room) ctTextRefused(where, 0, why);",
+          "replace": "  if (0) ctTextRefused(where, 0, why);",
+          "why": "words wider than their place are not told"
+        },
+        {
+          "file": "src/mods/wordpack.c",
+          "find": "if (!isSame(first, e)) ctTextRefused(where, 0, why);",
+          "replace": "if (0) ctTextRefused(where, 0, why);",
+          "why": "two entries the game spells alike differ unsaid"
+        },
+        {
+          "file": "src/mods/wordpack.c",
+          "find": "if (mine > his) ctTextRefused",
+          "replace": "if (0) ctTextRefused",
+          "why": "a message names what its line does not know, unsaid"
+        },
+        {
+          "file": "src/mods/textpack.c",
+          "find": "if (open && lines++) { ctTextRefused(name, line, \"an entry has one line: this one is not shown\"); p = end; }",
+          "replace": "",
+          "why": "an entry's second line is joined to its first"
+        },
+        {
+          "file": "src/mods/textpack.c",
+          "find": "if (words >= 0 && !(n = ctWordLetter(words, box, c, n)))",
+          "replace": "if (0)",
+          "why": "a letter the menus' font has not is let through"
+        },
+        {
+          "file": "src/mods/textpack.c",
+          "find": "if (stop + 1 + strspn(stop + 1, \" \\t\") < end)",
+          "replace": "if (0)",
+          "why": "words beside their number are dropped unsaid"
+        },
+        {
+          "file": "src/mods/textpack.c",
+          "find": "if (!foreign++) ctTextRefused(name, line, \"the file",
+          "replace": "if (0) ctTextRefused(name, line, \"the file",
+          "why": "a file that is not UTF-8 loses its accents unsaid"
+        },
+        {
+          "file": "src/mods/wordpack.c",
+          "find": "mine = timesIn(e, *t);",
+          "replace": "mine = timesIn(e, *t) ? his : 0;",
+          "why": "a message that keeps one of two numbers passes unsaid"
+        }
+      ]
+    },
+    {
+      "name": "word-pack-save-and-refused-exchange-screens",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/word_pack_check.py",
+        "save",
+        "refused"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "saves/public/fantasyanime/ctsave15-black_omen.srm",
+        "tools/word_pack_check.py"
+      ],
+      "expect": [
+        "text pack: 4344 boxes of dialogue written, 0 in files already there left as they are",
+        "text pack: 1217 names and lines of the menus, the fights and the maps written, 0 in files already there; the data has not 27",
+        "word-pack: same: 1217 names and lines of the menus, the fights and the maps, 0 of them not the game's / 4344 boxes, 0 remarks",
+        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 0 boxes, 44 remarks",
+        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 3 boxes, 1222 remarks",
+        "word-pack: save same: 130 pictures, 0 differ, by 0 points in all, in 0 of 14 places; the memory is the same, looked at 7 times",
+        "word-pack: save changed: 130 pictures, 130 differ, by 423990 points in all, in 14 of 14 places; the memory is the same, looked at 7 times",
+        "word-pack: save long: 130 pictures, 130 differ, by 429870 points in all, in 14 of 14 places; the memory is the same, looked at 7 times",
+        "word-pack: refused same: 80 pictures, 0 differ, by 0 points in all, in 0 of 15 places; the memory is the same, looked at 3 times",
+        "word-pack: refused changed: 80 pictures, 73 differ, by 118114 points in all, in 15 of 15 places; the memory is the same, looked at 3 times",
+        "word-pack: refused long: 80 pictures, 73 differ, by 133006 points in all, in 15 of 15 places; the memory is the same, looked at 3 times"
+      ],
+      "pin": [
+        "^text pack: ",
+        "^word-pack: "
+      ],
+      "timeout_s": 60,
+      "notes": "A pack's words on the Save screen and on the prompt that refuses an exchange; the members are named after labels, and their names stay. 'same' is the verdict: an unedited export changes no picture. 'changed' and 'long' (other words, then words longer than their places) differ inside the places of tools/word_pack_check.py alone, and never in the game's memory; their counts are the port's own picture, not the cartridge's. 2027-01-01.",
+      "mutations": [
+        {
+          "file": "src/render/menu_save_pic.c",
+          "find": "    mTextRaw(h, fb, c->name, 144, py);",
+          "replace": "    mText(h, fb, c->name, 144, py);",
+          "why": "a member named after a label takes the pack's word for it"
+        },
+        {
+          "file": "src/mods/wordpack.c",
+          "find": "cut(g_font, roomOf(g_font, &LIST[k], i), LIST[k].points, e, w->mine, sizeof w->mine);",
+          "replace": "cut(g_font, 1 << 20, LIST[k].points, e, w->mine, sizeof w->mine);",
+          "why": "words leave their places"
+        },
+        {
+          "file": "src/mods/wordpack.c",
+          "find": "(x->promptId - 4) * 2 + k",
+          "replace": "(x->promptId - 4) * 2 + 1 - k",
+          "why": "the prompt's two lines change places"
+        }
+      ]
+    },
+    {
+      "name": "word-pack-words-in-the-menus",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/word_pack_check.py",
+        "load",
+        "item",
+        "equip",
+        "tech",
+        "config"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "saves/public/fantasyanime/ctsave15-black_omen.srm",
+        "tools/word_pack_check.py"
+      ],
+      "expect": [
+        "text pack: 4344 boxes of dialogue written, 0 in files already there left as they are",
+        "text pack: 1217 names and lines of the menus, the fights and the maps written, 0 in files already there; the data has not 27",
+        "word-pack: same: 1217 names and lines of the menus, the fights and the maps, 0 of them not the game's / 4344 boxes, 0 remarks",
+        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 0 boxes, 44 remarks",
+        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 3 boxes, 1222 remarks",
+        "word-pack: load same: 172 pictures, 0 differ, by 0 points in all, in 0 of 15 places; the memory is the same, looked at 8 times",
+        "word-pack: load changed: 172 pictures, 74 differ, by 274762 points in all, in 15 of 15 places; the memory is the same, looked at 8 times",
+        "word-pack: load long: 172 pictures, 74 differ, by 278388 points in all, in 15 of 15 places; the memory is the same, looked at 8 times",
+        "word-pack: item same: 345 pictures, 0 differ, by 0 points in all, in 0 of 5 places; the memory is the same, looked at 18 times",
+        "word-pack: item changed: 345 pictures, 345 differ, by 2457638 points in all, in 5 of 5 places; the memory is the same, looked at 18 times",
+        "word-pack: item long: 345 pictures, 345 differ, by 2503073 points in all, in 5 of 5 places; the memory is the same, looked at 18 times",
+        "word-pack: equip same: 442 pictures, 0 differ, by 0 points in all, in 0 of 16 places; the memory is the same, looked at 23 times",
+        "word-pack: equip changed: 442 pictures, 442 differ, by 2220769 points in all, in 16 of 16 places; the memory is the same, looked at 23 times",
+        "word-pack: equip long: 442 pictures, 442 differ, by 2233738 points in all, in 16 of 16 places; the memory is the same, looked at 23 times",
+        "word-pack: tech same: 380 pictures, 0 differ, by 0 points in all, in 0 of 11 places; the memory is the same, looked at 19 times",
+        "word-pack: tech changed: 380 pictures, 380 differ, by 1310544 points in all, in 11 of 11 places; the memory is the same, looked at 19 times",
+        "word-pack: tech long: 380 pictures, 380 differ, by 1415652 points in all, in 11 of 11 places; the memory is the same, looked at 19 times",
+        "word-pack: config same: 260 pictures, 0 differ, by 0 points in all, in 0 of 5 places; the memory is the same, looked at 13 times",
+        "word-pack: config changed: 260 pictures, 260 differ, by 641667 points in all, in 5 of 5 places; the memory is the same, looked at 13 times",
+        "word-pack: config long: 260 pictures, 260 differ, by 656354 points in all, in 5 of 5 places; the memory is the same, looked at 13 times"
+      ],
+      "pin": [
+        "^text pack: ",
+        "^word-pack: "
+      ],
+      "timeout_s": 300,
+      "notes": "A pack's words on the Load, Item, Equip, Tech and Config screens, their lines typed as the game types them. 'same' is the verdict: an unedited export changes no picture. 'changed' and 'long' (other words, then words longer than their places) differ inside the places of tools/word_pack_check.py alone, and never in the game's memory; their counts are the port's own picture, not the cartridge's. 2027-01-01.",
+      "mutations": [
+        {
+          "file": "src/render/host_text.c",
+          "find": "  return w;\n}\nvoid mVwfDraw",
+          "replace": "  { extern int CtWordPackOn(void); return w + CtWordPackOn(); }\n}\nvoid mVwfDraw",
+          "why": "the pack's width reaches the game's memory"
+        },
+        {
+          "file": "src/mods/wordpack.c",
+          "find": "cut(g_font, typed >= all ? n : (int)((int64_t)n * typed / all), 0, mine, out, cap);",
+          "replace": "cut(g_font, n, 0, mine, out, cap);",
+          "why": "a description stands whole at once"
+        },
+        {
+          "file": "src/mods/wordpack.c",
+          "find": "if (CtWordEntry(CT_LIST_CONFIG, c->barNameId, NULL, whole, sizeof whole)) c->barValueX",
+          "replace": "if (0) c->barValueX",
+          "why": "a setting's value stands on its longer name"
+        },
+        {
+          "file": "src/render/menu_draw.c",
+          "find": "  mTextRaw(h, fb, p->name, x0, y + 16); ",
+          "replace": "  mText(h, fb, p->name, x0, y + 16); ",
+          "why": "a member named after a label takes the pack's word for it"
+        },
+        {
+          "file": "src/render/menu_draw.c",
+          "find": "mark ? CtMarkCode(c, mark) : c",
+          "replace": "c",
+          "why": "the menus' letters lose their accents"
+        },
+        {
+          "file": "src/mods/wordpack.c",
+          "find": "return l->room - (CtRomByte(NULL, 0, ROM_TECH_NAMES + (long)i * NAME_BYTES) == 0x2F);",
+          "replace": "return l->room;",
+          "why": "a tech with a star takes a letter too many"
+        }
+      ]
+    },
+    {
+      "name": "word-pack-words-in-more-menus",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/word_pack_check.py",
+        "info",
+        "need",
+        "form",
+        "saveask",
+        "erase",
+        "plus",
+        "exchange",
+        "mode"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "saves/public/fantasyanime/ctsave15-black_omen.srm",
+        "saves/public/fantasyanime/ctsave06-magus_castle.srm",
+        "tools/word_pack_check.py"
+      ],
+      "expect": [
+        "text pack: 4344 boxes of dialogue written, 0 in files already there left as they are",
+        "text pack: 1217 names and lines of the menus, the fights and the maps written, 0 in files already there; the data has not 27",
+        "word-pack: same: 1217 names and lines of the menus, the fights and the maps, 0 of them not the game's / 4344 boxes, 0 remarks",
+        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 0 boxes, 44 remarks",
+        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 3 boxes, 1222 remarks",
+        "word-pack: info same: 260 pictures, 0 differ, by 0 points in all, in 0 of 7 places; the memory is the same, looked at 13 times",
+        "word-pack: info changed: 260 pictures, 260 differ, by 1501736 points in all, in 7 of 7 places; the memory is the same, looked at 13 times",
+        "word-pack: info long: 260 pictures, 260 differ, by 1502642 points in all, in 7 of 7 places; the memory is the same, looked at 13 times",
+        "word-pack: need same: 280 pictures, 0 differ, by 0 points in all, in 0 of 7 places; the memory is the same, looked at 14 times",
+        "word-pack: need changed: 280 pictures, 280 differ, by 740728 points in all, in 7 of 7 places; the memory is the same, looked at 14 times",
+        "word-pack: need long: 280 pictures, 280 differ, by 824660 points in all, in 7 of 7 places; the memory is the same, looked at 14 times",
+        "word-pack: form same: 70 pictures, 0 differ, by 0 points in all, in 0 of 7 places; the memory is the same, looked at 4 times",
+        "word-pack: form changed: 70 pictures, 70 differ, by 55720 points in all, in 7 of 7 places; the memory is the same, looked at 4 times",
+        "word-pack: form long: 70 pictures, 70 differ, by 55720 points in all, in 7 of 7 places; the memory is the same, looked at 4 times",
+        "word-pack: saveask same: 70 pictures, 0 differ, by 0 points in all, in 0 of 16 places; the memory is the same, looked at 4 times",
+        "word-pack: saveask changed: 70 pictures, 70 differ, by 262791 points in all, in 16 of 16 places; the memory is the same, looked at 4 times",
+        "word-pack: saveask long: 70 pictures, 70 differ, by 266221 points in all, in 16 of 16 places; the memory is the same, looked at 4 times",
+        "word-pack: erase same: 70 pictures, 0 differ, by 0 points in all, in 0 of 17 places; the memory is the same, looked at 4 times",
+        "word-pack: erase changed: 70 pictures, 70 differ, by 293300 points in all, in 17 of 17 places; the memory is the same, looked at 4 times",
+        "word-pack: erase long: 70 pictures, 70 differ, by 296730 points in all, in 17 of 17 places; the memory is the same, looked at 4 times",
+        "word-pack: plus same: 150 pictures, 0 differ, by 0 points in all, in 0 of 17 places; the memory is the same, looked at 8 times",
+        "word-pack: plus changed: 150 pictures, 150 differ, by 549105 points in all, in 17 of 17 places; the memory is the same, looked at 8 times",
+        "word-pack: plus long: 150 pictures, 150 differ, by 559036 points in all, in 17 of 17 places; the memory is the same, looked at 8 times",
+        "word-pack: exchange same: 140 pictures, 0 differ, by 0 points in all, in 0 of 15 places; the memory is the same, looked at 6 times",
+        "word-pack: exchange changed: 140 pictures, 133 differ, by 251902 points in all, in 15 of 15 places; the memory is the same, looked at 6 times",
+        "word-pack: exchange long: 140 pictures, 133 differ, by 267197 points in all, in 15 of 15 places; the memory is the same, looked at 6 times",
+        "word-pack: mode same: 250 pictures, 0 differ, by 0 points in all, in 0 of 3 places; the memory is the same, looked at 12 times",
+        "word-pack: mode changed: 250 pictures, 232 differ, by 554506 points in all, in 3 of 3 places; the memory is the same, looked at 12 times",
+        "word-pack: mode long: 250 pictures, 232 differ, by 632942 points in all, in 3 of 3 places; the memory is the same, looked at 12 times"
+      ],
+      "pin": [
+        "^text pack: ",
+        "^word-pack: "
+      ],
+      "timeout_s": 300,
+      "notes": "A pack's words on the panel of a weapon, a tech still to learn, the Form screen, the questions of the Save and Load screens, New Game +, the exchange's prompt and the battle mode's screen. 'same' is the verdict: an unedited export changes no picture. 'changed' and 'long' (other words, then words longer than their places) differ inside the places of tools/word_pack_check.py alone, and never in the game's memory; their counts are the port's own picture, not the cartridge's. 2027-01-01.",
+      "mutations": [
+        {
+          "file": "src/mods/wordpack.c",
+          "find": " || CtWordInPlaceOf(CT_LIST_LABEL_LINES, own, out, cap)",
+          "replace": "",
+          "why": "the Load screen's question stays the game's"
+        },
+        {
+          "file": "src/mods/wordpack.c",
+          "find": "k < m->line ? all : m->typed",
+          "replace": "m->typed",
+          "why": "the battle mode's first line goes back as the second is typed"
+        },
+        {
+          "file": "src/mods/wordpack.c",
+          "find": "if (k != CT_LIST_CONFIG || i >= CONFIG_NAMES) return l->room;",
+          "replace": "if (k == CT_LIST_CHAPTERS) return 1 << 20;\n  if (k != CT_LIST_CONFIG || i >= CONFIG_NAMES) return l->room;",
+          "why": "a chapter's title leaves its box"
+        }
+      ]
+    },
+    {
+      "name": "word-pack-words-in-the-shop",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/word_pack_check.py",
+        "shop",
+        "shopgear"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "saves/field_re/shop90.lakewram",
+        "tools/word_pack_check.py"
+      ],
+      "expect": [
+        "text pack: 4344 boxes of dialogue written, 0 in files already there left as they are",
+        "text pack: 1217 names and lines of the menus, the fights and the maps written, 0 in files already there; the data has not 27",
+        "word-pack: same: 1217 names and lines of the menus, the fights and the maps, 0 of them not the game's / 4344 boxes, 0 remarks",
+        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 0 boxes, 44 remarks",
+        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 3 boxes, 1222 remarks",
+        "word-pack: shop same: 560 pictures, 0 differ, by 0 points in all, in 0 of 8 places; the memory is the same, looked at 28 times",
+        "word-pack: shop changed: 560 pictures, 560 differ, by 545846 points in all, in 8 of 8 places; the memory is the same, looked at 28 times",
+        "word-pack: shop long: 560 pictures, 560 differ, by 545846 points in all, in 8 of 8 places; the memory is the same, looked at 28 times",
+        "word-pack: shopgear same: 420 pictures, 0 differ, by 0 points in all, in 0 of 10 places; the memory is the same, looked at 21 times",
+        "word-pack: shopgear changed: 420 pictures, 420 differ, by 1002339 points in all, in 10 of 10 places; the memory is the same, looked at 21 times",
+        "word-pack: shopgear long: 420 pictures, 420 differ, by 1031846 points in all, in 10 of 10 places; the memory is the same, looked at 21 times"
+      ],
+      "pin": [
+        "^text pack: ",
+        "^word-pack: "
+      ],
+      "timeout_s": 200,
+      "notes": "A pack's words in the shop: buying, selling, and the gear and the sheet of its equip part, which are cells of the screen's map. 'same' is the verdict: an unedited export changes no picture. 'changed' and 'long' (other words, then words longer than their places) differ inside the places of tools/word_pack_check.py alone, and never in the game's memory; their counts are the port's own picture, not the cartridge's. 2027-01-01.",
+      "mutations": [
+        {
+          "file": "src/mods/wordpack.c",
+          "find": "ctWordCells(cell + i, room, mine, 0);",
+          "replace": "ctWordCells(cell + i, (int)strlen(l->own), mine, 0);",
+          "why": "a label is cut to the letters of the game's"
+        },
+        {
+          "file": "src/render/menu_shop_pic.c",
+          "find": "(tile >= CT_MARK_TILES && h->words)",
+          "replace": "(0)",
+          "why": "the accents of the cells are not drawn"
+        },
+        {
+          "file": "src/mods/wordpack.c",
+          "find": "cells(&s->bg1[r][15], 16, 0);",
+          "replace": "{}",
+          "why": "the sheet's labels stay the game's"
+        },
+        {
+          "file": "src/mods/wordpack.c",
+          "find": " || (own[i - 1] >= '0' && own[i - 1] <= '9')",
+          "replace": "",
+          "why": "the G behind a sum of money stays the game's in the shop"
+        }
+      ]
+    },
+    {
+      "name": "word-pack-words-in-the-treasure-boxes",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/word_pack_check.py",
+        "chest",
+        "gold",
+        "found"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "tools/word_pack_check.py"
+      ],
+      "expect": [
+        "text pack: 4344 boxes of dialogue written, 0 in files already there left as they are",
+        "text pack: 1217 names and lines of the menus, the fights and the maps written, 0 in files already there; the data has not 27",
+        "word-pack: same: 1217 names and lines of the menus, the fights and the maps, 0 of them not the game's / 4344 boxes, 0 remarks",
+        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 0 boxes, 44 remarks",
+        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 3 boxes, 1222 remarks",
+        "word-pack: chest same: 288 pictures, 0 differ, by 0 points in all, in 0 of 2 places; the memory is the same, looked at 15 times",
+        "word-pack: chest changed: 288 pictures, 105 differ, by 40294 points in all, in 1 of 2 places; the memory is the same, looked at 15 times",
+        "word-pack: chest long: 288 pictures, 215 differ, by 186273 points in all, in 1 of 2 places; the memory is the same, looked at 15 times",
+        "word-pack: gold same: 148 pictures, 0 differ, by 0 points in all, in 0 of 2 places; the memory is the same, looked at 8 times",
+        "word-pack: gold changed: 148 pictures, 0 differ, by 0 points in all, in 0 of 2 places; the memory is the same, looked at 8 times",
+        "word-pack: gold long: 148 pictures, 128 differ, by 92886 points in all, in 1 of 2 places; the memory is the same, looked at 8 times",
+        "word-pack: found same: 138 pictures, 0 differ, by 0 points in all, in 0 of 2 places; the memory is the same, looked at 7 times",
+        "word-pack: found changed: 138 pictures, 35 differ, by 12668 points in all, in 1 of 2 places; the memory is the same, looked at 7 times",
+        "word-pack: found long: 138 pictures, 35 differ, by 12668 points in all, in 1 of 2 places; the memory is the same, looked at 7 times"
+      ],
+      "pin": [
+        "^text pack: ",
+        "^word-pack: "
+      ],
+      "timeout_s": 60,
+      "notes": "A pack's words in the three boxes of a treasure, and the new name of an item in a dialogue the pack does not have. In 'changed' the boxes stay the game's, so gold differs in none. 'same' is the verdict: an unedited export changes no picture. 'changed' and 'long' (other words, then words longer than their places) differ inside the places of tools/word_pack_check.py alone, and never in the game's memory; their counts are the port's own picture, not the cartridge's. 2027-01-01.",
+      "mutations": [
+        {
+          "file": "src/app/field_frames.c",
+          "find": "const int chest = fm->text.chest && fm->f.vm;",
+          "replace": "const int chest = 0;",
+          "why": "a treasure's box is not looked for"
+        },
+        {
+          "file": "src/mods/textpack.c",
+          "find": "its, itemInText(table == CHEST, ",
+          "replace": "its, itemInText(1, ",
+          "why": "an item's name in a dialogue is not found"
+        }
+      ]
+    },
+    {
+      "name": "word-pack-words-in-a-fight",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/word_pack_check.py",
+        "fight",
+        "lists"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.lakewram",
+        "tools/word_pack_check.py"
+      ],
+      "expect": [
+        "text pack: 4344 boxes of dialogue written, 0 in files already there left as they are",
+        "text pack: 1217 names and lines of the menus, the fights and the maps written, 0 in files already there; the data has not 27",
+        "word-pack: same: 1217 names and lines of the menus, the fights and the maps, 0 of them not the game's / 4344 boxes, 0 remarks",
+        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 0 boxes, 44 remarks",
+        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 3 boxes, 1222 remarks",
+        "word-pack: fight same: 1451 pictures, 0 differ, by 0 points in all, in 0 of 5 places; the memory is the same, looked at 73 times, 73 in a fight",
+        "word-pack: fight changed: 1451 pictures, 1426 differ, by 1618005 points in all, in 5 of 5 places; the memory is the same, looked at 73 times, 73 in a fight",
+        "word-pack: fight long: 1451 pictures, 1426 differ, by 1719739 points in all, in 5 of 5 places; the memory is the same, looked at 73 times, 73 in a fight",
+        "word-pack: lists same: 501 pictures, 0 differ, by 0 points in all, in 0 of 7 places; the memory is the same, looked at 25 times, 25 in a fight",
+        "word-pack: lists changed: 501 pictures, 501 differ, by 810302 points in all, in 7 of 7 places; the memory is the same, looked at 25 times, 25 in a fight",
+        "word-pack: lists long: 501 pictures, 501 differ, by 860808 points in all, in 7 of 7 places; the memory is the same, looked at 25 times, 25 in a fight"
+      ],
+      "pin": [
+        "^text pack: ",
+        "^word-pack: "
+      ],
+      "timeout_s": 300,
+      "notes": "A pack's words in a staged fight of three enemies and three members: commands, techs, items, targets and the message window, typed in the game's time. 'same' is the verdict: an unedited export changes no picture. 'changed' and 'long' (other words, then words longer than their places) differ inside the places of tools/word_pack_check.py alone, and never in the game's memory; their counts are the port's own picture, not the cartridge's. 2027-01-01.",
+      "mutations": [
+        {
+          "file": "src/app/field_fill.c",
+          "find": "CtFightWordsMessage(&P->host, CtBattleMsgItem());",
+          "replace": "CtFightWordsMessage(&fm->fight.host, CtBattleMsgItem());",
+          "why": "the message is written over the fight's own"
+        },
+        {
+          "file": "src/mods/fightwords.c",
+          "find": "if (code(r[COL_COLON]) == COLON &&",
+          "replace": "if (0 &&",
+          "why": "the list of items stays the game's"
+        },
+        {
+          "file": "src/mods/fightwords.c",
+          "find": "ctWordCells(r + COL_TECH + star, NAME - star, mine, TILES);",
+          "replace": "ctWordCells(r + COL_TECH, NAME, mine, TILES);",
+          "why": "a tech loses its star"
+        },
+        {
+          "file": "src/mods/fightwords.c",
+          "find": "under |= (covered >> s & 1) && ",
+          "replace": "under |= 0 && ",
+          "why": "a name half under a command's window stays the game's"
+        },
+        {
+          "file": "src/mods/fightwords.c",
+          "find": "typed >= all ? n : typed * n / all",
+          "replace": "n",
+          "why": "a message stands whole at once"
+        },
+        {
+          "file": "src/mods/fightwords.c",
+          "find": "  if (s_msg.live && step == 1) halfSent(count & 1 ? 0 : 1, s_msg.preset == 0x10);",
+          "replace": "  if (s_msg.live && step == 1) { halfSent(0, s_msg.preset == 0x10); halfSent(1, s_msg.preset == 0x10); }",
+          "why": "the message comes whole where the game sends half a frame"
+        }
+      ]
+    },
+    {
+      "name": "word-pack-words-at-a-fights-end",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/word_pack_check.py",
+        "won",
+        "fled"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.lakewram",
+        "tools/word_pack_check.py"
+      ],
+      "expect": [
+        "text pack: 4344 boxes of dialogue written, 0 in files already there left as they are",
+        "text pack: 1217 names and lines of the menus, the fights and the maps written, 0 in files already there; the data has not 27",
+        "word-pack: same: 1217 names and lines of the menus, the fights and the maps, 0 of them not the game's / 4344 boxes, 0 remarks",
+        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 0 boxes, 44 remarks",
+        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 3 boxes, 1222 remarks",
+        "word-pack: won same: 1361 pictures, 0 differ, by 0 points in all, in 0 of 5 places; the memory is the same, looked at 68 times, 34 in a fight",
+        "word-pack: won changed: 1361 pictures, 661 differ, by 655024 points in all, in 5 of 5 places; the memory is the same, looked at 68 times, 34 in a fight",
+        "word-pack: won long: 1361 pictures, 661 differ, by 816367 points in all, in 5 of 5 places; the memory is the same, looked at 68 times, 34 in a fight",
+        "word-pack: fled same: 1251 pictures, 0 differ, by 0 points in all, in 0 of 5 places; the memory is the same, looked at 63 times, 63 in a fight",
+        "word-pack: fled changed: 1251 pictures, 1224 differ, by 1601092 points in all, in 5 of 5 places; the memory is the same, looked at 63 times, 63 in a fight",
+        "word-pack: fled long: 1251 pictures, 1224 differ, by 1797660 points in all, in 5 of 5 places; the memory is the same, looked at 63 times, 63 in a fight"
+      ],
+      "pin": [
+        "^text pack: ",
+        "^word-pack: "
+      ],
+      "timeout_s": 300,
+      "notes": "A pack's words as a fight is won, with what it gives, a level and a tech learned, and as one is fled, refused first. 'same' is the verdict: an unedited export changes no picture. 'changed' and 'long' (other words, then words longer than their places) differ inside the places of tools/word_pack_check.py alone, and never in the game's memory; their counts are the port's own picture, not the cartridge's. 2027-01-01.",
+      "mutations": [
+        {
+          "file": "src/mods/fightwords.c",
+          "find": "c == CT_TAG_TECH ? CT_LIST_TECHS : c == CT_TAG_ENEMY ? CT_LIST_ENEMIES : CT_LIST_ITEMS",
+          "replace": "c == CT_TAG_TECH ? CT_LIST_ITEMS : c == CT_TAG_ENEMY ? CT_LIST_ENEMIES : CT_LIST_TECHS",
+          "why": "a tech and an item change places in a message"
+        },
+        {
+          "file": "src/mods/fightwords.c",
+          "find": "w.code[i] = 0;",
+          "replace": "",
+          "why": "of two numbers in a line the first stands twice"
+        },
+        {
+          "file": "src/mods/wordpack.c",
+          "find": "  if (l->named) return l->own(",
+          "replace": "  if (0) return l->own(",
+          "why": "a message names a tech otherwise than the list does"
+        }
+      ]
+    },
+    {
+      "name": "word-pack-names-on-the-world-map",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/word_pack_check.py",
+        "place",
+        "worldmap"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "saves/field_re/ow_w0.lakewram",
+        "tools/word_pack_check.py"
+      ],
+      "expect": [
+        "text pack: 4344 boxes of dialogue written, 0 in files already there left as they are",
+        "text pack: 1217 names and lines of the menus, the fights and the maps written, 0 in files already there; the data has not 27",
+        "word-pack: same: 1217 names and lines of the menus, the fights and the maps, 0 of them not the game's / 4344 boxes, 0 remarks",
+        "word-pack: changed: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 0 boxes, 44 remarks",
+        "word-pack: long: 1217 names and lines of the menus, the fights and the maps, 1210 of them not the game's / 3 boxes, 1222 remarks",
+        "word-pack: place same: 240 pictures, 0 differ, by 0 points in all, in 0 of 1 places; the memory is the same, looked at 12 times",
+        "word-pack: place changed: 240 pictures, 105 differ, by 28524 points in all, in 1 of 1 places; the memory is the same, looked at 12 times",
+        "word-pack: place long: 240 pictures, 105 differ, by 61975 points in all, in 1 of 1 places; the memory is the same, looked at 12 times",
+        "word-pack: worldmap same: 680 pictures, 0 differ, by 0 points in all, in 0 of 2 places; the memory is the same, looked at 34 times",
+        "word-pack: worldmap changed: 680 pictures, 487 differ, by 113182 points in all, in 2 of 2 places; the memory is the same, looked at 34 times",
+        "word-pack: worldmap long: 680 pictures, 487 differ, by 271047 points in all, in 2 of 2 places; the memory is the same, looked at 34 times"
+      ],
+      "pin": [
+        "^text pack: ",
+        "^word-pack: "
+      ],
+      "timeout_s": 60,
+      "notes": "A pack's names of places over the lead, walking on and off one and at once to another, and the label of the world's own map. 'same' is the verdict: an unedited export changes no picture. 'changed' and 'long' (other words, then words longer than their places) differ inside the places of tools/word_pack_check.py alone, and never in the game's memory; their counts are the port's own picture, not the cartridge's. 2027-01-01.",
+      "mutations": [
+        {
+          "file": "src/mods/mapwords.c",
+          "find": "  const int dx = (w->pen >> 1) - (ctTextWidth(g_font, line, (int)strlen(line)) >> 1);",
+          "replace": "  const int dx = 0;",
+          "why": "a name is not centred"
+        },
+        {
+          "file": "src/mods/mapwords.c",
+          "find": "  if (sent(&s_made, p, vram)) *w = s_made;",
+          "replace": "  *w = s_made;",
+          "why": "the old name turns the game's while the next one is written"
+        },
+        {
+          "file": "src/mods/mapwords.c",
+          "find": "  s_made.id = mem[BR_MSG_ID];",
+          "replace": "  s_made.id = mem[WR_PLACE_NAME_ID];",
+          "why": "the name is the one of the place under the lead, not the one shown"
+        },
+        {
+          "file": "src/mods/mapwords.c",
+          "find": "    uint8_t* const to = ",
+          "replace": "    ((uint8_t*)vram)[p->vram + c * TILE + r * 2] = (uint8_t)v;\n    uint8_t* const to = ",
+          "why": "the name is written into the game's video memory"
         }
       ]
     },
@@ -64644,7 +65286,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 903 check(s) read 317 state file(s): 252 made by recipes, 65 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 910 check(s) read 317 state file(s): 252 made by recipes, 65 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -71882,7 +72524,7 @@
         "saves/battle_re/forest_holdleft_pre.state"
       ],
       "note_pass": "a fled fight, 301 pictures in a row: the sprites and the strip are a frame older than the mosaic and the bands, as the cartridge's NMI uploads them -- every picture but one is the cartridge's at one lag",
-      "notes": "A FIGHT'S PICTURE HAS TWO LATENCIES (disasm/notes/battle_picture_lags.md). The battle NMI's CD/08B4 `JSL C1/0009` = `JML CF/E300` DMAs the OAM mirror $00:0700 x $220 (CF/E300-E330) and the strip's posted image (CF/E334-E3C0) at the head of every frame -- the mirror as the frame service's compose filled it (CF/E778 `JSR CF/E83A`, after the stepper CF/EFAF and the action's engines, before the frame's main-loop iteration) -- while the registers HDMA feeds from the shadows the service writes on line 64 (the mosaic `$BE9A`, the bands' contents, the effect layer's) are read in the frame itself. Measured on the rule's cartridge, the forest recipe's twin: a walker's foot of row r is in picture r + 2, a pose the main loop sets in r + 3, the OBJ fade page's step in r + 2, the mosaic in r + 1 below the cut. The port drew the combatants, their fade and the strip from the frame's own state, a frame (a pose: two) AHEAD of what it latched or read by the line: 51 of these 301 pictures fitted another lag or none -- every frame a Hetake stepped under the 'Ran away' box, and from f1000 every other frame (the OBJ palettes' step against the mosaic). battle.c copies the fight's state where the ROM composes (battleOamCompose), hands it over at the next NMI head with the frame's feet (battleOamUpload), and field.c draws the combatants from it (CtBattleOamShown) and the strip's image from the frame before (g_bStripShown). This check compares EVERY whole picture of f840-f1140 at ONE lag: re-pin only with every frame it loses explained against the cartridge. (CD/088D's gates on the upload -- `$CE0F`, `$CD02` -- are the strip upload's own, battle_hud_upload_pipeline.md; no frame of this span has either set.) ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== MUTATION [0] RE-TARGETED 2026-12-31 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] RE-TARGETED 2026-12-31 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
+      "notes": "A FIGHT'S PICTURE HAS TWO LATENCIES (disasm/notes/battle_picture_lags.md). The battle NMI's CD/08B4 `JSL C1/0009` = `JML CF/E300` DMAs the OAM mirror $00:0700 x $220 (CF/E300-E330) and the strip's posted image (CF/E334-E3C0) at the head of every frame -- the mirror as the frame service's compose filled it (CF/E778 `JSR CF/E83A`, after the stepper CF/EFAF and the action's engines, before the frame's main-loop iteration) -- while the registers HDMA feeds from the shadows the service writes on line 64 (the mosaic `$BE9A`, the bands' contents, the effect layer's) are read in the frame itself. Measured on the rule's cartridge, the forest recipe's twin: a walker's foot of row r is in picture r + 2, a pose the main loop sets in r + 3, the OBJ fade page's step in r + 2, the mosaic in r + 1 below the cut. The port drew the combatants, their fade and the strip from the frame's own state, a frame (a pose: two) AHEAD of what it latched or read by the line: 51 of these 301 pictures fitted another lag or none -- every frame a Hetake stepped under the 'Ran away' box, and from f1000 every other frame (the OBJ palettes' step against the mosaic). battle.c copies the fight's state where the ROM composes (battleOamCompose), hands it over at the next NMI head with the frame's feet (battleOamUpload), and field.c draws the combatants from it (CtBattleOamShown) and the strip's image from the frame before (g_bStripShown). This check compares EVERY whole picture of f840-f1140 at ONE lag: re-pin only with every frame it loses explained against the cartridge. (CD/088D's gates on the upload -- `$CE0F`, `$CD02` -- are the strip upload's own, battle_hud_upload_pipeline.md; no frame of this span has either set.) ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== MUTATION [0] RE-TARGETED 2026-12-31 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] RE-TARGETED 2026-12-31 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] RE-TARGETED 2027-01-01 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
           "file": "src/app/field_fill.c",
@@ -71892,8 +72534,8 @@
         },
         {
           "file": "src/app/field_frames.c",
-          "find": "    CtBattleHudRender(fm->fb, bs2, g_fightPic.strip);   // (the image the NMI uploaded)",
-          "replace": "    CtBattleHudRender(fm->fb, bs2, CtBattleStripVram(&fm->fight.host));   /* MUT: the strip's image of this fm->frame's end */",
+          "find": "    CtBattleHudRender(fm->fb, bs2, g_fightPic.strip, g_fightPic.words);   // (the image the NMI uploaded)",
+          "replace": "    CtBattleHudRender(fm->fb, bs2, CtBattleStripVram(&fm->fight.host), g_fightPic.words);   /* MUT: the strip's image of this fm->frame's end */",
           "why": "CF/E334-E3C0 uploads the strip's posted image with the OAM, at the next frame's head: the strip repainted by the run-off's first menu pass shows a frame after the pass"
         }
       ]
@@ -73746,8 +74388,8 @@
         },
         {
           "file": "src/render/host_text.c",
-          "find": "py = 4 + ry, b = 11 - rx;",
-          "replace": "py = 3 + ry, b = 11 - rx;   /* MUT: a row up */",
+          "find": ": 4 + ry, b = 11 - rx;",
+          "replace": ": 3 + ry, b = 11 - rx;   /* MUT: a row up */",
           "why": "a glyph's twelve rows start on the strip's row 4 (23 px)"
         }
       ]
@@ -75227,8 +75869,8 @@
         },
         {
           "file": "src/core/menu/menu_equip.c",
-          "find": "    if (eq[i]) CtMenuItemName(h->rom, h->romLen, eq[i], o->gear[i], sizeof o->gear[i]);",
-          "replace": "    if (eq[i] && !CtMenuItemName(h->rom, h->romLen, eq[i], o->gear[i], sizeof o->gear[i])) snprintf(o->gear[i], sizeof o->gear[i], \"%02X\", eq[i]);  /* MUT */",
+          "find": "    if (eq[i]) CtMenuItemName(h->rom, h->romLen, eq[i], o->gear[i], 16);",
+          "replace": "    if (eq[i] && !CtMenuItemName(h->rom, h->romLen, eq[i], o->gear[i], 16)) snprintf(o->gear[i], sizeof o->gear[i], \"%02X\", eq[i]);  /* MUT */",
           "why": "an empty slot's blank name printed as its id in hex"
         }
       ],

@@ -4,6 +4,7 @@
 #include <string.h>
 #include <limits.h>
 #include "rom_tables.h"
+#include "bank7f_ram.h"
 #include "battle_ram.h"
 #include "romview.h"
 #include "battle.h"
@@ -1058,6 +1059,7 @@ const uint8_t* CtBattleMsgWindowRows(void) {
   if (!made) { battleMsgWindowImageAt(rows); made = 1; }
   return rows;
 }
+int CtBattleMsgItem(void) { return g_btMsg7F[B7_TEXT_ARGS]; }
 void battleSysMsgPost(CtBattleHost* h, uint8_t id) {
   uint8_t* s = h->mem;
   if (s[BR_NAME_BOX_UP] | s[BR_NAME_BOX_UP + 1]) return;                           // D0310 (16-bit X: an enemy name box is up -> refused)

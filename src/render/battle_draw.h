@@ -9,7 +9,7 @@
 #include "frame.h"
 
 // ---- The drawers ----
-void CtBattleHudRender(uint8_t* fb, const uint8_t* mem, const uint8_t* vram);          // the HUD strip, from its VRAM image
+void CtBattleHudRender(uint8_t* fb, const uint8_t* mem, const uint8_t* vram, int marks);   // the HUD strip, from its VRAM image
 void battleResultsRender(uint8_t* fb, const CtBattleHost* h, const uint8_t* font, const uint8_t* rom, long romLen);
 void battleMosaicApply(uint8_t* fb, int W, int vx, const uint8_t* above, uint8_t* pre, const uint8_t* size, const int16_t* src);
 void battleMosaicArenaRows(const uint8_t* band);

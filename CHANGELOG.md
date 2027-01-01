@@ -18,7 +18,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - A pack can hold sound effects too: a WAV file for each of the game's 379, outside the fights and in them. *Export the sound effects*, in
   the options, writes the game's own to start from, with a list.
 - A pack can hold the dialogue: text files shown in the game's boxes in place of its words, with accented letters, in the time the
-  game's own take. *Export the dialogue*, in the options, writes the game's 4,341 boxes to start from.
+  game's own take. *Export the texts*, in the options, writes the game's 4,344 boxes to start from, the treasures' included.
+- A pack can hold the game's other words too: the names of items, techs, enemies and places, their descriptions, the messages of a
+  fight and every word of the menus, 1,217 in nine files, accents included. What does not fit its place is cut, and `--pack-check`
+  says so. Nothing but the picture changes.
 
 ### Audio
 - With *The music keeps its voices* on, the music could lose a few notes when the game asked again for the song already playing.
@@ -28,7 +31,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   world map no longer live beside the window and the controller. Nothing looks or plays differently.
 - The game no longer carries the emulator it is checked against. F5 and F9 work as before; of a debug snapshot made with
   `CT_AUDIO_SPC=ref`, the sound is not restored any more.
-- A guide for who wants to change the game, docs/MODDING.md: 137 questions, each with the pack or the option that does it, or the place in
+- A guide for who wants to change the game, docs/MODDING.md: 138 questions, each with the pack or the option that does it, or the place in
   the code.
 
 ## [1.0.0] - 2027-01-01

@@ -94,4 +94,7 @@ void CtMenuAtbSelFill(const CtMenuHost* h, int row, CtFrameAtbSel* f) {
   for (int r = 0; r < CT_ATBSEL_ROWS; r++)
     for (int col = 0; col < 32; col++) f->cell[r][col] = (uint16_t)asW16(MR_BG3_MAP_BUF + (CT_ATBSEL_ROW0 + r) * 64 + col * 2);
   memcpy(f->chars, asV3, sizeof f->chars);
+  f->textId = asW[BR_MSG_ID]; f->line = asW[MR_TYPEWRITER_CELL_OFFSET] >= 0x80;   // (C2/FAC2's group of 64 bytes a row)
+  f->typed = asW[MR_TYPEWRITER_STRIP_GEN_SEEN];                    // what C2/FAE9 has laid of the line, 0 after a newline
+  f->words[0][0] = f->words[1][0] = 0;
 }

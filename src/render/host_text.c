@@ -124,14 +124,15 @@ int ctTextWidth(const uint8_t* font, const char* s, int n) {
   }
   return w;
 }
-// A letter with its accent, or turned (host_text.h CT_MARKS): the accent over the letter's first row, in the letter's own tones,
-// a row between them; an i gives its dot up.
-static int drawMarked(uint8_t* fb, const uint8_t* font, int c, int mark, int x, int y, const CtFramePalette* pal) {
+// A letter with its accent, or turned (marks8.h): the accent over the letter's first row, in the letter's own tones, a row between
+// them; an i gives its dot up. Its rows -4 to 11 are two letters of the font's form in `own`, eight rows each, the second's from
+// row 4; 0 = the font has no such letter.
+enum { MARKED_FONT = FONT_GLYPHS + 2 * 48 };
+static int markedGlyphs(const uint8_t* font, int c, int mark, uint8_t own[MARKED_FONT]) {
   static const char* const SHAPE[8][2] = { { "3..", ".33" }, { "..3", "33." }, { ".33.", "3..3" }, { ".3.3", "3.3." }, { "3.3", "3.3" }, { "33", "33" },
                                            { ".3", "33" }, { "3..3", ".33." } };
-  static uint8_t own[FONT_GLYPHS + 48 * FONT_GLYPHS];
   const int gi = cGlyph(c);
-  if (gi < 0) return cDrawGlyph(fb, font, gi, x, y, pal);
+  if (gi < 0) return 0;
   int px[16][12] = { { 0 } }, top = -1;                      // (rows -4 to 11)
   const uint8_t* g = font + FONT_GLYPHS + gi * 48;
   for (int r = 0; r < 12; r++) for (int k = 0; k < 12; k++) {
@@ -151,17 +152,22 @@ static int drawMarked(uint8_t* fb, const uint8_t* font, int c, int mark, int x, 
           if (Y >= 0 && Y < 16 && X >= 0 && X < 12 && (pass || !px[Y][X])) px[Y][X] = pass ? 3 : 1;
         }
   }
-  for (int half = 0; half < 2; half++) {                     // (the sixteen rows as two letters of the font's form)
-    uint8_t* to = own + FONT_GLYPHS;
-    memset(to, 0, 48);
+  memset(own, 0, MARKED_FONT);
+  for (int half = 0; half < 2; half++) {
+    uint8_t* to = own + FONT_GLYPHS + half * 48;
     for (int r = 0; r < 8; r++) for (int k = 0; k < 12; k++) {
       const int v = px[half * 8 + r][k], b = 11 - k;
       if (v & 1) to[r * 4 + (b >> 3)] |= (uint8_t)(1 << (b & 7));
       if (v & 2) to[r * 4 + 2 + (b >> 3)] |= (uint8_t)(1 << (b & 7));
     }
-    cDrawGlyph(fb, own, 0, x, y - 4 + half * 8, pal);
   }
-  return cGlyphW(font, gi);
+  return 1;
+}
+static int drawMarked(uint8_t* fb, const uint8_t* font, int c, int mark, int x, int y, const CtFramePalette* pal) {
+  uint8_t own[MARKED_FONT];
+  if (!markedGlyphs(font, c, mark, own)) return cDrawGlyph(fb, font, cGlyph(c), x, y, pal);
+  for (int half = 0; half < 2; half++) cDrawGlyph(fb, own, half, x, y - 4 + half * 8, pal);
+  return cGlyphW(font, cGlyph(c));
 }
 // The dialogue box: full width, 72 px tall, at the top or the bottom by the script's opcode; four 16 px lines a page,
 // and a page clears (the typewriter C0/2126, line cursor $0131). disasm/notes/textbox.md.
@@ -429,20 +435,23 @@ static int tbBg3Clip(const CtFrameTextBox* tb) {
 void CtTextLineChars(uint16_t out[CT_TEXT_LINE_WORDS], const uint8_t* font, const char* s, int len, int pos, int n) {
   memset(out, 0, 0x200 * sizeof out[0]);
   if (!font || !s || pos < 0) return;
-  int x = TB_X0, shown = 0;
+  int x = TB_X0, shown = 0, mark = 0;
   for (int i = pos; i < len && shown < n; i++) {
-    char c = s[i];
+    char c = s[i]; uint8_t own[MARKED_FONT];
+    if (ctTextIsMark((unsigned char)c)) { mark = (unsigned char)c; continue; }
     if (c == '\n' || TB_PGBRK(c)) break;
     if (c == TB_IND) { x += 4; continue; }
     shown++;
     if (c == ' ') { x += 4; continue; }
     int gi = cGlyph((unsigned char)c);
     if (gi < 0) { x += 5; continue; }
-    const uint8_t* g = font + FONT_GLYPHS + gi * 48;
-    for (int ry = 0; ry < 12; ry++)
+    const int two = mark && markedGlyphs(font, (unsigned char)c, mark, own);   // (an accent's rows are the strip's first four)
+    const uint8_t* g = two ? own + FONT_GLYPHS : font + FONT_GLYPHS + gi * 48;
+    mark = 0;
+    for (int ry = 0; ry < (two ? 24 : 12); ry++)
       for (int rx = 0; rx < 12; rx++) {
-        int px = x + rx, py = 4 + ry, b = 11 - rx;
-        if (px >= 256) break;
+        int px = x + rx, py = two ? ry % 12 + ry / 12 * 8 : 4 + ry, b = 11 - rx;
+        if (px >= 256 || py >= 16) break;
         int v = (((g[ry * 4] | (g[ry * 4 + 1] << 8)) >> b) & 1) | ((((g[ry * 4 + 2] | (g[ry * 4 + 3] << 8)) >> b) & 1) << 8);
         out[((px >> 7) * 0x20 + (py >> 3) * 0x10 + ((px >> 3) & 15)) * 8 + (py & 7)] |= (uint16_t)(v << (7 - (px & 7)));
       }
@@ -617,7 +626,7 @@ const uint8_t* menuFontC2 = NULL;
 // 1 = shadow, 2 = anti-alias, 3 = white body -- so the drop shadow is part of the glyph.
 static void drawFontGlyphP(const uint8_t* font, uint8_t* fb, int code, int x, int y, const uint8_t pal[4][3]) {
   if (!font) return;
-  const uint8_t* g = font + (code & 0xFF) * 16;
+  uint8_t own[16]; const uint8_t* g = CtMarkTile(font, code, own);
   for (int yy = 0; yy < 8; yy++) {
     int b0 = g[yy * 2], b1 = g[yy * 2 + 1];
     for (int xx = 0; xx < 8; xx++) {
@@ -671,6 +680,13 @@ int mVwfWidth(const char* s) {
 }
 void mVwfDraw(uint8_t* fb, const char* s, int x, int y, const uint8_t tone[4][3]) {
   if (!g_font) return;
-  for (; *s; s++)
-    x += (*s == ' ') ? 4 : cDrawGlyphP(fb, g_font, cGlyph((unsigned char)*s), x, y, tone);
+  for (int mark = 0; *s; s++) {
+    const int c = (unsigned char)*s; uint8_t own[MARKED_FONT];
+    if (ctTextIsMark(c)) { mark = c; continue; }             // (a pack's words: marks8.h)
+    if (mark && markedGlyphs(g_font, c, mark, own)) {
+      for (int half = 0; half < 2; half++) cDrawGlyphP(fb, own, half, x, y - 4 + half * 8, tone);
+      x += cGlyphW(g_font, cGlyph(c));
+    } else x += c == ' ' ? 4 : cDrawGlyphP(fb, g_font, cGlyph(c), x, y, tone);
+    mark = 0;
+  }
 }

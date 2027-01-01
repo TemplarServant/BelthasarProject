@@ -120,7 +120,7 @@ static void mTechColumnSlide(const CtMenuHost* h, uint8_t* fb, const CtFrameTech
 static void mTechRow(const CtMenuHost* h, uint8_t* fb, const CtFrameTechRow* r, int y) {
   mDim = r->dim ? 2 : r->usable ? 3 : 0;
   if (r->magic) mCodeAt(h, fb, 0x2F, 144, y);
-  mText(h, fb, r->name, r->magic ? 152 : 144, y);
+  mTextRaw(h, fb, r->name, r->magic ? 152 : 144, y);
   mDim = 0;
 }
 // The Tech screen, its background too.

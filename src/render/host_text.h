@@ -5,6 +5,7 @@
 #include "field_canvas.h"
 #include "frame.h"
 #include "assets.h"   // CtAssets
+#include "marks8.h"   // the accents of a pack's words
 
 // Font blob v2: [84 advance widths] + per glyph 12 rows x {plane0 u16 LE, plane1 u16 LE},
 // bits 11..0 = pixels left..right (the full 12px VWF incl. wide m/w/M/W; widths = the ROM
@@ -66,12 +67,6 @@ extern uint8_t menuFontC2Buf[256 * 16];
 extern const uint8_t* menuFontC2;
 
 int tbConvert(const char* s, int len, char* out, int cap);
-// The accents a pack's words have (src/mods/textpack.c), which the game's font has not: a code of its own before the letter it
-// stands on, drawn with it and never counted. CT_MARKS: grave, acute, circumflex, tilde, diaeresis, ring, cedilla, caron. The
-// last code turns the letter upside down.
-#define CT_MARKS "gactdr,v"
-enum { CT_MARK_FIRST = 0x80, CT_MARK_TURNED = 0x88 };
-static inline int ctTextIsMark(int c) { return c >= CT_MARK_FIRST && c <= CT_MARK_TURNED; }
 int ctTextHas(int c);                                              // 1 = the font has the letter
 int ctTextWidth(const uint8_t* font, const char* s, int n);        // in points, as the box draws it
 int tbStripPauses(char* s, int len, int* pausePos, int* pauseArg, int* nPause, int* autoEnd);

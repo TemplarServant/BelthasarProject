@@ -279,7 +279,7 @@ void CtMenuTechFill(const CtMenuHost* h, const CtMenuTechState* s, CtFrameTechMe
                 && CtMenuTechFieldUsable(h->mem, s->charId, tids[k]);
     // C2/BDD9-BDE6: Y = $15C4 + techId * 11, `LDA #CC0B / JSR C2/EF65` -- the record's eleven cells as they stand, so a
     // magic tech's leading 2F (the star) is drawn in cell 0 and its name starts a cell to the right; EF is the pad.
-    CtMenuTechName(h->rom, h->romLen, tids[k], r->name, sizeof r->name);
+    CtMenuTechName(h->rom, h->romLen, tids[k], r->name, 12);
     r->magic = mnuRom((long)ROM_TECH_NAMES + (long)tids[k] * ROM_ITEM_STRIDE) == 0x2F;
   }
   // The hand: on a party panel (the char select, where the list is a preview), on the highlighted row, or on the
@@ -290,9 +290,9 @@ void CtMenuTechFill(const CtMenuHost* h, const CtMenuTechState* s, CtFrameTechMe
   // The description bar: C2/BE33 (the tech's string, $0DC5 = 5344, one character a step) or C2/BE16 (the tab name $76 +
   // tab, $0DC5 = 5356, ten a step: $0DC9), both through the VWF (C2/FA49). The ink lands at x = ($0DC5 - ($0DC5 &
   // FFC0)) * 4 + 8: 24 and 96. `barId` = $0D77, `barN` = the characters typed so far. menu2_tech_screen.md.
-  if (!s->noList && s->barN > 0 && CtMenuTechDesc(h->mem, s->barId, f->bar, sizeof f->bar)) {
-    if (s->barN < (int)sizeof f->bar) f->bar[s->barN] = 0;
-    f->barX = s->barX;
+  if (!s->noList && s->barN > 0 && CtMenuTechDesc(h->mem, s->barId, f->bar, CT_TECH_DESC_CAP)) {
+    if (s->barN < CT_TECH_DESC_CAP) f->bar[s->barN] = 0;
+    f->barX = s->barX; f->barId = s->barId;
   }
   if (s->scrollbar) CtMenuScrollbarFill(h->mem, &f->scrollbar);
 }

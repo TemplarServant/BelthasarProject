@@ -999,7 +999,8 @@ void CtMenuShopFill(const CtMenuHost* h, const CtMenuShop* s, CtFrameShop* f) {
   memcpy(f->bg1, s->v1, sizeof f->bg1);
   memcpy(f->bg3, s->v3, sizeof f->bg3);
   // The description (C2/F2F3 -> C2/FA49; mShopDesc / mShopDescTick): as many characters as the string task has typed.
-  if (s->descCur && s->descN > 0 && mItemDesc(s->descCur, f->desc, sizeof f->desc) && s->descN < (int)strlen(f->desc))
+  f->descId = s->descCur;
+  if (s->descCur && s->descN > 0 && mItemDesc(s->descCur, f->desc, CT_MENU_DESC_CAP) && s->descN < (int)strlen(f->desc))
     f->desc[s->descN] = 0;
   for (int k = 0; k < s->nRoster && k < 7; k++) {                                // the party (C2/DC1E)
     CtFrameShopMember* m = &f->member[k];

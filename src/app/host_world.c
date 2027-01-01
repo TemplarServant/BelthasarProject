@@ -29,6 +29,7 @@
 #include "menu_ram.h"
 #include "battle_ram.h"
 #include "game_frame.h"
+#include "mapwords.h"   // a pack's words on the overworld, a mod
 
 enum { OW_FILL_DEFAULT = 1 };                                         // (600 A.D.: world 1)
 
@@ -412,6 +413,7 @@ void owFrameFill(CtFrameWorld* fr, const World* w, const CtFrameWindows* win, co
   fr->view[CT_WORLD_VIEW_TOP]    = (CtFrameWorldView){ .land = ld, .W = fr->W, .X0 = X0, .y0 = -top, .band = 1 };
   fr->view[CT_WORLD_VIEW_BOTTOM] = (CtFrameWorldView){ .land = ld, .W = fr->W, .X0 = X0, .y0 = fr->H - CAMH - top, .band = 1 };
   if (fr->kind == CT_WORLD_GAUGE || fr->kind == CT_WORLD_MAP) owFrameM7Fill(&fr->m7, w, fr->kind == CT_WORLD_GAUGE, fr->pal);
+  CtMapWords(fr, w->wram, w->vram);
 }
 
 // The lead's pose on this frame's picture, once a frame before the first compose: the lead block's own descriptor (C2/3404's

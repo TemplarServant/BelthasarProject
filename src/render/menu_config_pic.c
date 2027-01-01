@@ -8,6 +8,7 @@
 #include "tables/menu_chrome.h"       // the window cells and the menu's colours
 #include "tables/menu_loader.h"       // the bar's name colours (ctLoaderVwfTone)
 #include "tables/menu_configgrid.h"   // the icon grid: 10 setting icons + checkboxes + speed faces (RGBA)
+#include "marks8.h"
 #include "menu_priv.h"
 
 // Draw a "12345678" number strip (n digits, 8 px pitch) at (sx,sy): all in the light dim ramp (drawGlyphDim2), then
@@ -26,7 +27,7 @@ static const uint8_t* const cfgIcon[10] = {
 void mBarVwf(const CtMenuHost* h, uint8_t* fb, const char* s, int x, int y,
                     const uint8_t tone[4][3]) {
   if (h->vwfDraw) { h->vwfDraw(fb, s, x, y, tone); return; }
-  mText(h, fb, s, x, y);            // no VWF on this host -> the 8x8 menu font
+  mTextRaw(h, fb, s, x, y);         // no VWF on this host -> the 8x8 menu font
 }
 // The columns of each line that the ribbon's window 2 keeps out of the colour math (C2/9B92, the table at FF/BAAA): its
 // command box, x 64..191 on lines 96..143. 0 without the ROM. menu2_config_toggles.md.
@@ -133,6 +134,7 @@ void CtMenuDrawAtbSel(const CtMenuHost* host, uint8_t* fb, const CtFrameAtbSel* 
   // BG1: the string's cells at the VOFS of $FF:BA1B's HDMA (lines 0-79 FFFF, then 0003).
   static uint16_t map[32][32];
   asBg1Map(h, map);
+  for (int r = 0; h->words && r < 32; r++) h->words->cells(map[r], 32, 0);   // (a pack's words: its two rows)
   for (int y = 0; y < MH; y++) {
     int L = y + 1, line = (L + (L < 80 ? -1 : 3)) & 0xFF;
     for (int col = 0; col < 32; col++) {
@@ -151,8 +153,9 @@ void CtMenuDrawAtbSel(const CtMenuHost* host, uint8_t* fb, const CtFrameAtbSel* 
           long g = ROM_ATBSEL_LABEL_TILES + 16L * (t - 0x1A4);
           int p0 = CtRomByte(h->rom, h->romLen, g + 2 * gy), p1 = CtRomByte(h->rom, h->romLen, g + 2 * gy + 1), bit = 7 - gx;
           v = ((p0 >> bit) & 1) | (((p1 >> bit) & 1) << 1);
-        } else if (t < 0x100 && h->menuFont2bpp) {                // the menu font (C2/968D), the low planes
-          const uint8_t* g = h->menuFont2bpp + t * 16;
+        } else if ((t < 0x100 || t >= CT_MARK_TILES) && h->menuFont2bpp) {   // the menu font (C2/968D), the low planes; its letters with an accent
+          uint8_t own[16];
+          const uint8_t* g = CtMarkTile(h->menuFont2bpp, t, own);
           int bit = 7 - gx;
           v = ((g[2 * gy] >> bit) & 1) | (((g[2 * gy + 1] >> bit) & 1) << 1);
         }
@@ -166,10 +169,14 @@ void CtMenuDrawAtbSel(const CtMenuHost* host, uint8_t* fb, const CtFrameAtbSel* 
   }
   // OBJ: the hand on the row.
   if (f->hand.on) mHandCursor(h, fb, f->hand.x, f->hand.y);
-  // BG3 (priority 1): the description at VOFS 1.
+  // BG3 (priority 1): the description at VOFS 1, or a pack's words in its lines' places (from column 5, four rows into the tiles).
+  uint8_t tone[4][3];
+  for (int v = 0; v < 4; v++) asRgb(h, 0x3F9C78L, v, tone[v]);
+  for (int l = 0; l < 2; l++) if (f->words[l][0]) mBarVwf(h, fb, f->words[l], 40, (CT_ATBSEL_ROW0 + 2 * l) * 8 + 2, tone);
   for (int y = 0; y < MH; y++) {
     int line = (y + 2) & 0xFF, r = line >> 3;
     if (r < CT_ATBSEL_ROW0 || r >= CT_ATBSEL_ROW0 + CT_ATBSEL_ROWS) continue;
+    if (r < CT_ATBSEL_ROW0 + 4 && f->words[(r - CT_ATBSEL_ROW0) >> 1][0]) continue;
     for (int col = 0; col < 32; col++) {
       int e = f->cell[r - CT_ATBSEL_ROW0][col], t = e & 0x3FF;
       long o = 16L * (t - 0x100);

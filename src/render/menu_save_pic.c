@@ -37,7 +37,7 @@ static void saveBlit16(uint8_t* fb, const uint32_t blob[16][16], int x0, int y0)
 // host has no VWF. vwf_engine.md.
 static void saveVwf(const CtMenuHost* h, uint8_t* fb, const char* s, int x0, int y) {
   if (!*s) return;
-  if (!h->vwfWidth || !h->vwfDraw) { mText(h, fb, s, x0, y); return; }
+  if (!h->vwfWidth || !h->vwfDraw) { mTextRaw(h, fb, s, x0, y); return; }
   h->vwfDraw(fb, s, x0, y, ctLoaderVwfTone);
 }
 // The bottom windows, with the era at line `y`: 140 on the Save screen, 149 on the load screen (the same fields and x,
@@ -59,15 +59,16 @@ static void saveSummary(const CtMenuHost* h, uint8_t* fb, const CtFrameSaveSumma
   mNumR(h, fb, s->saveNo, 104, y + 52);                              //   number right-aligned at col 12
   }
   if (s->ask & 1) {                                                  // C2/E862-E879: BG3 rows 19-20 and 21-22, col 4, over BG1
-    saveVwf(h, fb, CT_LOADER_ASK1, 32, y + 16);
-    saveVwf(h, fb, CT_LOADER_ASK2, 32, y + 32);
+    char word[CT_WORD_LINE];
+    saveVwf(h, fb, mLabel(h, CT_LOADER_ASK1, word, sizeof word), 32, y + 16);
+    saveVwf(h, fb, mLabel(h, CT_LOADER_ASK2, word, sizeof word), 32, y + 32);
   }
   if (!s->on) return;
   for (int j = 0, py = y - 4; j < 3; j++) {                          // the party: BG1 rows 17-18 / 20-21 / 23-24
     const CtFrameSaveMember* c = &s->member[j];
     if (!c->on) continue;                                            // C2/D41B: no one there, and the next one takes the line
     if (c->charId < 7) saveBlit16(fb, ctLoaderIcon[c->charId], 120, py);   // BG1 cols 15-16 (C2/D481 reads on past its seven)
-    mText(h, fb, c->name, 144, py);
+    mTextRaw(h, fb, c->name, 144, py);
     mText(h, fb, "LV", 192, py);       mStatCap(h, fb, c->lv, 7, 232, py);   // string 17: cap 7
     mText(h, fb, "HP", 144, py + 8);   mNumR(h, fb, c->hp, 184, py + 8);
     mText(h, fb, "MP", 192, py + 8);   mNumR(h, fb, c->mp, 232, py + 8);

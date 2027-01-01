@@ -267,6 +267,7 @@ void fieldMenuShellFrame(FieldMain* fm) {
   g_frame.kind = CT_FRAME_MENU;
   frameDraw(fm);
   fieldMenuDrawDone(fm, &mh);
+  frameDumps(fm);                                            // (a probe's, of a menu's frames too)
   menuHoldsStep(&fm->menu);
   // Debug: CT_MENUSHOT=<out.raw> dumps the composed menu frame ([u32 w][u32 h][RGB], fb.py format)
   // at menu frame CT_MENUSHOT_AT (default 20), for comparison with the oracle's menu captures.
