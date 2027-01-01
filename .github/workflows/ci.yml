@@ -107,6 +107,9 @@ jobs:
                 -DCT_XLAT_NO_GWARP -DCT_AUDIO_SPC_DEFAULT=1 -DCT_DATAFREE "$f" || rc=1
           done
           exit $rc
+      - name: Every header compiles by itself
+        if: runner.os == 'Linux'
+        run: python3 tools/header_check.py
 
       - name: The suite's ROM-free checks
         id: suite

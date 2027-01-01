@@ -2,6 +2,7 @@
 // Private to the Belthasar program; needs field_main.h (FieldMain) before it.
 #ifndef CT_FIELD_FRAMES_H
 #define CT_FIELD_FRAMES_H
+#include "field_main.h"   // FieldMain
 
 void fieldLockOracleFrame(FieldMain* fm);
 void fieldTalkFrame(FieldMain* fm);

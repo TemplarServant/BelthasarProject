@@ -71,6 +71,7 @@
 #include "field_frameloop.h"
 #include "field_fill.h"
 #include "field_ram.h"
+#include "field_snapshot.h"   // F5 / F9
 #include "battle_ram.h"
 #include "menu_ram.h"
 

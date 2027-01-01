@@ -153,7 +153,7 @@ void fieldPadTest(int inOptions) {
   if (strcmp(was, now)) { printf("[pads] f%d %s\n", frameNo, now); fflush(stdout); snprintf(was, sizeof was, "%s", now); }
 }
 
-uint16_t fieldLockInputBits(int scripted, int dx, int dy, int a, int b, int st, int x, int frameNo) {
+uint16_t fieldPadSerialBits(int scripted, int dx, int dy, int a, int b, int st, int x, int frameNo) {
   uint16_t ob = fieldKeyPad();
   if (scripted) {                                 // headless drive, on top (kb is all-zero there)
     if (dx > 0) ob |= 0x080; else if (dx < 0) ob |= 0x040;

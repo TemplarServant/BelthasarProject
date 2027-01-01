@@ -134,7 +134,7 @@ static void owFigCmpFrame(const FieldMain* fm, const CtFrameWorldFigs* fg, int l
   if (on == 2) owFigList(fm, fg);
 }
 void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
-  // The oracle runs here too, first, as on the field: its input comes from the same fieldLockInputBits and the
+  // The oracle runs here too, first, as on the field: its input comes from the same fieldPadSerialBits and the
   // same parsed drive, so both machines get the same buttons on the same frame. Nothing here needs a scene: the
   // projections read the host's $7E, which worldInit adopts rather than replaces (`w->wram = keepWram`).
   if (g_lockOracle) {

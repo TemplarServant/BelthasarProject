@@ -4,6 +4,9 @@
 // field_main.h (FieldMain) before it.
 #ifndef CT_FIELD_FRAMELOOP_H
 #define CT_FIELD_FRAMELOOP_H
+#include "seq_race.h"   // CtRaceIo
+#include "seq_pic.h"   // CtSeqPicRec, CtSeqPicArtFn
+#include "field_main.h"   // FieldMain
 
 void fieldPokeList(int frameNo);           // CT_POKEWRAM_LIST (a test hook)
 void fieldBattleFrame(FieldMain* fm);

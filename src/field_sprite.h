@@ -9,6 +9,7 @@
 #include "motion.h"
 #include "frame.h"
 #include "hdraster.h"
+#include "ct_vm.h"   // CtScene
 
 typedef struct { int gen, ai, frame, delay, loops, lastFacing, half; } AnimPlay;
 typedef struct { const uint8_t* base; int W, H, camX, camY, cw, ch;   // (W x H: the map, which wraps)

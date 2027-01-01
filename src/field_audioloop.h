@@ -3,6 +3,7 @@
 // program; needs field_main.h (FieldMain) before it.
 #ifndef CT_FIELD_AUDIOLOOP_H
 #define CT_FIELD_AUDIOLOOP_H
+#include "field_main.h"   // FieldMain
 
 void fieldAudioFrame(FieldMain* fm, Field* fq);
 

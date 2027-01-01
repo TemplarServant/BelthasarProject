@@ -3,6 +3,7 @@
 // menu's own frame. Moved out of field.c (docs/ROADMAP.md D8). Private to the Belthasar program; needs field_main.h.
 #ifndef CT_FIELD_MENULOOP_H
 #define CT_FIELD_MENULOOP_H
+#include "field_main.h"   // FieldMain
 
 void fieldMenuSfxCount(FieldMain* fm);
 void fieldWalkScriptFrame(FieldMain* fm);

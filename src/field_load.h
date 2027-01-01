@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include "assets.h"
 #include "field_collide.h"
+#include <stddef.h>
 
 extern char g_chestMsg[96];            // the chest's message line (fieldTreasureProbe)
 extern int  g_chestMsgLen, g_chestMsgSeq, g_chestUp;

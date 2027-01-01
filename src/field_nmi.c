@@ -60,6 +60,7 @@
 #include "field_frameloop.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
 #include "field_nmi.h"
 #include "field_ram.h"
+#include "field_snapshot.h"   // F5 / F9
 #include "bank7f_ram.h"
 #include "battle_ram.h"
 #include "menu_ram.h"

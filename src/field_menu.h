@@ -3,6 +3,7 @@
 // Private to the Belthasar program; needs field_main.h (FieldMain) before it.
 #ifndef CT_FIELD_MENU_H
 #define CT_FIELD_MENU_H
+#include "field_main.h"   // FieldMain
 
 void fieldMenuShellFrame(FieldMain* fm);
 void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh);

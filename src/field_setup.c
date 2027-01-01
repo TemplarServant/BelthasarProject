@@ -69,6 +69,7 @@
 #include "menu_ram.h"
 #include "world_ram.h"
 #include "field_scene.h"
+#include "field_snapshot.h"   // F5 / F9
 
 // main()'s state before the first frame (D8): the frame loop's buffers, the animation, menu, textbox, battle, world
 // and fade machines' starting values.

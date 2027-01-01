@@ -5,6 +5,8 @@
 #ifndef CT_FIELD_TALL_H
 #define CT_FIELD_TALL_H
 #include "field_hd.h"
+#include "field_host.h"   // FIELD_WMAX
+#include "field_main.h"   // FieldMain
 
 int fieldTallOn(const FieldMain* fm);
 int tallNoBattle(void);

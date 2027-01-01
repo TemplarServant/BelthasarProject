@@ -428,6 +428,10 @@ collision, chests, the room's load, a fight's entry and exit).
 | 12 | `battle.c`, `move.c`, `battleAscOp`, `CtSceneTick` in parts | the sweeps, the A/B |
 | 13 | `docs/MODDING.md`: a question a line, to the data, the rule and the drawer, held by a check | the check |
 
+**Done so far (2027-01-01).** Step 1, but for the 1.0 state and save and the new ratchets; step 2; step 3: 998 includes and 35 functions out,
+every header compiles by itself (`tools/header_check.py`), the stages' screen (`seq_screen.c`) apart from its drawer. The stages' own files
+hand over registers and memories, not pixels, so they are the game's: the rule crossings went from 22 to 6, none of them in the core.
+
 The packs go between: sound effects and the exports after 4, texts after 10, the techs' art after 11.
 
 **Tests.** Steps 1 to 5 run no game. From 6 on, [TESTING.md](TESTING.md) asks for the whole route at each merge that moves a fight, a load, the

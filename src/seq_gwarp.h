@@ -6,7 +6,7 @@
 #define CT_SEQ_GWARP_H
 
 #include <stdint.h>
-#include "seq_pic.h"
+#include "seq_screen.h"
 
 typedef struct CtGwarp {
   const uint8_t* rom; long romLen;   // the user's ROM (headerless HiROM image): every table the program reads comes from it

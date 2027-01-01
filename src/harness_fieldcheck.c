@@ -8,7 +8,6 @@
 #include "ct_shadow.h"
 #include "oam.h"
 #include "move.h"
-#include "input.h"
 #include "player.h"
 #include "collision.h"
 #include "world.h"
@@ -21,6 +20,10 @@
 #include "menu_ram.h"
 #include "battle_ram.h"
 
+// The per-frame joypad read: the controller's word `held` (serial order: B 0x01, Y 0x02, Select 0x04, Start 0x08, Up 0x10,
+// Down 0x20, Left 0x40, Right 0x80, A 0x100, X 0x200, L 0x400, R 0x800) as the auto-joypad hands it to $4218 / $4219, then the
+// game's own latch C2/84F0 + C2/8545 (player.c CtJoypadPoll). $00F2/$00F3 hold the previous frame's values on entry.
+static void CtReadJoypad(uint8_t* ram, uint16_t held) { CtJoypadPoll(ram, CtJoypadPort(held)); }
 // --checkjoy: the joypad-read handler (CtReadJoypad, C2/8500 + the C2/8545 remap) against the oracle.
 // Each frame: snapshot the pre-frame WRAM (the previous $F2 as prev-held + the remap masks $2993-$299A),
 // inject a swept held-button word, run the oracle, then run CtReadJoypad on the copy with the same word and

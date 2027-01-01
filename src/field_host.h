@@ -6,6 +6,8 @@
 #include <stdint.h>
 #include "field_canvas.h"
 #include "frame.h"
+#include "audio.h"   // CtAudio
+#include "ct_vm.h"   // CtWram
 
 // Debug env vars, read once at main() entry so the hot loops do not call getenv (NULL = unset).
 // One-shot startup probes still call getenv directly.

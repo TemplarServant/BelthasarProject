@@ -4,6 +4,7 @@
 // (FieldMain) before it.
 #ifndef CT_FIELD_FLOW_H
 #define CT_FIELD_FLOW_H
+#include "field_main.h"   // FieldMain
 
 void fieldMenuOpenInput(FieldMain* fm);
 void fieldPauseInput(FieldMain* fm);

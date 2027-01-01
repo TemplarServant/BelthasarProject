@@ -112,6 +112,7 @@
 #include "field_frames.h"
 #include "field_fill.h"
 #include "field_fight.h"
+#include "field_snapshot.h"   // F5 / F9
 #include "map_layers.h"
 #include "tile_ids_check.h"
 #include "crash_report.h"
@@ -2293,7 +2294,7 @@ int main(int argc, char** argv) {
     // side of the hop -- and the NMI's pad latch is made from it (fieldPadNmi: C2/84D2, one frame behind, as on the
     // console). Nothing past this line asks for a button: the game's readers take the latch's words, decoded through the
     // button map ($2993-$299A) or raw where the ROM reads them raw (pad_readers.md has the table).
-    fm->padSerial = (uint16_t)(fieldLockInputBits(fm->walkScript || fm->playScript, fm->wsDx, fm->wsDy, fm->wsA, fm->wsB, fm->wsStart, fm->wsX, fm->frameNo)
+    fm->padSerial = (uint16_t)(fieldPadSerialBits(fm->walkScript || fm->playScript, fm->wsDx, fm->wsDy, fm->wsA, fm->wsB, fm->wsStart, fm->wsX, fm->frameNo)
                                           | fm->wsMask | fm->padTap);
 
     // ---- X-button menu entry: two polls, one menu program (`JSL $C2:8000` with A = 1; C2/808F[mode] picks the opening

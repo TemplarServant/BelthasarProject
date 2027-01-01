@@ -2,7 +2,7 @@
 #ifndef CT_SEQ_RACEPIC_H
 #define CT_SEQ_RACEPIC_H
 #include <stdint.h>
-#include "seq_pic.h"
+#include "seq_screen.h"
 #include "seq_race.h"
 
 // The setup's picture: A = $7E:3D8C and $7E:3B5D-3C4E (before the start values), the tables = $7E:4309, B = $7E:3CEA-3D44

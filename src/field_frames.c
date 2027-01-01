@@ -80,6 +80,7 @@
 #include "field_ram.h"
 #include "maphd.h"
 #include "field_fight.h"
+#include "field_snapshot.h"   // F5 / F9
 #include "battle_ram.h"
 #include "battle_fxwide.h"
 #include "menu_ram.h"

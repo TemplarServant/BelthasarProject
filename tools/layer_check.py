@@ -71,7 +71,7 @@ LAYERS = {
     'core': [
         'ct_vm', 'ct_vm_camera', 'ct_vm_follow', 'ct_vm_frame', 'ct_vm_mover', 'ct_vm_objload', 'ct_vm_textbox',
         'ct_vm_window', 'ct_vm_wram', 'ct_vm_priv', 'ct_vbeam', 'field_vm',
-        'move', 'wipe', 'hdma_table', 'draw_list', 'collision', 'player', 'objslot', 'input', 'boot',
+        'move', 'wipe', 'hdma_table', 'draw_list', 'collision', 'player', 'objslot', 'boot',
         'battle', 'battle_ai', 'battle_command', 'battle_effects', 'battle_fxmix', 'battle_fxpic', 'battle_fxscatter', 'battle_fxwide',
         'battle_formula', 'battle_hud', 'battle_move',
         'battle_pc', 'battle_script', 'battle_status', 'battle_timing', 'battle_victory', 'battle_walk',
@@ -80,14 +80,15 @@ LAYERS = {
         'menu', 'menu_config', 'menu_equip', 'menu_form', 'menu_load', 'menu_save', 'save_repair', 'menu_shop', 'menu_tech',
         'menu_priv', 'menu_cost', 'field_cost',
         'title_intro', 'title_figs',
-        'seq_stage', 'seq_stagelib', 'seq_stage_int', 'seq_wram', 'seq_race', 'seq_ending', 'seq_entry3', 'seq_entry4',
+        'seq_stage', 'seq_screen', 'seq_stagelib', 'seq_stage_int', 'seq_wram', 'seq_race', 'seq_ending', 'seq_entry3', 'seq_entry4',
         'seq_entry5', 'seq_entry6', 'seq_entry7', 'seq_entry13', 'seq_gwarp',
+        'seq_racepic', 'seq_endingpic', 'seq_entry3pic', 'seq_entry4pic', 'seq_entry5pic', 'seq_entry6pic', 'seq_entry7pic', 'seq_entry13pic',
         'vwf', 'tileanim',
     ],
     'data': ['assets', 'ct_need', 'datapack', 'lz', 'romview', 'rom_verify', 'rom_census', 'data_revision', 'tables/*'],
     'render': [
-        'scene', 'sheet', 'oam', 'obj_limits', 'seq_pic', 'seq_racepic', 'seq_endingpic', 'seq_entry3pic',
-        'seq_entry4pic', 'seq_entry5pic', 'seq_entry6pic', 'seq_entry7pic', 'seq_entry13pic', 'battle_draw', 'battle_oam', 'battle_pieces', 'battle_pieces_cmp', 'host_text', 'world_pic', 'menu_pic', 'menu_equip_pic', 'menu_tech_pic', 'menu_form_pic', 'menu_config_pic', 'menu_save_pic', 'menu_shop_pic', 'menu_name_pic', 'title_pic',
+        'scene', 'sheet', 'oam', 'obj_limits', 'seq_pic',
+        'battle_draw', 'battle_oam', 'battle_pieces', 'battle_pieces_cmp', 'host_text', 'world_pic', 'menu_pic', 'menu_equip_pic', 'menu_tech_pic', 'menu_form_pic', 'menu_config_pic', 'menu_save_pic', 'menu_shop_pic', 'menu_name_pic', 'title_pic',
         'field_canvas', 'map_layers', 'map_verify', 'tile_ids', 'tile_ids_check',
     ],
     'audio': ['audio', 'sound/coro', 'sound/driver', 'sound/keep_music', 'sound/machine', 'sound/mixer', 'sound/timing'],
@@ -119,13 +120,10 @@ ALLOWED = {
 }
 
 # The crossings that stay, each with its reason (docs/DECOUPLING_PLAN.md, "What stays"). Any other fails, in the baseline or not.
-_STAGE = 'a stage of bank C3 is a program that ships its own picture in its NMI: it fills that image, a raster record'
 _CHECK = 'a check against the oracle that lives in the game (CT_FIELDLOCK), compiled for the harness'
 ACCEPTED = {
     'audio.c': 'CT_AUDIO_SPC=ref / lockstep: the vendored sound processor as a reference, never in a player\'s run',
     'field_lock.c': _CHECK, 'field_lock.h': _CHECK, 'field_tests.c': _CHECK,
-    'seq_ending.c': _STAGE, 'seq_entry3.c': _STAGE, 'seq_entry4.c': _STAGE, 'seq_entry5.c': _STAGE, 'seq_entry6.c': _STAGE,
-    'seq_entry7.c': _STAGE, 'seq_gwarp.h': _STAGE, 'seq_race.c': _STAGE, 'seq_race.h': _STAGE,
 }
 
 # The files that only draw: every render file and these of the host's. None may name the running game's state; what they draw

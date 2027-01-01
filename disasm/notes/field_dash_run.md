@@ -50,7 +50,7 @@ The anim follows from the deltas, not the button: C0/9E84's dispatch (move.c CtP
 ## 3. The port
 
 `src/field.c`, the camera/lead input block: `crun` is the scene WRAM's `$00F8 & 0x02` -- the byte `fieldPadNmi`
-(C2/84D2 = player.c CtJoypadPoll) latched this frame from the controller word `fieldLockInputBits` builds. The
+(C2/84D2 = player.c CtJoypadPoll) latched this frame from the controller word `fieldPadSerialBits` builds. The
 keyboard's X is pad B; a drive's `CT_RUN=1` ORs B (0x001) into the word on every frame the drive holds a direction
 (the same word the CT_FIELDLOCK oracle gets), `CT_HOLDBTN=08@f:n` holds B over a window. The Shift binding is retired.
 `--walktest` (`walkDir`) still hands `CT_RUN` straight to fieldPlayerCollide: that harness has no pad latch.

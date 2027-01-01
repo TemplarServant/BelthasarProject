@@ -13,6 +13,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// The console's sprite limits of one line (obj_limits.h has the mod that lifts them for the picture).
+#define CT_OBJ_LINE    32              // the PPU's sprites a line (range over)
+#define CT_OBJ_SLIVERS 34              // ... and their 8-pixel slivers (time over)
+#define CT_OBJ_ALL     128             // OAM's entries: what a line can hold with no limit
+
 // BG3 in the field's VRAM (word addresses): its characters, the pointing hand's four among them, and its tilemap.
 enum { CT_VRAM_BG3_CHARS = 0x5000, CT_VRAM_BG3_HAND = 0x57E0, CT_VRAM_BG3_MAP = 0x7000,
        CT_BG3_CHARS = 0x400, CT_BG3_CHAR_WORDS = 0x1000 };   // the characters a tilemap word names, and their words

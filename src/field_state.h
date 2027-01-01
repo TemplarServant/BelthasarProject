@@ -4,6 +4,9 @@
 // needs field_main.h before it.
 #ifndef CT_FIELD_STATE_H
 #define CT_FIELD_STATE_H
+#include <stdint.h>
+#include "field_collide.h"   // Field
+#include "field_main.h"   // MtSnap
 
 extern int g_sramForceFresh;           // the attract vehicle from cold: a blank cart
 extern int g_wramLifeOn;               // CT_WRAMLIFE / --wramlife

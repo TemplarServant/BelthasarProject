@@ -4,8 +4,10 @@
 // field.c (docs/ROADMAP.md D8). Private to the Belthasar program; needs field_main.h (FieldMain) before it.
 #ifndef CT_FIELD_SETUP_H
 #define CT_FIELD_SETUP_H
+#include "title_intro.h"   // CtTitleIntro
 
 #include "field_vm.h"   // (FV_MAP_CELLS_BYTES)
+#include "field_main.h"   // FieldMain
 
 void fieldStateInit(FieldMain* fm);
 void fieldPowerOnAudio(FieldMain* fm);
