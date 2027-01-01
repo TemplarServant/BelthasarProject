@@ -115,15 +115,15 @@ void fieldStateInit(FieldMain* fm) {
   // on the live field map. One CtBattleTick a frame; on the end frame fieldBattleFinish runs (ack + C0/0283), so the
   // parked op 0xD8 sees $0118 with no VM tick in between. F8 = the ROM's controller-2 debug instant end (C1/8357).
   fm->battlePhase = 0;  memset(&fm->liveHost, 0, sizeof fm->liveHost);
-  fm->battleReturnHold = 0;   // frames the field's return from a battle still owes (C0/0304's reload, after the ack)
-  fm->battleReturnWait = -1;  // under the rule: which of the chain's five C0/00EB this frame ends in (0 = the ack's), else -1
-  fm->battleReturnStall = 0;  // ...and frames the chain spends in C7's poll inside a segment (C0/0330's sound posts)
+  fm->fightEnd.hold = 0;   // frames the field's return from a battle still owes (C0/0304's reload, after the ack)
+  fm->fightEnd.wait = -1;  // under the rule: which of the chain's five C0/00EB this frame ends in (0 = the ack's), else -1
+  fm->fightEnd.stall = 0;  // ...and frames the chain spends in C7's poll inside a segment (C0/0330's sound posts)
   fm->fieldIrqPreFlip = 0;    // this frame's line-211 IRQ came before its main thread's C0/00DE flip (see the return chain)
   fm->fieldIrqLoadPrev = 0;   // the last frame was inside a location load (fade == 3): no NMI has armed this frame's IRQ
   fm->fieldIrqCommit = 0;     // this frame's iteration committed a location change (C0/0C9A): the load starts in it
-  fm->battleExitPoll = 0;     // the module is in CD/0428-0436's SPC poll (CtBattleExitPoll), before CD/043E's chain
-  fm->battleBootPostAt = -1;  // the rule: the host frame C1/0000 posts C0/1BAB's JSL (the entry + 2)
-  fm->battleTailLeft = 0;     // frames of the module's exit tail still to run before the ack (CD/043E's upload + CD/0444)
+  fm->fightEnd.exitPoll = 0;     // the module is in CD/0428-0436's SPC poll (CtBattleExitPoll), before CD/043E's chain
+  fm->fightEnd.bootPostAt = -1;  // the rule: the host frame C1/0000 posts C0/1BAB's JSL (the entry + 2)
+  fm->fightEnd.tail = 0;     // frames of the module's exit tail still to run before the ack (CD/043E's upload + CD/0444)
   // The reset (C0:FF00 -> FD:C000 -> C0/000E), taken by the attract's demo battle on a button (battle.c
   // battleDemoAbortFrame). coldResetHold: the field frame loop is
   // dead until that reboot's load (the CPU is in the reset, not in C0/0097); coldResetCyc: the reset's CPU time, owed

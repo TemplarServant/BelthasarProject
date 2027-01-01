@@ -100,6 +100,7 @@ set(CT_SRC_BATTLE
   src/core/battle/battle_walk.c
   src/core/battle/fight_entry.c
   src/core/battle/fight_list.c
+  src/core/battle/fight_end.c
   src/core/battle/fight_return.c)
 # src/core/menu: The menus and the save file.
 set(CT_SRC_MENU

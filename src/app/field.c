@@ -2491,7 +2491,7 @@ int main(int argc, char** argv) {
     // ...and on the waits of a battle's return (C0/0304's chain, battleReturnHold below): each is `JSR C0/00EB` --
     // C0/881E, C0/00DE, the NMI wait -- inside C0/0283, so none of the loop's legs C0/0097-00B4 runs and no event pass
     // either: the lead's B0 (C0/3040 -> 9E29 -> 9E84) waits for the iteration after the last. playthrough_leg_ledger.md.
-    if (fm->battleReturnHold > 0) { fm->mlHead = 0; fm->mlBody = 0; }
+    if (fm->fightEnd.hold > 0) { fm->mlHead = 0; fm->mlBody = 0; }
     // ...and on the frames a fade into or out of a menu holds the loop (fieldHeld: C0/0CCE for op C8's screens, C0/1949
     // for X and Y, C0/2824's resume): the box machine's typewriter (C0/1F87 state 6) types nothing. Of the body only
     // C0/881E is in two of the loops, with `$1F` zeroed (C0/0CDB, C0/2830): its head's `LDA #80 / STA $01EB` and its
@@ -2888,24 +2888,12 @@ int main(int argc, char** argv) {
     // / LDX #06FF / TXS / JML $C3:0000`: the field main loop is left for good, and nothing of it (no script, no mover,
     // no pending change's drain) runs again until C0/0000 loads whatever $0100 says.
     fieldResumeRebuildRun(fieldWram(), fm->f.vm, g_sndTraceFrame);                       // a tail run at once: its WRAM half (fieldBattleResume)
-    if (fm->battleReturnHold > 0) {                        // C0/000B + C0/0304 after a battle: the VM waits it out
-      fm->battleReturnHold--;
+    if (fm->fightEnd.hold > 0) {                        // C0/000B + C0/0304 after a battle: the VM waits it out
       // (under the rule each of these frames is one of the chain's C0/00EB waits: CtSceneReturnWaitFrame, see the ack)
       // A segment whose sound post waits on the SPC (C0/0330's C0/595C, C7/0A5A's counted poll) holds the chain there: the
       // poll is inside the segment, before its C0/00EB, so no leg advances and no wait's work runs. battle_end.md.
-      if (fieldRuleNmiOnHold() && fm->f.vm && fm->battleReturnWait >= 0) {
-        if (fm->battleReturnStall > 0) {                     // in C7's poll: no C0/00EB ends this frame...
-          if (--fm->battleReturnStall == 0) CtSceneReturnWaitFrame(fm->f.vm);   // ...but the poll's last, where the segment's wait is
-        } else {
-          fm->battleReturnWait++;
-          battleObjVramLeave();                            // the fight's OBJ uploads stay in the field's VRAM
-          int stall = fieldBattleResume(fieldWram(), fm->f.vm, fm->liveHost.glb[B7_BATTLE_OUTCOME], fm->battleReturnWait, g_sndTraceFrame);   // C0/0304's leg after this C0/00EB (fieldBattleResume)
-          fm->fieldIrqPreFlip = !fieldRuleIfast() && fm->battleReturnWait <= 2;   // C0/0327's and C0/0340's segments: the IRQ first (see the ack)
-          if (stall > 0) { fm->battleReturnStall = stall; fm->battleReturnHold += stall; }   // its wait comes after the poll
-          else CtSceneReturnWaitFrame(fm->f.vm);
-        }
-        if (!fm->battleReturnHold) fm->battleReturnWait = -1;
-      }
+      if (fightReturnSteps(&fm->fightEnd, fm->f.vm)) battleObjVramLeave();   // the fight's OBJ uploads stay in the field's VRAM
+      fightReturnFrame(&fm->fightEnd, fieldWram(), fm->f.vm, fm->liveHost.glb[B7_BATTLE_OUTCOME], g_sndTraceFrame, &fm->fieldIrqPreFlip);
     }
     // ...and frozen through the defeat sequence C0/02A0: its passes are `JSR C0/00EB` (C0/881E, C0/00DE, the NMI wait) and
     // then C0/881E + FD/FFF7, with no C0/00BF, so no script, no mover, no drain: the fallen party lies where the fight left

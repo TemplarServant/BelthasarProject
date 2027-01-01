@@ -98,6 +98,8 @@ void fieldPokeList(int frameNo) {
   }
 }
 
+static void fightSndPost(void* audio, uint8_t* bs, const char* site) { fieldBattleSndPost((CtAudio*)audio, bs, site, 0); }
+
 // main()'s frame loop, the block under `if (fm->battlePhase)`: moved out unchanged (D8).
 void fieldBattleFrame(FieldMain* fm) {
   // A battle frame: the field is frozen above, the compose still runs below. Advance the live host one module frame;
@@ -112,12 +114,12 @@ void fieldBattleFrame(FieldMain* fm) {
   // The strip's image the NMI at this frame's head uploads is the one the last frame left (CF/E334-E3C0).
   if (fm->liveHost.frames <= 1) g_bStripOn = 0;          // (a new fight: nothing of it uploaded yet)
   if (CtBattleNmiUploads(&fm->liveHost)) { memcpy(g_bStripShown, fm->liveHost.stripVram, sizeof g_bStripShown); g_bStripOn = 1; }
-  if (fm->battleTailLeft > 0) {
+  if (fm->fightEnd.tail > 0) {
     // The exit tail. CD/043E `JSL C0/000B` (C0/1BE6's chain, posted on the frame the module ended, below) and
     // CD/0444 run inside the battle: its main loop sits in the SPC handshake while its NMI keeps coming, C0/2C41
     // drifting the field's layers on the stash, and C0/18B9's ack and C0/0283's restore come after the last of it.
-    CtBattleTailFrame(&fm->liveHost, fm->battleTailLeft > 1);   // C7's uploads (DB = 0); the last, CD/0444's CD/044A wait (DB = $7E)
-    if (--fm->battleTailLeft == 0) {
+    CtBattleTailFrame(&fm->liveHost, fm->fightEnd.tail > 1);   // C7's uploads (DB = 0); the last, CD/0444's CD/044A wait (DB = $7E)
+    if (--fm->fightEnd.tail == 0) {
       fieldBattleFinish(fm->f.vm, &fm->liveHost, &fm->gameOver);   // ack + C0/0283 dispatch AT THIS SITE (same frame),
       fm->battlePhase = 0;                                 //   so the parked op-0xD8 sees $0118 next tick
       { const uint8_t* lw = CtSceneMem7E(fm->f.vm); int lo = fm->pObj * 2;   // the lead's words C0/08A1 just stored
@@ -129,91 +131,35 @@ void fieldBattleFrame(FieldMain* fm) {
       // the ack's frame takes C0/A33B. The old clock runs the tail at once.
       battleObjVramLeave();                                // the fight's OBJ uploads stay in the field's VRAM
       fieldBattleResume(fieldWram(), fm->f.vm, fm->liveHost.glb[B7_BATTLE_OUTCOME], fieldRuleNmiOnHold() ? 0 : -1, g_sndTraceFrame);
-      // ...and the reload is not free (sequence_table.md 11.10): C0/18C1 -> C0/0283 -> C0/0304 (C0/A33B, C0/09DD,
-      // C0/0A14, C0/56D4, C0/0330, C0/A712 and three C0/00EB). The work is priced on the load's clock
-      // (ct_lz_return_cost) plus four counted frames. Not ported on this (non-rule) path: the camera steps of the
-      // C0/00EB ticks inside it.
-      { long rl = 0; const uint8_t* rimg = CtBattleRom(&rl); uint8_t* bs = CtSceneMem7E(fm->f.vm);
-        int loc = bs ? (bs[MR_FIELD_LOCATION] | (bs[MR_FIELD_LOCATION + 1] << 8)) : -1;
-        long cyc = (rimg && loc >= 0) ? ct_lz_return_cost(rimg, (size_t)rl, loc) : 0;
-        int work = cpuFramesBegun(cyc);
-        fm->battleReturnHold = work + 4;
-        // Under the rule (NMI-on work never costs frames; docs/DECISIONS.md) what is left of the return is the
-        // chain's own waits: C0/0304 calls C0/00EB four times (C0/0319, C0/0327, C0/0340 and the gate's C0/0365 /
-        // C0/038C) and C0/18C1's tail a fifth (C0/18CA). The ack's frame carries the first and the VM stands still
-        // four frames. C0/0283's other arms (C0/0298, C0/02CD) do not reach C0/0304 and keep the count above.
-        // battle_end.md.
-        int ruleReturn = fieldRuleNmiOnHold() &&
-                         (fm->liveHost.glb[0x1EC] == 1 ? (bs && (bs[BR_BATTLE_FLAGS_2] & 0x20)) : fm->liveHost.glb[0x1EC] != 2);
-        // ...and the field's IRQ (C0/ECCC at line 211: FD/E022's tile step when $0153 bit 0 is set) lands before a
-        // wait's C0/00DE flip in the three segments that carry the reload's heavy work and after it in the gate's and
-        // C0/18CA's (fieldIrqPreFlip); under the infinitely fast CPU every flip lands before line 211. The ack
-        // frame's C0/00EB ends in `BRL C0/EC60`, so it counts the idle counter $0158 too. battle_end.md.
-        if (ruleReturn) { fm->battleReturnHold = 5 - 1; fm->battleReturnWait = 0; fm->fieldIrqPreFlip = !fieldRuleIfast();
-                          if (fm->f.vm) { CtSceneReturnWaitFrame(fm->f.vm); fieldWaitEC60(CtSceneMem7E(fm->f.vm)); } }
-        // ...and a defeat owes none of it: C0/0289's dispatch sends `$7F01EC = 1` with `$2A1F` bit 5 clear straight to
-        // C0/02A0 (no C0/0304 reload), whose first pass is C0/00EB on the next frame (the gameOver branch below).
-        if (fm->gameOver) fm->battleReturnHold = 0;
+      { CtFightReturnPrice price; const int ruleReturn = fightReturnStart(&fm->fightEnd, fm->f.vm, fm->liveHost.glb[B7_BATTLE_OUTCOME], fm->gameOver, &fm->fieldIrqPreFlip, &price);
         if ((fm->selftest || getenv("CT_LOADCOST") || getenv("CT_BATTLE_TRACE")) && ruleReturn)
           printf("battle-return: loc %03X -- acked at f%d after %ld of C0/1BE6's upload + 1 in the battle's tail; C0/0304's reload held, its five C0/00EB waits = the ack's frame + %d frame(s) held\n",
-                 loc, fm->frameNo, g_battleSndFrames, fm->battleReturnHold);
+                 price.loc, fm->frameNo, g_battleSndFrames, fm->fightEnd.hold);
         else if (fm->selftest || getenv("CT_LOADCOST") || getenv("CT_BATTLE_TRACE"))
           printf("battle-return: loc %03X -- acked at f%d after %ld of C0/1BE6's upload + 1 in the battle's tail; %ld cycles of C0/0304's reload = %d frame(s) + 4 counted = %d frame(s) held\n",
-                 loc, fm->frameNo, g_battleSndFrames, cyc, work, fm->battleReturnHold); }
+                 price.loc, fm->frameNo, g_battleSndFrames, price.cycles, price.frames, fm->fightEnd.hold); }
       if (!fm->battleResolved) fm->battleResolveFrame = fm->frameNo;
       fm->battleResolved = 1;                              // post-victory return probe marker (STEP 6 check)
     }
-  } else if (fm->battleExitPoll ? (CtBattleTailFrame(&fm->liveHost, 0), CtBattleExitPoll(&fm->liveHost))   // CD/042B-0438 (DB = $7E)
-                            : (CtBattleTick(&fm->liveHost, fm->battleEndReq) && (fm->battleExitPoll = 1) && 0)) {
+  } else if (fm->fightEnd.exitPoll ? (CtBattleTailFrame(&fm->liveHost, 0), CtBattleExitPoll(&fm->liveHost))   // CD/042B-0438 (DB = $7E)
+                            : (CtBattleTick(&fm->liveHost, fm->battleEndReq) && (fm->fightEnd.exitPoll = 1) && 0)) {
     // The module's last frame (CD/0418-0428) hands over to CD/044A's waits: from the next frame D1/F4C0 is the NMI
     // (CtBattleTailFrame) and the poll runs after it; on the frame it lets go, CD/043E `JSL C0/000B` -- the chain.
-    fm->battleExitPoll = 0;
+    fm->fightEnd.exitPoll = 0;
     g_battleSndFrames = 0;
-    // The driver mode back to field, C0/1BE6's three arms (C0/1BF2): `$7F01EC` == 1 with `$2A1F` bit 5 clear ->
-    // C0/1C90; else `$2A1F` bit 6 -> only `70 00` (C0/1C7F, the attract's demo battle); otherwise the restore chain
-    // C0/1C11 (`81 00 00 FF` ... `81 40 FF FF`). audio_driver_mode.md.
     { uint8_t* bs = CtSceneMem7E(fm->f.vm);
       // The tail's HDMA: D1/F4C0 clears HDMA (`STA $00420C`) and, after C0/0005, writes `$0128` with an absolute `STA
       // $420C` through the interrupted code's bank -- WRAM $7E:420C while the exit poll runs (DB = $7E), the register
       // while the CPU is inside C7 (DB = 0); the fight's V-IRQ D1/FE97 turns the channels off at line 211.
       // battle_ai_interp.md sec. 25.3.
       if (g_ruleAudio) CtAudioSetRuleHdma(fm->audio, bs, 1, 0, 1, FIGHT_IRQ_LINE);
-      int arm1C90 = bs[0x101EC] == 0x01 && !(bs[BR_BATTLE_FLAGS_2] & 0x20);                // C0/1BF2-1C06
-      if (arm1C90) {
-        bs[FR_SOUND_DRIVER_MODE] = 0x00;                                                        // C0/1C92
-        bs[BR_SOUND_CMD + 1] = 0x00; bs[BR_SOUND_CMD + 2] = 0x00; bs[BR_SOUND_CMD + 3] = 0xFF; bs[BR_SOUND_CMD] = 0x81; // C0/1C95-1CA6
-        fieldBattleSndPost(fm->audio, bs, "C0/1CA9", 0);                                     // C0/1CA9
-        bs[BR_SOUND_CMD + 1] = 0x26; bs[BR_SOUND_CMD] = 0x14;                                     // C0/1CAD-1CB4
-        fieldBattleSndPost(fm->audio, bs, "C0/1CB7", 0);
-        bs[BR_SOUND_CMD + 1] = 0x80; bs[BR_SOUND_CMD + 2] = 0xFF; bs[BR_SOUND_CMD + 3] = 0xFF; bs[BR_SOUND_CMD] = 0x81; // C0/1CBB-1CCC
-        fieldBattleSndPost(fm->audio, bs, "C0/1CCF", 0);
-        bs[BR_SOUND_CMD + 1] = 0x00; bs[BR_SOUND_CMD + 2] = 0xFF; bs[BR_SOUND_CMD] = 0x82;                  // C0/1CD3-1CDF
-        fieldBattleSndPost(fm->audio, bs, "C0/1CE2", 0);
-        bs[BR_SOUND_CMD + 1] = 0x00; bs[BR_SOUND_CMD + 2] = 0xFF; bs[BR_SOUND_CMD] = 0x83;                  // C0/1CE6-1CF2
-        fieldBattleSndPost(fm->audio, bs, "C0/1CF5", 0);
-      } else if (bs[BR_BATTLE_FLAGS_2] & 0x40) {                                             // C0/1C09-1C0F
-        bs[BR_SOUND_CMD + 1] = 0x00; bs[BR_SOUND_CMD] = 0x70;                                     // C0/1C7F-1C86
-        fieldBattleSndPost(fm->audio, bs, "C0/1C89", 0);                                     // C0/1C89
-      } else {
-      bs[FR_SOUND_DRIVER_MODE] = 0x00;                                                          // C0/1C11
-      bs[BR_SOUND_CMD + 1] = 0x00; bs[BR_SOUND_CMD + 2] = 0x00; bs[BR_SOUND_CMD + 3] = 0xFF; bs[BR_SOUND_CMD] = 0x81; // C0/1C16-1C27
-      fieldBattleSndPost(fm->audio, bs, "C0/1C2A", 0);                                       // C0/1C2A
-      bs[BR_SOUND_CMD + 1] = bs[MR_FIELD_SONG_ID]; bs[BR_SOUND_CMD] = 0x11;                                 // C0/1C2E-1C37
-      fieldBattleSndPost(fm->audio, bs, "C0/1C3A", 0);
-      bs[BR_SOUND_CMD + 1] = 0x40; bs[BR_SOUND_CMD + 2] = 0xFF; bs[BR_SOUND_CMD + 3] = 0xFF; bs[BR_SOUND_CMD] = 0x81; // C0/1C3E-1C4F
-      fieldBattleSndPost(fm->audio, bs, "C0/1C52", 0);
-      bs[BR_SOUND_CMD + 1] = 0x00; bs[BR_SOUND_CMD + 2] = 0xFF; bs[BR_SOUND_CMD] = 0x82;                    // C0/1C56-1C62
-      fieldBattleSndPost(fm->audio, bs, "C0/1C65", 0);
-      // ...and the fifth link, C0/1C69-1C78 `LDA #00 / STA $1E01 / LDA #FF / STA $1E02 / LDA #83 / STA $1E00 /
-      // JSL $C7:0004` (CtAudioService routes cmd >= 0x80 straight to the driver).
-      bs[BR_SOUND_CMD + 1] = 0x00; bs[BR_SOUND_CMD + 2] = 0xFF; bs[BR_SOUND_CMD] = 0x83;                    // C0/1C69-1C75
-      fieldBattleSndPost(fm->audio, bs, "C0/1C78", 0);
-      }
+      const CtSoundSink sink = { fightSndPost, fm->audio };
+      fightSoundsBack(bs, &sink);
       if (g_ruleAudio) CtAudioSetRuleHdma(fm->audio, NULL, 0, 0, 0, -1); }        // (the chain's end: back to the mean)
     // The upload is the battle's tail, not the field's hold: CD/043E `JSL C0/000B` = C0/1BE6's chain, whose JSL
     // C7:0004 uploads the field's sample set, then CD/0444's CD/044A (1); the field acks on the frame after (the
     // tail above).
-    fm->battleTailLeft = (int)g_battleSndFrames + 1;
+    fm->fightEnd.tail = (int)g_battleSndFrames + 1;
   }
   if (fm->liveHost.resetReq) {
     // CF/E702 `JML C0:FF00` -> `JML FD:C000` (the hardware registers) -> `JML C0:000E`, the cold init the power-on
@@ -464,7 +410,7 @@ static const char kF9Loading[] = "loading";
 static const char kF9LedOn[] = "F9: the room led on to another place. Nothing was loaded.";
 // NULL: the field's main loop, the world's, or a scene F9 may leave. Else one word for the player.
 static const char* fieldFrameOwner(const FieldMain* fm) {
-  if (fm->battlePhase || fm->battleReturnHold > 0 || fm->gameOver) return "fight";
+  if (fm->battlePhase || fm->fightEnd.hold > 0 || fm->gameOver) return "fight";
   if (fm->menu.phase == MENU_PHASE_PAUSE) return "pause";
   if (fm->menu.phase)
     return fm->menu.shopOn ? "shop" : fm->menu.nameOn ? "naming" : fm->menu.exchOn ? "party exchange"

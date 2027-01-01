@@ -114,7 +114,7 @@ void fieldPauseInput(FieldMain* fm) {
   }
   if (!start || fm->menu.phase || !fm->f.vm || fm->inWorld || fm->battlePhase || fm->gameOver) return;
   if (!roomPauseMayStart(fm->s7, fm->f.vm) || fm->fade == 3 || fm->inLoadFade || fm->loadFadeEntry || fm->coldResetHold
-      || fm->battleReturnHold > 0 || fm->fieldHeld) return;
+      || fm->fightEnd.hold > 0 || fm->fieldHeld) return;
   roomPauseStart(fm->s7, fm->f.vm, CtJoypadPort(fm->padSerial));
   fm->menu.phase = MENU_PHASE_PAUSE; fm->fieldHeld = 1;
 }
@@ -518,8 +518,8 @@ void fieldMenuAbandon(FieldMain* fm) {
 // took it). The cold init cleared the WRAM they ran on and the boot goes on from location 0: nothing of them may reach a later
 // frame. reset.md.
 void fieldVisitsAbandon(FieldMain* fm) {
-  fm->battlePhase = 0; fm->battleExitPoll = 0; fm->battleTailLeft = 0; fm->battleBootPostAt = -1;
-  fm->battleReturnHold = 0; fm->battleReturnWait = -1; fm->battleReturnStall = 0;
+  fm->battlePhase = 0; fm->fightEnd.exitPoll = 0; fm->fightEnd.tail = 0; fm->fightEnd.bootPostAt = -1;
+  fm->fightEnd.hold = 0; fm->fightEnd.wait = -1; fm->fightEnd.stall = 0;
   fm->leaving.step = 0; fm->leaving.go = 0;
   if (fm->seqOpen > 0) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); }   // (a stage's VRAM is not the field's tilemaps)
   fm->gwN = NULL; fm->gwNState = 0; fm->gwPhase = 0; fm->gwId = -1;
@@ -583,7 +583,7 @@ void fieldPadFrame(FieldMain* fm) {
   const int seq = fm->f.vm ? CtSceneSequence(fm->f.vm) : -1;
   const int jumped = seq >= 0 && !fm->seqOpen && !CtEntry5StageHas((uint8_t)seq)
                      && (fm->leaving.step == LEAVE_BLACK || (!fm->leaving.step && !CtSceneFfFading(fm->f.vm)));
-  const int fightDeaf = fm->battlePhase && (fm->battleExitPoll || fm->battleTailLeft > 0 || CtBattleNmiDeaf(&fm->liveHost));
+  const int fightDeaf = fm->battlePhase && (fm->fightEnd.exitPoll || fm->fightEnd.tail > 0 || CtBattleNmiDeaf(&fm->liveHost));
   // A change of room committed on the frame before (C0/0C9A) loads from this frame on: C0/0B86 has the NMI off.
   const int loadFirst = !fm->inWorld && fm->pendKind && fm->fade == 1 && fm->fadeBri <= 0;
   if (fm->seqOpen > 0) {
@@ -637,8 +637,8 @@ void fieldMoveFrame(FieldMain* fm) {
 void fieldTransferConsumer(FieldMain* fm) {
   if (fm->f.vm) {                                          // the $0117 transfer consumer (ROM C0/1770-18D6):
     int ran = 0;                                       // inert unless the event VM set $0117 (op 0xD8/0xE5)
-    if (fm->battlePhase && fm->battleBootPostAt >= 0 && fm->frameNo >= fm->battleBootPostAt) {
-      fm->battleBootPostAt = -1;                           // C0/18A7 `JSL C1:0000` -> C0/1BAB (see the entry)
+    if (fm->battlePhase && fm->fightEnd.bootPostAt >= 0 && fm->frameNo >= fm->fightEnd.bootPostAt) {
+      fm->fightEnd.bootPostAt = -1;                           // C0/18A7 `JSL C1:0000` -> C0/1BAB (see the entry)
       fm->liveHost.bootApuFrames = fieldBattleBootPost(fm->audio, fm->f.vm); fm->liveHost.bootPostPending = 0;
     }
     if (fm->battlePhase) {
@@ -668,7 +668,7 @@ void fieldTransferConsumer(FieldMain* fm) {
         // (C0/1BB7) takes C0/1BD5 instead, `70 01`, the SFX set with no battle song (C7/08E3). Under the rule the post is
         // C1/0000's, two frames on: C0/177D, C0/1790-1797 and C0/188C wait before C0/18A7 `JSL C1:0000`
         // (battleBootBandArm).
-        if (fieldRuleNmiOnHold()) { fm->battleBootPostAt = fm->frameNo + 2; fm->liveHost.bootPostPending = 1; fm->liveHost.bootApuFrames = 0; }
+        if (fieldRuleNmiOnHold()) { fm->fightEnd.bootPostAt = fm->frameNo + 2; fm->liveHost.bootPostPending = 1; fm->liveHost.bootApuFrames = 0; }
         else fm->liveHost.bootApuFrames = fieldBattleBootPost(fm->audio, fm->f.vm);
         // The boot's first wait is that JSL (sequence_table.md 11.10): the cartridge's C1/0000 runs at `70`+2 and its
         // eighteen setup passes only after C7/0004 returns -- 13 frames for the demo's `70 01` sample set, ~55 for a song.

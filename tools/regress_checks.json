@@ -7901,9 +7901,9 @@
           "why": "the wait draws the field's objects (the party standing, Frog's statue) instead of the fight's last sprites (the party fallen)"
         },
         {
-          "file": "src/app/field_frameloop.c",
-          "find": "        if (fm->gameOver) fm->battleReturnHold = 0;",
-          "replace": "              (void)0;  /* MUT */",
+          "file": "src/core/battle/fight_end.c",
+          "find": "  if (gameOver) e->hold = 0;",
+          "replace": "  (void)gameOver;   /* MUT */",
           "why": "a defeat waits out C0/0304's reload it never runs: the wait's first C0/00EB comes ~15 frames late (the colour stands at 1700 to f2434)"
         }
       ],
@@ -30503,9 +30503,9 @@
       "note_pass": "the demo battle's field-side sound is `70 01` / `70 00` and the driver's SFX set equals the cartridge's during and after",
       "mutations": [
         {
-          "file": "src/app/field_frameloop.c",
-          "find": "      } else if (bs[BR_BATTLE_FLAGS_2] & 0x40) {                                             // C0/1C09-1C0F",
-          "replace": "      } else if (0) {   /* MUT: the restore chain for every battle */",
+          "file": "src/core/battle/fight_end.c",
+          "find": "  if (!lost && (bs[BR_BATTLE_FLAGS_2] & 0x40)) {          // C0/1C09-1C0F: the attract's demo fight",
+          "replace": "  if (0 /* MUT: the restore chain for every fight */) {          // C0/1C09-1C0F: the attract's demo fight",
           "why": "C0/1C0D's BNE is gone: the exit runs `81 00 00 FF` (volume to 0) .. `81 40 FF FF` (fade back) -- the user's 'when the battle ends, the music dips'"
         },
         {
@@ -34124,9 +34124,9 @@
           "why": "Without the object pass's sprite decompressions every attract load is short and the credits before loc 112 open 8 frames early (f3915)."
         },
         {
-          "file": "src/assets/lz.c",
-          "find": "      size_t pe = ROM_TILE_PACKET_PTRS + (size_t)b3 * 3, pa = ROM_BG3_ASSEMBLY_PTRS + (size_t)b3 * 3;",
-          "replace": "      size_t pe = ROM_TILE_PACKET_PTRS + (size_t)b3 * 3, pa = 0x362220u + (size_t)b3 * 3;   /* MUT: BG3 assembly from the tile table */",
+          "file": "src/core/room/field_cost.c",
+          "find": "  else k += 586 + pack(c, ptr24(c, ROM_BG3_ASSEMBLY_PTRS + (long)b3 * 3), 0);",
+          "replace": "  else k += 586 + pack(c, ptr24(c, ROM_TILE_PACKET_PTRS + (long)b3 * 3), 0);",
           "why": "C0/0A14 reads $F6:21C0, not the tile table C0/6DCF reads: pricing the wrong stream makes loc 01B's load (its byte +2 is $04) the wrong length and the credits before 112 open on the wrong frame."
         }
       ],
@@ -34475,9 +34475,9 @@
           "why": "CD/03C1-03C6 runs CD/0453's 21 packet frames whenever the effect load put sheets up; without them CD/0516 comes 21 frames early."
         },
         {
-          "file": "src/app/field_frameloop.c",
-          "find": "        if (ruleReturn) { fm->battleReturnHold = 5 - 1; fm->battleReturnWait = 0; fm->fieldIrqPreFlip = !fieldRuleIfast();",
-          "replace": "        if (ruleReturn) { fm->battleReturnHold = 0; fm->battleReturnWait = 0; fm->fieldIrqPreFlip = !fieldRuleIfast();   /* MUT: the return is free */",
+          "file": "src/core/battle/fight_end.c",
+          "find": "  if (ruleReturn) { e->hold = 5 - 1; e->wait = 0; *irqFirst = !fieldRuleIfast();",
+          "replace": "  if (ruleReturn) { e->hold = 0; /* MUT: the return is free */ e->wait = 0; *irqFirst = !fieldRuleIfast();",
           "why": "C0/0304's reload under the rule (field.c, `ruleReturn`): the reload's work is NMI-on and held, and what is left are its five C0/00EB waits -- the ack's frame + 4 the field's VM waits out. Without them the 112 leg comes 4 frames early (its black frames end at f4356)."
         },
         {
@@ -35000,8 +35000,8 @@
       "mutations": [
         {
           "file": "src/app/field_frameloop.c",
-          "find": "  if (fm->battlePhase || fm->battleReturnHold > 0 || fm->gameOver)",
-          "replace": "  if (fm->gameOver)",
+          "find": "  if (fm->battlePhase || fm->fightEnd.hold > 0 || fm->gameOver) return \"fight\";",
+          "replace": "  if (fm->gameOver) return \"fight\";",
           "why": "A fight does not refuse."
         },
         {
@@ -48709,8 +48709,8 @@
       "mutations": [
         {
           "file": "src/app/field_frameloop.c",
-          "find": "    fm->battleTailLeft = (int)g_battleSndFrames + 1;",
-          "replace": "    fm->battleTailLeft = 1;   /* MUT: the upload is not the battle's tail */",
+          "find": "    fm->fightEnd.tail = (int)g_battleSndFrames + 1;",
+          "replace": "    fm->fightEnd.tail = 1;   /* MUT: the upload is not the battle's tail */",
           "why": "with the upload moved back out of the battle, the ack lands on the C0/1BE6 frame's drift (0588/02C4), 16 steps short of the cartridge's 05A8/02D4."
         }
       ]
@@ -66426,9 +66426,9 @@
           "why": "Op D8 runs in a field frame's VM pass: that frame's NMI and line-211 IRQ are still the field's, and with `$0153` bit 0 set the IRQ steps the tiles (leg 95 f641: `$051D` 11 -> 12). Left to the battle's branch the step is lost and the counter runs one behind through the fight"
         },
         {
-          "file": "src/app/field_frameloop.c",
-          "find": "        if (ruleReturn) { fm->battleReturnHold = 5 - 1; fm->battleReturnWait = 0; fm->fieldIrqPreFlip = !fieldRuleIfast();",
-          "replace": "        if (ruleReturn) { fm->battleReturnHold = 5 - 1; fm->battleReturnWait = 0; fm->fieldIrqPreFlip = 1;   /* MUT: the IRQ before the flip */",
+          "file": "src/core/battle/fight_end.c",
+          "find": "  if (ruleReturn) { e->hold = 5 - 1; e->wait = 0; *irqFirst = !fieldRuleIfast();",
+          "replace": "  if (ruleReturn) { e->hold = 5 - 1; e->wait = 0; *irqFirst = 1;   /* MUT: the IRQ before the flip */",
           "why": "Under the infinitely fast CPU the return chain's segments cost no beam time: C0/00DE's flip lands before line 211 on every wait, and the IRQ reads the flipped bit (leg 95: steps on f1315, f1317, f1319). Read before the flip, the ack's frame steps nothing and the next one steps instead"
         }
       ]
@@ -69455,9 +69455,9 @@
       "notes": "THE RETURN WAITS OUT THE SONG'S POLL (2026-11-17). C0/0304's segment after C0/0327 runs C0/032D (C0/56D4) and C0/0330 JSR C0/595C, obj0's slot 1, whose `EC 11 43 00` re-posts the room's song: JSL C7/0004 and C7/0A5A's counted poll hold the CPU two frames, inside the segment, before its C0/00EB. Measured on the rule's cartridge, leg 58 (Heckran's cave, the return from fight 1): `$051D` steps on f3010 and f3014, `$0153` 00 on f3011-f3013. The port's CtSceneRunObj0Slot1 ignored the frames its priced post cost: the chain ran two frames early (the torches a step off, then obj0's ambush, the formation 961 px at f4500 and the fight's places). The runner returns them and the hold defers the segment's wait. Found by the picture-audit triage workflow (verified). One mutation. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
-          "file": "src/app/field.c",
-          "find": "          int stall = fieldBattleResume(fieldWram(), fm->f.vm, fm->liveHost.glb[B7_BATTLE_OUTCOME], fm->battleReturnWait, g_sndTraceFrame);   // C0/0304's leg after this C0/00EB (fieldBattleResume)",
-          "replace": "          int stall = 0; fieldBattleResume(fieldWram(), fm->f.vm, fm->liveHost.glb[B7_BATTLE_OUTCOME], fm->battleReturnWait, g_sndTraceFrame);   // C0/0304's leg after this C0/00EB (fieldBattleResume)  /* MUT */",
+          "file": "src/core/battle/fight_end.c",
+          "find": "      int stall = fieldBattleResume(wram, vm, outcome, e->wait, frameNo);   // C0/0304's leg after this C0/00EB (fieldBattleResume)",
+          "replace": "      int stall = 0; fieldBattleResume(wram, vm, outcome, e->wait, frameNo);   // C0/0304's leg after this C0/00EB (fieldBattleResume)",
           "why": "the song's poll costs no frame: the return chain runs two frames early"
         }
       ]
@@ -69759,9 +69759,9 @@
           "why": "the entry's C0/18A4 wait counts nothing: the rolls a frame late"
         },
         {
-          "file": "src/app/field_frameloop.c",
-          "find": "                          if (fm->f.vm) { CtSceneReturnWaitFrame(fm->f.vm); fieldWaitEC60(CtSceneMem7E(fm->f.vm)); } }",
-          "replace": "                                if (fm->f.vm) { CtSceneReturnWaitFrame(fm->f.vm); } }  /* MUT */",
+          "file": "src/core/battle/fight_end.c",
+          "find": "                    if (vm) { CtSceneReturnWaitFrame(vm); fieldWaitEC60(CtSceneMem7E(vm)); } }",
+          "replace": "                    if (vm) { CtSceneReturnWaitFrame(vm); /* MUT */ } }",
           "why": "the ack frame's wait counts nothing: the rolls a frame late"
         }
       ]
@@ -71955,9 +71955,9 @@
           "why": "the return's waits (C0/00EB -> C0/00DE) do not step the palette records: the statue's glow falls behind for good"
         },
         {
-          "file": "src/app/field_frameloop.c",
-          "find": "fm->battleReturnHold = 5 - 1;",
-          "replace": "fm->battleReturnHold = 5 - 2;",
+          "file": "src/core/battle/fight_end.c",
+          "find": "  if (ruleReturn) { e->hold = 5 - 1; e->wait = 0; *irqFirst = !fieldRuleIfast();",
+          "replace": "  if (ruleReturn) { e->hold = 5 - 2; e->wait = 0; *irqFirst = !fieldRuleIfast();",
           "why": "the field takes over a frame early (C0/0304 has five C0/00EB waits)"
         }
       ]
@@ -74595,8 +74595,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    if (fm->battleReturnHold > 0) { fm->mlHead = 0; fm->mlBody = 0; }",
-          "replace": "    if (0) { fm->mlHead = 0; fm->mlBody = 0; }  /* MUT */",
+          "find": "    if (fm->fightEnd.hold > 0) { fm->mlHead = 0; fm->mlBody = 0; }",
+          "replace": "    if (0 /* MUT */) { fm->mlHead = 0; fm->mlBody = 0; }",
           "why": "the host's controller runs on the return's waits: the lead walks a frame early"
         }
       ],
@@ -77152,8 +77152,8 @@
         },
         {
           "file": "src/app/field_flow.c",
-          "find": "  fm->battlePhase = 0; fm->battleExitPoll = 0; fm->battleTailLeft = 0; fm->battleBootPostAt = -1;",
-          "replace": "  fm->battleExitPoll = 0; fm->battleTailLeft = 0; fm->battleBootPostAt = -1;   /* MUT: the fight keeps running */",
+          "find": "  fm->battlePhase = 0; fm->fightEnd.exitPoll = 0; fm->fightEnd.tail = 0; fm->fightEnd.bootPostAt = -1;",
+          "replace": "  fm->fightEnd.exitPoll = 0; fm->fightEnd.tail = 0; fm->fightEnd.bootPostAt = -1;   /* MUT: the fight keeps running */",
           "why": "CD/091A's latch jumps out of the battle module; the port's fight kept running (the tap never booted)"
         },
         {
@@ -77273,8 +77273,8 @@
       "mutations": [
         {
           "file": "src/app/field_flow.c",
-          "find": "(fm->battleExitPoll || fm->battleTailLeft > 0 || CtBattleNmiDeaf",
-          "replace": "(CtBattleNmiDeaf",
+          "find": "  const int fightDeaf = fm->battlePhase && (fm->fightEnd.exitPoll || fm->fightEnd.tail > 0 || CtBattleNmiDeaf(&fm->liveHost));",
+          "replace": "  const int fightDeaf = fm->battlePhase && (/* MUT */ CtBattleNmiDeaf(&fm->liveHost));",
           "why": "D1/F4C0, the fight's exit tail, reads no pad"
         },
         {

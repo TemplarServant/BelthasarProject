@@ -21,6 +21,7 @@ typedef struct Snes Snes;   // (the oracle beside the game, a check: field_lock.
 #include "menu_session.h"
 #include "lead_step.h"
 #include "load_clock.h"
+#include "fight_end.h"
 #include "room_loop.h"
 #include "room_pause.h"
 #include "timing_rule.h"   // CT_LOAD_FRAME_CYCLES
@@ -73,6 +74,7 @@ typedef struct FieldMain {
   CtDefeat defeat;                // a lost fight's way to the reset (room_loop.h)
   CtLeaving leaving;              // op 0xFF's fade before the program it jumps to
   CtLoadClock load;               // the frames the load of a place takes (load_clock.h)
+  CtFightEnd fightEnd;            // the waits a fight begins and ends with (fight_end.h)
   CtLead lead;                    // the one the player walks: where, which way, this frame's step (lead_step.h)
   CtMenuSession menu;             // the menu that is open: where its hands stand, its tasks (menu_session.h)
   const char *btWramPath;
@@ -125,15 +127,9 @@ typedef struct FieldMain {
   int gameOver;
   int battlePhase;
   CtBattleHost liveHost;
-  int battleReturnHold;
-  int battleReturnWait;
-  int battleReturnStall;
   int fieldIrqPreFlip;
   int fieldIrqLoadPrev;
   int fieldIrqCommit;
-  int battleExitPoll;
-  int battleBootPostAt;
-  int battleTailLeft;
   int coldResetHold;
   int haltColour;                          // C0/2E1E's plain screen (CGRAM 0), the machine stopped; 0 = none
   uint8_t battleInidisp;
