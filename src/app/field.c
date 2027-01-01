@@ -13,6 +13,7 @@
 #ifndef __ANDROID__                // Android: SDL's activity calls main as SDL_main (SDL_main.h renames it)
 #define SDL_MAIN_HANDLED
 #endif
+#include "rom_tables.h"
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)
 #include "SDL.h"
 #include <stdio.h>
@@ -2970,7 +2971,7 @@ int main(int argc, char** argv) {
         int msk = s7x ? (s7x[FR_MAP_MASK_X] | (s7x[FR_MAP_MASK_Y] << 8)) : 0;
         int k = s7x ? s7x[FR_EXIT_PLANE + ((((fty & 0xFF) << 8) | (ftx & 0xFF)) & msk & 0xFFFF)] : 0x80;   // 9CB7 LDA $7E7080,X
         if (!(k & 0x80) && rom && fm->scene >= 0 && fm->scene <= 511) {                                     // 9CBB BMI ->9D35
-          const long BASE = 0x250000L;
+          const long BASE = ROM_EXIT_PTRS;
           long rec = BASE + (FR(BASE + fm->scene * 2) | (FR(BASE + fm->scene * 2 + 1) << 8)) + (long)k * 7;
           int rx = FR(rec), ry = FR(rec + 1), take = 0;
           if (rx == (ftx & 0xFF)) {                                                                 // 9CD3 CMP $67

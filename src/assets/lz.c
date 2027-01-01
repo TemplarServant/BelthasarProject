@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "rom_tables.h"
 #include "lz.h"
 #include "ct_need.h"
 #include "assets.h"
@@ -376,10 +377,10 @@ long ct_map_load_cycles(const uint8_t* rom, size_t romLen, int loc) { return ct_
 // stand-in priced it. `wram` (131072 bytes, $7E:0000 first) lets the walk read on; NULL refuses as before.
 long ct_map_load_cycles_w(const uint8_t* rom, size_t romLen, int loc, const uint8_t* wram) {
   if (!rom || loc < 0 || loc > 511) return -1;
-  const size_t REC = 0x360000u + (size_t)loc * 14;
+  const size_t REC = ROM_LOCATION_RECS + (size_t)loc * 14;
   if (REC + 14 > romLen) return -1;
   unsigned mapId = (unsigned)RB(REC + 4) | ((unsigned)RB(REC + 5) << 8);
-  size_t me = 0x361E00u + (size_t)mapId * 3;
+  size_t me = ROM_MAP_PTRS + (size_t)mapId * 3;
   if (me + 3 > romLen) return -1;
   size_t src = ct_lz_hirom_offset((unsigned)RB(me) | ((unsigned)RB(me + 1) << 8) | ((unsigned)RB(me + 2) << 16));
   uint8_t* m = (uint8_t*)CtNeed(0x20000);
@@ -455,7 +456,7 @@ long ct_map_load_cycles_w(const uint8_t* rom, size_t romLen, int loc, const uint
     }
     if (getenv("CT_MAPCOST_DEBUG")) fprintf(stderr, "mapcost: after %s %ld\n", "rle", k);
     k += 201766;                                           /* C0/A66B's fill and MVNs */
-    long e5 = 0x250000L;
+    long e5 = ROM_EXIT_PTRS;
     unsigned x = RB(e5 + 2 * loc) | (RB(e5 + 2 * loc + 1) << 8), end = RB(e5 + 2 * loc + 2) | (RB(e5 + 2 * loc + 3) << 8);
     for (int guard = 0; ; guard++) {
       k += 28;
@@ -648,17 +649,17 @@ long ct_lz_load_cost(const uint8_t* rom, size_t romLen, int loc, long* outDma, i
   if (outDma) *outDma = 0;
   if (outPackets) *outPackets = 0;
   if (!rom || loc < 0 || loc > 511) return 0;
-  const size_t REC = 0x360000u + (size_t)loc * 14;      /* $F6:0000, HiROM file offset */
+  const size_t REC = ROM_LOCATION_RECS + (size_t)loc * 14;      /* $F6:0000, HiROM file offset */
   if (REC + 14 > romLen) return 0;
   long cyc = 0, dma = 0;
   int n = 0;
   const unsigned tileset = RB(REC + 1);
   if (tileset != 0xFF) {
-    const size_t LIST = 0x361C00u + (size_t)tileset * 8;
+    const size_t LIST = ROM_TILESET_PACKETS + (size_t)tileset * 8;
     for (int i = 0; i < 8 && LIST + 8 <= romLen; i++) {
       unsigned idx = RB(LIST + i);
       if (idx == 0xFF) continue;
-      size_t pe = 0x362220u + (size_t)idx * 3;
+      size_t pe = ROM_TILE_PACKET_PTRS + (size_t)idx * 3;
       if (pe + 3 > romLen) continue;
       size_t src = ct_lz_hirom_offset((unsigned)RB(pe) | ((unsigned)RB(pe + 1) << 8) |
                                       ((unsigned)RB(pe + 2) << 16));
@@ -666,7 +667,7 @@ long ct_lz_load_cost(const uint8_t* rom, size_t romLen, int loc, long* outDma, i
       n++;
       if (i < 6) dma += 8L * (i == 5 ? 0x0F80 : 0x1000) + 24;   /* C0/2DC8, the VRAM upload */
     }
-    size_t pp = 0x362100u + (size_t)tileset * 3;
+    size_t pp = ROM_TILE_ASSEMBLY_PTRS + (size_t)tileset * 3;
     if (pp + 3 <= romLen) {
       size_t src = ct_lz_hirom_offset((unsigned)RB(pp) | ((unsigned)RB(pp + 1) << 8) |
                                       ((unsigned)RB(pp + 2) << 16));
@@ -675,7 +676,7 @@ long ct_lz_load_cost(const uint8_t* rom, size_t romLen, int loc, long* outDma, i
     }
   }
   unsigned mapId = (unsigned)RB(REC + 4) | ((unsigned)RB(REC + 5) << 8);
-  size_t me = 0x361E00u + (size_t)mapId * 3;
+  size_t me = ROM_MAP_PTRS + (size_t)mapId * 3;
   if (me + 3 <= romLen) {
     size_t src = ct_lz_hirom_offset((unsigned)RB(me) | ((unsigned)RB(me + 1) << 8) |
                                     ((unsigned)RB(me + 2) << 16));
@@ -698,7 +699,7 @@ long ct_lz_load_cost(const uint8_t* rom, size_t romLen, int loc, long* outDma, i
   {
     const unsigned b3 = RB(REC + 2);
     if (b3 != 0xFF) {
-      size_t pe = 0x362220u + (size_t)b3 * 3, pa = 0x3621C0u + (size_t)b3 * 3;
+      size_t pe = ROM_TILE_PACKET_PTRS + (size_t)b3 * 3, pa = ROM_BG3_ASSEMBLY_PTRS + (size_t)b3 * 3;
       if (pe + 3 <= romLen) {
         cyc += ct_lz_rom_cycles(rom, romLen, ct_lz_hirom_offset((unsigned)RB(pe) | ((unsigned)RB(pe + 1) << 8) |
                                                                ((unsigned)RB(pe + 2) << 16)), 1);
@@ -731,18 +732,18 @@ long ct_lz_load_cost(const uint8_t* rom, size_t romLen, int loc, long* outDma, i
 // No tiles, BG3 tileset or sprites. The caller adds the counted frames.
 long ct_lz_return_cost(const uint8_t* rom, size_t romLen, int loc) {
   if (!rom || loc < 0 || loc > 511) return 0;
-  const size_t REC = 0x360000u + (size_t)loc * 14;
+  const size_t REC = ROM_LOCATION_RECS + (size_t)loc * 14;
   if (REC + 14 > romLen) return 0;
   long cyc = 0;
   const unsigned tileset = RB(REC + 1);
   if (tileset != 0xFF) {                                              /* C0/09DD: $F6:2100 + t*3 */
-    size_t pp = 0x362100u + (size_t)tileset * 3;
+    size_t pp = ROM_TILE_ASSEMBLY_PTRS + (size_t)tileset * 3;
     if (pp + 3 <= romLen)
       cyc += ct_lz_rom_cycles(rom, romLen, ct_lz_hirom_offset((unsigned)RB(pp) | ((unsigned)RB(pp + 1) << 8) |
                                                              ((unsigned)RB(pp + 2) << 16)), 0);
   }
   unsigned mapId = (unsigned)RB(REC + 4) | ((unsigned)RB(REC + 5) << 8);   /* C0/A33B */
-  size_t me = 0x361E00u + (size_t)mapId * 3;
+  size_t me = ROM_MAP_PTRS + (size_t)mapId * 3;
   if (me + 3 <= romLen) {
     size_t src = ct_lz_hirom_offset((unsigned)RB(me) | ((unsigned)RB(me + 1) << 8) | ((unsigned)RB(me + 2) << 16));
     cyc += ct_lz_rom_cycles(rom, romLen, src, 0);
@@ -756,7 +757,7 @@ long ct_lz_return_cost(const uint8_t* rom, size_t romLen, int loc) {
   }
   const unsigned b3 = RB(REC + 2);                                   /* C0/0A14: $F6:21C0 + b*3 */
   if (b3 != 0xFF) {
-    size_t pa = 0x3621C0u + (size_t)b3 * 3;
+    size_t pa = ROM_BG3_ASSEMBLY_PTRS + (size_t)b3 * 3;
     if (pa + 3 <= romLen)
       cyc += ct_lz_rom_cycles(rom, romLen, ct_lz_hirom_offset((unsigned)RB(pa) | ((unsigned)RB(pa + 1) << 8) |
                                                              ((unsigned)RB(pa + 2) << 16)), 0);
@@ -774,10 +775,10 @@ long ct_lz_return_cost(const uint8_t* rom, size_t romLen, int loc) {
 // copies them to $2C66/$2C67 for the battle). -1 when the map cannot be read.
 int ct_lz_map_header_byte(const uint8_t* rom, size_t romLen, int loc, int idx) {
   if (!rom || loc < 0 || loc > 511 || idx < 0) return -1;
-  const size_t REC = 0x360000u + (size_t)loc * 14;
+  const size_t REC = ROM_LOCATION_RECS + (size_t)loc * 14;
   if (REC + 14 > romLen) return -1;
   unsigned mapId = (unsigned)RB(REC + 4) | ((unsigned)RB(REC + 5) << 8);
-  size_t me = 0x361E00u + (size_t)mapId * 3;
+  size_t me = ROM_MAP_PTRS + (size_t)mapId * 3;
   if (me + 3 > romLen) return -1;
   size_t src = ct_lz_hirom_offset((unsigned)RB(me) | ((unsigned)RB(me + 1) << 8) | ((unsigned)RB(me + 2) << 16));
   uint8_t* img = (uint8_t*)CtNeed(0x20000);
@@ -793,18 +794,18 @@ int ct_lz_map_header_byte(const uint8_t* rom, size_t romLen, int loc, int idx) {
 // VRAM $5000. Written into a 64 KB byte image of VRAM (word address * 2). Returns the packet count.
 int ct_lz_load_tiles(const uint8_t* rom, size_t romLen, int loc, uint8_t* vram64k) {
   if (!rom || !vram64k || loc < 0 || loc > 511) return 0;
-  const size_t REC = 0x360000u + (size_t)loc * 14;
+  const size_t REC = ROM_LOCATION_RECS + (size_t)loc * 14;
   if (REC + 14 > romLen) return 0;
   int n = 0;
   uint8_t* buf = (uint8_t*)CtNeed(0x20000);
   if (!buf) return 0;
   const unsigned tileset = RB(REC + 1);
   if (tileset != 0xFF) {
-    const size_t LIST = 0x361C00u + (size_t)tileset * 8;
+    const size_t LIST = ROM_TILESET_PACKETS + (size_t)tileset * 8;
     for (int i = 0; i < 6 && LIST + 8 <= romLen; i++) {
       unsigned idx = RB(LIST + i);
       if (idx == 0xFF) continue;
-      size_t pe = 0x362220u + (size_t)idx * 3;
+      size_t pe = ROM_TILE_PACKET_PTRS + (size_t)idx * 3;
       if (pe + 3 > romLen) continue;
       size_t src = ct_lz_hirom_offset((unsigned)RB(pe) | ((unsigned)RB(pe + 1) << 8) | ((unsigned)RB(pe + 2) << 16));
       size_t len = ct_lz_decompress_bounded(rom, romLen, buf, 0x20000, src);
@@ -816,7 +817,7 @@ int ct_lz_load_tiles(const uint8_t* rom, size_t romLen, int loc, uint8_t* vram64
   }
   const unsigned b3 = RB(REC + 2);
   if (b3 != 0xFF) {
-    size_t pe = 0x362220u + (size_t)b3 * 3;
+    size_t pe = ROM_TILE_PACKET_PTRS + (size_t)b3 * 3;
     if (pe + 3 <= romLen) {
       size_t src = ct_lz_hirom_offset((unsigned)RB(pe) | ((unsigned)RB(pe + 1) << 8) | ((unsigned)RB(pe + 2) << 16));
       size_t len = ct_lz_decompress_bounded(rom, romLen, buf, 0x20000, src);
@@ -833,9 +834,9 @@ int ct_lz_load_tiles(const uint8_t* rom, size_t romLen, int loc, uint8_t* vram64
 // file's length (6E19 `LDX #1000`): what follows the file in VRAM is what stood in WRAM. Returns the bytes written, 0 = FF.
 size_t ct_lz_load_bg3_chars(const uint8_t* rom, size_t romLen, int loc, uint8_t* wram) {
   if (!rom || !wram || loc < 0 || loc > 511) return 0;
-  const size_t REC = 0x360000u + (size_t)loc * 14;
+  const size_t REC = ROM_LOCATION_RECS + (size_t)loc * 14;
   if (REC + 14 > romLen || RB(REC + 2) == 0xFF) return 0;                    // 6DD5 `CMP #FF / BEQ ->6E22`
-  size_t pe = 0x362220u + (size_t)RB(REC + 2) * 3;
+  size_t pe = ROM_TILE_PACKET_PTRS + (size_t)RB(REC + 2) * 3;
   if (pe + 3 > romLen) return 0;
   return ct_lz_decompress_bounded(rom, romLen, wram + 0x15080, 0x20000 - 0x15080,
                                   ct_lz_hirom_offset((unsigned)RB(pe) | ((unsigned)RB(pe + 1) << 8) | ((unsigned)RB(pe + 2) << 16)));
@@ -846,15 +847,15 @@ size_t ct_lz_load_bg3_chars(const uint8_t* rom, size_t romLen, int loc, uint8_t*
 // from. `wram` = the flat 128 KB image. Returns the number of packets written.
 int ct_lz_load_anim_tiles(const uint8_t* rom, size_t romLen, int loc, uint8_t* wram) {
   if (!rom || !wram || loc < 0 || loc > 511) return 0;
-  const size_t REC = 0x360000u + (size_t)loc * 14;
+  const size_t REC = ROM_LOCATION_RECS + (size_t)loc * 14;
   if (REC + 14 > romLen) return 0;
   const unsigned tileset = RB(REC + 1);
   if (tileset == 0xFF) return 0;
   int n = 0;
   for (int i = 6; i < 8; i++) {
-    const size_t LIST = 0x361C00u + (size_t)tileset * 8 + (size_t)i;
+    const size_t LIST = ROM_TILESET_PACKETS + (size_t)tileset * 8 + (size_t)i;
     if (LIST >= romLen || RB(LIST) == 0xFF) continue;                       // 6D67 / 6DA0 `CMP #FF / BEQ`
-    size_t pe = 0x362220u + (size_t)RB(LIST) * 3;
+    size_t pe = ROM_TILE_PACKET_PTRS + (size_t)RB(LIST) * 3;
     if (pe + 3 > romLen) continue;
     size_t src = ct_lz_hirom_offset((unsigned)RB(pe) | ((unsigned)RB(pe + 1) << 8) | ((unsigned)RB(pe + 2) << 16));
     size_t dst = (i == 6) ? 0x16000u : 0x17000u;                             // 6D7F / 6DB6, bank $7F
@@ -869,11 +870,11 @@ int ct_lz_load_anim_tiles(const uint8_t* rom, size_t romLen, int loc, uint8_t* w
 // prio << 13 | fx << 14 | fy << 15`; ids +256 select the second 2 KB. Into a 4 KB buffer; 0 when there is none.
 int ct_lz_load_assembly(const uint8_t* rom, size_t romLen, int loc, uint8_t* asm4k) {
   if (!rom || !asm4k || loc < 0 || loc > 511) return 0;
-  const size_t REC = 0x360000u + (size_t)loc * 14;
+  const size_t REC = ROM_LOCATION_RECS + (size_t)loc * 14;
   if (REC + 14 > romLen) return 0;
   const unsigned tileset = RB(REC + 1);
   if (tileset == 0xFF) return 0;
-  size_t pp = 0x362100u + (size_t)tileset * 3;
+  size_t pp = ROM_TILE_ASSEMBLY_PTRS + (size_t)tileset * 3;
   if (pp + 3 > romLen) return 0;
   size_t src = ct_lz_hirom_offset((unsigned)RB(pp) | ((unsigned)RB(pp + 1) << 8) | ((unsigned)RB(pp + 2) << 16));
   uint8_t* buf = (uint8_t*)CtNeed(0x20000);
@@ -890,11 +891,11 @@ int ct_lz_load_assembly(const uint8_t* rom, size_t romLen, int loc, uint8_t* asm
 // 0 when there is none.
 int ct_lz_load_assembly3(const uint8_t* rom, size_t romLen, int loc, uint8_t* asm2k) {
   if (!rom || !asm2k || loc < 0 || loc > 511) return 0;
-  const size_t REC = 0x360000u + (size_t)loc * 14;
+  const size_t REC = ROM_LOCATION_RECS + (size_t)loc * 14;
   if (REC + 14 > romLen) return 0;
   const unsigned b3 = RB(REC + 2);
   if (b3 == 0xFF) return 0;
-  size_t pp = 0x3621C0u + (size_t)b3 * 3;
+  size_t pp = ROM_BG3_ASSEMBLY_PTRS + (size_t)b3 * 3;
   if (pp + 3 > romLen) return 0;
   size_t src = ct_lz_hirom_offset((unsigned)RB(pp) | ((unsigned)RB(pp + 1) << 8) | ((unsigned)RB(pp + 2) << 16));
   uint8_t* buf = (uint8_t*)CtNeed(0x20000);
@@ -921,10 +922,10 @@ void (*g_ctLzMapImageHook)(int lo, int hi) = NULL;
 #define LZV(a) do { if (g_ctLzMapVouch && (a) >= 0x3000 && (a) < 0x8000) g_ctLzMapVouch[(a) - 0x3000] = p <= n; } while (0)
 int ct_lz_map_to_wram(const uint8_t* rom, size_t romLen, int loc, uint8_t* s7e) {
   if (!rom || !s7e || loc < 0 || loc > 511) return 0;
-  const size_t REC = 0x360000u + (size_t)loc * 14;
+  const size_t REC = ROM_LOCATION_RECS + (size_t)loc * 14;
   if (REC + 14 > romLen) return 0;
   unsigned mapId = (unsigned)RB(REC + 4) | ((unsigned)RB(REC + 5) << 8);
-  size_t me = 0x361E00u + (size_t)mapId * 3;
+  size_t me = ROM_MAP_PTRS + (size_t)mapId * 3;
   if (me + 3 > romLen) return 0;
   size_t src = ct_lz_hirom_offset((unsigned)RB(me) | ((unsigned)RB(me + 1) << 8) | ((unsigned)RB(me + 2) << 16));
   uint8_t* img = (uint8_t*)CtNeed(0x20000);

@@ -2,6 +2,7 @@
 // CtFrameNaming) alone, filled once a frame by field_menu.c; no WRAM is read here. The windows' tiles and inks, the
 // keyboard, the portraits, the arrows and the hand are the ROM's own art, from the asset container through the menu's host.
 #include <string.h>
+#include "rom_tables.h"
 #include "romview.h"
 #include "menu.h"
 #include "menu_priv.h"
@@ -22,7 +23,7 @@
 #define NAME_Y     40
 #define NAME_FACE_X 88         // the portrait
 #define NAME_FACE_Y 16
-#define NAME_KEYS  0x3FC9ACL   // the keyboard's 8 rows of 10 characters (C2/E330 `LDA $FFC9AC,X`)
+#define NAME_KEYS  ROM_NAME_KEYS   // the keyboard's 8 rows of 10 characters (C2/E330 `LDA $FFC9AC,X`)
 
 // The list's op 04s at $FF:C3C8 and $FF:C3CF, as C2/ED31 reads them: map, column, row, width, height. Written out because
 // ct_assets.dat, all that a copy without the ROM file has, does not hold the list.

@@ -2,6 +2,7 @@
 // (D8): what the screen shows, filled once a frame into CtFrameEquipMenu (frame.h). Its drawer is menu_equip_pic.c.
 #include <string.h>
 #include <stdio.h>
+#include "rom_tables.h"
 #include "romview.h"
 #include "menu.h"
 #include "tables/menu_chrome.h"  // BG2 chrome: marble desktop + dark-blue window panels + ribbon box
@@ -211,8 +212,8 @@ void CtMenuEquipFill(const CtMenuHost* h, const CtMenuEquipState* s, CtFrameEqui
     // byte (0x48, twelve records) then [x, y, up, down, left, right]; cells 4-11 are the list's rows, (8, 75 + 12 *
     // row), one line above the row's text origin. A slide leaves it there.
     { const int row = s->cell - s->scroll;
-      if (s->inList && h->rom && h->romLen > 0x3FB732L + 12 * 6 && row >= 0 && row < CT_EQUIP_ROWS) {
-        const long r = 0x3FB732L + (long)(4 + row) * 6;
+      if (s->inList && h->rom && h->romLen > ROM_EQUIP_NAV + 12 * 6 && row >= 0 && row < CT_EQUIP_ROWS) {
+        const long r = ROM_EQUIP_NAV + (long)(4 + row) * 6;
         f->hand = (CtFrameHand){ 1, CtRomByte(h->rom, 0x400000L, r), CtRomByte(h->rom, 0x400000L, r + 1) };
       } }
     // The bottom bar: C2/A5DF's C2/F2F3, the description of $0D77 (the last id it staged), typed by C2/FA49's string

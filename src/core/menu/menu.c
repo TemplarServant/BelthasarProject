@@ -4,6 +4,7 @@
 // The menu's data layer reads and writes the ROM's own RAM; the pictures are composed from captured chrome and the
 // host's font and sprite hooks.
 #include <string.h>
+#include "rom_tables.h"
 #include "romview.h"
 #include <stdio.h>
 #include <stdlib.h>   // atoi (config number-strip values)
@@ -90,7 +91,7 @@ int mExp5(int c5) { if (c5 < 0) c5 = 0; if (c5 > 31) c5 = 31; return (c5 << 3) |
 // The yellow text's four colours, FF/CBB4: a usable item's name (C2/AE83) and the Config bar's value.
 void CtMenuYellowPal(const uint8_t* rom, long romLen, uint8_t pal[4][3]) {
   for (int i = 0; i < 4; i++) {
-    const int c = CtRomByte(rom, romLen, 0x3FCBB4L + 2 * i) | CtRomByte(rom, romLen, 0x3FCBB5L + 2 * i) << 8;
+    const int c = CtRomByte(rom, romLen, ROM_YELLOW_TEXT_COLOURS + 2 * i) | CtRomByte(rom, romLen, ROM_YELLOW_TEXT_COLOURS + 1 + 2 * i) << 8;
     for (int k = 0; k < 3; k++) pal[i][k] = (uint8_t)mExp5((c >> (5 * k)) & 31);
   }
 }
@@ -136,10 +137,10 @@ typedef struct MenuWindowSet { uint8_t tile[20][64], row[8][3], dimRow[8][3]; } 
 static const MenuWindowSet* mWindowSet(const CtMenuHost* h, int v) {
   static MenuWindowSet set[8];
   static int ok[8];
-  if (!h || !h->rom || h->romLen < 0x3FB210L + 0x80) return NULL;
+  if (!h || !h->rom || h->romLen < ROM_WINDOW_COLOURS + 0x80) return NULL;
   MenuWindowSet* s = &set[v];
   if (ok[v]) return s;
-  const uint8_t* t = CtRomPtr(h->rom, h->romLen, 0x3F9E10L + (long)v * 0x280, 0x280);
+  const uint8_t* t = CtRomPtr(h->rom, h->romLen, ROM_WINDOW_TILES + (long)v * 0x280, 0x280);
   for (int k = 0; k < 20; k++)
     for (int y = 0; y < 8; y++) {
       int p0 = t[k * 32 + 2 * y], p1 = t[k * 32 + 2 * y + 1], p2 = t[k * 32 + 16 + 2 * y];
@@ -150,7 +151,7 @@ static const MenuWindowSet* mWindowSet(const CtMenuHost* h, int v) {
                                           | (((p3 >> b) & 1) << 3));
       }
     }
-  const uint8_t* c = CtRomPtr(h->rom, h->romLen, 0x3FB210L + (long)v * 16, 16);
+  const uint8_t* c = CtRomPtr(h->rom, h->romLen, ROM_WINDOW_COLOURS + (long)v * 16, 16);
   for (int i = 0; i < 8; i++) {
     const int w = c[2 * i] | (c[2 * i + 1] << 8), half = (w >> 1) & 0x3DEF;   // C2/ED08; C2/A0E7
     for (int k = 0; k < 3; k++) {
@@ -428,7 +429,7 @@ void mCodeAt(const CtMenuHost* h, uint8_t* fb, int code, int x, int y) {
 // sheet offset - 0x36; the level's cap is 7. menu2_equip_change.md.
 const uint8_t kStatCap[7] = { 0, 2, 1, 5, 3, 4, 6 };
 void mStatCap(const CtMenuHost* h, uint8_t* fb, int v, int cap, int xRight, int y) {
-  int lim = (h->rom && h->romLen > 0x3FCF33L + 8) ? CtRomByte(h->rom, 0x400000L, (long)(0x3FCF33L + (cap & 7))) : 0x100;
+  int lim = (h->rom && h->romLen > ROM_STAT_CAPS + 8) ? CtRomByte(h->rom, 0x400000L, (long)(ROM_STAT_CAPS + (cap & 7))) : 0x100;
   if (v >= lim) { mCodeAt(h, fb, 0x2F, xRight - 16, y); mCodeAt(h, fb, 0x2F, xRight - 8, y); }   // 2F0FA-2F107
   else mNumR(h, fb, v, xRight, y);
 }
@@ -515,20 +516,10 @@ void CtMenuDrawRibbon(uint8_t* fb, int menuOpt) {
 // ---------------------------------------------------------- Item screen
 // The item-name table $CC/0B5E: fixed 11-byte records in the CT encoding, space-padded with no terminator, so all 11
 // are decoded and the leading and trailing spaces stripped (menu_open_items.md 2).
-#define ROM_ITEM_NAMES 0x0C0B5Eu   /* SNES $CC/0B5E, the item-name table (menu_open_items.md 2): the pointer-table
-                                      builder C2/98ED ($7E7D00[id] = 0x0B5E + id*11, `ADC #$000B` / `CPY #$01E4`
-                                      = 0xF2 entries) and the fetch C2/F2E2 (`LDA #$CC0B` = bank $CC, 11-byte
-                                      record). One uniform table, key items included. */
 #define ROM_ITEM_STRIDE 11         /* fixed record width (items and techs) */
 // Tech tables (screen 3, see CtMenuTechFill):
-#define ROM_TECH_NAMES  0x0C15C4u  /* SNES $CC/15C4, the single-tech name table; name = base + techId*11
-                                      (1 = Cyclone .. 8 = Luminaire), the item table continued
-                                      (0xC0B5E + 242*11 == 0xC15C4). C2/BDD9 LDA #15C4. */
 #define ROM_TECH_MP     0x0C253Bu  /* SNES $CC/253B, tech MP cost, 1 byte per techId. C2/BC22 LDA $CC253B,X.
                                       ids 1..8 = 2,2,2,4,8,10,12,20. */
-#define ROM_TECH_RANGE  0x02BD40u  /* SNES $C2/BD40, per-char cumulative tech-id boundary (C2/BD11/BD17):
-                                      char X's single techs = ids [tbl[X], tbl[X+1]) =
-                                      01,09,11,19,21,29,31,39 (Crono id0 -> ids 1..8). */
 #define ROM_TECH_MAXCNT 0x03FF951u /* SNES $FF/F951, per-char single-tech "add" threshold (FF/F893). */
 
 // Decode one fixed-width (11-byte) CT name record at file offset `off` into `out` (encoding: see the item table
@@ -649,15 +640,15 @@ static void mItemRowFill(const CtMenuHost* h, const uint8_t* bag, int slot, CtFr
   r->id = (uint8_t)id; r->count = bag[BR_INVENTORY_COUNT - BR_INVENTORY_ID + slot];
   CtMenuItemName(h->rom, h->romLen, id, r->name, sizeof r->name);   // a blank record (ids 1B-1D ..) draws no name
   r->usable = (uint8_t)(CtMenuItemUsable(id) != 0);       // $7700[id] & 0x02 -> BG palette 2, C2/AE83
-  if (h->rom && h->romLen > 0x0C0B5EL + 11L * id)         // C2/B05A-B061: the whole 11-byte record $CC:0B5E + 11 id;
-    r->icon = CtRomByte(h->rom, 0x400000L, (long)(0x0C0B5EL + 11L * id));   //   byte 0 = the type icon (a weapon's sword 0x20 ..;
+  if (h->rom && h->romLen > ROM_ITEM_NAMES + 11L * id)         // C2/B05A-B061: the whole 11-byte record $CC:0B5E + 11 id;
+    r->icon = CtRomByte(h->rom, 0x400000L, (long)(ROM_ITEM_NAMES + 11L * id));   //   byte 0 = the type icon (a weapon's sword 0x20 ..;
                                                           //   FF = a blank tile)
   mCatName(h->rom, h->romLen, id, r->category, sizeof r->category);
 }
 // C2/B045's sprite word of target seat k: the centre in its high byte, the feet's line in its low one.
 static int mItemSprWord(const CtMenuHost* h, int k) {
-  if (!h->rom || h->romLen <= 0x2B045 + 6) return 0;
-  return CtRomByte(h->rom, 0x400000L, (long)(0x2B045 + 2 * k)) | (CtRomByte(h->rom, 0x400000L, (long)(0x2B046 + 2 * k)) << 8);
+  if (!h->rom || h->romLen <= ROM_ITEM_PARTY_POS + 6) return 0;
+  return CtRomByte(h->rom, 0x400000L, (long)(ROM_ITEM_PARTY_POS + 2 * k)) | (CtRomByte(h->rom, 0x400000L, (long)(ROM_ITEM_PARTY_POS + 1 + 2 * k)) << 8);
 }
 // The target overlay's members (C2/AFED) and C2/9016's pop-up numbers.
 static void mItemOverlayFill(const CtMenuHost* h, const CtMenuItemState* s, CtFrameItemMenu* f) {
@@ -674,8 +665,8 @@ static void mItemOverlayFill(const CtMenuHost* h, const CtMenuItemState* s, CtFr
     if (s->allHands >= 0 && !((s->allHands >> k) & 1)) o->hand = (CtFrameHand){ 1, MI_NAVX(0x0C + k) + 2, MI_NAVY(0x0C + k) };
   }
   // C2/9016's pop-up: every member with an amount, the digits at the member's sprite word minus the curve FF/CEBA
-  if (s->popCurve < 0 || !h->rom || h->romLen <= 0x3FCEBA + 0x60) return;
-  int dy = CtRomByte(h->rom, 0x400000L, (long)(0x3FCEBA + s->popCurve));
+  if (s->popCurve < 0 || !h->rom || h->romLen <= ROM_POPUP_BOUNCE + 0x60) return;
+  int dy = CtRomByte(h->rom, 0x400000L, (long)(ROM_POPUP_BOUNCE + s->popCurve));
   f->popDigits = s->popPool == 2 ? 1 : 3; f->popPal = s->popPal;
   for (int k = 0; k < 3; k++) {
     int amt = s->popAmt[k][s->popPool == 2 ? 1 : 0], w = mItemSprWord(h, k);
@@ -741,7 +732,7 @@ void CtMenuItemFill(const CtMenuHost* h, const CtMenuItemState* s, CtFrameItemMe
 // = the ROM offset of the caller's four colours: FF/CB9C (a restore, C2/8F55) or FF/CBAC (a Tab, C2/B2A7).
 // menu2_tech_effect.md.
 void mItemPopDigits(const CtMenuHost* h, uint8_t* fb, int value, int positions, int cx, int y, long palOff) {
-  if (!h->rom || h->romLen < 0x3F9390L + 160 || palOff < 0 || h->romLen < palOff + 8) return;
+  if (!h->rom || h->romLen < ROM_MENU_POPUP_DIGITS + 160 || palOff < 0 || h->romLen < palOff + 8) return;
   int dig[4] = { value % 10, (value / 10) % 10, (value / 100) % 10, (value / 1000) % 10 };
   uint8_t pal[4][3];
   for (int i = 1; i < 4; i++) {
@@ -752,8 +743,8 @@ void mItemPopDigits(const CtMenuHost* h, uint8_t* fb, int value, int positions, 
   for (int pos = positions; pos >= 0; pos--) {
     int d = dig[pos];
     if (!d && pos && !drawn) continue;
-    if (!drawn) x = cx + (int8_t)CtRomByte(h->rom, 0x400000L, (long)(0x290F8 + pos));
-    const uint8_t* t = CtRomPtr(h->rom, h->romLen, 0x3F9390L + 16L * d, 16);
+    if (!drawn) x = cx + (int8_t)CtRomByte(h->rom, 0x400000L, (long)(ROM_POPUP_DIGIT_COLUMNS + pos));
+    const uint8_t* t = CtRomPtr(h->rom, h->romLen, ROM_MENU_POPUP_DIGITS + 16L * d, 16);
     for (int r = 0; r < 8; r++)
       for (int b = 0; b < 8; b++) {
         int p0 = (t[2 * r] >> (7 - b)) & 1, p1 = (t[2 * r + 1] >> (7 - b)) & 1;
@@ -922,13 +913,13 @@ int CtMenuItemTabIndex(int id) {
 // C2/8820 copies the target's sheet to $9A90; the stat is `$9A9B + FF:CF2B[X]` = sheet + 0x0B + FF:CF2B[X] and the cap
 // FF:CF32[X] (X 1 = Power 0x63, 2 = Speed 0x10, 6 = Magic 0x63). `$0DBD` = 0 (the slot used up: C2/B341) -> 0.
 int CtMenuItemTabMask(const uint8_t* rom, long romLen, const uint8_t* mem, int absSlot, int tgtSlot) {
-  if (!rom || romLen < 0x3FCF3AL || !mem || absSlot < 0 || absSlot >= 0xF2 || tgtSlot < 0 || tgtSlot > 2) return 0;
+  if (!rom || romLen < (ROM_STAT_CAPS + 7) || !mem || absSlot < 0 || absSlot >= 0xF2 || tgtSlot < 0 || tgtSlot > 2) return 0;
   int x = CtMenuItemTabIndex(mem[BR_INVENTORY_ID + absSlot]);
   if (!x || !mem[BR_INVENTORY_COUNT + absSlot]) return 0;
   int pid = mem[BR_PARTY_CHAR_ID + tgtSlot];
   if (pid & 0x80) return 0;
   const uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(pid & 7) * 0x50;
-  return sh[0x0B + CtRomByte(rom, 0x400000L, (long)(0x3FCF2BL + x))] < CtRomByte(rom, 0x400000L, (long)(0x3FCF32L + x)) ? 2 : 0;    // C2/B293-B2A3
+  return sh[0x0B + CtRomByte(rom, 0x400000L, (long)(ROM_TAB_STAT_OFS + x))] < CtRomByte(rom, 0x400000L, (long)(ROM_TAB_STAT_CAPS + x)) ? 2 : 0;    // C2/B293-B2A3
 }
 // C2/9137 on a sheet whose working copy C2/8820 just re-took: C2/916E's eleven derived bytes to +0x36..+0x40 and its
 // clamped current HP to +3 (no C2/813C: the HP bar's scale is not this routine's).
@@ -944,14 +935,14 @@ void CtMenuSheetRecalc(uint8_t* sh) {
 // 01 03 04 05: Power 0x2F, Speed 0x31, Magic 0x34) + 1 unless it is already 0x63, then C2/8820 + C2/9137. It lands 42
 // frames after the A, with the count's C2/87D5, like the restores.
 void CtMenuItemTabApply(const uint8_t* rom, long romLen, uint8_t* mem, int tgtSlot, int x) {
-  if (!rom || romLen < 0x3FCF3AL || !mem || x < 1 || x > 6 || tgtSlot < 0 || tgtSlot > 2) return;
+  if (!rom || romLen < (ROM_STAT_CAPS + 7) || !mem || x < 1 || x > 6 || tgtSlot < 0 || tgtSlot > 2) return;
   int pid = mem[BR_PARTY_CHAR_ID + tgtSlot];
   if (pid & 0x80) return;
   uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(pid & 7) * 0x50;
-  int o = 0x0B + CtRomByte(rom, 0x400000L, (long)(0x3FCF2BL + x));
+  int o = 0x0B + CtRomByte(rom, 0x400000L, (long)(ROM_TAB_STAT_OFS + x));
   int w = (sh[o] | (sh[o + 1] << 8)) + 1;                              // C2/B2FC INC $000B,X (16-bit)
   sh[o] = (uint8_t)(w & 0xFF); sh[o + 1] = (uint8_t)((w >> 8) & 0xFF);
-  int b = 0x2F + CtRomByte(rom, 0x400000L, (long)(0x2B315L + x));
+  int b = 0x2F + CtRomByte(rom, 0x400000L, (long)(ROM_TAB_BATTLE_STAT_OFS + x));
   if (sh[b] < 0x63) sh[b]++;                                           // C2/B303-B30B
   CtMenuSheetRecalc(sh);                                                      // C2/B30E JSR C2/8820 / C2/B311 JSR C2/9137
 }
@@ -1516,10 +1507,10 @@ static int mSprPlace(const uint8_t* blob, int cx, int feetY, int* ox, int* oy,
 // C2/F5A7 (the weapon = the sheet's +0x29 now), (h, 0, o) the init. menu2_party_sprites.md.
 void CtMenuWeaponPal(const CtMenuHost* h, int on, CtFrameMenuWeapons* o) {
   o->on = 0;
-  if (!on || !h || !h->mem || !h->rom || h->romLen <= 0x0D6CEC + 0x100) return;
+  if (!on || !h || !h->mem || !h->rom || h->romLen <= ROM_WEAPON_COLOUR_INDEX + 0x100) return;
   for (int c = 0; c < 7; c++) {
     int wpn = h->mem[BR_CHAR_SHEET + c * 0x50 + 0x29];
-    long a = 0x110000L + 0x4B00 + 6L * CtRomByte(h->rom, 0x400000L, (long)(0x0D6CEC + wpn));   // C2/F5ED: $D1:4B00 + 6 * CD:6CEC[weapon]
+    long a = ROM_BANK_D1 + 0x4B00 + 6L * CtRomByte(h->rom, 0x400000L, (long)(ROM_WEAPON_COLOUR_INDEX + wpn));   // C2/F5ED: $D1:4B00 + 6 * CD:6CEC[weapon]
     for (int k = 0; k < 3; k++)
       o->colour[c][k] = (a + 2 * k + 1 < h->romLen) ? (uint16_t)(CtRomByte(h->rom, 0x400000L, (long)(a + 2 * k)) | (CtRomByte(h->rom, 0x400000L, (long)(a + 2 * k + 1)) << 8)) : 0;
   }
@@ -1811,7 +1802,7 @@ int CtMenuAtbSelTyping(void) { return asTask; }
 void CtMenuAtbSelFill(const CtMenuHost* h, int row, CtFrameAtbSel* f) {
   f->windows = h->windows;
   f->windowColour = h->mem ? h->mem[MR_CFG_WORK + 6] : 0;
-  long nd = 0x3FB7FBL + 6L * (row & 1);
+  long nd = ROM_ATBSEL_NAV + 6L * (row & 1);
   f->hand.on = 1;
   f->hand.x = CtRomByte(h->rom, h->romLen, nd); f->hand.y = CtRomByte(h->rom, h->romLen, nd + 1);
   for (int r = 0; r < CT_ATBSEL_ROWS; r++)

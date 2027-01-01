@@ -1,6 +1,7 @@
 // objslot.c -- FD/E39C, the palette-effect record service. See objslot.h.
 //
 // The battle and the field's VM pass run this one body; the battle's one-factor palette view hangs off io->onRange.
+#include "rom_tables.h"
 #include "objslot.h"
 #include "romview.h"
 #include "battle_ram.h"
@@ -214,10 +215,10 @@ static void objslotMode2(CtObjSlotIo* io, const uint8_t* r) {
 // +3 (the frame) and +4 (the tick) start at 0. Records 6-11 lose only their mode byte (E384-E395).
 void CtObjSlotLoad(uint8_t* s, const uint8_t* rom, long romLen, int loc) {
   if (!s || !rom || loc < 0 || loc > 511) return;
-  #define D(i) CtRomByte(rom, romLen, 0x3DFA77L + (long)(i))                      // $FD:FA77,X (romview.h)
+  #define D(i) CtRomByte(rom, romLen, ROM_PALETTE_CYCLES + (long)(i))                      // $FD:FA77,X (romview.h)
   int pal = CtRomByte(rom, romLen, 0x360003L + (long)loc * 14);
   int ti = (pal << 1) & 0xFF;
-  long X = CtRomByte(rom, romLen, 0x3DF9C7L + ti) | (CtRomByte(rom, romLen, 0x3DF9C8L + ti) << 8);
+  long X = CtRomByte(rom, romLen, ROM_PALETTE_CYCLE_OFS + ti) | (CtRomByte(rom, romLen, ROM_PALETTE_CYCLE_OFS + 1 + ti) << 8);
   for (int y = 0; y < 0x48; y += 0x0C) {
     uint8_t* r = s + BR_OBJSLOT_REC + y;
     int m = D(X) & 0xF0;                                                           // E2CA-E2CE

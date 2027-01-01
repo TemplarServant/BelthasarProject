@@ -1,6 +1,7 @@
 // field_flow.c - field.c main()'s frame-loop blocks for the field's flow: the X press that opens the menu, a text box's
 // open, the wide latch, a resume's end, the door, the move, the transfer consumer, the fades, a $C3 sequence's steps and
 // the menu phase. Moved out of field.c unchanged (docs/ROADMAP.md D8).
+#include "rom_tables.h"
 #include "field_ops.h"
 #include "seq_ram.h"
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)
@@ -1173,7 +1174,7 @@ void fieldSequenceFrame(FieldMain* fm) {
     if (opened) {
       fm->seqOpen = seqEntry + 1; fm->raceOn = 1; fm->raceEnded = 0;
       long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
-      if (orb && orl > 0x3E0005) {
+      if (orb && orl > ROM_SEQ_PACKET_PTRS + 5) {
         uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
         long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
         long od = 8L * (0x100 + 0x1500 + 0x200), os = CtRaceStageSetupCycles((uint8_t)fm->seqId);
@@ -1196,7 +1197,7 @@ void fieldSequenceFrame(FieldMain* fm) {
     if (CtEndingStageOpen(w, (uint8_t)fm->seqId, &rio) == 0) {
       fm->seqOpen = seqEntry + 1; fm->endOn = 1; fm->endEnded = 0;
       long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
-      if (orb && orl > 0x3E0005) {
+      if (orb && orl > ROM_SEQ_PACKET_PTRS + 5) {
         uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
         long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
         long od = 8L * (0x100 + 0x1500 + 0x200), os = CtEndingStageSetupCycles((uint8_t)fm->seqId);
@@ -1217,7 +1218,7 @@ void fieldSequenceFrame(FieldMain* fm) {
     if (CtEntry3StageOpen(w, (uint8_t)fm->seqId, &rio) == 0) {
       fm->seqOpen = seqEntry + 1; fm->endOn = 2; fm->endEnded = 0;
       long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
-      if (orb && orl > 0x3E0005) {
+      if (orb && orl > ROM_SEQ_PACKET_PTRS + 5) {
         uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
         long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
         long od = 8L * (0x100 + 0x1500 + 0x200), os = CtEntry3StageSetupCycles((uint8_t)fm->seqId);
@@ -1239,7 +1240,7 @@ void fieldSequenceFrame(FieldMain* fm) {
     if (CtEntry4StageOpen(w, (uint8_t)fm->seqId, &rio) == 0) {
       fm->seqOpen = seqEntry + 1; fm->endOn = 3; fm->endEnded = 0;
       long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
-      if (orb && orl > 0x3E0005) {
+      if (orb && orl > ROM_SEQ_PACKET_PTRS + 5) {
         uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
         long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
         long od = 8L * (0x100 + 0x1500 + 0x200), os = CtEntry4StageSetupCycles();
@@ -1265,7 +1266,7 @@ void fieldSequenceFrame(FieldMain* fm) {
       w[FR_SEQUENCE_ENTRY] = e5Was0384;                    // (C3/0038's store comes after C0/260E's waits: e5FieldWaits)
       fm->seqOpen = seqEntry + 1; fm->endOn = 6; fm->endEnded = 0;
       long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
-      if (orb && orl > 0x3E0005) {
+      if (orb && orl > ROM_SEQ_PACKET_PTRS + 5) {
         uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
         long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
         long od = 8L * (0x100 + 0x1500 + 0x200), os = CtEntry5StageSetupCycles();
@@ -1291,7 +1292,7 @@ void fieldSequenceFrame(FieldMain* fm) {
     if (CtEntry7StageOpen(w, (uint8_t)fm->seqId, &rio) == 0) {
       fm->seqOpen = seqEntry + 1; fm->endOn = 4; fm->endEnded = 0;
       long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
-      if (orb && orl > 0x3E0005) {
+      if (orb && orl > ROM_SEQ_PACKET_PTRS + 5) {
         uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
         long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
         long od = 8L * (0x100 + 0x1500 + 0x200), os = CtEntry7StageSetupCycles();
@@ -1313,7 +1314,7 @@ void fieldSequenceFrame(FieldMain* fm) {
     if (CtEntry6StageOpen(w, (uint8_t)fm->seqId, &rio) == 0) {
       fm->seqOpen = seqEntry + 1; fm->endOn = 5; fm->endEnded = 0;
       long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
-      if (orb && orl > 0x3E0005) {
+      if (orb && orl > ROM_SEQ_PACKET_PTRS + 5) {
         uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);
         long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);
         long od = 8L * (0x100 + 0x1500 + 0x200), os = CtEntry6StageSetupCycles();
@@ -1332,7 +1333,7 @@ void fieldSequenceFrame(FieldMain* fm) {
     // setup's (CtTitleIntroStageSetupCycles) and the init's three DMAs at eight cycles a byte, over
     // CT_LOAD_FRAME_CYCLES.
     if (fm->seqOpen > 0) { long orl = 0; const uint8_t* orb = CtBattleRom(&orl);
-      if (orb && orl > 0x3E0005) {
+      if (orb && orl > ROM_SEQ_PACKET_PTRS + 5) {
         uint32_t osrc = 0xC30000u | CtRomByte(orb, orl, 0x3E0003) | ((uint32_t)CtRomByte(orb, orl, 0x3E0004) << 8);       // C3/0056 LDA $FE0003
         long oc = ct_lz_rom_cycles(orb, (size_t)orl, ct_lz_hirom_offset(osrc), 0);      // dst $7E: the even arm
         long od = 8L * (0x100 + ((fm->seqId & 0x80) ? 0x14E0 : 0x1500) + 0x200);         // $3092 / $30BD / $3843 DMAs

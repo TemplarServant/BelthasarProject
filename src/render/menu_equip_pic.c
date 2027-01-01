@@ -2,6 +2,7 @@
 // phase P3). It reads its frame part (CtFrameEquipMenu, frame.h) alone, filled once a frame by menu_equip.c; no WRAM is
 // read here.
 #include <string.h>
+#include "rom_tables.h"
 #include "romview.h"
 #include "menu.h"
 #include "tables/menu_chrome.h"       // the BG2 chrome's tiles and colours
@@ -87,13 +88,13 @@ static void mRomTiles4(uint8_t* fb, const CtMenuHost* h, long src, int cols, int
   }
 }
 static void mDetailArt(const CtMenuHost* h, uint8_t* fb, int charId) {
-  if (!h->rom || h->romLen < 0x3FD5E4L + 4 * 0x180) return;
-  const long FF = 0x3F0000L;
+  if (!h->rom || h->romLen < ROM_EQUIP_PLAQUE_TILES + 4 * 0x180) return;
+  const long FF = ROM_BANK_FF;
   int id = charId & 7;
   int tile = CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE70 + id));                                      // + 0x200
   long pp = CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE78 + 2 * id)) | (CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE79 + 2 * id)) << 8);
   mRomTiles4(fb, h, FF + 32L * (tile - 1), 6, 6, 120, 24, FF + pp);       // tile 0x201 = FF/0000
-  int x = CtRomByte(h->rom, 0x400000L, (long)(0x2A2C6 + id));
+  int x = CtRomByte(h->rom, 0x400000L, (long)(ROM_EQUIP_PLAQUE_INDEX + id));
   int w = CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE88 + x)) | (CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE89 + x)) << 8);
   long ep = CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE92 + x)) | (CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE93 + x)) << 8);
   if ((w & 0x3FF) >= 0x100) mRomTiles4(fb, h, FF + 0xD5E4 + 32L * ((w & 0x3FF) - 0x100), 6, 2, 176, 24, FF + ep);
@@ -226,9 +227,9 @@ static void mSlideTxtBlit(uint8_t* fb, int srcOff, int y0, int y1) { mSlideTxtBl
 // cell $3086 = x 24; the records carry their own spaces, so Weapon/Helmet/Armor start at x 40 and Accessory at x 24.
 // menu2_equip_change.md.
 static void mSlotLabel(const CtMenuHost* h, uint8_t* fb, int slot, int y) {
-  if (!h || !h->rom || h->romLen < 0x2A3BA + 40 || !h->drawGlyph) return;
+  if (!h || !h->rom || h->romLen < ROM_EQUIP_SLOT_LABELS + 40 || !h->drawGlyph) return;
   if (y < mClipTop || y >= mClipBot) return;
-  const uint8_t* r = CtRomPtr(h->rom, h->romLen, 0x2A3BA + (slot & 3) * 10, 10);
+  const uint8_t* r = CtRomPtr(h->rom, h->romLen, ROM_EQUIP_SLOT_LABELS + (slot & 3) * 10, 10);
   for (int k = 0; k < 10; k++) {
     if (!r[k]) break;                                                   // C2/EF7E: 00 ends the string
     if (r[k] != 0xFF && r[k] != 0xEF) h->drawGlyph(fb, r[k], 24 + 8 * k, y);

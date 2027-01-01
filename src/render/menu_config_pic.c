@@ -2,6 +2,7 @@
 // (docs/DECOUPLING_PLAN.md, phase P3). They read their frame parts (frame.h) alone, filled once a frame by
 // menu_config.c's CtMenuConfigFill and menu.c's CtMenuAtbSelFill; no WRAM is read here.
 #include <string.h>
+#include "rom_tables.h"
 #include "menu.h"
 #include "romview.h"
 #include "tables/menu_chrome.h"       // the window cells and the menu's colours
@@ -30,9 +31,9 @@ void mBarVwf(const CtMenuHost* h, uint8_t* fb, const char* s, int x, int y,
 // The columns of each line that the ribbon's window 2 keeps out of the colour math (C2/9B92, the table at FF/BAAA): its
 // command box, x 64..191 on lines 96..143. 0 without the ROM. menu2_config_toggles.md.
 static int cfgRibbonWindow(const CtMenuHost* h, int16_t w[MH][2]) {
-  if (!h->rom || h->romLen < 0x3FBAAAL + 64) return 0;
+  if (!h->rom || h->romLen < ROM_RIBBON_WINDOW_HDMA + 64) return 0;
   for (int y = 0; y < MH; y++) { w[y][0] = 1; w[y][1] = 0; }
-  long a = 0x3FBAAAL; int line = 0;
+  long a = ROM_RIBBON_WINDOW_HDMA; int line = 0;
   for (int g = 0; g < 16 && CtRomByte(h->rom, h->romLen, a); g++, a += 5) {
     int n = CtRomByte(h->rom, h->romLen, a) & 0x7F, l = CtRomByte(h->rom, h->romLen, a + 3), r = CtRomByte(h->rom, h->romLen, a + 4);
     for (int k = 0; k < n && line < MH; k++, line++) { w[line][0] = (int16_t)l; w[line][1] = (int16_t)r; }
@@ -98,10 +99,10 @@ void CtMenuDrawConfig(const CtMenuHost* host, uint8_t* fb, const CtFrameConfigMe
 // attribute byte, a code >= 10 a cell.
 static void asBg1Map(const CtMenuHost* h, uint16_t map[32][32]) {
   memset(map, 0, sizeof(uint16_t) * 32 * 32);
-  int idx = CtRomByte(h->rom, h->romLen, 0x3FC42DL) | (CtRomByte(h->rom, h->romLen, 0x3FC42EL) << 8);
-  int x0 = CtRomByte(h->rom, h->romLen, 0x3FC42FL), y0 = CtRomByte(h->rom, h->romLen, 0x3FC430L);
+  int idx = CtRomByte(h->rom, h->romLen, ROM_ATBSEL_TITLE_ARGS) | (CtRomByte(h->rom, h->romLen, ROM_ATBSEL_TITLE_ARGS + 1) << 8);
+  int x0 = CtRomByte(h->rom, h->romLen, ROM_ATBSEL_TITLE_ARGS + 2), y0 = CtRomByte(h->rom, h->romLen, 0x3FC430L);
   int f88 = CtRomByte(h->rom, h->romLen, 0x3FC431L);
-  long a = 0x3F0000L + (CtRomByte(h->rom, h->romLen, 0x3FC457L + 2L * idx) | (CtRomByte(h->rom, h->romLen, 0x3FC458L + 2L * idx) << 8));
+  long a = ROM_BANK_FF + (CtRomByte(h->rom, h->romLen, ROM_MENU_STRING_PTRS + 2L * idx) | (CtRomByte(h->rom, h->romLen, ROM_MENU_STRING_PTRS + 1 + 2L * idx) << 8));
   int pos = y0 * 32 + x0, line = pos, attr = 0;
   for (int guard = 0; guard < 256; guard++) {
     int c = CtRomByte(h->rom, h->romLen, a++);
@@ -127,7 +128,7 @@ void CtMenuDrawAtbSel(const CtMenuHost* host, uint8_t* fb, const CtFrameAtbSel* 
   // BG2: $FF:C429's op 04 window, in the window colour's cells and the list's ramp (C2/86DD over $FF:BC5E).
   static uint16_t tm[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];
   memset(tm, 0, sizeof tm);
-  mRomWindowCells(h, tm, CtRomPtr(h->rom, h->romLen, 0x3FC436L, 6), f->windowColour);
+  mRomWindowCells(h, tm, CtRomPtr(h->rom, h->romLen, ROM_ATBSEL_WINDOW_ARGS, 6), f->windowColour);
   mChromeTM(&(MenuChromeLook){ .h = h, .windows = &f->windows }, fb, tm, 2, ctMenuChromePal, mWinGrad(9));
   // BG1: the string's cells at the VOFS of $FF:BA1B's HDMA (lines 0-79 FFFF, then 0003).
   static uint16_t map[32][32];
@@ -141,13 +142,13 @@ void CtMenuDrawAtbSel(const CtMenuHost* host, uint8_t* fb, const CtFrameAtbSel* 
       for (int xx = 0; xx < 8; xx++) {
         int gx = (e & 0x4000) ? 7 - xx : xx, v = 0;
         if (t >= 0x180 && t < 0x1A4) {                            // $FF:F008, 4bpp
-          long g = 0x3FF008L + 32L * (t - 0x180);
+          long g = ROM_ATBSEL_TITLE_TILES + 32L * (t - 0x180);
           int p0 = CtRomByte(h->rom, h->romLen, g + 2 * gy), p1 = CtRomByte(h->rom, h->romLen, g + 2 * gy + 1);
           int p2 = CtRomByte(h->rom, h->romLen, g + 16 + 2 * gy), p3 = CtRomByte(h->rom, h->romLen, g + 17 + 2 * gy);
           int bit = 7 - gx;
           v = ((p0 >> bit) & 1) | (((p1 >> bit) & 1) << 1) | (((p2 >> bit) & 1) << 2) | (((p3 >> bit) & 1) << 3);
         } else if (t >= 0x1A4 && t < 0x1B0) {                     // $FF:F488, the low planes
-          long g = 0x3FF488L + 16L * (t - 0x1A4);
+          long g = ROM_ATBSEL_LABEL_TILES + 16L * (t - 0x1A4);
           int p0 = CtRomByte(h->rom, h->romLen, g + 2 * gy), p1 = CtRomByte(h->rom, h->romLen, g + 2 * gy + 1), bit = 7 - gx;
           v = ((p0 >> bit) & 1) | (((p1 >> bit) & 1) << 1);
         } else if (t < 0x100 && h->menuFont2bpp) {                // the menu font (C2/968D), the low planes
@@ -158,7 +159,7 @@ void CtMenuDrawAtbSel(const CtMenuHost* host, uint8_t* fb, const CtFrameAtbSel* 
         if (!v) continue;
         int px = col * 8 + xx;
         if (px >= MW) continue;
-        long pal = (pl == 4) ? 0x3FCE9AL : 0x3F9C68L;             // CGRAM rows 4 ($9500 <- $FF:CE9A) and 0
+        long pal = (pl == 4) ? ROM_ATBSEL_TITLE_COLOURS : ROM_UI_COLOURS;             // CGRAM rows 4 ($9500 <- $FF:CE9A) and 0
         asRgb(h, pal, v, fb + ((size_t)y * MW + px) * 3);
       }
     }

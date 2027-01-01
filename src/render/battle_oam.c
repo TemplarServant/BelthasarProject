@@ -15,6 +15,7 @@
 // --battleoamrom runs on the cartridge's WRAM at CF/E83A, which grades this port of the routine by itself.
 #include <stdint.h>
 #include <string.h>
+#include "rom_tables.h"
 #include "battle_ram.h"
 #include "romview.h"
 #include "battle.h"
@@ -26,14 +27,13 @@
 #define OAM_END       0x0920
 #define TEMPLATE      0x11B0                 // CC/ED8B `STA $11B0,Y`: 44 entries [00 00 name attribute]
 #define TEMPLATE_LEN  0x0100                 // (CC/EDEB's groups run past the 0xB0 bytes: kept, as the ROM writes them)
-#define ROM_CC        0x0C0000L
-#define ROM_TEMPLATE_SRC  (ROM_CC + 0xFAF3)   // CC:FAF3, the template's name / attribute pairs (CC/ED93)
-#define ROM_TEMPLATE_PTR  (ROM_CC + 0xF84D)   // CC:F84D[obj * 2]: an object's template entry (CF/E8E3)
-#define ROM_HI_MASK       (ROM_CC + 0xF4C4)   // CC:F4C4[k]: the X-bit-8 mask of entry k of a high-table byte (CC/E418)
-#define ROM_CELL_BYTES    (ROM_CC + 0xF505)   // CC:F505[layout]: an enemy's cell byte count (CC/EA7A)
-#define ROM_CELL_COUNT    (ROM_CC + 0xF50A)   // CC:F50A[layout * 2]: the cells the compose lays (CF/EB2A)
-#define ROM_ICON_REC      (ROM_CC + 0xF6D4)   // CC:F6D4[i]: the status icon's (dx, dy, name, attribute) (CF/EE6E)
-#define ROM_FX_FRAME_BASE (ROM_CC + 0xF7C0)   // CC:F7C0[f * 2]: an effect frame's first cell in $4500 (CF/EF2E)
+#define ROM_TEMPLATE_SRC  ((long)ROM_BANK_CC + 0xFAF3)   // CC:FAF3, the template's name / attribute pairs (CC/ED93)
+#define ROM_TEMPLATE_PTR  ((long)ROM_BANK_CC + 0xF84D)   // CC:F84D[obj * 2]: an object's template entry (CF/E8E3)
+#define ROM_HI_MASK       (ROM_BANK_CC + 0xF4C4)   // CC:F4C4[k]: the X-bit-8 mask of entry k of a high-table byte (CC/E418)
+#define ROM_CELL_BYTES    ((long)ROM_BANK_CC + 0xF505)   // CC:F505[layout]: an enemy's cell byte count (CC/EA7A)
+#define ROM_CELL_COUNT    (ROM_BANK_CC + 0xF50A)   // CC:F50A[layout * 2]: the cells the compose lays (CF/EB2A)
+#define ROM_ICON_REC      ((long)ROM_BANK_CC + 0xF6D4)   // CC:F6D4[i]: the status icon's (dx, dy, name, attribute) (CF/EE6E)
+#define ROM_FX_FRAME_BASE ((long)ROM_BANK_CC + 0xF7C0)   // CC:F7C0[f * 2]: an effect frame's first cell in $4500 (CF/EF2E)
 #define PC_CELL_BYTES     0x0F                // CC/E960 `LDA #0F / STA $1D7F,Y`: a PC's byte count
 
 // What the builds laid, counted for the checks' coverage lines (debug only; nothing reads it back into the game).

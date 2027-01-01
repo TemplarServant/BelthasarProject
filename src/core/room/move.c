@@ -1,6 +1,7 @@
 // move.c -- field objects: movement, the event-script runner and its opcode handlers, and the sprite
 // animation pipeline (enqueue, drain, release, draw). See move.h and disasm/notes/field_tick.md.
 #include <stdio.h>
+#include "rom_tables.h"
 #include "field_ops.h"
 #include "romview.h"     // the ROM's small tables from ct_assets.dat (CT_ASSET_TABLE)
 // A byte of the ROM the sprite engine reads (the sprite tables, frames, palettes, tiles): the container's named
@@ -627,7 +628,7 @@ static int ctVmC2Find(uint8_t* r, int limit, int* yOut) {
 // C2/8C93: the shared place tail: OR the PC's bit into $7E:29AF and store the id in slot Y. $FF:F9BB is the bit
 // table 80 40 20 10 08 04 02 01; LDX $C0 is 8-bit, so an id above 7 reads past it, as in the ROM.
 static int ctVmC2Place(uint8_t* r, const uint8_t* rom, int y) {
-  r[BR_RECRUITED_CHARS_MASK] = (uint8_t)(r[BR_RECRUITED_CHARS_MASK] | (rom ? MR(0x3FF9BB + r[FV_C2_GATE_ARG_Y]) : 0));   // 8C95 LDA $FFF9BB,X / 8C99 TSB (no-ROM run: none)
+  r[BR_RECRUITED_CHARS_MASK] = (uint8_t)(r[BR_RECRUITED_CHARS_MASK] | (rom ? MR(ROM_BIT_MASKS_MSB + r[FV_C2_GATE_ARG_Y]) : 0));   // 8C95 LDA $FFF9BB,X / 8C99 TSB (no-ROM run: none)
   r[BR_PARTY_CHAR_ID + y] = r[FV_C2_GATE_ARG_Y];                             // 8C9C LDA $C0 / 8C9E STA $2980,Y
   return r[FV_C2_GATE_ARG_Y];
 }
@@ -768,7 +769,7 @@ static int ctVmC2Leaf10(uint8_t* r, const uint8_t* rom, int romLen) {
   int rec = (0x2600 + pc * 0x50) & 0xFFFF;               // 8D91 $4202 = $C0 / 8D97 $4203 = 50 -> 8DA9 $4216 + 2600
   r[FV_C2_ITEM_QTY] = 0x01;                                      // 8D9B LDA #01 / 8D9D STA $CB
   r[FV_C2_EQUIP_NEW_ITEM] = (uint8_t)item;                             // 8D9F LDA $C9 / 8DA1 STA $C5
-  int ok = (size_t)romLen > 0x28DE2;
+  int ok = (size_t)romLen > ROM_EMPTY_GEAR_IDS + 3;
   if (item == 0) {                                       // 8DA5 BNE ->8DE3
     int k = (rec == 0x2790) ? 1 : 0;                     // 8DA7 STZ $CC / 8DB3 CMP #2790 / 8DB8 INC $CC
     r[FV_C2_EQUIP_SHEET_PTR] = (uint8_t)rec; r[FV_C2_EQUIP_SHEET_PTR + 1] = (uint8_t)(rec >> 8);       // 8DB1 STA $C3
@@ -779,7 +780,7 @@ static int ctVmC2Leaf10(uint8_t* r, const uint8_t* rom, int romLen) {
     return r[rec + 3] | (r[rec + 4] << 8);
   }
   int x = 0;                                             // 8DE3 JSR C2/8881
-  while (x < 4 && item >= (ok ? MR(0x288A8 + x) : 0xFF)) x++;     // 8887 CMP $C288A8,X / BCC / INX / CPX #04
+  while (x < 4 && item >= (ok ? MR(ROM_ITEM_CLASS_STARTS + 1 + x) : 0xFF)) x++;     // 8887 CMP $C288A8,X / BCC / INX / CPX #04
   r[FV_C2_ITEM_CLASS_INDEX] = (uint8_t)(item - (ok ? MR(0x288A7 + x) : 0)); r[FV_C2_ITEM_CLASS_INDEX + 1] = 0x00;   // 8892 SEC / SBC $C288A7,X
   r[FV_C2_ITEM_CLASS] = (uint8_t)x; r[FV_C2_ITEM_CLASS + 1] = 0x00;              // 889D TXA / STA $04CC / STZ $04CD
   if (x >= 4) return 0x0004;                             // 8DE6 LDX $CC / CPX #0004 / BCS ->8E1D (A = 8881's TXA)
@@ -799,8 +800,8 @@ static int ctVmC2Leaf10(uint8_t* r, const uint8_t* rom, int romLen) {
 static int ctVmC2F5ED(uint8_t* r, const uint8_t* rom, int romLen, int pc) {
   int w = r[(BR_CHAR_SHEET + 0x29 + pc * 0x50) & 0xFFFF];              // F601 $4216 / F606 LDA $2629,X / AND #00FF
   r[FV_C2_WEAPON_ID_SPILL] = (uint8_t)w; r[FV_C2_WEAPON_ID_SPILL + 1] = 0x00;              // F60C STA $041B -- 16-bit
-  int v = ((size_t)(0xD6CEC + w) < (size_t)romLen) ? MR(0xD6CEC + w) : 0;   // F610 LDA $CD6CEC,X
-  return 0x114B00 + v * 6;                               // F617-F61F: v*2 + v*4 + $4B00, bank $D1
+  int v = ((size_t)(ROM_WEAPON_COLOUR_INDEX + w) < (size_t)romLen) ? MR(ROM_WEAPON_COLOUR_INDEX + w) : 0;   // F610 LDA $CD6CEC,X
+  return ROM_WEAPON_COLOURS + v * 6;                               // F617-F61F: v*2 + v*4 + $4B00, bank $D1
 }
 
 // $FF:F958: the five triple-tech availability flags; no hardware, three ROM tables, owns $7E:04A0-$04A8
@@ -810,20 +811,20 @@ static void ctVmC2F958(uint8_t* r, const uint8_t* rom) {
   for (int y = 8; y >= 0; y--) {                         // F964 LDY #08 / F971 DEY / F972 BPL
     int pc = r[BR_PARTY_CHAR_ID + y];                              // F966 LDX $2980,Y
     if (pc & 0x80) continue;                             // F969 BMI
-    have &= ~MR(0x3FF9BB + pc);                         // F96B LDA $FFF9BB,X / F96F TRB $A3
+    have &= ~MR(ROM_BIT_MASKS_MSB + pc);                         // F96B LDA $FFF9BB,X / F96F TRB $A3
   }
   r[FV_ROCK_ABSENT_MASK] = (uint8_t)have;
   r[FV_ROCK_SCAN_COMBO] = 0x00;                                      // F974 STZ $A0
   do {
     int i = r[FV_ROCK_SCAN_COMBO];                                   // F976 LDX $A0
     r[FV_ROCK_TRIPLE_READY + i] = 0x00;                                // F978 STZ $A4,X -- before any test
-    if (!(MR(0xC2983 + i) & have)) {                    // F97A LDA $CC2983,X / AND $A3 / F980 BNE
+    if (!(MR((int)ROM_TRIPLE_TECH_MEMBERS + i) & have)) {                    // F97A LDA $CC2983,X / AND $A3 / F980 BNE
       int x = i * 3, ok = 0;                             // F982 ASL A / ADC $A0 -> i*3
       r[FV_ROCK_SCAN_PREREQ_LEFT] = 0x03;                                  // F988 LDA #03 / F98A STA $A1
       for (;;) {
-        int t = (MR(0xC2953 + x) - 1) & 0xFF;           // F98C LDA $CC2953,X / F990 DEC A
+        int t = (MR(ROM_TRIPLE_TECH_PREREQS + x) - 1) & 0xFF;           // F98C LDA $CC2953,X / F990 DEC A
         r[FV_ROCK_SCAN_TECH_BIT] = (uint8_t)t;                          // F991 STA $A2
-        if (!(MR(0x3FF9BB + (t & 7)) & r[BR_TECH_LEARNED_BITS + (t >> 3)])) break;   // F99D / F9A2 / F9A5 BEQ
+        if (!(MR(ROM_BIT_MASKS_MSB + (t & 7)) & r[BR_TECH_LEARNED_BITS + (t >> 3)])) break;   // F99D / F9A2 / F9A5 BEQ
         x++;                                             // F9A7 INX
         r[FV_ROCK_SCAN_PREREQ_LEFT] = (uint8_t)(r[FV_ROCK_SCAN_PREREQ_LEFT] - 1);            // F9A8 DEC $A1
         if (r[FV_ROCK_SCAN_PREREQ_LEFT] == 0) { ok = 1; break; }           // F9AA BNE ->F98C
@@ -1011,7 +1012,7 @@ void CtAnimTimerTick(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   // scratch.
   PUT16(r, TMP_ANIM_DURATIONS, c1);
   int ix = ((r[FV_OBJ_ANIM_PHASE + idx] & 0xFF) + c1 + (sum > 0xFFFF)) & 0xFFFF;  // phase-indexed offset into $E4
-  int a = (0x240000 + ix < romLen) ? MR(0x240000 + ix) : 0;
+  int a = (ROM_BANK_E4 + ix < romLen) ? MR(ROM_BANK_E4 + ix) : 0;
   if (a != 0) { r[FV_OBJ_ANIM_TIMER + idx] = (uint8_t)a; return; }     // CA72: store, phase persists
   a = (0x240000 + c1 < romLen) ? MR(0x240000 + c1) : 0;    // CA45: re-look-up at the phaseless base
   r[FV_OBJ_ANIM_TIMER + idx] = (uint8_t)a;
@@ -1041,7 +1042,7 @@ int CtFieldFrameLookup(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   int ph = r[FV_OBJ_ANIM_PHASE + idx] & 0xFF;                          // phase
   int mod = (cfg == 2) ? r[FV_OBJ_ANIM_ONCE_ID + idx] : r[FV_OBJ_ANIM_MODE + idx]; // CB8D ($1781) vs CBB1 ($1680)
   d6 = (d6 + ((mod & 0xFF) << 2) + ph) & 0xFFFF;
-  int fb = (0x240000 + d6 < romLen) ? MR(0x240000 + d6) : 0xFF;  // CB9E/CBC2: [$D6] in bank $E4
+  int fb = (ROM_BANK_E4 + d6 < romLen) ? MR(ROM_BANK_E4 + d6) : 0xFF;  // CB9E/CBC2: [$D6] in bank $E4
   if (fb == 0xFF && cfg == 2) {
     // C0/CBA4-CBB0, the mode-2 arm of the sentinel: decrement the repeat state (unless v == 1, CBA9 BEQ) and
     // return CLC, "do not commit this frame". The wrap below is the cfg != 2 path only (CB8B BNE ->CBB1).
@@ -2360,7 +2361,7 @@ void CtVmColorFx(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* scri
     int dst = (BR_CGRAM_BASE + 0x102 + pal * 16) & 0xFFFF;
     int src = r[FV_OBJ_PAL_OFFSET + idx] | (r[FV_OBJ_PAL_OFFSET + 1 + idx] << 8);
     for (int k = 0; k < 0x18; k++) {                            // 48F5 LDA #0017 -> 24 bytes
-      int s = 0x240000 + ((src + k) & 0xFFFF);
+      int s = ROM_BANK_E4 + ((src + k) & 0xFFFF);
       r[(dst + k) & 0xFFFF] = (s < romLen) ? MR(s) : 0;        // 48F8 MVN $7E,$E4
     }
     for (int k = 0; k < 0x18; k++) {                            // 4902/4905 -- the same source
@@ -4023,7 +4024,7 @@ int CtVmCaption274D(uint8_t* r, const uint8_t* rom, int romLen) {
     r[FV_TILEMAP_STAGE + 0x1000 + k] = (rom && 0x120000 + (k & 0x1F) < romLen) ? MR(0x120000 + (k & 0x1F)) : 0;   // second at Y = $D820
   int x = r[FV_CAPTION_CURSOR] | (r[FV_CAPTION_CURSOR + 1] << 8), w = FV_TILEMAP_STAGE + 0x1000;                  // 27AA-27B5 WMADD = $7E:D800, LDX $0BE1
   for (;;) {
-    long at = 0x3DA000L + x;                                         // 27B8 LDA $FDA000,X (long,X: no bank wrap)
+    long at = ROM_CAPTION_TEXT + x;                                         // 27B8 LDA $FDA000,X (long,X: no bank wrap)
     uint8_t c = (rom && at < romLen) ? MR(at) : 0x80;               // (no ROM: no table -- the record ends here)
     if (c & 0x80) {                                                  // 27BC BMI 27E0
       r[FR_SCRIPT_REQUEST_FLAGS] = (uint8_t)(r[FR_SCRIPT_REQUEST_FLAGS] & ~0x10);                      // 27E0 LDA #10 / TRB $54
@@ -4400,7 +4401,7 @@ int CtVmCaptionFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         {
           static uint8_t scr29[BANK_BYTES];
           int sz29 = (int)ct_lz_decompress_bounded(rom, (size_t)romLen, scr29,
-                                                   sizeof scr29, (size_t)0x3D0000);
+                                                   sizeof scr29, (size_t)ROM_BANK_FD);
           r[BR_LZ_OUTPUT_LENGTH] = (uint8_t)sz29; r[BR_LZ_OUTPUT_LENGTH + 1] = (uint8_t)(sz29 >> 8);   // C3/0002's size report
           for (int q = 0; q < sz29 && 0x5080 + q < BANK_BYTES; q++)
             r[FV_BG3_CHARS_STAGE + q] = scr29[q];                   // $7F:5080 upward
@@ -4428,8 +4429,8 @@ int CtVmCaptionFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         // with X = 0.
         int x29 = 0;                                     // 3EB6 LDX #0000
         r[TMP_CAPTION_COUNT] = 0x00;                     // 3EB9 STZ $DD
-        while ((r[TMP_CAPTION_RECORD] & 0xFF) != (r[TMP_CAPTION_COUNT] & 0xFF) && 0x3DA000 + x29 < romLen) {   // 3EBB/3EBD/3EBF CMP / BEQ (no ROM: no table)
-          int by29 = (0x3DA000 + x29 < romLen) ? MR(0x3DA000 + x29) : 0;   // 3EC1
+        while ((r[TMP_CAPTION_RECORD] & 0xFF) != (r[TMP_CAPTION_COUNT] & 0xFF) && ROM_CAPTION_TEXT + x29 < romLen) {   // 3EBB/3EBD/3EBF CMP / BEQ (no ROM: no table)
+          int by29 = (ROM_CAPTION_TEXT + x29 < romLen) ? MR(ROM_CAPTION_TEXT + x29) : 0;   // 3EC1
           x29 = (x29 + 1) & 0xFFFF;                                  // 3EC7 or 3ECA -- both INX
           if (by29 & 0x80) r[TMP_CAPTION_COUNT] = (uint8_t)(r[TMP_CAPTION_COUNT] + 1);   // 3ECB INC $DD, 8-bit
         }
@@ -4766,7 +4767,7 @@ int CtVmLoaderFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         r[FV_OBJ_ANIM_MODE + idx] = 0x00; r[FV_OBJ_ANIM_PHASE + idx] = 0x00;          // 4583 / 4588
         r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip832; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip832 >> 8);  // 46E9 STY $C7, 16-bit --
         r[FV_OBJ_SOLID + idx] = 0x01;                                  // 46EF    the only surviving IP
-        int rec83 = ctLoaderWalk(r, rom, romLen, idx, id83, 0x24F600, 10);   // 46E4-476A
+        int rec83 = ctLoaderWalk(r, rom, romLen, idx, id83, ROM_FIELD_RECS, 10);   // 46E4-476A
         int e383 = (romLen > rec83) ? MR(rec83) : 0;            // 476F $E4F600,X
         r[TMP_SPRITE_ID] = (uint8_t)e383;                        // 4773 STA $E3
         // The three graphics arms. 4777 LDA $1101,X / CMP #F8 / BCC; the walk above has already run for every id.
@@ -5924,7 +5925,7 @@ static int ctObjLoadS(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
   // 45B8 on and both exits reload LDX $C7 (4667 / 46DB).
   r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);
   r[FV_OBJ_SOLID + idx] = 0x01;                                  // 459E
-  int rec = ctLoaderWalk(r, rom, romLen, idx, id, 0x24F023, 5);   // C0/45A3-4620
+  int rec = ctLoaderWalk(r, rom, romLen, idx, id, ROM_NPC_SPRITE_RECS, 5);   // C0/45A3-4620
 
   // C0/5C90, the per-scene graphics dedup. $0920[0..15] holds the sprite ids loaded this scene and $0930[0..15] the
   // owner's $6D. A hit returns the owner with carry set and the caller copies its $1280 (4631); a miss claims the
@@ -5994,7 +5995,7 @@ int CtObjLoad(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip, int s
 static int ctPcLoad(uint8_t* r, const uint8_t* rom, int romLen, int idx, int id, int yIn) {
   int ip = (yIn + 1) & 0xFFFF;                             // 4490 INY -- this routine's own, only
   r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8); // 4496 STY $C7 (16-bit)
-  int rec = ctLoaderWalk(r, rom, romLen, idx, id, 0x24F000, 5);       // C0/449B-4518
+  int rec = ctLoaderWalk(r, rom, romLen, idx, id, ROM_PC_SPRITE_RECS, 5);       // C0/449B-4518
   // The PC tail, C0/4518-4551.
   int e0 = (romLen > rec) ? MR(rec) : 0;                  // 4518 LDA $E4F000,X
   PUT16(r, TMP_TABLE_ENTRY, e0);                           // 4521 STA $D9 -- 16-bit, so $01DA is

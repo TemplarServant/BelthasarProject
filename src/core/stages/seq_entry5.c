@@ -9,6 +9,7 @@
 // picture (the main loop's renderer $7441, the records' positions, tiles and OAM, the window circles $7325, the wave $73AA,
 // the matrix $73C6, the radii $72FF, the hooks 783C 7868 78AB 388B 380B 3843, the setup's HDMA $36CC, VRAM and PPU) is
 // seq_entry5pic.c, called from here wherever the ROM's code has it, when the host gives a picture (`io->pic`).
+#include "rom_tables.h"
 #include "seq_entry5.h"
 #include "seq_entry5pic.h"
 #include "seq_entry4.h"   // CtSeqRng02DD8: C3/02DD (seq_stagelib.c)
@@ -84,7 +85,7 @@ static void entry5Flash(uint8_t* w, unsigned slot, const CtRaceIo* io) {
 // builder $701E counts `$F0` down from 4 for every record), `$F2` / `$F4` from the animation step's $77E7. So the records'
 // animation is the logic's: their setup ($74F5), their facing ($76A5's `$65`) and the step ($77AE). Their positions (`$54` /
 // `$55` from the radius `$5D` and the hardware multiply), the tiles ($6E42) and the OAM ($7787 / $701E) are the picture's.
-static uint8_t e4b(const CtRaceIo* io, unsigned a) { return io ? CtRomByte(io->rom, io->romLen, 0x240000L + (a & 0xFFFF)) : 0; }
+static uint8_t e4b(const CtRaceIo* io, unsigned a) { return io ? CtRomByte(io->rom, io->romLen, ROM_BANK_E4 + (a & 0xFFFF)) : 0; }
 static unsigned e4w(const CtRaceIo* io, unsigned a) { return e4b(io, a) | ((unsigned)e4b(io, a + 1) << 8); }
 
 // $7E:5872 -- the angle of (X, Y) (16-bit): `$F0` / `$F2` = their signs (STZ / INC, 16-bit), the quotient (|Y| & FF) << 8 over

@@ -7,6 +7,7 @@
 // tables, mode 7 ($8278 on the main thread, $824A, $81C4, $82D1's $357B), the Epoch's shake, the lightning and the sprites
 // ($7F7D, $8079, $835B, $7FCB, $7BF2, $7F58). The shake's and the lightning's draws call C3/02DD with a 16-bit A, which
 // reads PPU state ($2138, $213E); nothing the logic reads comes from them (page B's r5 and $0386 are theirs alone).
+#include "rom_tables.h"
 #include "seq_entry6.h"
 #include "romview.h"     // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE)
 #include "seq_entry6pic.h"   // the picture, when the host draws it (io->pic)
@@ -118,7 +119,7 @@ static void entry6Copies(uint8_t* w, const CtRaceIo* io) {
 // $7E:7EE8 / $7ED1 -- the task list replaced: `MVN $7E,$D2` 32 bytes from $D2:0000 into $0920, then 12 ($7EDC) or 10
 // ($7EC7) bytes of the overlay's own table over it.
 static void entry6Tasks(uint8_t* w, unsigned tbl, unsigned n, const CtRaceIo* io) {
-  { const uint8_t* z = io ? CtRomPtr(io->rom, io->romLen, 0x120000, 0x20) : NULL;   // 7EF8-7F01 ($D2:0000: a table)
+  { const uint8_t* z = io ? CtRomPtr(io->rom, io->romLen, ROM_BLANK_TILE, 0x20) : NULL;   // 7EF8-7F01 ($D2:0000: a table)
     if (z) memcpy(w + SR_TASKS, z, 0x20); }
   memmove(w + SR_TASKS, w + tbl, n);                                  // 7EEB-7EF4 / 7ED4-7EDA
 }

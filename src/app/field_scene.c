@@ -2,6 +2,7 @@
 // image and its known words (the ring), the gate warp's buffers, the palette rows and text colours, the animated tiles'
 // load, the door list, the pass's object slots, the menu panels' poses, the map header's stage, the entry's tilemap
 // fill and a fight's sound posts. Moved out of field.c unchanged (docs/ROADMAP.md D8).
+#include "rom_tables.h"
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)
 #include "SDL.h"
 #include <stdio.h>
@@ -308,8 +309,8 @@ uint8_t g_fieldCgram[0x200];
 void fieldPaletteRows(uint8_t* s, int loc) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!s || !rom || loc < 0 || loc > 511) return;
-  const size_t REC = 0x360000u + (size_t)loc * 14;
-  size_t src = 0x3624C0u + (size_t)FR(REC + 3) * 0xD2;                         // 7084-709E
+  const size_t REC = ROM_LOCATION_RECS + (size_t)loc * 14;
+  size_t src = ROM_LOCATION_PALETTES + (size_t)FR(REC + 3) * 0xD2;                         // 7084-709E
   for (int r = 0; r < 7; r++, src += 0x1E) {                                   // (the scene palettes: CT_ASSET_TABLE)
     const uint8_t* p = CtRomPtr(rom, rl, (long)src, 0x1E);
     if (p) memcpy(s + BR_CGRAM_BASE + 0x22 + r * 0x20, p, 0x1E); }
@@ -317,7 +318,7 @@ void fieldPaletteRows(uint8_t* s, int loc) {
 void fieldPaletteText(uint8_t* s) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!s) return;
-  { long t = 0x3FB210L + (long)(s[BR_CONFIG_CURSOR_MEMORY] & 7) * 16 + 2;                       // 70E9-7107
+  { long t = ROM_WINDOW_COLOURS + (long)(s[BR_CONFIG_CURSOR_MEMORY] & 7) * 16 + 2;                       // 70E9-7107
     const uint8_t* src = CtRomPtr(rom, rl, t, 0x1E);
     if (!src) return;
     memcpy(s + BR_CGRAM_BASE + 2, src, 0x1E); }
@@ -397,12 +398,12 @@ void menuTechPanelPoses(const uint8_t* s7) {
 // $7E:3000 over the one before. C0/A33B then writes the map's own cells only, so the cells past each layer's width
 // keep the packets' bytes (move.c bgRec). field_bg_tilemap.md, "Source notes".
 void fieldTilePacketsWram(const uint8_t* rimg, long rl, int loc, uint8_t* s) {
-  int ts = CtRomByte(rimg, rl, 0x360000L + (long)loc * 14 + 1);
+  int ts = CtRomByte(rimg, rl, ROM_LOCATION_RECS + (long)loc * 14 + 1);
   if (ts == 0xFF) return;                                                      // C0/0966 `CMP #FF / BNE / RTS`
   for (int i = 0; i < 6; i++) {
-    int idx = CtRomByte(rimg, rl, 0x361C00L + (long)ts * 8 + i);
+    int idx = CtRomByte(rimg, rl, ROM_TILESET_PACKETS + (long)ts * 8 + i);
     if (idx == 0xFF) continue;
-    long pe = 0x362220L + (long)idx * 3;
+    long pe = ROM_TILE_PACKET_PTRS + (long)idx * 3;
     unsigned a = (unsigned)CtRomByte(rimg, rl, pe) | ((unsigned)CtRomByte(rimg, rl, pe + 1) << 8) | ((unsigned)CtRomByte(rimg, rl, pe + 2) << 16);
     size_t n = ct_lz_decompress_bounded(rimg, (size_t)rl, s + FR_TILE_PACKET, 0x10000 - FR_TILE_PACKET, ct_lz_hirom_offset(a));
     for (size_t k = 0; k < n && k < sizeof g_ctMapVouch; k++) g_ctMapVouch[k] = 1;
@@ -457,7 +458,7 @@ static void fieldMapHeaderA36A(uint8_t* s, int loc, const uint8_t* rimg, long rl
   }
   // ...and its tail C0/7477-74A5: the scroll mask's bounds in 16-px tiles, the location record's bytes 10-13 as they are; bit
   // 7 of byte 10 selects the whole map (the camera law C0/7506 / 7553 and the edge tests C0/9175, C0/99DE read them).
-  const long rec = 0x360000L + (long)loc * 14;
+  const long rec = ROM_LOCATION_RECS + (long)loc * 14;
   uint8_t b10 = CtRomByte(rimg, rl, rec + 10);
   int whole = (b10 & 0x80) != 0;                                               // 747E BMI
   s[FR_SCROLL_BOUND_LEFT] = whole ? 0 : b10;
@@ -474,7 +475,7 @@ void fieldMapHeaderStage(uint8_t* s, int loc) {
     // BG3 tileset (record byte +2 = FF) sets $01BB, which C0/0BE8 cleared at the load's init (ct_vm.c memLoadInit0B86).
     // Readers: C0/A429 / A44C below (`AND #13` on $0BD7/$0BD8, copied to $2C66/$2C67 by C0/0691 for CD/0453's bit-2
     // test), C0/0A14 and the BG3 tilemap gate.
-    if (s && CtRomByte(rimg, rl, 0x360000L + (long)loc * 14 + 2) == 0xFF) s[FR_NO_BG3_TILESET] = 1;   // (the record: romview.h)
+    if (s && CtRomByte(rimg, rl, ROM_LOCATION_RECS + (long)loc * 14 + 2) == 0xFF) s[FR_NO_BG3_TILESET] = 1;   // (the record: romview.h)
     if (s) fieldTilePacketsWram(rimg, rl, loc, s);                             // C0/6D2F's scratch, $7E:3000
     if (s) ct_lz_load_anim_tiles(rimg, (size_t)rl, loc, s);                    // C0/6D65 / 6D97: packets 6-7 -> $7F:6000 / 7000
     if (s && ct_lz_load_bg3_chars(rimg, (size_t)rl, loc, s)) {                 // C0/6DCF -> $7F:5080 -> VRAM $5000, $1000 bytes:

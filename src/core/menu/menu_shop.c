@@ -1,5 +1,6 @@
 // menu_shop.c -- the shop: menu mode 2, screen $0C, out of menu.c (D8).
 #include <string.h>
+#include "rom_tables.h"
 #include "romview.h"
 #include <stdio.h>
 #include <stdlib.h>   // atoi (config number-strip values)
@@ -48,9 +49,9 @@ static int mShopClass(int id, int* idx) {                                       
 static long mShopItemRec(const uint8_t* rom, long romLen, int id) {
   if (!rom || romLen < 0x400000) return -1;
   int idx, c = mShopClass(id, &idx);
-  long base = CtRomByte(rom, 0x400000L, (long)(0x3FCF0E + c * 2)) | (CtRomByte(rom, 0x400000L, (long)(0x3FCF0E + c * 2 + 1)) << 8);        // 288CA LDA $FFCF0E,X
-  long stride = CtRomByte(rom, 0x400000L, (long)(0x3FCF18 + c));                                               // 288BD LDA $FFCF18,X
-  return 0x0C0000L + ((base + idx * stride) & 0xFFFF);                           // 288CE ADC $4216
+  long base = CtRomByte(rom, 0x400000L, (long)(ROM_ITEM_CLASS_RECS + c * 2)) | (CtRomByte(rom, 0x400000L, (long)(ROM_ITEM_CLASS_RECS + c * 2 + 1)) << 8);        // 288CA LDA $FFCF0E,X
+  long stride = CtRomByte(rom, 0x400000L, (long)(ROM_ITEM_CLASS_STRIDES + c));                                               // 288BD LDA $FFCF18,X
+  return ROM_BANK_CC + ((base + idx * stride) & 0xFFFF);                           // 288CE ADC $4216
 }
 static int mShopRawPrice(const uint8_t* rom, long romLen, int id) {             // $7800[id*2] (C2/98DD)
   long a = mShopItemRec(rom, romLen, id);
@@ -179,7 +180,7 @@ static void mShopDescTick(CtMenuShop* s) {
 static void mShopWeaponPal(CtMenuShop* s, const uint8_t* mem, const uint8_t* rom, long romLen) {
   for (int c = 0; c < 7; c++) {
     int wpn = mem[BR_CHAR_SHEET + c * 0x50 + 0x29];
-    long a = (rom && romLen > 0x0D6CEC + 0x100) ? 0x110000L + 0x4B00 + 6L * CtRomByte(rom, 0x400000L, (long)(0x0D6CEC + wpn)) : -1;   // $D1:xxxx
+    long a = (rom && romLen > ROM_WEAPON_COLOUR_INDEX + 0x100) ? ROM_BANK_D1 + 0x4B00 + 6L * CtRomByte(rom, 0x400000L, (long)(ROM_WEAPON_COLOUR_INDEX + wpn)) : -1;   // $D1:xxxx
     for (int k = 0; k < 3; k++) s->wpnPal[c][k] = (a > 0 && a + 2 * k + 1 < romLen) ? (uint16_t)(CtRomByte(rom, 0x400000L, (long)(a + 2 * k)) | (CtRomByte(rom, 0x400000L, (long)(a + 2 * k + 1)) << 8)) : 0;
   }
   s->wpnOn = 1;
@@ -302,7 +303,7 @@ void CtMenuShopOpen(CtMenuShop* s, const uint8_t* mem, const uint8_t* glb, const
   s->nParty = (glb && glb[B7_STORYLINE] >= 0x49 && !(glb[B7_STOLEN_FLAGS] & 1)) ? s->nRoster : nActive;
   // $FF:C213's `0E` copy puts the graph $FF:B63D in $9380; C2/DBE8 wraps the party row at $85 (cell 12's Left =
   // the last member, the last member's Right = cell 12); C2/DACA backs the first 0x48 bytes up at $9990.
-  mShopNavLoad(s, rom, romLen, 0x3FB63DL);
+  mShopNavLoad(s, rom, romLen, ROM_SHOP_NAV);
   if (s->nParty >= 1) {
     s->nav[12][4] = (uint8_t)(s->nParty - 1 + 0x0C);                             // 2DC0C STA $93CC
     if (s->nParty - 1 + 12 < 19) s->nav[12 + s->nParty - 1][5] = 0x0C;          // 2DC19 STA $93CD,X
@@ -316,8 +317,8 @@ void CtMenuShopOpen(CtMenuShop* s, const uint8_t* mem, const uint8_t* glb, const
   }
   // C2/DAF5: the list = 32 bytes from $CC:[$CC:2C6D + 2*shop] to $7E:1000; C2/DCBE counts to the first 0.
   if (rom && romLen >= 0x400000) {
-    long t = 0x0C2C6DL + s->shopNo * 2;
-    long a = 0x0C0000L + (CtRomByte(rom, 0x400000L, (long)(t)) | (CtRomByte(rom, 0x400000L, (long)(t + 1)) << 8));
+    long t = ROM_SHOP_LIST_PTRS + s->shopNo * 2;
+    long a = ROM_BANK_CC + (CtRomByte(rom, 0x400000L, (long)(t)) | (CtRomByte(rom, 0x400000L, (long)(t + 1)) << 8));
     for (int k = 0; k < 32; k++) s->list[k] = CtRomByte(rom, 0x400000L, (long)(a + k));
   }
   while (s->nList < 32 && s->list[s->nList]) s->nList++;
@@ -450,8 +451,8 @@ static int mShopRam(const CtMenuShop* s, const uint8_t* mem, int addr) {
 // [cap index, addr16] in 2 digits, or tile 2F twice at its FF/CF33 cap.
 static void mShopStr(CtMenuShop* s, const uint8_t* mem, const uint8_t* rom, long romLen, int id, int base, int x, int y) {
   if (!rom || romLen < 0x400000) return;
-  long t = 0x3FC457L + id * 2;
-  long a = 0x3F0000L + (CtRomByte(rom, 0x400000L, (long)(t)) | (CtRomByte(rom, 0x400000L, (long)(t + 1)) << 8));
+  long t = ROM_MENU_STRING_PTRS + id * 2;
+  long a = ROM_BANK_FF + (CtRomByte(rom, 0x400000L, (long)(t)) | (CtRomByte(rom, 0x400000L, (long)(t + 1)) << 8));
   int pos = base + y * 32 + x, line = pos, attr = 0, f88 = 0;                     // C2/ED90; $7E = 0 (see mShopGlyph)
   for (int guard = 0; guard < 256 && a < romLen; guard++) {
     int c = CtRomByte(rom, 0x400000L, (long)(a++));
@@ -467,7 +468,7 @@ static void mShopStr(CtMenuShop* s, const uint8_t* mem, const uint8_t* rom, long
       case 0x0C: {                                                               // C2/F0D1
         int ci = CtRomByte(rom, 0x400000L, (long)(a)), ad = CtRomByte(rom, 0x400000L, (long)(a + 1)) | (CtRomByte(rom, 0x400000L, (long)(a + 2)) << 8); a += 3;
         int v = mShopRam(s, mem, ad);
-        if (v >= CtRomByte(rom, 0x400000L, (long)(0x3FCF33L + ci))) {                                          // 2F0E9 CMP $FFCF33,X / BCS
+        if (v >= CtRomByte(rom, 0x400000L, (long)(ROM_STAT_CAPS + ci))) {                                          // 2F0E9 CMP $FFCF33,X / BCS
           mShopB1(s, pos / 32, pos % 32, (attr << 8) | 0x2F); pos++;
           mShopB1(s, pos / 32, pos % 32, (attr << 8) | 0x2F); pos++;
         } else mShopDigits(s, &pos, (unsigned)v, 2, attr);                       // F114 fmt 11
@@ -483,7 +484,7 @@ static void mShopGearRows(CtMenuShop* s, const uint8_t* rom, long romLen) {
   static const uint8_t kGear[4] = { 0x29, 0x27, 0x28, 0x2A };
   for (int i = 0; i < 4; i++) {
     int pos = (0x3664 - 0x2E00) / 2 + i * 64;
-    long rec = 0x0C0B5EL + 11L * s->copy[kGear[i]];
+    long rec = ROM_ITEM_NAMES + 11L * s->copy[kGear[i]];
     for (int k = 0; k < 11; k++) mShopGlyph(s, &pos, (rom && rec + k < romLen) ? CtRomByte(rom, 0x400000L, (long)(rec + k)) : 0xFF, 0, 0x0B);
   }
 }
@@ -506,7 +507,7 @@ static void mShopEqRows(CtMenuShop* s, const uint8_t* rom, long romLen) {
     if (id) y++;                                                                 // 2A583 BEQ / INY
     int row = 7 + 2 * r;
     for (int k = 0; k < 10; k++) {
-      int c = id ? ((rom && 0x0C0B5EL + 11L * id + 1 + k < romLen) ? CtRomByte(rom, 0x400000L, (long)(0x0C0B5EL + 11L * id + 1 + k)) : 0xFF) : 0xFF;
+      int c = id ? ((rom && ROM_ITEM_NAMES + 11L * id + 1 + k < romLen) ? CtRomByte(rom, 0x400000L, (long)(ROM_ITEM_NAMES + 11L * id + 1 + k)) : 0xFF) : 0xFF;
       if (c == 0xFF) s->b3[row - 1][3 + k] = 0x20FF;                            // EF97's FF: the cell above too
       s->b3[row][3 + k] = (uint16_t)(0x2000 | c);
     }
@@ -538,7 +539,7 @@ static void mShopEqList(CtMenuShop* s, uint8_t* mem, const uint8_t* rom, long ro
 static void mShopCompare(CtMenuShop* s, const uint8_t* mem, const uint8_t* rom, long romLen) {
   uint8_t d[11]; CtMenuRecalcDerived(s->copy, d);
   for (int i = 0; i < 7; i++) {
-    const int at = CtRomByte(rom, romLen, 0x02A644L + i);                        // the sheet's byte
+    const int at = CtRomByte(rom, romLen, ROM_GEAR_COMPARE_ORDER + i);                        // the sheet's byte
     if (at < 0x36 || at > 0x3C) continue;
     int old = s->copy[at], nw = d[at - 0x36];
     s->copy[at] = (uint8_t)nw;                                                   // 2E1AA STA $9A90,X
@@ -551,7 +552,7 @@ static void mShopCompare(CtMenuShop* s, const uint8_t* mem, const uint8_t* rom, 
 // C2:C309 = the stat labels (string $03 at (15,18)), the gear-mode node graph $FF:B6B0, then C2:C318.
 static void mShopEqPanels(CtMenuShop* s, const uint8_t* mem, const uint8_t* rom, long romLen) {
   mShopStr(s, mem, rom, romLen, 0x03, SHOP_EQ_BASE, 15, 18);
-  mShopNavLoad(s, rom, romLen, 0x3FB6B0L);
+  mShopNavLoad(s, rom, romLen, ROM_SHOP_EQUIP_NAV);
   mShopStr(s, mem, rom, romLen, 0x05, SHOP_EQ_BASE, 22, 6);
 }
 // C2/E017 (Up/Down on Buy/Sell): $80 = $54, substate 6, the cursor on the party row ($79); the members past $85 dimmed.
@@ -614,7 +615,7 @@ static int mShopPageKey(CtMenuShop* s, const CtMenuShopIn* in, int* scroll);
 static void mShopEqRow8(CtMenuShop* s, const uint8_t* rom, long romLen, int i) {
   int id = (i >= 0 && i < 0xF3) ? s->eqCand[i] : 0;
   for (int k = 0; k < 10; k++) {
-    int c = id ? ((rom && 0x0C0B5EL + 11L * id + 1 + k < romLen) ? CtRomByte(rom, 0x400000L, (long)(0x0C0B5EL + 11L * id + 1 + k)) : 0xFF) : 0xFF;
+    int c = id ? ((rom && ROM_ITEM_NAMES + 11L * id + 1 + k < romLen) ? CtRomByte(rom, 0x400000L, (long)(ROM_ITEM_NAMES + 11L * id + 1 + k)) : 0xFF) : 0xFF;
     if (c == 0xFF) s->b3[22][3 + k] = 0x20FF;
     s->b3[23][3 + k] = (uint16_t)(0x2000 | c);
   }

@@ -3,6 +3,7 @@
 // battle_boot.md, battle_menu_synthesis.md 1.7/1.12. C1/8357 is the controller-2 debug end (enemy curHP zeroed, outcome
 // 0 in $7F01EC).
 #include <stdio.h>
+#include "rom_tables.h"
 #include "fx_ops.h"
 #include "ai_ops.h"
 #include "battle_ram.h"
@@ -92,7 +93,6 @@ const uint8_t* CtBattleFieldEnemyRecs(void) {
 // ---------------------------------------------------------------- Enemy sheet
 // Enemy `gfxid`'s compressed sheet: E4:F600[id*10 + 0] = the sheet index -> E4:2000[idx*3] = a 24-bit pointer to the LZ
 // data (battle_sheet_decomp.md). Returns the HiROM file offset, or -1 (no ROM, entry out of range).
-#define ROM_GFX_SRC_TBL 0x242000u   /* E4/2000: 24-bit graphics-source pointers (PC/field/battle sheets) */
 long CtBattleEnemySheetSrc(int gfxid) {
   if (!gRom || gfxid < 0 || gfxid > 0xFF) return -1;
   if (gRomLen < (long)(ROM_FIELD_RECS + 256 * 10)) return -1;
@@ -121,9 +121,6 @@ int CtBattleDecompressEnemySheet(int gfxid, uint8_t* out, int maxBytes) {
 // ---------------------------------------------------------------- Enemy pose staging
 // The battle-entry staging CC/EAD2-EB60 as a function of the enemy id: the E4:F600 record's +3 / +1 / +0 through E4:2600
 // / E4:2800 / E4:2300 / E4:2000, stride $9671 (battle_pose_staging.md sec. 2). Returns SNES 24-bit addresses.
-#define ROM_GFX_ASM_TBL  0x242300u   /* E4/2300: 24-bit E3-assembly base pointers (parallel to E4/2000, packet idx) */
-#define ROM_POSE_A_TBL   0x242600u   /* E4/2600: 16-bit ptrA (pose-script A = assembly-frame windows), animId idx */
-#define ROM_POSE_B_TBL   0x242800u   /* E4/2800: 16-bit ptrB (pose-script B = per-frame durations), animId idx */
 
 static long romRd24(uint32_t off) {   // 24-bit LE ROM pointer -> value; requires gRom valid + in range
   return (long)CtRomByte(gRom, 0x400000L, (long)(off)) | ((long)CtRomByte(gRom, 0x400000L, (long)(off + 1)) << 8) | ((long)CtRomByte(gRom, 0x400000L, (long)(off + 2)) << 16);
@@ -238,7 +235,6 @@ void CtBattleStatusScan(const uint8_t* mem, int cmb, int* poseCls, int* iconStat
 // A handler arms a group offset into CC/F6D4 (4 x {int8 dx, int8 dy, tile, attr}, cycled), a dwell from CC/F5FD+k and
 // the visibility flag. battle_status_render.md sec. 3.1/3.2/6.
 #define ROM_STATUS_ICON_TBL    0x0CF6D4u   // 32 x 4-byte OAM records
-#define ROM_STATUS_ICON_SHEET  0x113900u   // the icon tile sheet; index = vramTile - 0x1A0
 
 // CF/EE60-EE8F: the record the OAM builder draws for an armed icon, CC/F6D4[$A4D0,X + $A4DB,X * 4] (the
 // handler's group offset plus the builder's 4-step cursor). Returns 0 when there is nothing to draw: the icon
@@ -260,7 +256,6 @@ int CtBattleStatusIconLive(const uint8_t* mem, int cmb, int* dx, int* dy, int* t
 // The icon's 4bpp tile data, mirroring CtBattlePcSheetTile's shape; vramTile is the full 0x1xx name. The ground shadow
 // (CF/EA8A): one 16x16 OAM entry, name $02, attribute $A5E3 | $9F46; names $02/$03 match D1/5E82, palette 1's colours
 // 13-15 are the boot's copy CC/E6D5. battle_sprite_zorder.md, "Source notes".
-#define ROM_BATTLE_SHADOW_TILE 0x115E82u   /* D1/5E82: names $02,$03 */
 #define ROM_BATTLE_OBJPAL1_TAIL 0x3F9E0Au  /* FF:9E0A: OBJ palette 1 colours 13..15 (CC/E6D5 -> $213A) */
 const uint8_t* CtBattleShadowTile(int q) {             // q = 0..3 = names $02, $03, $12, $13 (the last two blank)
   static const uint8_t blank[32] = { 0 };
@@ -276,12 +271,12 @@ const uint8_t* CtBattleShadowTile(int q) {             // q = 0..3 = names $02, 
 const uint8_t* CtBattleUiObjTile(int name) {
   long a;
   switch (name) {
-    case 0x00: case 0x01: a = 0x3F9CF0L + (name - 0x00) * 32; break;
-    case 0x10: case 0x11: a = 0x3F9D30L + (name - 0x10) * 32; break;
-    case 0x02: case 0x03: a = 0x115E82L + (name - 0x02) * 32; break;
-    case 0x06: case 0x07: a = 0x115EC2L + (name - 0x06) * 32; break;
-    case 0x12: case 0x13: a = 0x115F02L + (name - 0x12) * 32; break;
-    case 0x16: case 0x17: a = 0x115F02L + (name - 0x16) * 32; break;
+    case 0x00: case 0x01: a = ROM_HAND_TILES_TOP + (name - 0x00) * 32; break;
+    case 0x10: case 0x11: a = ROM_HAND_TILES_BOTTOM + (name - 0x10) * 32; break;
+    case 0x02: case 0x03: a = (long)ROM_BATTLE_SHADOW_TILE + (name - 0x02) * 32; break;
+    case 0x06: case 0x07: a = ROM_BRACKET_TILES + (name - 0x06) * 32; break;
+    case 0x12: case 0x13: a = ROM_BLANK_UI_TILES + (name - 0x12) * 32; break;
+    case 0x16: case 0x17: a = ROM_BLANK_UI_TILES + (name - 0x16) * 32; break;
     default: return NULL;
   }
   return gRom ? CtRomPtr(gRom, gRomLen, a, 32) : NULL;
@@ -381,8 +376,8 @@ int CtBattleEnemyE3Rec(int id, int idx, int type, uint16_t cw[96], int8_t pos[48
   if (!CtBattleEnemyPoseStage(id, &st)) return 0;
   // Staged rec +7 & 7 -> $967C (CC/EA70-EA75); C1/1C69 `LDA $967C,X / ASL / LDA $CCF40A,X` reads the record
   // stride: CC:F40A = 0028 0050 0078 00F0 for types 0..3 = 4/8/12/24 cells * 10 bytes.
-  if (type < 0 || type > 3 || (long)(0x0CF40A + type * 2 + 1) >= gRomLen) return 0;
-  int rs = CtRomByte(gRom, 0x400000L, (long)(0x0CF40A + type * 2)) | (CtRomByte(gRom, 0x400000L, (long)(0x0CF40A + type * 2 + 1)) << 8);
+  if (type < 0 || type > 3 || (long)(ROM_POSE_RECORD_STRIDE + type * 2 + 1) >= gRomLen) return 0;
+  int rs = CtRomByte(gRom, 0x400000L, (long)(ROM_POSE_RECORD_STRIDE + type * 2)) | (CtRomByte(gRom, 0x400000L, (long)(ROM_POSE_RECORD_STRIDE + type * 2 + 1)) << 8);
   int ncell = rs / 10;                                            // record = [ncell*4 words][ncell dx,dy]
   if (ncell > 24) return 0;                                       // (the caller's buffers hold 24 cells)
   uint32_t fl = poseRecAt(st.e3base, idx, rs);
@@ -394,10 +389,6 @@ int CtBattleEnemyE3Rec(int id, int idx, int type, uint16_t cw[96], int8_t pos[48
 // A combatant's cells, for every record type: the gather C1/1C4A-1F3C (rows at CC:F941 / CC:F3B6; type 2 outside
 // combatant 3 takes layout 5, C1/1CA9-1CB8), the upload CF/E414 (CC:F957 -> CC:F967) and the names CF/EB94 (CC:F84D,
 // CC:FAF3). A cell this combatant never wrote returns word 0; one past the 44 entries is dropped. battle_enemy_cells.md.
-#define ROM_POSE_ROWS_TBL      0x0CF3B6u   /* CC:F3B6: 14-byte row layouts (six offsets, words per row, rows)    */
-#define ROM_POSE_DEST_TBL      0x0CF941u   /* CC:F941: a combatant's first byte in the $7E OBJ mirror (C1/1CEB)  */
-#define ROM_OBJ_UPLOAD_SRC     0x0CF957u   /* CC:F957: the NMI's upload sources (CF/E414)                        */
-#define ROM_OBJ_UPLOAD_VRAM    0x0CF967u   /* CC:F967: their VRAM word addresses (CF/E434)                       */
 #define ROM_OAM_TEMPLATE_PTR   0x0CF84Du   /* CC:F84D: an object's template entry (CF/E8E3)                      */
 #define ROM_OAM_TEMPLATE       0x0CFAF3u   /* CC:FAF3: the name/attribute pairs CC/ED87 copies to $11B0          */
 #define WRAM_OAM_TEMPLATE      0x11B0      /* CC/ED8B `STA $11B0,Y`                                              */
@@ -478,9 +469,9 @@ uint32_t gGatherGen[11];
 uint32_t CtBattleGatherGen(int cmb) { return (cmb >= 0 && cmb < 11) ? gGatherGen[cmb] : 0; }
 // A corpse's dissolve region: CE:F17C[cmb] (its VRAM word) and CE:F156[type] (the bytes a level ships, CD/00D4-00ED).
 int CtBattleDissolveRegion(int cmb, int type, int* vramWord, int* bytes) {
-  if (!gRom || cmb < 0 || cmb >= 11 || (long)0x0EF1A0 > gRomLen) return 0;
-  *vramWord = CtRomByte(gRom, 0x400000L, (long)(0x0EF17C + cmb * 2)) | (CtRomByte(gRom, 0x400000L, (long)(0x0EF17D + cmb * 2)) << 8);
-  *bytes = CtRomByte(gRom, 0x400000L, (long)(0x0EF156 + (type & 7) * 2)) | (CtRomByte(gRom, 0x400000L, (long)(0x0EF157 + (type & 7) * 2)) << 8);
+  if (!gRom || cmb < 0 || cmb >= 11 || (long)(ROM_DISSOLVE_VRAM + 0x24) > gRomLen) return 0;
+  *vramWord = CtRomByte(gRom, 0x400000L, (long)(ROM_DISSOLVE_VRAM + cmb * 2)) | (CtRomByte(gRom, 0x400000L, (long)(0x0EF17D + cmb * 2)) << 8);
+  *bytes = CtRomByte(gRom, 0x400000L, (long)(ROM_DISSOLVE_BYTES + (type & 7) * 2)) | (CtRomByte(gRom, 0x400000L, (long)(0x0EF157 + (type & 7) * 2)) << 8);
   return 1;
 }
 int CtBattleObjUploadRun(int k, int* vramWord, int* bytes) {
@@ -628,7 +619,7 @@ static void battlePcEquipDerive(uint8_t* s, const uint8_t* rom, long romLen, uns
                                                             {0x27, 0x7B, 0x0986} };
     for (int k = 0; k < 3; k++) {                                  // CE83 / CEB0 / CEE2
       int id = (s[blk + eq[k].field] - eq[k].sub) & 0xFF;          // `SEC / SBC #sub` in 8 bits (TDC above)
-      long rec = 0x0C0000L + eq[k].base + (long)id * 6;            // C1/C90B: id * 6, `ADC #base`
+      long rec = (long)ROM_BANK_CC + eq[k].base + (long)id * 6;            // C1/C90B: id * 6, `ADC #base`
       if (rec + 5 >= romLen) continue;
       if (CtRomByte(rom, 0x400000L, (long)(rec + 4))) battleStatBonusPair(s, rom, romLen, blk, CtRomByte(rom, 0x400000L, (long)(rec + 4)));   // JSL FD/B141 ($0E = $29D7)
       battleStatBonusRes(s, rom, romLen, blk, rec);                                // JSR C1/CF69
@@ -836,12 +827,12 @@ static void stageAll(CtBattleHost* h) {
   // (0) FD/B2DE, the demo battle's character sheets (C1/FA8F `JSL FDB2DE`, then C1/FA93 `JSL FDB22E`): with `$2989` bit
   // 5, FD/B33F copies CC:0000..022F -> $2600..$282F and FD/B2EC sets each sheet's level bytes and HP/MP from FD:[B99C +
   // $29AC*2]. battle_boot.md, "Source notes".
-  if (s[BR_BATTLE_FLAGS] & 0x20 && gRom && gRomLen >= 0x3DBA4AL) {
+  if (s[BR_BATTLE_FLAGS] & 0x20 && gRom && gRomLen >= ROM_AI_ACTION_LEN) {
     s[0xAF1D] = 0; s[BR_PC_COUNT] = 3;                                         // FD/B33F-B344
-    CtRomCopy(s + 0x2600, gRom, gRomLen, 0x0C0000, 0x230);                           // FD/B347-B354
+    CtRomCopy(s + 0x2600, gRom, gRomLen, ROM_BANK_CC, 0x230);                           // FD/B347-B354
     for (int x = 0; x < 0x200; x++) s[BR_INVENTORY_ID + x] = (uint8_t)x;           // FD/B356-B360
     int ti = s[BR_DEMO_BATTLE_INDEX] * 2;                                               // FD/B2EC-B2F3
-    long src = 0x3D0000L | (CtRomByte(gRom, 0x400000L, (long)(0x3DB99C + ti)) | (CtRomByte(gRom, 0x400000L, (long)(0x3DB99C + ti + 1)) << 8));
+    long src = 0x3D0000L | (CtRomByte(gRom, 0x400000L, (long)(ROM_DEMO_HPMP_PTRS + ti)) | (CtRomByte(gRom, 0x400000L, (long)(ROM_DEMO_HPMP_PTRS + ti + 1)) << 8));
     for (int y = 0; y < 0x280 && src + 8 <= gRomLen; y += 0x50, src += 8) {
       s[BR_CHAR_SHEET + 11 + y] = 0x23; s[BR_CHAR_SHEET + 14 + y] = 0x23; s[BR_CHAR_SHEET + 12 + y] = 0x80;   // FD/B2FD-B307
       CtRomCopy(s + 0x2603 + y, gRom, gRomLen, src, 8);                              // FD/B30C-B32B (four LE words)
@@ -1845,24 +1836,24 @@ static void battlePopupOrigin(const CtBattleHost* h, int tgt, int* cx, int* ry) 
 // flag. battle_asc_inert_ops.md; battle_actionfx.md P1.4.
 static int battlePopupStep(const CtBattleHost* h, int cmb, int i) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  if (!rom || rl < 0x115E49L + 0x40 || i < 0 || i >= 0x39 || CtRomByte(rom, 0x400000L, (long)(0x115E10 + i)) == 0x80) return 0;
+  if (!rom || rl < ROM_POPUP_RISE_ALT + 0x40 || i < 0 || i >= 0x39 || CtRomByte(rom, 0x400000L, (long)(ROM_POPUP_RISE + i)) == 0x80) return 0;
   int row2 = cmb >= 0 && cmb < 11 && h->mem[BR_POPUP_ALT_CURVE + cmb];
-  return (int8_t)(row2 ? CtRomByte(rom, 0x400000L, (long)(0x115E49 + i)) : CtRomByte(rom, 0x400000L, (long)(0x115E10 + i)));
+  return (int8_t)(row2 ? CtRomByte(rom, 0x400000L, (long)((int)ROM_POPUP_RISE_ALT + i)) : CtRomByte(rom, 0x400000L, (long)(ROM_POPUP_RISE + i)));
 }
 // A number's life: CF/E781 steps the curve until D1/5E10's 0x80, where CF/E7D3 `STZ $AC5A` ends op 50's wait (C1/5CE0)
 // and with it the numbers -- the terminator's index (56) plus the birth frame.
 static int battlePopupLife(void) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   int i = 0;
-  while (i < 0x39 && CtRomByte(rom, 0x400000L, (long)(0x115E10 + i)) != 0x80) i++;
+  while (i < 0x39 && CtRomByte(rom, 0x400000L, (long)(ROM_POPUP_RISE + i)) != 0x80) i++;
   return i + 1;
 }
 static void battlePopupRise(CtBattleHost* h, CtFxPopup* p, int cmb) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  if (!rom || rl < 0x115E49L + 0x40) { p->rise = 0; return; }
+  if (!rom || rl < ROM_POPUP_RISE_ALT + 0x40) { p->rise = 0; return; }
   if (p->age == 0) {                                            // the birth offset: the first curve's net rise, negated
     p->rise = 0;
-    for (int i = 0; i < 0x39 && CtRomByte(rom, 0x400000L, (long)(0x115E10 + i)) != 0x80; i++) p->rise -= (int8_t)CtRomByte(rom, 0x400000L, (long)(0x115E10 + i));
+    for (int i = 0; i < 0x39 && CtRomByte(rom, 0x400000L, (long)(ROM_POPUP_RISE + i)) != 0x80; i++) p->rise -= (int8_t)CtRomByte(rom, 0x400000L, (long)(ROM_POPUP_RISE + i));
   }
   p->rise += battlePopupStep(h, cmb, p->age);
 }
@@ -1894,7 +1885,7 @@ static void battleShowRowPut(CtBattleHost* h, int c, int kind, int value) {
     if (kind == 1 || kind == 2) attr = 0x39;                                        // C1/5B9D-5BAF
     int v = value & 0xFFFF, q[4];
     q[0] = v / 1000; v %= 1000; q[1] = v / 100; v %= 100; q[2] = v / 10; q[3] = v % 10;   // CF/FDAD-FDFA
-    for (int k = 0; k < 4; k++) d[k] = CtRomByte(rom, 0x400000L, 0x0CF90DL + q[k]);  // CF/FDFF-FE1B
+    for (int k = 0; k < 4; k++) d[k] = CtRomByte(rom, 0x400000L, ROM_POPUP_DIGIT_TILES + q[k]);  // CF/FDFF-FE1B
     blanks = d[0] != 0x90 ? 0 : d[1] != 0x90 ? 1 : d[2] != 0x90 ? 2 : 3;            // C1/5BBF-5BDA
   }
   uint8_t hb = 0x55; int lead = 1;                                                  // C1/5BF9
@@ -1902,7 +1893,7 @@ static void battleShowRowPut(CtBattleHost* h, int c, int kind, int value) {
     if (k < 3 && lead && d[k] == 0x90) continue;                                    // C1/5BFF-5C6B
     lead = 0;
     int e = BR_POPUP_OAM + 16 * c + 4 * k;
-    s[e] = (uint8_t)(ox + CtRomByte(rom, 0x400000L, 0x0CF5C4L + blanks * 4 + k));    // C1/5C0C-5C11 (CC:F5C4)
+    s[e] = (uint8_t)(ox + CtRomByte(rom, 0x400000L, ROM_POPUP_DIGIT_X + blanks * 4 + k));    // C1/5C0C-5C11 (CC:F5C4)
     s[e + 1] = (uint8_t)oy; s[e + 2] = d[k]; s[e + 3] = attr;                       // C1/5C14-5C1B
     hb &= (uint8_t)~(3 << (2 * k));                                                 // C1/5C1E-5C22 ...
   }
@@ -1947,14 +1938,14 @@ static void battlePopupAnimator(CtBattleHost* h) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!s[BR_POPUP_ANIM_RUNNING]) return;                                                      // CF/E781-E784
   int x = s[BR_POPUP_ANIM_STEP];
-  if (!rom || rl < 0x115E49L + 0x100) {                                        // no ROM: end with the pool's numbers
+  if (!rom || rl < ROM_POPUP_RISE_ALT + 0x100) {                                        // no ROM: end with the pool's numbers
     int live = 0;
     for (int i = 0; i < CT_BATTLE_FX_POOL; i++) if (h->popups[i].active) { live = 1; break; }
     if (!live) s[BR_POPUP_ANIM_RUNNING] = 0;
     return;
   }
-  if (CtRomByte(rom, 0x400000L, (long)(0x115E10 + x)) == 0x80) { s[BR_POPUP_ANIM_RUNNING] = 0; return; }                    // CF/E78A-E790 -> CF/E7D3
-  for (int y = 0; y < 11; y++) s[BR_POPUP_RISE_STEP + y] = s[BR_POPUP_ALT_CURVE + y] ? CtRomByte(rom, 0x400000L, (long)(0x115E49 + x)) : CtRomByte(rom, 0x400000L, (long)(0x115E10 + x));   // CF/E792-E7AD
+  if (CtRomByte(rom, 0x400000L, (long)(ROM_POPUP_RISE + x)) == 0x80) { s[BR_POPUP_ANIM_RUNNING] = 0; return; }                    // CF/E78A-E790 -> CF/E7D3
+  for (int y = 0; y < 11; y++) s[BR_POPUP_RISE_STEP + y] = s[BR_POPUP_ALT_CURVE + y] ? CtRomByte(rom, 0x400000L, (long)((int)ROM_POPUP_RISE_ALT + x)) : CtRomByte(rom, 0x400000L, (long)(ROM_POPUP_RISE + x));   // CF/E792-E7AD
   s[BR_POPUP_ANIM_STEP]++;                                                                 // CF/E7AF
   for (int y = 0; y < 11; y++)                                                 // CF/E7B2-E7CF
     for (int k = 0; k < 4; k++) s[BR_POPUP_OAM + 1 + 16 * y + 4 * k] = (uint8_t)(s[BR_POPUP_OAM + 1 + 16 * y + 4 * k] + s[BR_POPUP_RISE_STEP + y]);
@@ -2314,7 +2305,7 @@ static void battleMoveInit(CtBattleHost* h) {
       if (id == 0xD8 || id == 0x94 || id == 0xAD) { BT_LIVEY(h, cmb) = (BT_LIVEY(h, cmb) + 1) & 0xFF; BT_MIRY(h, cmb) = BT_LIVEY(h, cmb); }
       { long rl = 0; const uint8_t* crom = CtBattleRom(&rl);
         int ix = (((BT_MVSEGPERIOD(h, slot) >> 1) << 2) + (BT_MVPHASESTEP(h, slot) >> 1)) & 0xFF;
-        int rel = (crom && rl > 0x0CF544L + ix) ? CtRomByte(crom, 0x400000L, (long)(0x0CF544 + ix)) : 0x20;
+        int rel = (crom && rl > ROM_ENEMY_PASS_PERIOD + ix) ? CtRomByte(crom, 0x400000L, (long)(ROM_ENEMY_PASS_PERIOD + ix)) : 0x20;
         BT_MVMODERELOAD(h, slot) = rel;
         BT_MVMODECAD(h, slot) = (rel + slot) & 0xFF; }
       // CC/EB75-EB83, the same loader, byte +4: `LDA $E4F604,X / STA $9700,Y` (the staged flags byte) then `AND #80
@@ -2347,11 +2338,11 @@ static void battleMoveInit(CtBattleHost* h) {
   // (`id word, kind word`, up to a negative id). Kind 3 -> `$80 = 1`, kind 4 -> `$82 = 4`, any other kind -> the 16-bit
   // `STA $99D2` (the boss's arena: $99D2 = the kind's low byte, $99D3 its high byte); then `$A0A7 |= $80`, `$A113 = $82`.
   { long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-    if (rom && rl > 0x21DF00L) {
+    if (rom && rl > ROM_ENEMY_FIGHT_KINDS + 0x100) {
       int f80 = 0, f82 = 0;
       for (int y = 0; y < 16; y += 2) {
         int id = s[BR_ENEMY_ID_WORD + y] | (s[BR_ENEMY_ID_WORD + 1 + y] << 8);
-        for (long x = 0x21DE00L; x + 3 < rl; x += 4) {
+        for (long x = ROM_ENEMY_FIGHT_KINDS; x + 3 < rl; x += 4) {
           int w = CtRomByte(rom, 0x400000L, (long)(x)) | (CtRomByte(rom, 0x400000L, (long)(x + 1)) << 8), k = CtRomByte(rom, 0x400000L, (long)(x + 2)) | (CtRomByte(rom, 0x400000L, (long)(x + 3)) << 8);
           if (w & 0x8000) break;                                     // CC/EC70 BMI
           if (w != id) continue;                                     // CC/EC72 CMP $9853,Y
@@ -2688,7 +2679,7 @@ static void battleDispatchScheduled(CtBattleHost* h) {
     // C1/AC57) and sets `$AF23` (C1/C72B), so C1/BB8B -> C1/BC5A: nothing is spent. battle_multitarget.md;
     // tools/caster_radius_dispatch_cmp.py compares it with the ROM.
     int areaRes = -1;
-    { int area = (rom && techId < 0x75) ? CtRomByte(rom, 0x400000L, (long)(0x0C1ACC + techId * 2)) : 0;
+    { int area = (rom && techId < 0x75) ? CtRomByte(rom, 0x400000L, (long)((int)(ROM_TECH_TARGET_TBL + 1) + techId * 2)) : 0;
       int p0 = battleTechParticipantSeat(s, rom, techId, 0);
       if (area && tgt >= 3 && p0 >= 0 && p0 < 3) {
         s[BR_ACTION_TARGET] = (uint8_t)tgt;                                    // C1/BB85
@@ -3208,7 +3199,7 @@ static void battleDeathSfxTick(CtBattleHost* h) {
     if (h->dissolveActive[slot] && !s[BR_ARENA_KIND]) {
       long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
       if (rom && rl > 0x0EEFE9) {
-        for (int x = 9; x >= 1; x--) s[BR_PAL_STAGE_C_REC - 1 + x] = CtRomByte(rom, 0x400000L, (long)(0x0EEFE0 + x));   // CD/00AA-00B5
+        for (int x = 9; x >= 1; x--) s[BR_PAL_STAGE_C_REC - 1 + x] = CtRomByte(rom, 0x400000L, (long)(ROM_DEATH_FADE_REC_M1 + x));   // CD/00AA-00B5
         s[BR_PAL_RECORD_COMMIT] |= 0x80;                                      // CD/00B7-00BC
       }
     }
@@ -3703,11 +3694,11 @@ static void battleAdvanceAction(CtBattleHost* h) {
 // / $A2C8,cmb, from E4:2000 / 2300 / 2600 / 2800 (a PC by $2980; an enemy by its record $29C4-$29CA and E4:F601 /
 // F603). Staged here so the live gather C1/1C4A reads them from WRAM. battle_pose_staging.md.
 static void battleLoaderPointers(uint8_t* s) {
-  if (!gRom || gRomLen < 0x250000L) return;
-  #define E4W(a) (CtRomByte(gRom, gRomLen, (long)(0x240000) + (long)((a) & 0xFFFF)) | (CtRomByte(gRom, gRomLen, (long)(0x240000) + (long)(((a) + 1) & 0xFFFF)) << 8))
+  if (!gRom || gRomLen < ROM_EXIT_PTRS) return;
+  #define E4W(a) (CtRomByte(gRom, gRomLen, (long)(ROM_BANK_E4) + (long)((a) & 0xFFFF)) | (CtRomByte(gRom, gRomLen, (long)(ROM_BANK_E4) + (long)(((a) + 1) & 0xFFFF)) << 8))
   for (int y = 0; y < 3; y++) {                                   // CE97E-EA2E
     int c = s[BR_PARTY_CHAR_ID + y], a2 = (c << 1) & 0xFF, x = (a2 + c) & 0xFF, y3 = y * 3;
-    for (int k = 0; k < 3; k++) { s[BR_SHEET_PTR + y3 + k] = CtRomByte(gRom, gRomLen, (long)(0x240000) + (long)(0x2000 + x + k)); s[BR_ASSEMBLY_PTR + y3 + k] = CtRomByte(gRom, gRomLen, (long)(0x240000) + (long)(0x2300 + x + k)); }
+    for (int k = 0; k < 3; k++) { s[BR_SHEET_PTR + y3 + k] = CtRomByte(gRom, gRomLen, (long)(ROM_BANK_E4) + (long)(0x2000 + x + k)); s[BR_ASSEMBLY_PTR + y3 + k] = CtRomByte(gRom, gRomLen, (long)(ROM_BANK_E4) + (long)(0x2300 + x + k)); }
     int pa = E4W(0x2600 + a2), pb = E4W(0x2800 + a2);
     s[BR_POSE_WINDOW_PTR + y3] = (uint8_t)pa; s[BR_POSE_WINDOW_PTR + 1 + y3] = (uint8_t)(pa >> 8); s[BR_POSE_WINDOW_PTR + 2 + y3] = 0xE4;
     s[BR_POSE_DWELL_PTR + y3] = (uint8_t)pb; s[BR_POSE_DWELL_PTR + 1 + y3] = (uint8_t)(pb >> 8); s[BR_POSE_DWELL_PTR + 2 + y3] = 0xE4;
@@ -3716,15 +3707,15 @@ static void battleLoaderPointers(uint8_t* s) {
     s[BR_POSE_STRIDE_LO + y] = (uint8_t)st; s[BR_POSE_STRIDE_HI + y] = (uint8_t)(st >> 8);
   }
   for (int i = 0; i < 8; i++) {                                   // CEA5B-EC26
-    const uint8_t* r = s + 0x29BF + CtRomByte(gRom, 0x400000L, (long)(0x0CF939 + i));
+    const uint8_t* r = s + 0x29BF + CtRomByte(gRom, 0x400000L, (long)(ROM_ENEMY_SLOT_X12 + i));
     if (r[6] & 0x80) continue;                                    // CEA62 LDA $29C5,X / BPL
     int y3 = i * 3;
     s[BR_SHEET_PTR + 11 + y3] = r[11]; s[BR_SHEET_PTR + 9 + y3] = r[9]; s[BR_SHEET_PTR + 10 + y3] = r[10];   // CEAC4-EACF
     int t = ((r[5] | (r[6] << 8)) * 10) & 0xFFFF;                 // CEAD2-EADF
-    int pidx = CtRomByte(gRom, gRomLen, (long)(0x240000) + (long)((0xF603 + t) & 0xFFFF)), ridx = CtRomByte(gRom, gRomLen, (long)(0x240000) + (long)((0xF601 + t) & 0xFFFF));
+    int pidx = CtRomByte(gRom, gRomLen, (long)(ROM_BANK_E4) + (long)((0xF603 + t) & 0xFFFF)), ridx = CtRomByte(gRom, gRomLen, (long)(ROM_BANK_E4) + (long)((0xF601 + t) & 0xFFFF));
     int rx = (ridx * 3) & 0xFFFF;                                  // CEAE9-EAF6
-    s[BR_ASSEMBLY_PTR + 9 + y3] = CtRomByte(gRom, gRomLen, (long)(0x240000) + (long)((0x2300 + rx) & 0xFFFF)); s[BR_ASSEMBLY_PTR + 10 + y3] = CtRomByte(gRom, gRomLen, (long)(0x240000) + (long)((0x2301 + rx) & 0xFFFF));
-    s[BR_ASSEMBLY_PTR + 11 + y3] = CtRomByte(gRom, gRomLen, (long)(0x240000) + (long)((0x2302 + rx) & 0xFFFF));
+    s[BR_ASSEMBLY_PTR + 9 + y3] = CtRomByte(gRom, gRomLen, (long)(ROM_BANK_E4) + (long)((0x2300 + rx) & 0xFFFF)); s[BR_ASSEMBLY_PTR + 10 + y3] = CtRomByte(gRom, gRomLen, (long)(ROM_BANK_E4) + (long)((0x2301 + rx) & 0xFFFF));
+    s[BR_ASSEMBLY_PTR + 11 + y3] = CtRomByte(gRom, gRomLen, (long)(ROM_BANK_E4) + (long)((0x2302 + rx) & 0xFFFF));
     int pa = E4W(0x2600 + pidx * 2), pb = E4W(0x2800 + pidx * 2);  // CEB0A-EB2A
     s[BR_POSE_WINDOW_PTR + 9 + y3] = (uint8_t)pa; s[BR_POSE_WINDOW_PTR + 10 + y3] = (uint8_t)(pa >> 8); s[BR_POSE_WINDOW_PTR + 11 + y3] = 0xE4;
     s[BR_POSE_DWELL_PTR + 9 + y3] = (uint8_t)pb; s[BR_POSE_DWELL_PTR + 10 + y3] = (uint8_t)(pb >> 8); s[BR_POSE_DWELL_PTR + 11 + y3] = 0xE4;
@@ -3734,7 +3725,7 @@ static void battleLoaderPointers(uint8_t* s) {
   if (getenv("CT_BATTLE_TRACE")) {                               // the staged pointers, one combatant per field
     fprintf(stderr, "loaderptrs");
     for (int c = 0; c < 11; c++) {
-      if (c < 3 ? (s[BR_PARTY_CHAR_ID + c] & 0x80) : (s[BR_ENEMY_STAGE_REC + CtRomByte(gRom, 0x400000L, (long)(0x0CF939 + c - 3)) + 6] & 0x80)) continue;
+      if (c < 3 ? (s[BR_PARTY_CHAR_ID + c] & 0x80) : (s[BR_ENEMY_STAGE_REC + CtRomByte(gRom, 0x400000L, (long)(ROM_ENEMY_SLOT_X12 + c - 3)) + 6] & 0x80)) continue;
       int y = c * 3;
       fprintf(stderr, " c%d=%02X%02X%02X/%02X%02X%02X/%02X%02X%02X/%02X%02X%02X/%02X%02X", c,
               s[BR_SHEET_PTR + 2 + y], s[BR_SHEET_PTR + 1 + y], s[BR_SHEET_PTR + y], s[BR_ASSEMBLY_PTR + 2 + y], s[BR_ASSEMBLY_PTR + 1 + y], s[BR_ASSEMBLY_PTR + y],
@@ -3883,7 +3874,7 @@ static void battleBootPalettes(CtBattleHost* h) {
   memset(h->mem + BR_FOOT_Y + 11, 0, MR_FIELD_WINDOW_PAGE + 0x100 - (BR_FOOT_Y + 11));
   { uint8_t* s = h->mem;
     if (gRom) {
-      for (int k = 0; k < 8; k++) if ((long)(0x3F9C68 + k) < gRomLen) s[BR_CGRAM_BASE + 16 + k] = CtRomByte(gRom, 0x400000L, (long)(0x3F9C68 + k));
+      for (int k = 0; k < 8; k++) if ((long)(ROM_UI_COLOURS + k) < gRomLen) s[BR_CGRAM_BASE + 16 + k] = CtRomByte(gRom, 0x400000L, (long)(ROM_UI_COLOURS + k));
       for (int k = 0; k < 8; k++) if ((long)(0x3F9C70 + k) < gRomLen) s[BR_CGRAM_BASE + 24 + k] = CtRomByte(gRom, 0x400000L, (long)(0x3F9C70 + k));
       for (int k = 0; k < 6; k++) if ((long)(ROM_BATTLE_OBJPAL1_TAIL + k) < gRomLen) s[BR_CGRAM_BASE + 314 + k] = CtRomByte(gRom, 0x400000L, (long)(ROM_BATTLE_OBJPAL1_TAIL + k));
     }
@@ -3893,31 +3884,31 @@ static void battleBootPalettes(CtBattleHost* h) {
   if (gRom)
     for (int seat = 0; seat < 3; seat++) {
       uint8_t* s = h->mem;
-      long wi = 0x0D6CEC + s[BR_PC_WEAPON + seat * 5];
+      long wi = ROM_WEAPON_COLOUR_INDEX + s[BR_PC_WEAPON + seat * 5];
       if (wi >= gRomLen) continue;
-      long src = 0x114B00 + (long)CtRomByte(gRom, 0x400000L, (long)(wi)) * 6;
+      long src = ROM_WEAPON_COLOURS + (long)CtRomByte(gRom, 0x400000L, (long)(wi)) * 6;
       for (int k = 0; k < 6; k++) if (src + k < gRomLen) s[BR_CGRAM_LIVE + 442 + seat * 32 + k] = CtRomByte(gRom, 0x400000L, (long)(src + k));
     }
   // CC/EE8C-EECB (the same JSL CC/ED87, before its palettes): the fight's common OBJ sheet into the wiped mirror --
   // sixteen 2bpp tiles `$D1:4C80` at $7E:2F00-$30FF, then `$D1:3900` x $800 at $7E:3100-$38FF. The boot NMI's step 3
   // (CC/E1B0, `$98CA`) ships $7E:2D00 x $0C00 to VRAM word $1800 (field.c fieldBootObjSheet). battle_boot.md.
-  if (gRom && gRomLen > 0x114100L) {
+  if (gRom && gRomLen > ROM_FXPAL3_TBL) {
     uint8_t* s = h->mem;
     for (int t = 0; t < 16; t++) {
-      for (int k = 0; k < 16; k++) s[FR_BATTLE_OBJ_SHEET_MIRROR + 512 + t * 32 + k] = CtRomByte(gRom, 0x400000L, (long)(0x114C80 + t * 16 + k));
+      for (int k = 0; k < 16; k++) s[FR_BATTLE_OBJ_SHEET_MIRROR + 512 + t * 32 + k] = CtRomByte(gRom, 0x400000L, (long)(ROM_POPUP_GLYPHS + t * 16 + k));
       memset(s + 0x2F00 + t * 32 + 16, 0, 16);
     }
-    for (int x = 0; x < 0x800; x++) s[FR_BATTLE_OBJ_SHEET_MIRROR + 1024 + x] = CtRomByte(gRom, 0x400000L, (long)(0x113900 + x));
+    for (int x = 0; x < 0x800; x++) s[FR_BATTLE_OBJ_SHEET_MIRROR + 1024 + x] = CtRomByte(gRom, 0x400000L, (long)(ROM_STATUS_ICON_SHEET + x));
   }
   // CC/EF07-EF33, in the boot's JSL CC/ED87 (C1/0023, after CC/E2E4 above): `LDA $D14D80,X / STA $999F,X` for 16 bytes --
   // the damage digits' two 4-colour palettes, which ShowDamage's first visit (C1/5B03-5B1D) copies into OBJ rows 0 and 4
   // -- then `$D138F2 -> $235A` and `$D138FA -> $237A`, six bytes each: colours 13-15 of OBJ palettes 2 and 3, live page
   // only (they remain after the battle).
-  if (gRom && gRomLen > 0x114D90L) {
+  if (gRom && gRomLen > ROM_FLASH_COLOURS) {
     uint8_t* s = h->mem;
-    for (int x = 0; x < 16; x++) s[BR_DIGIT_PALETTE_STAGE + x] = CtRomByte(gRom, 0x400000L, (long)(0x114D80 + x));   // CC/EF07-EF14
-    for (int x = 0; x < 6; x++) s[BR_CGRAM_LIVE + 346 + x] = CtRomByte(gRom, 0x400000L, (long)(0x1138F2 + x));    // CC/EF16-EF23
-    for (int x = 0; x < 6; x++) s[BR_CGRAM_LIVE + 378 + x] = CtRomByte(gRom, 0x400000L, (long)(0x1138FA + x));    // CC/EF25-EF32
+    for (int x = 0; x < 16; x++) s[BR_DIGIT_PALETTE_STAGE + x] = CtRomByte(gRom, 0x400000L, (long)(ROM_POPUP_DIGIT_COLOURS + x));   // CC/EF07-EF14
+    for (int x = 0; x < 6; x++) s[BR_CGRAM_LIVE + 346 + x] = CtRomByte(gRom, 0x400000L, (long)(ROM_OBJPAL2_TAIL + x));    // CC/EF16-EF23
+    for (int x = 0; x < 6; x++) s[BR_CGRAM_LIVE + 378 + x] = CtRomByte(gRom, 0x400000L, (long)(ROM_OBJPAL3_TAIL + x));    // CC/EF25-EF32
   }
 }
 // Boot head: stage the battle data (stageAll), then set up the ATB loop state.
@@ -4005,7 +3996,7 @@ static void battleBootHdmaInit(CtBattleHost* h) {
     m[BR_BG_SWAP_REQ] = m[BR_BG_SWAP_ID] = 0; m[0xCDC7] = m[0xCDC8] = 0; m[BR_FX_REC_TIMEOUT] = 0; m[BR_BG_SWAP_BUSY] = 0;
     m[BR_LASTFORM_FADE_ON] = m[BR_LASTFORM_STAGE_TARGET] = m[BR_LASTFORM_FADE_STEPS] = 0; m[BR_LASTFORM_STAGE_FORCE] = 0; m[BR_FX_OP_F6_RELEASE] = 0; m[BR_LASTFORM_STAGE] = 0x08;   // D1/F262-F271 (X = 0), D1/F27A-F27F `LDA #08 / STA $CE0C`
     { long rl2 = 0; const uint8_t* rom2 = CtBattleRom(&rl2); int y = 0;       // D1/F2D5 JSR D1/EA01: `$CDC9` = the first of
-      if (rom2) { int w0 = CtRomByte(rom2, 0x400000L, 0x10FBE2L) | (CtRomByte(rom2, 0x400000L, 0x10FBE3L) << 8);   // the 14
+      if (rom2) { int w0 = CtRomByte(rom2, 0x400000L, ROM_LASTFORM_COLOURS) | (CtRomByte(rom2, 0x400000L, 0x10FBE3L) << 8);   // the 14
         for (y = 0; y < 14; y++) if ((m[BR_CGRAM_BASE + 162 + y * 2] | (m[BR_CGRAM_BASE + 163 + y * 2] << 8)) == w0) break;   // words at $20A2 equal to
         if (y == 14) y = 0; }                                                 // D0:FBE2's first, 0 with none
       m[BR_LASTFORM_ROW_PHASE] = (uint8_t)y; m[BR_LASTFORM_FRAME_MASK] = 0x07; }                             // D1/F2D8-F2DA
@@ -4294,7 +4285,7 @@ static void battleBootQueueAndConfig(CtBattleHost* h) {
   // CC/E391-E399: the strip's layout `$9F20 := CC/FBC5[$2992]` (00 02 01 01 02 02 ..) -- the
   // party rows' columns, the HP/MP headers and whether the gauges are drawn (C1/0299, C1/05A7).
   { long rl = 0; const uint8_t* rr = CtBattleRom(&rl);
-    if (rr && 0x0CFBC5L + s[BR_CONFIG_BATTLE_GAUGE] < rl) s[BR_HUD_LAYOUT] = CtRomByte(rr, 0x400000L, (long)(0x0CFBC5L + s[BR_CONFIG_BATTLE_GAUGE])); }
+    if (rr && ROM_HUD_LAYOUT_TBL + s[BR_CONFIG_BATTLE_GAUGE] < rl) s[BR_HUD_LAYOUT] = CtRomByte(rr, 0x400000L, (long)(ROM_HUD_LAYOUT_TBL + s[BR_CONFIG_BATTLE_GAUGE])); }
 }
 
 // The boot tail's first publish, C1/34A7: every present combatant shows its staged assembly frame.
@@ -4625,7 +4616,7 @@ void battleFxSheetBuild(CtBattleHost* h, int X) {
   int ptr = (((X & 0xFFFF) << 6) + 0x8000) & 0xFFFF;               // CD/11E8-11F5
   int y = 0;                                                       // CD/11F7
   for (int n = 0; n < 0x40; n++, ptr = (ptr + 2) & 0xFFFF) {       // CD/11F9 $67 = 40 .. CD/1213
-    long wa = 0x0F0000L + ptr;                                     // CF:$53
+    long wa = ROM_BANK_CF + ptr;                                     // CF:$53
     int w = FXW(wa);                                               // CD/11FE LDA [$53]
     int kind = (w >> 14) & 3;                                      // CD/1200-1206 XBA / LSR x5 / AND #0006
     int y0 = y;
@@ -4638,7 +4629,7 @@ void battleFxSheetBuild(CtBattleHost* h, int X) {
         s[lo] = s[hi]; s[lo + 1] = s[hi + 1]; s[hi] = t0; s[hi + 1] = t1;
       }
     if (kind & 1)                                                  // CD/127A (CD/1275, CD/1221): H-flip
-      for (int k = 0; k < 16; k++) s[FR_BATTLE_OBJ_SHEET_MIRROR + y0 + k] = CtRomByte(rom, 0x400000L, (long)(0x00FD00 + s[FR_BATTLE_OBJ_SHEET_MIRROR + y0 + k]));
+      for (int k = 0; k < 16; k++) s[FR_BATTLE_OBJ_SHEET_MIRROR + y0 + k] = CtRomByte(rom, 0x400000L, (long)(ROM_BIT_REVERSE + s[FR_BATTLE_OBJ_SHEET_MIRROR + y0 + k]));
     y = y0 + 16;
   }
   #undef FXW
@@ -5755,12 +5746,12 @@ void battleStripBoot(CtBattleHost* h) {
     c &= 7;
     if (c == 4) { s[BR_FROG_SEAT_X5] = (uint8_t)seat; s[BR_FROG_SEAT_X5 + 1] = 0; }      // CC/E604-E606 STX $A0FF
     else if (c == 6) { s[BR_MAGUS_SEAT] = (uint8_t)seat; s[BR_MAGUS_SEAT + 1] = 0; s[BR_MAGUS_IN_PARTY]++; }   // CC/E60B-E612
-    int x = bsRom8(ROM_BS_CC(0xF846) + c);                         // CC/E615-E61A
+    int x = bsRom8(ROM_CHAR_X6 + c);                         // CC/E615-E61A
     for (int i = 0; i < 5; i++) s[BR_SEAT_NAME + seat * 5 + i] = s[BR_CHAR_NAME + x + i];   // CC/E61B-E638
   }
   s[BR_FROG_SEAT_X5] = (uint8_t)((uint8_t)(s[BR_FROG_SEAT_X5] << 2) + s[BR_FROG_SEAT_X5]);    // CC/E64D-E656 (x5, 8-bit)
   for (int seat = 0; seat < 3; seat++) {                           // CC/E659-E6B5
-    int y = bsRom8(ROM_BS_CC(0xF83F) + seat);
+    int y = bsRom8(ROM_SEAT_X5 + seat);
     for (int i = 0; i < 5; i++) s[BR_NAME_BUFFER + i] = s[BR_SEAT_NAME + y + i];
     s[BR_NAME_BUFFER + 5] = 0;
     bsNameRows(s);                                                 // CC/E686 JSR CC/F063

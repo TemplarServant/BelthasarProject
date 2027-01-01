@@ -4,6 +4,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <time.h>
+#include "rom_tables.h"
 #include "scene.h"
 #include "assets.h"
 #include "ct_need.h"
@@ -54,7 +55,7 @@ static int g_wramLifeLoads = 0;
 void fieldStageExit(int sceneNo, int idx) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom || sceneNo < 0 || sceneNo > 511) return;
-  const long BASE = 0x250000L;
+  const long BASE = ROM_EXIT_PTRS;
   if (BASE + 1024 > rl) return;
   long addr = BASE + (FR(BASE + sceneNo * 2) | (FR(BASE + sceneNo * 2 + 1) << 8));
   long rec = addr + (long)idx * 7;
@@ -81,7 +82,7 @@ void fieldStageExit(int sceneNo, int idx) {
 void fieldExitPlaneWram(uint8_t* s, int loc) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!s || !rom || loc < 0 || loc > 511) return;
-  const long BASE = 0x250000L;
+  const long BASE = ROM_EXIT_PTRS;
   if (BASE + 1026 > rl) return;
   for (int row = 0; row < 0x40; row++) memset(s + 0x7080 + row * 0x100, 0x80, 0x40);   // A66B-A693
   int beg = FR(BASE + loc * 2) | (FR(BASE + loc * 2 + 1) << 8);                       // A695-A6A9 ($04, $56)

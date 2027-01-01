@@ -1,5 +1,6 @@
 // The location's treasure chests: the records, the opened bits, the chest plane, the award and the message (field_treasure.h).
 // Moved out of field.c unchanged (docs/ROADMAP.md D8).
+#include "rom_tables.h"
 #include "field_treasure.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,7 +19,7 @@
 // Its own engine subsystem: the records at $F5:F000, the plane C0/A712 ($7E:70C0), the probe C0/1DF4 (the A handler's
 // fall-through C0/1ADC), the award C0/1E0C (opened bit $7F:0001 + (idx >> 3); JSL C1/8003) and the box, C0/1F87's
 // machine with $0154 bit 5 and the $DE:FF00 strings.
-#define CT_TREAS_TAB   0x35F000L          /* $F5:F000 -- 513 u16 local pointers, then the records */
+#define CT_TREAS_TAB   ROM_TREASURE_PTRS          /* $F5:F000 -- 513 u16 local pointers, then the records */
 #define CT_TREAS_BANK  0x350000L          /* file base of bank $F5                                */
 
 
@@ -102,8 +103,8 @@ void fieldAddGold(uint8_t* s7, int amount) {
 // $DE:FF00 is a 5-entry u16 pointer table into bank $DE; C0/20F2 hands C2/0003 the result code $012A as the index.
 // Entry 0 = "Got 1 {item}!", 1 = "Found {num}G!", 2 = "Empty!", in the dialogue's tokens (0x1F = the item name,
 // 0x0E = the number). field_treasure_chests.md.
-#define CT_TREAS_MSGTAB 0x1EFF00L                                  /* $DE:FF00 */
-#define CT_TREAS_DICT   0x1EFA00L                                  /* $DE:FA00, 128 substrings   */
+#define CT_TREAS_MSGTAB ROM_TREASURE_MSG_PTRS                                  /* $DE:FF00 */
+#define CT_TREAS_DICT   ROM_TEXT_DICT_PTRS                                  /* $DE:FA00, 128 substrings   */
 static char fieldCtChar(uint8_t c) {                               // assets/text.py parse_character
   if (c >= 0xA0 && c <= 0xB9) return (char)('A' + c - 0xA0);
   if (c >= 0xBA && c <= 0xD3) return (char)('a' + c - 0xBA);
@@ -126,7 +127,7 @@ int fieldTreasureMessage(int result, int itemId, int value, char* out, int cap) 
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom || !out || cap < 8 || rl < CT_TREAS_MSGTAB + 16 || result < 0 || result > 2) return 0;
   long ptr = CT_TREAS_MSGTAB + (long)result * 2;
-  long off = 0x1E0000L + (CtRomByte(rom, 0x400000L, (long)(ptr)) | (CtRomByte(rom, 0x400000L, (long)(ptr + 1)) << 8));
+  long off = ROM_BANK_DE + (CtRomByte(rom, 0x400000L, (long)(ptr)) | (CtRomByte(rom, 0x400000L, (long)(ptr + 1)) << 8));
   int o = 0;
   for (long a = off; a < rl && o < cap - 1; a++) {
     uint8_t v = CtRomByte(rom, 0x400000L, (long)(a));

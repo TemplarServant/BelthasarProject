@@ -1,5 +1,6 @@
 // menu_save.c -- the save screen (menu screen 6), the SRAM slots' write, load, wipes and the boot SRAM scan, out of menu.c (D8).
 #include <string.h>
+#include "rom_tables.h"
 #include "romview.h"
 #include <stdio.h>
 #include <stdlib.h>   // atoi (config number-strip values)
@@ -203,7 +204,7 @@ void CtMenuNewGameWipeLight(unsigned char* wram) {
   memset(wram + 0x10000, 0, 0x200);                   // $7F:0000-01FF
   memset(wram + FR_PLAY_CLOCK_FRAMES, 0, 0x100);                    // $7E:0400-04FF
   memset(wram + BR_CONFIG_ATB, 0, 0x20);                     // $7E:2990-29AF
-  for (int i = 0; i < 12; i++) wram[BR_CONFIG_ATB + i] = mnuRom(0x02FCA6L + i);
+  for (int i = 0; i < 12; i++) wram[BR_CONFIG_ATB + i] = mnuRom(ROM_CFG_DEFAULT + i);
   for (int i = 0; i < 9; i++) wram[MR_CUSTOM_BUTTON_MAP + i] = mnuRom(0x02FCA9L + i);
 }
 
@@ -280,7 +281,7 @@ int CtMenuWindowOp04(const uint8_t* rom, long romLen, const uint8_t* a, int d8C,
   int a2 = (a1 << 2) & 0xFF;                                  // ASL / ASL: the second's carry-out = bit 6 of a1
   int base = (a[1] << 8) | ((a2 + a1 + ((a1 >> 6) & 1)) & 0xFF);   // ADC $00 / STA $0D47; $0D48 = a[1]
   int w = a[4] & 0x1F, hh = a[5] & 0x3F;
-  if (w < 3 || hh < 3 || !rom || romLen < 0x2EF05L) return 0;
+  if (w < 3 || hh < 3 || !rom || romLen < ROM_WINDOW_CELL_PATTERN + 0x10) return 0;
 #define WC(c, r) put(ctx, (c), (r), (uint16_t)(v_))
   int t = base, v_;
   for (int c = 0; c < w; c++) { v_ = c == 0 ? t : c == w - 1 ? (t | 3) : ((c & 1) ? t + 1 : t + 2); WC(c, 0); }
@@ -293,7 +294,7 @@ int CtMenuWindowOp04(const uint8_t* rom, long romLen, const uint8_t* a, int d8C,
   for (int c = 0; c < w; c++) { v_ = c == 0 ? t : c == w - 1 ? (t | 3) : ((c & 1) ? t + 1 : t + 2); WC(c, hh - 1); }
   for (int r = 1; r < hh - 1; r++)                            // C2/EE7F + C2/EF2B
     for (int c = 1; c < w - 1; c++) {
-      v_ = (base & 0xFF00) | ((CtRomByte(rom, 0x400000L, (long)(0x2EEF5L + 4 * ((r - 1) & 3) + ((c - 1) & 3))) + (base & 0xFF)) & 0xFF);
+      v_ = (base & 0xFF00) | ((CtRomByte(rom, 0x400000L, (long)(ROM_WINDOW_CELL_PATTERN + 4 * ((r - 1) & 3) + ((c - 1) & 3))) + (base & 0xFF)) & 0xFF);
       WC(c, r);
     }
 #undef WC

@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "rom_tables.h"
 #include "ai_ops.h"
 #include "battle_ram.h"
 #include "romview.h"
@@ -242,7 +243,7 @@ static void battleMul00A7(uint8_t* s) {
 // $A5/$A6 = $AE (zero-extended), C1/00A7; returns $AA -- the low byte of $AE * sin, over 256 (battleTrigMul's value).
 static int battleTrig01F9(uint8_t* s, int a) {
   int idx = (a << 2) & 0x3FF;
-  unsigned t = gRom ? CtRomByte(gRom, 0x400000L, (long)(0x00F900 + idx)) : 0;
+  unsigned t = gRom ? CtRomByte(gRom, 0x400000L, (long)(ROM_SINE_1024 + idx)) : 0;
   if (idx >= 0x200) t = (0u - t) & 0xFFFF;                         // 1020D EOR #FFFF / INC A
   s[0xA7] = (uint8_t)t; s[0xA8] = (uint8_t)(t >> 8);
   s[0xA5] = s[0xAE]; s[0xA6] = 0;                                  // 10213-10218

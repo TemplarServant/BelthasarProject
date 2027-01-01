@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "rom_tables.h"
 #include "battle_ram.h"
 #include "romview.h"
 #include "battle.h"
@@ -45,7 +46,7 @@ void battleDemoTurn(CtBattleHost* h) {
   s[BR_ATB_GAUGE_TIMER] = s[BR_ATB_GAUGE_TIMER + 1] = s[BR_ATB_GAUGE_TIMER + 2] = 0x00;                                     // C1/B72D-B735
   s[BR_ATB_BAR_MAX] = s[BR_ATB_BAR_MAX + 1] = s[BR_ATB_BAR_MAX + 2] = 0x30;                                     // C1/B738-B740
   { int ti = s[BR_DEMO_BATTLE_INDEX] * 2;                                                     // C1/B743-B74E
-    long src = 0x3D0000L | (CtRomByte(rom, 0x400000L, (long)(0x3DB957 + ti)) | (CtRomByte(rom, 0x400000L, (long)(0x3DB957 + ti + 1)) << 8));
+    long src = ROM_BANK_FD | (CtRomByte(rom, 0x400000L, (long)(ROM_DEMO_COMMAND_PTRS + ti)) | (CtRomByte(rom, 0x400000L, (long)(ROM_DEMO_COMMAND_PTRS + ti + 1)) << 8));
     for (int y = 0; y < 0x15 && src + y < rl; y++) s[BR_CMD_RECORD + y] = CtRomByte(rom, 0x400000L, (long)(src + y)); }   // C1/B752-B75F
   // C1/8592-85B1: pop the confirm FIFO ($99D4 BMI = empty).
   if (s[BR_CONFIRM_FIFO] & 0x80) return;
@@ -162,7 +163,7 @@ static void battleTargetCancel(CtBattleHost* h) {
   if (s[BR_MENU_SUBMODE_STASH]) {
     s[BR_MENU_SUBMODE] = (uint8_t)(s[BR_MENU_SUBMODE_STASH] - 1); s[BR_PARTY_WINDOW_SHOWN] = 0; s[BR_MENU_SUBMODE_STASH] = 0;
     if (s[BR_MENU_SUBMODE] != 1) {
-      for (int i = 0; i < 0x180; i++) s[BR_STRIP_FRAME + i] = (uint8_t)bsRom8(ROM_BS_D1(0x5BD0) + i);
+      for (int i = 0; i < 0x180; i++) s[BR_STRIP_FRAME + i] = (uint8_t)bsRom8(ROM_ITEM_FRAME_MAP + i);
       s[BR_ITEM_SCROLL_DRAWN] = 0xFF; s[BR_STRIP_UPLOAD_REQ]++;
     } else { s[0xA869] = 0; s[BR_TECH_STRIP_REDRAW_REQ]++; }
   }
@@ -329,7 +330,6 @@ static void battleCommitPcAction(CtBattleHost* h, int atk) {
 // A tech's target group ($9EE4 -> $960D at confirm) and base flags ($9EE5, bit 7 = grey): CC:1ACB, two bytes per tech
 // (0x75 techs; C1/C990, C1/C9BC `LDA $CC1ACC,X / AND #3F`, C1/C9C9 `LDA $CC1ACB,X` fill the record at $9EE3).
 // Not ported: C1/C264 reads CC:1BB5[id] & 7F when the actor record's bit 6 is set. Unknown groups stay single-target.
-#define ROM_TECH_TARGET_TBL 0x0C1ACBu   /* CC:1ACB[id*2] = group, [id*2+1] = flags (& 3F) */
 int battleTechGroup(int techId) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom || techId <= 0 || techId >= 0x75 || (long)ROM_TECH_TARGET_TBL + techId * 2 >= rl) return 0x01;
@@ -440,8 +440,6 @@ int CtBattleCursorOfs(const CtBattleHost* h, int cmb, int* dx, int* dy) {
 // The ROM builds every seat's records once at the battle's boot (C1/FB5D, areas FD/A84F = $1A80 / $1B0C / $1B98, 20
 // slots x 7 bytes) and the display lists from them (CC/E755: $94D0 / $9551, counts $A02A[seat]); the menu only moves a
 // cursor over a seat's list, greys the three visible rows and copies the record under the cursor into $9EE3-9.
-#define ROM_TECH_LISTBASE 0x0CF38Cu   /* CC/F38C[seat] = 00 14 28 */
-#define ROM_TECH_RECOFS   0x0CF395u   /* CC/F395[seat] words = 0000 008C 0118 */
 #define ROM_TECH_SINGLES  0x3DA89Du   /* FD/A89D[char] = 01 09 11 19 21 29 31 39 (the singles' first id) */
 static int battleTechListBase(const uint8_t* rom, int seat) { return rom ? CtRomByte(rom, 0x400000L, (long)(ROM_TECH_LISTBASE + seat)) : seat * 0x14; }
 static int battleTechRecBase(const uint8_t* rom, int seat) {
@@ -457,7 +455,7 @@ int battleTechCostScale(int acc, int c) {
 // C1/CB93: the participants $B2EA/$B2EB/$B2EC = CC/249F[(CC/1BEB[id*11] & 7F) * 3 + 0/1/2] (char ids, FF none).
 void battleTechParticipants(uint8_t* s, const uint8_t* rom, int id) {
   int grp = CtRomByte(rom, 0x400000L, (long)(ROM_TECH_META + (unsigned)id * 11)) & 0x7F;
-  for (int k = 0; k < 3; k++) s[BR_TECH_PARTICIPANTS + k] = CtRomByte(rom, 0x400000L, (long)(0x0C249F + grp * 3 + k));
+  for (int k = 0; k < 3; k++) s[BR_TECH_PARTICIPANTS + k] = CtRomByte(rom, 0x400000L, (long)(ROM_TECH_PARTICIPANTS + grp * 3 + k));
 }
 // C1/CB48 / CB61 / CB7A: participant k's cost CC/253B[CC/1BF0[id*11 + k] & 7F].
 int battleTechCostK(const uint8_t* rom, int id, int k) {
@@ -637,7 +635,7 @@ void battleTechGreyPass(CtBattleHost* h, int seat, int* rowGrey, int strip) {
     }
     if (rowGrey) rowGrey[r] = grey;
     if (strip) {                                                  // C1/100F-1029: `LDX $84 / LDY #0012 / STA $A6E2,X`, the same
-      int o = bsRom16(ROM_BS_CC(0xF39B) + r * 2);                 //   at $A722,X; $84 = CC/F39B[r] (C1/0F28-0F36)
+      int o = bsRom16(ROM_TECH_ROW_TEXT_POS + r * 2);                 //   at $A722,X; $84 = CC/F39B[r] (C1/0F28-0F36)
       uint8_t at = grey ? 0x2D : 0x29;                            //   ($94: 29 at C1/0F38, 2D for a grey row C1/0F62 / 100B)
       for (int i = 0; i < 0x12; i++) { BS_W(s, BR_TECH_LIST_TEXT_POSTED + 1 + o + 2 * i, at); BS_W(s, BR_TECH_LIST_TEXT_POSTED + 0x41 + o + 2 * i, at); }
     }
@@ -1037,7 +1035,7 @@ static void battleMenuInput(CtBattleHost* h, int cur, BattleMenuKey k, const cha
         s[BR_CMD_KIND_CHOSEN] = 2;                                           //   C1/095D): $95E5/$95E6 are not cleared here
         bsItemList(s, s[BR_ITEM_SCROLL]);                                //   C1/12FF JSR C1/095D: the list's image,
         bsPost(s, 0x0E80);                                       //   C1/1302 JSL CF/FD6A: posted by the key itself,
-        for (int i = 0; i < 0x180; i++) s[BR_STRIP_FRAME + i] = (uint8_t)bsRom8(ROM_BS_D1(0x5BD0) + i);   // C1/1306-1313: its frames
+        for (int i = 0; i < 0x180; i++) s[BR_STRIP_FRAME + i] = (uint8_t)bsRom8(ROM_ITEM_FRAME_MAP + i);   // C1/1306-1313: its frames
         s[BR_STRIP_UPLOAD_REQ]++;                                             //   C1/1315 `INC $99E2`
       }
       battleItemTrace(h, "item-open");

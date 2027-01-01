@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "rom_tables.h"
 #include "anim_ops.h"
 #include "battle_ram.h"
 #include "romview.h"
@@ -29,7 +30,7 @@ static int battleAscOpFree(const uint8_t* rom, long romLen, int op) {
   // disassembly: C1/56CC (op 1E, its INC at C1/56F5), C1/56FB (op 1F, C1/570E), C1/61EB (op 7C) and C1/61F5 (op 7D, the
   // INC at C1/6213 after the JSL C7/0004). battle_enemy_anim_script.md, "Source notes".
   if (hd == 0x56CC || hd == 0x56FB || hd == 0x61EB || hd == 0x61F5) return 1;
-  long hb = 0x010000L | (long)hd;
+  long hb = ROM_BANK_C1 | (long)hd;
   for (int hop = 0; hop < 4; hop++) {                    // a handler may end in a tail JMP; follow it
     int jumped = 0;
     for (int i = 0; i < 0x100 && hb + i + 4 < romLen; i++) {
@@ -222,8 +223,8 @@ static int battleAscResolvePt(const CtBattleHost* h, int self, int mode, int* gx
   if (mode >= 0x41 && mode <= 0x47) {                   // C1/7920: between the actor ($A014) and effect object 0 ($A240 /
     long rl = 0; const uint8_t* rom = CtBattleRom(&rl); //   $A250, the low bytes): (wA * A + wB * obj0) >> 3 per axis, the
     int k = mode - 0x41, a = h->ascRole[0];             //   weights CC/FB7F[2k] / [2k+1] (C1/0089 x2, a 16-bit ADC, C1/011B)
-    if (a < 0 || a >= 11 || !rom || 0x0CFB80L + 2 * k >= rl) return 0;
-    int wa = CtRomByte(rom, 0x400000L, (long)(0x0CFB7F + 2 * k)), wb = CtRomByte(rom, 0x400000L, (long)(0x0CFB80 + 2 * k));
+    if (a < 0 || a >= 11 || !rom || (long)(ROM_LERP_WEIGHTS + 1) + 2 * k >= rl) return 0;
+    int wa = CtRomByte(rom, 0x400000L, (long)(ROM_LERP_WEIGHTS + 2 * k)), wb = CtRomByte(rom, 0x400000L, (long)(ROM_LERP_WEIGHTS + 1 + 2 * k));
     *gx = ((battleAscCmbX(h, a) * wa + h->mem[BR_FX_OBJ_X] * wb) >> 3) & 0xFF;
     *gy = ((battleAscCmbY(h, a) * wa + h->mem[BR_FX_OBJ_Y] * wb) >> 3) & 0xFF;
     return 1;
@@ -270,8 +271,8 @@ static int battleAscResolvePt(const CtBattleHost* h, int self, int mode, int* gx
     int a = h->ascRole[(mode >= 0x32 && mode < 0x39) ? 1 : 0], b = h->ascRole[3];
     int k = (mode >= 0x39) ? mode - 0x39 : (mode >= 0x32) ? mode - 0x32 : mode - 0x24;
     long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-    if (a < 0 || a >= 11 || b < 0 || b >= 11 || !rom || 0x0CFB80L + 2 * k >= rl) return 0;
-    int wa = CtRomByte(rom, 0x400000L, (long)(0x0CFB7F + 2 * k)), wb = CtRomByte(rom, 0x400000L, (long)(0x0CFB80 + 2 * k));
+    if (a < 0 || a >= 11 || b < 0 || b >= 11 || !rom || (long)(ROM_LERP_WEIGHTS + 1) + 2 * k >= rl) return 0;
+    int wa = CtRomByte(rom, 0x400000L, (long)(ROM_LERP_WEIGHTS + 2 * k)), wb = CtRomByte(rom, 0x400000L, (long)(0x0CFB80 + 2 * k));
     int axp = battleAscCmbX(h, a), ayp = battleAscCmbY(h, a), bxp = battleAscCmbX(h, b), byp = battleAscCmbY(h, b);
     if (mode >= 0x39) {
       int pt[2][2] = { { a, 0 }, { b, 0 } };
@@ -445,7 +446,7 @@ static int battleAscAnimEntry(int id, int anim, int facing, int cursor, int* pos
   if (anim < 0 || cursor < 0 || facing < 0 || facing > 3) return 0;
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom) return 0;
-  uint32_t a = 0x240000u | ((uint32_t)st.ptrA & 0xFFFF);        // ptrA/ptrB live in bank E4
+  uint32_t a = ROM_BANK_E4 | ((uint32_t)st.ptrA & 0xFFFF);        // ptrA/ptrB live in bank E4
   uint32_t b = 0x240000u | ((uint32_t)st.ptrB & 0xFFFF);
   uint32_t oa = (uint32_t)(anim * 4 + facing * st.stride + cursor);   // C1/42F6: the facing term is on ptrA
   uint32_t ob = (uint32_t)(anim * 4 + cursor);                        // C1/42C9: ptrB has no facing term
@@ -585,7 +586,7 @@ void battleAscArm(CtBattleHost* h, int sel, int isTech, int isPcSide) {
                         : isTech == 1 ? ROM_PC_TEC_ANIM_TBL : ROM_PC_ATK_ANIM_TBL)
                        : (isTech ? ROM_TEC_ANIM_TBL    : ROM_ATK_ANIM_TBL)) + (long)(sel & 0xFF) * 2;
   if (pte + 1 >= romLen) return;
-  long hdr = (isPcSide ? ROM_PC_ANIM_BANK : 0x0D0000L) | (long)(CtRomByte(rom, 0x400000L, (long)(pte)) | (CtRomByte(rom, 0x400000L, (long)(pte + 1)) << 8));
+  long hdr = (isPcSide ? ROM_PC_ANIM_BANK : ROM_BANK_CD) | (long)(CtRomByte(rom, 0x400000L, (long)(pte)) | (CtRomByte(rom, 0x400000L, (long)(pte + 1)) << 8));
   if (hdr + 4 >= romLen) return;
   int m1 = (CtRomByte(rom, 0x400000L, (long)(hdr)) << 8) | CtRomByte(rom, 0x400000L, (long)(hdr + 1));                          // word 1 = the $A0B3==0 dispatch mask
   int m2 = (CtRomByte(rom, 0x400000L, (long)(hdr + 2)) << 8) | CtRomByte(rom, 0x400000L, (long)(hdr + 3));
@@ -1126,7 +1127,7 @@ static void battleAscFlashOn(CtBattleHost* h, int t, int k, const uint8_t* rom, 
     }
     if (t < 4) break;
   }
-  long base = 0x114D90L + (long)k * 24;                               // C1/5E1D-5E2B: X = k*8 + k*16
+  long base = ROM_FLASH_COLOURS + (long)k * 24;                               // C1/5E1D-5E2B: X = k*8 + k*16
   for (int j = 0; j < 0x18 && base + j < romLen; j++) m[BR_CGRAM_LIVE + 386 + j] = CtRomByte(rom, 0x400000L, (long)(base + j));   // C1/5E32-5E3E
   for (int j = 0; j < 6; j++) m[BR_CGRAM_LIVE + 410 + j] = 0xFF;                   // C1/5E40-5E51
   if (bg)                                                             // C1/5E58-5E7A
@@ -1348,7 +1349,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       // C1/61EB `LDA $A4E7 / TAX / LDA $CD6D4C,X`, C1/61F5 the same from CD/6DAC; then `STA $1E01 / LDA #18 /
       // STA $1E00 / LDA $A014 / TAX / LDA $1D0C,X / STA $1E02 / JSL C7/0004 / INC $A00F`: cmd 18, the pan is
       // the actor's live X, and the op costs nothing.
-      long tb = (op == ASC_WEAPON_SOUND_1 ? 0x0D6D4CL : 0x0D6DACL) + h->mem[BR_ATTACKER_WEAPON];
+      long tb = (op == ASC_WEAPON_SOUND_1 ? ROM_SFX_TBL_7C : (long)ROM_SFX_TBL_7D) + h->mem[BR_ATTACKER_WEAPON];
       int id = (tb < romLen) ? CtRomByte(rom, 0x400000L, (long)(tb)) : 0, a = h->ascRole[0];
       int pan = (a >= 0 && a < 11) ? (BT_LIVEX(h, a) & 0xFF) : 0x80;
       if (battleSfxPostScript(h, 0x18, id, pan) || !gBattleSndOn)
@@ -1935,7 +1936,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       long tb = (long)ROM_CE_SUPER_TBL + (long)a1 * 2;
       if (tb + 1 < romLen) {
         h->ascRet[t] = ip + (uint32_t)len;
-        h->ascIp[t]  = ROM_CE_BASE + (uint32_t)(CtRomByte(rom, 0x400000L, (long)(tb)) | (CtRomByte(rom, 0x400000L, (long)(tb + 1)) << 8));
+        h->ascIp[t]  = ROM_BANK_CE + (uint32_t)(CtRomByte(rom, 0x400000L, (long)(tb)) | (CtRomByte(rom, 0x400000L, (long)(tb + 1)) << 8));
         (*adv) = 0;
         if (tr) fprintf(stderr, "asc f%d rel=%d t%d SUPER %02X -> CE/%04X\n",
                         h->frames, rel, t, a1, CtRomByte(rom, 0x400000L, (long)(tb)) | (CtRomByte(rom, 0x400000L, (long)(tb + 1)) << 8));

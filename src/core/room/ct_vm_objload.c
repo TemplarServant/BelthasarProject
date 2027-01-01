@@ -1,5 +1,6 @@
 // ct_vm_objload.c -- the OBJ palette allocator (C0/7170 / C0/734C) and the object loaders' WRAM mirrors (ops 0x57-0x6D, 0x80-0x83), out of ct_vm.c (D8).
 #include <stdio.h>
+#include "rom_tables.h"
 #include "field_ops.h"
 #include "romview.h"     // the ROM's small tables from ct_assets.dat (CT_ASSET_TABLE)
 #include <stdlib.h>
@@ -47,7 +48,7 @@ static int palShareKeyEq(Mem* m, int aX, int bX) {
 // second block is a re-copy at +0x200, not source[24..47].
 // dest = 0x2100 + attr*16 + 2 = 0x2100 + slot*32 + 2; src = ROM $E4:0000 + the $1400 word.
 static void palUpload(Mem* m, int objX, int attr) {
-  if (!gRomImg || gRomImgLen < 0x250000) return;                 // no ROM image -> leave as-is
+  if (!gRomImg || gRomImgLen < ROM_EXIT_PTRS) return;                 // no ROM image -> leave as-is
   uint32_t dst = 0x2100u + (uint32_t)attr * 16u + 2u;            // 72E5-72EF
   uint32_t src = 0x240000u + (uint32_t)(ram8(m, FV_OBJ_PAL_OFFSET + objX)
                                      | (ram8(m, FV_OBJ_PAL_OFFSET + 1 + objX) << 8));

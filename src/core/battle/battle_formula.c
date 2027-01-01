@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "rom_tables.h"
 #include "ai_ops.h"
 #include "battle_ram.h"
 #include "bank7f_ram.h"
@@ -648,7 +649,7 @@ static int battleTechRec(const uint8_t* rom, int techId, int off) {
 }
 int battleTechParticipantSeat(const uint8_t* s, const uint8_t* rom, int techId, int k) {
   int grp = battleTechRec(rom, techId, 0) & 0x7F;
-  int ch = rom ? CtRomByte(rom, 0x400000L, (long)(0x0C249F + grp * 3 + k)) : 0xFF;                    // CC:249F[n*3+k] ($B2EA..$B2EC)
+  int ch = rom ? CtRomByte(rom, 0x400000L, (long)(ROM_TECH_PARTICIPANTS + grp * 3 + k)) : 0xFF;                    // CC:249F[n*3+k] ($B2EA..$B2EC)
   if (ch == 0xFF || ch >= 7) return -1;
   int seat = s[BR_CHAR_SEAT + ch];                                              // C1/D605 / C1/CC76
   return (seat < 3) ? seat : -1;
@@ -662,7 +663,7 @@ void battleTechCoActors(CtBattleHost* h, int techId) {
   if (!rom) return;
   int grp = battleTechRec(rom, techId, 0) & 0x7F;
   for (int k = 1; k <= 2; k++) {
-    int ch = CtRomByte(rom, 0x400000L, (long)(0x0C249F + grp * 3 + k));                                 // $B2EB / $B2EC
+    int ch = CtRomByte(rom, 0x400000L, (long)(ROM_TECH_PARTICIPANTS + grp * 3 + k));                                 // $B2EB / $B2EC
     s[BR_COACTOR_SEAT - 1 + k] = (ch == 0xFF) ? 0xFF : s[BR_CHAR_SEAT + (ch & 0x7F)];        // C1/C762-C77F
   }
 }
@@ -674,7 +675,7 @@ void battleTechSpendMp(CtBattleHost* h, int techId) {
   if (!rom) return;
   for (int k = 0; k < 3; k++) {
     int grp = battleTechRec(rom, techId, 0) & 0x7F;
-    if (CtRomByte(rom, 0x400000L, (long)(0x0C249F + grp * 3 + k)) == 0xFF) continue;                   // C1/CC71 CMP #FF
+    if (CtRomByte(rom, 0x400000L, (long)(ROM_TECH_PARTICIPANTS + grp * 3 + k)) == 0xFF) continue;                   // C1/CC71 CMP #FF
     int seat = battleTechParticipantSeat(s, rom, techId, k);
     if (seat < 0) continue;
     int cost = CtRomByte(rom, 0x400000L, (long)(ROM_TECH_MP_TBL + (battleTechRec(rom, techId, 5 + k) & 0x7F)));   // C1/CB55-CB5C
@@ -707,7 +708,7 @@ static int battleMulDivWide(uint8_t* s, int dmg, int mul, int div, int c) {
 static int battleExtraEffect(CtBattleHost* h, int b2cc, int el, int tgt, int dmg) {
   uint8_t* s = h->mem; const uint8_t* rom = CtBattleRom(NULL);
   if (!rom || !b2cc) return dmg;                                          // C1/EA75 BEQ
-  const uint8_t* e = CtRomPtr(rom, 0x400000L, 0x0C2A05 + (long)b2cc * 3, 3);
+  const uint8_t* e = CtRomPtr(rom, 0x400000L, ROM_EXTRA_EFFECT_TBL + (long)b2cc * 3, 3);
   int routine = e[0], m1c = e[1], m1e = e[2];
   if (routine == 11) {                                                    // C1/EFBC `JSR C1/EDBA / JSR C1/EF39`: the
     dmg = battleMulDivWide(s, dmg, m1c, m1e, 0);                          //   scale, then the element -- the Ice Sword
@@ -1518,7 +1519,7 @@ static int battleTechCharmE9D5(CtBattleHost* h, int atk, int tgt, int chance) {
   if (roll > chance) { s[BR_STEAL_MARKER] = 0xFE; return 0xFE; }           // E9F3-EA00
   int slot = tgt - 3;
   int pick = 0;                                                   // $1A
-  const uint8_t* e = rom ? CtRomPtr(rom, 0x400000L, 0x0C2A05 + (long)s[BR_EXTRA_EFFECT_SEL] * 3, 3) : NULL;
+  const uint8_t* e = rom ? CtRomPtr(rom, 0x400000L, ROM_EXTRA_EFFECT_TBL + (long)s[BR_EXTRA_EFFECT_SEL] * 3, 3) : NULL;
   if (e && e[0] == 12) pick = (battleRng(s, rom, 99) < e[1]);     // EA1B-EA20 -> C1/EFC3
   int itemId = 0;
   if (!battleIsPc(tgt) && slot >= 0 && slot < 8 && rom) {
@@ -1536,10 +1537,10 @@ static int battleTechCharmE9D5(CtBattleHost* h, int atk, int tgt, int chance) {
   // CF/FAE2 (battleBagMergeFAE2), with `$B3BF |= 02`; any other goes to the inventory at once (C1/FDC3). `$AF23` is its
   // scratch flag, 0 on the way out.
   int x4 = (s[BR_CURRENT_ACTOR] * 8) & 0xFFFF, k = itemId - 0xBC;  // B661-B672 (C1/FDBF: $28 x $2A)
-  int fl = (itemId >= 0xBC && rom) ? CtRomByte(rom, 0x400000L, 0x0C0ABCL + k * 3) : 0;   // B6CB-B6E2
+  int fl = (itemId >= 0xBC && rom) ? CtRomByte(rom, 0x400000L, (long)ROM_ITEM_BATTLE_TBL + k * 3) : 0;   // B6CB-B6E2
   if (fl & 0x80) {
     s[BR_LOOT_REC + x4] = (uint8_t)itemId;                              // B6EA-B6EE
-    s[BR_LOOT_REC + 1 + x4] = CtRomByte(rom, 0x400000L, 0x0C1BB5L + k);     // B6F1-B6F9
+    s[BR_LOOT_REC + 1 + x4] = CtRomByte(rom, 0x400000L, (long)ROM_ITEM_TGTGRP_TBL + k);     // B6F1-B6F9
     s[BR_LOOT_REC + 2 + x4] = (uint8_t)(fl & 0x7F);                         // B6FC-B706
     s[BR_LOOT_REC + 3 + x4] = 1;                                            // B709-B70D
     s[BR_STEAL_MARKER] |= 0x02;                                             // B710-B715
@@ -1582,17 +1583,17 @@ void battleTechCoReloadBDB3(CtBattleHost* h, int techId) {
   if (!rr) return;
   int grp = CtRomByte(rr, 0x400000L, (long)(ROM_TECH_META + (unsigned)techId * 11)) & 0x7F;
   // Participant 0's record and latch (C1/BDB4-BDE3), whoever confirmed; his timer is the caller's.
-  { int p0 = s[BR_CHAR_SEAT + (CtRomByte(rr, 0x400000L, (long)(0x0C249F + grp * 3)) & 0x7F)];
+  { int p0 = s[BR_CHAR_SEAT + (CtRomByte(rr, 0x400000L, (long)(ROM_TECH_PARTICIPANTS + grp * 3)) & 0x7F)];
     if (p0 < 3) { uint8_t* r = s + BR_CMD_RECORD + p0 * 7;
       r[0] = r[1] = r[2] = r[3] = r[6] = 0; s[BR_CMD_PENDING + p0] = 0; } }
   for (int k = 1; k < 3; k++) {
-    int ch = CtRomByte(rr, 0x400000L, (long)(0x0C249F + grp * 3 + k));
+    int ch = CtRomByte(rr, 0x400000L, (long)(ROM_TECH_PARTICIPANTS + grp * 3 + k));
     if (ch == 0xFF) break;                                      // C1/BE4B-BE52 / the k=2 twin: FF ends the list
     int ps = s[BR_CHAR_SEAT + (ch & 0x7F)];
     if (ps > 2) continue;
     s[BR_CMD_PENDING + ps] = 0;                                         // C1/BE5A-BE5F (LDA #01 / STA, then STZ)
     battleAtbLoad(s, ps);                                       // C1/BE62-BE68 $AFAB = $B158, C1/BD6F
-    int f = (k == 1) ? (CtRomByte(rr, 0x400000L, (long)(0x0C2BDC + techId)) & 0x0F) : (CtRomByte(rr, 0x400000L, (long)(0x0C2BEB + techId)) & 0x0F);
+    int f = (k == 1) ? (CtRomByte(rr, 0x400000L, (long)(ROM_TECH_RELOAD_TENTHS_2ND + techId)) & 0x0F) : (CtRomByte(rr, 0x400000L, (long)(ROM_TECH_RELOAD_TENTHS_3RD + techId)) & 0x0F);
     if (s[BR_ATB_TIMER + ps] != 0xFF) {
       int v = s[BR_ATB_TIMER + ps] + (s[BR_ATB_TIMER + ps] * f) / 10;       // C1/C90B * f, C1/C92A / 10, CLC / ADC
       s[BR_ATB_TIMER + ps] = (uint8_t)(v > 0xFF ? 0xFF : v);         //   BCC / LDA #FF
@@ -1802,7 +1803,7 @@ void battleTechExecute(CtBattleHost* h, int techId) {
   int b2c3 = techId * 11;                                         // D52F-D53F
   s[BR_ACTION_REC_OFS] = (uint8_t)b2c3; s[BR_ACTION_REC_OFS + 1] = (uint8_t)(b2c3 >> 8);
   int grp = battleTechRec(rom, techId, 0) & 0x7F;                 // D543-D570
-  for (int k = 0; k < 3; k++) s[BR_TECH_PARTICIPANTS + k] = CtRomByte(rom, 0x400000L, (long)(0x0C249F + grp * 3 + k));
+  for (int k = 0; k < 3; k++) s[BR_TECH_PARTICIPANTS + k] = CtRomByte(rom, 0x400000L, (long)(ROM_TECH_PARTICIPANTS + grp * 3 + k));
   s[BR_EFFECT_INDEX] = 0; s[BR_EFFECT_INDEX_TWIN] = 0; s[BR_ACTION_HDR_OR] = 0; s[BR_POPUP_SET] = 0;     // D584-D58D
   int r1 = battleTechRec(rom, techId, 1);
   if (r1 & 0x40) s[BR_ACTION_HDR_OR] |= 0x20;                               // D590-D5A0
@@ -1911,7 +1912,7 @@ static void battleDeathRoutineStart(CtBattleHost* h, int slot) {   // CF/FE20's 
   h->mem[BR_DEATH_COMBATANT] = (uint8_t)(3 + slot);                           // CD/0043 `STA $CD00` (the corpse; program op 80 0F reads it)
   battleDeathPalCopy(h, slot);                                    // CF/FE4F-FE72
   h->deathSfxDue[slot] = 1;                                       // CD/0046-0050: the $CCEA wait (battleDeathSfxTick)
-  h->dissolveStep[slot] = -((rom && rl > 0x0D00C0) ? CtRomByte(rom, 0x400000L, (long)(0x0D00C0)) : 0x0A);   // CD/00BF LDA #0A: CD/3E3B's waits
+  h->dissolveStep[slot] = -((rom && rl > ROM_DISSOLVE_WAIT_IMM) ? CtRomByte(rom, 0x400000L, (long)(ROM_DISSOLVE_WAIT_IMM)) : 0x0A);   // CD/00BF LDA #0A: CD/3E3B's waits
   h->dissolvePkt[slot] = 0; h->deathFxAfter[slot] = 0;
 }
 // A dither level is CD/3ED2's upload. CD/00D0-00F8: `LDA $967C,X` (the corpse's cell-layout type, X = $CD00) indexes
@@ -1921,8 +1922,8 @@ static void battleDeathRoutineStart(CtBattleHost* h, int slot) {   // CF/FE20's 
 int battleDissolvePackets(const CtBattleHost* h, int slot) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   int type = h->mem[BR_CELL_LAYOUT + 3 + slot] & 0xFF;
-  if (!rom || rl <= 0x0EF166L) return 1;
-  int size = CtRomByte(rom, 0x400000L, (long)(0x0EF156 + (type & 7) * 2)) | (CtRomByte(rom, 0x400000L, (long)(0x0EF157 + (type & 7) * 2)) << 8);   // CD/00D4-00DF (8-bit A, ASL)
+  if (!rom || rl <= ROM_DISSOLVE_MIRROR_OFS) return 1;
+  int size = CtRomByte(rom, 0x400000L, (long)(ROM_DISSOLVE_BYTES + (type & 7) * 2)) | (CtRomByte(rom, 0x400000L, (long)(0x0EF157 + (type & 7) * 2)) << 8);   // CD/00D4-00DF (8-bit A, ASL)
   int chunk = h->mem[BR_VRAM_POST_WIDE] ? 0x1000 : 0x400;                    // CD/3EF8 `LDA $CE0F / BEQ`
   int n = (size + chunk - 1) / chunk;
   return n > 0 ? n : 1;

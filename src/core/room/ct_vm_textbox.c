@@ -1,5 +1,6 @@
 // ct_vm_textbox.c -- the textbox unpark (the box machine's own $0129), out of ct_vm.c (D8).
 #include <stdio.h>
+#include "rom_tables.h"
 #include "romview.h"     // the ROM's small tables from ct_assets.dat (CT_ASSET_TABLE)
 #include <stdlib.h>
 #include <stdint.h>
@@ -209,7 +210,7 @@ int CtResolveNames(const char* in, int len, char* out, int cap, const CtScene* s
         // byte, then the name); C2/5D23 takes up to 10 bytes, ending at the first 0xEF. Without a scene: keep the tag.
         // text.md.
         if (!sc || !sc->mem || !gRomImg) { const char* t = "{item}"; for (; *t && o < cap - 1; t++) out[o++] = *t; continue; }
-        uint32_t at = 0x0C0B5Fu + (uint32_t)sc->mem->l[0] * 11u;
+        uint32_t at = ROM_ITEM_NAMES + 1 + (uint32_t)sc->mem->l[0] * 11u;
         for (int k = 0; k < 10 && at + (uint32_t)k < (uint32_t)gRomImgLen && o < cap - 1; k++) {
           uint8_t b = CtRomByte(gRomImg, gRomImgLen, (long)(at + (uint32_t)k));
           if (b == 0xEF) break;                             // C2/5D28 `CMP #EF / BEQ`

@@ -1,4 +1,5 @@
 // tileanim.c -- FD/DE98 + FD/E022, the field's animated BG tiles. See tileanim.h and disasm/notes/field_bg_anim.md.
+#include "rom_tables.h"
 #include "tileanim.h"
 #include "romview.h"
 #include "field_ram.h"
@@ -10,9 +11,9 @@ static uint8_t romb(const uint8_t* rom, long romLen, long o) { return CtRomByte(
 // a terminator ($80) record writes none, so the port does not advance for it.
 void CtTileAnimLoad(uint8_t* w, const uint8_t* rom, long romLen, int loc) {
   if (!w || !rom || loc < 0 || loc > 511) return;
-  #define T(i) romb(rom, romLen, 0x3DF310L + (long)(i))                            // $FD:F310,X (long,X: no wrap)
+  #define T(i) romb(rom, romLen, ROM_TILE_ANIM_PROGRAMS + (long)(i))                            // $FD:F310,X (long,X: no wrap)
   int idx = romb(rom, romLen, 0x360001L + (long)loc * 14) & 0x3F;                  // DEAB-DEB5 `LDX $01FE / LDA $F60001,X / AND #3F / ASL`
-  long X = romb(rom, romLen, 0x3DF290L + idx * 2) | (romb(rom, romLen, 0x3DF291L + idx * 2) << 8);   // DEB8 LDA $FDF290,X
+  long X = romb(rom, romLen, ROM_TILE_ANIM_OFS + idx * 2) | (romb(rom, romLen, ROM_TILE_ANIM_OFS + 1 + idx * 2) << 8);   // DEB8 LDA $FDF290,X
   long port = 0x10400;                                                             // DEBD-DECC
   #define PUT(v) do { if (port < 0x20000) w[port] = (uint8_t)(v); port++; } while (0)  // STA $2180 (and $217F's high byte)
   for (int k = 0; k < 12; k++) {                                                   // DEC3 $18 = 0C / E017 DEC $18

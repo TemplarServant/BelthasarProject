@@ -1,4 +1,5 @@
 // world_map.c -- the world map ($027C = 6) and the time gauge ($027C = 8), out of world.c (D8).
+#include "rom_tables.h"
 #include "world.h"
 #include "ct_owobj.h"   // the ambient-object block ABI (offsets/class shared with field.c)
 #include "vwf.h"      // C2/57DF / 5823: the proportional text (the world map's era label)
@@ -24,7 +25,7 @@
 // party's place (class $666C), the party's and the Epoch's markers and the era's label; B zooms back in.
 static void owLzTo(uint8_t* ram, uint32_t src, uint8_t bank, uint16_t dst);   // (with the time gauge, below)
 static unsigned owRomW6(unsigned off) {                                // a word of bank $C6
-  long o = 0x060000L + (long)off;
+  long o = ROM_BANK_C6 + (long)off;
   return (g_owRom && o + 1 < g_owRomLen) ? (unsigned)(owRB(o) | (owRB(o + 1) << 8)) : 0u;
 }
 // C2/658E: the colours the map drops (the sea's, the lava's): 0F, 2F and 24-2B; on 1F3 40-4E instead.
@@ -142,7 +143,7 @@ static void owMapRamp(uint8_t* ram) {
 static void owMapChars(uint8_t* ram) {
   unsigned h = owRomW6(0xFD00 + 2 * ((obW(ram + MR_FIELD_LOCATION) & 0x01FF) - 0x01F0));
   for (int k = 0; k < 7; k++) {
-    uint8_t pk = g_owRom ? owRB(0x060000 + h + (unsigned)k) : 0x80;
+    uint8_t pk = g_owRom ? owRB((int)ROM_BANK_C6 + h + (unsigned)k) : 0x80;
     if (pk & 0x80) continue;
     unsigned t = 0xFE20 + 3u * pk;
     uint32_t src = (uint32_t)owRomW6(t) | ((uint32_t)(owRomW6(t + 2) & 0xFF) << 16);
@@ -216,7 +217,7 @@ void CtWorldMapTurn(uint8_t* ram) {
     obPutW(ram + WR_HDMA_TABLE2_PTRS + 4 * k, (uint16_t)(WR_HDMA_LINES2_A + 0x620 * k + off));
     obPutW(ram + WR_HDMA_TABLE2_PTRS + 2 + 4 * k, (uint16_t)(WR_HDMA_LINES2_A + 0xE0 + 0x620 * k + off));
   }
-  const unsigned step = g_owRom ? owRB(0x06EB23 + obW(B + 0x1A)) : 0;
+  const unsigned step = g_owRom ? owRB(ROM_MAP_TILT_STEPS + obW(B + 0x1A)) : 0;
   unsigned across = (B[0x26] << 8) - step * 0x38, down = (B[0x28] << 8) - step * 0x38;   // $0C, $0E: 8.8
   unsigned m[4];
   for (unsigned i = 0; i <= 0x70; i++) {
@@ -304,9 +305,9 @@ void CtWorldMapEnter(uint8_t* ram, uint8_t* vram) {
     obPutW(ram + 0x08, 0x40); obPutW(ram + 0x0A, 0x60); obPutW(ram + 0x0C, (uint16_t)vw); }
   owMapPlane(ram, vram);
   // the markers' tiles, CGRAM 0, the markers' palette
-  if (vram && g_owRom) { CtRomCopy(vram + 2 * 0x6000, g_owRom, g_owRomLen, 0x06F500, 0x20); CtRomCopy(vram + 2 * 0x6020, g_owRom, g_owRomLen, 0x06F520, 0x20); }
+  if (vram && g_owRom) { CtRomCopy(vram + 2 * 0x6000, g_owRom, g_owRomLen, ROM_MAP_MARKER_TILES, 0x20); CtRomCopy(vram + 2 * 0x6020, g_owRom, g_owRomLen, 0x06F520, 0x20); }
   obPutW(ram + WR_CGRAM_SHADOW, 0);
-  if (g_owRom) CtRomCopy(ram + WR_CGRAM_SHADOW + 0x100, g_owRom, g_owRomLen, 0x06F540, 0x21);
+  if (g_owRom) CtRomCopy(ram + WR_CGRAM_SHADOW + 0x100, g_owRom, g_owRomLen, ROM_MAP_MARKER_COLOURS, 0x21);
   uint8_t* P = ram + OWOBJ_BASE;
   obAllocNative(ram, P, 0x666C);
   CtWorldSpawnVm(ram, 0xC2, 0x69F8);
@@ -613,7 +614,7 @@ void CtWorldGaugeEnter(uint8_t* ram, uint8_t* vram) {
   }
   obPutW(ram + 0x0C, 0x0020); obPutW(ram + 0x08, 0x4060); obPutW(ram + 0x0A, B7_WORLD_UNPACK + 0x800); ram[0x00] = 0;
   for (unsigned i = 0; i < 0x400; i++) {                               // C2/7361: C6:F700's nybbles -> $7F:9000
-    uint8_t b = g_owRom && 0x6F700 + i < (unsigned)g_owRomLen ? owRB(0x6F700 + i) : 0;
+    uint8_t b = g_owRom && ROM_TIME_GAUGE_NYBBLES + i < (unsigned)g_owRomLen ? owRB(ROM_TIME_GAUGE_NYBBLES + i) : 0;
     ram[B7_IMAGE(B7_WORLD_UNPACK) + 2 * i] = (uint8_t)(b >> 4); ram[B7_IMAGE(B7_WORLD_UNPACK) + 1 + 2 * i] = (uint8_t)(b & 0x0F);
   }
   if (vram) for (unsigned i = 0; i < 0x800; i++) vram[2 * i + 1] = ram[B7_IMAGE(B7_WORLD_UNPACK) + i];   // C2/722C: $2119 (the high bytes)
@@ -950,8 +951,8 @@ int obNameBanner(uint8_t* ram, uint8_t* B) {
   case 0:                                                               // 563F
     B[2]++; B[OWOBJ_ATTR] = 0xB0; B[0x10] = 0; B[0x11] = 0;
     if (g_owRom) {                                                      // C2/5775: C2:57C2 -> $7E:8600 (4), C2:57C6 -> $8604 (MVN $18)
-      CtRomCopy(ram + WR_BANNER_ANIM_SCRIPT, g_owRom, g_owRomLen, 0x257C2, 4);
-      CtRomCopy(ram + WR_BANNER_FRAME_PIECES, g_owRom, g_owRomLen, 0x257C6, 0x19);
+      CtRomCopy(ram + WR_BANNER_ANIM_SCRIPT, g_owRom, g_owRomLen, ROM_BANNER_ANIM_SCRIPT, 4);
+      CtRomCopy(ram + WR_BANNER_FRAME_PIECES, g_owRom, g_owRomLen, ROM_BANNER_FRAME_PIECES, 0x19);
     }
     obPutW(B + OWOBJ_ANIM, WR_BANNER_ANIM_SCRIPT); B[OWOBJ_ANIMBK] = 0x7E;   // 5656-5660
     /* fall through */
@@ -994,11 +995,11 @@ int obNameBanner(uint8_t* ram, uint8_t* B) {
 size_t CtWorldLoadTriggers(uint8_t* ram, int world) {
   static uint8_t pk[0x10000];
   if (!g_owRom || world < 0 || world > 7) return 0;
-  long hp = 0x060000L + 0xFD00 + 2 * world;
+  long hp = ROM_BANK_C6 + 0xFD00 + 2 * world;
   unsigned hdr = (unsigned)(owRB(hp) | (owRB(hp + 1) << 8));
-  uint8_t idx = owRB(0x060000L + hdr + 0x15);
+  uint8_t idx = owRB(ROM_BANK_C6 + hdr + 0x15);
   if (idx & 0x80) return 0;                                            // 2A55 BMI: no packet
-  long e = 0x060000L + 0xFFC0 + 3L * idx;
+  long e = ROM_BANK_C6 + 0xFFC0 + 3L * idx;
   uint32_t src = (uint32_t)(owRB(e) | (owRB(e + 1) << 8) | ((uint32_t)owRB(e + 2) << 16));
   memset(pk, 0, sizeof pk);
   size_t plen = ct_lz_decompress_bounded(g_owRom, (size_t)g_owRomLen, pk, 0xFC00u, ct_lz_hirom_offset(src));
@@ -1023,11 +1024,11 @@ size_t CtWorldLoadTriggers(uint8_t* ram, int world) {
 size_t CtWorldLoadScripts(uint8_t* ram, int world) {
   static uint8_t pk[0x10000];
   if (!g_owRom || world < 0 || world > 7) return 0;
-  long hp = 0x060000L + 0xFD00 + 2 * world;
+  long hp = ROM_BANK_C6 + 0xFD00 + 2 * world;
   unsigned hdr = (unsigned)(owRB(hp) | (owRB(hp + 1) << 8));
-  uint8_t idx = owRB(0x060000L + hdr + 0x16);                         // 2A21-2A25
+  uint8_t idx = owRB(ROM_BANK_C6 + hdr + 0x16);                         // 2A21-2A25
   if (idx & 0x80) return 0;                                            // 2A27 BMI
-  long e = 0x060000L + 0xFFE0 + 3L * idx;                              // 2A29-2A3C
+  long e = ROM_BANK_C6 + 0xFFE0 + 3L * idx;                              // 2A29-2A3C
   uint32_t src = (uint32_t)(owRB(e) | (owRB(e + 1) << 8) | ((uint32_t)owRB(e + 2) << 16));
   size_t plen = ct_lz_decompress_bounded(g_owRom, (size_t)g_owRomLen, pk, 0xFC00u, ct_lz_hirom_offset(src));
   if (plen) memcpy(ram + B7_IMAGE(B7_WORLD_SCRIPTS), pk, plen);        // 2A3F JSL C3/0002 -> $7F:0400
@@ -1042,12 +1043,12 @@ void CtWorldLoadMaps(uint8_t* ram, int world) {
     { 0xFF00, 0x10, WR_BG1_BLOCK_DEFS }, { 0xFF20, 0x11, WR_BG1_BLOCK_GRID }, { 0xFF80, 0x12, WR_BLOCK_PROPS }, { 0xFFA0, 0x13, WR_REGION_GRID } };
   static uint8_t pk[0x10000];
   if (!g_owRom || world < 0 || world > 7) return;
-  long hp = 0x060000L + 0xFD00 + 2 * world;
+  long hp = ROM_BANK_C6 + 0xFD00 + 2 * world;
   unsigned hdr = (unsigned)(owRB(hp) | (owRB(hp + 1) << 8));
   for (int k = 0; k < 4; k++) {
-    uint8_t idx = owRB(0x060000L + hdr + K[k].hoff);
+    uint8_t idx = owRB(ROM_BANK_C6 + hdr + K[k].hoff);
     if (idx & 0x80) continue;
-    long e = 0x060000L + K[k].tbl + 3L * idx;
+    long e = ROM_BANK_C6 + K[k].tbl + 3L * idx;
     uint32_t src = (uint32_t)(owRB(e) | (owRB(e + 1) << 8) | ((uint32_t)owRB(e + 2) << 16));
     size_t plen = ct_lz_decompress_bounded(g_owRom, (size_t)g_owRomLen, pk, 0x10000u - K[k].dst, ct_lz_hirom_offset(src));
     if (plen) memcpy(ram + K[k].dst, pk, plen);

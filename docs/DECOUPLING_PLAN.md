@@ -434,6 +434,8 @@ hand over registers and memories, not pixels, so they are the game's: the rule c
 Step 4: 398 files in folders, the same compiled code file by file; the layer is the folder; one list a folder in `CMakeLists.txt`, which `ct.exe`
 and the game share. `src/data_revision.h`, `src/datapack.h` and `src/seq_xlat.h` stay in `src/`: the generators name them there, and their text is
 what the player's data is stamped with. The host files' destinations are decided as steps 6 and 9 reach them.
+Step 5: about 770 instruction codes and sub-codes and about 240 ROM offsets by name, each with what it does; the same compiled code file by
+file. Left as numbers: 16-bit addresses inside a bank given to a helper (`owRomW`, `E4W`), and the codes in the Python tools.
 
 The packs go between: sound effects and the exports after 4, texts after 10, the techs' art after 11.
 

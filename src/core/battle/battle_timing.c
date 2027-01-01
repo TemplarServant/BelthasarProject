@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "rom_tables.h"
 #include "anim_ops.h"
 #include "battle_ram.h"
 #include "romview.h"
@@ -171,7 +172,7 @@ static void ascCensusWalk(const uint8_t* rom, long romLen, long q, int depth, ui
     }
     if (op == ASC_CALL_SUPER && depth < 3 && q + 1 < romLen) {         // C1/56CC: CE/0000[ss*2]
       long tb = (long)ROM_CE_SUPER_TBL + (long)CtRomByte(rom, 0x400000L, (long)(q + 1)) * 2;
-      if (tb + 1 < romLen) ascCensusWalk(rom, romLen, (long)ROM_CE_BASE | (CtRomByte(rom, 0x400000L, (long)(tb)) | (CtRomByte(rom, 0x400000L, (long)(tb + 1)) << 8)), depth + 1,
+      if (tb + 1 < romLen) ascCensusWalk(rom, romLen, (long)ROM_BANK_CE | (CtRomByte(rom, 0x400000L, (long)(tb)) | (CtRomByte(rom, 0x400000L, (long)(tb + 1)) << 8)), depth + 1,
                                          seen, order, on, stop, stopLen);
     }
     q += len;
@@ -228,7 +229,7 @@ static int battleAnimParse(CtBattleHost* h, int sel, int isTech) {
   if (pte + 1 >= romLen) return 0;
   int sp = CtRomByte(rom, 0x400000L, (long)(pte)) | (CtRomByte(rom, 0x400000L, (long)(pte + 1)) << 8);
   h->animScriptPtr = sp;
-  long hdr = 0x0D0000L | sp;                            // script header, bank CD
+  long hdr = ROM_BANK_CD | sp;                            // script header, bank CD
   if (hdr + 4 >= romLen) return 0;
   int m1 = (CtRomByte(rom, 0x400000L, (long)(hdr)) << 8) | CtRomByte(rom, 0x400000L, (long)(hdr + 1));              // word 1 = (script[0]<<8)|script[1] (C1:4541-454B $81=hi/$80=lo)
   int m2 = (CtRomByte(rom, 0x400000L, (long)(hdr + 2)) << 8) | CtRomByte(rom, 0x400000L, (long)(hdr + 3));          // word 2 = the A0B3!=0 variant mask (script[2..3])

@@ -13,6 +13,7 @@
 #else
 #include <unistd.h>
 #endif
+#include "rom_tables.h"
 #include "audio.h"
 #include "assets.h"
 #include "sound/keep_music.h"
@@ -351,7 +352,7 @@ static CtAudio* g_ldA;               // CT_AUDIO_LDFRAMES: the CtAudio the rule'
 #define LD_HDMA_SYNC 8
 static const uint8_t LD_HDMA_LEN[8] = { 1, 2, 2, 4, 4, 4, 2, 4 };   // snes/dma.c transferLength
 static uint8_t ldRomFD(const CtAudio* a, unsigned off) {             // a byte of bank $FD
-  long p = 0x3D0000L + (long)off;
+  long p = ROM_BANK_FD + (long)off;
   return (a && a->rom && p < a->romLen) ? a->rom[p] : 0;
 }
 // FD/C1EE's program as the clock needs it: channel i's DMAP, and its table in set A or set B -- the container's
@@ -976,7 +977,7 @@ static int sndExceptionWalk(const CtAudio* a, int songId, int* walked) {
     if (walked) *walked = n0;
     return 0;
   }
-  for (long p = 0x70AD8; p < a->romLen; p++, n0++) {
+  for (long p = ROM_SND_SONG_EXCEPTIONS; p < a->romLen; p++, n0++) {
     if (a->rom[p] & 0x80) break;                                // bit7 = end of list
     if (a->rom[p] == (uint8_t)songId) { if (walked) *walked = n0; return 1; }
   }
@@ -1356,7 +1357,7 @@ static int sndDefrag(CtAudio* a, uint8_t* m) {
             int w = ((xr - 2) & 0x1F) >> 1;
             if (set) v = (unsigned)(set[2 * w] | (set[2 * w + 1] << 8));
           } else {
-            long tp = (long)0x70E0F + xr;
+            long tp = (long)ROM_SND_INSTR_SETS_M2 + xr;
             v = (tp + 2 <= a->romLen) ? (unsigned)(a->rom[tp] | (a->rom[tp + 1] << 8)) : 0;
           }
           SM16(m, FR_SOUND_SONG_INSTR - 2 + yr, v);     // 0308
@@ -2236,8 +2237,8 @@ int CtAudioService(CtAudio* a, uint8_t* mem7E) {
   // command the dispatch drops or has no derived handler for) is CPU work only: it costs nothing and moves no SPC. (The
   // host's per-frame catch-all calls this with an empty mailbox every frame; the ROM has no such JSL.)
   { uint8_t c0 = mem7E[BR_SOUND_CMD];
-    if (c0 >= 0x30 && c0 < 0x40 && a->rom && 0x70A98L + 64 <= a->romLen)   // C7/071D's table entry is what re-dispatches
-      c0 = a->rom[0x70A98L + (c0 & 0x0F) * 4];
+    if (c0 >= 0x30 && c0 < 0x40 && a->rom && ROM_SND_COMMAND_MACROS + 64 <= a->romLen)   // C7/071D's table entry is what re-dispatches
+      c0 = a->rom[ROM_SND_COMMAND_MACROS + (c0 & 0x0F) * 4];
     int touches = (mem7E[FR_SOUND_DRIVER_READY] & 0x80) && c0 && ((c0 & 0x80) || c0 == 0x10 || c0 == 0x11 || c0 == 0x14 || c0 == 0x15 ||
                                               (c0 >= 0x18 && c0 < 0x30) || c0 == 0x70);
     if (CtAudioRuleOn() && !a->ruleOff && a->engineMode != 2 && !a->ruleNmiOff && !touches) {
@@ -2267,8 +2268,8 @@ int CtAudioService(CtAudio* a, uint8_t* mem7E) {
   // $30-$3F, C7/071D: `REP #20 / AND #000F / ASL / ASL / TAX / LDA $C70A9A,X / STA $02 / LDA $C70A98,X / STA $00 /
   // JMP $0155` -- the four mailbox bytes come from the 16 x 4 table at C7:0A98 and the dispatch runs again from its
   // `SEP #20` (C7/0155). (Every entry of this ROM's table is `10 nn FF FF`: song nn, audio_commands.md sec. 3.)
-  if ((mem7E[FR_SOUND_DRIVER_READY] & 0x80) && cmd >= 0x30 && cmd < 0x40 && a->rom && 0x70A98L + 64 <= a->romLen) {
-    const uint8_t* t = a->rom + 0x70A98L + (cmd & 0x0F) * 4;
+  if ((mem7E[FR_SOUND_DRIVER_READY] & 0x80) && cmd >= 0x30 && cmd < 0x40 && a->rom && ROM_SND_COMMAND_MACROS + 64 <= a->romLen) {
+    const uint8_t* t = a->rom + ROM_SND_COMMAND_MACROS + (cmd & 0x0F) * 4;
     mem7E[BR_SOUND_CMD] = t[0]; mem7E[BR_SOUND_CMD + 1] = t[1]; mem7E[BR_SOUND_CMD + 2] = t[2]; mem7E[BR_SOUND_CMD + 3] = t[3];
     cmd = mem7E[BR_SOUND_CMD];
     ldRun(I_SEP + I_IMM16 + 2 * I_IMPL + I_IMPL + I_LONGX_ROM16 + I_LDA_DP16 + I_LONGX_ROM16 + I_LDA_DP16 + 18

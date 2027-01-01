@@ -1,4 +1,5 @@
 // tile_ids.c -- the ids of the field map's characters (tile_ids.h).
+#include "rom_tables.h"
 #include "tile_ids.h"
 #include "romview.h"
 #include "lz.h"
@@ -7,7 +8,7 @@
 // The characters packet p holds at `size` bytes each; 0 when the container has no copy of it.
 static const uint8_t* packet(int p, size_t* n) {
   uint8_t e[3]; *n = 0;
-  CtRomCopy(e, NULL, 0, 0x362220L + p * 3, 3);                    // C0/6D42 `LDA $F62220,X`
+  CtRomCopy(e, NULL, 0, ROM_TILE_PACKET_PTRS + p * 3, 3);                    // C0/6D42 `LDA $F62220,X`
   return ct_lz_asset(ct_lz_hirom_offset((unsigned)(e[0] | e[1] << 8 | e[2] << 16)), n, NULL, NULL);
 }
 int CtTilePacketChars(int p, int size) { size_t n; return packet(p, &n) ? (int)(n / (size_t)size) : 0; }
@@ -25,9 +26,9 @@ void CtTileIdsLoad(CtTileIds* t, const uint8_t* rec) {
   for (int i = 0; i < 256; i++) t->bg3[i] = CT_TILE_NONE;
   t->set12 = t->set3 = -1;
   for (int s = 0; s < 2; s++) { t->anim[s] = heldP[s]; t->animN[s] = heldN[s]; t->animKept[s] = 1; }
-  if (!CtRomViewHas(0x361C00L) || !CtRomViewHas(0x362220L)) return;
+  if (!CtRomViewHas(ROM_TILESET_PACKETS) || !CtRomViewHas(ROM_TILE_PACKET_PTRS)) return;
   if (rec[1] != 0xFF) {                                          // C0/0966 `CMP #FF`
-    uint8_t list[8]; CtRomCopy(list, NULL, 0, 0x361C00L + rec[1] * 8L, 8);
+    uint8_t list[8]; CtRomCopy(list, NULL, 0, ROM_TILESET_PACKETS + rec[1] * 8L, 8);
     t->set12 = rec[1];
     for (int s = 0; s < 6; s++) {
       if (list[s] == 0xFF) continue;                             // C0/6D31
@@ -63,7 +64,7 @@ void CtTileIdsEra(CtTileIds* t, int vramWord, int bytes, int era) {
     const int c = ((vramWord - 0x2000) >> 4) + j, k = c >> 7;     // D1/ED3C..: packet k to VRAM $2000 + k * $800
     uint8_t p = 0xFF;
     if (c < 0 || k > 3) continue;
-    if (CtRomViewHas(0x11ECDBL)) CtRomCopy(&p, NULL, 0, 0x11ECDBL + era * 4L + k, 1);   // D1/ED0B `LDA $D1ECDB,X`
+    if (CtRomViewHas(ROM_ERA_BG_TILE_PACKETS)) CtRomCopy(&p, NULL, 0, ROM_ERA_BG_TILE_PACKETS + era * 4L + k, 1);   // D1/ED0B `LDA $D1ECDB,X`
     t->bg12[c] = p != 0xFF && (c & 127) < CtTilePacketChars(p, 32) ? CT_TILE_ID(p, c & 127) : CT_TILE_NONE; t->dma[c] = 1;
   }
 }

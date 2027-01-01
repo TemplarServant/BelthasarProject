@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "rom_tables.h"
 #include "ai_ops.h"
 #include "battle_ram.h"
 #include "romview.h"
@@ -287,7 +288,6 @@ int CtBattleAiResolveList(uint8_t* mem, const uint8_t* rom, int value) {
 // C1/AC14 -- the targeting request: the script's value picks a resolver (C1/B8BB) whose list $AECC is mirrored into
 // $AD8E, the first entry into $B2AE; bit 7 set = the literal $AED8 and no mirror. "No target" is $FF.
 // battle_ai_interp.md, "Source notes".
-#define ROM_AI_SCRIPT_BANK 0x0C0000u                              /* bank $CC, the AI script */
 // C1/AC46 -- the clear: eleven entries of each list (`CPX #000B / BCC`), filled with $FF.
 void battleAiTargetClear(uint8_t* s) {
   for (int x = 0; x < 0x0B; x++) { s[BR_TARGET_LIST + x] = 0xFF; s[BR_RESOLVED_TARGETS + x] = 0xFF; }   // AC48-AC54
@@ -299,7 +299,7 @@ static int battleAiTargetRequest(uint8_t* s, const uint8_t* rom) {
   int x = (s[BR_AI_SCRIPT_PTR] | (s[BR_AI_SCRIPT_PTR + 1] << 8));                         // AC17 LDX $B1D2 -- 16-bit
   x = (x + 1) & 0xFFFF;                                           // AC1A INX
   s[BR_AI_SCRIPT_PTR] = (uint8_t)x; s[BR_AI_SCRIPT_PTR + 1] = (uint8_t)(x >> 8);          // AC1B STX $B1D2
-  int value = CtRomByte(rom, 0x400000L, (long)(ROM_AI_SCRIPT_BANK + x));                        // AC1E LDA $CC0000,X
+  int value = CtRomByte(rom, 0x400000L, (long)(ROM_BANK_CC + x));                        // AC1E LDA $CC0000,X
   int rc = 0;
   if (value & 0x80) {                                             // AC22 BPL -> the resolver path
     s[BR_TARGET_LIST] = s[BR_AI_COND_TARGET_SAVED];                                        // AC24/AC27 -- and no $AD8E copy
@@ -359,7 +359,7 @@ int battleAiPosScan(CtBattleHost* h, int self, int mode) {
     if (mode == 2 && seat == s[0x8A]) continue;                                       // C1/2A52-2A56
     s[BR_POS_OTHER] = (uint8_t)seat;
     if (!s[BR_PRESENT + seat] || (s[BR_HIDDEN + seat] & 0x80)) continue;                     // $96F5,X / $9FF7,X BMI
-    { int b = gRom ? (CtRomByte(gRom, 0x400000L, (long)(0x0CF8ED + seat * 2)) | (CtRomByte(gRom, 0x400000L, (long)(0x0CF8EE + seat * 2)) << 8)) : seat * 0x80;
+    { int b = gRom ? (CtRomByte(gRom, 0x400000L, (long)(ROM_COMBATANT_X128 + seat * 2)) | (CtRomByte(gRom, 0x400000L, (long)(0x0CF8EE + seat * 2)) << 8)) : seat * 0x80;
       if (s[(BR_COMBATANT_STATUS + b) & 0xFFFF] & 0x80) continue; }                                // CC:F8ED -> $5E4A,X BMI
     unsigned d2 = battlePos2B37(s, self, seat);                                       // JSR C1/2B37
     if (farthest ? (d2 >= best) : (d2 <= best)) {
@@ -511,7 +511,7 @@ void battleAiAdvance(CtBattleHost* h, int slot) {
 
 static int aiW(const uint8_t* s, int a) { return s[a] | (s[a + 1] << 8); }
 static void aiWs(uint8_t* s, int a, int v) { s[a] = (uint8_t)v; s[a + 1] = (uint8_t)(v >> 8); }
-static uint8_t aiCC(const BtAi* c, int x) { return CtRomByte(c->rom, 0x400000L, (long)(ROM_AI_SCRIPT_BANK + (x & 0xFFFF))); }   // LDA $CC0000,X
+static uint8_t aiCC(const BtAi* c, int x) { return CtRomByte(c->rom, 0x400000L, (long)((uint32_t)ROM_BANK_CC + (x & 0xFFFF))); }   // LDA $CC0000,X
 static int aiBase(const BtAi* c, int x) {                        // LDA $FDA80B,X -- X = the seat*2 the caller made
   const uint8_t* t = CtRomPtr(c->rom, 0x400000L, ROM_CMB_BLOCK_TBL + (x & 0xFFFF), 2);
   return t[0] | (t[1] << 8);
@@ -1312,7 +1312,7 @@ void battleAreaRadius2701(CtBattleHost* h) {
     int dx = (battleFootX(h, x) >> 4) - cx, dy = (battleFootY(h, x) >> 4) - cy;   // 2751-277F
     if (dx < 0) dx = -dx;
     if (dy < 0) dy = -dy;
-    int sq = rom ? ((CtRomByte(rom, 0x400000L, (long)(0x0CFB6F + dx)) + CtRomByte(rom, 0x400000L, (long)(0x0CFB6F + dy))) & 0xFF) : dx * dx + dy * dy;   // 2784-2795
+    int sq = rom ? ((CtRomByte(rom, 0x400000L, (long)(ROM_SQUARES + dx)) + CtRomByte(rom, 0x400000L, (long)(ROM_SQUARES + dy))) & 0xFF) : dx * dx + dy * dy;   // 2784-2795
     if (sq <= s[BR_AREA_SIZE]) s[BR_TARGET_CANDIDATES + 1 + y++] = (uint8_t)x;                  // 2797-27A4
   }
   if (s[BR_AREA_SIDE] ? (t < 3) : (t >= 3)) s[BR_TARGET_CANDIDATES] = (uint8_t)t;          // C1/27AD
@@ -1350,13 +1350,13 @@ static void battleAreaRow2332(CtBattleHost* h) {
 }
 int battleAreaC586(CtBattleHost* h, int area, int v3A, int pcAtk, int pcTgt) {
   uint8_t* s = h->mem; const uint8_t* rom = CtBattleRom(NULL);
-  int rec = CtRomByte(rom, 0x400000L, (long)(0x0C2AB0 + area * 2)) | (CtRomByte(rom, 0x400000L, (long)(0x0C2AB1 + area * 2)) << 8);   // C586-C58E $3B
-  int cnt = CtRomByte(rom, 0x400000L, (long)(0x0C0000 + rec));                                        // C594 $14
+  int rec = CtRomByte(rom, 0x400000L, (long)(ROM_AREA_REC_PTRS + area * 2)) | (CtRomByte(rom, 0x400000L, (long)(ROM_AREA_REC_PTRS + 1 + area * 2)) << 8);   // C586-C58E $3B
+  int cnt = CtRomByte(rom, 0x400000L, (long)(ROM_BANK_CC + rec));                                        // C594 $14
   int r0A = 1, r0C = s[BR_CURRENT_ACTOR], r06 = s[BR_ACTION_TARGET], r00 = -1, r02 = -1;    // C27B; C59A JSR C1/C74C (C782-C78A)
   if (pcAtk >= 0) { r0A = 0; r0C = r00 = pcAtk; r06 = pcTgt; r02 = s[BR_COACTOR_SEAT]; }   // C248 STZ $0A; C759-C76D $00, $02 (participant 1:
                                                                          //   battleTechCoActors, the same C1/C74C)
   for (int k = 0, off = 1; k < cnt; k++, off += 3) {                    // the shapes, before anything is written
-    int e3D = CtRomByte(rom, 0x400000L, (long)(0x0C0000 + rec + off)), e04 = CtRomByte(rom, 0x400000L, (long)(0x0C0001 + rec + off)), fn = e04 & 0x7F;
+    int e3D = CtRomByte(rom, 0x400000L, (long)(ROM_BANK_CC + rec + off)), e04 = CtRomByte(rom, 0x400000L, (long)(0x0C0001 + rec + off)), fn = e04 & 0x7F;
     // C1/C813 / C1/C78D with the band (0 / 4), C1/C7A7 with the radius (1 / 2: area 03, `01 01 09`), and C1/C78D with
     // the radius around the caster (areas 02 `01 00 10` / 0A `01 00 19`: Area Bomb 1F, Tail Spin 2E, Black Hole 37 ..).
     // ...and C1/C7A7 with the row (6, C1/2332: area 0B `06 01 ..`), C1/C7E7 with the radius around participant 1 (area 06
@@ -1429,7 +1429,7 @@ static int battleEnemyVictimsC1DD(CtBattleHost* h, int atk) {
   if (s[(BR_COMBATANT_STATUS + 1 + x) & 0xFFFF] & 0x86) gated = 1;                 // C20A-C211
   if (s[(BR_COMBATANT_STATUS + 2 + x) & 0xFFFF] & 0x18) gated = 1;                 // C214-C21B
   if ((s[(BR_COMBATANT_STATUS + 4 + x) & 0xFFFF] | s[(BR_COMBATANT_STATUS + 9 + x) & 0xFFFF]) & 0x80) gated = 1;   // C21E-C228
-  int grp = CtRomByte(rom, 0x400000L, (long)(0x0C86C9 + act * 2)), area = CtRomByte(rom, 0x400000L, (long)(0x0C86CA + act * 2));   // C27D-C287
+  int grp = CtRomByte(rom, 0x400000L, (long)(ROM_ENEMY_ACT_TARGETS + act * 2)), area = CtRomByte(rom, 0x400000L, (long)(0x0C86CA + act * 2));   // C27D-C287
   int n = s[BR_RESOLVED_TARGET_COUNT], v3A = 0, fail = gated;
   if (!fail) {
     if (grp == 0x08 || grp == 0x01) {                             // C437 -> C38F (foes) / C37B -> C44B (own side)

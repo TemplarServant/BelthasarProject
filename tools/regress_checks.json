@@ -2755,13 +2755,13 @@
         },
         {
           "file": "src/core/world/world.c",
-          "find": "return owRB(0x02397F + (at & 7)); }",
+          "find": "return owRB(ROM_LEAD_WALK_POSES + (at & 7)); }",
           "replace": "return owRB(0x023980 + (at & 7)); }",
           "why": "C2:397F read one byte along: another pose for every step"
         },
         {
           "file": "src/core/world/world.c",
-          "find": "return owRB(0x0239AA + (facing & 3)); }",
+          "find": "return owRB(ROM_LEAD_STAND_POSES + (facing & 3)); }",
           "replace": "return owRB(0x0239AB + (facing & 3)); }",
           "why": "C2:39AA read one byte along: the leader stands facing another way"
         }
@@ -2806,13 +2806,13 @@
       "mutations": [
         {
           "file": "src/core/world/world.c",
-          "find": "return owRB(0x02397F + (at & 7)); }",
+          "find": "return owRB(ROM_LEAD_WALK_POSES + (at & 7)); }",
           "replace": "return owRB(0x023980 + (at & 7)); }",
           "why": "C2:397F read one byte along: another pose for every step"
         },
         {
           "file": "src/core/world/world.c",
-          "find": "return owRB(0x0239AA + (facing & 3)); }",
+          "find": "return owRB(ROM_LEAD_STAND_POSES + (facing & 3)); }",
           "replace": "return owRB(0x0239AB + (facing & 3)); }",
           "why": "C2:39AA read one byte along: the leader stands facing another way"
         }
@@ -5701,8 +5701,8 @@
         },
         {
           "file": "src/core/battle/battle.c",
-          "find": "  if (CtRomByte(rom, 0x400000L, (long)(0x115E10 + x)) == 0x80) { s[BR_POPUP_ANIM_RUNNING] = 0; return; }                    // CF/E78A-E790 -> CF/E7D3",
-          "replace": "  if (CtRomByte(rom, 0x400000L, (long)(0x115E10 + x)) == 0x80 || x == 0x37) { s[BR_POPUP_ANIM_RUNNING] = 0; return; }   /* MUT: one step short */",
+          "find": "  if (CtRomByte(rom, 0x400000L, (long)(ROM_POPUP_RISE + x)) == 0x80) { s[BR_POPUP_ANIM_RUNNING] = 0; return; }                    // CF/E78A-E790 -> CF/E7D3",
+          "replace": "  if (CtRomByte(rom, 0x400000L, (long)(ROM_POPUP_RISE + x)) == 0x80 || x == 0x37) { s[BR_POPUP_ANIM_RUNNING] = 0; return; }   /* MUT: one step short */",
           "why": "CF/E78A ends on D1/5E10's 0x80 (index 0x38): one entry early and $AC5A clears at rel 131, the op advances a frame early"
         },
         {
@@ -5719,7 +5719,7 @@
         },
         {
           "file": "src/core/battle/battle.c",
-          "find": "    for (int x = 0; x < 16; x++) s[BR_DIGIT_PALETTE_STAGE + x] = CtRomByte(gRom, 0x400000L, (long)(0x114D80 + x));   // CC/EF07-EF14",
+          "find": "    for (int x = 0; x < 16; x++) s[BR_DIGIT_PALETTE_STAGE + x] = CtRomByte(gRom, 0x400000L, (long)(ROM_POPUP_DIGIT_COLOURS + x));   // CC/EF07-EF14",
           "replace": "    /* MUT: no boot staging */",
           "why": "CC/EF07-EF14: without the staged $999F the copy writes zeros -- $2300 does not read 4719FF7F.. at rel 88"
         }
@@ -6912,7 +6912,7 @@
         },
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "  long hdr = (isPcSide ? ROM_PC_ANIM_BANK : 0x0D0000L) | (long)(CtRomByte(rom, 0x400000L, (long)(pte)) | (CtRomByte(rom, 0x400000L, (long)(pte + 1)) << 8));",
+          "find": "  long hdr = (isPcSide ? ROM_PC_ANIM_BANK : ROM_BANK_CD) | (long)(CtRomByte(rom, 0x400000L, (long)(pte)) | (CtRomByte(rom, 0x400000L, (long)(pte + 1)) << 8));",
           "replace": "  long hdr = 0x0D0000L | (long)(CtRomByte(rom, 0x400000L, (long)(pte)) | (CtRomByte(rom, 0x400000L, (long)(pte + 1)) << 8));   /* MUT: PC scripts read as bank CD */",
           "why": "the PC script header is read from the wrong bank -> the mask/track count is garbage, not 9880/4"
         },
@@ -7024,13 +7024,13 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "      long tb = (op == ASC_WEAPON_SOUND_1 ? 0x0D6D4CL : 0x0D6DACL) + h->mem[BR_ATTACKER_WEAPON];",
+          "find": "      long tb = (op == ASC_WEAPON_SOUND_1 ? ROM_SFX_TBL_7C : (long)ROM_SFX_TBL_7D) + h->mem[BR_ATTACKER_WEAPON];",
           "replace": "      if (op == 0x7D) break; long tb = (op == 0x7C ? 0x0D6D4CL : 0x0D6DACL) + h->mem[BR_ATTACKER_WEAPON];   // MUT: 7D posts nothing",
           "why": "the crit script's second sound op, 7D (C1/61F5), posts the second slash"
         },
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "      long tb = (op == ASC_WEAPON_SOUND_1 ? 0x0D6D4CL : 0x0D6DACL) + h->mem[BR_ATTACKER_WEAPON];",
+          "find": "      long tb = (op == ASC_WEAPON_SOUND_1 ? ROM_SFX_TBL_7C : (long)ROM_SFX_TBL_7D) + h->mem[BR_ATTACKER_WEAPON];",
           "replace": "      long tb = 0x0D6D4CL + h->mem[BR_ATTACKER_WEAPON];                          // MUT: 7D reads CD/6D4C",
           "why": "op 7D (C1/61F5) reads CD/6DAC, not op 7C's CD/6D4C: the two slashes are different sounds (4F, 40)"
         },
@@ -11004,7 +11004,7 @@
         },
         {
           "file": "src/core/menu/menu_save.c",
-          "find": "wram[BR_CONFIG_ATB + i] = mnuRom(0x02FCA6L + i);",
+          "find": "wram[BR_CONFIG_ATB + i] = mnuRom(ROM_CFG_DEFAULT + i);",
           "replace": "wram[BR_CONFIG_ATB + i] = mnuRom(0x02FCA7L + i);",
           "why": "C2:FCA6 read one byte along: a new game's settings shifted"
         },
@@ -11197,8 +11197,8 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "  long base = 0x114D90L + (long)k * 24;                               // C1/5E1D-5E2B: X = k*8 + k*16",
-          "replace": "  long base = 0x114D90L + (long)(k + 1) * 24 /* MUT: the next flash colour record */;                               // C1/5E1D-5E2B: X = k*8 + k*16",
+          "find": "  long base = ROM_FLASH_COLOURS + (long)k * 24;                               // C1/5E1D-5E2B: X = k*8 + k*16",
+          "replace": "  long base = ROM_FLASH_COLOURS + (long)(k + 1) * 24 /* MUT: the next flash colour record */;                               // C1/5E1D-5E2B: X = k*8 + k*16",
           "why": "op 0x69 (C1/5DD3 -> C1/5E1D-5E3E) loads OBJ palette 4 from D1:4D90 + k*24; the crit script's second `69 00` lights GATO from record 1 instead of record 0, so the flash-2 frame at f252 changes."
         }
       ]
@@ -12301,8 +12301,8 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_ai.c",
-          "find": "    int sq = rom ? ((CtRomByte(rom, 0x400000L, (long)(0x0CFB6F + dx)) + CtRomByte(rom, 0x400000L, (long)(0x0CFB6F + dy))) & 0xFF) : dx * dx + dy * dy;   // 2784-2795",
-          "replace": "    int sq = rom ? ((CtRomByte(rom, 0x400000L, (long)(0x0CFB6F + dx + 1)) + CtRomByte(rom, 0x400000L, (long)(0x0CFB6F + dy))) & 0xFF) : dx * dx + dy * dy;   /* MUT: the squares table read one entry high */",
+          "find": "    int sq = rom ? ((CtRomByte(rom, 0x400000L, (long)(ROM_SQUARES + dx)) + CtRomByte(rom, 0x400000L, (long)(ROM_SQUARES + dy))) & 0xFF) : dx * dx + dy * dy;   // 2784-2795",
+          "replace": "    int sq = rom ? ((CtRomByte(rom, 0x400000L, (long)(ROM_SQUARES + dx + 1)) + CtRomByte(rom, 0x400000L, (long)(0x0CFB6F + dy))) & 0xFF) : dx * dx + dy * dy;   /* MUT: the squares table read one entry high */",
           "why": "C1/2701's radius sums CC/FB6F[|dx|] + CC/FB6F[|dy|] (the squares table) against $9607 = 09. The neighbour Hetake is at (dx,dy) = (2,2) in >>4 units, 4+4 = 8 <= 9; reading entry dx+1 gives 9+4 = 13 > 9, so Cyclone keeps only the primary: actTgtN = 1 and the gated battle-multi line is never printed."
         }
       ]
@@ -12953,8 +12953,8 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_script.c",
-          "find": "  long base = 0x114D90L + (long)k * 24;                               // C1/5E1D-5E2B: X = k*8 + k*16",
-          "replace": "  long base = 0x114D90L + (long)(k + 1) * 24 /* MUT: the next flash colour record */;                               // C1/5E1D-5E2B: X = k*8 + k*16",
+          "find": "  long base = ROM_FLASH_COLOURS + (long)k * 24;                               // C1/5E1D-5E2B: X = k*8 + k*16",
+          "replace": "  long base = ROM_FLASH_COLOURS + (long)(k + 1) * 24 /* MUT: the next flash colour record */;                               // C1/5E1D-5E2B: X = k*8 + k*16",
           "why": "op 0x69 (C1/5DD3 -> C1/5E1D-5E3E) copies the 24-byte colour record D1:4D90 + k*24 into OBJ palette 4 ($2382) and, for an arena enemy, the live page; the crit script's `69 00` (both beats) then paints the victim and the wash from record 1 instead of record 0, so the beat-B frame's fnv changes."
         }
       ]
@@ -13148,7 +13148,7 @@
         },
         {
           "file": "src/core/battle/battle_hud.c",
-          "find": "    for (int i = 0; i < 0x180; i++) s[BR_STRIP_FRAME + i] = (uint8_t)bsRom8(ROM_BS_D1(0x5A50) + i);",
+          "find": "    for (int i = 0; i < 0x180; i++) s[BR_STRIP_FRAME + i] = (uint8_t)bsRom8(ROM_TECH_FRAME_MAP + i);",
           "replace": "    for (int i = 0; i < 0x180; i++) s[BR_STRIP_FRAME + i] = (uint8_t)bsRom8(ROM_BS_D1(0x5800) + i);",
           "why": "the Tech list keeps the base frames: C1/0EA4's $D1:5A50 (the list window and the MP window) not laid"
         }
@@ -13755,8 +13755,8 @@
       "mutations": [
         {
           "file": "src/app/field_state.c",
-          "find": "  long rec = 0x360000L + (long)loc * 14;              // HiROM: bank $F6 -> file (0xF6-0xC0)<<16",
-          "replace": "  long rec = 0x360000L + (long)loc * 16 /* MUT: location record stride 16 instead of 14 */;              // HiROM: bank $F6 -> file (0xF6-0xC0)<<16",
+          "find": "  long rec = ROM_LOCATION_RECS + (long)loc * 14;              // HiROM: bank $F6 -> file (0xF6-0xC0)<<16",
+          "replace": "  long rec = ROM_LOCATION_RECS + (long)loc * 16 /* MUT: location record stride 16 instead of 14 */;              // HiROM: bank $F6 -> file (0xF6-0xC0)<<16",
           "why": "C0/1B53-1B86 stages the song from byte +0 of the 14-byte location record in bank $F6 at loc*14 ($F6:00A8 = $1E for loc 12). A 16-byte stride reads loc 12's song from inside loc 13's record, so $29AE is no longer $1E at f300."
         }
       ]
@@ -20537,7 +20537,7 @@
         },
         {
           "file": "src/render/battle_draw.c",
-          "find": "  for (int i = 0; i < 16; i++) { t[i] = CtRomByte(rom, 0x400000L, 0x114C80L + 16L * k + i); t[16 + i] = 0; }",
+          "find": "  for (int i = 0; i < 16; i++) { t[i] = CtRomByte(rom, 0x400000L, ROM_POPUP_GLYPHS + 16L * k + i); t[16 + i] = 0; }",
           "replace": "  for (int i = 0; i < 16; i++) { t[i] = CtRomByte(rom, 0x400000L, 0x114C90L + 16L * k + i); t[16 + i] = 0; }   /* MUT */",
           "why": "the glyphs one tile off CC/EE8F's D1:4C80 (each digit drawn as the next): the number is not the cartridge's"
         }
@@ -23869,7 +23869,7 @@
         },
         {
           "file": "src/core/menu/menu_form.c",
-          "find": "  if (!due || !rom || romLen < 0x3FF7D8) return;",
+          "find": "  if (!due || !rom || romLen < ROM_EXCHANGE_WAVE_TBL + 0x7F) return;",
           "replace": "  if (1) return;   /* MUT */",
           "why": "the HDMA reads the table the next main-thread step writes"
         }
@@ -24046,8 +24046,8 @@
         },
         {
           "file": "src/core/menu/menu_tech.c",
-          "find": "  long a = 0x0C0000L + (TECH_RB(0x0C3A09L + techId * 2) | (TECH_RB(0x0C3A0AL + techId * 2) << 8));",
-          "replace": "  long a = 0x0C0000L + (TECH_RB(0x0C3A09L) | (TECH_RB(0x0C3A0AL) << 8)); /* MUT: wrong row */",
+          "find": "  long a = ROM_BANK_CC + (TECH_RB(ROM_TECH_DESC_PTRS + techId * 2) | (TECH_RB(ROM_TECH_DESC_PTRS + 1 + techId * 2) << 8));",
+          "replace": "  long a = ROM_BANK_CC + (TECH_RB(ROM_TECH_DESC_PTRS) | (TECH_RB(0x0C3A0AL) << 8)); /* MUT: wrong row */",
           "why": "C2/BE16's bar reads CC/3A09 + id*2 for the HIGHLIGHTED tech; indexing it by anything else prints another tech's description"
         }
       ],
@@ -24973,7 +24973,7 @@
         },
         {
           "file": "src/core/menu/menu_shop.c",
-          "find": "0x02A644L + i);",
+          "find": "ROM_GEAR_COMPARE_ORDER + i);",
           "replace": "0x02A645L + i);",
           "why": "C2:A644 read one byte along: each stat compared with its neighbour"
         }
@@ -27487,8 +27487,8 @@
         },
         {
           "file": "src/core/battle/battle_ai.c",
-          "find": "  int value = CtRomByte(rom, 0x400000L, (long)(ROM_AI_SCRIPT_BANK + x));                        // AC1E LDA $CC0000,X",
-          "replace": "  int value = CtRomByte(rom, 0x400000L, (long)(ROM_AI_SCRIPT_BANK + x - 1));                    // AC1E LDA $CC0000,X",
+          "find": "  int value = CtRomByte(rom, 0x400000L, (long)(ROM_BANK_CC + x));                        // AC1E LDA $CC0000,X",
+          "replace": "  int value = CtRomByte(rom, 0x400000L, (long)(ROM_BANK_CC + x - 1));                    // AC1E LDA $CC0000,X",
           "why": "the cursor is advanced BEFORE the value is read (AC1A `INX` precedes AC1E). Reading at the old cursor takes the PREVIOUS script byte as the targeting value while still storing the advanced cursor, so $B1D2 agrees and everything downstream of it does not."
         },
         {
@@ -34125,8 +34125,8 @@
         },
         {
           "file": "src/assets/lz.c",
-          "find": "      size_t pe = 0x362220u + (size_t)b3 * 3, pa = 0x3621C0u + (size_t)b3 * 3;",
-          "replace": "      size_t pe = 0x362220u + (size_t)b3 * 3, pa = 0x362220u + (size_t)b3 * 3;   /* MUT: BG3 assembly from the tile table */",
+          "find": "      size_t pe = ROM_TILE_PACKET_PTRS + (size_t)b3 * 3, pa = ROM_BG3_ASSEMBLY_PTRS + (size_t)b3 * 3;",
+          "replace": "      size_t pe = ROM_TILE_PACKET_PTRS + (size_t)b3 * 3, pa = 0x362220u + (size_t)b3 * 3;   /* MUT: BG3 assembly from the tile table */",
           "why": "C0/0A14 reads $F6:21C0, not the tile table C0/6DCF reads: pricing the wrong stream makes loc 01B's load (its byte +2 is $04) the wrong length and the credits before 112 open on the wrong frame."
         }
       ],
@@ -36598,8 +36598,8 @@
         },
         {
           "file": "src/core/battle/battle_effects.c",
-          "find": "    s[o + 1] = CtRomByte(rom, 0x400000L, (long)(ROM_FX_RNG_TBL + ((a + s[0x7C] + 1) & 0xFF)));",
-          "replace": "    s[o + 1] = CtRomByte(rom, 0x400000L, (long)(ROM_FX_RNG_TBL + ((a + s[0x7C]) & 0xFF)));   /* MUT: no carry */",
+          "find": "    s[o + 1] = CtRomByte(rom, 0x400000L, (long)(ROM_FIELD_RNG_TBL + ((a + s[0x7C] + 1) & 0xFF)));",
+          "replace": "    s[o + 1] = CtRomByte(rom, 0x400000L, (long)(ROM_FIELD_RNG_TBL + ((a + s[0x7C]) & 0xFF)));   /* MUT: no carry */",
           "why": "CD/0B16 `ADC $7C` runs with the carry the re-roll's CMP set: the index is one past A + $7C"
         },
         {
@@ -37362,7 +37362,7 @@
         },
         {
           "file": "src/core/battle/battle.c",
-          "find": "    case 0x06: case 0x07: a = 0x115EC2L + (name - 0x06) * 32; break;",
+          "find": "    case 0x06: case 0x07: a = ROM_BRACKET_TILES + (name - 0x06) * 32; break;",
           "replace": "    case 0x06: case 0x07: a = 0x115E82L + (name - 0x06) * 32; break;   /* MUT: the shadow's pair */",
           "why": "CC/E047-E072 uploads D1/5EC2 to VRAM word $0060 = names 06/07 (D1/5E82 is the shadow's, at $0020)"
         },
@@ -38748,7 +38748,7 @@
         },
         {
           "file": "src/core/battle/battle.c",
-          "find": "    for (int x = 0; x < 6; x++) s[BR_CGRAM_LIVE + 346 + x] = CtRomByte(gRom, 0x400000L, (long)(0x1138F2 + x));    // CC/EF16-EF23",
+          "find": "    for (int x = 0; x < 6; x++) s[BR_CGRAM_LIVE + 346 + x] = CtRomByte(gRom, 0x400000L, (long)(ROM_OBJPAL2_TAIL + x));    // CC/EF16-EF23",
           "replace": "    (void)0;                                                           // MUT: no CC/EF16",
           "why": "CC/EF16-EF23 writes colours 13-15 of OBJ row 2 from D1/38F2"
         }
@@ -38809,8 +38809,8 @@
         },
         {
           "file": "src/app/field_scene.c",
-          "find": "    if (s && CtRomByte(rimg, rl, 0x360000L + (long)loc * 14 + 2) == 0xFF) s[FR_NO_BG3_TILESET] = 1;   // (the record: romview.h)",
-          "replace": "    if (s && CtRomByte(rimg, rl, 0x360000L + (long)loc * 14 + 2) == 0xFF) (void)0;   /* MUT: no $01BB */",
+          "find": "    if (s && CtRomByte(rimg, rl, ROM_LOCATION_RECS + (long)loc * 14 + 2) == 0xFF) s[FR_NO_BG3_TILESET] = 1;   // (the record: romview.h)",
+          "replace": "    if (s && CtRomByte(rimg, rl, ROM_LOCATION_RECS + (long)loc * 14 + 2) == 0xFF) (void)0;   /* MUT: no $01BB */",
           "why": "$0BD7 stays 17 at the 087: the Ice Sword's load waits 15 frames and the teardown fades CGRAM $10-$1F up from black"
         },
         {
@@ -38955,7 +38955,7 @@
         },
         {
           "file": "src/core/battle/battle_effects.c",
-          "find": "    long base = h->actCrit ? 0x0D401FL : s[BR_ATTACK_IN_MELEE_RANGE] ? 0x0D401AL : 0x0D4015L;",
+          "find": "    long base = h->actCrit ? ROM_WEAPON_ANIM_CFG_CRIT : s[BR_ATTACK_IN_MELEE_RANGE] ? ROM_WEAPON_ANIM_CFG_CLOSE : ROM_WEAPON_ANIM_CFG_FAR;",
           "replace": "    long base = h->actCrit ? 0x0D401AL : s[BR_ATTACK_IN_MELEE_RANGE] ? 0x0D401AL : 0x0D4015L;   // MUT: the crit stages the close record",
           "why": "C1/435B `LDA $AE9B / BPL`: a crit stages CD/401F. For Crono's weapon 01 the three records are the same bytes; Marle's bow 11 is not (far = crit 0A 0E 05 14 02, close 2C 30 0F 00 03), so her crit's bolt reads it"
         },
@@ -39094,8 +39094,8 @@
         },
         {
           "file": "src/core/battle/battle_effects.c",
-          "find": "    long base = h->actCrit ? 0x0D401FL : s[BR_ATTACK_IN_MELEE_RANGE] ? 0x0D401AL : 0x0D4015L;",
-          "replace": "    long base = h->actCrit ? 0x0D401FL : 0x0D401AL;                   // MUT: a far shot stages the close record",
+          "find": "    long base = h->actCrit ? ROM_WEAPON_ANIM_CFG_CRIT : s[BR_ATTACK_IN_MELEE_RANGE] ? ROM_WEAPON_ANIM_CFG_CLOSE : ROM_WEAPON_ANIM_CFG_FAR;",
+          "replace": "    long base = h->actCrit ? ROM_WEAPON_ANIM_CFG_CRIT : 0x0D401AL;                   // MUT: a far shot stages the close record",
           "why": "C1/4394 `LDA $9930 / BNE`: a far attack stages CD/4015 -- for Marle's bow 11 not the close record's 2C 30 0F 00 03, which would time her bolt otherwise"
         }
       ],
@@ -41245,8 +41245,8 @@
       "mutations": [
         {
           "file": "src/render/battle_draw.c",
-          "find": "  const uint8_t* winTiles = CtRomPtr(rom, romLen, 0x3F9E10L + (long)(mem[BR_CONFIG_CURSOR_MEMORY] & 7) * 0x280, 0x280);   // C0/6E5C's source",
-          "replace": "  const uint8_t* winTiles = CtRomPtr(rom, romLen, 0x3F9E10L + (long)0 * 0x280, 0x280);   // C0/6E5C's source   /* MUT: colour 0's tiles always */",
+          "find": "  const uint8_t* winTiles = CtRomPtr(rom, romLen, ROM_WINDOW_TILES + (long)(mem[BR_CONFIG_CURSOR_MEMORY] & 7) * 0x280, 0x280);   // C0/6E5C's source",
+          "replace": "  const uint8_t* winTiles = CtRomPtr(rom, romLen, ROM_WINDOW_TILES + (long)0 * 0x280, 0x280);   // C0/6E5C's source   /* MUT: colour 0's tiles always */",
           "why": "the window tiles of colour 0 whatever $2991 says: the old bake's dither and bevels under the other colours' palette"
         },
         {
@@ -41526,7 +41526,7 @@
         },
         {
           "file": "src/render/menu_equip_pic.c",
-          "find": "  int x = CtRomByte(h->rom, 0x400000L, (long)(0x2A2C6 + id));",
+          "find": "  int x = CtRomByte(h->rom, 0x400000L, (long)(ROM_EQUIP_PLAQUE_INDEX + id));",
           "replace": "  int x = 0;   // MUT: everyone is Lightning",
           "why": "C2:A2C6 ignored: Lucca's Fire plaque becomes Crono's Lightning"
         },
@@ -41815,7 +41815,7 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "    if (!rp || rlp <= 0x3FCEBA + nx || (CtRomByte(rp, rlp, 0x3FCEBA + nx) & 0x80)) {   // the run's FF: nothing drawn",
+          "find": "    if (!rp || rlp <= ROM_POPUP_BOUNCE + nx || (CtRomByte(rp, rlp, ROM_POPUP_BOUNCE + nx) & 0x80)) {   // the run's FF: nothing drawn",
           "replace": "    if (1 || !rp) {   // MUT: no wait",
           "why": "C2/8F55 without its wait on C2/9016: the Tonic is consumed and the panels redrawn on the frame after the A, the number gone"
         },
@@ -43334,7 +43334,7 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "        fm->menuItemPopPal = 0x3FCBACL; fm->menuItemTabX = tabX;",
+          "find": "        fm->menuItemPopPal = ROM_TAB_POPUP_COLOURS; fm->menuItemTabX = tabX;",
           "replace": "                  fm->menuItemPopPal = 0x3FCB9CL; fm->menuItemTabX = tabX;   // MUT",
           "why": "the pop-up in a restore's colours (C2/8F55's FF/CB9C) instead of C2/B2A7's FF/CBAC"
         },
@@ -43352,7 +43352,7 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "        fm->menuItemPopPal = 0x3FCBACL; fm->menuItemTabX = tabX;",
+          "find": "        fm->menuItemPopPal = ROM_TAB_POPUP_COLOURS; fm->menuItemTabX = tabX;",
           "replace": "                  fm->menuItemPopPal = 0x3FCBACL; fm->menuItemTabX = 0; CtMenuItemTabApply(trom, trl, fm->s7, fm->menuItemTgt, tabX);   // MUT",
           "why": "the stat on the A frame (the old port) instead of after C2/9016's task, at C2/B31C's frame"
         }
@@ -43387,7 +43387,7 @@
       "mutations": [
         {
           "file": "src/core/menu/menu.c",
-          "find": "  int o = 0x0B + CtRomByte(rom, 0x400000L, (long)(0x3FCF2BL + x));",
+          "find": "  int o = 0x0B + CtRomByte(rom, 0x400000L, (long)(ROM_TAB_STAT_OFS + x));",
           "replace": "  int o = 0x0B;   // MUT",
           "why": "FF:CF2B ignored: every Tab raises Power"
         }
@@ -43422,8 +43422,8 @@
       "mutations": [
         {
           "file": "src/core/menu/menu.c",
-          "find": "  return sh[0x0B + CtRomByte(rom, 0x400000L, (long)(0x3FCF2BL + x))] < CtRomByte(rom, 0x400000L, (long)(0x3FCF32L + x)) ? 2 : 0;    // C2/B293-B2A3",
-          "replace": "  return sh[0x0B + CtRomByte(rom, 0x400000L, (long)(0x3FCF2BL + x))] <= CtRomByte(rom, 0x400000L, (long)(0x3FCF32L + x)) ? 2 : 0;    // MUT",
+          "find": "  return sh[0x0B + CtRomByte(rom, 0x400000L, (long)(ROM_TAB_STAT_OFS + x))] < CtRomByte(rom, 0x400000L, (long)(ROM_TAB_STAT_CAPS + x)) ? 2 : 0;    // C2/B293-B2A3",
+          "replace": "  return sh[0x0B + CtRomByte(rom, 0x400000L, (long)(ROM_TAB_STAT_OFS + x))] <= CtRomByte(rom, 0x400000L, (long)(0x3FCF32L + x)) ? 2 : 0;    // MUT",
           "why": "C2/B29B's BCS read as BCC-or-equal: a Tab at its cap still used"
         },
         {
@@ -43656,8 +43656,8 @@
         },
         {
           "file": "src/core/menu/menu_save.c",
-          "find": "      v_ = (base & 0xFF00) | ((CtRomByte(rom, 0x400000L, (long)(0x2EEF5L + 4 * ((r - 1) & 3) + ((c - 1) & 3))) + (base & 0xFF)) & 0xFF);",
-          "replace": "      v_ = (base & 0xFF00) | ((CtRomByte(rom, 0x400000L, (long)(0x2EEF5L)) + (base & 0xFF)) & 0xFF);   // MUT",
+          "find": "      v_ = (base & 0xFF00) | ((CtRomByte(rom, 0x400000L, (long)(ROM_WINDOW_CELL_PATTERN + 4 * ((r - 1) & 3) + ((c - 1) & 3))) + (base & 0xFF)) & 0xFF);",
+          "replace": "      v_ = (base & 0xFF00) | ((CtRomByte(rom, 0x400000L, (long)(ROM_WINDOW_CELL_PATTERN)) + (base & 0xFF)) & 0xFF);   // MUT",
           "why": "C2/EE7F's fill pattern (C2:EEF5) reduced to one tile"
         },
         {
@@ -44909,7 +44909,7 @@
       "mutations": [
         {
           "file": "src/render/menu_save_pic.c",
-          "find": "  if (h->rom && h->romLen > 0x3FC391L + 32 && CtRomByte(h->rom, 0x400000L, 0x3FC391L + 0x13) == 0x04)",
+          "find": "  if (h->rom && h->romLen > ROM_ERASE_PROMPT_PROGRAM + 32 && CtRomByte(h->rom, 0x400000L, ROM_ERASE_PROMPT_PROGRAM + 0x13) == 0x04)",
           "replace": "  if (0)",
           "why": "the window is not drawn, as when FF:C391 was not in the data."
         }
@@ -45180,7 +45180,7 @@
       "mutations": [
         {
           "file": "src/core/menu/menu_config.c",
-          "find": "      if (((unsigned)mnuRom(0x3FD562L + c * 2) | ((unsigned)mnuRom(0x3FD563L + c * 2) << 8)) == want) {\n",
+          "find": "      if (((unsigned)mnuRom(ROM_CFG_BAR_ICONS + c * 2) | ((unsigned)mnuRom(ROM_CFG_BAR_ICONS + 1 + c * 2) << 8)) == want) {\n",
           "replace": "      if (c == bar) {   // MUT\n",
           "why": "the bar icon by the cell number (the port's old `bar < 10`): no icon on the strips"
         },
@@ -46060,8 +46060,8 @@
         },
         {
           "file": "src/core/menu/menu.c",
-          "find": "  long nd = 0x3FB7FBL + 6L * (row & 1);",
-          "replace": "  long nd = 0x3FB7FBL;   /* MUT */",
+          "find": "  long nd = ROM_ATBSEL_NAV + 6L * (row & 1);",
+          "replace": "  long nd = ROM_ATBSEL_NAV;   /* MUT */",
           "why": "the hand always at the graph's first node: WAIT's hand on ACTIVE"
         },
         {
@@ -49980,7 +49980,7 @@
         },
         {
           "file": "src/core/battle/battle_hud.c",
-          "find": "    for (int i = 0; i < 11; i++) s[BR_NAME_BUFFER + i] = (uint8_t)bsRom8(ROM_BS_CC(0x15C4) + v * 11 + i);   // MVN $7E,$CC",
+          "find": "    for (int i = 0; i < 11; i++) s[BR_NAME_BUFFER + i] = (uint8_t)bsRom8((long)ROM_TECH_NAMES + v * 11 + i);   // MVN $7E,$CC",
           "replace": "    for (int i = 0; i < 11; i++) { int ch = bsRom8(ROM_BS_CC(0x15C4) + v * 11 + i); s[BR_NAME_BUFFER + i] = (uint8_t)(ch == 0x2F ? 0xFF : ch); }",
           "why": "the element icon 0x2F dropped from the names: no star before 'Lightning'"
         }
@@ -50750,14 +50750,14 @@
         },
         {
           "file": "src/core/battle/battle_command.c",
-          "find": "        for (int i = 0; i < 0x180; i++) s[BR_STRIP_FRAME + i] = (uint8_t)bsRom8(ROM_BS_D1(0x5BD0) + i);   // C1/1306-1313: its frames",
+          "find": "        for (int i = 0; i < 0x180; i++) s[BR_STRIP_FRAME + i] = (uint8_t)bsRom8(ROM_ITEM_FRAME_MAP + i);   // C1/1306-1313: its frames",
           "replace": "        for (int i = 0; i < 0x180; i++) s[BR_STRIP_FRAME + i] = (uint8_t)bsRom8(ROM_BS_D1(0x5A50) + i);",
           "why": "the item list under the Tech list's frames ($D1:5A50) instead of its own one window ($D1:5BD0, C1/1308)"
         },
         {
           "file": "src/core/battle/battle_hud.c",
-          "find": "    X = bsRom16(ROM_BS_CC(0xFAE9) + ((s[BR_ITEM_CURSOR] << 1) & 0xFF));       // C1/193E-1946",
-          "replace": "    X = bsRom16(ROM_BS_CC(0xFAE9) + ((0 << 1) & 0xFF));",
+          "find": "    X = bsRom16(ROM_ITEM_HAND_POS + ((s[BR_ITEM_CURSOR] << 1) & 0xFF));       // C1/193E-1946",
+          "replace": "    X = bsRom16(ROM_ITEM_HAND_POS + ((0 << 1) & 0xFF));",
           "why": "the item list's hand always on its first row (CC/FAE9[$95E5])"
         }
       ],
@@ -53054,7 +53054,7 @@
         },
         {
           "file": "src/core/world/world_vehicle.c",
-          "find": "tiles[y + 0x20] = owRB(0x027C28 + k);",
+          "find": "tiles[y + 0x20] = owRB(ROM_OMEN_LIGHT_TILES + k);",
           "replace": "tiles[y + 0x20] = 0;   /* MUT */",
           "why": "C2/7BD8: the light's tiles, from C2:7C28"
         },
@@ -53930,7 +53930,7 @@
         },
         {
           "file": "src/core/room/move.c",
-          "find": "  int rec = ctLoaderWalk(r, rom, romLen, idx, id, 0x24F000, 5);",
+          "find": "  int rec = ctLoaderWalk(r, rom, romLen, idx, id, ROM_PC_SPRITE_RECS, 5);",
           "replace": "  int rec = ctLoaderWalk(r, rom, romLen, idx, 0, 0x24F000, 5);   /* MUT: every PC takes Crono's record */",
           "why": "C0/449B walks to the character's own record at $E4:F000: with record 0 Marle (the lead after the Ocean Palace) has Crono's graphics, frames and palette"
         }
@@ -58755,7 +58755,7 @@
         },
         {
           "file": "src/core/battle/battle_walk.c",
-          "find": "          for (int b = 0; b < 32; b++) s[(dst + b) & 0xFFFF] = CtRomByte(gRom, 0x400000L, (long)(0x00FD00 + btBus(s, sheetBank, src + b)));",
+          "find": "          for (int b = 0; b < 32; b++) s[(dst + b) & 0xFFFF] = CtRomByte(gRom, 0x400000L, (long)(ROM_BIT_REVERSE + btBus(s, sheetBank, src + b)));",
           "replace": "          for (int b = 0; b < 32; b++) s[(dst + b) & 0xFFFF] = btBus(s, sheetBank, src + b);   /* MUT: no C0:FD00 flip */",
           "why": "the gather C1/1C4A copies a bit-14 cell through C0:FD00 (C1/1DD3): a flipped enemy cell in the WRAM sprite mirror"
         },
@@ -58985,8 +58985,8 @@
         },
         {
           "file": "src/core/battle/battle.c",
-          "find": "    int pidx = CtRomByte(gRom, gRomLen, (long)(0x240000) + (long)((0xF603 + t) & 0xFFFF)), ridx = CtRomByte(gRom, gRomLen, (long)(0x240000) + (long)((0xF601 + t) & 0xFFFF));",
-          "replace": "    int pidx = CtRomByte(gRom, gRomLen, (long)(0x240000) + (long)((0xF601 + t) & 0xFFFF)), ridx = CtRomByte(gRom, gRomLen, (long)(0x240000) + (long)((0xF603 + t) & 0xFFFF));   /* MUT: the two indices swapped */",
+          "find": "    int pidx = CtRomByte(gRom, gRomLen, (long)(ROM_BANK_E4) + (long)((0xF603 + t) & 0xFFFF)), ridx = CtRomByte(gRom, gRomLen, (long)(ROM_BANK_E4) + (long)((0xF601 + t) & 0xFFFF));",
+          "replace": "    int pidx = CtRomByte(gRom, gRomLen, (long)(ROM_BANK_E4) + (long)((0xF601 + t) & 0xFFFF)), ridx = CtRomByte(gRom, gRomLen, (long)(0x240000) + (long)((0xF603 + t) & 0xFFFF));   /* MUT: the two indices swapped */",
           "why": "CC/EAE0 / EAE9: E4:F603 of the enemy's 10-byte record picks its pose/dwell tables (E4:2600 / 2800), E4:F601 its assembly records (E4:2300, three bytes each)"
         }
       ]
@@ -71906,8 +71906,8 @@
         },
         {
           "file": "src/core/battle/battle_effects.c",
-          "find": "(long)(0x11ECDB + ((n * 4 + k) & 0xFFFF)));",
-          "replace": "(long)(0x11ECDB + ((n * 4 + (k ^ 1)) & 0xFFFF)));   /* MUT */",
+          "find": "(long)(ROM_ERA_BG_TILE_PACKETS + ((n * 4 + k) & 0xFFFF)));",
+          "replace": "(long)(ROM_ERA_BG_TILE_PACKETS + ((n * 4 + (k ^ 1)) & 0xFFFF)));   /* MUT */",
           "why": "D1/ED0B reads the era's four packets in order from D1:ECDB + era * 4"
         }
       ]
@@ -77242,7 +77242,7 @@
         },
         {
           "file": "src/audio/audio.c",
-          "find": "  if ((mem7E[FR_SOUND_DRIVER_READY] & 0x80) && cmd >= 0x30 && cmd < 0x40 && a->rom && 0x70A98L + 64 <= a->romLen) {",
+          "find": "  if ((mem7E[FR_SOUND_DRIVER_READY] & 0x80) && cmd >= 0x30 && cmd < 0x40 && a->rom && ROM_SND_COMMAND_MACROS + 64 <= a->romLen) {",
           "replace": "  if (0) {   /* MUT: $30-$3F dropped */",
           "why": "C7/017D `CMP #40 / BCS / JMP 071D`: without the macro the command does nothing"
         }
@@ -78023,8 +78023,8 @@
         },
         {
           "file": "src/core/battle/battle.c",
-          "find": "    s[e] = (uint8_t)(ox + CtRomByte(rom, 0x400000L, 0x0CF5C4L + blanks * 4 + k));",
-          "replace": "    s[e] = (uint8_t)(ox + CtRomByte(rom, 0x400000L, 0x0CF5C4L + blanks * 4 + k) + 1);   /* MUT */",
+          "find": "    s[e] = (uint8_t)(ox + CtRomByte(rom, 0x400000L, ROM_POPUP_DIGIT_X + blanks * 4 + k));",
+          "replace": "    s[e] = (uint8_t)(ox + CtRomByte(rom, 0x400000L, ROM_POPUP_DIGIT_X + blanks * 4 + k) + 1);   /* MUT */",
           "why": "C1/5C0C-5C11: each digit's X is the origin + CC:F5C4[blanks * 4 + k]; one pixel off must show on every number frame"
         }
       ],
@@ -78175,14 +78175,14 @@
         },
         {
           "file": "src/render/battle_draw.c",
-          "find": "battleObjShip(mem, 0, 0x115EC2L, 0x0060, 0x40);",
+          "find": "battleObjShip(mem, 0, ROM_BRACKET_TILES, 0x0060, 0x40);",
           "replace": "battleObjShip(mem, 0, 0x115E82L, 0x0060, 0x40);   /* MUT */",
           "why": "the boot step 1's bracket corner (CC/E047, D1/5EC2 -> $0060) from the shadow's source: bracket must fall"
         },
         {
           "file": "src/render/battle_draw.c",
-          "find": "battleObjShip(mem, 0, 0x115E82L, 0x0020, 0x40);",
-          "replace": "battleObjShip(mem, 0, 0x115E82L, 0x0040, 0x40);   /* MUT */",
+          "find": "battleObjShip(mem, 0, ROM_BATTLE_SHADOW_TILE, 0x0020, 0x40);",
+          "replace": "battleObjShip(mem, 0, ROM_BATTLE_SHADOW_TILE, 0x0040, 0x40);   /* MUT */",
           "why": "the boot step 1's shadow (CC/E076, D1/5E82 -> $0020) a tile off: shadow must fall"
         },
         {
@@ -79122,8 +79122,8 @@
       "mutations": [
         {
           "file": "src/render/tile_ids.c",
-          "find": "0x11ECDBL + era * 4L + k, 1);",
-          "replace": "0x11ECDBL + era * 4L + (k ^ 1), 1);   /* MUT */",
+          "find": "ROM_ERA_BG_TILE_PACKETS + era * 4L + k, 1);",
+          "replace": "ROM_ERA_BG_TILE_PACKETS + era * 4L + (k ^ 1), 1);   /* MUT */",
           "why": "D1/ED0B reads the packet of each quarter of the characters in order from D1:ECDB + era * 4."
         },
         {

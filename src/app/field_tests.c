@@ -1,5 +1,6 @@
 // field.c main()'s frame-loop blocks for the test drives (field_tests.h). Moved out of field.c unchanged
 // (docs/ROADMAP.md D8).
+#include "rom_tables.h"
 #include "rom_verify.h"
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)
 #include "SDL.h"
@@ -453,11 +454,11 @@ int fieldModeRenderWram(FieldMain* fm, const char* rw) {
   // A seed whose counter is not a running one (a pre-battle image) is left as it is.
   { long rl = 0; const uint8_t* rr0 = CtBattleRom(&rl);
     int a = w[0xA4EF];
-    if (rr0 && a < 0x3E && rl > 0x115980 + 2 * 0x3E) {
+    if (rr0 && a < 0x3E && rl > ROM_BRACKET_PULSE_TBL + 2 * 0x3E) {
       int m = w[0xA101] ? (w[0x9F46] ^ 0x08) : w[0x9F46];
       int c = ((m & 0x08) ? 0x1BC : 0x13C);                   // $23BC / $233C in the page
       int pa = (a == 0) ? 0x3D : a - 1;
-      hh.fxCgram[c] = CtRomByte(rr0, 0x400000L, (long)(0x115980 + pa * 2)); hh.fxCgram[c + 1] = CtRomByte(rr0, 0x400000L, (long)(0x115980 + pa * 2 + 1));
+      hh.fxCgram[c] = CtRomByte(rr0, 0x400000L, (long)((int)ROM_BRACKET_PULSE_TBL + pa * 2)); hh.fxCgram[c + 1] = CtRomByte(rr0, 0x400000L, (long)((int)ROM_BRACKET_PULSE_TBL + pa * 2 + 1));
     } }
   hh.fxKnockTarget = -1; hh.mvPendAtk = -1; hh.fxAtkPose = -1;   // inert action state (mvInited=0 -> the
                                                                  //   general enemy render reads the seed's
@@ -601,7 +602,7 @@ int fieldModeRenderWram(FieldMain* fm, const char* rw) {
     // 0x00 / Lucca 0x05 / Frog 0x08; Marle's 0x0F is her separate ranged path).
     int fac = CtBattlePcFacing(w, NULL, k);   // entry law from the staged feet (no host)
     int stance = pcStanceIdx(cid, fac);
-    int sel = (cid == 1) ? 0x0F : (rrom ? CtRomByte(rrom, 0x400000L, (long)(0x0D4007 + cid)) : -1);
+    int sel = (cid == 1) ? 0x0F : (rrom ? CtRomByte(rrom, 0x400000L, (long)((int)ROM_NORMAL_ANIM_TBL + cid)) : -1);
     printf("renderwram: seat%d cid=%d hp=%d mp=%d namePal=%d pose=$%02X facing=%d stanceIdx=$%02X sel=$%02X\n",
            k, cid, hp, mp, npal, w[0x9907 + k], fac, stance & 0xFF, sel & 0xFF);
   }
@@ -616,10 +617,10 @@ int fieldModeRenderWram(FieldMain* fm, const char* rw) {
   for (int slot = 0; slot < 8; slot++) {
     const uint8_t* e = w + 0x29BF + slot * 12;
     int eid = e[5]; if (eid == 0xFF || e[6] != 0) continue;    // FF = empty high-slot; +6!=0 = not staged
-    int ehp = rrom ? (CtRomByte(rrom, 0x400000L, (long)(0x0C4700 + eid * 23)) | (CtRomByte(rrom, 0x400000L, (long)(0x0C4700 + eid * 23 + 1)) << 8)) : -1;
-    const uint8_t* rw2 = rrom ? CtRomPtr(rrom, 0x400000L, 0x0C5E00 + (long)eid * 7, 7) : 0;
-    const uint8_t* as2 = rrom ? CtRomPtr(rrom, 0x400000L, 0x24F600 + (long)eid * 10, 10) : 0;
-    int aip = rrom ? (CtRomByte(rrom, 0x400000L, (long)(0x0C8B08 + eid * 2)) | (CtRomByte(rrom, 0x400000L, (long)(0x0C8B08 + eid * 2 + 1)) << 8)) : -1;
+    int ehp = rrom ? (CtRomByte(rrom, 0x400000L, (long)((int)ROM_ENEMY_STATS + eid * 23)) | (CtRomByte(rrom, 0x400000L, (long)((int)ROM_ENEMY_STATS + eid * 23 + 1)) << 8)) : -1;
+    const uint8_t* rw2 = rrom ? CtRomPtr(rrom, 0x400000L, ROM_REWARD_TBL + (long)eid * 7, 7) : 0;
+    const uint8_t* as2 = rrom ? CtRomPtr(rrom, 0x400000L, ROM_FIELD_RECS + (long)eid * 10, 10) : 0;
+    int aip = rrom ? (CtRomByte(rrom, 0x400000L, (long)((int)ROM_AI_PTR_TABLE + eid * 2)) | (CtRomByte(rrom, 0x400000L, (long)((int)ROM_AI_PTR_TABLE + eid * 2 + 1)) << 8)) : -1;
     char enm[16] = ""; CtBattleEnemyName(eid, enm, sizeof enm);
     // the general-render resolution for this slot (battle_facing_engine.md sec. 5): seed mode/facing ->
     // idle window rest pose (the $97D9 cursor-0 law). ded= the id has a dedicated renderer instead.
@@ -634,8 +635,8 @@ int fieldModeRenderWram(FieldMain* fm, const char* rw) {
     printf("renderwram: enemy slot%d id=$%02X rel=(%d,%d) prio=%d HP=%d dissolve=%d XP=%d G=%d TP=%d ai=$CC%04X ai0=%02X%02X%02X%02X name='%s'%s\n",
            slot, eid, e[0], e[1], e[4], ehp, as2 ? as2[4] : -1,
            rw2 ? (rw2[0] | (rw2[1] << 8)) : -1, rw2 ? (rw2[2] | (rw2[3] << 8)) : -1, rw2 ? rw2[6] : -1,
-           aip & 0xFFFF, rrom ? CtRomByte(rrom, 0x400000L, (long)(0x0C0000 + (aip & 0xFFFF))) : 0, rrom ? CtRomByte(rrom, 0x400000L, (long)(0x0C0000 + (aip & 0xFFFF) + 1)) : 0,
-           rrom ? CtRomByte(rrom, 0x400000L, (long)(0x0C0000 + (aip & 0xFFFF) + 2)) : 0, rrom ? CtRomByte(rrom, 0x400000L, (long)(0x0C0000 + (aip & 0xFFFF) + 3)) : 0, enm, gen);
+           aip & 0xFFFF, rrom ? CtRomByte(rrom, 0x400000L, (long)(ROM_BANK_CC + (aip & 0xFFFF))) : 0, rrom ? CtRomByte(rrom, 0x400000L, (long)(ROM_BANK_CC + (aip & 0xFFFF) + 1)) : 0,
+           rrom ? CtRomByte(rrom, 0x400000L, (long)(ROM_BANK_CC + (aip & 0xFFFF) + 2)) : 0, rrom ? CtRomByte(rrom, 0x400000L, (long)(ROM_BANK_CC + (aip & 0xFFFF) + 3)) : 0, enm, gen);
   }
   uint32_t rfnv = 2166136261u;
   for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) rfnv = (rfnv ^ rfb[i]) * 16777619u;
@@ -790,7 +791,7 @@ int fieldModeMapBuildTest(void) {
   memset(base + 0x3000, 0xA5, 0x10000 - 0x3000);          // (what a stream that runs past its image reads: C0/A5F0's `LDA $2180`)
   int same = 0, differ = 0, lost = 0, noBg3 = 0, whole = 0, scrolls = 0, math = 0;
   for (int loc = 0; loc < 512; loc++) {
-    const long rec = 0x360000L + (long)loc * 14;
+    const long rec = ROM_LOCATION_RECS + (long)loc * 14;
     base[MR_FIELD_LOCATION] = (uint8_t)loc; base[MR_FIELD_LOCATION + 1] = (uint8_t)(loc >> 8);
     base[FR_LOCATION_RECORD] = (uint8_t)(loc * 14); base[FR_LOCATION_RECORD + 1] = (uint8_t)((loc * 14) >> 8);
     base[FR_NO_BG3_TILESET] = CtRomByte(rom, rl, rec + 2) == 0xFF;

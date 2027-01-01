@@ -1,5 +1,6 @@
 // field.c main()'s frame-loop blocks around the X menu (field_menuloop.h). Moved out of field.c unchanged
 // (docs/ROADMAP.md D8).
+#include "rom_tables.h"
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)
 #include "SDL.h"
 #include <stdio.h>
@@ -729,7 +730,7 @@ void fieldMenuFrame(FieldMain* fm) {
     fm->s7[MR_PPU_SHADOW_TM] = 0x17;                                 // C2/C7D5
     { long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
       CtMenuExchWaveInit(fm->s7, rom, rl);                 // C2/CE86 (FF/F677) and C2/CE9D: BG3's wave
-      if (!fm->inWorld) fieldRingMenuExchChars(fm->s7, rom && rl >= 0x3FF7D8);   // C2/CE8A's CE96
+      if (!fm->inWorld) fieldRingMenuExchChars(fm->s7, rom && rl >= ROM_EXCHANGE_WAVE_TBL + 0x7F);   // C2/CE8A's CE96
       CtMenuExchWaveTick(fm->s7, rom, rl);                 // C2/CECE's first FF/F716 (at P)
       fm->menuExchFig = 1;                             // block 7's tiles uploaded ($8240, 7E:9693)
       fm->menuExchWaveP = fm->frameNo; }

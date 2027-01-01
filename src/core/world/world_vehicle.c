@@ -1,4 +1,5 @@
 // world_vehicle.c -- boarding and leaving a vehicle ($027E 4 / 5), out of world.c (D8).
+#include "rom_tables.h"
 #include "world.h"
 #include "ct_owobj.h"   // the ambient-object block ABI (offsets/class shared with field.c)
 #include "romview.h"  // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE): every read of g_owRom goes through it
@@ -290,7 +291,7 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr) {
     memset(tiles + 0x100, 0xFF, 0x40);
     unsigned y = 0;
     for (unsigned k = 0; k < 0x20; k++) {
-      tiles[y] = tiles[y + 0x20] = owRB(0x027C28 + k);
+      tiles[y] = tiles[y + 0x20] = owRB(ROM_OMEN_LIGHT_TILES + k);
       y += 2;
       if (!(y & 0x0F)) y += 0x30;
     }
@@ -344,7 +345,7 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr) {
   } else if (addr == 0x7598) {                     // launch velocity from the ROM table
     int i = (obRnd(ram) & 0x0F) * 8;
     // (C2/75A6-75BB `LDA $C6F640,X` .. read the ROM; the $7F:E100 copy is the harness's staging, as obRnd's)
-    if (g_owRom || CtRomViewHas(0x06F640)) { for (int k = 0; k < 8; k++) B[OWOBJ_VELXF + k] = owRB(0x06F640 + i + k); }
+    if (g_owRom || CtRomViewHas(ROM_WORLD_LAUNCH_VELOCITIES)) { for (int k = 0; k < 8; k++) B[OWOBJ_VELXF + k] = owRB(ROM_WORLD_LAUNCH_VELOCITIES + i + k); }
     else { const uint8_t* t = ram + 0x1E100 + i;
       memcpy(B + OWOBJ_VELXF, t, 8); }                    // velXfrac/velXint/velYfrac/velYint
   } else if (addr == 0x79E0) {

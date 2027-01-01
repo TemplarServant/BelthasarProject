@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "rom_tables.h"
 #include "battle_ram.h"
 #include "romview.h"
 #include "battle.h"
@@ -41,8 +42,8 @@ void battleBootB555(uint8_t* s) {
       unsigned b = 0x5E2D + (unsigned)seat * 0x80;
       if (s[b + grant[g][0]] != 0x01) continue;                    // `LDA $5E77 / CMP #01 / BNE`
       int x = s[b + grant[g][1]] * 3;                              // `LDA $5E76 / ASL / ADC $5E76 / TAX` (8-bit)
-      int y = CtRomByte(rom, 0x400000L, (long)(0x0C2A05 + (x & 0xFF)));
-      s[(b + y) & 0xFFFF] |= CtRomByte(rom, 0x400000L, (long)(0x0C2A06 + (x & 0xFF)));   // `LDA $5E2D,Y / ORA / STA`
+      int y = CtRomByte(rom, 0x400000L, (long)(ROM_EXTRA_EFFECT_TBL + (x & 0xFF)));
+      s[(b + y) & 0xFFFF] |= CtRomByte(rom, 0x400000L, (long)(ROM_EXTRA_EFFECT_TBL + 1 + (x & 0xFF)));   // `LDA $5E2D,Y / ORA / STA`
     }
 }
 // C1/FD27-FD38: the three seats' max HP words (block +$05) kept in $B316/$B318/$B31A -- C1/83BB (the victory) and C1/8425
