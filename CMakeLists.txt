@@ -119,6 +119,7 @@ set(CT_SRC_WORLD
   src/core/world/world_epoch.c
   src/core/world/world_lead.c
   src/core/world/world_load.c
+  src/core/world/world_run.c
   src/core/world/world_map.c
   src/core/world/world_vehicle.c)
 # src/core/stages: The sequence stages (disasm/notes/sequence_table.md) and the title.

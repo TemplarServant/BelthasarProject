@@ -455,7 +455,7 @@ void fieldColdResetFrame(FieldMain* fm) {
     uint8_t* cw = fieldColdInit(fm->audio, fm->coldResetWhy, fm->frameNo, &fm->coldResetCyc, &fm->coldResetWall);
     fm->coldResetHold = 1; fm->fadeBri = 0;
     fieldMenuAbandon(fm);                              // (the reset left a menu: its visit does not come back)
-    fieldWorldAbandon(fm);                             // (...nor the world map's, the time gauge's, an exit's)
+    worldRunAbandon(&fm->ow);                             // (...nor the world map's, the time gauge's, an exit's)
     fieldVisitsAbandon(fm);                            // (...nor a fight's, a stage's, a gate's, a room change's)
     // C0/0066 `LDX $0100` -- a field location, since the clear left it 0: the reboot handler's own field arm
     // (`if (rebootReq)`), taken here because that handler has already run this frame. The reset's CPU time is owed

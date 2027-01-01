@@ -53,7 +53,7 @@
   "field_tilecopy.c": 1,
   "field_wide.c": 2,
   "field_window.c": 11,
-  "field_worldloop.c": 13,
+  "field_worldloop.c": 5,
   "host_world.c": 7,
   "lz.c": 16,
   "menu.c": 2,
@@ -85,6 +85,7 @@
   "world_epoch.c": 4,
   "world_load.c": 58,
   "world_map.c": 4,
+  "world_run.c": 8,
   "world_vehicle.c": 5
  }
 }

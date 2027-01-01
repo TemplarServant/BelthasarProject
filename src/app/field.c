@@ -1610,12 +1610,10 @@ static int fieldOptionsModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
 // (FieldMain, main()'s state: field_main.h)
 static FieldMain g_fieldMain;
 
-// main()'s C0/011B save block and the overworld stash's six blocks, at file scope so the frame loop's blocks
+// main()'s C0/011B save block, at file scope so the frame loop's blocks
 // (fieldWorldFrame) reach them; main() still clears mSave at its start, as before.
 FieldSaveBlock mSave;                   // the C0/011B save block (FieldSaveBlock: field_main.h)
 void fieldMSaveClear(void) { memset(&mSave, 0, sizeof mSave); }   // (main()'s clear at its start, from fieldStateInit)
-const FieldOwStash kOwStash[6] = {
-  { 0x0000, 0x00F0 }, { 0x0700, 0x1700 }, { 0xB000, 0x0508 }, { 0x4000, 0x3000 }, { 0x7200, 0x0C00 }, { 0x7E00, 0x0800 } };
 int16_t arenaD[CAMH * 4]; uint8_t arenaRow[CAMH];   // main() frame loop: the fight's per-row scroll records (D8)
 const int FADE_STEP = 1;   // main(): brightness levels per frame of the fade (see fadeBri there)
 CtTitleIntro titleIntro;   // main(): the title's intro stage (file scope since the loop's blocks moved out, D8)
@@ -2047,7 +2045,7 @@ int main(int argc, char** argv) {
     fm->coldResetReq = 0; fm->coldResetWhy = "";
     fm->loadAtTop = (fm->fade == 3);                     // the frame began inside a load (the NMI off: C2/851B's reset gate)
     fm->padTap = 0;                                  // the pad buttons this frame's events pressed (field_nmi.c)
-    fm->owEnterReq = 0;                              // C2/3577 -> C2/35E5 this frame: the lead's input frame read A held
+    fm->ow.enterReq = 0;                              // C2/3577 -> C2/35E5 this frame: the lead's input frame read A held
     fm->battleEndReq = 0;                            // F8 this frame = the C1/8357 controller-2 debug instant-end
     fm->loadFadeEntry = 0;                           // this frame is C0/2848's `JSR C0/286C` entry frame (a
                                                      // pipeline frame with no C0/00BF in it -> no VM tick)
@@ -2265,7 +2263,7 @@ int main(int argc, char** argv) {
     // C0/19C7-19CE `LDA #05 / JSL C2/8000`: mode 5, screen $07. On the overworld the lead's poll writes `$027C = 9`
     // (C2/3605-3614) and the dispatch C2/23DB sends 9 to C2/251E, whose C2/2545-2552 picks mode 5 for it: the overworld's
     // fade and stash, no C0/011B and no $0407 (menuExchOn 3). menu2_form_screen.md.
-    if (fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->owMainBusy && fm->menuPhase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind) {
+    if (fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->ow.mainBusy && fm->menuPhase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind) {
       fm->menuPhase = 1; fm->menuT = 1; fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;   // (1: the pass before stored the 9)
       CtWorldSpawnVm(fm->s7, 0xC2, 0x2EC1);                    // C2/2522-2527, after that pass
       if (getenv("CT_SHOPTRACE")) printf("exchange: f%d overworld Y ($027C = 9) -> mode 5, screen $07\n", fm->frameNo);

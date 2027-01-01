@@ -71,27 +71,27 @@ void fieldAudioFrame(FieldMain* fm, Field* fq) {
   // The menu block's two waits on the overworld (C2/252F, C2/257F `LDX #0011 / JSR C2/0454`) are that same loop: a look
   // after each of their 17 NMIs, menuT 2..18 here (the pass before this frame's was the wait's 1..17).
   const int owMenuWait = fm->inWorld && (fm->menuPhase == 1 || fm->menuPhase == 3) && fm->menuT >= 2 && fm->menuT <= 0x12;
-  fm->owMainBusy = fm->owMainStall > 0;
+  fm->ow.mainBusy = fm->ow.mainStall > 0;
   if (!fm->gwN && (!fm->menuPhase || owMenuWait))
   { uint8_t* mm = CtWramSys(fieldWram());
     int gated = fm->inWorld;
     // (the NMI that ended with a 5 or a 9 in `$027C`: C2/23CF goes to C2/251E, past C2/23EF's look)
     if (gated && !fm->menuPhase && (mm[MR_WORLD_LOOP_STATE] == 5 || mm[MR_WORLD_LOOP_STATE] == 9)) gated = 2;
     // the main loop's C2/0454 does not run while the world's NMI is held in its pass's JSL (owPassHold / owPassResume)
-    if (gated && (fm->owPassHold > 0 || fm->owPassResume)) gated = 2;
+    if (gated && (fm->ow.passHold > 0 || fm->ow.passResume)) gated = 2;
     // ...nor while the main loop is still inside an earlier post's JSL (owMainStall), nor in its state 3, whose
     // eighteen waits are C2/0346's alone (a request staged then is never posted: the exit's `82` overwrites it)
-    if (gated && fm->owMainStall > 0) { gated = 2; if (--fm->owMainStall == 0) mm[WR_SOUND_REQ_PENDING] = 0x00; }   // 20466, the JSL back
-    else if (gated && (mm[MR_WORLD_LOOP_STATE] == 3 || fm->owExitWait || fm->owExit3Pend)) gated = 2;
+    if (gated && fm->ow.mainStall > 0) { gated = 2; if (--fm->ow.mainStall == 0) mm[WR_SOUND_REQ_PENDING] = 0x00; }   // 20466, the JSL back
+    else if (gated && (mm[MR_WORLD_LOOP_STATE] == 3 || fm->ow.exitWait || fm->ow.exit3Pend)) gated = 2;
     // ...nor after the world's first NMI when the loader turned the NMI on inside a vblank (owEntryEarly, above)
-    if (gated == 1 && fm->owEntryEarly && fm->fade != 3) { fm->owEntryEarly = 0; gated = 2; }
+    if (gated == 1 && fm->ow.entryEarly && fm->fade != 3) { fm->ow.entryEarly = 0; gated = 2; }
     if (gated == 2) {}
     else if (!gated || mm[WR_SOUND_REQ_PENDING]) {
       if (gated) mm[WR_SOUND_REQ_PENDING] = 0xFF;                 // 2045D
       CtAudioService(fm->audio, mm);                    // 20462
       int fr = 0;
       if (gated && fm->audio && g_ruleAudio) CtAudioLastPostRaster(fm->audio, &fr, NULL, NULL);
-      if (gated && fr > 0 && !hostSoundInstant()) fm->owMainStall = fr;   // the JSL crossed `fr` vblanks: the loop is in it
+      if (gated && fr > 0 && !hostSoundInstant()) fm->ow.mainStall = fr;   // the JSL crossed `fr` vblanks: the loop is in it
       else if (gated) mm[WR_SOUND_REQ_PENDING] = 0x00;            // 20466
     } }
   // CT_AUDIO_VOICETRACE=1: the DSP voice count every frame. A post only writes the APU ports; the key-on happens

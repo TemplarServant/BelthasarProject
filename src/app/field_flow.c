@@ -150,7 +150,7 @@ void fieldMenuOpenInput(FieldMain* fm) {
                                                            // is the oracle's own open window
     int xFire = !fm->inWorld && xEdge;                         // C0/1920
     int modGate = fm->inWorld
-        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 && !fm->owMainBusy)             // C2/23DB, once a post's JSL is back
+        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 && !fm->ow.mainBusy)             // C2/23DB, once a post's JSL is back
         : (fm->f.vm && CtSceneExplore(fm->f.vm)                    // C0/192F: $011F != 0
            && fm->s7[FR_DECISION_STATE] == 0                               // $0162 == 0
            && fm->s7[0x110] == 0                               // $0110 == 0
@@ -866,7 +866,7 @@ void fieldFadeFrame(FieldMain* fm) {
         (void)fm->pendHasFlags; (void)fm->pendFlags;
         if (fm->pendStateLoc >= 0) {                         // (the debug F9: what it leaves is closed first)
           if (fm->seqOpen) fieldStageDrop(fm);
-          if (fm->inWorld) fieldWorldAbandon(fm);
+          if (fm->inWorld) worldRunAbandon(&fm->ow);
         }
         // Nothing to carry across the door: the active party ($2980-82), the packed battle-mode config
         // byte ($2990 bit6) and the live char sheet ($2600) are plain $7E, and $7E outlives the scene.

@@ -343,14 +343,14 @@ void fieldPendingFrame(FieldMain* fm) {
       // `$4B`: C2/0346 waits for the NEXT change, so the main loop's first look at `$1BEC` (C2/23EF) follows the
       // second NMI, and a request the first pass staged (the Epoch's `86`, C2/4387) is overwritten unposted by the
       // second pass's own (the world's song `10`, C2/18F9) -- the ROM's C2/0454 rule (owNmiOffFrames' *early).
-      fm->owEntryEarly = ct_nmi_wait_frames(owW) == (int)(owW / 346886L);
+      fm->ow.entryEarly = ct_nmi_wait_frames(owW) == (int)(owW / 346886L);
       if (getenv("CT_LOADCOST")) printf("loadwalk: world NMI at C2/23CC %s (%ld into its frame)\n",
-                                        fm->owEntryEarly ? "taken at once" : "at the next vblank", owW % 346886L);
+                                        fm->ow.entryEarly ? "taken at once" : "at the next vblank", owW % 346886L);
       if (getenv("CT_LOADCOST")) printf("loadwalk: world %d -- %ld cycles, %d packet(s), cells %02X/%02X %02X/%02X\n",
                                         fm->haveWorld ? fm->wd.world : 0, owW, owN, e3[0], e7[0], e3[1], e7[1]);
     } else {
       if (getenv("CT_LOADCOST")) printf("loadwalk: world %d -- NOT WALKED: %s\n", fm->haveWorld ? fm->wd.world : 0, owWhy ? owWhy : "?");
-      fm->owEntryEarly = 0;
+      fm->ow.entryEarly = 0;
       lcCyc = ct_lz_world_cost(rimg, (size_t)rl, fm->haveWorld ? fm->wd.world : 0, &owN) + CT_OW_LOAD_REST + owBlackOmenCyc(&fm->wd);
       fm->loadHold = (int)((lcCyc + CT_LOAD_FRAME_CYCLES - 1) / CT_LOAD_FRAME_CYCLES);
       // Under the rule (NMI-on work never costs frames) the window's last frame is not the load's: C2/23CC turns
@@ -365,7 +365,7 @@ void fieldPendingFrame(FieldMain* fm) {
   // load the walk refuses, and the world, keep the one-iteration-late accounting, with the object/script load
   // (C0/0A14, 56D4, B192, 56A6, 28AA) unpriced: field_load_cost.md sections 7 and 9.
 
-  fm->owEnterCd = 20; fm->pendKind = 0; fm->loadFadeF0 = fm->frameNo;
+  fm->ow.enterCd = 20; fm->pendKind = 0; fm->loadFadeF0 = fm->frameNo;
   { const uint8_t* lw = CtWramSys(fieldWram());   // 284B `BNE ->2866`, read once, here
     fm->loadRampSkip = (lw && lw[MR_FIELD_LOAD_RAMP_SKIP]) ? 1 : 0; }
   if (hostSyncFree()) fm->loadHold = 0;            // (the free mode: the load's black is the CPU's, not the game's)
@@ -442,8 +442,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
     // ---- The RTL (R): back in the caller (C0/1964 X / C0/0D1C shop / C2/2556 overworld).
     long reloadS1 = -1; const char* reloadS1Why = NULL;    // the C0/0206 run's CPU time (CtSceneSlot1Cycles)
     if (fm->menuStashOw == 0) memcpy(fm->s7 + MR_FIELD_BLOCK, fm->menuStash, 0x14E0);          // C0/01A5 -> C0/0905
-    else if (fm->menuStashOw == 1) { size_t o = 0; for (int k = 0; k < 6; k++) {  // C2/2E72
-           memcpy(fm->s7 + kOwStash[k].at, fm->menuStash + o, kOwStash[k].len); o += kOwStash[k].len; }
+    else if (fm->menuStashOw == 1) { worldStashLoad(fm->s7, fm->menuStash);      // C2/2E72
            worldUploadQueueEmpty(fm->s7);                                       // C2/2560 JSR C2/03EF
            if (fm->haveWorld) { worldReloadMenuScratch(&fm->assets, &fm->wd);   // ...and C2/2C93: its decompressions into WRAM,
              worldReloadVram(&fm->assets, &fm->wd); } }                        // the sheets and palettes (C2/2CC1, the shadow $0920 too)
@@ -559,7 +558,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // object.
       #define CT_OW_RETURN_REST 964078L
       long rl = 0, cyc = 0; const uint8_t* rimg = CtBattleRom(&rl);
-      for (int k = 0; k < 6; k++) cyc += (long)kOwStash[k].len * 46;
+      cyc += WORLD_STASH_CYCLES;
       if (rimg) cyc += ct_lz_world_return_cost(rimg, (size_t)rl, fm->haveWorld ? fm->wd.world : 0, NULL);
       cyc += CT_OW_RETURN_REST;
       fm->menuReloadW = (int)((cyc + CT_LOAD_FRAME_CYCLES - 1) / CT_LOAD_FRAME_CYCLES);

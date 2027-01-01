@@ -22957,7 +22957,7 @@
       "mutations": [
         {
           "file": "src/app/field_flow.c",
-          "find": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 && !fm->owMainBusy)             // C2/23DB, once a post's JSL is back",
+          "find": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 && !fm->ow.mainBusy)             // C2/23DB, once a post's JSL is back",
           "replace": "        ? 0 /* MUT: `$027C` = 5 opens nothing */",
           "why": "kills the OVERWORLD arm of the entry gate (C2/23DB's dispatch on the 5 the lead's poll stored) -- the menu must stop opening out there, which is the defect this check pins"
         },
@@ -23030,8 +23030,8 @@
         },
         {
           "file": "src/app/field_menuloop.c",
-          "find": "    else if (fm->menuStashOw == 1) { size_t o = 0; for (int k = 0; k < 6; k++) {  // C2/2E72",
-          "replace": "          else if (0) { size_t o = 0; for (int k = 0; k < 6; k++) {  // MUT: no C2/2E72 restore",
+          "find": "    else if (fm->menuStashOw == 1) { worldStashLoad(fm->s7, fm->menuStash);      // C2/2E72",
+          "replace": "    else if (0) { (void)0;   // MUT: no C2/2E72 restore",
           "why": "the menu's own writes (the sheet pass's HP-bar scale at $0D38..) stay in the overworld's object blocks and its picture changes"
         }
       ],
@@ -33129,15 +33129,15 @@
       "note_pass": "entering a location from the world map is the cartridge's state 3: the bank-$C2 script's fade object darkens it at rate 1, and the eighteenth NMI makes the change with $027C still 3",
       "mutations": [
         {
-          "file": "src/app/field_worldloop.c",
-          "find": "    else { CtWorldSpawnVm(fm->wd.wram, 0xC2, 0x2EC1); fm->owExitWait = 18; fm->owExitOff = owEntrance; }",
-          "replace": "    else { /* MUT: no $C2:2EC1 object */ fm->owExitWait = 18; fm->owExitOff = owEntrance; }",
+          "file": "src/core/world/world_run.c",
+          "find": "      else { CtWorldSpawnVm(wr, 0xC2, 0x2EC1); r->exitWait = 18; r->exitOff = owEntrance; }",
+          "replace": "      else { /* MUT: no $C2:2EC1 object */ r->exitWait = 18; r->exitOff = owEntrance; }",
           "why": "Without C2/2452's VM object nothing darkens the screen: the location change lands on a lit world."
         },
         {
-          "file": "src/app/field_worldloop.c",
-          "find": "    else { CtWorldSpawnVm(fm->wd.wram, 0xC2, 0x2EC1); fm->owExitWait = 18; fm->owExitOff = owEntrance; }",
-          "replace": "    else { CtWorldSpawnVm(fm->wd.wram, 0xC2, 0x2EC1); fm->owExitWait = 15; fm->owExitOff = owEntrance; }   /* MUT */",
+          "file": "src/core/world/world_run.c",
+          "find": "      else { CtWorldSpawnVm(wr, 0xC2, 0x2EC1); r->exitWait = 18; r->exitOff = owEntrance; }",
+          "replace": "      else { CtWorldSpawnVm(wr, 0xC2, 0x2EC1); r->exitWait = 15; r->exitOff = owEntrance; }   /* MUT */",
           "why": "C2/2461 `LDX #0012` is eighteen NMIs; fifteen commits the change three frames early, before the fade has blanked."
         },
         {
@@ -33486,7 +33486,7 @@
           "why": "A fade of 16 steps instead of C2/1EAC's 32: row 8 stops half-way to white and the last pinned steps are missing."
         },
         {
-          "file": "src/app/field_worldloop.c",
+          "file": "src/core/world/world_run.c",
           "find": "  wr[0x4C] |= 0x01;                             // C2/033B: the pass is complete, the next NMI may upload",
           "replace": "  /* MUT: C2/033B's TSB $4C #01 missing */",
           "why": "Without the pass's completion bit the NMI never takes its full path (C2/0172 BIT #01), so no palette row is ever uploaded."
@@ -34921,7 +34921,7 @@
         },
         {
           "file": "src/app/field_frameloop.c",
-          "find": "    if (fm->owGaugePh) return \"time gauge\";\n    if (fm->owMapPh) return \"map\";\n",
+          "find": "    if (fm->ow.gaugePh) return \"time gauge\";\n    if (fm->ow.mapPh) return \"map\";\n",
           "replace": "    return NULL;\n",
           "why": "The world never refuses."
         },
@@ -39754,8 +39754,8 @@
       "mutations": [
         {
           "file": "src/app/field_worldloop.c",
-          "find": "  CtWorldStreamNmi(&fm->wd.stm);\n",
-          "replace": "  CtWorldStreamNmi(&fm->wd.stm);\n  if (!CtWorldHasLead(fm->wd.wram)) owLeadSlotVisit(&g_owLead);   /* MUT: the lead's pose machine on any world */\n",
+          "find": "} else worldPassStream(&fm->ow, &fm->wd, owBootstrapObjects() ? CtWorldHasLead(fm->wd.wram) : 1);",
+          "replace": "} else { worldPassStream(&fm->ow, &fm->wd, owBootstrapObjects() ? CtWorldHasLead(fm->wd.wram) : 1); if (!CtWorldHasLead(fm->wd.wram)) owLeadSlotVisit(&g_owLead); }   /* MUT: the lead's pose machine on any world */",
           "why": "with no $3404 block the lead's pose machine falls back to $0D70, the scene's script object, and puts the stand / idle pose on it"
         }
       ],
@@ -42353,8 +42353,8 @@
       "mutations": [
         {
           "file": "src/app/field_worldloop.c",
-          "find": "        fm->menuOwStashT = (int)(cyc / CT_LOAD_FRAME_CYCLES) + 1;   // (+1: this frame, the fade's last)",
-          "replace": "        fm->menuOwStashT = 1;   // MUT: no stash",
+          "find": "      if (fm->menuOwStashT < 0) fm->menuOwStashT = (int)(WORLD_STASH_CYCLES / CT_LOAD_FRAME_CYCLES) + 1;   // (+1: this frame, the fade's last)",
+          "replace": "      if (fm->menuOwStashT < 0) fm->menuOwStashT = 1;   // MUT: no stash",
           "why": "C2/2E23's stash unpriced: the shell starts three frames early (the port's old open)"
         },
         {
@@ -42424,13 +42424,13 @@
         },
         {
           "file": "src/app/field_worldloop.c",
-          "find": "  if ((fm->menuPhase == 1 || fm->menuPhase == 3) && !fm->owMainStall) {",
+          "find": "  if ((fm->menuPhase == 1 || fm->menuPhase == 3) && !fm->ow.mainStall) {",
           "replace": "  if (fm->menuPhase == 1 || fm->menuPhase == 3) {   /* MUT: the count goes on */",
           "why": "the main loop is inside the JSL while the song goes up: the wait's count stands"
         },
         {
           "file": "src/app/field_flow.c",
-          "find": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 && !fm->owMainBusy)             // C2/23DB, once a post's JSL is back",
+          "find": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 && !fm->ow.mainBusy)             // C2/23DB, once a post's JSL is back",
           "replace": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5)             /* MUT: met inside the JSL */",
           "why": "C2/23CF dispatches only once the post in free roam has returned"
         }
@@ -42551,7 +42551,7 @@
         },
         {
           "file": "src/app/field_flow.c",
-          "find": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 && !fm->owMainBusy)             // C2/23DB, once a post's JSL is back",
+          "find": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 && !fm->ow.mainBusy)             // C2/23DB, once a post's JSL is back",
           "replace": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 || (fm->s7[MR_WORLD_LOOP_STATE] == 1 && (CtJoypadHeldWord(fm->s7, port) & CT_PAD_MENU) && (fm->s7[MR_WORLD_LOOP_STATE] = 5)))   /* MUT: the host's own poll */",
           "why": "the poll as it was, before the pass and on any frame: it opens inside a step and inside the event"
         },
@@ -52180,9 +52180,9 @@
           "why": "C2/7072: the swirl's angle steps 4 a line"
         },
         {
-          "file": "src/app/field_worldloop.c",
-          "find": "    cyc += 524674L + 2248948L;",
-          "replace": "    cyc += 524674L;   /* MUT */",
+          "file": "src/core/world/world_run.c",
+          "find": "    const long cyc = WORLD_STASH_CYCLES + 524674L + 2248948L;",
+          "replace": "    const long cyc = WORLD_STASH_CYCLES + 524674L;   /* MUT */",
           "why": "C2/7389's loads are 2,248,948 cycles of the NMI-off stretch: without them the gauge comes up 6 frames early"
         },
         {
@@ -52314,9 +52314,9 @@
           "why": "the NMI pushes $2106 and the mode-7 matrix from the LAST pass's shadows (C2/01D5, before C2/051D)"
         },
         {
-          "file": "src/app/field_worldloop.c",
-          "find": "    long cyc = (long)sizeof owMapStash * 46 + owMapLzCycles(rom0, (size_t)rl0, fm->haveWorld ? fm->wd.world : 0) + CT_OW_631F_REST;",
-          "replace": "          long cyc = (long)sizeof owMapStash * 46 + 4235520L + CT_OW_631F_REST;   /* MUT */",
+          "file": "src/core/world/world_run.c",
+          "find": "    long cyc = (long)sizeof owMapStash * 46 + owMapLzCycles(rom0, (size_t)rl0, haveWorld ? w->world : 0) + CT_OW_631F_REST;",
+          "replace": "    long cyc = (long)sizeof owMapStash * 46 + 4235520L + CT_OW_631F_REST;   /* MUT */",
           "why": "C2/27DE decompresses the world's own seven packets: 1F6's cost 488,004 cycles less than world 0's"
         },
         {
@@ -52591,7 +52591,7 @@
       "note_pass": "Confirm on Heckran's whirlpool from outside walks the party into the water and back to the cave, frame for frame with the cartridge from the press to a step in 031, with Confirm on A or on B; before Heckran it does nothing",
       "mutations": [
         {
-          "file": "src/app/field_worldloop.c",
+          "file": "src/core/world/world_run.c",
           "find": "&en) && en.destLoc == OW_ENTRY_EVENT)",
           "replace": "&en) && 0)",
           "why": "C2/2412: destination 1FF is a script of this world's, not an exit."
@@ -54031,9 +54031,9 @@
       "notes": "The user, 2026-10-03: after the Truce -> Porre ferry, leaving the Porre office by its door played the boat leaving Truce again. C2/24E0 JSR C2/26F0 (state 2, every exit from the world into a location) copies the world's flag block $1BA7..$1BB6 back to $7F:01F0, the reverse of the load's C2/26D6; the crossing's script clears its direction bit in the block (C2:12FC), so only that copy clears $7F:01F0 bit 2. MEASURED, the rule's cartridge from saves/ferry_re/truce_pay_prompt.state: `$7F01F0 = 04` f15 (the pay), `= 00` f1825 (C2:26FF) with $0100 = 038; from truce_ride_end.state, Down 90 frames: the world at f33, `$027C = 01` (free roam) f106, the boat docked at the pier. The port: $7F:01F0 = 00 on Porre's arrival, the door's world entry in free roam ($027C = 01), not the crossing. RE-PINNED 2026-10-22 (ce84bdb..404971a, run on Windows with the saves): both world-0 loads take the cartridge's frames now (CT_LOADCOST 43 -> 40 black), so Porre arrives at f1886 and free roam comes at f2055; the pay-to-arrival 1810 and commit-to-free-roam 73 frames are the cartridge's own (truce_pay_prompt / truce_ride_end). Pin regex f(1886|2055). || MOVED 2026-10-22 TO THE RECIPE TWINS (saves/ferry_re/* = tools/recipes/fxr_truce_office.json, fxr_truce_pay_prompt.json, fxr_porre_office.json, fxr_porre_pay_prompt.json: disasm/notes/ow_ferry.md sec. 7's own provenance replayed from the recipe-made ow_w0 -- the overworld path into the Truce office, the clerk poked beside Crono, the pay, the crossing, the Porre counter; the owner's captures are retired): every pinned line unchanged. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (field.c, the overworld exit into a location (dl < 0x1F0); the CT_FIELD_MEMMON lines watch $7F01F0 and $027C. (The second memcpy, into another world, carries a different comment line, hence the two-line find.)). ==== MUTATION(S) [0] RE-TARGETED 2026-12-17 (D8 splits: located by the old code's context in git history, the same edit); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_worldloop.c",
-          "find": "      // direction bit at $1BA7, C2:12FC), and only this copy takes it to $7F:01F0.\n      memcpy(fm->wd.wram + 0x101F0, fm->wd.wram + 0x1BA7, 16);",
-          "replace": "      // direction bit at $1BA7, C2:12FC), and only this copy takes it to $7F:01F0.\n      /* MUT: no C2/26F0 copy-back */",
+          "file": "src/core/world/world_run.c",
+          "find": "  memcpy(wr + 0x101F0, wr + 0x1BA7, 16);",
+          "replace": "  /* MUT: no C2/26F0 copy-back */",
           "why": "C2/24E0 JSR C2/26F0 copies the world's flag block $1BA7..$1BB6 back to $7F:01F0 on every exit into a location; the crossing clears its direction bit in the block (C2:12FC), so only this copy clears $7F:01F0 bit 2. Without it Porre's arrival keeps 101F0=04 and the next world entry plays the crossing ($027C never 01)."
         }
       ]
@@ -54089,9 +54089,9 @@
       "notes": "The user's own sequence, 2026-10-03 ('I went into the Truce ticket office, talked at the counter, paid 10G, saw the animation of the boat going to Porre, on arriving in Porre I went out through the door ... I saw the Truce animation again'): the Truce office ENTERED FROM THE WORLD (out its door, back in with A on the entrance, ow-entry -> loc 012), the clerk at f470 (CT_TALKAT), the pay ($7F:01F0 = 04 f546), the crossing into the Porre office ($7F:01F0 = 00 f2359, C2/24E0 JSR C2/26F0's copy-back), out its door: the world in free roam ($027C = 01 f2521), no crossing. The sibling ow-ferry-clears-its-direction-after-the-crossing starts in the office from a seed; this one takes the office's load from the world, as a player does. MUTATION (measured): without the copy-back $7F:01F0 stays 04 at f2359 and $027C never reaches 01 -- the Truce crossing plays again, the user's report. RE-PINNED 2026-10-22 (ce84bdb..404971a, run on Windows with the saves): every world-0 load is 3 black frames shorter (43 -> 40, the cartridge's), so Porre arrives at f2356, the door (pressed before Porre is interactive) at f2442, and free roam at f2515 (-3 twice); the pay-to-arrival 1810 and commit-to-free-roam 73 frames equal the cartridge's. Pin regex f(546|2356|2515). || MOVED 2026-10-22 TO THE RECIPE TWINS (saves/ferry_re/* = tools/recipes/fxr_truce_office.json, fxr_truce_pay_prompt.json, fxr_porre_office.json, fxr_porre_pay_prompt.json: disasm/notes/ow_ferry.md sec. 7's own provenance replayed from the recipe-made ow_w0 -- the overworld path into the Truce office, the clerk poked beside Crono, the pay, the crossing, the Porre counter; the owner's captures are retired): every pinned line unchanged. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (field.c, the overworld exit into a location; same as the sibling, driven from a world-entered office). ==== MUTATION(S) [0] RE-TARGETED 2026-12-17 (D8 splits: located by the old code's context in git history, the same edit); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_worldloop.c",
-          "find": "      // direction bit at $1BA7, C2:12FC), and only this copy takes it to $7F:01F0.\n      memcpy(fm->wd.wram + 0x101F0, fm->wd.wram + 0x1BA7, 16);",
-          "replace": "      // direction bit at $1BA7, C2:12FC), and only this copy takes it to $7F:01F0.\n      /* MUT: no C2/26F0 copy-back */",
+          "file": "src/core/world/world_run.c",
+          "find": "  memcpy(wr + 0x101F0, wr + 0x1BA7, 16);",
+          "replace": "  /* MUT: no C2/26F0 copy-back */",
           "why": "Same copy-back (C2/24E0 JSR C2/26F0); the note itself measured this mutation: $7F:01F0 stays 04 at the Porre arrival and $027C never reaches 01 -- the Truce crossing plays again."
         }
       ]
@@ -55043,9 +55043,9 @@
           "why": "C2/7737-774F: the drift's sum goes back into $24 / $2A"
         },
         {
-          "file": "src/app/field_worldloop.c",
-          "find": "    { size_t o = 0; for (int k = 0; k < 6; k++) { memcpy(wr + kOwStash[k].at, fm->menuStash + o, kOwStash[k].len); o += kOwStash[k].len; } }\n    worldUploadQueueEmpty(wr);\n    // C2/265E",
-          "replace": "    worldUploadQueueEmpty(wr);   /* MUT: the stash does not come back */\n    // C2/265E",
+          "file": "src/core/world/world_run.c",
+          "find": "    worldStashLoad(wr, stash);",
+          "replace": "    /* MUT: the stash does not come back */",
           "why": "C2/2665 JSR C2/2E72: without the blocks back the world keeps the gauge's own mode 7 scrolls"
         }
       ],
@@ -64842,8 +64842,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "    if (fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->owMainBusy && fm->menuPhase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind) {",
-          "replace": "    static int mutLate; if (!(fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->owMainBusy && fm->menuPhase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind)) mutLate = 0; else if (mutLate++ == 1) {   /* MUT: a frame late, the fade object with it */",
+          "find": "    if (fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->ow.mainBusy && fm->menuPhase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind) {",
+          "replace": "    static int mutLate; if (!(fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->ow.mainBusy && fm->menuPhase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind)) mutLate = 0; else if (mutLate++ == 1) {   /* MUT: a frame late, the fade object with it */",
           "why": "the dispatch C2/23DB follows the pass that stored `$027C = 9`"
         }
       ]
@@ -66237,8 +66237,8 @@
           "edits": [
             {
               "file": "src/app/field_worldloop.c",
-              "find": "  CtWorldStreamNmi(&fm->wd.stm);\n",
-              "replace": "  CtWorldStreamNmi(&fm->wd.stm);\n  if (CtWorldHasLead(fm->wd.wram)) owLeadSlotVisit(&g_owLead);   /* MUT: the lead's visit before the pass */\n"
+              "find": "} else worldPassStream(&fm->ow, &fm->wd, owBootstrapObjects() ? CtWorldHasLead(fm->wd.wram) : 1);",
+              "replace": "} else { worldPassStream(&fm->ow, &fm->wd, owBootstrapObjects() ? CtWorldHasLead(fm->wd.wram) : 1); if (CtWorldHasLead(fm->wd.wram)) owLeadSlotVisit(&g_owLead); }   /* MUT: the lead's visit before the pass */"
             },
             {
               "file": "src/core/world/world_map.c",
@@ -70696,7 +70696,7 @@
       "mutations": [
         {
           "file": "src/app/field_audioloop.c",
-          "find": "      if (gated && fr > 0 && !hostSoundInstant()) fm->owMainStall = fr;   // the JSL crossed `fr` vblanks: the loop is in it",
+          "find": "      if (gated && fr > 0 && !hostSoundInstant()) fm->ow.mainStall = fr;   // the JSL crossed `fr` vblanks: the loop is in it",
           "replace": "          if (0) {}  /* MUT */",
           "why": "the main loop never stands in the JSL: the next request posted a frame on, the exit 15 frames early"
         }
@@ -75113,9 +75113,9 @@
       "notes": "THE ENTRANCE IS THE LEAD'S INPUT FRAME. The lead's class dispatches on its phase (C2/3449 -> JMP ($345D,X): 1 = C2/3567, the input frame; 2 = C2/36ED, the step). Only C2/3567 reads the held word (`LDA $00F8 / BIT #0080 / BNE ->35E5`), and C2/35EC is the only `LDA #03 / STA $027C` of bank C2; the step reads no pad. MEASURED on the rule's cartridge, playthrough leg 107 (world 1F2, A's first frame on a step's arrival): lead `$0DF2` 02 -> 01 and `$00F8` = 0080 on f13456 with `$027C` = 01; `$027C` = 03, `$02B1` = 01 on f13457; `$1BF6` = 02 on f13458; `$1D` = 0E on f13459. The port had a second arm on the harness's A edge, after the pass and blind to the phase: `$027C` = 03 on the arrival frame, the fade object a frame early, and the fade's 16 pictures a brightness step ahead of the dust under it (BG3, 3400-3800 px a picture, f13459-f13474). Derived by two subagents, each verified by a third reader. f13452-13478 at -1: 27 of 27 at 0 px. On the cartridge's clock. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 107_keepers_dome`; with field-picture-enemy-tiles-are-vrams-vs-cartridge, field-picture-lead-b0-visit-selects-the-walk-vs-cartridge, field-picture-lead-keeps-facing-off-its-b0-vs-cartridge, field-picture-hidden-enemies-leave-oam-a-frame-after-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
       "mutations": [
         {
-          "file": "src/app/field_worldloop.c",
-          "find": "else if ((fm->owEnterReq || g_owLead.enterReq) && !fm->owVehicleModule && !fm->owEventModule && owEntrance != 0xFFFF && !fm->fade && !fm->owExitWait && !fm->owExit3Pend) {   // enter the location (C2/35E5)",
-          "replace": "else if (((fm->owEnterReq || g_owLead.enterReq) || (fm->s7[MR_PAD_NEW] & 0x80)) && !fm->owVehicleModule   /* MUT */ && !fm->owEventModule && owEntrance != 0xFFFF && !fm->fade && !fm->owExitWait && !fm->owExit3Pend) {   // enter the location (C2/35E5)",
+          "file": "src/core/world/world_run.c",
+          "find": "  else if (wanted && !r->vehicleModule && !r->eventModule && owEntrance != 0xFFFF && !fading && !r->exitWait && !r->exit3Pend) {   // enter the location (C2/35E5)",
+          "replace": "  else if ((wanted || (wr[MR_PAD_NEW] & 0x80)) /* MUT */ && !r->vehicleModule && !r->eventModule && owEntrance != 0xFFFF && !fading && !r->exitWait && !r->exit3Pend) {   // enter the location (C2/35E5)",
           "why": "the phase-blind edge arm back: the entrance on the step's arrival frame, the fade a picture early"
         }
       ],
@@ -77185,7 +77185,7 @@
         },
         {
           "file": "src/app/field_frames.c",
-          "find": "    fieldWorldAbandon(fm);                             // (...nor the world map's, the time gauge's, an exit's)",
+          "find": "    worldRunAbandon(&fm->ow);                             // (...nor the world map's, the time gauge's, an exit's)",
           "replace": "    /* MUT: the world map's phases stand over the boot */",
           "why": "C2/631F's program is gone with the reset: the demo's overworld is not its way back"
         },
@@ -81799,8 +81799,8 @@
         },
         {
           "file": "src/app/field_worldloop.c",
-          "find": "  CtWorldStreamNmi(&fm->wd.stm);\n",
-          "replace": "  CtWorldStreamNmi(&fm->wd.stm);\n  if (!CtWorldHasLead(fm->wd.wram)) owLeadSlotVisit(&g_owLead);   /* MUT: the lead's visit with no lead */\n",
+          "find": "} else worldPassStream(&fm->ow, &fm->wd, owBootstrapObjects() ? CtWorldHasLead(fm->wd.wram) : 1);",
+          "replace": "} else { worldPassStream(&fm->ow, &fm->wd, owBootstrapObjects() ? CtWorldHasLead(fm->wd.wram) : 1); if (!CtWorldHasLead(fm->wd.wram)) owLeadSlotVisit(&g_owLead); }   /* MUT: the lead's visit with no lead */",
           "why": "the vehicle's flag of the world before is still up: the mover restarts at the old place and stores it, $0103 with it"
         }
       ]

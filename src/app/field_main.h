@@ -17,6 +17,7 @@ typedef struct Snes Snes;   // (the oracle beside the game, a check: field_lock.
 #include "host_world.h"   // World
 #include "assets.h"   // CtAssets
 #include <stdint.h>
+#include "world_run.h"
 // Which bake the scene handle's last CtFieldSceneBake was (scene.c): a count every successful bake of every handle
 // moves on (0 = none yet), so a borrowed pointer into the bake's planes (frame.h CtFrameMap) can say which bake it is
 // from. Declared here, not in scene.h: scene.h is in the oracle's source closure (tools/playthrough.py), and a port-only
@@ -107,12 +108,7 @@ typedef struct FieldMain {
   int pLeadShown;
   int pLeadHoldAf;
   unsigned pRng;
-  int owExitWait;
-  int owExitOff;
-  int owMainStall;
-  int owMainBusy;             // the world's main loop was inside a post's JSL at the NMI before this frame (owMainStall then)
-  int owExit3Pend;
-  int owEnterCd;
+  CtWorldRun ow;
   int running;
   int frameNo;
   int gameOver;
@@ -325,19 +321,6 @@ typedef struct FieldMain {
   int loadFadeF0;
   int loadRamp;
   int loadRampSkip;
-  int owVehicleModule;
-  int owEventModule;
-  int owGaugePh;
-  int owGaugeT;
-  int owGaugeN;
-  int owGaugeEarly;
-  int owGaugeTrip;
-  int owMapPh;
-  int owMapT;
-  int owMapEarly;
-  int owEntryEarly;
-  int owPassHold;
-  int owPassResume;
   int entrySweepPend;
   long loadPostTotal;
   CtLoadCost loadWalk;
@@ -401,7 +384,6 @@ typedef struct FieldMain {
   int coldResetReq;
   const char *coldResetWhy;
   int loadAtTop;
-  int owEnterReq;
   int battleEndReq;
   int loadFadeEntry;
   int optionsReq;
@@ -544,7 +526,7 @@ typedef struct FieldMain {
   int menuShellFirst, menuCloseReq;   // the menu shell frame's first-frame flag and B-close request (per frame, D8)
 } FieldMain;
 
-// main()'s C0/011B save block (mSave) and the overworld stash's six blocks (kOwStash), field.c's.
+// main()'s C0/011B save block (mSave) (field.c).
 typedef struct {                         // the C0/011B save block, mirrored on the live values:
   int valid;                     //   $0102-4 lead tile/facing (written into the $7E image),
   double px, py;                 //   the player's own position ($7F1D09/0F/15, the three slots' position words
@@ -554,8 +536,6 @@ typedef struct {                         // the C0/011B save block, mirrored on 
   uint8_t party[3];              //   ...and $0194-0196, the party shadow C0/1A1B compares on the way out.
 } FieldSaveBlock;
 extern FieldSaveBlock mSave;
-typedef struct { uint16_t at, len; } FieldOwStash;
-extern const FieldOwStash kOwStash[6];
 
 // main()'s macros its frame-loop blocks use (they were defined inside main() before the blocks moved out).
 #define MENU_VIA_C8() (fm->menuShopOn || fm->menuNameOn || fm->menuLoaderOn || fm->menuSavePtOn || fm->menuExchOn == 2)

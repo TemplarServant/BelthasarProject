@@ -472,10 +472,10 @@ static const char* fieldFrameOwner(const FieldMain* fm) {
   if (fm->gwPhase || (fm->f.vm && CtSceneGateWarp(fm->f.vm) >= 0)) return "gate";
   if (fm->fade || fm->pendKind || fm->coldResetHold || fm->loadFadeEntry || fm->inLoadFade) return "transition";
   if (fm->inWorld) {
-    if (fm->owGaugePh) return "time gauge";
-    if (fm->owMapPh) return "map";
-    if (fm->owExitWait || fm->owExit3Pend) return "transition";
-    if (fm->owMainStall > 0 || fm->owPassHold > 0 || fm->owPassResume) return kF9Loading;   // (a post's JSL, the world's side)
+    if (fm->ow.gaugePh) return "time gauge";
+    if (fm->ow.mapPh) return "map";
+    if (fm->ow.exitWait || fm->ow.exit3Pend) return "transition";
+    if (fm->ow.mainStall > 0 || fm->ow.passHold > 0 || fm->ow.passResume) return kF9Loading;   // (a post's JSL, the world's side)
     const int state = fm->wd.wram ? fm->wd.wram[MR_WORLD_LOOP_STATE] : 1;   // $027C: 1 free, 0 a scripted pan, 7 a vehicle's trip
     return state == 2 || state == 3 ? "transition" : state == 5 || state == 9 ? "menu" : state == 6 ? "map" : state == 8 ? "time gauge" : NULL;
   }
