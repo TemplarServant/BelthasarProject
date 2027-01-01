@@ -612,7 +612,7 @@ void fieldMenuFrame(FieldMain* fm) {
     CtMenuItemOpenGate(fm->s7, fm->glb);                     // ... and C2/9969: the Shelter's bit on a save point only
   }
   // The ribbon's substate 0 (C2/99EA, C2/9A10 JSR C2/9AAD, C2/9A13 JSR C2/9B54) at S0; the tab builder's tail at P.
-  if (fm->menu.screen == 0 && fm->menu.shellF == fm->menu.shellS0) menuRibbonMembers(fm);
+  if (fm->menu.screen == 0 && fm->menu.shellF == fm->menu.shellS0) menuRibbonMembers(&fm->menu, fm->s7);
   if (g_mbOn && fm->menu.screen == 0 && fm->menu.shellF == fm->menu.shellS0) { mbMarble(); mbTabStart(fm->s7, fm->menu.opt); }
   if (g_mbOn && fm->menu.screen == 0 && fm->menu.shellF == fm->menu.shellP) mbTabEnd(fm->s7, fm->menu.opt);
   if (fm->menu.nameOn && fm->menu.shellF == fm->menu.shellS0 - 1) fm->s7[MR_REQUEST_ARG] = (uint8_t)fm->menu.nameId;   // C2/806B LDA $0A01 / STA $71

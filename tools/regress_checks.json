@@ -18558,9 +18558,9 @@
       "notes": "The in-game menu is ROM mode-3 screens $00-$06 of the SAME shell the naming screen ($0D) lives in, so the SAME stager C2/EB03 and the SAME $0D76 throttle serve them and fieldMenuSfx IS that stager. Full derivation, per screen and per user action, with oracle measurements: disasm/notes/menu_sfx.md.\nDRIVE: --scene 8 + `m:1` (the X key) opens the menu; u/d/l/r are taken on their EDGE (the ROM's nav is a press, not a hold, so `r:1; r:1` is ONE move -- put a `w:N` between them), 'a' = A, 'b' = B. ⭐ THE DRIVE HAD TO BE BUILT FIRST: --menutest navigates by ASSIGNING menuScreen/menuOpt directly, so it never enters the input branches and could not grade a single one of these sounds. The drive now feeds the same variables the keys feed.\n⭐ THE MENU BLOCK ENDS IN `continue`, so a run that ends with the menu OPEN never reaches the normal `selftest:` summary -- the `menusfx-menu:` state line and the count line are printed from the frame-cap branch instead, and the state line is the liveness half of every check here (it proves WHERE the script actually navigated).\nTwo ROM sites, one C branch: C2/AC65 for a row move ($54 vs the pre-move $81) and C2/ACB9 for a window SCROLL ($0416 +/-1) -- the scroll path suppresses the row blip because $54 did not change, so either way exactly ONE sound. At row 0 / scroll 0 the computed absolute slot is $FF, `C2/AC75 CMP #F0 / BCS` refuses the scroll and `C2/AC63 BEQ` refuses the row blip: measured as no monitor row at all. Two Downs then three Ups: the third Up is the edge.\nThe count line carries posts / events / silences together at the END of the run, never a running tally: regress `expect` is a SUBSTRING match, and a per-post count has already let a mutation survive green once in this repo (field-atbsel-cursor-sfx-throttled). ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "        if (fm->menu.itemRow != rowWas || fm->menu.itemScroll != scrWas) menuSfx(fm->s7, 0x00, \"item-cursor\");\n        else menuSfxSilent(\"item-edge\");",
-          "replace": "                  menuSfx(fm->s7, 0x00, \"item-cursor\");   /* MUT: blip even when nothing fm->moved */",
+          "file": "src/core/menu/menu_item_input.c",
+          "find": "        if (ms->itemRow != rowWas || ms->itemScroll != scrWas) menuSfx(wr, 0x00, \"item-cursor\");\n        else menuSfxSilent(\"item-edge\");",
+          "replace": "                  menuSfx(wr, 0x00, \"item-cursor\");   /* MUT: blip even when nothing fm->moved */",
           "why": "at row 0 / scroll 0 the ROM's computed slot is $FF >= $F0 and $54 does not move, so neither C2/AC65 nor C2/ACB9 is reached -- measured as no monitor row at all"
         }
       ]
@@ -23326,9 +23326,9 @@
       "timeout_s": 60,
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "    if (fm->menu.eqCount > 0) { mbListOpen(fm->s7);                       // C2/9C95 JMP C2/A41A",
-          "replace": "                if (0) { mbListOpen(fm->s7);  /* MUT: A on a gear row is a no-op again */",
+          "file": "src/core/menu/menu_equip_input.c",
+          "find": "    if (ms->eqCount > 0) { mbListOpen(wr);                       // C2/9C95 JMP C2/A41A",
+          "replace": "                if (0) { mbListOpen(wr);  /* MUT: A on a gear row is a no-op again */",
           "why": "restores the old defect: A on a gear row never opens the candidate list (C2/9C88), so nothing can ever be equipped"
         },
         {
@@ -23344,8 +23344,8 @@
           "why": "the C2/899C sort is DESCENDING by the $7C00 power byte (measured: a bag of Iron Blade 7 / SteelSaber 15 / Red Katana 30 comes back 05,03,02) -- flipping it changes which item row 0 offers, and therefore what A equips"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "    if (fm->menu.eqSlide == 25) menuSfx(fm->s7, 0x00, \"equip-panel-open\");     // C2/9C5E JSR C2/EAC2",
+          "file": "src/core/menu/menu_equip_input.c",
+          "find": "    if (ms->eqSlide == 25) menuSfx(wr, 0x00, \"equip-panel-open\");     // C2/9C5E JSR C2/EAC2",
           "replace": "              /* MUT: C2/9C5E's blip dropped */",
           "why": "the gear panel's SECOND blip (C2/9C5E, 25 frames after the first: the cartridge posts at f141 and f166 on the tour) is lost -- the port's old 'NOT ported, no coroutine' state"
         }
@@ -23540,15 +23540,15 @@
       "timeout_s": 60,
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "    fm->menu.techTab = (fm->menu.techTab + ((rHeld && !fm->menu.prevR) ? 1 : 2)) % 3;",
-          "replace": "                fm->menu.techTab = fm->menu.techTab; /* MUT: LEFT/RIGHT no longer move the tab */",
+          "file": "src/core/menu/menu_equip_input.c",
+          "find": "    ms->techTab = (ms->techTab + ((rHeld && !ms->prevR) ? 1 : 2)) % 3;",
+          "replace": "                ms->techTab = ms->techTab; /* MUT: LEFT/RIGHT no longer move the tab */",
           "why": "C2/B520 moves $7E:0418 with LEFT/RIGHT and wraps it; without that the Double and Triple tabs are unreachable and the screen is Single-only again -- which is the defect this check exists for"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "      if (tn == 0) { menuSfx(fm->s7, 0x01, \"tech-list-empty\"); goto menuTechRefused; }",
-          "replace": "      if (0) { menuSfx(fm->s7, 0x01, \"tech-list-empty\"); goto menuTechRefused; } /* MUT: no refusal */",
+          "file": "src/core/menu/menu_equip_input.c",
+          "find": "      if (tn == 0) { menuSfx(wr, 0x01, \"tech-list-empty\"); goto menuTechRefused; }",
+          "replace": "      if (0) { menuSfx(wr, 0x01, \"tech-list-empty\"); goto menuTechRefused; } /* MUT: no refusal */",
           "why": "C2/B38F refuses A with the BUZZ when the built list is empty; without it the screen enters an empty Double list in silence"
         },
         {
@@ -23597,9 +23597,9 @@
       "timeout_s": 60,
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "      if (!vmask) menuSfx(fm->s7, 0x01, \"target-invalid\");        // C2/B1BA -> C2/EACC, id $01",
-          "replace": "      if (0) menuSfx(fm->s7, 0x01, \"target-invalid\"); /* MUT: no invalid-target refusal */",
+          "file": "src/core/menu/menu_item_input.c",
+          "find": "      if (!vmask) menuSfx(wr, 0x01, \"target-invalid\");        // C2/B1BA -> C2/EACC, id $01",
+          "replace": "      if (0) menuSfx(wr, 0x01, \"target-invalid\"); /* MUT: no invalid-target refusal */",
           "why": "C2/B1B5 `LDA $0DBC / BNE` refuses A with the buzz id $01 when the validity mask is 0 -- without it a Tonic is spent on a full-HP character in silence, which is what this engine used to do"
         },
         {
@@ -23609,8 +23609,8 @@
           "why": "C2/B8AC compares curHP against the EFFECTIVE max +0x3F; drop the compare and a full-HP target never reads invalid, so the refusal never fires"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "                                   fieldMenuSfxCmd19(fm->s7, 0x06, \"heal-hp\"); }",
+          "file": "src/core/menu/menu_item_input.c",
+          "find": "                                   fieldMenuSfxCmd19(wr, 0x06, \"heal-hp\"); }",
           "replace": "                                             (void)0; }   /* MUT: no success chime */",
           "why": "the SUCCESS chime is a different COMMAND ($19, not $18) posted through C2/EAF9 -- which clears the throttle first so it can never be swallowed by the blip sharing its frame"
         }
@@ -24199,13 +24199,13 @@
         {
           "edits": [
             {
-              "file": "src/app/field_menu.c",
-              "find": "nx = 0x2A;                     //   the same frame, with its own chime (C2/9047)\n        fieldMenuSfxCmd19(fm->s7, 0x07, \"heal-mp\");",
+              "file": "src/core/menu/menu_item_input.c",
+              "find": "nx = 0x2A;                     //   the same frame, with its own chime (C2/9047)\n        fieldMenuSfxCmd19(wr, 0x07, \"heal-mp\");",
               "replace": "nx = 0x2A;                     //   the same frame, with its own chime (C2/9047)\n        (void)0;   /* MUT: no MP chime */"
             },
             {
-              "file": "src/app/field_menu.c",
-              "find": "                                        fieldMenuSfxCmd19(fm->s7, 0x07, \"heal-mp\"); }",
+              "file": "src/core/menu/menu_item_input.c",
+              "find": "                                        fieldMenuSfxCmd19(wr, 0x07, \"heal-mp\"); }",
               "replace": "                                        (void)0; }   /* MUT: no MP chime */"
             }
           ],
@@ -24313,9 +24313,9 @@
       "timeout_s": 60,
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "        fm->menu.techPre = 10;                                         // C2/B4F7 LDA #0A / JSR C2/822B",
-          "replace": "        fm->menu.techPre = 11;   /* MUT: the pre-roll is not 10 frames */",
+          "file": "src/core/menu/menu_tech_input.c",
+          "find": "        ms->techPre = 10;                                         // C2/B4F7 LDA #0A / JSR C2/822B",
+          "replace": "        ms->techPre = 11;   /* MUT: the pre-roll is not 10 frames */",
           "why": "C2/B4F0's `LDA #0A / JSR C2/822B` sleeps EXACTLY 10 frames before C2/8F55, and the RNG cursor $7E:0D00 advances once per frame -- so casting one frame late draws a different roll and heals a different amount"
         },
         {
@@ -24325,9 +24325,9 @@
           "why": "C2/B516 subtracts the cost from the caster's sheet +7 after the effect; without it Marle keeps 14 MP"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "        && CtMenuTechFieldUsable(fm->s7, fm->menu.statChar, tid)",
-          "replace": "        && (1 || CtMenuTechFieldUsable(fm->s7, fm->menu.statChar, tid))   /* MUT */",
+          "file": "src/core/menu/menu_tech_input.c",
+          "find": "        && CtMenuTechFieldUsable(wr, ms->statChar, tid)",
+          "replace": "        && (1 || CtMenuTechFieldUsable(wr, ms->statChar, tid))   /* MUT */",
           "why": "C2/B401 requires $7E:7700+id bit7, which FF/F82E sets on exactly nine SINGLE ids -- without the gate the refusal path is dead and a tech the ROM never lets you cast would fire"
         }
       ],
@@ -25003,15 +25003,15 @@
       "notes": "USER REPORT 2026-09-24 (translated from Portuguese): 'when opening to equip weapons, the box does not rise with the canonical animation'. The port snapped the list box into place. The ROM: A on a gear row -> C2/A41A -> C2/A4AF, eight passes one frame apart, each +4 on the two offset-per-tile tables it lays ($5CC2 = the left column, $5D42 = 27 columns) -- the [slot label][list] column climbs 32 px in under the picked member's box and the description bar climbs behind it; the loop's exit draws the list and the hand (C2/A463), and the band table is re-pointed so the bar gets a 32-line ramp of its own (measured on the oracle's HDMA registers). The way back (B, or after a commit) is C2/A64D's one yield (the list's hand gone, the gear hand back) and C2/A697's eight passes down, the gear panel's list redrawn (C2/A45D) the frame after. And the LIVE PREVIEW the port never had (C2/A5C3 / C2/A5E7): the candidate patched into a copy of the sheet, recomputed, and each of Atk/Def/Power/Speed/Evade/Magic/Stamina/Hit/M.Def drawn with its NEW value in palette 2 (raised) or 7 (lowered), from the frame after the list appears; the commit frame still shows the list before it. Graded every frame f138-f330 of one drive (party3_field + a poked Iron Blade: climb, back, climb, commit, climb over the now-lower Wood Sword, back): the window rules' rows, the bar's pixels and the Attack digits' pixels, all 0 against the logical oracle. The screen's static art (marble colour conversion, portraits, icons, hand) still differs and is graded nowhere. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [5] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [3] FILE MOVED 2026-12-15 (D8, menu.c's split): src/core/menu/menu.c -> src/core/menu/menu_equip.c; the same edit. ==== MUTATION(S) [0, 5] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (D8 splits: the line the code became, found by similarity, the same edit); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "    fm->menu.eqListRise += 4;",
-          "replace": "    fm->menu.eqListRise += 8;   // MUT",
+          "file": "src/core/menu/menu_equip_input.c",
+          "find": "    ms->eqListRise += 4;",
+          "replace": "    ms->eqListRise += 8;   // MUT",
           "why": "the climb in half the frames"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "      fm->menu.eqListFall = 32;                         // discard (C2/9CB4 -> C2/A64D): its hand swap, this frame",
-          "replace": "      fm->menu.eqListFall = 4;   // MUT: no descent",
+          "file": "src/core/menu/menu_equip_input.c",
+          "find": "      ms->eqListFall = 32;                         // discard (C2/9CB4 -> C2/A64D): its hand swap, this frame",
+          "replace": "      ms->eqListFall = 4;   // MUT: no descent",
           "why": "B snaps back to the gear panel"
         },
         {
@@ -25033,9 +25033,9 @@
           "why": "the Wood Sword's lower Attack drawn cyan"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "      fm->menu.eqListFall = 32;                         // both A and B go back to the gear panel through C2/A64D",
-          "replace": "      fm->menu.eqListFall = 36;   // MUT: the old compensating fm->frame",
+          "file": "src/core/menu/menu_equip_input.c",
+          "find": "      ms->eqListFall = 32;                         // both A and B go back to the gear panel through C2/A64D",
+          "replace": "      ms->eqListFall = 36;   // MUT: the old compensating fm->frame",
           "why": "the way back after the commit starts a frame late (the hand swap one frame after the A)"
         }
       ]
@@ -41643,20 +41643,20 @@
           "why": "C2/FA49's string task typed nothing: the whole description in one frame (the port's old picture)"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "    fm->menu.itemOrg = 2;\n  } else if (fm->menu.itemOrg == 2) {                    // frame 2: C2/AE43 + FBE3 (the sorted rows), $54 := 0A,",
-          "replace": "              fm->menu.itemOrg = 0; fm->menu.itemLabel = 0; fm->menu.itemSub = 1;   // MUT: the organize in one fm->frame\n            } else if (fm->menu.itemOrg == 2) {                    // fm->frame 2: C2/AE43 + FBE3 (the sorted rows), $54 := 0A,",
+          "file": "src/core/menu/menu_item_input.c",
+          "find": "    ms->itemOrg = 2;\n  } else if (ms->itemOrg == 2) {                    // frame 2: C2/AE43 + FBE3 (the sorted rows), $54 := 0A,",
+          "replace": "              ms->itemOrg = 0; ms->itemLabel = 0; ms->itemSub = 1;   // MUT: the organize in one fm->frame\n            } else if (ms->itemOrg == 2) {                    // fm->frame 2: C2/AE43 + FBE3 (the sorted rows), $54 := 0A,",
           "why": "C2/AB4A without its yield: the sorted rows and the hand's return a frame early"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "        fm->menu.itemRow = fm->s7[MR_ITEM_LIST_ROW];                   //   LDA $0415 / STA $54",
-          "replace": "        fm->menu.itemRow = 0;   // MUT",
+          "file": "src/core/menu/menu_item_input.c",
+          "find": "        ms->itemRow = wr[MR_ITEM_LIST_ROW];                   //   LDA $0415 / STA $54",
+          "replace": "        ms->itemRow = 0;   // MUT",
           "why": "A on Use/Move puts the hand on row 0 instead of the saved row $0415 (the port's old Organize reset)"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "        fm->s7[MR_SCROLLBAR_HIDE]--;                               //   C2/AAB7 DEC $0D9A: the scrollbar off",
+          "file": "src/core/menu/menu_item_input.c",
+          "find": "        wr[MR_SCROLLBAR_HIDE]--;                               //   C2/AAB7 DEC $0D9A: the scrollbar off",
           "replace": "        (void)0;   // MUT: the scrollbar stays up on the labels",
           "why": "C2/AAB7's DEC $0D9A lost: the arrows keep blinking over the labels"
         },
@@ -41706,9 +41706,9 @@
       "note_pass": "the Tech screen, every frame against the logical oracle: the build frame without its list, the tab name typed ten characters a step, the three members' lists with Slurp in the field-usable colour, the way back",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "      menuStrF2F3(fm->s7, 0x76 + fm->menu.techTab, 1, 96, 10);   //   characters a step at x 96",
-          "replace": "      menuStrF2F3(fm->s7, 0x76 + fm->menu.techTab, 1, 96, 1);   // MUT: one a step",
+          "file": "src/core/menu/menu_equip_input.c",
+          "find": "      menuStrF2F3(wr, 0x76 + ms->techTab, 1, 96, 10);   //   characters a step at x 96",
+          "replace": "      menuStrF2F3(wr, 0x76 + ms->techTab, 1, 96, 1);   // MUT: one a step",
           "why": "C2/BE16's $0DC9 = 0A read as the descriptions' 1: the tab name types over eleven frames instead of two"
         },
         {
@@ -41814,15 +41814,15 @@
           "why": "C2/B17F's `STA $0DBF` lost: C2/8ECC takes its random arm on the fill's 00 and the six words are 0000, not the Tonic's flat 0032"
         },
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_item_input.c",
           "find": "    if (!rp || rlp <= ROM_POPUP_BOUNCE + nx || (CtRomByte(rp, rlp, ROM_POPUP_BOUNCE + nx) & 0x80)) {   // the run's FF: nothing drawn",
           "replace": "    if (1 || !rp) {   // MUT: no wait",
           "why": "C2/8F55 without its wait on C2/9016: the Tonic is consumed and the panels redrawn on the frame after the A, the number gone"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "                                                      fm->menu.itemTgtBuild = 1;  // C2/AF42's first frame",
-          "replace": "                                                      fm->menu.itemTgtBuild = 0;  // MUT",
+          "file": "src/core/menu/menu_item_input.c",
+          "find": "                                                      ms->itemTgtBuild = 1;  // C2/AF42's first frame",
+          "replace": "                                                      ms->itemTgtBuild = 0;  // MUT",
           "why": "C2/AF42's two build frames lost: the overlay on the A frame itself"
         },
         {
@@ -41838,9 +41838,9 @@
           "why": "C2/8B6E's toggle lost: the picked row's hand never blinks"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "      fm->menu.itemPicked = -1; fm->menu.itemSub = 2;         //   LIST, whose every frame clears $0F00 -- and slot 6",
-          "replace": "                fm->menu.itemSub = 3;   // MUT: the pick survives the overlay",
+          "file": "src/core/menu/menu_item_input.c",
+          "find": "      ms->itemPicked = -1; ms->itemSub = 2;         //   LIST, whose every frame clears $0F00 -- and slot 6",
+          "replace": "                ms->itemSub = 3;   // MUT: the pick survives the overlay",
           "why": "C2/AB41 lost: after the overlay's B the item stays picked with its blinking hand (the port's old path)"
         },
         {
@@ -41878,8 +41878,8 @@
       "note_pass": "an Item MOVE, every frame against the logical oracle: the pick and its hand's blink (C2/8B6E, task slot 6), C2/AAE0's swap with C2/AAFF's yield (the old rows a frame longer), the list after it; and the bag after the close",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "  } else if (fm->menu.itemAAFF) {                        // C2/AAFF after its yield: C2/AE43 + FBE3 (the rows",
+          "file": "src/core/menu/menu_item_input.c",
+          "find": "  } else if (ms->itemAAFF) {                        // C2/AAFF after its yield: C2/AE43 + FBE3 (the rows",
           "replace": "            } else if (0) {   // MUT: no yield",
           "why": "C2/AAFF's yield lost: the pick and its hand stay up (the flag never clears) -- the swap never ends"
         },
@@ -42295,9 +42295,9 @@
           "why": "the list hand placed from the text, a line below its nav record ($FF:B7A5), and blind to C2/B471's cell 8"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "        fm->menu.techPre = 10;                                         // C2/B4F7 LDA #0A / JSR C2/822B",
-          "replace": "        fm->menu.techPre = 1;   // MUT",
+          "file": "src/core/menu/menu_tech_input.c",
+          "find": "        ms->techPre = 10;                                         // C2/B4F7 LDA #0A / JSR C2/822B",
+          "replace": "        ms->techPre = 1;   // MUT",
           "why": "C2/822B's 10-frame sleep lost: the heal and its number nine frames early"
         },
         {
@@ -42313,15 +42313,15 @@
           "why": "2F6E0's bit-7 loop lost: the cast animation restarts at frame 0 instead of C2:B519[charId]"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "        CtMenuSprRequest7(0x90, fm->s7[MR_SPRITE7_LOOP_FRAME]);                      // (block 7: anim 10, looping at it)",
-          "replace": "        CtMenuSprRequest7(0, fm->s7[MR_SPRITE7_LOOP_FRAME]);   // MUT",
+          "file": "src/core/menu/menu_tech_input.c",
+          "find": "        CtMenuSprRequest7(0x90, wr[MR_SPRITE7_LOOP_FRAME]);                      // (block 7: anim 10, looping at it)",
+          "replace": "        CtMenuSprRequest7(0, wr[MR_SPRITE7_LOOP_FRAME]);   // MUT",
           "why": "block 7 never animating: the caster stands through the cast"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "      fm->menu.techOvBuild = 1; fm->menu.techOvFirst = 1;               // C2/B488 JSR C2/BE79: C2/BA2F, then",
-          "replace": "      fm->menu.techOvBuild = 1; fm->menu.techOvFirst = 0;   // MUT",
+          "file": "src/core/menu/menu_tech_input.c",
+          "find": "      ms->techOvBuild = 1; ms->techOvFirst = 1;               // C2/B488 JSR C2/BE79: C2/BA2F, then",
+          "replace": "      ms->techOvBuild = 1; ms->techOvFirst = 0;   // MUT",
           "why": "the overlay on the list's A frame, before C2/BE79's second half has laid anything"
         }
       ],
@@ -42816,8 +42816,8 @@
       "note_pass": "A on a picked weapon opens the equipment INFO PANEL on the cartridge's frames (C2/AB2F -> C2/AE91: the overlay's window, \"Can be used by\", the names from $7A00 & $29AF, \"Attack:\" + $7C00[id]) and A dismisses it back to the list (C2/AC1D); the list rows carry each record's type icon (C2/B05A)",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "        else if (fm->s7[BR_INVENTORY_ID + absSlot] && fm->s7[BR_INVENTORY_ID + absSlot] < 0xBC) {   // EQUIPMENT (C2/AB2F): DEC $0D9A,",
+          "file": "src/core/menu/menu_item_input.c",
+          "find": "        else if (wr[BR_INVENTORY_ID + absSlot] && wr[BR_INVENTORY_ID + absSlot] < 0xBC) {   // EQUIPMENT (C2/AB2F): DEC $0D9A,",
           "replace": "                  else if (0) {   // MUT: no info panel",
           "why": "C2/AB2F lost: A on a weapon deselects (the port's old behaviour) instead of opening the panel"
         },
@@ -42996,26 +42996,26 @@
       "note_pass": "the Tech list past its window's edges: the rows slide three frames, the old participants and description staying, L and R turn the page, START skips the slide",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "      if (!(fm->s7[MR_FAST_SCROLL_REQ] & 0x80)) {             // 2B783 LDA $0D18 / BMI ->2B7AC\n",
+          "file": "src/core/menu/menu_tech_input.c",
+          "find": "      if (!(wr[MR_FAST_SCROLL_REQ] & 0x80)) {             // 2B783 LDA $0D18 / BMI ->2B7AC\n",
           "replace": "      if (0) {   /* MUT */\n",
           "why": "no slide: the list jumps a row at once"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "        fm->menu.techSlide = dir; fm->menu.techColRow = was;\n",
-          "replace": "        fm->menu.techSlide = dir; fm->menu.techColRow = -1;   /* MUT */\n",
+          "file": "src/core/menu/menu_tech_input.c",
+          "find": "        ms->techSlide = dir; ms->techColRow = was;\n",
+          "replace": "        ms->techSlide = dir; ms->techColRow = -1;   /* MUT */\n",
           "why": "C2/BB1F runs after the loop: the column shows the new tech's participants three frames early"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "        fm->menu.techColRow = row0; fm->menu.techPageTop = fm->menu.techScroll;\n",
-          "replace": "        fm->menu.techColRow = row0; fm->menu.techPageTop = -1;   /* MUT */\n",
+          "file": "src/core/menu/menu_tech_input.c",
+          "find": "        ms->techColRow = row0; ms->techPageTop = ms->techScroll;\n",
+          "replace": "        ms->techColRow = row0; ms->techPageTop = -1;   /* MUT */\n",
           "why": "C2/B705: the page's rows reach VRAM only after its yield"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "        fm->s7[MR_SCROLLBAR_POS] = (uint8_t)(scWas * 4 + dir);\n        return;\n",
+          "file": "src/core/menu/menu_tech_input.c",
+          "find": "        wr[MR_SCROLLBAR_POS] = (uint8_t)(scWas * 4 + dir);\n        return;\n",
           "replace": "        return;   /* MUT */\n",
           "why": "C2/B799 INC / B79F DEC $0D95: the scroll bar's arrow moves a quarter row a frame"
         },
@@ -43085,21 +43085,21 @@
           "why": "A and B together open the screen and close the menu"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "          cell = menuArrowCell(fm, uHeld, dHeld, cell);\n",
+          "file": "src/core/menu/menu_item_input.c",
+          "find": "          cell = menuArrowCell(ms, wr, uHeld, dHeld, cell);\n",
           "replace": "",
           "why": "the arrow is lost under a page that turns"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "          else fm->menu.prevU = fm->menu.prevD = 1;           // (293D9",
+          "file": "src/core/menu/menu_item_input.c",
+          "find": "          else ms->prevU = ms->prevD = 1;           // (293D9",
           "replace": "          // (293D9",
           "why": "the arrow moves the cursor off the clamped row"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "    if (fm->menu.itemSub != fm->menu.itemSubSeen) aNew = bNew = fm->menu.pageBits = 0;\n",
-          "replace": "    if (fm->menu.itemSub != fm->menu.itemSubSeen) aNew = bNew = 0;   /* MUT */\n",
+          "file": "src/core/menu/menu_item_input.c",
+          "find": "    if (ms->itemSub != ms->itemSubSeen) aNew = bNew = ms->pageBits = 0;\n",
+          "replace": "    if (ms->itemSub != ms->itemSubSeen) aNew = bNew = 0;   /* MUT */\n",
           "why": "L on the list's first call turns a page"
         },
         {
@@ -43132,14 +43132,14 @@
       "note_pass": "the same pairs in the Tech list, and L on the frame after the A that opens it",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "  if (fm->menu.techListIn) {",
+          "file": "src/core/menu/menu_tech_input.c",
+          "find": "  if (ms->techListIn) {",
           "replace": "  if (0) {   /* MUT */",
           "why": "L on the list's first call turns its page"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "      fm->menu.prevU = fm->menu.prevD = 1;                       // (2E9E2",
+          "file": "src/core/menu/menu_tech_input.c",
+          "find": "      ms->prevU = ms->prevD = 1;                       // (2E9E2",
           "replace": "      // (2E9E2",
           "why": "the arrow moves the cursor off the clamped row"
         }
@@ -43167,8 +43167,8 @@
       "note_pass": "an arrow held in the Tech screen's member column goes on to the next member as each slide ends",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "      fm->s7[MR_FAST_SCROLL_REQ]--;                                                     // 2B6AA DEC $0D18\n",
+          "file": "src/core/menu/menu_equip_input.c",
+          "find": "      wr[MR_FAST_SCROLL_REQ]--;                                                     // 2B6AA DEC $0D18\n",
           "replace": "",
           "why": "C2/B6AA left out: the arrow waits 32 frames after every member"
         }
@@ -43333,9 +43333,9 @@
       "note_pass": "a Power Tab used from the Item screen on the cartridge's frames: C2/B200's own loop, C2/B2A7's pop-up (FF/CBAC's colours, a \"1\" up FF/CEBA over the target, chime 06), then C2/B2E0 -- the stat word at +0x0B + FF:CF2B[X], the base at +0x2F + C2:B315[X] under 0x63, C2/9137 -- with C2/B31C's consume, 42 frames after the A; Crono's whole sheet the cartridge's",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "        fm->menu.itemPopPal = ROM_TAB_POPUP_COLOURS; fm->menu.itemTabX = tabX;",
-          "replace": "                  fm->menu.itemPopPal = 0x3FCB9CL; fm->menu.itemTabX = tabX;   // MUT",
+          "file": "src/core/menu/menu_item_input.c",
+          "find": "        ms->itemPopPal = ROM_TAB_POPUP_COLOURS; ms->itemTabX = tabX;",
+          "replace": "                  ms->itemPopPal = 0x3FCB9CL; ms->itemTabX = tabX;   // MUT",
           "why": "the pop-up in a restore's colours (C2/8F55's FF/CB9C) instead of C2/B2A7's FF/CBAC"
         },
         {
@@ -43351,9 +43351,9 @@
           "why": "C2/9137 lost after the Tab: +0x36.. and Attack not re-derived"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "        fm->menu.itemPopPal = ROM_TAB_POPUP_COLOURS; fm->menu.itemTabX = tabX;",
-          "replace": "                  fm->menu.itemPopPal = 0x3FCBACL; fm->menu.itemTabX = 0; CtMenuItemTabApply(trom, trl, fm->s7, fm->menu.itemTgt, tabX);   // MUT",
+          "file": "src/core/menu/menu_item_input.c",
+          "find": "        ms->itemPopPal = ROM_TAB_POPUP_COLOURS; ms->itemTabX = tabX;",
+          "replace": "                  ms->itemPopPal = 0x3FCBACL; ms->itemTabX = 0; CtMenuItemTabApply(trom, trl, wr, ms->itemTgt, tabX);   // MUT",
           "why": "the stat on the A frame (the old port) instead of after C2/9016's task, at C2/B31C's frame"
         }
       ],
@@ -43519,13 +43519,13 @@
         {
           "edits": [
             {
-              "file": "src/app/field_menu.c",
-              "find": "menuStrF2F3(fm->s7, fm->menu.eqCand[fm->menu.eqCell], 0, 24, 1);   //   $04C9 / JSR C2/F2F3`: the description, typed",
+              "file": "src/core/menu/menu_equip_input.c",
+              "find": "menuStrF2F3(wr, ms->eqCand[ms->eqCell], 0, 24, 1);   //   $04C9 / JSR C2/F2F3`: the description, typed",
               "replace": "(void)0;   // MUT"
             },
             {
-              "file": "src/app/field_menu.c",
-              "find": "        menuStrF2F3(fm->s7, fm->menu.eqCand[fm->menu.eqCell], 0, 24, 1);   // C2/A5C3 -> C2/A5DF",
+              "file": "src/core/menu/menu_equip_input.c",
+              "find": "        menuStrF2F3(wr, ms->eqCand[ms->eqCell], 0, 24, 1);   // C2/A5C3 -> C2/A5DF",
               "replace": "        (void)0;   // MUT"
             }
           ],
@@ -43701,9 +43701,9 @@
       "note_pass": "A on an EMPTY bag slot picks it (C2/AA99 stores the cursor with no test), and A on a filled slot then swaps its item into the hole (C2/AAD5): every frame and the bag the cartridge's",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "        fm->menu.itemPicked = absSlot; fm->menu.itemSub = 3;  // C2/AAA2 INC $68",
-          "replace": "                  if (!fm->s7[0x2400 + absSlot]) {} else fm->menu.itemPicked = absSlot, fm->menu.itemSub = 3;   // MUT",
+          "file": "src/core/menu/menu_item_input.c",
+          "find": "        ms->itemPicked = absSlot; ms->itemSub = 3;  // C2/AAA2 INC $68",
+          "replace": "                  if (!wr[0x2400 + absSlot]) {} else ms->itemPicked = absSlot, ms->itemSub = 3;   // MUT",
           "why": "the port's old refusal of an empty slot (a guard C2/AA99 does not have)"
         }
       ],
@@ -43752,8 +43752,8 @@
           "why": "Tech entered on tab 0 whatever $0418 holds (the port's old 'reset on entry')"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "    fm->s7[MR_TECH_TAB] = (uint8_t)fm->menu.techTab;           // C2/B53F STX $0418",
+          "file": "src/core/menu/menu_equip_input.c",
+          "find": "    wr[MR_TECH_TAB] = (uint8_t)ms->techTab;           // C2/B53F STX $0418",
           "replace": "                (void)0;   // MUT",
           "why": "C2/B53F's STX $0418 lost: the tab not remembered"
         }
@@ -43807,9 +43807,9 @@
           "why": "$0D9B never set: the nav hand stays up under the three"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "      fm->s7[MR_HAND_BLINK_COUNT] = 0x03; fm->s7[MR_HAND_BLINK_COUNT + 1] = 0x01; fm->s7[MR_HAND_BLINK_COUNT + 2] = 0x02; fm->s7[MR_HAND_BLINK_MASK] = 0x02;   //   `#0103`, 02, 02",
-          "replace": "      fm->s7[MR_HAND_BLINK_COUNT] = 0x03; fm->s7[MR_HAND_BLINK_COUNT + 1] = 0x03; fm->s7[MR_HAND_BLINK_COUNT + 2] = 0x03; fm->s7[MR_HAND_BLINK_MASK] = 0x00;   // MUT   //   `#0103`, 02, 02",
+          "file": "src/core/menu/menu_item_input.c",
+          "find": "      wr[MR_HAND_BLINK_COUNT] = 0x03; wr[MR_HAND_BLINK_COUNT + 1] = 0x01; wr[MR_HAND_BLINK_COUNT + 2] = 0x02; wr[MR_HAND_BLINK_MASK] = 0x02;   //   `#0103`, 02, 02",
+          "replace": "      wr[MR_HAND_BLINK_COUNT] = 0x03; wr[MR_HAND_BLINK_COUNT + 1] = 0x03; wr[MR_HAND_BLINK_COUNT + 2] = 0x03; wr[MR_HAND_BLINK_MASK] = 0x00;   // MUT   //   `#0103`, 02, 02",
           "why": "C2/8AD5's seeds (#0103, 02, 02) replaced: the three hands in step"
         }
       ],
@@ -45218,14 +45218,14 @@
       "note_pass": "L/R in the Equip gear panel switch the member as C2/A00B does -- $0D1D's page bits (C2/E9B5: $F4 & $2999 / $299A), $71 stepped over C2/816A's list length $85 with wrap, the panel redrawn, one yield before C2/9ED6 -- every frame the cartridge's",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_equip_input.c",
           "find": "      if (pg & 2) { if (++x >= n) x = 0; }                     // 2A022 INX / CPX $85 / BCC / LDX #00",
           "replace": "                  if (pg & 2) { if (--x < 0) x = n - 1; }   // MUT",
           "why": "R steps back instead of on: Frog instead of Lucca"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "        fm->menu.eqLRYield = 1;                                     // 2A04C JSR C2/821E",
+          "file": "src/core/menu/menu_equip_input.c",
+          "find": "        ms->eqLRYield = 1;                                     // 2A04C JSR C2/821E",
           "replace": "                    (void)0;   // MUT",
           "why": "no C2/821E yield after the switch: the list rebuilt a frame early"
         },
@@ -45266,14 +45266,14 @@
           "why": "L's page not clamped to the range: the list scrolled past its last page"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "    fm->s7[MR_SCROLLBAR_X] = 0x68; fm->s7[MR_SCROLLBAR_Y_BASE] = 0x62;          // C2/A45D LDX #6268 / STX $0D92\n",
-          "replace": "    fm->s7[MR_SCROLLBAR_X] = 0x68; fm->s7[MR_SCROLLBAR_Y_BASE] = 0x52;   // MUT\n",
+          "file": "src/core/menu/menu_equip_input.c",
+          "find": "    wr[MR_SCROLLBAR_X] = 0x68; wr[MR_SCROLLBAR_Y_BASE] = 0x62;          // C2/A45D LDX #6268 / STX $0D92\n",
+          "replace": "    wr[MR_SCROLLBAR_X] = 0x68; wr[MR_SCROLLBAR_Y_BASE] = 0x52;   // MUT\n",
           "why": "the gear panel's scrollbar a tile row high"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "                           fm->s7[MR_SCROLLBAR_HIDE] = 0xE5;             // C2/A41A -> C2/A4AF's first step: 2A565",
+          "file": "src/core/menu/menu_equip_input.c",
+          "find": "                           wr[MR_SCROLLBAR_HIDE] = 0xE5;             // C2/A41A -> C2/A4AF's first step: 2A565",
           "replace": "                           (void)0;   /* MUT */",
           "why": "the A that opens the list keeps the gear panel's arrow on screen"
         },
@@ -45308,9 +45308,9 @@
       "note_pass": "the Equip list's one-row scroll on the cartridge's frames, three rows down and three back up: C2/EB9B's table and C2/9F90's loop -- the rows and the incoming one moved 3 / 6 / 9 px as one strip over the list's lines 72-167 (C2/EB1F), the arrows a quarter row a step, no input and no preview until the fourth frame, then the window shifted a slot and the description typed from there",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "      int dir = fm->menu.eqSlideO > 0 ? 1 : -1;         //   29FB4 JSR C2/EB1F: the table at the new $0DAB, a yield\n      fm->menu.eqSlideStep++; fm->menu.eqSlideO = 3 * dir * fm->menu.eqSlideStep;",
-          "replace": "      int dir = fm->menu.eqSlideO > 0 ? 1 : -1;         //   29FB4 JSR C2/EB1F: the table at the new $0DAB, a yield\n      fm->menu.eqSlideStep++; fm->menu.eqSlideO = 4 * dir * fm->menu.eqSlideStep;   // MUT",
+          "file": "src/core/menu/menu_equip_input.c",
+          "find": "      int dir = ms->eqSlideO > 0 ? 1 : -1;         //   29FB4 JSR C2/EB1F: the table at the new $0DAB, a yield\n      ms->eqSlideStep++; ms->eqSlideO = 3 * dir * ms->eqSlideStep;",
+          "replace": "      int dir = ms->eqSlideO > 0 ? 1 : -1;         //   29FB4 JSR C2/EB1F: the table at the new $0DAB, a yield\n      ms->eqSlideStep++; ms->eqSlideO = 4 * dir * ms->eqSlideStep;   // MUT",
           "why": "4 px a step instead of $0D22's 3"
         },
         {
@@ -45328,14 +45328,14 @@
         {
           "edits": [
             {
-              "file": "src/app/field_menu.c",
-              "find": "      fm->s7[MR_SLIDE_OFFSET] = (uint8_t)fm->menu.eqSlideO; fm->s7[MR_SLIDE_COUNTER] = (uint8_t)(4 - fm->menu.eqSlideStep);\n      fm->s7[MR_SCROLLBAR_POS] = (uint8_t)(fm->s7[MR_SCROLLBAR_POS] + dir);",
-              "replace": "      fm->s7[MR_SLIDE_OFFSET] = (uint8_t)fm->menu.eqSlideO; fm->s7[MR_SLIDE_COUNTER] = (uint8_t)(4 - fm->menu.eqSlideStep);\n      (void)0;   // MUT"
+              "file": "src/core/menu/menu_equip_input.c",
+              "find": "      wr[MR_SLIDE_OFFSET] = (uint8_t)ms->eqSlideO; wr[MR_SLIDE_COUNTER] = (uint8_t)(4 - ms->eqSlideStep);\n      wr[MR_SCROLLBAR_POS] = (uint8_t)(wr[MR_SCROLLBAR_POS] + dir);",
+              "replace": "      wr[MR_SLIDE_OFFSET] = (uint8_t)ms->eqSlideO; wr[MR_SLIDE_COUNTER] = (uint8_t)(4 - ms->eqSlideStep);\n      (void)0;   // MUT"
             },
             {
-              "file": "src/app/field_menu.c",
-              "find": "          fm->s7[MR_SCROLLBAR_POS] = (uint8_t)(scWas * 4 + dir);",
-              "replace": "          fm->s7[MR_SCROLLBAR_POS] = (uint8_t)(scWas * 4);   // MUT"
+              "file": "src/core/menu/menu_equip_input.c",
+              "find": "          wr[MR_SCROLLBAR_POS] = (uint8_t)(scWas * 4 + dir);",
+              "replace": "          wr[MR_SCROLLBAR_POS] = (uint8_t)(scWas * 4);   // MUT"
             }
           ],
           "why": "the arrows hold still through the slide instead of moving a quarter row a step"
@@ -45371,13 +45371,13 @@
           "why": "the strip shown from the first band line (84) instead of where TM turns BG1 on (88)"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "        if (!(fm->s7[MR_FAST_SCROLL_REQ] & 0x80)) {\n          fm->menu.itemSlideStep = 1; fm->menu.itemSlideO = 3 * dir; itSlid = 1;",
-          "replace": "        if (!(fm->s7[MR_FAST_SCROLL_REQ] & 0x80)) {\n          (void)0;   // MUT",
+          "file": "src/core/menu/menu_item_input.c",
+          "find": "        if (!(wr[MR_FAST_SCROLL_REQ] & 0x80)) {\n          ms->itemSlideStep = 1; ms->itemSlideO = 3 * dir; itSlid = 1;",
+          "replace": "        if (!(wr[MR_FAST_SCROLL_REQ] & 0x80)) {\n          (void)0;   // MUT",
           "why": "no slide: the Item list jumps a row at once"
         },
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_item_input.c",
           "find": "      if (!itPaged && !itSlid)                      // C2/AD2E -> C2/F2F3, every frame the cursor handler returns",
           "replace": "                if (!itSlid)   // MUT",
           "why": "the page frame runs C2/AD2E (the ROM branches over it to C2/AC5C)"
@@ -45546,9 +45546,9 @@
           "why": "the window ignored: the panels are always the three active slots, Marle never shows"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "        fm->menu.memSlide = 1; fm->menu.memDir = dir;\n        fm->s7[MR_SLIDE_STEP] = (uint8_t)(4 * dir); fm->s7[MR_SLIDE_OFFSET] = fm->s7[MR_SLIDE_STEP];    //   ($0D22 +-4, $0D24 12 - 1)",
-          "replace": "        fm->menu.memSlide = 0; fm->menu.memDir = dir;   // MUT\n        fm->s7[MR_SLIDE_STEP] = (uint8_t)(4 * dir); fm->s7[MR_SLIDE_OFFSET] = fm->s7[MR_SLIDE_STEP];    //   ($0D22 +-4, $0D24 12 - 1)",
+          "file": "src/core/menu/menu_equip_input.c",
+          "find": "        ms->memSlide = 1; ms->memDir = dir;\n        wr[MR_SLIDE_STEP] = (uint8_t)(4 * dir); wr[MR_SLIDE_OFFSET] = wr[MR_SLIDE_STEP];    //   ($0D22 +-4, $0D24 12 - 1)",
+          "replace": "        ms->memSlide = 0; ms->memDir = dir;   // MUT\n        wr[MR_SLIDE_STEP] = (uint8_t)(4 * dir); wr[MR_SLIDE_OFFSET] = wr[MR_SLIDE_STEP];    //   ($0D22 +-4, $0D24 12 - 1)",
           "why": "no C2/9DAF slide: the window jumps a member and $71 never settles"
         },
         {
@@ -45560,14 +45560,14 @@
         {
           "edits": [
             {
-              "file": "src/app/field_menu.c",
-              "find": "    fm->s7[MR_SCROLLBAR_POS] = (uint8_t)(fm->s7[MR_SCROLLBAR_POS] + fm->menu.memDir);\n    if (++fm->menu.memSlide < 12) { fm->s7[MR_SLIDE_OFFSET] = (uint8_t)(4 * fm->menu.memDir * fm->menu.memSlide); fm->s7[MR_SLIDE_COUNTER]",
-              "replace": "    (void)0;   // MUT\n    if (++fm->menu.memSlide < 12) { fm->s7[MR_SLIDE_OFFSET] = (uint8_t)(4 * fm->menu.memDir * fm->menu.memSlide); fm->s7[MR_SLIDE_COUNTER]"
+              "file": "src/core/menu/menu_equip_input.c",
+              "find": "    wr[MR_SCROLLBAR_POS] = (uint8_t)(wr[MR_SCROLLBAR_POS] + ms->memDir);\n    if (++ms->memSlide < 12) { wr[MR_SLIDE_OFFSET] = (uint8_t)(4 * ms->memDir * ms->memSlide); wr[MR_SLIDE_COUNTER]",
+              "replace": "    (void)0;   // MUT\n    if (++ms->memSlide < 12) { wr[MR_SLIDE_OFFSET] = (uint8_t)(4 * ms->memDir * ms->memSlide); wr[MR_SLIDE_COUNTER]"
             },
             {
-              "file": "src/app/field_menu.c",
-              "find": "        fm->s7[MR_SLIDE_COUNTER] = 11; fm->s7[MR_SCROLLBAR_POS] = (uint8_t)(fm->s7[MR_SCROLLBAR_POS] + dir);   //   29E1A INC / 29E20 DEC $0D95",
-              "replace": "        fm->s7[MR_SLIDE_COUNTER] = 11;   // MUT: 29E1A INC / 29E20 DEC $0D95 lost"
+              "file": "src/core/menu/menu_equip_input.c",
+              "find": "        wr[MR_SLIDE_COUNTER] = 11; wr[MR_SCROLLBAR_POS] = (uint8_t)(wr[MR_SCROLLBAR_POS] + dir);   //   29E1A INC / 29E20 DEC $0D95",
+              "replace": "        wr[MR_SLIDE_COUNTER] = 11;   // MUT: 29E1A INC / 29E20 DEC $0D95 lost"
             }
           ],
           "why": "the scrollbar holds still through the slide (29E1A / 29E20 step $0D95)"
@@ -45642,7 +45642,7 @@
       "note_pass": "the whole-roster member select scrolled a member down and back up (C2/9DAF, $0D22 +4 / -4): the member coming in above slides down into the column, every frame the cartridge's",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_equip_input.c",
           "find": "  if (row >= n) row = n ? n - 1 : 0;\n",
           "replace": "  if (0) row = n ? n - 1 : 0;   // MUT\n",
           "why": "C2/A051's clamp of $0412 to $73 - 1 lost: the hand and the bright box on a row with no member"
@@ -45672,13 +45672,13 @@
       "note_pass": "the whole-roster member select scrolled a member down and back up (C2/9DAF, $0D22 +4 / -4): the member coming in above slides down into the column, every frame the cartridge's",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_equip_input.c",
           "find": "  m[MR_EQUIP_MEMBER_ROW] = eq < 3 ? eq : 0; m[MR_EQUIP_MEMBER_SCROLL] = 0;\n",
           "replace": "  (void)eq;   // MUT\n",
           "why": "C2/99EA-99FA lost: the Equip window opens scrolled, as it was left"
         },
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_equip_input.c",
           "find": "  m[MR_TECH_MEMBER_ROW] = te < 3 ? te : 0; m[MR_TECH_MEMBER_SCROLL] = 0;\n",
           "replace": "  (void)te;   // MUT\n",
           "why": "C2/99FD-9A0D lost: the Tech window opens scrolled, as it was left"
@@ -45709,7 +45709,7 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "                               if (fm->menu.opt == 0) menuEquipWindow(fm); }",
+          "find": "                               if (fm->menu.opt == 0) menuEquipWindow(&fm->menu, fm->s7); }",
           "replace": "                               if (fm->menu.opt == 0) fm->menu.stat0412 = fm->menu.statDimSlot = 1; }   // MUT: the seat",
           "why": "the row taken from the seat's number: with the first seat empty the lead is on row 0 of the window but on seat 1"
         }
@@ -45747,9 +45747,9 @@
           "why": "the Tech column draws the three active slots: Marle never shows"
         },
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_equip_input.c",
           "find": "        goto menuTechSlideStart;                                     // (C2/B54D after the loop)\n",
-          "replace": "        fm->menu.memSlide = 0; goto menuTechSlideStart;   // MUT\n",
+          "replace": "        ms->memSlide = 0; goto menuTechSlideStart;   // MUT\n",
           "why": "no C2/B5C8 slide: the column jumps a member"
         },
         {
@@ -45843,8 +45843,8 @@
           "why": "a reserve caster's field-usable techs in their bright colour"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "    if (tid >= 0 && fm->s7[MR_MEMBER_INDEX] < fm->s7[MR_ACTIVE_MEMBER_COUNT]                  // 2B3EB LDA $78 / BPL: not a reserve caster",
+          "file": "src/core/menu/menu_tech_input.c",
+          "find": "    if (tid >= 0 && wr[MR_MEMBER_INDEX] < wr[MR_ACTIVE_MEMBER_COUNT]                  // 2B3EB LDA $78 / BPL: not a reserve caster",
           "replace": "                if (tid >= 0   // MUT",
           "why": "a reserve caster may cast from the menu"
         }
@@ -65267,9 +65267,9 @@
           "why": "the action's end posted ahead of the frame's menu blip"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "        fm->menu.techPre = 10;                                         // C2/B4F7 LDA #0A / JSR C2/822B",
-          "replace": "                    fm->menu.techPre = 10; menuSfx(fm->s7, 0x00, \"tech-cast\");  /* MUT */",
+          "file": "src/core/menu/menu_tech_input.c",
+          "find": "        ms->techPre = 10;                                         // C2/B4F7 LDA #0A / JSR C2/822B",
+          "replace": "                    ms->techPre = 10; menuSfx(wr, 0x00, \"tech-cast\");  /* MUT */",
           "why": "a blip on the Tech cast's A"
         }
       ]
@@ -65538,8 +65538,8 @@
           "why": "the star is gone and every magic tech's name starts a cell early: 130b's picture differs"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "    menuTechPanelPoses(fm->s7);                       // C2/BEDC's BF22: the members' poses on their HP",
+          "file": "src/core/menu/menu_tech_input.c",
+          "find": "    menuTechPanelPoses(wr);                       // C2/BEDC's BF22: the members' poses on their HP",
           "replace": "                /* MUT: nobody kneels */",
           "why": "Ayla stands in the target overlay: 130c's picture differs"
         },
@@ -70593,8 +70593,8 @@
       "notes": "THE EQUIP LIST BLIPS WHEN IT IS DRAWN (2026-11-20). Found by replaying a leg's SPC stores on the cartridge's clock (`playthrough.py cmp --clock`: `aputape: MISMATCH at store 290 of 348` on leg 39), then command for command (tools/leg_sound_cmp.py). The field menu's Equip screen: A on a gear row is C2/9C90 `JSR C2/EAC2` (the blip) and the candidate list's climb C2/A4AF, eight passes of 4 px; the climb's end, C2/A44D `INC $00C1 / LDA #DF / STA $0D13 / LDA #04 / STA $54 / PLP / C2/A45A JMP C2/EAC2`, makes the list live and blips again. The commit is C2/9CDC `LDA #B5 / JSR C2/EABA`, C2/9CE1 `JSR C2/9CFC` and C2/9CE4 `JSR C2/EAC2` -- a blip the $B5's throttle (`$0D76` = 3, C2/EB0B `LDA $0D76 / BNE` -> RTS) leaves staged in `$1E00` / `$1E01` and unposted. MEASURED on the rule's cartridge, leg 39 from f5420 (PEEK_WRITEWATCH=1E00:2 with PEEK_APUTRACE, and `--hookpc` on each of bank C2's 115 sound call sites): C2/9C90 on f5427 and f5509, C2/A45A on f5434 and f5516 (seven frames on), C2/9CDE + C2/9CE4 on f5459 (`18 B5` posted, `18 00` written and left), C2/9EE0 on f5491. The port made no second blip (three of the leg's 85 commands missing: f5434, f5516, f5662) and no staged one. With both, the leg's commands are the cartridge's, 85 for 85 in order. One mutation. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "                                                     menuSfx(fm->s7, 0x00, \"equip-list-drawn\"); }",
+          "file": "src/core/menu/menu_equip_input.c",
+          "find": "                                                     menuSfx(wr, 0x00, \"equip-list-drawn\"); }",
           "replace": "                                                               }  /* MUT */",
           "why": "the climb's end makes no sound: three commands short"
         }
@@ -70935,8 +70935,8 @@
       "notes": "THE ITEM OVERLAY ASKS THE WEAK POSE (2026-11-18). C2/AFED's panel loop, B02B-B032: `LDA $0D5D / BEQ / LDA #12 / STA $1811,Y` -- C2/A1EF set $0D5D when the HP bar's scale $0D38[char] (max / 10) >= the current HP. Leg 93 (a Mid Tonic on Marle at 1/242): `$1851` = 12 at f27720 (C2:B035), the kneeling pair, 00 at f27909 after the use (C2/B34F's rebuild). The port never requested it, and its menu loop reset every request to 00 each frame off the Form, the exchange and the shop screens -- bank C2 writes $1811 only in builds (B032, BF22, C968 / C9A9 / C6FB, D610 / DDF0 / DDFD, FF3E). Now the overlay's two builds request the pose and the per-frame reset spares the overlay (menuItemTgt >= 0); the Tech screen's C2/BEDC (BF22, whose X is the panel's) is not modelled yet. 396 -> 18 px. OPEN, pinned as it stands: the 18 px are her bow, drawn dark on the cartridge (the window's colour math over the sprite) and bright in the port. Found by the picture-audit triage workflow. One mutation. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f25300 of the leg (`at`, made by playing the route) and play 2600 frames, not 27900 from the leg's start; the frame graded (f27900), the count and the port frame are the ones of before, and the fault is still KILLED.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "    menuItemPanelPoses(fm->s7);                         // C2/B02B-B032: each member's pose request",
+          "file": "src/core/menu/menu_item_input.c",
+          "find": "    menuItemPanelPoses(wr);                         // C2/B02B-B032: each member's pose request",
           "replace": "    /* MUT */",
           "why": "no pose request: Marle stands at 1 HP"
         }
@@ -74214,7 +74214,7 @@
       "notes": "THE TECH LIST WRAPS. C2/BB66-BB70 `STZ $0DDB / LDA #08 / STA $00 / LDY $0F49 / JSR C2/EA81`: a page of 8, $57 = max(0, n-8), $0DDC = min(n,8)-1; C2/B70A `JSR C2/EA53`: with $57 = 0 an edge wraps (Down -> $0DDB, Up -> $0DDC), with a range C2/B72F scrolls and stops. MEASURED on the rule's cartridge, playthrough leg 144 (f34134, Marle's eight techs, the cursor on the last): Down -> $54 = 00 (Aura), the blip on f34136, A opens Aura's target. The port clamped: its B presses closed the menu one press early and the leg ran 34 frames apart to its end (the f34200-f47058 samples the earlier audits filed as the load clock). On the cartridge's clock. (Graded at port -3 until the Tech target's open held the description a pass, C2/B48B `INC $C1`: the bar stood a glyph ahead, which a picture one frame earlier hid. Now the menu's own -2.) ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
+          "file": "src/core/menu/menu_tech_input.c",
           "find": "      if (edge) cell = down ? 0 : last;                       // 2EA6A AND #04: $0DDB / $0DDC",
           "replace": "      if (edge) cell = down ? last : 0;   /* MUT: clamp */",
           "why": "the cursor clamps at the list's end: A confirms Life 2 instead of Aura"
@@ -75148,9 +75148,9 @@
       "notes": "THE TECH LIST'S A DELAYS THE STRING TASK ONE PASS. The menu's scheduler (C2/81CA-81E6) walks slots X = 0, 8 .. $38 once per NMI flag: `LDY $B0,X / DEY / BMI / DEC $B1,X / BEQ run`; the yield C2/821E leaves state 2, count 1. Slot 8 is the screen handler, slot $10 the string task C2/FA9F (C2/FA49's spawn; C2/FAA5 `JSR C2/821E`, then one C2/0009 step of $0DC9 characters). The list's A (C2/B43A) ends `JSR C2/BE79 / INC $C1 / RTS`: BE79 yields at C2/BE98 after C2/BA2F, and the pass it returns in bumps slot $10's count 1 -> 2 before the scheduler reaches that slot, so the task is skipped that pass. MEASURED on the rule's cartridge, playthrough leg 117b (Marle's Cure, A while `Heal ally (Mo` is typed): C2/FAB2 one visit a frame f250-f256 and f258-f262, none on f257; C2/BE79 on f256, C2/BE9B and C2/BECC on f257; $C0/$C1 = 0102 at every pass's start. The port stepped the task on the return frame too: the bar a glyph ahead for three pictures (27 / 43 / 22 px, f260-f262). The two other callers of C2/BE79 in the port's model (the cast's redraw, the popup's end) do not pass C2/B48B. f240-285 at -2: 46 of 46 at 0 px. On the cartridge's clock. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "    if (fm->menu.techOvFirst && g_strRun) g_strWait++;",
-          "replace": "                if (0 && fm->menu.techOvFirst && g_strRun) g_strWait++;   /* MUT */",
+          "file": "src/core/menu/menu_tech_input.c",
+          "find": "    if (ms->techOvFirst && g_strRun) g_strWait++;",
+          "replace": "                if (0 && ms->techOvFirst && g_strRun) g_strWait++;   /* MUT */",
           "why": "no INC $C1: the string task steps on the frame the overlay's build returns, the bar a glyph ahead"
         }
       ],
@@ -75183,8 +75183,8 @@
       "notes": "THE EQUIP LIST'S CLIMB ENDS ON A BLANK BAR. C2/A41A, the list's open, after its climb (C2/A4AF) and its scrollbar (C2/A463): `LDX #0025 / STX $9698 / LDA $0F00,X / JSR C2/F2F3 / INC $00C1` (C2/A441-A44D) -- the bar takes byte $25 of the candidate list C2/8953 built at $0F00 (0 past a short list's terminator, C2/8998), so C2/F2F3 redraws when $0D77 holds another id: C2/FA49 clears the line and spawns the string task, whose count the INC takes to 2. The next frame the cursor's preview (C2/A5C3 -> C2/A5DF) asks for the piece under the hand, another id again, and the line is typed from its start. MEASURED on the rule's cartridge (leg 101's Ruby Vest list, B while the line types, A again): C2/FA49 on f15 (the first open: $0D77 was 00, so A447's call does nothing), then f41 with $0D77 = 00 and f42 with 62; C2/FAB2 f42-f60. The port had no A447 call and kept $0D77 = 62 across the close: the reopened list showed the whole line at once (603 px on f10559, 560 .. 45 px to f10576). The port now keeps C2/8953's list at $0F00 / $0F62 and makes the call. Sibling: C2/A6CF `INC $C1` on the list's way back (measured: the bar is already empty, no picture). Found by a workflow's adversarial reader. Branch leg 101b; f10526-10580 at -2: 55 of 55 at 0 px. On the cartridge's clock. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "                                                     menuStrF2F3(fm->s7, fm->s7[MR_EQUIP_CANDIDATE_ID + 0x25], 0, 24, 1);",
+          "file": "src/core/menu/menu_equip_input.c",
+          "find": "                                                     menuStrF2F3(wr, wr[MR_EQUIP_CANDIDATE_ID + 0x25], 0, 24, 1);",
           "replace": "                                                               /* MUT */",
           "why": "no C2/A447 call: the reopened list keeps the old line whole instead of typing it again"
         }
@@ -76523,8 +76523,8 @@
       "notes": "THE TECH TARGET PARKS THE SCROLLBAR TASK. MEASURED on the rule's cartridge, playthrough leg 143 (Marle's Tech list in the Black Omen; derived by a subagent, the oracle's lifetrace): the menu's task runner C2/81CA-8215 skips a slot whose state byte $B0,X is 0; A on a usable tech runs C2/B466 `STZ $00D0` (slot 4, the scrollbar task C2/8BB8: f23623, `W 7E00D0 <- 00 @C2/B469`), so $0D96 / $0D97 stand at 01 / 00 from f23622 to f23850; B back to the list runs C2/B4BA `INC $D0` (f23851) and the task starts again at C2/8BB8 the same frame, C2/8B93 not rerun ($0D9A kept). These are the only stores to $D0 in bank C2. The port kept stepping the task through the overlay: 228 steps more, the up arrow's 8/8 blink 4 frames early (82 px). Now menuSbTask = 2 holds it (not stepped, still drawn: the ROM leaves OAM 30 / 31). Pinned at lag -2: a blink fits other lags too. Leg 140 f52700 (the same overlay) fits at -2 / -1 now. On the cartridge's clock. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f22900 of the leg (`at`, made by playing the route) and play 1000 frames, not 23900 from the leg's start; the frame graded (f23900), the count and the port frame are the ones of before, and the fault is still KILLED.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "      if (fm->menu.sbTask) fm->menu.sbTask = 2;",
+          "file": "src/core/menu/menu_tech_input.c",
+          "find": "      if (ms->sbTask) ms->sbTask = 2;",
           "replace": "                  /* MUT */",
           "why": "the scrollbar task keeps stepping under the target overlay: the arrow's blink 4 frames early"
         }
