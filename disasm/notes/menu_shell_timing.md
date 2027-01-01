@@ -649,7 +649,7 @@ Time, Gaspar's `C8 00` exchange screen; leg 49, Robo's naming `C8 C3`) and measu
   the cartridge's 31 on leg 55, 35 for 37 on leg 49, the room's clocks that many frames early. The port runs that slot
   itself (CtSceneRunObj0Slot1, C0/0206) just before it prices the stretch, so the run's own ops are priced as they run:
   C0/595C's runner (head 116, 32 a fetch, 154 the dispatch, 18 the BRA, 58 the terminator's tail) around each handler's
-  ct_vm_op_cycles on the WRAM it is about to read (ct_vm.c CtSceneSlot1Cycles; field_cost.c
+  ct_vm_op_cycles on the WRAM it is about to read (ct_vm_actors.c CtSceneSlot1Cycles; field_cost.c
   ct_field_reload_cycles_slot1). `Belthasar --reloadcost` over a cartridge dump still walks it with vm595C.
   Leg 55: 10,494,103 cycles = 31 frames; leg 49: 12,706,215 = 37 -- the cartridge's (C0/0B5D to C0/0B28's frame + 1).
 

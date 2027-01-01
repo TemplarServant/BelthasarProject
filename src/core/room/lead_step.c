@@ -97,7 +97,7 @@ void leadWalk(CtLead* l, const CtLeadRoom* r) {
 void leadAsk(CtLead* l, const CtLeadRoom* r, int held) {
   // Camera pan while the lead is script-locked (leadBusy): the request is computed without moving the lead; the VM
   // camera's 99DE deadzone decides. The step is computed on copies, with C0/881E's bytes ($1D2C-$1D34) published, and
-  // handed to his B0 (C0/3040 -> 9E29; ct_vm.c CtSceneLeadDeferStep), which takes it or drops it.
+  // handed to his B0 (C0/3040 -> 9E29; ct_vm_party.c CtSceneLeadDeferStep), which takes it or drops it.
   if (!held) {
     // ...and his animation: 3040's `JSR C0/9E29` opens with 9E84 on every B0 visit of the lead, so a function that
     // returns onto his B0 this pass runs the facing / anim arm there, d-pad or not. player_anim_9e84.md.

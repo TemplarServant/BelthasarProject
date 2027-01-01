@@ -178,7 +178,7 @@ backdrop, black.
 | 0C, 0D | C0/264F, 2329 | `FF 9E`'s park | ctEntry0CBegin / ctEntry0CFrame | `field-picture-ff9e-wave-and-window-circle-vs-cartridge` (leg 95) |
 
 The live indirect HDMA bytes (TM / TS / TMW / TSW at `$7F:1520-1523`) are read one pass ahead for every picture
-(ct_vm.c CtSceneHdmaAheadFrame), not at 26F6 alone as the paragraph below still says for its date. `--sweepiris` runs
+(ct_vm_ahead.c CtSceneHdmaAheadFrame), not at 26F6 alone as the paragraph below still says for its date. `--sweepiris` runs
 C3/0077 on its five argument values: 00 (entries 1, 2, 7-0A), 01 (entries 4, 5: the half-height copy 0153-0172), 80
 (entry 0C: no outside fill), 81, and 02 (014E's early exit) -- 10080 calls byte-exact.
 The text below is the record as it stood on 2026-10-18 and 2026-12-07.
@@ -211,7 +211,7 @@ field.c fieldBgWindowRows with a partial mask, the inside drawn from a bake with
 which the entry uploads BG1's picture, BG2SC's size bits cleared -- is scrolled a line at a time by HDMA channel 2's
 wave table (`$1DFD` = 11; field_hdma_tables.md). MEASURED on the rule's cartridge, playthrough leg 95 (f82904-f83009):
 the 106 pictures are the cartridge's to the pixel at lag -2. OPEN (docs/ROADMAP.md F19): TMW / TSW / BG2SC are indirect
-HDMA data read live, one pass ahead of the tables -- modelled at 26F6-271B alone (ct_vm.c CtVmHdmaAhead: the routine's
+HDMA data read live, one pass ahead of the tables -- modelled at 26F6-271B alone (ct_vm_ahead.c CtVmHdmaAhead: the routine's
 last picture has no window over the last circle's tables), not on the entry's first frame, and nowhere else.
 
 ## 11. Inside the iris the backdrop is out of the colour math (2026-11-27)

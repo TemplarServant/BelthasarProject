@@ -437,7 +437,7 @@ change yet.
   record set holds (by `$1700,X`, not the object's last template: C0/CB0A writes records too; a 24-piece sprite's is
   always 0, C0/E12A's), piece; -1 for an entry the stale-tail loop hid.
 - **C0/B262** (C0/286C's `289B JSR C0/B262`): `LDA #E0 / STA $0701 / $0705 / $0709 / $070D`, entries 0-3 off the
-  screen on a location load and the menu's reload (ct_vm.c CtSceneOamHideLow). The draw pass never writes them; the
+  screen on a location load and the menu's reload (ct_vm_tick.c CtSceneOamHideLow). The draw pass never writes them; the
   overworld (C2/0DD3) and a fight do.
 - **The OBJ tiles** were already uploaded into the field's VRAM image (obj_load.c ctVramDma -> g_ctVramSink), but from
   chips the drain's blit staged out of an EMPTY sprite heap: ct_vm.c loadGfxMirror decompressed each sheet only to

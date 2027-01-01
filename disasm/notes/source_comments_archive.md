@@ -5516,7 +5516,7 @@ Above `const uint8_t* t = tab + 0x10000 + (setA ? 0x18A8 : 0x17C8);`:
 ```
 // Which table the channel reads this frame. The NMI before the frame's call (FD/C1EE) programmed the set $0153 bit 0
 // named then (clear -> set A $11E1, set -> set B $1499), and C2C1 flipped the bit after building; read here after this
-// frame's C0/00C7 (ct_vm.c CtSceneTick), the bit is flipped once more, so bit set -> set A. The sets' pointers never
+// frame's C0/00C7 (ct_vm_tick.c CtSceneTick), the bit is flipped once more, so bit set -> set A. The sets' pointers never
 // move (`$7F:11E1 = E4 A8 18 F0 0C 19`: $18A8, then $190C; `$7F:1499 = E4 C8 17 F0 2C 18`: $17C8, then $182C), while
 // the calls write their window into $17C8 (odd $0351) and $18A8 (even) and $0153 flips every frame, so the channel
 // shows each call's table one frame later, a new step every frame.
@@ -7163,7 +7163,7 @@ Above `int nact = CtSceneActorCount(f.vm);`:
 // With $0134 == 0 the press was never the box's (1AB4/1AB8): the handler probes even with a box on
 // screen (the box takes no control lock). What stops the dialogue restarting is C0/5AC5's `LDA $1C00,X /
 // CMP #02 / BCC ->5B1E`: the object running the box is at priority 1 and declines the invoke.
-// The action probe is C0/1CFC (ct_vm.c CtSceneActionProbe): a directional, asymmetric box (28 px along
+// The action probe is C0/1CFC (ct_vm_actors.c CtSceneActionProbe): a directional, asymmetric box (28 px along
 // the faced axis, 12 px to either side: #01C0 / #00C0 in 12.4), scanning objects from the highest index
 // down and taking the first hit, not the nearest. 28 px reaches across a counter.
 ```
@@ -7326,7 +7326,7 @@ Above `if (!fieldHeld) {`:
 // (the knockdown fall-pan). The VM camera tick's 99DE deadzone decides whether the d-pad scrolls, from the
 // lead's on-screen foot.
 // ...and the step, handed to his B0. C0/881E runs whatever the lead's script is doing; only his op B0 publishes the
-// step (C0/3040 -> 9E29), and his running function may return onto it within the pass (ct_vm.c, CtSceneLeadDeferStep).
+// step (C0/3040 -> 9E29), and his running function may return onto it within the pass (ct_vm_party.c, CtSceneLeadDeferStep).
 // So the step is computed as the free branch computes it, on copies, with the collision's WRAM bytes (the commit's
 // plane and the intent C0/881E leaves, $1D2C-$1D34) published as there; the VM takes it at his B0 or drops it.
 ```
@@ -7687,7 +7687,7 @@ Above `if (f.vm && inLoadFade && fade == 2 && loadRamp) {`:
 
 ```
 // The shared indirect HDMA bytes this picture's lines read ($7F:1520-1523, $7F:14F0-14F3): the next pass, run on a copy
-// of this WRAM and scene (ct_vm.c CtSceneHdmaAheadFrame; CtVmHdmaAhead reads them). The field's frames only, as fieldNmi
+// of this WRAM and scene (ct_vm_ahead.c CtSceneHdmaAheadFrame; CtVmHdmaAhead reads them). The field's frames only, as fieldNmi
 // below, and only after a frame whose main loop ran (g_vmTickedFrame): a frame the field stands still in (a fight's
 // return, a menu over the field, a stage, a load) has no pass the next one would go on from.
 // The copy runs the NEXT pass, so it takes the next frame's C0/2848 test, not this one's: the ramp's 2860 `CMP #0F` (and

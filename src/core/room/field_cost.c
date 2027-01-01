@@ -778,7 +778,7 @@ static long pass286C(Walk* c, int loc) {
 // =================================================================================================================
 
 // ---- C0/595C: object 0's slot 1 re-run, walked over the image (ops 00, 12, 16, 75, E4; any other op is not walked). The
-// port's own reload prices the run it made instead (ct_vm.c CtSceneSlot1Cycles, menu_shell_timing.md sec. 12).
+// port's own reload prices the run it made instead (ct_vm_actors.c CtSceneSlot1Cycles, menu_shell_timing.md sec. 12).
 static int vmCmp(int op, int d9, int db, long* k) {        // the $6467 comparators: 1 = true (CLC, fall through)
   switch (op) {
     case 0: *k += (d9 == db) ? 110 : 104; return d9 == db;
@@ -944,7 +944,7 @@ static long prePass(Walk* c, int loc, int caller, long slot1, const char* slot1W
   if (getenv("CT_PASSCOST_DEBUG")) printf("pre: %-6s %ld\n", "595C", k);
   // obj0's slot-1 run, walked here over the image (vm595C: ops 00 / 12 / 16 / 75 / E4, its constants graded on the reload
   // traces). A run it does not walk takes the caller's price when the caller ran it itself (the port's VM, op by op on the
-  // WRAM each op read: ct_vm.c CtSceneSlot1Cycles).
+  // WRAM each op read: ct_vm_actors.c CtSceneSlot1Cycles).
   const char* why0 = c->why;
   long vm = vm595C(c);
   if (c->why != why0 && slot1 >= 0) {

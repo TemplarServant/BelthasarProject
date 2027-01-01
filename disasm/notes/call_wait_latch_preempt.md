@@ -138,7 +138,7 @@ C0:619C (obj11's fn2, `04 06 36`), `$1806` stays 3704 with no AB28. The F0 sits 
 ### The port's defect and fix
 
 The host (field.c, fieldPlayerCollide with applyMove) moves the lead BEFORE CtSceneTick and wrote the position into the
-VM, so the step always landed: `$1806 = 2704` from f21. Fix: ct_vm.c `vmTicketStop` is the invokes' `STZ $1A80/$1A01` on
+VM, so the step always landed: `$1806 = 2704` from f21. Fix: ct_vm_party.c `vmTicketStop` is the invokes' `STZ $1A80/$1A01` on
 another object (reqOp, op D9, the regroup calls, the activate and touch invokes) and drops the lead's ticket the B0 lead
 arm records (`g_leadTk`, the 3040 store); the host hands the step's origin over (`CtSceneLeadStepFrom`), and the tick puts
 the lead back there right before the integrate leg (after the party trail, whose push C0/9E3F runs inside B0 and so sees
@@ -165,7 +165,7 @@ else arms it for him. Simulated 2026-10-19 on seeds of the same capture (PEEK_PO
   it is 0 (the port seeds a nonzero `$0138` as an ALIGN frame and clears it; the cartridge, poked into the main loop,
   keeps it and the lead stands).
 
-Fix: ct_vm.c `vmLeadStepAtA810` takes the host's step back when no ticket stands -- BEFORE the party trail when B0 did
+Fix: ct_vm_party.c `vmLeadStepAtA810` takes the host's step back when no ticket stands -- BEFORE the party trail when B0 did
 not run (no 9E29, so no ring push), AFTER it when an invoke dropped the ticket (9E29 pushed). A resumed pass keeps the
 ticket its first half armed. Graded by field-lead-walks-only-on-his-b0-ticket-vs-rule-cartridge
 (tools/lead_step_ticket_cmp.py): 3/3 (1/3 before). Harness note: the port's first tick from a seed runs an event pass

@@ -52,13 +52,18 @@ set(CT_SRC_CORE
 set(CT_SRC_ROOM
   src/core/room/collision.c
   src/core/room/ct_vm.c
+  src/core/room/ct_vm_actors.c
+  src/core/room/ct_vm_ahead.c
   src/core/room/ct_vm_camera.c
   src/core/room/ct_vm_follow.c
   src/core/room/ct_vm_frame.c
   src/core/room/ct_vm_mover.c
   src/core/room/ct_vm_objload.c
+  src/core/room/ct_vm_party.c
   src/core/room/ct_vm_seed.c
+  src/core/room/ct_vm_state.c
   src/core/room/ct_vm_textbox.c
+  src/core/room/ct_vm_tick.c
   src/core/room/ct_vm_window.c
   src/core/room/ct_vm_wram.c
   src/core/room/door_chest.c
@@ -125,6 +130,10 @@ set(CT_SRC_BATTLE
   src/core/battle/battle_pc_pose.c
   src/core/battle/battle_popups.c
   src/core/battle/battle_script.c
+  src/core/battle/battle_script_anim.c
+  src/core/battle/battle_script_movers.c
+  src/core/battle/battle_script_ops.c
+  src/core/battle/battle_script_place.c
   src/core/battle/battle_sound.c
   src/core/battle/battle_stage.c
   src/core/battle/battle_status.c

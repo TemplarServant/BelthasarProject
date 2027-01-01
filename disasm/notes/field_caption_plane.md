@@ -89,7 +89,7 @@ byte-identical).
 - room_caption.c `CtVmCaption274D` (the leg, bits 2/3/4 + 27EB), `CtVmCaptionNmi` (EB46-EB77), `vmFill75A0` (shared with op
   0x29), `g_ctVramSink` (a DMA into the host's VRAM image; NULL for the sweeps and `--vm`; muted during
   `CtVmResolveActors`, a probe on its own copy of memory). Op 0x29 now sends its font DMA through it.
-- ct_vm.c `CtSceneTick`: the NMI arm at the frame boundary beside the style's `STZ $46`; the 274D leg after C0/21E1.
+- ct_vm_tick.c `CtSceneTick`: the NMI arm at the frame boundary beside the style's `STZ $46`; the 274D leg after C0/21E1.
 - field.c: `fieldVramSink` (into `g_fieldVram`; an upload over BG3's tilemap `$1D80..+$800` sets `g_bg3Plane`),
   `fieldEntryTilemapFill` (0A73-0A93, 0AF6, FD/C124's `$14F2` / `$1520` / `$1521`; a BG3 build from the map clears
   the plane), the NMI block (style 4 clears it; `CtFieldSceneSetVramLayers` leaves BG3 out of the bake while it

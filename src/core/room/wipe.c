@@ -198,7 +198,7 @@ int fieldWipeWindow(const uint8_t* wram, const uint8_t* tab, int setA, int line,
   // The mask outlives the wipe: TMW ($7F:1522) decides whether the layers are windowed. The opening wipes clear it
   // (C0/406C, C0/40FE, C0/2307); the closing ones (94/95) leave TMW at $17 with the edge closed, so the screen stays
   // black. field_window_wipe.md.
-  if (!wram || !(CtVmHdmaAhead(wram, FV_TMW_SHADOW - 0x10000) & 0x17)) return 0;   // (TMW as this picture's lines read it: ct_vm.c CtVmHdmaAhead)
+  if (!wram || !(CtVmHdmaAhead(wram, FV_TMW_SHADOW - 0x10000) & 0x17)) return 0;   // (TMW as this picture's lines read it: ct_vm_ahead.c CtVmHdmaAhead)
   // ...and only window 2's. The wipe hands window 2 to every layer (C0/22D8: $0BD9/$0BDA/$0BDB = $88); the iris (C0/2214)
   // arms TMW = $17 too, but with W12SEL = $22 (window 1 on BG1/BG2) and tables of (left, right) pairs.
   if (!(wram[FR_W12SEL_SHADOW] & 0x88)) return 0;

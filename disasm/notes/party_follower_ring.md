@@ -404,7 +404,7 @@ before any other object's DA. MEASURED, the rule's cartridge (playthrough leg 53
 lead's first step after the hand-back pushes `$01AB` 31 -> 32 at f15621 (C0:9E49) and the DA releases the same frame with
 `$01AC/$01AD = 32` (C0:3481/3483). This port pushes after the runner (CtSceneUpdateFollowers), so its DA copied 31 and
 the follower set off one frame early -- the shutters' walk four frames short at the end. A DA reset in a pass where the
-lead's B0 already ran (g_leadTk) is re-applied behind the push (ct_vm.c g_daRingPend).
+lead's B0 already ran (g_leadTk) is re-applied behind the push (ct_vm_party.c g_daRingPend).
 
 ## 2026-11-08 -- a follower below the DA's object advances before the reset (playthrough leg 93)
 

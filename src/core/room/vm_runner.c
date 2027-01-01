@@ -468,7 +468,7 @@ int CtFieldRunner(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   return trapped;
 }
                       // a lockstep check can compare
-// The state the movers, the animations and the sound ops keep outside the WRAM, as one block (ct_vm.c CtSceneHdmaAheadFrame: the next pass run on a copy of the WRAM
+// The state the movers, the animations and the sound ops keep outside the WRAM, as one block (ct_vm_ahead.c CtSceneHdmaAheadFrame: the next pass run on a copy of the WRAM
 // puts it back afterwards). save = 1 copies it into buf, 0 copies buf back; returns the block's size (buf NULL: the size only).
 size_t CtVmMoveStatics(uint8_t* buf, int save) {
   struct { void* p; size_t n; } v[] = {

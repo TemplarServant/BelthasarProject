@@ -544,7 +544,7 @@ ROM's own no-follower branch), no unconditional enemy hiding.
 
 # IMPLEMENTATION ADDENDUM 2026-07-12 (post-AD.5) — SHIPPED; one mechanism refinement found in-engine
 
-AD.5 is implemented (src/core/room/ct_vm.c `CtSceneBattleRemoveObj`/`CtSceneBattleReturn` + `ct_regroup.h` baked from
+AD.5 is implemented (src/core/room/ct_vm_actors.c `CtSceneBattleRemoveObj`/`CtSceneBattleReturn` + `ct_regroup.h` baked from
 C0/5D37/5D50/5D68; src/app/field.c fieldBattleFinish epilogue — dead-mark via the `$AF02!=FF || deadStanding`
 persist test, alive-restore + PC tile-snap from staging + arena origin, then the resume CALL). Validated:
 interactive forest MASHA victory → `returnprobe: f1100 explore=1 placed=2 placed_enemies=0` (deterministic

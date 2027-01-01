@@ -3,6 +3,8 @@
 #define CT_MOVE_PRIV_H
 #include <stdint.h>
 #include "move.h"
+#include "battle_ram.h"
+#include "field_vm.h"
 
 // A byte of the ROM the sprite engine reads (the sprite tables, frames, palettes, tiles): the container's named
 // table when one covers it (CT_ASSET_TABLE, romview.h), else the ROM's.

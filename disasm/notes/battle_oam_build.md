@@ -352,7 +352,7 @@ port's STATE, not the builder (the builder is exact on the cartridge's state, ab
    f7563: entries 4-7, 21-22 at (63,F1) on the cartridge, (6C,07) on the port). MEASURED: `$A240/$A250` equal on both
    sides at offset 7201; `C1:565F` (ops 19-1B on an effect object's track, C1/5652-5664) moves object 1 from (7F,23) to
    (88,39) at f7562, and the OAM of f7563 lays it at the old point plus its offsets (E4,CE). The script is after the
-   compose; the painter already kept the old point (battle_script.c gFxPosScript -> h->fxObjCmp), the copy took the new
+   compose; the painter already kept the old point (battle_script_place.c gFxPosScript -> h->fxObjCmp), the copy took the new
    one. Fixed: the same marks go into the copy (gOamFxPosScript / gOamFxPreX/Y, applied in battleOamPosesKeep beside the
    feet's gOamPosScript). Fight 2: 528 -> 531 of 532 (b272 and b417, list-order frames, went with item 8).
 

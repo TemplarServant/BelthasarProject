@@ -461,7 +461,7 @@ frames early on legs 54, 56, 84). field.c `gwOpenF`, seq_gwarp.c `GW_MAP_FRAME` 
 
 C0/3FBB's fade loop (`3FC1 DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60`) is inside the op's visit: the iteration
 that began it never reaches C0/00C7, so FD/C2C1 does not flip `$0153` and the field IRQ steps the tile animation on every
-frame of the fade (leg 54: `$051D` BD -> CC over f30829-f30843, `$0153` = 01 throughout). ct_vm.c CtSceneTick ends after the
+frame of the fade (leg 54: `$051D` BD -> CC over f30829-f30843, `$0153` = 01 throughout). ct_vm_tick.c CtSceneTick ends after the
 runner on that tick (FD/FFF7 only). Check: `leg-window-op-ff-fade-keeps-the-table-set-vs-cartridge`.
 
 ## A gate op that finds the screen black opens on its own frame (2026-12-24)

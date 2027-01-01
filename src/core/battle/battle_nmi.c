@@ -158,7 +158,7 @@ void battleNmiHead(CtBattleHost* h) {
   s[BR_WINDOW_TOP] = s[BR_WINDOW_TOP_STAGE]; s[BR_WINDOW_TOP + 1] = s[BR_WINDOW_TOP_STAGE + 1]; s[BR_WINDOW_TOP + 2] = s[BR_WINDOW_TOP_STAGE + 2]; s[BR_WINDOW_TOP + 3] = s[BR_WINDOW_TOP_STAGE + 3];   // CD/08E1-08EA
   h->fxWinTbl = (s[0x7C] & 1) ? 0xC9CF : 0xC9A2;                   // CD/0AEE
   memcpy(h->fxCgram, s + 0x2200, sizeof h->fxCgram);             // CD/08B4 JSL C1/0009 -> CF/E3C0: the whole live page to CGRAM
-  // (The afterimage's trailShown is published by its compose step, battle_script.c battleTrailCompose.)
+  // (The afterimage's trailShown is published by its compose step, battle_script_anim.c battleTrailCompose.)
   // The OAM DMA ships $7E:0700/0900 as the frame left them. The compose (CF/E8AF, vPos 13) rewrites entry 4 on with the
   // combatants every frame, so entries 4-19 hold a program's sprite cloud only when CD/2BFC ran after it (vPos 155).
   memcpy(h->fxOamCloud, s + 0x0710, sizeof h->fxOamCloud);
@@ -578,7 +578,7 @@ void battleOamPosesKeep(const CtBattleHost* h) {
   // loop's, where a slide's steps are the service's (CF/F13F / CF/F149) and stay the frame's. battle_picture_lags.md.
   for (int c = 0; c < 11; c++)
     if (gOamPosScript & (1 << c)) { gOamCmpMem[BR_FOOT_X + c] = gOamPreX[c]; gOamCmpMem[BR_FOOT_Y + c] = gOamPreY[c]; }
-  // ...and an effect object's point a script's teleport wrote (C1/5652-5664, battle_script.c gFxPosScript: the painter's
+  // ...and an effect object's point a script's teleport wrote (C1/5652-5664, battle_script_place.c gFxPosScript: the painter's
   // fxObjCmp keeps the same): the compose CF/EEEB read `$A240` / `$A250` before it. MEASURED on the rule's cartridge,
   // the attract's fight 087: C1:565F moves object 1 from (7F,23) to (88,39) at f7562, and the OAM of f7563 lays it at
   // the old point plus its offsets (63,F1); the copy's live point put it at (6C,07). battle_oam_build.md sec. 5.

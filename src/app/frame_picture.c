@@ -215,7 +215,7 @@ void frameScreenSetup(FieldMain* fm) {
   // sampled at its offset (e.g. the Blackbird's parallax clouds, loc 16E; Zeal's starfield, 0AD).
   fm->view.layerMoved = 0;
   // The shared indirect HDMA bytes this picture's lines read ($7F:1520-1523, $7F:14F0-14F3): the next pass, run on a
-  // copy of this WRAM and scene (ct_vm.c CtSceneHdmaAheadFrame), on the field's frames whose main loop ran
+  // copy of this WRAM and scene (ct_vm_ahead.c CtSceneHdmaAheadFrame), on the field's frames whose main loop ran
   // (g_vmTickedFrame). The copy takes the NEXT frame's C0/2848 test (the ramp's 2860 `CMP #0F`). field_hdma_tables.md.
   if (fm->f.vm && fm->fade.inLoad && fm->fade.phase == FADE_IN && fm->fade.ramp) {
     const uint8_t* rwn = CtWramSys(fieldWram());

@@ -560,7 +560,7 @@ typedef struct CtBattleHost {
   uint8_t msgStripLive;
   // The afterimage (op A4 C1/691B, CF/ED18, CF/E92C): the frame's compose drew combatant c's current cells at its four
   // recorded positions (trailCmp[c] = 1, the 16-bit screen points newest first); stepped at the compose's place in the frame
-  // (battle_script.c battleTrailCompose, after the recorder, before the script), which also publishes trailShown.
+  // (battle_script_anim.c battleTrailCompose, after the recorder, before the script), which also publishes trailShown.
   uint8_t trailCmp[11], trailShown[11];
   int16_t trailXCmp[11][4], trailYCmp[11][4], trailXShown[11][4], trailYShown[11][4];
   CtFxPopup popups[CT_BATTLE_FX_POOL];

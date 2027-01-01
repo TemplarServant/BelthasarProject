@@ -528,7 +528,7 @@ void frameTick(FieldMain* fm) {
   }
   // The lead's step as C0/A810 took it. The host moved him above (C0/881E's step), but A810 integrates it only on the
   // ticket his op B0 armed this pass (C0/3044) -- not when he sat on another op (B2) or was not queued, nor when an
-  // invoke later in the pass dropped it (C0/6199 `STZ $1A01,X`): the tick put his words back (ct_vm.c vmLeadStepAtA810),
+  // invoke later in the pass dropped it (C0/6199 `STZ $1A01,X`): the tick put his words back (ct_vm_party.c vmLeadStepAtA810),
   // and the host's copy follows them.
   if (fm->f.vm && !fm->fight.phase && CtSceneLeadStepDropped(fm->f.vm)) {
     const uint8_t* lw = CtSceneMem7E(fm->f.vm);

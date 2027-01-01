@@ -547,7 +547,7 @@ PICTURES = {
     # before the fights on; the hall's fights leave it as it was, so it stays known (room_bg.c CtVmBgKnownFightLeave).
     'fight-leaves-bg-words-known': dict(leg='93_ozzie_way', at=49800, frames=4834, lag=-2, own=True, clock=True),
     # The shared indirect HDMA bytes ($7F:1520-1523 TM/TS/TMW/TSW, $7F:14F0-14F3) are read live by the PPU, so picture N
-    # shows them as pass N+1 leaves them (ct_vm.c CtSceneHdmaAheadFrame: the whole next pass on a copy). Leg 137: the
+    # shows them as pass N+1 leaves them (ct_vm_ahead.c CtSceneHdmaAheadFrame: the whole next pass on a copy). Leg 137: the
     # first picture after the FF 9A store (a box x97-159 y59-187, 2668 px); leg 95: a window box (x74-165 y7-109).
     'ff9a-first-picture-reads-the-next-pass': dict(leg='137_lavos_spawns_summit', at=66300, frames=367, lag=-2, own=True, clock=True),
     'window-box-reads-the-next-pass': dict(leg='95_magus', at=82600, frames=408, lag=-2, own=True, clock=True),
