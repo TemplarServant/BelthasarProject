@@ -6,39 +6,9 @@
 #include "world.h"
 #include "ct_owobj.h"
 #include "assets.h"   // CtAssets
-
-// ---- Overworld mode: a field 'world' exit switches here; talk on a location-entry record loads that field
-// scene. State from CT_ASSET_WORLD. ----
-typedef struct {
-  uint8_t* wram; uint8_t* vram;      // synthetic views the world engine reads
-  CtWorldCam cam;
-  // What the NMI latched for the picture (C2/01DA-0211 writes BG1-3 HOFS/VOFS from the $20.. shadows before the object
-  // pass at C2/0333): the camera the last pass left. worldCompose draws with these once haveShow is set.
-  CtWorldShow camShow; int haveShow;
-  CtWorldStream stm;
-  uint16_t cgw[256];                 // CGRAM as the NMI uploaded it from the shadow $0920 (C2/01A6); the picture reads
-                                     //   it as the frame's palette part (g_owFramePalette, worldPalRefresh)
-  int have;
-  uint8_t world;                     // world index (era tag)
-  int extOn;                         // 1999 A.D. (world 7): the sides past its map show another era's geography (a mod)
-  const uint8_t* extSrc[8][2];       // (each world's block grids in the assets, BG1 / BG2: the fill's possible sources)
-  int owLastDesc;                    // CT_OWDBG: the last pose descriptor printed
-  int owDescPrev;                    // the lead block's descriptor one compose ago: C2/0CEA's OAM shadow built in NMI N
-                                     //   is DMA'd at NMI N+1 (C2/0184 runs before the object pass), so the raster
-                                     //   shows the previous frame's pose
-  int owFlipF[8], owFlipD[8], owFlipN, owComposeN;   // the first visible pose changes (frame, descriptor)
-  // the pristine flock snapshot, restored on each world entry (the spawner object then launches the birds, world.c
-  // obNative 754D/7598)
-  uint8_t objSnap[0x1000];           // pristine packed object blocks (base = the interactive seed)
-  uint8_t introSnap[0x1000];         // the new-game intro object blocks (flock and fair spawner master);
-  int haveIntroSnap;                 //   overlaid on $0B30 only for the --newgame 496-pan entry
-  int haveBg3;                       // fmt 4: BG3 ocean/cloud layer present
-  uint8_t oamShow[0x220];            // the OAM the raster shows: the shadow C2/0CEA built LAST frame, DMA'd by C2/0184
-  CtFrameWorldFigs figShow;          // the figures of that build (world.h CtWorldOamFigs)
-  CtWorldPiece wideShow[CT_OW_WIDE_MAX]; int wideShowN;   // every piece of that build, uncut (the widescreen)
-  uint8_t cmath[5];                  // fmt 5: the $0045-$0049 colour-math shadows (CGWSEL, CGADSUB,
-  int haveCmath;                     //   fixed B/R/G) this world's load script sets -- applied at
-} World;
+#include "world_load.h"
+#include "world_cost.h"
+#include "world_lead.h"
 
 // BG3's H scroll on screen row y: the one `$24`, or -- while a per-line object (C2/7759 / C2/7652, world.c
 // owBg3WaveTick) has HDMA channel 1 armed -- a word of its $2111 table. Two things are not the NMI's latch (`cs`):
@@ -61,35 +31,10 @@ static inline int owBg3HLine(const CtWorldShow* cs, const CtWorldCam* live, int 
   return live->bg3hLine[y < 240 ? y : 239];
 }
 
-#define CT_OW_2C93_REST (1733474L - 303976L)
-
 #define OW_EXIT_SPC_LEAD 3868L          // master cycles from the $83's RTL (C2/2505) to C0/1B73's JSL (the world's exit)
 
-// ---- The lead's visit in the overworld's object pass ----
-// The lead (class $3404) is a block of the pass (C2/0535) and its handler C2/3404 runs in its slot, after the blocks
-// before it. Its free roam -- module 0, `$0280` = 0: the input frame C2/3567 and the step C2/36ED -- is the host's mover,
-// and world.c CtWorldAmbientFrame calls it HERE, in that slot. What an earlier block wrote in this pass is what the
-// handler reads: the frame the world's script opens free roam (`13 7C 02 01`) the lead already takes its input frame
-// (measured, the rule's cartridge: leg 68's start with Right held across the opening -- `$0283` moves on the frame
-// `$027C` turns 1, and `$02B1` is 01 there with no button).
-// The main loop fills the pad the iteration latched and its own states before the pass, and reads `enterReq` after it.
-typedef struct {
-  World* wd;
-  int up, down, left, right;          // the d-pad of this iteration (C2/031B's latch), before the handler's own gate
-  int fade, menuPhase, exitWait;      // the host's states under which the handler only ticks
-  int* eventModule; int* vehicleModule;   // the main loop's "the last visit was an event's / a vehicle's module"
-  int enterReq;                       // out: C2/35E5, the input frame read A held on an entrance
-  int enterOk;                        // in: the main loop will take an entrance this iteration (its debounce is over)
-  int gate;                           // out: the visit read the pad (`$027C` = 1 in its slot)
-} OwLeadSlot;
-
-extern int g_owObjFromCapture;
-extern int g_owCaptureStart;
 extern int g_owNoMarker;
 extern uint8_t g_owZpShow[0x100];
-// The overworld's palette part (frame.h CtFramePalette): World.cgw, word for word and as RGB888, filled wherever cgw is
-// written (worldPalRefresh: the NMI's upload C2/01A6, the loader's DMA, a capture's seed). The picture's only colours.
-extern CtFramePalette g_owFramePalette;
 // The overworld's frame (frame.h CtFrameWorld), and what its filler is told of the frame besides the world itself.
 typedef struct OwFrameAsk {
   int kind;            // the screen the world's sub-programs are in (CT_WORLD_*)
@@ -106,28 +51,13 @@ void owLeadPoseFrame(World* w);
 extern int g_owZpHave;
 extern int g_owExitPosted;
 extern long g_owExitWall;
-extern OwLeadSlot g_owLead;
 
 void owLatchShow(World* w);
-void worldPalRefresh(World* w, int from, int to);
+void owWorldEntered(World* w);   // g_ctWorldEntered: no gull of the last world goes on, and the picture is the empty list's
 void owExtGrids(const World* w, const uint8_t* out[2]);
-int worldInit(CtAssets* a, World* w, int id);
-void worldReloadVram(CtAssets* a, World* w);
-void worldReloadMenuScratch(CtAssets* a, World* w);
-void worldUploadQueueEmpty(uint8_t* wr);   // C2/03EF
-int owBootstrapObjects(void);
-long owBlackOmenCyc(World* w);
-void worldEnterAt(World* w, int px, int py);
-void worldOverlayIntroSeed(World* w);
 int owWin1Line(const uint8_t* wram, int en, int wh0, int wh1, int line, int* l, int* r);
-extern struct CtWipeStory g_owWipeStory;   // the overworld's wipe as it was stepped (wipe.h)
-int owWindowCallHook(uint8_t* ram128, uint32_t target);
-int owNmiOffFrames(long cyc, int* early);
-long owRebuildCycles(int world);
-long owMapLzCycles(const uint8_t* rom, size_t rl, int world);
 void owExitSoundPosts(uint8_t* m);
 int owSoundJsl(uint8_t* mem7E);
 void owDirtyHook(void);
-void owLeadSlotVisit(void* ctx);
 
 #endif

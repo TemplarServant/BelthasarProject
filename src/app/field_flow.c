@@ -993,7 +993,7 @@ void fieldFadeFrame(FieldMain* fm) {
         // The $7E image is the host's for the whole run, so scene 0 -> overworld -> loc 271 -> loc 2 keeps a
         // new-game choice (the ATB selector) through both hops with nothing captured here.
         fieldFree(&fm->f);
-        if (fm->pendWorld >= 0) { fm->haveWorld = worldInit(&fm->assets, &fm->wd, fm->pendWorld); fm->pendWorld = -1; }   // a world's own exit
+        if (fm->pendWorld >= 0) { fm->haveWorld = worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, fm->pendWorld); fm->pendWorld = -1; }   // a world's own exit
         worldEnterAt(&fm->wd, fm->pendWX, fm->pendWY);
         // C2/012F zero-fills $0000-$00EF (`STZ $00 / MVN $00,$00` over $EF bytes) and C2/0143 `LDA #80 / STA $1C`: the
         // world opens force-blanked at brightness 0, and only a fade object (op 0x29 in the world's own script) lights it.

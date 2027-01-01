@@ -581,7 +581,7 @@ extern const FieldOwStash kOwStash[6];
       if (fm->rebootLoaded >= 0) { fm->newGame = 0; fm->ngIntroDone = 1; } /* a loaded game is not */ \
       else if (fm->ldrDone)      { fm->newGame = 1; } /* the new-game cinematic; a wiped one is */ \
       if (!((rl - 0x1F0) & 0x8000)) { /* C0/0069 `CPX #01F0 / BMI` -> the overworld */ \
-        fm->haveWorld = worldInit(&fm->assets, &fm->wd, (rl & 0x1FF) - 0x1F0); /* C2/274D `AND #01FF` */ \
+        fm->haveWorld = worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, (rl & 0x1FF) - 0x1F0); /* C2/274D `AND #01FF` */ \
         if (!fm->haveWorld) { fm->pendKind = 0; fm->fade = 1; fm->coldResetHold = 1; } \
         if (fm->haveWorld) { fm->pendKind = 2; fm->pendWX = rtx * 8; fm->pendWY = rty * 8; fm->ngIntro = 0; \
                          memcpy(fm->flagsBuf, w + 0x10000, 0x200); fm->haveFlagsBuf = 1; fm->fade = 1; } \

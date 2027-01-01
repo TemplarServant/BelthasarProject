@@ -155,6 +155,9 @@ says beside the name what it does and where the cartridge keeps it.
 | File | Role |
 |---|---|
 | `world.c` | The overworld: camera and scroll engine (bank `$C2`), mover, tilemap streaming, the ambient-object VM, party followers. |
+| `world_cost.c` | The CPU cost of bank `$C2`'s NMI-off stretches: the rebuild after a screen of its own, the map's packets. |
+| `world_lead.c` | The lead's visit in the object pass (`C2/3404`): the pad on a cell, the step, the entrance. |
+| `world_load.c` | A world's load: its data into WRAM and VRAM, the party's sprites, the entry and its song, and the rebuild after a menu, the gauge or the map (`C2/2C93`). |
 | `world_epoch.c` | The Epoch on the overworld map (classes `$309E`, `$42DD`, `$495E` and the lead's modules 2/4/5), moved out of `world.c` unchanged; `world_epoch.h` declares what the two files share. |
 | `world_dactyl.c` | Vehicle B, the Dactyls (loc 1F3): the ride, its mate and their shadows, moved out of `world.c` unchanged. |
 | `world_map.c` | The world map (`$027C` = 6, C2/631F), the time gauge (`$027C` = 8, C2/6A34) and the rest of the file's tail (the ambient-object frame, the stream apply), moved out of `world.c` unchanged. |

@@ -3177,8 +3177,8 @@
         {
           "why": "the same-world skip comes back at the overworld-entry site (there is now only ONE -- the two-site `edits` list this mutation used to need went away with the unification)",
           "file": "src/app/field_nmi.c",
-          "find": "    fm->haveWorld = worldInit(&fm->assets, &fm->wd, destWorld);          // not a field ChangeLocation; applies to any",
-          "replace": "          if (!fm->wd.have || fm->wd.world != destWorld) fm->haveWorld = worldInit(&fm->assets, &fm->wd, destWorld);  // MUT: same-world skip"
+          "find": "    fm->haveWorld = worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, destWorld);          // not a field ChangeLocation; applies to any",
+          "replace": "          if (!fm->wd.have || fm->wd.world != destWorld) fm->haveWorld = worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, destWorld);  // MUT: same-world skip"
         }
       ]
     },
@@ -16733,7 +16733,7 @@
       "notes": "THE OVERWORLD PICKS ITS OWN MUSIC, and it is ZONED. C0/0066's `CPX #01F0 / BMI / JML C2:0000` sends a location >= $1F0 to the world engine, which never reaches the field's C0/1B53 -- so out here the song comes from C2/2F0F: the arrival 8px cell halves into a 16px REGION cell, C2/62ED reads a nibble out of a 96x64 grid packed two cells per byte at $7E:7200 (48 bytes a row, high nibble for an even column, low for an odd one), and $7E:1B9B + that nibble IS the song id. Both tables already rode in the world blob (extract_assets.py pack_worlds calls them 'region trigger map' and 'nibble -> name id table') and NOTHING IN THE PORT READ EITHER until now. WHY THE BOAT ENTRY AND NOT THE DOOR. World 0's table is `01 1E 3C 00 ...` over three regions -- region 0 covers 5671 of the 6144 cells (song $01), region 1 covers 392 (song $1E), region 2 covers 81 (song $3C). The Truce Market door lands in REGION 1, whose song $1E is exactly what C2/2C50 already seeded into $02AE from the field shadow $29AE, so a port that simply copied the shadow and never zoned anything scores IDENTICALLY there. The boat entry lands at cell8 (68,48) = region cell (34,24) = REGION 0, where the zoned answer $01 and the shadow $1E differ, so this is the run that can tell the two apart. ORACLE, twice and independently: the natural Truce-market door (--loadcensus, transition f43) leaves $02AE=$1E01=1E with $29AE=1E, and `--owforce saves/truce_market.state 0` -- which enters mid-map at 8px cell (96,64) = region cell (48,32) = region 0 -- leaves $02AE=$1E01=01 while $29AE is still 1E. The formula predicts both. MUTATION: making worldEnterSong keep the C2/2C50 seed and skip the zoning (i.e. behave as the port did before) reads song=1E here. NOT COVERED: the WALKING switch (C2/2FDF -> C2/3009 -> C2/2ED9), which stages $1BE8-$1BEB = 81 0C 00 FF through a $1BEC/$1BED/$1BEE phase machine that is not derived -- crossing a region boundary on foot still does not change the music. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (worldEnterSong (field.c:845) sets song = host[0x29AE] then, when $7F01ED == 0, song = $1B9B[CtWorldRegion(...)] (field.c:869); the CT_OWSONG line prints that local. The check's own note names exactly this mutation (song=1E)). ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/app/host_world.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_load.c",
           "find": "    song = w->wram[WR_REGION_SONG + region];                            // C2/2F25",
           "replace": "    (void)region;  /* MUT: keep the C2/2C50 seed, no zoning */",
           "why": "C2/2F0F zones the entry song: the arrival cell's C2/62ED region nibble indexes $1B9B (C2/2F25). Without that load the song stays the field shadow C2/2C50 seeded from $29AE, which is $1E -- the boat entry's region 0 must read $01."
@@ -17576,7 +17576,7 @@
       "notes": "C2/2F0F IS NOT REACHED UNCONDITIONALLY -- it is one arm of the overworld loader script's dispatch, and the port was running it for every entry. Nothing in the ROM JSRs or JSLs C2/2F0F (searched banks C0-C2: zero hits); it is a NATIVE CALL from the script, `34 0F 2F` at $7F:0445, reached only after the chain at $7F:040C picks a loader:\n    27 04 01 80 / 1A 046C   $0104 & 0x80 -> the CUTSCENE loader at $7F:046D\n    27 04 01 40 / 1A 047E   ... plus four more on $1BA7/$1BAA/$1BAB\n    (fallthrough)           $7F:0440 -> `34 0F 2F`, the zoning native\nand $7F:046D's FIRST op is `3D 11` -- op 0x3D PLAY SONG, song $11. The new-game 1000 A.D. entry does not zone the map at all.\nTHE DISCRIMINATOR IS THE ROM'S OWN RAM, not a host flag: $0104, the location word's third byte, committed by C0/0CBE from the staged $0116 whose bit7 the op-0xE0 handler sets (C0/3ADF TSB $16). Measured -- pan entry $0104=80 (staged C0:3AE1, committed C0:0CC0), interactive forest exit $0104=01. The port could not have got this right before 88dabf7, which is when it started writing $0104 at all.\nThe host issues the op because our port does not RUN the loader script: it overlays a captured snapshot of the objects the loader produced, taken AFTER those first ops (the loader object sits at pc=046F, two bytes past its own `3D 11`). worldIntroLoaderSong walks the dispatch chain in the seed and reads the song from the script -- no hardcoded address, no hardcoded id.\nUSER REPORT (2026-08-16) (translated from Portuguese): 'the opening scene's music is the ordinary one -- it should be sea, seagulls and balloons', AND 'the balloons' sound plays with another instrument, but in the right sync'. ONE cause: the balloon SFX (`3B 45 80` = cmd $18 sfx $45, fair script $7F:0789) is voiced by the loaded song's sample set, so the wrong song gave the right timing with the wrong instrument.\nOracle cross-check: $02AE = 11 for the ENTIRE pan (written C2:190B, the op-0x3D handler's own `STA $02AE`), and ours holds 11 across all 38 balloon requests of a 1700-frame run. The sibling check field-ow-entry-song-reaches-service still pins the ZONING arm (song 01), so both arms are graded and a fix to one cannot silently take the other. ==== RE-PINNED 2026-11-23: under the world's bootstrap the loader script runs itself and its `3D 11` posts song 11 in the world's first pass (`10 11 FF FF`, f73 of this run; route leg 00's f894 on both sides); the host's entry shortcut that posted it at the load (the line this check used to pin) sent it twice and is gone. The zoning arm still never posts here. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/app/host_world.c; its find is there verbatim, the same edit. ==== MUTATION [1] RE-TARGETED 2026-12-17: it edited host_world.c's worldIntroLoaderSong, skipped since the world VM runs the loader script itself; now it inverts the world VM's op 0x27 (C2/151C).",
       "mutations": [
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_load.c",
           "find": "    if (!owBootstrapObjects() && worldIntroLoaderSong(host, &scripted)) {",
           "replace": "    if (0 && worldIntroLoaderSong(host, &scripted)) {   // MUT: always zone",
           "why": "the loader dispatch is skipped and every entry zones again -- the intro gets the map's song instead of the script's $11"
@@ -19048,7 +19048,7 @@
           "why": "600 A.D. composites half-bright again -- the dark mist/ocean the user reported"
         },
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_load.c",
           "find": "  if (getenv(\"CT_OWSNAP\")) return 0;\n  if (getenv(\"CT_OWSEEDBOOT\")) return 1;          // a world capture entered the ROM's way: its bootstrap over its own WRAM\n  return !g_owObjFromCapture;",
           "replace": "  return 0;   // MUT: back to restoring the captured object array",
           "why": "Restoring the capture instead of building the set puts world 1's ambient objects back in the capture's slots (hash 682B6F39) -- and, far worse than 85 pixels, leaves the attract's world-5 flyover with no driver script, which is the freeze ow-attract-flyover-leg-vs-oracle covers."
@@ -19060,7 +19060,7 @@
           "why": "C2/12B8 ('abs := imm') is what actually sets this world's colour math now: world 1's load script opens with `13 45 00 02 / 13 46 00 04` at $7F:0405 (visible in the CT_OWBOOTSTRAP dump of $7F:0400). Drop the store and $0046 never reaches 04, so 600 A.D. composites with math off for BG3."
         },
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_load.c",
           "find": "  w->wram[WR_TM_SHADOW] = 0x17;                              // C2/0155 TM = BG1+BG2+BG3+OBJ",
           "replace": "  /* MUT: C2/0155's TM store not made */",
           "why": "The composer gates its layers on the TM shadow $0041 (C2/027D); a world entered from the field never gets C2/012F's $17 and composes nothing."
@@ -22496,13 +22496,13 @@
       "notes": "USER REPORT 2026-09-07 (translated from Portuguese): 'I saved the game on the 1000ad overworld at a position different from the current save, but on load it stays at the old position'. Crono walks out of loc 1's front door onto world 0 at (440,280), walks LEFT to (368,280), opens the menu and saves to slot 0.\n\nWHAT WAS MISSING. The save's record 3 is {$0100, bank 00, 16 bytes} (menu.c CT_SAVE_RECS), so $0102/$0103/$0104 travel with it, and the load's own overworld arm is already the exact inverse (`pendWX = rtx * 8`). On the overworld the ROM keeps that trio LIVE: all five of the world mover's commit arms (C2/34F3, 352D, 3742, 384F, 38EF) store the position into $0283/$0285 -- which this port already mirrored -- and then `JSR C2/3ACB`:\n    3ACB REP #20 / LDA $0283 / LSR A x3 / STA $0102\n    3AD6 LDA $0285 / LSR A x3 / SEP #20 / STA $0103 / RTS\nthe position in 8-PIXEL CELLS. ($0104 is the facing, written by the same arms -- C2/34F0 `LDA #01 / STA $0104` -- and read back into the lead block at +$28 by C2/3533.) The port never ran that half, so $0102/$0103 still held the cell the DOOR staged on entry and every overworld save reloaded at the spot you walked in.\n\nORACLE (saves/ow_w0.state, `--monitor \"7E0102:3\" --frames 120 --diff --writer --btnscript \"0:10,80:60,20:40\"`): $0102 37 -> 38 as the lead walks right, $0103 23 -> 24 as it walks down, writer C2:3AE1 -- the RTS after the store, the census's usual +1. That state's mover is (440,280), and 440>>3 = 0x37, 280>>3 = 0x23, which is what the port now writes.\n\nROUND TRIP, verified by hand across two processes and not re-run here (a check is one process): this drive's save packs `loc 1F0 tile(46,35) bits02`, and `--boot` with the same CT_SRAM plus the boot-natural-load-a-save drive reports `reboot: JML C0:0000 -> loc 1F0 tile(46,35) bits02 [from a save]` and settles at `mover(368,280)` -- 46*8, 35*8. || RE-PINNED 2026-10-07: fac=2 -> fac=1. The note above took `$0104 is the facing, written by the same arms -- C2/34F0` for the walk; C2/34F0 is another arm (C2/34CD, the arrival at the $029A/$029C position, `LDA #01 / STA $0104`), and walking writes no $0104: its thirteen C2 writers are transitions. MEASURED (the rule's cartridge, saves/ow_w0.state -- this very arrival, loc 001's exit E5 record $0116 = 01 at (37,23) -- right / up / down): +28 03 / 00 / 01, $0104 01 throughout. So the save carries the arrival byte 01, and the port's per-frame `$0104 = wd.pfac` that made it 2 is gone (it overwrote the arrival byte before the world lead's init read it: Crono left the Porre ticket office facing down, the user 2026-10-07; ow-lead-faces-the-exit-arrival-byte-porre-office).",
       "mutations": [
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_lead.c",
           "find": "  ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(x >> 3);",
           "replace": "  /* MUT: C2/3ACB's X leg is gone -- $0102 keeps whatever the door left */",
           "why": "the world mover stops publishing its X cell, so the save packs the ARRIVAL cell the door wrote on entry and the load puts you back where you walked in -- the reported defect"
         },
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_lead.c",
           "find": "  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(y >> 3);",
           "replace": "  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(y >> 4);   /* MUT: 16-px cells instead of C2/3AD9's LSR x3 */",
           "why": "C2/3ACB shifts by THREE (8-px cells), not four: a >>4 halves the Y cell and the load drops you at half the map's height"
@@ -23017,7 +23017,7 @@
           "why": "lets the player mover run under the two 17-frame menu fades; the ROM's C2/356C sends every $027C != 1 frame to `JSR C2/0E1D / CLC / RTS` (anim only, no input) and the measured player position is inert across the whole window, so the mover pin must move (Re-derived 2026-09-17: the line had drifted and the mutation read STALE.) (2026-09-29: the pad is now also gated by the ROM's own C2/3567 `$027C != 1` test (field.c owPad), which the menu's $027C = 5 already closes, so the mutation lifts both.) (2026-12-23: it had stopped biting: the lead reads its pad in its own slot of the pass now, and the old line only stops the placard's counter. The two gates it aims at are the ROM's: C2/3439's `$027C` > 1 -> the tick alone, and C2/3567's `$027C` == 1.)",
           "edits": [
             {
-              "file": "src/app/host_world.c",
+              "file": "src/core/world/world_lead.c",
               "find": "  const int gate = ram[MR_WORLD_LOOP_STATE] == 1 && !L->fade && !L->menuPhase && !L->exitWait;",
               "replace": "  const int gate = !L->fade && !L->exitWait;   /* MUT: the mover runs under the menu fades */"
             },
@@ -32425,7 +32425,7 @@
           "why": "C2/0B53 keeps the list in DESCENDING Y and the list order is the OAM order: ascending puts the three walkers in the wrong entries"
         },
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_load.c",
           "find": "    OW_MVN7F(0xB000 + i * 0x400, (uint16_t)(0x9000 + (id << 10)), 0x400);   // C2/2BBC",
           "replace": "    /* MUT: C2/2BBC does not copy the member's walk sheet */",
           "why": "VRAM $2000-$2BFF is the party's three $400-byte blocks out of packet 0; without the copy the name table holds the world packet's bytes"
@@ -33207,7 +33207,7 @@
           "why": "C2/0E1D and C2/0D08 read the banner's script and frame from WRAM ($7E:8600 / $8604): no entries, no banner"
         },
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_lead.c",
           "find": "{ CtWorldLeadRingPush(ram); CtWorldLeadArrive(ram); }",
           "replace": "{ CtWorldLeadRingPush(ram); }   /* MUT */",
           "why": "C2/375F-376D: the step's arrival on an entrance cell asks the scanner to look ($0282 |= 3) -- without it $1B58 stays 0 and nothing is named"
@@ -33474,7 +33474,7 @@
           "why": "Without class $1DD4's copy the shadow never changes: world 3's rows 3 and 4 stop cycling and nothing is uploaded on the pinned frames."
         },
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_load.c",
           "find": "  memset(w->wram + 0x0920, 0, 0x0B30 - 0x0920);",
           "replace": "  /* MUT: no C2/1DB5 clear */",
           "why": "Without C2/1DB5 the row object counts keep what the field left ($0B28 = $25): the 1000 A.D. row-8 fade sees another owner and quits on its first step."
@@ -40995,7 +40995,7 @@
           "why": "anim op 6 (C2/0F00) queues the Epoch's tiles for the NMI; parked, the Epoch stays on E582, invisible, and its trail draws tiles $180.. that never arrived"
         },
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_load.c",
           "find": "  if (worldRomPacket(rom, romLen, 0xC6FDF0, 1, buf, sizeof buf, &n)) memcpy(w->wram + 0xC800, buf, n > 0x3800 ? 0x3800 : n);",
           "replace": "  /* MUT: no C2/27BC packet */",
           "why": "the loader's last step (C2/2D6D -> C2/27BC) puts $C5:B114 at $7E:C800, the sheet op 6 uploads from"
@@ -42538,13 +42538,13 @@
       "notes": "Issue 425, points 1 and 5. C2/3567 (phase 1 of the table C2:345D) is the only frame the lead reads X on: C2/357F `BIT #0040` -> C2/35F3 `$027C` = 5 -> the idle path C2/35B3. The port took X on any frame of free roam, before the pass: over two steps of 8 frames, 16 of 16 two-frame taps opened the menu, 12 of them with the lead between two cells, where it walked on the spot through both fades; the cartridge opens it on 4. During an event cell's walk (`$0280` = 1, the table's second row, no pad read) the port opened it too (+60:05 and +150:05 on the build before). Now X is one of the arms of owLeadSlotVisit (src/app/host_world.c), next to Y and Select, and the open (src/app/field_flow.c fieldMenuOpenInput) follows `$027C` = 5 alone, whoever stored it. The drives: walking left from saves/ow_w0.state; the whirlpool's cell by ow_event_cmp.py's save. The last two lines: the save with no one in the first place ($2980 bit 7). C2/3404 returns at once, so the party neither walks nor opens the menu; the port did both. The leader back in place is the control.",
       "mutations": [
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_lead.c",
           "find": "      uint8_t to = (f8 & 0x0040) ? 0x05                                              // 357F / 35F3: X, the menu",
           "replace": "      uint8_t to = (f8 & 0x0040) ? 0x00                                              /* MUT: no X arm */",
           "why": "the lead's poll without its X arm: no press opens the menu"
         },
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_lead.c",
           "find": "  if (ph0 == 1 && gate) {\n    uint16_t f8",
           "replace": "  if (gate) {   /* MUT: the arms read inside the step too */\n    uint16_t f8",
           "why": "the poll on every frame of the step, not on the input frame alone"
@@ -49236,7 +49236,7 @@
               "replace": "      /* MUT: the drift is not run at its slot */"
             },
             {
-              "file": "src/app/host_world.c",
+              "file": "src/core/world/world_lead.c",
               "find": "  CtWorldStreamApply(&w->stm, ram, wdx, wdy);       // C2/36F7, the camera apply of the step\n",
               "replace": "  CtWorldStreamApply(&w->stm, ram, wdx, wdy);       // C2/36F7, the camera apply of the step\n  { extern int owBg3Drift(CtWorldCam*, uint8_t*, uint16_t, uint8_t*); extern int owBg3AnimatorBlock(const uint8_t* ram); int ab = owBg3AnimatorBlock(ram); if (ab) owBg3Drift(&w->cam, ram, (uint16_t)(ram[ab] | (ram[ab + 1] << 8)), ram + ab); }   /* MUT: ticked before the pass */\n"
             },
@@ -52296,7 +52296,7 @@
       "note_pass": "Select aboard the Epoch opens the world map (C2/258D -> C2/631F) and B closes it on the cartridge's frames: the mosaic and the fades, the NMI-off set-up and rebuild, the zoom, and the mode-7 picture pixel for pixel, the era's label included (C2/6965 through the proportional-text engine, vwf.c)",
       "mutations": [
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_cost.c",
           "find": "  *early = t > 0 && cyc - (long)t * f < 37L * 1324;",
           "replace": "  *early = 0;   /* MUT */",
           "why": "a stretch that ends inside the vblank it crossed gets its NMI at once (RDNMI still up): the map's way in is 69 frames, not 70"
@@ -52401,7 +52401,7 @@
       "notes": "GitHub issue #7 (2026-11-04): on the overworld the lead's poll C2/3567 reads, after A and X, Y (0x0001, storyline >= 0x49 -> `$027C = 9`) and Select (0x0004 -> `$027C = 6`); the port read only A, X and the d-pad there, so Select and Y did nothing on foot (the Epoch's own C2/44B7 had its Select). Jackie's ch24 before the boarding (loc 1F6, on foot), a step down at f30 on both sides (the capture's idle counter $02B1 = B9 and placard counter $1BF7 = 78 against the load's 0: an issued step zeroes both, C2/3697 / C2/36E7), Select at f60, B 242 frames on. Same machine as ow-world-map-vs-oracle (field.c owMapPh). RESIDUAL, pinned: `$027C = 1` comes back at +364 in the port, +363 on the cartridge on foot (+364 aboard the Epoch on both): the return's NMI-off stretch (C2/25D2-25F3 + C2/2C93) is priced with world 0's measured rest (owRebuildCycles), 11,107,718 cycles, which lands 6,930 cycles past a frame boundary -- a CPU-cost timing artefact of an NMI-off load (the 2026-10-09 rule: not reproduced unless it changes the game). All twelve pictures are 0 px. | RE-PINNED 2026-11-05 (c9e939d: CT_OW_2C93_REST less C2/2D91's 302,324 cycles, which the rest had held since it was measured at story D6; this save is at D3, where the ROM skips C2/2D91): the return is 10,805,394 cycles and `$027C = 1` comes at +363 on both sides -- the one-frame residual of the return is gone, the timeline is the cartridge's. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_lead.c",
           "find": "                 : (f8 & 0x0004) ? 0x06 : 0;                                          // 358E BIT #0004",
           "replace": "                 : 0;   /* MUT */                                          // 358E BIT #0004",
           "why": "C2/358E: Select on foot stores `$027C = 6`, the world map"
@@ -52447,8 +52447,8 @@
       "notes": "GitHub issue #7 (2026-11-04). Jackie's ch24 on foot (storyline D3), the step of ow-world-map-on-foot-vs-oracle, Y at f60 (CT_HOLDBTN), B 120 frames on (the walkscript's `b`: the menu reads the drive, not CT_HOLDBTN). C2/23DB sends `$027C = 9` to C2/251E, the X menu's block; C2/2545-2552 picks mode 5 for it: the overworld's fade and stash (no C0/011B, no $0407), screen $07 (field.c menuExchOn 3). RESIDUAL, pinned: the close is one frame off (`$027C = 1` at +235 in the port, +234 on the cartridge; the picture at the close's first fade frame). The exit posts the exchange's song down (C2/CC0E `81 08 01 01`) and waits on the SPC, whose driver tick phase is the capture's on the cartridge and the boot's in the port: the cartridge's return moves in pairs of B frames (181/182 -> f295, 183/184 -> f297), the port's on the other parity. Every other picture is 0 px. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== RE-PINNED 2026-12-23: the Y's open was a frame late (its fade began a frame after the pass that stored `$027C = 9`; S0 f523 -> f522), and now `$1C`/`$1D`, `$0D10`, `$0D0C`, `$0F11` read the cartridge's on the same frames from the press to the close (leg-window-overworld-menu-fades-are-the-worlds-objects-vs-cartridge has the same on playthrough leg 137w). The tool compared the menu's pictures at the world's P + 1, which hid that frame; it takes the menus' own P + 2 now (menu2_form_screen.md, \"The frame the picture shows\"): all ten 0 px, the close's first fade frame (34,421 px before) with them. Still pinned: the return a frame off, the song's wait, as above. ==== MUTATION [0] RE-TARGETED 2026-12-23: X is the arm before it now (issue 425); the same line, killed.",
       "mutations": [
         {
-          "file": "src/app/host_world.c",
-          "find": "                 : ((f8 & 0x0001) && CtWramGlb(fieldWram())[0x0000] >= 0x49) ? 0x09   // 3584 / 3607 CMP #49",
+          "file": "src/core/world/world_lead.c",
+          "find": "                 : ((f8 & 0x0001) && ram[0x10000] >= 0x49) ? 0x09   // 3584 / 3607 CMP #49",
           "replace": "                 : 0 ? 0x09   /* MUT */   // 3584 / 3607 CMP #49",
           "why": "C2/3584 / 3605: Y on foot (storyline >= 0x49) stores `$027C = 9`, the exchange"
         },
@@ -52603,7 +52603,7 @@
           "why": "C2/2417 LDA $7E7E05,X: the place byte is the script's index."
         },
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_lead.c",
           "find": " || en.destLoc == OW_ENTRY_EVENT)",
           "replace": ")",
           "why": "C2/35EA stores $027C = 3 for any armed entrance and branches past the d-pad: Left held with Confirm takes no step (open)."
@@ -52726,7 +52726,7 @@
           "why": "1F7's `34 44 7B` sets $7F00AA bit 0 (C2/7B44): without it the Day of Lavos replays 1F7 and never reaches 1D3"
         },
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_load.c",
           "find": "  if (!owBootstrapObjects()) {\n  if (!host[0x101ED]) host[0x02AE] = song;",
           "replace": "  if (1) {   /* MUT */\n  if (!host[0x101ED]) host[0x02AE] = song;",
           "why": "under the bootstrap the world's loader script is the only entry poster: the host's region post at 1F7 is the port's alone (cartridge $1E00 unchanged at f961)"
@@ -52794,7 +52794,7 @@
           "why": "the world's exit posts 82 00 and 83 00 (C2/24E3 / 24F4)"
         },
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_load.c",
           "find": "  if (!owBootstrapObjects()) {",
           "replace": "  if (1) {   /* MUT */",
           "why": "under the bootstrap the world's entry posts only what its loader script posts"
@@ -54610,7 +54610,7 @@
       ],
       "mutations": [
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_lead.c",
           "find": "    if (ph0 == 2 && LB[2] == 1) { CtWorldLeadRingPush(ram); CtWorldLeadArrive(ram); }",
           "replace": "    if (ph0 == 2 && LB[2] == 1) { /* MUT: C2/3757's push gone */ CtWorldLeadArrive(ram); }",
           "why": "the trail ring never advances: Lucca targets the arrival point forever, 381 of 396 frames differ from +7"
@@ -54663,13 +54663,13 @@
           "why": "C2/071D STA $26,X: BG1's and BG2's vertical scroll words, on the way down"
         },
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_lead.c",
           "find": "  if (wdx || wdy) {                                          // C2/3725-372E: the lead's +1C / +20 into $1BF1 / $1BF3",
           "replace": "  if (0) {   /* MUT */",
           "why": "C2/3725: the lead's step never reaches $1BF1 / $1BF3 on foot"
         },
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_lead.c",
           "find": "  ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(x >> 3);\n  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(y >> 3);\n",
           "replace": "/* MUT */\n",
           "why": "C2/3ACB: the lead's 8-pixel cells $0102 / $0103"
@@ -63029,7 +63029,7 @@
           "why": "row y takes unit y of the wave's repeat-mode table"
         },
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_load.c",
           "find": "static void worldClearHdmaArea(uint8_t* wram) { if (wram) memset(wram + 0x8621, 0, 0x800); }",
           "replace": "static void worldClearHdmaArea(uint8_t* wram) { (void)wram; }   /* MUT */",
           "why": "C2/2BFB zeroes $7E:8621-8E20 on the world's load: window 1's second buffer starts from 00, not the field's 80s"
@@ -64018,7 +64018,7 @@
           "why": "the route's A no longer reaches the port's host: Mom's lines, the names and Marle's scene stall, and every chain from 01 on parts from the cartridge's"
         },
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_load.c",
           "find": "  memcpy(w->wram + 0x1BA7, w->wram + 0x101F0, 16);\n  w->wram[WR_STORYLINE] = w->wram[0x10000];\n  worldLoadObjFromRom(w);",
           "replace": "  worldLoadObjFromRom(w);\n  memcpy(w->wram + 0x1BA7, w->wram + 0x101F0, 16);\n  w->wram[WR_STORYLINE] = w->wram[0x10000];   /* MUT */",
           "why": "C2/26D6 copies $7F:01F0 to $1BA7 at C2/23BA, before C2/2C93's sprite and palette load, where C2/2DE1 reads $1BA8 bit 7 for 1F1's Black Omen palette row; copied after it, leg 137j's return to 1F1 puts that palette on row $0A80 (279 px of the end picture)"
@@ -65820,7 +65820,7 @@
       "notes": "ROADMAP G1 (#36), Fiona's Villa side quest: 137j, a branch of 137i -- the exchange (Robo for Crono), up 0A1's ladder (the sand lets it through on the up-left diagonal), out by its exit and across 0A0 running, 1F1, Fiona's Villa 09E, the talk with Fiona, Robo stays to work the land, back on 1F1 without him. What it pins: C2/23BA runs C2/26D6 ($7F:01F0 -> $1BA7) BEFORE the loader C2/2C1D, whose C2/2DE1 reads `$1BA8` bit 7 to pick the extra palette's row on 1F1 (0A60 or 0A80); the port copied the block after its loader and the palette of the last visit's flag landed on Robo's row B (280 px, the working Robo in the pulse's colours). disasm/notes/overworld.md, playthrough_leg_ledger.md. The port's own clock.",
       "mutations": [
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_load.c",
           "find": "((w->wram[0x1BA8] & 0x80) ? 0x0A60 : 0x0A80)",
           "replace": "((w->wram[0x1BA8] & 0x80) ? 0x0A80 : 0x0A60)",
           "why": "C2/2DDE-2DE8 puts the extra palette on row A (0A60) when $1BA8 bit 7 is set and on row B otherwise: swapped, it lands on the working Robo's row and the leg's last picture leaves the cartridge's"
@@ -65858,7 +65858,7 @@
       "notes": "ROADMAP G1 (#36), Fiona's Villa side quest: 137j, a branch of 137i -- the exchange (Robo for Crono), up 0A1's ladder (the sand lets it through on the up-left diagonal), out by its exit and across 0A0 running, 1F1, Fiona's Villa 09E, the talk with Fiona, Robo stays to work the land, back on 1F1 without him. What it pins: C2/23BA runs C2/26D6 ($7F:01F0 -> $1BA7) BEFORE the loader C2/2C1D, whose C2/2DE1 reads `$1BA8` bit 7 to pick the extra palette's row on 1F1 (0A60 or 0A80); the port copied the block after its loader and the palette of the last visit's flag landed on Robo's row B (280 px, the working Robo in the pulse's colours). disasm/notes/overworld.md, playthrough_leg_ledger.md. The cartridge's clock.",
       "mutations": [
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_load.c",
           "find": "((w->wram[0x1BA8] & 0x80) ? 0x0A60 : 0x0A80)",
           "replace": "((w->wram[0x1BA8] & 0x80) ? 0x0A80 : 0x0A60)",
           "why": "C2/2DDE-2DE8 puts the extra palette on row A (0A60) when $1BA8 bit 7 is set and on row B otherwise: swapped, it lands on the working Robo's row and the leg's last picture leaves the cartridge's"
@@ -66228,7 +66228,7 @@
       "notes": "2026-11-11, found on playthrough leg 67's block trace (disasm/notes/ow_event_cells.md sec. 5): the lead's handler C2/3404 runs in its block's slot of the object pass, after the script's block. The port's host ran it before the pass: (a) `$027C` was read a pass early -- with a direction held across the opening the cartridge's lead steps on the frame `$027C` turns 1 (leg 68's start, Right held from 60 frames before: `$0283` moves at f1516), the port's a frame later; (b) the host took the idle arm while `$027C` = 0, so `$02B1` counted through the world's opening (20 at f1516 for the cartridge's 01: the fidget about half a second early). The cells: `$027C`, `$0283`-`$0286`, `$02B1`, and the lead block's class, phase and visit counter ($0DF0, 5 bytes). ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/app/host_world.c; its find is there verbatim, the same edit. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_lead.c",
           "find": "    if (!gate) dir = -2;",
           "replace": "    if (L->fade || L->menuPhase || L->exitWait) dir = -2;   /* MUT: the idle arm while `$027C` is not 1 */",
           "why": "C2/356C `BNE ->35E0`: with `$027C` != 1 the handler only ticks -- the idle arm's `INC $02B1` counts through the world's opening"
@@ -68834,7 +68834,7 @@
       "notes": "THE EXIT'S STATE IS STORED IN THE LEAD'S SLOT. On the overworld, A held on an entrance is read on the lead's input frame (C2/3577 `BIT #0080` -> C2/35E5 `LDA $1B32 / BMI`) and the handler stores the main loop's state itself: 35EA `SEP #20 / LDA #03 / STA $027C / BRA ->35B3`. The lead's block comes before the followers' in the pass, and their handler's first test is that byte (C2/3B1B: `$027C` neither 0 nor 1 -> +28 &= $7F, the stand's script, the tick), so on that very frame they stop. The port recorded the request in the visit and stored the 3 after the pass: the followers took one more pixel in the walk's pose. MEASURED on the rule's cartridge, playthrough leg 76 (world 1F3; blocks $0D30 the lead, $0D70 / $0DB0 the followers): `$027C` 01 -> 03 on f593; the followers' Y `$0D88` / `$0DC8` 02B4, 02B5, 02B6 on f590-f592 and 02B6 from there on (the port: 02B7 / 02A7); their +28 `$0D98` / `$0DD8` 81 -> 01 and the script pointer `$0D7B` C3:E160 -> C3:E14C on f593 (the port: f594). field.c: the visit stores `$027C` when the main loop will take the entrance. THE WINDOW: leg 76 f560 + 45, `$027C`, the two followers' Y and their +28: 27 steps, 0 differing. RE-PIN only with the cartridge's values in hand. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/app/host_world.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_lead.c",
           "find": "        ram[MR_WORLD_LOOP_STATE] = 0x03; up = down = left = right = 0; } }   // 35EC LDA #03 / STA $027C (THE EXIT IS THE LEAD'S)",
           "replace": "        (void)en; } }   /* MUT: the 3 is stored after the pass */",
           "why": "C2/35EA LDA #03 / STA $027C is in the lead's input frame: the blocks after it read 3 in the same pass"
@@ -68869,7 +68869,7 @@
       "notes": "THE EXIT'S STATE IS STORED IN THE LEAD'S SLOT. On the overworld, A held on an entrance is read on the lead's input frame (C2/3577 `BIT #0080` -> C2/35E5 `LDA $1B32 / BMI`) and the handler stores the main loop's state itself: 35EA `SEP #20 / LDA #03 / STA $027C / BRA ->35B3`. The lead's block comes before the followers' in the pass, and their handler's first test is that byte (C2/3B1B: `$027C` neither 0 nor 1 -> +28 &= $7F, the stand's script, the tick), so on that very frame they stop. The port recorded the request in the visit and stored the 3 after the pass: the followers took one more pixel in the walk's pose. MEASURED on the rule's cartridge, playthrough leg 76 (world 1F3; blocks $0D30 the lead, $0D70 / $0DB0 the followers): `$027C` 01 -> 03 on f593; the followers' Y `$0D88` / `$0DC8` 02B4, 02B5, 02B6 on f590-f592 and 02B6 from there on (the port: 02B7 / 02A7); their +28 `$0D98` / `$0DD8` 81 -> 01 and the script pointer `$0D7B` C3:E160 -> C3:E14C on f593 (the port: f594). field.c: the visit stores `$027C` when the main loop will take the entrance. THE PICTURE: leg 76 f600, inside the exit's fade, at the overworld's lag (`lag=-1`): 0 px (192 before, the followers a pixel on). f570-f611, every frame: 0 px. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/app/host_world.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_lead.c",
           "find": "        ram[MR_WORLD_LOOP_STATE] = 0x03; up = down = left = right = 0; } }   // 35EC LDA #03 / STA $027C (THE EXIT IS THE LEAD'S)",
           "replace": "        (void)en; } }   /* MUT: the 3 is stored after the pass */",
           "why": "C2/35EA LDA #03 / STA $027C is in the lead's input frame: the blocks after it read 3 in the same pass"
@@ -69648,7 +69648,7 @@
       "notes": "THE WORLD LOAD FREES THE FADE MUTEX (2026-11-18). C2/23A8's C2/23B4 `STZ $1BEC` / C2/23B7 `STZ $1BF6`, after C2/0471 and before C2/26D6. The fade-in object C2/2105 tests `LDA $1BF6 / BNE ->218D` (C2/2116) and ends without lighting the world on a set byte. Leg 96, the hut's exit onto 1F3: its seed carries $1BF6 = 01 (leg 95's field menu, 7E:70BB); the cartridge clears it at f130 (C2:23BA) and fades in from f165; the port kept it and the whole visit was black (57344 px). Not on a capture's start (its WRAM is the cartridge's mid-world). Found by the picture-audit triage workflow. One mutation. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/app/host_world.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_load.c",
           "find": "  if (!g_owCaptureStart) { w->wram[WR_SOUND_REQ_PENDING] = 0; w->wram[WR_FADE_MUTEX] = 0; }",
           "replace": "  /* MUT */",
           "why": "the seed's mutex stays set: the world never fades in"
@@ -69975,7 +69975,7 @@
       "notes": "A WORLD'S MAPS ARE THE ROM'S PACKETS (2026-11-18, picture-audit triage rank 5's unchecked half). The loader's C2/2C62-2C6B decompress four packets a load, each named by a header byte: C6:FF00[+10] to $7E:3000 (block definitions), C6:FF20[+11] to $4000 (the two block grids), C6:FF80[+12] to $7000, C6:FFA0[+13] to $7200. The port copied a capture of those buffers from its container, taken after a world script had edited them: equal to the packets on worlds 0, 2, 3, 5, 6, 7, one cell apart on world 1 and 34 cells on world 4 -- the Blackbird, blocks 71-C4 at BG1 cells (41..48, 19..24), which stands in 1F4's packet and which the capture's story had taken out. Leg 115 f10172-f10226 (TM 12, TS 01, CGADSUB 12: BG1 on the sub screen added to the clouds): no ship, 3072 px a picture. world.c CtWorldLoadMaps. Also ported for the same scene: C6/E170 (channel 2 = DMAP 40 to $2132 from $7E:8A42, the fixed colour's ramp $9176 FF / $91E6 E0 with 48 bytes F0 down to E1), C6/E1FF (the ramp at $9176 + the caller's +22) and C6/E237; the compositor takes the fixed colour a line at a time from a channel aimed at $2132 (owFixLine). TIMING, not graded here: the port's world runs three frames ahead of the cartridge's from its first frame (object waits 35 against 38 on f9888). TRACED 2026-11-19: the Golem fight's exit releases on another frame (the ack cells `$0117` / `$0118` part on f8493-f8498 and `$0153`'s parity is opposite from there -- the battle exit's SPC fade lattice, closed 2026-11-07), object 8's script leaves the room on f9829 for the cartridge's f9831 and the load adds one; so the picture is graded at port -3. One mutation. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/app/host_world.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_load.c",
           "find": "  CtWorldLoadMaps(w->wram, id);                         // the ROM's own map packets over the asset's capture (C2/295E-29E8)",
           "replace": "  /* MUT */",
           "why": "the capture's grid: no Blackbird"
@@ -70321,7 +70321,7 @@
       "notes": "THE WORLD'S ENTRY ZEROES THE CLASS WORDS ONLY (2026-11-19). C2/0471: `LDX #0B30 / STX $4E / LDY #0040 / REP #20 / STZ $0000,X / TXA / CLC / ADC #0040 / TAX / DEY / BNE` -- the class word of each of the 64 blocks; the other 62 bytes of a block keep what the field's object page ($0B30-$1B2F) held until an allocation writes them (C2/048A: the class, `STZ $0003,X` 16-bit, `STZ $0002,X`, then the MVN of the parent's +05..+3F), and the field finds them again when it comes back. The bootstrap object is C2/2C8B `LDX #0400 / LDA #7F / JMP C2/04D9` -> C2/048A with `$4E` = 0B30: its +05..+3F are block $0B30's -- the field's $0B35-$0B6F -- then the pc, the bank and `STZ $000A,X`. The port zeroed the whole area and set the bootstrap's class and pc alone. MEASURED on the rule's cartridge, playthrough leg 84: `$1608` / `$160A` (the facing of two objects of loc 028 that no script turns) read 01 from the leg's start through the 1F0 visit of f1209-f2699 and after it; the port's read 00 from f1210. With the class words alone zeroed and the bootstrap built as C2/04D9 does, the two cells are the cartridge's on every frame of the leg and the world stretch f1215-f2695 (every 5th picture) is 0 px. (Leg 84's end picture stays 281 px: Crono's idle look, rolled from `$01F8` two draws apart after loc 029's scene ran three frames late -- the load clock.) One mutation. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/app/host_world.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_load.c",
           "find": "    for (int ob = OWOBJ_BASE; ob < OWOBJ_END; ob += OWOBJ_STRIDE) { w->wram[ob] = 0; w->wram[ob + 1] = 0; }",
           "replace": "    memset(w->wram + OWOBJ_BASE, 0, OWOBJ_END - OWOBJ_BASE);  /* MUT */",
           "why": "the whole object area zeroed: the field's bytes are gone when it comes back"
@@ -71517,7 +71517,7 @@
       "notes": "Found by the pictures sampled along playthrough legs 137ab and 137ba (issue 36). C2/2C93, the map's rebuild after the menu and the time gauge, stores A925 in $7E:A916 (C2/2C99-2C9E), the window C2/7652's wave table is read from and which the drift C2/75FD moves with the camera. The port wrote the WRAM word and kept the camera's own copy (CtWorldCam.waveTop), so after a walk up or down and a menu every band of mist swayed at another line. MEASURED, the rule's cartridge, leg 137ab: $A916 is A995 before the exchange's menu and A925 after it. The picture was 26,029 px away at every lag; 0 px since. The time gauge's way back goes through the same function.",
       "mutations": [
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_load.c",
           "find": "  if (w->cam.waveTop) w->cam.waveTop = 0xA925;",
           "replace": "  /* MUT: the drift's copy stays where the walk left it */",
           "why": "C2/2C99-2C9E `LDA #A925 / STA $7EA916`: the window the wave is read from goes back to the table's start"
@@ -76001,7 +76001,7 @@
       "notes": "C2/2CC1 LOADS THE SPRITE PACKETS. The world loader calls 2768, 2B61, 27DE (seven packets of C6:FE20, ids [$ED+0..6], to $7F:9000 + k x 1000, an id with bit 7 skipped), 2826 ([$ED+8] of C6:FE20 to $7F:9000) and 2854 ([$ED+$14] of C6:FF40 to $7F:9000); the random table (C2/2336 `LDA $C0FE00,X`) and the velocities (C2/75A6 `LDA $C6F640,X`) are read from the ROM. The port lacked the packets: class-2 sprites drew stale tiles (leg 150 f24084-24087). field.c worldLoadObjFromRom, world.c obRnd and the 7598 launch. On the cartridge's clock. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/app/host_world.c; its find is there verbatim, the same edit. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 150_omen_restock_e`; with field-picture-effect-sub-backdrop-follows-the-arena-rows-vs-cartridge, field-picture-orbit-depth-is-the-movers-on-its-own-picture-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
       "mutations": [
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_load.c",
           "find": "    if (E[k] & 0x80) continue;",
           "replace": "    if (1) continue;",
           "why": "no sprite packet loaded: the class-2 sprites keep stale tiles"
@@ -79638,7 +79638,7 @@
           "why": "C2/8545 through $2993-$299A gone: every overworld reader of $F8 acts on the raw word."
         },
         {
-          "file": "src/app/host_world.c",
+          "file": "src/core/world/world_lead.c",
           "find": "      uint8_t to = (f8 & 0x0040) ? 0x05",
           "replace": "      uint8_t to = (ram[0x00F2] & 0x40) ? 0x05",
           "why": "C2/357F reads the decoded $F8: the menu stays on X (foot)."

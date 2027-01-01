@@ -652,7 +652,7 @@ int fieldModeRenderWram(FieldMain* fm, const char* rw) {
 // main()'s frame loop, the block under `if (getenv("CT_OWBOOTSTRAP") && fm->haveWorld)`: moved out unchanged (D8).
 int fieldModeOwBootstrap(FieldMain* fm) {
   int wid = atoi(getenv("CT_OWBOOTSTRAP"));
-  if (!worldInit(&fm->assets, &fm->wd, wid)) { printf("owboot: world %d did not load\n", wid); return 1; }
+  if (!worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, wid)) { printf("owboot: world %d did not load\n", wid); return 1; }
   memset(fm->wd.wram + OWOBJ_BASE, 0, OWOBJ_END - OWOBJ_BASE);
   uint8_t* B0 = fm->wd.wram + 0x0C30;                     // C2/048A's scan starts at $0C30, not $0B30
   B0[0] = (uint8_t)(OWOBJ_CLASS_VM & 0xFF); B0[1] = (uint8_t)(OWOBJ_CLASS_VM >> 8);

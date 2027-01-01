@@ -110,7 +110,7 @@ void fieldLocChangeFrame(FieldMain* fm, int lc, int lx, int ly, int lf, int lst)
     // the host $7E/$7F, including the tilemap at $7E:5800..6FFF, and the battle module runs on that same image
     // (stageAll writes the PC and enemy blocks at $5E2D..$63AC, inside the tilemap).
     owDirtyHook();                                            // CT_OWDIRTY test fixture
-    fm->haveWorld = worldInit(&fm->assets, &fm->wd, destWorld);          // not a field ChangeLocation; applies to any
+    fm->haveWorld = worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, destWorld);          // not a field ChangeLocation; applies to any
                                                               // caller (e.g. the scene-18 boat-ride pay
     if (fm->haveWorld) {                                         // `E0 F0 03 3F 28`)
       fm->pendKind = 2;

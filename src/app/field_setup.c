@@ -488,7 +488,7 @@ void fieldWorldCaptureStart(FieldMain* fm) {
     static uint8_t keepCap[0x20000];
     memcpy(keepCap, hw, sizeof keepCap);
     fieldFree(&fm->f);
-    fm->haveWorld = worldInit(&fm->assets, &fm->wd, wl - 0x1F0);
+    fm->haveWorld = worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, wl - 0x1F0);
     if (fm->haveWorld) {
       g_owCaptureStart = 1; worldEnterAt(&fm->wd, wpx, wpy); g_owCaptureStart = 0;
       memcpy(hw, keepCap, sizeof keepCap);
@@ -754,7 +754,7 @@ int fieldModeOwEdgeTest(FieldMain* fm) {
   for (int id = 0; id < 8; id++) {
     int wf = 0, wo = 0; uint32_t wh = 2166136261u;
     for (int k = 0; k < 5; k++) {
-      if (!worldInit(&fm->assets, &fm->wd, id)) { printf("owedge: world %d does not load\n", id); return 1; }
+      if (!worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, id)) { printf("owedge: world %d does not load\n", id); return 1; }
       worldEnterAt(&fm->wd, 768, 512);
       // (the world's own script sets the layers' registers in its first passes)
       for (int f = 0; f < 40; f++) { CtWorldDrawListReset(fm->wd.wram); CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm);

@@ -742,11 +742,6 @@ int g_sheetSeeded = 0;    // the base sheets are seeded once; $2600 then lives i
 // edges in the view's columns, scaled across the wide picture there; and the colour it shows.
 // (g_frameWin.wipeOn / .wipeL / .wipeR / .wipeBd, frame.h)
 
-// C2/03EF + C2/2C93, the world rebuilt after a screen of its own (the time gauge's C2/2665, the world map's C2/25F0);
-// the Black Omen's packets (C2/2D91) are priced apart (owBlackOmenCyc). The cycle counts:
-// disasm/notes/ow_time_gauge.md.
-#ifndef CT_OW_2C93_REST
-#endif
 // The world map's picture (C2/631F: BGMODE 7, OBSEL 63): BG1 the mode-7 plane C2/63DF built, under the mosaic of `$1F`;
 // the markers and the label OBJ; the backdrop CGRAM 0 with the fixed colour added, its blue a line at a time (C2/68F4's
 // ramp). disasm/notes/ow_world_map.md.
@@ -1779,6 +1774,7 @@ static void fieldNoMemory(size_t bytes) {
 int main(int argc, char** argv) {
   FieldMain* const fm = &g_fieldMain;   // main()'s state (D8): the loop's blocks become functions over it
   g_ctPlainPost = fieldSoundFlush;
+  g_ctWorldEntered = owWorldEntered;
 #ifdef _OPENMP
   // Let the picture threads sleep between pictures (issue #6). The option pictures (frames between, the internal
   // resolution) use `omp parallel for`; MSVC's runtime keeps its workers spinning after each region, and at one region
@@ -1951,13 +1947,13 @@ int main(int argc, char** argv) {
   if (getenv("CT_OWBOOTSTRAP") && fm->haveWorld) {
     return fieldModeOwBootstrap(fm);   // the CT_OWBOOTSTRAP headless mode (moved out of main() unchanged, D8)
   }
-  if (getenv("CT_OWBOAT_SHOT") && fm->haveWorld && (g_owObjFromCapture = 1) && worldInit(&fm->assets, &fm->wd, 0)) return fieldModeOwBoatShot(fm);   // (moved out of main() unchanged, D8)
+  if (getenv("CT_OWBOAT_SHOT") && fm->haveWorld && (g_owObjFromCapture = 1) && worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, 0)) return fieldModeOwBoatShot(fm);   // (moved out of main() unchanged, D8)
   if (getenv("CT_OWEDGE_TEST") && fm->haveWorld) return fieldModeOwEdgeTest(fm);   // the camera over the map's edges, every world
   // headless check of the boat-ride VM: CT_OWRIDE_TEST=<wram> loads an oracle overworld WRAM
   // (e.g. the ferry .001 state) into the world engine and runs the ambient VM, printing the boat
   // object ($0C30) pc+pos whenever pc advances -- so its scripted sail path can be checked pc-for-pc
   // against the oracle's captured checkpoints. Pure VM test (no camera/render).
-  if (getenv("CT_OWRIDE_TEST") && fm->haveWorld && worldInit(&fm->assets, &fm->wd, 0)) return fieldModeOwRideTest(fm);   // (moved out of main() unchanged, D8)
+  if (getenv("CT_OWRIDE_TEST") && fm->haveWorld && worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, 0)) return fieldModeOwRideTest(fm);   // (moved out of main() unchanged, D8)
   fm->inWorld = 0; fm->worldTick = 0; fm->wtStage = 0;
    fm->haveFlagsBuf = fm->haveFlags;
   if (fm->haveFlags) memcpy(fm->flagsBuf, gmem, 0x200);
