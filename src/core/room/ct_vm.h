@@ -100,7 +100,7 @@ int CtSceneActorCount(const CtScene* sc);
 // reads the render camera in pixels. All state lives in mem.s[$1D..].
 void CtSceneCameraTick(CtScene* sc);
 void CtSceneCameraRequestClear(CtScene* sc);   // the post-collision request $1D2E/$1D30 = 0 (a frame with no d-pad)
-// C0/00EB, one wait of the battle return's chain (C0/881E's camera, C0/00DE's $0153 flip and FD/E39C); field.c.
+// C0/00EB, one wait of the battle return's chain (C0/881E's camera, C0/00DE's $0153 flip and FD/E39C); the host.
 void CtSceneReturnWaitFrame(CtScene* sc);
 // C0/02AF-02C1, one frame of the defeat's fade (C0/881E + FD/FFF7).
 void CtSceneDefeatFadeFrame(CtScene* sc);
@@ -146,7 +146,7 @@ void CtSceneSetActorPosF(CtScene* sc, int obj, double x, double y);  // subpixel
 // on the ticket his op B0 armed this pass (C0/3040) if nothing dropped it (`STZ $1A01,X`); otherwise the tick takes it
 // back (LeadStepDropped = 1). A song upload that parks the pass keeps the ticket to the return frame.
 void CtSceneLeadStepFrom(CtScene* sc, double x, double y);
-void CtSceneLeadStepFromLocked(CtScene* sc, double x, double y);   // the same, for the locked-control step (field.c)
+void CtSceneLeadStepFromLocked(CtScene* sc, double x, double y);   // the same, for the locked-control step (the host)
 int  CtSceneLeadStepDropped(const CtScene* sc);
 void CtSceneLeadAnimPend(CtScene* sc);   // the host's C0/9E84 not kept: the lead's B0 runs it if he reaches it this pass
 void CtSceneLeadHostLive(CtScene* sc, int gateOff);   // the host read C0/881E's gate this frame (1 = shut: $011F = 0 / $0162 != 0)
@@ -233,7 +233,7 @@ void CtSceneSetTouchHit(CtScene* sc, int obj);
 // shadow diff only the bits that changed.
 // It adds to CtSceneDiffWram and cannot replace it: the scheduler state (IP $1180, priority $1C00, mover
 // $1A00/$1A01) lives in C fields that are not written to Mem.
-// Scope: ct.exe does not link field.c/battle.c/menu.c, so there it grades the field VM's Mem only, not the
+// Scope: ct.exe does not link the host/battle.c/menu.c, so there it grades the field VM's Mem only, not the
 // battle staging ($019D/$01A3) or boot ($AEC6).
 typedef struct {
   uint32_t addr;              // 24-bit CPU address ($7E.... or $7F0000-$7F03FF)
@@ -417,7 +417,7 @@ void CtSceneAnimFinished(CtScene* sc, int i);       // renderer: the once-anim o
 void CtSceneChoose(CtScene* sc, int option);   // pick option N: raise the confirm on its line; `result` (op 0x1A) is set on the completion visit
 void CtSceneGetFlags(const CtScene* sc, uint8_t* out0x200);  // copy the live $7F0000 story flags
 // ---- Battle transfer (op 0xD8 / the C0/1770 consumer) ----
-// The VM's system memory is the engine's $7E image. The $0117 transfer consumer (field.c, C0/1770-18D6) and
+// The VM's system memory is the engine's $7E image. The $0117 transfer consumer (the host, C0/1770-18D6) and
 // battle.c read and write the staged interface ($019D list, $29B0 PC block, $29BF enemy slots, $2989/$2A1F
 // config, $0102-4 respawn cell) directly in it, as the ROM routines do. Glb = the $7F0000 page (0x200 bytes;
 // $7F01EC battle outcome = glb[0x1EC]).

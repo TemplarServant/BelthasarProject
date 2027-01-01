@@ -9,7 +9,7 @@
 // its screen-fixed pixels are taken from it. cur->native must hold the map's layers (scene.h CtSceneLayers).
 // Returns 0 when it cannot (no layers, another location, a jump): the caller draws the frame another way.
 // What the field composes over the map's layers that the native drawer redraws too (cur->nativeFx, may be NULL):
-//   - the iris window (window 1 taking BG1, BG2 or both off the screen, field.c fieldBgWindowRows): its rows, in view columns,
+//   - the iris window (window 1 taking BG1, BG2 or both off the screen, field_window.c fieldBgWindowRows): its rows, in view columns,
 //     and which of the two (TMW's bits 0 and 1; `FF 9E`'s circle takes BG1 alone);
 //   - the same window on BG3 (fieldBg3WindowRows): its mask, a byte per picture pixel;
 //   - the colour window (fieldColWindowRows): its rows and the math it applies inside them;

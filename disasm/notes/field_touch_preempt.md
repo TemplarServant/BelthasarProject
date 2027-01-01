@@ -617,7 +617,7 @@ Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM
 
 ## 12. A TOUCH COUNTS INTO AN EXIT'S FADE (2026-12-17, playthrough leg 137j)
 
-The port cleared its latch on every frame of a fade (`if (fm->fade) CtSceneSetTouchHit(vm, -1)`, twice in the player's
+The port cleared its latch on every frame of a fade (`if (fm->fade.phase) CtSceneSetTouchHit(vm, -1)`, twice in the player's
 step), with a comment that said the rule was its own: the player may walk during a transition but should not start a
 battle. The ROM has no such rule. `$01EB` is written by the scan alone (C0/9923 under C0/881E: 80 at its head, the hit
 after), and op B0's lead arm C0/3054 pre-empts the touched object on every visit that finds one.

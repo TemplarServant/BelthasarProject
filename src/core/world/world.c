@@ -2,7 +2,7 @@
 // The map of routines is in world.h; dossiers are disasm/notes/ow_*.md and overworld*.md.
 #include "rom_tables.h"
 #include "world.h"
-#include "ct_owobj.h"   // the ambient-object block ABI (offsets/class shared with field.c)
+#include "ct_owobj.h"   // the ambient-object block ABI (offsets/class shared with the host)
 #include "lz.h"       // C6/E028: the world scripts' far call into C3/0002 (ct_lz_decompress_bounded)
 #include "romview.h"  // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE): every read of g_owRom goes through it
 #include "tables/ow_anim.h"  // ROM $C3:E000..EFFF: the anim sub-VM's pointer table + bytecode
@@ -1363,7 +1363,7 @@ void CtWorldObjOp05(uint8_t* ram, const uint8_t* op) {
 
 // Op 0x4E -- C2/181C: an indirect far call, `JSL $C21836` (`JML [$005B]`) on the three operand bytes, length 4. No
 // target reports back to the script, so an unported target is reported and advanced over (sequence_table.md 9.17).
-// The window object's two targets go through the host's hook (field.c installs wipe.h CtOwWindowObject; a host
+// The window object's two targets go through the host's hook (the host installs wipe.h CtOwWindowObject; a host
 // without one reports the call and advances).
 const uint8_t* g_owRom = NULL;   // the host's ROM image (CtWorldSetRom, below)
 long g_owRomLen = 0;

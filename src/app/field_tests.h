@@ -1,6 +1,6 @@
 // field_tests.h - field.c main()'s frame-loop blocks for the test drives (field_tests.c): the --battletest end, the
 // --menutest frame (declared in field_menu.h), the sprite test, the WRAM render and the overworld bootstrap. Moved out
-// of field.c (docs/ROADMAP.md D8). Private to the Belthasar program; needs field_main.h (FieldMain) before it.
+// of the host (docs/ROADMAP.md D8). Private to the Belthasar program; needs field_main.h (FieldMain) before it.
 #ifndef CT_FIELD_TESTS_H
 #define CT_FIELD_TESTS_H
 #include "field_main.h"   // FieldMain

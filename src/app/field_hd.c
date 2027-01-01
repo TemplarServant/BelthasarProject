@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern uint8_t* g_bObjPalMask;                             // (field.c: plot() stamps the OBJ palette of its pixel there)
+extern uint8_t* g_bObjPalMask;                             // (picture_shared.c: plot() stamps the OBJ palette of its pixel there)
 
 static int hdOnPicture(const CtHdFrame* h, const CtHdSprite* s) { return s->x > -16 && s->x < h->w && s->y > -16 && s->y < h->rows; }
 static int hdOverlap(const CtHdSprite* a, const CtHdSprite* b) { return abs(a->x - b->x) < 16 && abs(a->y - b->y) < 16; }

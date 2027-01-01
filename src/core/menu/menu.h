@@ -488,7 +488,7 @@ void CtMenuFormRoster(const uint8_t* mem, const uint8_t* glb, int* activeFree, i
 int  CtMenuFormCanOpen(const uint8_t* mem, const uint8_t* glb);
 // The exchange swap, C2/C70C: swap the active-party bytes $7E2980+a and $7E2980+b (LDX $0F00; LDA $2980,X; STA $00;
 // LDY $0F01; LDA $2980,Y; STA $2980,X; LDA $00; STA $2980,Y). a/b outside 0..2 (or NULL mem) = no-op.
-// The field's PC-object reconcile after the menu (C0/1A03, respawning with C0/597D) is the field's: field.c calls
+// The field's PC-object reconcile after the menu (C0/1A03, respawning with C0/597D) is the field's: the host calls
 // CtSceneReconcileParty when $2980-82 differ from the shadow $0194-0196 (menu2_shell_exit.md).
 void CtMenuFormSwap(uint8_t* mem, int a, int b);
 

@@ -1,4 +1,4 @@
-// field_host.h - state and helpers of the host (field.c) that its parts in other files use. Private to the Belthasar
+// field_host.h - state and helpers of the host that its parts in other files use. Private to the Belthasar
 // program; the engine does not include it.
 #ifndef CT_FIELD_HOST_H
 #define CT_FIELD_HOST_H
@@ -24,8 +24,8 @@ typedef struct {
 extern HostDbg dbg;
 extern int g_hostInteractive;
 void hostNoticeBrief(const char* text);   // ...or three, never over a longer one
-void hostNotice(const char* text);   // src/app/field.c: a few lines over the picture for ten seconds
-void CtHostPaceReanchor(void);   // src/app/field.c: the frame pacing starts again from the next frame
+void hostNotice(const char* text);   // the host: a few lines over the picture for ten seconds
+void CtHostPaceReanchor(void);   // the host: the frame pacing starts again from the next frame
 extern CtFrameWindows g_frameWin;            // this frame's windows (frame.h; field_window.c)
 extern CtFrameFight g_frameFight;            // this frame's fight, line by line (frame.h; field_frames.c)
 extern CtFrameScreen g_frameScreen;          // this frame's screen level (frame.h; field_frames.c): main()'s compose, the overworld's frame
@@ -36,7 +36,6 @@ extern CtAudio* g_fieldAudio;
 
 int hostKeepMusic(void);
 uint32_t ctFnv32(const uint8_t* p, size_t n);
-FILE* mapEditsOpen(void);
 int hostWideW(void);
 CtWram* fieldWram(void);
 void fieldSoundFlush(uint8_t* mem7E);
@@ -51,7 +50,7 @@ extern int g_fw, g_fx;
 
 extern int g_sndTraceFrame;              // CT_SNDTRACE: the field loop's frame                    // the picture being composed: its width and the view's left
 
-// The game cannot go on: the report, a message to the player, and out with an error code (field.c). Does not return.
+// The game cannot go on: the report, a message to the player, and out with an error code (the host). Does not return.
 void fieldStop(const char* what);
 
 #endif

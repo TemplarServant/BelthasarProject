@@ -15,5 +15,5 @@
 void fieldBattleConsumer(CtScene* vm, int interactive, CtBattleHost* h,
                          int* battleRan, int* gameOver, int* entered);
 
-// field.c's, used here
+// the host's, used here
 #endif

@@ -43,9 +43,9 @@ static inline void bgWinPixel(const CtFrameWindows* fw, size_t i, CtMapPixel* o)
 }
 
 // ---- The colour window (C0/2409, ct_vm.c ctLineStep): window 1 as the colour math's window, CGWSEL / CGADSUB / COLDATA ----
-extern uint8_t g_fieldCgram[0x200];                  // (field.c: what C0/712E last uploaded)
-extern uint8_t g_objSubOn, g_objSubSub, g_objSubHalf; // (field.c: the sprites' colour math this frame)
-extern int g_objSubMixed;                           // (field.c: sprite pixels mixed)
+extern uint8_t g_fieldCgram[0x200];                  // (the host: what C0/712E last uploaded)
+extern uint8_t g_objSubOn, g_objSubSub, g_objSubHalf; // (the host: the sprites' colour math this frame)
+extern int g_objSubMixed;                           // (the host: sprite pixels mixed)
 extern uint8_t g_objSubMask[FIELD_WMAX * CAMH], g_objSubRgb[FIELD_WMAX * CAMH * 3];
 extern uint8_t g_objSubTop[FIELD_WMAX * CAMH], g_objSubDone[FIELD_WMAX * CAMH], g_objSubBoth;
 static inline int fieldColPassOn(const CtFrameWindows* fw) { return fw->colOn || fw->colObjMath || fw->colFixMap; }

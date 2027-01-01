@@ -58,8 +58,8 @@ about.** The `$C3` stages and the title write their own OAM shadow from the over
 | The field's drawer | src/app/field_sprite.c:398 `fieldOamDraw` | place, tile, flips, palette, priority, the line limits; the owner, for the frames between and the iris's clip |
 | A fight's boot pictures | src/app/field_bcompose.c:343 | the same, on the last OAM the field shipped; no owner |
 | Frames between, the field | src/app/field_sprite.c:457-459 -> src/mods/motion.c:26 | **identity**: the object and its place in the map; an entry with no tag moves by its own slot |
-| Frames between, the draw order | src/app/field_nmi.c:282 `fieldSpriteOwners` | not the OAM: `fm->order`, the port's own walk of the draw list |
-| The widescreen's sides | src/app/field_flow.c:359 | not the OAM: `fm->order`, "does the ROM draw this one?" |
+| Frames between, the draw order | src/app/field_nmi.c:282 `fieldSpriteOwners` | not the OAM: `fm->figs.order`, the port's own walk of the draw list |
+| The widescreen's sides | src/app/field_flow.c:359 | not the OAM: `fm->figs.order`, "does the ROM draw this one?" |
 | Pieces past X 255 in the wide picture | src/app/field_sprite.c:432 | X bit 8, read as +512 instead of -256 |
 | The extra lines | src/app/field_tall.c:263 | not the OAM: the objects and their sheets |
 | Art packs | src/app/field_hd.c:31 `fieldHdDecide`, src/mods/hdraster.c | **identity**: it regroups the entries by owner (a loop of 128 inside 128), then proves each one shows the unit it names |
@@ -75,7 +75,7 @@ about.** The `$C3` stages and the title write their own OAM shadow from the over
 The harness reads it too (`--checkoam`, `--vmdiff`, the sweeps): it compares bytes and stays as it is.
 
 So four readers want identity and get it from a side table, one gets it by matching places, and two walk the draw list a second
-time on their own (`fm->order`).
+time on their own (`fm->figs.order`).
 
 ## 3. What the ROM decides while it places
 
@@ -149,10 +149,10 @@ replace `CtFrameObjs`; an entry's `owner`, `sheet`, `frame` and `unit` become a 
 | 4. **In** (2026-12-23), sec. 10. "Does the ROM draw this one?" from the list, for the widescreen's sides | `romList` in `fieldWideLatchFrame` | `wide-side-object-keeps-its-halves-priorities`, `wide-side-scenes-*` (4), `wide-side-colours` |
 
 Each is one PR and leaves the picture as it is. Step 1 can go first and alone; 2 and 3 do not depend on each other. Step 4 is
-last because `fm->order` also decides the lead's animation and the occluders: only the question above moves, not the array.
-Measured in step 4 (sec. 10): the list and `fm->order` do not name the same objects on every frame, but the refusals are not where
+last because `fm->figs.order` also decides the lead's animation and the occluders: only the question above moves, not the array.
+Measured in step 4 (sec. 10): the list and `fm->figs.order` do not name the same objects on every frame, but the refusals are not where
 they part. This survey expected them to be, and they are not: the draw gate (field_frames.c, "THE DRAW GATE") already leaves out of
-`fm->order` whoever has `$1B00,X` bit 7 clear, and a refused object is one of those. Only the lead is not gated; no run met him refused.
+`fm->figs.order` whoever has `$1B00,X` bit 7 clear, and a refused object is one of those. Only the lead is not gated; no run met him refused.
 
 What it opens, and nothing does today: a figure drawn from art larger than its 16x16 units (P6) needs the object's own place and
 its whole frame, `sx / sy`, `sheet`, `frame`. The entries give them only when every piece is on screen.
@@ -343,8 +343,8 @@ Measured: the attract to f9000, 24,750 figures (6,880 of them in fights), all ag
 ## 10. Step 4: what the ROM draws, for the widescreen's sides (2026-12-23)
 
 The sides (a mod) draw the objects the ROM does not. They keep one they drew on the frame before while the ROM does not draw it
-yet, and they never draw one beside the ROM's own. That question was answered from `fm->order`, the port's paint order; it is
-now `CtFieldDrawn(obj)`: the last pass copied the object's records. `fm->order` still decides the lead's animation and the
+yet, and they never draw one beside the ROM's own. That question was answered from `fm->figs.order`, the port's paint order; it is
+now `CtFieldDrawn(obj)`: the last pass copied the object's records. `fm->figs.order` still decides the lead's animation and the
 occluders. No vanilla run asks.
 
 **Where the two answers part.** The attract (8,353 field frames, 794 with a difference) and the 512 locations' first 301
@@ -353,7 +353,7 @@ frames (150,797, 15,749 with one: 63 of the 512, which play in 66 locations):
 | | object-frames | where | who is right |
 |---|---|---|---|
 | refused by C0/B701 | 0 | 55 refusals in the attract, none in the 512 | the same answer, see below |
-| an occluder (priority 0 or 1: `fm->sten`) in the list | 19,877, and 4 in the attract (0AD) | 41 locations | left out, as before: see below |
+| an occluder (priority 0 or 1: `fm->figs.occluder`) in the list | 19,877, and 4 in the attract (0AD) | 41 locations | left out, as before: see below |
 | the lead with `$0197` = 80 | 2,357 | 059 105 15A 15C 15E 1B4 1C8 1CB 1D3 1DC 1ED 1EE | the list |
 | the lead, the list empty | 1,967, and 370 in the attract | 01C 030 04C 04D 04E 07F 0BA 0CC 0CD 0EF 1D3 1DA 1DD 1F6 | the list |
 | a list of the room before | 962, all in the attract | the black screens before 112 and 1B1 | neither: it had to go |
@@ -366,7 +366,7 @@ frames (150,797, 15,749 with one: 63 of the 512, which play in 66 locations):
 - **The lead is an ordinary object of the walk.** C0/B2A5-B2C2 follows `$0E00,Y` and `$0E81,X` and calls C0/B309 for each; it
   never reads `$0197`. The objects are linked by class: C0/A870-A881, the party's arm, is `AAFD / A88D / C98A / A98A / AB45 /
   A9CD` for any `$1100,X` below 3. Between C0/A7E9 and C0/B310 `$0197` is read at A858 alone, and a negative one only skips the party tail's
-  second relink, which moves the lead to the head of its band. So with `$0197` = 80 a party member in the window is linked, walked and drawn, and `fm->order`,
+  second relink, which moves the lead to the head of its band. So with `$0197` = 80 a party member in the window is linked, walked and drawn, and `fm->figs.order`,
   which has no lead then (`CtScenePlayerLoaded`), was wrong.
 - **An empty list draws nobody.** With every head at 80, C0/B2AB branches past C0/B309 for all 64 buckets: a lead outside the
   window was unlinked by C0/A921 (`JSR C0/A98A`). `fieldFrameLegsFrame` drops who is not in the list only when the paint order

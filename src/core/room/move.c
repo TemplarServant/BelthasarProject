@@ -4094,7 +4094,7 @@ static uint8_t gBgCellOut;                               // the cell bgRec last 
 // fight, a menu, the overworld, a stage, the caption plane's C0/75A0 / C0/278F). A column's DMA ships 32 words, more
 // than its builder wrote: the rest are known exactly when this flag says so. field_bg_tilemap.md.
 static uint8_t gBgKnownW[FV_TILEMAP_STAGE_BYTES / 2];
-// A fight: field.c forgets every word at the boot (fieldMapVouchForget) and keeps, at the ack, those the fight left as
+// A fight: the host forgets every word at the boot (fieldMapVouchForget) and keeps, at the ack, those the fight left as
 // they were (the port's battle writes this RAM as the cartridge's does: CD/1052's fill, CD/107D's blocks).
 // field_bg_tilemap.md.
 static uint8_t gBgKnownFight[FV_TILEMAP_STAGE_BYTES / 2], gBgWramFight[FV_TILEMAP_STAGE_BYTES];
@@ -4111,7 +4111,7 @@ void CtVmBgWramMark(int lo, int hi, int known) {                // bytes [lo, hi
   }
 }
 // ...unless the host has seen every writer of that byte since a moment its WRAM was the cartridge's: one flag a byte of
-// $7E:3000-$7FFF (field.c fieldMapVouch*: a seed's whole image; the load's six character packets, which C0/6D2F
+// $7E:3000-$7FFF (the host fieldMapVouch*: a seed's whole image; the load's six character packets, which C0/6D2F
 // decompresses to $7E:3000 one over the other before C0/A33B lays the map's own cells; the cells themselves -- and none
 // after a fight, a menu, the overworld or a stage, which use that RAM for their own). All zero = no byte vouched for.
 uint8_t g_ctMapVouch[FV_MAP_CELLS_BYTES];
@@ -6071,7 +6071,7 @@ int CtObjSlotAlloc(uint8_t* r, int idx) {
 // One STA $420B with channel 7 set as above. Mode 1 alternates the two data ports and VMAIN $80 advances the word
 // address after the second of each pair. A DMA size of 0 means 0x10000 bytes.
 static void ctVramDma(const uint8_t* r, uint8_t* vram, int vmaddr, int src, int len) {
-  // No image of its own: a host that keeps the field's VRAM (g_ctVramSink, field.c's) takes the upload -- the objects'
+  // No image of its own: a host that keeps the field's VRAM (g_ctVramSink, the host's) takes the upload -- the objects'
   // frames, which a native stage drawn over the field's VRAM shows (entry 5's party: their tiles at $0080 / $0200 / $0280 /
   // $1880 are the field's until a record's frame changes).
   if (!vram) {

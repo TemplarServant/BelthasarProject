@@ -1,6 +1,5 @@
-// field_sound.h - field.c's sound hooks (field_sound.c): the location song, the sound posts and their SPC time, the
-// cold init, the load's sound sink, the tapes, the race's sound hooks and a stage's opening. Moved out of field.c
-// (docs/ROADMAP.md D8). Private to the Belthasar program.
+// field_sound.h - the host's sound hooks (field_sound.c): the location song, the sound posts and their SPC time, the
+// cold init, the load's sound sink, the tapes, the race's sound hooks and a stage's opening. Private to the Belthasar program.
 #ifndef CT_FIELD_SOUND_H
 #define CT_FIELD_SOUND_H
 #include "audio.h"   // CtAudio
@@ -40,8 +39,8 @@ int raceSndPostFrames(void* c);
 uint8_t raceSndPort(void* c, int n);
 int seqOpeningHold(long oc, long os);
 
-#define MENU_PRELUDE_SPC_LEAD 263500L   // the menu open prelude's first store past the vblank (field.c menuShellPrelude)
+#define MENU_PRELUDE_SPC_LEAD 263500L   // the menu open prelude's first store past the vblank (picture_shared.c menuShellPrelude)
 
-// field.c's, used here
+// the host's, used here
 extern int g_fieldIrqLine;             // the field's V-IRQ line this frame (211, or -1)
 #endif

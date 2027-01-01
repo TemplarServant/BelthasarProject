@@ -1,6 +1,6 @@
 // field_flow.h - field.c main()'s frame-loop blocks for the field's flow (field_flow.c): the menu's X press, a text box's
 // open, the wide latch, a resume's end, the door, the move, the transfer consumer, the fades, a $C3 sequence's steps and
-// the menu phase. Moved out of field.c (docs/ROADMAP.md D8). Private to the Belthasar program; needs field_main.h
+// the menu phase. Private to the Belthasar program; needs field_main.h
 // (FieldMain) before it.
 #ifndef CT_FIELD_FLOW_H
 #define CT_FIELD_FLOW_H
@@ -37,7 +37,7 @@ void fieldVisitsAbandon(FieldMain* fm);
 void fieldResetAsk(void);                                // the options' "Restart the game", confirmed
 void fieldResetAskFrame(FieldMain* fm);                  // ...at the head of every frame, until the reset is taken
 
-// The loads' and the title's SPC leads (field.c and here)
+// The loads' and the title's SPC leads (the host and here)
 #define LOAD_SPC_LEAD (5751L + 3060L)   // master cycles from the vblank to C0/1B73's JSL C7:0004 (the traces' mean)
 #define LOAD_NMIOFF_AT (5751L - 716L)   // ...and to C0/0B5D's NMI-off write, where the walk's W starts (0B5D -> 0B86: 716)
 #define STAGE_END_SPC_LEAD (4252L + 218L + 4008L)   // the vblank -> C0/1B73's JSL out of an overlay machine's END (below)
@@ -67,7 +67,7 @@ void fieldResetAskFrame(FieldMain* fm);                  // ...at the head of ev
 #define TITLE_TAIL 302722L
 #define RESET_LOAD_SPC_LEAD (RESET_SRAM_SCAN + 3946L)   // the upload's RTL -> the reset load's first JSL C7:0004
 
-// field.c's, used here
+// the host's, used here
 int fieldBattleBootPost(CtAudio* audio, CtScene* vm);
 int fieldChestBump(uint8_t* w7, int ci);
 void stagePicFieldRegs(const uint8_t* w);

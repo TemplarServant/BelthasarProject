@@ -1,5 +1,4 @@
-// The field's tile DMAs and its picture following the ROM's tilemap uploads (field_tilecopy.h). Moved out of field.c
-// unchanged (docs/ROADMAP.md D8).
+// The field's tile DMAs and its picture following the ROM's tilemap uploads (field_tilecopy.h).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

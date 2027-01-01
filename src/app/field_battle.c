@@ -1,4 +1,4 @@
-// The field's side of a fight (field_battle.h). Moved out of field.c unchanged (docs/ROADMAP.md D8).
+// The field's side of a fight (field_battle.h).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,7 +36,7 @@
 
 // ---- CT_BATTLESHOT_AT=<frame> (battle_actionfx.md V2/V3) ----
 // A --battletest fight runs inside one CtBattleRun call; this rides the host's h->frame callback to snapshot the
-// combatant and action-feedback layers (no field BG) at a chosen liveHost.frames value, in CT_BATTLESHOT's format.
+// combatant and action-feedback layers (no field BG) at a chosen fight.host.frames value, in CT_BATTLESHOT's format.
 // Inert unless both CT_BATTLESHOT and CT_BATTLESHOT_AT (or _ON) are set.
 typedef struct { CtScene* vm; CtBattleHost* h; int target, fired; const char* path;
                  const char* onEv; int onNth, onPlus, onSeen, onAt; } BattleShotAtCtx;

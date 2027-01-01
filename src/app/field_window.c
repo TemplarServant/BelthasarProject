@@ -1,6 +1,5 @@
 // The field's windows (field_window.h): the iris window -- window 1 on BG1/BG2 and on BG3, from HDMA channel 5's table --
-// the colour window, window 1 as the colour math's, and the text box's HDMA rows (channels 4 and 6). Moved out of field.c
-// unchanged (docs/ROADMAP.md D8).
+// the colour window, window 1 as the colour math's, and the text box's HDMA rows (channels 4 and 6).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -63,7 +62,7 @@ void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R, int sub) {
   }
   for (; line < 256; line++) { L[line] = (int16_t)l; R[line] = (int16_t)r; }
 }
-// ...and with the picture's origin held at a room's bottom (`hold` lines, the same mod: fillHold in the compose) the map and
+// ...and with the picture's origin held at a room's bottom (`hold` lines, the same mod: view.fillHold in the compose) the map and
 // the objects are that many lines lower than the SNES's, so the window rows the ROM placed on the screen move down with
 // them -- the iris stood above the gate it opens round. The lines above take the table's first.
 void fillWinRowsHold(int16_t* L, int16_t* R, int hold) {

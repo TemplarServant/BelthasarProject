@@ -456,7 +456,7 @@ int CtBattleEnemyGatherTiles(int cmb, int id, int pose, int type, int16_t* vtile
   }
   return k;
 }
-// The NMI's OBJ uploads, for the picture's VRAM image of the fight's OBJ tiles (field.c): CF/E3F8 ships group `group`
+// The NMI's OBJ uploads, for the picture's VRAM image of the fight's OBJ tiles (the host): CF/E3F8 ships group `group`
 // (`$A4`, cmb -1), CF/E481 the one combatant `cmb` (group -1); a corpse's dissolve ends (group -2, cmb); CD/3ED2 ships an
 // effect OBJ sheet from `$7E:2D00` to VRAM word `cmb` (group -3, battleFxObjSheetPack); the boot NMI's step `cmb` (1, 2) of
 // CC/E000 ships the UI's OBJ tiles (group -4); CD/3ED2 has shipped a corpse's dither levels (group -5: `cmb` = the
@@ -1760,13 +1760,13 @@ int battleEnemyBonusScale(int stat) {
 // that re-syncs at CE/03EB).
 #define CT_CRONO_CRIT_STRIKE 20 // A -> beat-A strike (the screen wash peaks at A+22: this + the 2-frame render lag).
 // GATO (A3.1, rear-up and claw swipe): the rear-up starts at dispatch (rel 0) and holds ~49 f; the flash lands on the
-// target at rel 27; GATO returns to idle at rel 49. field.c draws the held rear-up. Not ported: the claw-swipe tile
+// target at rel 27; GATO returns to idle at rel 49. The host draws the held rear-up. Not ported: the claw-swipe tile
 // stream (0x80-0x9F), the anim-engine boundary (only kf8's frame is baked).
 #define CT_GATO_STRIKE     27   // rel: rear-up start -> flash on Crono (A3.1)
 // ---- Victory celebration (battle_loop.md sec. K) ----
 // A fixed hold (CT_BATTLE_VICTORY_CELEBRATE, battle.h: the ~203 f non-skippable minimum, pinned at 200) before the
 // A-skippable results hold, then the ~11 f field handoff (C0:18C1 -> C0:A730 -> C0:3AB1). Its internal split is not
-// ported; field.c shows the results box after it.
+// ported; the host shows the results box after it.
 #define CT_FX_FLASH_DUR    9    // hurt-flash render frames from the strike (P3: ~9 f)
 // battle_polish3.md item 1: GATO's attack-B flurry flash belongs to the victim (the struck PC), which pulses pal4 6x,
 // one pulse per fist. These mirror the flurry pose cadence (a 26-frame windup, then 6 cycles of 8-frame poses; the
@@ -1789,7 +1789,7 @@ int battleEnemyBonusScale(int stat) {
 #define CT_ACT_TAIL_PC     5   // EndTech($9876)->freeze-off($A013=0) handshake after the popup dies -- PC side
 #define CT_ACT_TAIL_ENEMY  7   //   ...enemy side (sec. 0.2: tail 5 PC / 7 enemy)
 // Per-target damage-number origin (battle_actionfx.md P1.3/P1.6): GATO leftX 128, restY 96; Crono leftX 126, restY 129.
-// centerX = leftX + 8 (the 2-digit span's centre, 8 px a digit), so field.c's leftX = centerX - len(s)*8/2
+// centerX = leftX + 8 (the 2-digit span's centre, 8 px a digit), so the host's leftX = centerX - len(s)*8/2
 // recentres any digit count.
 #define CT_FX_GATO_CX  136
 #define CT_FX_GATO_RY  96
@@ -2247,7 +2247,7 @@ static void battleMoveInit(CtBattleHost* h) {
   for (int i = 0; i < 8; i++) { BT_ENARRIVE(h, i) = 0; BT_MVREFX(h, i) = 0; BT_MVREFY(h, i) = 0; }
   // The arena collision grid (CC/E45E-E4B8, battle_ai_interp.md sec. 9): $7BFD[16x16] = the static border template
   // (rows 0-1/13-15 and cols 0-1/14-15 = 0xC0) OR'd with the field-projected planes: bit 7 of $2B23,X >> 1 (the
-  // mover-solid window -> bit 6) | bit 7 of $2A23,X. $2A23/$2B23 are staged by the field transfer (field.c).
+  // mover-solid window -> bit 6) | bit 7 of $2A23,X. $2A23/$2B23 are staged by the field transfer (the host).
   for (int X = 0; X < 256; X++) {
     int r = X >> 4, c2 = X & 15;
     uint8_t t = (r <= 1 || r >= 13 || c2 <= 1 || c2 >= 14) ? 0xC0 : 0x00;
@@ -3549,7 +3549,7 @@ static void battleAdvanceAction(CtBattleHost* h) {
     }
   }
   h->fxEnemyRearup = (!isPc && rel < animRel) ? 1 : 0;          // GATO rear-up only during its anim phase; idle
-                                                                //   for the rest of the frozen span (field.c)
+                                                                //   for the rest of the frozen span (the host)
   if (!h->actApplied && rel >= strikeRel) {                     // the visual strike (the anim's strike moment, not
     h->actApplied = 1;                                          //   the HP apply): hurt flash + knockback.
     // The fallback route's strike, on the pinned CT_CRONO_STRIKE / CT_GATO_STRIKE frame: fired by a 1E super (C1/56CC)
@@ -3892,7 +3892,7 @@ static void battleBootPalettes(CtBattleHost* h) {
     }
   // CC/EE8C-EECB (the same JSL CC/ED87, before its palettes): the fight's common OBJ sheet into the wiped mirror --
   // sixteen 2bpp tiles `$D1:4C80` at $7E:2F00-$30FF, then `$D1:3900` x $800 at $7E:3100-$38FF. The boot NMI's step 3
-  // (CC/E1B0, `$98CA`) ships $7E:2D00 x $0C00 to VRAM word $1800 (field.c fieldBootObjSheet). battle_boot.md.
+  // (CC/E1B0, `$98CA`) ships $7E:2D00 x $0C00 to VRAM word $1800 (field_sprite.c fieldBootObjSheet). battle_boot.md.
   if (gRom && gRomLen > ROM_FXPAL3_TBL) {
     uint8_t* s = h->mem;
     for (int t = 0; t < 16; t++) {
@@ -5790,7 +5790,7 @@ void CtBattleStripVramSeed(const uint8_t* mem, uint8_t* out) {
 int battleBootIntro(const CtBattleHost* h) {
   return battleBootBandArm(h) + 76 + CT_BATTLE_BOOT_CPU;
 }
-// The render layer's clock: field.c draws GATO's dead-stand frame (deadStandFrame), the low-HP digits'
+// The render layer's clock: the host draws GATO's dead-stand frame (deadStandFrame), the low-HP digits'
 // blink (C1/0620's `$A110`, CF/E58A's 12-frame countdown) and the combat-live gate CT_BATTLE_COMBAT_LIVE_F on the
 // module's frames, calibrated on the pinned fixture boot (CT_BHUD_ARM_FRAME). When a fixture's pinned boot moves
 // (battleBootBandArm) the clock moves with the fight; a boot whose upload is priced (bootApuFrames) keeps the module's
@@ -6448,7 +6448,7 @@ static int battleTickMain(CtBattleHost* h, int fxTd, int wasFrozen) {
   h->iterHead = 1;                                              //   ...and the next head closes the frame (CtBattleTick)
 
   // ===== The victory sequence. Once combat is won (step G below set victoryHold) the surviving PCs hold the victory
-  //       pose (field.c battleEndPoseRender) and the battle stays running (return 0) while the render-frame machinery
+  //       pose (the host battleEndPoseRender) and the battle stays running (return 0) while the render-frame machinery
   //       above runs the ROM's sequence: the 3+64+7 hold (CT_BATTLE_VICTORY_CELEBRATE), battleResultsTick walking the
   //       reward lines (CD/01B3), then the handoff (return 1 -> fieldBattleFinish). None of it is input-gated: C1/356D
   //       reads no joypad and CD/01B3 only lets a held A cut the dwell (battle_results_box_timing.md trap 1). A bare

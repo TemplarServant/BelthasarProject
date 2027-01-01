@@ -1,4 +1,4 @@
-// host_world.h - what the host (field.c) uses from host_world.c. Private to the Belthasar program.
+// host_world.h - what the host uses from host_world.c. Private to the Belthasar program.
 #ifndef CT_HOST_WORLD_H
 #define CT_HOST_WORLD_H
 #include "field_canvas.h"

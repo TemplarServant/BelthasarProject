@@ -115,6 +115,21 @@ void owLatchShow(World* w) {
 // spawns the boat and camera scripts instead of the interactive set; the ride ends in the script's op $05 into the
 // far office.
 
+// Painted cells (the scene adjustments, a mod): tools/map_editor.py paints blocks into the cells past a world map's own
+// patch and saves ct_mapedits.dat: "CTME", u32 version, u32 count, [version 2: u8 fill[8], the era each world's sides
+// are filled from, 0xFF = the default], then per edit u8 world, u8 layer (0 BG1, 1 BG2), u8 x, u8 y (the 96 x 64 grid),
+// u8 block, u8 0. Read from CT_MAPEDITS, else the working folder, else the executable's, and re-read every 60 frames.
+// The sides are the fill era's grids (600 A.D. by default) with the painted cells over them, drawn with the patch
+// world's own blocks and tiles.
+static FILE* mapEditsOpen(void) {
+  const char* e = getenv("CT_MAPEDITS");
+  if (e && *e) return fopen(e, "rb");
+  FILE* f = fopen("ct_mapedits.dat", "rb");
+  if (!f) { char* base = SDL_GetBasePath(); char path[1024];
+            snprintf(path, sizeof path, "%sct_mapedits.dat", base ? base : ""); SDL_free(base); f = fopen(path, "rb"); }
+  return f;
+}
+
 void owExtGrids(const World* w, const uint8_t* out[2]) {
   static uint8_t grid[2][6144], file[1 << 20];
   static long fileLen = -1;

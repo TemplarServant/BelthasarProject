@@ -1,4 +1,4 @@
-// field_canvas.h - the surface the host's compositor (field.c) offers the drawers that live in their own files: the
+// field_canvas.h - the surface the host's compositor (the host) offers the drawers that live in their own files: the
 // picture's size, the plot every sprite pixel goes through, the per-pixel records a plot keeps (who owns the pixel, its
 // OBJ palette and priority) and the field's VRAM image. Private to the Belthasar program; the engine does not include it.
 #ifndef CT_FIELD_CANVAS_H
@@ -38,7 +38,7 @@ extern int g_motOwn;                // the owner plot() stamps: the object being
 extern uint8_t g_bBoxRow[CAMH];     // the view's rows the battle's screen-fixed boxes drew, whole
 
 // The PPU's per-line OBJ limits in a fight: every OAM entry the painter recorded is opened and closed through these (the
-// listing walk and the drawing walk are the pieces' backend's, battle_pieces.c; see the comment in field.c).
+// listing walk and the drawing walk are the pieces' backend's, battle_pieces.c; see the comment in the host).
 extern const uint8_t* g_bCellKeep;   // (between Begin and End: per row of the entry, the 8-pixel slivers drawn; NULL: all)
 int battleObjCellBegin(int x, int y, int size);   // 0 = listing walk: draw nothing
 void battleObjCellEnd(void);

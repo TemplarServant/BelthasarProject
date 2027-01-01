@@ -1,4 +1,4 @@
-// The field's picture past the game's view (field_wide.h). Moved out of field.c unchanged (docs/ROADMAP.md D8).
+// The field's picture past the game's view (field_wide.h).
 #include "SDL.h"
 #include <stdio.h>
 #include <stdlib.h>

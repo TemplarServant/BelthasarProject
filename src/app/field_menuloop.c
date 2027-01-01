@@ -1,5 +1,4 @@
-// field.c main()'s frame-loop blocks around the X menu (field_menuloop.h). Moved out of field.c unchanged
-// (docs/ROADMAP.md D8).
+// field.c main()'s frame-loop blocks around the X menu (field_menuloop.h).
 #include "rom_tables.h"
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)
 #include "SDL.h"
@@ -80,7 +79,7 @@ void fieldMenuSfxCount(FieldMain* fm) {
   // refused Save/Form can be told from a script that never got there.
   printf("menusfx-menu-gates: ow=%d loc=%04X $027C=%02X savept=%d saveCanOpen=%d formCanOpen=%d"
          " party=%02X%02X%02X lock=%02X formSlot=%d formPick=%d\n",
-         fm->inWorld, fm->s7[MR_FIELD_LOCATION] | (fm->s7[MR_FIELD_LOCATION + 1] << 8), fm->s7[MR_WORLD_LOOP_STATE], (fm->glb[B7_MENU_RULES] & 0x80) ? 1 : 0,
+         fm->world.on, fm->s7[MR_FIELD_LOCATION] | (fm->s7[MR_FIELD_LOCATION + 1] << 8), fm->s7[MR_WORLD_LOOP_STATE], (fm->glb[B7_MENU_RULES] & 0x80) ? 1 : 0,
          CtMenuSaveCanOpen(fm->s7, fm->glb), CtMenuFormCanOpen(fm->s7, fm->glb),
          fm->s7[BR_PARTY_CHAR_ID], fm->s7[BR_PARTY_CHAR_ID + 1], fm->s7[BR_PARTY_CHAR_ID + 2], fm->glb[B7_PARTY_LOCKED], fm->menu.formSlot, fm->menu.formPick);
   // The Config screen's state (printed below as menucfg): the twelve working bytes $0D86..$0D91, the
@@ -132,13 +131,13 @@ void fieldMenuSfxCount(FieldMain* fm) {
          g_mnSfxPosts, g_mnSfxEvents, g_mnSfxSilent);
 }
 
-// main()'s frame loop, the block under `if (fm->walkScript)`: moved out unchanged (D8).
+// main()'s frame loop, the block under `if (fm->args.walkScript)`: moved out unchanged (D8).
 void fieldWalkScriptFrame(FieldMain* fm) {
   // The scan resumes at the token that held the last frame (a harness speed-up only: the same token is found as a
   // scan from the start finds it, and a frame number that goes back restarts it) -- a route of 3.4 M frames and
   // 10^5 tokens rescanned from its start every frame cost O(frames x tokens).
   static const char* wsCurBase = NULL; static const char* wsCurP = NULL; static int wsCurAt = 0;
-  if (wsCurBase != fm->walkScript || fm->frameNo < wsCurAt) { wsCurBase = fm->walkScript; wsCurP = fm->walkScript; wsCurAt = 0; }
+  if (wsCurBase != fm->args.walkScript || fm->frameNo < wsCurAt) { wsCurBase = fm->args.walkScript; wsCurP = fm->args.walkScript; wsCurAt = 0; }
   const char* p = wsCurP;
   int at = wsCurAt;
   while (*p) {
@@ -153,26 +152,26 @@ void fieldWalkScriptFrame(FieldMain* fm) {
       if (c == 'H') {
         // The word itself: what is new in it is the pad latch's business (C2/8527), so `100:2,100:2` is A held four
         // frames, one press, as on the cartridge.
-        fm->wsMask = (uint16_t)hm;
-        if (hm & 0x080) fm->wsDx = 1; else if (hm & 0x040) fm->wsDx = -1;
-        if (hm & 0x020) fm->wsDy = 1; else if (hm & 0x010) fm->wsDy = -1;
+        fm->walk.mask = (uint16_t)hm;
+        if (hm & 0x080) fm->walk.dx = 1; else if (hm & 0x040) fm->walk.dx = -1;
+        if (hm & 0x020) fm->walk.dy = 1; else if (hm & 0x010) fm->walk.dy = -1;
         break;
       }
       // A letter is a physical button, as the oracle's --btnscript word is: what it does is the button map's business.
       // u/d/l/r (and the diagonals) and 'A' are held for the token's span; a/b/s/m are down on its first frame alone.
-      if (c == 'u') fm->wsDy = -1;
-      else if (c == 'd') fm->wsDy = 1;
-      else if (c == 'l') fm->wsDx = -1;
-      else if (c == 'r') fm->wsDx = 1;
-      else if (c == 'z') { fm->wsDx = -1; fm->wsDy = 1; }   // diagonals (stairs): z=down-left,
-      else if (c == 'x') { fm->wsDx = 1; fm->wsDy = 1; }    // x=down-right, q=up-left, e=up-right
-      else if (c == 'q') { fm->wsDx = -1; fm->wsDy = -1; }
-      else if (c == 'e') { fm->wsDx = 1; fm->wsDy = -1; }
-      else if (c == 'A') fm->wsA = 1;
-      else if (c == 'a') fm->wsA = fm->frameNo == at;
-      else if (c == 'b') fm->wsB = fm->frameNo == at;
-      else if (c == 's') fm->wsStart = fm->frameNo == at;
-      else if (c == 'm') fm->wsX = fm->frameNo == at;
+      if (c == 'u') fm->walk.dy = -1;
+      else if (c == 'd') fm->walk.dy = 1;
+      else if (c == 'l') fm->walk.dx = -1;
+      else if (c == 'r') fm->walk.dx = 1;
+      else if (c == 'z') { fm->walk.dx = -1; fm->walk.dy = 1; }   // diagonals (stairs): z=down-left,
+      else if (c == 'x') { fm->walk.dx = 1; fm->walk.dy = 1; }    // x=down-right, q=up-left, e=up-right
+      else if (c == 'q') { fm->walk.dx = -1; fm->walk.dy = -1; }
+      else if (c == 'e') { fm->walk.dx = 1; fm->walk.dy = -1; }
+      else if (c == 'A') fm->walk.a = 1;
+      else if (c == 'a') fm->walk.a = fm->frameNo == at;
+      else if (c == 'b') fm->walk.b = fm->frameNo == at;
+      else if (c == 's') fm->walk.start = fm->frameNo == at;
+      else if (c == 'm') fm->walk.x = fm->frameNo == at;
       break;
     }
     at += n;
@@ -187,7 +186,7 @@ void fieldMenuOpenFrame(FieldMain* fm) {
   // STZ $27`): after the menu C0/1F87 walks 1..5 again and C0/1FCD creates the window anew (the side re-resolved,
   // the string restarted: C0/1FF4 JSR C0/20F2 -> JSL C2/0003), so a re-requested box is laid out again from its
   // start.
-  if (fm->f.vm && fm->s7[MR_FIELD_TEXTBOX_STATE]) { fm->s7[MR_FIELD_TEXTBOX_STATE] = 1; fm->s7[MR_FIELD_TEXTBOX_SIDE] = 0; fm->s7[MR_FIELD_TEXTBOX_HEIGHT] = 0; fm->tbLastIdx = -1; }
+  if (fm->f.vm && fm->s7[MR_FIELD_TEXTBOX_STATE]) { fm->s7[MR_FIELD_TEXTBOX_STATE] = 1; fm->s7[MR_FIELD_TEXTBOX_SIDE] = 0; fm->s7[MR_FIELD_TEXTBOX_HEIGHT] = 0; fm->text.lastIndex = -1; }
   fieldMenuStash(fm->s7, (int)fm->lead.px >> 4, (int)fm->lead.py >> 4, fm->lead.facing);
   mSave.px = fm->lead.px; mSave.py = fm->lead.py; mSave.pz = fm->lead.plane; mSave.pfac = fm->lead.facing;   // camera lives in mem.s (VM frozen)
   // C0/013D-0164: `LDA $97,X / BMI / TAY`: slot k's object is the one the slot table $0197/$0199/$019B names, not
@@ -198,11 +197,11 @@ void fieldMenuOpenFrame(FieldMain* fm) {
   // ROM $7E:0194-0196, the party shadow C0/1A1B compares against on the way out. Taken here,
   // with the rest of the C0/011B field-state save, so a Form exchange is detectable at close.
   mSave.party[0] = fm->s7[BR_PARTY_CHAR_ID]; mSave.party[1] = fm->s7[BR_PARTY_CHAR_ID + 1]; mSave.party[2] = fm->s7[BR_PARTY_CHAR_ID + 2];
-  if (fm->inWorld) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldCharsKnown(0); mbOpen(0); }   // (the overworld's image is not the field's)
+  if (fm->world.on) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldCharsKnown(0); mbOpen(0); }   // (the overworld's image is not the field's)
   else { fieldRingMenuOpen(fm->menu.exchOn != 0, fm->menu.loaderOn != 0,     // C2/8096 -> C2/940D + records (and C2 works in $7E:3000-$669F)
-                           MENU_RIBBON() && !fm->menuTest);   // (the ribbon's mode: mb*; not the --menutest tour)
+                           MENU_RIBBON() && !fm->args.menuTest);   // (the ribbon's mode: mb*; not the --menutest tour)
          g_ringForeign = 0; fieldMapVouchForget(); }
-  fm->menu.phase = 2; fm->menu.t = 0; fm->menu.sprBuiltAtP = 0;
+  fm->menu.phase = MENU_PHASE_SHELL; fm->menu.t = 0; fm->menu.sprBuiltAtP = 0;
 
   { CtMenuHost lh; CtMenuInput in; fieldMenuInputOf(fm, &lh, &in); menuOpenTimes(&in); }
   // The mode-3 shell is up: C0/1958 -> C0/1960 JSL $C2:8000 -> C2/8064 -> C2/8068 JSR C2/8096, the five-command
@@ -213,47 +212,47 @@ void fieldMenuOpenFrame(FieldMain* fm) {
   // (the rest of the init -- C2/940D's fill, C2/8133 / C2/8139, the screen's substate 0 -- is the shell's, below)
 }
 
-// main()'s frame loop, the block under `if (fm->pendKind)`: moved out unchanged (D8).
+// main()'s frame loop, the block under `if (fm->next.kind)`: moved out unchanged (D8).
 void fieldPendingFrame(FieldMain* fm) {
   long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
   CtLoadPrice price = { 0, 0, 0 };
   const long owExitW = g_owExitWall; g_owExitWall = 0;   // the world's exit before this load (C2/246D -> C0/0B5D)
   // C0/1B8B's song JSL, inside a room's load: its whole-frame boundaries and the lines around them
-  const int sp = (!fm->inWorld && fm->f.vm) ? CtSceneLoadSongPrice() : -1;
-  if (fm->inWorld) loadClockStart(&fm->load, NULL, 0, -1, 0, 0, &price);
-  else { loadClockStart(&fm->load, rimg, rl, fm->pendDest, g_ctLzSpriteCycles, owExitW + (sp >= 0 ? loadSinkWall(sp) : 0), &price); g_ctLzSpriteCycles = 0; }
-  if (fm->inWorld && rimg) {                        // bank C2's loader
-    const uint16_t e3[2] = { (uint16_t)(CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW) >> 3), (uint16_t)(CtWorldScrollAt(fm->wd.wram, WR_BG2HOFS_SHADOW) >> 3) };
-    const uint16_t e7[2] = { (uint16_t)(CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW) >> 3), (uint16_t)(CtWorldScrollAt(fm->wd.wram, WR_BG2VOFS_SHADOW) >> 3) };
-    fm->ow.entryEarly = loadClockStartWorld(&fm->load, rimg, rl, fm->haveWorld ? fm->wd.world : 0, e3, e7, owBlackOmenCyc(&fm->wd), owExitW, &price);
+  const int sp = (!fm->world.on && fm->f.vm) ? CtSceneLoadSongPrice() : -1;
+  if (fm->world.on) loadClockStart(&fm->load, NULL, 0, -1, 0, 0, &price);
+  else { loadClockStart(&fm->load, rimg, rl, fm->next.dest, g_ctLzSpriteCycles, owExitW + (sp >= 0 ? loadSinkWall(sp) : 0), &price); g_ctLzSpriteCycles = 0; }
+  if (fm->world.on && rimg) {                        // bank C2's loader
+    const uint16_t e3[2] = { (uint16_t)(CtWorldScrollAt(fm->world.data.wram, WR_BG1HOFS_SHADOW) >> 3), (uint16_t)(CtWorldScrollAt(fm->world.data.wram, WR_BG2HOFS_SHADOW) >> 3) };
+    const uint16_t e7[2] = { (uint16_t)(CtWorldScrollAt(fm->world.data.wram, WR_BG1VOFS_SHADOW) >> 3), (uint16_t)(CtWorldScrollAt(fm->world.data.wram, WR_BG2VOFS_SHADOW) >> 3) };
+    fm->world.run.entryEarly = loadClockStartWorld(&fm->load, rimg, rl, fm->world.have ? fm->world.data.world : 0, e3, e7, owBlackOmenCyc(&fm->world.data), owExitW, &price);
   }
   // ...and the port loads one iteration after the commit: C0/0C9A commits and then `LDX #06FF / TXS / BRL C0/0000`,
   // while the port learns the destination from the tick's poll. A walked load counts its frames from the commit; a
   // load the walk refuses, and the world, keep the one-iteration-late accounting, with the object/script load
   // (C0/0A14, 56D4, B192, 56A6, 28AA) unpriced: field_load_cost.md sections 7 and 9.
 
-  fm->ow.enterCd = 20; fm->pendKind = 0; fm->loadFadeF0 = fm->frameNo;
+  fm->world.run.enterCd = 20; fm->next.kind = NEXT_NONE; fm->fade.landedAt = fm->frameNo;
   { const uint8_t* lw = CtWramSys(fieldWram());   // 284B `BNE ->2866`, read once, here
-    fm->loadRampSkip = (lw && lw[MR_FIELD_LOAD_RAMP_SKIP]) ? 1 : 0; }
+    fm->fade.rampSkip = (lw && lw[MR_FIELD_LOAD_RAMP_SKIP]) ? 1 : 0; }
   if (hostSyncFree()) fm->load.hold = 0;            // (the free mode: the load's black is the CPU's, not the game's)
   fm->load.hold = costBiased("load", fm->frameNo, fm->load.hold, 0);   // (CT_COSTBIAS: measurement only)
-  if (fm->load.hold > 0) { fm->fade = 3; fm->fadeBri = 0; }
-  else if (fm->inWorld) { fm->fade = 0; fm->fadeBri = 15; }  // the world lights itself (its fade object), see above
-  else { fm->fade = 2; fm->fadeBri = 0; fm->loadFadeEntry = 1; fm->loadRamp = 1; }
-  costSig(fm->inWorld ? "world" : "load", fm->frameNo, fm->inWorld ? (fm->haveWorld ? fm->wd.world : 0) : fm->scene);
+  if (fm->load.hold > 0) { fm->fade.phase = FADE_LOAD; fm->fade.level = 0; }
+  else if (fm->world.on) { fm->fade.phase = FADE_NONE; fm->fade.level = 15; }  // the world lights itself (its fade object), see above
+  else { fm->fade.phase = FADE_IN; fm->fade.level = 0; fm->fade.entryFrame = 1; fm->fade.ramp = 1; }
+  costSig(fm->world.on ? "world" : "load", fm->frameNo, fm->world.on ? (fm->world.have ? fm->world.data.world : 0) : fm->scene);
   int opsN = 0;
-  if ((fm->selftest || getenv("CT_LOADCOST")) && !fm->inWorld)
+  if ((fm->args.selftest || getenv("CT_LOADCOST")) && !fm->world.on)
     printf("loadwalk: scene %d -- packets %ld anim %ld objects %ld party %ld pass %ld 9dc3 %ld vm %ld (ops %ld x%d)%s%s%s%s\n",
            fm->scene, fm->load.walk.packets, fm->load.walk.anim, fm->load.walk.objects, fm->load.walk.party, fm->load.walk.pass, fm->load.tile, fm->load.objects,
            CtSceneLoadOpCycles(NULL), (CtSceneLoadOpCycles(&opsN), opsN),
            fm->load.walk.why ? " -- NOT WALKED: " : "", fm->load.walk.why ? fm->load.walk.why : "",
            CtSceneLoadCostWhy() ? " -- op: " : "", CtSceneLoadCostWhy() ? CtSceneLoadCostWhy() : "");
-  if (fm->selftest || getenv("CT_LOADCOST")) {
+  if (fm->args.selftest || getenv("CT_LOADCOST")) {
     if (price.wall) printf("loadcost: %s %d -- %ld cycles + %ld DMA + %ld on the loader clock = %d black frame(s) at f%d\n",
-                       fm->inWorld ? "world" : "scene", fm->inWorld ? (fm->haveWorld ? fm->wd.world : -1) : fm->scene,
+                       fm->world.on ? "world" : "scene", fm->world.on ? (fm->world.have ? fm->world.data.world : -1) : fm->scene,
                        price.cpu, price.dma, price.wall, fm->load.hold, fm->frameNo);
     else printf("loadcost: %s %d -- %ld cycles + %ld DMA = %d black frame(s) at f%d\n",
-                       fm->inWorld ? "world" : "scene", fm->inWorld ? (fm->haveWorld ? fm->wd.world : -1) : fm->scene,
+                       fm->world.on ? "world" : "scene", fm->world.on ? (fm->world.have ? fm->world.data.world : -1) : fm->scene,
                        price.cpu, price.dma, fm->load.hold, fm->frameNo); }
 }
 
@@ -271,7 +270,7 @@ static void fieldMenuCharsBack(void* c) {
 }
 static void fieldMenuTilemapsBack(void* c) { FieldMain* fm = ((FieldMenuBack*)c)->fm; fieldEntryTilemapFill(&fm->f, fm->scene); }
 
-// main()'s frame loop, the block under `} else if (fm->menu.phase == 4)`: moved out unchanged (D8).
+// main()'s frame loop, the block under `} else if (fm->menu.phase == MENU_PHASE_CLOSING)`: moved out unchanged (D8).
 void fieldMenuCloseFrame(FieldMain* fm) {
   // C2/83CA's fade-out, one step a frame over the frozen image; the frame after it reaches 0 is the RTL (C2/82C1:
   // `$2100 = 80`, restore the stack, RTL): B .. B+6 = 13 .. 1, B+7 = 0, RTL at B+8 from a full 15 (sec. 3.1).
@@ -324,8 +323,8 @@ void fieldMenuCloseFrame(FieldMain* fm) {
     if (fm->menu.stashOw == 0) memcpy(fm->s7 + MR_FIELD_BLOCK, fm->menu.stash, 0x14E0);          // C0/01A5 -> C0/0905
     else if (fm->menu.stashOw == 1) { worldStashLoad(fm->s7, fm->menu.stash);      // C2/2E72
            worldUploadQueueEmpty(fm->s7);                                       // C2/2560 JSR C2/03EF
-           if (fm->haveWorld) { worldReloadMenuScratch(&fm->assets, &fm->wd);   // ...and C2/2C93: its decompressions into WRAM,
-             worldReloadVram(&fm->assets, &fm->wd); } }                        // the sheets and palettes (C2/2CC1, the shadow $0920 too)
+           if (fm->world.have) { worldReloadMenuScratch(&fm->assets, &fm->world.data);   // ...and C2/2C93: its decompressions into WRAM,
+             worldReloadVram(&fm->assets, &fm->world.data); } }                        // the sheets and palettes (C2/2CC1, the shadow $0920 too)
     fm->menu.stashOw = -1;
     // Menu exit (C2/82B4 RTL -> field resume C0/1964-1984). The ROM re-runs the field load chain
     // (C0/01A5: VRAM rebuild + $7F2000 script re-decompress) because the menu overwrote them. The port
@@ -340,18 +339,18 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       fm->lead.px = mSave.px; fm->lead.py = mSave.py; fm->lead.plane = mSave.pz; fm->lead.facing = mSave.pfac;
       if (textPalette) fieldWindowFromRom(CtWramSys(fieldWram()));    // C0/2887 JSR C0/70E9 (the reload's C0/01C9 was the rows)
     }
-    if (fm->menuTest && fm->f.vm) {                            // resume-instant fidelity vs the press instant
-      mtSnapshot(fm->f.vm, fm->lead.px, fm->lead.py, fm->lead.plane, fm->lead.facing, &fm->mtPost);
-      fm->mtResumeOk = (memcmp(&fm->mtPre, &fm->mtPost, sizeof fm->mtPre) == 0);
+    if (fm->args.menuTest && fm->f.vm) {                            // resume-instant fidelity vs the press instant
+      mtSnapshot(fm->f.vm, fm->lead.px, fm->lead.py, fm->lead.plane, fm->lead.facing, &fm->probe.menuPost);
+      fm->probe.menuResumeOk = (memcmp(&fm->probe.menuPre, &fm->probe.menuPost, sizeof fm->probe.menuPre) == 0);
     }
-    if (fm->inWorld) {
+    if (fm->world.on) {
       // The overworld's return (C2/2556 -> C2/2E72 -> C2/03EF -> C2/2C93 -> C2/2566, menu_shell_timing.md 3.3),
       // NMI off: C2/2E72's MVNs (0x60F8 bytes at 46 master cycles), C2/2C93's rebuild (ct_lz_world_return_cost)
       // and the measured remainder CT_OW_RETURN_REST (derived like CT_OW_LOAD_REST); then C2/2566's fade-in
       // object.
-      const long cyc = worldReturnCycles(fm->haveWorld ? fm->wd.world : 0);
+      const long cyc = worldReturnCycles(fm->world.have ? fm->world.data.world : 0);
       fm->menu.reloadW = cpuFramesBegun(cyc);
-      fm->menu.reloadT = 0; fm->menu.phase = 5; fm->menu.t = 0;
+      fm->menu.reloadT = 0; fm->menu.phase = MENU_PHASE_RELOAD; fm->menu.t = 0;
       if (getenv("CT_MENUSHELL")) printf("menushell: f%d RTL world, return %ld cycles = %d frame(s)\n",
                                          fm->frameNo, cyc, fm->menu.reloadW);
     }
@@ -362,14 +361,14 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // back to the location-load estimate and says so.
       fm->menu.reloadW = fieldMenuReloadFrames(fm->s7, (fm->menu.shopOn || fm->menu.nameOn || fm->menu.savePtOn) ? CT_RELOAD_CALLER_C8 : CT_RELOAD_CALLER_X,
                                                reloadS1, reloadS1Why, fm->frameNo);
-      fm->menu.reloadT = 0; fm->menu.phase = 5; fm->menu.t = 0;
+      fm->menu.reloadT = 0; fm->menu.phase = MENU_PHASE_RELOAD; fm->menu.t = 0;
     }
     memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
   }
-  if (fm->menu.phase == 4) fm->s7[MR_INIDISP_SHADOW] = (uint8_t)fm->menu.bri;  // C2/83F5 / C2/83E5 (the RTL frame leaves it to C0/0905)
+  if (fm->menu.phase == MENU_PHASE_CLOSING) fm->s7[MR_INIDISP_SHADOW] = (uint8_t)fm->menu.bri;  // C2/83F5 / C2/83E5 (the RTL frame leaves it to C0/0905)
 }
 
-// main()'s frame loop, the block under `} else if (fm->menu.phase == 2 && fm->menu.shellF <= fm->menu.shellP)`: moved out unchanged (D8).
+// main()'s frame loop, the block under `} else if (fm->menu.phase == MENU_PHASE_SHELL && fm->menu.shellF <= fm->menu.shellP)`: moved out unchanged (D8).
 void fieldMenuFrame(FieldMain* fm) {
   CtMenuHost lh; CtMenuInput in; fieldMenuInputOf(fm, &lh, &in);
   int shopNo = fm->menu.shopOn && fm->menu.shellF == fm->menu.shellS0 ? CtSceneShop(fm->f.vm) & 0x3F : 0;
@@ -412,7 +411,7 @@ void fieldMenuFrame(FieldMain* fm) {
   if (fm->menu.shellF == fm->menu.shellP && fm->menu.exchOn) {         // C2/C7BC-C7C0 LDX #00 / JSR C2/C649, then the build
     CtMenuHost sh; memset(&sh, 0, sizeof sh); sh.mem = fm->s7;
     for (int c = 0; c < 7; c++) { sh.spriteAnim[c] = mnSprAnim[c]; sh.spriteAnimLen[c] = mnSprAnimLen[c]; }
-    menuExchangeBuild(&fm->menu, fm->s7, &sh, !fm->inWorld, fm->frameNo);
+    menuExchangeBuild(&fm->menu, fm->s7, &sh, !fm->world.on, fm->frameNo);
   }
   // P: C2/8A98's task steps now, after the build above: C2/D52B spawns it at the end of C2/DACA, so on the frame
   // the build runs (P = S0 under the rule) its first step follows the build's $0DA0 = $0DA3 = 0.

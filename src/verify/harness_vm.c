@@ -208,7 +208,7 @@ Snes* ctLoadStateOracle(const char* romPath, const char* statePath, uint8_t** ro
 // VM's per-object scheduler from the oracle's WRAM, steps both one frame at a time and reports the first
 // frame/object/field that diverges ($1180 IP body-relative, $1C00 priority). The env switches are in
 // docs/DEBUG_SURFACE.md.
-// Headless anime-once completion (field.c animTickActor, mode-2 path only): ops 0xAB/0xB7 block until the
+// Headless anime-once completion (field_sprite.c animTickActor, mode-2 path only): ops 0xAB/0xB7 block until the
 // renderer signals CtSceneAnimFinished, and this mode has no renderer. Enabled by VMDIFF_ANIM=1.
 typedef struct { int gen, ai, frame, delay, loops; } VdAnim;
 static const uint8_t* vdAnimFrames(const uint8_t* an, uint32_t al, int ai, int* n) {
@@ -254,7 +254,7 @@ static int vdAnimTick(VdAnim* ap, const uint8_t* an, uint32_t al,
 // the ROM's parked main loop does. VMDIFF_NOAUDIO=1 installs the unpriced sink.
 static int vdSoundPost(void* ctx, uint8_t* mem7E, const CtSoundAt* at) {
   CtAudio* a = (CtAudio*)ctx; int startLine = at ? at->line : 0, fr = 0, el = startLine;
-  // (the rule: a field scene -- its V-IRQ C0/ECCC at line 211 unless $010F bit 7, as field.c says it per frame)
+  // (the rule: a field scene -- its V-IRQ C0/ECCC at line 211 unless $010F bit 7, as the host says it per frame)
   if (CtAudioRuleOn()) CtAudioSetRuleIrq(a, (mem7E && !(mem7E[0x010F] & 0x80)) ? 211 : -1);
   CtAudioSetPostLine(a, startLine); CtAudioService(a, mem7E); CtAudioLastPostRaster(a, &fr, &el, NULL);
   if (getenv("VMDIFF_SNDTRACE")) printf("  [snd] JSL $C7:0004 from line %d: %d frame(s) lost, returns on line %d\n", startLine, fr, el);
@@ -276,7 +276,7 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
   const uint8_t* hdr = CtAssetGet(&a, CT_ASSET_SCENE_HEADER, (uint32_t)scene, &ln);
   int si = hdr ? (hdr[8] | (hdr[9] << 8)) : 0;
   const uint8_t* raw = CtAssetGet(&a, CT_ASSET_SCRIPT, (uint32_t)si, &rl);
-  // Give the VM the ROM image, as field.c does: ct_vm.c gates every ROM-table read on it, so without it
+  // Give the VM the ROM image, as the host does: ct_vm.c gates every ROM-table read on it, so without it
   // this harness would run a different engine than the live one.
   CtAudio* vdAudio = NULL;
   static CtSoundPort vsink;
@@ -373,7 +373,7 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
       if (vdHold <= 0 && !ctBtnNext(&vdBs, &vdBtn, &vdHold)) { vdBtn = 0; vdHold = frames; }
       vdHold--; injBtn = vdBtn;
     }
-    // The textbox dismiss is the field layer's job, which this mode does not run (in the engine field.c's
+    // The textbox dismiss is the field layer's job, which this mode does not run (in the engine the host's
     // A-press handler calls CtSceneAdvance once the box is revealed); without it an open box parks our
     // scheduler while the ROM's walks on. Drive it with a slow mash (e.g. `80:4,0:86`) so the ROM's
     // typewriter has finished before the press lands.
@@ -464,7 +464,7 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
       // later in the frame, so taking the oracle's keeps the comparison on the VM's response to a touch
       // rather than on our proximity scan. 0x80 = nothing -> -1.
       CtSceneSetTouchHit(sc, (w[FV_TOUCH_LATCH] & 0x80) ? -1 : (w[FV_TOUCH_LATCH] >> 1));
-      // ...and the camera cells, for the same reason: the player layer drives the scroll (field.c feeds
+      // ...and the camera cells, for the same reason: the player layer drives the scroll (the host feeds
       // CtSceneCameraInput) and runVmDiff never calls it, so our $1D0A would stay at the seed value. The
       // C0/A810 activation pass judges every object against these four cells, so they come from the oracle.
       { uint8_t* ms = CtSceneMem7E(sc);

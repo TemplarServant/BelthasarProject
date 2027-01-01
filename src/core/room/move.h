@@ -71,7 +71,7 @@ extern uint8_t g_ctApuPort1;
 // The SPC's four output ports ($2140-$2143 as the CPU reads them), for a script's pointer read (ops 0x48 / 0x49,
 // C0/6792 / 67C7) whose 24-bit pointer names one: `48 42 21 00 nn` reads the song's marker on port 2 into a local and
 // the script loops on it (scene 432 obj11, the Epoch's cockpit, before `FF 26`). The host fills them each frame from
-// its SPC (Belthasar: src/audio/audio.c's outPorts, field.c before the VM's tick); a host that never does reads zeros.
+// its SPC (Belthasar: src/audio/audio.c's outPorts, the host before the VM's tick); a host that never does reads zeros.
 extern uint8_t g_ctApuOut[4];
 
 // C0/ACFD: the field velocity + priority builder (the two components through the hardware multiplier, the $1C80,X

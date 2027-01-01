@@ -1,4 +1,4 @@
-// The field host's controller (field_pad.h). Moved out of field.c unchanged (docs/ROADMAP.md D8).
+// The field host's controller (field_pad.h).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

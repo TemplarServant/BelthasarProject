@@ -1,6 +1,6 @@
 // world_epoch.c -- the Epoch on the overworld map (classes $309E, $42DD, $495E, the lead's modules 2/4/5), out of world.c (D8).
 #include "world.h"
-#include "ct_owobj.h"   // the ambient-object block ABI (offsets/class shared with field.c)
+#include "ct_owobj.h"   // the ambient-object block ABI (offsets/class shared with the host)
 #include "tables/ow_anim.h"  // ROM $C3:E000..EFFF: the anim sub-VM's pointer table + bytecode
 #include <string.h>
 #include <stddef.h>   // ptrdiff_t (the draw list maps a block pointer back to its index)

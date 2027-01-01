@@ -23,7 +23,7 @@ int CtEntry3StageHas(uint8_t operand) { return (operand & 0x1F) == 3; }   // `FF
 // The setup's master cycles, $7E:671F -> $7E:300D, taken in place on the oracle under the timing rule: the attract's arm
 // (`FF 63`) with `ct.exe --racepiccmp` RACEPICCMP_SPAN=7E671F,7E300D, the story's (`FF 23`) with `--cputrace`
 // CPUTRACE_BEAM. Note: `--callrom 7E671F` outside the opening reads a different cost. The two arms sit a few hundred
-// cycles either side of a frame boundary, so the story's opens in 17 frames, the attract's in 18 (field.c seqOpeningHold).
+// cycles either side of a frame boundary, so the story's opens in 17 frames, the attract's in 18 (field_sound.c seqOpeningHold).
 long CtEntry3StageSetupCycles(uint8_t operand) { return (operand & 0x40) ? 114098L : 113324L; }
 
 // $7E:37FA -- the palette records' frame (`LDX $4202 / STX $F0 / JSL FD/FFF7 / LDX $F0 / STX $4202`): FD/E39C over the

@@ -95,7 +95,7 @@ static void optionRead(CtSettings* s, const Option* o, const char* val) {
 void CtSettingsDefaults(CtSettings* s) {
   memset(s, 0, sizeof *s);
   for (int i = 0; i < N_OPTIONS; i++) if (OPTIONS[i].kind != TEXT) *intOf(s, &OPTIONS[i]) = OPTIONS[i].first;
-  // the default keyboard (field.c fieldKeyPad): the arrows; A = Z, B = X, X = A, Y = S, L = D, R = C,
+  // the default keyboard (field_pad.c fieldKeyPad): the arrows; A = Z, B = X, X = A, Y = S, L = D, R = C,
   // Select = Backspace, Start = Enter (and the keypad's Enter)
   static const int k0[CT_BTN_COUNT] = {
     SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT,

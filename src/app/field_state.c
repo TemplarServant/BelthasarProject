@@ -1,4 +1,4 @@
-// field_state.c - field.c's process state and small host helpers: the process-lifetime $7E image, the cart's SRAM, a
+// field_state.c - the host's process state and small host helpers: the process-lifetime $7E image, the cart's SRAM, a
 // scene's free, the title sequence's sound mailbox, the X-menu resume snapshot, the loader's menu host, the window wipe's
 // per-line window 2 and the wide picture's assembly.
 #include "rom_tables.h"

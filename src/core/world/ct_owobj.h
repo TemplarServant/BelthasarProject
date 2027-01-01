@@ -1,7 +1,7 @@
 #pragma once
 // Overworld ambient-object block layout (handler C2/0F63; opcode map in disasm/notes/ow_objvm.md).
 // 64 blocks of 0x40 bytes at $7E:0B30-$1B30 run bytecode from the $7F:0400 blob. These names cover the
-// offsets shared by world.c (obRun and the integrate/anim helpers) and field.c (the ambient renderer and
+// offsets shared by world.c (obRun and the integrate/anim helpers) and the host (the ambient renderer and
 // the CT_OWBOAT_SHOT/CT_OWRIDE_TEST probes). Offsets are into one block B; words are little-endian.
 #define OWOBJ_BASE       0x0B30   // first object block ($7E:0B30)
 #define OWOBJ_END        0x1B30   // one past the last block (64 x 0x40)

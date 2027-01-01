@@ -50,7 +50,7 @@
 #define CT_ASSET_WORLDINTROSEED 27  // id = world; the new-game intro object blocks (0x1000 = 64 x 0x40).
                                     //   The base CT_ASSET_WORLD seed is the interactive snapshot (sparse:
                                     //   no flock+fair spawner master); this is the intro cutscene's seed
-                                    //   (master pc=06CD) that field.c overlays on $0B30 only for the
+                                    //   (master pc=06CD) that the host overlays on $0B30 only for the
                                     //   --newgame 496-pan.
 // --- the sound (assets/extract_assets.py pack_sound; src/audio/audio.c reads them instead of bank $C7 when present) ---
 #define CT_ASSET_SND_BOOT       28  // id = upload block 0-5: [ARAM dest u16] + the block's bytes (0 = the driver itself)

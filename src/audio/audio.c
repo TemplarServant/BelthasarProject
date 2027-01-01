@@ -1673,7 +1673,7 @@ int CtAudioLoadSong(CtAudio* a, uint8_t* m, int songId, uint8_t cmd) {
 // back to its IPL, and the whole driver is uploaded again. Same protocol as uploadDriver, on the loader clock with the
 // reset background (no NMI, no HDMA: FD:C000's `$4200 = 0`). The master cycles returned are CPU time the reset spends
 // before C0/0057; the host holds the screen black for them.
-// CT_COSTBIAS (a measurement switch, ROADMAP D6; field.c costBiased): the frames to add to one class of priced stretch.
+// CT_COSTBIAS (a measurement switch, ROADMAP D6; timing_rule.c costBiased): the frames to add to one class of priced stretch.
 int CtCostBias(const char* cls) {
   const char* e = getenv("CT_COSTBIAS"); if (!e || !*e) return 0;
   size_t n = strlen(cls);
@@ -1995,7 +1995,7 @@ int CtAudioPost(CtAudio* a, uint8_t p0, uint8_t p1, uint8_t p2, uint8_t p3) {
 }
 
 int g_ctAudioTraceFrame = 0;
-// The instant uploads (a mod, CtAudioSetInstant; src/app/field.c hostSoundInstant): a JSL that crosses frames (a song's or a
+// The instant uploads (a mod, CtAudioSetInstant; src/app/host_clock.c hostSoundInstant): a JSL that crosses frames (a song's or a
 // sound set's upload, the title's spin) happens between two frames and the host freezes none for it. Only the stretch
 // before the post is debited from the following frames, and the output from the post on is dropped (the FIFO goes back
 // to where the post found it), so the new song starts with the picture. A JSL inside its frame stays vanilla.
@@ -2186,7 +2186,7 @@ int CtAudioService(CtAudio* a, uint8_t* mem7E) {
   if (g_tapeAlignNmis || g_tapeAlignMaster) {                      // (the tape's alignment wait: not the JSL's)
     a->lastFrames -= g_tapeAlignNmis; if (a->lastFrames < 0) a->lastFrames = 0;
     a->lastCode -= g_tapeAlignMaster; if (a->lastCode < 0) a->lastCode = 0; }
-  // CT_COSTBIAS=snd:<n> (a measurement switch, ROADMAP D6; field.c CtCostBias): a transfer that cost frames costs n more.
+  // CT_COSTBIAS=snd:<n> (a measurement switch, ROADMAP D6; audio.c CtCostBias): a transfer that cost frames costs n more.
   { int d = a->lastFrames > 0 ? CtCostBias("snd") : 0;
     if (d) { int was = a->lastFrames; a->lastFrames += d; if (a->lastFrames < 1) a->lastFrames = 1;
              printf("costbias: snd f%d %d -> %d\n", g_ctAudioTraceFrame, was, a->lastFrames); } }
@@ -2383,7 +2383,7 @@ void CtAudioAdvance(CtAudio* a, long master) {
   a->cycleCarry -= (double)ran;
 }
 // The same, up to the SPC's own cycle `target` (nothing when it is already there or past it): places a load's init post
-// where the cartridge's CPU reaches it inside the frame (field.c, the load's last JSLs).
+// where the cartridge's CPU reaches it inside the frame (the host, the load's last JSLs).
 void CtAudioAdvanceTo(CtAudio* a, uint32_t target) {
   if (!a) return;
   int32_t d = (int32_t)(target - CtAudioApuCycles(a));

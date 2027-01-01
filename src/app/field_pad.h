@@ -22,7 +22,7 @@ int fieldPadEvent(const SDL_Event* e);  // 1 = done with it: a controller came o
 void fieldPadTest(int inOptions);      // CT_VPADS (harness): once per poll, the frame's or the F1 window's
 uint16_t fieldPadSerialBits(int scripted, int dx, int dy, int a, int b, int st, int x, int frameNo);
 
-// field.c's, used here
+// the host's, used here
 extern int g_touchOn;                  // the touch screen drives the pad (touchpad.h)
 extern int g_padUsed;                  // a controller moved since the last key or touch
 #endif

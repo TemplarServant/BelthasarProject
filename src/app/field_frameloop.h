@@ -1,6 +1,6 @@
 // field_frameloop.h - more of field.c main()'s frame-loop blocks (field_frameloop.c): a fight's frame and its layers'
 // drift, the text reveal, the picture, the gate warp, the play script, the debug keys, the selftest's end and a $C3
-// sequence stage's frame. Moved out of field.c (docs/ROADMAP.md D8). Private to the Belthasar program; needs
+// sequence stage's frame. Private to the Belthasar program; needs
 // field_main.h (FieldMain) before it.
 #ifndef CT_FIELD_FRAMELOOP_H
 #define CT_FIELD_FRAMELOOP_H
@@ -24,7 +24,7 @@ void fieldDebugSaveKeys(FieldMain* fm);
 void fieldSelftestEnd(FieldMain* fm, const CtFrameWindows* fw);
 void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb);
 
-// field.c's, used here
+// the host's, used here
 extern CtSeqStagePic g_stagePic;       // a $C3 stage's picture
 extern int g_bDriftAdj[4];             // a fight's drifting layers: the records' counter less the live one
 extern int g_seqWideW;

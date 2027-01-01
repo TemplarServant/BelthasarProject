@@ -862,7 +862,7 @@ int gBattleFxFixCarry = 0;
 // cut's copy. battle_flee.md, "The MOSAIC" and its source notes.
 // CtBattleLinesFill reads it with the other channels.
 // gBattleFxFront[y * 256 + x] = 1 where the pixel this compositor wrote is BG3 in front of the sprites: mode 1 with $2105
-// bit 3 (ppu.c's actMode 8: BG3's priority tiles ahead of OBJ priority 3). field.c puts those pixels back after drawing
+// bit 3 (ppu.c's actMode 8: BG3's priority tiles ahead of OBJ priority 3). The host puts those pixels back after drawing
 // the combatants (the attract 07D's Frog Squash frog covers the enemies that way).
 uint8_t gBattleFxFront[256 * 256];
 // gBattleFxArenaOff[y * 256 + x] = 1 where the row's windows take BG1 and BG2 off the main screen (btFxRowPixels): the

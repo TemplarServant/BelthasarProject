@@ -24,7 +24,7 @@
 
 // ---- CT_FIELDLOCK: the oracle, running inside Belthasar ----
 // The oracle (the LakeSnes core) and the engine in one binary, grading the WRAM --vmdiff cannot see (the battle staging
-// $019D/$01A3, the battle boot $AEC6, field.c's own stores) with --vmdiff's write mask (ct_vm.h) union a per-frame
+// $019D/$01A3, the battle boot $AEC6, the host's own stores) with --vmdiff's write mask (ct_vm.h) union a per-frame
 // shadow diff. The lead is synced at the ROM's phase: the VM reads $1801 as of the end of the previous frame (C0/881E
 // -> C0/5A46 -> C0/A810's commit, writer C0:AB28), so the previous frame's is injected. disasm/notes/field_tick.md.
 static Snes* g_lockOracle = NULL;         // the oracle running beside the port (NULL: no CT_FIELDLOCK)
@@ -220,7 +220,7 @@ void fieldLockGrade(int frameNo) {
     fprintf(stderr, "  [fieldlock] f%-4d $%06X m=%02X ours=%02X oracle=%02X seed=%02X\n",
             bd[k].frame, bd[k].addr, bd[k].mask, bd[k].ours, bd[k].oracle, bd[k].seed);
   }
-  // CT_FIELDLOCK_CENSUS=<f>: the mask census on field.c's own $7E image at frame f. ct.exe's --vmdiff census grades
+  // CT_FIELDLOCK_CENSUS=<f>: the mask census on the host's own $7E image at frame f. ct.exe's --vmdiff census grades
   // the field VM alone, so the bytes only the live engine writes show up as the difference between the two lists.
   { static int at = -2;
     if (at == -2) { const char* e = getenv("CT_FIELDLOCK_CENSUS"); at = e ? atoi(e) : -1; }
@@ -235,8 +235,8 @@ void fieldLockGrade(int frameNo) {
 
 void fieldLockOracleFrame(FieldMain* fm) {
   if (g_lockOracle && fm->f.vm) {                       // one oracle frame per engine frame
-    fieldLockFrame(fm->padSerial,
-                   fm->frameNo, fm->tframes, 0, -1, -1);
+    fieldLockFrame(fm->pad.serial,
+                   fm->frameNo, fm->args.frames, 0, -1, -1);
     const uint8_t* w = g_lockOracle->ram;
     int L = CtScenePlayerObj(fm->f.vm);
     if (L >= 0) {                                   // lead sync at the ROM's own phase
@@ -260,7 +260,7 @@ void fieldLockOracleFrame(FieldMain* fm) {
 }
 void fieldLockWorldFrame(FieldMain* fm) {
   if (!g_lockOracle) return;
-  fieldLockFrame(fm->padSerial, fm->frameNo, fm->tframes, 1, CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y));
+  fieldLockFrame(fm->pad.serial, fm->frameNo, fm->args.frames, 1, CtWorldScrollAt(fm->world.data.wram, WR_PARTY_X), CtWorldScrollAt(fm->world.data.wram, WR_PARTY_Y));
   CtVmWmaskFramePreW(fieldWram());               // no injection on this side
 }
 

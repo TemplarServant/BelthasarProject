@@ -26,7 +26,7 @@ static int pieceShowsAt(const CtFramePieces* fp, int i, int under) {
 // The sprite's colour math on its pixel i at (x, y) of the view, into `m`: 0 none, 1, or 2: two steps, which one cannot say.
 static int pieceMix(const BattleHdArena* ar, const CtHdSprite* s, int prio, int x, int y, CtFrameMix* m) {
   const int p = y * CAMW + x, shows = s->prio >= ar->level[p] && !s_front[p];
-  if (prio >= 0 && g_objSubOn && prio < g_objSubMask[p] && prio >= g_objSubTop[p]) {   // the sub screen's (field.c plot)
+  if (prio >= 0 && g_objSubOn && prio < g_objSubMask[p] && prio >= g_objSubTop[p]) {   // the sub screen's (picture_shared.c plot)
     CtFrameMix again;
     if (!shows && !g_objSubBoth) return 0;
     const uint8_t* c = g_objSubRgb + p * 3;

@@ -1653,8 +1653,8 @@ int runSweepFxCompose(const char* romPath, const char* statePath, int f0, int f1
   long totalBad = 0, totalPx = 0, fxPx = 0; int badFrames = 0;
   // The sprites' share (CtBattleFxObjMath), reported on its own line: the real frame's layer and CGRAM index per pixel
   // (g_ppuMainPix) give the OBJ pixels and their palettes; that OBJ colour is pasted raw on the compositor's output in place
-  // of the sprite pass, CtBattleFxFrontApply and CtBattleFxObjMath run as in field.c, and every OBJ pixel of a modelled row
-  // must match. That line also grades the non-sprite pixels without the V-IRQ's forced-blank rows (field.c blanks them).
+  // of the sprite pass, CtBattleFxFrontApply and CtBattleFxObjMath run as in the host, and every OBJ pixel of a modelled row
+  // must match. That line also grades the non-sprite pixels without the V-IRQ's forced-blank rows (the host blanks them).
   long oBad = 0, oPx = 0, oMath = 0, oPal4 = 0, oNsBad = 0, oNsPx = 0; int oBadFrames = 0, oNsBadFrames = 0;
   int cN = 0, cBad = 0, cOn = 0;                                   // frames whose fixed colour the last one's lines left
   long oRegRows = 0, oRegBad = 0;                                  // drawn rows, and those whose registers the PPU met otherwise
@@ -1681,7 +1681,7 @@ int runSweepFxCompose(const char* romPath, const char* statePath, int f0, int f1
       if (getenv("CT_BATTLE_LINECUT")) for (int k = 0; k < gBattleFxCutN; k++) fprintf(stderr, "linecut f%d line %d (oracle)\n", F, gBattleFxCutLine[k]); }
     sh_free(sv);
     // A line drawn in forced blank records no main pixel (ppu_handlePixel skips ppu_getPixel): the battle's V-IRQ D1/FE97
-    // (VTIME $D3, D1/F29A) sets INIDISP = 80 at line 211's hblank for its uploads, so lines 212.. are black; field.c blacks
+    // (VTIME $D3, D1/F29A) sets INIDISP = 80 at line 211's hblank for its uploads, so lines 212.. are black; the host blacks
     // those rows after the compose.
     static uint8_t rowBlank[224];
     for (int y = 0; y < 224; y++) { rowBlank[y] = 1; for (int x = 0; x < 256; x++) if (g_ppuMainPix[y * 256 + x] != 0xFFFF) { rowBlank[y] = 0; break; } }

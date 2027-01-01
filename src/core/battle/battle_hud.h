@@ -14,7 +14,7 @@
 // `$A0`), the frame rows through `$99E2`. The pass head C1/0C2D draws the state the previous pass left before the key
 // C1/1153, so a key's effect reaches the screen a whole pass later; a seat's HP/MP/ATB is refreshed one seat a pass
 // (`$A6E0`). Each routine below runs at the ROM's own step of the pass; the NMI's copy is battleStripNmiUpload
-// (with the tick), and field.c draws the picture from the copy.
+// (with the tick), and the host draws the picture from the copy.
 // (DB = $7E for all of them; the direct-page scratch the ROM keeps in $80-$9B and $AD-$B7 is not mirrored -- nothing
 //  reads it across the pass -- but the WRAM scratch that is ($9499, $949C-$949F, $94A0-$94CF, $A10F, $A2) is.)
 // =====================================================================================================================

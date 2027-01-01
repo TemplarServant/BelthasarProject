@@ -1,4 +1,4 @@
-// host_text.h - what the host (field.c) and its parts use from host_text.c. Private to the Belthasar program.
+// host_text.h - what the host and its parts use from host_text.c. Private to the Belthasar program.
 #ifndef CT_HOST_TEXT_H
 #define CT_HOST_TEXT_H
 #include "rom_tables.h"

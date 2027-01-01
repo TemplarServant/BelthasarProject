@@ -24,7 +24,7 @@ enum { FIELD_IRQ_ROOM, FIELD_IRQ_JOBS, FIELD_IRQ_FIGHT };
 int fieldPicIrq(void* sd, uint8_t* w, int frameNo, int what);
 void fieldMapFromWram(Field* f, const uint8_t* sw, const char* tag);
 
-// field.c's, used here
+// the host's, used here
 // The scene as it stands is the field's map from here on (map_layers.h CtMapCanvasBake): the canvas, its priority tiles, its size.
 void fieldMapBake(Field* f);
 #endif

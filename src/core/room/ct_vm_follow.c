@@ -45,7 +45,7 @@ void CtSceneUpdateFollowers(CtScene* sc) {
       { haveAny = 1; break; }
   if (!haveAny) return;                                 // solo party: the ring simply is not consulted
 
-  // ---- C0/9E3F, the push. $1D32/$1D33 are the lead's post-collision velocity, published by field.c from
+  // ---- C0/9E3F, the push. $1D32/$1D33 are the lead's post-collision velocity, published by the host from
   // CtPlayerControl (the C0/881E port).
   int leadMoving = (w[FV_LEAD_VEL_X] | w[FV_LEAD_VEL_X + 1]) != 0;        // A275 LDA $1D32 / ORA $1D33 / BEQ: the threshold's
                                                         // test only

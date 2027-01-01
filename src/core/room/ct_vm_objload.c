@@ -174,7 +174,7 @@ void vmFadeOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHRet* h) {
 // body (F11): the descriptor walk, the sheet's allocation and decompression into the $7F heap, the party slot's arms and
 // their placement. This mirrors the C fields from the bytes it stored: the solidity ($1B01 bit 0), the
 // facing ($1600) and, for a follower PC, the position its arm copied from the lead ($1800 / $1880). `sc` is NULL in the
-// init pass; there the lead PC's placement is the host's (field.c places it at the arrival after CtSceneCreate), so its C
+// init pass; there the lead PC's placement is the host's (the host places it at the arrival after CtSceneCreate), so its C
 // position stays unset. pc_loader_op80.md, object_loader.md.
 void vmLoaderOp(CtScene* sc, Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int obj) {
   uint8_t op = B[addr]; uint32_t X = (uint32_t)obj * 2; CtHRet h;
