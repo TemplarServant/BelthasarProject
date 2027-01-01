@@ -27,6 +27,7 @@
 #include "android.h"     // the device's data paths
 #endif
 #include "launcher.h"    // data folder and ROM screen (Windows, Linux)
+#include "soundpack.h"   // a pack's songs (a mod)
 #include "present.h"     // window and render backend
 #include "motion.h"      // internal scale and frames between (mods)
 #include "fieldnative.h" // frames between, drawn from the map layers and sprites
@@ -195,6 +196,8 @@ void fieldAudioFrame(FieldMain* fm, Field* fq) {
       if (fm->ruleSeeded && ruleSeededFirst) { ruleSeededFirst = 0; continue; }
       CtAudioSetInstant(fm->audio, hostSoundInstant());   // (the mod: the next frames' uploads cost none)
       CtAudioSetKeepMusic(fm->audio, hostKeepMusic());    // (the mod: an effect leaves the song its voices)
+      { int turn; const CtSongFiles* songs = CtSoundPackSongs(&turn); CtAudioSetSongs(fm->audio, songs, turn); }   // (the mod: a pack's songs)
+      CtSoundPackNow(CtAudioSongNow(fm->audio));
       CtAudioFrame(fm->audio);
       if (fm->audioDev && fm->audioBuf) {
         // The level gate, from the vendored LakeSnes reference (_vendor_LakeSnes/main.c:323

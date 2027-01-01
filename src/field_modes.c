@@ -29,6 +29,7 @@
 #include "widext.h"      // widescreen margins from ct_wide.dat (a mod)
 #include "artpack.h"     // art packs (a mod)
 #include "artmap.h"      // ...their scenery
+#include "soundpack.h"   // ...their songs
 #include "tileanim.h"    // FD/DE98, FD/E022: animated BG tiles
 #include "datapack.h"    // data-free build: the tables below come from the pack
 #include "tables/ow_gullmap.h" // ROM tile -> captured gull atlas slot
@@ -502,7 +503,7 @@ int fieldModeArt(int argc, char** argv) {
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--assets") && i + 1 < argc) CtArtData(argv[++i]);
     else if (!at && !strcmp(argv[i], "--art-export-map")) at = i, map = 1;
-    else if (!at && (!strcmp(argv[i], "--art-export") || !strcmp(argv[i], "--art-check"))) { at = i; check = argv[i][6] == 'c'; }
+    else if (!at && (!strcmp(argv[i], "--art-export") || !strcmp(argv[i], "--art-check") || !strcmp(argv[i], "--pack-check"))) { at = i; check = !!strstr(argv[i], "-check"); }
   }
   if (!at) return -1;
   int n = 0; const char* arg[7], * end = "";
@@ -515,13 +516,13 @@ int fieldModeArt(int argc, char** argv) {
   if (ok && n > first) ok = artRange(arg[first], &lo, &hi);
   if (ok && n > first + 1) { scale = artNumber(arg[first + 1], &end); ok = !*end && scale >= 1 && scale <= 4; }
   if (!ok) {
-    printf("art pack: --art-export <folder> [<sheet>[-<sheet>]] [<scale 1-4>], or --art-check <folder>,\n"
+    printf("art pack: --art-export <folder> [<sheet>[-<sheet>]] [<scale 1-4>], or --pack-check <folder>,\n"
            "art pack: or --art-export-map <folder> location|sheet <n>[-<n>] [<scale 1-4>] [row <0-7>] (the scenery)\n");
     return 2;
   }
   if (check) {
-    const int bad = CtArtCheck(arg[0]);
-    return bad < 0 || (CtMapArtIn(arg[0]) && CtMapArtCheck(arg[0])) || bad;
+    const int bad = CtArtCheck(arg[0]), songs = bad < 0 ? 0 : CtSoundPackCheck(arg[0]);
+    return bad < 0 || (CtMapArtIn(arg[0]) && CtMapArtCheck(arg[0])) || bad || songs;
   }
   int kept; const int made = map ? CtMapArtExport(arg[0], byLocation, lo, hi, scale, row, &kept) : CtArtExport(arg[0], lo, hi, scale, &kept);
   if (made >= 0 && map) printf("art pack: %s: %d sheets of the scenery (%s %d-%d) written", arg[0], made, arg[1], lo, hi);

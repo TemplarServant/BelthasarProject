@@ -5,6 +5,7 @@
 #include "widext.h"
 #include "artmap.h"
 #include "artpack.h"
+#include "soundpack.h"
 #include "touchpad.h"
 #include "imgui.h"
 #include "backends/imgui_impl_sdl2.h"
@@ -158,9 +159,9 @@ static void artPackRows(CtSettings* s) {
   static char names[64][CT_ART_NAME]; static int n = -1;
   static char wrote[96], note[320];
   if (n < 0) n = CtArtPackList(names, 64, note, sizeof note);
-  if (ImGui::BeginCombo("Art pack", s->artPack[0] ? s->artPack : "None (the game's own art)")) {
+  if (ImGui::BeginCombo("Pack", s->artPack[0] ? s->artPack : "None (the game's own)")) {
     if (ImGui::IsWindowAppearing()) n = CtArtPackList(names, 64, note, sizeof note);
-    if (ImGui::Selectable("None (the game's own art)", !s->artPack[0])) s->artPack[0] = 0;
+    if (ImGui::Selectable("None (the game's own)", !s->artPack[0])) s->artPack[0] = 0;
     for (int i = 0; i < n; i++)
       if (ImGui::Selectable(names[i], !strcmp(s->artPack, names[i]))) {   // (the one that is on too: its files are read again)
         snprintf(s->artPack, sizeof s->artPack, "%s", names[i]);
@@ -169,15 +170,18 @@ static void artPackRows(CtSettings* s) {
     ImGui::EndCombo();
   }
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("A mod: pictures from a folder in \"packs\", next to ct_settings.ini, shown in place of the game's own art.\n"
+    ImGui::SetTooltip("A mod: pictures and songs from a folder in \"packs\", next to ct_settings.ini, in place of the game's own.\n"
                       "The characters and the scenery, in the field and in fights, at up to 4x the original resolution. What the\n"
                       "pack does not have stays as it is. Pick a pack again to read files you have changed. The internal resolution\n"
-                      "is at least the pack's. Nothing else in the game changes.");
+                      "is at least the pack's. A song of the pack plays where the game plays the one of its number; the fades, the\n"
+                      "pauses and the sound effects stay the game's. Nothing else in the game changes.");
   ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
   if (s->artPack[0]) {
     char st[256]; CtArtPackStatus(st, sizeof st);
     if (st[0]) ImGui::TextWrapped("%s", st);
     CtMapArtStatus(st, sizeof st);
+    if (st[0]) ImGui::TextWrapped("%s", st);
+    CtSoundPackStatus(st, sizeof st);
     if (st[0]) ImGui::TextWrapped("%s", st);
   }
   if (note[0]) ImGui::TextWrapped("%s", note);

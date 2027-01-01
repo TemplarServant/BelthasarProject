@@ -10,6 +10,14 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Packs
+- A pack can hold songs: WAV files played in place of the game's music, looping, fading and pausing as the game's do and going on after
+  a fight from where it cut them. The options' *Art pack* is now called *Pack* and says the number of the song playing. The guide is
+  docs/ART_PACKS.md.
+
+### Audio
+- With *The music keeps its voices* on, the music could lose a few notes when the game asked again for the song already playing.
+
 ## [1.0.0] - 2027-01-01
 
 The main story plays from New Game to "The End" as on the cartridge: one route of 161 parts and 62 side branches was played on both

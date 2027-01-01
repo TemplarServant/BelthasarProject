@@ -64,6 +64,8 @@ typedef struct SndMachine {
   void (*obs)(void* ctx, char kind, uint8_t a, uint8_t v, uint64_t io);
   void (*ramObs)(void* ctx, uint16_t adr, uint8_t v, uint64_t io);   // each store the S-DSP may read (same ctx)
   void* obsCtx;
+  void (*music)(void* ctx, char what);   // what the program tells of its song (driver.h SndDrvHost), not in a replay
+  void* musicCtx;
   SndRestore* restore;  // the savestate's restore point and the host's inputs since
   SndLogEntry* log; long logN, logCap;
   int replaying;

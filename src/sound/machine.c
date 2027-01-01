@@ -123,6 +123,13 @@ static void hRamWrite(void* c, uint16_t adr, uint8_t val) {
   if (m->ramObs) m->ramObs(m->obsCtx, adr, val, m->d.clk.io);
 }
 
+static void hMusic(void* c, char what) {   // (the samples before it first: they are of the song as it was)
+  SndMachine* m = (SndMachine*)c;
+  if (!m->music || m->replaying) return;
+  mixToIo(m);
+  m->music(m->musicCtx, what);
+}
+
 static void onBoundary(void* c) { SndCoroYield(((SndMachine*)c)->co); }
 static void hStuck(void* c) {   // nothing more runs: the time passes
   SndMachine* m = (SndMachine*)c;
@@ -180,7 +187,7 @@ SndMachine* SndMachineNew(const SndTiming* tim) {
   memset(&h, 0, sizeof h);
   h.ctx = m;
   h.dspWrite = hDspWrite; h.dspRead = hDspRead; h.portRead = hPortRead; h.portWrite = hPortWrite;
-  h.timerRead = hTimerRead; h.control = hControl; h.ramWrite = hRamWrite; h.stuck = hStuck;
+  h.timerRead = hTimerRead; h.control = hControl; h.ramWrite = hRamWrite; h.stuck = hStuck; h.music = hMusic;
   SndDrvInit(&m->d, &h);
   m->d.clk.tim = tim;
   m->restore = (SndRestore*)calloc(1, sizeof *m->restore);
