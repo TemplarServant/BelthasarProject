@@ -14478,6 +14478,43 @@
       ]
     },
     {
+      "name": "modding-guide-names-the-code",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/modding_check.py"
+      ],
+      "inputs": [
+        "tools/modding_check.py",
+        "tools/size_check.py",
+        "tools/layer_check.py",
+        "docs/MODDING.md"
+      ],
+      "expect": [
+        "modding-check: OK"
+      ],
+      "pin": [
+        "^modding-check: (?:OK|FAIL)"
+      ],
+      "timeout_s": 60,
+      "note_pass": "every function, table and name that docs/MODDING.md points to is defined where it says",
+      "notes": "2027-01-01 (docs/DECOUPLING_PLAN.md, step 13): read from the sources, no build. A link of the guide is to a file that defines the name (a prototype, an extern or a use is not enough), a name between backticks is somewhere in src/, and each question names the function that decides or shows it. When a function moves or changes name, change the guide with it.",
+      "mutations": [
+        {
+          "file": "docs/MODDING.md",
+          "find": "## Fights: the rules",
+          "replace": "## Fights: the rules\n\n`battleNoSuchNameMUT`",
+          "why": "a name that is nowhere in src/, as after a function is renamed"
+        },
+        {
+          "file": "docs/MODDING.md",
+          "find": "# Changing the game",
+          "replace": "# Changing the game\n\n[`battleReload`](../src/core/battle/battle.c)",
+          "why": "a name said to be in a file that only calls it, or does not hold it"
+        }
+      ]
+    },
+    {
       "name": "functions-and-shared-state-do-not-grow",
       "tier": "quick",
       "argv": [

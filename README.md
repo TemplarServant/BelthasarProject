@@ -316,6 +316,7 @@ for the suite.
 | [docs/DEBUG_SURFACE.md](docs/DEBUG_SURFACE.md) | The `ct.exe` and `Belthasar` debug modes and environment variables (`tools/doc_surface_check.py` lists any it misses) |
 | [docs/RELEASE.md](docs/RELEASE.md) | The player's release package: how it is built and scanned, the setup screen |
 | [docs/ART_PACKS.md](docs/ART_PACKS.md) | The mod that shows and plays pictures, songs and sound effects of your own in place of the game's: how to use a pack, how to make one |
+| [docs/MODDING.md](docs/MODDING.md) | Changing the game, a question at a time: what a pack or an option does, and where each value, rule and picture is in the code |
 | [docs/WIDESCREEN.md](docs/WIDESCREEN.md) | The mods: the widescreen, the scales and the frames between, what each draws that the SNES does not |
 | [docs/ANDROID.md](docs/ANDROID.md) | The Android build (experimental) |
 | [docs/MACOS.md](docs/MACOS.md) | The macOS build and app bundle (experimental) |

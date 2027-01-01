@@ -285,7 +285,7 @@
     "tools": {
       "what": "the programs around the game: setup, the player's data, no-ROM starts, the launcher, Android, the harness and the oracle itself",
       "names": [
-        "^(tables|data|setup|datverify|check|oracle|harness|crash|rom|no|every|layer|android|verifyframe|porttick|portrun|playerframe|joypad)-|rom-free|no-(rom|dump)|selftest|launcher"
+        "^(tables|data|setup|datverify|check|oracle|harness|crash|rom|no|every|layer|modding|android|verifyframe|porttick|portrun|playerframe|joypad)-|rom-free|no-(rom|dump)|selftest|launcher"
       ],
       "argv": [
         "tools/(gen/|check_select|mutation|android|player_files|data_stamp|setup|no_|rom_free|rooms_no|stages_no|layer_check|peekshots|input_prov|release/|vm_shared)"

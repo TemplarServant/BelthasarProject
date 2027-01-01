@@ -428,7 +428,7 @@ collision, chests, the room's load, a fight's entry and exit).
 | 10 | Drawing out of the rules (spell effects, the fight's strip, the menus), then one `CtFrame` and one drawing entry | the A/B, the pictures' checks |
 | 11 | A fight's figures handed over as a list, beside the painter | both lists compared |
 | 12 | `battle.c`, `move.c`, `battleAscOp`, `CtSceneTick` in parts | the sweeps, the A/B |
-| 13 | `docs/MODDING.md`: a question a line, to the data, the rule and the drawer, held by a check | the check |
+| 13 | `docs/MODDING.md` (done, check `modding-guide-names-the-code`): a question a line, to the data, the rule and the drawer, held by a check | the check |
 
 **Done so far (2027-01-01).** Step 1, but for the 1.0 state and save (the lengths and the shared variables: `tools/size_check.py`); step 2; step 3: 998 includes and 35 functions out,
 every header compiles by itself (`tools/header_check.py`), the stages' screen (`seq_screen.c`) apart from its drawer. The stages' own files
