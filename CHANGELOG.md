@@ -27,6 +27,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   world map no longer live beside the window and the controller. Nothing looks or plays differently.
 - The game no longer carries the emulator it is checked against. F5 and F9 work as before; of a debug snapshot made with
   `CT_AUDIO_SPC=ref`, the sound is not restored any more.
+- A guide for who wants to change the game, docs/MODDING.md: 137 questions, each with the pack or the option that does it, or the place in
+  the code.
 
 ## [1.0.0] - 2027-01-01
 
