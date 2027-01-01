@@ -37,7 +37,7 @@ jobs:
             done
           fi
           echo "devkitPro packages: ${need:-all in the image}"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Dear ImGui (the F1 overlay)
         run: python3 tools/get_imgui.py
       - name: The shapes in place of the generated files
