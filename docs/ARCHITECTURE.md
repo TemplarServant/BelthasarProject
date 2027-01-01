@@ -290,6 +290,7 @@ says beside the name what it does and where the cartridge keeps it.
 |---|---|
 | `audio.c` | The sound system: the bank `$C7` driver upload, the song loader, the command channel, and pricing of each transfer on SPC time. It drives the sound machine in C (`sound/`); `CT_AUDIO_SPC=ref` runs the vendored SPC700/DSP instead, in a program that has it. |
 | `effect_takes.c` | Each of the game's sound effects played alone, from its first sample to its last, for who writes them out. |
+| `song_takes.c` | One of the game's songs played alone, to its end or to where it goes round, for who writes them out. |
 | `sound/*.c` | The sound processor in C: `driver.c` (the SPC700 program, routine by routine), `machine.c` (its clock, timers, ports and S-DSP), `mixer.c` (the S-DSP, sample-exact against `snes/dsp.c`), `timing.c` (the cost table's asset), `coro.c`; `keep_music.c`, a mod: the song on a machine of its own, so that a sound effect takes no voice from it; `reference.h`, the vendored core behind it where the program has one. |
 
 ### `src/mods`: the player's options that go past the cartridge
@@ -303,6 +304,9 @@ says beside the name what it does and where the cartridge keeps it.
 | `artpack.c` | Mods: the art packs, folders of pictures shown in place of the game's own: the packs there are, the pictures of the one that is on, and the export of the game's art as a pack ([ART_PACKS.md](ART_PACKS.md)). |
 | `soundpack.c` | Mods: a pack's songs and sound effects, WAV files heard in place of the game's own: found, read as they play and brought to the sound processor's rate ([ART_PACKS.md](ART_PACKS.md)). |
 | `effects_export.c` | Mods: the game's own sound effects written out as a pack's. |
+| `songs_export.c` | Mods: the game's own songs written out as a pack's, in steps, so that the window goes on meanwhile. |
+| `sounds_where.c` | Mods: the lists of where the game plays each song and each effect outside the fights. |
+| `wavfile.c` | Mods: the WAV files the exports write, with their loop. |
 | `textpack.c` | Mods: a pack's dialogue, drawn in the game's boxes in place of its own; the game's written out. |
 | `artmap.c` | Mods: the art packs' part for the scenery: a sheet a graphics packet, read, checked and exported, with the lists of the locations and palette rows that use each ([ART_PACKS.md](ART_PACKS.md)). |
 | `maphd.c` | Mods: the scenery of an art pack on the enlarged picture, where the frame still shows the map; the layers' rows for the frames between. |

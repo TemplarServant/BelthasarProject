@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A pack's songs and sound effects in the game (src/mods/soundpack.c, src/sound/keep_music.c) -- a check.
 
-    python tools/song_pack_check.py [files|game|effects]
+    python tools/song_pack_check.py [files|game|effects|songs|where]
 
 `files`: WAV files a pack may hold, each made here and looked at by `Belthasar --pack-check`: the kinds that are good, the ones refused
 with their reason, and a pack that holds songs and nothing else (no pack.ini).
@@ -10,10 +10,14 @@ kind of sample the tone has to come out at its pitch and loudness with nothing b
 loop as well; a tone no console sample can carry has to be gone; and the game's pictures and its own sound machine stay those of a run
 without the pack.
 `effects`: the game's own effects written out and read back as a pack's (`ct.exe --keepmusic effectfiles`, in a folder that goes away).
+`songs`: five of the game's songs the same way (`ct.exe --keepmusic songfiles`): a short loop, two that end, a long one, one that never comes round.
+`where`: the lists of where each song and effect plays (`Belthasar --sounds-where`, from the data file) against the same walk made here
+over the ROM: the places' headers and scripts with the tools' own reader, the worlds' with world_script_census.
 """
 import array
 import math
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -112,6 +116,77 @@ def effects():
         return rc
 
 
+def songs(which='12,1C,2E,41,13'):
+    with tempfile.TemporaryDirectory() as d:
+        env = dict(os.environ, CT_AUDIO_SPC='machine', CT_ART_PACK=os.path.join(d, 'pack'))
+        return subprocess.run([os.path.join(ROOT, 'build', 'ct.exe'), '--keepmusic', 'songfiles', which], cwd=ROOT, env=env).returncode
+
+
+def where():
+    sys.path[:0] = [os.path.join(ROOT, 'tools'), os.path.join(ROOT, 'assets')]
+    from ctlib import rom as romlib, script
+    import world_script_census as census
+    rom = romlib.load(os.path.join(ROOT, 'Chrono_Trigger_USA_SNES.sfc'))
+    reader, mine, theirs = script._assets_script(), set(), set()
+    kinds = ('the song of world', 'the song of', 'script of world', 'script of')
+
+    def command(kind, place, cmd, sound):
+        if cmd in (0x18, 0x19) or (cmd in (0x10, 0x11, 0x14, 0x15) and sound < 83):     # (song FF is a stop)
+            mine.add(('song' if cmd < 0x18 else 'effect', sound, kind, place))
+    for loc in range(512):
+        head = script.scene_header(rom, loc)['raw']
+        if not head[0] & 0x80:
+            command('the song of', loc, 0x10, head[0])
+        try:
+            objs, body, _ = script.load(rom, loc)
+        except Exception:                                      # (a place with no script)
+            continue
+        starts = sorted({p for o in objs for p in o if 0 <= p < len(body)} | {0})
+        ops, at = {}, 0
+        while at < len(body):                                  # (every instruction, also those after a return)
+            ops[at] = body[at]
+            at += max(1, reader.op_len(body, at)) if at + 3 < len(body) else 1
+        if not set(starts) <= set(ops):
+            print('sounds-where: place %03d: a function begins inside an instruction' % loc)
+        for o, op in ops.items():
+            if o + (2 if op == 0xEC else 1) >= len(body):
+                continue
+            if op in (0xE8, 0xEA):
+                command('script of', loc, 0x18 if op == 0xE8 else 0x10, body[o + 1])
+            elif op == 0xEC:
+                command('script of', loc, body[o + 1], body[o + 2])
+    for w in range(8):
+        for q, _ in census.walk(rom, census.world_script(rom, w))[0].values():
+            if q[0] in (0x3B, 0x3C, 0x3D, 0x4A):
+                command('script of world', w, 0x18 if q[0] < 0x3D else 0x10, q[1])
+            elif q[0] == 0x4B:
+                command('script of world', w, q[1], q[2])
+    with tempfile.TemporaryDirectory() as d:
+        env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy')
+        subprocess.run([EXE, '--assets', 'ct_assets.dat', '--sounds-where', d], cwd=ROOT, env=env, timeout=60, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        regions = own = 0
+        for what, name in (('song', 'music'), ('effect', 'sfx')):
+            sound = -1
+            for line in open(os.path.join(d, name, 'where.txt'), encoding='utf8'):
+                if re.match(r'(field/)?\d{3}  [0-9A-F]{2}$', line):
+                    sound = int(line.split()[1], 16)
+                    continue
+                kind = next((k for k in kinds if line.startswith('    ') and k in line.replace('the world map', 'world')), None)
+                if kind is None:
+                    own += line.startswith('    ') and 'no use' not in line
+                    continue
+                for place in re.findall(r'(?:map|of|,) (\d+)', line):
+                    if kind == 'the song of world':
+                        regions += 1
+                    else:
+                        theirs.add((what, sound, kind, int(place)))
+    for s in sorted(mine ^ theirs)[:10]:
+        print('sounds-where: %s: %s' % ('NOT IN THE LIST' if s in mine else 'NOT IN THE ROM', s))
+    print('sounds-where: %d uses in the ROM, %d in the lists, %d not in both; %d songs of the worlds\' regions, %d sounds of the code' %
+          (len(mine), len(theirs), len(mine ^ theirs), regions, own))
+    return mine != theirs
+
+
 def run(d, name, pack):
     base = os.path.join(d, name)
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_AUDIO_FORCE='1', CT_AUDIO_SPC='machine',
@@ -172,4 +247,5 @@ def game():
 
 
 if __name__ == '__main__':
-    sys.exit((files() if 'files' in sys.argv else 0) | (effects() if 'effects' in sys.argv else 0) | (game() if 'game' in sys.argv else 0))
+    sys.exit((files() if 'files' in sys.argv else 0) | (effects() if 'effects' in sys.argv else 0) | (songs() if 'songs' in sys.argv else 0) |
+             (where() if 'where' in sys.argv else 0) | (game() if 'game' in sys.argv else 0))

@@ -150,7 +150,15 @@ packs/<name>/music/<song>.wav          e.g. music/069.wav            (plays roun
 packs/<name>/music/<song>.once.wav     e.g. music/058.once.wav       (plays once)
 ```
 
-- `<song>` is the song's number, 000 to 082, three digits. To find it, choose any pack and play until you hear the song: the options
+- **To start**: F1, tab *Video*, *Export the songs* writes the game's own, 82 of them, to `packs/original/music`, each where a pack's
+  goes. It takes some minutes and 1.3 GB, with the menu open: closing it stops the export, and the next one goes on from there.
+  (From a command line: `Belthasar --songs-export <folder> [<song>[-<song>]]`.) A song that goes round has its loop points, one that
+  ends is a `.once.wav`. Seven are sounds of a place that never come round the same: of those the file has three minutes.
+  Used as a pack, an exported song is the game's sample for sample up to the loop's end; the game's own waves and tremolos then
+  go on a little differently each time round, the file's do not.
+- `music/where.txt`, written with them, says **where the game plays each song**: the places, the scripts and the world maps that ask for it.
+  (Alone: `Belthasar --sounds-where <folder>`.)
+- `<song>` is the song's number, 000 to 082, three digits. To find it by ear, choose any pack and play until you hear the song: the options
   say under *Pack* which number is playing, and whether it is the pack's or the game's own.
 - **A WAV file** of 8, 16, 24 or 32 bits, or 32-bit float; mono or stereo; 8,000 to 192,000 Hz. Any sound editor saves one. OGG,
   MP3 and FLAC are not read yet. The sound is mixed at 32,040 Hz, the console's own rate, so nothing above 16 kHz is heard.
@@ -176,7 +184,7 @@ packs/<name>/sfx/battle/<effect>.wav   e.g. sfx/battle/042.wav    (in the fights
 ```
 
 - **To start**: F1, tab *Video*, *Export the sound effects* writes the game's own, 379 of them, to `packs/original/sfx`, each where a
-  pack's goes, with `list.txt`: the numbers, the seconds, and which go on until the game stops them. (From a command line:
+  pack's goes, with `list.txt`: the numbers, the seconds, and which go on until the game stops them; `where.txt` says which places play each one of `field/`. (From a command line:
   `Belthasar --effects-export <folder>`.) Listen, and put your own sound under the same name in your pack. With a pack that has
   effects on, the options also say the number of the last one played.
 - **A WAV file** as a song's is, up to a minute long. An effect with no file stays the game's.
@@ -237,7 +245,8 @@ figures of a frame take them and `src/mods/hdraster.c` draws those on the enlarg
 took, once with the pack's art and once with the game's; where the finished frame still shows the second, the enlarged
 picture takes the first. `tools/artmap_check.py` is its check. The songs: `src/mods/soundpack.c` reads the files, and `src/sound/keep_music.c` puts
 them in place of the second sound machine, which plays the game's song beside the one the game talks to (`tools/song_pack_check.py`,
-`ct.exe --keepmusic files`). The effects are read there too and take the place of the first machine's voices that play them,
+`ct.exe --keepmusic files`); `src/audio/song_takes.c` plays the game's own alone and finds the loop, `src/mods/songs_export.c` writes them
+(`ct.exe --keepmusic songfiles`) and `src/mods/sounds_where.c` the lists of where each is used. The effects are read there too and take the place of the first machine's voices that play them,
 which go on unheard; `src/audio/effect_takes.c` plays the game's own one by one and `src/mods/effects_export.c` writes them (`ct.exe --keepmusic effectfiles`). The dialogue: `src/mods/textpack.c` changes the words of the box after the
 game has laid it out and before it is drawn (`tools/text_pack_check.py`). `tools/artpack_check.py` is the check of the figures:
 a pack of the game's own art has to give the plain game's picture, saved in either way; a pack of random pixels has to land

@@ -1448,6 +1448,20 @@ the game's own, fiftieth of a second by fiftieth (not sample for sample: the dri
 the game does to an effect, and the game's sound machine beside one with no pack. All of it is verdict; only the count of effects over
 a song moves, with the generator. About a minute and a half.
 
+### songs-pack-sounds-as-the-game
+
+The game's songs as a pack's (`tools/song_pack_check.py songs`, `ct.exe --keepmusic songfiles`). Five are exported in the middle of another
+that must not notice, and read back: each is the game's own sample for sample to its end. Then a file that goes round has to play its
+pass again, and the game's own notes to come again when it does, on the same voices and the same tick of the driver. How loud they are is
+not compared there: the game's tremolos do not stand where they stood a pass before. All of it is verdict; the seconds move only
+if the loop is looked for differently. All 82: `CT_AUDIO_SPC=machine CT_ART_PACK=<folder> ct.exe --keepmusic songfiles 1,2,...`, two minutes in
+eight runs.
+
+### sounds-list-names-every-use
+
+The two `where.txt` (`tools/song_pack_check.py where`) against a second walk, in Python over the ROM: the same songs and effects at the same
+places. The counts are the game's data and never move.
+
 ### options-widescreen-ff2d-names-and-the-end-stand-once
 
 A mod's check: FF 2D's last screen in 16:9 has black sides and the 256 picture in the middle (`tools/widescreen_check.py

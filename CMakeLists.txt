@@ -252,7 +252,7 @@ set(CT_SRC_RENDER_HOST
 # src/audio, src/sound: The sound machine in C (disasm/notes/audio_spc_driver.md).
 set(CT_SRC_AUDIO
   src/audio/audio.c
-  src/audio/effect_takes.c
+  src/audio/effect_takes.c src/audio/song_takes.c
   src/sound/coro.c
   src/sound/driver.c
   src/sound/keep_music.c
@@ -273,7 +273,7 @@ set(CT_SRC_MODS_HOST
   src/mods/maphd.c
   src/mods/motion.c
   src/mods/png.c
-  src/mods/effects_export.c
+  src/mods/effects_export.c src/mods/songs_export.c src/mods/sounds_where.c src/mods/wavfile.c
   src/mods/soundpack.c
   src/mods/textpack.c)
 # src/platform: The window, the options' file, the crash report.
@@ -442,7 +442,7 @@ add_executable(ct
   # the sound machine's checks: --mixreplay, --mixfuzz, CT_AUDIO_SPC=lockstep
   src/verify/sound_fuzz.c src/verify/keep_check.c src/verify/mixer_replay.c
   # --keepmusic effectfiles: a pack's effects
-  src/mods/artfile.c src/mods/effects_export.c src/mods/soundpack.c
+  src/mods/artfile.c src/mods/effects_export.c src/mods/songs_export.c src/mods/soundpack.c src/mods/wavfile.c
   # the ROM's programs translated, the references of --xlatcmp and --hdmafuzz
   src/xlat/seq_c3.c src/xlat/wipe_c3.c src/xlat/hdma_fd.c src/xlat/owwin_c6.c src/xlat/gwarp_fd.c
 )

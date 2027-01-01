@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { SONGS = 0x53,                     // (C7/01A1 takes an id below $53)
+enum { SONGS = CT_SONGS,
        WINDOW = 8192,                    // frames of the file kept in memory
        SIDE = 16, PHASES = 256,          // the converter's kernel: its half in samples of the slower rate, its places between two
        TAPS = 2 * (SIDE * 6 + 2),        // ...at 192 kHz
@@ -124,8 +124,9 @@ static int songAt(uint32_t pos, int16_t lr[2]) {
   if (i >= end) { if (s_snd.once) return 1; i = w->loopFrom + (i - w->loopFrom) % loop; again = 1; }
   const double ph = (double)part * PHASES / CT_SONG_RATE; const int p = (int)ph; const float q = (float)(ph - p);
   const float* a = s_snd.kernel.k[p], * b = s_snd.kernel.k[p + 1]; float sum[2] = { 0, 0 };
-  for (int t = 0; t < taps; t++) {
-    const int64_t at = (int64_t)i - (half - 1) + t; const float k = a[t] + (b[t] - a[t]) * q; const float* x;
+  const int same = w->rate == CT_SONG_RATE;                // (at the sound processor's own rate: the sample itself)
+  for (int t = same ? half - 1 : 0; t < (same ? half : taps); t++) {
+    const int64_t at = (int64_t)i - (half - 1) + t; const float k = same ? 1 : a[t] + (b[t] - a[t]) * q; const float* x;
     if (again && at < (int64_t)w->loopFrom) x = s_snd.tail + (at - (int64_t)w->loopFrom + TAPS) * 2;
     else if (at >= (int64_t)end) {
       if (s_snd.once) break;

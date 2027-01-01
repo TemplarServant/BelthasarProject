@@ -23,6 +23,9 @@
 //   ct.exe --keepmusic effectfiles [save=<n>]         a pack's effects, the one CT_ART_PACK names: the game's own, written here as
 //       --effects-export does, in the middle of a song that must not notice. Each effect of both sets has to sound as the game's, sample for sample; then the stops, the
 //       pauses, the fades, the speed and the pan over a song, and the game's machine beside one with no pack
+//   ct.exe --keepmusic songfiles <id>[,<id>...]       the game's songs (hexadecimal), written here as --songs-export does into the folder
+//       CT_ART_PACK names, in the middle of another song that must not notice: each played as the pack's beside the game's own, for two
+//       passes (two minutes at most) past the file's end: sample for sample up to the seam, then as loud every tenth of a second
 //   ct.exe --keepmusic effecttone <effect> <hz>       that effect of the pack CT_ART_PACK names, a tone that loops, read for 3 seconds at
 //       the game's speed and at one and a half of it: its loudness, its pitch and what is beside it. Then in the place of the game's, which
 //       ends at once: the file ends its round and is over
@@ -782,6 +785,94 @@ static int checkEffectFiles(const uint8_t* rom, long romLen, int argc, char** ar
   return rc;
 }
 
+// One song's file beside the game's own song: 0 it is the same.
+static int songFileBeside(const uint8_t* rom, long romLen, int id, const CtSongSaid* said) {
+  enum { SEAM = CT_SONG_RATE / 20, PART = CT_SONG_RATE / 10 };
+  Side s[2]; Parts p[2] = { { 0 } }; int turn, rc = 0;
+  const CtSongFiles* files = CtSoundPackSongs(&turn);
+  for (int i = 0; i < 2; i++) {
+    if (!sideOpen(&s[i], rom, romLen)) return 1;
+    for (int f = 0; f < 30; f++) CtAudioFrame(s[i].a);
+  }
+  CtAudioSetSongs(s[0].a, files, turn); CtAudioSetKeepMusic(s[1].a, 1);
+  const long n = lrint(said->seconds * CT_SONG_RATE), pass = lrint(said->loop * CT_SONG_RATE), exact = pass ? n - SEAM : n, all = n + (pass * 2 < 120 * CT_SONG_RATE ? pass * 2 : 120 * CT_SONG_RATE) + CT_SONG_RATE;
+  for (int i = 0; i < 2; i++) SndKeepSetTap(CtAudioKeep(s[i].a), tap, &p[i]);
+  for (int i = 0; i < 2; i++) call(&s[i], 0x10, (uint8_t)id, 0xFF, 0xFF);
+  const int has = files && files->open(id);
+  struct { Notes n; uint64_t at0; } nt = { { 0 }, 0 };     // (the game's: cycles, 32 a sample)
+  nt.at0 = SndMachineCycles(CtAudioMachine(s[1].a)); SndMachineSetObserver(CtAudioMachine(s[1].a), noteObs, &nt.n);
+  long first[2] = { 0, 0 }, same = 0, parts = 0, off = 0; double whole = 0, worst = 0;
+  while (p[0].n < all + CT_SONG_RATE * 2) for (int i = 0; i < 2; i++) CtAudioFrame(s[i].a);
+  for (int i = 0; i < 2; i++) while (first[i] < p[i].n && !p[i].v[first[i] * 6 + i * 4] && !p[i].v[first[i] * 6 + i * 4 + 1]) first[i]++;   // (the game's: what its own sound machine gives)
+  // (from the first sample of the file that sounds: where the game's own starts to)
+  long lead = 0; int16_t lr[2] = { 0, 0 };
+  while (has && lead < n && files->at((uint32_t)lead, lr) && !lr[0] && !lr[1]) lead++;
+  const int16_t* a = p[0].v + first[0] * 6, * b = p[1].v + first[1] * 6 + 4;
+  const long end = p[0].n - first[0] < p[1].n - first[1] ? p[0].n - first[0] : p[1].n - first[1];
+  while (same < exact - lead && same < end && a[same * 6] == b[same * 6] && a[same * 6 + 1] == b[same * 6 + 1]) same++;
+  for (long i = 0; i < exact - lead && i < end; i++) whole += (double)b[i * 6] * b[i * 6] + (double)b[i * 6 + 1] * b[i * 6 + 1];
+  whole = sqrt(whole / (double)(exact - lead));
+  const int goesOn = said->kind == CT_SONG_GOES_ON;         // (after its end it is another part of the song: nothing to compare)
+  // After its end: one that ends stays as quiet as the game's; one that goes round plays its pass again, and the game's own notes come again
+  // when it does, each of them (how loud they are is the game's affair: voices that beat against each other do not do it the same way twice).
+  for (long i = exact - lead + 2 * SEAM; !pass && i + PART <= end && i + PART <= all - lead; i += PART, parts++) {
+    double e[2] = { 0, 0 };
+    for (long k = i; k < i + PART; k++) for (int c = 0; c < 2; c++) { e[0] += (double)a[k * 6 + c] * a[k * 6 + c]; e[1] += (double)b[k * 6 + c] * b[k * 6 + c]; }
+    const double d = fabs(sqrt(e[0] / PART) - sqrt(e[1] / PART)) / (whole + 1);
+    off += d > 0.35; if (d > worst) worst = d;
+  }
+  long again = 0, turns = 0, wrong = 0, late = 0, drift = 0; const long over = n - lead + (pass < 120 * CT_SONG_RATE ? pass : 120 * CT_SONG_RATE) - SEAM;
+  for (long i = n - lead; pass && i < over && i < end; i++) again += a[i * 6] != a[(i - pass) * 6] || a[i * 6 + 1] != a[(i - pass) * 6 + 1];
+  if (pass && !goesOn) {
+    const uint64_t zero = nt.at0; long j = 0, c = 0;
+    while (j < nt.n.n && (long)((nt.n.at[j] - zero) / 32) < first[1] - lead + n) j++;      // (the first note after the end, and its like a pass before)
+    while (j - c > 0 && (long)((nt.n.at[j - c - 1] - zero) / 32) >= first[1] - lead + n - pass) c++;
+    for (long k = j; c && k < nt.n.n; k++, turns++) {
+      const long by = (long)(nt.n.at[k] - nt.n.at[k - c]) / 32 - pass;
+      wrong += nt.n.v[k] != nt.n.v[k - c]; drift += by; if (labs(by) > late) late = labs(by);
+    }
+  }
+  fprintf(stderr, "keepmusic: song files: %02X: first %ld %ld lead %ld, the same %ld of %ld, after it %ld parts, %ld apart, the worst %.3f; the pass %ld samples off, %ld notes, %ld other ones, at most %ld samples away, %ld all in all\n",
+          id, first[0], first[1], lead, same, exact - lead, parts, off, worst, again, turns, wrong, late, turns ? drift / turns : 0);
+  free(nt.n.v); free(nt.n.at);
+  rc = !has || labs(first[0] - first[1]) > 256 || same != exact - lead || off * 50 > parts || again || wrong || late > CT_SONG_RATE / 40 || (turns && labs(drift / turns) > CT_SONG_RATE / 80);   // (the driver looks at its clock 200 times a second)
+  printf("keepmusic: song files: %02X: %.2f seconds, %s: %s\n", id, said->seconds, goesOn ? "a part that goes round" : pass ? "goes round" : "ends",
+         rc ? "NOT THE GAME'S SONG" : goesOn ? "the game's song sample for sample" : pass ? "the game's song sample for sample, whose notes come again when the file does" : "the game's song sample for sample, and as quiet after its end");
+  for (int i = 0; i < 2; i++) { sideClose(&s[i]); free(p[i].v); }
+  return rc;
+}
+static int checkSongFiles(const uint8_t* rom, long romLen, const char* list) {
+  Side s[2]; CtSongSaid said[CT_SONGS]; int ids[CT_SONGS], n = 0, rc = 0; char folder[CT_ART_PATH]; long apart = 0;
+  for (const char* c = list; n < CT_SONGS; c++) { char* e; ids[n++] = (int)strtol(c, &e, 16); if (*(c = e) != ',') break; }
+  ctPackPicked(folder);
+  for (int i = 0; i < 2; i++) {
+    if (!sideOpen(&s[i], rom, romLen)) { printf("keepmusic: FAIL (no sound machine: CT_AUDIO_SPC=machine)\n"); return 3; }
+    for (int f = 0; f < 30; f++) CtAudioFrame(s[i].a);
+    call(&s[i], 0x10, 0x15, 0xFF, 0xFF); s[i].from = CtAudioMachine(s[i].a)->mixed;
+  }
+  for (int k = 0; k < n; k++) {
+    int more = CtSongsExport(folder, ids[k], ids[k]);
+    said[k].song = -1;
+    for (int step = 0; more; step++) {
+      CtSongSaid one; more = CtSongsExportStep(&one);
+      if (one.song >= 0) said[k] = one;
+      if (step % 50) continue;
+      for (int i = 0; i < 2; i++) { CtAudioFrame(s[i].a); sideTake(&s[i]); }
+      apart += sidesApart(s);
+    }
+  }
+  printf("keepmusic: song files: the song under way %s\n", apart || !s[0].n || s[0].n != s[1].n || memcmp(s[0].pcm, s[1].pcm, (size_t)s[0].n * 4) ? "DIFFERS" : "the same");
+  rc |= apart != 0;
+  sideClose(&s[0]); sideClose(&s[1]);
+  for (int k = 0; k < n; k++) { if (said[k].song < 0) { printf("keepmusic: song files: %02X: NOT WRITTEN\n", ids[k]); rc = 1; } else rc |= songFileBeside(rom, romLen, ids[k], &said[k]); }
+  // (the files there are left as they are)
+  CtSongSaid one; int more = CtSongsExport(folder, ids[0], ids[0]), again = 0; char line[120];
+  while (more) { more = CtSongsExportStep(&one); again |= one.song >= 0; }
+  CtSongsExportSay(line, sizeof line);
+  printf("keepmusic: song files: a second time: %s\n", again ? "WRITTEN OVER" : line);
+  return rc | again;
+}
+
 // The song with the cursor's sound every 20 frames, for a clock outside (`time`): off, then on; the difference is the mod's.
 static int playFor(const uint8_t* rom, long romLen, int id, int frames, int on) {
   Side s;
@@ -807,7 +898,8 @@ int CtKeepMusicCheck(const uint8_t* rom, long romLen, int argc, char** argv) {
   if (!strcmp(what, "files")) return checkFiles(rom, romLen, argc, argv);
   if (!strcmp(what, "effecttone") && argc >= 3) return checkEffectTone(rom, romLen, atoi(argv[1]) & 255, atof(argv[2]));
   if (!strcmp(what, "effectfiles")) return checkEffectFiles(rom, romLen, argc, argv);
+  if (!strcmp(what, "songfiles") && argc >= 2) return checkSongFiles(rom, romLen, argv[1]);
   if (!strcmp(what, "play") && argc >= 4) return playFor(rom, romLen, (int)strtol(argv[1], NULL, 16), atoi(argv[2]), atoi(argv[3]));
-  fprintf(stderr, "usage: ct.exe --keepmusic song <id> <frames> <from> <fxfrom> [seed=] [save=] [change=] | effects | over <id> <frames> [seed=] [save=] | instant <id> <id2> <frames> [seed=] [save=] | sets <id> <frames> [save=] | seam <id> <id2> <frames> | state | files [save=] | effectfiles [save=] | effecttone <effect> <hz> [save=] | play <id> <frames> <0|1>\n");
+  fprintf(stderr, "usage: ct.exe --keepmusic song <id> <frames> <from> <fxfrom> [seed=] [save=] [change=] | effects | over <id> <frames> [seed=] [save=] | instant <id> <id2> <frames> [seed=] [save=] | sets <id> <frames> [save=] | seam <id> <id2> <frames> | state | files [save=] | effectfiles [save=] | effecttone <effect> <hz> [save=] | songfiles <id>[,<id>] | play <id> <frames> <0|1>\n");
   return 2;
 }

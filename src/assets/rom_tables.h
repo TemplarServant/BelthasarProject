@@ -49,6 +49,7 @@
 #define ROM_TIME_GAUGE_NYBBLES      0x06F700   // C6:F700: time gauge picture, 0x400 bytes of nybbles
 #define ROM_WORLD_HEADER_PTRS       0x06FD00   // C6:FD00[world*2]: bank-C6 pointer to a world's data header
 #define ROM_WORLD_TRIGGER_PTRS      0x06FFC0   // C6:FFC0[header+15 * 3]: world trigger table packets
+#define ROM_WORLD_SCRIPT_PTRS       0x06FFE0   // C6:FFE0[header+16 * 3]: world event script packets
 
 // ---- bank C7 ----
 #define ROM_SND_COMMAND_MACROS      0x070A98L  // C7:0A98[(cmd & 0F)*4]: mailbox bytes sound commands 30-3F expand to

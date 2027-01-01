@@ -23,4 +23,12 @@ typedef struct CtSongFiles {
 // no sound, `forever` when it goes on until it is stopped (then the first 8 seconds). `each` returns 0 to stop. 1 = all done.
 typedef int (*CtEffectTake)(void* ctx, int battle, int id, int16_t* lr, long n, int forever);
 int CtEffectTakes(const char* data, CtEffectTake each, void* ctx);   // (audio/effect_takes.c)
+
+// One of the game's own songs played alone, as a file would hold it: from the moment a pack's file would start to the end of a pass.
+enum { CT_SONG_LOOPS = 1, CT_SONG_ENDS, CT_SONG_SILENT, CT_SONG_GOES_ON };   // (GOES_ON: it never comes round; a part of it that may)
+typedef struct CtSongTaken { int kind; int16_t* lr; long n, from; } CtSongTaken;   // stereo, `from`: where its loop starts (the loop's end is the file's)
+typedef struct CtSongTake CtSongTake;
+CtSongTake* CtSongTakeOpen(const char* data, int song);                  // (audio/song_takes.c) NULL: no sound or no data
+int  CtSongTakeStep(CtSongTake* t, int frames, CtSongTaken* out);        // some more of it: 1 there is more, 0 done (`out`), -1 no memory
+void CtSongTakeClose(CtSongTake* t);
 #endif

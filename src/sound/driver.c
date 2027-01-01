@@ -2923,6 +2923,29 @@ SndSongNow SndDrvSongNow(const SndDrv* d) {
   SndSongNow s = { m[D_NEXT], m[D_PLAYING], (uint8_t)(m[D_FLAGS] >> 4 & 1), (uint8_t)(m[D_FLAGS] & 1), (uint16_t)(m[A_FADE] | m[A_FADE + 1] << 8) };
   return s;
 }
+static uint64_t keyOf(uint64_t k, const uint8_t* p, int n) { while (n--) k = (k ^ *p++) * 0x100000001B3u; return k; }   // (FNV-1a)
+SndSongPlace SndDrvSongPlace(const SndDrv* d) {
+  const uint8_t* m = d->m; uint64_t k = 0xCBF29CE484222325u; SndSongPlace p;
+#define K(a, n) k = keyOf(k, m + (a), n)
+  for (int x = 0; x < 0x10; x += 2) {
+    if (!(m[D_PLAYING] >> (x >> 1) & 1)) continue;
+    static const uint16_t ONE[] = { D_CNT, P_VIB_DELAY, P_TREM_DELAY, P_PSLIDE, P_VIB_DEPTH, P_TREM_DEPTH, P_SWEEP, T_OCT, T_INSTR, T_EXPR, T_VOL + 1, T_PAN + 1,
+                                    T_VOL_N, T_PAN_N, T_VIB_RATE, T_TREM_RATE, T_SWEEP_RATE, T_PSLIDE_N, T_TRANSPOSE, T_TUNE, T_TUNE + 1, T_FINE, T_NOTE, T_ADSR, T_ADSR + 1 };
+    k = (k ^ (uint64_t)x) * 0x100000001B3u;
+    K(D_TRK_PTR + x, 2);
+    for (size_t i = 0; i < sizeof ONE / sizeof *ONE; i++) K(ONE[i] + x, 1);
+  }
+  for (int i = 0; i < 8; i++) K(D_FIR + 1 + 2 * i, 1);
+  static const uint8_t SONG[] = { D_TEMPO + 1, D_TEMPO_N, D_MVOL, D_EVOL + 1, D_EVOL_N, D_PLAYING, D_EON_M, D_NON_M, D_PMON_M, D_TIE_M, D_SLUR_M, D_ROLL_M, D_NCK_M,
+                                  D_EFB + 1, D_FIR_N, D_EFB_N, D_PERC };
+  for (size_t i = 0; i < sizeof SONG; i++) K(SONG[i], 1);
+  p.heard = k;
+  for (int x = 0; x < 0x10; x += 2)                        // (four loops a track, a ring)
+    if (m[D_PLAYING] >> (x >> 1) & 1) { K(D_LOOP_SP + x, 1); K(T_LOOP_LEFT + 2 * x, 4); K(T_LOOP_PTR + 4 * x, 8); }
+#undef K
+  p.whole = k; p.ticks = m[D_TEMPO_ACC];
+  return p;
+}
 SndEffectNow SndDrvEffectNow(const SndDrv* d, int group) {
   const uint8_t* m = d->m; const int f = A_FADE + 2 + group * 2;
   SndEffectNow e = { (uint8_t)(m[D_SFX_VOICES] & (group ? 0x30 : 0xC0)), (uint8_t)(group ? 0 : m[D_SFXPITCH]), (uint8_t)(m[D_FLAGS] >> 4 & 1),
