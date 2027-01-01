@@ -66,6 +66,14 @@ extern uint8_t menuFontC2Buf[256 * 16];
 extern const uint8_t* menuFontC2;
 
 int tbConvert(const char* s, int len, char* out, int cap);
+// The accents a pack's words have (src/mods/textpack.c), which the game's font has not: a code of its own before the letter it
+// stands on, drawn with it and never counted. CT_MARKS: grave, acute, circumflex, tilde, diaeresis, ring, cedilla, caron. The
+// last code turns the letter upside down.
+#define CT_MARKS "gactdr,v"
+enum { CT_MARK_FIRST = 0x80, CT_MARK_TURNED = 0x88 };
+static inline int ctTextIsMark(int c) { return c >= CT_MARK_FIRST && c <= CT_MARK_TURNED; }
+int ctTextHas(int c);                                              // 1 = the font has the letter
+int ctTextWidth(const uint8_t* font, const char* s, int n);        // in points, as the box draws it
 int tbStripPauses(char* s, int len, int* pausePos, int* pauseArg, int* nPause, int* autoEnd);
 void fillBoxArenaRows(const uint8_t* mem, uint8_t* rows);
 int fillBoxDyOf(int top, int h);   // the lines a box at `top`, `h` lines tall, is lowered by (0 with the mod off)

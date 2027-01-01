@@ -6,6 +6,7 @@
 #include "artmap.h"
 #include "artpack.h"
 #include "soundpack.h"
+#include "textpack.h"
 #include "touchpad.h"
 #include "imgui.h"
 #include "backends/imgui_impl_sdl2.h"
@@ -184,6 +185,8 @@ static void artPackRows(CtSettings* s) {
     if (st[0]) ImGui::TextWrapped("%s", st);
     CtSoundPackStatus(st, sizeof st);
     if (st[0]) ImGui::TextWrapped("%s", st);
+    CtTextPackStatus(st, sizeof st);
+    if (st[0]) ImGui::TextWrapped("%s", st);
   }
   if (note[0]) ImGui::TextWrapped("%s", note);
   ImGui::PopStyleColor();
@@ -204,6 +207,12 @@ static void artPackRows(CtSettings* s) {
     ImGui::SetTooltip("For sound artists: every effect from your own copy of the game as a WAV file, written to\n"
                       "\"packs/original/sfx\" with a list of them. The game stops for some seconds meanwhile. A file that\n"
                       "is there already is left as it is.");
+  ImGui::SameLine();
+  if (ImGui::Button("Export the dialogue")) made = CtTextsExport("packs/original", &kept);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("For translators and writers: every dialogue of the places from your own copy of the game, written to\n"
+                      "\"packs/original/texts\" as files to edit, each box with the places that show it. In a pack, the words\n"
+                      "you change are shown in place of the game's; its timing stays. A file that is there is left as it is.");
   if (made != -2) {
     if (made < 0) snprintf(wrote, sizeof wrote, "The files could not be written.");
     else if (kept) snprintf(wrote, sizeof wrote, "%d written, %d were there already.", made, kept);

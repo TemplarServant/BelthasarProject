@@ -16,6 +16,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   docs/ART_PACKS.md.
 - A pack can hold sound effects too: a WAV file for each of the game's 379, outside the fights and in them. *Export the sound effects*, in
   the options, writes the game's own to start from, with a list.
+- A pack can hold the dialogue: text files shown in the game's boxes in place of its words, with accented letters, in the time the
+  game's own take. *Export the dialogue*, in the options, writes the game's 4,341 boxes to start from.
 
 ### Audio
 - With *The music keeps its voices* on, the music could lose a few notes when the game asked again for the song already playing.

@@ -1,10 +1,10 @@
 # Packs
 
-A pack is a folder of pictures, songs and sound effects that Belthasar shows and plays in place of the game's own. It is a mod: with no pack chosen
+A pack is a folder of pictures, songs, sound effects and words that Belthasar shows and plays in place of the game's own. It is a mod: with no pack chosen
 nothing of it runs, and the game itself does not change with one. Today a pack can hold the **figures of the field**
 (the party, the townspeople, the enemies walking about), the **combatants of a fight**, which are the same figures, and the
 **scenery** both stand in, at up to four times the original resolution. The figures may have as many colours as you like. It can hold
-**songs** and **sound effects** too ("The songs" and "The sound effects" below), with pictures or without.
+**songs**, **sound effects** and the **dialogue** too ("The songs", "The sound effects" and "The dialogue" below), with pictures or without.
 
 ## For players
 
@@ -165,7 +165,7 @@ The game does not know of the file: it goes on playing its own song unheard, and
 original's. So a recording of about the same length and pace fits best where the picture follows the music (the opening, the ending),
 and a song the game sends to another part of itself by a command does not follow it: the file goes on.
 
-A pack with songs or effects and no pictures needs no `pack.ini`. Do not pass on recordings of the game's own music, nor of anyone
+A pack with songs, effects or dialogue and no pictures needs no `pack.ini`. Do not pass on recordings of the game's own music, nor of anyone
 else's you have no right to share.
 
 ## The sound effects
@@ -191,6 +191,39 @@ packs/<name>/sfx/battle/<effect>.wav   e.g. sfx/battle/042.wav    (in the fights
 
 The exported effects are the game's own sounds: they are for your work, not for passing on.
 
+## The dialogue
+
+```
+packs/<name>/texts/<table>.txt         e.g. texts/18D000.txt      (the boxes of one of the game's 26 tables)
+```
+
+- **To start**: F1, tab *Video*, *Export the dialogue* writes the game's own, 4,341 boxes, to `packs/original/texts`. (From a command
+  line: `Belthasar --texts-export <folder>`.) Copy a file to your pack and change the words; delete the boxes you do not change, or
+  leave them. A box that is not in the pack stays the game's.
+- **A file** is plain text, saved as UTF-8:
+
+```
+# 221                               a remark: the places that show the box
+[002]                               the box's number in the table; keep it
+{marle}: There!                     the first page's lines, four at most
+   There it is!
+---                                 the next page
+{crono}, look!
+```
+
+- **Names and numbers** the game fills in: `{crono}` `{marle}` `{lucca}` `{robo}` `{frog}` `{ayla}` `{magus}`, as the player named them;
+  `{first}` `{second}` `{third}`, the party's; `{hero}`, `{epoch}`, `{item}`, `{number1}` to `{number3}`.
+- **Letters**: the game's font, and over its letters the grave, the acute, the circumflex, the tilde, the diaeresis, the ring, the
+  caron and the cedilla: á à â ã ä å č ç ñ; also ¡ and ¿. Other alphabets are not drawn.
+- **A line** holds 240 points, about 40 letters. Lines are not broken for you.
+- **The pages stay the game's**: as many, in the same order, because the scene goes on with its own text: a page of yours types in the time
+  the game's takes, faster if it is longer. A page too many is never shown; for a page missing, the game's own appears.
+- **A choice**: each answer stays on its line, with the six spaces before it, where the hand points.
+- `Belthasar --pack-check <folder>` names every line that would be cut or not shown, with its file and number.
+
+The words of the menus, of the fights and of the overworld, and the names of items, techs and enemies, are not read from a pack yet.
+The exported dialogue is the game's own: it is for your work, not for passing on.
+
 ## How it works
 
 `src/mods/artpack.c` reads the packs (`src/mods/png.c` the pictures), `src/app/field_hd.c` (`src/app/battle_hd.c` in a fight) decides which
@@ -201,6 +234,7 @@ took, once with the pack's art and once with the game's; where the finished fram
 picture takes the first. `tools/artmap_check.py` is its check. The songs: `src/mods/soundpack.c` reads the files, and `src/sound/keep_music.c` puts
 them in place of the second sound machine, which plays the game's song beside the one the game talks to (`tools/song_pack_check.py`,
 `ct.exe --keepmusic files`). The effects are read there too and take the place of the first machine's voices that play them,
-which go on unheard; `src/audio/effect_takes.c` plays the game's own one by one and `src/mods/effects_export.c` writes them (`ct.exe --keepmusic effectfiles`). `tools/artpack_check.py` is the check of the figures:
+which go on unheard; `src/audio/effect_takes.c` plays the game's own one by one and `src/mods/effects_export.c` writes them (`ct.exe --keepmusic effectfiles`). The dialogue: `src/mods/textpack.c` changes the words of the box after the
+game has laid it out and before it is drawn (`tools/text_pack_check.py`). `tools/artpack_check.py` is the check of the figures:
 a pack of the game's own art has to give the plain game's picture, saved in either way; a pack of random pixels has to land
 each of them in its place; colours of their own, clear parts and changed palettes are held to the rules above.

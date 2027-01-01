@@ -276,6 +276,11 @@ static void namesKnow(const CtAssets* a) {
     }
   }
 }
+const char* CtMapArtPlace(const CtAssets* a, int loc) {
+  static const uint8_t* known;
+  if (known != a->data) { namesKnow(a); known = a->data; }
+  return loc >= 0 && loc < LOCATIONS ? s_name[loc] : "";
+}
 static int closeFile(FILE* f, int ok, const char* path) {  // (a cut one would stay: an export leaves what is there)
   if (f && fclose(f)) ok = 0;
   if (f && !ok) ctArtGone(path);

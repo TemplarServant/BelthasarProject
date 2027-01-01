@@ -115,6 +115,54 @@ static int cDrawGlyph(uint8_t* fb, const uint8_t* font, int gi, int x, int y, co
 static int wordW(const uint8_t* font, const char* s, int i, int j) {
   int w = 0; for (int k = i; k < j; k++) { int g = cGlyph((unsigned char)s[k]); w += g < 0 ? 5 : cGlyphW(font, g); } return w;
 }
+int ctTextHas(int c) { return cGlyph(c) >= 0; }
+int ctTextWidth(const uint8_t* font, const char* s, int n) {
+  int w = 0;
+  for (int i = 0; i < n; i++) {
+    const int c = (unsigned char)s[i];
+    if (!ctTextIsMark(c)) w += c == ' ' || c == TB_IND ? 4 : cGlyph(c) < 0 ? 5 : cGlyphW(font, cGlyph(c));
+  }
+  return w;
+}
+// A letter with its accent, or turned (host_text.h CT_MARKS): the accent over the letter's first row, in the letter's own tones,
+// a row between them; an i gives its dot up.
+static int drawMarked(uint8_t* fb, const uint8_t* font, int c, int mark, int x, int y, const CtFramePalette* pal) {
+  static const char* const SHAPE[8][2] = { { "3..", ".33" }, { "..3", "33." }, { ".33.", "3..3" }, { ".3.3", "3.3." }, { "3.3", "3.3" }, { "33", "33" },
+                                           { ".3", "33" }, { "3..3", ".33." } };
+  static uint8_t own[FONT_GLYPHS + 48 * FONT_GLYPHS];
+  const int gi = cGlyph(c);
+  if (gi < 0) return cDrawGlyph(fb, font, gi, x, y, pal);
+  int px[16][12] = { { 0 } }, top = -1;                      // (rows -4 to 11)
+  const uint8_t* g = font + FONT_GLYPHS + gi * 48;
+  for (int r = 0; r < 12; r++) for (int k = 0; k < 12; k++) {
+    const int v = (((g[r * 4] | g[r * 4 + 1] << 8) >> (11 - k)) & 1) | ((((g[r * 4 + 2] | g[r * 4 + 3] << 8) >> (11 - k)) & 1) << 1);
+    if (mark == CT_MARK_TURNED) { if (r < 10 && k < cGlyphW(font, gi)) px[4 + 9 - r][cGlyphW(font, gi) - 1 - k] = v; continue; }
+    if ((c == 'i' || c == 'j') && r < 2) continue;
+    px[4 + r][k] = v;
+    if (v == 3 && top < 0) top = r;
+  }
+  if (mark != CT_MARK_TURNED) {
+    const char* const* s = SHAPE[mark - CT_MARK_FIRST]; const int w = (int)strlen(s[0]), under = s == SHAPE[6];
+    const int left = (cGlyphW(font, gi) - 1 - w + 1) / 2, at = 4 + (under ? 8 : top - 3);
+    for (int pass = 0; pass < 2; pass++)                     // (the shadow first, one point right and down)
+      for (int r = 0; r < 2; r++) for (int k = 0; k < w; k++)
+        if (s[r][k] == '3') {
+          const int Y = at + r + !pass, X = left + k + !pass;
+          if (Y >= 0 && Y < 16 && X >= 0 && X < 12 && (pass || !px[Y][X])) px[Y][X] = pass ? 3 : 1;
+        }
+  }
+  for (int half = 0; half < 2; half++) {                     // (the sixteen rows as two letters of the font's form)
+    uint8_t* to = own + FONT_GLYPHS;
+    memset(to, 0, 48);
+    for (int r = 0; r < 8; r++) for (int k = 0; k < 12; k++) {
+      const int v = px[half * 8 + r][k], b = 11 - k;
+      if (v & 1) to[r * 4 + (b >> 3)] |= (uint8_t)(1 << (b & 7));
+      if (v & 2) to[r * 4 + 2 + (b >> 3)] |= (uint8_t)(1 << (b & 7));
+    }
+    cDrawGlyph(fb, own, 0, x, y - 4 + half * 8, pal);
+  }
+  return cGlyphW(font, gi);
+}
 // The dialogue box: full width, 72 px tall, at the top or the bottom by the script's opcode; four 16 px lines a page,
 // and a page clears (the typewriter C0/2126, line cursor $0131). disasm/notes/textbox.md.
 const uint8_t* menuFont;   // (CT_ASSET_MENUFONT, below: the decision hand's characters, drawTextBox)
@@ -409,14 +457,17 @@ static void drawTbSlots(uint8_t* fb, const uint8_t* font, const CtFrameTextBox* 
   if (!tbBg3Clip(tb)) return;
   for (int k = 0; k < 4; k++) {
     if (pos[k] < 0 || n[k] <= 0) continue;
-    int x = TB_X0, y = top + TB_TEXTY + k * TB_LINEH, shown = 0;
+    int x = TB_X0, y = top + TB_TEXTY + k * TB_LINEH, shown = 0, mark = 0;
     for (int i = pos[k]; i < len && shown < n[k]; i++) {
       char c = s[i];
+      if (ctTextIsMark((unsigned char)c)) { mark = (unsigned char)c; continue; }
       if (c == '\n' || TB_PGBRK(c)) break;
       if (c == TB_IND) { x += 4; continue; }       // the break token's indent: drawn, never counted
       if (c == ' ') { x += 4; shown++; continue; }
-      x += cDrawGlyph(fb, font, cGlyph((unsigned char)c), x, y, tb->pal);
-      shown++;
+      const int y0 = tbClipY0;                     // (an accent over the first line stands above the text's own rows)
+      if (mark && tb->band >= CT_TB_OPEN && y0 > top + 4) tbClipY0 = top + 4;
+      x += mark ? drawMarked(fb, font, (unsigned char)c, mark, x, y, tb->pal) : cDrawGlyph(fb, font, cGlyph((unsigned char)c), x, y, tb->pal);
+      tbClipY0 = y0; shown++; mark = 0;
     }
   }
   tbClipY0 = -1; tbClipY1 = 1 << 30;

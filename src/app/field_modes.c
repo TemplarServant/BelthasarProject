@@ -13,6 +13,7 @@
 #include "artpack.h"     // art packs (a mod)
 #include "artmap.h"      // ...their scenery
 #include "soundpack.h"   // ...their songs
+#include "textpack.h"    // ...their dialogue
 #include "tables/ow_gullmap.h" // ROM tile -> captured gull atlas slot
 #include "menu.h"
 #include "menu_cost.h"         // the menu open's NMI-off stretch, priced
@@ -462,11 +463,12 @@ static int artRange(const char* s, int* lo, int* hi) {    // <n> or <n>-<n>
   return !*end && *lo >= 0 && *hi >= *lo;
 }
 int fieldModeArt(int argc, char** argv) {
-  int at = 0, check = 0, map = 0, effects = 0;
+  int at = 0, check = 0, map = 0, effects = 0, texts = 0;
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--assets") && i + 1 < argc) CtArtData(argv[++i]);
     else if (!at && !strcmp(argv[i], "--art-export-map")) at = i, map = 1;
     else if (!at && !strcmp(argv[i], "--effects-export")) at = i, effects = 1;
+    else if (!at && !strcmp(argv[i], "--texts-export")) at = i, texts = 1;
     else if (!at && (!strcmp(argv[i], "--art-export") || !strcmp(argv[i], "--art-check") || !strcmp(argv[i], "--pack-check"))) { at = i; check = !!strstr(argv[i], "-check"); }
   }
   if (!at) return -1;
@@ -484,15 +486,20 @@ int fieldModeArt(int argc, char** argv) {
     if (made >= 0) printf("sound pack: %s: %d effects written, %d already there left as they are\n", arg[0], made, kept);
     return made < 0;
   }
-  if (effects) ok = 0;
+  if (texts && n == 1 && arg[0][0]) {
+    int kept; const int made = CtTextsExport(arg[0], &kept);
+    if (made >= 0) printf("text pack: %s: %d boxes of dialogue written, %d in files already there left as they are\n", arg[0], made, kept);
+    return made < 0;
+  }
+  if (effects || texts) ok = 0;
   if (!ok) {
     printf("art pack: --art-export <folder> [<sheet>[-<sheet>]] [<scale 1-4>], or --pack-check <folder>,\n"
            "art pack: or --art-export-map <folder> location|sheet <n>[-<n>] [<scale 1-4>] [row <0-7>] (the scenery),\n"
-           "art pack: or --effects-export <folder> (the sound effects)\n");
+           "art pack: or --effects-export <folder> (the sound effects), or --texts-export <folder> (the dialogue)\n");
     return 2;
   }
   if (check) {
-    const int bad = CtArtCheck(arg[0]), songs = bad < 0 ? 0 : CtSoundPackCheck(arg[0]);
+    const int bad = CtArtCheck(arg[0]), songs = bad < 0 ? 0 : CtSoundPackCheck(arg[0]) + CtTextPackCheck(arg[0]);
     return bad < 0 || (CtMapArtIn(arg[0]) && CtMapArtCheck(arg[0])) || bad || songs;
   }
   int kept; const int made = map ? CtMapArtExport(arg[0], byLocation, lo, hi, scale, row, &kept) : CtArtExport(arg[0], lo, hi, scale, &kept);

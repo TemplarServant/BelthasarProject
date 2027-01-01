@@ -261,6 +261,7 @@ says beside the name what it does and where the cartridge keeps it.
 | `artpack.c` | Mods: the art packs, folders of pictures shown in place of the game's own: the packs there are, the pictures of the one that is on, and the export of the game's art as a pack ([ART_PACKS.md](ART_PACKS.md)). |
 | `soundpack.c` | Mods: a pack's songs and sound effects, WAV files heard in place of the game's own: found, read as they play and brought to the sound processor's rate ([ART_PACKS.md](ART_PACKS.md)). |
 | `effects_export.c` | Mods: the game's own sound effects written out as a pack's. |
+| `textpack.c` | Mods: a pack's dialogue, drawn in the game's boxes in place of its own; the game's written out. |
 | `artmap.c` | Mods: the art packs' part for the scenery: a sheet a graphics packet, read, checked and exported, with the lists of the locations and palette rows that use each ([ART_PACKS.md](ART_PACKS.md)). |
 | `maphd.c` | Mods: the scenery of an art pack on the enlarged picture, where the frame still shows the map; the layers' rows for the frames between. |
 | `png.c` | The art packs' pictures: PNG files read, those of up to 16 colours written, with no library. |
