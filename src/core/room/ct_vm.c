@@ -292,7 +292,8 @@ static int g_initLastOp = -1;   // C0/5906 TXY: the offset of the last op the in
 // host's copy of his position (the host's px / py) follows the ROM's only storage before its next step.
 // The lead's step not yet in his words: C0/881E leaves it in $1D32 / $1D33 and C0/A810 adds it after the event pass, so all
 // that runs between, a pass parked in a song's upload for frames included, reads $1800 / $1880,X without it.
-static int g_leadHeld /* his object + 1; 0 = none */; static double g_leadHeldX, g_leadHeldY;
+static int g_leadHeld;   // his object + 1; 0 = none
+static double g_leadHeldX, g_leadHeldY;
 static int g_leadPlaceSeq = 0;
 int CtSceneLeadPlaceSeq(void) { return g_leadPlaceSeq; }
 // The object pass's CPU time: while a location load runs its scripts' init (C0/5709) and obj0's slot 1 (C0/595C), every
@@ -302,7 +303,8 @@ int CtSceneLeadPlaceSeq(void) { return g_leadPlaceSeq; }
 static int gOpCostOn = 0, gOpCostMode = 0;
 void CtSceneLoadOpsPriced(int on) { gOpCostMode = on ? 1 : 0; }
 static const char* gOpCostWhy = NULL;
-static long gOpCostSum = 0; static int gOpCostN = 0;   // (the ops' share and count, for CT_LOADCOST)
+static long gOpCostSum = 0;
+static int gOpCostN = 0;   // (the ops' share and count, for CT_LOADCOST)
 static void vmOpCost(Mem* m, const uint8_t* B, int blen, int addr, int obj) {
   if (!gOpCostOn || !gRomImg) return;
   long c = CT_VM_DISPATCH + ct_vm_op_cycles(gRomImg, gRomImgLen, m->s, B, blen, addr, obj, &gOpCostWhy);
@@ -663,8 +665,10 @@ static void ctRingNote(Mem* m, int obj) {
   }
   if (g_leadTk != -1 && !g_folPushed) g_daRingPend = 1;   // (a push already made: this reset took its head)
 }
-static int g_leadDefer, g_leadDeferTick; static double g_leadDeferX, g_leadDeferY;   // a busy lead's step (below)
-static int g_leadFromOk, g_leadFromTick; static double g_leadFromX, g_leadFromY;
+static int g_leadDefer, g_leadDeferTick;
+static double g_leadDeferX, g_leadDeferY;   // a busy lead's step (below)
+static int g_leadFromOk, g_leadFromTick;
+static double g_leadFromX, g_leadFromY;
 int gVmTick;                        // trace timestamps (and the step origin's frame)
 // Every caller installs a function or program on the object (its IP moves). On the lead that also means his next visit
 // runs it, not his op B0, so no 3040 arm: until his B0 arms again the locked-control step has no ticket (CtSceneLeadInstalled).
@@ -2602,7 +2606,8 @@ void CtSceneBattleRemoveObj(CtScene* sc, int obj) {
 // Callers: C0/56C8 (the load), C0/0206 (the menu exit), C0/0330 (the battle return). obj0's own script state is
 // untouched (the saved CtSS restores it). Returns the frames its sound posts cost; its CPU time is priced op by op
 // (field_cost.c vm595C, ct_vm_op_cycles): -1 when no ROM image is attached, *why names a path the pricing misses.
-static long gSlot1Cyc = -1; static const char* gSlot1Why = NULL;
+static long gSlot1Cyc = -1;
+static const char* gSlot1Why = NULL;
 long CtSceneSlot1Cycles(const char** why) { if (why) *why = gSlot1Why; return gSlot1Cyc; }
 int CtSceneRunObj0Slot1(CtScene* sc, const char* site) {
   gSlot1Cyc = -1; gSlot1Why = NULL;
