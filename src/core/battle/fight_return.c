@@ -148,7 +148,7 @@ void fieldBattleFinish(CtScene* vm, CtBattleHost* h, int* gameOver) {
     } else {
       // Game over: the defeat path C0/02A0 (disasm/notes/battle_gameover_reboot.md): the world keeps ticking (JSR C0/00EB)
       // until a button edge on $00F6/$00F0, the brightness ramps down a step a frame (DEC $19), then C0/0B4E and BRL
-      // ->000E. Stages (a) and (b) are in the main loop below (goPhase); (c)'s gap is noted there.
+      // ->000E. Stages (a) and (b) are in the main loop (roomDefeatStep); (c)'s gap is noted there.
       printf("battle: GAME OVER (party defeated, $2A1F bit5 clear) -- C0/02A0 defeat sequence\n");
       if (gameOver) *gameOver = 1;
     }

@@ -440,9 +440,11 @@ The sound effects and their export, the first of the packs in between, are in to
 (`src/sound/keep_music.c`), and the files of a pack have one source (`src/mods/artfile.c`).
 Step 5: about 770 instruction codes and sub-codes and about 240 ROM offsets by name, each with what it does; the same compiled code file by
 file. Left as numbers: 16-bit addresses inside a bank given to a helper (`owRomW`, `E4W`), and the codes in the Python tools.
-Step 6 is in progress, thirteen of its fifteen parts in: the lead's collision, the room's map, its VRAM image and its interrupt, the doors, chests and
-exits, the pad latch, the menus' input, sounds and tilemap buffers, a fight's start and return, and the world map's load, costs and run are in `src/core`.
-Left: how a menu opens, runs and closes; the room loop's small rules.
+Step 6: the lead's step and collision, the room's map, its VRAM image and its interrupt, the doors, chests and
+exits, the pad latch, the menus' input, sounds, tilemap buffers, opening and closing, the pause, the defeat and the
+room's entry, a fight's start and return, and the world map's load, costs and run are in `src/core`. Left in the host:
+who may act in a frame (the gates of `field.c`'s loop, step 9), the gate warp's flow-only machine (a diagnostic), and the
+black frames of a pending load (step 7).
 
 The packs go between: sound effects and the exports after 4, texts after 10, the techs' art after 11.
 

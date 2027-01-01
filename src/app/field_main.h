@@ -19,6 +19,10 @@ typedef struct Snes Snes;   // (the oracle beside the game, a check: field_lock.
 #include <stdint.h>
 #include "world_run.h"
 #include "menu_session.h"
+#include "lead_step.h"
+#include "room_loop.h"
+#include "room_pause.h"
+#include "timing_rule.h"   // CT_LOAD_FRAME_CYCLES
 // Which bake the scene handle's last CtFieldSceneBake was (scene.c): a count every successful bake of every handle
 // moves on (0 = none yet), so a borrowed pointer into the bake's planes (frame.h CtFrameMap) can say which bake it is
 // from. Declared here, not in scene.h: scene.h is in the oracle's source closure (tools/playthrough.py), and a port-only
@@ -65,6 +69,9 @@ typedef struct FieldMain {
   const char *loadStatePath;
   int battleTest;
   int menuTest;
+  CtDefeat defeat;                // a lost fight's way to the reset (room_loop.h)
+  CtLeaving leaving;              // op 0xFF's fade before the program it jumps to
+  CtLead lead;                    // the one the player walks: where, which way, this frame's step (lead_step.h)
   CtMenuSession menu;             // the menu that is open: where its hands stand, its tasks (menu_session.h)
   const char *btWramPath;
   uint8_t *btWram;
@@ -114,8 +121,6 @@ typedef struct FieldMain {
   int running;
   int frameNo;
   int gameOver;
-  int goPhase;
-  int goBri;
   int battlePhase;
   CtBattleHost liveHost;
   int battleReturnHold;
@@ -180,7 +185,6 @@ typedef struct FieldMain {
   int gwCtr;
   int gwOp;
   int gwLoop;
-  int ffPro;
   int GW_SETUP;
   int loadFadeF0;
   int loadRamp;
@@ -279,7 +283,6 @@ typedef struct FieldMain {
   int rebootLoaded;
   int stageExit;
   int ldrArg;
-  int ffGo;
   int gwId;
   int seqId;
   int atbGate;
@@ -295,19 +298,8 @@ typedef struct FieldMain {
   const uint8_t *dbx;
   int decSt;
   int tbWaiting;
-  int prun;
   int leadBusy;
   int ctlLocked;
-  int cdx;
-  int cdy;
-  int crun;
-  int camReqX;
-  int camReqY;
-  int leadStartX;
-  int leadStartY;
-  double doorFromX;
-  double doorFromY;
-  int touchSeq0;
   int e5Tick;
   int layerMoved;
   int bgDirty;
@@ -339,10 +331,6 @@ typedef struct FieldMain {
   int defeatHold;
   int battleCompose;
   int fgSkipped;
-  double px;
-  double py;
-  int pz;
-  int pfac;
   int nameId;
   Field f;
   CtPresentConfig pc;
@@ -352,9 +340,6 @@ typedef struct FieldMain {
   SDL_Event e;
   uint8_t *s7;
   const uint8_t *bx;
-  int dx;
-  int dy;
-  int moved;
   int cw;
   int ch;
   int oy[80];
@@ -392,7 +377,6 @@ extern FieldSaveBlock mSave;
 #define MENU_RIBBON() (!MENU_VIA_C8() && !fm->menu.exchOn)
 #define FIGHT_IRQ_LINE 211
 #define CT_TALL_HMAX 448                         // the display's picture's lines at most (hostDisplayPic: under 2 x 224)
-#define CT_LOAD_FRAME_CYCLES 346888
 #define CT_OW_LOAD_REST  3087224L   /* 8.90 load frames, measured on world 0 */
 // The shared reboot's at-black pend from $0100-$0104 (C0/0000 -> C0/005D -> C0/0066 `LDX $0100`): main()'s reboots and
 // a native stage's end frame. Needs `fm` in scope.

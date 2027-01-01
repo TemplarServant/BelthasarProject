@@ -1,5 +1,6 @@
 // world_cost.c - the CPU cost of bank C2's NMI-off stretches (world_cost.h).
 #include "world_cost.h"
+#include "world_run.h"
 #include "romview.h"
 #include "lz.h"
 #include "battle.h"     // CtBattleRom
@@ -33,5 +34,15 @@ long owMapLzCycles(const uint8_t* rom, size_t rl, int world) {
     unsigned src = (unsigned)CtRomByte(rom, 0x400000L, (long)(e)) | ((unsigned)CtRomByte(rom, 0x400000L, (long)(e + 1)) << 8) | ((unsigned)CtRomByte(rom, 0x400000L, (long)(e + 2)) << 16);
     cyc += ct_lz_rom_cycles(rom, rl, ct_lz_hirom_offset(src), 1);
   }
+  return cyc;
+}
+
+// The way back from a menu (C2/2556 -> C2/2E72 -> C2/03EF -> C2/2C93): menu_shell_timing.md 3.3.
+#define CT_OW_RETURN_REST 964078L
+long worldReturnCycles(int world) {
+  long rl = 0, cyc = 0; const uint8_t* rimg = CtBattleRom(&rl);
+  cyc += WORLD_STASH_CYCLES;
+  if (rimg) cyc += ct_lz_world_return_cost(rimg, (size_t)rl, world, NULL);
+  cyc += CT_OW_RETURN_REST;
   return cyc;
 }

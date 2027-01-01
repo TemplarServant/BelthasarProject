@@ -127,11 +127,11 @@ void fieldAudioFrame(FieldMain* fm, Field* fq) {
       int owLoad = g_owExitPosted && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 3;
       int stLoad = g_stageRebootLoad && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 1;
       int dfLoad = g_dfRebootLoad && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 1;
-      // The title's opening the same way: the iteration that opens `FF 02` (the op's own fade over -- ffPro 2 -- or it
+      // The title's opening the same way: the iteration that opens `FF 02` (the op's own fade over -- the jump has come -- or it
       // jumped in its own frame) posts the driver reset and the song inside the NMI-off stretch that starts after the
       // vblank (TITLE_OPEN_AT, below at the open), so its slice is owed like a load's.
       int tlOpen = fq->vm && CtSceneSequence(fq->vm) == 2 && !fm->seqOpen &&
-                   (fm->ffPro == 2 || (fm->ffPro == 0 && !CtSceneFfFading(fq->vm)));
+                   (fm->leaving.step == LEAVE_BLACK || (fm->leaving.step == 0 && !CtSceneFfFading(fq->vm)));
       const int stKind = g_stageRebootLoad;     // 1 an overlay machine's END, 2 its teardown's, 3 the Gate warp's
       g_loadSpcLead = 0; g_owExitPosted = 0; g_stageRebootLoad = 0; g_dfRebootLoad = 0; g_titleOpenSpc = 0;
       // (A teardown's END -- kind 2 -- takes the plain END's lead: STAGE_TEARDOWN_SPC_LEAD was never applied -- the flag

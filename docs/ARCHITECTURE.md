@@ -85,7 +85,7 @@ says beside the name what it does and where the cartridge keeps it.
 |---|---|
 | `boot.c` | The reset path: native-mode entry and the boot register init. |
 | `plain_post.c` | A sound command the game posts and has served at once: the hook the program with a sound machine sets. |
-| `timing_rule.c` | Which parts of the timing rule are on: its measurement switches, read once. |
+| `timing_rule.c` | Which parts of the timing rule are on: its measurement switches, read once; the frame of a load in cycles and `CT_COSTBIAS`. |
 | `vwf.c` | Bank `$C2`'s proportional-text engine (`C2/57DF`, `C2/5823`). |
 
 ### `src/core/room`: a room
@@ -108,12 +108,16 @@ says beside the name what it does and where the cartridge keeps it.
 | `exits.c` | The room's exits: the cell the lead stepped on (`C0/9CAB`) and the destination asked for (`C0/9CF5`). |
 | `lead_collide.c` | The lead against the room: the planes of a tile (from WRAM or `CT_ASSET_COLLISION`), the tile fetch, the arrival's tile and the step through the controller `C0/881E` / `C0/8A6D` (`fieldPlayerCollide`). |
 | `collision.c` | Field tile collision and z-planes. |
+| `field_menu_save.c` | The room under a menu: what it puts away as one opens (`C0/011B`), how it comes back (`C0/01A5`, `C0/1A03`, `C0/286C`) and the black frames that takes. The picture's side of it is asked for through `CtFieldMenuReturn`. |
 | `pad_latch.c` | The controller as the game reads it: the NMI's latch `C2/84D2`, the menu's with the repeat's rate, the one that reads no pad. |
 | `player.c` | The lead's input-to-velocity controller (`C0/881E` and its helpers). |
 | `objslot.c` | The palette-effect record service (`FD/E39C`), one body shared by the field and the battle. |
 | `field_cost.c` | What the field's reload after a menu costs, priced from the ROM's control flow (`C0/01A5`, `C0/286C`). |
 | `room_irq.c` | What the room's screen interrupt does after the picture (`C0/ECCC`; a fight's `D1/FE97`): the decision's hand, a door's block or a chest's lid, the animated tiles. Who draws the room is told through `CtRoomIrqOut`. |
 | `room_map.c` | A room's map into WRAM and what stands on it: the tile packets, the image, header, cells and exit plane (`C0/A33B`), the palettes, the text window's gradient, the animated tiles, the doors already open, the object slots. |
+| `lead_step.c` | The one the player walks (`CtLead`): the direction and the run off the pad (`C0/88EE`), the step and the lead's own animation (`C0/881E`, `C0/9E84`), the step a script holds and the one the floor alone makes. |
+| `room_loop.c` | The ways into and out of the room's main loop: a fresh entry (`C0/286C`) and its ramp (`C0/2848`), the defeat (`C0/02A0`), the reboot's places (`C0/3B98`, `C0/3B4B`), op `0xFF`'s fade (`C0/3FBB`). |
+| `room_pause.c` | Start pauses the room (`C0/18DF`). |
 | `treasure.c` | The room's treasure chests: the records at `$F5:F000`, the opened bits, the chest plane and its pre-bump, the A button before a chest (`C0/1DF4`), the award's AddItem / AddGold and the `$DE:FF00` message. |
 | `vram_image.c` | The room's VRAM as the port holds it, and which of its words are known: the map's, the characters, BG3's plane. |
 | `window_map.c` | The text window's two tilemaps: its frame's rows (`C0/29F7`), its text's (`C0/2B78`), and their upload. |
@@ -147,6 +151,7 @@ says beside the name what it does and where the cartridge keeps it.
 |---|---|
 | `menu.c` | The X-menu screens. `menu_priv.h` declares what it shares with the `menu_*.c` files split out of it. |
 | `menu_input.c`, `menu_equip_input.c`, `menu_item_input.c`, `menu_tech_input.c`, `menu_save_input.c`, `menu_loader_input.c` | What the buttons do in the menus: the ribbon and every screen's cursor, then the larger screens one a file. They move the open menu (`CtMenuSession`, `menu_session.h`) and ask the program around them for the battery through `CtMenuInput`. |
+| `menu_run.c` | How a menu opens, goes on and closes: the frames before its first picture (S0, P) and what each builds, what runs in every frame whatever the screen, the party's figures, the end of the visit. |
 | `menu_sfx.c` | The menus' sounds: the stager `C2/EB03` and its throttle, the open's five commands `C2/8096`, the naming screen's and the in-game menu's posts; the scrollbar seeds and the string slot that go with them. |
 | `menu_shop.c` | The shop (menu mode 2, screen `$0C`): buy, sell, the quantity windows and the equip sub-mode, and the fill of its frame part (`CtMenuShopFill`). |
 | `menu_panel_poses.c` | The members' poses in the panels of the Item and the Tech screens (weak below a part of the HP). |
@@ -165,7 +170,7 @@ says beside the name what it does and where the cartridge keeps it.
 | File | Role |
 |---|---|
 | `world.c` | The overworld: camera and scroll engine (bank `$C2`), mover, tilemap streaming, the ambient-object VM, party followers. |
-| `world_cost.c` | The CPU cost of bank `$C2`'s NMI-off stretches: the rebuild after a screen of its own, the map's packets. |
+| `world_cost.c` | The CPU cost of bank `$C2`'s NMI-off stretches: the rebuild after a screen of its own, the way back from a menu, the map's packets. |
 | `world_lead.c` | The lead's visit in the object pass (`C2/3404`): the pad on a cell, the step, the entrance. |
 | `world_load.c` | A world's load: its data into WRAM and VRAM, the party's sprites, the entry and its song, and the rebuild after a menu, the gauge or the map (`C2/2C93`). |
 | `world_run.c` | How the world map runs (`CtWorldRun`): its main loop's waits, the screens of its own -- the time gauge (`C2/261D`) and the map of the world (`C2/258D`) --, the memory a screen borrows, the end of the object pass, and the way out, to a location or another world. |
@@ -289,15 +294,15 @@ says beside the name what it does and where the cartridge keeps it.
 | `field_pad.c` | The field host's controller: the pad word (LakeSnes serial order), the keyboard, controller and touch screen as a pad under the player's bindings and the lockstep's input word (the pad latch is `src/core/room/pad_latch.c`'s), moved out of `field.c` unchanged. |
 | `field_snapshot.c` | The player's snapshot, F5 and F9: the scene's state file and the field's VRAM image. |
 | `field_lock.c` | The lockstep oracle inside Belthasar (CT_FIELDLOCK): its set-up, one oracle frame per engine frame with the CT_PROJECT comparisons and the verdict, plus a seed state's VRAM and SPC, moved out of `field.c` unchanged. |
-| `field_menu.c` | The X menu's phase 2 in the field host: the mode-1 shell frame and the open screen's draw (the input is `src/core/menu/menu_input.c`'s); `field_main.h` holds `FieldMain`, main()'s state, which they take. |
+| `field_menu.c` | The X menu's phase 2 in the field host: the mode-1 shell frame and the open screen's draw (the input is `src/core/menu/menu_input.c`'s, the frame's own steps `menu_run.c`'s); `field_main.h` holds `FieldMain`, main()'s state, which they take. |
 | `field_setup.c` | field.c main()'s setup: the option loop (`fieldParseArgs`), the asset and ROM-table reads, the seeds, the story flags, the audio and the window, the frame loop's starting state (`fieldStateInit`) and the probe modes, moved out of `field.c` unchanged. |
 | `field_tests.c` | field.c main()'s frame-loop blocks for the test drives: the --battletest end, the --menutest frame, the sprite test, the WRAM render and the overworld bootstrap, moved out of `field.c` unchanged. |
-| `field_menuloop.c` | field.c main()'s frame-loop blocks around the X menu: its sound count, the walk script, the menu open's and close's frames, a pending outcome and the menu's own frame, moved out of `field.c` unchanged; main()'s macros they use and the save block `mSave` are in `field_main.h`. |
+| `field_menuloop.c` | field.c main()'s frame-loop blocks around the X menu: its sound count, the walk script, the pictures and the sound waits of the menu's open and close (their rules are `src/core/menu/menu_run.c`'s and `src/core/room/field_menu_save.c`'s), a pending outcome; main()'s macros they use and the save block `mSave` are in `field_main.h`. |
 | `field_worldloop.c` | field.c main()'s world branch: the frame on the overworld (`fieldWorldFrame`) and its pass (`fieldWorldPassFrame`), moved out of `field.c` unchanged. |
 | `field_audioloop.c` | field.c main()'s frame-loop block for the sound (`fieldAudioFrame`): the frame's SPC slice and the sound posts and pacing around it, moved out of `field.c` unchanged. |
 | `field_bcompose.c` | field.c main()'s frame-loop block that draws a fight's picture (`fieldBattleCompose`): the arena, the combatants, the effects, the HUD and the boxes, moved out of `field.c` unchanged. |
 | `field_frameloop.c` | More of field.c main()'s frame-loop blocks: a fight's frame and its layers' drift, the text reveal, the picture, the gate warp, the play script, the debug keys, the selftest's end and a $C3 stage's frame (`fieldSeqFrame`), moved out of `field.c` unchanged. |
-| `field_flow.c` | field.c main()'s frame-loop blocks for the field's flow: the X press that opens the menu, a text box's open, the wide latch, a resume's end, the door, the move, the transfer consumer, the fades, a $C3 sequence's steps and the menu phase, moved out of `field.c` unchanged; the loads' and the title's SPC leads are in `field_flow.h`. |
+| `field_flow.c` | field.c main()'s frame-loop blocks for the field's flow: the X press that opens the menu, a text box's open, the wide latch, a resume's end, the door, when the lead may move, the transfer consumer, the fades, a $C3 sequence's steps and the menu phase, moved out of `field.c` unchanged; the loads' and the title's SPC leads are in `field_flow.h`. |
 | `field_nmi.c` | The last of field.c main()'s frame-loop blocks: the sprites' order and gather, a location change, the event poll, the decision and walk pipe frames, and the fight's and the field's NMI frames, moved out of `field.c` unchanged. |
 | `field_sound.c` | field.c's sound hooks: the location song's post (C0/1B53), the field's and a fight's sound posts and their SPC time, the cold init, the load's sound sink, the CT_LITTAPE / CT_CLKTAPE tapes, the race's sound hooks and a native stage's opening priced whole, moved out of `field.c` unchanged. |
 | `field_scene.c` | field.c's scene state helpers: a $C3 stage's picture and its wide/tall begin and end, the VRAM image's seed, its step as a menu opens and its dumps, the gate warp's buffers, the entry's tilemap fill and a fight's sound posts, moved out of `field.c` unchanged. |

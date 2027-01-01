@@ -159,7 +159,7 @@ static void fieldActorsFill(FieldMain* fm) {
   // boot script, has a single object.
   if (fm->f.vm && !CtScenePlayerLoaded(fm->f.vm)) { /* $0197 == 0x80: none */ }
   else if (!(fm->f.vm && CtSceneActorCount(fm->f.vm) > 1 && CtSceneActorHidden(fm->f.vm, fm->pObj))) {
-    fm->order[fm->n] = -1; fm->oy[fm->n] = (int)fm->py;                    // the player
+    fm->order[fm->n] = -1; fm->oy[fm->n] = (int)fm->lead.py;                    // the player
     fm->lay[fm->n] = (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) ? fieldPrioLayer(CtSceneActorPrio(fm->f.vm, fm->pObj)) : 1; fm->sten[fm->n] = 0; fm->n++;
   }
   // The depth is the ROM's draw list, not a Y sort (field_draw_list_order.md): C0/B2A5-B2C0 walks the bucket heads

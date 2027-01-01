@@ -99,8 +99,8 @@ void fieldLockOracleFrame(FieldMain* fm) {
       g_lockPrevX = w[0x1800 + lx] | (w[0x1801 + lx] << 8);
       g_lockPrevY = w[0x1880 + lx] | (w[0x1881 + lx] << 8);
       if (ox < 0) { ox = g_lockPrevX; oy = g_lockPrevY; }
-      fm->px = ox / 16.0; fm->py = oy / 16.0;
-      CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py);
+      fm->lead.px = ox / 16.0; fm->lead.py = oy / 16.0;
+      CtSceneSetActorPosF(fm->f.vm, L, fm->lead.px, fm->lead.py);
       CtVmWmaskExclude(0x7E1800 + (uint32_t)lx, 2);  // injected -> equal by construction
       CtVmWmaskExclude(0x7E1880 + (uint32_t)lx, 2);
     }
@@ -146,12 +146,12 @@ void fieldTalkFrame(FieldMain* fm) {
       // (#01C0 / #00C0 in 12.4), first hit from the highest index down. field_textbox_a_press.md,
       // field_action_probe.md.
       int nact = CtSceneActorCount(fm->f.vm);
-      int hit = CtSceneActionProbe(fm->f.vm, fm->pObj, fm->pfac);
+      int hit = CtSceneActionProbe(fm->f.vm, fm->pObj, fm->lead.facing);
       // The probe is geometry + the ROM's liveness gates ($0F00, $1100 bit 7, self). Whether the object has a
       // runnable fn1 is the invoke's business (C0/5AC5, CtSceneActivate declines), so an in-range object with
       // an empty fn1 absorbs the press, as on hardware.
       if (dbg.actDbg) {
-        fprintf(stderr, "[act f%d] player(%d,%d) face=%d -> hit=%d. candidates:\n", fm->frameNo, (int)fm->px, (int)fm->py, fm->pfac, hit);
+        fprintf(stderr, "[act f%d] player(%d,%d) face=%d -> hit=%d. candidates:\n", fm->frameNo, (int)fm->lead.px, (int)fm->lead.py, fm->lead.facing, hit);
         for (int i = 0; i < nact; i++) {
           if (i == fm->pObj || !CtSceneActorActivatable(fm->f.vm, i)) continue;
           int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, i, &pl, &sp, &ax, &ay, &fa);
@@ -161,14 +161,14 @@ void fieldTalkFrame(FieldMain* fm) {
       if (hit >= 0) {
         // Note: the NPC is not turned toward the player here. An NPC faces the player on talk only through
         // its script (op 0xA9/0xA8 in the activate response), in step with the animation it sets.
-        CtSceneActorSetFacing(fm->f.vm, fm->pObj, fm->pfac);    // sync the player's facing so the activate's op
+        CtSceneActorSetFacing(fm->f.vm, fm->pObj, fm->lead.facing);    // sync the player's facing so the activate's op
                                                  // 0x24 (GetPcFacing) reads it -- the bell minigame
                                                  // gates on facing==0 (north); stale facing = no start
         CtSceneActivate(fm->f.vm, hit);
       }
       // C0/1ADC BRL ->C0/1DF4, the treasure probe: the A handler's fall-through. The object probe's result
       // does not gate it (1AD3 BCC ->1ADC skips only the invoke), so it runs on every A press.
-      if (fm->f.vm) fieldTreasureProbe(CtSceneMem7E(fm->f.vm), CtSceneMemGlb(fm->f.vm), fm->scene, fm->px, fm->py, fm->pfac, fm->f.C.cw, fm->f.C.ch);
+      if (fm->f.vm) fieldTreasureProbe(CtSceneMem7E(fm->f.vm), CtSceneMemGlb(fm->f.vm), fm->scene, fm->lead.px, fm->lead.py, fm->lead.facing, fm->f.C.cw, fm->f.C.ch);
     }
   }
 }
@@ -432,7 +432,7 @@ void fieldStateRoundTrip(FieldMain* fm) {
   if (fm->f.vm && dbg.stateRound && fm->frameNo == atoi(dbg.stateRound)) {
     const char* sp = "ct_roundtrip.state";
     uint8_t* w7 = CtWramSys(fieldWram());
-    double plr[4] = { fm->px, fm->py, (double)fm->pz, (double)fm->pfac }, plr2[4] = { 0, 0, 0, 0 };
+    double plr[4] = { fm->lead.px, fm->lead.py, (double)fm->lead.plane, (double)fm->lead.facing }, plr2[4] = { 0, 0, 0, 0 };
     uint32_t f0 = ctFnv32(w7, 0x20000);
     int saved = fieldStateSave(fm->f.vm, sp, plr);
     for (int i = 0; i < 0x20000; i += 977) w7[i] ^= 0x5A;      // a coprime stride: every page poisoned
@@ -468,7 +468,7 @@ void fieldColdResetFrame(FieldMain* fm) {
       fm->pendHasFlags = 1; memcpy(fm->pendFlags, cw + 0x10000, 0x200);
       fm->fade = 1;
       printf("reboot: JML C0:0000 -> loc %03X tile(%d,%d) bits%02X\n", rl, rtx, rty, rb); }
-    fm->gameOver = 0; fm->goPhase = 0;
+    fm->gameOver = 0; fm->defeat.phase = 0;
   }
 }
 
@@ -649,7 +649,7 @@ void fieldLoaderFrame(FieldMain* fm) {
       { int ly = w[FV_PARTY_LEAD] | (w[FV_PARTY_LEAD + 1] << 8);         // C0/0CED JSR C0/011B first, as on every C8 arm: the lead's
         if (ly & 0x80) { w[MR_FIELD_LEAD_TILE_X] = w[(0x1801 + ly) & 0xFFFF]; w[MR_FIELD_LEAD_TILE_Y] = w[(0x1881 + ly) & 0xFFFF];   // tile and
                          w[MR_FIELD_LEAD_FACING] = w[(0x1600 + ly) & 0xFFFF]; }                                     // facing,
-        else { w[MR_FIELD_LEAD_TILE_X] = (uint8_t)((int)fm->px >> 4); w[MR_FIELD_LEAD_TILE_Y] = (uint8_t)((int)fm->py >> 4); w[MR_FIELD_LEAD_FACING] = (uint8_t)fm->pfac; } }
+        else { w[MR_FIELD_LEAD_TILE_X] = (uint8_t)((int)fm->lead.px >> 4); w[MR_FIELD_LEAD_TILE_Y] = (uint8_t)((int)fm->lead.py >> 4); w[MR_FIELD_LEAD_FACING] = (uint8_t)fm->lead.facing; } }
       CtMenuNewGameWipe(w, ctCharBase, (long)sizeof ctCharBase);
       w[0x10000 + 0x61] = 1;
       { uint8_t* sr = fieldSram(); sr[SR_GAME_FINISHED] = 0; sr[SR_NEXT_FILE_ID] = 0; }

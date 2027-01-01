@@ -175,7 +175,7 @@ void fieldLeadAnimFrame(FieldMain* fm) {
   // phase advance C0/C98A cycles on the class $1100 + timer $1601. Modes: 0 idle, 1 walk (C0/5614; a walk into a wall
   // keeps the cycle), 6 run ($00F8 bit 1, moving), 0x17 the run-into-wall head-shake (C0/A246), 0x21 the idle blink
   // (C0/A1F7). Mode 1 below plays the chosen anim by index. player_anim_9e84.md.
-  int am = 0, ai = 0, ail = 0, alp = 0, ast = 0, agen = 0, pfa = fm->pfac, pmv = (fm->dx != 0 || fm->dy != 0);
+  int am = 0, ai = 0, ail = 0, alp = 0, ast = 0, agen = 0, pfa = fm->lead.facing, pmv = (fm->lead.dx != 0 || fm->lead.dy != 0);
   // Use the script's anim for the lead PC whenever control is locked. The ROM's rule is $011F alone: the player
   // controller (C0/8833) drives the lead's $1680 only when control is active, so while locked the script's last-set
   // anim mode/frame holds, even between script beats; unlocking (E3 01) hands it back to the controller.
@@ -198,7 +198,7 @@ void fieldLeadAnimFrame(FieldMain* fm) {
         fm->pPlay.frame = 0; fm->pPlay.delay = 0;           //   ...only $1681,Y / $1601,Y are zeroed
       } else pwant = 0x1B;                          // 9EA1 BRL ->A254, k = $1B (ladder climb)
     } else
-    pwant = (fm->dx || fm->dy) ? (fm->prun ? (fm->moved ? 6 : 0x17) : 1)   // run: moving->run / blocked->headshake; walk->walk
+    pwant = (fm->lead.dx || fm->lead.dy) ? (fm->lead.running ? (fm->lead.moved ? 6 : 0x17) : 1)   // run: moving->run / blocked->headshake; walk->walk
                        : (fm->pBlink ? 0x21 : 0);               // idle -> blink after the random timer
     fm->pAnimMode = pwant;                              // the $1680 the 9EA4 arm holds on to
     am = 1; ai = pwant;                             // mode 1 = play anim `ai` directly (real frames+delays)
@@ -213,7 +213,7 @@ void fieldLeadAnimFrame(FieldMain* fm) {
   uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)leadSpr, &al);
   int done = 0;
   int pma = (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) ? CtSceneActorMoveAnim(fm->f.vm, fm->pObj) : 0;
-  int af = animTickActor(&fm->pPlay, an, al, am, ai, ail, alp, ast, agen, pmv, fm->prun, pma, pfa, &done);
+  int af = animTickActor(&fm->pPlay, an, al, am, ai, ail, alp, ast, agen, pmv, fm->lead.running, pma, pfa, &done);
   // The lead is drawn from $0F01,X, like every object: the drain's commit C0:CC17 writes the lead's $0F01,X as it
   // writes an NPC's. pPlay still runs: its `done` is the lead's anime-once completion. $FF = CAD9's "no frame yet".
   if (CtSceneFrameLegsOn() && fm->f.vm) {
@@ -253,7 +253,7 @@ void fieldSpriteOwnersFill(FieldMain* fm) {
       CtAnimShownPrio(o, &p0, &p1);
       const int tf = ((p0 >> 4) & 3) == 3, bf = ((p1 >> 4) & 3) == 3;
       if (lead) { if (dbg.pdbg) fprintf(stderr, "  player pos(%d,%d) footY=%d foottile=(%d,%d) tf=%d bf=%d\n",
-                                        (int)fm->px, (int)fm->py, (int)fm->py, (int)fm->px / 16, (int)fm->py / 16, tf, bf); }
+                                        (int)fm->lead.px, (int)fm->lead.py, (int)fm->lead.py, (int)fm->lead.px / 16, (int)fm->lead.py / 16, tf, bf); }
       else if (dbg.drawDbg) {
         int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
         const int pv = CtSceneActorPrio(fm->f.vm, o);
@@ -267,7 +267,7 @@ void fieldSpriteOwnersFill(FieldMain* fm) {
     }
     if (fm->objsHeld) continue;                            // (the kept entries have theirs: fieldNmiObjs)
     if (o < 0 || o >= CtSceneActorCount(fm->f.vm)) continue;
-    // (the lead too stands where the VM has him, the place his OAM entries carry -- fieldFrameObjsFill. fm->px / py part from
+    // (the lead too stands where the VM has him, the place his OAM entries carry -- fieldFrameObjsFill. fm->lead.px / py part from
     // it on the frame a script puts him elsewhere, and the record would hold him at two places.)
     int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
     const int k = g_objPlaces.n++;
@@ -369,7 +369,7 @@ void fieldWalkPipeFrame(FieldMain* fm) {
     // `S <path>`: the debug snapshot F5 writes (the scene + `<path>.apu`, the SPC), for `--loadstate`.
     while (fgets(buf, sizeof buf, stdin) && (buf[0] == 'P' || buf[0] == 'S')) {
       if (buf[0] == 'S') {
-        char sp[48] = { 0 }; double plr[4] = { fm->px, fm->py, (double)fm->pz, (double)fm->pfac };
+        char sp[48] = { 0 }; double plr[4] = { fm->lead.px, fm->lead.py, (double)fm->lead.plane, (double)fm->lead.facing };
         if (sscanf(buf + 1, "%47s", sp) == 1 && fm->f.vm) {
           int ok = fieldStateSave(fm->f.vm, sp, plr);
           if (ok && g_fieldAudio) { char na[64]; snprintf(na, sizeof na, "%s.apu", sp); CtAudioSaveState(g_fieldAudio, na); }
@@ -469,9 +469,9 @@ void fieldNmiFrame(FieldMain* fm) {
       printf("tileanim irq f%d fade %d bri %d pend %d $0100=%02X%02X $0112=%02X%02X $0117=%02X $010F=%02X $0153=%02X\n", fm->frameNo, fm->fade,
              (int)fm->fadeBri, fm->pendKind, bw[MR_FIELD_LOCATION + 1], bw[MR_FIELD_LOCATION], bw[FR_DEST_LOCATION + 1], bw[FR_DEST_LOCATION], bw[FR_TRANSFER_REQ], bw[FR_IRQ_SERVICE_OFF], bw[FR_HDMA_BUILD_FLAGS]); }
   // (Not while a $C3 program or the warp owns the machine: the field's C0/ECCC never runs there. C0/260E's waits before
-  // entry 5's JML are the field's frames. The jump's own frame (ffPro 2: C0/3FD3's C0/0B4E and the JML land before line
+  // entry 5's JML are the field's frames. The jump's own frame (LEAVE_BLACK: C0/3FD3's C0/0B4E and the JML land before line
   // 211) and a stage's reboot frame (`JML $C0:0000` -> C0/005D's C0/0B4E) have none either. field_bg_anim.md.)
-  const int irqStage = (fm->seqOpen > 0 && fm->e5TickFrame != fm->frameNo) || fm->gwPhase == 3 || fm->ffPro == 2 || fm->stageExit;
+  const int irqStage = (fm->seqOpen > 0 && fm->e5TickFrame != fm->frameNo) || fm->gwPhase == 3 || fm->leaving.step == LEAVE_BLACK || fm->stageExit;
   if (!dbg.noAnim && !irqLoad && !fm->fieldIrqLoadWas && !irqStage)
     fm->bgDirty |= fieldPicIrq(fm->f.sd, bw, fm->frameNo, FIELD_IRQ_ROOM);                  // C0/ECDB-ED08: the IRQ's `LDA $0153 / AND #01 / BNE`
   else if (dbg.noAnim && !irqLoad && !fm->fieldIrqLoadWas && !(bw[FR_IRQ_SERVICE_OFF] & 0x80) && !(bw[FR_HDMA_BUILD_FLAGS] & 0x01))

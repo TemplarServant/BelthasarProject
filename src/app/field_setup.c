@@ -107,9 +107,9 @@ void fieldStateInit(FieldMain* fm) {
   fm->ow.mainStall = 0; fm->ow.mainBusy = 0; fm->ow.exit3Pend = 0;
   fm->ow.enterCd = 0; fm->running = 1; fm->frameNo = fm->vehicleFrameBase;   // the overworld entry debounce (an A press held across an
   fm->gameOver = 0;                // battle outcome-1 with $2A1F bit5 clear -> the C0/02A0 defeat sequence
-  fm->goPhase = 0;                 //   0 = not in it; 1 = (a) awaiting a button edge, world still
+  fm->defeat.phase = 0;                 //   0 = not in it; 1 = (a) awaiting a button edge, world still
                                    //   ticking; 2 = (b) the screen fade, world still ticking
-  fm->goBri = 15;                  //   the $0119 analogue drained one step per frame during (b)
+  fm->defeat.bri = 15;                //   the $0119 analogue drained one step per frame during (b)
   // ---- Battle phase (op-0xD8 handoff -> JSL C1/0000) ----
   // While battlePhase != 0 the field's per-frame pipeline is skipped, but compose/present still runs: the ROM battle plays
   // on the live field map. One CtBattleTick a frame; on the end frame fieldBattleFinish runs (ack + C0/0283), so the
@@ -357,7 +357,7 @@ void fieldStateInit(FieldMain* fm) {
   // frame of the load hands the CPU 357368 - 10480 (DRAM refresh) master cycles (field_load_cost.md).
   fm->fade = 0; fm->fadeBri = 15;
   fm->gwPhase = 0; fm->gwCtr = 0; fm->gwOp = 0; fm->gwLoop = 0;   // op-0xFF $80-$8F gate warp (gate_warp_fd_family.md)
-  fm->ffPro = 0;         // op-0xFF < $90's own fade C0/3FC1-3FD1, ahead of either target: 1 = DECing, 2 = the jump's
+  fm->leaving.step = 0;         // op-0xFF < $90's own fade C0/3FC1-3FD1, ahead of either target: 1 = DECing, 2 = the jump's
                          //   frame (3FD3), 3 = over (or never ran: $0119 was 0 at the op) -- see the block before the warp
   fm->GW_SETUP = 113;      // FD/DB97's cost with NMI off, measured: the frames between the $0119
                                  // ramp reaching 0 and the effect counter's first 0, on both oracle
@@ -515,13 +515,13 @@ void fieldWorldCaptureStart(FieldMain* fm) {
 int fieldModeWalkTest(FieldMain* fm) {
   int dx = fm->walkDir == 'r' ? 1 : fm->walkDir == 'l' ? -1 : 0, dy = fm->walkDir == 'd' ? 1 : fm->walkDir == 'u' ? -1 : 0;
   int run = getenv("CT_RUN") != NULL;                                   // headless run test: CT_RUN=1
-  double sx0 = fm->px, sy0 = fm->py; int steps = 0;
+  double sx0 = fm->lead.px, sy0 = fm->lead.py; int steps = 0;
   for (int s = 0; s < 900; s++) {
-    if (!fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->f.vm ? CtScenePlayerObj(fm->f.vm) : 1, &fm->pz, &fm->px, &fm->py, dx, dy, run, 1, NULL, NULL)) break;   // engine feelers + actor collision
+    if (!fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->f.vm ? CtScenePlayerObj(fm->f.vm) : 1, &fm->lead.plane, &fm->lead.px, &fm->lead.py, dx, dy, run, 1, NULL, NULL)) break;   // engine feelers + actor collision
     steps++;
   }
   printf("walktest: scene %d dir %c: (%.1f,%.1f) -> (%.1f,%.1f) subtile=(%d,%d)/256 %d steps %s\n",
-         fm->scene, fm->walkDir, sx0, sy0, fm->px, fm->py, ((int)(fm->px * 16)) & 0xFF, ((int)((fm->py - 1) * 16)) & 0xFF,
+         fm->scene, fm->walkDir, sx0, sy0, fm->lead.px, fm->lead.py, ((int)(fm->lead.px * 16)) & 0xFF, ((int)((fm->lead.py - 1) * 16)) & 0xFF,
          steps, steps < 899 ? "BLOCKED" : "open");
   fieldFree(&fm->f); CtAssetsClose(&fm->assets); return 0;
 }
@@ -828,33 +828,15 @@ int fieldModeOwRideTest(FieldMain* fm) {
   printf("owride: done %d frames\n", nfr); return 0;
 }
 
+static void fieldEntryWindow(void* c) { (void)c; fieldWindowFromRom(CtWramSys(fieldWram())); }
+static void fieldEntryTilemaps(void* c) { FieldMain* fm = (FieldMain*)c; fieldEntryTilemapFill(&fm->f, fm->scene); }
+
 // main()'s fresh scene entry (D8): the lead's C0/5709 placement, the C0/7506 camera, then C0/286C's door list, text
 // palette, chests, tilemaps, object slots and palette sweep.
 void fieldFreshEntry(FieldMain* fm) {
-  // The ROM's order (objpal_allocator.md sec 8): the scene load C0/56B0 places every object through its script-init
-  // runner C0/5709, and only then does the location entry C0/286C set the camera (0A50 -> 74A6 -> 7506/7553) and sweep
-  // the palette slots (2881 -> C0/B0E6). The lead is placed here first, as C0/5709 does, unless its own fn0 placed it
-  // (C0/42B8's arrival into $1800/$1880, or a later `8B`/`8D`: ct_vm_objload.c pcLeadInitArm); the camera still takes the arrival
-  // tile (C0/7553 reads $0103).
-  int arrTX = (int)fm->px / 16, arrTY = (int)fm->py / 16;
-  { int L = CtScenePlayerObj(fm->f.vm);                    // (--at is the harness's own placement and wins)
-    if (fm->atX >= 0 || !CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py))
-      CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }            // the ROM's C0/5709 lead placement
-  // The C0/7506 entry law alone (C0/A385-A4FB's BG2/BG3 scroll was decoded in fieldLoad, before the init, with the map). Not
-  // over a restored F5 snapshot, whose camera is where the room had scrolled to: the lead's tile rounded put it a tile off. Nor
-  // the tilemaps built for that camera, below: the picture is the restored WRAM's map's (fieldMapFromWram), as after F9.
-  if (!fm->stateRestored) CtSceneLoadCameraEntry(fm->f.vm, arrTX, arrTY);
-  fieldDoorListApply(fieldWram(), "load", g_sndTraceFrame);         // C0/286C's first JSR (the list C0/28AA just emptied)
-  if (fieldPaletteText(CtWramSys(fieldWram()))) fieldWindowFromRom(CtWramSys(fieldWram()));            // C0/2887 JSR C0/70E9: the text palette and the page copy
-  fieldChestPrebumpWram(CtWramSys(fieldWram()), CtWramGlb(fieldWram()), fm->scene, fm->f.C.cw, fm->f.C.ch);   // ...then 0A50 -> A712
-  if (fm->stateRestored) g_fieldVramFillPending = 0;
-  else fieldEntryTilemapFill(&fm->f, fm->scene);               // C0/0A73-0AC0: the entry builds the tilemaps and DMAs them
-                                                      //   clamp((arrTile-8)*16, mask), 16-aligned. The
-                                                      //   arrival tile = the spawn tile (foot = tile*16+8/+16).
-  fieldPassObjSlots(CtWramSys(fieldWram()));                                 // C0/2872 JSR C0/6F79
-  // C0/2881 -> C0/B0E6, needs both of the above. Not over a restored F5 snapshot: the sweep is a location load's, and the
-  // snapshot already holds what it wrote ($0F00, the slots, the animation timers) as the frame it was taken left them.
-  if (!fm->stateRestored) CtScenePalSweepEntry(fm->f.vm);
+  const CtRoomEntry entry = { .loc = fm->scene, .cols = fm->f.C.cw, .rows = fm->f.C.ch, .frameNo = g_sndTraceFrame,
+    .restored = fm->stateRestored, .placed = fm->atX >= 0, .ctx = fm, .window = fieldEntryWindow, .tilemaps = fieldEntryTilemaps };
+  roomFreshEntry(fieldWram(), fm->f.vm, &entry, &fm->lead.px, &fm->lead.py);
 }
 
 // --loadwram (D8): seed the VM, the lead, the camera, the window and the BG from a lake state's WRAM block.
@@ -893,18 +875,18 @@ void fieldSeedFromLoadWram(FieldMain* fm) {
         int lx = wram[0x1800 + lead * 2] | (wram[0x1801 + lead * 2] << 8);
         int ly = wram[0x1880 + lead * 2] | (wram[0x1881 + lead * 2] << 8);
         if (lx || ly) {                                               // only override the spawn if the WRAM carries a
-          fm->px = lx / 16.0; fm->py = ly / 16.0;                             // real lead position (oracle states do; a hand-
+          fm->lead.px = lx / 16.0; fm->lead.py = ly / 16.0;                             // real lead position (oracle states do; a hand-
           fm->camSeeded = 1;                                              // built seed leaves $1800 zero -> keep the scene's
           // ...and the plane the lead stands on. $0155 is the player's z (collision.c's `plane`, written back
           // by C0/9C5C, defaulted to 1 by the location load at C0/0C4C LDA #01 / STA $55). `pz` is the host's
           // mirror, and field.c pushes it into $0155 before every collision call, so it must take the seed's value.
-          fm->pz = wram[FR_LEAD_PLANE] & 3;
+          fm->lead.plane = wram[FR_LEAD_PLANE] & 3;
           // ...and the lead's facing. The A handler probes with the lead's own byte (C0/1ACA LDX $97 /
           // LDA $1600,X / ASL A / JSR C0/1CFC); `pfac` is the host's mirror of it.
-          fm->pfac = wram[FV_OBJ_FACING + lead * 2] & 3;
+          fm->lead.facing = wram[FV_OBJ_FACING + lead * 2] & 3;
         }
         // the camera comes from the WRAM seed ($1D page memcpy'd by CtSceneSeedFromWram) -- live + mid-phase
-        fprintf(stderr, "[loadwram] seeded VM from %s, lead obj%d at (%.0f,%.0f)\n", fm->loadWramPath, lead, fm->px, fm->py);
+        fprintf(stderr, "[loadwram] seeded VM from %s, lead obj%d at (%.0f,%.0f)\n", fm->loadWramPath, lead, fm->lead.px, fm->lead.py);
         fieldWindowFromRom(CtSceneMem7E(fm->f.vm));          // the seed is a loaded location: its window is $2991's
         // ...and its BG: the maps as its WRAM holds them (an open door is a bumped cell there, C0/0D4C) and the frame each
         // animated record shows (the seed's VRAM is not in the image); the colours follow the live page every frame.
@@ -926,10 +908,10 @@ void fieldSeedFromBattleWram(FieldMain* fm) {
                                                         // the sidecar has no state-file framing)
     // (positions come from CtSceneSeedFromWram with their sub-pixel fraction, battle_ai_interp.md sec. 12.)
     int btLead = fm->btWram[0x197] / 2;                     // $0197 = lead-PC X-offset (idx*2)
-    fm->px = (fm->btWram[0x1800 + btLead * 2] | (fm->btWram[0x1801 + btLead * 2] << 8)) / 16.0;
-    fm->py = (fm->btWram[0x1880 + btLead * 2] | (fm->btWram[0x1881 + btLead * 2] << 8)) / 16.0;
+    fm->lead.px = (fm->btWram[0x1800 + btLead * 2] | (fm->btWram[0x1801 + btLead * 2] << 8)) / 16.0;
+    fm->lead.py = (fm->btWram[0x1880 + btLead * 2] | (fm->btWram[0x1881 + btLead * 2] << 8)) / 16.0;
     fm->camSeeded = 1;                                     // camera from the WRAM $1D page seed (mid-seek preserved)
-    fprintf(stderr, "[battletest] seeded VM from %s, lead obj%d at (%.0f,%.0f)\n", fm->btWramPath, btLead, fm->px, fm->py);
+    fprintf(stderr, "[battletest] seeded VM from %s, lead obj%d at (%.0f,%.0f)\n", fm->btWramPath, btLead, fm->lead.px, fm->lead.py);
     g_fieldVramReal = fieldSeedVramFromEnv("battletest");
     fieldWindowFromRom(CtSceneMem7E(fm->f.vm));              // the seed is a loaded location: its window is $2991's (the
                                                         //   load's own C0/7084 pass read the WRAM the seed replaced)
@@ -945,12 +927,12 @@ void fieldRestoreLoadState(FieldMain* fm) {
   if (fm->loadStatePath && fm->f.vm) {                           // --loadstate: restore a debug F5 snapshot at startup
     double plr[4]; int r = fieldStateLoad(fm->f.vm, fm->loadStatePath, plr);   // (scene already loaded, pointers match)
     fm->stateRestored = r > 0;
-    if (r == 2) { fm->px = plr[0]; fm->py = plr[1]; fm->pz = (int)plr[2]; fm->pfac = (int)plr[3];   // full restore (incl. Z plane)
-      fprintf(stderr, "[loadstate] restored %s, lead at (%.0f,%.0f)\n", fm->loadStatePath, fm->px, fm->py); }
+    if (r == 2) { fm->lead.px = plr[0]; fm->lead.py = plr[1]; fm->lead.plane = (int)plr[2]; fm->lead.facing = (int)plr[3];   // full restore (incl. Z plane)
+      fprintf(stderr, "[loadstate] restored %s, lead at (%.0f,%.0f)\n", fm->loadStatePath, fm->lead.px, fm->lead.py); }
     else if (r == 1) {                                   // older snapshot (VM only): resync from lead + derive Z
       int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, CtScenePlayerObj(fm->f.vm), &pl, &sp, &ax, &ay, &fa);
-      fm->px = ax; fm->py = ay; fm->pfac = fa;
-      fm->pz = CtSceneMem7E(fm->f.vm)[0x0155] & 3;               // the snapshot's own $0155, not the tile's `zb & 3`
+      fm->lead.px = ax; fm->lead.py = ay; fm->lead.facing = fa;
+      fm->lead.plane = CtSceneMem7E(fm->f.vm)[0x0155] & 3;               // the snapshot's own $0155, not the tile's `zb & 3`
       fprintf(stderr, "[loadstate] restored %s (VM only), lead at (%d,%d)\n", fm->loadStatePath, ax, ay);
     } else fprintf(stderr, "[loadstate] FAILED (wrong scene? rebuild?) for %s\n", fm->loadStatePath);
     if (r) fieldMapFromWram(&fm->f, CtSceneMem7E(fm->f.vm), "loadstate");

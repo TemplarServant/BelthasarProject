@@ -121,8 +121,8 @@ void fieldBattleFrame(FieldMain* fm) {
       fieldBattleFinish(fm->f.vm, &fm->liveHost, &fm->gameOver);   // ack + C0/0283 dispatch AT THIS SITE (same frame),
       fm->battlePhase = 0;                                 //   so the parked op-0xD8 sees $0118 next tick
       { const uint8_t* lw = CtSceneMem7E(fm->f.vm); int lo = fm->pObj * 2;   // the lead's words C0/08A1 just stored
-        if (lw && fm->pObj >= 0) { fm->px = (lw[0x1800 + lo] | (lw[0x1801 + lo] << 8)) / 16.0;
-                               fm->py = (lw[0x1880 + lo] | (lw[0x1881 + lo] << 8)) / 16.0; } }
+        if (lw && fm->pObj >= 0) { fm->lead.px = (lw[0x1800 + lo] | (lw[0x1801 + lo] << 8)) / 16.0;
+                               fm->lead.py = (lw[0x1880 + lo] | (lw[0x1881 + lo] << 8)) / 16.0; } }
       { const uint8_t* bs = CtSceneMem7E(fm->f.vm);        // C0/08CB handed the lead the fight's last pose ($0F01,Y)
         if (bs) { fm->pLeadShown = bs[0x0F01 + (bs[FV_PARTY_LEAD] & 0x7E)]; fm->pLeadHold = 1; fm->pLeadHoldAf = -1; fm->pPlay.delay = 0; } }   //   and C0/08FA STZ $1601,Y
       // C0/0304-038C: under the rule its legs run on the chain's waits (the hold below, battleReturnWait 1..4);
@@ -582,10 +582,10 @@ void fieldGateWarpRequest(FieldMain* fm) {
 void fieldGateWarpFrame(FieldMain* fm) {
   uint8_t* gw = CtWramSys(fieldWram());
   fm->fade = 0;                                   // the field's own transition machine is not running
-  // C0/3FBB-3FD1, the op's own fade before the jump, is the block above (ffPro): the warp starts on the frame after
+  // C0/3FBB-3FD1, the op's own fade before the jump, is roomLeaveFadeStep: the warp starts on the frame after
   // the jump's, like a $C3 sequence.
   if (fm->gwPhase == 1) {
-    if (fm->ffGo) {
+    if (fm->leaving.go) {
       fm->fadeBri = 0;
       fm->gwPhase = 2; fm->gwCtr = 0;
       // The warp runs native (src/core/stages/seq_gwarp.c, gate_warp_fd_family.md sec. 11) from C0/3FD3's quiesce to the `JML
@@ -687,13 +687,13 @@ void fieldPlayScriptFrame(FieldMain* fm) {
 void fieldDebugSaveKeys(FieldMain* fm) {
   int f5, f9; fieldDebugKeysDown(fm, &f5, &f9);
   if (f5 && !fm->prevF5) {
-    double plr[4] = { fm->px, fm->py, (double)fm->pz, (double)fm->pfac };
+    double plr[4] = { fm->lead.px, fm->lead.py, (double)fm->lead.plane, (double)fm->lead.facing };
     int n = fieldDebugNextCapture();
     char np[64]; snprintf(np, sizeof np, "ct_debug_%03d.state", n);
     int ok = fieldStateSave(fm->f.vm, np, plr);
     const char* who = fieldNotARoom(fm);
     if (!who) fieldStateSave(fm->f.vm, "ct_debug.state", plr);        // the latest, for F9
-    if (ok) { fieldDebugLogCapture(n, "scene", fm->frameNo, CtSceneMem7E(fm->f.vm), fm->px, fm->py, who); hostDebugPictures(n); }
+    if (ok) { fieldDebugLogCapture(n, "scene", fm->frameNo, CtSceneMem7E(fm->f.vm), fm->lead.px, fm->lead.py, who); hostDebugPictures(n); }
     if (!who) remove("ct_debug.state.apu");                          // (never another moment's beside it)
     if (ok && g_fieldAudio) {                                       // ...and the SPC of the same moment (F9's music)
       char na[72]; snprintf(na, sizeof na, "%s.apu", np);
@@ -730,14 +730,14 @@ void fieldDebugSaveKeys(FieldMain* fm) {
     // would be out of step. A snapshot without the .apu sidecar restores without it.
     if (r && g_fieldAudio && !CtAudioLoadState(g_fieldAudio, "ct_debug.state.apu"))
       fprintf(stderr, "[debug] F9: no ct_debug.state.apu -- the SPC keeps running as it was (the music may break)\n");
-    if (r == 2) { fm->px = plr[0]; fm->py = plr[1]; fm->pz = (int)plr[2]; fm->pfac = (int)plr[3];
-      fprintf(stderr, "[debug] F9: loaded ct_debug.state -> (%.0f,%.0f)\n", fm->px, fm->py); }
+    if (r == 2) { fm->lead.px = plr[0]; fm->lead.py = plr[1]; fm->lead.plane = (int)plr[2]; fm->lead.facing = (int)plr[3];
+      fprintf(stderr, "[debug] F9: loaded ct_debug.state -> (%.0f,%.0f)\n", fm->lead.px, fm->lead.py); }
     else if (r == 1) {                                    // old snapshot (VM only): resync + derive Z
       int pl, sp, ax, ay, fa;                                   // (the lead object, resolved here:
       CtSceneActor(fm->f.vm, CtScenePlayerObj(fm->f.vm), &pl, &sp, &ax, &ay, &fa);   //  this block runs
                                                                 //  ahead of the field path's pObj)
-      fm->px = ax; fm->py = ay; fm->pfac = fa;
-      fm->pz = CtSceneMem7E(fm->f.vm)[0x0155] & 3;               // the snapshot's own $0155, not the tile's `zb & 3`
+      fm->lead.px = ax; fm->lead.py = ay; fm->lead.facing = fa;
+      fm->lead.plane = CtSceneMem7E(fm->f.vm)[0x0155] & 3;               // the snapshot's own $0155, not the tile's `zb & 3`
       fprintf(stderr, "[debug] F9: loaded ct_debug.state (VM only) -> (%d,%d)\n", ax, ay);
     } else fieldF9None();
   }
@@ -788,7 +788,7 @@ void fieldSelftestEnd(FieldMain* fm, const CtFrameWindows* fw) {
   int prc = 0; if (fm->f.prio) for (size_t i = 0; i < (size_t)fm->f.W * fm->f.H; i++) prc += fm->f.prio[i];
   // The lead's OAM priority as the player render draws it: its stored pair $0C00/$0C01 (the foot-tile rule is the
   // fallback without a scene).
-  int tf0, bf0; footPrio(&fm->f.C, (int)fm->px, (int)fm->py, &tf0, &bf0);
+  int tf0, bf0; footPrio(&fm->f.C, (int)fm->lead.px, (int)fm->lead.py, &tf0, &bf0);
   if (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) { const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
     tf0 = (w7[FV_OBJ_PRIO + fm->pObj * 2] & 0x30) == 0x30; bf0 = (w7[FV_OBJ_PRIO + 1 + fm->pObj * 2] & 0x30) == 0x30; }
   // CT_SOLIDLIVE: is the object-solid path still reached? --sweepsolid grades the decision;
@@ -798,7 +798,7 @@ void fieldSelftestEnd(FieldMain* fm, const CtFrameWindows* fw) {
   int nmId = fm->f.vm ? CtSceneNaming(fm->f.vm) : -1;
   printf("selftest: scene %d naming=%d name='%s'%s, %d NPCs, player (%d,%d) cam(%d,%d) f%d topF=%d botF=%d, textbox=%d idx=%d choice=%d sel=%d page=%d/%d reveal=%d fgpx=%d fgskip=%d -> %dx%d fnv32=%08X\n",
          fm->scene, nmId, nmId >= 0 ? CtNameText(CtSceneMem7E(fm->f.vm) + BR_CHAR_NAME + (nmId & 7) * 6, (char[8]){0}) : "",
-         fm->haveFlags ? " [flags]" : "", fm->n - 1, (int)fm->px, (int)fm->py, fm->camx, fm->lastCamY, fm->pfac, tf0, bf0, tb, tbI, tbc, fm->choiceSel, fm->tbPage, fm->tbN, fm->tbReveal, prc, fm->fgSkipped, CAMW, CAMH, fnv);
+         fm->haveFlags ? " [flags]" : "", fm->n - 1, (int)fm->lead.px, (int)fm->lead.py, fm->camx, fm->lastCamY, fm->lead.facing, tf0, bf0, tb, tbI, tbc, fm->choiceSel, fm->tbPage, fm->tbN, fm->tbReveal, prc, fm->fgSkipped, CAMW, CAMH, fnv);
   // The lead's anim state at capture: the tile-mode side-channel $1D34 that C0/9E84's first arm
   // reads (bit 2 = ladder, C0/9BDD), the $1680 mode it chose, and the assembly frame that reached
   // the compositor, so the ladder climb ($1D34=04 -> mode $1B -> frames 68-6B) is gradable headlessly.

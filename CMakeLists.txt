@@ -66,7 +66,11 @@ set(CT_SRC_ROOM
   src/core/room/lead_collide.c
   src/core/room/move.c
   src/core/room/objslot.c
+  src/core/room/field_menu_save.c
+  src/core/room/lead_step.c
   src/core/room/pad_latch.c
+  src/core/room/room_loop.c
+  src/core/room/room_pause.c
   src/core/room/player.c
   src/core/room/room_irq.c
   src/core/room/room_map.c
@@ -112,6 +116,7 @@ set(CT_SRC_MENU
   src/core/menu/menu_equip_input.c
   src/core/menu/menu_tech_input.c
   src/core/menu/menu_item_input.c
+  src/core/menu/menu_run.c
   src/core/menu/menu_sfx.c
   src/core/menu/menu_shop.c
   src/core/menu/menu_tech.c

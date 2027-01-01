@@ -22,5 +22,4 @@ long loadSinkWall(int sp);
 int hostSyncFree(void);
 void fieldRingMenuOpen(int exch, int loader, int mb);
 void costSig(const char* what, int frame, int arg);
-int costBiased(const char* cls, int frame, int v, int floor);
 #endif

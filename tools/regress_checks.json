@@ -1083,9 +1083,9 @@
           "why": "C2/E666 is `LDA $30:7FE1 / STA $299E` -- the snapshot is the SRAM counter's CURRENT value, not zero. Zeroing it would make the guard at FF/FA6F compare against a constant, so a cart whose counter is already non-zero would never advance it again."
         },
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "    if (ly & 0x80) { fm->s7[MR_FIELD_LEAD_TILE_X] = fm->s7[(MR_FIELD_OBJ_X + 1 + ly) & 0xFFFF]; fm->s7[MR_FIELD_LEAD_TILE_Y] = fm->s7[(MR_FIELD_OBJ_Y + 1 + ly) & 0xFFFF];",
-          "replace": "            if (0) { fm->s7[MR_FIELD_LEAD_TILE_X] = fm->s7[(0x1801 + ly) & 0xFFFF]; fm->s7[MR_FIELD_LEAD_TILE_Y] = fm->s7[(0x1881 + ly) & 0xFFFF];   /* MUT */",
+          "file": "src/core/room/field_menu_save.c",
+          "find": "    if (ly & 0x80) { wr[MR_FIELD_LEAD_TILE_X] = wr[(MR_FIELD_OBJ_X + 1 + ly) & 0xFFFF]; wr[MR_FIELD_LEAD_TILE_Y] = wr[(MR_FIELD_OBJ_Y + 1 + ly) & 0xFFFF];",
+          "replace": "            if (0) { wr[MR_FIELD_LEAD_TILE_X] = wr[(0x1801 + ly) & 0xFFFF]; wr[MR_FIELD_LEAD_TILE_Y] = wr[(0x1881 + ly) & 0xFFFF];   /* MUT */",
           "why": "C0/011B's lead bytes from the host's position even with no lead ($0197 = 0080): the reboot lands on tile (0,1) bits 01, not the cartridge's (255,0) bits 00"
         }
       ],
@@ -3133,8 +3133,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    if (fm->f.vm) fm->pz = CtSceneMem7E(fm->f.vm)[0x0155] & 3;\n    else if (z >= 0) fm->pz = z & 3; }",
-          "replace": "    if (fm->f.vm) CtSceneMem7E(fm->f.vm)[0x0155] = (uint8_t)fm->pz;   /*MUT: back to the scene record's spawnZ*/\n    else if (z >= 0) fm->pz = z & 3; }",
+          "find": "    if (fm->f.vm) fm->lead.plane = CtSceneMem7E(fm->f.vm)[0x0155] & 3;\n    else if (z >= 0) fm->lead.plane = z & 3; }",
+          "replace": "    if (fm->f.vm) CtSceneMem7E(fm->f.vm)[0x0155] = (uint8_t)fm->lead.plane;   /*MUT: back to the scene record's spawnZ*/\n    else if (z >= 0) fm->lead.plane = z & 3; }",
           "why": "the Z plane comes from spawnZ again -- the player cannot move at all"
         }
       ]
@@ -7670,9 +7670,9 @@
           "why": "the host's packed planes again: no conveyor bits, no momentum, the camera stands through the fall"
         },
         {
-          "file": "src/app/field_flow.c",
-          "find": "    if (atB0) fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->pObj, &fm->pz, &fm->px, &fm->py, 0, 0, 0, 1, &fm->camReqX, &fm->camReqY);\n    else { fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->pObj, &fm->pz, &dpx, &dpy, 0, 0, 0, 1, &fm->camReqX, &fm->camReqY);\n           if (dpx != fm->px || dpy != fm->py) CtSceneLeadDeferStep(fm->f.vm, dpx, dpy); }",
-          "replace": "    (void)dpx; (void)dpy;   /* MUT: C0/881E not run with explore off */",
+          "file": "src/core/room/lead_step.c",
+          "find": "if (atB0) fieldPlayerCollide(r->map, r->vm, r->obj, &l->plane, &l->px, &l->py, 0, 0, 0, 1, &l->camReqX, &l->camReqY);\n  else { fieldPlayerCollide(r->map, r->vm, r->obj, &l->plane, &dpx, &dpy, 0, 0, 0, 1, &l->camReqX, &l->camReqY);\n         if (dpx != l->px || dpy != l->py) CtSceneLeadDeferStep(r->vm, dpx, dpy); }",
+          "replace": "(void)dpx; (void)dpy;   /* MUT: C0/881E not run with explore off */",
           "why": "C0/881E not run with explore off: the momentum never becomes the scroll request"
         }
       ],
@@ -9036,9 +9036,9 @@
           "why": "shifts the centred slot number two pixels right of the oracle's measured ink"
         },
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "    fm->menu.shellS0 = st > 0 ? (int)(st / CT_FRAME_CPU_CYCLES) : 16;",
-          "replace": "            fm->menu.shellS0 = 16;   /* MUT */",
+          "file": "src/core/menu/menu_run.c",
+          "find": "    ms->shellS0 = st > 0 ? (int)(st / CT_FRAME_CPU_CYCLES) : 16;",
+          "replace": "            ms->shellS0 = 16;   /* MUT */",
           "why": "the init chain's length fixed at 16: with a save on the battery the menu opens a frame early"
         }
       ]
@@ -17489,7 +17489,7 @@
       "mutations": [
         {
           "file": "src/app/field_setup.c",
-          "find": "          fm->pz = wram[FR_LEAD_PLANE] & 3;",
+          "find": "          fm->lead.plane = wram[FR_LEAD_PLANE] & 3;",
           "replace": "          /* MUT: the seeded player plane is ignored */",
           "why": "--loadwram goes back to ignoring the state's $0155, so the lead walks the wrong plane and the exit is unreachable again"
         }
@@ -17867,9 +17867,9 @@
       "notes": "The naming is the shell's screen $0D: under --newgame the selector comes first (P f45); the drive confirms it with A at f60 (C2/83CA to f67, C2/E40E, the prompt live from f74) and then runs as before. The name-entry keyboard is sub-state $68=1 of ROM mode-3 screen $0D (screen table C2/8292 index $0D -> sub-state table C2/E1E3), the SAME screen as the ATB selector ($68=2), so it uses the SAME stager C2/EB03 (LDX #18 / STX $1E00 ; STA $1E01 = id ; LDA #80 / STA $1E02 ; JSL $C7:0004) and the SAME $0D76 throttle. Full derivation + oracle measurements: disasm/notes/naming_screen_sfx.md.\nDRIVE: the screen is reached headlessly with --newgame and CT_NAMEAS **UNSET** (CT_NAMEAS auto-confirms and the check would grade NOTHING -- the same trap field-newgame-pan's notes warn about). The ATB selector auto-resolves in selftest, then the naming screen opens live. The drive script's direction is taken on its EDGE (the ROM's nav is a press, not a hold), 'a' = A (type), 'b' = B (backspace), 's' = START (accept).\nFIRST PRESS: on the new-game Crono naming the screen opens in sub-state $68=4, the 'Enter a name, then push the Start Button.' prompt (C2/E209), and the FIRST press of any kind is eaten by it -- with its own blip (C2/E20E). That is why every script here spends an 'a:1' before the real input.\nThe drain is C2/845E-8463 (`LDA $0D76 / BEQ / DEC $0D76`) inside the mode-3 NMI, i.e. it runs EVERY frame the shell is up -- and screen $0D is ONE screen, so the same tick serves the ATB selector and the naming keyboard. This is the check that catches 'one blip and then the screen goes silent forever', the exact failure a tick hung on the ATB phase alone would produce.\nThe count is ONE summary line at the END of the run carrying BOTH numbers (posts / events / silences), never a running tally: regress `expect` is a SUBSTRING match, so a per-post running count lets a check pass with its mutation ALIVE (the trap that made field-atbsel-cursor-sfx-throttled pass green once already). ==== MUTATION [0] RE-TARGETED 2026-11-03 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the line the code became, found by similarity, the same edit); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "  // Not in menuPhase 1 -- the C0/1943 fade runs before the mode-3 shell exists.\n  fieldMenuSfxTick(fm->s7);\n  fm->menu.closeReq = 0;",
-          "replace": "  // Not in menuPhase 1 -- the C0/1943 fade runs before the mode-3 shell exists.\n  /* MUT: the NMI never drains $0D76 */\n  fm->menu.closeReq = 0;",
+          "file": "src/core/menu/menu_run.c",
+          "find": "  // Not in menuPhase 1 -- the C0/1943 fade runs before the mode-3 shell exists.\n  fieldMenuSfxTick(wr);\n  ms->closeReq = 0;",
+          "replace": "  // Not in menuPhase 1 -- the C0/1943 fade runs before the mode-3 shell exists.\n  /* MUT: the NMI never drains $0D76 */\n  ms->closeReq = 0;",
           "why": "C2/8463's per-frame DEC is gone: $0D76 arms to 3 on the first post and never returns to 0, so the screen goes permanently silent after ONE blip"
         }
       ]
@@ -18509,9 +18509,9 @@
       "notes": "The in-game menu is ROM mode-3 screens $00-$06 of the SAME shell the naming screen ($0D) lives in, so the SAME stager C2/EB03 and the SAME $0D76 throttle serve them and fieldMenuSfx IS that stager. Full derivation, per screen and per user action, with oracle measurements: disasm/notes/menu_sfx.md.\nDRIVE: --scene 8 + `m:1` (the X key) opens the menu; u/d/l/r are taken on their EDGE (the ROM's nav is a press, not a hold, so `r:1; r:1` is ONE move -- put a `w:N` between them), 'a' = A, 'b' = B. ⭐ THE DRIVE HAD TO BE BUILT FIRST: --menutest navigates by ASSIGNING menuScreen/menuOpt directly, so it never enters the input branches and could not grade a single one of these sounds. The drive now feeds the same variables the keys feed.\n⭐ THE MENU BLOCK ENDS IN `continue`, so a run that ends with the menu OPEN never reaches the normal `selftest:` summary -- the `menusfx-menu:` state line and the count line are printed from the frame-cap branch instead, and the state line is the liveness half of every check here (it proves WHERE the script actually navigated).\nThe stager arms $0D76 = 3 (C2/EB10) and the mode-3 NMI decrements it once per frame (C2/845E-8463), so a second post within three frames is staged and dropped at C2/EB0E. ⭐ THE TICK HAD TO MOVE: the menu block ends in `continue`, so the engine's other tick call -- the one serving the ATB selector and the naming screen -- is UNREACHABLE from the menu. Without a tick inside the menu block the first blip would arm $0D76 and the menu would be silent forever, which is precisely what this check's mutation restores.\nThe count line carries posts / events / silences together at the END of the run, never a running tally: regress `expect` is a SUBSTRING match, and a per-post count has already let a mutation survive green once in this repo (field-atbsel-cursor-sfx-throttled).\nRE-DERIVED 2026-09-24 ON THE CARTRIDGE (logical oracle, party3_field, --monitor 0411/1E00/0D76): a tab move runs C2/9A45 -> C2/9B54's builder, which yields 2 frames on tabs 0/1/4/5 and 1 on tabs 2/3 before the blip, and no input is read meanwhile -- so the old drive's four moves on CONSECUTIVE frames are TWO moves on the cartridge, both posted (f63, f66), and the old expectation (two posted + two throttled) was the port before the builder's yields. The throttle is reached where two blips land within three frames: R to tab 3 (blip f82, $0D76 = 3), L two frames later (tab 2 at f83, its blip staged at f84 with $0D76 = 1 -> dropped, the mailbox keeps cmd 18), R again (tab 3, blip f86 posted). The port prints exactly that: posted x3, THROTTLED, posted, and the ribbon ends on opt 3 like $0411. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "  fieldMenuSfxTick(fm->s7);",
-          "replace": "        /* MUT: the mode-3 NMI never drains $0D76 */",
+          "file": "src/core/menu/menu_run.c",
+          "find": "  fieldMenuSfxTick(wr);\n  ms->closeReq = 0;",
+          "replace": "  /* MUT: the mode-3 NMI never drains $0D76 */\n  ms->closeReq = 0;",
           "why": "C2/845E-8463 runs every frame the shell is up. Without it $0D76 arms to 3 on the first post and never returns to 0, so the menu goes permanently silent after ONE blip"
         }
       ]
@@ -18560,7 +18560,7 @@
         {
           "file": "src/core/menu/menu_item_input.c",
           "find": "        if (ms->itemRow != rowWas || ms->itemScroll != scrWas) menuSfx(wr, 0x00, \"item-cursor\");\n        else menuSfxSilent(\"item-edge\");",
-          "replace": "                  menuSfx(wr, 0x00, \"item-cursor\");   /* MUT: blip even when nothing fm->moved */",
+          "replace": "                  menuSfx(wr, 0x00, \"item-cursor\");   /* MUT: blip even when nothing fm->lead.moved */",
           "why": "at row 0 / scroll 0 the ROM's computed slot is $FF >= $F0 and $54 does not move, so neither C2/AC65 nor C2/ACB9 is reached -- measured as no monitor row at all"
         }
       ]
@@ -21005,7 +21005,7 @@
       "mutations": [
         {
           "file": "src/app/field_frames.c",
-          "find": "      if (fm->f.vm) fieldTreasureProbe(CtSceneMem7E(fm->f.vm), CtSceneMemGlb(fm->f.vm), fm->scene, fm->px, fm->py, fm->pfac, fm->f.C.cw, fm->f.C.ch);",
+          "find": "      if (fm->f.vm) fieldTreasureProbe(CtSceneMem7E(fm->f.vm), CtSceneMemGlb(fm->f.vm), fm->scene, fm->lead.px, fm->lead.py, fm->lead.facing, fm->f.C.cw, fm->f.C.ch);",
           "replace": "        /* MUT: the A handler stops at the object probe, as it did before this pass */",
           "why": "no chest anywhere in the game opens again -- the exact user-reported defect"
         }
@@ -21737,13 +21737,13 @@
           "edits": [
             {
               "file": "src/app/field.c",
-              "find": "        fm->py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; fm->pfac = fa;\n",
-              "replace": "        fm->py = ay; fm->px = ax; fm->pfac = fa;  /* MUT */\n"
+              "find": "        fm->lead.py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; fm->lead.facing = fa;\n",
+              "replace": "        fm->lead.py = ay; fm->lead.px = ax; fm->lead.facing = fa;  /* MUT */\n"
             },
             {
               "file": "src/app/field.c",
-              "find": "                fm->py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; fm->pfac = fa; }\n",
-              "replace": "                fm->py = ay; fm->px = ax; fm->pfac = fa; }  /* MUT */\n"
+              "find": "                fm->lead.py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; fm->lead.facing = fa; }\n",
+              "replace": "                fm->lead.py = ay; fm->lead.px = ax; fm->lead.facing = fa; }  /* MUT */\n"
             }
           ],
           "why": "the scripted-lead follow (both reads, before and after the tick) taking CtSceneActor's integer pixel: the first free frame writes 39F0/08A0 over the cartridge's 39F8/08A6"
@@ -21796,8 +21796,8 @@
           "why": "restores the pre-fix predicate: the frames between C0/204D clearing $0129 and the op's next scheduler visit read as an open box, so the host re-raises the window it just closed"
         },
         {
-          "file": "src/app/field_setup.c",
-          "find": "    if (fm->atX >= 0 || !CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py))",
+          "file": "src/core/room/room_loop.c",
+          "find": "    if (ask->placed || !CtSceneLeadScriptPlaced(vm, L, px, py))",
           "replace": "      if (1)   /* MUT: the cold entry pushes the spawn over the fn0's own placement */",
           "why": "Scene 2's Crono is placed by his own fn0 after his load op; pushing the host's spawn over it ends the wake-up walk at (390,128) instead of the cartridge's (394.25,143.94) (saves/wake.state)."
         }
@@ -22168,9 +22168,9 @@
       "notes": "THE DIAGONAL KEEPS THE FACING IT ALREADY HAS. Crono dashes DOWN for 12 frames (facing 1) and then holds DOWN+LEFT for 18. He moves diagonally, and the drawn animation stays the DOWN run: mode 06 (A18C's RUN tail) with $1600 = 01. THE MECHANISM: C0/9E84 is the LEAD's facing arm, reached from op 0xB0's state-0 branch through C0/9E29's opening `JSR C0/9E84`. It folds the direction intent $1D2C/$1D2D into an even index (`EOR #FF / CLC / ADC #21` per axis, X shifted right 3, `ORA / AND #7E`) and dispatches `JSR ($9FF7,X)` into a 64-entry word table. The CARDINAL slots ($A079-$A0C8, stride $0A) are `LDX $6D / LDA #f / STA $1600,X / BRL tail`. The DIAGONAL slots ($A0C9-$A170, stride $15) are `LDX $6D / LDA $1600,X / CMP #a / BEQ / CMP #b / BEQ / LDA #a / STA $1600,X / BRL tail` -- keep-else-force: the facing survives when it already matches EITHER axis of the diagonal, and only a facing matching neither snaps to the horizontal. Walking indexes $A0C9 (deltas +-$10), running $A11D (+-$20); one shape, so this is one mechanism and not two. move.c's CtAnimDispatch9FF7 reads those operands straight out of the ROM (no copied table) and is graded byte-exact by `ct.exe --sweepanim`. USER REPORT 2026-09-07 (translated from Portuguese): 'crono, when RUNNING down (B + DOWN) and pressing LEFT ... in the original game the animation stays crono's running-down one, and in ours it is changing to the left animation'. field.c's free-roam block never ran the lead's arm at all -- it stood in with `if (dx > 0) pfac = 3; else if (dx < 0) pfac = 2; else if (dy > 0) pfac = 1; else if (dy < 0) pfac = 0;`, an X-beats-Y priority with no counterpart in the ROM. It is right for every cardinal and for the two diagonals entered from a mismatched facing, and wrong for exactly the case the user hit. ORACLE (saves/truce_market.state, lead obj1 so its facing is $7E1602; `build/ct.exe --monitor \"7E1602:1,7E1D2C:1,7E1D2D:1\" --frames 40 --from saves/truce_market.state`): `--btnscript \"0:6,21:14,61:20\"` = dash+Down then dash+Down+Left -> $1602 goes 00 -> 01 at f7 and STAYS 01 when $1D2C turns E0 at f21; `--btnscript \"0:6,11:12,61:16\"` = dash+Up then dash+Down+Left -> $1602 holds 00 and becomes 02 at f19. Same handler ($A11D), opposite outcome, decided by the facing already standing. The sibling check field-diagonal-forces-horizontal pins the other arm of the same handler. ==== MUTATION [1] RE-TARGETED 2026-10-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_flow.c",
-          "find": "        if (leadRan9E84) fm->pfac = g_collRam[FV_OBJ_FACING + 2] & 3;",
-          "replace": "          fm->pfac = fm->dx > 0 ? 3 : fm->dx < 0 ? 2 : fm->dy > 0 ? 1 : fm->dy < 0 ? 0 : fm->pfac;   /* MUT: X-beats-Y again */",
+          "file": "src/core/room/lead_step.c",
+          "find": "if (leadRan9E84) l->facing = g_collRam[FV_OBJ_FACING + 2] & 3;",
+          "replace": "l->facing = l->dx > 0 ? 3 : l->dx < 0 ? 2 : l->dy > 0 ? 1 : l->dy < 0 ? 0 : l->facing;   /* MUT: X-beats-Y again */",
           "why": "restores the invented axis priority the ROM does not have -- the lead snaps to LEFT the frame the diagonal starts, which is the reported defect"
         },
         {
@@ -22225,9 +22225,9 @@
           "why": "drops the handler's `LDA #a / STA $1600,X`, so a diagonal entered facing UP keeps 00 and Crono walks down-left still facing away"
         },
         {
-          "file": "src/app/field_flow.c",
-          "find": "          CtPlayerAnimSelect(g_collRam, fRom, (int)fRomLen, 2);   // C0/9E29's head: JSR C0/9E84",
-          "replace": "          (void)fRomLen;   /* MUT: C0/9E84 never runs, so the lead's facing never changes */",
+          "file": "src/core/room/lead_step.c",
+          "find": "CtPlayerAnimSelect(g_collRam, fRom, (int)fRomLen, 2);   // C0/9E29's head: JSR C0/9E84",
+          "replace": "(void)fRomLen;   /* MUT: C0/9E84 never runs, so the lead's facing never changes */",
           "why": "the lead's facing arm is not called at all -- the facing freezes at whatever the previous direction left"
         }
       ]
@@ -22331,14 +22331,14 @@
       "notes": "USER REPORT 2026-09-07 (translated from Portuguese): 'when talking to GATO, nothing happens and the battle does not start'. This is the ROM, and this check is the proof. TWO A presses from ONE pixel: Crono runs DOWN and then DOWN+LEFT into GATO's right side, stops at (157,150) -- and the $9FF7 diagonal handler KEEPS his facing at 1 (DOWN), which is what disasm/notes/player_anim_9e84.md's 2026-09-07 section derived. Pressing A there finds NOTHING: C0/1D08 probes the FACED axis only, and GATO's foot (136.0, 143.94) is to the LEFT. Four frames of Left (he does not move -- GATO's own solid box holds him) turn $1600 to 2, and the SAME press from the SAME pixel now hits obj8 and opens the song box.\n\nORACLE, the same experiment on a fixture where the talk is already pinned (saves/field_re/scene7_talk_obj13.state, player obj1 at (152.0,239.94) and obj13 16 px straight above; `build/ct.exe --monitor \"7E1602:1,7E0129:1\" --frames 40 --diff`):\n  --btnscript \"40:1,0:6,100:2,0:31\"  (one frame of Left, then A) -> $1602 = 02 and $0129 stays 00 for the whole run: NO BOX.\n  --btnscript \"10:1,0:6,100:2,0:31\"  (one frame of Up,   then A) -> $1602 = 00 and $0129 walks 01 02 03 04 05 06: the box machine runs.\nSame pixel, same button, different facing -- so 'nothing happens' when you are not facing the target is the ROM's own behavior, not a port defect. Until 2026-09-07 the port hid it: field.c's invented X-beats-Y facing rule turned every down-left approach into a LEFT facing, which happened to point at whatever you had walked past. See field-diagonal-keeps-run-facing / field-diagonal-forces-horizontal for the facing half and sweepact-invoke-prologue-guards for the box itself (324/324 micro-executed). ==== MUTATION(S) [0, 1] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_flow.c",
-          "find": "        if (leadRan9E84) fm->pfac = g_collRam[FV_OBJ_FACING + 2] & 3;",
-          "replace": "          fm->pfac = fm->dx > 0 ? 3 : fm->dx < 0 ? 2 : fm->dy > 0 ? 1 : fm->dy < 0 ? 0 : fm->pfac;   /* MUT: X-beats-Y again */",
+          "file": "src/core/room/lead_step.c",
+          "find": "if (leadRan9E84) l->facing = g_collRam[FV_OBJ_FACING + 2] & 3;",
+          "replace": "l->facing = l->dx > 0 ? 3 : l->dx < 0 ? 2 : l->dy > 0 ? 1 : l->dy < 0 ? 0 : l->facing;   /* MUT: X-beats-Y again */",
           "why": "the invented axis priority comes back, so the down-left approach faces LEFT and the FIRST press already hits -- the miss this check exists to pin disappears"
         },
         {
           "file": "src/app/field_frames.c",
-          "find": "      int hit = CtSceneActionProbe(fm->f.vm, fm->pObj, fm->pfac);",
+          "find": "      int hit = CtSceneActionProbe(fm->f.vm, fm->pObj, fm->lead.facing);",
           "replace": "        int hit = CtSceneActionProbe(fm->f.vm, fm->pObj, 2);   /* MUT: the probe ignores the facing */",
           "why": "C0/1D08 is handed a fixed LEFT instead of the lead's own $1600, so a player facing away still talks"
         }
@@ -22386,8 +22386,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody && (fm->dx || fm->dy) && (fm->px != fm->doorFromX || fm->py != fm->doorFromY)) {",
-          "replace": "    if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !fm->tbActive && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody && (fm->dx || fm->dy) && (fm->px != fm->doorFromX || fm->py != fm->doorFromY)) {   /* MUT: a box closes the door again */",
+          "find": "    if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody && (fm->lead.dx || fm->lead.dy) && (fm->lead.px != fm->lead.fromX || fm->lead.py != fm->lead.fromY)) {",
+          "replace": "    if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !fm->tbActive && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody && (fm->lead.dx || fm->lead.dy) && (fm->lead.px != fm->lead.fromX || fm->lead.py != fm->lead.fromY)) {   /* MUT: a box closes the door again */",
           "why": "puts back the invented `!tbActive` term: with an NPC still talking the exit scan is switched off, so the lead walks over the door tile and off the bottom of the map -- the reported defect (Re-derived 2026-09-17: the line had drifted and the mutation read STALE.)"
         }
       ]
@@ -23009,8 +23009,8 @@
       "mutations": [
         {
           "file": "src/app/field_worldloop.c",
-          "find": "        fm->menu.phase = 0; fm->menu.t = 0;\n        if (fm->menu.exchOn) fieldMenuExchDone(fm);",
-          "replace": "        fm->menu.t = 0;   /* MUT: the overworld resume never completes */\n        if (fm->menu.exchOn) fieldMenuExchDone(fm);",
+          "find": "        fm->menu.phase = 0; fm->menu.t = 0;\n        if (fm->menu.exchOn) menuExchangeDone(&fm->menu);",
+          "replace": "        fm->menu.t = 0;   /* MUT: the overworld resume never completes */\n        if (fm->menu.exchOn) menuExchangeDone(&fm->menu);",
           "why": "the exit fade never hands the frame back to the world: the run keeps drawing a full-brightness overworld but stays in menuPhase 3 forever, so the module state the line reports reads menu=3 instead of menu=0 -- which is exactly what 'the menu closed and the overworld came back' means here"
         },
         {
@@ -24134,9 +24134,9 @@
       "timeout_s": 60,
       "mutations": [
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "        int nre = CtSceneReconcileParty(fm->f.vm);                // C0/597D on every character's object",
-          "replace": "              int nre = 0; /* MUT: the reconcile never runs */",
+          "file": "src/core/room/field_menu_save.c",
+          "find": "int nre = CtSceneReconcileParty(vm);                // C0/597D on every character's object",
+          "replace": "int nre = 0; /* MUT: the reconcile never runs */",
           "why": "restores the old behaviour: a Form exchange changed $2980-82 and NOTHING on the map moved -- the new order only appeared on the next scene load"
         },
         {
@@ -24146,9 +24146,9 @@
           "why": "C0/1A03 respawns every character's object, not just the current slot holders -- scene 8 has ONE PC object loaded (Crono) and six aborted ones, so restricting the walk leaves slot 0 with no object at all after the swap"
         },
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "        if (!had && sv / 2 < CtSceneActorCount(fm->f.vm))",
-          "replace": "        if (0 && !had && sv / 2 < CtSceneActorCount(fm->f.vm))   /* MUT: a respawned object left without a position of its own */",
+          "file": "src/core/room/field_menu_save.c",
+          "find": "if (!had && sv / 2 < CtSceneActorCount(vm))",
+          "replace": "if (0 && !had && sv / 2 < CtSceneActorCount(vm))   /* MUT: a respawned object left without a position of its own */",
           "why": "C0/1A6F-1A97 store the slot's words into the object the table names whatever it held: Marle's respawned object 4 (its arrival arm wrote the same words) must stand on them like any other -- left out, the slot line reads `at FFF0 FFF0` and the scene draws one object fewer"
         }
       ],
@@ -24756,15 +24756,15 @@
       "notes": "USER REQUEST (queued 2026-09-24): model the menu shell's open/close timing -- the port opened every menu about 20 frames early (no init chain, no fade-in) and closed it at once. disasm/notes/menu_shell_timing.md derives the whole timeline; field.c's menu phases now follow it: phase 1 = the caller's 15 DECs (the X path's first on the edge frame, C0/193E; the shop's on the NEXT main-loop iteration, C0/0C76 -> C0/0CCE), the picture showing the previous frame's $0119 and the switch C on the frame after the 15th DEC; phase 2 = the shell (menuShellF): C..C+15 black with the NMI off (no clock, no input; C2/8073 releases $0407 at C+15), S0 = C+16, P = S0 + the ribbon builder's 2 yields (1 on tabs 2/3) or C2/DACA's 4 (logical), the screen's first input call at P+1 dropping A/B/L/R (C2/E984's $0D17 guard), $0D10 2..14,15 over P+2..P+9 and the picture one frame behind; phase 4 = C2/83CA's fade-out over the frozen image (-2 a frame from the reached value, RTL the frame after 0); phase 5 = the field's reload (the location's load cost + C0/0905's 186-line MVN), then C0/2824's 15-frame fade-in. Graded here on the LOGICAL oracle (the real-time one has a lag frame in the ribbon's first build and in C2/DACA). 2026-09-25: the reload window IS graded now -- the x-menu drive runs to f127 and shop-close to f499 (the black reload and C0/2824's fade-in, every frame the cartridge's): src/core/room/field_cost.c prices C0/0B5D -> C0/0B38, W = floor(C / F) + 1 (menu_shell_timing.md section 10; field-reload-cost-vs-oracle grades the cycles). 2026-09-24: + the OVERWORLD menu (ow-menu, saves/ow_w0.state): the world's fade object, C2/2E23's stash (three black frames priced from its MVNs), the shell, and on the way back C2/2E72's restore + C2/2C93's rebuild -- twenty decompressions priced (ct_lz_world_return_cost; the entry's other four survive the menu) plus the measured remainder CT_OW_RETURN_REST -- 34 black frames, then the fade-in object (logical oracle: the restore at f299, $001D = 01 at f336, $027C = 1 at f351). || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot). (Without it the shop's oracle never leaves the field: level 15 on every frame of the shop / shop-close drives.) ==== MUTATION [5] RE-TARGETED 2026-10-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [3] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:13315, the shop's C8 trigger. The code was re-derived since (menuT -1 -> 0: the first DEC is now on the op's next head), so the old +1 shift (-1 -> 0) is now 0 -> 1 -- the whole open one frame early. UNSURE only in that the baseline itself moved). ==== MUTATION [3] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [5] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [6] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [7] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0, 1, 6, 7] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [3, 5] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [4] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== MUTATION [2] RE-DERIVED 2026-12-21: it SURVIVED. Its line (field_flow.c's `bri = 15 - menuT`) no longer draws the field's entry fade: fieldEntry draws menuT 1..15 (field.c), the overworld has its own clock (field_worldloop.c), and only the switch's frame reaches the old line, where 15 - 16 and 16 - 16 both clamp to 0. The same fault on fieldEntry's level: 15 frames wrong on the x-menu's open and on the shop's. Run by hand, this tool needs a blank battery (CT_SRAM, as regress.py sets it): with a real ct_sram.srm the port's menu opens a frame later (C2/D156 prices the battery). ==== 2026-12-23: the ow-menu drive's frames on the map (before the switch, and from the RTL on) are paired at --peek F+1, the world module's alignment (ow_time_gauge.md sec. 6, epoch_board_cmp.py), and the menu's at F+2 as before. The expectation is the same. All four drives took F+2, which the map's fade met only because the port's own clock dimmed each picture a frame ahead of the map it showed; the fades are the map's objects now (menu2_overworld_entry.md, \"The two waits\"), and whole pictures through both fades are the cartridge's at F+1, 0 px. ==== MUTATION [2] FILE MOVED 2026-12-31 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/app/field_fill.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "  fm->menu.shellP = fm->menu.shellS0 + (fm->menu.shopOn ? 4 : ((fm->menu.opt == 2 || fm->menu.opt == 3) ? 1 : 2));",
-          "replace": "  fm->menu.shellP = fm->menu.shellS0 - 1 + (fm->menu.shopOn ? 4 : ((fm->menu.opt == 2 || fm->menu.opt == 3) ? 1 : 2));   // MUT: one black fm->frame short",
+          "file": "src/core/menu/menu_run.c",
+          "find": "  ms->shellP = ms->shellS0 + (ms->shopOn ? 4 : ((ms->opt == 2 || ms->opt == 3) ? 1 : 2));",
+          "replace": "  ms->shellP = ms->shellS0 - 1 + (ms->shopOn ? 4 : ((ms->opt == 2 || ms->opt == 3) ? 1 : 2));",
           "why": "the fade-in one frame early on both drives"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "    int v = fm->menu.bri + (fm->menu.nameOut ? -2 : 2);",
-          "replace": "    int v = fm->menu.bri + (fm->menu.nameOut ? -2 : 3);   // MUT",
+          "file": "src/core/menu/menu_run.c",
+          "find": "    int v = ms->bri + (ms->nameOut ? -2 : 2);",
+          "replace": "    int v = ms->bri + (ms->nameOut ? -2 : 3);   // MUT",
           "why": "C2/83C0's step of 2 read as 3: the fade-in reaches full two frames early"
         },
         {
@@ -24792,15 +24792,15 @@
           "why": "the overworld's C2/2E72 + C2/2C93 window lost: the world fades back in 34 frames early (the port's old close)"
         },
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "      if (rimg) cyc += ct_lz_world_return_cost(rimg, (size_t)rl, fm->haveWorld ? fm->wd.world : 0, NULL);",
-          "replace": "      if (rimg) cyc += ct_lz_world_cost(rimg, (size_t)rl, fm->haveWorld ? fm->wd.world : 0, NULL);   // MUT",
+          "file": "src/core/world/world_cost.c",
+          "find": "  if (rimg) cyc += ct_lz_world_return_cost(rimg, (size_t)rl, world, NULL);",
+          "replace": "  if (rimg) cyc += ct_lz_world_cost(rimg, (size_t)rl, world, NULL);",
           "why": "the return priced as the whole entry (24 packets, not C2/2C93's 20): the fade-in a few frames late"
         },
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "      if (cyc > 0) fm->menu.reloadW = costBiased(\"reload\", fm->frameNo, ct_nmi_wait_frames(cyc), 1);   // C0/0B38's wait: + 1 only past the vblank's 37 lines",
-          "replace": "      if (cyc > 0) fm->menu.reloadW = costBiased(\"reload\", fm->frameNo, (int)(cyc), 1 / 346886L);   /* MUT */",
+          "file": "src/core/room/field_menu_save.c",
+          "find": "  if (cyc > 0) frames = costBiased(\"reload\", frameNo, ct_nmi_wait_frames(cyc), 1);   // C0/0B38's wait: + 1 only past the vblank's 37 lines",
+          "replace": "  if (cyc > 0) frames = costBiased(\"reload\", frameNo, (int)(cyc / 346886L), 1);   // C0/0B38's wait: + 1 only past the vblank's 37 lines",
           "why": "the reload's black frames without the frame C0/0B38's vblank wait adds when its `LDA $4210` lands past the vblank's 37 lines (ct_nmi_wait_frames): the field's fade-in one frame early after the menu closes"
         },
         {
@@ -24846,8 +24846,8 @@
       "notes": "USER REPORT 2026-09-24 (translated from Portuguese): 'when using a tonic, it is possible to exceed the character's maximum HP'. The item appliers clamp to the sheet's +$3F/+$40 (C2/8E9E `CMP $003F,Y`, Y = $6F = $2600 + id*$50), which is the derived block's effective max HP -- and outside the menu that word holds something else (party3_field: Crono 25/96 with +$3F = 1029; Lucca 40/88 with 1028). The cartridge rewrites it at every open: C2/8139 -> C2/9875 -> C2/9988 (the bag cleanup) and C2/99B2, which for charId 0..6 runs C2/8816 + C2/9137 (C2/916E's recalc, `$9A93 -> +$03`, the 11 bytes $9B1C -> +$36..+$40); the oracle writes $263F = 0060 at f35 (C2:9160). The port had no such pass: a Tonic on Lucca clamped to 1028 and left her at 90/88. Now CtMenuOpenSheets runs at the switch (field, shop, overworld). Graded: the seven sheets' +$03/+$36..+$40 after the open, and the Tonic on Lucca (40 -> 88 on both sides, f221). Seen on the way, OPEN: the cartridge empties the Tonic's bag slot at f263, 42 frames after the heal; the port at f221. ==== RE-PINNED 2026-10-22 ON THE RECIPE TWIN (tools/fixtures/party3.json, docs/ROADMAP.md 1.1): the private capture is replaced by fx_bat9 / fx_party3_field, recipes from power-on that replay the owner's own route into the Diablos ambush (read off the capture's follower ring $7F:0C00-0DFF). The captures predate the rule (bat9_lake is a snes9x splice -- its RAM fill 55 shows -- and party3_field's own recorded pad, replayed on the rule's cartridge from bat9_lake itself, is still in the fight at f2604), so the battle's phase and the fight's outcome are the rule's: Crono 26/96, Lucca 39/88, Frog 120/128 (the capture 25, 40, 128). Every sheet still MATCHes the oracle; the HP words are the twin's. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "    CtMenuOpenSheets(fm->s7);                            // C2/8139 -> C2/9875: the bag cleanup + the seven sheets",
+          "file": "src/core/menu/menu_run.c",
+          "find": "    CtMenuOpenSheets(wr);                            // C2/8139 -> C2/9875: the bag cleanup + the seven sheets",
           "replace": "          (void)0;   // MUT: no C2/9875 pass at the open",
           "why": "the stale +$3F: the sheets differ after the open and the Tonic leaves Lucca at 90/88"
         }
@@ -24883,15 +24883,15 @@
           "why": "$0D38 stays 0900 (and $0D00 at 21) after the RTL where the cartridge has the field's 6800 / 00"
         },
         {
-          "file": "src/app/field_flow.c",
-          "find": "    if (menuNmi) {",
-          "replace": "      if (fm->menu.phase == 2 && fm->menu.shellF > fm->menu.shellP) {   // MUT: the RNG only in the screen's frames",
+          "file": "src/core/menu/menu_run.c",
+          "find": "if (menuNmi) {",
+          "replace": "if (ms->phase == 2 && ms->shellF > ms->shellP) {   // MUT: the RNG only in the screen's frames",
           "why": "$0D00 starts three frames late and stops at the close"
         },
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "  if (fm->menu.shellF == 1) { memset(fm->s7 + MR_MENU_BLOCK, 0, 0x1200); fm->menu.sbTask = 0;   // (C2/82B6's FF kill: no task survives)",
-          "replace": "        if (fm->menu.shellF == 1) { fm->menu.sbTask = 0;   // MUT: no C2/940D fill",
+          "file": "src/core/menu/menu_run.c",
+          "find": "  if (ms->shellF == 1) { memset(wr + MR_MENU_BLOCK, 0, 0x1200); ms->sbTask = 0;   // (C2/82B6's FF kill: no task survives)",
+          "replace": "        if (ms->shellF == 1) { ms->sbTask = 0;   // MUT: no C2/940D fill",
           "why": "$0D38 keeps the field's 6800 through the init chain where the cartridge has 0000"
         }
       ]
@@ -29133,14 +29133,14 @@
         {
           "edits": [
             {
-              "file": "src/app/field_setup.c",
-              "find": "    if (fm->atX >= 0 || !CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py))\n      CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }",
-              "replace": "    CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }   /* MUT: the host's arrival wins over the fn0's own 8B */"
+              "file": "src/core/room/room_loop.c",
+              "find": "    if (ask->placed || !CtSceneLeadScriptPlaced(vm, L, px, py))\n      CtSceneSetActorPosF(vm, L, *px, *py); }",
+              "replace": "    CtSceneSetActorPosF(vm, L, *px, *py); }   /* MUT: the host's arrival wins over the fn0's own 8B */"
             },
             {
               "file": "src/app/field_flow.c",
-              "find": "                      if (!CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py)) CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }",
-              "replace": "                      CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }   /* MUT */"
+              "find": "                      if (!CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->lead.px, &fm->lead.py)) CtSceneSetActorPosF(fm->f.vm, L, fm->lead.px, fm->lead.py); }",
+              "replace": "                      CtSceneSetActorPosF(fm->f.vm, L, fm->lead.px, fm->lead.py); }   /* MUT */"
             }
           ],
           "why": "The old order: 01B's lead stays on the arrival pixel (136,144) and walks down through the throne instead of up from the bottom. (Re-derived 2026-09-17: the placement now lives at the load (CtSceneLeadScriptPlaced at the entry) and at the transition's arrival; both sites are mutated.)"
@@ -30572,9 +30572,9 @@
           "why": "C0/595C writes neither $1180 nor $1C00; leaving obj0 on its slot-1 terminator is a different object state"
         },
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "      CtSceneRunObj0Slot1(fm->f.vm, \"C0/0206\");",
-          "replace": "            /* MUT: C0/0206's JSR C0/595C dropped */",
+          "file": "src/core/room/field_menu_save.c",
+          "find": "CtSceneRunObj0Slot1(vm, \"C0/0206\");",
+          "replace": "/* MUT: C0/0206's JSR C0/595C dropped */",
           "why": "the menu exit's reload chain runs slot 1 too (grupo_3_mapa f154); without it the menu scenario has no trail"
         },
         {
@@ -32867,20 +32867,20 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "          fm->coldResetReq = 1; fm->coldResetWhy = \"C0/02CA BRL ->000E\";\n",
-          "replace": "          fm->running = 0;   /* MUT: the old ending */\n",
+          "find": "fm->coldResetReq = 1; fm->coldResetWhy = \"C0/02CA BRL ->000E\";\n",
+          "replace": "fm->running = 0;   /* MUT: the old ending */\n",
           "why": "the defeat's BRL ->000E not taken -- the run ends at black, the port's old boundary"
         },
         {
-          "file": "src/app/field.c",
-          "find": "      if (fm->goPhase == 2) {\n        if (fm->goBri > 0) { fm->goBri--; fm->fadeBri = fm->goBri; if (gw) gw[FR_INIDISP_SHADOW] = (uint8_t)fm->goBri; }   // (b) 02B5 DEC $19\n        else {                                                  // (b) 02B1 BEQ ->02C3",
-          "replace": "      else if (fm->goPhase == 2) {\n        if (fm->goBri > 0) { fm->goBri--; fm->fadeBri = fm->goBri; if (gw) gw[FR_INIDISP_SHADOW] = (uint8_t)fm->goBri; }   // (b) 02B5 DEC $19\n        else {                                                  // (b) 02B1 BEQ ->02C3",
+          "file": "src/core/room/room_loop.c",
+          "find": "  if (d->phase == DEFEAT_WAITS && wr && (wr[FR_PAD_DECODED_NEW] | wr[MR_PAD_NEW])) d->phase = DEFEAT_FADES;   // (a) 02A0-02A8",
+          "replace": "  if (d->phase == DEFEAT_WAITS && wr && (wr[FR_PAD_DECODED_NEW] | wr[MR_PAD_NEW])) { d->phase = DEFEAT_FADES; return 0; }   // (a) 02A0-02A8",
           "why": "the edge's own pass does not take the first step (02A3 BNE ->02AF): the fade starts a frame late"
         },
         {
-          "file": "src/app/field.c",
-          "find": "      if (fm->goPhase == 1 && gw && (gw[FR_PAD_DECODED_NEW] | gw[MR_PAD_NEW])) fm->goPhase = 2;   // (a) 02A0-02A8\n",
-          "replace": "      if (fm->goPhase == 1 && gw && gw[MR_PAD_NEW + 1]) fm->goPhase = 2;   /* MUT: the d-pad edge */\n",
+          "file": "src/core/room/room_loop.c",
+          "find": "  if (d->phase == DEFEAT_WAITS && wr && (wr[FR_PAD_DECODED_NEW] | wr[MR_PAD_NEW])) d->phase = DEFEAT_FADES;   // (a) 02A0-02A8",
+          "replace": "  if (d->phase == DEFEAT_WAITS && wr && wr[MR_PAD_NEW + 1]) d->phase = DEFEAT_FADES;   // (a) 02A0-02A8",
           "why": "(a) reads the button edges $00F6/$00F0, where the d-pad is not: waiting on the d-pad's edge, an A press never releases the wait"
         }
       ],
@@ -32985,10 +32985,10 @@
           "file": "src/core/room/ct_vm.c"
         },
         {
-          "find": "      w[MR_FIELD_LOCATION] = w[FR_DEST_LOCATION]; w[MR_FIELD_LOCATION + 1] = w[FR_DEST_LOCATION + 1];       // 3B85 LDX $12 / 3B87 STX $00\n",
+          "find": "wr[MR_FIELD_LOCATION] = wr[FR_DEST_LOCATION]; wr[MR_FIELD_LOCATION + 1] = wr[FR_DEST_LOCATION + 1];       // 3B85 LDX $12 / 3B87 STX $00\n",
           "replace": "",
           "why": "Without C0/3B85's store the reboot's `LDX $0100` reads the location being left: 1B1 reloads itself and 087 is never entered.",
-          "file": "src/app/field.c"
+          "file": "src/core/room/room_loop.c"
         }
       ],
       "notes": "USER REQUEST 'Go on with the open items' -- open attract item 'the port skips the cartridge's 65 M B.C. visit'. The cartridge's chain (build/ct.exe --monitor 7E0100:2,7E0384:1 --from saves/attract_cena_inicial.state, 19000 frames): ... 06B f6743, 1B1 f6766, 087 f7088, 1B1 f7969, 1F3 f8007, 1B1 f8277, 1B0 f8308, 1F0 f8613, 1B1 f8883. The port went 087 -> 1B1 -> 1B0, and 087 ran with $0100 reading 1F3. Loc 1B1's obj0 fn0 is a state machine on $7F0062: state 4A is `56 4C 62 00 / D4 03 / D3 01 / DF 87 02 1C 08` and the next byte is state 4C's own test. Op 0xDF = C0/3B98 -> C0/3B4B: stage $0112/$0114/$0116, spin on `LDA $4210 / BPL`, JSR C0/0B4E, $0100..$0104 -> $0105..$0109, $0112..$0116 -> $0100..$0104, `LDX #06FF / TXS / BRL ->0000` -- it never returns. The port ran it as 0xDD, fell through into state 4C ($62 = 50, E0 F3 03 staged), the load's commit copied 1F3 into $0100, and the hub's next visit took state 50 -> 1B0. Oracle (--monitor from saves/attract_entry3_handoff_f6750.state): $0112 = 0087 + $011E = 01 at f337; at f338 $0100..$0109 = 87 00 1C 08 01 B1 01 08 08 01. The port's WRAM right after its vblank reboot holds the same ten bytes (CT_DUMPWRAM). The spin's length is the one clock-dependent part (the field NMI's own $4210 read at C0/EA70 races it); the port takes the ROM's one-frame floor, which the measured site shows. Pinned: the four DF reboots of the loop (0AD, 1B1, 087, 1F0) and the 65 M B.C. world entry and exit that were missing. 2026-09-14 (later), RE-ANCHORED, not re-graded: the overworld's fades are its own objects now (ops 0x28/0x29 -> C2/20A2, C2/2105) and bank C2's loader window runs no NMI, so a world's scripts start when the cartridge's do (the attract's world-5 driver went from 37 frames early to 2 late; every overworld leg of the attract is now within 2 frames of the cartridge's) and an op-$05 exit leaves at once instead of after a 15-frame host fade. Port frames after the attract's overworld legs moved: +25 after 1F5, +51 after 1F7, +73 after 1F2, +98 after 1F3 (no audio; the same with the audio lockstep). The graded content was re-measured at the shifted frame. 2026-09-14 (wipes), RE-ANCHORED: op 0xFF 0x92-0x95 now park for the window wipe's 32 frames (C0/21E1 -> C0/22D8 -> C3/01E4, ct_vm.c ctWipeOp/ctWipeFrame) and C0/2848 takes its $011E skip, so a DE/DF-entered location is lit by its own script as on the cartridge. Loc 16E's leg is now exactly the cartridge's (275/275), 01C 460/486 (was 428), 0A5 897/925 (857), 0E6 476/499 (432). Port frames moved: selftest +32 after 16E, +64 after 01C, +164 after 0AD, +204 at 07D, +236 after 07D, +280 after 0E6, +324 after 087; interactive the same (+64 through the 0AD battle, +205 at 07D). The graded content was re-measured at the shifted frame. 2026-09-15, RE-ANCHORED +68 frames, not re-graded: the attract's loc 0DB is now the cartridge's length (171 frames against 172). A transition placed a lead its fn0 did not place (C0/42B8's arrival) only through the explore-mode sync, so in the cutscene Crono sat at (0,0) and his `96 08 13` walk ended at once -- the camera pan and the exit came 56 frames early -- and the door scan (C0/9C5C, the player controller's) ran while the controls were locked. Every port frame after 0DB moved +68 (selftest and the audio lockstep alike); the graded content was re-measured at the shifted frame and is unchanged. 2026-09-15, RE-ANCORADO, not re-graded: a native sequence entry's OPENING now costs the cartridge's 17 black frames (C3/0014 with the NMI off: C3/0557 decompressing $C3:1313 into $7E:3000, the common init's DMAs and $7E:6B04's setup, priced on the load clock). The attract requests the credits (`FF 61`) five times; every port frame after the Nth request moved +17*N (selftest and the audio lockstep alike), and the graded content was re-measured at the shifted frame and is unchanged. Each credits leg is 17 frames closer to the cartridge: 01C 477/486, 112 411/433, 0A5 914/925, 0E6 493/499. ==== 2026-09-15, RE-ANCHORED by the LOAD's own price, not re-graded: ct_lz_load_cost stopped at C0/09DD, and the location it was calibrated on (scene 468) has no BG3 tileset and a 30654-cycle script, so what it left out was inside its rounding there. The load is `092B / 1B53 / 0960 / 6DCF / 7084 / 7F7E / A33B / 09DD / 0A14 / 56D4`: C0/6DCF decompresses the BG3 tileset (record byte +2 -> $F6:2220 -> $7F:5080, then C0/2DC8 DMAs $1000 bytes to VRAM $5000), C0/0A14 its assembly (the same byte -> $F6:21C0 -> $7E:C000) and C0/56D4 the location's SCRIPT (record word +8 -> $FC:F9F0 -> $7F:2000); the object pass then decompresses each sprite sheet C0/5C90's dedup does not already have (g_ctLzSpriteCycles). All of it is priced with the same cycle-exact ct_lz_rom_cycles, and `--loadcost` grades the three new packets against the real C3/0557 too (468 10/10, scene 5 12/12 exact). ORACLE, `--monitor 7E0119:1` from saves/field_re/scene468_stairs_to_120.state: the two 468 loads are 33 black frames each and the 122 load is 40 ($0119 = 00 at f19/f85/f151, the ramp's first INC at f52/f118/f191); the port now holds 32/32/39 where it held 32/32/32. Every frame after a load moved and the graded content was re-measured at the shifted frame. disasm/notes/field_load_cost.md section 6b. ==== 2026-09-16, RE-ANCHORED -1 frame, not re-graded: a PC tech now closes its $A013 window on its script's op 01 (C1/40CE) plus the counted C1/40D3-41BD tail, instead of the pinned per-tech span table, and the demo tech's actor is participant 0's seat (C1/BB9A). In the selftest (synchronous battles) every frame after the attract's battles moved by -1; under the audio lockstep the 0AD leg is 9 frames shorter (X-Strike 255 against the cartridge's 264) and the 07D leg 181 longer (995 against 1034). ==== 2026-09-16 (later), RE-ANCHORED +1 frame, not re-graded: the battle module now leaves through the counted C1/8423 -> CD/03B4 exit tail (CD/0453 when the effect layer had sheets, the band close, CD/040D), the field pays C0/000B's sample upload and C0/0304's reload before its VM ticks (battle-return line), and the boot's band arm and intro come from the measured C0/1BAB post (1 + frames + 18; +84). In the selftest the frames after the attract's battles are back where they were before the script-driven close. ==== 2026-09-16 (later), RE-ANCHORED -20 frames, not re-graded: the object page $0920..$1DFF is saved around a battle (C0/0918) and restored on the return (C0/0905), the boot's shuffle runs with $2989 bit 5 cleared (C1/801C), and a scripted battle (D8 imm2 bit 7) skips the C0/034B regroup -- the attract's 0AD leg is now 907 against the cartridge's 906 (was 927), so every selftest frame after it moved by -20 (sequence_table.md 11.10c/11.10d). RE-PIN 2026-09-17 (-12 frames, content byte-identical): the attract's own frame numbers moved when C0/2848's ramp decision was put back where the ROM takes it -- at the routine's ENTRY, not at the end of the load window (disasm/notes/load_ramp_gate.md). Loc 087 no longer runs a ramp it was never owed, and the hub legs before it do run theirs, so everything downstream shifts. Every pinned line's CONTENT is unchanged; only the `f<N>` moved. Re-pin again only after re-checking that the content still matches. ==== 2026-09-19, THE ATTRACT'S FIVE REPORTED DEFECTS (disasm/notes/load_ramp_gate.md 6, battle_hud_band_anim.md 8, field_window_wipe.md, battle_boot_turns.md, ow_player_sprite.md). A sequence's C0/3FD6 stack reset now abandons an in-flight C0/2848 ramp, tail and all, so a `DE` staged inside it leaves $011E = 1 and the next location skips its ramp: 0A5 and 0E6 stay black to their curtain as on the cartridge, and every later frame of the demo comes 8 (0A5 -> 07D) to ~20 frames (1B1 on) earlier. The window wipe's channel reads the table set $0153 names (the sets' pointers never move), a new step every frame, and C0/2848's entry frame flips $0153 once (C0/286C -> C0/0B28 -> FD/C2C1). D1/F83D (the HUD band's COLDATA gradient) and CF/FB7D-FB8C ($EC, the band layout) run at the battle boot; the HUD band is read from HDMA channel 0's table; the overworld lead's pose machine runs only with a $3404 block. This check moved with it. The world-3 entry moved f8224 -> f8203; the visits are the same. RE-PIN 2026-09-23 -- the SAME content at frames 8 (legs 0E6 to 06B) or 7 (087 on) earlier: the 07D's enemies are now placed by the cartridge's op 0x8C (disasm/notes/field_op8c_place_from_vars.md) and spread along the logical oracle's paths, which ends that leg's field part 8 frames earlier in the port's count -- the port's op 0xD9 walk is 8 frames short, a residual the wrong spread had been hiding (section 7 of that note). Frame numbers moved, nothing graded changed. RE-PIN 2026-09-23 (op 0xD9 ported: disasm/notes/field_d9_party_walk.md) -- the SAME content, every pinned frame +11, --frames with them. The party walk before each demo battle now runs the ROM's own walk programs ($7F3720..) and ends when the cartridge's does, the lead heads the scheduler queue (C0/59D9 prepends $1100 == 0) and a battle stages at the start of the frame after C0/1770's align frame; every later attract frame moved with them. | RE-ANCHORED 2026-09-23 (op 0xD4 through C0/394E + the PC loader's $1101/$018D stores): the attract's first hub is 66 frames like the logical oracle's (was 58) and every hub leave ends its visit, so this vehicle's numbering moved +23 here -- measured on the $0100/$0119/$1E00 timeline of the old binary against the new; the content pinned is the one pinned before. ==== 2026-09-28, RE-ANCHORED +39, not re-graded: op 0xFF < $90 runs its OWN fade before it jumps (C0/3FBB-3FD1 -- `DEC $19` a frame until 0, the jump on the frame after; the first DEC in the op's frame), for the $C3 sequences as for the $FD warp. The port jumped on the frame after the op whatever $0119 held: the hub's `FF 61` before 0A5 met the C0/2848 ramp at 0D (13 frames short), before 0E6 at 0F (15), the race's and its credits' at 05 (5 + 5), the title after the demo at 0F (15). Measured on the $0100/$0119/$1E00 timeline of the old binary against the new in this check's vehicle; the content at the new frame is the one pinned before. ==== 2026-09-28 (the count after a load), RE-ANCHORED -21: after a location load the scheduler's countdown $1001,X is the fill's 00 (C0/5786), re-armed only by an fn0 `87` (C0/488B), so the first queue build (C0/59F0 `LDA $01,X / BEQ`) visits EVERY object -- measured on the rule oracle at 16E, 0AD, 0E6, 112 and on loc 468's stairs. The port wrote the period there, so a period-4 object's first visit came 3 frames late; every leg with one now ends up to 3 frames earlier. (Same commit: op 0x0A's kill is only $1100 = 80 and a later load op revives the object; the follower PC arms' $0B8A/$0D00/$1700/$1000 stores; C0/286C's C0/6F79.) The new frame was found by comparing every frame within 5 of the $0100/$0119/$1E00 shift of this check's vehicle. The content at the new frame is the one pinned before. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now): the same lines, SHIFT 27 (the battle fixtures' boot is 11 frames shorter -- the song upload's CPU side is free; the attract / world legs move with the song loads priced on SPC time). || RE-ANCHORED 2026-10-07 (the CALL's completion spends one dispatch, ct_vm.c step(): disasm/notes/field_quad_window.md sec. 3). The attract's 112 leg is 4 frames longer (417 -> 421, the cartridge's 433: obj0's two `04` waits), so every port frame after it moved -- measured with the previous binary against this one, per vehicle: --selftest +4 after f4348; the lockstep run +4 from 0DB and +5 from the 07D fight's boot (its `70 01` handshake one NMI longer at the new SPC phase: battle-start at battle f17, was f16); the unlocked run (attract_bg_cmp) +4. Only port frames moved; the content is the old binary's (each check passes on the shifted frame and its neighbours do not, where they differ). ==== 2026-10-08, RE-ANCHORED (disasm/notes/field_f8_cursor_play_clock.md): the demo's staging spill (C1/BA33, CPU work) is free under the rule -- the rule's cartridge opens both demo actions 2 frames after the cursor find (0AD trigger + 100, 07D + 99) and the port now does -- so every demo action and all that follows it is a frame earlier: on the lockstep vehicle -1 after the 0AD fight's action, -2 after 07D's, -3 after 087's; module frames after the action -1. The --selftest vehicle (fights synchronous) moved +1 from loc 112 and +2 from ~f6369 instead: C0/91F8's auto-scroll derives its step from the play clock $0400, whose ticks the same change corrected. Measured with the old and the new binary on the $0100/$0119/$1E00/$0384/$A013 timeline of each vehicle; the content at the shifted frame is the one pinned before. | 2026-10-17 RE-PINNED (frames only, -2; the values unchanged): the SPC's exact clock (audio.c apuFrameCycles: an odd frame's line 240 is 4 master cycles short, 17,087.81 APU cycles instead of 17,088) moved the demo's SPC handshakes. ==== RE-PINNED 2026-10-21 (the location and world loads walked, disasm/notes/field_load_cost.md sections 9-10): the port's black frames are priced from the ROM now -- every attract world load's stall equals the cartridge's (35/37/33/36/41 frames from the commit to the first play-clock tick, the rule's oracle from power-on), the field loads' commit->ramp agree but four +-1s, and tools/attract_divergence.py (ATTRACT_DIV_STATE=boot) gives every visit the cartridge's length to a frame (HEAD: 1F5 267/271, 1F7 389/392, 1B1 602/609 ...). The port's attract therefore runs 91..87 frames ahead of the cartridge throughout (HEAD drifted 86 -> 61); a frame pinned in a later segment moved by that segment's change. Moved by the frames of its segment; the content is the one pinned before. ==== RE-PINNED 2026-10-21 (b) (the load's sound handshakes against the cartridge's SPC, disasm/notes/field_load_cost.md sec. 11: the load's posts before the frame's SPC slice, the world exit's lead, the song loader's head priced instruction by instruction -- C7/09FD + C7/0A12's cull walk among them -- and the world pass's upload on the world's own background): the route's loads now take the cartridge's frames on 44 of 50 (37 before) and the --boot attract's on all but 1201. The --scene 433 vehicle, whose SPC starts cold inside 1B1 rather than with the cartridge's power-on history, moves +1 from the 01C song upload (f2823) and +2 from 7D00 (f6308; --selftest: from f4083), the --boot vehicle +1 from B101 f7268 to 8700 (f9871, HEAD's -1 at 7324 and +1 at 8700 both gone). Sample frames moved by that delta and the pinned values found again byte for byte; counts and digests re-pinned with their invariants unchanged (0 mismatches, identical). ==== RE-PINNED 2026-10-21 (c) (the attract vehicle plays the power-on, docs/TESTING.md \"The attract vehicle\"): a cold `--scene 433` is now the power-on run on a blank cart (the reset's driver upload, scene 0, 1B1's load and its sound posts) numbered from that run's frame 27, so its SPC carries the cartridge's history and every attract load takes the cartridge's frames but 1201's (before: 1C00 and 7D00 +1). Against (b) it moves 0 before f2824, -1 from f2824, -2 from f6310, -1 from f7243, -2 from f9846 (`--selftest`: -1 from f2824, -2 from f4085, -1 from f7594); sample frames moved by that and the pinned values found again. Counters that start at power-on now include the 27 frames before: the play clock $0400 +22 (the rule's cartridge reads 2601 at the 1F5 commit, as the port now does; it read 1001), gVmTick +17, the visits +1, the sample totals +14,418 (27 x 534); invariants unchanged (0 mismatches, identical). | RE-PINNED 2026-10-22 (the power-on, disasm/notes/boot_loader.md sec. 10 and field_load_cost.md sec. 12): --boot and a cold --scene 433 start at the reset now -- the SPC in its boot ROM, C0/0053's driver upload on the loader clock, the cartridge's 33 black frames before loc 0, the title's opening priced (74 frames), the overlay's END in its own frame; --scene 433 numbers the power-on run from frame 91 (ATTRACT_FRAME0). Shifted by the vehicle's measured timeline delta (the old binary's $0100/$0119/$1E00 events against the new: --selftest 0 to f2041, then -1..-2; lockstep -1..-4 after f4461; --boot +65 after the title, +60..+64 later); the content pinned is the one pinned before, re-run green. RE-PINNED 2026-10-22 (disasm/notes/field_load_cost.md sec. 13: a clocked JSL debits the SPC cycles it ran; an op DF / E1 reboot's load posts before the frame's slice): frames from f7007 -2: the --selftest vehicle's 1B1 visit after the F201 credits (from f7007) is 602 frames, the power-on cartridge's (f8168 -> f8770), for 604, so every port frame after it is two earlier; the content at the moved frame is the one pinned before, re-run green. ==== SHARES ITS RUN (2026-10-24, tools/regress_share.py): argv and env are the group's (attract-2300ad-fade-in-after-credits-init, attract-palette-rows-vs-oracle, field-scroll-mask-entry-camera-1b0, attract-names-zero-vs-oracle, attract-0db-lead-walk-camera-pan-vs-oracle, attract-credits-opening-cost-vs-oracle, attract-112-drift-duration-vs-oracle, ow-bg3-animator-only-with-its-object, load-ramp-gate-011e-at-entry, field-wipe-first-frame-not-lit, field-wipe-close-leaves-the-window-standing, attract-087-ice-sword-damage-vs-oracle, attract-play-clock-ticks-on-every-nmi-latch, ow-native-frames-between-equal-the-composed-frame), proved to grade this check exactly as its own run did (it was: build/Belthasar.exe --assets ct_assets.dat --scene 433 --selftest --frames 9012); tools/regress.py runs the group once. RE-PINNED 2026-11-19 (the in-load sound JSLs' fixes, field_load_cost.md sec. 18): this run's hub loads take a frame more at f7008 and f7584 (C0/1B8B's `10 18` returns on line 102 for 35: the driver's tick phase after the earlier in-load posts moved) and the stage's SPC-timed end absorbs it (entry 3: 282 frames for 284)."
@@ -33267,8 +33267,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "CtSceneSequence(fm->f.vm) < 0 && !fm->rebootReq && fm->ffPro != 1 && fm->ffPro != 2)",
-          "replace": "1 && fm->ffPro != 1 && fm->ffPro != 2) /* MUT: the VM ticks under a sequence */",
+          "find": "        !fm->gameOver && CtSceneSequence(fm->f.vm) < 0 && !fm->rebootReq && fm->leaving.step != LEAVE_FADES && fm->leaving.step != LEAVE_BLACK) {   // (op 0xFF's own fade: the",
+          "replace": "        !fm->gameOver && /* MUT: the VM ticks under a sequence */ fm->leaving.step != LEAVE_FADES && fm->leaving.step != LEAVE_BLACK) {   // (op 0xFF's own fade: the",
           "why": "With the location's VM ticking under the title and the credits, the wipes' ticks move by the ~2100 frames of those sequences (t2320.. again)."
         },
         {
@@ -34019,8 +34019,8 @@
       "mutations": [
         {
           "file": "src/app/field_flow.c",
-          "find": "                      if (!CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py)) CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }",
-          "replace": "                        CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py); }   /* MUT: the transition does not place an unplaced lead */",
+          "find": "                      if (!CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->lead.px, &fm->lead.py)) CtSceneSetActorPosF(fm->f.vm, L, fm->lead.px, fm->lead.py); }",
+          "replace": "                        CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->lead.px, &fm->lead.py); }   /* MUT: the transition does not place an unplaced lead */",
           "why": "Without the arrival placement Crono sits at (0,0) in the cutscene, his `96 08 13` ends at once and the pan starts ~56 frames early."
         },
         {
@@ -41844,9 +41844,9 @@
           "why": "C2/AB41 lost: after the overlay's B the item stays picked with its blinking hand (the port's old path)"
         },
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "      CtSceneLoadCameraEntry(fm->f.vm, fm->s7[MR_FIELD_LEAD_TILE_X], fm->s7[MR_FIELD_LEAD_TILE_Y]);",
-          "replace": "      (void)0;   /* MUT: the camera the menu found */",
+          "file": "src/core/room/field_menu_save.c",
+          "find": "CtSceneLoadCameraEntry(vm, wr[MR_FIELD_LEAD_TILE_X], wr[MR_FIELD_LEAD_TILE_Y]);",
+          "replace": "(void)0;   /* MUT: the camera the menu found */",
           "why": "the reload's C0/7506 lost: the field comes back on the pre-menu (scripted) camera, $1D0A 4E where the cartridge has 44"
         }
       ],
@@ -41987,9 +41987,9 @@
           "why": "the old one-upload budget: on the swap Frog's new pose waits two frames behind Lucca's"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "    if (fm->menu.formAnimReq > 0) CtMenuSprFormAnims(&mh, fm->menu.formSlot, fm->menu.formPick);\n    else if (fm->menu.formAnimReq < 0) CtMenuSprFormAnims(&mh, -1, -1);",
-          "replace": "          CtMenuSprFormAnims(&mh, fm->menu.formSlot, fm->menu.formPick);   // MUT: every fm->frame",
+          "file": "src/core/menu/menu_run.c",
+          "find": "    if (ms->formAnimReq > 0) CtMenuSprFormAnims(mh, ms->formSlot, ms->formPick);\n    else if (ms->formAnimReq < 0) CtMenuSprFormAnims(mh, -1, -1);",
+          "replace": "    CtMenuSprFormAnims(mh, ms->formSlot, ms->formPick);   // MUT: every frame",
           "why": "C2/C973 run every frame: the picked member's anim 0B starts on the A frame, a frame early"
         },
         {
@@ -42068,9 +42068,9 @@
       "note_pass": "a menu opened on a saved window colour (3), every frame against the logical oracle: C2/983F loads it at the open, the Equip hover's dim panels take C2/A0E7's half of it (row 4), every tab keeps it, and through the next tab's build the Form hover keeps its C2/CC4F map",
       "mutations": [
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "    fm->menu.winColour = fm->s7[BR_CONFIG_CURSOR_MEMORY] & 7;                  // C2/983F: $0D8C = $2991 & 7 / JMP C2/C511",
-          "replace": "          fm->menu.winColour = 0;   // MUT: the captured colour",
+          "file": "src/core/menu/menu_run.c",
+          "find": "    ms->winColour = wr[BR_CONFIG_CURSOR_MEMORY] & 7;                  // C2/983F: $0D8C = $2991 & 7 / JMP C2/C511",
+          "replace": "          ms->winColour = 0;   // MUT: the captured colour",
           "why": "C2/983F lost: every menu opens grey whatever the saved colour"
         },
         {
@@ -42086,8 +42086,8 @@
           "why": "C2/A0E7's LSR / AND #3DEF lost: the dim panels as bright as the others"
         },
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "  if (fm->menu.screen <= 6 && ((fm->menu.shellF == fm->menu.shellP && fm->menu.opt == 0) || (fm->menu.shellF == fm->menu.shellS0 && fm->menu.opt == 4)))",
+          "file": "src/core/menu/menu_run.c",
+          "find": "  if (ms->screen <= 6 && ((ms->shellF == ms->shellP && ms->opt == 0) || (ms->shellF == ms->shellS0 && ms->opt == 4)))",
           "replace": "        if (0)   // MUT: the open's builder never halves",
           "why": "the open's Equip builder (C2/A0E2) not halving: the first hover's dim panels in the captured colour"
         },
@@ -42242,7 +42242,7 @@
       "note_pass": "Config's Window Color reaches the field: set to colour 3 in the menu (every frame the cartridge's), the close's reload builds the dialogue window from the ROM in it -- C0/6E5C's twenty tiles, C0/70E9's row-0 colours, C0/29F7's map, the band's 5-line ramp -- and the tent keeper's box frame is the cartridge's pixel for pixel",
       "mutations": [
         {
-          "file": "src/app/field_menuloop.c",
+          "file": "src/app/field_flow.c",
           "find": "      if (fieldPaletteText(CtWramSys(fieldWram()))) fieldWindowFromRom(CtWramSys(fieldWram()));",
           "replace": "      fieldPaletteText(CtWramSys(fieldWram()));   // MUT: the load keeps the old window",
           "why": "the location load not rebuilding the window: after the menu the box keeps the colour the field started with (the port's old behaviour, with the lift)"
@@ -43050,9 +43050,9 @@
       "note_pass": "an arrow held while the menu opens moves the cursor from the menu's first latch, C2/807F's 1 in both repeat counters",
       "mutations": [
         {
-          "file": "src/app/field_flow.c",
-          "find": "      fm->s7[FR_PAD_REPEAT_RELOAD] = fm->s7[FR_PAD_REPEAT_COUNT] = 1;\n",
-          "replace": "      (void)0;   /* MUT */\n",
+          "file": "src/core/menu/menu_run.c",
+          "find": "wr[FR_PAD_REPEAT_RELOAD] = wr[FR_PAD_REPEAT_COUNT] = 1;\n",
+          "replace": "(void)0;   /* MUT */\n",
           "why": "C2/807F-8083 left out: the countdown is the field's"
         }
       ]
@@ -43845,8 +43845,8 @@
       "note_pass": "the Config's cell 2 (\"Save Menu Cursor?\", $0D88) toggled on and packed into $2990 bit 5, the bar's name with the ROM's '?', every frame f20-f300 the cartridge's",
       "mutations": [
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "                         memset(fm->s7, 0, 0x00F0);              // C2/9503: the direct page (see above)",
+          "file": "src/core/menu/menu_run.c",
+          "find": "                         memset(wr, 0, 0x00F0);              // C2/9503: the direct page (see above)",
           "replace": "                               (void)0;   // MUT: no fill",
           "why": "C2/9503's fill of the direct page lost: $0026-$002D keep what the field left there (C2 DC 50 ..), and with them $0027, the parity of the battle main loop's iteration count"
         },
@@ -43884,9 +43884,9 @@
       "note_pass": "with the Config's cursor memory on, the menu reopens on the ribbon's last tab (C2/99D9: $0D88 set keeps $0411 / $0412 / $0413 / $041A; C2/9A45 stores $0411 on every move), every frame of the reopened menu the cartridge's",
       "mutations": [
         {
-          "file": "src/app/field_flow.c",
-          "find": "      fm->menu.opt = fm->s7[MR_RIBBON_OPTION] < 6 ? fm->s7[MR_RIBBON_OPTION] : 0;           // ribbon opens on $0411 (Equip/Status unless remembered)",
-          "replace": "        fm->menu.opt = 0;   // MUT",
+          "file": "src/core/menu/menu_run.c",
+          "find": "ms->opt = wr[MR_RIBBON_OPTION] < 6 ? wr[MR_RIBBON_OPTION] : 0;           // ribbon opens on $0411 (Equip/Status unless remembered)",
+          "replace": "ms->opt = 0;   // MUT",
           "why": "the ribbon always opens on Equip (the port's old open)"
         },
         {
@@ -43896,9 +43896,9 @@
           "why": "C2/9A45's STA $0411 lost: nothing to remember"
         },
         {
-          "file": "src/app/field_flow.c",
-          "find": "      if (!curMem) { fm->s7[MR_RIBBON_OPTION] = fm->s7[MR_EQUIP_MEMBER_ROW] = fm->s7[MR_EQUIP_MEMBER_SCROLL] = fm->s7[MR_TECH_MEMBER_SCROLL] = 0; }",
-          "replace": "      { fm->s7[MR_RIBBON_OPTION] = fm->s7[MR_EQUIP_MEMBER_ROW] = fm->s7[MR_EQUIP_MEMBER_SCROLL] = fm->s7[MR_TECH_MEMBER_SCROLL] = 0; }   // MUT",
+          "file": "src/core/menu/menu_run.c",
+          "find": "if (!curMem) { wr[MR_RIBBON_OPTION] = wr[MR_EQUIP_MEMBER_ROW] = wr[MR_EQUIP_MEMBER_SCROLL] = wr[MR_TECH_MEMBER_SCROLL] = 0; }",
+          "replace": "{ wr[MR_RIBBON_OPTION] = wr[MR_EQUIP_MEMBER_ROW] = wr[MR_EQUIP_MEMBER_SCROLL] = wr[MR_TECH_MEMBER_SCROLL] = 0; }   // MUT",
           "why": "C2/99D9's $0D88 test lost: the cursors zeroed even with memory on"
         }
       ],
@@ -43945,9 +43945,9 @@
           "why": "the run ends on the shell's screen $0E (the menu path's `continue`), so without the menu path's own --selftest dump no port frame is written at all (d9ef0da .. the fix): the tool clears its outputs first, so this reads as no line, not as the last run's frames"
         },
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "    CtMenuLoaderEraStep(&lh, fm->menu.ldrCur, fm->s7);          // C2/E7E8 JSR C2/D36C",
-          "replace": "    /* MUT */",
+          "file": "src/core/menu/menu_run.c",
+          "find": "    CtMenuLoaderEraStep(lh, ms->ldrCur, wr);          // C2/E7E8 JSR C2/D36C",
+          "replace": "    /* MUT */          // C2/E7E8 JSR C2/D36C",
           "why": "the build's own C2/D36C gone: the opening row's era (here not 0) is not drawn"
         }
       ],
@@ -44980,9 +44980,9 @@
           "why": "another button stops the count until both are up."
         },
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "fm->menu.ldrHold = fm->menu.ldrHoldArm = 0;\n",
-          "replace": "fm->menu.ldrHold = 0; fm->menu.ldrHoldArm = 1;\n",
+          "file": "src/core/menu/menu_run.c",
+          "find": "ms->ldrHold = ms->ldrHoldArm = 0;\n",
+          "replace": "ms->ldrHold = 0; ms->ldrHoldArm = 1;\n",
           "why": "both buttons have to go down on the list."
         }
       ]
@@ -45230,8 +45230,8 @@
           "why": "no C2/821E yield after the switch: the list rebuilt a frame early"
         },
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "    CtMenuRosterLists(fm->s7);                           // C2/8115 + C2/8130 JSR C2/816A (+ FF/F813's $85)",
+          "file": "src/core/menu/menu_run.c",
+          "find": "    CtMenuRosterLists(wr);                           // C2/8115 + C2/8130 JSR C2/816A (+ FF/F813's $85)",
           "replace": "          (void)0;   // MUT",
           "why": "no roster lists: $85 = 0 and $0D68 empty, the switch lands on the wrong member"
         }
@@ -46035,9 +46035,9 @@
       "note_pass": "a blank cartridge from power-on to the field after the naming, every frame the cartridge's: op C8 C0 parked inside loc 0's C0/2848 ramp and C0/0C76's fade after it, the shell's open (P = S0: C2/E576 without a yield), the ATB selector and its typewriter, Down/Up/Down, the WAIT confirm's C2/83CA fade-out, C2/E40E's four frames, the prompt, the keyboard, the close and the reload",
       "mutations": [
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "  if (fm->menu.nameOn) fm->menu.shellP = fm->menu.shellS0 + (((fm->s7[MR_NAMING_DONE] | fm->menu.nameId) & 0xFF) ? nameBuildFrames() : 0);",
-          "replace": "  if (fm->menu.nameOn) fm->menu.shellP = fm->menu.shellS0 + (((fm->s7[MR_NAMING_DONE] | fm->menu.nameId) & 0xFF) ? nameBuildFrames() : 1);   /* MUT */",
+          "file": "src/core/menu/menu_run.c",
+          "find": "  if (ms->nameOn) ms->shellP = ms->shellS0 + (((wr[MR_NAMING_DONE] | ms->nameId) & 0xFF) ? in->nameFrames : 0);",
+          "replace": "  if (ms->nameOn) ms->shellP = ms->shellS0 + (((wr[MR_NAMING_DONE] | ms->nameId) & 0xFF) ? in->nameFrames : 1);   /* MUT */",
           "why": "the selector's build yields once: the fade-in a frame late"
         },
         {
@@ -46095,9 +46095,9 @@
       "note_pass": "A on the selector at P+6, inside the fade-in and the typewriter: the fade-in task and C2/83CA share C2/83D0's $0D20, so the screen goes 8, 4, 0; the typewriter stops (C2/8255 #74 kills slot 2)",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "    int v = fm->menu.bri + (fm->menu.nameOut ? -2 : 2);",
-          "replace": "          int v = fm->menu.bri + 2;   /* MUT */",
+          "file": "src/core/menu/menu_run.c",
+          "find": "    int v = ms->bri + (ms->nameOut ? -2 : 2);",
+          "replace": "          int v = ms->bri + 2;   /* MUT */",
           "why": "the fade-in keeps its own +2 beside C2/83CA"
         },
         {
@@ -46133,15 +46133,15 @@
       "note_pass": "Marle's naming at the fair (C8 C1): C2/E1ED straight to C2/E201 -- no selector, no prompt, P = S0 + 4 -- the keyboard, the cursor, Start, the close, frame for frame from the end of C0/0CC7's fade to the field's return",
       "mutations": [
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "  if (fm->menu.nameOn) fm->menu.shellP = fm->menu.shellS0 + (((fm->s7[MR_NAMING_DONE] | fm->menu.nameId) & 0xFF) ? nameBuildFrames() : 0);",
-          "replace": "  if (fm->menu.nameOn) fm->menu.shellP = fm->menu.shellS0 + (((fm->s7[MR_NAMING_DONE] | fm->menu.nameId) & 0xFF) ? nameBuildFrames() - 1 : 0);   /* MUT */",
+          "file": "src/core/menu/menu_run.c",
+          "find": "  if (ms->nameOn) ms->shellP = ms->shellS0 + (((wr[MR_NAMING_DONE] | ms->nameId) & 0xFF) ? in->nameFrames : 0);",
+          "replace": "  if (ms->nameOn) ms->shellP = ms->shellS0 + (((wr[MR_NAMING_DONE] | ms->nameId) & 0xFF) ? in->nameFrames - 1 : 0);   /* MUT */",
           "why": "C2/E40E one frame cheaper at S0"
         },
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "    int prompt = !(fm->s7[MR_NAMING_DONE] | fm->s7[MR_NAMING_DONE + 1]);\n    if (prompt) fm->s7[MR_SCROLLBAR_HIDE]--;",
-          "replace": "    int prompt = 1;   /* MUT */\n    if (prompt) fm->s7[MR_SCROLLBAR_HIDE]--;",
+          "file": "src/core/menu/menu_run.c",
+          "find": "    int prompt = !(wr[MR_NAMING_DONE] | wr[MR_NAMING_DONE + 1]);\n    if (prompt) wr[MR_SCROLLBAR_HIDE]--;",
+          "replace": "    int prompt = 1;   /* MUT */\n    if (prompt) wr[MR_SCROLLBAR_HIDE]--;",
           "why": "the prompt on every naming (C2/E528's $299F test gone)"
         }
       ],
@@ -46437,9 +46437,9 @@
       "note_pass": "the opened-door list and the door it re-opens follow the cartridge frame by frame: a menu close re-opens the seed's door, a door opened in the drive is listed and re-opened after the menu, a location load empties the list",
       "mutations": [
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "      fieldDoorListApply(fieldWram(), \"reload\", fm->frameNo);",
-          "replace": "            (void)0;   // MUT: no C0/28E1 in the reload",
+          "file": "src/core/room/field_menu_save.c",
+          "find": "fieldDoorListApply(wram, \"reload\", ask->frameNo);",
+          "replace": "(void)0;   // MUT: no C0/28E1 in the reload",
           "why": "C0/2824 -> C0/286C's first JSR re-opens the listed doors over the map C0/A33B just decompressed closed; without it the door stays F2F4/F6F8/FAFC in WRAM after every menu close."
         },
         {
@@ -46503,9 +46503,9 @@
       "note_pass": "the lead runs while the Dash row of the button map is held, read from the pad latch's $00F8 bit 1 (C0/8925): B held runs and releasing it walks, CT_RUN drives the same word, and a Dash remapped to Y runs on Y and walks on B -- frame for frame with the cartridge; and the direction is the latched $00F9's nibble through C0/8902 -- Left+Right held is the table's RTS, the lead stands (opposed)",
       "mutations": [
         {
-          "file": "src/app/field.c",
-          "find": "      { const uint8_t* pl = CtSceneMem7E(fm->f.vm); fm->crun = pl && (pl[BR_JOYPAD_HELD_WORD] & 0x02) != 0; }",
-          "replace": "      { const Uint8* kq = SDL_GetKeyboardState(NULL); fm->crun = kq && (kq[SDL_SCANCODE_LSHIFT] || kq[SDL_SCANCODE_RSHIFT]); }   // MUT: the retired Shift binding",
+          "file": "src/core/room/lead_step.c",
+          "find": "  l->padRun = wr && (wr[BR_JOYPAD_HELD_WORD] & 0x02) != 0;",
+          "replace": "  l->padRun = wr && wr[BR_JOYPAD_HELD_WORD + 1] != 0;   // MUT: any held direction runs, the Dash button unread",
           "why": "the invented binding: a held B (hold) and a Dash remapped to Y (remap) walk, because nothing reads C0/8925's $00F8 bit 1."
         },
         {
@@ -46515,9 +46515,9 @@
           "why": "CT_RUN no longer reaches the controller word: the ctrun drive's lead walks while the oracle given B+Right runs."
         },
         {
-          "file": "src/app/field.c",
-          "find": "fm->cdx = k8902[n][0]; fm->cdy = k8902[n][1]; }",
-          "replace": "fm->cdx = (n & 1) ? 1 : (n & 2) ? -1 : 0; fm->cdy = (n & 4) ? 1 : (n & 8) ? -1 : 0; (void)k8902; }   // MUT: a priority between opposed directions",
+          "file": "src/core/room/lead_step.c",
+          "find": "  const int n = wr ? wr[BR_JOYPAD_HELD_WORD + 1] & 0x0F : 0; l->padX = k8902[n][0]; l->padY = k8902[n][1];",
+          "replace": "  const int n = wr ? wr[BR_JOYPAD_HELD_WORD + 1] & 0x0F : 0; l->padX = (n & 1) ? 1 : (n & 2) ? -1 : 0; l->padY = (n & 4) ? 1 : (n & 8) ? -1 : 0; (void)k8902;   // MUT: a priority between opposed directions",
           "why": "the host's old key priority: Left+Right walks right while the cartridge's C0/8902 entry 3 returns without a step (opposed)."
         }
       ],
@@ -46565,14 +46565,14 @@
         {
           "edits": [
             {
-              "file": "src/app/field_menuloop.c",
-              "find": "      fieldMapHeaderStage(CtSceneMem7E(fm->f.vm), fm->scene, menuFont ? menuFont + 0x600 : NULL);",
-              "replace": "      /* MUT: the reload's map staged after slot 1 */"
+              "file": "src/core/room/field_menu_save.c",
+              "find": "fieldMapHeaderStage(CtSceneMem7E(vm), ask->loc, ask->hand);",
+              "replace": "/* MUT: the reload's map staged after slot 1 */"
             },
             {
-              "file": "src/app/field_menuloop.c",
-              "find": "      CtSceneRunObj0Slot1(fm->f.vm, \"C0/0206\");",
-              "replace": "      CtSceneRunObj0Slot1(fm->f.vm, \"C0/0206\"); fieldMapHeaderStage(CtSceneMem7E(fm->f.vm), fm->scene, menuFont ? menuFont + 0x600 : NULL);   /* MUT */"
+              "file": "src/core/room/field_menu_save.c",
+              "find": "CtSceneRunObj0Slot1(vm, \"C0/0206\");",
+              "replace": "CtSceneRunObj0Slot1(vm, \"C0/0206\"); fieldMapHeaderStage(CtSceneMem7E(vm), ask->loc, ask->hand);   /* MUT */"
             }
           ],
           "why": "the menu reload's old order: C0/0206 before C0/01CF's C0/A33B, so the decompress undoes slot 1's copies -- the reload ends closed where the cartridge (A33B f82, C0/0206 f100) ends open."
@@ -47758,9 +47758,9 @@
           "why": "the loop's first DEC left to the host: $0119 at the op's frame reads the ramp's 0D (the cartridge's 0C) and every later value and the opening come a frame late"
         },
         {
-          "file": "src/app/field.c",
-          "find": "        if (!fm->ffPro) fm->ffPro = CtSceneFfFading(fm->f.vm) ? 1 : 3;   // first sight: 3 = it jumped inside its own frame",
-          "replace": "        if (!fm->ffPro) fm->ffPro = 3;   /* MUT: no fm->fade loop -- jump on first sight */",
+          "file": "src/core/room/room_loop.c",
+          "find": "  if (!f->step) f->step = CtSceneFfFading(vm) ? LEAVE_FADES : LEAVE_JUMPED;   // first sight: it may have jumped inside its own frame",
+          "replace": "  if (!f->step) f->step = LEAVE_JUMPED;   /* MUT: no fade loop -- jump on first sight */",
           "why": "the old port: the sequence opens on the frame after the op whatever $0119 holds -- 0A5 13 frames and 0E6 15 frames short, $0119 never reaches 00"
         },
         {
@@ -49368,9 +49368,9 @@
           "why": "the lead's tiles and template come from his frame 0 instead of the $0F01,X the drain committed: Crono stands where the cartridge has him fall out of the gate"
         },
         {
-          "file": "src/app/field_flow.c",
-          "find": "        uint8_t* ls = (fm->f.vm && CtSceneActorAtB0(fm->f.vm, fm->pObj)) ? CtSceneMem7E(fm->f.vm) : NULL;",
-          "replace": "          uint8_t* ls = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;   /* MUT: 9E84 whether or not the visit reaches B0 */",
+          "file": "src/core/room/lead_step.c",
+          "find": "uint8_t* ls = (r->vm && CtSceneActorAtB0(r->vm, r->obj)) ? CtSceneMem7E(r->vm) : NULL;",
+          "replace": "uint8_t* ls = r->vm ? CtSceneMem7E(r->vm) : NULL;   /* MUT: 9E84 whether or not the visit reaches B0 */",
           "why": "the free-roam C0/9E84 writes the lead's mode even while its script still runs its own ops: at the 600 A.D. arrival it replaces the `AA 2A` hold in the four free frames after the load, and Crono's face is wrong through the open"
         }
       ]
@@ -49404,9 +49404,9 @@
           "why": "the DD raises the host's location change again: its own door fade dims the four frames before the FF 80 and the op's ramp then jumps the picture back up"
         },
         {
-          "file": "src/app/field.c",
-          "find": "            fw[FR_INIDISP_SHADOW] = (uint8_t)(b - 1); CtSceneSyncBright(fm->f.vm);   // DEC $19",
-          "replace": "            fw[FR_INIDISP_SHADOW] = 0; CtSceneSyncBright(fm->f.vm);   // MUT: one step to black",
+          "file": "src/core/room/room_loop.c",
+          "find": "    wr[FR_INIDISP_SHADOW] = (uint8_t)(b - 1); CtSceneSyncBright(vm);   // DEC $19",
+          "replace": "    wr[FR_INIDISP_SHADOW] = 0; CtSceneSyncBright(vm);   // MUT: one step to black",
           "why": "C0/3FC1's loop takes one step per frame (DEC, FD/E39C, the NMI wait); cut to black at once, the tunnel opens fourteen frames early"
         },
         {
@@ -49416,9 +49416,9 @@
           "why": "the translated FD program never runs: the flow-only machine keeps the clock and shows black for the tunnel's 880 frames"
         },
         {
-          "file": "src/app/field_flow.c",
-          "find": "        uint8_t* ls = (fm->f.vm && CtSceneActorAtB0(fm->f.vm, fm->pObj)) ? CtSceneMem7E(fm->f.vm) : NULL;",
-          "replace": "          uint8_t* ls = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;   /* MUT: 9E84 whether or not the visit reaches B0 */",
+          "file": "src/core/room/lead_step.c",
+          "find": "uint8_t* ls = (r->vm && CtSceneActorAtB0(r->vm, r->obj)) ? CtSceneMem7E(r->vm) : NULL;",
+          "replace": "uint8_t* ls = r->vm ? CtSceneMem7E(r->vm) : NULL;   /* MUT: 9E84 whether or not the visit reaches B0 */",
           "why": "the free-roam C0/9E84 writes the lead's mode even while its script still runs its own ops: at the 600 A.D. arrival it replaces the `AA 2A` hold in the four free frames after the load, and Crono's face is wrong through the open"
         }
       ]
@@ -57572,7 +57572,7 @@
         {
           "file": "src/app/field_nmi.c",
           "find": "    g_objPlaces.e[k].obj = (int16_t)o; g_objPlaces.e[k].x = ax;",
-          "replace": "    if (lead) { ax = (int)fm->px; ay = (int)fm->py; }\n    g_objPlaces.e[k].obj = (int16_t)o; g_objPlaces.e[k].x = ax;",
+          "replace": "    if (lead) { ax = (int)fm->lead.px; ay = (int)fm->lead.py; }\n    g_objPlaces.e[k].obj = (int16_t)o; g_objPlaces.e[k].x = ax;",
           "why": "The lead is listed at the program's place, his sprites at the VM's: at two places for a frame."
         }
       ]
@@ -58259,8 +58259,8 @@
             },
             {
               "file": "src/app/field.c",
-              "find": "        fm->pz = lw[FR_LEAD_PLANE] & 3;\n      }",
-              "replace": "        { int tx = (int)fm->px / 16, ty = (int)fm->py / 16; if (fm->f.C.shp && tx >= 0 && ty >= 0 && tx < fm->f.C.cw && ty < fm->f.C.ch) fm->pz = fm->f.C.zb[ty * fm->f.C.cw + tx] & 3; }   /* MUT: re-anchor */\n      }"
+              "find": "        fm->lead.plane = lw[FR_LEAD_PLANE] & 3;\n      }",
+              "replace": "        { int tx = (int)fm->lead.px / 16, ty = (int)fm->lead.py / 16; if (fm->f.C.shp && tx >= 0 && ty >= 0 && tx < fm->f.C.cw && ty < fm->f.C.ch) fm->lead.plane = fm->f.C.zb[ty * fm->f.C.cw + tx] & 3; }   /* MUT: re-anchor */\n      }"
             }
           ],
           "why": "the old code, both halves: the probe's $0155 from the host's pz, and pz re-derived as `zb & 3` under a scripted lead -- Crono wedged at 0704,0C7F after the meal (97 frames differ)."
@@ -59931,14 +59931,14 @@
           "why": "The game's own tank rolls behind it."
         },
         {
-          "file": "src/app/field_setup.c",
-          "find": "if (!fm->stateRestored) CtSceneLoadCameraEntry(",
+          "file": "src/core/room/room_loop.c",
+          "find": "if (!ask->restored) CtSceneLoadCameraEntry(",
           "replace": "CtSceneLoadCameraEntry(",
           "why": "A snapshot starts with the camera a location's entry gives it, not its own."
         },
         {
-          "file": "src/app/field_setup.c",
-          "find": "if (fm->stateRestored) g_fieldVramFillPending = 0;",
+          "file": "src/core/room/room_loop.c",
+          "find": "if (ask->restored) g_fieldVramFillPending = 0;",
           "replace": "if (0) g_fieldVramFillPending = 0;",
           "why": "The entry's tilemaps are built over the snapshot's camera: a strip of the drawbridge is missing."
         }
@@ -63341,9 +63341,9 @@
           "why": "C0/EC60 `LDA $0158 / INC A / AND #83FF / STA $0158`: the field frame's wait counts it"
         },
         {
-          "file": "src/app/field_flow.c",
-          "find": "                  g_collRam[FR_PLAYER_CONTROL] = ls[FR_PLAYER_CONTROL]; g_collRam[FR_DECISION_STATE] = ls[FR_DECISION_STATE]; }   // (A1E9's `LDA $62` / A1F7's `LDA $1F`)",
-          "replace": "                    }   /* MUT */",
+          "file": "src/core/room/lead_step.c",
+          "find": "g_collRam[FR_PLAYER_CONTROL] = ls[FR_PLAYER_CONTROL]; g_collRam[FR_DECISION_STATE] = ls[FR_DECISION_STATE]; }   // (A1E9's `LDA $62` / A1F7's `LDA $1F`)",
+          "replace": "}   /* MUT */",
           "why": "A1F7 `LDA $1F / BEQ ->A211`: the free-roam lead's idle chain needs the explore flag"
         }
       ],
@@ -64324,9 +64324,9 @@
           "why": "the A button resets the machine: a reboot with no fall"
         },
         {
-          "file": "src/app/field.c",
-          "find": "if (fm->goBri > 0) { fm->goBri--;",
-          "replace": "if (fm->goBri > 0) { fm->goBri = 0;   /* MUT */",
+          "file": "src/core/room/room_loop.c",
+          "find": "  d->bri--; *screen = d->bri; if (wr) wr[FR_INIDISP_SHADOW] = (uint8_t)d->bri;       // (b) 02B5 DEC $19",
+          "replace": "  d->bri = 0;   /* MUT */ *screen = d->bri; if (wr) wr[FR_INIDISP_SHADOW] = (uint8_t)d->bri;       // (b) 02B5 DEC $19",
           "why": "the game over's fade (C0/02B5) takes one frame: the fall is on another frame"
         }
       ]
@@ -64796,7 +64796,7 @@
       "mutations": [
         {
           "file": "src/app/field_worldloop.c",
-          "find": "        if (fm->menu.exchOn) fieldMenuExchDone(fm);   // ($027C = 9's visit: the next X opens mode 1)",
+          "find": "        if (fm->menu.exchOn) menuExchangeDone(&fm->menu);   // ($027C = 9's visit: the next X opens mode 1)",
           "replace": "        /* MUT: the exchange's state outlives its visit */",
           "why": "C2/2545-2550: the mode is the call's, from $027C; the exchange's song task belongs to its own visit"
         }
@@ -64971,27 +64971,27 @@
       "note_pass": "Ocean Palace room 19B: after a Form exchange (Lucca for Ayla) the menu's return leaves the slot table, the party shadow and objects 1-3's position words and priority pairs as the cartridge's -- Lucca's object on slot 2's stashed words, $1886 = 0DFF -- and the walk to the elevator and to the fight's places follows frame for frame",
       "mutations": [
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "          CtSceneSetActorPosF(fm->f.vm, sv / 2, (int16_t)wx / 16.0, (int16_t)wy / 16.0);",
-          "replace": "          CtSceneSetActorPos(fm->f.vm, sv / 2, (int16_t)wx >> 4, (int16_t)wy >> 4);   /* MUT: whole pixels, the 1/16 fm->px nibble dropped */",
+          "file": "src/core/room/field_menu_save.c",
+          "find": "      CtSceneSetActorPosF(vm, sv / 2, (int16_t)wx / 16.0, (int16_t)wy / 16.0);",
+          "replace": "      CtSceneSetActorPos(vm, sv / 2, (int16_t)wx >> 4, (int16_t)wy >> 4);   /* MUT: whole pixels, the 1/16 nibble dropped */",
           "why": "C0/1A7B-1A86 store the stashed WORDS: with whole pixels Lucca's object stands at $1886 = 0DF0 for the cartridge's 0DFF, and every walk it makes afterwards is a sixteenth short (the leg's control hand-off at f15560 came a frame early)"
         },
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "        int nre = CtSceneReconcileParty(fm->f.vm);                // C0/597D on every character's object",
-          "replace": "              int nre = 0; /* MUT: the reconcile never runs */",
+          "file": "src/core/room/field_menu_save.c",
+          "find": "int nre = CtSceneReconcileParty(vm);                // C0/597D on every character's object",
+          "replace": "int nre = 0; /* MUT: the reconcile never runs */",
           "why": "without C0/1A03's respawns the slot table keeps Ayla's object ($019B = 0C for the cartridge's 06) and Lucca's object stays off the map"
         },
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "      fm->s7[B7_IMAGE(B7_MENU_STASH_OBJ_X) + x + b] = fm->s7[MR_FIELD_OBJ_X + sl + b]; fm->s7[B7_IMAGE(B7_MENU_STASH_OBJ_Y) + x + b] = fm->s7[MR_FIELD_OBJ_Y + sl + b];",
-          "replace": "              fm->s7[0x11D09 + x + b] = fm->s7[MR_FIELD_OBJ_X + sl + b]; fm->s7[0x11D0F + x + b] = b ? fm->s7[MR_FIELD_OBJ_Y + sl + b] : 0;   /* MUT: Y's low byte not stashed */",
+          "file": "src/core/room/field_menu_save.c",
+          "find": "      wr[B7_IMAGE(B7_MENU_STASH_OBJ_X) + x + b] = wr[MR_FIELD_OBJ_X + sl + b]; wr[B7_IMAGE(B7_MENU_STASH_OBJ_Y) + x + b] = wr[MR_FIELD_OBJ_Y + sl + b];",
+          "replace": "              wr[0x11D09 + x + b] = wr[MR_FIELD_OBJ_X + sl + b]; wr[0x11D0F + x + b] = b ? wr[MR_FIELD_OBJ_Y + sl + b] : 0;   /* MUT: Y's low byte not stashed */",
           "why": "C0/013D-01A4 stash both bytes of each word: with the tile byte alone the return puts all three objects at $1880,Y = 0D00"
         },
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "        fm->s7[FV_OBJ_PRIO + sv] = fm->s7[B7_IMAGE(B7_MENU_STASH_OBJ_PRIO) + x]; fm->s7[FV_OBJ_PRIO + 1 + sv] = fm->s7[B7_IMAGE(B7_MENU_STASH_OBJ_PRIO + 1) + x];   // C0/1A89-1A8D",
-          "replace": "              /* MUT: the $0C00 pair is not restored */",
+          "file": "src/core/room/field_menu_save.c",
+          "find": "wr[FV_OBJ_PRIO + sv] = wr[B7_IMAGE(B7_MENU_STASH_OBJ_PRIO) + x]; wr[FV_OBJ_PRIO + 1 + sv] = wr[B7_IMAGE(B7_MENU_STASH_OBJ_PRIO + 1) + x];   // C0/1A89-1A8D",
+          "replace": "/* MUT: the $0C00 pair is not restored */",
           "why": "C0/1A89-1A8D give the slot's stashed priority pair to the object the table names now: Lucca's object keeps what its respawn left"
         }
       ],
@@ -65448,9 +65448,9 @@
       "notes": "THE EXCHANGE'S CLOSE PLACES THE SLOTS (2026-11-22). C0/1A03's reconcile, after C0/01A5 restored the page: with the party changed every PC object is respawned (C0/597D, its PC loader picks its slot), then C0/1A6F-1A97 store each slot's stashed words (`$7F1D09,X` / `$7F1D0F,X` / `$7F1D15,X`) into `$1800,Y` / `$1880,Y` / `$0C00,Y` of the object `$0197,X` names now -- whatever it held. Route leg 122's `C8 00` (open f85609, close f107717): Robo leaves, Ayla joins in slot 2 and her object 6 is respawned; its page words already read the restored stash (1780 19FF), and the port took words equal to the stash for an object already placed, leaving the VM's own position at 0000 FFFF: the cartridge's Ayla (four 16x16 entries behind the lead) was never drawn -- the 34 px of leg 122's end picture on the cartridge's clock. Now the VM takes the words unless it already stands on them. Leg 122 is SAME on the cartridge's clock. One mutation. The leg on the cartridge's clock (`cmp --clock`: its SPC tape, lit tape and clock-resume tape -- the DF reboot into 1A9 at f82353 ends on the cartridge's clock, 19b5e45) is the check: a window seeded inside the room cannot see it (a fresh seed gives object 6 no stale position). ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "                  && ((int)lround(vx * 16.0) & 0xFFFF) == wx && ((int)lround(vy * 16.0) & 0xFFFF) == wy;",
-          "replace": "                  && 1;   /* MUT: placed = never fm->moved */",
+          "file": "src/core/room/field_menu_save.c",
+          "find": "              && ((int)lround(vx * 16.0) & 0xFFFF) == wx && ((int)lround(vy * 16.0) & 0xFFFF) == wy;",
+          "replace": "              && 1;   /* MUT: placed = never moved */",
           "why": "a respawned object that holds a position of any kind is left there: Ayla stays at 0000 FFFF"
         },
         {
@@ -65544,8 +65544,8 @@
           "why": "Ayla stands in the target overlay: 130c's picture differs"
         },
         {
-          "file": "src/app/field_menu.c",
-          "find": "  else if (fm->menu.screen == 2 || fm->menu.screen == 3 || fm->menu.screen == 5 || fm->menu.screen == 7) CtMenuWeaponPal(&mh, 1, &fm->menu.weapons);   // C2/AE0A, B8EF, CA21 / CB0A",
+          "file": "src/core/menu/menu_run.c",
+          "find": "  else if (ms->screen == 2 || ms->screen == 3 || ms->screen == 5 || ms->screen == 7) CtMenuWeaponPal(mh, 1, &ms->weapons);   // C2/AE0A, B8EF, CA21 / CB0A",
           "replace": "  /* MUT: the weapon colours stay black */   // C2/AE0A, B8EF, CA21 / CB0A",
           "why": "Marle's crossbow is black: 117b's picture differs"
         },
@@ -65892,9 +65892,9 @@
       "notes": "A TOUCH COUNTS INTO AN EXIT'S FADE (2026-12-17, playthrough leg 137j). The latch `$01EB` is the scan's alone (C0/9923 under C0/881E) and op B0's lead arm C0/3054 pre-empts the touched object while it holds one. 0A1's way out: the lead walks up-left over the exit object's tile (4,5), whose touch function is `E8 FF`; the cartridge runs it on f665, f671 and f677, the last ten frames before the location changes, `$01EB` = 0C until f680. The port cleared its latch on every frame of a fade -- a rule of its own, said so in its comment -- and missed the third. Found on the cartridge's clock (`playthrough.py cmp --clock`: `aputape: MISMATCH at store 33165`). disasm/notes/field_touch_preempt.md sec. 12.",
       "mutations": [
         {
-          "file": "src/app/field_flow.c",
-          "find": "    if (fm->f.vm) CtSceneSetActorPosF(fm->f.vm, fm->pObj, fm->px, fm->py);   // the lead PC tracks the player so a later",
-          "replace": "    if (fm->f.vm && fm->fade) CtSceneSetTouchHit(fm->f.vm, -1); if (fm->f.vm) CtSceneSetActorPosF(fm->f.vm, fm->pObj, fm->px, fm->py);   // the lead PC tracks the player so a later",
+          "file": "src/core/room/lead_step.c",
+          "find": "  if (r->vm) CtSceneSetActorPosF(r->vm, r->obj, l->px, l->py);   // the lead PC tracks the player so a later",
+          "replace": "  if (r->vm && (CtSceneMem7E(r->vm)[FR_TRANSFER_REQ] & 0x80)) CtSceneSetTouchHit(r->vm, -1); if (r->vm) CtSceneSetActorPosF(r->vm, r->obj, l->px, l->py);   // the lead PC tracks the player so a later",
           "why": "the port's old rule back: the touch latch cleared on a frame of a fade -- the exit object's third `E8 FF` (f677) is not posted"
         }
       ]
@@ -67505,9 +67505,9 @@
       "notes": "C0/881E RUNS ON A LOCKED FRAME TOO, AND ITS VELOCITY IS THE SCENE'S (field.c, the branch for explore off with $0120 set; disasm/notes/party_follower_ring.md, the 2026-11-14 section). With `$011F` = 0 C0/881E skips only the d-pad: C0/88E5 copies the momentum `$1D2A/$1D2B`, C0/8A6D clamps it, C0/9175 leaves `$1D32/$1D33`, the lead's op B0 pushes it into the ring (C0/9E29) and the followers' gap test reads it (A275: 0x18 behind a moving lead, 0x10 behind a standing one). The host's branch moved the lead on the momentum and never published the bytes. MEASURED on the rule's cartridge, playthrough leg 125 (loc 171): on f183147 a script takes the control and the lead goes on 2 px, `$1D33` 20, `$01AB` 75 -> 76, Lucca's `$01AC` holding -- she stands a frame; the port's `$1D33` was 00 and she took an entry. On f184200 Lucca's `$1884` 1B0E and Ayla's `$188A` 1B07 for the cartridge's 1B30 / 1B38: the three PCs almost on one spot, Marle drawn in front where the cartridge draws Lucca -- 419 px a picture f183300-f195000 (the audit's 60 samples). The case is seeded at f183040, the party standing before the walk (a seed inside the walk carries the mid-walk seed's own artefacts: 3069 px), and graded on f184200. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_flow.c",
-          "find": "      lw[FV_LEAD_VEL_X] = g_collRam[FV_LEAD_VEL_X]; lw[FV_LEAD_VEL_X + 1] = g_collRam[FV_LEAD_VEL_X + 1];\n      lw[FV_LEAD_SHAPE] = g_collRam[FV_LEAD_SHAPE]; }\n    if (atB0) {\n      if (fm->px != stepFromX || fm->py != stepFromY) CtSceneLeadStepFromLocked(fm->f.vm, stepFromX, stepFromY);",
-          "replace": "      /* MUT: the momentum's velocity is not published */ (void)0; }\n    if (atB0) {\n      if (fm->px != stepFromX || fm->py != stepFromY) CtSceneLeadStepFromLocked(fm->f.vm, stepFromX, stepFromY);",
+          "file": "src/core/room/lead_step.c",
+          "find": "lw[FV_LEAD_VEL_X] = g_collRam[FV_LEAD_VEL_X]; lw[FV_LEAD_VEL_X + 1] = g_collRam[FV_LEAD_VEL_X + 1];\n    lw[FV_LEAD_SHAPE] = g_collRam[FV_LEAD_SHAPE]; }\n  if (atB0) {\n    if (l->px != stepFromX || l->py != stepFromY) CtSceneLeadStepFromLocked(r->vm, stepFromX, stepFromY);",
+          "replace": "/* MUT: the momentum's velocity is not published */ (void)0; }\n  if (atB0) {\n    if (l->px != stepFromX || l->py != stepFromY) CtSceneLeadStepFromLocked(r->vm, stepFromX, stepFromY);",
           "why": "C0/9175 leaves the momentum's velocity in $1D32/$1D33 on a locked frame: `$1D33` 20 on f183147, the push and Lucca's held cursor"
         }
       ]
@@ -67581,9 +67581,9 @@
           "why": "C0/2829's INC $19 is the brightness the next menu's entry fade (C0/0CCE) starts from"
         },
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "      CtMenuSprTick(&sh); }",
-          "replace": "      (void)sh; } /* MUT: the fm->pose request waits for P + 1 */",
+          "file": "src/core/menu/menu_run.c",
+          "find": "  CtMenuSprTick(figures);",
+          "replace": "  /* MUT: the pose request waits for P + 1 */",
           "why": "C2/F643's task plays the build's C2/C973 request in P's own scan (count 06 on f11363)"
         }
       ]
@@ -69420,9 +69420,9 @@
       "notes": "THE HEAD-SHAKE TESTS THE LEAD'S OWN INDEX (2026-11-17, disasm/notes/field_dash_run.md). C0/9E84's run tail C0/A18C ends `CPY $97 / BNE` before A1BB's anim 17 (Y = the lead's index); the port runs 9E84 on its own player page where the lead is slot 2 but the page held the scene's $0197, so a lead other than object 1 never played it. Leg 134 (Death Peak's wind, Ayla leading, $0197 = 06): `$1686` 17 01/02/03/00 f13733-f13802 on the cartridge, the port kept the run (151 px at f13800). From the leg's start (this room lines up at -3). Found by the picture-audit triage workflow (verified). One mutation. RE-PINNED 2026-11-19 (the in-load sound JSLs' fixes and the world exit's NMI-off stretch, field_load_cost.md sec. 18): the frames moved with the loads' lengths; what is graded is unchanged. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_flow.c",
-          "find": "        { const uint8_t lead97 = g_collRam[FV_PARTY_LEAD]; g_collRam[FV_PARTY_LEAD] = 2;",
-          "replace": "        { const uint8_t lead97 = g_collRam[FV_PARTY_LEAD];  /* MUT */",
+          "file": "src/core/room/lead_step.c",
+          "find": "{ const uint8_t lead97 = g_collRam[FV_PARTY_LEAD]; g_collRam[FV_PARTY_LEAD] = 2;",
+          "replace": "{ const uint8_t lead97 = g_collRam[FV_PARTY_LEAD];  /* MUT */",
           "why": "9E84 sees the scene's $97: a lead other than object 1 never plays the head-shake"
         }
       ]
@@ -69525,9 +69525,9 @@
       "notes": "THE MENU RELOAD CLEARS THE $1D PAGE (2026-11-18, disasm/notes/menu_shell_timing.md sec. 10). Leg 55, the End of Time (loc 1D0), Gaspar's `C8 00` exchange screen and C0/01A5's reload, measured on the rule's cartridge: C0/01CC JSR C0/7F7E DMAs zeros over $7E:1D00-1DFF ($1DFB 0F -> 00 at f2965), C0/A33B's C0/7477 writes the camera bounds $1D1A-1D1D again, C0/01FF restores $1DF9, C0/0B28's FD/C2C1 steps $1DFB to 01 at f2983 line 24 (the reload's second build: C0/01AA's after C0/0905 is the first, both modelled -- the set bit $0153 comes out as the cartridge's); C2/C7FF's close with $0F0F = 0 runs C2/83CA twice (RTL at f2952+1); the NMI-off stretch is 31 frames (f2953-f2983). The port kept the stash's $1D page (the wave 0x12 phases off for the rest of the room), skipped the tail's build, closed a frame early and priced the reload with the load estimate (the slot-1 walker refused op 75): 28 frames. Now: the page cleared and rebuilt at the ROM's points, the slot-1 run priced by the VM (CtSceneSlot1Cycles) = 31 frames, 0 px at f3000-f4800. The picture is f4201, an odd one: the builder reads `$1DFB & 3E`, so C0/0B28's one step shows on every second picture (the mutant 985 px there, 0 at f4200). Found by the picture-audit triage workflow (verified). Four mutations. ==== MUTATION [3] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [3] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [0, 1, 2] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "      memset(fm->s7 + MR_FIELD_WINDOW_PAGE, 0, 0x100);",
-          "replace": "            /* MUT */",
+          "file": "src/core/room/field_menu_save.c",
+          "find": "memset(wr + MR_FIELD_WINDOW_PAGE, 0, 0x100);",
+          "replace": "/* MUT */",
           "why": "the stash's $1D page stays: the void's wave keeps its old phase"
         },
         {
@@ -69543,9 +69543,9 @@
           "why": "screen $07's close returns a frame early: the room's clocks a frame ahead"
         },
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "                                                     reloadS1, reloadS1Why, &rc) : -1;   // slot 1: the VM's run",
-          "replace": "                                                     -1, NULL, &rc) : -1;   /* MUT */",
+          "file": "src/core/room/field_menu_save.c",
+          "find": "slot1, slot1Why, &rc) : -1;   // slot 1: the VM's run",
+          "replace": "-1, NULL, &rc) : -1;   /* MUT */",
           "why": "the walker refuses the slot-1 run: the load estimate, 3 frames short"
         }
       ]
@@ -69578,9 +69578,9 @@
       "notes": "THE NAMING SCREEN'S RELOAD PRICES THE SLOT-1 RUN (2026-11-18, disasm/notes/menu_shell_timing.md sec. 10). Leg 49, Proto Dome (loc 0E2), Robo's naming screen `C8 C3`: C0/0D1C -> C0/0B4E / C0/01A5 (C0/0905 at f11192) ... C0/286C's C0/0B28 at f11228, C0/EC60, the first INC $19 at f11230 on the rule's cartridge. obj0's slot 1 there takes op 18 (IF storyline), which field_cost.c's walker refused, so the port priced the stretch with the load estimate, 35 frames: the ramp two frames early, the visit countdowns two frames apart, Robo's walk 1 px off at f12900 (511 px). The slot-1 run is priced by the VM as it runs it (ct_vm.c CtSceneSlot1Cycles): 37 frames, 0 px at f12000 and f12900. Found by the picture-audit triage workflow (its skeptic corrected the class from the load clock to a port gap). One mutation. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "                                                     reloadS1, reloadS1Why, &rc) : -1;   // slot 1: the VM's run",
-          "replace": "                                                     -1, NULL, &rc) : -1;   /* MUT */",
+          "file": "src/core/room/field_menu_save.c",
+          "find": "slot1, slot1Why, &rc) : -1;   // slot 1: the VM's run",
+          "replace": "-1, NULL, &rc) : -1;   /* MUT */",
           "why": "the walker refuses op 18: the load estimate, 2 frames short"
         }
       ]
@@ -69613,9 +69613,9 @@
       "notes": "THE LEAD STEPS FROM ITS OWN WORDS (2026-11-18). C0/881E -> C0/8A6D works on the lead's $1800/$1880,X, the ROM's only copy of his position. Leg 131, the Epoch's dock (loc 1D9) after the time trip, on the rule's cartridge: Marle's fn0 `8D` writes 07F0/09B0 (C0:4C34 / 4C40) on C0/2848's first ramp frame f3784 and she stays on the pilot seat. The port's free-roam branch stepped from its host copy (px, py) -- the arrival 0780/08FF -- and wrote it back a frame later: 485 px a picture f3786-f4651. The branch now reads (px, py) back from the words first whenever a run-time 8B / 8C / 8D placed the lead since its last step (ct_vm.c CtSceneLeadPlaceSeq), as the explore-off arm and the script-lock follow already read them; --at (the harness's placement) and the lockstep's injected lead keep the host's copy. Found by the picture-audit triage workflow (verified). One mutation. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_flow.c",
-          "find": "      if (fm->f.vm && fm->pObj >= 0 && q != leadSeqSeen && fm->atX < 0) { const uint8_t* lw = CtSceneMem7E(fm->f.vm);",
-          "replace": "        if (0 && fm->f.vm && fm->pObj >= 0 && q != leadSeqSeen && fm->atX < 0) { const uint8_t* lw = CtSceneMem7E(fm->f.vm);  /* MUT */",
+          "file": "src/core/room/lead_step.c",
+          "find": "if (r->vm && r->obj >= 0 && q != seen && !keep) { const uint8_t* lw = CtSceneMem7E(r->vm);",
+          "replace": "if (0 && r->vm && r->obj >= 0 && q != seen && !keep) { const uint8_t* lw = CtSceneMem7E(r->vm);  /* MUT */",
           "why": "the step starts from the host copy: Marle back on the arrival cell"
         }
       ]
@@ -70115,9 +70115,9 @@
       "notes": "THE GATE WARP OPENS ON THE JUMP'S FRAME (2026-11-18, picture-audit triage rank 7). Op FF < $90: C0/3FBB-3FD1 is the op's own fade (`DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60 / LDA $19 / CMP #01 / BPL`); the frame whose head finds `$19` at 0 falls through to C0/3FD3 `JSR C0/0B4E`, `LDX #06FF / TXS` and, for $80-$8F, the `JML $FD:FFF1 / FFEB / FFE8 / FFE5` -- FD/DB97's setup begins in that frame. The port held that frame black and opened the native warp on the next one. Leg 105's second gate (`FF 81`, the jump on f3106): the tunnel's pictures f3290-f3310 were 9489-11717 px off at the stage's relation, 0 now; its first gate's aftermath (f1740-f2160) and leg 37's (f4159-f4235) are 0 px too. The $C3 sequences keep their hand-off (their J+18 / J+122 check is unchanged). One mutation. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field.c",
-          "find": "          if (fm->ffPro == 2 && CtSceneGateWarp(fm->f.vm) >= 0) fm->ffGo = 1;",
-          "replace": "          /* MUT */",
+          "file": "src/core/room/room_loop.c",
+          "find": "  f->go = f->step == LEAVE_BLACK && warps;",
+          "replace": "  f->go = 0; (void)warps;   /* MUT */",
           "why": "the warp opens the frame after the jump: the tunnel a picture late"
         }
       ]
@@ -70661,9 +70661,9 @@
       "notes": "THE NAMING SCREEN'S FIRST POST (2026-11-20). C2/CB8B: `STZ $0F0F`, the story bit, the playing song into `$0F0E`, and when it is not $3E: `INC $0F0F`, C2/CBAB `LDX #0108 / STX $02 / JSR C2/CBF7` -- `81 08 01 01`, the room's song down -- and only then C2/CBB5 spawns the task C2/CBBF (`14 3E 80 80`, `81 01 FF FF`). The port spawned the task alone. MEASURED on the rule's cartridge, leg 75 (Ayla's naming) with PEEK_WRITEWATCH=1E00:4: on f976 `$1E00` = 81 by C2/CBFC with `$1E01` = 08, `$1E02` / `$1E03` = 01, then the 14 by C2/CBD3. The leg's 24 commands are the cartridge's in order (the port had 23). One mutation. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the line the code became, found by similarity, the same edit); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "        fm->s7[BR_SOUND_CMD] = 0x81; fm->s7[BR_SOUND_CMD + 1] = 0x08; fm->s7[BR_SOUND_CMD + 2] = 0x01; fm->s7[BR_SOUND_CMD + 3] = 0x01;   // C2/CBF7-CC06",
-          "replace": "        fm->s7[BR_SOUND_CMD] = 0x00;  /* MUT */",
+          "file": "src/core/menu/menu_run.c",
+          "find": "        wr[BR_SOUND_CMD] = 0x81; wr[BR_SOUND_CMD + 1] = 0x08; wr[BR_SOUND_CMD + 2] = 0x01; wr[BR_SOUND_CMD + 3] = 0x01;   // C2/CBF7-CC06",
+          "replace": "        wr[BR_SOUND_CMD] = 0x00;  /* MUT */",
           "why": "the song task alone: no `81 08` before the `14 3E`"
         }
       ]
@@ -74005,9 +74005,9 @@
       "notes": "ONLY THE LEAD'S B0 VISIT RUNS 9E84. C0/881E publishes the d-pad's intent every frame the control is on ($011F), but the facing / animation arm C0/9E84 runs only from the lead's op B0 (C0/3002 -> 3040 -> 9E29). The port's host took the routine's facing whenever the lead moved, at B0 or not (field.c leadRan9E84). MEASURED on the rule's cartridge, playthrough leg 107 (the gate's swirl, loc 0E3): the pilot's 90 pad f3968-f3979 publishes 10F0 while the lead runs ops 11 / 12 at priority 7; no 3040 visit ($1A03 unwritten f3955-f3996, PEEK_WRITEWATCH), $1602 stays 01 -- the port's 03 drew Crono turned for 28 frames (353 px). f3950-f4100 every 5 frames: 31 of 31 at 0 px. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 107_keepers_dome`; with field-picture-enemy-tiles-are-vrams-vs-cartridge, field-picture-lead-b0-visit-selects-the-walk-vs-cartridge, field-picture-world-entrance-is-the-leads-input-frame-vs-cartridge, field-picture-hidden-enemies-leave-oam-a-frame-after-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
       "mutations": [
         {
-          "file": "src/app/field_flow.c",
-          "find": "    if (fm->f.vm && (fm->dx || fm->dy) && leadRan9E84) CtSceneActorSetFacing(fm->f.vm, fm->pObj, fm->pfac);   // the lead's own facing (a follower's",
-          "replace": "      if (fm->f.vm && (fm->dx || fm->dy)) CtSceneActorSetFacing(fm->f.vm, fm->pObj, g_collRam[0x1602] & 3);   /* MUT: the host's 9E84 facing at any visit */",
+          "file": "src/core/room/lead_step.c",
+          "find": "if (r->vm && (l->dx || l->dy) && leadRan9E84) CtSceneActorSetFacing(r->vm, r->obj, l->facing);   // the lead's own facing (a follower's",
+          "replace": "if (r->vm && (l->dx || l->dy)) CtSceneActorSetFacing(r->vm, r->obj, g_collRam[0x1602] & 3);   /* MUT: the host's 9E84 facing at any visit */",
           "why": "the host's routine turns a lead whose script is not on its B0: Crono faces right in the gate"
         }
       ],
@@ -74146,9 +74146,9 @@
       "notes": "THE DIAGONAL ARM READS THE LEAD'S OWN FACING. C0/A108 (9E84's slot for an up-right intent) keeps $1600,X when it is 00 or 03 and stores 03 otherwise. MEASURED on the rule's cartridge, playthrough leg 106 (f11601): the pad 90 from a lead the arrival's script turned down ($1602 = 01) -> 03; the port seeded the routine's byte from its mirror pfac (00, stale since the load) and the arm kept 00: Crono faced up for 50 frames (349-417 px). field.c, the lead controller. On the cartridge's clock. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_flow.c",
-          "find": "        if (fm->f.vm) fm->pfac = CtSceneMem7E(fm->f.vm)[0x1600 + fm->pObj * 2] & 3;",
-          "replace": "          ;   /* MUT: the host's mirror */",
+          "file": "src/core/room/lead_step.c",
+          "find": "if (r->vm) l->facing = CtSceneMem7E(r->vm)[FV_OBJ_FACING + r->obj * 2] & 3;",
+          "replace": ";   /* MUT: the host's mirror */",
           "why": "the routine starts from the host's stale facing: Crono faces up on the diagonal"
         }
       ],
@@ -74842,9 +74842,9 @@
       "notes": "THE LEAD'S B0 RUNS 9E84 ON EVERY VISIT. C0/3002 -> 3040 -> 9E29 opens with JSR C0/9E84 (the facing / anim arm) whenever the lead's op B0 runs, and C0/881E runs every frame whatever his script does. MEASURED on the rule's cartridge, playthrough leg 130 (the End of Time; derived by a subagent): on f19518 obj 0's `65 00 D8` clears loc[6] ($7F020C, C0/6D01), the lead's fn4 loop (`12 06 00 01 04 / B1 / 11 07`, IP 08EE, priority 5) sees it and returns onto his B0 (C0/5FA3, $1C04 5 -> 7), and in that visit 9E84's idle tail (A1E9 -> A211; A21C / A221 / A226) zeroes $1684 / $1685 / $1605, the anim timer reloading to 05. The port's busy branch (field.c, leadBusy) armed only the d-pad's deferred step (CtSceneLeadDeferStep), never the anim pend, so the B0 arm (ct_vm.c) skipped 9E84 with $011F = 1 / $0162 = 0 and the host reset the bytes a pass later: the lead's 5-frame animation a frame behind, and the anim drain's two visits a pass (C0/CA76 -> CAD9 under the virtual beam; on the cartridge's f20759 the queue is 04 18 1A 3E and the lead's 04 comes first, so obj 13's 1A commits a frame later) reached obj 13 a frame early: its sparkles (OAM 4-7) a step apart one frame in 40 (25-53 px, f19600-f20840). Now the busy branch arms the pend every frame it runs. f19400-f23060 every 20 frames: 184 of 184 at 0 px. On the cartridge's clock.",
       "mutations": [
         {
-          "file": "src/app/field_flow.c",
-          "find": "\n      CtSceneLeadAnimPend(fm->f.vm);\n",
-          "replace": "\n      /* MUT */\n",
+          "file": "src/core/room/lead_step.c",
+          "find": "\n    CtSceneLeadAnimPend(r->vm);\n",
+          "replace": "\n    /* MUT */\n",
           "why": "the busy lead's B0 skips 9E84: his animation a frame behind, the sparkles a step apart"
         }
       ],
@@ -74970,8 +74970,8 @@
       "mutations": [
         {
           "file": "src/app/field_menuloop.c",
-          "find": "        if (CtFieldSceneTileDma(fm->f.sd, 0x2000, vb, 0x6000)) g_irqMapDirty = 1; }   // (the flag re-bakes the BG)",
-          "replace": "              }   /* MUT */",
+          "find": "if (CtFieldSceneTileDma(fm->f.sd, 0x2000, vb, 0x6000)) g_irqMapDirty = 1; }   // (the flag re-bakes the BG)",
+          "replace": "}   /* MUT */",
           "why": "the scene keeps the pre-menu animation frame: the fountain two frames early"
         }
       ],
@@ -75569,8 +75569,8 @@
       "notes": "C0/1A99-1AA9 PUT THE RING CURSORS BACK. The menu's exit with a changed party reloads (C0/01A5-0206) and reconciles (C0/1A03): C0/597D respawns the PCs (the follower arm C0/4356 zeroes $AB / $AC / $AD), then the tail restores the stashed words (C0/1A7B-1A8D) and `LDA $7F1D1B / STA $AB` .. `$7F1D1D / STA $AD`. The port had no code for the cursors: the followers walked other cells of the ring until the next room (leg 156 f38023-38971, 281-972 px). field.c: the cursors put back after the respawn. On the cartridge's clock. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f37500 of the leg (`at`, made by playing the route) and play 533 frames, not 38033 from the leg's start; the frame graded (f38033), the count and the port frame are the ones of before, and the fault is still KILLED.",
       "mutations": [
         {
-          "file": "src/app/field_menuloop.c",
-          "find": "if (changed) { fm->s7[MR_FIELD_FOLLOW_RING_HEAD] = fm->s7[B7_IMAGE(B7_MENU_STASH_RING_HEAD)]; fm->s7[MR_FIELD_FOLLOW_RING_CURSOR] = fm->s7[B7_IMAGE(B7_MENU_STASH_RING_CURSOR)]; fm->s7[MR_FIELD_FOLLOW_RING_CURSOR + 1] = fm->s7[B7_IMAGE(B7_MENU_STASH_RING_CURSOR + 1)]; }",
+          "file": "src/core/room/field_menu_save.c",
+          "find": "if (changed) { wr[MR_FIELD_FOLLOW_RING_HEAD] = wr[B7_IMAGE(B7_MENU_STASH_RING_HEAD)]; wr[MR_FIELD_FOLLOW_RING_CURSOR] = wr[B7_IMAGE(B7_MENU_STASH_RING_CURSOR)]; wr[MR_FIELD_FOLLOW_RING_CURSOR + 1] = wr[B7_IMAGE(B7_MENU_STASH_RING_CURSOR + 1)]; }",
           "replace": ";   /* MUT */",
           "why": "no C0/1A99-1AA9: the respawn's zeroed ring cursors stay and the followers trail on other cells"
         }
@@ -75893,9 +75893,9 @@
       "notes": "THE LEAD'S STEP OFF B0 GOES TO C0/3040. C0/881E runs before the event runner (C0/00C4); when the lead is not at B0 its collision result is handed to C0/3040 -> 9E29 instead of applied at once. The port applied it at once: the first step on the row where a called function returns came a frame early (leg 93 f26686-26689). field.c: off B0 the collision runs on copies and CtSceneLeadDeferStep takes the move. On the cartridge's clock. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f25300 of the leg (`at`, made by playing the route) and play 1386 frames, not 26686 from the leg's start; the frame graded (f26686), the count and the port frame are the ones of before, and the fault is still KILLED.",
       "mutations": [
         {
-          "file": "src/app/field_flow.c",
-          "find": "           if (dpx != fm->px || dpy != fm->py) CtSceneLeadDeferStep(fm->f.vm, dpx, dpy); }",
-          "replace": "             }",
+          "file": "src/core/room/lead_step.c",
+          "find": "if (dpx != l->px || dpy != l->py) CtSceneLeadDeferStep(r->vm, dpx, dpy); }",
+          "replace": "}",
           "why": "off B0 the lead's step is dropped: no deferred move"
         }
       ],
@@ -75966,8 +75966,8 @@
       "mutations": [
         {
           "file": "src/app/field_flow.c",
-          "find": "          memset(g_collRam + 0x1D00, 0, 0x100);\n          const int arrZ = fieldArrivalTileMode(&fm->f.C, fm->px, fm->py, fm->f.vm);   // C0/9DC3: $1D34, $0155 and the PCs' pairs from the",
-          "replace": "          (void)0;\n          const int arrZ = fieldArrivalTileMode(&fm->f.C, fm->px, fm->py, fm->f.vm);   // C0/9DC3: $1D34, $0155 and the PCs' pairs from the",
+          "find": "          memset(g_collRam + 0x1D00, 0, 0x100);\n          const int arrZ = fieldArrivalTileMode(&fm->f.C, fm->lead.px, fm->lead.py, fm->f.vm);   // C0/9DC3: $1D34, $0155 and the PCs' pairs from the",
+          "replace": "          (void)0;\n          const int arrZ = fieldArrivalTileMode(&fm->f.C, fm->lead.px, fm->lead.py, fm->f.vm);   // C0/9DC3: $1D34, $0155 and the PCs' pairs from the",
           "why": "the door arrival keeps $1D00-1DFF: the lead one pixel down"
         }
       ],
@@ -76418,9 +76418,9 @@
       "notes": "THE EXCHANGE'S BUILD IS THE FORM'S. C2/C7AC (screen 7, mode 5) runs C2/CAF3, whose C2/CB0A is `JSR C2/F5A7`: its second loop (C2/F5D4-F5E9, C2/F5ED) puts each character's weapon colours, D1:4B00 + 6 * CD:6CEC[the sheet's +0x29], in colours 13-15 of his OBJ palette ($7E:95BA + 0x20 * k). MEASURED on the rule's cartridge, playthrough leg 158 (the exchange before the Lavos shell): `$95BA`-`$95BF` and `$95DA`-`$95DF` written by C2/F5DC on f34651 and f34683; Crono's pose on f34773 shows a pixel (110, 102) in colour 13 of OBJ palette 1, CGRAM 9D = 7FFF (his weapon 0B: CD:6CEC[0B] = 4, D1:4B18 = 7FFF 6F0B 01FF). The port loaded the weapon colours for screens 2 / 3 / 5 only (C2/AE0A, B8EF, CA21 / CB0A) and drew the pixel black (1 px, f34773 on). f34768-34782 at -2: 15 of 15 at 0 px. On the cartridge's clock. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f33000 of the leg (`at`, made by playing the route) and play 1775 frames, not 34775 from the leg's start; the frame graded (f34775), the count and the port frame are the ones of before, and the fault is still KILLED. ==== MUTATION [0] RE-TARGETED 2026-12-31 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
-          "file": "src/app/field_menu.c",
-          "find": "  else if (fm->menu.screen == 2 || fm->menu.screen == 3 || fm->menu.screen == 5 || fm->menu.screen == 7) CtMenuWeaponPal(&mh, 1, &fm->menu.weapons);   // C2/AE0A, B8EF, CA21 / CB0A",
-          "replace": "        else if (fm->menu.screen == 2 || fm->menu.screen == 3 || fm->menu.screen == 5) CtMenuWeaponPal(&mh, 1, &fm->menu.weapons);   /* MUT */",
+          "file": "src/core/menu/menu_run.c",
+          "find": "  else if (ms->screen == 2 || ms->screen == 3 || ms->screen == 5 || ms->screen == 7) CtMenuWeaponPal(mh, 1, &ms->weapons);   // C2/AE0A, B8EF, CA21 / CB0A",
+          "replace": "        else if (ms->screen == 2 || ms->screen == 3 || ms->screen == 5) CtMenuWeaponPal(mh, 1, &ms->weapons);   /* MUT */",
           "why": "the exchange without C2/F5A7's weapon colours: colour 13 of Crono's pose black"
         }
       ],
@@ -79080,8 +79080,8 @@
         },
         {
           "file": "src/app/field_menuloop.c",
-          "find": "      if (fm->f.sd) CtFieldSceneTileFrom(fm->f.sd, 0x2000, 0x6000, -1);",
-          "replace": "      /* MUT */",
+          "find": "if (fm->f.sd) CtFieldSceneTileFrom(fm->f.sd, 0x2000, 0x6000, -1);",
+          "replace": "/* MUT */",
           "why": "The menu's exit loads the location's packets again (C0/0960): without that every character of BG1 and BG2 has no id for the rest of the scene."
         },
         {
@@ -79731,20 +79731,20 @@
       "note_pass": "Start on the field halves the brightness and holds the map, the scripts, the boxes, the fades, the clock and the rolls until Start again, with the music going on, frame for frame with the cartridge; a scene that holds the control refuses it",
       "mutations": [
         {
-          "file": "src/app/field_flow.c",
-          "find": "  if (fm->s7[FR_PAUSE_REFUSED] || !CtSceneExplore(fm->f.vm)) return;   // C0/18E0 / 18E4",
-          "replace": "  if (fm->s7[FR_PAUSE_REFUSED]) return;   // MUT: $011F not asked",
+          "file": "src/core/room/room_pause.c",
+          "find": "  if (wr[FR_PAUSE_REFUSED] || !CtSceneExplore(vm)) return 0;   // C0/18E0 / 18E4",
+          "replace": "  if (wr[FR_PAUSE_REFUSED]) return 0;   // C0/18E0 / 18E4",
           "why": "C0/18E4 refuses the pause while $011F = 0 (scene)."
         },
         {
-          "file": "src/app/field_flow.c",
-          "find": "      fm->s7[FR_HDMA_BUILD_FLAGS] = 0;                       // C0/1908 STZ $53\n",
+          "file": "src/core/room/room_pause.c",
+          "find": "  wr[FR_HDMA_BUILD_FLAGS] = 0;                               // C0/1908 STZ $53\n",
           "replace": "",
           "why": "C0/1909 keeps $0153 at 0 while the pause stands (walk, text)."
         },
         {
-          "file": "src/app/field_flow.c",
-          "find": "      CtSceneSkipPadLatch(fm->f.vm);                         // (C0/0097 ran before the pause)\n",
+          "file": "src/core/room/room_pause.c",
+          "find": "  CtSceneSkipPadLatch(vm);                                   // (C0/0097 ran before the pause)\n",
           "replace": "",
           "why": "C0/0097-009F ran before the pause: the Start that ends it is not latched (press: L with it, $0150)."
         },
