@@ -372,7 +372,7 @@ void fieldDrawPureBegin(const FieldMain* fm) {
 void fieldDrawPureEnd(const FieldMain* fm) {
   if (s_pure.on <= 0 || !s_pure.w || !fm->f.vm) return;
   const uint8_t* now = CtSceneMem7E(fm->f.vm);
-  const int k = fm->gate.native || (fm->stage.id >= 0 && fm->stage.open != 0) ? 2 : fm->fight.phase ? 1 : 0;
+  const int k = stageHasPicture(fm) ? 2 : fm->fight.phase ? 1 : 0;
   s_pure.frames[k]++;
   if (!memcmp(s_pure.w, now, 0x20000)) return;
   s_pure.bad[k]++;

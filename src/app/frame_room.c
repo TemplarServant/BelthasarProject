@@ -173,7 +173,7 @@ void frameScriptRequests(FieldMain* fm) {
   // `JSR C0/0B4E`); the target opens on the frame after it.
   { int ffOp = fm->f.vm && !fm->reset.reboot && ((CtSceneSequence(fm->f.vm) >= 0 && !fm->stage.open) || (CtSceneGateWarp(fm->f.vm) >= 0 && fm->gate.phase <= 1));
     const int warps = ffOp && CtSceneGateWarp(fm->f.vm) >= 0;
-    if (roomLeaveFadeStep(&fm->leaving, ffOp, warps, CtWramSys(fieldWram()), fm->f.vm, &fm->fade.level)) fm->fade.phase = 0;
+    if (roomLeaveFadeStep(&fm->leaving, ffOp, warps, CtWramSys(fieldWram()), fm->f.vm, &fm->fade.level)) fm->fade.phase = FADE_NONE;
   }
   fieldGateWarpRequest(fm);
   if (fm->gate.phase && !fm->reset.reboot) {
@@ -190,6 +190,18 @@ void frameScriptRequests(FieldMain* fm) {
     uint8_t* w = CtWramSys(fieldWram());
     FIELD_REBOOT_PEND(w);
   }
+}
+
+// What of the text stands in the box: a choice shows a page, plain text up to TB_LINES lines, fewer at a hard break. From
+// it, how many characters there are to reveal and whether more follow.
+static void textWindow(RunText* t) {
+  t->pageEnd = (t->page + 1 < t->pages) ? t->pageStart[t->page + 1] : t->len;
+  t->pageLen = t->str ? pageChars(t->str, t->pageStart[t->page], t->pageEnd) : 0;
+  t->last = t->line;
+  if (!t->choice) for (int k = t->line + 1; k <= t->line + TB_LINES - 1 && k < t->lines && !t->lineBreak[k]; k++) t->last = k;
+  t->winEnd = (t->last + 1 < t->lines) ? t->lineStart[t->last + 1] : t->len;
+  t->limit = !t->str ? 0 : t->choice ? t->pageLen : pageChars(t->str, t->lineStart[t->line], t->winEnd);
+  t->more = t->choice ? (t->page + 1 < t->pages) : (t->last + 1 < t->lines);
 }
 
 // The naming screen's wait, and the lines of the box that this frame shows.
@@ -221,15 +233,7 @@ void frameTextLines(FieldMain* fm) {
       if (e > 0) battleHudSeedName7E(n7, id, nm);
       CtSceneNameDone(fm->f.vm);
     } }
-  fm->text.pageEnd = (fm->text.page + 1 < fm->text.pages) ? fm->text.pageStart[fm->text.page + 1] : fm->text.len;
-  fm->text.pageLen = (fm->text.str) ? pageChars(fm->text.str, fm->text.pageStart[fm->text.page], fm->text.pageEnd) : 0;
-  // the line window: last visible line (stops at hard breaks), reveal limit, more-text flag
-  fm->text.last = fm->text.line;
-  if (!fm->text.choice) for (int k = fm->text.line + 1; k <= fm->text.line + TB_LINES - 1 && k < fm->text.lines && !fm->text.lineBreak[k]; k++) fm->text.last = k;
-  fm->text.winEnd = (fm->text.last + 1 < fm->text.lines) ? fm->text.lineStart[fm->text.last + 1] : fm->text.len;
-  fm->text.limit = (fm->text.str) ? pageChars(fm->text.str, fm->text.lineStart[fm->text.line], fm->text.winEnd) : 0;
-  fm->text.more = (fm->text.last + 1 < fm->text.lines);
-  if (fm->text.choice) { fm->text.limit = fm->text.pageLen; fm->text.more = (fm->text.page + 1 < fm->text.pages); }
+  textWindow(&fm->text);
 
   // options on the current page: the decision op's operand2 gives the option-line range ($64..$65) on the
   // last (\f) page. The prompt's continuation lines and the option lines are both indented with spaces, so
@@ -296,14 +300,7 @@ void frameLoopHead(FieldMain* fm) {
 
 // The box after the head has answered it: its page, its height, its closing.
 void frameTextAdvance(FieldMain* fm) {
-  // recompute the reveal limit (page/line may have changed above)
-  fm->text.pageEnd = (fm->text.page + 1 < fm->text.pages) ? fm->text.pageStart[fm->text.page + 1] : fm->text.len;
-  fm->text.pageLen = (fm->text.str) ? pageChars(fm->text.str, fm->text.pageStart[fm->text.page], fm->text.pageEnd) : 0;
-  fm->text.last = fm->text.line;
-  if (!fm->text.choice) for (int k = fm->text.line + 1; k <= fm->text.line + TB_LINES - 1 && k < fm->text.lines && !fm->text.lineBreak[k]; k++) fm->text.last = k;
-  fm->text.winEnd = (fm->text.last + 1 < fm->text.lines) ? fm->text.lineStart[fm->text.last + 1] : fm->text.len;
-  fm->text.limit = (fm->text.str) ? (fm->text.choice ? fm->text.pageLen : pageChars(fm->text.str, fm->text.lineStart[fm->text.line], fm->text.winEnd)) : 0;
-  fm->text.more = fm->text.choice ? (fm->text.page + 1 < fm->text.pages) : (fm->text.last + 1 < fm->text.lines);
+  textWindow(&fm->text);   // (the page or the line may have changed since frameTextLines)
   // The window ramp (C0/1FF8 open, C0/2032 close): the machine's own counter $0127 (tbMachineTick, ct_vm.c), four steps
   // a frame to 0x28. $0129 = 0D is the close in flight (set by the A press, C0/2085); C0/204D clears $0129/$0126 when
   // $0127 reaches 0. textbox.md.
@@ -477,7 +474,7 @@ void frameTick(FieldMain* fm) {
   if (fm->stage.e5Tick) fm->stage.e5TickFrame = fm->frameNo;
   if (fm->stage.e5FieldWaits > 0 && --fm->stage.e5FieldWaits == 0 && fm->f.vm) {         // the last wait over: C0/263D and the JML's C3/0038
     uint8_t* ew = CtSceneMem7E(fm->f.vm); ew[FR_IRQ_SERVICE_OFF] = 0x80; ew[FR_SEQUENCE_ENTRY] = (uint8_t)fm->stage.e5Seq; }
-  if (!fm->fight.phase && fm->f.vm && fm->fade.phase != 3 && !fm->reset.hold && (fm->stage.open <= 0 || fm->stage.e5Tick) && (fm->gate.phase != 3 || fm->gate.openFrame == fm->frameNo) && !fm->fade.entryFrame && !fm->stage.exited)
+  if (!fm->fight.phase && fm->f.vm && fm->fade.phase != FADE_LOAD && !fm->reset.hold && (fm->stage.open <= 0 || fm->stage.e5Tick) && (fm->gate.phase != 3 || fm->gate.openFrame == fm->frameNo) && !fm->fade.entryFrame && !fm->stage.exited)
     CtMenuClockTick(fm->gate.phase == 3 ? g_gwWram : CtSceneMem7E(fm->f.vm));   // (the warp's own image from its hand-off on)
   if (fm->pauseEnd) fm->s7[FR_PLAY_CLOCK_PAUSE] = 0;           // C0/1913 STZ $0407, after this frame's NMI
   // The field's legs do not run on the overworld: the world owns $7E:0B30..$1B2F (its 64 object blocks), which holds
@@ -508,7 +505,7 @@ void frameTick(FieldMain* fm) {
   // ...and frozen through the defeat sequence C0/02A0: its passes are `JSR C0/00EB` (C0/881E, C0/00DE, the NMI wait) and
   // then C0/881E + FD/FFF7, with no C0/00BF, so no script, no mover, no drain: the fallen party lies where the fight left
   // it until the press and the fade (a parked op D8 does not complete).
-  else if (!fm->fight.phase && !fm->world.on && fm->f.vm && !fm->fade.entryFrame && fm->fade.phase != 3 && !fm->reset.hold && !fm->turn.held &&
+  else if (!fm->fight.phase && !fm->world.on && fm->f.vm && !fm->fade.entryFrame && fm->fade.phase != FADE_LOAD && !fm->reset.hold && !fm->turn.held &&
       !fm->gameOver && CtSceneSequence(fm->f.vm) < 0 && !fm->reset.reboot && fm->leaving.step != LEAVE_FADES && fm->leaving.step != LEAVE_BLACK) {   // (op 0xFF's own fade: the
     if (g_fieldAudio) CtAudioPorts(g_fieldAudio, NULL, g_ctApuOut);   // what a script's pointer read of $2140-3 finds
       CtSceneTick(fm->f.vm); g_vmTickedFrame = 1;     // the event VM: frozen in battle and on the overworld      //  scheduler is inside its visit)
@@ -524,7 +521,7 @@ void frameTick(FieldMain* fm) {
   // C0/EC60, the field frame's wait, opens with `LDA $0158 / INC A / AND #83FF / STA $0158`: $0158 counts the field's
   // frames (zeroed by C0/0C1A at a load and by the walk / run arms C0/A171 / A18C; read by the idle chain C0/A1FD). A
   // frame parked in a sound upload never reaches the wait; one inside entry 0C's C0/264F loops does (ctEntry0CFrame).
-  if (fm->f.vm && !fm->fight.phase && !fm->world.on && !fm->menu.phase && (!CtSceneMainLoopParked(fm->f.vm) || CtSceneEntry0CHold(fm->f.vm)) && fm->fade.phase != 3) {   // (the load's NMI-off frames: no wait)
+  if (fm->f.vm && roomHasFrame(fm) && (!CtSceneMainLoopParked(fm->f.vm) || CtSceneEntry0CHold(fm->f.vm)) && fm->fade.phase != FADE_LOAD) {   // (the load's NMI-off frames: no wait)
     uint8_t* iw = CtSceneMem7E(fm->f.vm);
     int c = ((iw[BR_FIELD_IDLE_COUNTER] | (iw[BR_FIELD_IDLE_COUNTER + 1] << 8)) + 1) & 0x83FF;
     iw[BR_FIELD_IDLE_COUNTER] = (uint8_t)c; iw[BR_FIELD_IDLE_COUNTER + 1] = (uint8_t)(c >> 8);

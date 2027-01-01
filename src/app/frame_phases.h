@@ -35,6 +35,10 @@ void frameShots(FieldMain* fm);
 void frameStagePicture(FieldMain* fm);
 void framePresent(FieldMain* fm);
 
+// The end every frame shares, whoever had it: the room's (field.c), the overworld's (field_worldloop.c), a menu's (field_flow.c).
+void framePace(const FieldMain* fm);
+void frameClose(FieldMain* fm);
+
 // ---- Between them ----
 void dbgInit(void);                    // the debug environment variables, read once
 void fieldCrashContext(FieldMain* fm);

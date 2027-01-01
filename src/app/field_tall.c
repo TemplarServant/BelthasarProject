@@ -73,7 +73,7 @@ int fieldTallOn(const FieldMain* fm) {
 int tallNoBattle(void) { static int v = -1; if (v < 0) v = getenv("CT_TALL_NOBATTLE") ? 1 : 0; return v; }
 int fieldTallBattle(const FieldMain* fm) {
   return hostPicH() > CAMH && fm->fight.phase && !fm->args.battleTest && !fm->world.on && !fm->gameOver && fm->f.vm &&
-         !fm->gate.native && !(fm->stage.id >= 0 && fm->stage.open != 0) && !tallNoBattle();
+         !stageHasPicture(fm) && !tallNoBattle();
 }
 int fieldTallPresented(const FieldMain* fm) { return fieldTallShown(fm) || fieldTallBattle(fm); }
 int fieldTallViewYOf(const FieldMain* fm, int H) {
@@ -83,7 +83,7 @@ int fieldTallBright(const CtFrameScreen* s) {    // (the frame's brightness: a f
   return s->over == 2 ? s->levelOver : s->motLevel;
 }
 int fieldTallShown(const FieldMain* fm) {
-  return fieldTallOn(fm) && !fm->gate.native && !(fm->stage.id >= 0 && fm->stage.open != 0) && fm->menu.ldrCur < 0 && fm->nameId < 0 && !fm->turn.atbGate;
+  return fieldTallOn(fm) && !stageHasPicture(fm) && fm->menu.ldrCur < 0 && fm->nameId < 0 && !fm->turn.atbGate;
 }
 // CT_TALL_NOBOX (measurement): the taller picture's boxes left in the view, at the SNES's lines (before R5).
 int tallNoBox(void) { static int v = -1; if (v < 0) v = getenv("CT_TALL_NOBOX") ? 1 : 0; return v; }
@@ -147,7 +147,7 @@ void fieldTallBoxPlace(FieldMain* fm, uint8_t* shown, int w, int band) {
 // mode-7 pictures (the time gauge, the world map) nor the menu's shell: black there.
 int fieldTallWorldOn(const FieldMain* fm) {
   return g_hostInteractive && hostPicH() > CAMH && fm->world.data.wram && fm->world.on && !fm->fight.phase && !fm->gameOver &&
-         fm->menu.phase != 2 && !fm->world.run.gaugePh && !fm->world.run.mapPh && !tallNoWorld();
+         fm->menu.phase != MENU_PHASE_SHELL && !fm->world.run.gaugePh && !fm->world.run.mapPh && !tallNoWorld();
 }
 // A stage's taller picture (the race, the endings: seq_pic.c drew its extra lines into g_seqTall).
 int fieldTallStageRows(const uint8_t* shown, int w) {

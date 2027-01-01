@@ -163,7 +163,7 @@ void frameHostEvents(FieldMain* fm) {
   // C0/000E, the cold init, reached from a running game this frame (the demo battle's CF/E702, the defeat's C0/02CA):
   // requested where the ROM jumps, performed once below the battle block.
   fm->reset.cold = 0; fm->reset.why = "";
-  fm->fade.loadAtTop = (fm->fade.phase == 3);                     // the frame began inside a load (the NMI off: C2/851B's reset gate)
+  fm->fade.loadAtTop = (fm->fade.phase == FADE_LOAD);                     // the frame began inside a load (the NMI off: C2/851B's reset gate)
   fm->pad.tap = 0;                                  // the pad buttons this frame's events pressed (field_nmi.c)
   fm->world.run.enterReq = 0;                              // C2/3577 -> C2/35E5 this frame: the lead's input frame read A held
   fm->fight.endReq = 0;                            // F8 this frame = the C1/8357 controller-2 debug instant-end
@@ -228,8 +228,8 @@ void frameHostEvents(FieldMain* fm) {
   // an overworld entry next.kind=3) into scene N, whose own spawn is the arrival (next.x/Y = -1 sentinel). The initial
   // scene is single-screen (camX pinned near 0); after the transition into a multi-screen scene the scroll camera
   // must re-centre (px-128).
-  if (fm->args.reenterDest >= 0 && fm->frameNo == 3 && !fm->fade.phase && fm->next.kind == 0) {
-    fm->next.kind = 1; fm->next.dest = fm->args.reenterDest; fm->next.x = -1; fm->next.y = -1; fm->next.tileX = fm->next.tileY = -1; fm->next.facing = 0; fm->next.hasFlags = 0; fm->fade.phase = 1; g_arrivalFromSpawn = 1;   // a debug re-entry: the dest's own spawn
+  if (fm->args.reenterDest >= 0 && fm->frameNo == 3 && !fm->fade.phase && fm->next.kind == NEXT_NONE) {
+    fm->next.kind = NEXT_ROOM; fm->next.dest = fm->args.reenterDest; fm->next.x = -1; fm->next.y = -1; fm->next.tileX = fm->next.tileY = -1; fm->next.facing = 0; fm->next.hasFlags = 0; fm->fade.phase = FADE_OUT; g_arrivalFromSpawn = 1;   // a debug re-entry: the dest's own spawn
     // The facing it asks for reaches the lead as a committed change's does: C0/0CBC copies the staged $0116 into
     // $0104, and the location loader's lead arm (C0/42B8) takes the facing from $0104's bits 0-1. The lead is drawn
     // from the VM, so $0104 must carry it.
@@ -249,9 +249,9 @@ void frameTransition(FieldMain* fm) {
   { uint8_t* rw = CtWramSys(fieldWram());
     // ...but not while a gate warp owns the screen: C0/3FAF ramps $0119 itself (3FBB) and leaves the field main
     // loop for good, so the drain never drives this fade or commits; the warp's own reboot delivers the location.
-    if (rw && (rw[FR_TRANSFER_REQ] & 0x80) && !fm->world.on && fm->f.vm && !fm->gate.phase && fm->menu.phase != MENU_PHASE_PAUSE) { fm->fade.byRom = 1; fm->fade.phase = 1; fm->fade.level = rw[FR_INIDISP_SHADOW]; } }
+    if (rw && (rw[FR_TRANSFER_REQ] & 0x80) && !fm->world.on && fm->f.vm && !fm->gate.phase && fm->menu.phase != MENU_PHASE_PAUSE) { fm->fade.byRom = 1; fm->fade.phase = FADE_OUT; fm->fade.level = rw[FR_INIDISP_SHADOW]; } }
   // (the exit's commit, C0/0C91 on a black screen, comes after the Start poll of the same pass, C0/00A1: below)
-  fm->exitDue = fm->fade.phase == 1 && fm->fade.level <= 0 && (fm->fade.byRom || fm->menu.phase == MENU_PHASE_PAUSE);
+  fm->exitDue = fm->fade.phase == FADE_OUT && fm->fade.level <= 0 && (fm->fade.byRom || fm->menu.phase == MENU_PHASE_PAUSE);
   if (fm->menu.phase != MENU_PHASE_PAUSE && !fm->exitDue) fieldFadeFrame(fm);   // the location change's fade out, load and fade in (D8: fieldFadeFrame)
   // This frame belongs to C0/2848, not to C0/0097: no joypad (C0/881E with $011F forced to 0), no box machine, no menu
   // check, no C0/0C76; the entry frame runs no C0/00BF either. The entry frame flips the table-set bit once: its `JSR
@@ -264,17 +264,17 @@ void frameTransition(FieldMain* fm) {
   // the walk's work before it), since the driver answers by the state it is in (field_load_cost.md sec. 17).
   fieldLoadPostsWalked(fm);   // the load's sound posts inside a walked load (field_load_cost.md sec. 17).
   fieldLoadPostsFrame(fm);   // the load's sound posts outside a walked load.
-  fm->fade.loading = ((fm->fade.phase == 3 || (fm->fade.phase == 2 && fm->fade.ramp)) && !fm->world.on && fm->f.vm != NULL);
+  fm->fade.loading = ((fm->fade.phase == FADE_LOAD || (fm->fade.phase == FADE_IN && fm->fade.ramp)) && !fm->world.on && fm->f.vm != NULL);
   // C0/2824, the field's fade-in after a menu, is drawn from the reloaded field (C0/01A5 the map, C0/7506/7553 the camera
   // from $0102/$0103, C0/286C the objects), not the frame the menu froze: each iteration is `INC $19 / JSR C0/881E / JSR
   // C0/00DE / JSR C0/EC60`, so these frames run the field's own frame with no scheduler, no C0/59D9, no movement and no
   // input, and the ramp as the brightness.
-  fm->turn.resume = (fm->menu.phase == 3 && !fm->world.on && fm->f.vm != NULL);
+  fm->turn.resume = (fm->menu.phase == MENU_PHASE_RESUME && !fm->world.on && fm->f.vm != NULL);
   // ...and the entry fade into a menu the same way (C0/0CCE's `DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60` for op
   // C8; C0/1949's `DEC $19 / JSL FD/C2C1 / JSR C0/EC60` for X and Y): the main loop halts, but the field's NMI goes on
   // shipping the live page `$7E:2200` to CGRAM and its IRQ steps the tiles on `$0153`. The edge frame (menuT's first)
   // joins them after the arms below. Measured on playthrough legs 156 and 144: menu_shell_timing.md.
-  fm->turn.entry = (fm->menu.phase == 1 && fm->menu.t < 15 && !fm->world.on && fm->f.vm != NULL);
+  fm->turn.entry = (fm->menu.phase == MENU_PHASE_OPENING && fm->menu.t < 15 && !fm->world.on && fm->f.vm != NULL);
   fm->turn.held = fm->turn.resume || fm->turn.entry || fm->menu.phase == MENU_PHASE_PAUSE;
   fm->pauseEnd = 0;
   fm->turn.heldPre = fm->turn.held;                    // ...before the edge frame joins: the loop's later iterations
@@ -385,7 +385,7 @@ void frameMenuRequests(FieldMain* fm) {
   fieldPauseInput(fm);                             // C0/18D9's own head: Start, ahead of the Party and Menu polls
   if (fm->exitDue && fm->menu.phase != MENU_PHASE_PAUSE) {   // ...and C0/0C76 after it: the exit held back above
     fm->fade.byRom = 1; fieldFadeFrame(fm); fieldLoadPostsWalked(fm); fieldLoadPostsFrame(fm);
-    fm->fade.loading = fm->fade.phase == 3 && !fm->world.on && fm->f.vm != NULL;
+    fm->fade.loading = fm->fade.phase == FADE_LOAD && !fm->world.on && fm->f.vm != NULL;
   }
   // ---- The Party button (Y): the party exchange (C0/18D9's C0/1916 `LDA $00F6 / BIT #01` -> C0/1985) ----
   // With a message window up C0/1985 only moves it to the other side; with none, C0/198E-19A5's gates (the storyline
@@ -393,19 +393,19 @@ void frameMenuRequests(FieldMain* fm) {
   // C0/19C7-19CE `LDA #05 / JSL C2/8000`: mode 5, screen $07. On the overworld the lead's poll writes `$027C = 9`
   // (C2/3605-3614) and the dispatch C2/23DB sends 9 to C2/251E, whose C2/2545-2552 picks mode 5 for it: the overworld's
   // fade and stash, no C0/011B and no $0407 (menuExchOn 3). menu2_form_screen.md.
-  if (fm->world.on && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->world.run.mainBusy && fm->menu.phase == 0 && !fm->fight.phase && !fm->gameOver && fm->menuFb && !fm->fade.phase && !fm->next.kind) {
-    fm->menu.phase = 1; fm->menu.t = 1; fm->menu.screen = 0x07; fm->menu.exchOn = 3; fm->menu.exch68 = 0;   // (1: the pass before stored the 9)
+  if (fm->world.on && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->world.run.mainBusy && fm->menu.phase == MENU_PHASE_NONE && !fm->fight.phase && !fm->gameOver && fm->menuFb && !fm->fade.phase && !fm->next.kind) {
+    fm->menu.phase = MENU_PHASE_OPENING; fm->menu.t = 1; fm->menu.screen = 0x07; fm->menu.exchOn = 3; fm->menu.exch68 = 0;   // (1: the pass before stored the 9)
     CtWorldSpawnVm(fm->s7, 0xC2, 0x2EC1);                    // C2/2522-2527, after that pass
     if (getenv("CT_SHOPTRACE")) printf("exchange: f%d overworld Y ($027C = 9) -> mode 5, screen $07\n", fm->frameNo);
   }
   {
     const int partyNew = CtJoypadNewWord(fm->s7, CtJoypadPort(fm->pad.serial)) & CT_PAD_PARTY;   // ($F6, as the latch below makes it)
-    if (partyNew && fm->menu.phase == 0 && !fm->fight.phase && !fm->world.on && !fm->gameOver && fm->menuFb && fm->f.vm && !fm->fade.phase && !fm->next.kind
+    if (partyNew && roomHasFrame(fm) && !fm->gameOver && fm->menuFb && fm->f.vm && !fm->fade.phase && !fm->next.kind
         && fm->s7[MR_FIELD_TEXTBOX_SIDE] == 0                                 // C0/1985 `LDA $26 / BEQ ->198E` (else the flip)
         && fm->glb[0x0000] >= 0x49                             // C0/198E-1995
         && CtSceneExplore(fm->f.vm) && fm->s7[FR_DECISION_STATE] == 0 && fm->s7[0x110] == 0   // C0/1998-19A5
         && !CtSceneOffMainLoop(fm->f.vm)) {                    // C0/18D9 runs only inside C0/0097's loop
-      fm->menu.phase = 1; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on); fm->menu.screen = 0x07; fm->menu.exchOn = 1; fm->menu.exch68 = 0;
+      fm->menu.phase = MENU_PHASE_OPENING; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on); fm->menu.screen = 0x07; fm->menu.exchOn = 1; fm->menu.exch68 = 0;
       if (!fm->reset.hold && fm->stage.open <= 0 && fm->gate.phase != 3 && !fm->fade.entryFrame)
         CtMenuClockTick(fm->s7);                               // the frame's head tick first (the X path's note)
       fm->s7[FR_PLAY_CLOCK_PAUSE] = 0xFF;                                    // C0/19A7-19A9
@@ -420,12 +420,12 @@ void frameMenuRequests(FieldMain* fm) {
   // the field picture is frozen, as under the X menu's C0/193E), C0/0CEA saves the field state (C0/011B) and C0/0D18 `JSL
   // $C2:8000` with A = 2 (mode 2 -> screen $0C, C2/808F) and X = operand & $3F; no $0407 = FF write. Both C8 arms are
   // C0/0C76's (the main loop's C0/00A4), so an op parked inside a C0/2848 fade-in waits for its end.
-  if (fm->menu.phase == 0 && !fm->fight.phase && !fm->world.on && !fm->gameOver && fm->menuFb && fm->f.vm && CtSceneShop(fm->f.vm) >= 0
+  if (roomHasFrame(fm) && !fm->gameOver && fm->menuFb && fm->f.vm && CtSceneShop(fm->f.vm) >= 0
       && (CtSceneShop(fm->f.vm) & 0x80) && !fm->fade.loading) {
     // The fade's first DEC is this frame's: the op parks in the event pass of frame N (C0/00C4), this host sees it at
     // the head of N+1, and C0/0C76 -> C0/0CCE runs at that same head (C0/00A4): `DEC $19` on N+1. The same C0/0CCE
     // serves the C8 screens below.
-    fm->menu.phase = 1; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on); fm->menu.opt = 0; fm->menu.screen = 0x0C; fm->menu.shopOn = 1;   // (C0/0CCE is the next frame's)
+    fm->menu.phase = MENU_PHASE_OPENING; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on); fm->menu.opt = 0; fm->menu.screen = 0x0C; fm->menu.shopOn = 1;   // (C0/0CCE is the next frame's)
     memcpy(fm->menuFb, fm->fb, (size_t)CAMW * CAMH * 3);
     if (getenv("CT_SHOPTRACE")) printf("shop: f%d op C8 %02X -> shop %02X (mode 2, screen $0C)\n",
                                        fm->frameNo, CtSceneShop(fm->f.vm), CtSceneShop(fm->f.vm) & 0x3F);
@@ -434,9 +434,9 @@ void frameMenuRequests(FieldMain* fm) {
   // The shop's launcher (C0/0CC7, 0CEA, 0D18, 0D1C, 0D33). Screen $0B (C2/D4F0) is the Save screen without the ribbon:
   // substate 0 C2/D4F8 (no C2/CEDC gate), substate 1 C2/D506 with B -> C2/82B2 (the menu closes) where screen 6's goes to
   // the ribbon (C2/9A98), substates 2/3 the Save screen's own C2/CF61 / C2/CF92. menu2_save_rest.md.
-  if (fm->menu.phase == 0 && !fm->fight.phase && !fm->world.on && !fm->gameOver && fm->menuFb && fm->f.vm && CtSceneSavePoint(fm->f.vm) >= 0
+  if (roomHasFrame(fm) && !fm->gameOver && fm->menuFb && fm->f.vm && CtSceneSavePoint(fm->f.vm) >= 0
       && !fm->fade.loading) {
-    fm->menu.phase = 1; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on); fm->menu.opt = 5; fm->menu.screen = 0x0B; fm->menu.savePtOn = 1;   // (C0/0CCE is the next frame's)
+    fm->menu.phase = MENU_PHASE_OPENING; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on); fm->menu.opt = 5; fm->menu.screen = 0x0B; fm->menu.savePtOn = 1;   // (C0/0CCE is the next frame's)
     fm->menu.saveCur = 0; fm->menu.savePrompt = 0; fm->menu.saveDoWrite = 0;                      // C2/D0E5: the cursor on slot 1
     memcpy(fm->menuFb, fm->fb, (size_t)CAMW * CAMH * 3);
     if (getenv("CT_SHOPTRACE")) printf("savepoint: f%d op C8 %02X -> mode 6, screen $0B\n", fm->frameNo, CtSceneSavePoint(fm->f.vm));
@@ -444,9 +444,9 @@ void frameMenuRequests(FieldMain* fm) {
   // ---- The party exchange from a script (op 0xC8 00): the shop's launcher (C0/0CC7's fade, C0/0CEA's save) to C0/0CF4
   // `BEQ ->0D04`, `LDA #05 / BRL C0/19C7` -- the Y path's own JSL and its return C0/19D2, whose `$0117 bit6 -> $0118
   // bit6` (C0/19EB-19F7) is the op's handshake. No `$0407 = FF` on this path (the Y path's is C0/19A7, before 19C7).
-  if (fm->menu.phase == 0 && !fm->fight.phase && !fm->world.on && !fm->gameOver && fm->menuFb && fm->f.vm && CtSceneExchange(fm->f.vm)
+  if (roomHasFrame(fm) && !fm->gameOver && fm->menuFb && fm->f.vm && CtSceneExchange(fm->f.vm)
       && !fm->fade.loading) {
-    fm->menu.phase = 1; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on); fm->menu.screen = 0x07; fm->menu.exchOn = 2; fm->menu.exch68 = 0;   // (C0/0CCE is the next frame's)
+    fm->menu.phase = MENU_PHASE_OPENING; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on); fm->menu.screen = 0x07; fm->menu.exchOn = 2; fm->menu.exch68 = 0;   // (C0/0CCE is the next frame's)
     memcpy(fm->menuFb, fm->fb, (size_t)CAMW * CAMH * 3);
     if (getenv("CT_SHOPTRACE")) printf("exchange: f%d op C8 00 -> mode 5, screen $07 (bright %d, $0119 %02X)\n", fm->frameNo,
                                        CtSceneBright(fm->f.vm), fm->s7[FR_INIDISP_SHADOW]);
@@ -454,9 +454,9 @@ void frameMenuRequests(FieldMain* fm) {
   // ---- The load shell (op 0xC8, operand odd): C0/0CF8 `BIT #01 / BNE` -> C0/0D00 `LDA #00` -> C0/0D18 `JSL C2:8000`
   // with A = 0: the same C0/0C76 -> C0/0CC7 fade and C0/0CEA save as the shop and the naming. (From power-on `C8 41`
   // parks inside loc 0's C0/2848 ramp, and its fade starts when the ramp ends.)
-  if (fm->menu.phase == 0 && !fm->fight.phase && !fm->world.on && !fm->gameOver && fm->menuFb && fm->f.vm && CtSceneLoader(fm->f.vm) >= 0
+  if (roomHasFrame(fm) && !fm->gameOver && fm->menuFb && fm->f.vm && CtSceneLoader(fm->f.vm) >= 0
       && !fm->menu.ldrDone && fm->menu.ldrRebootPend == -2 && !fm->fade.loading) {
-    fm->menu.phase = 1; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on); fm->menu.opt = 0; fm->menu.screen = 0x0E; fm->menu.loaderOn = 1; fm->probe.loaderShot = -1;   // (C0/0CCE: next frame)
+    fm->menu.phase = MENU_PHASE_OPENING; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on); fm->menu.opt = 0; fm->menu.screen = 0x0E; fm->menu.loaderOn = 1; fm->probe.loaderShot = -1;   // (C0/0CCE: next frame)
     memcpy(fm->menuFb, fm->fb, (size_t)CAMW * CAMH * 3);
     if (getenv("CT_NAMETRACE")) printf("loader: f%d op C8 %02X -> mode 0, screen $0E\n", fm->frameNo, CtSceneLoader(fm->f.vm));
   }
@@ -471,9 +471,9 @@ void frameMenuRequests(FieldMain* fm) {
   // ---- The naming screen (op 0xC8 $C0-$FF): the shop's launcher (C0/0CC7's fade, C0/0CEA's save), C0/0D09 `X = operand
   // & $3F` and `A = (operand ROL x3) & 3` = 3 -> mode 3 -> screen $0D (C2/808F), C0/0D1C's reload and C0/0D33's
   // handshake on the way back. (CT_NAMEAS under --selftest is the harness's bypass, further down.)
-  if (fm->menu.phase == 0 && !fm->fight.phase && !fm->world.on && !fm->gameOver && fm->menuFb && fm->f.vm && CtSceneNaming(fm->f.vm) >= 0
+  if (roomHasFrame(fm) && !fm->gameOver && fm->menuFb && fm->f.vm && CtSceneNaming(fm->f.vm) >= 0
       && !fm->fade.loading && !(fm->args.selftest && dbg.nameAs && *dbg.nameAs)) {
-    fm->menu.phase = 1; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on); fm->menu.opt = 0; fm->menu.screen = 0x0D; fm->menu.nameOn = 1;   // (C0/0CCE is the next frame's)
+    fm->menu.phase = MENU_PHASE_OPENING; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on); fm->menu.opt = 0; fm->menu.screen = 0x0D; fm->menu.nameOn = 1;   // (C0/0CCE is the next frame's)
     fm->menu.nameId = CtSceneNaming(fm->f.vm) & 0x3F; fm->menu.name68 = 0; fm->menu.nameOut = 0;
     memcpy(fm->menuFb, fm->fb, (size_t)CAMW * CAMH * 3);
     if (getenv("CT_NAMETRACE")) printf("naming: f%d op C8 %02X -> mode 3, screen $0D, $0A01 = %02X\n",
@@ -483,7 +483,7 @@ void frameMenuRequests(FieldMain* fm) {
   // run their first `DEC $19` and FD/FFF7 / FD/C2C1 at this frame's head, and the field's NMI ships the live page
   // $7E:2200 at its end, so its picture is the field's own frame (turn.entry), not the frame the open froze. Measured on
   // playthrough leg 138: playthrough_leg_ledger.md.
-  if (!fm->turn.held && fm->menu.phase == 1 && fm->menu.t < 15 && !fm->world.on && fm->f.vm != NULL) { fm->turn.entry = 1; fm->turn.held = 1; }
+  if (!fm->turn.held && fm->menu.phase == MENU_PHASE_OPENING && fm->menu.t < 15 && !fm->world.on && fm->f.vm != NULL) { fm->turn.entry = 1; fm->turn.held = 1; }
 }
 
 // F5 and F9.
@@ -522,11 +522,11 @@ void frameUnderMenu(FieldMain* fm) {
   // (C on a blank cart: C2/803D / 8042 / 8048 .. 8061, after C0/0CCE's fifteenth DEC) or the frame after C2/83CA reached
   // 0 on the list (C2/8320; menu_shell_timing.md 3.1). The field path's consumer (ldrRebootPend) raises the reboot in
   // this same frame; nothing of the caller comes back.
-  if (fm->menu.loaderOn && ((fm->menu.phase == 1 && fm->menu.t == 15 && !fm->glb[0x61]) || (fm->menu.phase == 4 && fm->menu.bri <= 0))) {
-    fm->menu.ldrRebootPend = fm->menu.phase == 1 ? -3 : fm->menu.ldrPendSlot;   // -3: C2/8000's short circuit, its RAM work still to do
-    if (fm->menu.phase == 4 && fm->args.selftest) printf("loader: fade-out %d frames (C2/83CA, -2 per frame) -> blank\n", fm->menu.ldrFadeF);
+  if (fm->menu.loaderOn && ((fm->menu.phase == MENU_PHASE_OPENING && fm->menu.t == 15 && !fm->glb[0x61]) || (fm->menu.phase == MENU_PHASE_CLOSING && fm->menu.bri <= 0))) {
+    fm->menu.ldrRebootPend = fm->menu.phase == MENU_PHASE_OPENING ? -3 : fm->menu.ldrPendSlot;   // -3: C2/8000's short circuit, its RAM work still to do
+    if (fm->menu.phase == MENU_PHASE_CLOSING && fm->args.selftest) printf("loader: fade-out %d frames (C2/83CA, -2 per frame) -> blank\n", fm->menu.ldrFadeF);
     fm->menu.ldrPendSlot = -1; fm->menu.stashOw = -1;
-    fm->menu.phase = 0; fm->menu.loaderOn = 0; fm->menu.screen = 0; fm->menu.ldrCur = -1; mbClose();
+    fm->menu.phase = MENU_PHASE_NONE; fm->menu.loaderOn = 0; fm->menu.screen = 0; fm->menu.ldrCur = -1; mbClose();
   }
   if (fm->turn.resume) {                                       // C0/2824's iteration (see turn.resume): C0/2829
     fm->menu.t++;                                               // `INC $19`, and C0/00DE = `JSL FD/C2C1` ($0153 flips) /
@@ -590,7 +590,7 @@ void frameWhoRuns(FieldMain* fm) {
   // ...and on the frame a location loads (its black hold begins, fade 3): C0/000E's load is all the CPU does there, so
   // neither the player controller nor its door test runs in the new scene (leg 134: the pad's down step on 0F5's arrival
   // tile, its exit 0, sent the port straight back to 0F4).
-  if (fm->fade.phase == 3) { fm->turn.head = 0; fm->turn.body = 0; }
+  if (fm->fade.phase == FADE_LOAD) { fm->turn.head = 0; fm->turn.body = 0; }
   // ...and on the load's last frame, C0/2848's `JSR C0/286C` (fade.entryFrame, set by fieldFadeFrame above): C0/286C ends in
   // its own vblank wait (C0/28A4 JSR C0/EC60), and the ramp's first C0/881E is in the loop after it (C0/2854), on the
   // frame `INC $19` makes $0119 01. A lead arriving on a conveyor takes its first step there, not a frame before (leg

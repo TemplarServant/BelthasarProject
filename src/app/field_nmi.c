@@ -112,7 +112,7 @@ void fieldLocChangeFrame(FieldMain* fm, int lc, int lx, int ly, int lf, int lst)
     fm->world.have = worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->world.data, destWorld);          // not a field ChangeLocation; applies to any
                                                               // caller (e.g. the scene-18 boat-ride pay
     if (fm->world.have) {                                         // `E0 F0 03 3F 28`)
-      fm->next.kind = 2;
+      fm->next.kind = NEXT_WORLD;
       if (fm->newGame && !fm->pan.done) { fm->pan.done = 1;              // the boot's one cinematic entry (see the decl)
         fm->next.worldX = 568; fm->next.worldY = 564; fm->pan.on = 1; fm->pan.t = 0;     // new-game: the scripted 1000 AD
         // ...entered as every other world: at the op's tile (scene 0's `E0 F0 81 3F 38`), the cutscene's own
@@ -123,7 +123,7 @@ void fieldLocChangeFrame(FieldMain* fm, int lc, int lx, int ly, int lf, int lst)
                                                                           // the world's bootstrap plays the ride.)
       if (fm->args.selftest) printf("overworld entry: scene %d -> world %d at (%d,%d) ngIntro=%d f%d\n",   // (lx*8,ly*8)
                            fm->scene, destWorld, fm->next.worldX, fm->next.worldY, fm->pan.on, fm->frameNo);
-      fm->fade.phase = 1;
+      fm->fade.phase = FADE_OUT;
     }
   } else {
     if (fm->newGame && lc >= 0x1F0) { fm->pan.done = 1; lc = 2; lx = 8; ly = 8; lf = 1; }  // new-game shortcut: scene 0's op-0xE0
@@ -132,7 +132,7 @@ void fieldLocChangeFrame(FieldMain* fm, int lc, int lx, int ly, int lf, int lst)
                                                     // skip that C2 cinematic (498->271 router) and drop the
                                                     // player into the bedroom (loc 2, tile 8,8), the
                                                     // post-cinematic playable state. Flags carry.
-    fm->next.kind = 1;                                   // the committed field location: loaded at
+    fm->next.kind = NEXT_ROOM;                                   // the committed field location: loaded at
     fm->next.dest = lc;                                  // black, as every committed change is.
     // Arrival placement = C0/42B8-430F, the lead PC's slot-0 arm of the location loader: the tile is the high byte of
     // $1801/$1881 and the low byte comes from $0104 (C0/42EA BIT #08 -> $1880 = $7F else $FF; C0/42FC BIT #04 ->
@@ -145,7 +145,7 @@ void fieldLocChangeFrame(FieldMain* fm, int lc, int lx, int ly, int lf, int lst)
     fm->next.hasFlags = 1; CtSceneGetFlags(fm->f.vm, fm->next.flags);         // carry the story flags (storyline 10)
     if (fm->args.selftest) printf("changeloc: scene %d -> %d at f%d tile(%d,%d) fac%d style%d\n",
                          fm->scene, fm->next.dest, fm->frameNo, lx, ly, lf, lst);
-    fm->fade.phase = 1;
+    fm->fade.phase = FADE_OUT;
   }
 }
 
@@ -460,7 +460,7 @@ void fieldNmiFrame(FieldMain* fm) {
   // The line-211 IRQ is the NMI's to arm (C0/EA70, on every field NMI) and a location load runs with both off
   // (C0/00F4): none fires on a frame of the load, the commit's included, nor on the first frame after it, whose vblank
   // has armed none yet. field_bg_anim.md.
-  const int irqLoad = (fm->fade.phase == 3) || fm->irq.commit;
+  const int irqLoad = (fm->fade.phase == FADE_LOAD) || fm->irq.commit;
   { static int tr = -1; if (tr < 0) tr = getenv("CT_TILEANIMTRACE") ? 1 : 0;
     if (tr && (irqLoad || fm->irq.loadWas))
       printf("tileanim irq off f%d (load %d, the frame before %d) $0153=%02X\n", fm->frameNo, irqLoad, fm->irq.loadWas, bw[FR_HDMA_BUILD_FLAGS]);

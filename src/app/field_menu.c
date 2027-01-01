@@ -348,7 +348,7 @@ void fieldMenuShellFrame(FieldMain* fm) {
   if (fm->menu.closeReq) memcpy(fm->menuFrozen, fm->fb, (size_t)CAMW * CAMH * 3);   // the undimmed image
   if (fm->menu.closeReq) {
     fm->menu.bri = (fm->menu.bri - 2 < 0) ? 0 : fm->menu.bri - 2;    // C2/83DA .. the first step lands on the B frame itself
-    fm->menu.phase = 4; fm->menu.t = 0;
+    fm->menu.phase = MENU_PHASE_CLOSING; fm->menu.t = 0;
   }
   // The level as drawn is the frame's screen part (frame.h CtFrameScreen): filled here, applied from it.
   g_frameScreen = (CtFrameScreen){ .level = fm->menu.bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };

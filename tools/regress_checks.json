@@ -534,8 +534,8 @@
       "mutations": [
         {
           "file": "src/app/frame_input.c",
-          "find": "  if (fm->menu.loaderOn && ((fm->menu.phase == 1 && fm->menu.t == 15 && !fm->glb[0x61]) || (fm->menu.phase == 4 && fm->menu.bri <= 0))) {",
-          "replace": "  if (fm->menu.loaderOn && ((fm->menu.phase == 1 && fm->menu.t == 15 && 0) || (fm->menu.phase == 4 && fm->menu.bri <= 0))) {   /* MUT */",
+          "find": "  if (fm->menu.loaderOn && ((fm->menu.phase == MENU_PHASE_OPENING && fm->menu.t == 15 && !fm->glb[0x61]) || (fm->menu.phase == MENU_PHASE_CLOSING && fm->menu.bri <= 0))) {",
+          "replace": "  if (fm->menu.loaderOn && ((fm->menu.phase == MENU_PHASE_OPENING && fm->menu.t == 15 && 0) || (fm->menu.phase == MENU_PHASE_CLOSING && fm->menu.bri <= 0))) {   /* MUT */",
           "why": "C2/8000's MODE-0 SHORT CIRCUIT (28042 LDA $7F0061 / BNE) is what makes a blank cart skip the load screen entirely and reboot into a new game. Without it the boot stops on an empty slot list."
         },
         {
@@ -958,8 +958,8 @@
         },
         {
           "file": "src/app/field_main.h",
-          "find": "        if (fm->world.have) { fm->next.kind = 2; fm->next.worldX = rtx * 8; fm->next.worldY = rty * 8; fm->pan.on = 0; \\",
-          "replace": "        if (fm->world.have) { fm->next.kind = 2; fm->next.worldX = 0; fm->next.worldY = rty * 8; fm->pan.on = 0;  /* MUT */ \\",
+          "find": "        if (fm->world.have) { fm->next.kind = NEXT_WORLD; fm->next.worldX = rtx * 8; fm->next.worldY = rty * 8; fm->pan.on = 0; \\",
+          "replace": "        if (fm->world.have) { fm->next.kind = NEXT_WORLD; fm->next.worldX = 0; fm->next.worldY = rty * 8; fm->pan.on = 0;  /* MUT */ \\",
           "why": "$0283/$0285 are in NO save record -- the resume position is DERIVED from record 3's arrival tile $0102/$0103. Zeroing one axis moves mover(232,336), which is the oracle's own post-load position."
         },
         {
@@ -2919,7 +2919,7 @@
       "mutations": [
         {
           "file": "src/app/frame_input.c",
-          "find": "  fm->fade.loading = ((fm->fade.phase == 3 || (fm->fade.phase == 2 && fm->fade.ramp)) && !fm->world.on && fm->f.vm != NULL);",
+          "find": "  fm->fade.loading = ((fm->fade.phase == FADE_LOAD || (fm->fade.phase == FADE_IN && fm->fade.ramp)) && !fm->world.on && fm->f.vm != NULL);",
           "replace": "  fm->fade.loading = 0;  /* MUT: the fm->fade.phase-in ramp runs the main loop, as it used to */",
           "why": "C0/0094 calls C0/2848 BETWEEN the load and the first main-loop frame, and that loop's body is `INC $19 / [STZ $1F] C0/881E / C0/00BF / C0/EC60` -- no C0/0097, so no joypad reaches the lead for the 15 ramp frames. Measured on this fixture (--hookpc 0097 / --hookpc 59D9 from saves/field_re/scene468_stairs_to_120.state, Right+B): the main loop is entered ZERO times between the commit (f20) and f67, while C0/59D9 runs on each of f52-f66. With the ramp live the lead runs straight through it and stages the next flight 5 frames after the previous load -- three warps in ten frames, the strobe the user reported ('the timing and the fade-out/fade-in in the scene transition')."
         }
@@ -23009,7 +23009,7 @@
       "mutations": [
         {
           "file": "src/app/field_worldloop.c",
-          "find": "        fm->menu.phase = 0; fm->menu.t = 0;\n        if (fm->menu.exchOn) menuExchangeDone(&fm->menu);",
+          "find": "        fm->menu.phase = MENU_PHASE_NONE; fm->menu.t = 0;\n        if (fm->menu.exchOn) menuExchangeDone(&fm->menu);",
           "replace": "        fm->menu.t = 0;   /* MUT: the overworld resume never completes */\n        if (fm->menu.exchOn) menuExchangeDone(&fm->menu);",
           "why": "the exit fade never hands the frame back to the world: the run keeps drawing a full-brightness overworld but stays in menuPhase 3 forever, so the module state the line reports reads menu=3 instead of menu=0 -- which is exactly what 'the menu closed and the overworld came back' means here"
         },
@@ -24775,8 +24775,8 @@
         },
         {
           "file": "src/app/frame_input.c",
-          "find": "    fm->menu.phase = 1; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on); fm->menu.opt = 0; fm->menu.screen = 0x0C; fm->menu.shopOn = 1;   // (C0/0CCE is the next frame's)",
-          "replace": "    fm->menu.phase = 1; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on) + 1; fm->menu.opt = 0; fm->menu.screen = 0x0C; fm->menu.shopOn = 1;   // MUT: the shop's fm->fade.phase one DEC ahead",
+          "find": "    fm->menu.phase = MENU_PHASE_OPENING; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on); fm->menu.opt = 0; fm->menu.screen = 0x0C; fm->menu.shopOn = 1;   // (C0/0CCE is the next frame's)",
+          "replace": "    fm->menu.phase = MENU_PHASE_OPENING; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on) + 1; fm->menu.opt = 0; fm->menu.screen = 0x0C; fm->menu.shopOn = 1;   // MUT: the shop's fm->fade.phase one DEC ahead",
           "why": "the shop's whole open one frame early"
         },
         {
@@ -24787,8 +24787,8 @@
         },
         {
           "file": "src/app/field_menuloop.c",
-          "find": "      fm->menu.reloadT = 0; fm->menu.phase = 5; fm->menu.t = 0;\n      if (getenv(\"CT_MENUSHELL\")) printf(\"menushell: f%d RTL world, return %ld cycles = %d frame(s)\\n\",",
-          "replace": "      fm->menu.reloadT = 0; fm->menu.phase = 3; fm->menu.t = 0;   // MUT: no return window\n      if (getenv(\"CT_MENUSHELL\")) printf(\"menushell: f%d RTL world, return %ld cycles = %d frame(s)\\n\",",
+          "find": "      fm->menu.reloadT = 0; fm->menu.phase = MENU_PHASE_RELOAD; fm->menu.t = 0;\n      if (getenv(\"CT_MENUSHELL\")) printf(\"menushell: f%d RTL world, return %ld cycles = %d frame(s)\\n\",",
+          "replace": "      fm->menu.reloadT = 0; fm->menu.phase = MENU_PHASE_RESUME; fm->menu.t = 0;   // MUT: no return window\n      if (getenv(\"CT_MENUSHELL\")) printf(\"menushell: f%d RTL world, return %ld cycles = %d frame(s)\\n\",",
           "why": "the overworld's C2/2E72 + C2/2C93 window lost: the world fades back in 34 frames early (the port's old close)"
         },
         {
@@ -24885,7 +24885,7 @@
         {
           "file": "src/core/menu/menu_run.c",
           "find": "if (menuNmi) {",
-          "replace": "if (ms->phase == 2 && ms->shellF > ms->shellP) {   // MUT: the RNG only in the screen's frames",
+          "replace": "if (ms->phase == MENU_PHASE_SHELL && ms->shellF > ms->shellP) {   // MUT: the RNG only in the screen's frames",
           "why": "$0D00 starts three frames late and stops at the close"
         },
         {
@@ -32534,7 +32534,7 @@
         {
           "file": "src/app/field_flow.c",
           "find": "        const uint8_t* gm = NULL;\n        (void)fm->next.hasFlags; (void)fm->next.flags;",
-          "replace": "          const uint8_t* gm = (fm->next.kind == 1) ? (fm->next.hasFlags ? fm->next.flags : NULL) : (fm->haveFlagsBuf ? fm->flagsBuf : NULL);",
+          "replace": "          const uint8_t* gm = (fm->next.kind == NEXT_ROOM) ? (fm->next.hasFlags ? fm->next.flags : NULL) : (fm->haveFlagsBuf ? fm->flagsBuf : NULL);",
           "why": "the load writes back the story flags copied at the hop INTO the world: $7F0062 = 2C again, the credits play"
         },
         {
@@ -33055,7 +33055,7 @@
         },
         {
           "file": "src/app/field_worldloop.c",
-          "find": "  const int owLoading = (fm->fade.phase == 3) || owPassFrozen || owGaugeBlack || owMenuBlack;",
+          "find": "  const int owLoading = (fm->fade.phase == FADE_LOAD) || owPassFrozen || owGaugeBlack || owMenuBlack;",
           "replace": "      const int owLoading = 0 || owPassFrozen || owGaugeBlack || owMenuBlack;   /* MUT: the object pass runs inside the loader's window again */",
           "why": "The object pass runs while bank C2's loader holds the screen (NMITIMEN = 0 on the cartridge): the flyover's `29 00` fires on the world's first frame, 39 frames before the cartridge's."
         }
@@ -35012,8 +35012,8 @@
         },
         {
           "file": "src/app/field_frames.c",
-          "find": "  if (fm->stage.open > 0 && (fm->stage.raceOn || fm->stage.endOn)) fieldStageTeardown(fm, w);\n  else {",
-          "replace": "  if (fm->stage.open > 0 && (fm->stage.raceOn || fm->stage.endOn)) return;\n  else {",
+          "find": "  if (fm->stage.open > 0 && stageIsNative(fm)) fieldStageTeardown(fm, w);\n  else {",
+          "replace": "  if (fm->stage.open > 0 && stageIsNative(fm)) return;\n  else {",
           "why": "A native stage is left open over the room."
         }
       ]
@@ -42427,14 +42427,14 @@
       "mutations": [
         {
           "file": "src/app/field_audioloop.c",
-          "find": "  const int owMenuWait = fm->world.on && (fm->menu.phase == 1 || fm->menu.phase == 3) && fm->menu.t >= 2 && fm->menu.t <= 0x12;",
+          "find": "  const int owMenuWait = fm->world.on && (fm->menu.phase == MENU_PHASE_OPENING || fm->menu.phase == MENU_PHASE_RESUME) && fm->menu.t >= 2 && fm->menu.t <= 0x12;",
           "replace": "  const int owMenuWait = 0;   /* MUT: no post in the menu's waits */",
           "why": "C2/0458's look after each NMI of the two waits: without it the song's request is overwritten"
         },
         {
           "file": "src/app/field_worldloop.c",
-          "find": "  if ((fm->menu.phase == 1 || fm->menu.phase == 3) && !fm->world.run.mainStall) {",
-          "replace": "  if (fm->menu.phase == 1 || fm->menu.phase == 3) {   /* MUT: the count goes on */",
+          "find": "  if ((fm->menu.phase == MENU_PHASE_OPENING || fm->menu.phase == MENU_PHASE_RESUME) && !fm->world.run.mainStall) {",
+          "replace": "  if (fm->menu.phase == MENU_PHASE_OPENING || fm->menu.phase == MENU_PHASE_RESUME) {   /* MUT: the count goes on */",
           "why": "the main loop is inside the JSL while the song goes up: the wait's count stands"
         },
         {
@@ -46629,7 +46629,7 @@
       "mutations": [
         {
           "file": "src/app/frame_input.c",
-          "find": "  fm->turn.resume = (fm->menu.phase == 3 && !fm->world.on && fm->f.vm != NULL);",
+          "find": "  fm->turn.resume = (fm->menu.phase == MENU_PHASE_RESUME && !fm->world.on && fm->f.vm != NULL);",
           "replace": "  fm->turn.resume = 0;   /* MUT */",
           "why": "the fade-in re-presents the frame the menu froze at its open: the pre-menu camera for 15 frames, then the cut to the reloaded field (~14,000-16,000 px a frame)"
         }
@@ -47774,7 +47774,7 @@
         },
         {
           "file": "src/app/field_flow.c",
-          "find": "    if (fm->fade.ramp && !fm->world.on && fm->f.vm && (CtSceneSequence(fm->f.vm) >= 0 || CtSceneGateWarp(fm->f.vm) >= 0)) {\n      fm->fade.ramp = 0; fm->fade.phase = 0;\n    } else if (fm->fade.ramp && !fm->world.on && fm->f.vm) {",
+          "find": "    if (fm->fade.ramp && !fm->world.on && fm->f.vm && (CtSceneSequence(fm->f.vm) >= 0 || CtSceneGateWarp(fm->f.vm) >= 0)) {\n      fm->fade.ramp = 0; fm->fade.phase = FADE_NONE;\n    } else if (fm->fade.ramp && !fm->world.on && fm->f.vm) {",
           "replace": "      if (fm->fade.ramp && !fm->world.on && fm->f.vm) {   /* MUT: the ramp keeps its INC under the op's own loop */",
           "why": "C0/2848's ramp resumed after the op: an INC and a DEC every frame, the hub's $0119 never falls"
         }
@@ -49491,7 +49491,7 @@
         },
         {
           "file": "src/app/frame_room.c",
-          "find": "  if (!fm->fight.phase && fm->f.vm && fm->fade.phase != 3 && !fm->reset.hold && (fm->stage.open <= 0 || fm->stage.e5Tick) && (fm->gate.phase != 3 || fm->gate.openFrame == fm->frameNo) && !fm->fade.entryFrame && !fm->stage.exited)",
+          "find": "  if (!fm->fight.phase && fm->f.vm && fm->fade.phase != FADE_LOAD && !fm->reset.hold && (fm->stage.open <= 0 || fm->stage.e5Tick) && (fm->gate.phase != 3 || fm->gate.openFrame == fm->frameNo) && !fm->fade.entryFrame && !fm->stage.exited)",
           "replace": "  if (!fm->fight.phase && fm->f.vm)   /* MUT: every field-loop frame ticks */",
           "why": "the title and the loads tick: the clock runs ~2000 ahead by the world (the port before this fix) (re-aimed 2026-10-08 at the gate's new form: the entry-frame and stage-exit terms went with it)"
         }
@@ -49522,8 +49522,8 @@
       "mutations": [
         {
           "file": "src/app/frame_room.c",
-          "find": "  if (!fm->fight.phase && fm->f.vm && fm->fade.phase != 3 && !fm->reset.hold && (fm->stage.open <= 0 || fm->stage.e5Tick) && (fm->gate.phase != 3 || fm->gate.openFrame == fm->frameNo) && !fm->fade.entryFrame && !fm->stage.exited)",
-          "replace": "    if (!fm->fight.phase && fm->f.vm && fm->fade.phase != 3 && !fm->reset.hold && (fm->stage.open <= 0 || fm->stage.e5Tick) && (fm->gate.phase != 3 || fm->gate.openFrame == fm->frameNo) && !fm->stage.exited /* MUT */)",
+          "find": "  if (!fm->fight.phase && fm->f.vm && fm->fade.phase != FADE_LOAD && !fm->reset.hold && (fm->stage.open <= 0 || fm->stage.e5Tick) && (fm->gate.phase != 3 || fm->gate.openFrame == fm->frameNo) && !fm->fade.entryFrame && !fm->stage.exited)",
+          "replace": "    if (!fm->fight.phase && fm->f.vm && fm->fade.phase != FADE_LOAD && !fm->reset.hold && (fm->stage.open <= 0 || fm->stage.e5Tick) && (fm->gate.phase != 3 || fm->gate.openFrame == fm->frameNo) && !fm->stage.exited /* MUT */)",
           "why": "C0/2848's entry frame ticks again: every seed after the first load one ahead"
         },
         {
@@ -52463,8 +52463,8 @@
         },
         {
           "file": "src/app/frame_input.c",
-          "find": "    fm->menu.phase = 1; fm->menu.t = 1; fm->menu.screen = 0x07; fm->menu.exchOn = 3; fm->menu.exch68 = 0;   // (1: the pass before stored the 9)",
-          "replace": "    fm->menu.phase = 1; fm->menu.t = 1; fm->menu.screen = 0; fm->menu.exchOn = 0; fm->menu.exch68 = 0;   /* MUT */",
+          "find": "    fm->menu.phase = MENU_PHASE_OPENING; fm->menu.t = 1; fm->menu.screen = 0x07; fm->menu.exchOn = 3; fm->menu.exch68 = 0;   // (1: the pass before stored the 9)",
+          "replace": "    fm->menu.phase = MENU_PHASE_OPENING; fm->menu.t = 1; fm->menu.screen = 0; fm->menu.exchOn = 0; fm->menu.exch68 = 0;   /* MUT */",
           "why": "C2/2545-2552: `$027C = 9` is mode 5, screen $07, not the ribbon"
         }
       ]
@@ -64839,8 +64839,8 @@
       "mutations": [
         {
           "file": "src/app/field_worldloop.c",
-          "find": "  const int owLoading = (fm->fade.phase == 3) || owPassFrozen || owGaugeBlack || owMenuBlack;",
-          "replace": "  const int owLoading = (fm->fade.phase == 3) || owPassFrozen || owGaugeBlack; (void)owMenuBlack;   /* MUT: the passes run on with the NMI off */",
+          "find": "  const int owLoading = (fm->fade.phase == FADE_LOAD) || owPassFrozen || owGaugeBlack || owMenuBlack;",
+          "replace": "  const int owLoading = (fm->fade.phase == FADE_LOAD) || owPassFrozen || owGaugeBlack; (void)owMenuBlack;   /* MUT: the passes run on with the NMI off */",
           "why": "C2/2536 `STA $4200` = 0 to the menu, and back until C2/257C: no NMI, no object pass"
         },
         {
@@ -64851,8 +64851,8 @@
         },
         {
           "file": "src/app/frame_input.c",
-          "find": "  if (fm->world.on && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->world.run.mainBusy && fm->menu.phase == 0 && !fm->fight.phase && !fm->gameOver && fm->menuFb && !fm->fade.phase && !fm->next.kind) {",
-          "replace": "  static int mutLate; if (!(fm->world.on && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->world.run.mainBusy && fm->menu.phase == 0 && !fm->fight.phase && !fm->gameOver && fm->menuFb && !fm->fade.phase && !fm->next.kind)) mutLate = 0; else if (mutLate++ == 1) {   /* MUT: a frame late, the fade object with it */",
+          "find": "  if (fm->world.on && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->world.run.mainBusy && fm->menu.phase == MENU_PHASE_NONE && !fm->fight.phase && !fm->gameOver && fm->menuFb && !fm->fade.phase && !fm->next.kind) {",
+          "replace": "  static int mutLate; if (!(fm->world.on && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->world.run.mainBusy && fm->menu.phase == MENU_PHASE_NONE && !fm->fight.phase && !fm->gameOver && fm->menuFb && !fm->fade.phase && !fm->next.kind)) mutLate = 0; else if (mutLate++ == 1) {   /* MUT: a frame late, the fade object with it */",
           "why": "the dispatch C2/23DB follows the pass that stored `$027C = 9`"
         }
       ]
@@ -66399,8 +66399,8 @@
       "mutations": [
         {
           "file": "src/app/field_setup.c",
-          "find": "    if (sl && *sl == '1' && fm->args.loadWramPath) { fm->fade.phase = 2; fm->fade.ramp = 1; fm->fade.landedAt = 0; } }",
-          "replace": "    if (0 && sl && *sl == '1' && fm->args.loadWramPath) { fm->fade.phase = 2; fm->fade.ramp = 1; fm->fade.landedAt = 0; } }   /* MUT: the seed's ramp not resumed */",
+          "find": "    if (sl && *sl == '1' && fm->args.loadWramPath) { fm->fade.phase = FADE_IN; fm->fade.ramp = 1; fm->fade.landedAt = 0; } }",
+          "replace": "    if (0 && sl && *sl == '1' && fm->args.loadWramPath) { fm->fade.phase = FADE_IN; fm->fade.ramp = 1; fm->fade.landedAt = 0; } }   /* MUT: the seed's ramp not resumed */",
           "why": "The cartridge's CPU is inside C0/2848's loop at the seed: ten more iterations raise `$0119` from 05 to 0F with the input dead. Not resumed, the port's main loop runs from the first frame and the lead walks eleven frames ahead"
         }
       ],
@@ -66472,7 +66472,7 @@
         },
         {
           "file": "src/app/frame_picture.c",
-          "find": "  if (fm->fade.phase == 1 && fm->fade.level <= 0 && fm->next.kind) fm->irq.commit = 1;",
+          "find": "  if (fm->fade.phase == FADE_OUT && fm->fade.level <= 0 && fm->next.kind) fm->irq.commit = 1;",
           "replace": "  /* MUT: the commit's fm->frame has an IRQ */",
           "why": "The commit's iteration goes straight into the load (C0/0C9A), whose `STZ $4200` lands before line 211 under the infinitely fast CPU: no IRQ on that frame (leg 95 f1766: `$051D` stays 3A)"
         }
@@ -74190,7 +74190,7 @@
       "mutations": [
         {
           "file": "src/app/frame_input.c",
-          "find": "  fm->turn.entry = (fm->menu.phase == 1 && fm->menu.t < 15 && !fm->world.on && fm->f.vm != NULL);",
+          "find": "  fm->turn.entry = (fm->menu.phase == MENU_PHASE_OPENING && fm->menu.t < 15 && !fm->world.on && fm->f.vm != NULL);",
           "replace": "  fm->turn.entry = 0;   /* MUT: the frozen frame */",
           "why": "the fade scales the frame the open froze: the flame walls keep their colours"
         }
@@ -76499,7 +76499,7 @@
       "mutations": [
         {
           "file": "src/app/frame_input.c",
-          "find": "  if (!fm->turn.held && fm->menu.phase == 1 && fm->menu.t < 15 && !fm->world.on && fm->f.vm != NULL) { fm->turn.entry = 1; fm->turn.held = 1; }",
+          "find": "  if (!fm->turn.held && fm->menu.phase == MENU_PHASE_OPENING && fm->menu.t < 15 && !fm->world.on && fm->f.vm != NULL) { fm->turn.entry = 1; fm->turn.held = 1; }",
           "replace": "  /* MUT */",
           "why": "the arm's frame draws the frozen frame: the flames' colour step a picture late"
         }
@@ -77155,8 +77155,8 @@
         },
         {
           "file": "src/app/field_flow.c",
-          "find": "  if (fm->reset.cold || fm->fade.phase == 3 || fm->fade.loadAtTop) return 0;",
-          "replace": "  if (fm->reset.cold || fm->fade.phase == 3) return 0;   /* MUT: latch in a load's last frame */",
+          "find": "  if (fm->reset.cold || fm->fade.phase == FADE_LOAD || fm->fade.loadAtTop) return 0;",
+          "replace": "  if (fm->reset.cold || fm->fade.phase == FADE_LOAD) return 0;   /* MUT: latch in a load's last frame */",
           "why": "the location load runs with the NMI off to its last frame; a held combo re-resets a frame early"
         },
         {
@@ -77167,7 +77167,7 @@
         },
         {
           "file": "src/app/field_flow.c",
-          "find": "    if (fieldSoftReset(fm, (fm->menu.phase == 2 && fm->menu.shellF < fm->menu.shellS0) || fm->menu.phase == 5)) {",
+          "find": "    if (fieldSoftReset(fm, (fm->menu.phase == MENU_PHASE_SHELL && fm->menu.shellF < fm->menu.shellS0) || fm->menu.phase == MENU_PHASE_RELOAD)) {",
           "replace": "    if (0) {   /* MUT: the menu's frame does not look */",
           "why": "C2/8473 is the menu NMI's latch too: the combo on a menu's screen resets"
         },
@@ -77175,12 +77175,12 @@
           "edits": [
             {
               "file": "src/app/field_flow.c",
-              "find": "    if (fieldSoftReset(fm, (fm->menu.phase == 2 && fm->menu.shellF < fm->menu.shellS0) || fm->menu.phase == 5)) {",
+              "find": "    if (fieldSoftReset(fm, (fm->menu.phase == MENU_PHASE_SHELL && fm->menu.shellF < fm->menu.shellS0) || fm->menu.phase == MENU_PHASE_RELOAD)) {",
               "replace": "    if (fieldSoftReset(fm, 0)) {   /* MUT: a latch with the NMI off */"
             },
             {
               "file": "src/app/field_flow.c",
-              "find": "    else if (fm->menu.phase != 2) fieldPadNmi(CtWramSys(fieldWram()), fm->pad.serial);\n",
+              "find": "    else if (fm->menu.phase != MENU_PHASE_SHELL) fieldPadNmi(CtWramSys(fieldWram()), fm->pad.serial);\n",
               "replace": "    else if (1) fieldPadNmi(CtWramSys(fieldWram()), fm->pad.serial);\n"
             }
           ],
@@ -77831,8 +77831,8 @@
         },
         {
           "file": "src/app/host_present.c",
-          "find": "    } else if (g_seqTallW && g_seqTallW == shownW && (fm->gate.native || (fm->stage.id >= 0 && fm->stage.open > 0 && (fm->stage.raceOn || fm->stage.endOn))))",
-          "replace": "    } else if (g_seqTallW && g_seqTallW == shownW && ((fm->stage.id >= 0 && fm->stage.open > 0 && (fm->stage.raceOn || fm->stage.endOn))))   /* MUT */",
+          "find": "    } else if (g_seqTallW && g_seqTallW == shownW && (fm->gate.native || (fm->stage.id >= 0 && fm->stage.open > 0 && stageIsNative(fm))))",
+          "replace": "    } else if (g_seqTallW && g_seqTallW == shownW && ((fm->stage.id >= 0 && fm->stage.open > 0 && stageIsNative(fm))))   /* MUT */",
           "why": "the gate warp's extra lines go to the screen with its picture"
         },
         {
@@ -79598,8 +79598,8 @@
         },
         {
           "file": "src/app/frame_input.c",
-          "find": "    if (partyNew && fm->menu.phase == 0",
-          "replace": "    if (partyNew && !(CtJoypadNewWord(fm->s7, CtJoypadPort(fm->pad.serial)) & CT_PAD_MENU) && fm->menu.phase == 0",
+          "find": "    if (partyNew && roomHasFrame(fm)",
+          "replace": "    if (partyNew && !(CtJoypadNewWord(fm->s7, CtJoypadPort(fm->pad.serial)) & CT_PAD_MENU) && roomHasFrame(fm)",
           "why": "C0/1916 is polled before C0/1920: Party and Menu on one frame open the exchange, not the menu (save: $67)."
         },
         {

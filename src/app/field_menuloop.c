@@ -201,7 +201,7 @@ void fieldMenuOpenFrame(FieldMain* fm) {
   else { fieldRingMenuOpen(fm->menu.exchOn != 0, fm->menu.loaderOn != 0,     // C2/8096 -> C2/940D + records (and C2 works in $7E:3000-$669F)
                            MENU_RIBBON() && !fm->args.menuTest);   // (the ribbon's mode: mb*; not the --menutest tour)
          g_ringForeign = 0; fieldMapVouchForget(); }
-  fm->menu.phase = 2; fm->menu.t = 0; fm->menu.sprBuiltAtP = 0;
+  fm->menu.phase = MENU_PHASE_SHELL; fm->menu.t = 0; fm->menu.sprBuiltAtP = 0;
 
   { CtMenuHost lh; CtMenuInput in; fieldMenuInputOf(fm, &lh, &in); menuOpenTimes(&in); }
   // The mode-3 shell is up: C0/1958 -> C0/1960 JSL $C2:8000 -> C2/8064 -> C2/8068 JSR C2/8096, the five-command
@@ -231,14 +231,14 @@ void fieldPendingFrame(FieldMain* fm) {
   // load the walk refuses, and the world, keep the one-iteration-late accounting, with the object/script load
   // (C0/0A14, 56D4, B192, 56A6, 28AA) unpriced: field_load_cost.md sections 7 and 9.
 
-  fm->world.run.enterCd = 20; fm->next.kind = 0; fm->fade.landedAt = fm->frameNo;
+  fm->world.run.enterCd = 20; fm->next.kind = NEXT_NONE; fm->fade.landedAt = fm->frameNo;
   { const uint8_t* lw = CtWramSys(fieldWram());   // 284B `BNE ->2866`, read once, here
     fm->fade.rampSkip = (lw && lw[MR_FIELD_LOAD_RAMP_SKIP]) ? 1 : 0; }
   if (hostSyncFree()) fm->load.hold = 0;            // (the free mode: the load's black is the CPU's, not the game's)
   fm->load.hold = costBiased("load", fm->frameNo, fm->load.hold, 0);   // (CT_COSTBIAS: measurement only)
-  if (fm->load.hold > 0) { fm->fade.phase = 3; fm->fade.level = 0; }
-  else if (fm->world.on) { fm->fade.phase = 0; fm->fade.level = 15; }  // the world lights itself (its fade object), see above
-  else { fm->fade.phase = 2; fm->fade.level = 0; fm->fade.entryFrame = 1; fm->fade.ramp = 1; }
+  if (fm->load.hold > 0) { fm->fade.phase = FADE_LOAD; fm->fade.level = 0; }
+  else if (fm->world.on) { fm->fade.phase = FADE_NONE; fm->fade.level = 15; }  // the world lights itself (its fade object), see above
+  else { fm->fade.phase = FADE_IN; fm->fade.level = 0; fm->fade.entryFrame = 1; fm->fade.ramp = 1; }
   costSig(fm->world.on ? "world" : "load", fm->frameNo, fm->world.on ? (fm->world.have ? fm->world.data.world : 0) : fm->scene);
   int opsN = 0;
   if ((fm->args.selftest || getenv("CT_LOADCOST")) && !fm->world.on)
@@ -270,7 +270,7 @@ static void fieldMenuCharsBack(void* c) {
 }
 static void fieldMenuTilemapsBack(void* c) { FieldMain* fm = ((FieldMenuBack*)c)->fm; fieldEntryTilemapFill(&fm->f, fm->scene); }
 
-// main()'s frame loop, the block under `} else if (fm->menu.phase == 4)`: moved out unchanged (D8).
+// main()'s frame loop, the block under `} else if (fm->menu.phase == MENU_PHASE_CLOSING)`: moved out unchanged (D8).
 void fieldMenuCloseFrame(FieldMain* fm) {
   // C2/83CA's fade-out, one step a frame over the frozen image; the frame after it reaches 0 is the RTL (C2/82C1:
   // `$2100 = 80`, restore the stack, RTL): B .. B+6 = 13 .. 1, B+7 = 0, RTL at B+8 from a full 15 (sec. 3.1).
@@ -350,7 +350,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // object.
       const long cyc = worldReturnCycles(fm->world.have ? fm->world.data.world : 0);
       fm->menu.reloadW = cpuFramesBegun(cyc);
-      fm->menu.reloadT = 0; fm->menu.phase = 5; fm->menu.t = 0;
+      fm->menu.reloadT = 0; fm->menu.phase = MENU_PHASE_RELOAD; fm->menu.t = 0;
       if (getenv("CT_MENUSHELL")) printf("menushell: f%d RTL world, return %ld cycles = %d frame(s)\n",
                                          fm->frameNo, cyc, fm->menu.reloadW);
     }
@@ -361,14 +361,14 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // back to the location-load estimate and says so.
       fm->menu.reloadW = fieldMenuReloadFrames(fm->s7, (fm->menu.shopOn || fm->menu.nameOn || fm->menu.savePtOn) ? CT_RELOAD_CALLER_C8 : CT_RELOAD_CALLER_X,
                                                reloadS1, reloadS1Why, fm->frameNo);
-      fm->menu.reloadT = 0; fm->menu.phase = 5; fm->menu.t = 0;
+      fm->menu.reloadT = 0; fm->menu.phase = MENU_PHASE_RELOAD; fm->menu.t = 0;
     }
     memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
   }
-  if (fm->menu.phase == 4) fm->s7[MR_INIDISP_SHADOW] = (uint8_t)fm->menu.bri;  // C2/83F5 / C2/83E5 (the RTL frame leaves it to C0/0905)
+  if (fm->menu.phase == MENU_PHASE_CLOSING) fm->s7[MR_INIDISP_SHADOW] = (uint8_t)fm->menu.bri;  // C2/83F5 / C2/83E5 (the RTL frame leaves it to C0/0905)
 }
 
-// main()'s frame loop, the block under `} else if (fm->menu.phase == 2 && fm->menu.shellF <= fm->menu.shellP)`: moved out unchanged (D8).
+// main()'s frame loop, the block under `} else if (fm->menu.phase == MENU_PHASE_SHELL && fm->menu.shellF <= fm->menu.shellP)`: moved out unchanged (D8).
 void fieldMenuFrame(FieldMain* fm) {
   CtMenuHost lh; CtMenuInput in; fieldMenuInputOf(fm, &lh, &in);
   int shopNo = fm->menu.shopOn && fm->menu.shellF == fm->menu.shellS0 ? CtSceneShop(fm->f.vm) & 0x3F : 0;

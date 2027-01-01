@@ -134,7 +134,7 @@ void fieldStateInit(FieldMain* fm) {
   // menuPhase: 0 off; 1 = entry fade (15 frames, C0/1949 DEC $19 1/frame); 2 = the menu screen (the module owns the
   // frame); 3 = resume fade-in (C0/2824, 15 frames). During phases 1 and 3 the field is frozen (both ROM fades are
   // synchronous EC60 loops). menu_entry.md.
-  fm->menu.phase = 0; fm->menu.t = 0;
+  fm->menu.phase = MENU_PHASE_NONE; fm->menu.t = 0;
   // The menu shell's clock (disasm/notes/menu_shell_timing.md). menuShellF counts the frames since the switch C (the `JSL
   // $C2:8000` of C0/1960 / C0/0D18 / C2/2552): C..C+15 the NMI-off init chain, S0 = C+16 the first scheduler scan, P =
   // where C2/83B2 spawns the fade-in ($0D10 climbs over P+2..P+9, C2/83D0); the close is phases 4 (C2/83CA's fade-out) and
@@ -355,7 +355,7 @@ void fieldStateInit(FieldMain* fm) {
   // Scene-transition fade (the SNES INIDISP model, like op 0xF0): 0 = none, 1 = fading out, 2 = fading in, 3 = the load's
   // own black window (see loadHold); fade.level 0..15 scales the final frame; FADE_STEP = brightness levels per frame. A
   // frame of the load hands the CPU 357368 - 10480 (DRAM refresh) master cycles (field_load_cost.md).
-  fm->fade.phase = 0; fm->fade.level = 15;
+  fm->fade.phase = FADE_NONE; fm->fade.level = 15;
   fm->gate.phase = 0; fm->gate.counter = 0; fm->gate.op = 0; fm->gate.loop = 0;   // op-0xFF $80-$8F gate warp (gate_warp_fd_family.md)
   fm->leaving.step = 0;         // op-0xFF < $90's own fade C0/3FC1-3FD1, ahead of either target: 1 = DECing, 2 = the jump's
                          //   frame (3FD3), 3 = over (or never ran: $0119 was 0 at the op) -- see the block before the warp
@@ -377,7 +377,7 @@ void fieldStateInit(FieldMain* fm) {
   // so, so the harness that made the seed does, CT_SEED_LOADFADE=1 (tools/playthrough.py). The ramp goes on from the
   // seed's `$0119`. playthrough_leg_ledger.md.
   { const char* sl = getenv("CT_SEED_LOADFADE");
-    if (sl && *sl == '1' && fm->args.loadWramPath) { fm->fade.phase = 2; fm->fade.ramp = 1; fm->fade.landedAt = 0; } }
+    if (sl && *sl == '1' && fm->args.loadWramPath) { fm->fade.phase = FADE_IN; fm->fade.ramp = 1; fm->fade.landedAt = 0; } }
   fm->world.run.vehicleModule = 0;   // the last overworld frame ran a vehicle's lead module ($027E != 0; world.c obLeadModule)
   fm->world.run.eventModule = 0;     // ...or an event cell's ($0280 / $0281 != 0: the lead's own row in the pass)
   // The time gauge's phases ($027C = 8, C2/261D -> C2/6A34, disasm/notes/ow_time_gauge.md): 1 the world fading out (C2:2EC1,
@@ -400,7 +400,7 @@ void fieldStateInit(FieldMain* fm) {
   memset(&fm->load.walk, 0, sizeof fm->load.walk);
   fm->load.hold = 0;      // frames still owed to the load itself (fade == 3): the ROM is inside
                          // C0/00F4 with the screen blank and nothing else running at all
-  fm->next.kind = 0;   // transition captured at fade-out start: 0 none, 1 scene->scene door, 2 scene->overworld, 3 overworld->scene
+  fm->next.kind = NEXT_NONE;   // transition captured at fade-out start: 0 none, 1 scene->scene door, 2 scene->overworld, 3 overworld->scene
   fm->next.world = -1; // next.kind 2 from the overworld itself: the world C0:0000 loads (worldInit at the commit)
   fm->next.dest = 0; fm->next.facing = 0; fm->next.hasFlags = 0;
   fm->next.f9Until = -1;
@@ -469,12 +469,12 @@ void fieldPowerOnAudio(FieldMain* fm) {
     printf("power-on: C0/0053 JSL C7:0000 uploaded the driver from the SPC's boot ROM: %lld master cycles, %d frame(s)\n", um, uf);
     fm->reset.hold = 1; fm->fade.level = 0; fm->load.powerOn = 1;
     { int rl = cw[MR_FIELD_LOCATION] | (cw[MR_FIELD_LOCATION + 1] << 8), rtx = cw[MR_FIELD_LEAD_TILE_X], rty = cw[MR_FIELD_LEAD_TILE_Y], rb = cw[MR_FIELD_LEAD_FACING];
-      fm->next.kind = 1; fm->next.dest = rl;
+      fm->next.kind = NEXT_ROOM; fm->next.dest = rl;
       fm->next.x = (rtx * 256 + ((rb & 0x04) ? 0x00 : 0x80)) / 16.0;
       fm->next.y = (rty * 256 + ((rb & 0x08) ? 0x7F : 0xFF)) / 16.0;
       fm->next.tileX = rtx; fm->next.tileY = rty; fm->next.facing = rb & 3;
       fm->next.hasFlags = 1; memcpy(fm->next.flags, cw + 0x10000, 0x200);
-      fm->fade.phase = 1;
+      fm->fade.phase = FADE_OUT;
       printf("reboot: JML C0:0000 -> loc %03X tile(%d,%d) bits%02X\n", rl, rtx, rty, rb); }
   }
 }
@@ -504,7 +504,7 @@ void fieldWorldCaptureStart(FieldMain* fm) {
         CtWorldTilemapBuild(&fm->world.data.stm, hw);
         memcpy(hw + WR_BG1HOFS_SHADOW, sc, sizeof sc); }
       { long rl = 0; const uint8_t* rimg = CtBattleRom(&rl); if (rimg) CtWorldSetRom(rimg, rl); CtWorldSetIrisCircle(CtIrisCircleImage); }
-      g_owNoMarker = 0; fm->world.on = 1; fm->world.tick = 0; fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldCharsKnown(0); fm->fade.phase = 0; fm->fade.level = 15; fm->next.kind = 0;
+      g_owNoMarker = 0; fm->world.on = 1; fm->world.tick = 0; fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldCharsKnown(0); fm->fade.phase = FADE_NONE; fm->fade.level = 15; fm->next.kind = NEXT_NONE;
       fprintf(stderr, "[loadwram] a world capture: world %d entered at its own (%d,%d), camera (%d,%d)\n",
               wl - 0x1F0, wpx, wpy, CtWorldScrollAt(fm->world.data.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG1VOFS_SHADOW));
     }

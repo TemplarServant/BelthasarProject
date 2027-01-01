@@ -450,9 +450,13 @@ sound processor itself costs stays with the audio (`src/audio/audio.c`).
 Step 8: the released program is made of the game alone. The emulator stands behind two headers (`src/sound/reference.h`, `src/app/field_lock.h`);
 the checks' build links it there (`CT_REFERENCE`), the released one, Android's and the Switch's link `src/app/no_reference.c`. No file of the
 game includes `snes/` or `src/verify`, and `tools/layer_check.py` accepts no exception any more.
-Step 9, so far: `main()` was 1,993 lines; it is the start in three parts and a loop of 33 lines, one a phase, in the order of the frame.
-`src/app/field.c` went from 4,160 lines to 540: the phases are in `frame_input.c`, `frame_room.c` and `frame_picture.c`, the test's probes in
-`frame_probes.c`, the clock, the window and the presents in `host_pace.c`, `host_screen.c` and `host_present.c`.
+Step 9: `main()` was 1,993 lines; it is the start in three parts and a loop that reads as the frame's order, a line a phase.
+`src/app/field.c` went from 3,800 lines to 540: the phases are in `frame_input.c`, `frame_room.c` and `frame_picture.c`, the test's probes in
+`frame_probes.c`, the clock, the window and the presents in `host_pace.c`, `host_screen.c` and `host_present.c`. The run's state (`FieldMain`)
+has its 250 loose fields in nineteen named parts. Every frame, a room's, the overworld's or a menu's, ends in `frameClose`; what the game is
+doing is asked of `field_main.h` (`runMode`, `roomHasFrame`, `worldHasFrame`, `menuHasFrame`, `stageHasPicture`), and the menu's, the fade's
+and the destination's stages have names instead of numbers. Over 300 lines and not an instruction set, for the steps that reach them:
+`CtSceneTick`, `battleAdvanceAction` (12), `fieldBattleCompose` (11), `CtFieldRasterNative` and `fieldStateInit` (10).
 
 The packs go between: sound effects and the exports after 4, texts after 10, the techs' art after 11.
 

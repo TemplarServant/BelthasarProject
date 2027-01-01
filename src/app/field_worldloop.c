@@ -53,6 +53,7 @@
 #include "menu_tilebuf.h"
 #include "field_lock.h"
 #include "field_main.h"
+#include "frame_phases.h"
 #include "field_frameloop.h"
 #include "field_menu.h"
 #include "tables/ct_charbase.h"
@@ -147,13 +148,13 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   // The menu block C2/251E's own: its two waits are 17 NMIs each (C2/252F, C2/257F `LDX #0011 / JSR C2/0454`), menuT 1..17;
   // between them the NMI is off -- C2/2536 to the menu (the stash C2/2E23), and the rebuild up to C2/257C -- and no pass runs.
   // (a post after one of the waits, C2/0462's JSL, holds the count while the passes go on: owMainStall)
-  const int owMenuBlack = (fm->menu.phase == 1 && fm->menu.t > 0x11 && !fm->world.run.mainStall) || (fm->menu.phase == 3 && fm->menu.t == 0);
-  if (fm->menu.phase == 3 && fm->menu.t == 0) {
+  const int owMenuBlack = (fm->menu.phase == MENU_PHASE_OPENING && fm->menu.t > 0x11 && !fm->world.run.mainStall) || (fm->menu.phase == MENU_PHASE_RESUME && fm->menu.t == 0);
+  if (fm->menu.phase == MENU_PHASE_RESUME && fm->menu.t == 0) {
     CtWorldSpawnVm(fm->world.data.wram, 0xC2, 0x2EC4);                                              // C2/2566-256B: the fade-in object
     if (fm->world.data.wram[WR_PLACE_NAME_ID]) fm->world.data.wram[WR_PLACE_NAME_REDRAW]++;                 // C2/256E-2573: the place's name again
     fm->world.data.wram[0x4C] |= 0x03;                                                              // C2/2576 `LDA #03 / TSB $4C`
   }
-  const int owLoading = (fm->fade.phase == 3) || owPassFrozen || owGaugeBlack || owMenuBlack;
+  const int owLoading = (fm->fade.phase == FADE_LOAD) || owPassFrozen || owGaugeBlack || owMenuBlack;
   CtWorldTraceFrame(fm->frameNo);
   { static int at = -2; if (at == -2) { const char* e = getenv("CT_OWDUMPWRAM_AT"); at = e ? atoi(e) : -1; }   // CT_OWDUMPWRAM(_AT):
     if (at >= 0 && fm->frameNo == at && fm->world.data.wram) {                    //   the world's 128 KB at the START of that frame
@@ -345,17 +346,17 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     if (owMot->valid) CtMotSettle(owMot, g_motPic, shown, scr->motLevel);
     if (shownW == hostWideW()) g_tallNext = fieldTallWorldRows(fr, shown);   // (R6)
     hostPresentMot(pr, shown, shownW, owMot->valid); }
-  if (!fm->args.selftest && !g_noPace) hostPace();       // the host clock (top of file): frame k due at T0 + k/60 s
-  if ((fm->menu.phase == 1 || fm->menu.phase == 3) && !fm->world.run.mainStall) {   // the overworld's own menu clock: the NMIs of its two waits
+  framePace(fm);
+  if ((fm->menu.phase == MENU_PHASE_OPENING || fm->menu.phase == MENU_PHASE_RESUME) && !fm->world.run.mainStall) {   // the overworld's own menu clock: the NMIs of its two waits
     fm->menu.t++;                                     // (C2/252F / C2/257F `LDX #0011`; 0 = the frame before the first)
-    if (fm->menu.t >= 17 && fm->menu.phase == 1 && fm->menu.owStashT != 0) {   // C2/2535 / C2/2E23: the stash's black frames
+    if (fm->menu.t >= 17 && fm->menu.phase == MENU_PHASE_OPENING && fm->menu.owStashT != 0) {   // C2/2535 / C2/2E23: the stash's black frames
       if (fm->menu.owStashT < 0) fm->menu.owStashT = cpuFramesWhole(WORLD_STASH_CYCLES) + 1;   // (+1: this frame, the fade's last)
       fm->menu.owStashT--;
     }
-    if (fm->menu.t >= (fm->menu.phase == 3 ? 18 : 17) && !(fm->menu.phase == 1 && fm->menu.owStashT > 0)) {
+    if (fm->menu.t >= (fm->menu.phase == MENU_PHASE_RESUME ? 18 : 17) && !(fm->menu.phase == MENU_PHASE_OPENING && fm->menu.owStashT > 0)) {
       fm->menu.owStashT = -1;
-      if (fm->menu.phase == 1) {                      // black -> the mode-3 shell comes up (C2/8000)
-        fm->menu.phase = 2; fm->menu.t = 0; fm->menu.sprBuiltAtP = 0;
+      if (fm->menu.phase == MENU_PHASE_OPENING) {                      // black -> the mode-3 shell comes up (C2/8000)
+        fm->menu.phase = MENU_PHASE_SHELL; fm->menu.t = 0; fm->menu.sprBuiltAtP = 0;
         fm->menu.shellF = -1; fm->menu.bri = 0; fm->menu.rngCur = 0;  // the same shell (see menuShellF); -1: the
                                                  // menu block below advances it this frame (the field's switch
                                                  // runs after that increment), so C = this frame = 0 there too
@@ -370,14 +371,14 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
         menuShellPrelude(s7, "menu");            // C2/8068 JSR C2/8096 -- the same five-command
                                                  // prelude the field open posts (one C2/8000).
       } else {                                   // the fade-in is done (C2/2585 stored `$027C` = 1 above, after its pass)
-        fm->menu.phase = 0; fm->menu.t = 0;
+        fm->menu.phase = MENU_PHASE_NONE; fm->menu.t = 0;
         if (fm->menu.exchOn) menuExchangeDone(&fm->menu);   // ($027C = 9's visit: the next X opens mode 1)
       }
     }
   }
   fieldSoftReset(fm, 0);                             // C2/031B's latch met C2/851B's combo this frame
   fieldLockGrade(fm->frameNo);                       // same close-the-window grading as the field path
-  fieldByteWatch(fm->frameNo); fm->frameNo++; g_sndTraceFrame = g_ctAudioTraceFrame = fm->frameNo;
+  frameClose(fm);
   if (fm->args.worldTest && fm->probe.worldStage == 3) {               // returned to the overworld: the loop is closed
     // CtAnimDrawPass bails after 128 links rather than hang on a malformed $0E81 chain. Reporting how often it
     // did shows the guard is not hiding a broken draw list (the !inWorld gate keeps the overworld off $0E00).
@@ -458,7 +459,7 @@ if (fm->args.worldTest && dbg.owIdleShot) {
 // host's states as they stand; a resumed pass keeps the pad its first half latched.
 g_owLead.wd = &fm->world.data; g_owLead.eventModule = &fm->world.run.eventModule; g_owLead.vehicleModule = &fm->world.run.vehicleModule;
 if (!owResumeFrame) { g_owLead.up = wUp; g_owLead.down = wDown; g_owLead.left = wLeft; g_owLead.right = wRight; }
-g_owLead.fade = fm->fade.phase != 0; g_owLead.menuPhase = fm->menu.phase != 0; g_owLead.exitWait = fm->world.run.exitWait != 0;
+g_owLead.fade = fm->fade.phase != FADE_NONE; g_owLead.menuPhase = fm->menu.phase != MENU_PHASE_NONE; g_owLead.exitWait = fm->world.run.exitWait != 0;
 g_owLead.enterReq = 0; g_owLead.gate = 0; g_owLead.enterOk = (fm->world.run.enterCd == 0);
 if (fm->fade.phase || !owPad || fm->menu.phase || fm->world.run.exitWait || fm->world.run.exit3Pend) { wUp = wDown = wLeft = wRight = 0; }   // frozen during a scene-transition
                                             // fade, and under the menu's two fades: C2/356C
@@ -488,11 +489,11 @@ if (owResumeFrame) {
     // Note: g_owNoMarker stays 1 here. The ROM suppresses the era OBJ whenever the overworld is in cutscene mode
     // ($027C=0), which includes the post-pan fade-out to loc 271, not just the pan. It is cleared on the next
     // interactive overworld entry.
-    fm->next.kind = 1; fm->next.dest = 271; fm->next.x = 31 * 16 + 8; fm->next.y = (31 * 256 + 0xFF) / 16.0; fm->next.tileX = fm->next.tileY = 31; fm->next.facing = 1;  // Crono! Good morning,
+    fm->next.kind = NEXT_ROOM; fm->next.dest = 271; fm->next.x = 31 * 16 + 8; fm->next.y = (31 * 256 + 0xFF) / 16.0; fm->next.tileX = fm->next.tileY = 31; fm->next.facing = 1;  // Crono! Good morning,
     // ^ lead PC parked off-screen (tile 31,31 = the direct --scene 271 default; cam stays 0,31) so 271
     //   renders black + textbox only -- the ROM's 271 has no visible PC (obj10 is sprite-less). (8,8 = on-screen.)
     fm->next.hasFlags = fm->haveFlagsBuf; if (fm->haveFlagsBuf) memcpy(fm->next.flags, fm->flagsBuf, 0x200);   // Crono!" text (str 0x05,
-    fm->fade.phase = 1;                                    // gated storyline<3) over a black screen, then self-routes to
+    fm->fade.phase = FADE_OUT;                                    // gated storyline<3) over a black screen, then self-routes to
     if (fm->args.selftest) printf("ngintro: pan complete (%d f) -> loc 271 (wake-up intro)\n", NG_PAN_END);  // loc 2 (op-0xE0).
   }
 } else worldPassStream(&fm->world.run, &fm->world.data, owBootstrapObjects() ? CtWorldHasLead(fm->world.data.wram) : 1);
@@ -529,7 +530,7 @@ if (owResumeFrame) {
     if (!owResumeFrame) owLatchShow(&fm->world.data);
     worldPassEnd(&fm->world.run, fm->world.data.wram, sn); }
   // (The menu's fade-out object, C2/23DB -> C2/251E, 2522-2527, is spawned after this pass, at the open: fieldMenuOpenInput.)
-  if (fm->menu.phase == 3 && fm->menu.t == 0x11) wr[MR_WORLD_LOOP_STATE] = 0x01;             // C2/2585, after the 17th NMI of the way back
+  if (fm->menu.phase == MENU_PHASE_RESUME && fm->menu.t == 0x11) wr[MR_WORLD_LOOP_STATE] = 0x01;             // C2/2585, after the 17th NMI of the way back
   // ...and for the time gauge and the world map.
   worldScreensPass(&fm->world.run, &fm->world.data, &fm->assets, fm->world.have, fm->menu.stash, fm->frameNo);
   // (The ambient pass includes the spawner -- natives 754D/7598 + RNG -- and the music object.)
@@ -553,13 +554,13 @@ if (owResumeFrame) {
   // State 3's eighteenth NMI has run: C2/246C-24D2 make the location change (op $05's stores, without its $027C
   // request) and fall into state 2's code -- the same transition the poll below takes for op $05.
   int owExitGo = 0;
-  const int dl = worldExitTake(&fm->world.run, fm->world.data.wram, fm->fade.phase != 0, &owExitGo);
+  const int dl = worldExitTake(&fm->world.run, fm->world.data.wram, fm->fade.phase != FADE_NONE, &owExitGo);
   if (dl >= 0) {
     if (dl < 0x1F0) {
       // C2/24E3-2501, the same state 2: `LDA #82 / STA $1E00 / STZ $1E01 / LDA #FF / STA $1E02 / JSL C7/0004`, then the
       // same with $83 ($1E03 as it stands), before the JML.
       owExitSoundPosts(fm->world.data.wram);
-      fm->next.kind = 3; fm->next.dest = dl;
+      fm->next.kind = NEXT_ROOM_FROM_WORLD; fm->next.dest = dl;
       // C0/42B8's arrival law, as at every other location change here: the location loader places the lead from
       // $0102-$0104 (bit 2 of $0104: $1800 = 00 else 80; bit 3: $1880 = 7F else FF).
       { int ra = fm->world.data.wram[MR_FIELD_LEAD_FACING];
@@ -570,7 +571,7 @@ if (owResumeFrame) {
       // No fade-out of the host's own. The main loop's state 2 (C2/24D5) is `SEI / NMITIMEN 0 / ... / JML $C0:0000` on its
       // next pass: whatever darkening there is, the script did before op $05 with its own op 0x28 (the attract's
       // `28 01 / 38 12 / 15 A9 1B 80 / 05`). So the transition runs at once, on the next frame.
-      fm->fade.phase = 1; fm->fade.level = 0;
+      fm->fade.phase = FADE_OUT; fm->fade.level = 0;
       printf(owExitGo ? "ow-entry: C2/2470 -> loc %03X tile(%d,%d) flags=%X ret=%03X/(%d,%d) $027C=%02X\n"
                       : "ow-op05: C2/1100 -> loc %03X tile(%d,%d) flags=%X ret=%03X/(%d,%d)\n",
              dl, fm->world.data.wram[MR_FIELD_LEAD_TILE_X], fm->world.data.wram[MR_FIELD_LEAD_TILE_Y], fm->world.data.wram[MR_FIELD_LEAD_FACING],
@@ -584,9 +585,9 @@ if (owResumeFrame) {
       // Zeal's sky), and the cartridge goes 1F4 -> 1F5 -> 1EE -> 1F5.
       owExitSoundPosts(fm->world.data.wram);                                  // C2/24E3-2501: $82, $83
       memcpy(fm->flagsBuf, fm->world.data.wram + 0x10000, 0x200); fm->haveFlagsBuf = 1;
-      fm->next.kind = 2; fm->next.world = dl - 0x1F0; fm->pan.on = 0;
+      fm->next.kind = NEXT_WORLD; fm->next.world = dl - 0x1F0; fm->pan.on = 0;
       fm->next.worldX = fm->world.data.wram[MR_FIELD_LEAD_TILE_X] * 8; fm->next.worldY = fm->world.data.wram[MR_FIELD_LEAD_TILE_Y] * 8;
-      fm->fade.phase = 1; fm->fade.level = 0;
+      fm->fade.phase = FADE_OUT; fm->fade.level = 0;
       printf("ow-op05: C2/1100 -> world %03X tile(%d,%d) flags=%X ret=%03X\n", dl, fm->world.data.wram[MR_FIELD_LEAD_TILE_X], fm->world.data.wram[MR_FIELD_LEAD_TILE_Y],
              fm->world.data.wram[MR_FIELD_LEAD_FACING], fm->world.data.wram[WR_RETURN_LOCATION] | (fm->world.data.wram[WR_RETURN_LOCATION + 1] << 8));
     }
@@ -608,5 +609,5 @@ if (dbg.worldDbg && fm->world.tick % 30 == 0) {
 }
 if (!fm->fade.phase) fm->world.tick++;                        // the overworld is paused while a transition fades
 // (The sea's colour cycle is the world script's own op 0x04 rows, uploaded by the NMI above, not the host's.)
-worldEntranceTake(&fm->world.run, fm->world.data.wram, fm->fade.phase != 0, fm->world.run.enterReq || g_owLead.enterReq);
+worldEntranceTake(&fm->world.run, fm->world.data.wram, fm->fade.phase != FADE_NONE, fm->world.run.enterReq || g_owLead.enterReq);
 }

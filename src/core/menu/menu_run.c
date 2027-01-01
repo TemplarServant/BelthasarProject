@@ -208,13 +208,13 @@ void menuFrameTasks(CtMenuSession* ms, uint8_t* wr, int menuNmi, int (*busy)(voi
   }
   // The NMI-path clock (C2/85AE): paused by $0407 = FF through the X path's entry fade; no NMI at all through the
   // init chain (C..C+15) and through the field's reload (phase 5); live from S0 on and during the field fade-in.
-  if (!(ms->phase == 2 && ms->shellF < ms->shellS0) && ms->phase != 5)
+  if (!(ms->phase == MENU_PHASE_SHELL && ms->shellF < ms->shellS0) && ms->phase != MENU_PHASE_RELOAD)
     CtMenuClockTick(wr);
   // The bag hidden while the items are confiscated ($0D7E = FF, C2/9875): the Equip and Item screens' substates C2/A11A /
   // C2/ADD0 `JSR C2/90FC` -- `$2400-$25FF -> $7E:9B96` (MVN, $200 bytes), then the ids `$2400-$24FF` zeroed (STZ / MVN
   // $FD) -- and their exits C2/A101 / C2/ADC3 (C2/9B71's dispatch by $0411) `JSR C2/9121`, the $200 bytes back. Here a frame
   // after the screen's entry (the cartridge: $67 = 2 at f67421, the clear at f67422; leg 125) and at its exit.
-  { int inBag = ms->phase == 2 && (ms->screen == 1 || ms->screen == 2);
+  { int inBag = ms->phase == MENU_PHASE_SHELL && (ms->screen == 1 || ms->screen == 2);
     if (inBag && !ms->bagHidden && wr[MR_BAG_CONFISCATED]) {
       memcpy(wr + BAG_COPY, wr + BR_INVENTORY_ID, 0x200); memset(wr + BR_INVENTORY_ID, 0, 0x100); ms->bagHidden = 1;
     } else if (!inBag && ms->bagHidden) { memcpy(wr + BR_INVENTORY_ID, wr + BAG_COPY, 0x200); ms->bagHidden = 0; } }
@@ -222,9 +222,9 @@ void menuFrameTasks(CtMenuSession* ms, uint8_t* wr, int menuNmi, int (*busy)(voi
   // `$2141` wait, until the `11` post's JSLs hold the CPU (no step on the frame the close posts `11`). The task is the
   // menu's: after C2/82B2's RTL nothing steps it, and `$0D0C` / `$0D0E` / `$0F10` / `$0F11` are the caller's again
   // (C0/0905's restore). Measured on playthrough leg 156: menu2_form_screen.md.
-  if (ms->exchOn && (ms->phase == 2 || ms->phase == 4) && ms->exchWaveP >= 0 && frameNo > ms->exchWaveP && !((frameNo - ms->exchWaveP) & 1) &&
+  if (ms->exchOn && (ms->phase == MENU_PHASE_SHELL || ms->phase == MENU_PHASE_CLOSING) && ms->exchWaveP >= 0 && frameNo > ms->exchWaveP && !((frameNo - ms->exchWaveP) & 1) &&
       ms->exchSong != 2 && !ms->exchHold &&
-      !(ms->phase == 4 && ms->bri <= 0 && ms->exchSong == 1 && !busy())) {
+      !(ms->phase == MENU_PHASE_CLOSING && ms->bri <= 0 && ms->exchSong == 1 && !busy())) {
     long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
     CtMenuExchWaveTick(wr, rom, rl);
   }
@@ -300,7 +300,7 @@ void menuExchangeDone(CtMenuSession* ms) {
 }
 
 void menuVisitEnd(CtMenuSession* ms, uint8_t* wr, CtScene* vm, int frameNo) {
-  ms->phase = 0; mbClose();
+  ms->phase = MENU_PHASE_NONE; mbClose();
   wr[FR_PLAY_CLOCK_PAUSE] = 0;                                        // C0/2844 STZ $0407 (resume complete)
   if (ms->shopOn || ms->savePtOn) {                      // C0/0D33-0D39: $0117 bit6 off, $0118 bit6 on -> the
     const char* what = ms->savePtOn ? "savepoint" : "shop";

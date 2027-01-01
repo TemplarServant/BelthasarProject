@@ -165,7 +165,7 @@ void fieldCrashContext(FieldMain* fm) {
   if (selftest == -2) { const char* e = getenv("CT_CRASH_SELFTEST"); selftest = e ? atoi(e) : -1; }
   const uint8_t* w = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;
   CtCrashSetContext(fm->frameNo, w ? (w[MR_FIELD_LOCATION] | (w[MR_FIELD_LOCATION + 1] << 8)) : -1,
-                    fm->world.on ? "world" : fm->fight.phase ? "battle" : fm->menu.phase ? "menu" : "field");
+                    ((const char*[]){ "field", "menu", "battle", "world" })[runMode(fm)]);
   if (selftest >= 0 && fm->frameNo == selftest) { volatile int* volatile nowhere = NULL; *nowhere = 0; }
 }
 
@@ -194,15 +194,19 @@ static void fieldNoMemory(size_t bytes) {
   fieldStop(what);
 }
 
-// The frame's pace, its grade and its number.
-static void frameEnd(FieldMain* fm) {
-  if (!fm->args.selftest && !g_noPace) hostPace();         // the engine logic (VM delays, anim ticks, the validated px/frame
-                                                  //   velocities) is all 60 Hz-based; the SPC is run by the same frames
-  fieldLockGrade(fm->frameNo);                          // close the window and grade this frame
+// Wait for the frame's turn on the host's clock. The game's logic (the script machine's delays, the animations, the walk) is
+// counted in frames of 1/60 s, and the sound processor runs by the same frames.
+void framePace(const FieldMain* fm) { if (!fm->args.selftest && !g_noPace) hostPace(); }
+// The frame is over: every frame, a room's, the overworld's or a menu's, ends here and the next one has its number.
+void frameClose(FieldMain* fm) {
   fieldByteWatch(fm->frameNo); fm->frameNo++; g_sndTraceFrame = g_ctAudioTraceFrame = fm->frameNo;
-  if (fm->args.selftest && !fm->args.worldTest && fm->frameNo >= fm->args.selftestFrames) {
-    fieldSelftestEnd(fm, &g_frameWin);   // the self-test's end (moved out of main() unchanged, D8)
-  }
+}
+// The end of a room's frame: paced, graded (the checks' oracle beside it) and closed, and a headless run's stop.
+static void frameEnd(FieldMain* fm) {
+  framePace(fm);
+  fieldLockGrade(fm->frameNo);
+  frameClose(fm);
+  if (fm->args.selftest && !fm->args.worldTest && fm->frameNo >= fm->args.selftestFrames) fieldSelftestEnd(fm, &g_frameWin);
 }
 
 // The start comes in three parts. Each returns FIELD_ARGS_GO to go on, or the program's exit code.
@@ -492,17 +496,9 @@ int main(int argc, char** argv) {
     frameScriptedPad(fm);
     frameMenuRequests(fm);
     frameDebugKeys(fm);
-    // ---- Overworld mode: the M3 engine drives until a location entry ----
-    // On the overworld only the menu screen itself (phase 2) takes the frame away from the world: its fades are `LDX #0011
-    // / JSR C2/0454` at C2/252F (entry) and C2/257F (exit) = 17 frames with the NMI and the object array C2/0333 running,
-    // so phases 1 and 3 run the world live under a brightness ramp. Phase 5 (C2/2E72's restore, C2/2C93's rebuild) is
-    // NMI-off work with the world stopped: the menu block below keeps it black and counts it.
-    if (fm->world.on && fm->menu.phase != 2 && fm->menu.phase != 4 && fm->menu.phase != 5) {
-      fieldWorldFrame(fm, fm->fb, fm->pr, fm->s7);   // the world branch of the frame (D8: its body moved out of the loop, unchanged)
-      continue;
-    }
+    if (worldHasFrame(fm)) { fieldWorldFrame(fm, fm->fb, fm->pr, fm->s7); continue; }
     frameUnderMenu(fm);
-    if (fm->menu.phase && !fm->turn.held) { fieldMenuPhaseFrame(fm); continue; }   // no f.vm: on the overworld there is no scene (D8: fieldMenuPhaseFrame)
+    if (menuHasFrame(fm)) { fieldMenuPhaseFrame(fm); continue; }   // (on the overworld there is no scene: no f.vm)
     frameTestActions(fm);
     frameWhoRuns(fm);
     frameTextBox(fm);

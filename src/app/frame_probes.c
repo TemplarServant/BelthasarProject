@@ -394,8 +394,8 @@ void frameTraces(FieldMain* fm) {
     if (tc && fm->f.vm && fm->frameNo == 3 && !fm->fade.phase) {          // (verifies the op-0xDD transition path in
       int l = 113, tx = 8, ty = 7, fc = 1;              // isolation from obj11's long cutscene):
       sscanf(tc, "%d,%d,%d,%d", &l, &tx, &ty, &fc);     // CT_CHANGELOC="loc,tileX,tileY,facing"
-      fm->next.kind = 1; fm->next.dest = l; fm->next.x = tx * 16 + 8; fm->next.y = (ty * 256 + 0xFF) / 16.0; fm->next.tileX = tx; fm->next.tileY = ty; fm->next.facing = fc;
-      fm->next.hasFlags = 1; CtSceneGetFlags(fm->f.vm, fm->next.flags); fm->fade.phase = 1;
+      fm->next.kind = NEXT_ROOM; fm->next.dest = l; fm->next.x = tx * 16 + 8; fm->next.y = (ty * 256 + 0xFF) / 16.0; fm->next.tileX = tx; fm->next.tileY = ty; fm->next.facing = fc;
+      fm->next.hasFlags = 1; CtSceneGetFlags(fm->f.vm, fm->next.flags); fm->fade.phase = FADE_OUT;
       if (fm->args.selftest) printf("CT_CHANGELOC: -> loc %d tile(%d,%d) fac%d\n", l, tx, ty, fc);
       { uint8_t* dw = CtWramSys(fieldWram()); if (dw) dw[MR_FIELD_LEAD_FACING] = (uint8_t)((dw[MR_FIELD_LEAD_FACING] & ~3) | (fc & 3)); }   // (as --reentertest's)
     } }

@@ -376,7 +376,7 @@ void fieldFrameLegsFrame(FieldMain* fm) {
 
 // main()'s frame loop: a stage's title intro. Moved out unchanged (D8).
 void fieldStageTitleFrame(FieldMain* fm) {
-  if (fm->stage.open > 0 && !fm->stage.raceOn && !fm->stage.endOn && titleIntro.done && fm->next.stateLoc < 0) {   // (titleIntro keeps the last machine's done flag)
+  if (fm->stage.open > 0 && !stageIsNative(fm) && titleIntro.done && fm->next.stateLoc < 0) {   // (titleIntro keeps the last machine's done flag)
     uint8_t* w = CtWramSys(fieldWram());
     CtTitleIntroDriverReset(&titleIntro, (uint8_t)fm->stage.id);     // 302A's teardown `JSR $3177` (skipped for $0384 bit 5)
     CtSceneSequenceDone(fm->f.vm);
@@ -434,12 +434,12 @@ void fieldColdResetFrame(FieldMain* fm) {
     // (`if (rebootReq)`), taken here because that handler has already run this frame. The reset's CPU time is owed
     // as the load's black frames (coldResetCyc), so no host frame may sit between the JML and the load.
     { int rl = cw[MR_FIELD_LOCATION] | (cw[MR_FIELD_LOCATION + 1] << 8), rtx = cw[MR_FIELD_LEAD_TILE_X], rty = cw[MR_FIELD_LEAD_TILE_Y], rb = cw[MR_FIELD_LEAD_FACING];
-      fm->next.kind = 1; fm->next.dest = rl;
+      fm->next.kind = NEXT_ROOM; fm->next.dest = rl;
       fm->next.x = (rtx * 256 + ((rb & 0x04) ? 0x00 : 0x80)) / 16.0;
       fm->next.y = (rty * 256 + ((rb & 0x08) ? 0x7F : 0xFF)) / 16.0;
       fm->next.tileX = rtx; fm->next.tileY = rty; fm->next.facing = rb & 3;
       fm->next.hasFlags = 1; memcpy(fm->next.flags, cw + 0x10000, 0x200);
-      fm->fade.phase = 1;
+      fm->fade.phase = FADE_OUT;
       printf("reboot: JML C0:0000 -> loc %03X tile(%d,%d) bits%02X\n", rl, rtx, rty, rb); }
     fm->gameOver = 0; fm->defeat.phase = 0;
   }
@@ -550,7 +550,7 @@ void fieldBg3WindowFrame(FieldMain* fm, const CtFrameWindows* fw, const CtFrameM
 
 // main()'s frame loop: the load's sound posts inside a walked load (field_load_cost.md sec. 17). Moved out unchanged (D8).
 void fieldLoadPostsWalked(FieldMain* fm) {
-  if (fm->f.vm && CtSceneLoadPostsPending() && fm->fade.phase == 3 && fm->load.work > 0 && g_loadSpcBaseOn && fm->sound.spc) {
+  if (fm->f.vm && CtSceneLoadPostsPending() && fm->fade.phase == FADE_LOAD && fm->load.work > 0 && g_loadSpcBaseOn && fm->sound.spc) {
     double fapu = 17088.0, apm = 32040.0 * 32.0 / (1364.0 * 262.0 * 60.0);   // APU cycles a frame / a master cycle
     uint32_t gridNext = g_loadSpcBase + (uint32_t)((fm->frameNo - g_loadSpcBaseF + 2) * fapu);   // where the next slices end
     while (CtSceneLoadPostsPending()) {
@@ -580,24 +580,24 @@ void fieldLoadPostsWalked(FieldMain* fm) {
 
 // main()'s frame loop: the load's sound posts outside a walked load. Moved out unchanged (D8).
 void fieldLoadPostsFrame(FieldMain* fm) {
-  if (fm->f.vm && CtSceneLoadPostsPending() && !(fm->fade.phase == 3 && fm->load.work > 0 && g_loadSpcBaseOn && fm->sound.spc)) {
+  if (fm->f.vm && CtSceneLoadPostsPending() && !(fm->fade.phase == FADE_LOAD && fm->load.work > 0 && g_loadSpcBaseOn && fm->sound.spc)) {
     int np = CtSceneLoadPostsPending(), due = 0;
-    if (fm->fade.phase != 3) due = np;
+    if (fm->fade.phase != FADE_LOAD) due = np;
     else {
       while (due < np && cpuFramesWhole(loadClockAfter(&fm->load, CtSceneLoadPostCycles(due))) >= fm->load.hold) due++;
     }
     if (due) {
-      const int quiet = fm->fade.phase == 3 && g_ruleAudio && fm->sound.spc;   // (inside the load's black: NMI off, as above)
+      const int quiet = fm->fade.phase == FADE_LOAD && g_ruleAudio && fm->sound.spc;   // (inside the load's black: NMI off, as above)
       if (quiet) CtAudioSetEngineMode(fm->sound.spc, 2);
       int sp = CtSceneLoadPostsFlush(fm->f.vm, due);
       if (quiet) CtAudioSetEngineMode(fm->sound.spc, 0);
       // The frames those JSLs crossed are the load's too (an init script's song upload): the black holds for them, as
       // it holds for C0/1B8B's above, and the SPC time they ran ahead is what those frames stand still for (audio.c).
       // A walked load's W takes their time whole -- the fraction too: the hold is ct_nmi_wait_frames of the new W.
-      if (sp >= 0 && fm->fade.phase == 3 && fm->load.work > 0) loadClockAddPost(&fm->load, loadSinkWall(sp));
-      else if (sp >= 0 && fm->fade.phase == 3) fm->load.hold += sp >> 10;
+      if (sp >= 0 && fm->fade.phase == FADE_LOAD && fm->load.work > 0) loadClockAddPost(&fm->load, loadSinkWall(sp));
+      else if (sp >= 0 && fm->fade.phase == FADE_LOAD) fm->load.hold += sp >> 10;
       if (getenv("CT_LOADCOST")) printf("loadpost: f%d %d JSL(s), %d frame(s) before the load's end, %d crossed\n", fm->frameNo,
-                                        due, fm->fade.phase == 3 ? fm->load.hold : 0, sp >= 0 ? sp >> 10 : 0);
+                                        due, fm->fade.phase == FADE_LOAD ? fm->load.hold : 0, sp >= 0 ? sp >> 10 : 0);
     }
   }
 }
@@ -764,7 +764,7 @@ static void fieldStageTeardown(FieldMain* fm, uint8_t* w) {
 // field's own frame (the host, stage.open), so the room F9 enters would stand still over it.
 void fieldStageDrop(FieldMain* fm) {
   uint8_t* w = CtWramSys(fieldWram());
-  if (fm->stage.open > 0 && (fm->stage.raceOn || fm->stage.endOn)) fieldStageTeardown(fm, w);
+  if (fm->stage.open > 0 && stageIsNative(fm)) fieldStageTeardown(fm, w);
   else {
     if (fm->stage.open > 0) CtTitleIntroDriverReset(&titleIntro, (uint8_t)fm->stage.id);
     CtSceneSequenceDone(fm->f.vm);

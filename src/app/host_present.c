@@ -641,17 +641,17 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
 // The picture on the window, and a stage's end.
 void framePresent(FieldMain* fm) {
   { const uint8_t* shown = fm->fb; int shownW = CAMW;
-    if (fm->view.w > CAMW && !fm->gate.native && !(fm->stage.id >= 0 && fm->stage.open != 0)) {   // the widescreen: its sides around the finished view
+    if (fm->view.w > CAMW && !stageHasPicture(fm)) {   // the widescreen: its sides around the finished view
       fieldWideAssemble(g_wide, g_wfb, fm->fb, fm->view.w, fm->view.x, fm->view.midX, &g_frameScreen, fm->mot, &g_frameWin);
       shown = g_wide; shownW = fm->view.w;
-    } else if (g_seqWideW > CAMW && (fm->gate.native || (fm->stage.id >= 0 && fm->stage.open > 0 && (fm->stage.raceOn || fm->stage.endOn)))) {   // a stage, wide: its side columns
+    } else if (g_seqWideW > CAMW && (fm->gate.native || (fm->stage.id >= 0 && fm->stage.open > 0 && stageIsNative(fm)))) {   // a stage, wide: its side columns
       const int sx0 = (g_seqWideW - CAMW) / 2;
       for (int y = 0; y < CAMH; y++) {
         memcpy(g_wide + (size_t)y * g_seqWideW * 3, g_seqWide + (size_t)y * g_seqWideW * 3, (size_t)g_seqWideW * 3);
         memcpy(g_wide + ((size_t)y * g_seqWideW + sx0) * 3, fm->fb + (size_t)y * CAMW * 3, (size_t)CAMW * 3);
       }
       shown = g_wide; shownW = g_seqWideW;
-    } else if (g_bwW > CAMW && fm->fight.phase && !fm->gate.native && !(fm->stage.id >= 0 && fm->stage.open != 0)) {   // the widescreen battle: the
+    } else if (g_bwW > CAMW && fm->fight.phase && !stageHasPicture(fm)) {   // the widescreen battle: the
       const int bbr = g_frameScreen.levelOver;                                                         //   arena's sides round the view
       for (int y = 0; y < CAMH; y++) {
         memcpy(g_wide + (size_t)y * g_bwW * 3, g_bwFb + (size_t)y * g_bwW * 3, (size_t)g_bwW * 3);
@@ -694,7 +694,7 @@ void framePresent(FieldMain* fm) {
     if (g_frameScreen.motLevel != 15) fm->mot->arena.row = NULL;   // (a fight fading: its arena as composed)
     if (fieldTallPresented(fm) && shownW == hostWideW()) {   // (the field's own picture: its extra lines, a mod -- R2; a fight's, R6)
       g_tallNext = fieldTallRows(fm, &g_frameMap, &g_frameWin, shown, shownW);
-    } else if (g_seqTallW && g_seqTallW == shownW && (fm->gate.native || (fm->stage.id >= 0 && fm->stage.open > 0 && (fm->stage.raceOn || fm->stage.endOn))))
+    } else if (g_seqTallW && g_seqTallW == shownW && (fm->gate.native || (fm->stage.id >= 0 && fm->stage.open > 0 && stageIsNative(fm))))
       g_tallNext = fieldTallStageRows(shown, shownW);    // (a stage's: its layers past the screen's top and bottom, R6)
     g_hostPaused = fm->fight.phase ? g_fightPic.paused : fm->menu.phase == MENU_PHASE_PAUSE;
     fieldDrawPureEnd(fm);

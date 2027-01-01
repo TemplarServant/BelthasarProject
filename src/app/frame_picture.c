@@ -214,7 +214,7 @@ void frameScreenSetup(FieldMain* fm) {
   // The shared indirect HDMA bytes this picture's lines read ($7F:1520-1523, $7F:14F0-14F3): the next pass, run on a
   // copy of this WRAM and scene (ct_vm.c CtSceneHdmaAheadFrame), on the field's frames whose main loop ran
   // (g_vmTickedFrame). The copy takes the NEXT frame's C0/2848 test (the ramp's 2860 `CMP #0F`). field_hdma_tables.md.
-  if (fm->f.vm && fm->fade.loading && fm->fade.phase == 2 && fm->fade.ramp) {
+  if (fm->f.vm && fm->fade.loading && fm->fade.phase == FADE_IN && fm->fade.ramp) {
     const uint8_t* rwn = CtWramSys(fieldWram());
     int nextLF = !(CtSceneSequence(fm->f.vm) >= 0 || CtSceneGateWarp(fm->f.vm) >= 0 || fm->fade.rampSkip || (rwn && rwn[FR_INIDISP_SHADOW] >= 0x0F));
     CtSceneSetLoadFadeIn(fm->f.vm, nextLF);
@@ -237,8 +237,8 @@ void frameScreenSetup(FieldMain* fm) {
   // The commit's frame (C0/0C9A `LDX #06FF / TXS / BRL C0/0000`: the load, from this iteration): the fade machine at black
   // with its transition's kind set -- the drain's commit, or a change the VM committed in this frame's tick with the screen
   // already black, which the host learns from the poll after the machine ran.
-  if (fm->fade.phase == 1 && fm->fade.level <= 0 && fm->next.kind) fm->irq.commit = 1;
-  fm->irq.loadPrev = (fm->fade.phase == 3) || fm->irq.commit;
+  if (fm->fade.phase == FADE_OUT && fm->fade.level <= 0 && fm->next.kind) fm->irq.commit = 1;
+  fm->irq.loadPrev = (fm->fade.phase == FADE_LOAD) || fm->irq.commit;
   // C0/712E, the NMI that ends this frame: the page goes to CGRAM (g_fieldCgram) unless a style tilemap takes that NMI
   // (CtFieldNmiTilemapArm on the $46 this frame left). The other programs' NMIs upload their page every frame.
   if (fm->f.vm) {
@@ -656,5 +656,5 @@ void frameStagePicture(FieldMain* fm) {
   }
 
   presentShot(fm->fb, CAMW, CAMH, fm->frameNo, (CtWramSys(fieldWram())[0x100] | (CtWramSys(fieldWram())[0x101] << 8)), "field");
-  if (fm->gate.native || (fm->stage.id >= 0 && fm->stage.open != 0)) fm->mot->valid = 0;   // a stage's own picture replaced the field's
+  if (stageHasPicture(fm)) fm->mot->valid = 0;   // a stage's own picture replaced the field's
 }

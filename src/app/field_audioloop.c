@@ -69,7 +69,7 @@ void fieldAudioFrame(FieldMain* fm, Field* fq) {
   // (C2/EB03, C2/EB1A) and a throttled one (C2/EB0E BNE) ships nothing. audio_commands.md.
   // The menu block's two waits on the overworld (C2/252F, C2/257F `LDX #0011 / JSR C2/0454`) are that same loop: a look
   // after each of their 17 NMIs, menuT 2..18 here (the pass before this frame's was the wait's 1..17).
-  const int owMenuWait = fm->world.on && (fm->menu.phase == 1 || fm->menu.phase == 3) && fm->menu.t >= 2 && fm->menu.t <= 0x12;
+  const int owMenuWait = fm->world.on && (fm->menu.phase == MENU_PHASE_OPENING || fm->menu.phase == MENU_PHASE_RESUME) && fm->menu.t >= 2 && fm->menu.t <= 0x12;
   fm->world.run.mainBusy = fm->world.run.mainStall > 0;
   if (!fm->gate.native && (!fm->menu.phase || owMenuWait))
   { uint8_t* mm = CtWramSys(fieldWram());
@@ -83,7 +83,7 @@ void fieldAudioFrame(FieldMain* fm, Field* fq) {
     if (gated && fm->world.run.mainStall > 0) { gated = 2; if (--fm->world.run.mainStall == 0) mm[WR_SOUND_REQ_PENDING] = 0x00; }   // 20466, the JSL back
     else if (gated && (mm[MR_WORLD_LOOP_STATE] == 3 || fm->world.run.exitWait || fm->world.run.exit3Pend)) gated = 2;
     // ...nor after the world's first NMI when the loader turned the NMI on inside a vblank (owEntryEarly, above)
-    if (gated == 1 && fm->world.run.entryEarly && fm->fade.phase != 3) { fm->world.run.entryEarly = 0; gated = 2; }
+    if (gated == 1 && fm->world.run.entryEarly && fm->fade.phase != FADE_LOAD) { fm->world.run.entryEarly = 0; gated = 2; }
     if (gated == 2) {}
     else if (!gated || mm[WR_SOUND_REQ_PENDING]) {
       if (gated) mm[WR_SOUND_REQ_PENDING] = 0xFF;                 // 2045D
@@ -123,9 +123,9 @@ void fieldAudioFrame(FieldMain* fm, Field* fq) {
       int rf = rw && (rw[FR_TRANSFER_REQ] & 0x80) && !fm->world.on && fq->vm && !fm->gate.phase;
       int fb = rf ? rw[FR_INIDISP_SHADOW] : fm->fade.level - FADE_STEP;
       if (fm->menu.phase == MENU_PHASE_PAUSE) fb = 1;            // (C0/18D9's pause halves $0119 and holds the drain: no commit)
-      int owLoad = g_owExitPosted && !rf && fm->fade.phase == 1 && fb <= 0 && fm->next.kind == 3;
-      int stLoad = g_stageRebootLoad && !rf && fm->fade.phase == 1 && fb <= 0 && fm->next.kind == 1;
-      int dfLoad = g_dfRebootLoad && !rf && fm->fade.phase == 1 && fb <= 0 && fm->next.kind == 1;
+      int owLoad = g_owExitPosted && !rf && fm->fade.phase == FADE_OUT && fb <= 0 && fm->next.kind == NEXT_ROOM_FROM_WORLD;
+      int stLoad = g_stageRebootLoad && !rf && fm->fade.phase == FADE_OUT && fb <= 0 && fm->next.kind == NEXT_ROOM;
+      int dfLoad = g_dfRebootLoad && !rf && fm->fade.phase == FADE_OUT && fb <= 0 && fm->next.kind == NEXT_ROOM;
       // The title's opening the same way: the iteration that opens `FF 02` (the op's own fade over -- the jump has come -- or it
       // jumped in its own frame) posts the driver reset and the song inside the NMI-off stretch that starts after the
       // vblank (TITLE_OPEN_AT, below at the open), so its slice is owed like a load's.
@@ -137,7 +137,7 @@ void fieldAudioFrame(FieldMain* fm, Field* fq) {
       // was read here after it had been cleared -- and with it the demo's last scenes come a frame off the cartridge's
       // (attract-1b0-cockpit, the two 1F0 Epoch checks: measured 2026-11-20), so the measured figure is not the whole
       // of that stretch. Left as it ran.)
-      if (fm->sound.spc && ((rf && fb <= 0 && fm->next.kind == 1) || owLoad || stLoad || dfLoad) && !hostSyncFree()) {
+      if (fm->sound.spc && ((rf && fb <= 0 && fm->next.kind == NEXT_ROOM) || owLoad || stLoad || dfLoad) && !hostSyncFree()) {
         owed += ticks; ticks = 0; g_loadSpcLead = owLoad ? 2 : stLoad ? (stKind == 3 ? 6 : 3) : dfLoad ? 4 : 1; }
       else if (fm->sound.spc && g_ruleAudio && tlOpen && !hostSyncFree()) { owed += ticks; ticks = 0; g_titleOpenSpc = 1; }
       else if (owed) { ticks += owed; owed = 0; } }

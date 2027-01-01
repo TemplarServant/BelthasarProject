@@ -470,7 +470,7 @@ static int fieldF9Due(FieldMain* fm, int edge) {
 // Enter the snapshot's location through the door path -- at black, the destination's own spawn -- and restore at its end.
 static void fieldF9Enter(FieldMain* fm, int kind, int loc) {
   fm->next.kind = kind; fm->next.dest = loc; fm->next.x = -1; fm->next.y = -1; fm->next.tileX = fm->next.tileY = -1; fm->next.facing = 0; fm->next.hasFlags = 0;
-  fm->fade.phase = 1; fm->fade.level = 0; g_arrivalFromSpawn = 1; fm->next.stateLoc = loc;
+  fm->fade.phase = FADE_OUT; fm->fade.level = 0; g_arrivalFromSpawn = 1; fm->next.stateLoc = loc;
   fprintf(stderr, "[debug] F9: ct_debug.state is loc %03X (scene %d) -- entering it, then restoring\n", loc, loc);
 }
 static void fieldF9None(void) { fieldDebugSay("F9: no capture to load. Press F5 in a room first."); }
@@ -527,7 +527,7 @@ void fieldGateWarpRequest(FieldMain* fm) {
 // main()'s frame loop, the block under `if (fm->gate.phase && !fm->reset.reboot)`: moved out unchanged (D8).
 void fieldGateWarpFrame(FieldMain* fm) {
   uint8_t* gw = CtWramSys(fieldWram());
-  fm->fade.phase = 0;                                   // the field's own transition machine is not running
+  fm->fade.phase = FADE_NONE;                                   // the field's own transition machine is not running
   // C0/3FBB-3FD1, the op's own fade before the jump, is roomLeaveFadeStep: the warp starts on the frame after
   // the jump's, like a $C3 sequence.
   if (fm->gate.phase == 1) {

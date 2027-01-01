@@ -125,12 +125,14 @@ typedef struct {
   int on, t, done;
 } RunPan;
 
+enum { FADE_NONE, FADE_OUT, FADE_IN, FADE_LOAD };   // (LOAD: black, the place being loaded)
 // The picture's fade: a location change's, and the ramp a load ends with.
 typedef struct {
   int phase, level, landedAt, ramp, rampSkip, byRom, loading, entryFrame, loadAtTop, sweepDue;
 } RunFade;
 
-// The place the game is about to go to.
+enum { NEXT_NONE, NEXT_ROOM, NEXT_WORLD, NEXT_ROOM_FROM_WORLD };
+// The place the game is about to go to, kept from the fade out's start to the load.
 typedef struct {
   int kind, world, dest, facing, hasFlags, stateLoc;
   int f9Until;   // F9 pressed on a loading frame: the frame it is given up on; -1 none
@@ -283,7 +285,6 @@ extern FieldSaveBlock mSave;
 
 // main()'s macros its frame-loop blocks use (they were defined inside main() before the blocks moved out).
 #define MENU_VIA_C8() (fm->menu.shopOn || fm->menu.nameOn || fm->menu.loaderOn || fm->menu.savePtOn || fm->menu.exchOn == 2)
-#define MENU_PHASE_PAUSE 6   // C0/18D9's Start pause (field_flow.c fieldPauseInput): the field held, no menu behind it
 #define MENU_RIBBON() (!MENU_VIA_C8() && !fm->menu.exchOn)
 #define FIGHT_IRQ_LINE 211
 #define CT_TALL_HMAX 448                         // the display's picture's lines at most (hostDisplayPic: under 2 x 224)
@@ -303,22 +304,44 @@ extern FieldSaveBlock mSave;
       else if (fm->menu.ldrDone)      { fm->newGame = 1; } /* the new-game cinematic; a wiped one is */ \
       if (!((rl - 0x1F0) & 0x8000)) { /* C0/0069 `CPX #01F0 / BMI` -> the overworld */ \
         fm->world.have = worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->world.data, (rl & 0x1FF) - 0x1F0); /* C2/274D `AND #01FF` */ \
-        if (!fm->world.have) { fm->next.kind = 0; fm->fade.phase = 1; fm->reset.hold = 1; } \
-        if (fm->world.have) { fm->next.kind = 2; fm->next.worldX = rtx * 8; fm->next.worldY = rty * 8; fm->pan.on = 0; \
-                         memcpy(fm->flagsBuf, w + 0x10000, 0x200); fm->haveFlagsBuf = 1; fm->fade.phase = 1; } \
+        if (!fm->world.have) { fm->next.kind = NEXT_NONE; fm->fade.phase = FADE_OUT; fm->reset.hold = 1; } \
+        if (fm->world.have) { fm->next.kind = NEXT_WORLD; fm->next.worldX = rtx * 8; fm->next.worldY = rty * 8; fm->pan.on = 0; \
+                         memcpy(fm->flagsBuf, w + 0x10000, 0x200); fm->haveFlagsBuf = 1; fm->fade.phase = FADE_OUT; } \
       } else if (!((rl - 0x1FF) & 0x8000)) { /* C0/0072 `CPX #01FF / BMI`, else 0077 `LDX #7C00 / BRL 2E1E` */ \
-        fm->next.kind = 0; fm->fade.phase = 1; fm->reset.hold = 1; fm->reset.stopColour = 0x7C00; \
+        fm->next.kind = NEXT_NONE; fm->fade.phase = FADE_OUT; fm->reset.hold = 1; fm->reset.stopColour = 0x7C00; \
       } else { /* a field location: C0/42B8's arrival rule */ \
-        fm->next.kind = 1; fm->next.dest = rl & 0x1FF; /* C0/092B: `LDA $01 / AND #01`, and $00 */ \
+        fm->next.kind = NEXT_ROOM; fm->next.dest = rl & 0x1FF; /* C0/092B: `LDA $01 / AND #01`, and $00 */ \
         fm->next.x = (rtx * 256 + ((rb & 0x04) ? 0x00 : 0x80)) / 16.0; \
         fm->next.y = (rty * 256 + ((rb & 0x08) ? 0x7F : 0xFF)) / 16.0; \
         fm->next.tileX = rtx; fm->next.tileY = rty; \
         fm->next.facing = rb & 3; \
         fm->next.hasFlags = 1; memcpy(fm->next.flags, w + 0x10000, 0x200); \
-        fm->fade.phase = 1; \
+        fm->fade.phase = FADE_OUT; \
       } \
       printf("reboot: JML C0:0000 -> loc %03X tile(%d,%d) bits%02X%s\n", rl, rtx, rty, rb, \
              fm->reset.loadedSlot >= 0 ? " [from a save]" : ""); \
     } while (0)
+
+// ---- What the game is doing: asked here, not put together again at each place ----
+enum { RUN_ROOM, RUN_MENU, RUN_FIGHT, RUN_WORLD };
+static inline int runMode(const FieldMain* fm) {
+  return fm->world.on ? RUN_WORLD : fm->fight.phase ? RUN_FIGHT : fm->menu.phase ? RUN_MENU : RUN_ROOM;
+}
+// The room has the whole frame: no menu over it, no fight in it, and not the overworld.
+static inline int roomHasFrame(const FieldMain* fm) { return runMode(fm) == RUN_ROOM; }
+// On the overworld only the menu screen itself takes the frame away from the world: its fades are `LDX #0011 / JSR C2/0454` at
+// C2/252F (entry) and C2/257F (exit) = 17 frames with the NMI and the object array C2/0333 running, so the opening and the
+// resume run the world live under a brightness ramp. The reload (C2/2E72's restore, C2/2C93's rebuild) is NMI-off work with the
+// world stopped: the menu's own frame keeps it black and counts it.
+static inline int worldHasFrame(const FieldMain* fm) {
+  const int p = fm->menu.phase;
+  return fm->world.on && p != MENU_PHASE_SHELL && p != MENU_PHASE_CLOSING && p != MENU_PHASE_RELOAD;
+}
+// The menu has the frame: on screen or fading, but not over a room held still, which is drawn by the room's own phases.
+static inline int menuHasFrame(const FieldMain* fm) { return fm->menu.phase != MENU_PHASE_NONE && !fm->turn.held; }
+// A sequence stage or the gate warp draws the picture in the room's place.
+static inline int stageHasPicture(const FieldMain* fm) { return fm->gate.native || (fm->stage.id >= 0 && fm->stage.open != 0); }
+// The stage is one with a machine of its own (the race, the ending and the other entries), not the title's.
+static inline int stageIsNative(const FieldMain* fm) { return fm->stage.raceOn || fm->stage.endOn; }
 
 #endif
