@@ -6,6 +6,7 @@
 #include "battle_draw.h"
 #include "fight_figures.h"
 #include "fight_figures_priv.h"
+#include "marks8.h"
 
 // ---- Battle HUD strip ----
 // Drawn over the composed field at renderY CT_BHUD_Y0..+CT_BHUD_H from the strip's VRAM image (battle.c
@@ -52,7 +53,7 @@ static int ctBattleHudBand(const uint8_t* mem, int* top, int* lines) {
   }
   return 0;
 }
-static void battleHudRenderStrip(uint8_t* fb, const uint8_t* mem, const uint8_t* vram) {
+static void battleHudRenderStrip(uint8_t* fb, const uint8_t* mem, const uint8_t* vram, int marks) {
   if (!mem || !vram || !menuFont) return;
   // ---- Strip origin (disasm/notes/battle_hud_strip_position.md) ----
   // CF/FB86 `LDA $2989 / AND #02 / LSR A / STA $EC`, latched into $CA22 (D1/F1DF): 1 -> renderY 160..207, 0 -> 8..55.
@@ -116,7 +117,8 @@ static void battleHudRenderStrip(uint8_t* fb, const uint8_t* mem, const uint8_t*
   // 2. BG3, the text rows of the same tilemap (CF/E338's upload). Per strip line the HDMA's BG3 scroll record, 4 bytes
   //    from $BEAB (top strip) or $BF6B (bottom), picks the line; only words with the priority bit (13) show, the others
   //    lie under BG1's opaque window ($2105 bit 3). disasm/notes/battle_hud_render.md.
-  int tbl = bottom ? 0xBF6B : 0xBEAB;
+  int tbl = bottom ? 0xBF6B : 0xBEAB, last = -1;
+  uint8_t own[16]; const uint8_t* accent = NULL;                          // (a pack's letter with its accent: marks8.h)
   for (int ry = 0; ry < CT_BHUD_H; ry++) {
     int y = CT_BHUD_Y0 + g_bhudStripDy + ry;
     if (y < 0 || y >= CAMH) continue;
@@ -128,8 +130,9 @@ static void battleHudRenderStrip(uint8_t* fb, const uint8_t* mem, const uint8_t*
       int bx = (x + hofs) & 0xFF, a = row * 0x40 + (bx >> 3) * 2;
       uint16_t w = (uint16_t)(vram[a] | (vram[a + 1] << 8));
       int tile = w & 0x3FF;
-      if (!(w & 0x2000) || tile < 0x100 || tile >= 0x200) continue;
-      const uint8_t* g = menuFont + (tile - 0x100) * 16;
+      if (!(w & 0x2000) || tile < 0x100 || (tile >= CT_MARK_TILES && !marks)) continue;
+      if (tile >= CT_MARK_TILES && tile != last) { accent = CtMarkTile(menuFont, tile, own); last = tile; }
+      const uint8_t* g = tile >= CT_MARK_TILES ? accent : menuFont + (tile - 0x100) * 16;
       int fy = (w & 0x8000) ? 7 - fine : fine, px = bx & 7, bit = (w & 0x4000) ? px : 7 - px;
       int v = ((g[fy * 2] >> bit) & 1) | (((g[fy * 2 + 1] >> bit) & 1) << 1);
       if (!v) continue;
@@ -153,8 +156,8 @@ static void battleHudRenderStrip(uint8_t* fb, const uint8_t* mem, const uint8_t*
 }
 // The strip drawn through the iris band: the rows the band does not cover are restored (battle_hud_band_anim.md).
 // `vram` is the strip's VRAM image (CtBattleStripVram of the live host); NULL for a WRAM-only fixture, whose image is
-// what the NMI would upload from it (CtBattleStripVramSeed).
-void CtBattleHudRender(uint8_t* fb, const uint8_t* mem, const uint8_t* vram) {
+// what the NMI would upload from it (CtBattleStripVramSeed). `marks`: the image is a pack's, which has letters with accents.
+void CtBattleHudRender(uint8_t* fb, const uint8_t* mem, const uint8_t* vram, int marks) {
   if (!mem) return;
   static uint8_t seed[CT_BSTRIP_VRAM_SIZE];
   if (!vram) { CtBattleStripVramSeed(mem, seed); vram = seed; }
@@ -164,11 +167,11 @@ void CtBattleHudRender(uint8_t* fb, const uint8_t* mem, const uint8_t* vram) {
   int r0 = top - y0, r1 = r0 + n - 1;                      // the band, in strip rows (the centred iris: [23-s, 24+s])
   for (int r = r0 < 0 ? 0 : r0; r <= r1 && r < CT_BHUD_H; r++)   // (the rows it draws, for the widescreen's assembly)
     if (y0 + r + g_fillBoxDy >= 0 && y0 + r + g_fillBoxDy < CAMH) g_bBoxRow[y0 + r + g_fillBoxDy] = 1;
-  if (r0 <= 0 && r1 >= CT_BHUD_H - 1) { battleHudRenderStrip(fb, mem, vram); return; }   // whole strip
+  if (r0 <= 0 && r1 >= CT_BHUD_H - 1) { battleHudRenderStrip(fb, mem, vram, marks); return; }   // whole strip
   static uint8_t keep[CT_BHUD_H][256 * 3];
   for (int r = 0; r < CT_BHUD_H; r++)
     memcpy(keep[r], fb + ((size_t)(y0 + r) * CAMW) * 3, 256 * 3);
-  battleHudRenderStrip(fb, mem, vram);
+  battleHudRenderStrip(fb, mem, vram, marks);
   for (int r = 0; r < CT_BHUD_H; r++)
     if (r < r0 || r > r1)
       memcpy(fb + ((size_t)(y0 + r) * CAMW) * 3, keep[r], 256 * 3);

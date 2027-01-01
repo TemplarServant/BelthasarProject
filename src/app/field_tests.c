@@ -505,7 +505,7 @@ int fieldModeRenderWram(FieldMain* fm, const char* rw) {
   // rows changed. That is the band $CA1E/$CA1F describe, measured rather than restated.
   uint8_t* pre = (uint8_t*)malloc((size_t)CAMW * CAMH * 3);
   if (pre) memcpy(pre, rfb, (size_t)CAMW * CAMH * 3);
-  CtBattleHudRender(rfb, w, NULL);                           // a WRAM fixture: the image its NMI would upload
+  CtBattleHudRender(rfb, w, NULL, 0);                           // a WRAM fixture: the image its NMI would upload
   if (pre) {
     int btop = -1, bbot = -1;
     for (int y = 0; y < CAMH; y++)

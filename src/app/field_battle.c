@@ -77,7 +77,7 @@ static int battleShotAtCb(void* ctx0) {
       CtFramePiecesDraw(&figs.pieces, NULL, 0, figs.pieces.n, buf);
       // CT_BATTLESHOT_HUD: also composite the HUD strip (as the main compose), for the per-PC command-box queue gating
       // (ADDENDUM 3 sec. C) and the target-select layout. Opt-in, so the combatant-only shots stay HUD-free.
-      if (getenv("CT_BATTLESHOT_HUD")) CtBattleHudRender(buf, smem, CtBattleStripVram(ph));
+      if (getenv("CT_BATTLESHOT_HUD")) CtBattleHudRender(buf, smem, CtBattleStripVram(ph), 0);
       // CT_BATTLESHOT_RESULTS: also composite the victory results box, so a shot anchored on `victory+N` can check the
       // window's onset and per-line close (battle_results_box_timing.md). Opt-in.
       if (getenv("CT_BATTLESHOT_RESULTS")) {

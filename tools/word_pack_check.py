@@ -32,6 +32,7 @@ CASTLE = 'saves/public/fantasyanime/ctsave06-magus_castle.srm'    # weapons in t
 MENU = 'n:198,s:1,n:125,a:1,n:200,m:2,n:60'                       # the last save loaded, the menu open (frame 588)
 NAMES = ['Armor', 'Save', 'Erase', 'Menu', 'Yes', 'No', 'Equip']      # the members'
 SHOP = 'saves/field_re/shop90.lakewram'                           # the fair's merchant before the party (tools/fixtures.py makes it)
+ARENA = 'saves/battle_re/gato_wait.lakewram'                      # the fair's robot before his fight (tools/fixtures.py makes it)
 BAG = '2401=9D,2501=01,2402=A8,2502=01,2403=02,2503=02'           # two rings and two swords: gear to compare, and a weapon to sell
 
 
@@ -50,6 +51,30 @@ def party(y):
                                           (192, y + 4 + 24 * k, 216, y + 12 + 24 * k))]
 
 
+def staged(enemies, **at):
+    """The memory of a fight with `enemies` (battle_sim.py: id, slot, x, y), three members with every tech, and `at`'s own bytes."""
+    import battle_ab
+    import battle_sim
+    m = battle_ab.pokes_for([0, 1, 2], extra=battle_sim.staging_pokes(enemies))
+    m.update({a: 0xFF for a in range(0x283E, 0x2850)})
+    for i, item in enumerate((0xBD, 0xC2, 0xC8, 0xBE)):
+        m[0x2400 + i], m[0x2500 + i] = item, 5 + i
+    for name, v in zip(NAMES, range(7)):
+        for k, c in enumerate(text(name).ljust(6, b'\0')):
+            m[0x2C23 + 6 * v + k] = c
+    m.update({int(a[1:], 16): v for a, v in at.items()})
+    return m
+
+
+def text(s):
+    """A name in the game's letters."""
+    return bytes(ord(c) - ord('a') + 0xBA if c.islower() else ord(c) - ord('A') + 0xA0 for c in s)
+
+
+MESSAGE, ENEMIES = (7, 10, 248, 27), (7, 168, 96, 206)           # a fight's window, and its strip
+COMMANDS = [(15 + 48 * k, 168, 48 + 48 * k, 206) for k in range(3)]
+THREE = [(0x15, 5, 6, 7), (0x0C, 9, 8, 7), (0x0D, 8, 10, 7)]
+NOVICE = dict({'x%X' % a: 0 for a in range(0x283E, 0x2850)}, x2837=0, x2830=0, x2838=0x80, x2831=1, x262B=1, x262C=0, x262D=1, x262E=0)   # one that rises and learns
 HEADER = [(56, 32, 136, 40), (152, 32, 232, 40)]                  # Use/Move, Organize
 BAGS = HEADER + [(48, 84, 128, 208), (160, 84, 232, 208)]
 TECHS = panel(40, 24) + [(40, 48, 96, 56), (144, 52, 240, 156), (24, 174, 232, 196)]
@@ -86,6 +111,14 @@ SCENES = {
     'chest': (('--scene', '26', '--at', '488', '623'), 'u:2,.:4,a:4,.:120,a:4,.:40,a:4,.:120', 290, 2, [(8, 0, 248, 88), (8, 136, 248, 211)]),
     'gold': (('--scene', '14', '--at', '664', '159'), 'u:2,.:4,a:4,.:150', 150, 2, [(8, 0, 248, 88), (8, 136, 248, 211)]),
     'found': (('--scene', '33', '--talk', '12'), 'n:140', 140, 2, [(8, 0, 248, 88), (8, 136, 248, 211)], {'TB_AUTOADV': '1'}),
+    'fight': (ARENA, 'a:8,n:1300,d:2,n:12,d:2,n:12,u:2,n:12,u:2,n:30,a:2,n:60,r:2,n:60,a:2,n:60', 1700, 250, [MESSAGE, ENEMIES] + COMMANDS,
+              {'scene': '6', 'memory': lambda: staged(THREE)}),
+    'lists': (ARENA, 'a:8,n:912,d:2,n:12,a:2,n:20' + ',d:2,n:12' * 13 + ',b:2,n:30,d:2,n:12,a:2,n:40,d:2,n:20,a:2,n:60,b:2,n:60', 1420, 920,
+              [MESSAGE, ENEMIES, (23, 168, 168, 206), (175, 168, 232, 206)] + COMMANDS, {'scene': '6', 'memory': lambda: staged(THREE)}),
+    'won': (ARENA, 'a:8,n:632,a:2,n:12,a:2,n:12,a:2,n:300' + ',a:2,n:38' * 40, 2000, 640, [MESSAGE, ENEMIES] + COMMANDS,
+            {'scene': '6', 'memory': lambda: staged([(0x15, 5, 8, 7)], **NOVICE), 'CT_POKEWRAM': '60B0=01,60B1=00', 'CT_POKEWRAM_AT': '600'}),
+    'fled': (ARENA, 'a:8,n:640,HC00:900', 1500, 250, [MESSAGE, ENEMIES] + COMMANDS,
+             {'scene': '6', 'memory': lambda: staged([(0x1E, 3, 8, 7)]), 'CT_POKEWRAM': '2989=02', 'CT_POKEWRAM_AT': '900'}),   # (refused, then not)
 }
 
 
@@ -95,11 +128,6 @@ def game(args, **env):
     e.update(env)
     return subprocess.run([EXE, '--assets', 'ct_assets.dat'] + args, cwd=ROOT, env=e, capture_output=True, text=True,
                           encoding='utf-8', errors='replace', timeout=300).stdout
-
-
-def text(s):
-    """A name in the game's letters."""
-    return bytes(ord(c) - ord('a') + 0xBA if c.islower() else ord(c) - ord('A') + 0xA0 for c in s)
 
 
 def battery(save, to, finished):
@@ -124,9 +152,22 @@ def play(tmp, scene, pack):
     pre, sram, ram = os.path.join(tmp, 'shot'), os.path.join(tmp, 'cart.srm'), os.path.join(tmp, 'ram')
     if isinstance(save, str) and save.endswith('.srm'):
         battery(save, sram, more.pop('finished', 0))
-    start = list(save) if isinstance(save, tuple) else ['--boot'] if save.endswith('.srm') else ['--scene', '5', '--loadwram', save]
+    pokes = more.pop('memory', dict)()                     # (a memory changed before the game reads it: a fight staged, battle_sim.py)
+    if pokes:
+        with open(os.path.join(ROOT, save), 'rb') as f:
+            d = bytearray(f.read())
+        for at, v in pokes.items():
+            d[len(d) - 0x20000 + at] = v
+        save = os.path.join(tmp, 'staged.lakewram')
+        with open(save, 'wb') as f:
+            f.write(d)
+    start = list(save) if isinstance(save, tuple) else ['--boot'] if save.endswith('.srm') else ['--scene', more.pop('scene', '5'), '--loadwram', save]
     env = {'CT_ART_PACK': pack} if pack else {}
-    game(start + ['--selftest', os.path.join(tmp, 'last.raw'), '--frames', str(frames), '--walkscript', script], CT_SRAM=sram,
+    end = ['--selftest', os.path.join(tmp, 'last.raw'), '--frames', str(frames)]
+    if pokes:                                              # (a self-test fights in one step: the run ends at a last shot)
+        end = []
+        env.update(CT_SHOTS=os.path.join(tmp, 'last'), CT_SHOTS_AT=str(frames), CT_SHOTS_EXIT='1')
+    game(start + end + ['--walkscript', script], CT_SRAM=sram,
          CT_SETTINGS=os.path.join(tmp, 'none.ini'), CT_WIDESHOTS=pre, CT_WIDESHOTS_EVERY='1', CT_WIDESHOTS_FROM=str(first),
          CT_DUMPLIST=ram, CT_DUMPLIST_AT=','.join(str(n) for n in range(first, frames, 20)), **env, **more)
     pics = {}
@@ -149,10 +190,10 @@ def box(a, b):
     return [(x, y) for y in at for x in range(w) if a[8 + (y * w + x) * 3:11 + (y * w + x) * 3] != b[8 + (y * w + x) * 3:11 + (y * w + x) * 3]]
 
 
-def reworded(own, to, longer):
+def reworded(source, to, longer):
     """The exported files with other words in every entry: as many letters as its place holds, or more."""
     os.makedirs(os.path.join(to, 'texts'))
-    for p in glob.glob(os.path.join(own, 'texts', '*.txt')):
+    for p in glob.glob(os.path.join(source, 'texts', '*.txt')):
         name, out, room = os.path.basename(p), [], ''
         if re.match(r'[0-9A-F]{6}\.txt', name):                # (the dialogue stays the game's: an item's new name stands in it)
             if name == '1EFF00.txt' and longer:
@@ -160,19 +201,23 @@ def reworded(own, to, longer):
                     f.write('[000]\nVocê ganhou\num {item}, só!\n[001]\n\n{number2} moedas já!\n[002]\nNão há nada.\n')
             continue
         with open(p, encoding='utf-8') as f:
-            for ln in f.read().split('\n'):
-                room = ln if re.match(r'# \d+ (letters|points)', ln) else room
-                number = re.match(r'\[(\d+)\]', ln)
-                out.append(ln)
-                if not number:
-                    if ln[:1] != '#' and ln:
-                        out.pop()
-                    continue
-                n, unit = re.match(r'# (\d+) (\w+)', room).groups()
-                word = 'Ñú %s çãõéîj' % int(number[1]) if unit == 'letters' else 'Ímpar %s, só: ação à pé!' % int(number[1])
-                if unit == 'points' and int(n) < 100:
-                    word = 'Ão %s' % int(number[1])
-                out.append((word * 9 if longer else word[:int(n)] if unit == 'letters' else word))
+            own = f.read()
+        tags = {int(k): re.findall(r'{\w+}', words) for k, words in re.findall(r'\[(\d+)\]\n(.*)', own)}
+        for ln in own.split('\n'):
+            room = ln if re.match(r'# \d+ (letters|points)', ln) else room
+            number = re.match(r'\[(\d+)\]', ln)
+            out.append(ln)
+            if not number:
+                if ln[:1] != '#' and ln:
+                    out.pop()
+                continue
+            n, unit = re.match(r'# (\d+) (\w+)', room).groups()
+            word = 'Ñú %s çãõéîj' % int(number[1]) if unit == 'letters' else 'Ímpar %s, só: ação à pé!' % int(number[1])
+            if name == 'battle_messages.txt':            # (what the game tells of stands in it, the other way round)
+                word = 'Só ' + ' é '.join(reversed(tags[int(number[1])]))
+            if unit == 'points' and int(n) < 100:
+                word = 'Ão %s' % int(number[1])
+            out.append((word * 9 if longer else word[:int(n)] if unit == 'letters' else word))
         with open(os.path.join(to, 'texts', name), 'w', encoding='utf-8') as f:
             f.write('\n'.join(out))
     return to

@@ -276,7 +276,7 @@ set(CT_SRC_MODS_HOST
   src/mods/png.c
   src/mods/effects_export.c src/mods/songs_export.c src/mods/sounds_where.c src/mods/wavfile.c
   src/mods/soundpack.c
-  src/mods/textpack.c src/mods/wordpack.c)
+  src/mods/textpack.c src/mods/wordpack.c src/mods/fightwords.c)
 # src/platform: The window, the options' file, the crash report.
 set(CT_SRC_PLATFORM
   src/platform/crash_report.c

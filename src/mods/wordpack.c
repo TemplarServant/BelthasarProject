@@ -23,7 +23,7 @@ enum { LINE = CT_WORD_LINE, NAME_BYTES = 11, KINDS = 10, TABS = 0x76, CONFIG_NAM
 #define MESSAGE "\x0D\x0E\x0F\x11\x1F\x21\x22"              // (the numbers, {name}, {item}, {tech}, {enemy})
 
 // ---- The game's own words ----
-static char letter(uint8_t code) {                         // a character of the game's, as the files' reader has it
+char ctWordLetterOf(uint8_t code) {                        // a character of the game's, as the files' reader has it
   static const char REST[] = "!?/\xE1\xE2:&()'.,=-+%\xEE \xF0\xF1\xF2#";   // DE to F3
   const char c = CtCodeChar(code);
   return code >= 0xDE && code <= 0xF3 ? REST[code - 0xDE] : c == (char)0xEF ? ' ' : c;
@@ -48,7 +48,7 @@ int CtWordDecode(long at, char* out, int cap) {
     }
     for (; many > 0 && n < cap - 4; many--, from++) {
       if (!CtRomViewHas(from)) return -1;
-      out[n++] = letter(CtRomByte(NULL, 0, from));
+      out[n++] = ctWordLetterOf(CtRomByte(NULL, 0, from));
     }
   }
   out[n] = 0;
@@ -72,7 +72,7 @@ static int ownChapter(int i, char* out, int cap)   { return copied(CtMenuLoaderC
 static int ownEra(int i, char* out, int cap)       { return copied(CtMenuLoaderEraText(i), out, cap); }
 static int ownEnemy(int i, char* out, int cap) {           // a record of eleven letters, blanks at its end
   int n = 0;
-  for (; n < NAME_BYTES && n < cap - 1; n++) out[n] = letter(CtRomByte(NULL, 0, ROM_ENEMY_NAMES + (long)i * NAME_BYTES + n));
+  for (; n < NAME_BYTES && n < cap - 1; n++) out[n] = ctWordLetterOf(CtRomByte(NULL, 0, ROM_ENEMY_NAMES + (long)i * NAME_BYTES + n));
   while (n && out[n - 1] == ' ') n--;
   out[n] = 0;
   return n;
@@ -113,6 +113,19 @@ static int ownTwoLines(int id, int k, char* out, int cap) {   // line k of strin
 }
 static int ownExchange(int i, char* out, int cap)  { return ownTwoLines(4 + i / 2, i % 2, out, cap); }
 static int ownMode(int i, char* out, int cap)      { return ownTwoLines(1 + i / 2, i % 2, out, cap); }
+// The fight's strip (battle_hud.c): the commands stand in windows of seven cells, the hand on the first two; the kind beside an item is
+// spelled by the code, as the command is; a header of the techs stands in its brackets.
+static const struct { long at; int n, room; const char* where; } STRIP[] = {
+  { ROM_COMMAND_WINDOW + 9, 4, 4, ", a fight's commands" }, { ROM_COMMAND_WINDOW + 23, 4, 4, ", a fight's commands" },
+  { ROM_COMMAND_WINDOW_COMBO + 23, 4, 4, ", a fight's commands" }, { ROM_COMMAND_WINDOW + 37, 4, 4, ", a fight's commands" },
+  { ROM_COMMAND_WINDOW + 37, 4, 7, ", a fight's list of items" }, { ROM_COMBO_TECH_HEADERS + 1, 16, 16, ", a fight's list of techs" },
+  { ROM_COMBO_TECH_HEADERS + 19, 16, 16, ", a fight's list of techs" } };
+static int ownStrip(int i, char* out, int cap) {
+  int n = 0;
+  for (; n < STRIP[i].n && n < cap - 1; n++) { if (!CtRomViewHas(STRIP[i].at + n)) return -1; out[n] = ctWordLetterOf(CtRomByte(NULL, 0, STRIP[i].at + n)); }
+  out[n] = 0;
+  return n;
+}
 static int ownKind(int i, char* out, int cap) {            // the kinds of item, as the items come to them
   char kind[KINDS][LINE]; int n = 0;
   for (int id = 0, k; id <= 0xF1; id++) {
@@ -138,7 +151,7 @@ static const List LIST[CT_WORD_LISTS] = {
   { CT_WORDS_ITEM_LINES,  0, 242, 208, 1, ownItemLine,  0, "", "" },
   { CT_WORDS_TECHS,       0, 117,  11, 0, ownTech,      1, "", "" },
   { CT_WORDS_TECH_LINES,  0, 121, 208, 1, ownTechLine,  0, MEMBERS, "" },
-  { CT_WORDS_ENEMIES,     0, 251,  11, 0, ownEnemy,     1, "", "" },
+  { CT_WORDS_ENEMIES,     0, 251,  11, 0, ownEnemy,     0, "", "" },
   { CT_WORDS_ENEMY_TECHS, 0, 227, 240, 1, ownEnemyTech, 0, MESSAGE, "" },
   { CT_WORDS_MESSAGES,    0,  14, 240, 1, ownMessage,   0, MESSAGE, "" },
   { CT_WORDS_PLACES,      0, 112,  96, 1, ownPlace,     0, MEMBERS "\x20", "" },
@@ -149,7 +162,8 @@ static const List LIST[CT_WORD_LISTS] = {
   { CT_WORDS_MENUS,       0, LABELS, 0, 0, ownLabel,    1, "", "" },
   { CT_WORDS_MENUS,      76, LABEL_LINES, 0, 1, ownLabelLine, 1, "", "" },
   { CT_WORDS_MENUS,     190,   4,  64, 1, ownExchange,  0, "", ", the exchange with the reserves" },
-  { CT_WORDS_MENUS,     194,   4, 192, 1, ownMode,      0, "", ", the battle mode's screen" } };
+  { CT_WORDS_MENUS,     194,   4, 192, 1, ownMode,      0, "", ", the battle mode's screen" },
+  { CT_WORDS_MENUS,      53, (int)(sizeof STRIP / sizeof *STRIP), 0, 0, ownStrip, 0, "", "" } };
 
 static const List* listOf(int file, int number) {
   for (int k = 0; k < CT_WORD_LISTS; k++)
@@ -186,6 +200,7 @@ static int roomOf(const uint8_t* font, const List* l, int i) {
   const int k = (int)(l - LIST); char own[LINE];
   if (k == CT_LIST_LABELS) return LABEL[i].room;
   if (k == CT_LIST_LABEL_LINES) return LABEL_LINE[i].room;
+  if (k == CT_LIST_STRIP) return STRIP[i].room;
   if (k == CT_LIST_TECHS) return l->room - (CtRomByte(NULL, 0, ROM_TECH_NAMES + (long)i * NAME_BYTES) == 0x2F);   // (the star takes a cell)
   if (k == CT_LIST_TECH_LINES && i >= TABS) return 136;    // (a tab's name begins at 96)
   if (k != CT_LIST_CONFIG || i >= CONFIG_NAMES) return l->room;
@@ -231,21 +246,21 @@ static void swapsMake(int serial) {
     s_swap.n++;
   }
 }
-static int packOn(void) {                                  // it has words; the swaps are this pack's
+int CtWordPackOn(void) {                                   // it has words; the swaps are this pack's
   int serial; const int words = ctTextPackWords(&serial);
   if (!words) return 0;
   if (serial != s_swap.serial) swapsMake(serial);
   return 1;
 }
 int CtWordInPlaceOf(int list, const char* own, char* out, int cap) {
-  if (!own[0] || !packOn()) return 0;
+  if (!own[0] || !CtWordPackOn()) return 0;
   for (int i = 0; i < s_swap.n; i++)                       // (of two the game spells alike, the first the pack changes)
     if (s_swap.s[i].list == list && !strcmp(s_swap.s[i].own, own)) { cut(g_font, 1 << 20, 0, s_swap.s[i].mine, out, cap); return 1; }
   return 0;
 }
 int CtWordEntry(int list, int i, const uint8_t* mem, char* out, int cap) {
   const List* const l = &LIST[list]; char all[1024]; int n = 0;
-  if (i < 0 || i >= l->count || !packOn()) return 0;
+  if (i < 0 || i >= l->count || !CtWordPackOn()) return 0;
   const char* e = entry(l, i);
   if (!e) return 0;
   for (; *e && n < (int)sizeof all - 8; e++) {
@@ -258,6 +273,11 @@ int CtWordEntry(int list, int i, const uint8_t* mem, char* out, int cap) {
   cut(g_font, roomOf(g_font, l, i), l->points, all, out, cap);
   return 1;
 }
+// ---- For fightwords.c ----
+int ctWordOwn(int list, int i, char* out, int cap) { return i >= 0 && i < LIST[list].count ? LIST[list].own(i, out, cap) : 0; }
+const char* ctWordRaw(int list, int i) { return i >= 0 && i < LIST[list].count && CtWordPackOn() ? entry(&LIST[list], i) : NULL; }
+void ctWordCut(int list, int i, const char* s, char* out, int cap) { cut(g_font, roomOf(g_font, &LIST[list], i), LIST[list].points, s, out, cap); }
+
 int CtWordTyped(int list, int i, const uint8_t* mem, int typed, int all, char* out, int cap) {
   char mine[LINE];
   if (typed <= 0 || !CtWordEntry(list, i, mem, mine, sizeof mine)) return 0;
@@ -307,27 +327,28 @@ static int label(const char* own, char* out, int cap) {
 }
 // ...and those of a tilemap: a cell is its attributes and a character's code.
 static int cellBlank(uint16_t w) { w &= 0x3FF; return !w || w == 0xEF || w == 0xFF; }
-static char cellLetter(uint16_t w) { return cellBlank(w) || (w & 0x3FF) >= 0x100 ? ' ' : letter((uint8_t)w); }
-static void cellsWrite(uint16_t* cell, int n, const char* s) {   // the words, then blanks
+static char cellLetter(uint16_t w) { return cellBlank(w) || (w & 0x3FF) >= 0x100 ? ' ' : ctWordLetterOf((uint8_t)w); }
+void ctWordCells(uint16_t* cell, int n, const char* s, int base) {   // the words, then blanks; `base`: the character 0 of the font
   const uint16_t attr = cell[0] & 0xFC00;
   for (int i = 0, mark = 0; i < n;) {
     int code = 0xFF;
     if (*s && ctTextIsMark((uint8_t)*s)) { mark = (uint8_t)*s++; continue; }
-    if (*s) for (code = 0xA0; code < 0xF4 && letter((uint8_t)code) != *s; code++) {}
+    if (*s) for (code = 0xA0; code < 0xF4 && ctWordLetterOf((uint8_t)code) != *s; code++) {}
     if (*s) s++;
     if (code == 0xF4) code = 0xFF;
-    cell[i] = (uint16_t)((code == 0xFF ? cell[i] & 0xFC00 : attr) | (mark ? CtMarkCode(code, mark) : code));
+    const int drawn = mark ? CtMarkCode(code, mark) : code;
+    cell[i] = (uint16_t)((code == 0xFF ? cell[i] & 0xFC00 : attr) | (drawn < CT_MARK_TILES ? base + drawn : drawn));
     mark = 0; i++;
   }
 }
 static void cells(uint16_t* cell, int n, int name) {
   char own[40], mine[CT_WORD_CELLS];
-  if (!packOn() || n >= (int)sizeof own) return;
+  if (!CtWordPackOn() || n >= (int)sizeof own) return;
   for (int i = 0; i < n; i++) own[i] = cellLetter(cell[i]);
   own[n] = 0;
   if (name) {
     for (int k = n; k && own[k - 1] == ' ';) own[--k] = 0;
-    if (CtWordInPlaceOf(CT_LIST_ITEMS, own, mine, sizeof mine)) cellsWrite(cell, n, mine);
+    if (CtWordInPlaceOf(CT_LIST_ITEMS, own, mine, sizeof mine)) ctWordCells(cell, n, mine, 0);
     return;
   }
   for (int i = 0; i < n;) {                                // a whole label, and the blanks up to the next thing
@@ -340,7 +361,7 @@ static void cells(uint16_t* cell, int n, int name) {
     if (!l) { i++; continue; }
     for (room = (int)strlen(l->own); i + room < n && cellBlank(cell[i + room]); room++) {}
     if (room > l->room) room = l->room;
-    if (CtWordInPlaceOf(CT_LIST_LABELS, l->own, mine, sizeof mine)) cellsWrite(cell + i, room, mine);
+    if (CtWordInPlaceOf(CT_LIST_LABELS, l->own, mine, sizeof mine)) ctWordCells(cell + i, room, mine, 0);
     i += room;
   }
 }
@@ -354,7 +375,7 @@ static void shopRows(CtFrameShop* s) {                     // the rows as VRAM h
 const CtFrameMenu* CtWordPackMenu(const CtFrameMenu* f) {
   static const CtMenuWords WORDS = { label, cells };
   static CtFrameMenu my;
-  if (!packOn()) return f;
+  if (!CtWordPackOn()) return f;
   my = *f; my.host.words = &WORDS;
   const uint8_t* const mem = f->host.mem;
   switch (f->kind) {
@@ -410,7 +431,7 @@ static int fileWrite(const char* folder, int file, const uint8_t* font, int* kep
     made++;
     if (!f) continue;
     fprintf(f, "\n# %d %s%s\n[%03d]\n", roomOf(font, &LIST[k], i), LIST[k].points ? "points" : "letters",
-            k == CT_LIST_LABELS ? LABEL[i].where : k == CT_LIST_LABEL_LINES ? LABEL_LINE[i].where : LIST[k].where, LIST[k].first + i);
+            k == CT_LIST_LABELS ? LABEL[i].where : k == CT_LIST_LABEL_LINES ? LABEL_LINE[i].where : k == CT_LIST_STRIP ? STRIP[i].where : LIST[k].where, LIST[k].first + i);
     ctTextOut(f, own, n);
     fputc('\n', f);
   }
@@ -441,6 +462,11 @@ static void checkOne(const uint8_t* font, int file, int number, const char* e, i
   snprintf(why, sizeof why, l->points ? "%d points wide%s, and its place holds %d: the rest is cut" : "%d letters%s, and its place holds %d: the rest is cut",
            w, strchr(e, 1) ? " with the widest names" : "", room);
   if (w > room) ctTextRefused(where, 0, why);
+  if (strchr(l->tags, CT_TAG_NAME) && *l->tags) for (const char* t = l->tags; *t; t++) {   // (a message's numbers and names come with it)
+    const char word[3] = { 1, *t, 0 }; const int his = n > 0 && strstr(own, word) != NULL, mine = strstr(e, word) != NULL;
+    if (mine && !his) ctTextRefused(where, 0, "a word in braces the game's own line has not: nothing stands there");
+    if (his && !mine) ctTextRefused(where, 0, "the game's own line has a word in braces that this one has not");
+  }
   for (int k = 0; l->named && k < i; k++) {                // (the first one changed is shown for both)
     const char* const first = l->own(k, other, sizeof other) > 0 && !strcmp(own, other) ? entry(l, k) : NULL;
     if (!first) continue;

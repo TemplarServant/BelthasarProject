@@ -14,6 +14,7 @@ typedef struct FieldFightPic {
   int oam; CtBattleHost oamHost; const uint8_t* oamPage;   // the combatants as the NMI last uploaded them (0: none yet)
   CtBattleOamShip ship;         // the sprites' image that NMI sent
   const uint8_t* strip;         // the status strip's tilemap as uploaded
+  int words;                    // ...with a pack's words, a mod (fightwords.h)
   int before;                   // the fight's first compose is not uploaded yet: the field's OAM shows
   CtFightFigures figs;          // its figures, back to front
   int paused;                   // the Start pause

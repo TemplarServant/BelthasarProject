@@ -22,6 +22,7 @@
 #include "present.h"     // window and render backend
 #include "motion.h"      // internal scale and frames between (mods)
 #include "fieldnative.h" // frames between, drawn from the map layers and sprites
+#include "fightwords.h"  // a pack's words in a fight, a mod
 #ifdef CT_DATAFREE
 #endif
 #include "tables/ow_gullmap.h" // ROM tile -> captured gull atlas slot
@@ -375,6 +376,10 @@ static void fieldFightFill(FieldMain* fm) {
   if (!fm->fight.phase && g_battleEndFeetOn) memcpy(P->page + BR_FOOT_X, g_battleEndFeet, sizeof g_battleEndFeet);
   P->paused = fm->fight.phase && CtBattlePaused(h);
   P->strip = fm->fight.phase && g_bStripOn ? g_bStripShown : P->host.stripVram;
+  const uint8_t* const words = CtFightWordsStrip(P->strip, P->page);
+  P->words = words != NULL;
+  if (words) P->strip = words;
+  if (fm->fight.phase) CtFightWordsMessage(&P->host, CtBattleMsgItem());
   P->ship = CtBattleOamShipped(h);
   P->oam = fm->fight.phase && CtBattleOamShown(h, &P->oamHost, &P->oamPage);
   // (before the fight's first compose is uploaded, the field's OAM: battleFieldOamOrder. The compose shown is
