@@ -210,7 +210,9 @@ WINDOWS = {
     # counter loop on f121051; the fight of f115617 the same (the loop on f115681, the next eval f115729). The port evaluated
     # the counters on the kill's frame.
     'death-routine-before-the-counters': dict(leg='116_', start=109900, frames=5900, free=[(109901, 110080)],
-                                             cells=[('7E0026', 1), ('7EB264', 1)]),
+          cells=[('7E0026', 1), ('7EB264', 1)]),
+    'death-routine-before-the-counters-last-fight': dict(leg='116_', start=118200, frames=4100, free=[(118201, 118380)],
+          cells=[('7E0026', 1), ('7EB264', 1)]),
     # ...and the action's return into the loop waits for the counters it provoked: the same fight's kill at f120988 (Gato's
     # tech, enemy 3 falls) provokes two counters, and C1/8120's head -- `$0027`++, the ATB handler's parity -- runs once,
     # after the second counter's end (cartridge f122167). The port ran the close's head behind the corpse's routine and the

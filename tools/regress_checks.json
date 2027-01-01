@@ -65428,11 +65428,13 @@
       "argv": [
         "python",
         "tools/leg_window_cmp.py",
-        "death-routine-before-the-counters"
+        "death-routine-before-the-counters",
+        "death-routine-before-the-counters-last-fight"
       ],
       "env": {},
       "expect": [
-        "legwindow: death-routine-before-the-counters leg 116 f109900+5900: 21 steps compared, 0 differing"
+        "legwindow: death-routine-before-the-counters leg 116 f109900+5900: 21 steps compared, 0 differing",
+        "legwindow: death-routine-before-the-counters-last-fight leg 116 f118200+4100: 17 steps compared, 0 differing"
       ],
       "pin": [
         "^legwindow: death-routine-before-the-counters "
@@ -65447,7 +65449,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "a fallen victim without a death counter runs its whole death routine before the counter loop evaluates (C1/863D's C1/B762)",
-      "notes": "C1/B762, THE DEATH SCAN BEFORE THE COUNTERS (2026-11-21). C1/863D `JSR C1/B762`, just before the counter test C1/8640: every victim of the action ($B3AC, the $AD8E copy) that is a fallen enemy (`$AEFF,X` = FF), not yet scanned (`$AE82,X`), without `$AF12,X` bit 7 and whose block 2 does not open with condition 20, is marked dying (`$AEB0,X` = `$AE82,X` = `$AEB2` = 1, `STZ $AE62,X`), and with any marked (no demo) C1/B7D5 runs the death scan CF/FE20 there: each corpse's whole CD/0043 -- the `$CCEA` wait, the 95, the dissolve -- holds the main thread; only then C1/8640's counter loop (its decode on the routine's last frame), C1/881C, C1/8C09 and the head, on one frame. MEASURED on the rule's cartridge, route leg 116: the last fight's kill at f120987, CF/FE20 and CD/0043 on f120988, the 95 on f121011, C1/8671 / 8780 / 881C / 8C09 / 8120 all on f121051 (`$26` D0 -> D2, `$B264` 00 -> 02); the fight of f115617 the same (counter loop f115681). The port evaluated the counters on the kill's frame and ran the routine after them: a counter fired before the 95, which never came. Now battleEarlyDeathB762 (after battleApplySlotsEC7F) marks the corpses and holds the armed counters until their routines end, dropping the scanned corpses' own; the loop then runs on that frame. Leg 116 is the cartridge's on its clock through its last fight. Two mutations. ==== MUTATION(S) [1] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== MUTATION [0] RE-TARGETED 2027-01-01 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
+      "notes": "C1/B762, THE DEATH SCAN BEFORE THE COUNTERS (2026-11-21). C1/863D `JSR C1/B762`, just before the counter test C1/8640: every victim of the action ($B3AC, the $AD8E copy) that is a fallen enemy (`$AEFF,X` = FF), not yet scanned (`$AE82,X`), without `$AF12,X` bit 7 and whose block 2 does not open with condition 20, is marked dying (`$AEB0,X` = `$AE82,X` = `$AEB2` = 1, `STZ $AE62,X`), and with any marked (no demo) C1/B7D5 runs the death scan CF/FE20 there: each corpse's whole CD/0043 -- the `$CCEA` wait, the 95, the dissolve -- holds the main thread; only then C1/8640's counter loop (its decode on the routine's last frame), C1/881C, C1/8C09 and the head, on one frame. MEASURED on the rule's cartridge, route leg 116: the last fight's kill at f120987, CF/FE20 and CD/0043 on f120988, the 95 on f121011, C1/8671 / 8780 / 881C / 8C09 / 8120 all on f121051 (`$26` D0 -> D2, `$B264` 00 -> 02); the fight of f115617 the same (counter loop f115681). The port evaluated the counters on the kill's frame and ran the routine after them: a counter fired before the 95, which never came. Now battleEarlyDeathB762 (after battleApplySlotsEC7F) marks the corpses and holds the armed counters until their routines end, dropping the scanned corpses' own; the loop then runs on that frame. Leg 116 is the cartridge's on its clock through its last fight. Two mutations. Two windows since 2027-01-01: the fight of f115617 (f109900) grades mutation [1] and no longer saw [0]; the last one (f118200) grades [0], its next head 64 frames early. ==== MUTATION(S) [1] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== MUTATION [0] RE-TARGETED 2027-01-01 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
           "file": "src/core/battle/battle_action.c",

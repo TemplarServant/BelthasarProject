@@ -4514,7 +4514,7 @@ JML tick the play clock, and `$010F` / `$0384` land on the last. One mutation.
 keep ATB FF, resolver 06 names no target when its winner is one, and the move arm leaves `$9752` to C1/3742. Two mutations.
 `leg-sound-action-end-after-the-menu-pass-vs-cartridge`: leg 116 +52800: C1/40D3's `18 FF` after the frame's menu blip,
 and no blip on the field Tech's cast A (C2/B4DE). Two mutations.
-`leg-window-death-routine-before-the-counters-vs-cartridge`: leg 116 f109900+5900: C1/B762 runs a fallen victim's whole
+`leg-window-death-routine-before-the-counters-vs-cartridge`: leg 116 f109900+5900 and f118200+4100: C1/B762 runs a fallen victim's whole
 CD/0043 before the counter loop (no death counter, condition 20). Two mutations.
 `leg-window-one-head-after-the-early-scan-vs-cartridge`: leg 116 f118200+4100: the action whose kill C1/B762
 scans returns into C1/8120 once, after the counters it provoked (`$0027`, `$26`). One mutation.
