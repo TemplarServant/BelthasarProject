@@ -122,6 +122,7 @@ typedef struct FieldMain {
   unsigned pRng;
   CtWorldRun ow;
   int running;
+  int exitDue;                             // C0/0C76: the exit whose fade is over commits this frame, after the pause is asked
   int frameNo;
   int gameOver;
   int battlePhase;

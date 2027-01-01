@@ -534,8 +534,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    if (fm->menu.loaderOn && ((fm->menu.phase == 1 && fm->menu.t == 15 && !fm->glb[0x61]) || (fm->menu.phase == 4 && fm->menu.bri <= 0))) {",
-          "replace": "    if (fm->menu.loaderOn && ((fm->menu.phase == 1 && fm->menu.t == 15 && 0) || (fm->menu.phase == 4 && fm->menu.bri <= 0))) {   /* MUT */",
+          "find": "  if (fm->menu.loaderOn && ((fm->menu.phase == 1 && fm->menu.t == 15 && !fm->glb[0x61]) || (fm->menu.phase == 4 && fm->menu.bri <= 0))) {",
+          "replace": "  if (fm->menu.loaderOn && ((fm->menu.phase == 1 && fm->menu.t == 15 && 0) || (fm->menu.phase == 4 && fm->menu.bri <= 0))) {   /* MUT */",
           "why": "C2/8000's MODE-0 SHORT CIRCUIT (28042 LDA $7F0061 / BNE) is what makes a blank cart skip the load screen entirely and reboot into a new game. Without it the boot stops on an empty slot list."
         },
         {
@@ -1784,8 +1784,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "    fieldCrashContext(fm);\n",
-          "replace": "    /* MUT: no per-frame context */\n",
+          "find": "  fieldCrashContext(fm);\n",
+          "replace": "  /* MUT: no per-frame context */\n",
           "why": "without the frame's context the report cannot say where the game was (and the self-test never fires)"
         }
       ]
@@ -2919,8 +2919,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    fm->inLoadFade = ((fm->fade == 3 || (fm->fade == 2 && fm->loadRamp)) && !fm->inWorld && fm->f.vm != NULL);",
-          "replace": "    fm->inLoadFade = 0;  /* MUT: the fm->fade-in ramp runs the main loop, as it used to */",
+          "find": "  fm->inLoadFade = ((fm->fade == 3 || (fm->fade == 2 && fm->loadRamp)) && !fm->inWorld && fm->f.vm != NULL);",
+          "replace": "  fm->inLoadFade = 0;  /* MUT: the fm->fade-in ramp runs the main loop, as it used to */",
           "why": "C0/0094 calls C0/2848 BETWEEN the load and the first main-loop frame, and that loop's body is `INC $19 / [STZ $1F] C0/881E / C0/00BF / C0/EC60` -- no C0/0097, so no joypad reaches the lead for the 15 ramp frames. Measured on this fixture (--hookpc 0097 / --hookpc 59D9 from saves/field_re/scene468_stairs_to_120.state, Right+B): the main loop is entered ZERO times between the commit (f20) and f67, while C0/59D9 runs on each of f52-f66. With the ramp live the lead runs straight through it and stages the next flight 5 frames after the previous load -- three warps in ten frames, the strobe the user reported ('the timing and the fade-out/fade-in in the scene transition')."
         }
       ],
@@ -7890,8 +7890,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "        !fm->gameOver && CtSceneSequence(fm->f.vm) < 0",
-          "replace": "        CtSceneSequence(fm->f.vm) < 0",
+          "find": "      !fm->gameOver && CtSceneSequence(fm->f.vm) < 0",
+          "replace": "      CtSceneSequence(fm->f.vm) < 0",
           "why": "the event VM ticks through the defeat wait: the parked op D8 completes, the objects move again ($1600 from f2428) and the scene plays on as if the fight were won -- the user's report"
         },
         {
@@ -8353,8 +8353,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "      if (fm->battlePhase && g_battleObjSaved && cp) CtSceneCameraPxOf(cp + 0x12000 - 0x0920, &fm->camx, &fm->camy);",
-          "replace": "      if (fm->battlePhase && g_battleObjSaved && cp) CtSceneCameraPxOf(cp, &fm->camx, &fm->camy); /* MUT: camera read from the live $1Dxx page the battle has overwritten */",
+          "find": "    if (fm->battlePhase && g_battleObjSaved && cp) CtSceneCameraPxOf(cp + 0x12000 - 0x0920, &fm->camx, &fm->camy);",
+          "replace": "    if (fm->battlePhase && g_battleObjSaved && cp) CtSceneCameraPxOf(cp, &fm->camx, &fm->camy); /* MUT: camera read from the live $1Dxx page the battle has overwritten */",
           "why": "C0/0918 saves the field's $0920..$1DFF to $7F:2000 at the entry, and the battle then reuses $1D0C+ for the combatants' feet; the arena camera must be read from the saved copy. Reading the live page takes $1D0E from Marle's foot, so the forest is composited at the wrong scroll and the f79 fnv changes."
         }
       ]
@@ -8867,8 +8867,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    fm->camy += 1;                                       // ...so the composite's vertical origin is camy + 1",
-          "replace": "    /* MUT: the composite samples fm->camy, so the whole picture sits one scanline low again */",
+          "find": "  fm->camy += 1;                                       // ...so the composite's vertical origin is camy + 1",
+          "replace": "  /* MUT: the composite samples fm->camy, so the whole picture sits one scanline low again */",
           "why": "every field and battle frame drops one scanline -- 42% of the pixels move against the oracle"
         }
       ]
@@ -8899,7 +8899,7 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    fm->camy += 1;                                       // ...so the composite's vertical origin is camy + 1",
+          "find": "  fm->camy += 1;                                       // ...so the composite's vertical origin is camy + 1",
           "replace": "    /* MUT: the BG line vScroll+1 origin dropped */",
           "why": "The PPU shows BG row VOFS + 1 on the first visible scanline (field_scanline_origin.md); without the +1 the whole composed field -- map and sprites -- sits one scanline low, so the frame hash moves while cam() (printed from lastCamY, before the shift) stays."
         }
@@ -10992,8 +10992,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "          CtMenuOpenSheets(n7);                                       // cleanup and the seven sheets' derived blocks",
-          "replace": "          /* MUT: the bypass skips the shell's open */",
+          "find": "        CtMenuOpenSheets(n7);                                       // cleanup and the seven sheets' derived blocks",
+          "replace": "        /* MUT: the bypass skips the shell's open */",
           "why": "CT_NAMEAS's bypass leaves the 0xFF blocks: the bypass case no longer meets the cartridge's sheets"
         },
         {
@@ -18685,7 +18685,7 @@
         {
           "file": "src/app/field.c",
           "find": "    w0[MR_FIELD_LOCATION] = (uint8_t)(fm->scene & 0xFF); w0[MR_FIELD_LOCATION + 1] = (uint8_t)((fm->scene >> 8) & 0xFF);",
-          "replace": "    /* MUT */",
+          "replace": "  /* MUT */",
           "why": "$0100 is record 3 of a save and the byte the C0/0000 reboot re-enters on. A --scene session makes no location-change commit, so without this seed the pack records location 0 and loading the save reboots into scene 0 instead of the map it was taken on -- found by booting from a save this engine had just written."
         }
       ]
@@ -21594,8 +21594,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    fm->tbWaiting = fm->tbActive && fm->bx && fm->bx[MR_FIELD_TEXTBOX_STATE] == 7 && fm->bx[FR_TEXTBOX_WAIT] == 0xFF && fm->bx[FR_TEXTBOX_WAIT + 1] == 0xFF;",
-          "replace": "    fm->tbWaiting = fm->tbActive;   /* MUT: fm->the old fm->gate -- any box fm->on screen owns the fm->press */",
+          "find": "  fm->tbWaiting = fm->tbActive && fm->bx && fm->bx[MR_FIELD_TEXTBOX_STATE] == 7 && fm->bx[FR_TEXTBOX_WAIT] == 0xFF && fm->bx[FR_TEXTBOX_WAIT + 1] == 0xFF;",
+          "replace": "  fm->tbWaiting = fm->tbActive;   /* MUT: fm->the old fm->gate -- any box fm->on screen owns the fm->press */",
           "why": "drops the ROM's $0134 == FFFF discriminator back to 'a box is up', so a press lands on a box that is still opening or revealing (find re-derived 2026-09-05: the gate now reads the machine's own bytes, $0129 == 7 with $0134/$0135 == FF; the mutation still collapses it to 'a box is up'.)"
         },
         {
@@ -21737,13 +21737,13 @@
           "edits": [
             {
               "file": "src/app/field.c",
-              "find": "        fm->lead.py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; fm->lead.facing = fa;\n",
-              "replace": "        fm->lead.py = ay; fm->lead.px = ax; fm->lead.facing = fa;  /* MUT */\n"
+              "find": "      fm->lead.py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; fm->lead.facing = fa;\n",
+              "replace": "      fm->lead.py = ay; fm->lead.px = ax; fm->lead.facing = fa;  /* MUT */\n"
             },
             {
               "file": "src/app/field.c",
-              "find": "                fm->lead.py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; fm->lead.facing = fa; }\n",
-              "replace": "                fm->lead.py = ay; fm->lead.px = ax; fm->lead.facing = fa; }  /* MUT */\n"
+              "find": "              fm->lead.py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; fm->lead.facing = fa; }\n",
+              "replace": "              fm->lead.py = ay; fm->lead.px = ax; fm->lead.facing = fa; }  /* MUT */\n"
             }
           ],
           "why": "the scripted-lead follow (both reads, before and after the tick) taking CtSceneActor's integer pixel: the first free frame writes 39F0/08A0 over the cartridge's 39F8/08A6"
@@ -22386,8 +22386,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody && (fm->lead.dx || fm->lead.dy) && (fm->lead.px != fm->lead.fromX || fm->lead.py != fm->lead.fromY)) {",
-          "replace": "    if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !fm->tbActive && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody && (fm->lead.dx || fm->lead.dy) && (fm->lead.px != fm->lead.fromX || fm->lead.py != fm->lead.fromY)) {   /* MUT: a box closes the door again */",
+          "find": "  if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody && (fm->lead.dx || fm->lead.dy) && (fm->lead.px != fm->lead.fromX || fm->lead.py != fm->lead.fromY)) {",
+          "replace": "  if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !fm->tbActive && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody && (fm->lead.dx || fm->lead.dy) && (fm->lead.px != fm->lead.fromX || fm->lead.py != fm->lead.fromY)) {   /* MUT: a box closes the door again */",
           "why": "puts back the invented `!tbActive` term: with an NPC still talking the exit scan is switched off, so the lead walks over the door tile and off the bottom of the map -- the reported defect (Re-derived 2026-09-17: the line had drifted and the mutation read STALE.)"
         }
       ]
@@ -24775,8 +24775,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "      fm->menu.phase = 1; fm->menu.t = fieldMenuFadeT0(fm->menuTest ? NULL : fm->f.vm, fm->inWorld); fm->menu.opt = 0; fm->menu.screen = 0x0C; fm->menu.shopOn = 1;   // (C0/0CCE is the next frame's)",
-          "replace": "      fm->menu.phase = 1; fm->menu.t = fieldMenuFadeT0(fm->menuTest ? NULL : fm->f.vm, fm->inWorld) + 1; fm->menu.opt = 0; fm->menu.screen = 0x0C; fm->menu.shopOn = 1;   // MUT: the shop's fm->fade one DEC ahead",
+          "find": "    fm->menu.phase = 1; fm->menu.t = fieldMenuFadeT0(fm->menuTest ? NULL : fm->f.vm, fm->inWorld); fm->menu.opt = 0; fm->menu.screen = 0x0C; fm->menu.shopOn = 1;   // (C0/0CCE is the next frame's)",
+          "replace": "    fm->menu.phase = 1; fm->menu.t = fieldMenuFadeT0(fm->menuTest ? NULL : fm->f.vm, fm->inWorld) + 1; fm->menu.opt = 0; fm->menu.screen = 0x0C; fm->menu.shopOn = 1;   // MUT: the shop's fm->fade one DEC ahead",
           "why": "the shop's whole open one frame early"
         },
         {
@@ -26688,8 +26688,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "        if (!fm->gwPhase && CtSceneGateWarp(fm->f.vm) >= 0 && !CtSceneFfFading(fm->f.vm)) {",
-          "replace": "        if (0) {   /* MUT */",
+          "find": "      if (!fm->gwPhase && CtSceneGateWarp(fm->f.vm) >= 0 && !CtSceneFfFading(fm->f.vm)) {",
+          "replace": "      if (0) {   /* MUT */",
           "why": "the request taken up at the head of the next iteration: the warp opens on f103"
         }
       ]
@@ -26936,7 +26936,7 @@
         {
           "file": "src/render/seq_pic.c",
           "find": "        if (bc != bp) { moved = 1; bri256 = bc * 256 - lerpBack((bc - bp) * 256, t); }",
-          "replace": "        ;   /* MUT */",
+          "replace": "      ;   /* MUT */",
           "why": "a fade's brightness is drawn part of the way between two frames, not held at the newer frame's"
         },
         {
@@ -30827,7 +30827,7 @@
         {
           "file": "src/core/stages/seq_endingpic.c",
           "find": "    for (unsigned i = 0; i < 0x40; i++) w[0x10000 | ((SR_M7_MAP_ROWS - 0x10000 + 0x40 + r * 0x80 + i) & 0xFFFF)] = 0;",
-          "replace": "    /* MUT */",
+          "replace": "  /* MUT */",
           "why": "$37CA zeroes the second half of each row"
         },
         {
@@ -30938,7 +30938,7 @@
         {
           "file": "src/core/stages/seq_ending.c",
           "find": "    if (io && io->pic) CtSeqPicList3A97(w, 0xA1E2);",
-          "replace": "    /* MUT */",
+          "replace": "  /* MUT */",
           "why": "$9A0C draws the planet's sprite through $3A97"
         },
         {
@@ -31927,7 +31927,7 @@
         {
           "file": "src/core/stages/seq_entry4pic.c",
           "find": "    for (unsigned i = 0; i < 0x40; i++) w[0x10000 | ((y + 0x40 + i) & 0xFFFF)] = 0;",
-          "replace": "    /* MUT */",
+          "replace": "  /* MUT */",
           "why": "$37CA clears the 64 bytes after each map row"
         },
         {
@@ -32076,7 +32076,7 @@
         {
           "file": "src/core/stages/seq_entry7.c",
           "find": "    if (draw) CtEntry7PicSparkle(w);",
-          "replace": "    /* MUT */",
+          "replace": "  /* MUT */",
           "why": "each live sparkle is drawn through C3/0DBC"
         },
         {
@@ -32784,8 +32784,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "      if (br <= 0) memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);\n      else if (br < 15) for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->fb[i] * br / 15);\n      if (g_bwW) {                                     // (the widescreen's arena, the same)",
-          "replace": "      /* MUT: the battle's picture ignores $2100 */\n      if (g_bwW) {                                     // (the widescreen's arena, the same)",
+          "find": "    if (br <= 0) memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);\n    else if (br < 15) for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->fb[i] * br / 15);\n    if (g_bwW) {                                     // (the widescreen's arena, the same)",
+          "replace": "    /* MUT: the battle's picture ignores $2100 */\n    if (g_bwW) {                                     // (the widescreen's arena, the same)",
           "why": "the battle's picture ignores $2100: the countdown happens but the screen stays at full brightness until the reset cuts it"
         },
         {
@@ -33267,14 +33267,14 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "        !fm->gameOver && CtSceneSequence(fm->f.vm) < 0 && !fm->rebootReq && fm->leaving.step != LEAVE_FADES && fm->leaving.step != LEAVE_BLACK) {   // (op 0xFF's own fade: the",
-          "replace": "        !fm->gameOver && /* MUT: the VM ticks under a sequence */ fm->leaving.step != LEAVE_FADES && fm->leaving.step != LEAVE_BLACK) {   // (op 0xFF's own fade: the",
+          "find": "      !fm->gameOver && CtSceneSequence(fm->f.vm) < 0 && !fm->rebootReq && fm->leaving.step != LEAVE_FADES && fm->leaving.step != LEAVE_BLACK) {   // (op 0xFF's own fade: the",
+          "replace": "      !fm->gameOver && /* MUT: the VM ticks under a sequence */ fm->leaving.step != LEAVE_FADES && fm->leaving.step != LEAVE_BLACK) {   // (op 0xFF's own fade: the",
           "why": "With the location's VM ticking under the title and the credits, the wipes' ticks move by the ~2100 frames of those sequences (t2320.. again)."
         },
         {
           "file": "src/app/field.c",
-          "find": "    if (fm->loadFadeEntry && !fm->inWorld && fm->f.vm) { uint8_t* rw = CtWramSys(fieldWram()); if (rw) CtHdmaTableBuild(rw); }",
-          "replace": "    /* MUT: no entry-fm->frame flip */",
+          "find": "  if (fm->loadFadeEntry && !fm->inWorld && fm->f.vm) { uint8_t* rw = CtWramSys(fieldWram()); if (rw) CtHdmaTableBuild(rw); }",
+          "replace": "  /* MUT: no entry-fm->frame flip */",
           "why": "C0/2848's entry frame flips $0153 once (C0/286C -> C0/0B28 -> FD/C2C1): the table set at every op after a load"
         }
       ],
@@ -34025,8 +34025,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "    if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody",
-          "replace": "    if (!fm->battlePhase && /* MUT: doors scanned in a cutscene */ fm->seqOpen <= 0 && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody",
+          "find": "  if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody",
+          "replace": "  if (!fm->battlePhase && /* MUT: doors scanned in a cutscene */ fm->seqOpen <= 0 && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody",
           "why": "With the door scan running while the controls are locked, the scripted walk carries Crono through 0DB's exit span into loc 158 before the pan."
         }
       ],
@@ -35053,7 +35053,7 @@
         {
           "file": "src/app/field_frameloop.c",
           "find": "    if (fm->raceOn && !(fm->seqId & 0x40)) return \"race\";",
-          "replace": "    /* MUT */",
+          "replace": "  /* MUT */",
           "why": "The story's race does not refuse."
         },
         {
@@ -38791,8 +38791,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "      if (fm->battlePhase && !CtBattleFightNmiOn(&fm->liveHost)) memcpy(fm->liveHost.fxCgram, fm->liveHost.frames ? cgBefore : g_fieldCgram, sizeof fm->liveHost.fxCgram);\n",
-          "replace": "      if (fm->battlePhase && !CtBattleFightNmiOn(&fm->liveHost)) memset(fm->liveHost.fxCgram, 0, sizeof fm->liveHost.fxCgram);   // MUT: a zero page until the fight's own NMI\n",
+          "find": "    if (fm->battlePhase && !CtBattleFightNmiOn(&fm->liveHost)) memcpy(fm->liveHost.fxCgram, fm->liveHost.frames ? cgBefore : g_fieldCgram, sizeof fm->liveHost.fxCgram);\n",
+          "replace": "    if (fm->battlePhase && !CtBattleFightNmiOn(&fm->liveHost)) memset(fm->liveHost.fxCgram, 0, sizeof fm->liveHost.fxCgram);   // MUT: a zero page until the fight's own NMI\n",
           "why": "the 0AD's first battle frame draws the PCs with a zero page: black"
         },
         {
@@ -44402,8 +44402,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "    if (g_frameScreen.halt)  ",
-          "replace": "    if (0)  ",
+          "find": "  if (g_frameScreen.halt)  ",
+          "replace": "  if (0)  ",
           "why": "the stop's screen without its colour"
         },
         {
@@ -46051,8 +46051,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "        && !fm->inLoadFade && !(fm->selftest && dbg.nameAs && *dbg.nameAs)) {\n",
-          "replace": "        && !(fm->selftest && dbg.nameAs && *dbg.nameAs)) {   /* MUT */\n",
+          "find": "      && !fm->inLoadFade && !(fm->selftest && dbg.nameAs && *dbg.nameAs)) {\n",
+          "replace": "      && !(fm->selftest && dbg.nameAs && *dbg.nameAs)) {   /* MUT */\n",
           "why": "C0/0C76 runs on the C0/2848 ramp's frames: the open two frames early"
         },
         {
@@ -46629,8 +46629,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    fm->fieldResume = (fm->menu.phase == 3 && !fm->inWorld && fm->f.vm != NULL);",
-          "replace": "    fm->fieldResume = 0;   /* MUT */",
+          "find": "  fm->fieldResume = (fm->menu.phase == 3 && !fm->inWorld && fm->f.vm != NULL);",
+          "replace": "  fm->fieldResume = 0;   /* MUT */",
           "why": "the fade-in re-presents the frame the menu froze at its open: the pre-menu camera for 15 frames, then the cut to the reloaded field (~14,000-16,000 px a frame)"
         }
       ],
@@ -47274,8 +47274,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "      memcpy(fm->fb, g_gwPic, sizeof g_gwPic);",
-          "replace": "      /* MUT: the warp's picture not shown */",
+          "find": "    memcpy(fm->fb, g_gwPic, sizeof g_gwPic);",
+          "replace": "    /* MUT: the warp's picture not shown */",
           "why": "the tunnel must be presented: without the stage's picture the warp is the field's last frame, not the cartridge's tunnel"
         },
         {
@@ -49129,8 +49129,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "      if (pl) { const uint8_t* lw = CtSceneMem7E(fm->f.vm);       // the word / 16, as the follow above",
-          "replace": "      if (0) { const uint8_t* lw = CtSceneMem7E(fm->f.vm);       // MUT: the lead drawn from the pre-tick position",
+          "find": "    if (pl) { const uint8_t* lw = CtSceneMem7E(fm->f.vm);       // the word / 16, as the follow above",
+          "replace": "    if (0) { const uint8_t* lw = CtSceneMem7E(fm->f.vm);       // MUT: the lead drawn from the pre-tick position",
           "why": "the scripted lead drawn where the previous frame's A810 left him (the re-read of his word after CtSceneTick skipped): 1 px behind on the walk."
         }
       ]
@@ -49162,8 +49162,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    if (fm->seqId >= 0 && fm->seqOpen != 0) {",
-          "replace": "    if (fm->seqId >= 0) {   /* MUT: the overlay draws before the sequence is open */",
+          "find": "  if (fm->seqId >= 0 && fm->seqOpen != 0) {",
+          "replace": "  if (fm->seqId >= 0) {   /* MUT: the overlay draws before the sequence is open */",
           "why": "the title machine ticks under the op's own fade: five frames of the opening, black, then the opening again."
         }
       ]
@@ -49491,8 +49491,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "    if (!fm->battlePhase && fm->f.vm && fm->fade != 3 && !fm->coldResetHold && (fm->seqOpen <= 0 || fm->e5Tick) && (fm->gwPhase != 3 || fm->gwOpenF == fm->frameNo) && !fm->loadFadeEntry && !fm->stageExit)",
-          "replace": "    if (!fm->battlePhase && fm->f.vm)   /* MUT: every field-loop frame ticks */",
+          "find": "  if (!fm->battlePhase && fm->f.vm && fm->fade != 3 && !fm->coldResetHold && (fm->seqOpen <= 0 || fm->e5Tick) && (fm->gwPhase != 3 || fm->gwOpenF == fm->frameNo) && !fm->loadFadeEntry && !fm->stageExit)",
+          "replace": "  if (!fm->battlePhase && fm->f.vm)   /* MUT: every field-loop frame ticks */",
           "why": "the title and the loads tick: the clock runs ~2000 ahead by the world (the port before this fix) (re-aimed 2026-10-08 at the gate's new form: the entry-frame and stage-exit terms went with it)"
         }
       ],
@@ -49522,7 +49522,7 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    if (!fm->battlePhase && fm->f.vm && fm->fade != 3 && !fm->coldResetHold && (fm->seqOpen <= 0 || fm->e5Tick) && (fm->gwPhase != 3 || fm->gwOpenF == fm->frameNo) && !fm->loadFadeEntry && !fm->stageExit)",
+          "find": "  if (!fm->battlePhase && fm->f.vm && fm->fade != 3 && !fm->coldResetHold && (fm->seqOpen <= 0 || fm->e5Tick) && (fm->gwPhase != 3 || fm->gwOpenF == fm->frameNo) && !fm->loadFadeEntry && !fm->stageExit)",
           "replace": "    if (!fm->battlePhase && fm->f.vm && fm->fade != 3 && !fm->coldResetHold && (fm->seqOpen <= 0 || fm->e5Tick) && (fm->gwPhase != 3 || fm->gwOpenF == fm->frameNo) && !fm->stageExit /* MUT */)",
           "why": "C0/2848's entry frame ticks again: every seed after the first load one ahead"
         },
@@ -52463,8 +52463,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "      fm->menu.phase = 1; fm->menu.t = 1; fm->menu.screen = 0x07; fm->menu.exchOn = 3; fm->menu.exch68 = 0;   // (1: the pass before stored the 9)",
-          "replace": "      fm->menu.phase = 1; fm->menu.t = 1; fm->menu.screen = 0; fm->menu.exchOn = 0; fm->menu.exch68 = 0;   /* MUT */",
+          "find": "    fm->menu.phase = 1; fm->menu.t = 1; fm->menu.screen = 0x07; fm->menu.exchOn = 3; fm->menu.exch68 = 0;   // (1: the pass before stored the 9)",
+          "replace": "    fm->menu.phase = 1; fm->menu.t = 1; fm->menu.screen = 0; fm->menu.exchOn = 0; fm->menu.exch68 = 0;   /* MUT */",
           "why": "C2/2545-2552: `$027C = 9` is mode 5, screen $07, not the ribbon"
         }
       ]
@@ -52961,7 +52961,7 @@
         {
           "file": "src/core/world/world_map.c",
           "find": "    if (((r + 1) & 3) == 0) at += 0x2C0;",
-          "replace": "    /* MUT */",
+          "replace": "  /* MUT */",
           "why": "C6/E8A8: the next row of mode-7 chars every fourth row"
         },
         {
@@ -52979,13 +52979,13 @@
         {
           "file": "src/core/world/world_map.c",
           "find": "    across += step; down += step;",
-          "replace": "    /* MUT */",
+          "replace": "  /* MUT */",
           "why": "C6/EB23: the tilt, a step every line pair"
         },
         {
           "file": "src/core/world/world_map.c",
           "find": "    obPutW(ram + WR_HDMA_TABLE5 + 1 + 3 * h, obW(ram + WR_HDMA_TABLE5_PTRS + 2 * h));",
-          "replace": "    /* MUT */",
+          "replace": "  /* MUT */",
           "why": "C2/02F2: the NMI refreshes channel 5's table (M7D)"
         },
         {
@@ -55240,8 +55240,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "    if (fm->f.vm && CtSceneMainLoopParked(fm->f.vm)) { fm->mlHead = 0; fm->mlBody = 0; }",
-          "replace": "    /* MUT: the host's legs run through the song upload */",
+          "find": "  if (fm->f.vm && CtSceneMainLoopParked(fm->f.vm)) { fm->mlHead = 0; fm->mlBody = 0; }",
+          "replace": "  /* MUT: the host's legs run through the song upload */",
           "why": "the lead walks through `EA 08`'s upload with the drain stopped -- the frames after f227 differ"
         }
       ],
@@ -55985,8 +55985,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "        fm->camx -= fm->sprDX; fm->camy -= fm->sprDY;",
-          "replace": "        (void)0;   /* MUT */",
+          "find": "      fm->camx -= fm->sprDX; fm->camy -= fm->sprDY;",
+          "replace": "      (void)0;   /* MUT */",
           "why": "the picture's scroll is the HDMA set's word: frozen while a sound upload holds the main loop before FD/C2C1 (f203-244, HOFS 113)"
         },
         {
@@ -56886,8 +56886,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "    fm->wideW = (!fm->battlePhase && !fm->battleTest) ? hostWideW() : CAMW; fm->wideX = (fm->wideW - CAMW) / 2;",
-          "replace": "    fm->wideW = (!fm->battlePhase && !fm->battleTest) ? hostWideW() : CAMW; fm->wideX = (fm->wideW - CAMW) / 2 + 1;   /* MUT: the view one pixel off the middle */",
+          "find": "  fm->wideW = (!fm->battlePhase && !fm->battleTest) ? hostWideW() : CAMW; fm->wideX = (fm->wideW - CAMW) / 2;",
+          "replace": "  fm->wideW = (!fm->battlePhase && !fm->battleTest) ? hostWideW() : CAMW; fm->wideX = (fm->wideW - CAMW) / 2 + 1;   /* MUT: the view one pixel off the middle */",
           "why": "the widescreen mod composes the wide picture with the camera wideX = (W - 256) / 2 to the left so the 256 view sits exactly in the middle; one pixel more shifts the view inside the wide frame, so its middle 256 columns are no longer the 256 picture"
         }
       ]
@@ -57194,14 +57194,14 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    if (((g_hostInteractive && CtSettingsGet()->fillBottomLines) || fieldTallOn(fm) || fieldTallBattle(fm)) && fm->f.vm && !fm->gameOver) {",
-          "replace": "    if (((g_hostInteractive && CtSettingsGet()->fillBottomLines) || fieldTallOn(fm) || fieldTallBattle(fm)) && fm->f.vm && !fm->battlePhase && !fm->gameOver) {   /* MUT: the fights at the SNES's origin */",
+          "find": "  if (((g_hostInteractive && CtSettingsGet()->fillBottomLines) || fieldTallOn(fm) || fieldTallBattle(fm)) && fm->f.vm && !fm->gameOver) {",
+          "replace": "  if (((g_hostInteractive && CtSettingsGet()->fillBottomLines) || fieldTallOn(fm) || fieldTallBattle(fm)) && fm->f.vm && !fm->battlePhase && !fm->gameOver) {   /* MUT: the fights at the SNES's origin */",
           "why": "the fight composed at the SNES's origin while the field holds it a line lower: the picture jumps up a line as the fight begins and down as it ends (the owner's report)"
         },
         {
           "file": "src/app/field.c",
-          "find": "    fm->bRaise = fm->battlePhase ? fm->fillHold : 0;",
-          "replace": "    fm->bRaise = 0;   /* MUT: the fight's screen-placed layers not raised */",
+          "find": "  fm->bRaise = fm->battlePhase ? fm->fillHold : 0;",
+          "replace": "  fm->bRaise = 0;   /* MUT: the fight's screen-placed layers not raised */",
           "why": "the arena held a line lower but the combatants, effects and cursors drawn at the SNES's lines: the sprites jump a line against the arena at the fight's edges and sit a line high in it"
         }
       ]
@@ -58268,8 +58268,8 @@
             },
             {
               "file": "src/app/field.c",
-              "find": "        fm->lead.plane = lw[FR_LEAD_PLANE] & 3;\n      }",
-              "replace": "        { int tx = (int)fm->lead.px / 16, ty = (int)fm->lead.py / 16; if (fm->f.C.shp && tx >= 0 && ty >= 0 && tx < fm->f.C.cw && ty < fm->f.C.ch) fm->lead.plane = fm->f.C.zb[ty * fm->f.C.cw + tx] & 3; }   /* MUT: re-anchor */\n      }"
+              "find": "      fm->lead.plane = lw[FR_LEAD_PLANE] & 3;\n    }",
+              "replace": "      { int tx = (int)fm->lead.px / 16, ty = (int)fm->lead.py / 16; if (fm->f.C.shp && tx >= 0 && ty >= 0 && tx < fm->f.C.cw && ty < fm->f.C.ch) fm->lead.plane = fm->f.C.zb[ty * fm->f.C.cw + tx] & 3; }   /* MUT: re-anchor */\n    }"
             }
           ],
           "why": "the old code, both halves: the probe's $0155 from the host's pz, and pz re-derived as `zb & 3` under a scripted lead -- Crono wedged at 0704,0C7F after the meal (97 frames differ)."
@@ -58327,8 +58327,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "      if ((fm->padNew & CT_PAD_PARTY) && yx[MR_FIELD_TEXTBOX_SIDE]) yx[MR_FIELD_TEXTBOX_SIDE] ^= 0x03;",
-          "replace": "      (void)yx;   /* MUT: C0/1985's EOR #03 gone -- Y never moves the window */",
+          "find": "    if ((fm->padNew & CT_PAD_PARTY) && yx[MR_FIELD_TEXTBOX_SIDE]) yx[MR_FIELD_TEXTBOX_SIDE] ^= 0x03;",
+          "replace": "    (void)yx;   /* MUT: C0/1985's EOR #03 gone -- Y never moves the window */",
           "why": "the port before C0/1916 existed: the oracle flips $0126 at f41, the port does not -> the box projection diverges and no tbside line follows the press"
         }
       ]
@@ -58381,8 +58381,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "      if ((fm->padNew & CT_PAD_PARTY) && yx[MR_FIELD_TEXTBOX_SIDE]) yx[MR_FIELD_TEXTBOX_SIDE] ^= 0x03;",
-          "replace": "      (void)yx;   /* MUT: C0/1985's EOR #03 gone -- Y never moves the window */",
+          "find": "    if ((fm->padNew & CT_PAD_PARTY) && yx[MR_FIELD_TEXTBOX_SIDE]) yx[MR_FIELD_TEXTBOX_SIDE] ^= 0x03;",
+          "replace": "    (void)yx;   /* MUT: C0/1985's EOR #03 gone -- Y never moves the window */",
           "why": "no C0/1916 leg: the window stays at the bottom, no f40 tbside line"
         },
         {
@@ -58552,8 +58552,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "      g_objSubOn = mainPre && mcov && map->covW == map->W && map->covH == map->H;",
-          "replace": "      g_objSubOn = 0; (void)mcov;   /* MUT: sprites drawn over the mixed picture */",
+          "find": "    g_objSubOn = mainPre && mcov && map->covW == map->W && map->covH == map->H;",
+          "replace": "    g_objSubOn = 0; (void)mcov;   /* MUT: sprites drawn over the mixed picture */",
           "why": "the cathedral (header $B4: TM BG3, TS BG1 BG2 OBJ, CGADSUB $24) adds its sunbeams to every sprite under them; drawn over the mixed picture, the Naga-ette under the beam is darker than the cartridge's (f520-f720)"
         },
         {
@@ -61821,7 +61821,7 @@
         {
           "file": "src/sound/machine.c",
           "find": "    memcpy(m->t, r->t, sizeof m->t);",
-          "replace": "    /* MUT */",
+          "replace": "  /* MUT */",
           "why": "a savestate's restore point holds the timers: loaded without them the program's next tick comes elsewhere"
         }
       ]
@@ -63345,8 +63345,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "      int c = ((iw[BR_FIELD_IDLE_COUNTER] | (iw[BR_FIELD_IDLE_COUNTER + 1] << 8)) + 1) & 0x83FF;",
-          "replace": "      int c = (iw[BR_FIELD_IDLE_COUNTER] | (iw[BR_FIELD_IDLE_COUNTER + 1] << 8));   /* MUT */",
+          "find": "    int c = ((iw[BR_FIELD_IDLE_COUNTER] | (iw[BR_FIELD_IDLE_COUNTER + 1] << 8)) + 1) & 0x83FF;",
+          "replace": "    int c = (iw[BR_FIELD_IDLE_COUNTER] | (iw[BR_FIELD_IDLE_COUNTER + 1] << 8));   /* MUT */",
           "why": "C0/EC60 `LDA $0158 / INC A / AND #83FF / STA $0158`: the field frame's wait counts it"
         },
         {
@@ -64851,8 +64851,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "    if (fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->ow.mainBusy && fm->menu.phase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind) {",
-          "replace": "    static int mutLate; if (!(fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->ow.mainBusy && fm->menu.phase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind)) mutLate = 0; else if (mutLate++ == 1) {   /* MUT: a frame late, the fade object with it */",
+          "find": "  if (fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->ow.mainBusy && fm->menu.phase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind) {",
+          "replace": "  static int mutLate; if (!(fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->ow.mainBusy && fm->menu.phase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind)) mutLate = 0; else if (mutLate++ == 1) {   /* MUT: a frame late, the fade object with it */",
           "why": "the dispatch C2/23DB follows the pass that stored `$027C = 9`"
         }
       ]
@@ -65197,8 +65197,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    fm->e5Tick = fm->e5FieldWaits > 0 && fm->seqOpen > 0;",
-          "replace": "    fm->e5Tick = 0;  /* MUT */",
+          "find": "  fm->e5Tick = fm->e5FieldWaits > 0 && fm->seqOpen > 0;",
+          "replace": "  fm->e5Tick = 0;  /* MUT */",
           "why": "no tick on C0/260E's waits: the clock three short from the vortex on"
         }
       ]
@@ -65318,7 +65318,7 @@
         {
           "file": "src/core/battle/battle_formula.c",
           "find": "        battleReactiveCounterTick(h, 1);",
-          "replace": "        (void)0;   /* MUT */",
+          "replace": "      (void)0;   /* MUT */",
           "why": "the counter loop a frame after the routine's end"
         }
       ]
@@ -66472,8 +66472,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "    if (fm->fade == 1 && fm->fadeBri <= 0 && fm->pendKind) fm->fieldIrqCommit = 1;",
-          "replace": "    /* MUT: the commit's fm->frame has an IRQ */",
+          "find": "  if (fm->fade == 1 && fm->fadeBri <= 0 && fm->pendKind) fm->fieldIrqCommit = 1;",
+          "replace": "  /* MUT: the commit's fm->frame has an IRQ */",
           "why": "The commit's iteration goes straight into the load (C0/0C9A), whose `STZ $4200` lands before line 211 under the infinitely fast CPU: no IRQ on that frame (leg 95 f1766: `$051D` stays 3A)"
         }
       ]
@@ -66610,8 +66610,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "            if (both) { if (mlvl[bi] < (fm->battlePhase ? 1 : 3)) continue; g_objSubMask[i] = mlvl[bi]; g_objSubTop[i] = slvl[bi]; }",
-          "replace": "            if (both) { if (mlvl[bi] < (fm->battlePhase ? 1 : 4)) continue; g_objSubMask[i] = mlvl[bi]; g_objSubTop[i] = slvl[bi]; }   /* MUT: BG3's priority pixels only */",
+          "find": "          if (both) { if (mlvl[bi] < (fm->battlePhase ? 1 : 3)) continue; g_objSubMask[i] = mlvl[bi]; g_objSubTop[i] = slvl[bi]; }",
+          "replace": "          if (both) { if (mlvl[bi] < (fm->battlePhase ? 1 : 4)) continue; g_objSubMask[i] = mlvl[bi]; g_objSubTop[i] = slvl[bi]; }   /* MUT: BG3's priority pixels only */",
           "why": "BG1's / BG2's priority-1 pixels beat an OBJ of priority 2 or less as BG3's beat every OBJ: with BG3's alone the pillar's pixels are not mixed with the lead and the foreground covers it"
         },
         {
@@ -67163,8 +67163,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "            if (both) { if (mlvl[bi] < (fm->battlePhase ? 1 : 3)) continue; g_objSubMask[i] = mlvl[bi]; g_objSubTop[i] = slvl[bi]; }\n",
-          "replace": "            if (both) { if (mlvl[bi] < 3) continue; g_objSubMask[i] = mlvl[bi]; g_objSubTop[i] = slvl[bi]; }   /* MUT: only the BG priority-1 pixels beat a fight's sprite */\n",
+          "find": "          if (both) { if (mlvl[bi] < (fm->battlePhase ? 1 : 3)) continue; g_objSubMask[i] = mlvl[bi]; g_objSubTop[i] = slvl[bi]; }\n",
+          "replace": "          if (both) { if (mlvl[bi] < 3) continue; g_objSubMask[i] = mlvl[bi]; g_objSubTop[i] = slvl[bi]; }   /* MUT: only the BG priority-1 pixels beat a fight's sprite */\n",
           "why": "an OBJ of priority 0 is under BG1.0 / BG2.0 too (the enemy's OAM attribute is 08 on f32400 and the cartridge shows it added to the cave's pixels)"
         }
       ]
@@ -67585,8 +67585,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "      CtSceneSyncBright(fm->f.vm);                               // (C0/2829's byte is the scene's brightness)",
-          "replace": "      /* MUT: the resume's byte is not the scene's brightness */                               // (C0/2829's byte is the scene's brightness)",
+          "find": "    CtSceneSyncBright(fm->f.vm);                               // (C0/2829's byte is the scene's brightness)",
+          "replace": "    /* MUT: the resume's byte is not the scene's brightness */                               // (C0/2829's byte is the scene's brightness)",
           "why": "C0/2829's INC $19 is the brightness the next menu's entry fade (C0/0CCE) starts from"
         },
         {
@@ -70946,7 +70946,7 @@
         {
           "file": "src/core/menu/menu_item_input.c",
           "find": "    menuItemPanelPoses(wr);                         // C2/B02B-B032: each member's pose request",
-          "replace": "    /* MUT */",
+          "replace": "  /* MUT */",
           "why": "no pose request: Marle stands at 1 HP"
         }
       ]
@@ -73190,8 +73190,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "      fm->bgDirty |= CtFieldSceneSetScreenLive(fm->f.sd, CtVmHdmaAhead(CtSceneMem7E(fm->f.vm), 0x1520), CtVmHdmaAhead(CtSceneMem7E(fm->f.vm), 0x1521));",
-          "replace": "      fm->bgDirty |= CtFieldSceneSetScreenLive(fm->f.sd, CtSceneMem7E(fm->f.vm)[0x0BD7], CtSceneMem7E(fm->f.vm)[0x0BD8] /* MUT: the shadows */);",
+          "find": "    fm->bgDirty |= CtFieldSceneSetScreenLive(fm->f.sd, CtVmHdmaAhead(CtSceneMem7E(fm->f.vm), 0x1520), CtVmHdmaAhead(CtSceneMem7E(fm->f.vm), 0x1521));",
+          "replace": "    fm->bgDirty |= CtFieldSceneSetScreenLive(fm->f.sd, CtSceneMem7E(fm->f.vm)[0x0BD7], CtSceneMem7E(fm->f.vm)[0x0BD8] /* MUT: the shadows */);",
           "why": "channel 4 ships $7F:1520 / $1521"
         }
       ]
@@ -73457,8 +73457,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "        CtTextLineChars(g_fieldVram + 0x5800 + k * 0x200, g_font, fm->tbStr, fm->tbStrLen, fm->tbBufPos, fm->tbBufN);",
-          "replace": "        /* MUT: the line stays out of VRAM */",
+          "find": "      CtTextLineChars(g_fieldVram + 0x5800 + k * 0x200, g_font, fm->tbStr, fm->tbStrLen, fm->tbBufPos, fm->tbBufN);",
+          "replace": "      /* MUT: the line stays out of VRAM */",
           "why": "C0/6ECB ships the line's buffer to $5800 + line * $200: without it the glass keeps an older line (27 px)"
         },
         {
@@ -74190,8 +74190,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    fm->fieldEntry = (fm->menu.phase == 1 && fm->menu.t < 15 && !fm->inWorld && fm->f.vm != NULL);",
-          "replace": "    fm->fieldEntry = 0;   /* MUT: the frozen frame */",
+          "find": "  fm->fieldEntry = (fm->menu.phase == 1 && fm->menu.t < 15 && !fm->inWorld && fm->f.vm != NULL);",
+          "replace": "  fm->fieldEntry = 0;   /* MUT: the frozen frame */",
           "why": "the fade scales the frame the open froze: the flame walls keep their colours"
         }
       ],
@@ -74604,8 +74604,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    if (fm->fightEnd.hold > 0) { fm->mlHead = 0; fm->mlBody = 0; }",
-          "replace": "    if (0 /* MUT */) { fm->mlHead = 0; fm->mlBody = 0; }",
+          "find": "  if (fm->fightEnd.hold > 0) { fm->mlHead = 0; fm->mlBody = 0; }",
+          "replace": "  if (0 /* MUT */) { fm->mlHead = 0; fm->mlBody = 0; }",
           "why": "the host's controller runs on the return's waits: the lead walks a frame early"
         }
       ],
@@ -74747,7 +74747,7 @@
         {
           "file": "src/core/room/ct_vm.c",
           "find": "    ctFolInline(sc, n);                                 // the PCs' op B0 (C0/3002): the push / A26B / A2CE in this visit",
-          "replace": "    /* MUT */",
+          "replace": "  /* MUT */",
           "why": "the followers' conga after the pass: obj 11's op 7F draws before their rolls and walks off"
         }
       ],
@@ -76394,8 +76394,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    if (fm->fieldHeld) fm->mlBody = 0;",
-          "replace": "    /* MUT */",
+          "find": "  if (fm->fieldHeld) fm->mlBody = 0;",
+          "replace": "  /* MUT */",
           "why": "the typewriter runs through the entry fade: the text goes on to `Lapis!`"
         }
       ],
@@ -76499,8 +76499,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    if (!fm->fieldHeld && fm->menu.phase == 1 && fm->menu.t < 15 && !fm->inWorld && fm->f.vm != NULL) { fm->fieldEntry = 1; fm->fieldHeld = 1; }",
-          "replace": "    /* MUT */",
+          "find": "  if (!fm->fieldHeld && fm->menu.phase == 1 && fm->menu.t < 15 && !fm->inWorld && fm->f.vm != NULL) { fm->fieldEntry = 1; fm->fieldHeld = 1; }",
+          "replace": "  /* MUT */",
           "why": "the arm's frame draws the frozen frame: the flames' colour step a picture late"
         }
       ],
@@ -77795,8 +77795,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "        g_tallNext = fieldTallStageRows(shown, shownW);",
-          "replace": "        g_tallNext = 0;   /* MUT */",
+          "find": "      g_tallNext = fieldTallStageRows(shown, shownW);",
+          "replace": "      g_tallNext = 0;   /* MUT */",
           "why": "the stage's extra lines go with its picture to the screen (fieldTallStageRows), else the taller picture's bands stay black"
         },
         {
@@ -77819,8 +77819,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "        stageWideBegin(0, 0, NULL);                    // (the widescreen's sides and the taller picture's lines: a mod)",
-          "replace": "        ;   /* MUT */",
+          "find": "      stageWideBegin(0, 0, NULL);                    // (the widescreen's sides and the taller picture's lines: a mod)",
+          "replace": "      ;   /* MUT */",
           "why": "the gate warp draws its sides and its taller picture's lines as the other native stages do (stageWideBegin)"
         },
         {
@@ -77831,8 +77831,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "      } else if (g_seqTallW && g_seqTallW == shownW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))",
-          "replace": "      } else if (g_seqTallW && g_seqTallW == shownW && ((fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))   /* MUT */",
+          "find": "    } else if (g_seqTallW && g_seqTallW == shownW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))",
+          "replace": "    } else if (g_seqTallW && g_seqTallW == shownW && ((fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))   /* MUT */",
           "why": "the gate warp's extra lines go to the screen with its picture"
         },
         {
@@ -79598,8 +79598,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "      if (partyNew && fm->menu.phase == 0",
-          "replace": "      if (partyNew && !(CtJoypadNewWord(fm->s7, CtJoypadPort(fm->padSerial)) & CT_PAD_MENU) && fm->menu.phase == 0",
+          "find": "    if (partyNew && fm->menu.phase == 0",
+          "replace": "    if (partyNew && !(CtJoypadNewWord(fm->s7, CtJoypadPort(fm->padSerial)) & CT_PAD_MENU) && fm->menu.phase == 0",
           "why": "C0/1916 is polled before C0/1920: Party and Menu on one frame open the exchange, not the menu (save: $67)."
         },
         {
@@ -79759,8 +79759,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "    if (fm->menu.phase != MENU_PHASE_PAUSE && !exitDue) fieldFadeFrame(fm);",
-          "replace": "    fieldFadeFrame(fm);",
+          "find": "  if (fm->menu.phase != MENU_PHASE_PAUSE && !fm->exitDue) fieldFadeFrame(fm);",
+          "replace": "  fieldFadeFrame(fm);",
           "why": "C0/0C76 is not called inside C0/18D9: an exit's fade waits (door), and its commit comes after the poll (black)."
         }
       ],
@@ -79916,8 +79916,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "          if (bbr < 15 && g_frameScreen.over != 2) ",
-          "replace": "          if (bbr < 15) ",
+          "find": "        if (bbr < 15 && g_frameScreen.over != 2) ",
+          "replace": "        if (bbr < 15) ",
           "why": "a fight's sides take $2100 twice: a quarter of the light beside a half (forest)."
         }
       ],
