@@ -48,7 +48,7 @@ set(CT_SRC_ENGINE src/scene.c src/tile_ids.c src/lz.c src/assets.c src/ct_vm.c s
                   src/debug_sections.c)
 # The host's presentation: the options, the picture (SDL_Renderer / OpenGL / Vulkan), the frames between, the
 # widescreen and its art.
-set(CT_SRC_HOST src/settings.c src/present.c src/present_vk.c src/motion.c src/fieldnative.c src/hdraster.c src/artpack.c src/artmap.c src/maphd.c src/png.c src/widext.c
+set(CT_SRC_HOST src/settings.c src/present.c src/present_vk.c src/motion.c src/fieldnative.c src/hdraster.c src/artpack.c src/artmap.c src/soundpack.c src/maphd.c src/png.c src/widext.c
                 src/scene_art.c)
 # The sound machine in C (src/audio.c; disasm/notes/audio_spc_driver.md).
 set(CT_SRC_SOUND src/audio.c src/sound/driver.c src/sound/lockstep.c src/sound/machine.c src/sound/coro.c

@@ -1,4 +1,4 @@
-// artfile.h - what artpack.c (the pack's folder, its scale, its files) lends to artmap.c. For those two alone.
+// artfile.h - what artpack.c (the pack's folder, its scale, its files) lends to artmap.c and soundpack.c. For those alone.
 #ifndef CT_ARTFILE_H
 #define CT_ARTFILE_H
 #include <stdio.h>
@@ -12,5 +12,7 @@ void ctArtFolderEach(const char* path, void (*each)(void* to, const char* name),
 int ctArtIni(const char* folder, int scale);               // the scale of the pack there, or a new one's pack.ini written (0: refused, and said)
 int ctArtScaleOf(const char* folder);                      // the scale of the pack there; 0 = it is none
 const char* ctArtFolder(void);                             // the folder of the pack that is on
+int ctPackPicked(char folder[CT_ART_PATH]);                 // the folder of the pack to show ("" = none), whether it has pictures or not; returns
+                                                           // a number that changes with it and when it is picked again
 const char* ctArtDataFile(void);                           // the player's data file
 #endif

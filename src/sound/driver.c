@@ -1732,8 +1732,10 @@ static void fades(SndDrv* d) {
 
 // ---- Stopping ----
 
+static void tellMusic(SndDrv* d, char what) { if (d->host.music) d->host.music(d->host.ctx, what); }   // (driver.h SndDrvHost)
 static void stopMusic(SndDrv* d) {   // $0F17 (command F1)
   AT(0x0F17);
+  tellMusic(d, 'x');
   uint8_t a = (uint8_t)~M(D_SFX_VOICES);
   M(D_KOFF) |= a; M(D_KON) &= (uint8_t)~a;
   M(D_EON) &= (uint8_t)~a; M(D_PMON) &= (uint8_t)~a; M(D_NON) &= (uint8_t)~a;
@@ -1974,6 +1976,7 @@ static void trackInit(SndDrv* d, int x) {   // $0CF6 (straight-line: its RET is 
 // page 1's $0100-$018F to $FF00) and brought back, the music then fading in. Byte by byte, as the driver copies.
 static void songSave(SndDrv* d) {
   AT(0x13A9);
+  tellMusic(d, 's');
   M(D_SAVED) = M(D_NEXT);
   ww(d, 0x93, 0xF200); ww(d, 0x95, 0xF800);
   do {
@@ -2042,6 +2045,7 @@ static void songStart(SndDrv* d, uint16_t entry, uint8_t cmd) {
   if (entry == 0x0BD8 || entry == 0x0BE0) { songSave(d); AT(entry + 3); }
   M(D_VARIANT) = (entry == 0x0BD8 || entry == 0x0BDB) ? 0x10 : 0x20;
   AT(0x0BE6);
+  tellMusic(d, 'x');
   dsp1(d, 0x0BED, 0x5C, 0xFF);
   M(D_NEXT) = M(D_CMD + 1);
   M(D_MVOL) = M(D_CMD + 2);
@@ -2119,6 +2123,7 @@ static void songStart(SndDrv* d, uint16_t entry, uint8_t cmd) {
     M(D_VOLCHG) = 0;
   }
   AT(0x0CCD);
+  tellMusic(d, resumed ? 'r' : 'n');
   if (M(D_FLAGS2) & 0x01) {   // a new echo delay: the old buffer's wait, then the new one's
     AT(0x0CD0);
     if (M(D_FLAGS2) & 0x02) {
@@ -2910,6 +2915,11 @@ void SndDrvInit(SndDrv* d, const SndDrvHost* host) { d->host = *host; }
 // ---- The mod's view of the effects (sound/keep_music.h) ----
 uint8_t SndDrvEffectVoices(const SndDrv* d) { return d->m[D_SFX_VOICES]; }
 int SndDrvMeterOn(const SndDrv* d) { return d->m[D_FLAGS2] >> 7; }
+SndSongNow SndDrvSongNow(const SndDrv* d) {
+  const uint8_t* m = d->m;
+  SndSongNow s = { m[D_NEXT], m[D_PLAYING], (uint8_t)(m[D_FLAGS] >> 4 & 1), (uint8_t)(m[D_FLAGS] & 1), (uint16_t)(m[A_FADE] | m[A_FADE + 1] << 8) };
+  return s;
+}
 void SndDrvDropEffects(SndDrv* d) {   // what $1D4C (endTrack) leaves of an effect's track, for all of them at once
   uint8_t v = M(D_SFX_VOICES);
   M(D_SFX_VOICES) = 0;

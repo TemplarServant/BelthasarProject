@@ -8,11 +8,15 @@
 // commands that start an effect, so the whole song plays there. From the first machine only the voices the effects own are
 // taken, with an echo of their own; the sound is the sum, clamped. The first machine is still the only one the game talks
 // to: its ports, its waits and the song's marker do not change, so no frame of the game does. Off, none of this exists.
+//
+// A pack's songs (SndKeepSetFiles) are heard in place of that second machine's sound: it goes on playing the song unheard, and
+// says when the song starts, stops, is kept aside for a fight and goes on, how far it has faded, and the pause.
 #ifndef CT_SOUND_KEEP_MUSIC_H
 #define CT_SOUND_KEEP_MUSIC_H
 
 #include <stdint.h>
 
+#include "song_files.h"
 #include "sound/machine.h"
 
 typedef struct SndKeep SndKeep;
@@ -27,6 +31,16 @@ void SndKeepHold(SndKeep* k, int on);                 // m is about to hold an u
 int  SndKeepRun(SndKeep* k);                          // after m ran: the song caught up and the sound given out. 0: it fell
                                                       //   out of step (free it and start again)
 void SndKeepNewest(const SndKeep* k, int16_t* out, int n);   // the newest n samples given out (SndMachineNewest's twin)
+// The files of a pack's songs, or NULL. `voices`: 0 = the mod is on for the files alone, and a song with no file is heard as
+// the console has it. `was`: where the songs were in a mod that ended (SndKeepSongs), or NULL: a song under way begins anew.
+typedef struct SndKeepSong {
+  uint8_t song, heard;                 // $FF none; 0 the song's machine is heard, 1 the file, 2 the file's song stopped: silence
+  uint8_t kept;                        // the song kept aside ($FF none), and its place
+  uint32_t pos, keptPos, end;          // the place in the song; where it ends (CT_SONG_NEVER: it loops)
+  int32_t gain;                        // 0 to 0x10000: it goes to where the fade and the pause have it in 8 ms
+} SndKeepSong;
+void SndKeepSetFiles(SndKeep* k, const CtSongFiles* files, int voices, const SndKeepSong* was);
+SndKeepSong SndKeepSongs(const SndKeep* k);
 // The state beside m's own (SndMachineSave): `buf` is the caller's to free. Load starts from an m already loaded.
 int  SndKeepSave(SndKeep* k, uint8_t** buf, long* len);
 SndKeep* SndKeepLoad(SndMachine* m, const uint8_t* buf, long len, void (*out)(void* ctx, const int16_t* lr, int n), void* ctx);

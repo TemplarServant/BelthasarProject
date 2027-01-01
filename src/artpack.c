@@ -96,20 +96,23 @@ static int scaleOf(const char* line) {                     // a line `scale = <n
   const int v = *line == '=' ? atoi(line + 1) : 0;
   return v >= 1 && v <= 4 ? v : 0;
 }
-// The pack's scale from its pack.ini, or 0 and why the folder is none.
+static int folderHas(const char* folder, const char* part) { char p[ART_FILE]; snprintf(p, sizeof p, "%s/%s", folder, part); return pathIs(p, 1); }
+// The pack's scale from its pack.ini, or 0 and why the folder is none. A pack with no pictures needs no scale, nor the file:
+// 0, and `why` NULL.
 static int folderPackScale(const char* folder, const char** why) {
   char path[ART_FILE], ini[4096]; int scale = 0;
   *why = "it is not a folder";
   if (!pathIs(folder, 1)) return 0;
   snprintf(path, sizeof path, "%s/pack.ini", folder);
   FILE* f = fileOpen(path);
-  *why = "it has no pack.ini";
+  const int soundOnly = folderHas(folder, "music") && !folderHas(folder, "field") && !folderHas(folder, "map");
+  *why = soundOnly ? NULL : "it has no pack.ini";
   if (!f) return 0;
   ini[fread(ini, 1, sizeof ini - 1, f)] = 0;
   fclose(f);
   for (char* l = !strncmp(ini, "\xEF\xBB\xBF", 3) ? ini + 3 : ini; l; l = strpbrk(l, "\r\n"), l = l ? l + 1 : NULL)
     if (scaleOf(l)) scale = scaleOf(l);
-  *why = scale ? NULL : "its pack.ini has no line scale=1, 2, 3 or 4";
+  *why = scale || soundOnly ? NULL : "its pack.ini has no line scale=1, 2, 3 or 4";
   return scale;
 }
 // A name the options can keep (settings.c trims a line's ends) and the list can show (ImGui hides what follows ##).
@@ -156,7 +159,7 @@ static void packDrop(void) {
 static void packOpen(const char* folder) {
   packDrop();
   snprintf(s_pack.folder, sizeof s_pack.folder, "%s", folder);
-  if (folder[0] && !(s_pack.scale = folderPackScale(folder, &s_pack.why))) fprintf(stderr, "art pack: %s: %s\n", folder, s_pack.why);
+  if (folder[0] && !(s_pack.scale = folderPackScale(folder, &s_pack.why)) && s_pack.why) fprintf(stderr, "art pack: %s: %s\n", folder, s_pack.why);
 }
 static void packWanted(char want[ART_PATH]) {              // the folder of the pack to show; "" = none
   static const char* env; static int asked;
@@ -172,7 +175,15 @@ int CtArtPackSync(void) {
   if (s_pack.again || strcmp(want, s_pack.folder)) { packOpen(want); turn++; }
   return turn;
 }
-void CtArtPackAgain(void) { s_pack.again = 1; }
+static int s_picked;
+void CtArtPackAgain(void) { s_pack.again = 1; s_picked++; }
+int ctPackPicked(char folder[CT_ART_PATH]) {
+  static char was[ART_PATH]; static int turn, picked; char want[ART_PATH];
+  packWanted(want);
+  if (strcmp(want, was) || picked != s_picked) { snprintf(was, sizeof was, "%s", want); picked = s_picked; turn++; }
+  snprintf(folder, CT_ART_PATH, "%s", want);
+  return turn;
+}
 void CtArtPackTrim(void) { if (s_pack.bytes > ART_BYTES) s_pack.again = 1; }   // (full: read again as they are met)
 int CtArtPackScale(void) { return s_pack.scale; }
 static ArtSheet* packSheet(int sheet) {
@@ -377,7 +388,7 @@ static int packIni(const char* folder, int scale) {        // the scale of the p
   if (has && scale && has != scale) { fprintf(stderr, "art pack: %s is a pack at %dx: export at that scale, or to another folder\n", folder, has); return 0; }
   if (has) return has;
   snprintf(path, sizeof path, "%s/pack.ini", folder);
-  if (pathIs(path, 0)) { fprintf(stderr, "art pack: %s: %s\n", folder, why); return 0; }
+  if (pathIs(path, 0)) { fprintf(stderr, "art pack: %s: %s\n", folder, why ? why : "its pack.ini has no line scale=1, 2, 3 or 4, which pictures need"); return 0; }
   FILE* f = folderMake(folder) ? fileNew(path) : NULL;
   int ok = f && fprintf(f, "; an art pack for Belthasar: docs/ART_PACKS.md\nscale=%d\n", scale ? scale : 4) > 0;
   if (f && fclose(f)) ok = 0;
@@ -492,8 +503,8 @@ int CtArtCheck(const char* folder) {
     for (int f = 0; f < 256; f++) if (has[f]) { const CtArt* art = CtArtFrame(s, f, blob, len); if (art) checkPaint(s, f, art, blob, len); }
     sheetDrop(s);                                          // (a whole pack at 4x in full colour is gigabytes)
   }
-  const int none = s_pack.scale && !s_pack.good && !s_pack.refused && !s_check.odd && !s_check.none && !CtMapArtIn(folder);
-  const int bad = s_pack.scale ? s_pack.refused + s_check.odd + s_check.none + none : -1;
+  const int none = s_pack.scale && !s_pack.good && !s_pack.refused && !s_check.odd && !s_check.none && !CtMapArtIn(folder) && !folderHas(folder, "music");
+  const int bad = s_pack.scale ? s_pack.refused + s_check.odd + s_check.none + none : s_pack.why ? -1 : 0;
   if (s_pack.scale) printf("art pack: %s: %dx art, %d pictures good (%d in colours of their own), %d refused\n", folder, s_pack.scale, s_pack.good, s_pack.own, s_pack.refused);
   if (none) printf("art pack: no picture in it: they go in field/<sheet>/<frame>.png and map/<sheet>.png\n");
   if (s_check.odd) printf("art pack: %d the game never looks for (a sheet's folder is three digits, a picture three digits and .png). The first: %s\n", s_check.odd, s_check.oddOne);

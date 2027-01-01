@@ -1,15 +1,16 @@
-# Art packs
+# Packs
 
-An art pack is a folder of pictures that Belthasar shows in place of the game's own art. It is a mod: with no pack chosen
+A pack is a folder of pictures and songs that Belthasar shows and plays in place of the game's own. It is a mod: with no pack chosen
 nothing of it runs, and the game itself does not change with one. Today a pack can hold the **figures of the field**
 (the party, the townspeople, the enemies walking about), the **combatants of a fight**, which are the same figures, and the
-**scenery** both stand in, at up to four times the original resolution. The figures may have as many colours as you like.
+**scenery** both stand in, at up to four times the original resolution. The figures may have as many colours as you like. It can hold **songs** too ("The songs" below), with
+pictures or without.
 
 ## For players
 
 1. Put the pack's folder in a folder named `packs`, next to your `ct_settings.ini` (on Windows and Linux the game's data is
    there too; on a Mac it is `~/Library/Application Support/BelthasarProject`): `packs/<name>/pack.ini`.
-2. In the game, press F1, tab *Video*, *Art pack*, and choose it. A folder that is not listed is named below the list, with the
+2. In the game, press F1, tab *Video*, *Pack*, and choose it. A folder that is not listed is named below the list, with the
    reason (most often a folder inside the folder, from the way it was unpacked).
 
 The internal resolution is at least the pack's while one is on. A pack at 3x looks best at 3x: at 4x some of its columns
@@ -135,12 +136,37 @@ painted. `... sheet 109 row 3` exports the sheet that way, every tile in row 3 a
 - With a picture of this kind the sheet's `109.png` is not read.
 - A pixel less than half opaque is clear, any other solid: the scenery has no soft edges.
 
-A refused picture is named with its reason under *Art pack* in the options, and by `--art-check`, which also names the
+A refused picture is named with its reason under *Pack* in the options, and by `--art-check` (`--pack-check` is the same command), which also names the
 files the game never looks for (a folder `0` in place of `000`, a file `12.png`) and the pictures of frames the figure does
 not have.
 
 The exported pictures are the game's own art: they are for your work, not for passing on. A pack to share holds pictures
 you drew.
+
+## The songs
+
+```
+packs/<name>/music/<song>.wav          e.g. music/069.wav            (plays round and round)
+packs/<name>/music/<song>.once.wav     e.g. music/058.once.wav       (plays once)
+```
+
+- `<song>` is the song's number, 000 to 082, three digits. To find it, choose any pack and play until you hear the song: the options
+  say under *Pack* which number is playing, and whether it is the pack's or the game's own.
+- **A WAV file** of 8, 16, 24 or 32 bits, or 32-bit float; mono or stereo; 8,000 to 192,000 Hz. Any sound editor saves one. OGG,
+  MP3 and FLAC are not read yet. The sound is mixed at 32,040 Hz, the console's own rate, so nothing above 16 kHz is heard.
+- **The loop.** The whole file repeats, unless it has loop points of its own (a `smpl` chunk, which most editors write as "loop" or
+  "sampler loop"): then it plays from the start to the loop's end and goes back to the loop's start. Use `.once.wav` for the
+  short tunes that end (a fight won, a night at the inn): such a file never repeats.
+- **The loudness** is the file's own. When the game fades its music, lowers it, pauses it or goes back to mono, the song does the same.
+- After a fight the song goes on from where the fight cut it, as the game's does.
+- The sound effects stay the game's, and no longer take two of the music's voices while one of the pack's songs plays.
+
+The game does not know of the file: it goes on playing its own song unheard, and a scene that waits for its music waits for the
+original's. So a recording of about the same length and pace fits best where the picture follows the music (the opening, the ending),
+and a song the game sends to another part of itself by a command does not follow it: the file goes on.
+
+A pack with songs and no pictures needs no `pack.ini`. Do not pass on recordings of the game's own music, nor of anyone else's you
+have no right to share.
 
 ## How it works
 
@@ -149,6 +175,8 @@ figures of a frame take them and `src/hdraster.c` draws those on the enlarged pi
 [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), "P6, step by step". The scenery's part is `src/artmap.c` (the files) and `src/maphd.c`,
 `src/field_maphd.c` (the drawing): beside the frame the map is composed again at the pack's scale, by the steps the frame
 took, once with the pack's art and once with the game's; where the finished frame still shows the second, the enlarged
-picture takes the first. `tools/artmap_check.py` is its check. `tools/artpack_check.py` is the check:
+picture takes the first. `tools/artmap_check.py` is its check. The songs: `src/soundpack.c` reads the files, and `src/sound/keep_music.c` puts
+them in place of the second sound machine, which plays the game's song beside the one the game talks to (`tools/song_pack_check.py`,
+`ct.exe --keepmusic files`). `tools/artpack_check.py` is the check of the figures:
 a pack of the game's own art has to give the plain game's picture, saved in either way; a pack of random pixels has to land
 each of them in its place; colours of their own, clear parts and changed palettes are held to the rules above.

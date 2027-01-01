@@ -62282,6 +62282,231 @@
       ]
     },
     {
+      "name": "song-pack-follows-the-song",
+      "tier": "quick",
+      "argv": [
+        "build/ct.exe",
+        "--keepmusic",
+        "files"
+      ],
+      "env": {
+        "CT_AUDIO_SPC": "machine"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "keepmusic: files: song 15 starts: song 15, 28228 samples from 0 to 28227, 0 breaks; at the end 100% loud",
+        "keepmusic: files: asked for again: song 15, 32060 samples from 28228 (right after the last) to 60287, 0 breaks; at the end 100% loud",
+        "keepmusic: files: paused: song 15, 274 samples from 60288 (right after the last) to 60561, 0 breaks; at the end 0% loud",
+        "keepmusic: files: goes on: song 15, 32029 samples from 60562 (right after the last) to 92590, 0 breaks; at the end 100% loud",
+        "keepmusic: files: a fight, no file: the console's own sound in 120 of 120 frames",
+        "keepmusic: files: back: song 15, 45761 samples from 92601 to 138361, 0 breaks; at the end 100% loud",
+        "keepmusic: files: half as loud: song 15, 32085 samples from 138362 (right after the last) to 170446, 0 breaks; at the end 50% loud",
+        "keepmusic: files: loud again: song 15, 32058 samples from 170447 (right after the last) to 202504, 0 breaks; at the end 100% loud",
+        "keepmusic: files: another pack: song 15, 32048 samples from 0 to 32047, 0 breaks; at the end 100% loud",
+        "keepmusic: files: stopped: song 15, 270 samples from 32048 (right after the last) to 32317, 0 breaks; at the end 0% loud",
+        "keepmusic: files: song 3A, which ends: song 3A, 200000 samples from 0 to 199999, 0 breaks; at the end 0% loud",
+        "keepmusic: files: song 3C once: song 3C, 90000 samples from 0 to 89999, 0 breaks; at the end 0% loud",
+        "keepmusic: files: a tone of 4000 Hz at the speakers' rate: noise under -30 dB",
+        "keepmusic: files: 78 effects, 0 savestates, the game's sound machine identical"
+      ],
+      "pin": [
+        "^keepmusic: "
+      ],
+      "timeout_s": 60,
+      "notes": "A pack's songs (src/song_files.h) followed through a start, the same song asked for again, a pause, a fight and back, a fade, another pack, a stop, a song of the game's that ends and a file played once: where in its file each step has the song, and how loud; random effects over it; the game's sound machine (RAM, ports, cycles) beside one with no pack. Mod only. 2027-01-01.",
+      "mutations": [
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "{ fileStart(k, song, f->keptPos); f->kept = 0xFF; }",
+          "replace": "{ fileStart(k, song, 0); /* MUT */ }",
+          "why": "a song comes back from a fight at its beginning"
+        },
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "  if (again) { s->held = 0; return; }\n",
+          "replace": "",
+          "why": "the CPU's repeated stores reach the song's machine as another command: it loses its step"
+        },
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "return k->s.f.heard == 2 || now->paused ? 0 :",
+          "replace": "return k->s.f.heard == 2 ? 0 :",
+          "why": "a pause does not stop the file"
+        },
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "  if (f->end == CT_SONG_NEVER && f->heard == 1 && !now.playing) f->end = k->files->passEnd(f->pos);",
+          "replace": "  /* MUT */",
+          "why": "a file goes round for ever after the game's jingle ended"
+        },
+        {
+          "file": "src/audio.c",
+          "find": "  if (a->songs) {\n    int16_t x",
+          "replace": "  if (0) { /* MUT */\n    int16_t x",
+          "why": "the recording reaches the speakers by the nearest sample"
+        }
+      ]
+    },
+    {
+      "name": "song-pack-through-savestates",
+      "tier": "quick",
+      "argv": [
+        "build/ct.exe",
+        "--keepmusic",
+        "files",
+        "save=7"
+      ],
+      "env": {
+        "CT_AUDIO_SPC": "machine"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "keepmusic: files: song 15 starts: song 15, 44847 samples from 0 to 44846, 0 breaks; at the end 100% loud",
+        "keepmusic: files: asked for again: song 15, 32080 samples from 44847 (right after the last) to 76926, 0 breaks; at the end 100% loud",
+        "keepmusic: files: paused: song 15, 274 samples from 76927 (right after the last) to 77200, 0 breaks; at the end 0% loud",
+        "keepmusic: files: goes on: song 15, 32030 samples from 77201 (right after the last) to 109230, 0 breaks; at the end 100% loud",
+        "keepmusic: files: a fight, no file: the console's own sound in 120 of 120 frames",
+        "keepmusic: files: back: song 15, 61351 samples from 109241 to 170591, 0 breaks; at the end 100% loud",
+        "keepmusic: files: half as loud: song 15, 32089 samples from 170592 (right after the last) to 202680, 0 breaks; at the end 50% loud",
+        "keepmusic: files: loud again: song 15, 32070 samples from 202681 (right after the last) to 234750, 0 breaks; at the end 100% loud",
+        "keepmusic: files: another pack: song 15, 32045 samples from 0 to 32044, 0 breaks; at the end 100% loud",
+        "keepmusic: files: stopped: song 15, 270 samples from 32045 (right after the last) to 32314, 0 breaks; at the end 0% loud",
+        "keepmusic: files: song 3A, which ends: song 3A, 200000 samples from 0 to 199999, 0 breaks; at the end 0% loud",
+        "keepmusic: files: song 3C once: song 3C, 90000 samples from 0 to 89999, 0 breaks; at the end 0% loud",
+        "keepmusic: files: a tone of 4000 Hz at the speakers' rate: noise under -30 dB",
+        "keepmusic: files: 78 effects, 436 savestates, the game's sound machine identical"
+      ],
+      "pin": [
+        "^keepmusic: "
+      ],
+      "timeout_s": 60,
+      "notes": "song-pack-follows-the-song with the state saved and loaded back every 7 frames: no place in a file is lost or heard twice. 2027-01-01.",
+      "mutations": [
+        {
+          "file": "src/audio.c",
+          "find": "if (a->keep) { a->songAt = SndKeepSongs(a->keep); a->songAtKnown = 1; }",
+          "replace": "/* MUT */",
+          "why": "a loaded state starts the song anew"
+        },
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "  if (!k->song->d.taking && was && was->song == now.song && was->heard)",
+          "replace": "  if (!k->song->d.taking && now.playing && was && was->song == now.song && was->heard)",
+          "why": "a file that outlasts the game's jingle is cut by a loaded state"
+        }
+      ]
+    },
+    {
+      "name": "song-pack-files-are-read-or-refused",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/song_pack_check.py",
+        "files"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "tools/song_pack_check.py"
+      ],
+      "expect": [
+        "song-pack: files: sound pack: music/002.wav refused: the song has another file",
+        "song-pack: files: sound pack: music/004.wav refused: its loop does not fit it, or is shorter than a tenth of a second",
+        "song-pack: files: sound pack: music/005.wav refused: its rate is not between 8 and 192 kHz",
+        "song-pack: files: sound pack: music/006.wav refused: it is shorter than a tenth of a second",
+        "song-pack: files: sound pack: music/010.wav refused: not a WAV file",
+        "song-pack: files: sound pack: music/011.ogg refused: songs are WAV files: save it as one",
+        "song-pack: files: sound pack: music/012.wav refused: a compressed or unusual WAV: save it as 16-bit PCM",
+        "song-pack: files: sound pack: music/013.wav refused: it has more than two channels",
+        "song-pack: files: sound pack: music/083.wav refused: the game has songs 000 to 082",
+        "song-pack: files: sound pack: music/7.wav refused: the game never looks for it: a song's file is three digits and .wav, or .once.wav",
+        "song-pack: files: sound pack: pack: 5 songs good, 10 refused",
+        "song-pack: files: sound pack: song 000: 1.0 seconds, 44100 Hz, loops whole",
+        "song-pack: files: sound pack: song 001: 5.5 seconds, 8000 Hz, loops whole",
+        "song-pack: files: sound pack: song 002: 0.2 seconds, 192000 Hz, played once",
+        "song-pack: files: sound pack: song 003: 0.9 seconds, 48000 Hz, its own loop",
+        "song-pack: files: sound pack: song 014: 0.5 seconds, 44100 Hz, loops whole",
+        "song-pack: files: exit 1"
+      ],
+      "pin": [
+        "^song-pack: "
+      ],
+      "timeout_s": 60,
+      "notes": "The WAV files a pack may hold, by --pack-check: the kinds that play, the ones refused with the reason a player reads, and a pack of songs alone, which needs no pack.ini. 2027-01-01.",
+      "mutations": [
+        {
+          "file": "src/soundpack.c",
+          "find": "from > to || to >= w->frames || to - from < LOOP_MIN",
+          "replace": "from > to || to - from < LOOP_MIN",
+          "why": "a loop past the file's end is taken"
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "*why = soundOnly ? NULL : \"it has no pack.ini\";",
+          "replace": "*why = \"it has no pack.ini\";",
+          "why": "a pack of songs alone is no pack"
+        },
+        {
+          "file": "src/soundpack.c",
+          "find": "if (s_snd.song[id].name[0]) { songRefused(name, \"the song has another file\"); return; }",
+          "replace": "",
+          "why": "two files of one song: the last one wins, unsaid"
+        }
+      ]
+    },
+    {
+      "name": "song-pack-tones-in-the-game",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/song_pack_check.py",
+        "game"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "tools/song_pack_check.py"
+      ],
+      "expect": [
+        "song-pack: game: 44100-16: a tone of 1000 Hz 100% and 100% as loud as its file, noise under -60 dB",
+        "song-pack: game: 48000-24: a tone of 3000 Hz 100% and 100% as loud as its file, noise under -60 dB",
+        "song-pack: game: 22050-8: a tone of 1000 Hz 100% and 100% as loud as its file, noise under -40 dB",
+        "song-pack: game: 96000-f32: a tone of 9000 Hz 100% and 100% as loud as its file, noise under -60 dB",
+        "song-pack: game: 32040-16: a tone of 1000 Hz 100% and 100% as loud as its file, noise under -60 dB",
+        "song-pack: game: 48000-20kHz: at most 1 of 32767",
+        "song-pack: game: the pictures and the game's sound machine are the plain run's"
+      ],
+      "pin": [
+        "^song-pack: "
+      ],
+      "timeout_s": 180,
+      "notes": "Belthasar with tones in place of every song, files of five rates and four kinds of sample that loop: pitch, loudness and noise of what is mixed, through the loop; a tone the sound processor's rate cannot carry is gone; the pictures and the game's own sound machine are those of a run with no pack. 2027-01-01.",
+      "mutations": [
+        {
+          "file": "src/soundpack.c",
+          "find": "cut = slow * 0.95",
+          "replace": "cut = 1.0",
+          "why": "what the rate cannot carry comes back as noise"
+        },
+        {
+          "file": "src/soundpack.c",
+          "find": "at = (int64_t)i - (half - 1) + t; const float k = a[t] + (b[t] - a[t]) * q;",
+          "replace": "at = (int64_t)i - (half - 1) + t; const float k = a[t];",
+          "why": "the places between two kernels are not drawn between them"
+        },
+        {
+          "file": "src/soundpack.c",
+          "find": "w->loopFrom = from; w->loopTo = to + 1;",
+          "replace": "w->loopFrom = from; w->loopTo = to - 40;",
+          "why": "the loop's end is not where the file says"
+        }
+      ]
+    },
+    {
       "name": "keep-music-both-mods-over-the-attract",
       "tier": "full",
       "argv": [

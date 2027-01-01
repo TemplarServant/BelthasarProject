@@ -28,6 +28,8 @@ typedef struct SndDrvHost {
   void    (*control)(void* ctx, uint8_t reg, uint8_t val);     // $F1 (timers, port clears, the boot ROM), $FA-$FC
   void    (*ramWrite)(void* ctx, uint16_t adr, uint8_t val);   // a store the S-DSP may read, before it lands
   void    (*stuck)(void* ctx);                                 // the program cannot go on (an IPL jump elsewhere)
+  void    (*music)(void* ctx, char what);                      // NULL, or told of the song ($BC): 'x' it stops, 's' its state is kept
+                                                               //   aside, 'n' it starts, 'r' it goes on from the kept state. No cycle.
 } SndDrvHost;
 
 // The SPC700's time: the cycle the next instruction starts on and its address; the marks walk the code with the cost
@@ -79,5 +81,9 @@ void     SndDrvProgram(SndDrv* d);
 uint8_t  SndDrvEffectVoices(const SndDrv* d);
 void     SndDrvDropEffects(SndDrv* d);
 int      SndDrvMeterOn(const SndDrv* d);   // command FF 01: the ports carry the voices' levels, not answers
+// The song as the program has it, for the same mod with a pack's songs: its id ($FF none), whether a track of it plays, the
+// pause, mono, and the music's fade (0 to $FF00).
+typedef struct SndSongNow { uint8_t song, playing, paused, mono; uint16_t fade; } SndSongNow;
+SndSongNow SndDrvSongNow(const SndDrv* d);
 
 #endif

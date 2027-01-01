@@ -11,7 +11,7 @@
                                  // its twins), then reads the ports that came with it, a few instructions on
 #define KEEP_WAIT  1024000       // cycles a store waits for the song's machine to answer the one before (a second)
 
-#define KEEP_STATE_VERSION 1      // written before KeepState with its size: count it up when a field changes its meaning
+#define KEEP_STATE_VERSION 2      // written before KeepState with its size: count it up when a field changes its meaning
 typedef struct KeepState {       // what a savestate keeps, beside the song's machine
   CtMixer fx;                    // the effects' own echo and volumes: the first machine's S-DSP registers, its own echo memory
   uint8_t owner;                 // voices whose sound now is an effect's
@@ -19,10 +19,12 @@ typedef struct KeepState {       // what a savestate keeps, beside the song's ma
   uint8_t hold[4], held;         // the CPU's stores to ports 1-3 waiting for port 0's
   uint8_t dropped;               // an effect's command was left out: what the first machine answers it is not waited for
   uint8_t given;                 // the last store to port 0 both machines got
+  uint8_t with[4], asked;        // ...the ports 1-3 that came with it; the first machine has not answered it yet
   int     answer;                // the first machine's last store to port 0 since the CPU's last one (-1 none)
   uint64_t answerAt;             // ...and the cycle it first stored it
   uint64_t seenAt[256];          // the song's machine's stores to port 0 since the last one given to it: the cycle after the first of each (0 none)
   uint32_t nSong, nFx;           // samples made and not yet given out (one of the two is 0 after SndKeepRun)
+  SndKeepSong f;                 // a pack's songs (SndKeepSetFiles)
 } KeepState;
 
 struct SndKeep {
@@ -31,6 +33,8 @@ struct SndKeep {
   KeepState s;
   uint8_t echo[KEEP_ARAM];         // fx's sound RAM: only the echo reads and writes it
   int16_t songBuf[KEEP_AHEAD * 2], fxBuf[KEEP_AHEAD * 2], conBuf[KEEP_AHEAD * 2];
+  uint8_t ofFile[KEEP_AHEAD];    // songBuf's sample is a file's
+  const CtSongFiles* files; int voices;
   int16_t newest[1024 * 2]; uint32_t newestPos;
   int lost;                      // the two are out of step
   void (*out)(void*, const int16_t*, int); void* outCtx;
@@ -56,7 +60,7 @@ static void onGame(void* c, char kind, uint8_t a, uint8_t v, uint64_t io) {
     // Outside an upload only the echo of the store both machines got is an answer to it. The other values are the first
     // machine's alone: the tick's 00 ($02DD), and an effect's command, answered as it is queued ($0892) and again as it runs
     // -- after the song's store, when the game asks for a song right behind an effect.
-    if (k->m->d.taking || v == k->s.given) { if (k->s.answer != v) k->s.answerAt = io; k->s.answer = v; }
+    if (k->m->d.taking || v == k->s.given) { if (k->s.answer != v) k->s.answerAt = io; k->s.answer = v; if (v == k->s.given) k->s.asked = 0; }
   }
   if (k->mObs) k->mObs(k->mObsCtx, kind, a, v, io);
 }
@@ -92,12 +96,64 @@ static void onSong(void* c, char kind, uint8_t a, uint8_t v, uint64_t io) {
   if (kind == 'P' && a == 0 && !k->s.seenAt[v]) k->s.seenAt[v] = io + 1;
   if (k->notes) k->notes(k->notesCtx, kind, a, v, io);
 }
+// ---- a pack's songs (song_files.h): heard in place of the song's machine, which goes on playing unheard ----
+static int32_t fileLevel(const SndKeep* k, const SndSongNow* now) {   // where its loudness goes: the fade's, 0 in a pause and after a stop
+  return k->s.f.heard == 2 || now->paused ? 0 : now->fade >= 0xFF00 ? 0x10000 : (int32_t)now->fade * 0x100 / 0xFF;
+}
+static void fileStart(SndKeep* k, int song, uint32_t pos) {
+  SndKeepSong* f = &k->s.f; const SndSongNow now = SndDrvSongNow(&k->song->d);
+  f->song = (uint8_t)song; f->pos = pos; f->end = CT_SONG_NEVER;
+  f->heard = song != 0xFF && k->files->open(song);
+  if (f->heard && k->files->once()) f->end = k->files->passEnd(0);
+  f->gain = fileLevel(k, &now);
+}
+static void onMusic(void* c, char what) {              // the song's machine tells (driver.h SndDrvHost)
+  SndKeep* k = (SndKeep*)c; SndKeepSong* f = &k->s.f;
+  const int song = SndDrvSongNow(&k->song->d).song;
+  if (!k->files) return;
+  if (what == 's') { f->kept = f->song; f->keptPos = f->pos; }
+  else if (what == 'x') { if (f->heard) f->heard = 2; }
+  else if (what == 'r' && f->kept == song) { fileStart(k, song, f->keptPos); f->kept = 0xFF; }
+  else fileStart(k, song, 0);
+}
+static void fileSample(SndKeep* k, int16_t o[2]) {
+  SndKeepSong* f = &k->s.f; const SndSongNow now = SndDrvSongNow(&k->song->d);
+  const int32_t to = fileLevel(k, &now);
+  f->gain = f->gain < to ? (to - f->gain > 0x100 ? f->gain + 0x100 : to) : f->gain - to > 0x100 ? f->gain - 0x100 : to;
+  o[0] = o[1] = 0;
+  if ((!f->gain && (now.paused || f->heard == 2)) || f->pos >= f->end) return;
+  if (f->end == CT_SONG_NEVER && f->heard == 1 && !now.playing) f->end = k->files->passEnd(f->pos);   // (the game's ended by itself)
+  if (!k->files->at(f->pos++, o)) { f->heard = 0; return; }
+  if (now.mono) o[0] = o[1] = (int16_t)((o[0] + o[1]) / 2);
+  for (int c = 0; c < 2; c++) o[c] = (int16_t)((int64_t)o[c] * f->gain / 0x10000);
+}
 static void songSamples(void* c, const int16_t* lr, int n) {
   SndKeep* k = (SndKeep*)c;
   if (k->s.nSong + (uint32_t)n > KEEP_AHEAD) { k->lost = 1; return; }
-  memcpy(k->songBuf + k->s.nSong * 2, lr, (size_t)n * 4);
-  k->s.nSong += (uint32_t)n;
+  for (int i = 0; i < n; i++, k->s.nSong++) {
+    int16_t* o = k->songBuf + k->s.nSong * 2;
+    if (k->files && k->s.f.heard) fileSample(k, o);
+    k->ofFile[k->s.nSong] = k->files && k->s.f.heard;  // (a file that cannot be read any more: the game's from this sample on)
+    if (!k->ofFile[k->s.nSong]) { o[0] = lr[i * 2]; o[1] = lr[i * 2 + 1]; }
+  }
 }
+static void songHook(SndKeep* k) {                     // (a sample at a time: each is of the song as it is at that moment)
+  SndMachineSetSink(k->song, songSamples, k);
+  k->song->sinkPerSample = k->files != NULL;
+  k->song->music = k->files ? onMusic : NULL; k->song->musicCtx = k;
+}
+void SndKeepSetFiles(SndKeep* k, const CtSongFiles* files, int voices, const SndKeepSong* was) {
+  const SndSongNow now = SndDrvSongNow(&k->song->d);
+  if (was) k->s.f = *was;
+  k->files = files; k->voices = voices;
+  songHook(k);
+  if (!files) { k->s.f.heard = 0; k->s.f.song = k->s.f.kept = 0xFF; return; }
+  if (!k->song->d.taking && was && was->song == now.song && was->heard) k->s.f.heard = (uint8_t)files->open(now.song);   // (one that ended, too: its file may go on)
+  else if (k->song->d.taking || !now.playing) k->s.f.song = 0xFF, k->s.f.heard = 0;   // (none, or one about to start: it will say so)
+  else fileStart(k, now.song, 0);
+}
+SndKeepSong SndKeepSongs(const SndKeep* k) { return k->s.f; }
+
 static void songTo(SndKeep* k, uint64_t cyc) {
   uint64_t at = SndMachineCycles(k->song);
   if (at < cyc) SndMachineRun(k->song, (int)(cyc - at));
@@ -112,6 +168,11 @@ void SndKeepPort(SndKeep* k, int port, uint8_t v) {
   if (port) { s->hold[port] = v; s->held |= (uint8_t)(1 << port); return; }   // (the driver looks at them after port 0)
   if ((v == 0x18 || v == 0x19) && !k->m->d.taking) { s->held = 0; s->dropped = 1; return; }   // an effect starts: not here
   songTo(k, SndMachineCycles(k->m));
+  // The CPU makes its four stores again when no answer came in time (C7/0635). The first machine, busy with an effect, has
+  // not read them; the song's may have, and would take the second ones for another command.
+  int again = s->asked && v == s->given;
+  for (int p = 1; p < 4; p++) again = again && (!(s->held & (1 << p)) || s->hold[p] == s->with[p]);
+  if (again) { s->held = 0; return; }
   for (int w = 0; s->answer >= 0 && !s->seenAt[s->answer] && !k->lost; w += 16) {
     if (w >= KEEP_WAIT) k->lost = 1;
     else SndMachineRun(k->song, 16);
@@ -122,10 +183,10 @@ void SndKeepPort(SndKeep* k, int port, uint8_t v) {
     uint64_t gap = SndMachineCycles(k->m) - s->answerAt;
     songTo(k, s->seenAt[s->answer] + (gap < KEEP_SETTLE ? gap : KEEP_SETTLE));
   }
-  for (int p = 3; p; p--) if (s->held & (1 << p)) SndMachinePortWrite(k->song, p, s->hold[p]);
+  for (int p = 3; p; p--) if (s->held & (1 << p)) { SndMachinePortWrite(k->song, p, s->hold[p]); s->with[p] = s->hold[p]; }
   SndMachinePortWrite(k->song, 0, v);
   memset(s->seenAt, 0, sizeof s->seenAt);
-  s->held = 0; s->dropped = 0; s->answer = -1; s->given = v;
+  s->held = 0; s->dropped = 0; s->answer = -1; s->given = v; s->asked = 1;
 }
 
 // The song's machine holds from its own first poll of the upload to its own end of it, a little beside m's: turned off here
@@ -143,8 +204,9 @@ int SndKeepRun(SndKeep* k) {
   uint32_t n = s->nSong < s->nFx ? s->nSong : s->nFx;
   for (uint32_t i = 0; i < n; i++) {
     int16_t o[2];
+    const int parts = k->voices || k->ofFile[i];
     for (int c = 0; c < 2; c++) {
-      o[c] = (int16_t)clamp16(k->songBuf[i * 2 + c] + k->fxBuf[i * 2 + c]);
+      o[c] = parts ? (int16_t)clamp16(k->songBuf[i * 2 + c] + k->fxBuf[i * 2 + c]) : k->conBuf[i * 2 + c];
       k->newest[(k->newestPos & 0x3FF) * 2 + c] = o[c];
     }
     k->newestPos++;
@@ -153,6 +215,7 @@ int SndKeepRun(SndKeep* k) {
   }
   s->nSong -= n; s->nFx -= n;
   memmove(k->songBuf, k->songBuf + n * 2, (size_t)s->nSong * 4);
+  memmove(k->ofFile, k->ofFile + n, (size_t)s->nSong);
   memmove(k->fxBuf, k->fxBuf + n * 2, (size_t)s->nFx * 4);
   memmove(k->conBuf, k->conBuf + n * 2, (size_t)s->nFx * 4);
   return !k->lost;
@@ -169,6 +232,7 @@ static SndKeep* keepAlloc(SndMachine* m, void (*out)(void*, const int16_t*, int)
   SndKeep* k = (SndKeep*)calloc(1, sizeof *k);
   if (!k) return NULL;
   k->m = m; k->out = out; k->outCtx = ctx;
+  k->voices = 1; k->s.f.song = k->s.f.kept = 0xFF;
   k->song = SndMachineNew(m->d.clk.tim);
   if (!k->song) { free(k); return NULL; }
   return k;
@@ -176,7 +240,7 @@ static SndKeep* keepAlloc(SndMachine* m, void (*out)(void*, const int16_t*, int)
 static void keepHook(SndKeep* k) {
   SndMachine* m = k->m;
   k->s.fx.aram = k->echo;
-  SndMachineSetSink(k->song, songSamples, k);
+  songHook(k);
   SndMachineSetObserver(k->song, onSong, k);
   SndMachineNewest(m, k->newest, 1024);
   k->mSink = m->sink; k->mSinkCtx = m->sinkCtx; k->mPerSample = m->sinkPerSample;
@@ -232,22 +296,25 @@ void SndKeepFree(SndKeep* k) {
   free(k);
 }
 
-// The part of a savestate: the version, KeepState's size, KeepState, the echo's memory, the samples waiting, the song's machine.
+// The part of a savestate: the version, KeepState's size, KeepState, the echo's memory, the samples waiting (the song's, whose
+// they are, the effects', the console's), the song's machine.
 #define KEEP_HEAD 8
 long SndKeepAnswerAt(void) { return KEEP_HEAD + (long)offsetof(KeepState, answer); }
 int SndKeepSave(SndKeep* k, uint8_t** buf, long* len) {
   uint8_t* sb = NULL; long sn = 0;
   if (!SndMachineSave(k->song, &sb, &sn)) return 0;
-  long na = (long)(k->s.nSong * 4), nf = (long)(k->s.nFx * 4);
+  long na = (long)(k->s.nSong * 4), no = (long)k->s.nSong, nf = (long)(k->s.nFx * 4);
   const uint32_t head[2] = { KEEP_STATE_VERSION, (uint32_t)sizeof(KeepState) };
-  long n = KEEP_HEAD + (long)sizeof(KeepState) + KEEP_ARAM + na + nf + sn;
+  long n = KEEP_HEAD + (long)sizeof(KeepState) + KEEP_ARAM + na + no + nf * 2 + sn;
   uint8_t* b = (uint8_t*)malloc((size_t)n), *p = b;
   if (!b) { free(sb); return 0; }
   memcpy(p, head, KEEP_HEAD); p += KEEP_HEAD;
   memcpy(p, &k->s, sizeof(KeepState)); p += sizeof(KeepState);
   memcpy(p, k->echo, KEEP_ARAM); p += KEEP_ARAM;
   memcpy(p, k->songBuf, (size_t)na); p += na;
+  memcpy(p, k->ofFile, (size_t)no); p += no;
   memcpy(p, k->fxBuf, (size_t)nf); p += nf;
+  memcpy(p, k->conBuf, (size_t)nf); p += nf;
   memcpy(p, sb, (size_t)sn);
   free(sb);
   *buf = b; *len = n;
@@ -263,11 +330,13 @@ SndKeep* SndKeepLoad(SndMachine* m, const uint8_t* buf, long len, void (*out)(vo
   const uint8_t* p = buf + KEEP_HEAD;
   memcpy(&k->s, p, sizeof(KeepState)); p += sizeof(KeepState);
   memcpy(k->echo, p, KEEP_ARAM); p += KEEP_ARAM;
-  long na = (long)k->s.nSong * 4, nf = (long)k->s.nFx * 4, left = len - (long)(p - buf);
-  if (k->s.answer < -1 || k->s.answer > 255 || k->s.nSong > KEEP_AHEAD || k->s.nFx > KEEP_AHEAD || na + nf > left) { SndMachineFree(k->song); free(k); return NULL; }
+  long na = (long)k->s.nSong * 4, no = (long)k->s.nSong, nf = (long)k->s.nFx * 4, left = len - (long)(p - buf);
+  if (k->s.answer < -1 || k->s.answer > 255 || k->s.nSong > KEEP_AHEAD || k->s.nFx > KEEP_AHEAD || na + no + nf * 2 > left) { SndMachineFree(k->song); free(k); return NULL; }
   memcpy(k->songBuf, p, (size_t)na); p += na;
+  memcpy(k->ofFile, p, (size_t)no); p += no;
   memcpy(k->fxBuf, p, (size_t)nf); p += nf;
-  if (!SndMachineLoad(k->song, p, left - na - nf)) { SndMachineFree(k->song); free(k); return NULL; }
+  memcpy(k->conBuf, p, (size_t)nf); p += nf;
+  if (!SndMachineLoad(k->song, p, left - na - no - nf * 2)) { SndMachineFree(k->song); free(k); return NULL; }
   keepHook(k);
   return k;
 }

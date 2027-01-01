@@ -76,6 +76,10 @@ struct CtAudio {
   SndMachine* mach;                  // the sound machine in C (sound/machine.h): the game's (CT_AUDIO_SPC=machine)
   int spc;                           // SPC_REF / SPC_MACHINE / SPC_BOTH (the lockstep: both, the game hears the reference)
   SndKeep* keep;                     // the mod "the music keeps its voices" (sound/keep_music.h): running beside `mach`, or NULL
+  int keepVoices;                    //   ...asked for; it runs for a pack's songs too (CtAudioSetSongs):
+  const CtSongFiles* songs; int songsTurn, songsSet;   //   the files, which pack's they are, and `keep` has them
+  SndKeepSong songAt; int songAtKnown;   //   where they were in a `keep` that lost its step or came from a state
+  int16_t outLast[3 * 2];            // the frame before's last samples (CtAudioSamples, with a pack's songs)
   int machPending;                   // the machine takes over at the vendored core's next $0299 (a seeded or loaded state)
   int   ready;
   double cycleCarry;                 // fractional APU cycles across frames; a clocked JSL's SPC time is DEBITED here
@@ -193,7 +197,7 @@ static int refRun(CtAudio* a, int cycles, int toLoop) {   // toLoop: stop at $02
   }
   return ran;
 }
-static void keepStop(CtAudio* a) { SndKeepFree(a->keep); a->keep = NULL; }   // (the machine's own sound again)
+static void keepStop(CtAudio* a) { SndKeepFree(a->keep); a->keep = NULL; a->songsSet = 0; }   // (the machine's own sound again)
 static int tapeRoom(CtAudio* a, int cycles);   // (the cartridge's clock, below: the SPC never passes a store not yet made)
 static int apuRun(CtAudio* a, int cycles) {
   int ran;
@@ -209,8 +213,9 @@ static int apuRun(CtAudio* a, int cycles) {
       a->machPending = 0;
     }
     ran += SndMachineRun(a->mach, cycles - ran);
-    if (a->keep && !SndKeepRun(a->keep)) {              // (out of step: CtAudioSetKeepMusic starts it again)
+    if (a->keep && !SndKeepRun(a->keep)) {              // (out of step: keepWanted starts it again)
       fprintf(stderr, "[audio] the song's own machine lost its step at cycle %llu\n", (unsigned long long)SndMachineCycles(a->mach));
+      a->songAt = SndKeepSongs(a->keep); a->songAtKnown = 1;
       keepStop(a);
     }
   } else {
@@ -2091,6 +2096,21 @@ void CtAudioSamples(CtAudio* a, int16_t* out, int samples) {
     if (pcm) { int16_t pf[534 * 2];
                for (int i = 0; i < 534; i++) { int r = (int)((i + 0.5) * take / 534.0); pf[i * 2] = fr[r * 2]; pf[i * 2 + 1] = fr[r * 2 + 1]; }
                fwrite(pf, sizeof pf, 1, pcm); fflush(pcm); } }
+  // With a pack's songs the samples between are a curve through the four around them (a recording has the treble that the nearest
+  // sample turns into noise), 62 us later: the frame's first ones need the last of the one before.
+  if (a->songs) {
+    int16_t x[(3 + 536) * 2];
+    memcpy(x, a->outLast, sizeof a->outLast); memcpy(x + 6, fr, (size_t)take * 4); memcpy(a->outLast, x + take * 2, sizeof a->outLast);
+    for (int i = 0; i < samples; i++) {
+      const double at = (double)i * take / samples; const int k = (int)at; const double t = at - k;
+      for (int c = 0; c < 2; c++) {
+        const double p0 = x[k * 2 + c], p1 = x[k * 2 + 2 + c], p2 = x[k * 2 + 4 + c], p3 = x[k * 2 + 6 + c];
+        const double v = p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
+        out[i * 2 + c] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v < 0 ? v - 0.5 : v + 0.5);
+      }
+    }
+    return;
+  }
   double adder = (double)take / samples, location = 0.0;
   for (int i = 0; i < samples; i++) {
     int r = (int)location; if (r > take - 1) r = take - 1;
@@ -2152,12 +2172,33 @@ static void keepTapOn(CtAudio* a) {
   if (f == (FILE*)1) { const char* e = getenv("CT_KEEP_MUSIC_TAP"); f = (e && *e) ? fopen(e, "wb") : NULL; }
   if (f && a->keep) SndKeepSetTap(a->keep, keepTap, f);
 }
+static void keepWanted(CtAudio* a) {                  // the mod runs for the voices, for a pack's songs, or for both
+  if (!a->keepVoices && !a->songs) { if (a->keep) keepStop(a); return; }
+  if (!a->keep) {
+    if (!a->ready || !machineRuns(a)) return;
+    a->keep = SndKeepNew(a->mach, machineSink, a);     // (NULL inside an upload: the next frame asks again)
+    keepTapOn(a);
+  }
+  if (!a->keep || a->songsSet == (a->songs ? 2 : 1)) return;
+  SndKeepSetFiles(a->keep, a->songs, a->keepVoices, a->songAtKnown ? &a->songAt : NULL);
+  a->songsSet = a->songs ? 2 : 1; a->songAtKnown = 0;
+}
 void CtAudioSetKeepMusic(CtAudio* a, int on) {
   if (!a) return;
-  if (!on) { if (a->keep) keepStop(a); return; }
-  if (a->keep || !a->ready || !machineRuns(a)) return;
-  a->keep = SndKeepNew(a->mach, machineSink, a);       // (NULL inside an upload: the next frame asks again)
-  keepTapOn(a);
+  if (a->keepVoices != on && a->keep) { a->songAt = SndKeepSongs(a->keep); a->songAtKnown = a->songs != NULL; a->songsSet = 0; }
+  a->keepVoices = on;
+  keepWanted(a);
+}
+void CtAudioSetSongs(CtAudio* a, const CtSongFiles* songs, int turn) {
+  if (!a) return;
+  if (a->songs != songs || a->songsTurn != turn) a->songsSet = a->songAtKnown = 0;   // (another pack: the song under way from its beginning)
+  a->songs = songs; a->songsTurn = turn;
+  keepWanted(a);
+}
+int CtAudioSongNow(CtAudio* a) {
+  if (!a || !a->ready || !machineRuns(a)) return -1;
+  const SndSongNow s = SndDrvSongNow(&a->mach->d);
+  return s.playing && s.song != 0xFF ? s.song : -1;
 }
 long CtAudioQueued(const CtAudio* a) { return a ? (long)a->fifoLen : 0; }
 struct SndKeep* CtAudioKeep(CtAudio* a) { return a ? a->keep : NULL; }
@@ -2390,7 +2431,8 @@ int CtAudioLoadState(CtAudio* a, const char* path) {
       long mn = kn >= 0 ? n - 8 - kn : n;
       ok = SndMachineLoad(a->mach, buf, mn);
       if (ok) { a->machPending = 0; a->ready = 1; a->cycleCarry = 0.0; a->mutedFrame = 0; audReset(a);
-                if (keepWas && kn >= 0) { a->keep = SndKeepLoad(a->mach, buf + mn, kn, machineSink, a); keepTapOn(a); } }
+                if (keepWas && kn >= 0) { a->keep = SndKeepLoad(a->mach, buf + mn, kn, machineSink, a); keepTapOn(a);
+                                             if (a->keep) { a->songAt = SndKeepSongs(a->keep); a->songAtKnown = 1; } } }
     }
     if (!ok) fprintf(stderr, "[loadstate] %s: a sound machine state, this SPC cannot take it\n", path);
     fclose(f); free(buf);
