@@ -27099,13 +27099,13 @@
         {
           "file": "src/seq_screen.c",
           "find": "  if (over) p->rangeOver = 1;",
-          "replace": "  if (over && !g_objNoLimits) p->rangeOver = 1;   /* MUT */",
+          "replace": "  { extern int g_objNoLimits; if (over && !g_objNoLimits) p->rangeOver = 1; }   /* MUT */",
           "why": "the option reaches STAT77's range-over bit: the seed moves with it"
         },
         {
           "file": "src/seq_screen.c",
           "find": "  if (slivers > CT_OBJ_SLIVERS) p->timeOver = 1;",
-          "replace": "  if (slivers > CtObjSliverMax()) p->timeOver = 1;   /* MUT */",
+          "replace": "  { extern int g_objNoLimits; if (slivers > CT_OBJ_SLIVERS && !g_objNoLimits) p->timeOver = 1; }   /* MUT */",
           "why": "the option reaches STAT77's time-over bit: the seed moves with it"
         }
       ]
