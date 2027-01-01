@@ -83,7 +83,7 @@ int fieldTallBright(const CtFrameScreen* s) {    // (the frame's brightness: a f
   return s->over == 2 ? s->levelOver : s->motLevel;
 }
 int fieldTallShown(const FieldMain* fm) {
-  return fieldTallOn(fm) && !fm->gwN && !(fm->seqId >= 0 && fm->seqOpen != 0) && fm->ldrCur < 0 && fm->nameId < 0 && !fm->atbGate;
+  return fieldTallOn(fm) && !fm->gwN && !(fm->seqId >= 0 && fm->seqOpen != 0) && fm->menu.ldrCur < 0 && fm->nameId < 0 && !fm->atbGate;
 }
 // CT_TALL_NOBOX (measurement): the taller picture's boxes left in the view, at the SNES's lines (before R5).
 int tallNoBox(void) { static int v = -1; if (v < 0) v = getenv("CT_TALL_NOBOX") ? 1 : 0; return v; }
@@ -147,7 +147,7 @@ void fieldTallBoxPlace(FieldMain* fm, uint8_t* shown, int w, int band) {
 // mode-7 pictures (the time gauge, the world map) nor the menu's shell: black there.
 int fieldTallWorldOn(const FieldMain* fm) {
   return g_hostInteractive && hostPicH() > CAMH && fm->wd.wram && fm->inWorld && !fm->battlePhase && !fm->gameOver &&
-         fm->menuPhase != 2 && !fm->ow.gaugePh && !fm->ow.mapPh && !tallNoWorld();
+         fm->menu.phase != 2 && !fm->ow.gaugePh && !fm->ow.mapPh && !tallNoWorld();
 }
 // A stage's taller picture (the race, the endings: seq_pic.c drew its extra lines into g_seqTall).
 int fieldTallStageRows(const uint8_t* shown, int w) {
@@ -228,7 +228,7 @@ static int tallNoObj(void) {             // (CT_TALL_NOOBJ, measurement: the lin
 // The part of the objects in the extra lines, each band its own: before the view's sprites are drawn (which figures take
 // other art is settled there for all of the picture), or, where the view was not drawn again, before the lines are.
 void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
-  const int held = fm->modObjsHeld || fm->menuPhase == MENU_PHASE_PAUSE;   // (the ROM's own are the last picture's: so are
+  const int held = fm->modObjsHeld || fm->menu.phase == MENU_PHASE_PAUSE;   // (the ROM's own are the last picture's: so are
                                                       //  these, fieldNmiObjs; and the Start pause holds the loop)
   if (!held) g_tallObjs[0].n = g_tallObjs[1].n = 0;
   g_tallLines[0].rows = g_tallLines[1].rows = 0; g_tallReady = 0;

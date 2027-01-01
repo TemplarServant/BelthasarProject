@@ -151,8 +151,8 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   // The menu block C2/251E's own: its two waits are 17 NMIs each (C2/252F, C2/257F `LDX #0011 / JSR C2/0454`), menuT 1..17;
   // between them the NMI is off -- C2/2536 to the menu (the stash C2/2E23), and the rebuild up to C2/257C -- and no pass runs.
   // (a post after one of the waits, C2/0462's JSL, holds the count while the passes go on: owMainStall)
-  const int owMenuBlack = (fm->menuPhase == 1 && fm->menuT > 0x11 && !fm->ow.mainStall) || (fm->menuPhase == 3 && fm->menuT == 0);
-  if (fm->menuPhase == 3 && fm->menuT == 0) {
+  const int owMenuBlack = (fm->menu.phase == 1 && fm->menu.t > 0x11 && !fm->ow.mainStall) || (fm->menu.phase == 3 && fm->menu.t == 0);
+  if (fm->menu.phase == 3 && fm->menu.t == 0) {
     CtWorldSpawnVm(fm->wd.wram, 0xC2, 0x2EC4);                                              // C2/2566-256B: the fade-in object
     if (fm->wd.wram[WR_PLACE_NAME_ID]) fm->wd.wram[WR_PLACE_NAME_REDRAW]++;                 // C2/256E-2573: the place's name again
     fm->wd.wram[0x4C] |= 0x03;                                                              // C2/2576 `LDA #03 / TSB $4C`
@@ -350,32 +350,32 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     if (shownW == hostWideW()) g_tallNext = fieldTallWorldRows(fr, shown);   // (R6)
     hostPresentMot(pr, shown, shownW, owMot->valid); }
   if (!fm->selftest && !g_noPace) hostPace();       // the host clock (top of file): frame k due at T0 + k/60 s
-  if ((fm->menuPhase == 1 || fm->menuPhase == 3) && !fm->ow.mainStall) {   // the overworld's own menu clock: the NMIs of its two waits
-    fm->menuT++;                                     // (C2/252F / C2/257F `LDX #0011`; 0 = the frame before the first)
-    if (fm->menuT >= 17 && fm->menuPhase == 1 && fm->menuOwStashT != 0) {   // C2/2535 / C2/2E23: the stash's black frames
-      if (fm->menuOwStashT < 0) fm->menuOwStashT = (int)(WORLD_STASH_CYCLES / CT_LOAD_FRAME_CYCLES) + 1;   // (+1: this frame, the fade's last)
-      fm->menuOwStashT--;
+  if ((fm->menu.phase == 1 || fm->menu.phase == 3) && !fm->ow.mainStall) {   // the overworld's own menu clock: the NMIs of its two waits
+    fm->menu.t++;                                     // (C2/252F / C2/257F `LDX #0011`; 0 = the frame before the first)
+    if (fm->menu.t >= 17 && fm->menu.phase == 1 && fm->menu.owStashT != 0) {   // C2/2535 / C2/2E23: the stash's black frames
+      if (fm->menu.owStashT < 0) fm->menu.owStashT = (int)(WORLD_STASH_CYCLES / CT_LOAD_FRAME_CYCLES) + 1;   // (+1: this frame, the fade's last)
+      fm->menu.owStashT--;
     }
-    if (fm->menuT >= (fm->menuPhase == 3 ? 18 : 17) && !(fm->menuPhase == 1 && fm->menuOwStashT > 0)) {
-      fm->menuOwStashT = -1;
-      if (fm->menuPhase == 1) {                      // black -> the mode-3 shell comes up (C2/8000)
-        fm->menuPhase = 2; fm->menuT = 0; fm->menuSprBuiltAtP = 0;
-        fm->menuShellF = -1; fm->menuBri = 0; fm->menuRngCur = 0;  // the same shell (see menuShellF); -1: the
+    if (fm->menu.t >= (fm->menu.phase == 3 ? 18 : 17) && !(fm->menu.phase == 1 && fm->menu.owStashT > 0)) {
+      fm->menu.owStashT = -1;
+      if (fm->menu.phase == 1) {                      // black -> the mode-3 shell comes up (C2/8000)
+        fm->menu.phase = 2; fm->menu.t = 0; fm->menu.sprBuiltAtP = 0;
+        fm->menu.shellF = -1; fm->menu.bri = 0; fm->menu.rngCur = 0;  // the same shell (see menuShellF); -1: the
                                                  // menu block below advances it this frame (the field's switch
                                                  // runs after that increment), so C = this frame = 0 there too
-        fm->menuShellS0 = 16;                                   // (the overworld's stretch is its own: not priced here)
+        fm->menu.shellS0 = 16;                                   // (the overworld's stretch is its own: not priced here)
         // (the exchange's build always yields twice, C2/CA2D and C2/CA33: the ribbon's tab is the X menu's own)
-        fm->menuShellP = 16 + (!fm->menuExchOn && (fm->menuOpt == 2 || fm->menuOpt == 3) ? 1 : 2);
+        fm->menu.shellP = 16 + (!fm->menu.exchOn && (fm->menu.opt == 2 || fm->menu.opt == 3) ? 1 : 2);
         mSave.valid = 0;                         // C0/011B is field-only: there are no PC objects to
                                                  // restore out here, and a stale save from an earlier
                                                  // field open must never be replayed on the way out.
-        worldStashSave(s7, fm->menuStash); fm->menuStashOw = 1;   // C2/2E23, before C2/2552 `JSL $C2:8000`
+        worldStashSave(s7, fm->menu.stash); fm->menu.stashOw = 1;   // C2/2E23, before C2/2552 `JSL $C2:8000`
         // (C2/8133 / C2/8139 run inside the shell, at C+15 -- the shared menu block)
         menuShellPrelude(s7, "menu");            // C2/8068 JSR C2/8096 -- the same five-command
                                                  // prelude the field open posts (one C2/8000).
       } else {                                   // the fade-in is done (C2/2585 stored `$027C` = 1 above, after its pass)
-        fm->menuPhase = 0; fm->menuT = 0;
-        if (fm->menuExchOn) fieldMenuExchDone(fm);   // ($027C = 9's visit: the next X opens mode 1)
+        fm->menu.phase = 0; fm->menu.t = 0;
+        if (fm->menu.exchOn) fieldMenuExchDone(fm);   // ($027C = 9's visit: the next X opens mode 1)
       }
     }
   }
@@ -418,7 +418,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     printf("selftest-ow: world %d cam(%d,%d) mover(%d,%d) f%d cgadsub=%02X fnv32=%08X menu=%d $027C=%02X\n",
            fm->wd.world, CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y), fm->frameNo,
            fm->wd.wram ? fm->wd.wram[WR_CGADSUB_SHADOW] : 0, ctFnv32(fb, (size_t)CAMW * CAMH * 3),
-           fm->menuPhase, fm->wd.wram ? fm->wd.wram[MR_WORLD_LOOP_STATE] : 0);
+           fm->menu.phase, fm->wd.wram ? fm->wd.wram[MR_WORLD_LOOP_STATE] : 0);
     { printf("selftest-ow-anim: lead block %04X, visible pose flips:", fm->wd.wram ? CtWorldLeadBlock(fm->wd.wram) : -1);
       for (int k = 0; k < fm->wd.owFlipN; k++) printf(" f%d=%04X", fm->wd.owFlipF[k], fm->wd.owFlipD[k] & 0xFFFF);
       printf("\n"); }
@@ -462,9 +462,9 @@ if (fm->worldTest && dbg.owIdleShot) {
 // host's states as they stand; a resumed pass keeps the pad its first half latched.
 g_owLead.wd = &fm->wd; g_owLead.eventModule = &fm->ow.eventModule; g_owLead.vehicleModule = &fm->ow.vehicleModule;
 if (!owResumeFrame) { g_owLead.up = wUp; g_owLead.down = wDown; g_owLead.left = wLeft; g_owLead.right = wRight; }
-g_owLead.fade = fm->fade != 0; g_owLead.menuPhase = fm->menuPhase != 0; g_owLead.exitWait = fm->ow.exitWait != 0;
+g_owLead.fade = fm->fade != 0; g_owLead.menuPhase = fm->menu.phase != 0; g_owLead.exitWait = fm->ow.exitWait != 0;
 g_owLead.enterReq = 0; g_owLead.gate = 0; g_owLead.enterOk = (fm->ow.enterCd == 0);
-if (fm->fade || !owPad || fm->menuPhase || fm->ow.exitWait || fm->ow.exit3Pend) { wUp = wDown = wLeft = wRight = 0; }   // frozen during a scene-transition
+if (fm->fade || !owPad || fm->menu.phase || fm->ow.exitWait || fm->ow.exit3Pend) { wUp = wDown = wLeft = wRight = 0; }   // frozen during a scene-transition
                                             // fade, and under the menu's two fades: C2/356C
                                             // `$027C != 1 -> JSR C2/0E1D / CLC / RTS` = anim only, no input.
                                             // The ambient object VM, camera and streamer below keep running,
@@ -510,10 +510,10 @@ if (owResumeFrame) {
   // replayed snapshot would never raise it, so this writes the settled value: 1 = free roam, 0 = cutscene
   // (g_owNoMarker). Not while the menu owns the module (C2/35F3 set it to 5). Both values are inside the music
   // object's {0,1,7} gate (C2/2FDA). overworld.md.
-  if (!fm->menuPhase && !owBootstrapObjects()) wr[MR_WORLD_LOOP_STATE] = (uint8_t)(g_owNoMarker ? 0 : 1);
+  if (!fm->menu.phase && !owBootstrapObjects()) wr[MR_WORLD_LOOP_STATE] = (uint8_t)(g_owNoMarker ? 0 : 1);
   // The same bridge for the brightness: a replayed snapshot never runs the bootstrap's op 0x29, so nothing would
   // ever light $1C/$1D. It holds the value that fade object settles on (C2/2183: $1D = 0F, $1C = 0).
-  if (!fm->menuPhase && !owBootstrapObjects()) { wr[WR_FORCE_BLANK] = 0x00; wr[WR_BRIGHTNESS] = 0x0F; }
+  if (!fm->menu.phase && !owBootstrapObjects()) { wr[WR_FORCE_BLANK] = 0x00; wr[WR_BRIGHTNESS] = 0x0F; }
   // ($027E is the lead's module -- C2/3404's table -- and the boarding manager $309E moves it: no pin.)
   // The mailbox is not cleared here: the ROM gates the overworld post on $1BEC (C2/0454), which makes a stale $1E00
   // harmless, while a clear would eat a command staged after this frame's service (worldEnterSong).
@@ -533,9 +533,9 @@ if (owResumeFrame) {
     if (!owResumeFrame) owLatchShow(&fm->wd);
     worldPassEnd(&fm->ow, fm->wd.wram, sn); }
   // (The menu's fade-out object, C2/23DB -> C2/251E, 2522-2527, is spawned after this pass, at the open: fieldMenuOpenInput.)
-  if (fm->menuPhase == 3 && fm->menuT == 0x11) wr[MR_WORLD_LOOP_STATE] = 0x01;             // C2/2585, after the 17th NMI of the way back
+  if (fm->menu.phase == 3 && fm->menu.t == 0x11) wr[MR_WORLD_LOOP_STATE] = 0x01;             // C2/2585, after the 17th NMI of the way back
   // ...and for the time gauge and the world map.
-  worldScreensPass(&fm->ow, &fm->wd, &fm->assets, fm->haveWorld, fm->menuStash, fm->frameNo);
+  worldScreensPass(&fm->ow, &fm->wd, &fm->assets, fm->haveWorld, fm->menu.stash, fm->frameNo);
   // (The ambient pass includes the spawner -- natives 754D/7598 + RNG -- and the music object.)
   // One of its opcodes can ask to leave: C2/1100 (object-VM op $05) writes the destination into $0100-$0104 and then
   // `LDA #02 / STA $027C` (how the attract advances; sequence_table.md 9). Polled below, right after the VM ran.

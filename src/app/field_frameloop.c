@@ -299,7 +299,7 @@ void fieldArenaLines(int16_t* d, uint8_t* row) {
 
 // main()'s frame loop, the block under `if (fm->f.sd)`: moved out unchanged (D8).
 void fieldPictureFrame(FieldMain* fm) {
-  int ringOn = fm->f.vm && !fm->inWorld && (!fm->menuPhase || fm->fieldHeld) && !fm->gameOver;
+  int ringOn = fm->f.vm && !fm->inWorld && (!fm->menu.phase || fm->fieldHeld) && !fm->gameOver;
   // In the widescreen the 256 columns take the tilemap's cells too, as on the cartridge (the Epoch's launch, 0F3: BG2 driven on its
   // own, each row built from the camera's bottom one); its sides are the map's.
   const int wide = fm->wideW > CAMW;
@@ -351,7 +351,7 @@ void fieldPictureFrame(FieldMain* fm) {
     const uint8_t* bm = CtSceneMem7E(fm->f.vm);
     for (int L = 0; L < 3; L++) ringSize[L] = bm[BR_BGSC_SHADOW + L] & 0x03;
   }
-  if (fm->f.vm && !fm->inWorld && (!fm->menuPhase || fm->fieldHeld)
+  if (fm->f.vm && !fm->inWorld && (!fm->menu.phase || fm->fieldHeld)
       && CtFieldSceneBg3Chars(fm->f.sd, g_fieldVram, g_bg3CharKnown, g_ringKnown)) fm->bgDirty = 1;
   g_ctRingLowKnown = g_lowKnown;
   CtFieldSceneSetRingSize(fm->f.sd, ringSize);
@@ -465,10 +465,10 @@ static const char kF9LedOn[] = "F9: the room led on to another place. Nothing wa
 // NULL: the field's main loop, the world's, or a scene F9 may leave. Else one word for the player.
 static const char* fieldFrameOwner(const FieldMain* fm) {
   if (fm->battlePhase || fm->battleReturnHold > 0 || fm->gameOver) return "fight";
-  if (fm->menuPhase == MENU_PHASE_PAUSE) return "pause";
-  if (fm->menuPhase)
-    return fm->menuShopOn ? "shop" : fm->menuNameOn ? "naming" : fm->menuExchOn ? "party exchange"
-         : fm->menuSavePtOn || fm->menuLoaderOn ? "save list" : "menu";
+  if (fm->menu.phase == MENU_PHASE_PAUSE) return "pause";
+  if (fm->menu.phase)
+    return fm->menu.shopOn ? "shop" : fm->menu.nameOn ? "naming" : fm->menu.exchOn ? "party exchange"
+         : fm->menu.savePtOn || fm->menu.loaderOn ? "save list" : "menu";
   if (fm->gwPhase || (fm->f.vm && CtSceneGateWarp(fm->f.vm) >= 0)) return "gate";
   if (fm->fade || fm->pendKind || fm->coldResetHold || fm->loadFadeEntry || fm->inLoadFade) return "transition";
   if (fm->inWorld) {
@@ -712,7 +712,7 @@ void fieldDebugSaveKeys(FieldMain* fm) {
     if (sl >= 0 && (sl != fm->scene || fm->seqOpen)) { f9Now = 0; fieldF9Enter(fm, 1, sl); }
   }
   if (fm->pendStateLoc >= 0 && !fm->fade && !fm->pendKind) {
-    const int met = fm->battlePhase || fm->menuPhase || fm->gwPhase || fm->seqOpen;   // the room opened with one of its own
+    const int met = fm->battlePhase || fm->menu.phase || fm->gwPhase || fm->seqOpen;   // the room opened with one of its own
     if (fm->scene == fm->pendStateLoc && !met) f9Now = 1;
     else if (met) fieldDebugSay("F9: the room began with a fight, a menu or a scene. Nothing was loaded.");
     else {

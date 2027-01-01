@@ -270,8 +270,8 @@ static void fieldLevelFill(FieldMain* fm) {
   {
     int vmb = fm->f.vm ? CtSceneBright(fm->f.vm) : 15;
     int br = vmb < fm->fadeBri ? vmb : fm->fadeBri;
-    if (fm->fieldResume) br = fm->menuT > 15 ? 15 : fm->menuT;                          // C0/2824's $0119, this frame's own
-    if (fm->fieldEntry) br = 15 - fm->menuT < 0 ? 0 : 15 - fm->menuT;                   // C0/1949 / C0/0CD4's, as the menu block's
+    if (fm->fieldResume) br = fm->menu.t > 15 ? 15 : fm->menu.t;                          // C0/2824's $0119, this frame's own
+    if (fm->fieldEntry) br = 15 - fm->menu.t < 0 ? 0 : 15 - fm->menu.t;                   // C0/1949 / C0/0CD4's, as the menu block's
     // Ops DF / E1 (C0/3B71) and FF 96 (C0/4181) spin to the vblank that ends the frame of their visit and blank the
     // screen in it: 3B76 / 4186 `JSR C0/0B4E`, `LDA #80 / STA $2100`. A picture still lit is gone with that frame.
     if (fm->f.vm && (CtSceneReboot(fm->f.vm) || CtSceneColdReset(fm->f.vm))) br = 0;
@@ -289,7 +289,7 @@ static void fieldBlankFill(FieldMain* fm) {
   // overworld and the C2 program's screens show all 224 lines. Applied after the composition and before the overlays
   // that replace the buffer; op 0xFF's ramp (C0/3FC1) is still under the blank. The mod fillBottomLines (interactive
   // runs only) draws those lines. field_irq_blank.md.
-  if (!fm->inWorld && (fm->seqId < 0 || !fm->seqOpen) && fm->ldrCur < 0 && fm->nameId < 0 && !fm->atbGate &&
+  if (!fm->inWorld && (fm->seqId < 0 || !fm->seqOpen) && fm->menu.ldrCur < 0 && fm->nameId < 0 && !fm->atbGate &&
       !(g_hostInteractive && CtSettingsGet()->fillBottomLines) && !fieldTallOn(fm) && !fieldTallBattle(fm)) {
     const uint8_t* ib = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;
     if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frameScreen.blankFrom = 211;

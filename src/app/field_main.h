@@ -18,6 +18,7 @@ typedef struct Snes Snes;   // (the oracle beside the game, a check: field_lock.
 #include "assets.h"   // CtAssets
 #include <stdint.h>
 #include "world_run.h"
+#include "menu_session.h"
 // Which bake the scene handle's last CtFieldSceneBake was (scene.c): a count every successful bake of every handle
 // moves on (0 = none yet), so a borrowed pointer into the bake's planes (frame.h CtFrameMap) can say which bake it is
 // from. Declared here, not in scene.h: scene.h is in the oracle's source closure (tools/playthrough.py), and a port-only
@@ -64,6 +65,7 @@ typedef struct FieldMain {
   const char *loadStatePath;
   int battleTest;
   int menuTest;
+  CtMenuSession menu;             // the menu that is open: where its hands stand, its tasks (menu_session.h)
   const char *btWramPath;
   uint8_t *btWram;
   int haveFlags;
@@ -130,113 +132,8 @@ typedef struct FieldMain {
   long coldResetCyc;
   long coldResetWall;
   uint8_t battleInidisp;
-  int menuPhase;
-  int menuT;
-  int menuShellF;
-  int menuShellP;
-  int menuBri;
-  int menuReloadW;
-  int menuReloadT;
-  int menuFadeLive;
-  int menuShellS0;
   uint8_t *menuFrozen;
-  uint8_t *menuStash;
-  int menuStashOw;
-  int menuOwStashT;
-  int menuOpt;
-  int prevLBtn;
-  int prevRBtn;
-  int menuEnterPending;
-  int menuEnterFirst;
-  int menuRibbonWait;
-  int menuClockKept;
-  int menuScreen;
-  int menuShopOn;
-  int menuSavePtOn;
-  int menuExchOn;
-  int menuExch68;
-  int menuExchSong;
-  int menuExchOld;
-  int menuExchHold;
-  int menuExchTail;
-  int menuBagHidden;                    // C2/90FC hid the bag at $7E:9B96 (the items are confiscated); C2/9121 puts it back
-  int menuExchWaveP;
-  int menuNameOn;
-  int menuName68;
-  int menuNameOut;
-  int menuNameId;
-  int menuLoaderOn;
-  int ldrRebootPend;
-  int menuStatSub;
-  int menuStatSlot;
-  int menuStatChar;
-  int menuEqListRise;
-  int menuEqListFall;
-  int menuEqRowsHold;
-  int menuEqListFresh;
-  int menuEquipSlot;
-  int menuEqSlide;
-  int menuEqExit;
-  int menuEqKey;
-  int menuEqA45D;
-  int menuEqLRYield;
-  int menuEqSlideStep;
-  int menuEqSlideO;
-  int menuEqPrevId;
-  int menuItemSlideStep;
-  int menuItemSlideO;
-  int menuTechListRan;
-  int menuTechListIn;                         // the A that opens the list: its first C2/E984 call reads no button
-  int menuPageBits;                           // $0D1D's page bits as the screen's input call gives them: 2 R, 1 L
-  int menuMemSlide;
-  int menuMemDir;
-  int menuSbTask;
-  int prevUBtn;
-  int prevDBtn;
-  int menuSaveDoWrite;
-  int menuSaveRowsHold;
-  int menuSavePanelHold;
-  int menuSavePromptHold;
-  int menuSavePromptShown;
-  int menuSavePrompt;
-  int menuTechTab;
-  int menuTechRow;
-  int menuTechScroll;
-  int menuTechSlide;
-  int menuTechPageTop;
-  int menuTechColRow;
-  int menuTechTgt;
-  int menuTechPre;
-  int menuTechOvBuild;
-  int menuTechOvFirst;
-  int menuTechRet;
-  int menuTechShownMp;
-  int menuTechShownHp;
-  int menuTechPopCurve;
-  int menuTechPopPool;
-  int menuTechPopAmt[3][2];
-  unsigned menuRngCur;
-  uint8_t menuEqCand[0xF3];                // (the bag's 0xF2 and the end)
-  uint8_t menuEqCnt[0xF3];
-  uint8_t menuEqShowCand[0xF3];
-  int menuEqShowCount;
-  int menuEqCount;
-  int menuEqCell;
-  int menuEqScroll;
-  int menuCfgCur;
-  int menuCfgSub;
-  int menuSaveCur;
-  int menuSaveHoverPanel;
-  int ldrCur;
-  int ldrPrevDir;
-  int ldrAsk;             // the load list's "Erase old save?" ($68 = 3): 4 on Yes, 5 on No, 0 not up
-  int ldrHold, ldrHoldArm; // the one-controller option (settings.h eraseOnePad): the frames held, and both seen up on the list
-  int ldrAskEnd;          // the frame after its Yes (C2/E906's yield), then the list settles off the empty row
-  int ldrDone;
   int seqSeen;
-  int ldrPendSlot;
-  CtMenuLoaderPlus ldrPlus;   /* New Game +: the question, and what the era's tiles hold */
-  int ldrFadeF;
   int noPcVisit;
   int noPcShot;
   int ldrShot;
@@ -257,40 +154,7 @@ typedef struct FieldMain {
   int e5FieldWaits;
   int e5Seq;
   int e5TickFrame;
-  int menuFormSlot;
-  int menuFormPick;
   int mtSprChar;
-  int menuItemRow;
-  int menuItemScroll;
-  int menuItemLabel;
-  int menuItemPicked;
-  int menuItemTgt;
-  int menuItemInfo;
-  int menuItemSub;
-  int menuItemSubSeen;
-  int menuTechFresh;
-  int menuWinColour;
-  int menuWinDim;
-  CtFrameMenuWeapons menuWeapons;             // the party's weapon colours as the last C2/F5A7 left them
-  int menuCfgFresh;
-  int menuItemOrg;
-  int menuItemTgtBuild;
-  int menuItemPopCurve;
-  int menuItemPopPool;
-  int menuItemPopBits;
-  int menuItemPopAmt[3][2];
-  int menuItemB31C;
-  int menuItemTabX;
-  int menuItemAllTask;
-  int menuNavHandOk;
-  long menuItemPopPal;
-  int menuItemPinTask;
-  int menuFormPickTask;
-  int menuFormAnimReq;
-  int menuSprBuiltAtP;
-  int menuExchDrawn;                          // the exchange's screen has been drawn: its close's fade redraws it
-  int menuExchFig;
-  int menuItemAAFF;
   uint8_t *menuFb;
   MtSnap mtPre;
   MtSnap mtPost;
@@ -373,13 +237,6 @@ typedef struct FieldMain {
   uint8_t tbLB[160];
   int choiceSel;
   int didSelect;
-  int nmLastId;
-  int nmRow;
-  int nmCol;
-  int nmPos;
-  int nmMsgShow;
-  int atbSelRow;
-  int atbTypeStep;
   int powerOnLoad;
   int coldResetReq;
   const char *coldResetWhy;
@@ -505,7 +362,6 @@ typedef struct FieldMain {
   int nact;
   int tbBufPos;
   int tbBufN;
-  uint8_t nmCt[6];
   int actorAf[64];
   // main()'s former locals and statics, read by the frame loop (D8):
   AnimPlay sidePlay[64];                      // the widescreen's side objects' own playback (picture only)
@@ -514,16 +370,9 @@ typedef struct FieldMain {
   int objsFrame, objsHeld;                    // the last frame drawn with g_fieldObjs; its sprites are the frame before's
   int modObjsHeld, objsRestored;              // ...and what the mods place too, unless a snapshot was just restored
   struct CtHdFrame* hd;                       // the figures that take an art pack's pictures (hdraster.h), or NULL
-  CtMenuRibbonState menuHover;                // the ribbon as it stood at the last move, its picture until the new tab is built
-  int menuStat0412, menuStatDimSlot;
-  uint8_t menuSaveShowSram[0x2000];
-  uint16_t menuTechShown[3][2];               // the HP/MP C2/BEDC last drew into the party panels
   uint8_t mtSprSeq[CT_MSPRSEQ_N];             // --menutest: the animating member's pose, one per menu frame
-  uint8_t menuItemShowBag[0x200];             // the rows on screen until C2/AE43 + FBE3 redraw them
-  uint16_t menuItemShown[3][2];               // the HP/MP C2/AFED last drew into the overlay's panels
   int mtHp[4];                                // Crono cur/max, Marle cur/max (for the verdict line)
   int tbSlotPos[4], tbSlotN[4];
-  int menuShellFirst, menuCloseReq;   // the menu shell frame's first-frame flag and B-close request (per frame, D8)
 } FieldMain;
 
 // main()'s C0/011B save block (mSave) (field.c).
@@ -538,9 +387,9 @@ typedef struct {                         // the C0/011B save block, mirrored on 
 extern FieldSaveBlock mSave;
 
 // main()'s macros its frame-loop blocks use (they were defined inside main() before the blocks moved out).
-#define MENU_VIA_C8() (fm->menuShopOn || fm->menuNameOn || fm->menuLoaderOn || fm->menuSavePtOn || fm->menuExchOn == 2)
+#define MENU_VIA_C8() (fm->menu.shopOn || fm->menu.nameOn || fm->menu.loaderOn || fm->menu.savePtOn || fm->menu.exchOn == 2)
 #define MENU_PHASE_PAUSE 6   // C0/18D9's Start pause (field_flow.c fieldPauseInput): the field held, no menu behind it
-#define MENU_RIBBON() (!MENU_VIA_C8() && !fm->menuExchOn)
+#define MENU_RIBBON() (!MENU_VIA_C8() && !fm->menu.exchOn)
 #define FIGHT_IRQ_LINE 211
 #define CT_TALL_HMAX 448                         // the display's picture's lines at most (hostDisplayPic: under 2 x 224)
 #define CT_LOAD_FRAME_CYCLES 346888
@@ -558,7 +407,7 @@ extern FieldSaveBlock mSave;
       fm->fadeBri = 0; \
       int rl = w[0x0100] | (w[0x0101] << 8), rtx = w[0x0102], rty = w[0x0103], rb = w[0x0104]; \
       if (fm->rebootLoaded >= 0) { fm->newGame = 0; fm->ngIntroDone = 1; } /* a loaded game is not */ \
-      else if (fm->ldrDone)      { fm->newGame = 1; } /* the new-game cinematic; a wiped one is */ \
+      else if (fm->menu.ldrDone)      { fm->newGame = 1; } /* the new-game cinematic; a wiped one is */ \
       if (!((rl - 0x1F0) & 0x8000)) { /* C0/0069 `CPX #01F0 / BMI` -> the overworld */ \
         fm->haveWorld = worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, (rl & 0x1FF) - 0x1F0); /* C2/274D `AND #01FF` */ \
         if (!fm->haveWorld) { fm->pendKind = 0; fm->fade = 1; fm->coldResetHold = 1; } \
