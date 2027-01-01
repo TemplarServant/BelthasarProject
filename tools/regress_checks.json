@@ -36214,7 +36214,7 @@
         },
         {
           "file": "src/artpack.c",
-          "find": "&& !s_check.odd && !s_check.none && !CtMapArtIn(folder);",
+          "find": "&& !s_check.odd && !s_check.none && !CtMapArtIn(folder) && !folderHas(folder, \"music\");",
           "replace": "&& 0;",
           "why": "A pack with no picture where the game looks is said to have none."
         }
@@ -62008,7 +62008,7 @@
       ],
       "timeout_s": 60,
       "note_pass": "the mod is off until someone asks, headless and with a window; music_keeps_voices=1 in ct_settings.ini turns it on; turned on and off as the song plays, the sound is today's up to the one frame and from the other",
-      "notes": "tools/keep_music_cmp.py option: Belthasar seven times, the sound that goes to the speakers. disasm/notes/audio_spc_driver.md, 'The mod'. 2026-12-25.",
+      "notes": "tools/keep_music_cmp.py option: Belthasar seven times, the sound that goes to the speakers. disasm/notes/audio_spc_driver.md, 'The mod'. 2026-12-25. ==== MUTATION [3] RE-TARGETED 2027-01-01 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
           "file": "src/settings.c",
@@ -62030,8 +62030,8 @@
         },
         {
           "file": "src/audio.c",
-          "find": "if (!on) { if (a->keep) keepStop(a); return; }",
-          "replace": "if (!on) return; /* MUT */",
+          "find": "  if (!a->keepVoices && !a->songs) { if (a->keep) keepStop(a); return; }",
+          "replace": "  if (!a->keepVoices && !a->songs) return; /* MUT */",
           "why": "turned off, the mod goes on"
         }
       ]
