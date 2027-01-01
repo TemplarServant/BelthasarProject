@@ -1,7 +1,7 @@
 # Names tables for tools/name_offsets.py (P1, docs/DECOUPLING_PLAN.md)
 
 - `field_vm.json`: the field VM's bytes, every name an existing one (`expr`), so applying it adds nothing to a header.
-  For `src/core/room/move.c`, `src/core/room/ct_vm.c`, `src/ct_vm_*.c`, `src/core/room/collision.c`, `src/core/room/player.c`, `src/core/room/objslot.c`, `src/render/oam.c`.
+  For `src/core/room/move.c`, `src/core/room/ct_vm.c`, `src/core/room/ct_vm_*.c`, `src/core/room/collision.c`, `src/core/room/player.c`, `src/core/room/objslot.c`, `src/render/oam.c`.
   Applied 2026-12-18 (objects identical, `tools/obj_identity.py`; `objslot.c` and `ct_vm_window.c` had no site). The
   script does not add includes: a file that takes an `FR_` / `MR_` / `WR_` / `BR_` name needs its header by hand.
   To apply again after an edit, one call per file:

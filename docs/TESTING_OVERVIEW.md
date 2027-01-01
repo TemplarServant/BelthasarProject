@@ -25,14 +25,14 @@ mutations. `tools/regress.py` has no per-check logic.
 This is the one place the documentation keeps the suite's counts. They come from
 `python tools/regress.py --summary`, which reads `tools/regress_checks.json`; rerun it for today's numbers.
 
-| As of 2026-12-13 | |
+| As of 2027-01-01 | |
 |---|---|
-| Checks | **1314** |
-| Quick tier | 629 (the pre-commit tier, chosen by measured runtime) |
-| Full tier | 664 (long oracle drives, the playthrough's legs, the 512 x 3 asset verification, whole-demo comparisons) |
-| Untiered | 21 (run only in the full run) |
+| Checks | **1664** |
+| Quick tier | 714 (the pre-commit tier, chosen by measured runtime) |
+| Full tier | 928 (long oracle drives, the playthrough's legs, the 512 x 3 asset verification, whole-demo comparisons) |
+| Untiered | 22 (run only in the full run) |
 | Excluded candidates | 12, each with its reason: 3 with no stable signature (or, for one, nothing left to grade), 9 checks removed on 2026-10-24 ([MUTATION_AUDIT.md](MUTATION_AUDIT.md)) |
-| Checks with mutations | 1291, carrying 2,701 mutations in all (the audit: [MUTATION_AUDIT.md](MUTATION_AUDIT.md)) |
+| Checks with mutations | 1631, carrying 3,821 mutations in all (the audit: [MUTATION_AUDIT.md](MUTATION_AUDIT.md)) |
 | Checks that must run alone | 61 (`exclusive`: one at a time in declared order, in one worker beside the parallel batch) |
 
 By default the suite runs max(4, min(12, CPUs - 2)) checks in parallel. The slowest single check sets the floor. The last
@@ -74,12 +74,12 @@ tier is 621 processes and about 1,550 CPU-minutes, its longest about 91 minutes 
 
 ## Where a check's state comes from
 
-| Class | What it needs | Checks (2026-12-13) |
+| Class | What it needs | Checks (2027-01-01) |
 |---|---|---|
-| **A: ROM only** | The verified ROM, `ct_assets.dat`, the built programs, and the files `tools/setup.py` generates. These boot from power-on, sweep ROM routines, render scenes, or drive the engine headless. | 633: the checks that name no `saves/` state file (a state a tool opens by itself is not counted) |
-| **B1: recipe fixtures** | An oracle state at a game moment (a fight, a cutscene, a menu with a given party), made on your machine by `python tools/fixtures.py make all` from a recipe (`tools/fixtures/<domain>.json` -> `tools/recipes/`). 240 fixture entries in 10 domain files; 240 of the 251 state files the checks read. `make all` builds the recipe chains side by side (`--jobs`, default the CPU count): 16 min in a clean clone when measured on 2026-10-22, the longest chain (the playthrough's legs) the floor; a recipe is locked while it builds, so two checks asking for it at once build it once. | 677 read a recipe's state |
+| **A: ROM only** | The verified ROM, `ct_assets.dat`, the built programs, and the files `tools/setup.py` generates. These boot from power-on, sweep ROM routines, render scenes, or drive the engine headless. | 761: the checks that name no `saves/` state file (a state a tool opens by itself is not counted) |
+| **B1: recipe fixtures** | An oracle state at a game moment (a fight, a cutscene, a menu with a given party), made on your machine by `python tools/fixtures.py make all` from a recipe (`tools/fixtures/<domain>.json` -> `tools/recipes/`). 252 fixture entries in 10 domain files; 252 of the 317 state files the checks read. `make all` builds the recipe chains side by side (`--jobs`, default the CPU count): 16 min in a clean clone when measured on 2026-10-22, the longest chain (the playthrough's legs) the floor; a recipe is locked while it builds, so two checks asking for it at once build it once. | 864 read a recipe's state |
 | **B2: private captures** | A state captured from the owner's own playthrough that no recipe reproduces yet, listed in `tools/private_captures.json`: empty since 2026-10-23 (the last, `saves/field_re/pre_scene_19f.{state,lakewram}`, is made by the recipe `lg_ocean_palace_19f`); a check on one would SKIP with its name in a fresh clone. The list only shrinks: `tools/input_provenance.py` (the check `inputs-come-from-recipes-or-sources`) fails on a check reading a state file from none of A / B1 / B2 / B3. | 0 |
-| **B3: public battery saves** | Other players' 8 KB `.srm` files (zdiemer's set and Jackie's Game Saves: 78 files), downloaded by pinned URL and verified by SHA-256 by `python tools/fetch_saves.py` from `tools/third_party_saves.json`; Jackie's loaded states are recipes (`tools/recipes/jackie_*.json`). | 14 read a public save directly (10 of them a recipe's state too) |
+| **B3: public battery saves** | Other players' 8 KB `.srm` files (zdiemer's set and Jackie's Game Saves: 78 files), downloaded by pinned URL and verified by SHA-256 by `python tools/fetch_saves.py` from `tools/third_party_saves.json`; Jackie's loaded states are recipes (`tools/recipes/jackie_*.json`). | 60 read a public save directly (21 of them a recipe's state too) |
 
 How a fixture became a recipe's twin: the twin is made, every check that reads it runs, and it is kept when they pass
 unchanged. A check whose expectation is specific to the old capture was re-pinned only when it compares the port with
@@ -115,7 +115,7 @@ invariants, which are checked against the vanilla picture:
 | Probe | What it checks |
 |---|---|
 | `CT_NATIVECHECK=1` (environment, `Belthasar`) | The native frames-between drawer, at t = 256 and 1x, equals the composed frame pixel for pixel. Used by `field-native-frames-between-equal-the-composed-frame` and the overworld twin. |
-| [`tools/native_fx_check.py`](../tools/native_fx_check.py) `[roll] [line] [gate] [lit] [moon] [disc] [fair] [burrow] [sunkeep] [epoch] [square] [margin-low] [margin-high] [margin-bg2] [margin-bg3] [omen] [margin-walk]` | The same equality over the effects composed on the map: the staff roll's caption plane, the tutorial's colour window, the gate's iris, the credits over a lit rectangle, the window over BG3 (the moon's and the sun's circles), the scene's light over the figures at four places of the playthrough's route, and a colour window that adds the sub screen (the last talk, 051). The `margin-` cases: a figure over the Steam margins, with a margins file made by the check. |
+| [`tools/native_fx_check.py`](../tools/native_fx_check.py) `[roll] [line] [gate] [lit] [people] [moon] [disc] [circle] [fair] [burrow] [sunkeep] [epoch] [square] [margin-low] [margin-high] [margin-bg2] [margin-bg3] [omen] [margin-walk] [margin-gone] [fog] [glide]` | The same equality over the effects composed on the map: the staff roll's caption plane, the tutorial's colour window, the gate's iris, the credits over a lit rectangle, the window over BG3 (the moon's and the sun's circles), the scene's light over the figures at four places of the playthrough's route, and a colour window that adds the sub screen (the last talk, 051). The `margin-` cases: a figure over the Steam margins, with a margins file made by the check. |
 | [`tools/fight_light_check.py`](../tools/fight_light_check.py) `uncovered\|owners [zombor] [flametoss]` | A fight's pictures between frames under an effect's light: no dark speck where a combatant moved off, and every combatant where its figure drawn apart (`CT_HDART=same`) is. |
 | [`tools/widescreen_check.py`](../tools/widescreen_check.py) `[scene ...]` | Runs a scene with widescreen 16:9 and with it off: the middle 256 columns of the wide picture must equal the 256 picture. It also reports the sides. Extra cases cover the caption plane, the colour window, a live battle (`forest`), a room wider than the picture (`5-edge`), and the room wrap turned off (`6-nowrap`). |
 | `CT_WIDESHOTS=<prefix>` (`_EVERY`, `_FROM`) | Saves the presented wide picture every N frames, to sweep a long run by eye for side artefacts. A probe, not a check. |

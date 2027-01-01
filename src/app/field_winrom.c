@@ -1,5 +1,4 @@
-// The field window from the ROM (field_winrom.h): its tiles and map in the saved colour, and the NMI's map uploads.
-// Moved out of field.c unchanged (docs/ROADMAP.md D8).
+// The field window's picture from the ROM (field_winrom.h): its tiles in the saved colour, on window_map.c's rows.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

@@ -144,7 +144,7 @@ Checks `wide-rooms-table-is-the-maps`, `wide-rooms-other-rooms-are-left-out`.
 The ROM latches and draws an object only inside its camera window (C0/A88D: two tiles past the 256 columns). An object
 that is live and stands only in the extra columns is drawn by the widescreen itself, in the picture only: its own
 animation stepped by the port's model of the ROM's ticker on a play state of its own, nothing written to the game
-(`sidePlay` in `src/app/field.c`; an unlatched object whose sprite cannot reach the view is the sides' -- Crono in the robot
+(`sidePlay` in `src/app/field_flow.c`; an unlatched object whose sprite cannot reach the view is the sides' -- Crono in the robot
 fight). The latch does not draw at once: it writes `$0F01,X` = FF (C0/A902) and the anim drain commits a frame later, or
 many frames later when its deadline defers the object, so an object the sides drew stays theirs past the latch until the
 ROM's draw list holds it, while its foot is outside the view (the attract's Zombor at 087: the torso a frame, the legs
@@ -186,7 +186,7 @@ number of the palette row they had or would get (`fieldWideObjPal`), and they ar
 
 A dialogue box covers the middle's 256 columns, and what stands beside it stays. On the cartridge channel 4 takes the sprites
 off the box's lines, whole lines, for the box is as wide as the picture there; in the widescreen those lines lose them under the
-box alone (`CT_OBJ_OFF_BOX`, field.c; check `wide-box-keeps-what-stands-beside-it`).
+box alone (`CT_OBJ_OFF_BOX`, field_fill.c; check `wide-box-keeps-what-stands-beside-it`).
 
 ## The special sequences and fights
 
@@ -223,7 +223,7 @@ flash (`fieldFightDark`), as the effects are drawn over it too (check `wide-batt
 arena beside the HUD, on the rows a lowered box
 leaves and on the extra lines with the block grid of the nearest arena row (battle_flee.md sec. 13)
 (`src/core/battle/battle_effects.c`; the dual and triple
-techs, the enemies' techs and the row shakes are not surveyed yet: ROADMAP X5). A line record that
+techs, the enemies' techs and the row shakes were surveyed 2026-12-13: ROADMAP X5). A line record that
 moves the arena (a shake, a wave) shows the tilemap's own cells past the view (scene.c RingOv); in the wide fight they
 are kept only on the side the lines move the view towards, as the other side's are columns the tilemap has not streamed
 for this camera (087's shake after the Ice Sword: the bridge's far end, a stripe beside the view).
@@ -314,7 +314,7 @@ document said the Steam release had no art for the scene: its `Game/special` fol
 
 A native `$C3` stage's sides show its layers at their own place past the screen's edge (`seq_pic.c`). A layer drawn as one
 screen -- a scene, not a background -- would show the same picture again in each side, so per stage (`stageWideBegin` in
-`src/app/field.c`, `g_seqPicWideSkip` / `g_seqPicWideSkipModes`):
+`src/app/field_scene.c`, `g_seqPicWideSkip` / `g_seqPicWideSkipModes`):
 
 - **the race** (and the attract's): its road, ground and mountains are made to wrap -- they go on;
 - **entry 4, Lavos falls**: mode 7 and the stars -- the sides are space (the stars are sprites, the middle's only);
@@ -385,8 +385,8 @@ The cut is whole lines and columns, so each backend crops the picture's own pixe
 source instead of squeezing a rectangle past the screen). With "Fill the bottom lines" the boxes move down only as far as
 the lines still shown (`fillBoxDyOf`: 13 less the bottom cut), so the dialogue window ends on the last line on the
 screen (1080p: 5 lines down instead of 13). Without it, 1080p still shows the 5 lines of the bottom strip the SNES leaves
-black. The overscan scale is the first step of the picture at any resolution (ROADMAP X13), which will show more lines
-instead of cutting them.
+black. The overscan scale is the first step of the picture at any resolution (ROADMAP X13); "The display's" picture, below, shows more
+lines instead of cutting them.
 
 ## The display's picture
 
@@ -407,7 +407,7 @@ a window the picture follows the window's size; in one taller than wide the widt
 lines, twice the game's, black above and below it. (`tools/display_pic_cmp.py`, the check
 `display-picture-size-follows-the-screen`.)
 
-**The field's extra lines** (R2, 2026-12-13; `fieldTallRows`, `fieldTallViewY` in `src/app/field.c`). The lines above and
+**The field's extra lines** (R2, 2026-12-13; `fieldTallRows`, `fieldTallViewY` in `src/app/field_tall.c`). The lines above and
 below the game's 224 show the room's map there, by the sides' rules turned vertical:
 
 - *The camera.* The view stands in the picture as the sides' camera stands it ([above](#the-camera-the-steam-releases)),

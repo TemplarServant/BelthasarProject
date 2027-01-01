@@ -1,7 +1,5 @@
-// field_scene.c - field.c's scene state helpers: a $C3 stage's picture and its wide/tall begin and end, the field's VRAM
-// image and its known words (the ring), the gate warp's buffers, the palette rows and text colours, the animated tiles'
-// load, the door list, the pass's object slots, the menu panels' poses, the map header's stage, the entry's tilemap
-// fill and a fight's sound posts. Moved out of field.c unchanged (docs/ROADMAP.md D8).
+// field_scene.c - field.c's scene state helpers: a $C3 stage's picture and its wide/tall begin and end, the VRAM image's
+// seed, step and dumps, the gate warp's buffers, the entry's tilemap fill and a fight's sound posts.
 #include "rom_tables.h"
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)
 #include "SDL.h"

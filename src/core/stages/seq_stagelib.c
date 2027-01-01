@@ -3,6 +3,7 @@
 // They sit in entry 4's part of the overlay (disasm/notes/sequence_table.md sec. 15: seq_entry4.c runs them every frame);
 // the ending's star screen and its planet call them too (seq_ending.c, seq_endingpic.c), and the stage machine's curtain
 // draws its seed from the RNG (seq_stage.c).
+#include <string.h>
 #include "stage_init.h"
 #include "draw_list.h"   // CtDrawListClear
 #include "seq_entry4.h"   // their declarations (and CtRaceIo, through seq_race.h)

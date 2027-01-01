@@ -9,7 +9,7 @@
 
 // The field's VRAM sink: `bytes` of src stored at VRAM word `word` (the image, and what it shows of the caption plane).
 void fieldVramSink(int word, const uint8_t* src, int bytes);
-extern CtFrameCaption g_frameCaption;                 // this frame's caption plane (frame.h): fieldBg3PlaneFrame fills it
+extern CtFrameCaption g_frameCaption;                 // this frame's caption plane (frame.h): fieldBg3PlaneFill fills it
 // One screen row of BG3 from the VRAM image at priority pr into fb row y (BG3 line cap->vofs + y, scroll cap->hofs);
 // covRow limits it to the bake's backdrop (NULL = every pixel).
 void fieldBg3PlaneRow(uint8_t* fb, int y, int pr, const CtFrameCaption* cap, const CtFramePalette* pal,

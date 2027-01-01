@@ -1,6 +1,6 @@
 // field_pad.h - the field host's controller (field_pad.c): the pad word in LakeSnes serial order, the keyboard, the
-// controller and the touch screen as a pad (the player's bindings, settings.h), the lockstep's input word and the pad
-// latch C2/84D2 (fieldPadNmi). Private to the Belthasar program.
+// controller and the touch screen as a pad (the player's bindings, settings.h) and the lockstep's input word. The latch the
+// game reads is src/core/room/pad_latch.c. Private to the Belthasar program.
 #ifndef CT_FIELD_PAD_H
 #define CT_FIELD_PAD_H
 #include <stdint.h>

@@ -1,7 +1,6 @@
-// field_scene.h - field.c's scene state helpers (field_scene.c): a stage's picture, the VRAM image and its known
-// words, the gate warp's buffers, palettes, the door list, the menu panels' poses, the map header's stage, the entry's
-// tilemap fill and a fight's sound posts. Moved out of field.c (docs/ROADMAP.md D8). Private to the Belthasar program;
-// needs field_main.h before it.
+// field_scene.h - field.c's scene state helpers (field_scene.c): a stage's picture, the VRAM image's seed and dumps, the
+// gate warp's buffers, the entry's tilemap fill and a fight's sound posts. Private to the Belthasar program; needs
+// field_main.h before it.
 #ifndef CT_FIELD_SCENE_H
 #define CT_FIELD_SCENE_H
 #include "audio.h"   // CtAudio

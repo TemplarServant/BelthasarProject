@@ -1,6 +1,5 @@
-// field_load.h - the field's location load (field_load.c): fieldLoad (the scene's map, planes, objects and camera
-// from the ROM or a seed's WRAM), the exit staging C0/9CF5 and the exit plane C0/A66B, the treasure probe in front of
-// the lead, and the debug captures and byte watch that sat with them. Private to the Belthasar program.
+// field_load.h - the field's location load (field_load.c): fieldLoad (the scene's map, planes, objects and camera from the
+// ROM or a seed's WRAM) and the debug captures and byte watch beside it. Private to the Belthasar program.
 #ifndef CT_FIELD_LOAD_H
 #define CT_FIELD_LOAD_H
 #include <stdint.h>

@@ -346,14 +346,15 @@ The repository is public and the ROM never comes near it, so GitHub's runners te
   search, `tools/release/scan_rom_leaks.py`, needs the ROM and stays CONTRIBUTING.md's step before a pull request.
 - **The build on Linux and Windows** (`ubuntu-24.04` gcc, `windows-2022` MSVC), **and on macOS by hand** (`macos-15`
   clang, only on a run started with `gh workflow run ci.yml --ref <branch>`; GitHub cancels a macOS job no runner took in
-  15 minutes, so it is not a condition for a merge; run it after a change to `src/macos_*.m` or the build): the shapes
+  15 minutes, so it is not a condition for a merge; run it after a change to `src/platform/macos_*.m` or the build): the shapes
   (`tools/gen/shapes.py install`) in place of the generated files, then `tools/build.py` (every target, its artifact
   check), and last the data-free `Belthasar` (`CT_DATAFREE=1`), the game a release ships.
 - **The suite without the ROM**: `tools/regress.py` (the few ROM-free checks pass, every other one SKIPs) and
   `python -m unittest discover -s tests`. The job fails if a check FAILs or if none PASSes. The host-tool tests and the
   data-free build run even then (not when the build failed, nor in a cancelled run): one red check does not hide them. Every SKIP is a check the run
   has not tested: a check that grades the game declares the ROM or a state made from it among its `inputs`, so it never
-  runs on the shapes' zeros. The Android build (the NDK, SDL2's source) is not in the CI yet.
+  runs on the shapes' zeros. The Android app (the NDK, SDL2's source) is built only by the release workflow
+  (`.github/workflows/release.yml`); the CI only parses the `__ANDROID__` branches, on Linux.
 
 The suite with the ROM (after `tools/setup.py` and `tools/fixtures.py make all`) stays the gate for behaviour; a green
 CI says the tree builds and carries no game file, not that the game is right.
@@ -368,7 +369,7 @@ name; it needs no ROM, so the CI runs it. The script count is not pinned, only t
 ## The attract vehicle (`Belthasar --scene 433` from cold)
 
 Most attract checks run `Belthasar.exe --assets ct_assets.dat --scene 433` with no seed. Since 2026-10-21 that start PLAYS
-THE POWER-ON (src/app/field.c, `ATTRACT_LOC`): the reset's driver upload, scene 0's boot script and 1B1's load with its sound
+THE POWER-ON (src/app/field_setup.c, `ATTRACT_LOC`): the reset's driver upload, scene 0's boot script and 1B1's load with its sound
 posts, on a blank cart whatever ct.srm holds -- the same run as `--boot` on an erased cart, numbered so that its frame 0 is
 the power-on run's frame 91 (the 91 before -- the reset, scene 0, 1B1's load and the title's opening -- print as
 f-91..f-1). Since the power-on itself is ported (boot_loader.md sec. 10), `--boot`'s frames are the cartridge's: the
@@ -538,8 +539,8 @@ expectation; the PASS line is the pin. Needs the ROM (enemy stat/name tables).
 
 ### field-battlehud-gato (`Belthasar.exe --battletest` + `CT_BATTLESHOT`)
 
-Pins the battle-mode HUD strip render (`CtBattleHudRender`, `src/app/field.c`; geometry/
-palettes/tilemaps baked in `src/data/battle_hud.h`; full derivation in
+Pins the battle-mode HUD strip render (`CtBattleHudRender`, `src/render/battle_draw.c`,
+from the strip's VRAM image; full derivation in
 `disasm/notes/battle_hud_render.md`). Same GATO seed as `field-battletest-gato`;
 `CT_BATTLESHOT=build/bhud_check_p0.raw` composes the field frame + draws the strip
 (phase 0 = ENEMY-NAME, the default — `CT_BATTLEHUD_PHASE` unset) once the battle
@@ -554,7 +555,7 @@ SUPPRESSES the field OBJECT sprites (the module wipes the field object arrays at
 derivation `disasm/notes/battle_stance.md`) — so the dump replays the oracle battle OAM
 (Crono sword-ready / Marle ready / GATO battle pose) instead of the frozen field sprites.
 This re-pinned the fnv (`70D3486A → 4FA1B68A`). Implementer-verified vs the regenerated
-oracle f460 fb (`tools/_gen_battlestance.py`, btnscript `100:8,0:452`): the 2672
+oracle f460 fb (`tools/_gen_battlestance.py`, not in the repository; btnscript `100:8,0:452`): the 2672
 combatant-OBJ opaque pixels are **0/2672 byte-exact** (and 0/2672 vs the baked color); the
 BG behind aligns to the oracle at a 2px camera-scroll offset (the two capture sources
 differ) with no leftover field sprites. Re-pin only after re-confirming that byte-exact
@@ -562,7 +563,7 @@ stance diff.
 
 Pixel-truth (verified by the implementer, not re-run by this check every time): the
 same C dump, diffed against the oracle targets via
-`tools/_gen_battlehud.py --diffc-enemy/--diffc-cmd` (an additive diff-only mode; the
+`tools/_gen_battlehud.py --diffc-enemy/--diffc-cmd` (not in the repository; an additive diff-only mode; the
 oracle derivation logic is untouched) — the strip is **12288/12288 byte-exact on BOTH
 phases** (mean|err| 0.00, max 0; glyph-INK 1262/1262 enemy-name + 2221/2221 command;
 box-interior body 10162/10162 + 8904/8904). Chrome = the full-strip opaque BG1 layer
@@ -656,7 +657,7 @@ Five checks pinning three behaviors added in the derived-fixes round (dossiers
   — re-pin the PAIR together via `--pin` after an intended HUD render change, re-verifying
   pal2↔pal3 on HP/MP only (name/bar static).
 - **field-battle-victory-settle / -hold** — the victory SETTLE-IN ladder (the "stuck" fix,
-  `src/data/battle_settle.h`) + GATO's dead-standing FREEZE. `CT_BATTLE_MASHA=1` battleshots at
+  first baked in `battle_settle.h`, now gone) + GATO's dead-standing FREEZE. `CT_BATTLE_MASHA=1` battleshots at
   f1984 (victoryHold≈20, the animated C1/M1 settle keyframe) vs f2054 (victoryHold≈90, the
   held battle_end kf0/kf1). The two fnvs DIFFER = the celebration ANIMATES (settle→hold), not
   the old frozen snap; GATO renders frozen in both (the `deadStandFrame` latch). fnv32
@@ -742,8 +743,8 @@ line, never to bless a shifted line. Dossier: `disasm/notes/battle_results_text_
 Dossiers `disasm/notes/battle_anim_engine.md` (§B.1 + ADDENDUM 1 = contradiction C1 resolved) +
 `battle_animeng_{script,builder,tiles,corpus}.md`. `battleGatoRender`'s idle + facing branches now
 run the REAL enemy pose engine (`ctAnimengPoseIdx` tick → `$967B` → `ctAnimengGather` sheet gather →
-`ctAnimengGatoBlit` compose), driven by `src/animeng_{e3,e4,sheet}_gato.h`, RETIRING `ctGatoIdleTrajV2`
-(kf6/kf7) + `battle_gato_faces.h` (kept as fixtures). GATO's idle emerges as the E3 assemblies
+`ctAnimengGatoBlit` compose), driven then by `animeng_{e3,e4,sheet}_gato.h` (now gone), RETIRING `ctGatoIdleTrajV2`
+(kf6/kf7) + `battle_gato_faces.h` (now gone). GATO's idle emerges as the E3 assemblies
 `idx04/idx03/idx04/idx05` (period 120, 87f rest / 33f swap — the oracle STEADY idle, confirmed on
 `gato_noatk` + `gato_inbattle`); the walk facings emerge as their own leg-cycle assemblies (LEFT
 `idx08/07/06/07`, RIGHT `idx0B/0A/09/0A` — corpus §3.1 walk poses matched 12/12). SIX GATO-idle fnv
@@ -829,7 +830,7 @@ Pins the ENTERED Save screen render as an fnv32 canary (only the f34 fnv line �
 `menu-ribbon-select-colors` pattern). Seeded by the same gato WRAM; the OPENED
 screen itself was byte-compared at pin time against the oracle's real entered
 Save screen (`saves/ow_w0.state` + X, Right×5, A — regen recipe
-`tools/_gen_menuchrome_save.py`): chrome, save CGRAM palettes, the per-window
+`tools/_gen_menuchrome_save.py`, not in the repository): chrome, save CGRAM palettes, the per-window
 16-step 5-bit COLDATA ramp (`ctMenuSaveGrad5`), the windowed-half-color-math dim
 of the non-cursor bands, and the hand ink box are byte-exact; the slot
 summary-text glyphs are the documented 8x8-font boundary (the ROM rasterises
@@ -955,7 +956,7 @@ plays; the turn is consumed). The when-hit counter is not armed (dmg=0 never rea
 other battle pins stay byte-identical (this check adds a miss WITHOUT moving a pin).
 f305 = the first-miss span-end (shares the mash cadence/intro with field-battleloop-gato
 — re-pin together if that timing changes). The glyph pixels are separately pixel-verified
-byte-exact by `tools/_gen_battlefx.py --verify` (119/119 opaque px vs a forced-miss fb).
+byte-exact by `tools/_gen_battlefx.py --verify`, not in the repository (119/119 opaque px vs a forced-miss fb).
 Seed `gato_t0.raw.wram`. Re-pin only after re-verifying the miss law + presentation.
 
 ### field-battle-pc-approach-early / -late (Crono runs to the victim)
@@ -972,7 +973,7 @@ pathfinder stays the dossier P1 OPEN (dominant-cardinal form implemented).
 
 GATO's four directional pose sets (battle_pc_approach_facing.md PART 2), selected per
 mover segment by `mvFacing = ctBattleFaceTab[bearing]` (the C1/37E9 $96DE stamp) and
-drawn from `src/data/battle_gato_faces.h` (the oracle facing captures verbatim) at his
+drawn then from `battle_gato_faces.h` (the oracle facing captures verbatim; now gone, the pose engine draws him) at his
 live foot. HOLD fight (no input): he attacks Marle to his right (f2830, facing 3)
 and returns leftward (f3080, facing 2). MASH fights never walk (when-hit counter),
 so every older pin is untouched by construction. DOWN (facing 1) remains the
@@ -1134,7 +1135,7 @@ move the enqueue onto the expiring dwell) are all killed. Dossier:
 
 ### ow-place-name-banner-vs-rule-cartridge (`tools/ow_banner_cmp.py`)
 
-The overworld's place-name banner is the ROM's object, class `$5628` (world.c obNameBanner): the name `$1B58` written one
+The overworld's place-name banner is the ROM's object, class `$5628` (world_map.c obNameBanner): the name `$1B58` written one
 glyph a frame by bank C2's text engine (vwf.c) into `$7E:8621`, queued to VRAM `$1E00`/`$1F00`, six 16 x 16 pieces over
 the party through the draw list. Cartridge `saves/ow_w0.state` against the port's `saves/field_re/ow_w0.lakewram`, walked
 onto the Market's entrance and off again; each phase aligned on its own event. Pins the block's timeline (state, `$1B58`,
@@ -3119,7 +3120,7 @@ would jump into the copy outside its block -- the count is part of the pin. Six 
 mismatches is a port error in these routines; re-pin only if the seeding in main.c changed.
 ### battle-fx-ops-quad-tri-sweep (`ct.exe --sweepfxquad`, effect-program ops 85 86 A1 A3 A4 AC BD C3 D2 DA E0)
 
-disasm/notes/battle_fx_program_census.md section 3. battle.c's `battleFxOpsQuadTri` against the ROM's own handlers,
+disasm/notes/battle_fx_program_census.md section 3. battle_effects.c's `battleFxOpsQuadTri` against the ROM's own handlers,
 3000 seeded cases per op: each handler is read from the table CD:16B5 and entered as CD/16A6 enters it (M 8-bit, X/Y
 16-bit, DB 7E, DP 0, `$43` = the slot, A = X = op << 1, Y = `$40` = the operands at $7E:0300) over a poisoned WRAM, and
 all of WRAM past `$004F` (the battle NMI restores `$00-$2A` around the runner) and outside the stack is compared, plus
@@ -3132,7 +3133,7 @@ without its `STZ $CA3A`, CD/3DC3 never negating, D2 without `JMP CD/1004`). Re-p
 Byte-exact against the ROM, no capture needed. Each graded op (88.01 88.02 80.00 80.13 C4 C5 A2 A5 A6 A7 B1 B9 D7 EA
 82) is micro-executed through the runner's own dispatch CD/16A6 at one D1 site per distinct operand tuple the 148
 programs hold, on 64 seeded fills of the whole WRAM, and all 128 KB (less `$40-$44` and the stack) plus the operand
-pointer are compared with battle.c's `battleFleeProgOp`. `CT_SWEEPFXOPS_SEED=<128 KB WRAM>` replays one real visit
+pointer are compared with battle_effects.c's `battleFleeProgOp`. `CT_SWEEPFXOPS_SEED=<128 KB WRAM>` replays one real visit
 instead (a `ct --hookpc <handler>` + `CT_HOOK_DUMPWRAM` dump). A new op joins by adding its sites to the SITES list;
 the line changes then, and that re-pin is legitimate. A mismatch on an op already listed is a port bug, never a re-pin.
 ### sweep-battle-fx-op88-subops (`ct --sweepfxops`, its second line `sweepfxops-88:`)
@@ -3740,7 +3741,7 @@ Byte-for-byte: re-pin only with an oracle-verified reason.
 
 ### battle-sim-walk-path-dry-last-wave-vs-rule-cartridge (`python tools/battle_sim.py fight @1BE:18 hp=1`)
 
-The op-18 walker's path (C1/4A71's flood and C1/4B77's backtrace, battle.c battlePcWalkArm): C1/4B4D tests the goal touch
+The op-18 walker's path (C1/4A71's flood and C1/4B77's backtrace, battle_pc.c battlePcWalkArm): C1/4B4D tests the goal touch
 before the frontier swap, so a pass that met the goal and wrote no new cell still traces the path from its own wave
 minus one; with no touch the flood runs out at 1F and nothing is traced. Staged formation f1BE_18 (Roly Bomber + Outlaw):
 the Roly Bomber stands in a solid row reached only from the last wave's cell, and the port used to start the backtrace
@@ -3776,7 +3777,7 @@ count is a builder defect; re-pin only when a drive's frame window is moved on p
 
 ### field-hdma-builder-native-vs-translation-fuzz (`ct.exe --hdmafuzz 40000 1`)
 
-The same builder against the ROM's own code on random WRAM images: CtXlatHdmaBuild (src/xlat/hdma_fd.c, ct.exe only) runs
+The same builder against the ROM's own code on random WRAM images: CtXlatHdmaBuild (src/verify/seq_xlat.c, over the generated src/xlat/hdma_fd.c; ct.exe only) runs
 whatever the translation lacks on the vendored core, so every path of FD:C2C1-D52C is the reference. Inputs drawn so every
 reachable branch key of both sets' six handlers is hit (60 of 128: the rest are impossible combinations). Never re-pin a
 `differ`.
@@ -3907,7 +3908,7 @@ The HARNESS, not the game: a cartridge state cut inside the load's fade-in (C0/2
 0E, the input dead, the scheduler under C0/00BF) carries the fact in the program counter alone, so a port seeded from
 its WRAM ran its main loop from the first frame at the seed's brightness. tools/playthrough.py `seed_in_load_fade` asks
 the cartridge (the state's first frame writes `$0119` at C0:284F; cached beside the state as `<state>.loadfade`) and
-passes CT_SEED_LOADFADE=1, on which field.c goes on with the ramp. Five legs start so (106, 119, 121, 122, 124). Leg
+passes CT_SEED_LOADFADE=1, on which field_setup.c goes on with the ramp. Five legs start so (106, 119, 121, 122, 124). Leg
 121 from its second frame, 170 frames: the brightness, the control byte and the lead's position words are the
 cartridge's (`55 steps compared, 0 differing`; all 55 differed). One mutation, the port's resume (the harness's
 answer is cached beside the state, so a mutation of the question is never run).

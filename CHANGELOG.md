@@ -20,6 +20,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Audio
 - With *The music keeps its voices* on, the music could lose a few notes when the game asked again for the song already playing.
 
+### Under the hood
+- The code is being put in order, by part of the game: the rules of the rooms, the doors, the fights' start and end and the world map
+  no longer live beside the window and the controller. Nothing looks or plays differently.
+
 ## [1.0.0] - 2027-01-01
 
 The main story plays from New Game to "The End" as on the cartridge: one route of 161 parts and 62 side branches was played on both

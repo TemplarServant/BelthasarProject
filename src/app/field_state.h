@@ -1,7 +1,6 @@
-// field_state.h - field.c's process state and small host helpers (field_state.c): the $7E image, the SRAM, a scene's
-// free, the title's sound mailbox, the location song, the X-menu resume snapshot, the loader's menu host, the window
-// wipe and the wide picture's assembly. Moved out of field.c (docs/ROADMAP.md D8). Private to the Belthasar program;
-// needs field_main.h before it.
+// field_state.h - field.c's process state and small host helpers (field_state.c): the $7E image, the SRAM, a scene's free,
+// the title's sound mailbox, the X-menu resume snapshot, the loader's menu host, the window wipe and the wide picture's
+// assembly. Private to the Belthasar program; needs field_main.h before it.
 #ifndef CT_FIELD_STATE_H
 #define CT_FIELD_STATE_H
 #include <stdint.h>

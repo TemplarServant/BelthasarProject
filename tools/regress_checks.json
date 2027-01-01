@@ -32484,7 +32484,7 @@
         {
           "file": "src/core/room/pad_latch.c",
           "find": "  if (CtJoypadPoll(m, port)) g_padSoftReset = 1;",
-          "replace": "  if (CtJoypadPoll(CtWramSys(fieldWram()), g_padAutoRead)) g_padSoftReset = 1;   /* MUT: the latch a frame behind */",
+          "replace": "  if (CtJoypadPoll(m, g_padAutoRead)) g_padSoftReset = 1;   /* MUT: the latch a frame behind */",
           "why": "the latch built one frame behind the host's word: the projection (our WRAM before the tick against the cartridge's after its frame) sees every press a frame late"
         }
       ],

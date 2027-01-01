@@ -67,7 +67,7 @@ report the boundary — do NOT approximate.
 - If the failing scene is unrelated to your target scene → forbidden pattern #4:
   find the shared mechanism.
 
-## Commit format (commit straight to main at milestones — authorized)
+## Commit format (commit on a topic branch at milestones; main takes it by pull request)
 
 ```
 area: what landed -- key mechanism detail

@@ -1,6 +1,5 @@
-// host_world.c - the overworld in the Belthasar program: the world loader (C2/2C1D and its OBJ half), the placement on
-// entry, the frame's parts its picture is drawn from (frame.h; the drawers are world_pic.c) and the load costs.
-// The overworld engine itself (camera, mover, streaming, the ambient-object VM) is world.c.
+// host_world.c - the overworld in the Belthasar program: the frame's parts its picture is drawn from (frame.h; the drawers
+// are world_pic.c) and its sound calls. The overworld engine is src/core/world: world.c, world_load.c (the load), world_run.c.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

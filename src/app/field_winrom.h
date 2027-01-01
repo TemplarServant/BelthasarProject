@@ -1,6 +1,5 @@
-// field_winrom.h - the field window from the ROM (field_winrom.c; textbox.md): the saved colour v = $2991 & 7, C0/6E5C's
-// tiles, C0/29F7's ten map rows (and C0/2B78's), and the field NMI's two map uploads (C0/EA92's $47 bits). Private to
-// the Belthasar program.
+// field_winrom.h - the field window's picture from the ROM (field_winrom.c; textbox.md): the saved colour v = $2991 & 7 and
+// C0/6E5C's tiles, on the map rows of src/core/room/window_map.c. Private to the Belthasar program.
 #ifndef CT_FIELD_WINROM_H
 #define CT_FIELD_WINROM_H
 #include <stdint.h>
