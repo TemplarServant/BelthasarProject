@@ -173,39 +173,6 @@ CtXlatStage* CtXlatStageOpen(const uint8_t* rom, long romLen, const uint8_t* wra
   return st;
 }
 
-int CtXlatStageFrame(CtXlatStage* st) {
-  if (!st || st->done) return st ? st->done : -1;
-  // The timing rule (CLAUDE.md, the zelda3 model): the stage's C3/02DD reads the virtual beam as the oracle's does
-  // (g_ctVirtualBeam = 2: virtual only while the CPU is inside C3/02DD-0306; the translation keeps c->pc exact at every
-  // instruction). Every other beam read of the stage stays real. With st->rule it also runs by logical frames with its
-  // NMI-off stretches at phase 0 (snes.c snes_logicalResume, the oracle's CT_ORACLE_LOGICAL).
-  int vbWas = g_ctVirtualBeam; g_ctVirtualBeam = 2;
-  int lfWas = g_ctLogicalFrames; if (st->rule) snes_logicalResume(1);
-  int r = st->prog(&st->x);
-  if (st->rule) snes_logicalResume(lfWas);
-  g_ctVirtualBeam = vbWas;
-  // CT_XLAT_FRAMETRACE=1: where the program is at each frame's stop, and the few bytes a stuck stage is usually waiting on.
-  { static int ft = -1; if (ft < 0) ft = getenv("CT_XLAT_FRAMETRACE") ? 1 : 0;
-    if (ft) { const Cpu* c = st->x.cpu; const uint8_t* m = st->hw->ram;
-      fprintf(stderr, "xlatframe %ld: %02X:%04X A=%04X X=%04X S=%04X P(i)=%d nmiEn=%d $0000=%02X $0500=%02X%02X%02X%02X $2100sh=%02X r=%d\n",
-              (long)(st->hw->frames - st->frame0), c->k, c->pc, c->a, c->x, c->sp, c->i, st->hw->nmiEnabled,
-              m[0], m[FR_NMI_TRAMPOLINE], m[FR_NMI_TRAMPOLINE + 1], m[FR_NMI_TRAMPOLINE + 2], m[FR_NMI_TRAMPOLINE + 3], m[SR_INIDISP_SHADOW], r); } }
-  // snes_runFrame ends each frame with the APU caught up; a hosted SPC produces its samples from here.
-  { int n = (int)st->hw->apuCatchupCycles; int ran = apu_runCycles(st->hw->apu, n);
-    st->hw->apuCatchupCycles -= (double)ran; }
-  // CT_XLAT_APUTRACE=<n>: every n calls, the calls so far, the hardware's frames and its APU cycles -- a hosted SPC must
-  // get 17088 a frame (534 samples) for its output to stay level with the picture.
-  { static int every = -2; static long calls = 0;
-    if (every == -2) { const char* e = getenv("CT_XLAT_APUTRACE"); every = e ? atoi(e) : -1; }
-    calls++;
-    if (every > 0 && calls % every == 0)
-      fprintf(stderr, "xlatapu calls=%ld frames=%ld apucycles=%u master=%llu\n", calls, (long)(st->hw->frames - st->frame0),
-              (unsigned)st->hw->apu->cycles, (unsigned long long)st->hw->cycles); }
-  if (r == 1) return 0;
-  st->done = (r == CT_XLAT_EXIT) ? 1 : r;
-  return st->done;
-}
-
 static Snes* g_callHw;      // one hardware for every call: the ROM, a PPU whose counters the routine latches, no APU use
 
 // ---- The field's HDMA table builder FD/C2C1 (seq_xlat.h: CtXlatHdmaBuild) ----
@@ -246,30 +213,6 @@ int CtXlatHdmaBuild(const uint8_t* rom, long romLen, uint8_t* wram128) {
 #endif
 
 Snes* CtXlatStageHardware(CtXlatStage* st) { return st ? st->hw : NULL; }
-void CtXlatStageSetRule(CtXlatStage* st, int on) { if (st) { st->rule = on; if (on) snes_logicalFresh(); } }
-const uint8_t* CtXlatStageWram(const CtXlatStage* st) { return st ? st->hw->ram : NULL; }
-long CtXlatStageFrames(const CtXlatStage* st) { return st ? (long)(st->hw->frames - st->frame0) : 0; }
-uint32_t CtXlatStageFailPc(const CtXlatStage* st) { return st ? st->x.failPc : 0; }
-void CtXlatStageFailBytes(const CtXlatStage* st, uint8_t* want, uint8_t* got) {
-  if (want) *want = st ? st->x.failWant : 0;
-  if (got) *got = st ? st->x.failGot : 0;
-}
-
-void CtXlatStagePicture(const CtXlatStage* st, unsigned char* rgb, int w, int h) {
-  if (!st || !rgb) return;
-  const Ppu* p = st->hw->ppu;
-  // ppu_runLine writes line L at pixelBuffer row (L - 1) + (evenFrame ? 0 : 239), eight bytes a column, the main
-  // screen's B, G, R at +4..+6 past the output-format offset (ppu_putPixels' non-interlaced row choice).
-  for (int y = 0; y < h && y < 224; y++) {
-    const uint8_t* row = &p->pixelBuffer[(y + (p->evenFrame ? 0 : 239)) * 2048];
-    for (int x = 0; x < w && x < 256; x++) {
-      const uint8_t* q = row + x * 8 + 4 + p->pixelOutputFormat;
-      rgb[(y * w + x) * 3 + 0] = q[2];
-      rgb[(y * w + x) * 3 + 1] = q[1];
-      rgb[(y * w + x) * 3 + 2] = q[0];
-    }
-  }
-}
 
 void CtXlatStageClose(CtXlatStage* st) {
   if (!st) return;

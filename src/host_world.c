@@ -7,7 +7,6 @@
 #include <stdint.h>
 #include <math.h>
 #include "SDL.h"
-#include "rom_verify.h"
 #include "romview.h"
 #include "scene.h"
 #include "frame.h"
@@ -17,14 +16,11 @@
 #include "field_vm.h"
 #include "battle.h"
 #include "motion.h"
-#include "fieldnative.h"
-#include "widext.h"
 #include "menu.h"
 #include "audio.h"
 #include "wipe.h"
 #include "world.h"
 #include "ct_owobj.h"
-#include "datapack.h"
 #include "tables/ow_gullmap.h"
 #include "tables/ow_era_placard.h"
 #include "field_host.h"

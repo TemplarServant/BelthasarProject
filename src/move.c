@@ -1381,10 +1381,6 @@ static int ctVmCall04(uint8_t* r, const uint8_t* script, int idx, int ip, int tg
   *carry = 1; return (ip + 3) & 0xFFFF;                // 61E0
 }
 
-int CtVmOp04(uint8_t* r, int idx, int ip, int* carry) {   // 611E / 61AB read the target themselves
-  return ctVmCall04(r, r + FV_SCRIPT_IMAGE + 1, idx, ip, r[FV_SCRIPT_IMAGE + 1 + ((ip + 1) & 0xFFFF)], carry);
-}
-
 // C0/6086: op 0x03's body: it parks while the target is unavailable (60B0/60B2 -> 6106) and continues once it has
 // issued; no defer arm, no $7F0980 latch. Y is ip at the join; exits 6100 -> ip+3 SEC, 6106 -> ip CLC.
 // call_wait_latch_preempt.md.

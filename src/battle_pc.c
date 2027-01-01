@@ -6,8 +6,6 @@
 #include "battle_ram.h"
 #include "romview.h"
 #include "battle.h"
-#include "rom_verify.h"
-#include "rom_census.h"
 #include "tables/battle_trig.h"  // ctBattleFaceTab
 #include "battle_module.h"
 
@@ -285,13 +283,6 @@ void battlePcAtkTick(CtBattleHost* h, int rel) {
   }
 }
 
-void battlePcAtkRunTick(CtBattleHost* h) {
-  if (--h->pcAtkRunDwell > 0) return;
-  h->pcAtkRunCur++;
-  if (CtBattlePcWinPose(0, CT_PC_ATK_WIN_RUN, h->pcAtkRunCur, 0) < 0) h->pcAtkRunCur = 0;   // 0xFF -> loop
-  int d = CtBattlePcWinDwell(0, CT_PC_ATK_WIN_RUN, h->pcAtkRunCur);
-  h->pcAtkRunDwell = (d > 0) ? d : 6;                           // ROM: 6 for every run entry (no ROM -> same)
-}
 // ---- The linear slide, shared by every move op (11/12/98/99/9A/9B; arm C1/6299 + C1/5135, apply CF/F113) ----
 // C1/65BA normalises the unit step on the dominant axis ($A880/$A882), C1/630C count = dominant / speed (truncated,
 // so a slide can stop short), C1/6331 steps *= speed, C1/63C9 seeds the accumulators 0. Returns the count; the steps

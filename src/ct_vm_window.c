@@ -1,20 +1,14 @@
 // ct_vm_window.c -- the field's window effects: the wipe, the iris, the colour-window and fixed circles, the quad window, out of ct_vm.c (D8).
 #include <stdio.h>
-#include "romview.h"     // the ROM's small tables from ct_assets.dat (CT_ASSET_TABLE)
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
 #include <stddef.h>   // offsetof: the CtWram layout assert
 #include <stdlib.h>
 #include <math.h>
-#include "move.h"
 #include "ct_vm.h"
 #include "field_vm.h"
 #include "ct_vm_priv.h"   // Mem, its accessors, struct CtScene: shared by the ct_vm*.c files
-#include "rom_verify.h"
-#include "objslot.h"       // FD/E39C, the palette-effect records op 0x88 arms (the battle's body)
-#include "lz.h"
-#include "field_cost.h"     // ct_vm_op_cycles: the load's object pass, op by op
 #include "tables/ct_regroup.h"          // baked ROM battle-RETURN regroup script templates (tools/_gen_regroup.py)
 #include "wipe.h"                     // CtWipeRoutine: the window wipe C3/01E4 and its seed C3/02DD, native
 #define CTPI 3.14159265358979323846

@@ -2551,17 +2551,6 @@ void CtAudioAdvanceTo(CtAudio* a, uint32_t target) {
   a->cycleCarry -= (double)ran;
 }
 uint32_t CtAudioApuCycles(const CtAudio* a) { return !a ? 0 : machineRuns(a) ? (uint32_t)SndMachineCycles(a->mach) : a->apu->cycles; }
-// A translated stage's exit frame. While a stage is open its bus runs this SPC (the host's slice is skipped, field.c
-// `!seqX && !gwX`), and in the frame it leaves (`JML C0:0000`) only up to the jump. The cartridge's SPC runs the rest of
-// that frame while the CPU goes on into C0/000E, so the remainder is run here; otherwise the frame's output comes out
-// short. `ran`: the APU cycles the stage's bus ran in that last frame.
-void CtAudioStageExitFrame(CtAudio* a, uint32_t ran) {
-  if (!a || !a->ready) return;
-  double want = apuFrameCycles(a) - (double)ran;
-  if (want < 1.0) return;
-  int got = apuRun(a, (int)want);
-  a->cycleCarry += want - (double)got;                 // (an opcode's overshoot, carried as CtAudioFrame carries it)
-}
 
 uint32_t CtAudioAramFnv(const CtAudio* a) {
   if (!a) return 0;

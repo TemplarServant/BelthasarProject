@@ -105,10 +105,8 @@ void CtSceneReturnWaitFrame(CtScene* sc);
 // C0/02AF-02C1, one frame of the defeat's fade (C0/881E + FD/FFF7).
 void CtSceneDefeatFadeFrame(CtScene* sc);
 void CtSceneCameraInput(CtScene* sc, int reqX, int reqY, int leadX, int leadY, int leadValid);
-void CtSceneCameraEntry(CtScene* sc, int arrTileX, int arrTileY);
 // C0/A385-A4FB: a location load's BG2/BG3 scroll setup from the map header md[1..3] (call after
 // CtSceneCameraEntry), and the per-frame result: BG2/BG3 offsets from BG1 in pixels.
-void CtSceneLayerScrollLoad(CtScene* sc, uint8_t md1, uint8_t md2, uint8_t md3);
 // In a location load's own order: the decode's WRAM half before the object init (C0/A33B, after C0/7F7E's clear of the
 // $1D page), and after the init only the C0/286C entry (the camera law and C0/74AC's window), so an init op's store into
 // the page (op 0x29's `TSB $1D35 / $1D36`) stays.

@@ -202,8 +202,6 @@ int CtSeqStageBegin(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
 // pause on Start's edge once $0390 allows it, the soft reset on L+R+Select+Start unless $0396), then the tasks of the snapshot
 // in order (7E:398A: sixteen slots, `CPX #0020`), each one able to remove or replace itself in the live list at its own index
 // ($39A7 / $39B1). Paused ($0392), neither the hooks nor the tasks run.
-int CtSeqStageNmi(uint8_t* w, uint16_t joy, const CtRaceIo* io, CtSeqTaskFn run) { return CtSeqStageNmiHooks(w, joy, io, NULL, run); }
-
 int CtSeqStageNmiHooks(uint8_t* w, uint16_t joy, const CtRaceIo* io, CtSeqTaskFn hook, CtSeqTaskFn run) {
   R rr = { w, 0, io }, *r = &rr;
   CtSeqStagePic* pic = io ? io->pic : NULL;

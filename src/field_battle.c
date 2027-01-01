@@ -3,16 +3,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
-#include "scene.h"
-#include "assets.h"
 #include "ct_vm.h"
 #include "field_vm.h"
 #include "move.h"
-#include "collision.h"
-#include "player.h"
-#include "motion.h"
-#include "tileanim.h"
-#include "objslot.h"
 #include "battle.h"
 #include "audio.h"
 #include "field_host.h"
@@ -20,9 +13,7 @@
 #include "field_window.h"
 #include "field_sprite.h"
 #include "field_tilecopy.h"
-#include "menu.h"
 #include "host_text.h"
-#include "romview.h"
 #include "battle_draw.h"
 #include "battle_pieces.h"
 #include "oam.h"

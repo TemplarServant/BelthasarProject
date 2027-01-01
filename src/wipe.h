@@ -33,7 +33,6 @@ int CtWipePeek(const uint8_t* rom, long romLen, uint8_t* wram128, uint16_t calle
 
 // C3/02DD alone (`JSL C3/02DD`, M = 8): `a` the accumulator's low byte and `carry` the carry at the call, `x` / `db` the
 // caller's X and data bank. Stores and returns the new `$0386` (the routine ends `STA $0386 / RTL`).
-uint8_t CtWipeSeed(uint8_t* wram128, uint8_t a, int carry, uint16_t x, uint8_t db);
 
 // The overworld's window object, C2/181C's far call (op 4E) to `target` = $C6E241 (the install: channel 2's table header
 // at $7E:8A42, `TSB $4A` #04, the object's +$22 -> $0350 and +$24 -> $0352 with bank $7E, then the call) or $C6E27E (the

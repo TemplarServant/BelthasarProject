@@ -2,7 +2,6 @@
 // The map of routines is in world.h; dossiers are disasm/notes/ow_*.md and overworld*.md.
 #include "world.h"
 #include "ct_owobj.h"   // the ambient-object block ABI (offsets/class shared with field.c)
-#include "vwf.h"      // C2/57DF / 5823: the proportional text (the world map's era label)
 #include "lz.h"       // C6/E028: the world scripts' far call into C3/0002 (ct_lz_decompress_bounded)
 #include "romview.h"  // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE): every read of g_owRom goes through it
 #include "tables/ow_anim.h"  // ROM $C3:E000..EFFF: the anim sub-VM's pointer table + bytecode
@@ -12,7 +11,6 @@
 #include <stdlib.h>
 #include "world_epoch.h"
 #include "world_dactyl.h"
-#include "world_map.h"
 #include "world_vehicle.h"
 #include "world_ram.h"
 #include "menu_ram.h"

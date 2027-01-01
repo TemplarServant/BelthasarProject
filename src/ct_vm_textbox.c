@@ -7,20 +7,14 @@
 #include <stddef.h>   // offsetof: the CtWram layout assert
 #include <stdlib.h>
 #include <math.h>
-#include "move.h"
 #include "ct_vm.h"
 #include "field_vm.h"
 #include "battle_ram.h"
 #include "field_ram.h"
 #include "menu_ram.h"
-#include "ct_vm_camera.h"
 #include "ct_vm_follow.h"
 #include "ct_vm_window.h"
 #include "ct_vm_priv.h"   // Mem, its accessors, struct CtScene: shared by the ct_vm*.c files
-#include "rom_verify.h"
-#include "objslot.h"       // FD/E39C, the palette-effect records op 0x88 arms (the battle's body)
-#include "lz.h"
-#include "field_cost.h"     // ct_vm_op_cycles: the load's object pass, op by op
 #include "tables/ct_regroup.h"          // baked ROM battle-RETURN regroup script templates (tools/_gen_regroup.py)
 #define CTPI 3.14159265358979323846
 #include "ct_vm_priv.h"

@@ -9,8 +9,6 @@
 #include <math.h>
 #include "battle_ram.h"
 #include "romview.h"
-#include "scene.h"
-#include "assets.h"
 #include "ct_vm.h"
 #include "battle.h"
 #include "objslot.h"
@@ -18,7 +16,6 @@
 #include "tileanim.h"
 #include "menu.h"
 #include "move.h"
-#include "world.h"
 #include "field_cost.h"
 #include "title_intro.h"
 #include "seq_race.h"

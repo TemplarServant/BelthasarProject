@@ -87,7 +87,6 @@ int CtVmOp02(uint8_t* ram, int ip, int* carry);
 
 // C0/6109: op 0x04, the blocking priority call. Unlike 0x02 it needs the caller's own index: the $7F0980 latch that
 // splits its fresh and poll arms is indexed by the caller, not the target.
-int CtVmOp04(uint8_t* ram, int idx, int ip, int* carry);
 
 // One opcode handler's result, what a ROM handler hands back to the runner C0/5A93: the new IP (X, committed at
 // 5ABF), the carry (1 = keep spending the visit budget, 0 = yield; tested at 5AB4) and ok (0 = not ported: trap).

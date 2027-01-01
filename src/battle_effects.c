@@ -13,8 +13,6 @@
 #include "battle_fxwide.h"
 #include "battle_fxpic.h"
 #include "battle_fxscatter.h"
-#include "rom_verify.h"
-#include "rom_census.h"
 #include "lz.h"          // ct_lz_decompress: the effect sheets and the swapped backgrounds
 #include "battle_module.h"
 

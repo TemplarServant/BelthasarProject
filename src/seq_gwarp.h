@@ -25,11 +25,10 @@ typedef struct CtGwarp {
 } CtGwarp;
 
 // 1 for an operand C0/3FDC sends to bank $FD ($80..$8F: ct_vm.c's op 0xFF split).
-int CtGwarpHas(uint8_t op);
 // The hand-off (C0/3FE8.. `JML`): `sp` is the stage's picture, its VRAM / CGRAM the field's as the console leaves them.
 // Returns -1 without the ROM.
 int CtGwarpOpen(CtGwarp* g, uint8_t* w, uint8_t op, CtSeqStagePic* sp, const uint8_t* rom, long romLen);
-// One frame, vblank to vblank (as CtXlatStageFrame stops): the program's work under the rule, then the picture's
+// One frame, vblank to vblank: the program's work under the rule, then the picture's
 // step. Returns 0: the caller draws it (CtSeqStagePicDraw); 1 on the frame it reaches `JML $C0:0000`: nothing to draw (the
 // program ends inside the vblank: the screen keeps the last frame).
 int CtGwarpFrame(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp);

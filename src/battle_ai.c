@@ -6,8 +6,6 @@
 #include "battle_ram.h"
 #include "romview.h"
 #include "battle.h"
-#include "rom_verify.h"
-#include "rom_census.h"
 #include "battle_module.h"
 
 void battleAiTraceUnknown(CtBattleHost* h, const char* what, uint8_t op) {

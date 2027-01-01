@@ -47,6 +47,5 @@ int CtDataPackFileMatches(const char* path);
 int CtDataPackLoadForArgs(int argc, char** argv, char* err, size_t errLen);
 
 // The file the tables came from (after a successful load), else NULL.
-const char* CtDataPackPath(void);
 
 #endif

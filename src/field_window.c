@@ -6,10 +6,8 @@
 #include <string.h>
 #include <stdint.h>
 #include "scene.h"
-#include "assets.h"
 #include "ct_vm.h"
 #include "field_vm.h"
-#include "motion.h"
 #include "audio.h"
 #include "field_host.h"
 #include "host_text.h"   // g_tallBoxOn

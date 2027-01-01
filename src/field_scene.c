@@ -2,7 +2,6 @@
 // image and its known words (the ring), the gate warp's buffers, the palette rows and text colours, the animated tiles'
 // load, the door list, the pass's object slots, the menu panels' poses, the map header's stage, the entry's tilemap
 // fill and a fight's sound posts. Moved out of field.c unchanged (docs/ROADMAP.md D8).
-#include "rom_verify.h"
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)
 #include "SDL.h"
 #include <stdio.h>
@@ -13,29 +12,20 @@
 #include <time.h>
 #include <math.h>
 #ifdef __APPLE__
-#include "macos.h"
 #endif
 #include "scene.h"
-#include "assets.h"
 #include "lz.h"          // ct_lz_load_cost: the ROM's cost of a location load
 #include "ct_vm.h"
 #include "field_vm.h"     // ct_vm.c / scene.c calls kept out of the oracle's headers
 #include "battle.h"      // the battle module (the op 0xD8 handoff)
 #include "objslot.h"     // FD/E292, FD/E39C: the location's colour animation records
 #include "settings.h"    // player options (ct_settings.ini)
-#include "overlay.h"     // the F1 options overlay (a stub without third_party/imgui)
 #include "touchpad.h"    // on-screen gamepad (on by default on Android only)
 #ifdef __ANDROID__
-#include "android.h"     // the device's data paths
 #endif
-#include "launcher.h"    // data folder and ROM screen (Windows, Linux)
 #include "present.h"     // window and render backend
-#include "motion.h"      // internal scale and frames between (mods)
-#include "fieldnative.h" // frames between, drawn from the map layers and sprites
-#include "widext.h"      // widescreen margins from ct_wide.dat (a mod)
 #include "tileanim.h"    // FD/DE98, FD/E022: animated BG tiles
 #ifdef CT_DATAFREE
-#include "datapack.h"    // data-free build: the tables below come from the pack
 #endif
 #include "tables/ow_gullmap.h" // ROM tile -> captured gull atlas slot
 #include "oam.h"            // CtActorScreenCoords
@@ -52,7 +42,6 @@
 #include "seq_endingpic.h"   // its picture (entries 11, 14, 15)
 #include "seq_entry3.h"   // entry 3 (FF 23, after the Blackbird)
 #include "seq_entry4.h"   // entry 4 (FF 24, the Tyranno Lair: Lavos falls)
-#include "debug_sections.h"
 #include "seq_entry5pic.h"
 #include "seq_entry5.h"   // entry 5 (C0/260E's A = 85: the vortex after Magus)
 #include "seq_entry6.h"   // entry 6 (FF 26, the Epoch into Lavos's shell)
@@ -64,18 +53,10 @@
 #include "battle_draw.h"   // the battle's picture (src/battle_draw.c)
 #include "scene_art.h"     // scene adjustments' art past a stage's edge (a mod)
 #include "tables/ct_charbase.h" // $CC:0000 character base stats (new game)
-#include "collision.h"   // CtCollisionShapeSolid (C0/9AD3)
-#include "player.h"      // CtPlayerControl, input -> velocity (C0/881E)
 #include "move.h"        // CtPlayerAnimSelect, the lead's facing/anim (C0/9E84)
 #include "tables/ct_ng_pan.h"      // new-game pan: start camera and length
-#include "world.h"       // the overworld engine
-#include "ct_owobj.h"    // overworld object block layout (shared with world.c)
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
-#include "ct_owobj.h"        // (the placard is an overworld object)
-#include "field_modes.h"
-#include "field_treasure.h"
 #include "field_window.h"
-#include "field_sfx.h"
 #include "field_caption.h"
 #include "field_winrom.h"
 #include "field_collide.h"
@@ -90,14 +71,12 @@
 #include "field_main.h"
 #include "field_menu.h"
 #include "field_setup.h"
-#include "field_tests.h"
 #include "field_menuloop.h"
 #include "field_worldloop.h"
 #include "field_audioloop.h"
 #include "field_bcompose.h"
 #include "field_tall.h"
 #include "field_frameloop.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
-#include "crash_report.h"
 #include "field_flow.h"
 #include "field_sound.h"
 #include "field_scene.h"

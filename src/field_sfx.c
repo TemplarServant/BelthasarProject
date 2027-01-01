@@ -3,10 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
-#include "scene.h"
-#include "assets.h"
 #include "ct_vm.h"
-#include "motion.h"
 #include "audio.h"
 #include "menu.h"
 #include "field_host.h"

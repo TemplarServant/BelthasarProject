@@ -42,7 +42,6 @@ int CtFieldSceneBakeExt(void* h, const uint16_t* planes, int w, int hgt, const u
 const uint8_t* CtFieldScenePalette(void* h);
 // The last bake's MAIN-screen coverage, one byte per pixel: the layer bit (L1 1, L2 2, L3 4) on top, 0 = backdrop.
 const uint8_t* CtFieldSceneCoverage(void* h, int* w, int* hgt);
-const uint8_t* CtFieldSceneMainScreen(void* h, int* blendEn, int* subOp, int* half, int* objBoth);   // the main screen before the math, where a sprite is the sub pixel
 int   CtFieldSceneObjLevels(void* h, const uint8_t** mainLvl, const uint8_t** subLvl);   // ...each screen's top BG pixel against the sprites
 const uint8_t* CtFieldSceneScreens(void* h, const uint8_t** subCov, const uint8_t** mainPre, int* blendEn, int* subOp,
                                    int* half);   // the last bake's sub screen + layer bits, its main before the math
@@ -79,7 +78,6 @@ void CtFieldSceneStir(void* h, int kind, unsigned n);
 void CtFieldSceneLayersForget(void* h);            // the pictures were written over: the next bake makes them all again
 int CtFieldSceneLayerOffsetsBaked(void* h, int* o2x, int* o2y, int* o3x, int* o3y);   // the offsets the bake drew at
 // The map header's layer-scroll bytes md[1..3] (0 when the pack predates them).
-int   CtFieldSceneMapHeader(void* h, uint8_t* md1, uint8_t* md2, uint8_t* md3);
 int   CtFieldSceneVramTilemaps(void* h, uint16_t* vram, const uint8_t* asm12, const uint8_t* asm3, int d35, int bg3);   // the ROM's 64x32 tilemap words at $6000/$6800/$7000 (C0/794E law, C0/79CF words)
 // BG1's map size in metatiles ($0BCB / $0BCD, C0/A3D9-A3F2); returns 0 without a scene.
 int   CtFieldSceneBg1Size(void* h, int* w, int* hgt);
@@ -116,7 +114,6 @@ int   CtFieldSceneMapFromWramRect(void* h, const uint8_t* s7e, int x0, int y0, i
 int   CtFieldScenePicHold(void* h, int layer, int x0, int y0, int x1, int y1, const int* win, int cmx, int cmy);
 int   CtFieldScenePicRelease(void* h, int layer, const int* win, int cmx, int cmy);   // outside win, or all (win NULL)
 int   CtFieldScenePicReleaseRect(void* h, int layer, int x0, int y0, int x1, int y1);
-int   CtFieldSceneDoorOpen(void* h, int tx, int ty);   // C0/0D4C: bump a door's L1 metatiles
 int   CtFieldSceneChestOpen(void* h, int tx, int ty); // C0/16DC: bump a treasure chest's L1 metatile
 void  CtFieldSceneCopyTiles(void* h, int sl, int st, int el, int eb, int dl, int dt, int flags);
 void  CtFieldSceneDumpTiles(void* h, int x0, int y0, int x1, int y1);   // debug probe
@@ -143,7 +140,6 @@ uint8_t* CtRenderFieldBase(const CtAssets* a, int index, int frame,
 int CtComposeSprite(const uint8_t* blob, uint32_t blobLen, int frame, uint8_t* out, uint8_t* outPal);
 // ...and `box` (may be NULL) receives the opaque pixels' bounds in buffer coordinates, inclusive: x0, y0, x1, y1
 // (x1 < x0 when nothing was drawn), so a per-frame draw walks that box instead of the whole 272 x 272.
-int CtComposeSpriteBox(const uint8_t* blob, uint32_t blobLen, int frame, uint8_t* out, uint8_t* outPal, int* box);
 // ...and `half` (may be NULL; CT_SPR_W x CT_SPR_H, written where `out` is) receives which OBJ priority byte the pixel's
 // unit takes, as the anim drain fills the attrs: 0 = $0C00,X (the top), 1 = $0C01,X (the bottom), 2 = a fixed priority 2
 // (class 3). Class 0 chooses per unit by its Y offset (C0/CD4F `CMP #E8`), classes 1/2 by the unit's index (units 0-3

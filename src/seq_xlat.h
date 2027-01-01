@@ -137,19 +137,12 @@ CtXlatStage* CtXlatStageOpen(const uint8_t* rom, long romLen, const uint8_t* wra
                              struct Apu* hostApu, uint16_t hostY);
 // Run to the start of the next vblank -- the moment the frame's picture is complete. 0 = running, 1 = the program
 // handed control back (`JML $C0:0000`), < 0 = a CT_XLAT_* failure (the stage then stops).
-int  CtXlatStageFrame(CtXlatStage* st);
 // Run the stage by logical frames with its NMI-off stretches at phase 0 (snes.c's rule, the oracle's CT_ORACLE_LOGICAL):
 // the field host sets it. ct.exe --xlatcmp does not: it locksteps the stage against a real-time oracle in the same
 // process, and the rule's state is the process's.
-void CtXlatStageSetRule(CtXlatStage* st, int on);
 Snes* CtXlatStageHardware(CtXlatStage* st);
 // The frame as the PPU drew it, lines 1..224, into a w x h RGB888 buffer.
-void CtXlatStagePicture(const CtXlatStage* st, unsigned char* rgb, int w, int h);
 // The stage's WRAM, 128 KB ($7E then $7F), for the host to take back.
-const uint8_t* CtXlatStageWram(const CtXlatStage* st);
-long CtXlatStageFrames(const CtXlatStage* st);
-uint32_t CtXlatStageFailPc(const CtXlatStage* st);
-void CtXlatStageFailBytes(const CtXlatStage* st, uint8_t* want, uint8_t* got);   // a CT_XLAT_BADBYTES stop's first differing byte
 void CtXlatStageClose(CtXlatStage* st);
 
 #endif

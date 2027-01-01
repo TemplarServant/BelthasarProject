@@ -153,7 +153,7 @@ void CtMapVerify(void* scene, int frameNo, int loc);   // the frame's map is rea
 void CtMapVerifyBake(void);                            // ...and a bake is about to change it, or its scene to close
 void CtMapCanvasForget(void);                   // the scene is about to close: its cells are gone
 
-// scene.c's own part of a bake, and what a sprite on the sub screen takes (CtFieldSceneMainScreen's decision).
+// scene.c's own part of a bake, and what a sprite on the sub screen takes (CtFieldSceneObjSub's decision).
 uint32_t CtFieldSceneCommit(void* scene);
 uint32_t CtFieldSceneBakeGen(void* scene);
 int CtFieldSceneObjSub(void* scene, int* blendEn, int* subOp, int* half, int* objBoth);

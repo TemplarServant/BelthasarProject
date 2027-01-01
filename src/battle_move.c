@@ -6,8 +6,6 @@
 #include "battle_ram.h"
 #include "romview.h"
 #include "battle.h"
-#include "rom_verify.h"
-#include "rom_census.h"
 #include "tables/battle_trig.h"  // ctBattleAtanTab / ctBattleFaceTab
 #include "battle_module.h"
 
@@ -51,9 +49,6 @@ int battleAtan2Dp(uint8_t* s, int D3, int D4, int D5, int D6) {
   int db = battleAtan2(D3 & 0xFF, D4 & 0xFF, D5 & 0xFF, D6 & 0xFF);
   s[0xDB] = (uint8_t)db;
   return db;
-}
-int CtBattleAimFacing(int sx, int sy, int tx, int ty) {              // faceTab[atan2] -- the shared aim law
-  return ctBattleFaceTab[battleAtan2(sx, sy, tx, ty) & 0xFF];
 }
 // The trig multiply shared by the mover CF/F9FB (scale = phase) and the C1/01F9 sin/cos step (scale = $AE):
 // offset = scale * signedSin(angle) >> 8, returned as a signed offset byte (the low byte of

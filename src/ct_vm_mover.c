@@ -9,18 +9,11 @@
 #include "field_ram.h"
 #include "ct_vm.h"
 #include "field_vm.h"
-#include "menu_ram.h"
 #include "ct_vm_wram.h"
 #include "ct_vm_objload.h"
-#include "ct_vm_textbox.h"
-#include "ct_vm_camera.h"
 #include "ct_vm_follow.h"
 #include "ct_vm_window.h"
 #include "ct_vm_priv.h"   // Mem, its accessors, struct CtScene: shared by the ct_vm*.c files
-#include "rom_verify.h"
-#include "objslot.h"       // FD/E39C, the palette-effect records op 0x88 arms (the battle's body)
-#include "lz.h"
-#include "field_cost.h"     // ct_vm_op_cycles: the load's object pass, op by op
 #include "tables/ct_regroup.h"          // baked ROM battle-RETURN regroup script templates (tools/_gen_regroup.py)
 #include "ct_vm_priv.h"
 #include "ct_vm_mover.h"
@@ -103,29 +96,4 @@ int moveOp(CtScene* sc, CtSS* s, int obj, int addr, uint8_t op) {
     CtVmMoveTrace(sc, obj, op, addr, "issued");
   }
   return !h.carry;
-}
-
-enum {   // two words of the direct page's scratch $01C0-$01EF, as the call ops use them; names of these routines alone
-  TMP_CALL_SAVE_OFFSET  = 0x01E1,   // level * 128 + target, the place in FV_CALL_SAVE (C0/5FFF, 6050, 60C8, 6164)
-  TMP_CALL_FUNCS_OFFSET = 0x01E3,   // target * 16, the target's row in the script's function table (C0/6015, 6062, 60DE, 617A)
-};
-
-// The call ops' direct-page scratch (D = $0100): every body that installs or queues a call leaves the target's $7F0580
-// slot in $E1 and the function's pointer index in $E3 (op 02/05 C0/5FEB-6015 and 603E-6062, op 03/06 C0/60B4-60DE, op
-// 04/07 C0/6150-617A). The overworld reads the word at $01E2 back (world.c owBg3WaveTick). call_wait_latch_preempt.md.
-void reqScratch(CtScene* sc, int op, int tgt, int pr) {
-  uint32_t X = (uint32_t)tgt * 2;
-  if (ram8(sc->mem, FV_OBJ_CALL_BUSY + X)) return;                         // 5FC3 / 608B / 6127 BNE
-  if (tgt < 0 || tgt >= sc->nobj) return;
-  if (vmMode(sc, tgt) & 0x80) return;                              // 5FC8 / 6090 / 612C `$1100,X` BMI
-  if (sc->actors[tgt].cadPause) return;                          // 5FCD / 6095 / 6131 `$1000,X` BMI
-  int d9 = sc->st[tgt].prio;                                     // `$1C00,X` = $D9 (the port keeps it here, not in WRAM)
-  if (pr == d9) return;                                          // 5FE7 / 60B0 / 614C BEQ
-  int queues = (op == 0x02 || op == 0x05);
-  if (pr > d9 && !queues) return;                                // 60B2 / 614E BCS: the wait
-  int e1 = (pr < d9 ? d9 : pr) * 0x80 + (int)X;
-  setRam8(sc->mem, TMP_CALL_SAVE_OFFSET, e1 & 0xFF); setRam8(sc->mem, TMP_CALL_SAVE_OFFSET + 1, (e1 >> 8) & 0xFF);
-  if (pr > d9 && (ram8(sc->mem, FV_CALL_SAVE + (uint32_t)e1) | ram8(sc->mem, FV_CALL_SAVE + 1 + (uint32_t)e1))) return;   // 6053 BNE
-  int e3 = (int)(X & 0xFF) << 4;
-  setRam8(sc->mem, TMP_CALL_FUNCS_OFFSET, e3 & 0xFF); setRam8(sc->mem, TMP_CALL_FUNCS_OFFSET + 1, (e3 >> 8) & 0xFF);
 }

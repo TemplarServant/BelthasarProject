@@ -245,12 +245,6 @@ void CtMenuScrollbarFill(const uint8_t* m, CtFrameScrollbar* f) {
   f->down = s < m[MR_SCROLLBAR_MAX];                                // 28C1A / 28C1F: OAM 31
   f->up = s != 0;                                                   // 28C10 / 28C15: OAM 30
 }
-void CtMenuRenderScrollbar(const CtMenuHost* h, uint8_t* fb) {
-  if (!h || !h->mem || !fb) return;
-  CtFrameScrollbar bar;
-  CtMenuScrollbarFill(h->mem, &bar);
-  mScrollbar(fb, &bar);
-}
 
 void CtMenuRosterLists(uint8_t* mem) {
   if (!mem) return;

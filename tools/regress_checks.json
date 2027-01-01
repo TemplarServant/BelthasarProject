@@ -38878,12 +38878,6 @@
           "find": "    if ((long)a->fifoLen - 534 - debt >= 4) take = 536;",
           "replace": "    (void)debt;   // MUT: no drain",
           "why": "the host's unclocked SPC time at the loads piles up in the FIFO for good"
-        },
-        {
-          "file": "src/audio.c",
-          "find": "  int got = apuRun(a, (int)want);",
-          "replace": "  int got = 0; (void)want;   /* MUT: a stage's exit frame runs no more SPC */",
-          "why": "the race's and entry 3's exit frames come out ~528 samples short again (out8534 / out9025: the held gap the user heard as the curtain cutting the music)"
         }
       ]
     },
@@ -46946,10 +46940,10 @@
       "note_pass": "the attract's 390 C3/02DD calls, power-on to f8899, find the cartridge's $0386, $0008 and caller -- the seed's whole history under the rule",
       "mutations": [
         {
-          "file": "src/seq_xlat.c",
-          "find": "  int vbWas = g_ctVirtualBeam; g_ctVirtualBeam = 2;\n  int lfWas = g_ctLogicalFrames;",
-          "replace": "  int vbWas = g_ctVirtualBeam; g_ctVirtualBeam = 0;   /* MUT: the stage on the real beam */\n  int lfWas = g_ctLogicalFrames;",
-          "why": "the rule is both sides' or nothing: a stage whose C3/02DD reads the real beam draws its own seeds from call 311 (the race's first)"
+          "file": "src/seq_stagelib.c",
+          "find": "  t = a + w[0x0351] + *c; a = (uint8_t)t; *c = t > 0xFF;              // 02EE ADC $213C",
+          "replace": "  t = a + *c; a = (uint8_t)t; *c = t > 0xFF;              /* MUT: the beam's column reads 0 */",
+          "why": "the rule's virtual beam is both sides' or nothing: a stage whose C3/02DD reads another beam draws its own seeds from the race's first call on"
         },
         {
           "file": "src/battle_formula.c",

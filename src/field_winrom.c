@@ -4,14 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
-#include "scene.h"
-#include "assets.h"
-#include "ct_vm.h"
 #include "battle.h"      // CtBattleRom
 #include "romview.h"
-#include "motion.h"
-#include "audio.h"
-#include "field_host.h"
 #include "host_text.h"   // tbWinPx / tbWinH, g_winIdx
 #include "field_winrom.h"
 #include "field_ram.h"
