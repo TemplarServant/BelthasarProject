@@ -19,6 +19,7 @@
 #include "field_ram.h"
 #include "maphd.h"
 #include "battle_ram.h"
+#include "game_frame.h"
 
 // One of FD/E022's DMAs: $80 bytes out of WRAM into VRAM -- the port's VRAM image and the scene's characters.
 static void fieldTileDmaCb(void* ctx, int vramWord, int bank, int src, int bytes) {
@@ -126,7 +127,7 @@ void fieldMapFromWram(Field* f, const uint8_t* sw, const char* tag) {
   fieldMapVouchForget();                                 // (a snapshot's WRAM: the --loadwram seed vouches for its own below)
   int md = CtFieldSceneMapFromWram(f->sd, sw), td = fieldTileAnimSeedShown(f->sd, sw);
   memcpy(g_fieldCgram, sw + 0x2200, sizeof g_fieldCgram);   // (a seed's CGRAM is not in the image: its page)
-  fieldFramePaletteFill(&g_framePalette, g_fieldCgram);     // (...and the frame's palette part with it)
+  fieldFramePaletteFill(&g_frame.palette, g_fieldCgram);     // (...and the frame's palette part with it)
   if (f->vm) fieldObjsShip(f->vm);                          // (...nor its OAM: its mirror)
   int cd = CtFieldSceneSetCgram(f->sd, g_fieldCgram);
   if (md | td | cd) {

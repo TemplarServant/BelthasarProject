@@ -69,6 +69,7 @@
 #include "world_ram.h"
 #include "menu_ram.h"
 #include "battle_ram.h"
+#include "game_frame.h"
 
 // The frame loop's world branch (world.on, no menu phase 2/4/5): moved out of main() unchanged (D8); main() goes on
 // to the next frame after it, as the branch's own `continue` did.
@@ -132,67 +133,12 @@ static void owFigCmpFrame(const FieldMain* fm, const CtFrameWorldFigs* fg, int l
   else if (bad && owfc.differ++ < 8) printf("owfigs: f%d world %d: %d figures, %d entries: not the OAM shown\n", fm->frameNo, fm->world.data.world, fg->list, n);
   if (on == 2) owFigList(fm, fg);
 }
-void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
-  // The oracle runs here too, first, as on the field: its input comes from the same fieldPadSerialBits and the
-  // same parsed drive, so both machines get the same buttons on the same frame. Nothing here needs a scene: the
-  // projections read the host's $7E, which worldInit adopts rather than replaces (`w->wram = keepWram`).
-  fieldLockWorldFrame(fm);
-  // The world's frame is its NMI (C2/0318-0344): the pad latch (C2/031B), INIDISP = `$1C | $1D` (C2/031F), the draw
-  // list and the object pass (C2/032B-0333), the OAM build (C2/0336). None of it runs while the loader's window is held
-  // (fade 3, NMITIMEN = 0), nor while its pass stands in an inline JSL (world.c obNative, C2/2F0F: every NMI is
-  // C2/0178's `INC $4B / RTI`); the frame the JSL returns runs the rest of that pass (owPassResume; the lead's visit
-  // only if the pass had not reached its slot, owLeadSlotVisit).
-  int owPassFrozen = 0;
-  if (fm->world.run.passHold > 0) { fm->world.run.passHold--; owPassFrozen = 1; }
-  const int owGaugeBlack = worldScreensDark(&fm->world.run, fm->world.data.wram);
-  // The menu block C2/251E's own: its two waits are 17 NMIs each (C2/252F, C2/257F `LDX #0011 / JSR C2/0454`), menuT 1..17;
-  // between them the NMI is off -- C2/2536 to the menu (the stash C2/2E23), and the rebuild up to C2/257C -- and no pass runs.
-  // (a post after one of the waits, C2/0462's JSL, holds the count while the passes go on: owMainStall)
-  const int owMenuBlack = (fm->menu.phase == MENU_PHASE_OPENING && fm->menu.t > 0x11 && !fm->world.run.mainStall) || (fm->menu.phase == MENU_PHASE_RESUME && fm->menu.t == 0);
-  if (fm->menu.phase == MENU_PHASE_RESUME && fm->menu.t == 0) {
-    CtWorldSpawnVm(fm->world.data.wram, 0xC2, 0x2EC4);                                              // C2/2566-256B: the fade-in object
-    if (fm->world.data.wram[WR_PLACE_NAME_ID]) fm->world.data.wram[WR_PLACE_NAME_REDRAW]++;                 // C2/256E-2573: the place's name again
-    fm->world.data.wram[0x4C] |= 0x03;                                                              // C2/2576 `LDA #03 / TSB $4C`
-  }
-  const int owLoading = (fm->fade.phase == FADE_LOAD) || owPassFrozen || owGaugeBlack || owMenuBlack;
-  CtWorldTraceFrame(fm->frameNo);
-  { static int at = -2; if (at == -2) { const char* e = getenv("CT_OWDUMPWRAM_AT"); at = e ? atoi(e) : -1; }   // CT_OWDUMPWRAM(_AT):
-    if (at >= 0 && fm->frameNo == at && fm->world.data.wram) {                    //   the world's 128 KB at the START of that frame
-      const char* pth = getenv("CT_OWDUMPWRAM"); FILE* df = fopen(pth ? pth : "ct_owdump.wram", "wb");
-      if (df) { fwrite(fm->world.data.wram, 1, 0x20000, df); fclose(df); printf("owdumpwram: f%d\n", fm->frameNo); } } }
-  const int owResumeFrame = !owLoading && fm->world.run.passResume;
-  const uint8_t owIni = fm->world.data.wram ? (uint8_t)(fm->world.data.wram[0x1C] | fm->world.data.wram[0x1D]) : 0x0F;
-  // The NMI's CGRAM half, in the same order: C2/0172 `LDA $4C / BIT #01` takes the full path, where C2/01A6 `BIT #02`
-  // DMAs the shadow $7E:0920 to CGRAM (world.c obPalRow) and C2/01CC `STZ $4C`; C2/033B `LDA #01 / TSB $4C` closes the
-  // pass below. Its scroll half comes first (C2/01DA-0211, the shadows from $20 on to $210D-$2112), so the picture's
-  // camera is one pass behind the WRAM camera, like its brightness, its OAM and its palette (tools/attract_bg_cmp.py).
-  if (!owLoading && fm->world.data.wram) {
-    fm->world.data.camShow = CtWorldShowOf(fm->world.data.wram, &fm->world.data.cam); fm->world.data.haveShow = 1;
-    memcpy(g_owZpShow, fm->world.data.wram, sizeof g_owZpShow); g_owZpHave = 1;   // (the shadows the NMI pushes: owZp)
-  }
-  if (!owLoading && fm->world.data.wram) worldNmiPalette(&fm->world.data, fm->frameNo);
-  if (!owLoading) {
-    fieldWorldPassFrame(fm, owLoading, owResumeFrame);
-  }   // !owLoading
-  // The picture (and, for the options, its owners and the widescreen's sides). The view is the ROM's, composed as
-  // always into fb; the widescreen composes a wider picture first, from a picture-only tilemap around the camera,
-  // and its middle is replaced by the view at the present.
-  int owWideW = hostWideW(), owWideX = (owWideW - CAMW) / 2;
-  // Which of the world's screens the frame is in, and the level it is shown at: the scene's own fade, under the world's
-  // INIDISP as this frame's NMI took it ($1C force blank, $1D level). (The menu's two fades are the world's own objects:
-  // C2/2EC1 -> class $20A2, C2/2EC4 -> class $2105, world.c obFade.)
-  OwFrameAsk ask = { .W = owWideW, .H = fieldTallWorldOn(fm) ? hostPicH() : CAMH, .ext = CtSettingsGet()->sceneAdjust && fm->world.data.extOn, .land = owLandCmpOn(),
-                     .scripted = fm->world.run.gaugePh == WORLD_SCREEN_NONE && fm->world.run.mapPh == WORLD_SCREEN_NONE, .level = (owIni & 0x80) ? 0 : (owIni & 0x0F) };
-  if (fm->fade.level < ask.level) ask.level = fm->fade.level;
-  ask.kind = fm->world.run.gaugePh == WORLD_SCREEN_ON || fm->world.run.gaugePh == WORLD_SCREEN_FADES ? CT_WORLD_GAUGE : fm->world.run.mapPh == WORLD_SCREEN_ON || fm->world.run.mapPh == WORLD_SCREEN_FADES ? CT_WORLD_MAP
-           : fm->world.run.gaugePh == WORLD_SCREEN_OPENS || fm->world.run.gaugePh == WORLD_SCREEN_CLOSES || fm->world.run.mapPh == WORLD_SCREEN_OPENS || fm->world.run.mapPh == WORLD_SCREEN_CLOSES ? CT_WORLD_OFF : CT_WORLD_LAND;
-  owFrameFill(&g_owFrame, &fm->world.data, &g_frameWin, &ask);   // the overworld's frame (frame.h CtFrameWorld): after the pass, once
-  const CtFrameWorld* fr = &g_owFrame;
-  owLandCmpFrame(fm, fr);
-  owFigCmpFrame(fm, &fr->figs, fr->level > 0);
-  owWipeRowsFill(&g_frameWin, fr);
-  owCurtainFill(&g_frameWin, fm->world.data.wram, &fr->lines);
-  owLeadPoseFrame(&fm->world.data);
+// The overworld's picture (g_frame.world) into the view and, in the widescreen, into the wider one behind it (g_wfb); what the
+// frames between will be drawn from goes into the motion record.
+void worldPictureDraw(FieldMain* fm) {
+  uint8_t* const fb = fm->fb;
+  const CtFrameWorld* const fr = &g_frame.world;
+  const int owWideW = hostWideW(), owWideX = (owWideW - CAMW) / 2;
   CtMotFrame* owMot = &g_motBuf[g_motIdx];
   CtMotBegin(owMot, owWideW); g_motViewX = owWideX;
   { const CtWorldShow show = fm->world.data.haveShow ? fm->world.data.camShow : CtWorldShowOf(fm->world.data.wram, &fm->world.data.cam), *cs = &show;
@@ -221,12 +167,13 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   }
   g_mot = NULL; g_owNatRec = NULL;
   if (owWideW == CAMW) memcpy(g_motPic, fb, (size_t)CAMW * CAMH * 3);
-  owMot->valid = fm->world.data.wram != NULL && !owLoading && !owOwnPic;
-  if (owMot->valid && hostBetween(pr)) owMot->owNative = &g_owNat[g_motIdx];
-  // ---- The era placard (disasm/notes/ow_era_placard.md) ----
-  // An ordinary ambient-VM object (class $0F63, attr $31) at (8,192) in screen space whose per-world script does `op
-  // 0x30 <era id>`; op 0x30 indexes $C3:E000, whose entry points at a one-op `04 <descriptor> 00` anim script, the
-  // piece list. The port reads the id out of the object's anim pointer, through the ROM's table.
+}
+
+// ---- The era placard (disasm/notes/ow_era_placard.md) ----
+// An ordinary ambient-VM object (class $0F63, attr $31) at (8,192) in screen space whose per-world script does `op
+// 0x30 <era id>`; op 0x30 indexes $C3:E000, whose entry points at a one-op `04 <descriptor> 00` anim script, the
+// piece list. The port reads the id out of the object's anim pointer, through the ROM's table.
+static void worldPlacardStep(FieldMain* fm) {
   {
     g_placardEra = -1; g_placardX = g_placardW = g_placardPx = 0;   // per frame, not sticky: the
                                    // placard is re-earned from the draw list on every single frame
@@ -286,6 +233,10 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     // The place name is the banner object's own (class $5628, world.c obNameBanner: $1B58's string from $C6:F400 through
     // vwf.c into $7E:8621, the NMI's queue to VRAM $1E00/$1F00, its frame on the draw list) -- an OBJ like the placard.
   }
+}
+
+// The pictures the headless tests ask of the overworld.
+static void worldTestShots(FieldMain* fm, const uint8_t* fb) {
   { const char* os = dbg.owIdleShot;             // headless idle-fidget capture (pre-fire + the fidget poses)
     if (os && fm->args.worldTest) {
       if (dbg.owDbg && fm->world.data.wram) { int lb2 = CtWorldLeadBlock(fm->world.data.wram);
@@ -308,14 +259,9 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     FILE* fp = fopen(bp, "wb");
     if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp); fwrite(fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
   }
-  // The frame's screen part (frame.h CtFrameScreen): the overworld's level as drawn, one stage, no blank lines.
-  g_frameScreen = (CtFrameScreen){ .level = fr->level, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fr->level };
-  const CtFrameScreen* scr = &g_frameScreen;
-  if (scr->level < 15) {
-    if (scr->level <= 0) memset(fb, 0, (size_t)CAMW * CAMH * 3);
-    else for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fb[i] = (uint8_t)(fb[i] * scr->level / 15);
-  }
-  presentShot(fb, CAMW, CAMH, fm->frameNo, (CtWramSys(fieldWram())[0x100] | (CtWramSys(fieldWram())[0x101] << 8)), "ow");
+}
+
+static void worldDumps(const FieldMain* fm) {
   // CT_OWDUMP=<path> + CT_OWDUMP_AT=<frame> (or <a>-<b>: every frame, each to <path>_f<frame>): the world's own state
   // at that presented frame -- 128 KB wram, 64 KB vram, both 64x32 streamed tilemaps and the eight scroll words ($20
   // $22 $26 $28 $24 $2A order) -- to set beside an oracle --peek. (CT_DUMPWRAM reads the field's view, where the world
@@ -338,15 +284,10 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   if (fm->world.data.wram && getenv("CT_DUMPWRAM") && getenv("CT_DUMPWRAM_AT") && fm->frameNo == fieldDumpAt(fm->frameNo)) {
     FILE* wf = fopen(getenv("CT_DUMPWRAM"), "wb");
     if (wf) { fwrite(fm->world.data.wram, 1, 0x20000, wf); fclose(wf); fprintf(stderr, "[dumpwram@f%d world] wrote\n", fm->frameNo); } }
-  { const uint8_t* shown = fb; int shownW = CAMW;
-    if (owWideW > CAMW) {                        // the widescreen's sides around the finished view
-      fieldWideAssemble(g_wide, g_wfb, fb, owWideW, owWideX, owWideX, scr, owMot, &g_frameWin);
-      shown = g_wide; shownW = owWideW;
-    }
-    if (owMot->valid) CtMotSettle(owMot, g_motPic, shown, scr->motLevel);
-    if (shownW == hostWideW()) g_tallNext = fieldTallWorldRows(fr, shown);   // (R6)
-    hostPresentMot(pr, shown, shownW, owMot->valid); }
-  framePace(fm);
+}
+
+// The overworld's own menu clock: its two fades, and the menu's screen once the first is over.
+static void worldMenuClock(FieldMain* fm, uint8_t* s7) {
   if ((fm->menu.phase == MENU_PHASE_OPENING || fm->menu.phase == MENU_PHASE_RESUME) && !fm->world.run.mainStall) {   // the overworld's own menu clock: the NMIs of its two waits
     fm->menu.t++;                                     // (C2/252F / C2/257F `LDX #0011`; 0 = the frame before the first)
     if (fm->menu.t >= 17 && fm->menu.phase == MENU_PHASE_OPENING && fm->menu.owStashT != 0) {   // C2/2535 / C2/2E23: the stash's black frames
@@ -376,9 +317,10 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       }
     }
   }
-  fieldSoftReset(fm, 0);                             // C2/031B's latch met C2/851B's combo this frame
-  fieldLockGrade(fm->frameNo);                       // same close-the-window grading as the field path
-  frameClose(fm);
+}
+
+// What the headless tests print as the overworld ends.
+static void worldTestEnd(FieldMain* fm, const uint8_t* fb) {
   if (fm->args.worldTest && fm->probe.worldStage == 3) {               // returned to the overworld: the loop is closed
     // CtAnimDrawPass bails after 128 links rather than hang on a malformed $0E81 chain. Reporting how often it
     // did shows the guard is not hiding a broken draw list (the !world.on gate keeps the overworld off $0E00).
@@ -424,6 +366,100 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
 }
 
 // fieldWorldFrame's pass while no load holds the overworld (`!owLoading`).
+
+void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
+  // The oracle runs here too, first, as on the field: its input comes from the same fieldPadSerialBits and the
+  // same parsed drive, so both machines get the same buttons on the same frame. Nothing here needs a scene: the
+  // projections read the host's $7E, which worldInit adopts rather than replaces (`w->wram = keepWram`).
+  fieldLockWorldFrame(fm);
+  // The world's frame is its NMI (C2/0318-0344): the pad latch (C2/031B), INIDISP = `$1C | $1D` (C2/031F), the draw
+  // list and the object pass (C2/032B-0333), the OAM build (C2/0336). None of it runs while the loader's window is held
+  // (fade 3, NMITIMEN = 0), nor while its pass stands in an inline JSL (world.c obNative, C2/2F0F: every NMI is
+  // C2/0178's `INC $4B / RTI`); the frame the JSL returns runs the rest of that pass (owPassResume; the lead's visit
+  // only if the pass had not reached its slot, owLeadSlotVisit).
+  int owPassFrozen = 0;
+  if (fm->world.run.passHold > 0) { fm->world.run.passHold--; owPassFrozen = 1; }
+  const int owGaugeBlack = worldScreensDark(&fm->world.run, fm->world.data.wram);
+  // The menu block C2/251E's own: its two waits are 17 NMIs each (C2/252F, C2/257F `LDX #0011 / JSR C2/0454`), menuT 1..17;
+  // between them the NMI is off -- C2/2536 to the menu (the stash C2/2E23), and the rebuild up to C2/257C -- and no pass runs.
+  // (a post after one of the waits, C2/0462's JSL, holds the count while the passes go on: owMainStall)
+  const int owMenuBlack = (fm->menu.phase == MENU_PHASE_OPENING && fm->menu.t > 0x11 && !fm->world.run.mainStall) || (fm->menu.phase == MENU_PHASE_RESUME && fm->menu.t == 0);
+  if (fm->menu.phase == MENU_PHASE_RESUME && fm->menu.t == 0) {
+    CtWorldSpawnVm(fm->world.data.wram, 0xC2, 0x2EC4);                                              // C2/2566-256B: the fade-in object
+    if (fm->world.data.wram[WR_PLACE_NAME_ID]) fm->world.data.wram[WR_PLACE_NAME_REDRAW]++;                 // C2/256E-2573: the place's name again
+    fm->world.data.wram[0x4C] |= 0x03;                                                              // C2/2576 `LDA #03 / TSB $4C`
+  }
+  const int owLoading = (fm->fade.phase == FADE_LOAD) || owPassFrozen || owGaugeBlack || owMenuBlack;
+  CtWorldTraceFrame(fm->frameNo);
+  { static int at = -2; if (at == -2) { const char* e = getenv("CT_OWDUMPWRAM_AT"); at = e ? atoi(e) : -1; }   // CT_OWDUMPWRAM(_AT):
+    if (at >= 0 && fm->frameNo == at && fm->world.data.wram) {                    //   the world's 128 KB at the START of that frame
+      const char* pth = getenv("CT_OWDUMPWRAM"); FILE* df = fopen(pth ? pth : "ct_owdump.wram", "wb");
+      if (df) { fwrite(fm->world.data.wram, 1, 0x20000, df); fclose(df); printf("owdumpwram: f%d\n", fm->frameNo); } } }
+  const int owResumeFrame = !owLoading && fm->world.run.passResume;
+  const uint8_t owIni = fm->world.data.wram ? (uint8_t)(fm->world.data.wram[0x1C] | fm->world.data.wram[0x1D]) : 0x0F;
+  // The NMI's CGRAM half, in the same order: C2/0172 `LDA $4C / BIT #01` takes the full path, where C2/01A6 `BIT #02`
+  // DMAs the shadow $7E:0920 to CGRAM (world.c obPalRow) and C2/01CC `STZ $4C`; C2/033B `LDA #01 / TSB $4C` closes the
+  // pass below. Its scroll half comes first (C2/01DA-0211, the shadows from $20 on to $210D-$2112), so the picture's
+  // camera is one pass behind the WRAM camera, like its brightness, its OAM and its palette (tools/attract_bg_cmp.py).
+  if (!owLoading && fm->world.data.wram) {
+    fm->world.data.camShow = CtWorldShowOf(fm->world.data.wram, &fm->world.data.cam); fm->world.data.haveShow = 1;
+    memcpy(g_owZpShow, fm->world.data.wram, sizeof g_owZpShow); g_owZpHave = 1;   // (the shadows the NMI pushes: owZp)
+  }
+  if (!owLoading && fm->world.data.wram) worldNmiPalette(&fm->world.data, fm->frameNo);
+  if (!owLoading) {
+    fieldWorldPassFrame(fm, owLoading, owResumeFrame);
+  }   // !owLoading
+  // The picture (and, for the options, its owners and the widescreen's sides). The view is the ROM's, composed as
+  // always into fb; the widescreen composes a wider picture first, from a picture-only tilemap around the camera,
+  // and its middle is replaced by the view at the present.
+  int owWideW = hostWideW(), owWideX = (owWideW - CAMW) / 2;
+  // Which of the world's screens the frame is in, and the level it is shown at: the scene's own fade, under the world's
+  // INIDISP as this frame's NMI took it ($1C force blank, $1D level). (The menu's two fades are the world's own objects:
+  // C2/2EC1 -> class $20A2, C2/2EC4 -> class $2105, world.c obFade.)
+  OwFrameAsk ask = { .W = owWideW, .H = fieldTallWorldOn(fm) ? hostPicH() : CAMH, .ext = CtSettingsGet()->sceneAdjust && fm->world.data.extOn, .land = owLandCmpOn(),
+                     .scripted = fm->world.run.gaugePh == WORLD_SCREEN_NONE && fm->world.run.mapPh == WORLD_SCREEN_NONE, .level = (owIni & 0x80) ? 0 : (owIni & 0x0F) };
+  if (fm->fade.level < ask.level) ask.level = fm->fade.level;
+  ask.kind = fm->world.run.gaugePh == WORLD_SCREEN_ON || fm->world.run.gaugePh == WORLD_SCREEN_FADES ? CT_WORLD_GAUGE : fm->world.run.mapPh == WORLD_SCREEN_ON || fm->world.run.mapPh == WORLD_SCREEN_FADES ? CT_WORLD_MAP
+           : fm->world.run.gaugePh == WORLD_SCREEN_OPENS || fm->world.run.gaugePh == WORLD_SCREEN_CLOSES || fm->world.run.mapPh == WORLD_SCREEN_OPENS || fm->world.run.mapPh == WORLD_SCREEN_CLOSES ? CT_WORLD_OFF : CT_WORLD_LAND;
+  owFrameFill(&g_frame.world, &fm->world.data, &g_frame.windows, &ask);   // the overworld's frame (frame.h CtFrameWorld): after the pass, once
+  const CtFrameWorld* fr = &g_frame.world;
+  owLandCmpFrame(fm, fr);
+  owFigCmpFrame(fm, &fr->figs, fr->level > 0);
+  owWipeRowsFill(&g_frame.windows, fr);
+  owCurtainFill(&g_frame.windows, fm->world.data.wram, &fr->lines);
+  owLeadPoseFrame(&fm->world.data);
+  g_frame.kind = CT_FRAME_WORLD;
+  frameDraw(fm);
+  CtMotFrame* const owMot = &g_motBuf[g_motIdx];
+  const int owOwnPic = fr->kind != CT_WORLD_LAND;             // (not the walkable world's picture: no frames between)
+  owMot->valid = fm->world.data.wram != NULL && !owLoading && !owOwnPic;
+  if (owMot->valid && hostBetween(pr)) owMot->owNative = &g_owNat[g_motIdx];
+  worldPlacardStep(fm);
+  worldTestShots(fm, fb);
+  // The frame's screen part (frame.h CtFrameScreen): the overworld's level as drawn, one stage, no blank lines.
+  g_frame.screen = (CtFrameScreen){ .level = fr->level, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fr->level };
+  const CtFrameScreen* scr = &g_frame.screen;
+  if (scr->level < 15) {
+    if (scr->level <= 0) memset(fb, 0, (size_t)CAMW * CAMH * 3);
+    else for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fb[i] = (uint8_t)(fb[i] * scr->level / 15);
+  }
+  presentShot(fb, CAMW, CAMH, fm->frameNo, (CtWramSys(fieldWram())[0x100] | (CtWramSys(fieldWram())[0x101] << 8)), "ow");
+  worldDumps(fm);
+  { const uint8_t* shown = fb; int shownW = CAMW;
+    if (owWideW > CAMW) {                        // the widescreen's sides around the finished view
+      fieldWideAssemble(g_wide, g_wfb, fb, owWideW, owWideX, owWideX, scr, owMot, &g_frame.windows);
+      shown = g_wide; shownW = owWideW;
+    }
+    if (owMot->valid) CtMotSettle(owMot, g_motPic, shown, scr->motLevel);
+    if (shownW == hostWideW()) g_tallNext = fieldTallWorldRows(fr, shown);   // (R6)
+    hostPresentMot(pr, shown, shownW, owMot->valid); }
+  framePace(fm);
+  worldMenuClock(fm, s7);
+  fieldSoftReset(fm, 0);                             // C2/031B's latch met C2/851B's combo this frame
+  fieldLockGrade(fm->frameNo);                       // same close-the-window grading as the field path
+  frameClose(fm);
+  worldTestEnd(fm, fb);
+}
 
 void fieldWorldPassFrame(FieldMain* fm, int owLoading, int owResumeFrame) {
 if (!owResumeFrame) {

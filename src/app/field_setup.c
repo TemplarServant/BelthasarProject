@@ -71,6 +71,7 @@
 #include "world_ram.h"
 #include "field_scene.h"
 #include "field_snapshot.h"   // F5 / F9
+#include "game_frame.h"
 
 // main()'s state before the first frame (D8): the frame loop's buffers, the animation, menu, textbox, battle, world
 // and fade machines' starting values.
@@ -83,33 +84,8 @@ static int portPostBattleRule(void* ctx, uint8_t* mem7E, const CtSoundAt* at) {
 }
 static int portPostWorld(void* ctx, uint8_t* mem7E, const CtSoundAt* at) { (void)ctx; (void)at; return owSoundJsl(mem7E); }
 static int portPostTitle(void* ctx, uint8_t* mem7E, const CtSoundAt* at) { (void)mem7E; (void)at; titleSoundPost(ctx); return -1; }
-void fieldStateInit(FieldMain* fm) {
-  fm->fb = (uint8_t*)calloc((size_t)CAMW * CAMH * 3, 1);   // zeroed: the pre-first-compose frame
-                                                                // (the --menutest f0 menu freeze) is black,
-                                                                // not malloc garbage - deterministic canary
-  fm->sidx = (uint8_t*)malloc(CT_SPR_W * CT_SPR_H); 
-  fm->front = (uint8_t*)malloc((size_t)FIELD_WMAX * CAMH);   // per-frame: pixels a prio-3 sprite half covers
-   memset(fm->figs.play, 0, sizeof fm->figs.play);   // per-actor scripted playback
-  memset(fm->figs.sidePlay, 0, sizeof fm->figs.sidePlay);   // (the widescreen's side objects' own, picture only)
-  memset(fm->figs.tallPlay, 0, sizeof fm->figs.tallPlay);   // (the extra lines' own, picture only)
-  memset(fm->figs.sideShown, 0, sizeof fm->figs.sideShown);   // ...and which of them the sides drew last frame
-  fm->figs.objsFrame = -2; fm->figs.objsHeld = fm->figs.modObjsHeld = fm->figs.objsRestored = 0;   // (no picture yet)
-   memset(&fm->pose.play, 0, sizeof fm->pose.play);                // the player (idle/walk/run + idle-blink/headshake)
-  fm->pose.idle = 0; fm->pose.blink = 0;     // field idle-anim timer (C0/A1FD $58, threshold 0x2FF) + the blink-armed flag
-  fm->pose.mode = 0;                // the lead's live $1680 anim mode -- what C0/9E84's 9EA4 arm holds
-  fm->pose.last = -1;                 // ...and the assembly frame it drew (the selftest anim signature)
-  fm->pose.hold = 0; fm->pose.shown = -1; fm->pose.holdFrame = -1;   // the battle epilogue's $0F01 for the lead, held for the drain
-  fm->pose.rng = 0x2C9E3D1Bu;      // advanced each frame -> the random idle-blink trigger (ROM gates on $FE00[$F8])
-  fm->world.run.exitWait = 0; fm->world.run.exitOff = 0;              // the overworld's state 3 (C2/2402): NMIs left before $0100, and the record
-  // The world's main loop inside C2/0462's `JSL C7/0004`: the NMIs go on (the object pass, the lead), but `$1BEC` stands
-  // at FF (C2/045D), so C2/2ED9 refuses every request (C2/2EDE BMI), and a `$027C` = 3 the pass sets (C2/35E5) is taken up
-  // only when the JSL returns. Measured on playthrough leg 72: audio_commands.md.
-  fm->world.run.mainStall = 0; fm->world.run.mainBusy = 0; fm->world.run.exit3Pend = 0;
-  fm->world.run.enterCd = 0; fm->running = 1; fm->frameNo = fm->vehicleFrameBase;   // the overworld entry debounce (an A press held across an
-  fm->gameOver = 0;                // battle outcome-1 with $2A1F bit5 clear -> the C0/02A0 defeat sequence
-  fm->defeat.phase = 0;                 //   0 = not in it; 1 = (a) awaiting a button edge, world still
-                                   //   ticking; 2 = (b) the screen fade, world still ticking
-  fm->defeat.bri = 15;                //   the $0119 analogue drained one step per frame during (b)
+// The fight, its return, and the soft reset.
+static void fightStateInit(FieldMain* fm) {
   // ---- Battle phase (op-0xD8 handoff -> JSL C1/0000) ----
   // While fight.phase != 0 the field's per-frame pipeline is skipped, but compose/present still runs: the ROM battle plays
   // on the live field map. One CtBattleTick a frame; on the end frame fieldBattleFinish runs (ack + C0/0283), so the
@@ -129,6 +105,9 @@ void fieldStateInit(FieldMain* fm) {
   // dead until that reboot's load (the CPU is in the reset, not in C0/0097); coldResetCyc: the reset's CPU time, owed
   // as black frames by the load; fight.inidisp: $2100 as the battle's NMI wrote it this frame (CD/0900-0925).
   fm->reset.hold = 0; fm->reset.stopColour = 0; fm->load.resetCpu = 0; fm->load.resetWall = 0; fm->fight.inidisp = 0x0F;
+}
+// The menu: its clock, the ribbon, and the screens in their order.
+static void menuStateInit(FieldMain* fm) {
   // ---- X-button menu (C0/1920 X edge -> C0/192F gates -> JSL C2/8000 A=1 at C0/1960; exit C2/82B4 RTL -> resume
   // C0/1964-1984) ----
   // menuPhase: 0 off; 1 = entry fade (15 frames, C0/1949 DEC $19 1/frame); 2 = the menu screen (the module owns the
@@ -266,6 +245,9 @@ void fieldStateInit(FieldMain* fm) {
                                                               //   was already checked (once per scene)
   fm->probe.loaderShot = -1;                                           // load screen: the cursor row whose
                                                               //   composed frame has been hashed
+}
+// The stages: the title's machine, the race, the ending, the gate's warp.
+static void stageStateInit(FieldMain* fm) {
   // The sequence machine carries the PPU's VRAM (64 KB), so it lives in static storage rather
   // than on this frame -- there is only ever one of it, and Reset re-seeds it on every entry.
   CtTitleIntroReset(&titleIntro);
@@ -294,6 +276,9 @@ void fieldStateInit(FieldMain* fm) {
                                                               //   (>0 = its index + 1, -1 = not ported)
                                                               //   is printed once, on its first draw
                                                               //   was announced for (-1 = none yet)
+}
+// The menu's Form, Item and Config pictures.
+static void menuListsStateInit(FieldMain* fm) {
   fm->menu.formSlot = 0; fm->menu.formPick = -1;
   memset(fm->probe.menuSprSeq, 0, sizeof fm->probe.menuSprSeq);            /* the animating member's pose, one per menu frame */
   fm->probe.menuSprChar = -1;                   // screen 5 (Form, C2/C621): picker slot ($0054 /
@@ -332,6 +317,9 @@ void fieldStateInit(FieldMain* fm) {
   fm->menu.exchFig = 0;       // the exchange prompt's figure on screen (from P, when the task C2/F657 uploads its tiles)
   fm->menu.itemAAFF = 0;                                      // C2/AAFF yielded: the next frame redraws the rows, $68 := 2
   fm->menuFb = (uint8_t*)malloc((size_t)CAMW * CAMH * 3);
+}
+// What the headless tests found so far.
+static void probeStateInit(FieldMain* fm) {
   fieldMSaveClear();
               // --menutest: press-instant vs resume-instant fidelity
   memset(&fm->probe.menuPre, 0, sizeof fm->probe.menuPre); memset(&fm->probe.menuPost, 0, sizeof fm->probe.menuPost);
@@ -346,6 +334,9 @@ void fieldStateInit(FieldMain* fm) {
   fm->probe.battleFrame = 0;           // --battletest: the frame the battle module ran (0 = not yet)
   fm->probe.battleResolved = 0; fm->probe.battleResolveFrame = 0;  // set the frame an interactive battle hands back (fight.phase
                                    // 1->0), for the post-victory return probe (battle_forest_return.md AD.5 step 6)
+}
+// Going from a place to another: the fades, the gate, the overworld's screens, the load, the arrival.
+static void transitionStateInit(FieldMain* fm) {
   fm->pan.on = 0; fm->pan.t = 0;   // new-game 1000 A.D. overworld intro: 1 = the scripted pan is running; pan.t = its frame
   // One-shot for the boot cinematic. `newGame` is a session flag that is never consumed, and every exit goes
   // through the one overworld-entry handler, so without this every overworld entry would replay the 1000 A.D. pan
@@ -413,6 +404,9 @@ void fieldStateInit(FieldMain* fm) {
                                         //   camera entry law reads (C0/7506 / C0/755A); -1 = the dest's own spawn
   fm->next.worldX = 0; fm->next.worldY = 0;                                              // overworld destination pixels
   fm->args.selftestFrames = (fm->args.frames > 0) ? fm->args.frames : (fm->args.talkObj >= 0 ? 50 : 1);  // --frames honored; talk default 50
+}
+// The text box and the naming screen.
+static void textStateInit(FieldMain* fm) {
   // dialogue paging + typewriter state (per open box)
   fm->text.str = NULL; fm->text.len = 0; fm->text.page = 0; fm->text.shown = 0; fm->text.pages = 1;
   fm->text.lastIndex = -1; fm->text.lastTable = -2;
@@ -434,7 +428,41 @@ void fieldStateInit(FieldMain* fm) {
   // and the duplicate validator read this (CT glyph codes against the $7E:2C23 records; $FF erased, $EF a typed space).
   memset(fm->menu.nmCt, 0, sizeof fm->menu.nmCt);
   fm->menu.nmMsgShow = 0;                             // the "Enter a name" prompt is up (C2/E40E's $0D13 = 7F, until C2/E209)
-
+}
+void fieldStateInit(FieldMain* fm) {
+  fm->fb = (uint8_t*)calloc((size_t)CAMW * CAMH * 3, 1);   // zeroed: the pre-first-compose frame
+                                                                // (the --menutest f0 menu freeze) is black,
+                                                                // not malloc garbage - deterministic canary
+  fm->sidx = (uint8_t*)malloc(CT_SPR_W * CT_SPR_H); 
+  fm->front = (uint8_t*)malloc((size_t)FIELD_WMAX * CAMH);   // per-frame: pixels a prio-3 sprite half covers
+   memset(fm->figs.play, 0, sizeof fm->figs.play);   // per-actor scripted playback
+  memset(fm->figs.sidePlay, 0, sizeof fm->figs.sidePlay);   // (the widescreen's side objects' own, picture only)
+  memset(fm->figs.tallPlay, 0, sizeof fm->figs.tallPlay);   // (the extra lines' own, picture only)
+  memset(fm->figs.sideShown, 0, sizeof fm->figs.sideShown);   // ...and which of them the sides drew last frame
+  fm->figs.objsFrame = -2; fm->figs.objsHeld = fm->figs.modObjsHeld = fm->figs.objsRestored = 0;   // (no picture yet)
+   memset(&fm->pose.play, 0, sizeof fm->pose.play);                // the player (idle/walk/run + idle-blink/headshake)
+  fm->pose.idle = 0; fm->pose.blink = 0;     // field idle-anim timer (C0/A1FD $58, threshold 0x2FF) + the blink-armed flag
+  fm->pose.mode = 0;                // the lead's live $1680 anim mode -- what C0/9E84's 9EA4 arm holds
+  fm->pose.last = -1;                 // ...and the assembly frame it drew (the selftest anim signature)
+  fm->pose.hold = 0; fm->pose.shown = -1; fm->pose.holdFrame = -1;   // the battle epilogue's $0F01 for the lead, held for the drain
+  fm->pose.rng = 0x2C9E3D1Bu;      // advanced each frame -> the random idle-blink trigger (ROM gates on $FE00[$F8])
+  fm->world.run.exitWait = 0; fm->world.run.exitOff = 0;              // the overworld's state 3 (C2/2402): NMIs left before $0100, and the record
+  // The world's main loop inside C2/0462's `JSL C7/0004`: the NMIs go on (the object pass, the lead), but `$1BEC` stands
+  // at FF (C2/045D), so C2/2ED9 refuses every request (C2/2EDE BMI), and a `$027C` = 3 the pass sets (C2/35E5) is taken up
+  // only when the JSL returns. Measured on playthrough leg 72: audio_commands.md.
+  fm->world.run.mainStall = 0; fm->world.run.mainBusy = 0; fm->world.run.exit3Pend = 0;
+  fm->world.run.enterCd = 0; fm->running = 1; fm->frameNo = fm->vehicleFrameBase;   // the overworld entry debounce (an A press held across an
+  fm->gameOver = 0;                // battle outcome-1 with $2A1F bit5 clear -> the C0/02A0 defeat sequence
+  fm->defeat.phase = 0;                 //   0 = not in it; 1 = (a) awaiting a button edge, world still
+                                   //   ticking; 2 = (b) the screen fade, world still ticking
+  fm->defeat.bri = 15;                //   the $0119 analogue drained one step per frame during (b)
+  fightStateInit(fm);
+  menuStateInit(fm);
+  stageStateInit(fm);
+  menuListsStateInit(fm);
+  probeStateInit(fm);
+  transitionStateInit(fm);
+  textStateInit(fm);
   // the selector's cursor row ($54: 0 ACTIVE, 1 WAIT) and its description typewriter (drawn frames since C2/E5D3
   // restaged it; huge = settled) -- screen $0D's, run in the menu block
   fm->menu.atbSelRow = 0;
@@ -657,11 +685,11 @@ int fieldModeOwBoatShot(FieldMain* fm) {
   for (int f = 0; f < nfr; f++) { CtWorldDrawListReset(fm->world.data.wram); CtWorldAmbientFrame(fm->world.data.wram, &fm->world.data.cam, &fm->world.data.stm);
                                   owLatchShow(&fm->world.data); CtWorldOamBuild(fm->world.data.wram); }
   { const OwFrameAsk ask = { .kind = CT_WORLD_LAND, .level = 15, .W = CAMW, .H = CAMH };
-    owFrameFill(&g_owFrame, &fm->world.data, &g_frameWin, &ask); }   // (the world's frame, as the frame loop fills it)
-  owWipeRowsFill(&g_frameWin, &g_owFrame);
-  owCurtainFill(&g_frameWin, fm->world.data.wram, &g_owFrame.lines);
+    owFrameFill(&g_frame.world, &fm->world.data, &g_frame.windows, &ask); }   // (the world's frame, as the frame loop fills it)
+  owWipeRowsFill(&g_frame.windows, &g_frame.world);
+  owCurtainFill(&g_frame.windows, fm->world.data.wram, &g_frame.world.lines);
   owLeadPoseFrame(&fm->world.data);
-  worldComposeAt(sfb, &g_owFrame, &g_owFrame.view[CT_WORLD_VIEW_SNES]);
+  worldComposeAt(sfb, &g_frame.world, &g_frame.world.view[CT_WORLD_VIEW_SNES]);
   FILE* of = fopen(getenv("CT_OWBOAT_SHOT"), "wb");
   if (of) { uint16_t wh[2] = { CAMW, CAMH }; fwrite(wh, 2, 2, of); fwrite(sfb, (size_t)CAMW * CAMH * 3, 1, of); fclose(of); }
   { uint32_t fnv = 2166136261u;                        // render canary over the composed OW view
@@ -693,12 +721,12 @@ static uint8_t oweSnes[CAMW * CAMH * 3], oweWide[OWE_W * CAMH * 3], oweBand[OWE_
 static long owEdgeLines(int m) {
   const size_t len = (size_t)(CAMW - 2 * m) * 3; const int x0 = (OWE_W - CAMW) / 2 + m;
   long n = 0;
-  worldComposeAt(oweSnes, &g_owFrame, &g_owFrame.view[CT_WORLD_VIEW_SNES]);
-  worldComposeAt(oweWide, &g_owFrame, &g_owFrame.view[CT_WORLD_VIEW_WIDE]);
+  worldComposeAt(oweSnes, &g_frame.world, &g_frame.world.view[CT_WORLD_VIEW_SNES]);
+  worldComposeAt(oweWide, &g_frame.world, &g_frame.world.view[CT_WORLD_VIEW_WIDE]);
   for (int y = m; y < CAMH - m; y++) n += memcmp(oweSnes + (y * CAMW + m) * 3, oweWide + (y * OWE_W + x0) * 3, len) != 0;
   for (int side = 0; side < 2; side++) {
     const int shift = side ? (OWE_H - CAMH) / 2 : -(OWE_H - CAMH) / 2;
-    worldComposeAt(oweBand, &g_owFrame, &g_owFrame.view[side ? CT_WORLD_VIEW_BOTTOM : CT_WORLD_VIEW_TOP]);
+    worldComposeAt(oweBand, &g_frame.world, &g_frame.world.view[side ? CT_WORLD_VIEW_BOTTOM : CT_WORLD_VIEW_TOP]);
     for (int y = m; y < CAMH - m; y++)               // (the view's line y is the band's y - shift)
       if (y - shift >= 0 && y - shift < CAMH) n += memcmp(oweSnes + (y * CAMW + m) * 3, oweBand + ((y - shift) * OWE_W + x0) * 3, len) != 0;
   }
@@ -722,7 +750,7 @@ static void owEdgeWave(CtFrameLines* fl, const CtFrameWorldMap* mp) {
 static long owEdgeStatic(void) {
   enum { SIDE = (OWE_W - CAMW) / 2 };
   static CtFrameWorld fr; static uint16_t place[2][CAMH];
-  fr = g_owFrame; fr.objs.pieceN = 0; fr.lines.tm &= 3; fr.lines.ts &= 3; fr.lines.hdmaen = 0x06;
+  fr = g_frame.world; fr.objs.pieceN = 0; fr.lines.tm &= 3; fr.lines.ts &= 3; fr.lines.hdmaen = 0x06;
   for (int y = 0; y < CAMH; y++) {
     place[0][y] = (uint16_t)(y * 173 & 511); place[1][y] = (uint16_t)(y * 89 & 511);
     fr.lines.have[y] = 1u << CT_OWLN_BG1H | 1u << CT_OWLN_BG2H;
@@ -774,13 +802,13 @@ int fieldModeOwEdgeTest(FieldMain* fm) {
         fm->world.data.camShow = CtWorldShowOf(wr, &fm->world.data.cam); fm->world.data.haveShow = 1;
         CtWorldStreamNmi(&fm->world.data.stm); worldUploadQueueEmpty(fm->world.data.wram);
         const OwFrameAsk ask = { .kind = CT_WORLD_LAND, .level = 15, .W = W, .H = H };
-        owFrameFill(&g_owFrame, &fm->world.data, &g_frameWin, &ask);
-        owWipeRowsFill(&g_frameWin, &g_owFrame);
-        cells += owLandCompare(&g_owFrame);
+        owFrameFill(&g_frame.world, &fm->world.data, &g_frame.windows, &ask);
+        owWipeRowsFill(&g_frame.windows, &g_frame.world);
+        cells += owLandCompare(&g_frame.world);
         const long n = owEdgeLines(0);
         if (n) { if (bad < 8) printf("owedge: world %d walk %d frame %d cam (%d,%d): %ld lines differ\n", id, k, f, h0, v0, n); bad++; px += n; }
         wh = (wh ^ ctFnv32(oweSnes, sizeof oweSnes)) * 16777619u; wh = (wh ^ ctFnv32(oweWide, sizeof oweWide)) * 16777619u; wh = (wh ^ ctFnv32(oweBand, sizeof oweBand)) * 16777619u;
-        if (f % 5 == 0) { owEdgeWave(&g_owFrame.lines, &g_owFrame.map); const long m = owEdgeLines(8); waves++; waveBad += m;
+        if (f % 5 == 0) { owEdgeWave(&g_frame.world.lines, &g_frame.world.map); const long m = owEdgeLines(8); waves++; waveBad += m;
                           if (m && waveBad == m) printf("owedge: world %d walk %d frame %d cam (%d,%d): %ld lines differ under a wave\n", id, k, f, h0, v0, m); }
         if (f % 30 == 0) { statics++; staticBad += owEdgeStatic(); }
         wf++;

@@ -16,7 +16,7 @@ typedef struct {
   CtWorldShow camShow; int haveShow;
   CtWorldStream stm;
   uint16_t cgw[256];                 // CGRAM as the NMI uploaded it from the shadow $0920 (C2/01A6); the picture reads
-                                     //   it as the frame's palette part (g_owFramePalette, worldPalRefresh)
+                                     //   it as the frame's palette part (g_frame.worldPalette, worldPalRefresh)
   int have;
   uint8_t world;                     // world index (era tag)
   int extOn;                         // 1999 A.D. (world 7): the sides past its map show another era's geography (a mod)

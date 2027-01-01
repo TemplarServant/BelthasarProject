@@ -205,7 +205,7 @@ typedef struct {
   AnimPlay sidePlay[64];   // the widescreen's side objects' own playback (picture only)
   AnimPlay tallPlay[64];   // the extra lines' objects the ROM does not draw: their own playback (R3)
   uint8_t sideShown[64];   // ...and which of them the sides drew last frame
-  int objsFrame;   // the last frame drawn with g_fieldObjs; its sprites are the frame before's
+  int objsFrame;   // the last frame drawn with g_frame.objs; its sprites are the frame before's
   int objsHeld;
   int modObjsHeld;   // ...and what the mods place too, unless a snapshot was just restored
   int objsRestored;

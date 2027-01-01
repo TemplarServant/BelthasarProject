@@ -59,6 +59,8 @@
 #include "menu_ram.h"
 #include "bank7f_ram.h"
 #include "battle_ram.h"
+#include "game_frame.h"
+#include "frame_phases.h"
 
 // The pictures of the Equip/Status screen (C2/9C29), one a frame: the draw and the frame's own steps around it pick the same.
 static CtFrameEquipView equipView(const FieldMain* fm) {
@@ -261,7 +263,9 @@ void fieldMenuShellFrame(FieldMain* fm) {
     printf("menuspr: char=%d seq=%s\n", fm->probe.menuSprChar, sq);
   }
   fieldMenuDrawBegin(fm, &mh);
-  fieldMenuScreenDraw(fm, &mh);
+  fieldMenuPictureFill(fm, &mh, &g_frame.menu);
+  g_frame.kind = CT_FRAME_MENU;
+  frameDraw(fm);
   fieldMenuDrawDone(fm, &mh);
   menuHoldsStep(&fm->menu);
   // Debug: CT_MENUSHOT=<out.raw> dumps the composed menu frame ([u32 w][u32 h][RGB], fb.py format)
@@ -351,8 +355,8 @@ void fieldMenuShellFrame(FieldMain* fm) {
     fm->menu.phase = MENU_PHASE_CLOSING; fm->menu.t = 0;
   }
   // The level as drawn is the frame's screen part (frame.h CtFrameScreen): filled here, applied from it.
-  g_frameScreen = (CtFrameScreen){ .level = fm->menu.bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };
-  { const CtFrameScreen* scr = &g_frameScreen;
+  g_frame.screen = (CtFrameScreen){ .level = fm->menu.bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };
+  { const CtFrameScreen* scr = &g_frame.screen;
     if (scr->level < 15) {
       if (scr->level <= 0) memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
       else for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->fb[i] * scr->level / 15);
@@ -360,16 +364,15 @@ void fieldMenuShellFrame(FieldMain* fm) {
   fm->s7[MR_INIDISP_SHADOW] = (uint8_t)fm->menu.bri;                       // $0D10, the shadow C2/83F5 writes (the NMI's INIDISP byte)
 }
 
-// The exchange (screen $07) into `fb`: the open screen's picture, and its close's fade over the live one.
-void fieldMenuExchDraw(const FieldMain* fm, const CtMenuHost* mh, uint8_t* fb) {
+// The exchange (screen $07) as a picture: the open screen's picture, and its close's fade over the live one.
+void fieldMenuExchFill(const FieldMain* fm, const CtMenuHost* mh, CtFrameMenu* f) {
   CtMenuExchState st = {
     .pickBlink = !(fm->s7[MR_HAND_BLINK_MASK] & 1),
     .waveNext = fm->menu.exchWaveP >= 0 && !((fm->frameNo + 1 - fm->menu.exchWaveP) & 1) &&
                 fm->menu.exchSong != 2 && !fm->menu.exchHold,                  // (the task's next step)
     .figure = fm->menu.exchFig };
-  static CtFrameExchMenu f;                                // (26 KB)
-  CtMenuExchFill(mh, &st, &f);
-  CtMenuDrawExch(mh, fb, &f);
+  f->kind = CT_MENU_PIC_EXCHANGE; f->ribbon = -1; f->host = *mh;
+  CtMenuExchFill(mh, &st, &f->exchange);
 }
 
 // The naming screen as its frame part. The hand is on the key ($0F08, $0F09): the cursor's $9380 / $9381 = $24 + 16 col,
@@ -385,77 +388,67 @@ static void fieldNamingFill(const FieldMain* fm, CtFrameNaming* f) {
   f->prompt = fm->menu.nmMsgShow;
 }
 
-
 // The ribbon: the selected option's own screen, live behind the floating command box (no cursor and no hand: it is not
-// entered), then the box over it.
-static void fieldMenuRibbonDraw(const CtMenuHost* mh, uint8_t* fb, const CtMenuRibbonState* s) {
+// entered), and the box over it.
+static void fieldMenuRibbonFill(const CtMenuHost* mh, const CtMenuRibbonState* s, CtFrameMenu* f) {
+  f->ribbon = s->opt;
   switch (s->opt) {
     case 0: {                                                      // Equip/Status: it follows the kept member
       const CtMenuEquipState st = { .view = CT_EQUIP_SELECT, .preview = 1, .row = s->memberRow,
                                     .memberScroll = s->memberScroll, .brightRow = s->memberRow };
-      CtFrameEquipMenu f;
-      CtMenuEquipFill(mh, &st, &f); CtMenuDrawEquip(mh, fb, &f); break; }
+      CtMenuEquipFill(mh, &st, &f->equip); f->kind = CT_MENU_PIC_EQUIP; break; }
     case 1: {
       // Item: the list at its kept scroll. No rows while the bag is confiscated: C2/AD91-AD98 `LDA $0D7E / BNE` -> the
       // ribbon's Item builder (C2/AD50) skips the row builder C2/AE43, and the back-to-ribbon exit C2/ADC3 only restores
       // the bag (C2/9121), so the rows stay as C2/ADD0's emptied list left them (leg 125, the Blackbird).
       const CtMenuItemState st = { .preview = 1, .cell = -1, .picked = -1, .info = -1, .scroll = s->itemScroll, .noRows = s->itemNoRows };
-      CtFrameItemMenu f;
-      CtMenuItemFill(mh, &st, &f); CtMenuDrawItem(mh, fb, &f); break; }
+      CtMenuItemFill(mh, &st, &f->item); f->kind = CT_MENU_PIC_ITEM; break; }
     case 2: {                                                      // Tech: the party and the tabs alone
       const CtMenuTechState st = { .preview = 1, .row = -1, .selSlot = -1, .memberScroll = s->techScroll, .noList = 1, .tgt = -1,
                                    .colRow = -1, .pageTop = -1, .tab = s->techTab };
-      CtFrameTechMenu f;
-      CtMenuTechFill(mh, &st, &f); CtMenuDrawTech(mh, fb, &f); break; }
+      CtMenuTechFill(mh, &st, &f->tech); f->kind = CT_MENU_PIC_TECH; break; }
     case 3: {                                                      // Config: no bottom bar
       const CtMenuConfigState st = { .cell = -1, .nameN = -1, .valN = -1 };
-      CtFrameConfigMenu f;
-      CtMenuConfigFill(mh, &st, &f); CtMenuDrawConfig(mh, fb, &f); break; }
+      CtMenuConfigFill(mh, &st, &f->config); f->kind = CT_MENU_PIC_CONFIG; break; }
     case 4: {                                                      // Form: the entered screen is this and one hand
       const CtMenuFormState st = { .preview = 1, .cursor = -1, .picked = -1 };
-      CtFrameFormMenu f;
-      CtMenuFormFill(mh, &st, &f); CtMenuDrawForm(mh, fb, &f); break; }
+      CtMenuFormFill(mh, &st, &f->form); f->kind = CT_MENU_PIC_FORM; break; }
     case 5: {                                                      // Save: every row bright
       const CtMenuSaveState st = { .cursor = -1, .hoverPanel = s->savePanel };
-      CtFrameSaveMenu f;
-      CtMenuSaveFill(mh, &st, &f); CtMenuDrawSave(mh, fb, &f); break; }
+      CtMenuSaveFill(mh, &st, &f->save); f->kind = CT_MENU_PIC_SAVE; break; }
   }
-  CtMenuDrawRibbon(fb, s->opt);
 }
 
-// fieldMenuShellFrame's draw of the open screen: the load list, the selector, the shop, the ribbon, Equip/Status,
-// Item, Tech, Config, Exchange, Form, Save and the placeholders, over the host mh the frame set up. It reads and draws:
-// what a frame of the menu leaves for the next one is fieldMenuDrawBegin's and fieldMenuDrawDone's.
-void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh) {
+// The open screen as a picture (game_frame.h CtFrameMenu): the load list, the selector, the shop, the ribbon, Equip/Status,
+// Item, Tech, Config, Exchange, Form, Save and the placeholders, over the host mh the frame set up. It reads and fills; the
+// drawing is menu_pic.c's CtMenuPictureDraw. What a frame of the menu leaves for the next one is fieldMenuDrawBegin's and
+// fieldMenuDrawDone's.
+void fieldMenuPictureFill(const FieldMain* fm, const CtMenuHost* mh, CtFrameMenu* f) {
+  f->kind = CT_MENU_PIC_KEPT; f->ribbon = -1; f->screen = fm->menu.screen; f->host = *mh;
   if (fm->menu.screen == 0x0E) {                                    // screen $0E: the load list
     CtMenuHost lh2; fieldLoaderHost(&lh2);
-    memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
-    CtFrameSaveMenu f;
     if (fm->menu.ldrAskEnd == 1) lh2.sram = g_menuSramBefore; else if (fm->menu.ldrAskEnd == 2) lh2.sramPanel = g_menuSramBefore;
-    CtMenuLoaderFill(&lh2, fm->menu.ldrCur, fm->menu.ldrAsk, &fm->menu.ldrPlus, &f);
-    CtMenuDrawLoader(&lh2, fm->fb, &f);
+    CtMenuLoaderFill(&lh2, fm->menu.ldrCur, fm->menu.ldrAsk, &fm->menu.ldrPlus, &f->save);
+    f->host = lh2; f->kind = CT_MENU_PIC_LOAD;
   } else
   if (fm->menu.screen == 0x0D) {                                    // screen $0D: the selector ($68 = 2, and C2/83CA's
     if (fm->menu.name68 == 2)                                       //   fade-out over it), the naming ($68 = 4 / 1)
     { if (getenv("CT_NAMETRACE")) printf("naming: f%d atb row=%d step=%d bri=%d\n", fm->frameNo, fm->menu.atbSelRow, fm->menu.atbTypeStep, fm->menu.bri);
-      CtFrameAtbSel f;
-      CtMenuAtbSelFill(mh, fm->menu.atbSelRow, &f);
-      CtMenuDrawAtbSel(mh, fm->fb, &f); }
+      CtMenuAtbSelFill(mh, fm->menu.atbSelRow, &f->atbSel);
+      f->kind = CT_MENU_PIC_MODE; }
     else if (fm->menu.name68 == 1 || fm->menu.name68 == 4)
-      { CtFrameNaming f;
-        fieldNamingFill(fm, &f);
-        CtMenuDrawName(mh, fm->fb, &f); }
-    else memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
+      { fieldNamingFill(fm, &f->naming);
+        f->kind = CT_MENU_PIC_NAME; }
+    else f->kind = CT_MENU_PIC_BLACK;
   } else
   if (fm->menu.screen == 0x0C) {                                    // the shop (screen $0C)
-    static CtFrameShop f;                                          // (its two tilemaps: 5 KB)
-    CtMenuShopFill(mh, &menuShop, &f);
-    CtMenuDrawShop(mh, fm->fb, &f);
+    CtMenuShopFill(mh, &menuShop, &f->shop);
+    f->kind = CT_MENU_PIC_SHOP;
   }
   else if (fm->menu.screen == 0) {                                  // the ribbon
     // While C2/9B54 builds the next tab the old hover stays on screen, as it was built (kept at the move)
     const CtMenuRibbonState s = fm->menu.ribbonWait > 0 ? fm->menu.hover : menuRibbonState(&fm->menu, fm->s7);
-    fieldMenuRibbonDraw(mh, fm->fb, &s);
+    fieldMenuRibbonFill(mh, &s, f);
   }
   else if (fm->menu.screen == 1) {                                  // EQUIP/STATUS (screen 1, C2/9C29)
     const CtFrameEquipView view = equipView(fm);
@@ -485,9 +478,8 @@ void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh) {
         s.previewId = fm->menu.eqSlideStep && fm->menu.eqPrevId >= 0 ? fm->menu.eqPrevId
                     : s.cell >= 0 && s.cell < s.candN ? s.cand[s.cell] : -1;   // C2/A5C3 (the cursor is live)
     }
-    CtFrameEquipMenu f;
-    CtMenuEquipFill(mh, &s, &f);
-    CtMenuDrawEquip(mh, fm->fb, &f);
+    CtMenuEquipFill(mh, &s, &f->equip);
+    f->kind = CT_MENU_PIC_EQUIP;
   }
   else if (fm->menu.screen == 2) {                                  // Item (C2/AA34): Use/Move/Organize
     CtMenuItemState it = {
@@ -506,9 +498,8 @@ void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh) {
       .popCurve = fm->menu.itemPopCurve, .popPool = fm->menu.itemPopPool, .popPal = fm->menu.itemPopPal };
     memcpy(it.shown, fm->menu.itemShown, sizeof it.shown);
     memcpy(it.popAmt, fm->menu.itemPopAmt, sizeof it.popAmt);
-    CtFrameItemMenu f;
-    CtMenuItemFill(mh, &it, &f);
-    CtMenuDrawItem(mh, fm->fb, &f);
+    CtMenuItemFill(mh, &it, &f->item);
+    f->kind = CT_MENU_PIC_ITEM;
   }
   else if (fm->menu.screen == 3) {                                  // Tech (screen 3, C2/B353)
     const int sel = fm->menu.statSub == 0;                          // the char select: tabs + list preview + the hand
@@ -528,48 +519,31 @@ void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh) {
       .popCurve = fm->menu.techPopCurve, .popPool = fm->menu.techPopPool };
     memcpy(te.shown, fm->menu.techShown, sizeof te.shown);
     memcpy(te.popAmt, fm->menu.techPopAmt, sizeof te.popAmt);
-    CtFrameTechMenu f;
-    CtMenuTechFill(mh, &te, &f);
-    CtMenuDrawTech(mh, fm->fb, &f);
+    CtMenuTechFill(mh, &te, &f->tech);
+    f->kind = CT_MENU_PIC_TECH;
   }
   else if (fm->menu.screen == 4) {                                  // Config
     CtMenuConfigState cs = { .cell = fm->menu.cfgCur, .fresh = fm->menu.cfgFresh, .nameN = g_cfgNameN, .valN = g_cfgValN };
-    CtFrameConfigMenu f;
-    CtMenuConfigFill(mh, &cs, &f);
-    CtMenuDrawConfig(mh, fm->fb, &f);
+    CtMenuConfigFill(mh, &cs, &f->config);
+    f->kind = CT_MENU_PIC_CONFIG;
   }
-  else if (fm->menu.screen == 0x07 && fm->menu.exchOn) {       // Exchange (screen $07)
-                              fieldMenuExchDraw(fm, mh, fm->fb); }
+  else if (fm->menu.screen == 0x07 && fm->menu.exchOn) fieldMenuExchFill(fm, mh, f);   // Exchange (screen $07)
   else if (fm->menu.screen == 5) {                                  // Form
     CtMenuFormState st = {
       .cursor = fm->menu.formSlot, .picked = fm->menu.formPick,
       // the picked hand: C2/8A45 shows it while C2/8B6E's $0DA0 bit 0 is clear (`BCS` skips the draw); the Item's
       // pinned hand shows while it is set
       .pickBlink = !(fm->s7[MR_HAND_BLINK_MASK] & 1) };
-    CtFrameFormMenu f;
-    CtMenuFormFill(mh, &st, &f);
-    CtMenuDrawForm(mh, fm->fb, &f);
+    CtMenuFormFill(mh, &st, &f->form);
+    f->kind = CT_MENU_PIC_FORM;
   }
   else if (fm->menu.screen == 6 || fm->menu.screen == 0x0B) {                    // Save (C2/CED4)
     CtMenuSaveState sv = { .cursor = fm->menu.saveCur, .hoverPanel = -1,
                            .prompt = fm->menu.savePrompt ? fm->menu.savePrompt
                                    : fm->menu.savePromptHold > 0 ? fm->menu.savePromptShown : 0 };
-    CtFrameSaveMenu f;
-    CtMenuSaveFill(mh, &sv, &f);
-    CtMenuDrawSave(mh, fm->fb, &f);
+    CtMenuSaveFill(mh, &sv, &f->save);
+    f->kind = CT_MENU_PIC_SAVE;
   }
-  else CtMenuRenderPlaceholder(mh, fm->fb, fm->menu.screen);
+  else f->kind = CT_MENU_PIC_NONE;
 }
-
-
-
-
-
-
-
-
-
-
-
-
 

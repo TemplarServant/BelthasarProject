@@ -100,6 +100,7 @@
 #include "bank7f_ram.h"
 #include "frame_phases.h"
 #include "host_screen.h"
+#include "game_frame.h"
 
 // The title sequence's own picture (title_pic.h CtTitleIntroRenderEx): when a frame was the $C3 machine's, the host
 // draws it itself at the options -- the mode-7 pendulum past the 256 columns (the widescreen), at k x, and between two
@@ -642,7 +643,7 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
 void framePresent(FieldMain* fm) {
   { const uint8_t* shown = fm->fb; int shownW = CAMW;
     if (fm->view.w > CAMW && !stageHasPicture(fm)) {   // the widescreen: its sides around the finished view
-      fieldWideAssemble(g_wide, g_wfb, fm->fb, fm->view.w, fm->view.x, fm->view.midX, &g_frameScreen, fm->mot, &g_frameWin);
+      fieldWideAssemble(g_wide, g_wfb, fm->fb, fm->view.w, fm->view.x, fm->view.midX, &g_frame.screen, fm->mot, &g_frame.windows);
       shown = g_wide; shownW = fm->view.w;
     } else if (g_seqWideW > CAMW && (fm->gate.native || (fm->stage.id >= 0 && fm->stage.open > 0 && stageIsNative(fm)))) {   // a stage, wide: its side columns
       const int sx0 = (g_seqWideW - CAMW) / 2;
@@ -652,10 +653,10 @@ void framePresent(FieldMain* fm) {
       }
       shown = g_wide; shownW = g_seqWideW;
     } else if (g_bwW > CAMW && fm->fight.phase && !stageHasPicture(fm)) {   // the widescreen battle: the
-      const int bbr = g_frameScreen.levelOver;                                                         //   arena's sides round the view
+      const int bbr = g_frame.screen.levelOver;                                                         //   arena's sides round the view
       for (int y = 0; y < CAMH; y++) {
         memcpy(g_wide + (size_t)y * g_bwW * 3, g_bwFb + (size_t)y * g_bwW * 3, (size_t)g_bwW * 3);
-        if (bbr < 15 && g_frameScreen.over != 2)       // (the defeat's level, as the view takes it: a fight's own $2100 is in g_bwFb
+        if (bbr < 15 && g_frame.screen.over != 2)       // (the defeat's level, as the view takes it: a fight's own $2100 is in g_bwFb
           for (int i = 0; i < g_bwW * 3; i++) {        //  already, and twice left the sides at a quarter in the Start pause)
             uint8_t* q = g_wide + (size_t)y * g_bwW * 3 + i; *q = (uint8_t)(bbr <= 0 ? 0 : *q * bbr / 15); }
         if (g_bwX == g_bwXc) { memcpy(g_wide + ((size_t)y * g_bwW + g_bwX) * 3, fm->fb + (size_t)y * CAMW * 3, (size_t)CAMW * 3); continue; }
@@ -679,7 +680,7 @@ void framePresent(FieldMain* fm) {
         }
       }
       shown = g_wide; shownW = g_bwW;
-      if (g_frameScreen.blankFrom < CAMH) memset(g_wide + (size_t)g_frameScreen.blankFrom * g_bwW * 3, 0, (size_t)(CAMH - g_frameScreen.blankFrom) * g_bwW * 3);   // (the IRQ's blank lines)
+      if (g_frame.screen.blankFrom < CAMH) memset(g_wide + (size_t)g_frame.screen.blankFrom * g_bwW * 3, 0, (size_t)(CAMH - g_frame.screen.blankFrom) * g_bwW * 3);   // (the IRQ's blank lines)
       if (fm->mot->valid && fm->mot->w == CAMW && g_bwW <= CT_MOT_W)   // ...and its owners, as wide: the sides are the arena
         battleMotWiden(fm->mot, g_bwPre, g_bwW, g_bwX, g_bwX != g_bwXc ? g_bwBand : NULL);
     }
@@ -690,10 +691,10 @@ void framePresent(FieldMain* fm) {
           const size_t at = (size_t)y * shownW + (shownW > CAMW ? g_bwXc : 0);
           memset(fm->mot->own + at, CT_MOT_FIXED, CAMW); memset(fm->mot->world + at, 0, CAMW);
         }
-    if (fm->mot->valid) CtMotSettle(fm->mot, g_motPic, shown, g_frameScreen.motLevel);
-    if (g_frameScreen.motLevel != 15) fm->mot->arena.row = NULL;   // (a fight fading: its arena as composed)
+    if (fm->mot->valid) CtMotSettle(fm->mot, g_motPic, shown, g_frame.screen.motLevel);
+    if (g_frame.screen.motLevel != 15) fm->mot->arena.row = NULL;   // (a fight fading: its arena as composed)
     if (fieldTallPresented(fm) && shownW == hostWideW()) {   // (the field's own picture: its extra lines, a mod -- R2; a fight's, R6)
-      g_tallNext = fieldTallRows(fm, &g_frameMap, &g_frameWin, shown, shownW);
+      g_tallNext = fieldTallRows(fm, &g_frame.map, &g_frame.windows, shown, shownW);
     } else if (g_seqTallW && g_seqTallW == shownW && (fm->gate.native || (fm->stage.id >= 0 && fm->stage.open > 0 && stageIsNative(fm))))
       g_tallNext = fieldTallStageRows(shown, shownW);    // (a stage's: its layers past the screen's top and bottom, R6)
     g_hostPaused = fm->fight.phase ? g_fightPic.paused : fm->menu.phase == MENU_PHASE_PAUSE;

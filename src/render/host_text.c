@@ -148,7 +148,6 @@ int tbStripPauses(char* s, int len, int* pausePos, int* pauseArg, int* nPause, i
 }
 // The frame's text box part (frame.h CtFrameTextBox): the box, filled by fieldTextBoxFill (field_frames.c), and the
 // window's HDMA lines, by fieldHdmaTmRows / fieldHdmaMathRows (field_window.c); read by the box's draw below.
-CtFrameTextBox g_frameTextBox;
 // The field window's BG1 pixels: the CGRAM index of each of the window's 80 x 256 pixels (0 = transparent, the backdrop),
 // from the tiles, map and attributes fieldWindowFromRom builds (C0/6E5C, C0/29F7). g_winIdxOk once built.
 uint8_t g_winIdx[256 * 80];

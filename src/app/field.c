@@ -126,6 +126,7 @@
 #include "bank7f_ram.h"
 #include "frame_phases.h"
 #include "host_screen.h"
+#include "game_frame.h"
 
 int g_vmTickedFrame;         // this frame ran the event VM's tick (CtSceneTick): the look-ahead follows it
 int g_fieldIrqLine = -1;     // the field's V-IRQ line this frame (211, or -1): the line a field script's JSL meets
@@ -206,7 +207,7 @@ static void frameEnd(FieldMain* fm) {
   framePace(fm);
   fieldLockGrade(fm->frameNo);
   frameClose(fm);
-  if (fm->args.selftest && !fm->args.worldTest && fm->frameNo >= fm->args.selftestFrames) fieldSelftestEnd(fm, &g_frameWin);
+  if (fm->args.selftest && !fm->args.worldTest && fm->frameNo >= fm->args.selftestFrames) fieldSelftestEnd(fm, &g_frame.windows);
 }
 
 // The start comes in three parts. Each returns FIELD_ARGS_GO to go on, or the program's exit code.
@@ -516,10 +517,7 @@ int main(int argc, char** argv) {
     frameScreenSetup(fm);
     frameView(fm);
     frameMapBake(fm);
-    framePictureBegin(fm);
-    frameRoomDraw(fm);
-    frameRoomDrawn(fm);
-    frameOverlays(fm);
+    frameDraw(fm);
     frameShots(fm);
     frameStagePicture(fm);
     framePresent(fm);

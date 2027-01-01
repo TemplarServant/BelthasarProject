@@ -70,6 +70,8 @@
 #include "battle_ram.h"
 #include "world_ram.h"
 #include "field_winrom.h"
+#include "game_frame.h"
+#include "menu_pic.h"
 
 // main()'s frame loop, the block under `if (getenv("CT_MENUSFX_COUNT"))`: moved out unchanged (D8).
 void fieldMenuSfxCount(FieldMain* fm) {
@@ -283,10 +285,11 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       CtMenuHost mh;
       fieldMenuHost(fm, &mh);
       CtMenuSprTick(&mh);
-      fieldMenuExchDraw(fm, &mh, fm->menuFrozen);
+      fieldMenuExchFill(fm, &mh, &g_frame.menu);
+      CtMenuPictureDraw(fm->menuFrozen, &g_frame.menu);
     }
-    g_frameScreen = (CtFrameScreen){ .level = fm->menu.bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };   // (the frame's screen part)
-    for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFrozen[i] * g_frameScreen.level / 15);
+    g_frame.screen = (CtFrameScreen){ .level = fm->menu.bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };   // (the frame's screen part)
+    for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFrozen[i] * g_frame.screen.level / 15);
   } else if (fm->menu.exchOn && fm->menu.exchSong == 1 && menuExchBusy()) {
     memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);            // C2/CC28 `LDA $2141 / BEQ` -- C2/CC2E JSR C2/821E: the driver
                                                        //   still answers the `81 08`

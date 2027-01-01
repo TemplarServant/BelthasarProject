@@ -100,6 +100,8 @@
 #include "bank7f_ram.h"
 #include "frame_phases.h"
 #include "host_screen.h"
+#include "game_frame.h"
+#include "menu_pic.h"
 
 static uint8_t colObjPal[FIELD_WMAX * CAMH];
 // Whose level a front pixel of the map stands at between two frames (motion.h). A sprite seen through it, mixed in as its
@@ -125,17 +127,17 @@ static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cove
         for (int x = 0; x < map->cw; x++) {
           size_t bo = ctFrameMapAt(map, x, y);
           // (inside a window that leaves one of BG1 / BG2, bgWinPart: that layer's priority tiles, from its compose)
-          const int part = bgWinPart(&g_frameWin, x, y, map->W, map->H);
-          CtMapPixel wp; if (part) bgWinPixel(&g_frameWin, bo, &wp);
+          const int part = bgWinPart(&g_frame.windows, x, y, map->W, map->H);
+          CtMapPixel wp; if (part) bgWinPixel(&g_frame.windows, bo, &wp);
           if (!(part ? wp.fgPrio : map->fgPrio[bo])) continue;
           if (fm->front[(size_t)y * g_fw + x]) { fm->probe.fgSkipped++; continue; }  // a prio-3 sprite half is in front here
-          if (bgWinAt(&g_frameWin, x, y)) continue;                     // inside the iris -> BG1/BG2 windowed off
+          if (bgWinAt(&g_frame.windows, x, y)) continue;                     // inside the iris -> BG1/BG2 windowed off
           if (g_objSubBoth && g_objSubDone[(size_t)y * g_fw + x]) continue;   // the sprite under it is its sub pixel: mixed
           if (cover) cover[(size_t)y * g_fw + x] = CT_HDC_FG;
           uint8_t* d = fm->fb + ((size_t)y * g_fw + x) * 3;
           if (fm->args.showPrio) { d[0] = 255; d[1] = 0; d[2] = 0; } else memcpy(d, part ? wp.rgb : map->rgb + bo * 3, 3);
           fm->mot->own[(size_t)y * g_fw + x] = (uint8_t)fieldFrontOwner(map, bo, (size_t)y * g_fw + x, 0);   // the map's foreground
-          if (fieldColPassOn(&g_frameWin)) colObjPal[(size_t)y * g_fw + x] = 0xFF;   // a BG pixel again (the colour math)
+          if (fieldColPassOn(&g_frame.windows)) colObjPal[(size_t)y * g_fw + x] = 0xFF;   // a BG pixel again (the colour math)
         }
     // BG3's priority-1 pixels are above EVERY sprite: the field's BGMODE is 09 on every frame (the NMI's C0/EA7D `LDA #09
     // / STA $2105`, the only BGMODE write in bank C0), so BG3.1 > OBJ3. They are re-drawn from the base over the sprites
@@ -147,38 +149,38 @@ static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cove
           for (int x = 0; x < map->cw; x++) {
             size_t bo = ctFrameMapAt(map, x, y), i = (size_t)y * g_fw + x;
             if (ml[bo] != 4) continue;
-            if (g_frameWin.bg3On && bgWinIn(&g_frameWin, x, y)) continue;   // (BG3 windowed off the main screen here: fieldBg3WindowRows)
+            if (g_frame.windows.bg3On && bgWinIn(&g_frame.windows, x, y)) continue;   // (BG3 windowed off the main screen here: fieldBg3WindowRows)
             if (g_objSubOn && g_objSubDone[i]) continue;
             if (cover) cover[i] = (uint8_t)(CT_HDC_BG3 | (cover[i] ? CT_HDC_FG_UNDER : 0));
             memcpy(fm->fb + i * 3, map->rgb + bo * 3, 3);
             fm->mot->own[i] = (uint8_t)fieldFrontOwner(map, bo, i, 1);   // the map's foreground
-            if (fieldColPassOn(&g_frameWin)) colObjPal[i] = 0xFF;
+            if (fieldColPassOn(&g_frame.windows)) colObjPal[i] = 0xFF;
           }
     }
     // (what a letter covers, kept: with OBJ on the sub screen the sprite there is the letter's sub pixel, below)
-    const int capObj = g_frameCaption.on && fieldColPassOn(&g_frameWin) && g_frameWin.colAddSub && g_frameWin.colObjSub;
+    const int capObj = g_frame.caption.on && fieldColPassOn(&g_frame.windows) && g_frame.windows.colAddSub && g_frame.windows.colObjSub;
     if (capObj) memcpy(g_capUnder, fm->fb, (size_t)g_fw * fm->view.ch * 3);
-    if (g_frameCaption.on)                                 // the caption plane's priority-1 cells: the front layer
+    if (g_frame.caption.on)                                 // the caption plane's priority-1 cells: the front layer
       fieldBg3PlaneDraw(fm, map, 1);
-    if (g_frameCaption.on && fieldColPassOn(&g_frameWin))  // ...a pixel of BG3 for the colour math, as the priority-0 ones
+    if (g_frame.caption.on && fieldColPassOn(&g_frame.windows))  // ...a pixel of BG3 for the colour math, as the priority-0 ones
       for (size_t i = 0; i < (size_t)g_fw * fm->view.ch; i++)
         if (fm->mot->own[i] == CT_MOT_CAPF || (fm->mot->own[i] == CT_MOT_CAPB && colObjPal[i] == 0xFF))
           colObjPal[i] = capObj && colObjPal[i] != 0xFF ? FIELD_COL_CAPTION_OBJ : FIELD_COL_CAPTION;
-    if (cover && g_frameCaption.on)
+    if (cover && g_frame.caption.on)
       for (int i = 0; i < g_fw * CAMH; i++) if (fm->mot->own[i] == CT_MOT_CAPF) cover[i] = CT_HDC_TOP;
-    if (g_frameWin.bare)   // (the backdrop alone: over every sprite)
+    if (g_frame.windows.bare)   // (the backdrop alone: over every sprite)
       for (int y = 0; y < map->ch && y < CAMH; y++)
         for (int x = 0; x < map->cw && x < g_fw; x++) {
           if (!g_bg3WinM[(size_t)y * g_fw + x]) continue;
-          CtMapPixel wp; bgWinPixel(&g_frameWin, ctFrameMapWrap(map, map->camX + x, map->camY + y), &wp);
+          CtMapPixel wp; bgWinPixel(&g_frame.windows, ctFrameMapWrap(map, map->camX + x, map->camY + y), &wp);
           if (wp.cov) continue;
           if (cover) cover[(size_t)y * g_fw + x] = CT_HDC_TOP;
           memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, wp.rgb, 3);
-          if (fieldColPassOn(&g_frameWin)) colObjPal[(size_t)y * g_fw + x] = 0xFF;
+          if (fieldColPassOn(&g_frame.windows)) colObjPal[(size_t)y * g_fw + x] = 0xFF;
         }
-    if (fieldColPassOn(&g_frameWin)) {
+    if (fieldColPassOn(&g_frame.windows)) {
       if (map->cov && map->covW > 0 && map->covH > 0)
-        fieldColWindowApply(&g_frameWin, fm->fb, map->cw, map->ch, colObjPal, map, map->camX, map->camY, &g_framePalette);
+        fieldColWindowApply(&g_frame.windows, fm->fb, map->cw, map->ch, colObjPal, map, map->camX, map->camY, &g_frame.palette);
     }
 }
 
@@ -186,10 +188,10 @@ static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cove
 // sprite, through the passes that come after them. What those mark in the frame's record is put back.
 static void fieldHdFrame(FieldMain* fm, const CtFrameMap* map, CtHdFrame* hd, const CtFrameObjs* fo, int viewX) {
   // (not with a caption under the colour window's math: field_caption_plane.md sec. 7, the map's pixel covers it there)
-  const int plain = fm->f.sd && fm->f.base && !fm->view.arenaShift && !(g_frameCaption.on && fieldColPassOn(&g_frameWin));
+  const int plain = fm->f.sd && fm->f.base && !fm->view.arenaShift && !(g_frame.caption.on && fieldColPassOn(&g_frame.windows));
   const uint8_t* kept[64];
   for (int o = 0; o < 64; o++) kept[o] = fieldWideObjRow(o);
-  fieldHdDecide(hd, fo, fieldWideObjs(), g_tallLines, kept, &fm->assets, map, &g_frameWin, viewX, fm->view.fillHold - 1, fm->figs.count, plain);
+  fieldHdDecide(hd, fo, fieldWideObjs(), g_tallLines, kept, &fm->assets, map, &g_frame.windows, viewX, fm->view.fillHold - 1, fm->figs.count, plain);
   if (!hd->on || hd->ref) return;
   const size_t n = (size_t)g_fw * CAMH;
   uint8_t* const fb = fm->fb, * const own = hd->plainOwn, * const world = hd->plainWorld;   // (free until CtHdWithout)
@@ -197,7 +199,7 @@ static void fieldHdFrame(FieldMain* fm, const CtFrameMap* map, CtHdFrame* hd, co
   memcpy(hd->under, fb, n * 3); memset(hd->cover, 0, n);
   fm->fb = hd->under;
   fieldOverSprites(fm, map, hd->cover);
-  if (fm->view.w > CAMW) fieldWideSides(fm, map, &g_frameWin, hd->cover);
+  if (fm->view.w > CAMW) fieldWideSides(fm, map, &g_frame.windows, hd->cover);
   fm->fb = fb;
   memcpy(hd->own, fm->mot->own, n); memcpy(hd->world, fm->mot->world, n);
   memcpy(fm->mot->own, own, n); memcpy(fm->mot->world, world, n);
@@ -205,6 +207,7 @@ static void fieldHdFrame(FieldMain* fm, const CtFrameMap* map, CtHdFrame* hd, co
 
 // The screen's registers as this frame's NMI ships them, and the map's layers for them.
 void frameScreenSetup(FieldMain* fm) {
+  g_frame.kind = CT_FRAME_ROOM;
   // ---- The BG animation, the ROM's machines in WRAM (field_bg_anim.md). Tiles: the field's IRQ (C0/ECCC), on a frame
   // the main loop left $0153 bit 0 set, calls FD/E022 (C0/ED08 `JSL FD/FFFD`), unless $010F bit 7. Colours: FD/E39C
   // wrote the live page $7E:2200 in the VM pass. Re-bake only on a change. CT_NOANIM stops the tiles (debug). ----
@@ -247,7 +250,7 @@ void frameScreenSetup(FieldMain* fm) {
     memcpy(cgBefore, g_fieldCgram, sizeof cgBefore);
     if (!(fm->irq.nmi && CtFieldNmiTilemapArm(cw[FR_NMI_TILEMAP_JOB]))) memcpy(g_fieldCgram, cw + 0x2200, sizeof g_fieldCgram);
     else if (getenv("CT_XFERTRACE")) printf("nmi: f%d $46=%02X tilemap -- no CGRAM\n", fm->frameNo, cw[FR_NMI_TILEMAP_JOB]);
-    fieldFramePaletteFill(&g_framePalette, g_fieldCgram);   // (the frame's palette part: CGRAM as this NMI left it)
+    fieldFramePaletteFill(&g_frame.palette, g_fieldCgram);   // (the frame's palette part: CGRAM as this NMI left it)
     // ...and the frames of a fight's entry before the module's own NMI is installed (battle.c battleFightNmiOn) end in
     // the field's NMI, C0/EA63 -> EB86 `JSR C0/712E`. The frame op D8 ran in takes this frame's page; the two after it
     // are drawn a frame nearer the cartridge's, so they take the page the NMI before this frame shipped.
@@ -378,7 +381,7 @@ void frameMapBake(FieldMain* fm) {
 }
 
 // The picture's record for the frames between, its rows and the fight's scroll.
-void framePictureBegin(FieldMain* fm) {
+static void framePictureBegin(FieldMain* fm) {
   fm->mot = &g_motBuf[g_motIdx];           // the picture's owners, recorded as it is drawn (motion.h)
   CtMotBegin(fm->mot, fm->view.w); g_mot = fm->mot; g_motOwn = CT_MOT_FIXED; g_motViewX = fm->view.x;
   fm->mot->scene = CtWramSys(fieldWram())[0x100] | (CtWramSys(fieldWram())[0x101] << 8);
@@ -416,10 +419,10 @@ void framePictureBegin(FieldMain* fm) {
 }
 
 // The room: the map, the windows, the figures, in the screen's order.
-void frameRoomDraw(FieldMain* fm) {
+static void frameRoomDraw(FieldMain* fm) {
   CtHdFrame* const hd = fm->figs.hd;
-  const CtFrameMap* map = &g_frameMap;
-  fieldFrameMapFill(&g_frameMap, fm);
+  const CtFrameMap* map = &g_frame.map;
+  fieldFrameMapFill(&g_frame.map, fm);
   { static int lc = -1; if (lc < 0) lc = getenv("CT_LAYERCHECK") != NULL;   // (the map from its layers against the bake)
     if (lc && fm->f.sd) { CtMapLayers ml; if (CtFieldSceneMapLayers(fm->f.sd, &ml)) CtMapLayersCheck(fm->f.sd, &ml, map, fm->frameNo, fm->f.loc); } }
   if (CtTileIdCheckOn() && fm->f.sd) {               // (with the mods' sides -- a fight's camera is its view's -- and extra lines)
@@ -475,12 +478,12 @@ void frameRoomDraw(FieldMain* fm) {
   fieldBg3PlaneDraw(fm, map, 0);
 
   g_bgWinLayOn = 0;
-  fieldBgWindowFrame(fm, &g_frameWin, map);   // the BG1/BG2 window's picture.
-  fieldBg3WindowFrame(fm, &g_frameWin, map);   // the BG3 window's picture.
+  fieldBgWindowFrame(fm, &g_frame.windows, map);   // the BG1/BG2 window's picture.
+  fieldBg3WindowFrame(fm, &g_frame.windows, map);   // the BG3 window's picture.
   // (the colour window's math needs each pixel's main layer: while it is up the sprites stamp their OBJ palette, plot's
   //  g_bObjPalMask, and the foreground pass below unstamps what it paints back)
   fm->view.colKeepMask = g_bObjPalMask;
-  if (fieldColPassOn(&g_frameWin)) { memset(colObjPal, 0xFF, sizeof colObjPal); g_bObjPalMask = colObjPal; }
+  if (fieldColPassOn(&g_frame.windows)) { memset(colObjPal, 0xFF, sizeof colObjPal); g_bObjPalMask = colObjPal; }
 
   CtStencilSrc oStenSrc = ctFrameMapStencil(map);
   if (map->cov && map->covW == map->W && map->covH == map->H && map->mainLvl)   // (the bake's own size: the level map is the base's)
@@ -488,15 +491,15 @@ void frameRoomDraw(FieldMain* fm) {
   const int oamOn = fm->f.vm && !fm->fight.compose && CtSceneFrameLegsOn(), viewX = fm->view.w > CAMW ? fm->view.x : 0;
   // The field's sprites, from the OAM mirror over the map (a location with no script, or a run with no ROM image, has no
   // OAM built: the map alone).
-  const CtFrameObjs* const fo = &g_fieldObjs;              // (the frame's sprite part: all the pass reads)
+  const CtFrameObjs* const fo = &g_frame.objs;              // (the frame's sprite part: all the pass reads)
   if (oamOn && hd) fieldHdFrame(fm, map, hd, fo, viewX);
-  fieldWideObjsDraw(fm, map, &g_frameWin, &oStenSrc, hd, 0);
+  fieldWideObjsDraw(fm, map, &g_frame.windows, &oStenSrc, hd, 0);
   if (oamOn) {
     fieldSpriteOwners(fm);
     fieldObjIdCheck(fo, &fm->assets, fm->frameNo, fm->scene);
     CtObjCensus cen = { CtSceneActorCount(fm->f.vm) > 1 ? fm->pObj : -1 };
-    fieldOamDraw(fo, fm->fb, fm->front, viewX, fm->view.fillHold - 1, fm->view.winOn, &oStenSrc, fm->mot, &g_frameWin, &cen, hd);
-    fieldWideObjsDraw(fm, map, &g_frameWin, &oStenSrc, hd, 1);
+    fieldOamDraw(fo, fm->fb, fm->front, viewX, fm->view.fillHold - 1, fm->view.winOn, &oStenSrc, fm->mot, &g_frame.windows, &cen, hd);
+    fieldWideObjsDraw(fm, map, &g_frame.windows, &oStenSrc, hd, 1);
     fm->probe.occlCut = cen.cut; fm->probe.occlWin = cen.win; fm->probe.occlDrawn = cen.drawn;
     if (dbg.actDbg && cen.lead >= 0) fieldLeadPrioTrace(fm, CtSceneActorPrio(fm->f.vm, fm->pObj), cen.leadLow, cen.leadShown > 0);
   }
@@ -505,10 +508,10 @@ void frameRoomDraw(FieldMain* fm) {
   // counters, doorway arches, treetops...) -- re-draw those pixels from the base.
   // Except inside the open Telepod iris disc: the iris window clips BG1/BG2 there (W12SEL=0x22),
   // so the portal (its swirl OBJ + the BG3 contour) draws OVER the pod machine's foreground tiles.
-  if (dbg.actDbg && g_frameWin.bgOn && (fm->frameNo < 3 || fm->frameNo % 30 == 0)) {   // CT_ACTDBG: the iris window the host clips with
+  if (dbg.actDbg && g_frame.windows.bgOn && (fm->frameNo < 3 || fm->frameNo % 30 == 0)) {   // CT_ACTDBG: the iris window the host clips with
     int t = -1, b = -1, wl = 256, wr = -1;
-    for (int y = 0; y < fm->view.ch; y++) if (g_frameWin.bgL[y] <= g_frameWin.bgR[y]) { if (t < 0) t = y; b = y;
-      if (g_frameWin.bgR[y] - g_frameWin.bgL[y] > wr - wl) { wl = g_frameWin.bgL[y]; wr = g_frameWin.bgR[y]; } }
+    for (int y = 0; y < fm->view.ch; y++) if (g_frame.windows.bgL[y] <= g_frame.windows.bgR[y]) { if (t < 0) t = y; b = y;
+      if (g_frame.windows.bgR[y] - g_frame.windows.bgL[y] > wr - wl) { wl = g_frame.windows.bgL[y]; wr = g_frame.windows.bgR[y]; } }
     fprintf(stderr, "[iris f%d] window rows %d..%d widest %d..%d $0139=%02X $013C=%02X occl cut=%d win=%d drawn=%d\n",
             fm->frameNo, t, b, wl, wr, CtSceneMem7E(fm->f.vm)[0x0139], CtSceneMem7E(fm->f.vm)[0x013C], fm->probe.occlCut, fm->probe.occlWin, fm->probe.occlDrawn);
   }
@@ -516,14 +519,14 @@ void frameRoomDraw(FieldMain* fm) {
   g_bObjPalMask = fm->view.colKeepMask;
   // The widescreen's sides end at the room's scroll mask when the map holds more than the room (fieldWideMask).
   if (fm->view.w > CAMW) {
-    fieldWideSides(fm, map, &g_frameWin, NULL);   // the widescreen's sides (a mod) (moved out of main() unchanged, D8)
+    fieldWideSides(fm, map, &g_frame.windows, NULL);   // the widescreen's sides (a mod) (moved out of main() unchanged, D8)
   }
-  if (!fm->fight.compose || fm->fight.defeatHold) fieldMapHdFrame(fm, map, &g_frameWin);   // (its map in an art pack's scenery, a mod)
+  if (!fm->fight.compose || fm->fight.defeatHold) fieldMapHdFrame(fm, map, &g_frame.windows);   // (its map in an art pack's scenery, a mod)
 }
 
 // The room's picture done: kept for the frames between.
-void frameRoomDrawn(FieldMain* fm) {
-  const CtFrameMap* const map = &g_frameMap;
+static void frameRoomDrawn(FieldMain* fm) {
+  const CtFrameMap* const map = &g_frame.map;
   g_fw = CAMW; g_fx = 0;
   // The picture is composed: its owners are recorded. What draws from here on (the box, the wipe, the battle's own
   // layers) is screen-fixed -- CtMotSettle finds it by colour before the frame is shown.
@@ -534,7 +537,7 @@ void frameRoomDrawn(FieldMain* fm) {
   // wave, g_bg3RowOn) nor a sprite mixed in as a BG pixel's sub pixel (g_objSubMixed): such a frame's in-betweens
   // are the reprojection's (CtMotRaster), from the frame's own picture.
   { static CtSceneLayers motLayers[2]; static CtFieldNativeFx motFx[2];
-    if (fm->mot->valid && !g_bg3RowOn && !g_objSubMixed && !g_frameWin.colFixMap && !map->ring &&
+    if (fm->mot->valid && !g_bg3RowOn && !g_objSubMixed && !g_frame.windows.colFixMap && !map->ring &&
         hostBetween(fm->pr) &&
         map->layers) {
       motLayers[g_motIdx] = *map->layers;            // (its own copy: the host's fields below, and the last frame's kept)
@@ -544,26 +547,26 @@ void frameRoomDrawn(FieldMain* fm) {
       motLayers[g_motIdx].cut = fm->view.w > CAMW ? map->edge.cut : 0;
       motLayers[g_motIdx].cutL = map->edge.cutL; motLayers[g_motIdx].cutR = map->edge.cutR;
       motLayers[g_motIdx].still = fm->view.w > CAMW ? map->edge.still : 0; motLayers[g_motIdx].viewX = fm->view.x;
-      if (g_frameCaption.on || g_frameWin.bgOn || g_frameWin.bg3On || g_frameWin.colOn || g_frameWin.colObjMath) {   // ...and what is composed over them: the iris, BG3's window, the colour window, the sprites' colour math, the captions
+      if (g_frame.caption.on || g_frame.windows.bgOn || g_frame.windows.bg3On || g_frame.windows.colOn || g_frame.windows.colObjMath) {   // ...and what is composed over them: the iris, BG3's window, the colour window, the sprites' colour math, the captions
         CtFieldNativeFx* fx = &motFx[g_motIdx];
-        fx->viewX = fm->view.x; fx->irisOn = g_frameWin.bgOn; fx->irisOff = g_frameWin.bgMask; fx->colOn = g_frameWin.colOn; fx->colObjSub = g_frameWin.colObjSub; fx->capOn = g_frameCaption.on;
-        fx->bg3M = g_frameWin.bg3On ? g_bg3WinM : NULL;
-        if (g_frameWin.bgOn) for (int y = 0; y < 224; y++) { fx->irisL[y] = g_frameWin.bgL[y]; fx->irisR[y] = g_frameWin.bgR[y]; }
-        fx->circOn = g_frameWin.circle.on; fx->circX = g_frameWin.circle.cx; fx->circY = g_frameWin.circle.cy; fx->circR = g_frameWin.circle.r;
-        fx->circBox = g_frameWin.win1.boxTop << 8 | g_frameWin.win1.boxLines;
-        if (g_frameWin.colOn) for (int y = 0; y < 224; y++) { fx->colL[y] = g_frameWin.colL[y]; fx->colR[y] = g_frameWin.colR[y]; }
-        fx->colMath = g_frameWin.colMath; fx->colHalf = g_frameWin.colHalf; memcpy(fx->colFix, g_frameWin.colFix, 3);
-        fx->objMath = g_frameWin.colObjMath; fx->objPrevent = g_frameWin.colPrevent;
-        fx->objSub = g_frameWin.colAddSub; fx->objSelf = g_frameWin.colAddSub && g_frameWin.colObjOnSub;
-        if (g_frameCaption.on) fieldCaptionPlaneImage(&g_frameCaption, &g_framePalette, fx);
+        fx->viewX = fm->view.x; fx->irisOn = g_frame.windows.bgOn; fx->irisOff = g_frame.windows.bgMask; fx->colOn = g_frame.windows.colOn; fx->colObjSub = g_frame.windows.colObjSub; fx->capOn = g_frame.caption.on;
+        fx->bg3M = g_frame.windows.bg3On ? g_bg3WinM : NULL;
+        if (g_frame.windows.bgOn) for (int y = 0; y < 224; y++) { fx->irisL[y] = g_frame.windows.bgL[y]; fx->irisR[y] = g_frame.windows.bgR[y]; }
+        fx->circOn = g_frame.windows.circle.on; fx->circX = g_frame.windows.circle.cx; fx->circY = g_frame.windows.circle.cy; fx->circR = g_frame.windows.circle.r;
+        fx->circBox = g_frame.windows.win1.boxTop << 8 | g_frame.windows.win1.boxLines;
+        if (g_frame.windows.colOn) for (int y = 0; y < 224; y++) { fx->colL[y] = g_frame.windows.colL[y]; fx->colR[y] = g_frame.windows.colR[y]; }
+        fx->colMath = g_frame.windows.colMath; fx->colHalf = g_frame.windows.colHalf; memcpy(fx->colFix, g_frame.windows.colFix, 3);
+        fx->objMath = g_frame.windows.colObjMath; fx->objPrevent = g_frame.windows.colPrevent;
+        fx->objSub = g_frame.windows.colAddSub; fx->objSelf = g_frame.windows.colAddSub && g_frame.windows.colObjOnSub;
+        if (g_frame.caption.on) fieldCaptionPlaneImage(&g_frame.caption, &g_frame.palette, fx);
         fm->mot->nativeFx = fx;
       } } }
   if (fm->mot->valid) memcpy(g_motPic, fm->view.w > CAMW ? g_wfb : fm->fb, (size_t)fm->view.w * CAMH * 3);
 }
 
 // Over the room: the box, the wipe, the brightness, the fight's strip.
-void frameOverlays(FieldMain* fm) {
-  const CtFrameMap* const map = &g_frameMap;
+static void frameOverlays(FieldMain* fm) {
+  const CtFrameMap* const map = &g_frame.map;
   // A closing decision box keeps its own page: the ROM keeps the page it was showing and lets the shrinking
   // window clip it. `text.choice` is 0 whenever text.active is 0, and text.active drops on the first frame of the close
   // ramp, so the latch text.wasChoice keeps a closing choice box out of the plain-text arm below (which draws from
@@ -586,9 +589,9 @@ void frameOverlays(FieldMain* fm) {
   // channel 7 (FD/C1EE: DMAP $40 = indirect, one byte a line, B-bus $2128 or $2129 by `$013C` bit 0) drives one edge of
   // WINDOW 2 from the table C3/01E4 wrote this frame, and W12SEL/W34SEL/WOBJSEL = $88 (C0/22E7) put every layer in
   // window 2 with TMW = TSW = $7F:1522/$1523 = $17 (C0/22DD): inside the window the main screen is the backdrop, CGRAM 0.
-  fieldWipeDraw(&g_frameWin, fm->fb);
+  fieldWipeDraw(&g_frame.windows, fm->fb);
   // The level (fieldLevelFill); the defeat wait's sprites come after it: applied below, on all.
-  { const CtFrameScreen* scr = &g_frameScreen;
+  { const CtFrameScreen* scr = &g_frame.screen;
     if (scr->over == 1) {}
     else if (scr->level <= 0) memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
     else if (scr->level < 15)
@@ -598,7 +601,7 @@ void frameOverlays(FieldMain* fm) {
   // layer (battle_stance.md part 2), drawn after the brightness fade; the HUD strip (below) draws over its bottom
   // region. It reads the fight's part (field_fight.h).
   if (fm->fight.compose) {
-    fieldBattleCompose(fm, &g_frameWin, &fm->f, map, fm->fb);   // the fight's picture (moved out of main() unchanged, D8)
+    fieldBattleCompose(fm, &g_frame.windows, &fm->f, map, fm->fb);   // the fight's picture (moved out of main() unchanged, D8)
   }
 
   // ---- Battle HUD strip overlay (interactive): drawn over the composed (frozen) field from the frame the strip's
@@ -606,14 +609,14 @@ void frameOverlays(FieldMain* fm) {
   // its centre. Phase 1 (command) is state-driven below; CT_BATTLEHUD_PHASE overrides. Never drawn outside fight.phase.
   fieldBattleHudFrame(fm);   // the battle HUD's strip and band.
   // ...and the defeat wait's fade (C0/02B5 `DEC $19`) dims the whole picture, the fight's last sprites with the field.
-  if (g_frameScreen.over == 1) { const CtFrameScreen* scr = &g_frameScreen;
+  if (g_frame.screen.over == 1) { const CtFrameScreen* scr = &g_frame.screen;
     if (scr->levelOver <= 0) memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
     else if (scr->levelOver < 15) for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->fb[i] * scr->levelOver / 15);
   }
   // The fight's level (fieldBlankFill), over everything it composes.
-  if (g_frameScreen.over == 2) {
-    const int br = g_frameScreen.levelOver;
-    if (fm->mot->valid) g_frameScreen.motLevel = br;         // (the frames between dim what they redraw the same way)
+  if (g_frame.screen.over == 2) {
+    const int br = g_frame.screen.levelOver;
+    if (fm->mot->valid) g_frame.screen.motLevel = br;         // (the frames between dim what they redraw the same way)
     if (br <= 0) memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
     else if (br < 15) for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->fb[i] * br / 15);
     if (g_bwW) {                                     // (the widescreen's arena, the same)
@@ -623,15 +626,29 @@ void frameOverlays(FieldMain* fm) {
   }
 }
 
+
+// The one door to the drawing: what g_frame holds becomes the picture in fm->fb. (A stage and the title, which take the whole
+// screen with a video memory of their own, have theirs: frameStagePicture -> seq_pic.c, title_pic.c.)
+void frameDraw(FieldMain* fm) {
+  switch (g_frame.kind) {
+    case CT_FRAME_WORLD: worldPictureDraw(fm); return;
+    case CT_FRAME_MENU:  CtMenuPictureDraw(fm->fb, &g_frame.menu); return;
+  }
+  framePictureBegin(fm);
+  frameRoomDraw(fm);
+  frameRoomDrawn(fm);
+  frameOverlays(fm);
+}
+
 // The lines the V-IRQ blanks, and a stage's or a gate warp's picture in the room's place.
 void frameStagePicture(FieldMain* fm) {
-  if (g_frameScreen.blankFrom < CAMH) {                // the field's V-IRQ force blank (fieldBlankFill)
-    memset(fm->fb + (size_t)g_frameScreen.blankFrom * CAMW * 3, 0, (size_t)(CAMH - g_frameScreen.blankFrom) * CAMW * 3);
-    for (int y = g_frameScreen.blankFrom; y < CAMH; y++) CtMotFixRow(fm->mot, y);
+  if (g_frame.screen.blankFrom < CAMH) {                // the field's V-IRQ force blank (fieldBlankFill)
+    memset(fm->fb + (size_t)g_frame.screen.blankFrom * CAMW * 3, 0, (size_t)(CAMH - g_frame.screen.blankFrom) * CAMW * 3);
+    for (int y = g_frame.screen.blankFrom; y < CAMH; y++) CtMotFixRow(fm->mot, y);
   }
-  if (g_frameScreen.halt)                                         // C0/2E1E: no layer on, `$2100` = 0F, `$4200` = 81 (no V-IRQ: 224 lines)
+  if (g_frame.screen.halt)                                         // C0/2E1E: no layer on, `$2100` = 0F, `$4200` = 81 (no V-IRQ: 224 lines)
     for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) {
-      const int v = g_frameScreen.halt >> (i % 3 * 5) & 31; fm->fb[i] = (uint8_t)(v << 3 | v >> 2); }
+      const int v = g_frame.screen.halt >> (i % 3 * 5) & 31; fm->fb[i] = (uint8_t)(v << 3 | v >> 2); }
   if (fm->gate.native) {
     // The gate warp, native (the warp machine above opened it): one frame of its program -- vblank to vblank, as the
     // cartridge's under the rule -- then its picture. The frame it reaches `JML $C0:0000` inside the vblank draws nothing:

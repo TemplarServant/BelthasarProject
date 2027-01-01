@@ -8,12 +8,13 @@
 #include "field_menu_save.h"
 #include "field_main.h"   // FieldMain
 #include "menu_panel_poses.h"
+#include "game_frame.h"
 
 void fieldMenuShellFrame(FieldMain* fm);
 void fieldMenuInputOf(FieldMain* fm, CtMenuHost* lh, CtMenuInput* in);   // (*lh: the save list's host, filled too)
-void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh);
+void fieldMenuPictureFill(const FieldMain* fm, const CtMenuHost* mh, CtFrameMenu* f);
 void fieldMenuHost(FieldMain* fm, CtMenuHost* mh);
-void fieldMenuExchDraw(const FieldMain* fm, const CtMenuHost* mh, uint8_t* fb);
+void fieldMenuExchFill(const FieldMain* fm, const CtMenuHost* mh, CtFrameMenu* f);
 
 // the host's, used here
 extern CtMenuShop menuShop;                // the shop (screen $0C), field_state.c

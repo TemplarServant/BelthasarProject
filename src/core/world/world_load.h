@@ -10,7 +10,6 @@ extern int g_owObjFromCapture;
 extern int g_owCaptureStart;
 // The overworld's palette part (frame.h CtFramePalette): World.cgw, word for word and as RGB888, filled wherever cgw is
 // written (worldPalRefresh: the NMI's upload C2/01A6, the loader's DMA, a capture's seed). The picture's only colours.
-extern CtFramePalette g_owFramePalette;
 void worldPalRefresh(World* w, int from, int to);
 int worldInit(uint8_t* wram, CtAssets* a, World* w, int id);
 void worldReloadVram(CtAssets* a, World* w);

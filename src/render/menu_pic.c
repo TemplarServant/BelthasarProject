@@ -10,6 +10,7 @@
 #include "tables/menu_itemoverlay.h"  // the target overlay's window cells ($FF:C0A6)
 #include "tables/menu_itemdetail.h"   // the hand cursor
 #include "menu_priv.h"
+#include "menu_pic.h"
 
 #define MI_BAND0 84                                /* the list's first band line (channel 3, BG1 V: 40 + 44) */
 #define MI_LISTTOP 88   /* but BG1 is on from line 88 only: channel 4's TM table ($212C) is 12 (BG2 + OBJ) on lines
@@ -130,4 +131,25 @@ void CtMenuDrawItem(const CtMenuHost* host, uint8_t* fb, const CtFrameItemMenu* 
   mScrollbar(fb, &f->bar);
   if (f->info) mItemInfo(h, fb, f);
   if (f->overlay) mItemOverlay(h, fb, f);
+}
+
+// A menu's screen, and the ribbon's box over it: every menu picture goes through here.
+void CtMenuPictureDraw(uint8_t* fb, const CtFrameMenu* f) {
+  const CtMenuHost* const h = &f->host;
+  switch (f->kind) {
+    case CT_MENU_PIC_BLACK:    memset(fb, 0, (size_t)MW * MH * 3); break;
+    case CT_MENU_PIC_LOAD:     memset(fb, 0, (size_t)MW * MH * 3); CtMenuDrawLoader(h, fb, &f->save); break;
+    case CT_MENU_PIC_MODE:     CtMenuDrawAtbSel(h, fb, &f->atbSel); break;
+    case CT_MENU_PIC_NAME:     CtMenuDrawName(h, fb, &f->naming); break;
+    case CT_MENU_PIC_SHOP:     CtMenuDrawShop(h, fb, &f->shop); break;
+    case CT_MENU_PIC_EQUIP:    CtMenuDrawEquip(h, fb, &f->equip); break;
+    case CT_MENU_PIC_ITEM:     CtMenuDrawItem(h, fb, &f->item); break;
+    case CT_MENU_PIC_TECH:     CtMenuDrawTech(h, fb, &f->tech); break;
+    case CT_MENU_PIC_CONFIG:   CtMenuDrawConfig(h, fb, &f->config); break;
+    case CT_MENU_PIC_FORM:     CtMenuDrawForm(h, fb, &f->form); break;
+    case CT_MENU_PIC_SAVE:     CtMenuDrawSave(h, fb, &f->save); break;
+    case CT_MENU_PIC_EXCHANGE: CtMenuDrawExch(h, fb, &f->exchange); break;
+    case CT_MENU_PIC_NONE:     CtMenuRenderPlaceholder(h, fb, f->screen); break;
+  }
+  if (f->ribbon >= 0) CtMenuDrawRibbon(fb, f->ribbon);
 }

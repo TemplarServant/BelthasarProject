@@ -78,6 +78,7 @@
 #include "battle_ram.h"
 #include "menu_ram.h"
 #include "bank7f_ram.h"
+#include "game_frame.h"
 
 // CT_POKEWRAM_LIST="N:ADDR=HH,...[;M:ADDR=HH,...]": WRAM bytes written on frame N, on the field and on the overworld
 // (before the pass, as ct.exe's PEEK_POKE_AT writes them before the frame runs). docs/DEBUG_SURFACE.md.
@@ -226,7 +227,7 @@ void fieldTextRevealFrame(FieldMain* fm) {
 // when they do not agree (a line wave: fieldArenaApartFrame's). battle_fx_streamer.md.
 static int s_apart[2];
 static void fieldArenaShakeApart(const FieldMain* fm) {
-  const CtFrameFight* F = &g_frameFight;
+  const CtFrameFight* F = &g_frame.fight;
   int n = 0;
   s_apart[0] = s_apart[1] = 0;
   if (!fm->fight.phase) return;
@@ -239,7 +240,7 @@ static void fieldArenaShakeApart(const FieldMain* fm) {
 }
 // The arena's line records less what the canvas has of them (above).
 void fieldArenaLines(int16_t* d, uint8_t* row) {
-  memcpy(d, g_frameFight.scroll, sizeof g_frameFight.scroll); memcpy(row, g_frameFight.arena, sizeof g_frameFight.arena);
+  memcpy(d, g_frame.fight.scroll, sizeof g_frame.fight.scroll); memcpy(row, g_frame.fight.arena, sizeof g_frame.fight.arena);
   for (int y = 0; y < CAMH; y++) { d[y * 4 + 2] = (int16_t)(d[y * 4 + 2] - s_apart[0]); d[y * 4 + 3] = (int16_t)(d[y * 4 + 3] - s_apart[1]); }
 }
 

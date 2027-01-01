@@ -113,8 +113,6 @@ int g_bObjPalCur = -1;
 CtMotFrame* g_mot;
 int g_motOwn;
 CtMotFrame g_motBuf[2];                   // this frame's record and the previous one's (hostPresent swaps them)
-CtFrameMap g_frameMap;             // the frame's map part (frame.h): fieldFrameMapFill, once a frame
-CtFrameFight g_frameFight;                // a fight's picture line by line (frame.h): fieldFightLinesFill, once a frame
 int g_motIdx;
 int g_motViewX;                           // the 256-wide view's left in this frame's picture (the widescreen's sides)
 // The widescreen field (settings.h widescreen): the field's compositor draws a picture wider than 256 -- the same passes,
@@ -151,9 +149,9 @@ uint8_t fillArena[CAMH];                    // (...and the lines a lowered box o
 uint8_t g_objSubOn, g_objSubSub, g_objSubHalf;
 // ...and OBJ on NO screen that reaches the picture: TM without OBJ (bit 4) and no sub-screen OBJ the math can show (TS
 // without OBJ, CGWSEL not adding the sub screen, or CGADSUB with no layer in the math): the sprites draw nothing. Kept
-// per line (g_frameWin.objOffRow), as TM / TS are channel 4's data and CGADSUB channel 6's; g_frameWin.objOff = some line has
+// per line (g_frame.windows.objOffRow), as TM / TS are channel 4's data and CGADSUB channel 6's; g_frame.windows.objOff = some line has
 // it. disasm/notes/field_hdma_tables.md.
-// (g_frameWin.objOff / .objOffRow, frame.h)
+// (g_frame.windows.objOff / .objOffRow, frame.h)
 uint8_t g_objSubMask[FIELD_WMAX * CAMH], g_objSubRgb[FIELD_WMAX * CAMH * 3];
 // g_objSubMask is a level: a sprite pixel of priority p is the sub pixel there when p < the mask (the main pixel is
 // a BG's that beats it and has the math) and p >= g_objSubTop (it wins the sub screen's own BG pixel). OBJ on the sub

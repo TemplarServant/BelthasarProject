@@ -2669,20 +2669,20 @@
       "mutations": [
         {
           "file": "src/app/field_fill.c",
-          "find": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frameScreen.blankFrom = 211;",
+          "find": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frame.screen.blankFrom = 211;",
           "replace": "    (void)ib;  /* MUT: no blank */",
           "why": "Without the force blank the port draws the map into lines 211..223; the oracle's framebuffers are black there in every field and battle scene (C0/ECCC INIDISP := $80 at line 211's H-blank)."
         },
         {
           "file": "src/app/field_fill.c",
-          "find": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frameScreen.blankFrom = 211;",
-          "replace": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frameScreen.blankFrom = 212;  /* MUT */",
+          "find": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frame.screen.blankFrom = 211;",
+          "replace": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frame.screen.blankFrom = 212;  /* MUT */",
           "why": "One line late: VTIME = $D3 = 211 (C0/0B44) and the IRQ blanks from that line's H-blank, so line 211 itself is already black (oracle rows end at 218 = line 210)."
         },
         {
           "file": "src/app/field_fill.c",
-          "find": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frameScreen.blankFrom = 211;",
-          "replace": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frameScreen.blankFrom = 210;  /* MUT */",
+          "find": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frame.screen.blankFrom = 211;",
+          "replace": "    if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) g_frame.screen.blankFrom = 210;  /* MUT */",
           "why": "One line early: line 210 is the last rendered line on hardware (the bottom textbox ends at 210 for that reason)."
         },
         {
@@ -24805,14 +24805,14 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "  g_frameScreen = (CtFrameScreen){ .level = fm->menu.bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };",
-          "replace": "  g_frameScreen = (CtFrameScreen){ .level = fm->menu.bri + 1, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };   // MUT",
+          "find": "  g_frame.screen = (CtFrameScreen){ .level = fm->menu.bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };",
+          "replace": "  g_frame.screen = (CtFrameScreen){ .level = fm->menu.bri + 1, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };   // MUT",
           "why": "the shell's screen part filled a step above $0D10: the fade-in's frames drawn one level brighter"
         },
         {
           "file": "src/app/field_menuloop.c",
-          "find": "    g_frameScreen = (CtFrameScreen){ .level = fm->menu.bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };   // (the frame's screen part)",
-          "replace": "    g_frameScreen = (CtFrameScreen){ .level = fm->menu.bri + 1, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };   // MUT",
+          "find": "    g_frame.screen = (CtFrameScreen){ .level = fm->menu.bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };   // (the frame's screen part)",
+          "replace": "    g_frame.screen = (CtFrameScreen){ .level = fm->menu.bri + 1, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };   // MUT",
           "why": "the close's screen part filled a step above $0D10: the fade-out's frames over the frozen picture one level brighter"
         }
       ]
@@ -27319,8 +27319,8 @@
         },
         {
           "file": "src/app/field_window.c",
-          "find": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  g_frameWin.bgOn = 1;",
-          "replace": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  memmove(g_frameWin.bgL, g_frameWin.bgL + 1, 255 * sizeof g_frameWin.bgL[0]); memmove(g_frameWin.bgR, g_frameWin.bgR + 1, 255 * sizeof g_frameWin.bgR[0]);   /* MUT: one entry late */\n  g_frameWin.bgOn = 1;",
+          "find": "  fieldCh5Rows(w128, g_frame.windows.bgL, g_frame.windows.bgR, 1);\n  g_frame.windows.bgOn = 1;",
+          "replace": "  fieldCh5Rows(w128, g_frame.windows.bgL, g_frame.windows.bgR, 1);\n  memmove(g_frame.windows.bgL, g_frame.windows.bgL + 1, 255 * sizeof g_frame.windows.bgL[0]); memmove(g_frame.windows.bgR, g_frame.windows.bgR + 1, 255 * sizeof g_frame.windows.bgR[0]);   /* MUT: one entry late */\n  g_frame.windows.bgOn = 1;",
           "why": "row y reads entry y+1 of the table: the circle rises a line, so the mid-ramp window's rows, its census and the rows of the open gate all move"
         }
       ],
@@ -35269,7 +35269,7 @@
           "edits": [
             {
               "file": "src/app/frame_picture.c",
-              "find": "!(g_frameCaption.on && fieldColPassOn(&g_frameWin))",
+              "find": "!(g_frame.caption.on && fieldColPassOn(&g_frame.windows))",
               "replace": "1"
             },
             {
@@ -35340,7 +35340,7 @@
         },
         {
           "file": "src/app/frame_picture.c",
-          "find": "  if (fm->view.w > CAMW) fieldWideSides(fm, map, &g_frameWin, hd->cover);\n",
+          "find": "  if (fm->view.w > CAMW) fieldWideSides(fm, map, &g_frame.windows, hd->cover);\n",
           "replace": "",
           "why": "What the sides draw over the room's edge is behind a figure there, or covers it."
         },
@@ -41554,8 +41554,8 @@
             },
             {
               "file": "src/app/field_menu.c",
-              "find": "  CtMenuDrawRibbon(fb, s->opt);\n",
-              "replace": "  { extern int g_mutMemberRow; g_mutMemberRow = s->memberRow; }\n  CtMenuDrawRibbon(fb, s->opt);\n"
+              "find": "  f->ribbon = s->opt;\n",
+              "replace": "  { extern int g_mutMemberRow; g_mutMemberRow = s->memberRow; }\n  f->ribbon = s->opt;\n"
             }
           ]
         }
@@ -41613,8 +41613,8 @@
             },
             {
               "file": "src/app/field_menu.c",
-              "find": "  CtMenuDrawRibbon(fb, s->opt);\n",
-              "replace": "  { extern int g_mutMemberRow; g_mutMemberRow = s->memberRow; }\n  CtMenuDrawRibbon(fb, s->opt);\n"
+              "find": "  f->ribbon = s->opt;\n",
+              "replace": "  { extern int g_mutMemberRow; g_mutMemberRow = s->memberRow; }\n  f->ribbon = s->opt;\n"
             }
           ]
         }
@@ -42105,8 +42105,8 @@
           "edits": [
             {
               "file": "src/app/field_menu.c",
-              "find": "    fieldMenuRibbonDraw(mh, fm->fb, &s);",
-              "replace": "    { extern int g_mutTabBuilds; g_mutTabBuilds = fm->menu.ribbonWait > 0 && fm->menu.opt != 4; }   // MUT: the new tab\n    fieldMenuRibbonDraw(mh, fm->fb, &s);"
+              "find": "    fieldMenuRibbonFill(mh, &s, f);",
+              "replace": "    { extern int g_mutTabBuilds; g_mutTabBuilds = fm->menu.ribbonWait > 0 && fm->menu.opt != 4; }   // MUT: the new tab\n    fieldMenuRibbonFill(mh, &s, f);"
             },
             {
               "file": "src/render/menu_form_pic.c",
@@ -44402,7 +44402,7 @@
         },
         {
           "file": "src/app/frame_picture.c",
-          "find": "  if (g_frameScreen.halt)  ",
+          "find": "  if (g_frame.screen.halt)  ",
           "replace": "  if (0)  ",
           "why": "the stop's screen without its colour"
         },
@@ -49366,8 +49366,8 @@
         },
         {
           "file": "src/app/field_window.c",
-          "find": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  g_frameWin.bgOn = 1;",
-          "replace": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  for (int y = 0; y < 255; y++) { g_frameWin.bgL[y] = g_frameWin.bgL[y + 1]; g_frameWin.bgR[y] = g_frameWin.bgR[y + 1]; }   /* MUT: one entry late */\n  g_frameWin.bgOn = 1;",
+          "find": "  fieldCh5Rows(w128, g_frame.windows.bgL, g_frame.windows.bgR, 1);\n  g_frame.windows.bgOn = 1;",
+          "replace": "  fieldCh5Rows(w128, g_frame.windows.bgL, g_frame.windows.bgR, 1);\n  for (int y = 0; y < 255; y++) { g_frame.windows.bgL[y] = g_frame.windows.bgL[y + 1]; g_frame.windows.bgR[y] = g_frame.windows.bgR[y + 1]; }   /* MUT: one entry late */\n  g_frame.windows.bgOn = 1;",
           "why": "row y reads entry y+1: the circle is drawn a line high through the open and the close"
         },
         {
@@ -55160,7 +55160,7 @@
         },
         {
           "file": "src/app/frame_picture.c",
-          "find": "        fieldColWindowApply(&g_frameWin, fm->fb, map->cw, map->ch, colObjPal, map, map->camX, map->camY, &g_framePalette);",
+          "find": "        fieldColWindowApply(&g_frame.windows, fm->fb, map->cw, map->ch, colObjPal, map, map->camX, map->camY, &g_frame.palette);",
           "replace": "        (void)0;   /* MUT: no colour window math */",
           "why": "the line is not drawn: the picture differs on every line frame"
         },
@@ -55820,13 +55820,13 @@
         {
           "file": "src/app/field_nmi.c",
           "find": "  if (!fm->figs.objsHeld) fieldObjsShip(fm->f.vm);\n",
-          "replace": "  static CtFrameObjs was; was = g_fieldObjs; fieldObjsShip(fm->f.vm);\n  if (!fm->figs.objsHeld) return;\n  memcpy(g_fieldObjs.e, was.e, sizeof was.e);\n",
+          "replace": "  static CtFrameObjs was; was = g_frame.objs; fieldObjsShip(fm->f.vm);\n  if (!fm->figs.objsHeld) return;\n  memcpy(g_frame.objs.e, was.e, sizeof was.e);\n",
           "why": "the entries kept, the tiles the pass queued shown a frame early (C0/B1B2 did not run)"
         },
         {
           "file": "src/app/field_nmi.c",
           "find": "  if (!fm->figs.objsHeld) fieldObjsShip(fm->f.vm);\n",
-          "replace": "  static CtFrameObjs was; was = g_fieldObjs; fieldObjsShip(fm->f.vm);\n  if (!fm->figs.objsHeld) return;\n  memcpy(g_fieldObjs.tilePx, was.tilePx, sizeof was.tilePx);\n",
+          "replace": "  static CtFrameObjs was; was = g_frame.objs; fieldObjsShip(fm->f.vm);\n  if (!fm->figs.objsHeld) return;\n  memcpy(g_frame.objs.tilePx, was.tilePx, sizeof was.tilePx);\n",
           "why": "the tiles kept, the pass's OAM shown a frame early (C0/ECA3 did not run)"
         },
         {
@@ -57253,7 +57253,7 @@
         },
         {
           "file": "src/app/field_fill.c",
-          "find": "  if (g_frameWin.bgOn && !fm->fight.phase) fillWinRowsHold(g_frameWin.bgL, g_frameWin.bgR, fm->view.fillHold);",
+          "find": "  if (g_frame.windows.bgOn && !fm->fight.phase) fillWinRowsHold(g_frame.windows.bgL, g_frame.windows.bgR, fm->view.fillHold);",
           "replace": "  /* MUT: the iris on the SNES's lines */",
           "why": "the iris's rows stay on the SNES's lines while the map and the objects are held a line lower: the iris a line above its gate"
         }
@@ -57429,8 +57429,8 @@
       "mutations": [
         {
           "file": "src/mods/fieldnative.c",
-          "find": "      for (int i = 5; i >= 0; i--) if ((mT & bitOf[i]) && cv[i]) { mt = i; break; }",
-          "replace": "      for (int i = 0; i < 6; i++) if ((mT & bitOf[i]) && cv[i]) { mt = i; break; }   /* MUT: the backmost layer wins */",
+          "find": "    for (int i = 5; i >= 0; i--) if ((mT & bitOf[i]) && cv[i]) { mt = i; break; }",
+          "replace": "    for (int i = 0; i < 6; i++) if ((mT & bitOf[i]) && cv[i]) { mt = i; break; }   /* MUT: the backmost layer wins */",
           "why": "The native drawer picks the main-screen pixel from the frontmost covering layer in the bake's order (index 5 = front .. 0 = back, CtFieldSceneLayers). Walking front-to-back from the wrong end shows the backmost covering layer, so at t = 256 the drawn frame no longer equals the composed one and the differ count leaves 0."
         }
       ]
@@ -57476,8 +57476,8 @@
         },
         {
           "file": "src/mods/fieldnative.c",
-          "find": "      if (sT && !colOut) {\n",
-          "replace": "      if (sT) {\n",
+          "find": "    if (sT && !colOut) {\n",
+          "replace": "    if (sT) {\n",
           "why": "the map of the sub screen shows outside the colour window"
         },
         {
@@ -57650,8 +57650,8 @@
         },
         {
           "file": "src/app/frame_picture.c",
-          "find": "|| g_frameWin.colOn || g_frameWin.colObjMath) {",
-          "replace": "|| g_frameWin.colOn) {",
+          "find": "|| g_frame.windows.colOn || g_frame.windows.colObjMath) {",
+          "replace": "|| g_frame.windows.colOn) {",
           "why": "the drawer is told of the light only where there is a colour window"
         }
       ]
@@ -57684,8 +57684,8 @@
       "mutations": [
         {
           "file": "src/mods/fieldnative.c",
-          "find": "      if (sT && !colOut) {\n",
-          "replace": "      if (sT) {\n",
+          "find": "    if (sT && !colOut) {\n",
+          "replace": "    if (sT) {\n",
           "why": "the sub screen's light past the circle too"
         },
         {
@@ -57747,8 +57747,8 @@
         },
         {
           "file": "src/app/frame_picture.c",
-          "find": "g_frameWin.bgOn || g_frameWin.bg3On || g_frameWin.colOn",
-          "replace": "g_frameWin.bgOn || g_frameWin.colOn",
+          "find": "g_frame.windows.bgOn || g_frame.windows.bg3On || g_frame.windows.colOn",
+          "replace": "g_frame.windows.bgOn || g_frame.windows.colOn",
           "why": "the drawer is told of BG3's window only where something else is composed"
         },
         {
@@ -57759,7 +57759,7 @@
         },
         {
           "file": "src/app/frame_picture.c",
-          "find": "fx->irisOff = g_frameWin.bgMask;",
+          "find": "fx->irisOff = g_frame.windows.bgMask;",
           "replace": "fx->irisOff = 0;",
           "why": "the drawer is told which layer the window takes: BG1's tiles come back inside the circle"
         }
@@ -57953,14 +57953,14 @@
         },
         {
           "file": "src/mods/fieldnative.c",
-          "find": "      if (cur->glow && bitOf[i] == BL1",
-          "replace": "      if (0 && cur->glow && bitOf[i] == BL1",
+          "find": "    if (cur->glow && bitOf[i] == BL1",
+          "replace": "    if (0 && cur->glow && bitOf[i] == BL1",
           "why": "the glow's lowest row stays the glow's in the frames between (omen)"
         },
         {
           "file": "src/mods/fieldnative.c",
-          "find": "      if (mp && !spr) {",
-          "replace": "      if (0 && mp && !spr) {",
+          "find": "    if (mp && !spr) {",
+          "replace": "    if (0 && mp && !spr) {",
           "why": "where the map past the edge hides the figure, the map's own pixel shows and not the margin's"
         },
         {
@@ -59212,8 +59212,8 @@
       "mutations": [
         {
           "file": "src/app/field_fill.c",
-          "find": "g_frameWin.objOffRow[y] = CT_OBJ_OFF_BOX;",
-          "replace": "g_frameWin.objOffRow[y] = 1;   // MUT: over the whole width",
+          "find": "g_frame.windows.objOffRow[y] = CT_OBJ_OFF_BOX;",
+          "replace": "g_frame.windows.objOffRow[y] = 1;   // MUT: over the whole width",
           "why": "the box's lines lose the sprites beside it too"
         },
         {
@@ -59556,8 +59556,8 @@
       "mutations": [
         {
           "file": "src/app/field_bcompose.c",
-          "find": "  if (CtBattleFxBandLine(&fx, W, &g_frameFight, &g_fightPic.host, x0, y - fm->view.raise)) ",
-          "replace": "  if (0 && CtBattleFxBandLine(&fx, W, &g_frameFight, &g_fightPic.host, x0, y - fm->view.raise)) ",
+          "find": "  if (CtBattleFxBandLine(&fx, W, &g_frame.fight, &g_fightPic.host, x0, y - fm->view.raise)) ",
+          "replace": "  if (0 && CtBattleFxBandLine(&fx, W, &g_frame.fight, &g_fightPic.host, x0, y - fm->view.raise)) ",
           "why": "the held picture's first line stays the plain arena: a line across the disc"
         },
         {
@@ -59935,8 +59935,8 @@
         },
         {
           "file": "src/app/field_flow.c",
-          "find": "if (g_fieldObjs.e[e].owner == o) g_fieldObjs",
-          "replace": "if (g_fieldObjs.e[e].owner == -2) g_fieldObjs",
+          "find": "if (g_frame.objs.e[e].owner == o) g_frame.objs",
+          "replace": "if (g_frame.objs.e[e].owner == -2) g_frame.objs",
           "why": "The game's own tank rolls behind it."
         },
         {
@@ -63159,8 +63159,8 @@
         },
         {
           "file": "src/app/field_window.c",
-          "find": "  g_frameWin.colObjMath = (tm & 0x10) && (g_frameWin.colMath & 0x10) && (cgw & 0xC0) == 0;   // OBJ on the main screen, with math",
-          "replace": "  g_frameWin.colObjMath = 0;   /* MUT */   // OBJ on the main screen, with math",
+          "find": "  g_frame.windows.colObjMath = (tm & 0x10) && (g_frame.windows.colMath & 0x10) && (cgw & 0xC0) == 0;   // OBJ on the main screen, with math",
+          "replace": "  g_frame.windows.colObjMath = 0;   /* MUT */   // OBJ on the main screen, with math",
           "why": "CGADSUB bit 4: the sprites of palettes 4-7 take the math too"
         },
         {
@@ -66730,8 +66730,8 @@
       "mutations": [
         {
           "file": "src/app/field_window.c",
-          "find": "  g_frameWin.colFixMap = (g_frameWin.colMath & 0x27) && (cgw & 0xF0) == 0 &&",
-          "replace": "  g_frameWin.colFixMap = 0 && (cgw & 0xF0) == 0 &&   /* MUT: the fixed colour only inside a colour window */",
+          "find": "  g_frame.windows.colFixMap = (g_frame.windows.colMath & 0x27) && (cgw & 0xF0) == 0 &&",
+          "replace": "  g_frame.windows.colFixMap = 0 && (cgw & 0xF0) == 0 &&   /* MUT: the fixed colour only inside a colour window */",
           "why": "with no colour window the map's pixels still take the fixed colour: without it the room is not darkened (49,965 px)"
         },
         {
@@ -73895,8 +73895,8 @@
       "mutations": [
         {
           "file": "src/app/field_window.c",
-          "find": "  g_frameWin.colObjOnSub = (ts & 0x10) && !(ts & ~tm & 0x0F);",
-          "replace": "  g_frameWin.colObjOnSub = 0;",
+          "find": "  g_frame.windows.colObjOnSub = (ts & 0x10) && !(ts & ~tm & 0x0F);",
+          "replace": "  g_frame.windows.colObjOnSub = 0;",
           "why": "the map's pixel under the sprite stays its operand"
         }
       ]
@@ -76080,8 +76080,8 @@
       "mutations": [
         {
           "file": "src/app/field_window.c",
-          "find": "  g_frameWin.bg3On = 1;",
-          "replace": "  g_frameWin.bg3On = 0;",
+          "find": "  g_frame.windows.bg3On = 1;",
+          "replace": "  g_frame.windows.bg3On = 0;",
           "why": "no BG3 window: the fixed circle is not drawn"
         }
       ],
@@ -77837,7 +77837,7 @@
         },
         {
           "file": "src/app/field_tall.c",
-          "find": "      if (CtBattleFxBandLine(&fx, w, &g_frameFight, &g_fightPic.host, g_bwX, r - vy - fm->view.raise)) CtBattleFxLineDo(&fx, row, g_tallCov + (size_t)r * w, 1);",
+          "find": "      if (CtBattleFxBandLine(&fx, w, &g_frame.fight, &g_fightPic.host, g_bwX, r - vy - fm->view.raise)) CtBattleFxLineDo(&fx, row, g_tallCov + (size_t)r * w, 1);",
           "replace": "      ;   /* MUT */",
           "why": "a fight's own effects (a spell's window and colour math) go on into the extra lines, as into the sides"
         },
@@ -79314,8 +79314,8 @@
         },
         {
           "file": "src/mods/fieldnative.c",
-          "find": "      lrow[i] = rgb; crow[i] = cov;\n",
-          "replace": "      if (i != 2) { lrow[i] = rgb; crow[i] = cov; }\n",
+          "find": "    lrow[i] = rgb; crow[i] = cov;\n",
+          "replace": "    if (i != 2) { lrow[i] = rgb; crow[i] = cov; }\n",
           "why": "The frame between is drawn from each layer's art (BG1's here)."
         },
         {
@@ -79916,7 +79916,7 @@
         },
         {
           "file": "src/app/host_present.c",
-          "find": "        if (bbr < 15 && g_frameScreen.over != 2) ",
+          "find": "        if (bbr < 15 && g_frame.screen.over != 2) ",
           "replace": "        if (bbr < 15) ",
           "why": "a fight's sides take $2100 twice: a quarter of the light beside a half (forest)."
         }

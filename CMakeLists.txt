@@ -44,6 +44,7 @@ set(CT_INC src src/core src/core/room src/core/battle src/core/menu src/core/wor
 # src/core: The game itself, no window and no picture: what every part of it uses.
 set(CT_SRC_CORE
   src/core/plain_post.c
+  src/core/game_frame.c
   src/core/load_clock.c
   src/core/timing_rule.c
   src/core/vwf.c)

@@ -13,6 +13,7 @@
 #include "world_ram.h"
 #include "menu_ram.h"
 #include "battle_ram.h"
+#include "game_frame.h"
 
 void (*g_ctWorldEntered)(World* w) = NULL;
 
@@ -23,10 +24,9 @@ static uint32_t worldFnv32(const uint8_t* p, size_t n) {   // (a trace's signatu
 }
 
 // The frame's palette part for the world (frame.h): World.cgw as the picture takes it, refreshed wherever cgw is written.
-CtFramePalette g_owFramePalette;
 void worldPalRefresh(World* w, int from, int to) {
-  for (int c = from; c < to; c++) ctFramePaletteSet(&g_owFramePalette, c, w->cgw[c]);
-  g_owFramePalette.valid = 1;
+  for (int c = from; c < to; c++) ctFramePaletteSet(&g_frame.worldPalette, c, w->cgw[c]);
+  g_frame.worldPalette.valid = 1;
 }
 int worldInit(uint8_t* wram, CtAssets* a, World* w, int id) {
   if (w->vram) free(w->vram);

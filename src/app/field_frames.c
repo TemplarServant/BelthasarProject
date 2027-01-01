@@ -85,6 +85,7 @@
 #include "battle_fxwide.h"
 #include "menu_ram.h"
 #include "treasure.h"
+#include "game_frame.h"
 
 // main()'s frame loop: the Confirm press's talk scan (C0/1AAC `LDA $F6 / BIT #80`). Moved out unchanged (D8).
 void fieldTalkFrame(FieldMain* fm) {
@@ -236,8 +237,6 @@ void fieldWindowMapFill(CtFrameWindows* fw, const CtFrameMap* map) {
 // The frame's screen level and palette parts (frame.h CtFrameScreen, CtFramePalette). The level is filled where main()'s
 // compose and the overworld's frame compute it; the palette wherever the field's CGRAM image (g_fieldCgram) is written --
 // the field NMI's upload C0/712E and a seed's page (fieldMapFromWram) -- so the part is that image, word for word.
-CtFrameScreen g_frameScreen = { 15, 15, 0, 224, 15 };
-CtFramePalette g_framePalette;
 void fieldFramePaletteFill(CtFramePalette* p, const uint8_t* cgram) {
   for (int i = 0; i < 256; i++) ctFramePaletteSet(p, i, (uint16_t)(cgram[i * 2] | (cgram[i * 2 + 1] << 8)));
   p->valid = 1;
@@ -468,9 +467,9 @@ void fieldFightLinesFill(FieldMain* fm) {
     const int left = wide ? fieldWideViewX(&fm->f, w, fm->view.camX) : 0, up = (wide && H > CAMH ? fieldTallViewYOf(fm, H) : 0) + fm->view.raise;
     CtBattleFxPicture(-left, -up, wide ? w - left : -left, H - up); }
   if (fight) fieldFightPageFill(&fm->fight.host, CtSceneMem7E(fm->f.vm));
-  CtBattleLinesFill(&g_frameFight, fight ? g_fightPic.page : NULL,
+  CtBattleLinesFill(&g_frame.fight, fight ? g_fightPic.page : NULL,
                     fight ? CtBattleArenaFillWords(CtSceneMem7E(fm->f.vm)) : NULL, fight ? &g_fightPic.host : &fm->fight.host);
-  fightLinesDump(&g_frameFight, fm->frameNo);
+  fightLinesDump(&g_frame.fight, fm->frameNo);
 }
 
 // main()'s frame loop: the battle arena's scroll records. Moved out unchanged (D8).
@@ -626,7 +625,7 @@ void fieldLoaderFrame(FieldMain* fm) {
 
 // The BG3 caption plane's part (frame.h CtFrameCaption): field_caption_plane.md.
 void fieldBg3PlaneFill(FieldMain* fm) {
-  g_frameCaption = (CtFrameCaption){ 0 };
+  g_frame.caption = (CtFrameCaption){ 0 };
   if (g_bg3Plane && fm->f.sd && fm->f.vm && !fm->fight.phase) {
     int mt = 0, st = 0, me = 0;
     CtFieldSceneScreenLayers(fm->f.sd, &mt, &st, &me);
@@ -634,14 +633,14 @@ void fieldBg3PlaneFill(FieldMain* fm) {
     mt = CtVmHdmaAhead(s7p, 0x1520); st = CtVmHdmaAhead(s7p, 0x1521);   // TM / TS as channel 4 ships them (FD/C1AD), not the map's flags
     if (mt & 0x04) {
       int o2x, o2y, o3x, o3y; CtSceneLayerOffsets(fm->f.vm, &o2x, &o2y, &o3x, &o3y);
-      CtFrameCaption* cap = &g_frameCaption;
+      CtFrameCaption* cap = &g_frame.caption;
       cap->on = 1; cap->hofs = fm->view.camX + o3x; cap->vofs = fm->view.camY + o3y;            // (camy already carries the +1 line)
       cap->bg3sc = (uint8_t)CtVmHdmaAhead(s7p, 0x14F2);                                 // BG3SC as channel 0 ships it (FD/C13F)
       fm->mot->bg3X = cap->hofs; fm->mot->bg3Y = cap->vofs;
       if (getenv("CT_CAPTIONTRACE"))
         printf("caption: f%d plane BG3SC %02X TM %02X scroll (%d,%d) cam (%d,%d) word@7000+0E*32+0B %04X cgram13 %02X%02X\n",
                fm->frameNo, s7p[0x114F2], mt, cap->hofs, cap->vofs, fm->view.camX, fm->view.camY, g_fieldVram[0x7000 + 0x0E * 32 + 0x0B],
-               g_framePalette.cgram[13] >> 8, g_framePalette.cgram[13] & 0xFF);
+               g_frame.palette.cgram[13] >> 8, g_frame.palette.cgram[13] & 0xFF);
       static int mathSaid = 0;
       const uint8_t* wr = CtWramSys(fieldWram());                              // (under a colour window it is: fieldColWindowApply)
       const int win = (wr[FR_HDMAEN_SHADOW] & 0x20) && (wr[FR_WOBJSEL_SHADOW] & 0xF0);
@@ -653,10 +652,10 @@ void fieldBg3PlaneFill(FieldMain* fm) {
 }
 // ...and its cells of one priority: 0 behind the sprites, where the map shows its backdrop, 1 over them.
 void fieldBg3PlaneDraw(FieldMain* fm, const CtFrameMap* map, int pr) {
-  if (!g_frameCaption.on) return;
+  if (!g_frame.caption.on) return;
   for (int y = 0; y < fm->view.ch; y++) {
     const uint8_t* row = !pr && map->cov ? map->cov + ctFrameMapWrap(map, 0, map->camY + y) : NULL;
-    fieldBg3PlaneRow(fm->fb, y, pr, &g_frameCaption, &g_framePalette, row, row ? map->covW : 0, row ? map->camX : 0);
+    fieldBg3PlaneRow(fm->fb, y, pr, &g_frame.caption, &g_frame.palette, row, row ? map->covW : 0, row ? map->camX : 0);
   }
 }
 
@@ -669,7 +668,7 @@ void fieldTextBoxFill(const FieldMain* fm, CtFrameTextBox* tb) {
   tb->band = fm->text.anim >= 40 ? CT_TB_OPEN : fm->text.anim;
   tb->str = fm->text.str; tb->len = fm->text.len;
   for (int k = 0; k < 4; k++) { tb->linePos[k] = fm->text.slotPos[k]; tb->lineN[k] = fm->text.slotN[k]; }
-  tb->pal = fm->f.vm ? &g_framePalette : NULL;
+  tb->pal = fm->f.vm ? &g_frame.palette : NULL;
   // The hand is the one C0/F05E last put into BG3 from the field's IRQ (fieldIrqHand): at window line $0163 once
   // C0/2029-202F arm the cursor ($0163 = $0164, $0162 = 2, state 7's first tick), gone after C0/1AFE retires it. Only a
   // decision's last page has one (text.choice is 0 whenever text.active is 0: a closing decision is text.wasChoice).
@@ -681,7 +680,7 @@ void fieldTextBoxFill(const FieldMain* fm, CtFrameTextBox* tb) {
 
 // main()'s frame loop: the text box, a dialogue's or a decision's.
 void fieldTextBoxDraw(FieldMain* fm) {
-  const CtFrameTextBox* tb = &g_frameTextBox;
+  const CtFrameTextBox* tb = &g_frame.textBox;
   if (!tb->on) return;
   int fdy = fillBoxBegin(fm->fb, tb->top, TB_H);
   drawTextBox(fm->fb, fm->font, tb);

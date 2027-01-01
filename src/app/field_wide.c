@@ -46,6 +46,7 @@
 #include "field_worldloop.h"
 #include "field_wide.h"
 #include "field_wide_scenes.h"
+#include "game_frame.h"
 
 // The widescreen's sides (a mod) end at the room's horizontal scroll mask: past it are tiles the camera never shows
 // (other rooms; Crono's house 002 is a 1024-wide map, the room 256..512). A room as wide as its whole map ends at its
@@ -239,7 +240,7 @@ const FieldWideExtPic* fieldWideExtFrame(const Field* f) {
 // The backdrop, CGRAM 0 (the field's last upload, C0/712E: the frame's palette part), as RGB: what shows under the
 // margins where nothing is drawn.
 void fieldBackdropRgb(uint8_t* out) {
-  uint16_t c0 = g_framePalette.cgram[0];
+  uint16_t c0 = g_frame.palette.cgram[0];
   for (int ch = 0; ch < 3; ch++) { int v = (c0 >> (5 * ch)) & 31; out[ch] = (uint8_t)((v << 3) | (v >> 2)); }
 }
 // Is map column mx inside the margins' own columns (the Steam release's 4 to 6 a side, xo columns beside each edge of

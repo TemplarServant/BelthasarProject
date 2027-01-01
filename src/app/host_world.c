@@ -28,6 +28,7 @@
 #include "world_ram.h"
 #include "menu_ram.h"
 #include "battle_ram.h"
+#include "game_frame.h"
 
 enum { OW_FILL_DEFAULT = 1 };                                         // (600 A.D.: world 1)
 
@@ -392,9 +393,8 @@ long owLandCompare(const CtFrameWorld* fr) {
   return bad;
 }
 // The overworld's frame (frame.h CtFrameWorld): once a frame, after the world's pass and before the first compose.
-CtFrameWorld g_owFrame;
 void owFrameFill(CtFrameWorld* fr, const World* w, const CtFrameWindows* win, const OwFrameAsk* ask) {
-  fr->pal = &g_owFramePalette; fr->win = win; fr->level = ask->level;
+  fr->pal = &g_frame.worldPalette; fr->win = win; fr->level = ask->level;
   owFrameLinesFill(&fr->lines, w);
   const int mode7 = (fr->lines.bgmode & 7) == 7;
   fr->kind = ask->scripted && fr->lines.on && mode7 ? CT_WORLD_MAP : ask->kind;   // ($1E = 07 by a script: world 0's defeat scene)
