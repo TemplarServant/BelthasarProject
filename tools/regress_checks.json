@@ -60499,7 +60499,7 @@
         {
           "file": "src/render/fight_fx.c",
           "find": "  const CtFrameFightRegs* R = F->side[line] ? &F->band[line] : F->own[line] ? &F->regs[line] : NULL;",
-          "replace": "  static CtFrameFightRegs m[CT_FIGHT_LINES];   /* MUT: the next picture's fixed colour */\n  if (F->side[line] || !F->own[line]) return F->side[line] ? &F->band[line] : NULL;\n  m[line] = F->regs[line]; m[line].fixR = gBattleFxFixCarry & 0x1F; m[line].fixG = (gBattleFxFixCarry >> 5) & 0x1F; m[line].fixB = (gBattleFxFixCarry >> 10) & 0x1F;\n  const CtFrameFightRegs* R = &m[line];",
+          "replace": "  extern int gBattleFxFixCarry; static CtFrameFightRegs m[CT_FIGHT_LINES];   /* MUT: the next picture's fixed colour */\n  if (F->side[line] || !F->own[line]) return F->side[line] ? &F->band[line] : NULL;\n  m[line] = F->regs[line]; m[line].fixR = gBattleFxFixCarry & 0x1F; m[line].fixG = (gBattleFxFixCarry >> 5) & 0x1F; m[line].fixB = (gBattleFxFixCarry >> 10) & 0x1F;\n  const CtFrameFightRegs* R = &m[line];",
           "why": "The sides take the fixed colour the picture leaves for the next one, and the view its own lines': 73's flashes give the sides other colours."
         }
       ]
@@ -82919,11 +82919,20 @@
       "notes": "A fight's lines are read once a picture (CtBattleLinesFill), before anything of the picture is drawn. Whose line it is goes by its registers alone; whether the one-more-layer picture the math needs was drawn is asked by whoever draws from them (btFxAloneNone). Asked at the reading, the first picture of each such stretch found none and lost the math: f980 (3472 px) and f3164. Found by playing every enemy's own action, base against branch. disasm/notes/battle_effect_orbit.md, 'The sub screen with one more BG layer'.",
       "mutations": [
         {
-          "file": "src/core/battle/battle_fx_lines.c",
-          "find": "return (ex == 1 || ex == 2) && (cgwsel & 0x02)",
-          "replace": "return (ex == 1 || ex == 2) && gBattleFxAlone[ex - 1] && (cgwsel & 0x02)",
+          "edits": [
+           {
+            "file": "src/render/fight_fx.c",
+            "find": "static const uint8_t* gBattleFxAlone[2];",
+            "replace": "const uint8_t* gBattleFxAlone[2];"
+           },
+           {
+            "file": "src/core/battle/battle_fx_lines.c",
+            "find": "return (ex == 1 || ex == 2) && (cgwsel & 0x02)",
+            "replace": "extern const uint8_t* gBattleFxAlone[2]; return (ex == 1 || ex == 2) && gBattleFxAlone[ex - 1] && (cgwsel & 0x02)"
+           }
+          ],
           "why": "the reading asks for a picture not drawn yet: the stretch's first picture without its math"
-        }
+         }
       ]
     },
     {
