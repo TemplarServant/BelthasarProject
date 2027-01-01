@@ -21,7 +21,6 @@ static void mCfgStrip(const CtMenuHost* h, uint8_t* fb, int sx, int sy, int cv, 
 static const uint8_t* const cfgIcon[10] = {
   CFG_ICON_STEREO, CFG_ICON_BATTLEMODE, CFG_ICON_SAVEMENU, CFG_ICON_SAVEBATTLE, CFG_ICON_SAVESKILL,
   CFG_ICON_BATTLESPEED, CFG_ICON_WINDOWCOLOR, CFG_ICON_BATTLEGAUGE, CFG_ICON_CONTROLPAD, CFG_ICON_SKILLINFO };
-static const uint8_t ctMenuVwfYellow[4][3] = { {0,0,0}, {33,33,0}, {140,74,0}, {255,255,0} };
 // Both renderers ink from the y they are handed (the bar's ink rows 188..196).
 void mBarVwf(const CtMenuHost* h, uint8_t* fb, const char* s, int x, int y,
                     const uint8_t tone[4][3]) {
@@ -87,7 +86,11 @@ void CtMenuDrawConfig(const CtMenuHost* host, uint8_t* fb, const CtFrameConfigMe
   if (!f->bar) return;
   if (f->barIcon >= 0) mBlitRGBA(fb, cfgIcon[f->barIcon], 16, 16, 24, 184);
   if (f->barName[0]) mBarVwf(h, fb, f->barName, MI_HX + 40, 188, ctLoaderVwfTone);
-  if (f->barValue[0]) mBarVwf(h, fb, f->barValue, f->barValueX, 188, ctMenuVwfYellow);
+  if (f->barValue[0]) {
+    uint8_t yellow[4][3];
+    CtMenuYellowPal(h->rom, h->romLen, yellow);
+    mBarVwf(h, fb, f->barValue, f->barValueX, 188, yellow);
+  }
 }
 
 // ---- Screen $0D's battle-mode selector (C2/E576; the ROM's lists are described in menu.c) ----

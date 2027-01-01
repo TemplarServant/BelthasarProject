@@ -1079,8 +1079,9 @@ int ctAnimengSelfcheck(void) {
              if (ctAnimengPcSheet(lb.sheet, lb.sheetn, src)) lRes++; }
   if (rf) for (int i = 0; i < 16; i++) { int src = rf->cw[i] & 0x07FF; if (!src) continue; fNb++;
              if (ctAnimengPcSheet(fbnd.sheet, fbnd.sheetn, src)) fRes++; }
-  static const uint8_t kLuccaLadder[CT_ANIMENG_LUCCA_ATK_N] = { 0xEC, 0x3D, 0x05, 0x23, 0x2A, 0xA8, 0xA9, 0xAA };
-  int ladderOk = (memcmp(ctAnimengLuccaAtkLadder, kLuccaLadder, CT_ANIMENG_LUCCA_ATK_N) == 0);
+  uint32_t ladder = 2166136261u;                           // (her attack's poses, by their FNV-1a: the poses are the game's)
+  for (int i = 0; i < CT_ANIMENG_LUCCA_ATK_N; i++) ladder = (ladder ^ ctAnimengLuccaAtkLadder[i]) * 16777619u;
+  int ladderOk = ladder == 0xD2753533u;
   int okPC2 = (lBound && fBound && rl && rf && lRes == lNb && lNb == 8 && fRes == fNb && fNb == 9 && ladderOk);
   printf("animengcheck-pc2: lucca-idle(0x31) gather=%d/%d  frog-idle(0x3B) gather=%d/%d  lucca-ladder=%s -> %s\n",
          lRes, lNb, fRes, fNb, ladderOk ? "OK" : "BAD", okPC2 ? "BYTE-EXACT" : "MISMATCH");

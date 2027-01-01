@@ -87,6 +87,13 @@ const uint16_t* mChromeApplyCharSel(const uint16_t* tm, uint16_t* scratch, int s
 }
 // SNES 5-bit -> 8-bit channel expand (c8 = (c5<<3)|(c5>>2)).
 int mExp5(int c5) { if (c5 < 0) c5 = 0; if (c5 > 31) c5 = 31; return (c5 << 3) | (c5 >> 2); }
+// The yellow text's four colours, FF/CBB4: a usable item's name (C2/AE83) and the Config bar's value.
+void CtMenuYellowPal(const uint8_t* rom, long romLen, uint8_t pal[4][3]) {
+  for (int i = 0; i < 4; i++) {
+    const int c = CtRomByte(rom, romLen, 0x3FCBB4L + 2 * i) | CtRomByte(rom, romLen, 0x3FCBB5L + 2 * i) << 8;
+    for (int k = 0; k < 3; k++) pal[i][k] = (uint8_t)mExp5((c >> (5 * k)) & 31);
+  }
+}
 
 // ---- The window gradient (C2/86DD; disasm/notes/menu2_window_gradient.md) ----
 // An HDMA channel over $2131/$2132 adds a grey fixed colour down each window and subtracts it on the way out: one

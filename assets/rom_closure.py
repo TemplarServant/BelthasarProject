@@ -406,6 +406,7 @@ def menu_tables(rom):
     t('pop-up digits ($FF:9390)', FF + 0x9390, FF + 0x9390 + 160)
     t('pop-up columns ($C2:90F8)', C2 + 0x90F8, C2 + 0x90F8 + 4)
     t('pop-up palettes ($FF:CB9C, CBAC)', FF + 0xCB9C, FF + 0xCBAC + 8)
+    t('yellow text ($FF:CBB4)', FF + 0xCBB4, FF + 0xCBB4 + 8)
     # the party's places on the menus' screens
     t('item screen party ($C2:B045, 3 words)', C2 + 0xB045, C2 + 0xB045 + 6)
     t('tech screen partners ($C2:BB1A, 3)', C2 + 0xBB1A, C2 + 0xBB1A + 3)

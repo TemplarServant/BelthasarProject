@@ -15,4 +15,4 @@ Security tab. Please do not open a public issue for it.
 
 ## Supported versions
 
-Only the latest preview release and `main` receive fixes.
+Only the latest release and `main` receive fixes.

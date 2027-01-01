@@ -41,7 +41,7 @@ in that tree (always data-free, `android/CMakeLists.cmake`), signed with the rel
 `.github/workflows/release.yml`, started by hand (Actions > Release > Run workflow), builds and publishes a release in
 two runs, so nothing is published that was not scanned against the ROM, and the ROM never comes near GitHub:
 
-1. **`mode=build`, `version=vX.Y.Z-...`**: the Windows and Linux packages and the APK, from the shapes, with
+1. **`mode=build`, `version=vX.Y.Z`**: the Windows and Linux packages and the APK, from the shapes, with
    `--no-scan`, as the run's artifacts. The APK is signed with the repository's secrets `ANDROID_KEYSTORE_BASE64` (the
    `.jks`, base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`; `apksigner verify` prints
    the certificate (`apk-signer.txt` in the artifact). Keep a copy of the `.jks` outside GitHub: a secret cannot be
@@ -53,7 +53,7 @@ two runs, so nothing is published that was not scanned against the ROM, and the 
    Then update from the release before, on Windows, Linux and Android ([below](#updating-from-the-release-before)).
    Then the other proofs of [Before publishing](#before-publishing).
 3. **`mode=publish`, `version`, `run_id` (the build run), `title`, `notes`**: those artifacts, byte for byte, as a
-   prerelease tagged `version` at the build run's commit.
+   release tagged `version` at the build run's commit (a prerelease when the version has a suffix, `v1.1.0-preview`).
 
 ## Before publishing
 
@@ -181,10 +181,9 @@ columns of a struct, against the ROM and the decompressed data) found these in t
 | `C2/8555` | `src/player.c` `MASK` | the WRAM addresses its instructions read |
 | `$7E:5654` | `src/seq_endingpic.c`, `src/seq_entry4pic.c` | the PPU registers its instructions write, in order |
 
-Still to move to the data, with its next revision: `FF/CBB4`, the three colours of a usable item's name
-(`src/host_text.c` `drawMenuGlyphYellow`). It is too short for the search to list.
-To leave the source with the next version, no data needed: `kLuccaLadder` (`src/battle_draw.c`), the eight poses a self-check
-expects.
+Out of the source with 1.0.0: `FF/CBB4`, the yellow of a usable item's name (`src/menu.c` `CtMenuYellowPal` reads it from the
+data; it was too short for the search to list), and the eight poses a self-check of `src/battle_draw.c` expected (it holds
+their hash).
 
 The search is `tools/release/fine_search.py`. It is a required step of every release, on the programs of the three packages.
 Run it on the day's main and on trial packages, before the release is built, not after the route:
