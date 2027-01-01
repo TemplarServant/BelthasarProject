@@ -15,10 +15,10 @@ A path through the project for a first contribution, in this order:
    `python tools/fixtures.py make all` for the suite's states.
 3. **The method.** The ground rules below, then [docs/METHODOLOGY.md](docs/METHODOLOGY.md) sec. 1-3 (the oracle,
    comparing against it, the zero-invention mandate) and sec. 5 (from a report to a pinned check).
-4. **The code.** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): "The programs" and "Source layout".
+4. **The code.** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): "The programs" and "Source layout". A new source goes into the folder of its layer
+   and into that folder's list in `CMakeLists.txt`.
 5. **A small routine with its dossier.** Read one short port beside the ROM routine and the notes it cites:
-   `src/input.c` (the joypad read `C2/8500`, checked by `ct.exe --checkjoy`), `src/core/room/player.c` (the controller
-   `C0/881E`) and `src/core/room/collision.c` (both described in
+   `src/core/room/player.c` (the controller `C0/881E`) and `src/core/room/collision.c` (both described in
    [disasm/notes/collision.md](disasm/notes/collision.md)), or `src/assets/lz.c` (the LZ decompressor; its cost model is
    [disasm/notes/field_load_cost.md](disasm/notes/field_load_cost.md) sec. 2). Then the event VM: `src/core/room/ct_vm.c`'s
    `step()` with [disasm/notes/events.md](disasm/notes/events.md) and

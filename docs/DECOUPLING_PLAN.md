@@ -431,6 +431,9 @@ collision, chests, the room's load, a fight's entry and exit).
 **Done so far (2027-01-01).** Step 1, but for the 1.0 state and save and the new ratchets; step 2; step 3: 998 includes and 35 functions out,
 every header compiles by itself (`tools/header_check.py`), the stages' screen (`seq_screen.c`) apart from its drawer. The stages' own files
 hand over registers and memories, not pixels, so they are the game's: the rule crossings went from 22 to 6, none of them in the core.
+Step 4: 398 files in folders, the same compiled code file by file; the layer is the folder; one list a folder in `CMakeLists.txt`, which `ct.exe`
+and the game share. `src/data_revision.h`, `src/datapack.h` and `src/seq_xlat.h` stay in `src/`: the generators name them there, and their text is
+what the player's data is stamped with. The host files' destinations are decided as steps 6 and 9 reach them.
 
 The packs go between: sound effects and the exports after 4, texts after 10, the techs' art after 11.
 
@@ -482,9 +485,9 @@ All four were answered on 2026-12-15 ([DECISIONS.md](DECISIONS.md)):
 Run from the repository root. These are the baseline numbers on this page.
 
 ```
-grep -oE "\[(0x[0-9A-Fa-f]{3,5})( *\+[^]]*)?\]" src/*.c | wc -l       # hex indexes (about 16,000)
-grep -oE "\[0x[0-9A-Fa-f]{4}\]" src/*.c | cut -d: -f1 | sort | uniq -c | sort -rn | head
-grep -oE "\b[rw](8|16)\([a-z]+, *0x7[EF]" src/*.c | wc -l            # r8/w8 by address (about 500)
-grep -o "mem\[0x[0-9A-Fa-f]*" src/battle*.c | wc -l                   # the battle's raw offsets (about 340)
-ls src/*pic.c                                                          # the stage pictures (8)
+grep -oE "\[(0x[0-9A-Fa-f]{3,5})( *\+[^]]*)?\]" $(git ls-files "src/*.c") | wc -l       # hex indexes (about 16,000)
+grep -oE "\[0x[0-9A-Fa-f]{4}\]" -H $(git ls-files "src/*.c") | cut -d: -f1 | sort | uniq -c | sort -rn | head
+grep -oE "\b[rw](8|16)\([a-z]+, *0x7[EF]" $(git ls-files "src/*.c") | wc -l            # r8/w8 by address (about 500)
+grep -o "mem\[0x[0-9A-Fa-f]*" src/core/battle/*.c | wc -l                   # the battle's raw offsets (about 340)
+ls src/core/stages/*pic.c                                                          # the stage pictures (8)
 ```

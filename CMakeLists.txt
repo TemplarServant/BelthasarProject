@@ -38,35 +38,217 @@ endif()
 set(CT_INC src src/core src/core/room src/core/battle src/core/menu src/core/world src/core/stages src/assets src/render src/audio
            src/mods src/platform src/app src/verify)
 
-# THE PLAYABLE HOST'S SOURCES (Belthasar below; the Android app's libmain.so, android/CMakeLists.cmake), by subsystem.
-# Plain lists, not OBJECT libraries: each target's own defines (CT_DATAFREE, CT_XLAT_NO_GWARP, CT_AUDIO_SPC_DEFAULT)
-# change how the shared files preprocess, so every target compiles them itself.
-# The sequence stages, native (disasm/notes/sequence_table.md): the $C3 stage machine they share, the race, the ending,
-# entries 3 / 4 / 5 / 6 / 7 / 13, the gate warp, and the compositor that draws their pictures.
-set(CT_SRC_SEQ src/render/obj_limits.c src/core/stages/seq_stage.c src/core/stages/seq_stagelib.c src/core/stages/seq_race.c src/core/stages/seq_racepic.c src/core/stages/seq_screen.c src/render/seq_pic.c src/core/stages/seq_ending.c
-               src/core/stages/seq_endingpic.c src/core/stages/seq_entry3.c src/core/stages/seq_entry3pic.c src/core/stages/seq_entry4.c src/core/stages/seq_entry4pic.c src/core/stages/seq_entry6.c
-               src/core/stages/seq_entry6pic.c src/core/stages/seq_entry7.c src/core/stages/seq_entry7pic.c src/core/stages/seq_entry5.c src/core/stages/seq_entry5pic.c
-               src/core/stages/seq_entry13.c src/core/stages/seq_entry13pic.c src/core/stages/seq_gwarp.c)
-# The engine: the scene renderer and its data, the field VM, the overworld, the battle, the menus.
-set(CT_SRC_ENGINE src/render/scene.c src/render/tile_ids.c src/assets/lz.c src/assets/assets.c src/core/room/ct_vm.c src/core/room/ct_vm_window.c src/core/room/ct_vm_follow.c src/core/room/ct_vm_camera.c src/verify/ct_vm_bridge.c src/core/room/ct_vm_textbox.c src/core/room/ct_vm_objload.c src/core/room/ct_vm_wram.c src/core/room/ct_vm_mover.c src/core/room/ct_vm_frame.c src/core/room/collision.c src/core/room/player.c src/core/world/world.c src/core/world/world_epoch.c src/core/world/world_dactyl.c src/core/world/world_map.c src/core/world/world_vehicle.c src/core/vwf.c
-                  src/core/battle/battle.c src/core/battle/battle_ai.c src/core/battle/battle_effects.c src/core/battle/battle_fxpic.c src/core/battle/battle_fxscatter.c src/core/battle/battle_fxwide.c src/core/battle/battle_move.c src/core/battle/battle_formula.c src/core/battle/battle_hud.c src/core/battle/battle_script.c src/core/battle/battle_command.c src/core/battle/battle_status.c src/core/battle/battle_victory.c src/core/battle/battle_timing.c src/core/battle/battle_walk.c src/core/battle/battle_pc.c src/render/battle_oam.c src/core/battle/fight_list.c src/core/room/objslot.c src/core/room/tileanim.c src/core/menu/menu.c src/core/menu/menu_shop.c src/core/menu/menu_load.c src/core/menu/menu_save.c src/core/menu/menu_config.c src/core/menu/menu_tech.c src/core/menu/menu_form.c src/core/menu/menu_equip.c src/core/menu/menu_cost.c src/render/menu_pic.c src/render/menu_equip_pic.c src/render/menu_tech_pic.c src/render/menu_form_pic.c src/render/menu_config_pic.c src/render/menu_save_pic.c src/render/menu_shop_pic.c src/render/menu_name_pic.c src/core/room/field_cost.c src/render/oam.c
-                  src/platform/debug_sections.c)
-# The host's presentation: the options, the picture (SDL_Renderer / OpenGL / Vulkan), the frames between, the
-# widescreen and its art.
-set(CT_SRC_HOST src/platform/settings.c src/platform/present.c src/platform/present_vk.c src/mods/motion.c src/mods/fieldnative.c src/mods/hdraster.c src/mods/artpack.c src/mods/artmap.c src/mods/soundpack.c src/mods/maphd.c src/mods/png.c src/mods/widext.c
-                src/mods/scene_art.c)
-# The sound machine in C (src/audio/audio.c; disasm/notes/audio_spc_driver.md).
-set(CT_SRC_SOUND src/audio/audio.c src/sound/driver.c src/sound/lockstep.c src/sound/machine.c src/sound/coro.c
-                 src/sound/keep_music.c
-                 src/sound/timing.c src/sound/timing_build.c src/sound/mixer.c src/sound/mixer_dsp.c)
-# The rule's CPU infra, the ROM reader and checks, the oracle-state loader.
-set(CT_SRC_ROM src/verify/ct_cpu_infra.c src/assets/rom_verify.c src/assets/rom_census.c src/assets/romview.c src/verify/ct_lake_state.c)
-# The link order is the order below (it lays out the image): the files between the lists (move.c, title_intro.c,
-# seq_ppu.c, seq_xlat.c, hdma_table.c, wipe.c, touchpad.c) stand where they always stood, outside the named lists, so
-# grouping them by subsystem would move code in the image.
-set(CT_FIELD_SRC src/app/field.c src/app/field_snapshot.c src/render/map_layers.c src/render/map_verify.c src/render/tile_ids_check.c src/app/field_modes.c src/app/field_fill.c src/app/field_treasure.c src/app/field_window.c src/app/field_sfx.c src/app/field_caption.c src/app/field_winrom.c src/app/field_collide.c src/app/field_wide.c src/app/field_wide_scenes.c src/app/field_wide_rooms.c src/app/field_wide_crowd.c src/app/field_sprite.c src/app/field_hd.c src/render/sheet.c src/app/field_tilecopy.c src/app/field_load.c src/app/field_battle.c src/app/field_pad.c src/app/field_lock.c src/app/field_menu.c src/app/field_setup.c src/app/field_tests.c src/app/field_menuloop.c src/app/field_worldloop.c src/app/field_audioloop.c src/app/field_bcompose.c src/app/field_bpieces_cmp.c src/app/field_bpieces_oam.c src/app/field_tall.c src/app/field_maphd.c src/app/field_frameloop.c src/app/field_flow.c src/app/field_nmi.c src/app/field_sound.c src/app/field_scene.c src/app/field_state.c src/core/menu/save_repair.c src/app/field_frames.c src/app/field_menubuf.c src/render/battle_draw.c src/render/battle_pieces.c src/app/battle_hd.c src/app/host_world.c src/render/world_pic.c src/render/host_text.c ${CT_SRC_SEQ} ${CT_SRC_ENGINE} ${CT_SRC_HOST} src/core/room/move.c src/core/room/draw_list.c ${CT_SRC_SOUND}
-                 src/core/stages/title_intro.c src/core/stages/title_figs.c src/render/title_pic.c src/verify/seq_ppu.c src/verify/seq_xlat.c src/core/room/hdma_table.c src/core/room/wipe.c ${CT_SRC_ROM}
-                 src/platform/touchpad.c ${SNES_SRC} src/platform/crash_report.c)
+# THE SOURCES, a list a folder of src/ (docs/ARCHITECTURE.md "The folders"): a new file goes into its folder's list, and
+# every program that plays takes it from there. Plain lists, not OBJECT libraries: each target's own defines (CT_DATAFREE,
+# CT_XLAT_NO_GWARP, CT_AUDIO_SPC_DEFAULT) change how the shared files preprocess, so every target compiles them itself.
+# src/core: The game itself, no window and no picture: what every part of it uses.
+set(CT_SRC_CORE
+  src/core/vwf.c)
+# src/core/room: A room: the script machine, the movement, the collision.
+set(CT_SRC_ROOM
+  src/core/room/collision.c
+  src/core/room/ct_vm.c
+  src/core/room/ct_vm_camera.c
+  src/core/room/ct_vm_follow.c
+  src/core/room/ct_vm_frame.c
+  src/core/room/ct_vm_mover.c
+  src/core/room/ct_vm_objload.c
+  src/core/room/ct_vm_textbox.c
+  src/core/room/ct_vm_window.c
+  src/core/room/ct_vm_wram.c
+  src/core/room/draw_list.c
+  src/core/room/field_cost.c
+  src/core/room/hdma_table.c
+  src/core/room/move.c
+  src/core/room/objslot.c
+  src/core/room/player.c
+  src/core/room/tileanim.c
+  src/core/room/wipe.c)
+# src/core/battle: The fights.
+set(CT_SRC_BATTLE
+  src/core/battle/battle.c
+  src/core/battle/battle_ai.c
+  src/core/battle/battle_command.c
+  src/core/battle/battle_effects.c
+  src/core/battle/battle_formula.c
+  src/core/battle/battle_fxpic.c
+  src/core/battle/battle_fxscatter.c
+  src/core/battle/battle_fxwide.c
+  src/core/battle/battle_hud.c
+  src/core/battle/battle_move.c
+  src/core/battle/battle_pc.c
+  src/core/battle/battle_script.c
+  src/core/battle/battle_status.c
+  src/core/battle/battle_timing.c
+  src/core/battle/battle_victory.c
+  src/core/battle/battle_walk.c
+  src/core/battle/fight_list.c)
+# src/core/menu: The menus and the save file.
+set(CT_SRC_MENU
+  src/core/menu/menu.c
+  src/core/menu/menu_config.c
+  src/core/menu/menu_cost.c
+  src/core/menu/menu_equip.c
+  src/core/menu/menu_form.c
+  src/core/menu/menu_load.c
+  src/core/menu/menu_save.c
+  src/core/menu/menu_shop.c
+  src/core/menu/menu_tech.c
+  src/core/menu/save_repair.c)
+# src/core/world: The world map.
+set(CT_SRC_WORLD
+  src/core/world/world.c
+  src/core/world/world_dactyl.c
+  src/core/world/world_epoch.c
+  src/core/world/world_map.c
+  src/core/world/world_vehicle.c)
+# src/core/stages: The sequence stages (disasm/notes/sequence_table.md) and the title.
+set(CT_SRC_STAGES
+  src/core/stages/seq_ending.c
+  src/core/stages/seq_endingpic.c
+  src/core/stages/seq_entry13.c
+  src/core/stages/seq_entry13pic.c
+  src/core/stages/seq_entry3.c
+  src/core/stages/seq_entry3pic.c
+  src/core/stages/seq_entry4.c
+  src/core/stages/seq_entry4pic.c
+  src/core/stages/seq_entry5.c
+  src/core/stages/seq_entry5pic.c
+  src/core/stages/seq_entry6.c
+  src/core/stages/seq_entry6pic.c
+  src/core/stages/seq_entry7.c
+  src/core/stages/seq_entry7pic.c
+  src/core/stages/seq_gwarp.c
+  src/core/stages/seq_race.c
+  src/core/stages/seq_racepic.c
+  src/core/stages/seq_screen.c
+  src/core/stages/seq_stage.c
+  src/core/stages/seq_stagelib.c
+  src/core/stages/title_figs.c
+  src/core/stages/title_intro.c)
+# src/assets: The player's data: the file made from the ROM, its tables, the decompression.
+set(CT_SRC_ASSETS
+  src/assets/assets.c
+  src/assets/lz.c
+  src/assets/rom_census.c
+  src/assets/rom_verify.c
+  src/assets/romview.c)
+# src/render: The pictures.
+set(CT_SRC_RENDER
+  src/render/battle_oam.c
+  src/render/menu_config_pic.c
+  src/render/menu_equip_pic.c
+  src/render/menu_form_pic.c
+  src/render/menu_pic.c
+  src/render/menu_save_pic.c
+  src/render/menu_shop_pic.c
+  src/render/menu_tech_pic.c
+  src/render/oam.c
+  src/render/obj_limits.c
+  src/render/scene.c
+  src/render/seq_pic.c
+  src/render/tile_ids.c)
+# src/render: The pictures only the game draws.
+set(CT_SRC_RENDER_HOST
+  src/render/battle_draw.c
+  src/render/battle_pieces.c
+  src/render/host_text.c
+  src/render/map_layers.c
+  src/render/map_verify.c
+  src/render/menu_name_pic.c
+  src/render/sheet.c
+  src/render/tile_ids_check.c
+  src/render/title_pic.c
+  src/render/world_pic.c)
+# src/audio, src/sound: The sound machine in C (disasm/notes/audio_spc_driver.md).
+set(CT_SRC_AUDIO
+  src/audio/audio.c
+  src/sound/coro.c
+  src/sound/driver.c
+  src/sound/keep_music.c
+  src/sound/lockstep.c
+  src/sound/machine.c
+  src/sound/mixer.c
+  src/sound/mixer_dsp.c
+  src/sound/timing.c
+  src/sound/timing_build.c)
+# src/mods: The player's options that go past the cartridge.
+set(CT_SRC_MODS
+  src/mods/scene_art.c
+  src/mods/widext.c)
+# src/mods: ... and the ones only the game draws.
+set(CT_SRC_MODS_HOST
+  src/mods/artmap.c
+  src/mods/artpack.c
+  src/mods/fieldnative.c
+  src/mods/hdraster.c
+  src/mods/maphd.c
+  src/mods/motion.c
+  src/mods/png.c
+  src/mods/soundpack.c)
+# src/platform: The window, the options' file, the crash report.
+set(CT_SRC_PLATFORM
+  src/platform/crash_report.c
+  src/platform/debug_sections.c
+  src/platform/present.c
+  src/platform/present_vk.c
+  src/platform/settings.c
+  src/platform/touchpad.c)
+# src/app: The game's main loop around the core.
+set(CT_SRC_APP
+  src/app/battle_hd.c
+  src/app/field.c
+  src/app/field_audioloop.c
+  src/app/field_battle.c
+  src/app/field_bcompose.c
+  src/app/field_bpieces_cmp.c
+  src/app/field_bpieces_oam.c
+  src/app/field_caption.c
+  src/app/field_collide.c
+  src/app/field_fill.c
+  src/app/field_flow.c
+  src/app/field_frameloop.c
+  src/app/field_frames.c
+  src/app/field_hd.c
+  src/app/field_load.c
+  src/app/field_lock.c
+  src/app/field_maphd.c
+  src/app/field_menu.c
+  src/app/field_menubuf.c
+  src/app/field_menuloop.c
+  src/app/field_modes.c
+  src/app/field_nmi.c
+  src/app/field_pad.c
+  src/app/field_scene.c
+  src/app/field_setup.c
+  src/app/field_sfx.c
+  src/app/field_snapshot.c
+  src/app/field_sound.c
+  src/app/field_sprite.c
+  src/app/field_state.c
+  src/app/field_tall.c
+  src/app/field_tests.c
+  src/app/field_tilecopy.c
+  src/app/field_treasure.c
+  src/app/field_wide.c
+  src/app/field_wide_crowd.c
+  src/app/field_wide_rooms.c
+  src/app/field_wide_scenes.c
+  src/app/field_window.c
+  src/app/field_winrom.c
+  src/app/field_worldloop.c
+  src/app/host_world.c)
+# src/verify: The rule's CPU infra, the state loader, the stages' PPU reference (docs/DECISIONS.md).
+set(CT_SRC_RULE
+  src/verify/ct_cpu_infra.c
+  src/verify/ct_lake_state.c
+  src/verify/ct_vm_bridge.c
+  src/verify/seq_ppu.c
+  src/verify/seq_xlat.c)
+# What ct.exe and the game share, and the game: Belthasar, the Android app (android/CMakeLists.cmake), the Switch's.
+set(CT_SHARED_SRC ${CT_SRC_CORE} ${CT_SRC_ROOM} ${CT_SRC_BATTLE} ${CT_SRC_MENU} ${CT_SRC_WORLD} ${CT_SRC_STAGES}
+                  ${CT_SRC_ASSETS} ${CT_SRC_RENDER} ${CT_SRC_AUDIO} ${CT_SRC_MODS} ${CT_SRC_RULE} ${SNES_SRC})
+set(CT_FIELD_SRC ${CT_SRC_APP} ${CT_SRC_PLATFORM} ${CT_SRC_RENDER_HOST} ${CT_SRC_MODS_HOST} ${CT_SHARED_SRC})
 # The host's pictures at the options (the title's mode 7 at the internal resolution, the frames between, a stage's
 # wide picture): drawn on every core -- MSVC's /openmp and gcc's -fopenmp below, Android's -fopenmp
 # (android/CMakeLists.cmake). Every file with an `omp parallel for` is here (title_pic.c includes title_intro_mods.c),
@@ -117,71 +299,33 @@ function(ct_copy_sdl_dll tgt)
 endfunction()
 
 add_executable(ct
-  src/verify/main.c
-  src/verify/harness_sweep_field.c src/verify/harness_sweep_act.c src/verify/harness_sweep_scripts.c  # the field sweeps, out of main.c (D8)
-  src/verify/harness_sweep_battle.c src/verify/harness_sweep_battle_ai.c  # the overworld and battle sweeps, out of main.c (D8)
-  src/verify/harness_seq.c  # the sequence stages' harness, out of main.c (D8)
-  src/verify/harness_ow.c  # out of main.c (D8)
-  src/verify/harness_fieldcheck.c  # out of main.c (D8)
-  src/verify/harness_probe.c  # the oracle probes, out of main.c (D8)
-  src/verify/main_args.c  # main()'s command line, out of main.c (D8)
-  src/verify/harness_audio.c  # the sound harness, out of main.c (D8)
-  src/verify/harness_portrun.c  # the port-run harness, out of main.c (D8)
-  src/verify/harness_serve.c  # --serve / --peek / --hdma, out of main.c (D8)
-  src/verify/harness_assets.c  # the asset harness, out of main.c (D8)
-  src/verify/harness_dumps.c  # the oracle dumps and state modes, out of main.c (D8)
-  src/verify/harness_census.c  # --loadcensus / --shadow, out of main.c (D8)
-  src/verify/harness_vm.c  # --assetinfo / --vm / --vmdemo / --vmdiff, out of main.c (D8)
-  src/verify/ct_cpu_infra.c src/assets/rom_verify.c src/assets/rom_census.c src/assets/romview.c
-  src/verify/ct_shadow.c  # --shadow: the routine-level shadow (docs/SHADOW_PROPOSAL.md)
-  src/verify/ct_lake_state.c
-  src/verify/harness_drive.c
+  ${CT_SHARED_SRC}
   src/core/boot.c
-  src/assets/lz.c
-  src/render/scene.c
-  src/render/tile_ids.c
-  src/assets/assets.c
-  src/core/room/ct_vm.c
-  src/core/room/ct_vm_window.c
-  src/core/room/ct_vm_follow.c
-  src/core/room/ct_vm_camera.c
-  src/verify/ct_vm_bridge.c
-  src/core/room/ct_vm_textbox.c
-  src/core/room/ct_vm_objload.c
-  src/core/room/ct_vm_wram.c
-  src/core/room/ct_vm_mover.c
-  src/core/room/ct_vm_frame.c
-  src/render/oam.c
-  src/core/room/move.c
-  src/core/room/draw_list.c
-  src/core/room/player.c
-  src/core/room/collision.c
-  src/core/world/world.c src/core/world/world_epoch.c src/core/world/world_dactyl.c src/core/world/world_map.c src/core/world/world_vehicle.c src/core/vwf.c
-  src/core/room/wipe.c     # the window wipe C3/01E4 + C3/02DD and the overworld's window object, native (ct_vm.c; --wipeaudit)
-  src/audio/audio.c
-  src/sound/driver.c src/sound/machine.c src/sound/keep_music.c src/sound/coro.c src/sound/timing.c src/sound/timing_build.c   # the sound machine in C (CT_AUDIO_SPC)
-  src/sound/lockstep.c src/sound/fuzz.c src/sound/keep_check.c   # ... against the vendored SPC700, instruction by instruction (CT_AUDIO_SPC=lockstep)
-  src/sound/mixer.c src/sound/mixer_dsp.c src/sound/mixer_replay.c   # --mixreplay: the native mixer against the vendored S-DSP
-  src/core/room/field_cost.c   # ct_vm.c: the load's object pass, priced op by op (ct_vm_op_cycles)
-  src/core/menu/menu.c src/core/menu/menu_shop.c src/core/menu/menu_load.c src/core/menu/menu_save.c src/core/menu/menu_config.c src/core/menu/menu_tech.c src/core/menu/menu_form.c src/core/menu/menu_equip.c src/core/menu/menu_cost.c src/render/menu_pic.c src/render/menu_equip_pic.c src/render/menu_tech_pic.c src/render/menu_form_pic.c src/render/menu_config_pic.c src/render/menu_save_pic.c src/render/menu_shop_pic.c   # --shadow: the inventory routines C2/8791 / C2/87D5 (ct_shadow.c)
-  src/core/battle/battle.c src/core/battle/battle_ai.c src/core/battle/battle_effects.c src/core/battle/battle_fxpic.c src/core/battle/battle_fxscatter.c src/core/battle/battle_fxwide.c src/core/battle/battle_move.c src/core/battle/battle_formula.c src/core/battle/battle_hud.c src/core/battle/battle_script.c src/core/battle/battle_command.c src/core/battle/battle_status.c src/core/battle/battle_victory.c src/core/battle/battle_timing.c src/core/battle/battle_walk.c src/core/battle/battle_pc.c src/render/battle_oam.c src/core/battle/fight_list.c   # --sweepaitarget: the first bank-$C1 micro-execution harness needs the battle port
-  src/core/room/objslot.c  # FD/E39C, the palette-effect records -- one body for the battle and the field VM
-  src/core/room/tileanim.c # FD/DE98 + FD/E022, the field's animated BG tiles (--sweepbganim)
-  src/core/room/hdma_table.c # FD/C2C1, the field's HDMA table builder, native (--hdmabuild); src/xlat/hdma_fd.c stays here as its reference (--hdmafuzz)
-  src/verify/seq_xlat.c src/xlat/seq_c3.c src/xlat/wipe_c3.c src/xlat/hdma_fd.c src/xlat/owwin_c6.c src/xlat/gwarp_fd.c  # --xlatcmp: the race's program translated from the ROM, lockstepped per instruction
-  src/core/stages/seq_stage.c src/core/stages/seq_stagelib.c # the $C3 stage machine every entry shares (seq_race.h: CtRaceIo, CtSeq*)
-  src/core/stages/seq_race.c src/core/stages/seq_racepic.c # --racestep: the race's tasks, native (sequence_table.md sec. 12)
-  src/core/stages/seq_ending.c src/core/stages/seq_endingpic.c # --seqstage: the ending's stage, native (sequence_table.md sec. 13)
-  src/core/stages/seq_entry13.c src/core/stages/seq_entry13pic.c # --seqstage: entry 13 (FF 2D, the developers' room), native (entry13_fast_credits.md)
-  src/core/stages/seq_entry3.c src/core/stages/seq_entry3pic.c # --seqstage: entry 3 from the story (FF 23), native (sequence_table.md sec. 14)
-  src/core/stages/seq_entry4.c src/core/stages/seq_entry4pic.c src/core/stages/seq_entry6.c src/core/stages/seq_entry6pic.c src/core/stages/seq_entry7.c src/core/stages/seq_entry7pic.c src/core/stages/seq_entry5.c src/core/stages/seq_entry5pic.c # --seqstage: entry 4 (FF 24, the Tyranno Lair: Lavos falls), native (sequence_table.md sec. 15)
-  src/verify/seq_ppu.c  # --seqppucmp: the sequence stages' vendored-PPU picture, graded against the oracle's own frame
-  src/core/stages/seq_gwarp.c  # --gwarpcmp: the gate warp, native (seq_gwarp.c), lockstepped against the oracle
-  src/render/obj_limits.c # the picture's sprite limits of a line (seq_pic.c)
-  src/core/stages/seq_screen.c # the stages' screen: registers, memories, the HDMA's lines
-  src/render/seq_pic.c  # --seqpiccmp: the sequence stages' NATIVE picture, graded against the oracle's own frame
-  src/mods/scene_art.c src/mods/widext.c # --racepiccmp RACEPICCMP_ART / _STEAM: the stage's art past its edge (mods), previewed
-  ${SNES_SRC}
+  # the harness: main() and its modes (docs/DEBUG_SURFACE.md)
+  src/verify/ct_shadow.c
+  src/verify/harness_assets.c
+  src/verify/harness_audio.c
+  src/verify/harness_census.c
+  src/verify/harness_drive.c
+  src/verify/harness_dumps.c
+  src/verify/harness_fieldcheck.c
+  src/verify/harness_ow.c
+  src/verify/harness_portrun.c
+  src/verify/harness_probe.c
+  src/verify/harness_seq.c
+  src/verify/harness_serve.c
+  src/verify/harness_sweep_act.c
+  src/verify/harness_sweep_battle.c
+  src/verify/harness_sweep_battle_ai.c
+  src/verify/harness_sweep_field.c
+  src/verify/harness_sweep_scripts.c
+  src/verify/harness_vm.c
+  src/verify/main.c
+  src/verify/main_args.c
+  # the sound machine's checks: --mixreplay, --mixfuzz, CT_AUDIO_SPC=lockstep
+  src/sound/fuzz.c src/sound/keep_check.c src/sound/mixer_replay.c
+  # the ROM's programs translated, the references of --xlatcmp and --hdmafuzz
+  src/xlat/seq_c3.c src/xlat/wipe_c3.c src/xlat/hdma_fd.c src/xlat/owwin_c6.c src/xlat/gwarp_fd.c
 )
 target_include_directories(ct PRIVATE snes ${CT_INC})
 target_compile_definitions(ct PRIVATE CT_XLAT_HDMA_REF)   # seq_xlat.c's CtXlatHdmaBuild: the translated FD/C2C1, ct.exe's reference only
