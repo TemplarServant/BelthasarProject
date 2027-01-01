@@ -44,7 +44,7 @@ Several instruments, each answering a different question:
   check beside it.
 - **Live lockstep in the game (`CT_FIELDLOCK`, `CT_PROJECT`).** The oracle runs inside `Belthasar` and named
   projections of its RAM are compared with the engine's every frame.
-- **Scenario comparators (`tools/*_cmp.py`, about 160 of them).** Each drives both sides through one scenario (a
+- **Scenario comparators (`tools/*_cmp.py`, about 200 of them).** Each drives both sides through one scenario (a
   fight, a menu, a cutscene) and compares chosen bytes, frames or pictures.
 - **The battle census (`tools/battle_ab.py`).** Fights every enemy on both sides and compares spans, effects and
   the return to the field. Current: 254 of 255 identical (2026-12-24).

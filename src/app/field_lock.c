@@ -52,8 +52,6 @@ void fieldLockInit(const char* statePath) {
 // .vram, 64 KB, or the oracle state (CTLS)>: the seed's VRAM into the field's VRAM image, which the
 // sprites' tiles come from; a state's VRAM is its payload's 0x10000 bytes at 131537. No word is marked known (g_ringKnown).
 // --loadwram and --battletest call it. disasm/notes/oam.md.
-uint8_t g_ringKnown[0x1800];                       // (defined below with its story)
-int g_seedVramKnown;                               // (CT_SEED_VRAM_KNOWN, below)
 int fieldSeedVramFromEnv(const char* tag) {
   const char* vp = getenv("CT_SEED_VRAM");
   FILE* vf = vp && *vp ? fopen(vp, "rb") : NULL;
@@ -96,7 +94,6 @@ Snes* fieldSeedStateLoad(const char* statePath) {
 }
 static int g_lockHopF = -1;       // the frame the run crossed field -> overworld (-1 = never)
 static int g_lockOwFrames = 0;    // frames graded on the overworld
-
 
 // One oracle frame per engine frame, the CT_PROJECT comparisons and the per-projection verdict, reached from both
 // the field and the overworld paths. Neither needs a scene: the projections read the host's single $7E image (one

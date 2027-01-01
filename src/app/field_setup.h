@@ -8,6 +8,8 @@
 
 #include "field_vm.h"   // (FV_MAP_CELLS_BYTES)
 #include "field_main.h"   // FieldMain
+#include "room_map.h"
+#include "map_known.h"
 
 void fieldStateInit(FieldMain* fm);
 void fieldPowerOnAudio(FieldMain* fm);
@@ -44,8 +46,6 @@ extern uint8_t* g_titleMail;
 extern int g_sramForceFresh;
 extern int g_presentFrame0;                   // the first present's number
 extern int g_noPace;                          // CT_NOPACE: no 60fps governor / vsync (headless drives)
-extern uint8_t g_ctMapVouch[FV_MAP_CELLS_BYTES];   // (move.c's)
-void CtVmBgWramMark(int lo, int hi, int known);
 void fieldMSaveClear(void);
 void titleSoundWait(void* ctx);
 void titleSoundPost(void* ctx);
@@ -59,8 +59,6 @@ int fieldSoundPostVm(void* ctx, uint8_t* mem7E, int startLine);
 int fieldSoundPostBattleRule(void* ctx, uint8_t* mem7E, int nmiLine, int padLatch);
 uint8_t fieldSoundPort(void* ctx, int k);
 void fieldSoundFrameSpc(void* ctx);
-void fieldPassObjSlots(void);
-void fieldPaletteText(uint8_t* s);
 void fieldFree(Field* f);
 void fieldEntryTilemapFill(Field* f, int scene);
 uint8_t* fieldSram(void);

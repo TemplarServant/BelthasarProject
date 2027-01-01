@@ -6,10 +6,10 @@
 #include <stdint.h>
 #include "scene.h"
 #include "snes.h"
+#include "vram_image.h"
 
 extern Snes* g_lockOracle;             // the oracle running beside the port (NULL: no CT_FIELDLOCK)
 extern int   g_lockPrevX, g_lockPrevY; // the lead's previous-frame place, injected at the ROM's phase
-extern int   g_seedVramKnown;          // (CT_SEED_VRAM_KNOWN)
 
 void fieldLockInit(const char* statePath);
 int fieldSeedVramFromEnv(const char* tag);

@@ -74,15 +74,6 @@ void CtBuildFieldOAM(const uint8_t* r, uint8_t* oamMain, uint8_t* oamHigh,
   }
 }
 
-void CtActorScreenCoords(const uint8_t* r, int idx, int* outScreenX, int* outScreenY) {
-  int camX = (r[FR_CAM_LEFT] << 3) + (r[BR_FIELD_SCROLL_COUNTERS] & 7);          // X: tile scroll * 8 + fine scroll
-  int camY = (r[FR_CAM_TOP] << 3) + (r[BR_FIELD_SCROLL_COUNTERS + 2] & 7);          // Y
-  int wX = r[MR_FIELD_OBJ_X + idx] | (r[MR_FIELD_OBJ_X + 1 + idx] << 8);       // actor world X (sub-pixel)
-  int wY = r[MR_FIELD_OBJ_Y + idx] | (r[MR_FIELD_OBJ_Y + 1 + idx] << 8);
-  *outScreenX = ((wX >> 4) - camX) & 0x1FF;               // >> 4 = sub-pixel -> pixel, minus camera
-  *outScreenY = ((wY >> 4) - camY) & 0x1FF;
-}
-
 void CtDecodeSpriteAssembly(const uint8_t* r, const uint8_t* rom, int romLen, int idx, CtObjTile out[4]) {
   int frame = r[FV_OBJ_FRAME + idx];
   int asmBank = r[FV_OBJ_ASM_BANK + idx];                           // bank of the sprite's OBJ-assembly table

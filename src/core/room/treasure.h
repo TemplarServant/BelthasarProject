@@ -1,8 +1,7 @@
 // The location's treasure chests (disasm/notes/field_treasure_chests.md): the records at $F5:F000, the opened bits at
-// $7F:0001, the chest plane's pre-bump, the award's AddItem / AddGold leaves and the $DE:FF00 message. Moved out of
-// field.c unchanged (docs/ROADMAP.md D8).
-#ifndef CT_FIELD_TREASURE_H
-#define CT_FIELD_TREASURE_H
+// $7F:0001, the chest plane's pre-bump, the award's AddItem / AddGold leaves and the $DE:FF00 message.
+#ifndef CT_TREASURE_H
+#define CT_TREASURE_H
 #include <stdint.h>
 
 #define CT_TREAS_MAX   16                 /* records in one location (the shipped max is 5)       */
@@ -21,4 +20,9 @@ void fieldAddGold(uint8_t* s7, int amount);
 // One $DE:FF00 message (0 = "Got 1 {item}!", 1 = "Found {num}G!", 2 = "Empty!") decoded into out; returns its length.
 int fieldTreasureMessage(int result, int itemId, int value, char* out, int cap);
 
+extern char g_chestMsg[96];            // the chest's message line (fieldTreasureProbe)
+extern int  g_chestMsgLen, g_chestMsgSeq, g_chestUp;
+void fieldTreasurePlane(uint8_t* ram, int loc, int cw, int ch);      // C0/A712: where the room's chests stand (cw x ch: the map)
+// C0/1DF4: the A button before a chest; the award, its message and the box asked for. 0 item, 1 gold, 2 empty, -1 no chest.
+int fieldTreasureProbe(uint8_t* s7, uint8_t* glb, int loc, double px, double py, int pfac, int cw, int ch);
 #endif

@@ -454,7 +454,7 @@ typedef struct CtFrameTextBox {
 // The field's caption plane this frame (BG3 drawn from the VRAM image the staff roll and the captions write,
 // field_caption.c): whether the compose draws it, its scroll, and BG3SC as channel 0 ships it ($7F:14F2). The tiles and
 // the map are the VRAM image's and the colours the palette part's; the latch that turns the plane on (g_bg3Plane, the
-// VRAM sink's) is the engine's state, not this part. Filled by fieldBg3PlaneFrame (field_frames.c), read by
+// VRAM sink's) is the engine's state, not this part. Filled by fieldBg3PlaneFill (field_frames.c), read by
 // fieldBg3PlaneRow and fieldCaptionPlaneImage.
 typedef struct CtFrameCaption {
   int on;                   // the plane is drawn this frame

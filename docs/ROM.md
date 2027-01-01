@@ -75,10 +75,9 @@ hash:
 | [`src/assets/rom_verify.c`](../src/assets/rom_verify.c) | `CtRomVerify`: size, optional header strip, SHA-1. Called by the oracle (`CtOracleCreate` in `src/verify/ct_cpu_infra.c`), by the battle and sound ROM loader (`CtBattleLoadRom` in `src/core/battle/battle.c`) and by the player's ROM screen (`src/platform/launcher.c`). |
 | [`tools/ctlib/rom.py`](../tools/ctlib/rom.py) | `verify()` / `load()`: the same check for the Python tools that load the ROM through `ctlib`. |
 
-One gap: some Python scripts still open the ROM file themselves instead of going through `ctlib`, so they do not
-check it yet (for example `tools/audio_cmd_census.py` and `tools/charm_arm_census.py`). The asset extractor and
-`tools/romdis.py` go through `ctlib`, and the setup flow verifies the ROM before it runs anything. Routing every ROM
-read through `ctlib.rom.load()` is on the [roadmap](ROADMAP.md#12-smaller-release-leftovers-s-each).
+The Python tools read the ROM through `ctlib.rom.load()` (since 2026-12-16), and the setup flow verifies it before it
+runs anything. Three check scripts still open the file themselves: `tools/sweep_scripts.py`, `tools/rooms_no_rom.py` and
+`tools/wide_rooms.py`.
 
 ## Where the ROM goes
 
@@ -137,7 +136,7 @@ Everything derived from the ROM is generated on your machine:
 |---|---|---|
 | `ct_assets.dat` | [`assets/extract_assets.py`](../assets/extract_assets.py) | The asset container: scene palettes, tilesets, maps, sprites, the font, strings and dialogue, scene scripts, collision, exits. The field and the menus draw from it without the ROM. |
 | `src/data/*.h` | the generators in `tools/` | 31 tables the engine compiles in: battle animation records, menu chrome, the title sequence, the overworld placard, the field collision's slope tables, and so on. Of these, 13 are generated from the ROM alone and 18 by oracle runs from power-on (the recipes in `tools/recipes/`). |
-| `ct_tables.dat` | [`tools/gen/pack_tables.py`](../tools/gen/pack_tables.py) | The same 34 headers' tables (157 arrays) as a data file, which a data-free `Belthasar` loads at startup instead of compiling them in (see below). The player's setup (`--out`) writes them inside the `ct_assets.dat` it leaves in the data folder (`pack_tables.py into`). |
+| `ct_tables.dat` | [`tools/gen/pack_tables.py`](../tools/gen/pack_tables.py) | The same 31 headers' tables (144 arrays) as a data file, which a data-free `Belthasar` loads at startup instead of compiling them in (see below). The player's setup (`--out`) writes them inside the `ct_assets.dat` it leaves in the data folder (`pack_tables.py into`). |
 | `src/xlat/*.c` | [`tools/gen/xlat_all.py`](../tools/gen/xlat_all.py) (traces) + [`tools/gen/xlat.py`](../tools/gen/xlat.py) | Five timing-sensitive ROM programs translated instruction by instruction into C, compiled into `ct.exe` only, as references for their native replacements (see [ARCHITECTURE.md](ARCHITECTURE.md#translated-stages)). |
 | Oracle states | recipes replayed by the oracle | The savestates the generators and the regression suite start from. Each recipe is a pad script played from power-on, optionally on top of a battery save that another recipe produced. |
 
@@ -195,12 +194,12 @@ loads them at startup from the table pack the setup makes from your dump: inside
   every `#define` with the real header's value (a run-time one as the loader filled its variable). Its controls: packs
   with one table byte flipped or a run-time `#define` changed must differ, and packs with a wrong pointer size, a wrong
   layout hash or a compiled-in `#define` changed must be refused.
-- **The `#define`s.** The shapes' numeric `#define`s (151: tile bases, foot positions, stance ids, the new-game pan's
+- **The `#define`s.** The shapes' numeric `#define`s (86: tile bases, foot positions, stance ids, the new-game pan's
   start and length, ROM base addresses, the title's seed registers, the tables' dimensions) are values of your ROM too.
   In a data-free build each one the compiler does not need as a constant is a variable: `src/tables/<name>.h` says
   `#define NG_PAN_START_X ctDef_NG_PAN_START_X` and declares `ctDef_NG_PAN_START_X` with the literal's own C type (`int`,
   or `unsigned` for a `u`-suffixed or past-`INT_MAX` hex literal), and the loader fills it from the pack's `#define`
-  entry. 94 are run-time this way, 61 of them used by the engine's code. The MSVC build refuses any constant-expression
+  entry. 64 are run-time this way, 52 of them used by the engine's code. The MSVC build refuses any constant-expression
   use of a run-time one (an array bound, a case label, a static initializer), so a new such use is a compile error that
   names the `#define`, to be listed in `pack_tables.py`'s `COMPILED_IN` with its reason -- never a silent change.
 - **What stays compiled in.** 22 `#define`s, with the shapes' values (the loader checks each against the pack):

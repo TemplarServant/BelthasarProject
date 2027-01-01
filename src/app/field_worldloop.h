@@ -1,6 +1,5 @@
-// field_worldloop.h - field.c main()'s world branch (field_worldloop.c): the frame on the overworld (inWorld, no menu
-// phase 2/4/5) and its pass, with the overworld map stash. Moved out of field.c (docs/ROADMAP.md D8). Private to the
-// Belthasar program; needs field_main.h (FieldMain) before it.
+// field_worldloop.h - field.c main()'s world branch (field_worldloop.c): the frame on the overworld (inWorld, no menu phase
+// 2/4/5) and its pass. Private to the Belthasar program; needs field_main.h (FieldMain) before it.
 #ifndef CT_FIELD_WORLDLOOP_H
 #define CT_FIELD_WORLDLOOP_H
 #include "field_host.h"   // FIELD_WMAX
@@ -8,7 +7,6 @@
 
 void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7);
 void fieldWorldPassFrame(FieldMain* fm, int owLoading, int owResumeFrame);
-void fieldWorldAbandon(FieldMain* fm);
 
 // field.c's, used here
 #define NG_PAN_END NG_PAN_FRAMES

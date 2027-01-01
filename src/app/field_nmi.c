@@ -39,14 +39,16 @@
 #include "tables/ct_ng_pan.h"      // new-game pan: start camera and length
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
 #include "field_window.h"
-#include "field_sfx.h"
+#include "menu_sfx.h"
+#include "door_chest.h"
+#include "timing_rule.h"
 #include "field_collide.h"
 #include "field_sprite.h"
 #include "field_tilecopy.h"
 #include "field_load.h"
 #include "field_battle.h"
 #include "field_pad.h"
-#include "field_menubuf.h"
+#include "menu_tilebuf.h"
 #include "field_lock.h"
 #include "field_main.h"
 #include "field_menu.h"
@@ -108,7 +110,7 @@ void fieldLocChangeFrame(FieldMain* fm, int lc, int lx, int ly, int lf, int lst)
     // the host $7E/$7F, including the tilemap at $7E:5800..6FFF, and the battle module runs on that same image
     // (stageAll writes the PC and enemy blocks at $5E2D..$63AC, inside the tilemap).
     owDirtyHook();                                            // CT_OWDIRTY test fixture
-    fm->haveWorld = worldInit(&fm->assets, &fm->wd, destWorld);          // not a field ChangeLocation; applies to any
+    fm->haveWorld = worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, destWorld);          // not a field ChangeLocation; applies to any
                                                               // caller (e.g. the scene-18 boat-ride pay
     if (fm->haveWorld) {                                         // `E0 F0 03 3F 28`)
       fm->pendKind = 2;
@@ -430,8 +432,8 @@ void fieldBattleNmiFrame(FieldMain* fm) {
     fm->bgDirty |= fieldTileDmaFlush(fm->f.sd);
     g_bTileHold = 1;
     if (fm->liveHost.frames == 0 || (fieldRuleIfast() && fm->liveHost.frames == 1))
-      fieldIrqTiles(fm->f.sd, CtSceneMem7E(fm->f.vm), fm->frameNo);
-    else fieldBattleIrqTiles(fm->f.sd, CtSceneMem7E(fm->f.vm), fm->frameNo);
+      fieldPicIrq(fm->f.sd, CtSceneMem7E(fm->f.vm), fm->frameNo, FIELD_IRQ_ROOM);
+    else fieldPicIrq(fm->f.sd, CtSceneMem7E(fm->f.vm), fm->frameNo, FIELD_IRQ_FIGHT);
     g_bTileHold = 0;
   }
   // ...and with the battle's colour math, not the map header's: CGWSEL/CGADSUB from the shadow block the battle's NMI
@@ -471,9 +473,9 @@ void fieldNmiFrame(FieldMain* fm) {
   // 211) and a stage's reboot frame (`JML $C0:0000` -> C0/005D's C0/0B4E) have none either. field_bg_anim.md.)
   const int irqStage = (fm->seqOpen > 0 && fm->e5TickFrame != fm->frameNo) || fm->gwPhase == 3 || fm->ffPro == 2 || fm->stageExit;
   if (!dbg.noAnim && !irqLoad && !fm->fieldIrqLoadWas && !irqStage)
-    fm->bgDirty |= fieldIrqTiles(fm->f.sd, bw, fm->frameNo);                  // C0/ECDB-ED08: the IRQ's `LDA $0153 / AND #01 / BNE`
+    fm->bgDirty |= fieldPicIrq(fm->f.sd, bw, fm->frameNo, FIELD_IRQ_ROOM);                  // C0/ECDB-ED08: the IRQ's `LDA $0153 / AND #01 / BNE`
   else if (dbg.noAnim && !irqLoad && !fm->fieldIrqLoadWas && !(bw[FR_IRQ_SERVICE_OFF] & 0x80) && !(bw[FR_HDMA_BUILD_FLAGS] & 0x01))
-    fm->bgDirty |= fieldIrqMapJobs(fm->f.sd, bw);                         // (CT_NOANIM stills the tiles, not the doors)
+    fm->bgDirty |= fieldPicIrq(fm->f.sd, bw, fm->frameNo, FIELD_IRQ_JOBS);                         // (CT_NOANIM stills the tiles, not the doors)
   if (fm->fieldIrqPreFlip) bw[FR_HDMA_BUILD_FLAGS] ^= 0x01;
   fm->bgDirty |= CtFieldSceneSetCgram(fm->f.sd, g_fieldCgram);
   fm->bgDirty |= fieldTileDmaFlush(fm->f.sd);                           // (a fight's last step, if the fight ended on it)

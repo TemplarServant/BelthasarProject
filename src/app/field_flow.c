@@ -58,9 +58,11 @@
 #include "tables/ct_ng_pan.h"      // new-game pan: start camera and length
 #include "world.h"       // the overworld engine
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
-#include "field_treasure.h"
+#include "treasure.h"
 #include "field_window.h"
-#include "field_sfx.h"
+#include "menu_sfx.h"
+#include "door_chest.h"
+#include "timing_rule.h"
 #include "field_collide.h"
 #include "field_wide.h"
 #include "field_sprite.h"
@@ -69,7 +71,7 @@
 #include "field_load.h"
 #include "field_battle.h"
 #include "field_pad.h"
-#include "field_menubuf.h"
+#include "menu_tilebuf.h"
 #include "field_lock.h"
 #include "field_main.h"
 #include "field_menu.h"
@@ -92,6 +94,7 @@
 #include "battle_ram.h"
 #include "menu_ram.h"
 #include "world_ram.h"
+#include "field_winrom.h"
 
 // main()'s frame loop: the field's pause, the head of C0/18D9 (disasm/notes/start_pause.md). A new Start in the RAW
 // byte ($00F0 bit 0: Start has no entry in the button map) with $0111 = 0 and $011F != 0 halves the brightness and parks the main loop:
@@ -147,7 +150,7 @@ void fieldMenuOpenInput(FieldMain* fm) {
                                                            // is the oracle's own open window
     int xFire = !fm->inWorld && xEdge;                         // C0/1920
     int modGate = fm->inWorld
-        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 && !fm->owMainBusy)             // C2/23DB, once a post's JSL is back
+        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 && !fm->ow.mainBusy)             // C2/23DB, once a post's JSL is back
         : (fm->f.vm && CtSceneExplore(fm->f.vm)                    // C0/192F: $011F != 0
            && fm->s7[FR_DECISION_STATE] == 0                               // $0162 == 0
            && fm->s7[0x110] == 0                               // $0110 == 0
@@ -620,7 +623,7 @@ void fieldPadFrame(FieldMain* fm) {
     fieldPadNmiDeaf(fm->padSerial);
     if ((stageHears || fm->e5FieldWaits > 0) && (CtJoypadPort(fm->padSerial) == 0x3030 || g_padResetAsk)) g_padSoftReset = 1;
   } else if (jumped || fightDeaf || loadFirst || fm->gwPhase == 3) fieldPadNmiDeaf(fm->padSerial);
-  else fieldPadNmi(fm->padSerial);
+  else fieldPadNmi(CtWramSys(fieldWram()), fm->padSerial);
 }
 
 // main()'s frame loop: C0/2824's end of the field's return from the menu (C0/2842-2844). Moved out unchanged (D8).
@@ -660,53 +663,7 @@ void fieldResumeEnd(FieldMain* fm) {
 void fieldDoorFrame(FieldMain* fm) {
   if (fm->f.vm && fm->f.sd && !fm->battlePhase && !fm->inWorld && fm->menuPhase == 0 && !fm->inLoadFade && CtSceneShop(fm->f.vm) < 0 &&
       fm->mlHead && !(CtSceneMem7E(fm->f.vm)[0x0117] & 0x80)) {
-    int dirty = 0;
-    // The door machine, C0/0D3E. The collision commit raises $0117 bit 4 with the tile index in $015B when the tile
-    // has prop1 bit 4 (C0/9D35, collision.c). The consumer clears the bit and bumps the door's block (CtWramDoorOpen =
-    // the five C0/0D78..1454 handlers); `dirty` only when the metatile was a door (the ROM's 16DC fall-through).
-    if (g_collRam[FR_TRANSFER_REQ] & 0x10) {
-      g_collRam[FR_TRANSFER_REQ] &= (uint8_t)~0x10;            // 0D45 LDA #10 / TRB $17
-      int di = g_collRam[FR_DOOR_REQUEST_TILE] | (g_collRam[FR_DOOR_REQUEST_TILE + 1] << 8);
-      // 0D49 JSR C0/28C0: the request's tile goes into the opened-door list at $7F:1CC8 -- for every request, before
-      // the dispatch looks at the metatile -- which C0/28E1 walks after the next fresh map (the menu's or a battle's
-      // reload) to open the door again. Then 0D4C: the handler bumps the map in WRAM, the $7E:3000 the ROM's own
-      // readers see (C0/28E1 among them), and the render's copy takes the bumped cells from it.
-      CtWramDoorListAppend(fieldWram(), di);
-      if (getenv("CT_DOORLIST")) { printf("doorlist: f%d C0/28C0 tile %04X", fm->frameNo, di & 0xFFFF);
-                                   fieldDoorListPrint(); printf("\n"); }
-      // The handler reads the WRAM map (0D4C `LDX $5B / LDA $7E3000,X`), so the WRAM decides, and the render's copy takes
-      // the bumped cells from it (rows r-2..r and columns c-1..c+1 cover all five handlers). This also covers a door a
-      // script drew into the WRAM map (e.g. the Manoria cathedral's after the organ), which the render's copy lacks.
-      int dv = CtSceneMem7E(fm->f.vm)[0x3000 + (di & 0xFFFF)];             // 0D4E LDA $7E3000,X: the kind
-      int opened = CtWramDoorOpen(fieldWram(), di);                    // 0D4C LDX $5B
-      // The block's words are the IRQ's to write (fieldIrqMapJobs): the handler leaves the kind in $0160 (0D90 `STZ $60`,
-      // 0E8B / 1043 `LDA #01`, 1215 / 14A0 `LDA #02`) and asks -- `LDA #10 / TSB $5F`.
-      if (opened) { uint8_t* dw = CtSceneMem7E(fm->f.vm);
-        dw[FR_IRQ_DOOR_KIND] = (uint8_t)(dv == 0xE6 ? 0 : (dv == 0xEC || dv == 0xEE) ? 1 : 2);
-        dw[FR_IRQ_MAP_JOBS] |= 0x10; g_irqDoorIdx = di; }
-      // The door sound belongs to the handlers, not to the request: `JSR C0/1B90` sits inside each of the five
-      // after the metatile bump (C0/0D92, 0E8F, 1040, 1212, 149D, its only callers in bank C0), so it fires when a
-      // handler matched, which is what CtWramDoorOpen returns.
-      if (opened) fieldSfxPost(CtSceneMem7E(fm->f.vm), 0x01FC, "door");
-      if (dbg.trigDbg) fprintf(stderr, "[door] tile(%d,%d) opened=%d\n", di & 0xFF, (di >> 8) & 0xFF, opened ? 1 : 0);
-    }
-    // ...and the same routine's chest arm (C0/16DC gates on $0117 bit1, the treasure probe's own
-    // request at C0/1E4C, with the tile in $015D). One metatile, id $FE->$FF or $E0->$E1.
-    if (g_collRam[FR_TRANSFER_REQ] & 0x02) {
-      g_collRam[FR_TRANSFER_REQ] &= (uint8_t)~0x02;            // 16E9 LDA #02 / TRB $17
-      // The chest sound is unconditional, unlike the door's: `16EB JSR C0/1BA7` sits between the TRB and
-      // `16EE LDX $5D`, before the $FE/$E0 metatile test, so it fires on the request whether or not the tile
-      // is a chest lid.
-      fieldSfxPost(CtSceneMem7E(fm->f.vm), 0x01FB, "chest");
-      const uint8_t* cw7 = CtSceneMem7E(fm->f.vm);
-      int ci = cw7 ? cw7[FR_CHEST_REQUEST_TILE] | (cw7[FR_CHEST_REQUEST_TILE + 1] << 8) : 0;
-      int bumped = cw7 && fieldChestBump((uint8_t*)cw7, ci) >= 0;              // 16EE LDX $5D .. 1701: the WRAM cell
-      if (bumped) {
-        ((uint8_t*)cw7)[0x015F] |= 0x02; g_irqChestIdx = ci;                   // 176C LDA #02 / TSB $5F: the lid's words are
-      }                                                                        //   the IRQ's (fieldIrqMapJobs, C0/EFD6)
-      if (getenv("CT_CHESTDBG")) fprintf(stderr, "chest: tile(%d,%d) bumped=%d\n", ci & 0xFF, (ci >> 8) & 0xFF, bumped);
-    }
-    fm->c0d3eDirty = dirty;
+    fieldDoorService(fieldWram(), fm->frameNo, dbg.trigDbg != NULL);
   }
 }
 
@@ -909,7 +866,7 @@ void fieldFadeFrame(FieldMain* fm) {
         (void)fm->pendHasFlags; (void)fm->pendFlags;
         if (fm->pendStateLoc >= 0) {                         // (the debug F9: what it leaves is closed first)
           if (fm->seqOpen) fieldStageDrop(fm);
-          if (fm->inWorld) fieldWorldAbandon(fm);
+          if (fm->inWorld) worldRunAbandon(&fm->ow);
         }
         // Nothing to carry across the door: the active party ($2980-82), the packed battle-mode config
         // byte ($2990 bit6) and the live char sheet ($2600) are plain $7E, and $7E outlives the scene.
@@ -953,11 +910,11 @@ void fieldFadeFrame(FieldMain* fm) {
             const char* dw = getenv("CT_LOADWALK_DUMP");   // CT_LOADWALK_DUMP=<prefix>: the WRAM the walk read, per load
             if (dw && *dw) { char fn[512]; snprintf(fn, sizeof fn, "%s_%03X.wram", dw, fm->pendDest);
               FILE* fo = fopen(fn, "wb"); if (fo) { fwrite(CtWramSys(fieldWram()), 1, 0x20000, fo); fclose(fo); } } }
-          if (fm->f.vm) fieldDoorListApply("load", fm->frameNo);   // C0/286C's first JSR (the list C0/28AA just emptied)
-          fieldPaletteText(CtWramSys(fieldWram()));    // C0/2887 JSR C0/70E9: the text palette and the page copy
+          if (fm->f.vm) fieldDoorListApply(fieldWram(), "load", fm->frameNo);   // C0/286C's first JSR (the list C0/28AA just emptied)
+          if (fieldPaletteText(CtWramSys(fieldWram()))) fieldWindowFromRom(CtWramSys(fieldWram()));    // C0/2887 JSR C0/70E9: the text palette and the page copy
           fieldChestPrebumpWram(CtWramSys(fieldWram()), CtWramGlb(fieldWram()), fm->scene, fm->f.C.cw, fm->f.C.ch);   // 0A50 -> A712
           fieldEntryTilemapFill(&fm->f, fm->scene);            // C0/0A73-0AC0: the entry's tilemap build + DMA
-          fieldPassObjSlots();                         // C0/2872 JSR C0/6F79
+          fieldPassObjSlots(CtWramSys(fieldWram()));                         // C0/2872 JSR C0/6F79
           // The ROM's C0/7506 entry law (cam = clamp((arrTile-8)*16, mask $1D1A-$1D1D), 16-aligned) runs on every
           // scene load: fieldLoad seeded the new mask, and CtSceneLoadCameraEntry above seeds the camera from the
           // arrival tile.
@@ -991,7 +948,7 @@ void fieldFadeFrame(FieldMain* fm) {
         // The $7E image is the host's for the whole run, so scene 0 -> overworld -> loc 271 -> loc 2 keeps a
         // new-game choice (the ATB selector) through both hops with nothing captured here.
         fieldFree(&fm->f);
-        if (fm->pendWorld >= 0) { fm->haveWorld = worldInit(&fm->assets, &fm->wd, fm->pendWorld); fm->pendWorld = -1; }   // a world's own exit
+        if (fm->pendWorld >= 0) { fm->haveWorld = worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, fm->pendWorld); fm->pendWorld = -1; }   // a world's own exit
         worldEnterAt(&fm->wd, fm->pendWX, fm->pendWY);
         // C2/012F zero-fills $0000-$00EF (`STZ $00 / MVN $00,$00` over $EF bytes) and C2/0143 `LDA #80 / STA $1C`: the
         // world opens force-blanked at brightness 0, and only a fade object (op 0x29 in the world's own script) lights it.
@@ -1401,8 +1358,8 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
     const int menuNmi = (fm->menuPhase == 2 && fm->menuShellF >= fm->menuShellS0) || fm->menuPhase == 4;
     // The init chain (C .. C+15) has the NMI off: no latch, and C2/807F-8083 leaves 1 in both repeat counters as it ends, so what
     // is held then repeats at the menu's first latch. (C2/940D's fill cleared $0D18 and $0D19.)
-    if (menuNmi) fieldPadMenuNmi(fm->padSerial, fm->frameNo);
-    else if (fm->menuPhase != 2) fieldPadNmi(fm->padSerial);
+    if (menuNmi) fieldPadMenuNmi(CtWramSys(fieldWram()), fm->padSerial, fieldPad2Serial(fm->frameNo));
+    else if (fm->menuPhase != 2) fieldPadNmi(CtWramSys(fieldWram()), fm->padSerial);
     else if (fm->menuShellF == fm->menuShellS0 - 1) {
       fm->s7[FR_PAD_REPEAT_RELOAD] = fm->s7[FR_PAD_REPEAT_COUNT] = 1;
       fm->s7[MR_FAST_SCROLL_REQ] = fm->s7[MR_PAD_REPEAT_RATE] = 0;
@@ -1455,7 +1412,7 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
       if (fm->f.vm && fm->menuT >= 1 && fm->menuT <= 15) {
         if (!MENU_VIA_C8()) CtHdmaTableBuild(fm->s7);
         else fieldColourRecords(fm->s7);
-        fieldIrqTiles(fm->f.sd, fm->s7, fm->frameNo);
+        fieldPicIrq(fm->f.sd, fm->s7, fm->frameNo, FIELD_IRQ_ROOM);
         // ...ending in `JSR C0/EC60` (C0/1953 / C0/0CE5): the idle counter $0158 counts the fade's frames.
         if (!fm->inWorld) fieldWaitEC60(fm->s7);
       }
@@ -1494,7 +1451,7 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
       if (fm->f.vm && fm->menuT >= 1 && fm->menuT <= 15) {              // C0/2829-2839: INC $19, C0/881E, C0/00DE = `JSL FD/C2C1 /
         CtHdmaTableBuild(fm->s7);                              //   JSL FD/FFF7`, then the NMI wait -- and the IRQ's tiles
         fieldColourRecords(fm->s7);
-        fieldIrqTiles(fm->f.sd, fm->s7, fm->frameNo);
+        fieldPicIrq(fm->f.sd, fm->s7, fm->frameNo, FIELD_IRQ_ROOM);
         if (!fm->inWorld) fieldWaitEC60(fm->s7);                   // C0/2839 JSR C0/EC60: the idle counter counts the resume too
       }
       int bri = fm->menuT; if (bri > 15) bri = 15;

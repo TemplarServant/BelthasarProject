@@ -52,20 +52,20 @@ The suite and its checks: [docs/TESTING_OVERVIEW.md](../docs/TESTING_OVERVIEW.md
 | `python tools/battle_ab.py` | The battle census: fights enemies on both sides and compares spans, effects and the return to the field. |
 | `python tools/battle_sim.py` | Any battle, port against the rule's cartridge: every enemy formation the ROM stages, any party, any bag. |
 | `python tools/rom_free_gate.py` | The ROM-free gate (the check `rom-free-no-dump-gate`): the whole attract with no dump (`CT_NO_ROM=1`) and with it; pictures and sound identical, no page of the empty image read. |
-| `python tools/doc_surface_check.py [--count]` | Read-only: the `--flag` literals of `src/verify/main.c` / `src/app/field.c` and the `getenv` names of `src/` / `snes/` that no `docs/*.md` names. |
+| `python tools/doc_surface_check.py [--count]` | Read-only: the `--flag` literals of `src/verify/` / `src/app/` and the `getenv` names of `src/` / `snes/` that no `docs/*.md` names. |
 | `python tools/release/package.py` | Builds a player's release folder and archive from the committed tree, data-free and leak-scanned ([docs/RELEASE.md](../docs/RELEASE.md)). |
 | `python tools/release/scan_rom_leaks.py <dir> [--corpus ct_assets.dat] [--binaries]` | Searches a tree (or a release folder) for byte runs shared with the ROM or the extracted assets; must print `clean` ([docs/ROM.md](../docs/ROM.md#the-leak-scanner)). |
 
 ## The families of tools
 
-`tools/` is flat: about 200 scripts at its root, grouped by their names. Every tool opens
+`tools/` is flat: about 350 scripts at its root, grouped by their names. Every tool opens
 with a docstring (or a `#` header) that says what it does and how to run it; the check that
 runs a tool names it in its `argv` in `tools/regress_checks.json`. Do not rename or move a
 tool a check, a recipe or a mutation names.
 
 | Family | What it is |
 |---|---|
-| `*_cmp.py` (about 130) | One behaviour, port against the oracle: each runs `Belthasar` / `ct.exe` and the cartridge on the same state and compares RAM, pictures or sound. Most are the `argv` of one or more checks. The prefix names the area: `attract_*` (the attract demo), `battle_*`, `menu_*` / `shop_*`, `ow_*` (the overworld), `race_*` / `seq_*` / `ending_*` / `entry3_*` (the `$C3` stages), `textbox_*`, `gate_*`, and single mechanisms (`zombor_*`, `cyclone_*`, `telepod_*`, ...). |
+| `*_cmp.py` (about 200) | One behaviour, port against the oracle: each runs `Belthasar` / `ct.exe` and the cartridge on the same state and compares RAM, pictures or sound. Most are the `argv` of one or more checks. The prefix names the area: `attract_*` (the attract demo), `battle_*`, `menu_*` / `shop_*`, `ow_*` (the overworld), `race_*` / `seq_*` / `ending_*` / `entry3_*` (the `$C3` stages), `textbox_*`, `gate_*`, and single mechanisms (`zombor_*`, `cyclone_*`, `telepod_*`, ...). |
 | `*_check.py` | Invariants checked without running the cartridge, mostly for the mods: `widescreen_check.py`, `native_fx_check.py`, `fill_*_check.py`, `options_overlay_check.py`, `sync_free_check.py`; and `dialogue_refs_check.py` (each dialogue box a script can open against the string the ROM reads). |
 | Censuses and surveys | `battle_ab.py`, `battle_sim.py`, `battle_asc_census.py`, `attract_divergence.py`, `attract_survey.py`, `rom_census.py` / `rom_census_attract.py` (which ROM pages the game still reads), `ophist.py` (the field VM's opcode use). |
 | Disassemblers and script readers | `romdis.py`, `disasm65816.py`, `refscan.py`, `wdis.py` (code in WRAM, the `$C3` overlay), `cputrace_dis.py` (a `ct.exe --cputrace` run's code), `spc700dis.py` (the sound driver), `c3script.py` and `race_script_walk.py` (the `$C3` sequence scripts). |
@@ -76,11 +76,11 @@ tool a check, a recipe or a mutation names.
 | `recipes/` + `recipes.py` | Oracle states rebuilt from power-on: one JSON per recipe, a `doc` and its `steps` (`power_on`, `pad`, `poke`, `teleport`, `sram_file`, ...). |
 | `fixtures/` + `fixtures.py` | The suite's state fixtures by domain (`attract`, `battle`, `field`, `menu`, `party3`, ...), each made by a recipe. |
 | `playthrough*.py` + `playthrough/` | The playthrough's route and its tools (`playthrough_align.py`, `playthrough_events.py`, `playthrough_triage.py`); `battle_pilot.py` plays a fight on the cartridge for route authoring. |
-| `release/` | The release: `package.py`, `scan_rom_leaks.py`, `scan_dialogue.py`, `check_tracked.py` (no game file tracked; a quick check and the CI), `export_public.py`, `redact_rom_bytes.py`, `make_media.py` (the README's pictures), `example_pack.py` (the art pack in them). |
+| `release/` | The release: `package.py`, `scan_rom_leaks.py`, `fine_search.py` (the finer search, required at every release), `scan_dialogue.py`, `check_tracked.py` (no game file tracked; a quick check and the CI), `export_public.py`, `redact_rom_bytes.py`, `make_media.py` (the README's pictures), `example_pack.py` (the art pack in them). |
 | `shadow_routes/` + `shadow_route.py` | Pad routes for `ct.exe --shadow` ([docs/SHADOW_PROPOSAL.md](../docs/SHADOW_PROPOSAL.md)), built one leg at a time. |
 | `rule_flip/` | The triage of every check family against the timing rule when it became the default (2026-10-01), read by checks that cite it. |
 | Mod data | `steam_wide.py` (the Steam release's margins from the player's own copy -> `ct_wide.dat`), `steam_bgcover.py`, `map_editor.py`, `scene_art_entry3.py` ([docs/WIDESCREEN.md](../docs/WIDESCREEN.md)). |
-| Fetchers and packaging | `get_sdl2.ps1`, `get_sdl2_src.ps1`, `get_imgui.ps1` / `get_imgui.py`, `get_vulkan_headers.ps1`, `package_macos.py`. |
+| Fetchers and packaging | `get_sdl2.ps1`, `get_sdl2_src.ps1`, `get_imgui.ps1` / `get_imgui.py`, `get_vulkan_headers.ps1` / `get_vulkan_headers.py`, `package_macos.py`. |
 | The rest | Single-purpose probes, each described by its docstring: `ti_sim.py` (the title's overlay machine), `mixer_replay.py`, `motion_engine_rate.py`, `ow_bootstrap_sets.py`, `owbpal0.py` (builds `saves/ow_balloons.spr`), `backends_compare.py` (needs a GPU), `attract_audio_latency.py`. |
 
 ## `ct.py` subcommands
@@ -123,6 +123,9 @@ docstring is its reference.
 | `peekshots` | Many oracle frames from one `ct.exe --peek` run (`PEEK_SHOTS`). |
 | `oracle_cache` | The content-addressed cache of oracle runs (`--peek` / `--monitor` / `--hdma` / `--fb`) that the suite and its tools share; `_exe_sha` keys on the binary with the link identity masked. |
 | `oracle_session` | The oracle kept in one process (`ct.exe` / `ct_oracle.exe --serve`), for authoring tools. |
+| `checkareas` | The areas of the game (`tools/regress_areas.json`) and what of an area ran: `regress.py --area`, `--ran`. |
+| `newgame_names` | The eight name records of a new game, for a port run that starts in a scene without one. |
+| `workdir` | The folder a comparison tool works in, named after what it runs, so the oracle cache's key stays the same. |
 | `mutlabs` | The mutation labs: copies of the working tree under `build/_mutlabs/` that `regress.py --mutate` builds and runs its mutants in. |
 
 ```python

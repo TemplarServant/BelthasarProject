@@ -59,7 +59,7 @@
 #include "field_load.h"
 #include "field_battle.h"
 #include "field_pad.h"
-#include "field_menubuf.h"
+#include "menu_tilebuf.h"
 #include "field_lock.h"
 #include "field_main.h"
 #include "field_menu.h"
@@ -84,6 +84,7 @@
 #include "battle_ram.h"
 #include "battle_fxwide.h"
 #include "menu_ram.h"
+#include "treasure.h"
 
 // main()'s frame loop: the lockstep oracle's frame. Moved out unchanged (D8).
 void fieldLockOracleFrame(FieldMain* fm) {
@@ -167,7 +168,7 @@ void fieldTalkFrame(FieldMain* fm) {
       }
       // C0/1ADC BRL ->C0/1DF4, the treasure probe: the A handler's fall-through. The object probe's result
       // does not gate it (1AD3 BCC ->1ADC skips only the invoke), so it runs on every A press.
-      fieldTreasureProbe(&fm->f, fm->scene, fm->px, fm->py, fm->pfac);
+      if (fm->f.vm) fieldTreasureProbe(CtSceneMem7E(fm->f.vm), CtSceneMemGlb(fm->f.vm), fm->scene, fm->px, fm->py, fm->pfac, fm->f.C.cw, fm->f.C.ch);
     }
   }
 }
@@ -454,7 +455,7 @@ void fieldColdResetFrame(FieldMain* fm) {
     uint8_t* cw = fieldColdInit(fm->audio, fm->coldResetWhy, fm->frameNo, &fm->coldResetCyc, &fm->coldResetWall);
     fm->coldResetHold = 1; fm->fadeBri = 0;
     fieldMenuAbandon(fm);                              // (the reset left a menu: its visit does not come back)
-    fieldWorldAbandon(fm);                             // (...nor the world map's, the time gauge's, an exit's)
+    worldRunAbandon(&fm->ow);                             // (...nor the world map's, the time gauge's, an exit's)
     fieldVisitsAbandon(fm);                            // (...nor a fight's, a stage's, a gate's, a room change's)
     // C0/0066 `LDX $0100` -- a field location, since the clear left it 0: the reboot handler's own field arm
     // (`if (rebootReq)`), taken here because that handler has already run this frame. The reset's CPU time is owed

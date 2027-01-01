@@ -1,12 +1,13 @@
-// field_state.h - field.c's process state and small host helpers (field_state.c): the $7E image, the SRAM, a scene's
-// free, the title's sound mailbox, the location song, the X-menu resume snapshot, the loader's menu host, the window
-// wipe and the wide picture's assembly. Moved out of field.c (docs/ROADMAP.md D8). Private to the Belthasar program;
-// needs field_main.h before it.
+// field_state.h - field.c's process state and small host helpers (field_state.c): the $7E image, the SRAM, a scene's free,
+// the title's sound mailbox, the X-menu resume snapshot, the loader's menu host, the window wipe and the wide picture's
+// assembly. Private to the Belthasar program; needs field_main.h before it.
 #ifndef CT_FIELD_STATE_H
 #define CT_FIELD_STATE_H
 #include <stdint.h>
 #include "field_collide.h"   // Field
 #include "field_main.h"   // MtSnap
+#include "room_map.h"
+#include "wipe.h"
 
 extern int g_sramForceFresh;           // the attract vehicle from cold: a blank cart
 extern int g_wramLifeOn;               // CT_WRAMLIFE / --wramlife
@@ -31,10 +32,8 @@ void titleSoundWait(void* ctx);
 void titleSoundPost(void* ctx);
 int fieldSoundVoices(void* ctx);
 uint8_t fieldSoundPort(void* ctx, int k);
-int fieldLocationSong(int loc);
 void mtSnapshot(CtScene* vm, double px, double py, int pz, int pfac, MtSnap* o);
 void fieldLoaderHost(CtMenuHost* o);
-int fieldWipeWindow(const uint8_t* wram, const uint8_t* tab, int setA, int line, int* l, int* r);
 void fieldWipeFill(CtFrameWindows* fw, const uint8_t* wram, const CtFramePalette* pal);
 void owCurtainFill(CtFrameWindows* fw, const uint8_t* wram, const CtFrameLines* fl);   // the overworld's curtain, as an intent
 void fieldWipeDraw(const CtFrameWindows* fw, uint8_t* fb);

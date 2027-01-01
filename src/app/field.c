@@ -77,7 +77,10 @@
 #include "field_modes.h"
 #include "field_window.h"
 #include "field_hd.h"
-#include "field_sfx.h"
+#include "menu_sfx.h"
+#include "plain_post.h"
+#include "door_chest.h"
+#include "timing_rule.h"
 #include "field_caption.h"
 #include "field_collide.h"
 #include "field_wide.h"
@@ -87,7 +90,7 @@
 #include "field_load.h"
 #include "field_battle.h"
 #include "field_pad.h"
-#include "field_menubuf.h"
+#include "menu_tilebuf.h"
 #include "field_lock.h"
 #include "field_main.h"
 #include "field_menu.h"
@@ -118,7 +121,9 @@
 #include "tile_ids_check.h"
 #include "crash_report.h"
 #include "ct_need.h"
-
+#include "exits.h"
+#include "treasure.h"
+#include "bank7f_ram.h"
 
 HostDbg dbg;   // the debug env vars, read once at main() entry (field_host.h)
 int g_noPace = 0;            // CT_NOPACE: no 60fps governor / vsync (headless drives)
@@ -566,7 +571,6 @@ static void dbgInit(void) {
   dbg.atbSelShotAt = getenv("CT_ATBSELSHOT_AT");
 }
 
-
 // CT_SHOTS=<prefix> with CT_SHOTS_AT=<f1,f2,...> and/or CT_SHOTS_EVERY=<n>: dump the presented frame, whatever mode
 // drew it, to <prefix>_f<frameNo>.raw (tools/ctlib/fb.py's format). CT_SHOTS_LUMA=1 prints each frame's mean RGB byte;
 // CT_SHOTS_EXIT=1 ends the run after the last CT_SHOTS_AT frame. Called at every SDL present site; docs/DEBUG_SURFACE.md.
@@ -575,13 +579,6 @@ static int g_shotsExit = 0;
 // memmon below reads it, so a byte the program keeps there (the warp's $7F:0000 scratch, FD/EAA6) is sampled as the
 // cartridge's --monitor samples it.
 static const uint8_t* g_memmonStage = NULL;
-// C0/EC60's head, `LDA $0158 / INC A / AND #83FF / STA $0158`: the field frame's wait counts the lead's idle frames. The
-// main loop's call is in the frame loop below; the menu's two field loops (the fade before it, the resume) call it too.
-void fieldWaitEC60(uint8_t* w) {
-  if (!w) return;
-  int c = ((w[BR_FIELD_IDLE_COUNTER] | (w[BR_FIELD_IDLE_COUNTER + 1] << 8)) + 1) & 0x83FF;
-  w[BR_FIELD_IDLE_COUNTER] = (uint8_t)c; w[BR_FIELD_IDLE_COUNTER + 1] = (uint8_t)(c >> 8);
-}
 // CT_DRAW_NEAR=<n>: a frame is painted only when a CT_SHOTS_AT frame is at most n frames ahead (1 always without it).
 static int fieldShotNear(int frameNo) {
   static const char* at = (const char*)1; static int near;
@@ -732,34 +729,6 @@ FILE* mapEditsOpen(void) {
   return f;
 }
 
-// The sequence overlay's common init ($7E:3063, the first JSR of every `JML $C3:0000`), its WRAM half: the stores and
-// fills of 3063 / 3092 / 30BD / 30E9 / 30F6 / 30F9, for the native entries (the title, the credits). It clears $1BF6,
-// whose fade-out bit world 7's `28 00` leaves set (C2/20D1) and the next world's `29 01` tests (C2/2116). $3177's four
-// sound commands are the title's sound model's (title_intro.c, audio.c). disasm/notes/sequence_table.md.
-void seqCommonInitWram(uint8_t* w, uint8_t seq) {
-  if (!w) return;
-  static const uint16_t Z[] = { 0x0380, 0x0381, 0x0390, 0x0392, 0x0394, 0x0391, 0x0393, 0x0395, 0x0396, 0x0388, 0x038D, 0x038C, 0x0366 };
-  w[FR_SEQUENCE_FADE_PERIOD] = 0x04; w[FR_SEQUENCE_FADE_TIMER] = 0x04;
-  for (size_t i = 0; i < sizeof Z / sizeof Z[0]; i++) w[Z[i]] = 0;
-  memset(w + 0x0000, 0, 0x0100);
-  CtDrawListClear();                    // (either clear below takes the field's list page $0E00)
-  if (seq & 0x80) { memset(w + 0x0920, 0, 0x14E0); return; }
-  memset(w + 0x0900, 0, 0x1500);
-  if (!(seq & 0x20)) w[FR_SEQUENCE_SONG] = 0;
-  memset(w + 0x0700, 0xE0, 0x0200);
-  w[0x0013] = 0x00; w[0x0014] = 0x09;
-}
-
-// The $C3 overlay NMI's direct-page counter: C3/08D0 sets D = 0 and every NMI does `REP #20 / INC $08` (C3/090F), a
-// 16-bit frame count the native title/credits machine (title_intro.c) does not keep and the sequences never read. The
-// field does: C3/02DD (the seed) folds $0008 into $0386, so the field's window wipes depend on what the last sequence
-// left there (sequence_table.md sec. 11.13). seqCommonInitWram clears the direct page first, so the count starts at 0.
-void seqNmiCount(void) {
-  uint8_t* w = CtWramSys(fieldWram());
-  unsigned v = ((unsigned)(w[0x08] | (w[0x09] << 8)) + 1u) & 0xFFFF;
-  w[0x08] = (uint8_t)v; w[0x09] = (uint8_t)(v >> 8);
-}
-
 // The new-game 1000 A.D. overworld intro pan. It starts from the capture instant of saves/field_re/start_scene.state (the intro object
 // snapshot and NG_PAN_START); the cutscene's own object scripts then move the camera (C2/066C, C2/0568 -> world.c
 // obScroll): up (Y 331->187), up-left (X 376->312, Y ->112), settle, down-left (X ->264, Y ->192), and at frame
@@ -776,17 +745,11 @@ int g_sheetSeeded = 0;    // the base sheets are seeded once; $2600 then lives i
 // edges in the view's columns, scaled across the wide picture there; and the colour it shows.
 // (g_frameWin.wipeOn / .wipeL / .wipeR / .wipeBd, frame.h)
 
-// C2/03EF + C2/2C93, the world rebuilt after a screen of its own (the time gauge's C2/2665, the world map's C2/25F0);
-// the Black Omen's packets (C2/2D91) are priced apart (owBlackOmenCyc). The cycle counts:
-// disasm/notes/ow_time_gauge.md.
-#ifndef CT_OW_2C93_REST
-#endif
 // The world map's picture (C2/631F: BGMODE 7, OBSEL 63): BG1 the mode-7 plane C2/63DF built, under the mosaic of `$1F`;
 // the markers and the label OBJ; the backdrop CGRAM 0 with the fixed colour added, its blue a line at a time (C2/68F4's
 // ramp). disasm/notes/ow_world_map.md.
 #ifndef OW_MAP_FIXLINE
 #endif
-
 
 // The battle's OBJ palette per pixel (the sprites' colour math, battle_effects.c CtBattleFxObjMath). While the battle compose
 // records it (g_bObjPalMask != NULL), every plot stamps its pixel with the OBJ palette the drawer is plotting with --
@@ -1568,7 +1531,6 @@ void plot(uint8_t* fb, int x, int y, int r, int g, int b) {
 int g_fillBoxOn;
 int g_fillBoxDy;
 
-
 // Position-based sprite priority (C0/9B41 -> $6E/$6F -> $0C00/$0C01): the foot tile sets each sprite half's OAM
 // priority. Top half = prop1&0x40 ($6E, zb bit7), bottom half = prop2&0x40 ($6F, zb bit6); a set flag = that half is
 // OAM priority 3 (in front of the foreground), else priority 2.
@@ -1584,31 +1546,13 @@ void footPrio(const Coll* c, int wx, int wy, int* topF, int* botF) {
   *botF = (c->zb[i] & 0x40) ? 1 : 0;                       // prop2&0x40 ($6F -> $0C01, bottom half)
 }
 
-
-// The mode-3 open prelude: C2/8096, the five mailbox commands the shell posts before any screen appears (C2/80AA $70,
-// 80B6 $18 id $FF, 80C9 $19, 80D2 $82, 80E5 $83; the table below). None goes through C2/EB03, so none is throttled or
-// arms $0D76. The naming screen opens through the same `JSL $C2:8000`, so both callers use this.
-// disasm/notes/menu_sfx.md. Its place in SPC time: the first store stands 263,564 master cycles past the vblank and the
-// open's frame is two of the SPC's -- menuPreludeSpc runs the lead before the posts and one more frame after.
-// disasm/notes/field_load_cost.md.
-// (MENU_PRELUDE_SPC_LEAD: field_sound.h)
+// The mode-3 open prelude C2/8096 (core/menu/menu_sfx.c menuPreludePosts) in its place in SPC time: the first store stands 263,564
+// master cycles past the vblank and the open's frame is two of the SPC's -- menuPreludeSpc runs the lead before the posts and one
+// more frame after. disasm/notes/field_load_cost.md.
 void menuShellPrelude(uint8_t* m, const char* who) {
   if (!m) return;
-  const struct { uint8_t cmd, id, pan; int wid, wpan; } P[5] = {
-    { 0x70, 0x00, 0x00, 1, 0 },   // C2/80AA-80B2   (STZ $1E01; no pan write)
-    { 0x18, 0xFF, 0x80, 1, 1 },   // C2/80B6-80C5
-    { 0x19, 0xFF, 0x80, 0, 0 },   // C2/80C9-80CE   (operands carried from the post above)
-    { 0x82, 0x01, 0xFF, 1, 1 },   // C2/80D2-80E1
-    { 0x83, 0x01, 0xFF, 0, 0 },   // C2/80E5-80EA   (operands carried)
-  };
   menuPreludeSpc(0);
-  for (int i = 0; i < 5; i++) {
-    m[BR_SOUND_CMD] = P[i].cmd;
-    if (P[i].wid)  m[BR_SOUND_CMD + 1] = P[i].id;
-    if (P[i].wpan) m[BR_SOUND_CMD + 2] = P[i].pan;
-    fieldSoundFlush(m);
-    g_mnSfxPosts++; g_mnSfxEvents++; g_mnSfxSeen = 1;
-  }
+  menuPreludePosts(m);
   menuPreludeSpc(1);
   if (getenv("CT_MENUSFX"))
     printf("menusfx-menu: %s prelude 5 -> 70/00, 18/FF, 19/FF, 82/01, 83/01 (C2/8096, unthrottled)\n", who);
@@ -1666,12 +1610,10 @@ static int fieldOptionsModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
 // (FieldMain, main()'s state: field_main.h)
 static FieldMain g_fieldMain;
 
-// main()'s C0/011B save block and the overworld stash's six blocks, at file scope so the frame loop's blocks
+// main()'s C0/011B save block, at file scope so the frame loop's blocks
 // (fieldWorldFrame) reach them; main() still clears mSave at its start, as before.
 FieldSaveBlock mSave;                   // the C0/011B save block (FieldSaveBlock: field_main.h)
 void fieldMSaveClear(void) { memset(&mSave, 0, sizeof mSave); }   // (main()'s clear at its start, from fieldStateInit)
-const FieldOwStash kOwStash[6] = {
-  { 0x0000, 0x00F0 }, { 0x0700, 0x1700 }, { 0xB000, 0x0508 }, { 0x4000, 0x3000 }, { 0x7200, 0x0C00 }, { 0x7E00, 0x0800 } };
 int16_t arenaD[CAMH * 4]; uint8_t arenaRow[CAMH];   // main() frame loop: the fight's per-row scroll records (D8)
 const int FADE_STEP = 1;   // main(): brightness levels per frame of the fade (see fadeBri there)
 CtTitleIntro titleIntro;   // main(): the title's intro stage (file scope since the loop's blocks moved out, D8)
@@ -1832,6 +1774,8 @@ static void fieldNoMemory(size_t bytes) {
 
 int main(int argc, char** argv) {
   FieldMain* const fm = &g_fieldMain;   // main()'s state (D8): the loop's blocks become functions over it
+  g_ctPlainPost = fieldSoundFlush;
+  g_ctWorldEntered = owWorldEntered;
 #ifdef _OPENMP
   // Let the picture threads sleep between pictures (issue #6). The option pictures (frames between, the internal
   // resolution) use `omp parallel for`; MSVC's runtime keeps its workers spinning after each region, and at one region
@@ -2004,13 +1948,13 @@ int main(int argc, char** argv) {
   if (getenv("CT_OWBOOTSTRAP") && fm->haveWorld) {
     return fieldModeOwBootstrap(fm);   // the CT_OWBOOTSTRAP headless mode (moved out of main() unchanged, D8)
   }
-  if (getenv("CT_OWBOAT_SHOT") && fm->haveWorld && (g_owObjFromCapture = 1) && worldInit(&fm->assets, &fm->wd, 0)) return fieldModeOwBoatShot(fm);   // (moved out of main() unchanged, D8)
+  if (getenv("CT_OWBOAT_SHOT") && fm->haveWorld && (g_owObjFromCapture = 1) && worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, 0)) return fieldModeOwBoatShot(fm);   // (moved out of main() unchanged, D8)
   if (getenv("CT_OWEDGE_TEST") && fm->haveWorld) return fieldModeOwEdgeTest(fm);   // the camera over the map's edges, every world
   // headless check of the boat-ride VM: CT_OWRIDE_TEST=<wram> loads an oracle overworld WRAM
   // (e.g. the ferry .001 state) into the world engine and runs the ambient VM, printing the boat
   // object ($0C30) pc+pos whenever pc advances -- so its scripted sail path can be checked pc-for-pc
   // against the oracle's captured checkpoints. Pure VM test (no camera/render).
-  if (getenv("CT_OWRIDE_TEST") && fm->haveWorld && worldInit(&fm->assets, &fm->wd, 0)) return fieldModeOwRideTest(fm);   // (moved out of main() unchanged, D8)
+  if (getenv("CT_OWRIDE_TEST") && fm->haveWorld && worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, 0)) return fieldModeOwRideTest(fm);   // (moved out of main() unchanged, D8)
   fm->inWorld = 0; fm->worldTick = 0; fm->wtStage = 0;
    fm->haveFlagsBuf = fm->haveFlags;
   if (fm->haveFlags) memcpy(fm->flagsBuf, gmem, 0x200);
@@ -2101,7 +2045,7 @@ int main(int argc, char** argv) {
     fm->coldResetReq = 0; fm->coldResetWhy = "";
     fm->loadAtTop = (fm->fade == 3);                     // the frame began inside a load (the NMI off: C2/851B's reset gate)
     fm->padTap = 0;                                  // the pad buttons this frame's events pressed (field_nmi.c)
-    fm->owEnterReq = 0;                              // C2/3577 -> C2/35E5 this frame: the lead's input frame read A held
+    fm->ow.enterReq = 0;                              // C2/3577 -> C2/35E5 this frame: the lead's input frame read A held
     fm->battleEndReq = 0;                            // F8 this frame = the C1/8357 controller-2 debug instant-end
     fm->loadFadeEntry = 0;                           // this frame is C0/2848's `JSR C0/286C` entry frame (a
                                                      // pipeline frame with no C0/00BF in it -> no VM tick)
@@ -2159,7 +2103,6 @@ int main(int argc, char** argv) {
     if (fm->audio) {
       fieldAudioFrame(fm, &fm->f);   // the frame's sound (moved out of main() unchanged, D8)
     }
-
 
     // --reentertest N: at frame 3 drive a door transition (pendKind=1 -- the same at-black block + camera re-seed as
     // an overworld entry pendKind=3) into scene N, whose own spawn is the arrival (pendX/Y = -1 sentinel). The initial
@@ -2320,7 +2263,7 @@ int main(int argc, char** argv) {
     // C0/19C7-19CE `LDA #05 / JSL C2/8000`: mode 5, screen $07. On the overworld the lead's poll writes `$027C = 9`
     // (C2/3605-3614) and the dispatch C2/23DB sends 9 to C2/251E, whose C2/2545-2552 picks mode 5 for it: the overworld's
     // fade and stash, no C0/011B and no $0407 (menuExchOn 3). menu2_form_screen.md.
-    if (fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->owMainBusy && fm->menuPhase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind) {
+    if (fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->ow.mainBusy && fm->menuPhase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind) {
       fm->menuPhase = 1; fm->menuT = 1; fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;   // (1: the pass before stored the 9)
       CtWorldSpawnVm(fm->s7, 0xC2, 0x2EC1);                    // C2/2522-2527, after that pass
       if (getenv("CT_SHOPTRACE")) printf("exchange: f%d overworld Y ($027C = 9) -> mode 5, screen $07\n", fm->frameNo);
@@ -2764,7 +2707,6 @@ int main(int argc, char** argv) {
     // frame. field_doors_occluders_decisionbox.md.
     if (fm->f.vm) CtSceneHeadLatch(fm->f.vm);                // the same head's $0117 for the tick's exit drain (C0/0C8A)
     g_fieldExitDue = fm->f.vm && fm->mlHead && CtSceneExitDrainDue(fm->f.vm);   // C0/0C8A commits this frame: the loop is left at C0/00A4, before C0/881E
-    fm->c0d3eDirty = 0;
     fieldDoorFrame(fm);   // the door machine C0/0D3E ($0117 bit 4 / $015B).
     // ---- The A press is the box's only in its wait state ($0129 == 7 / $0134 == $FFFF) ----
     // disasm/notes/field_textbox_a_press.md. C0/1AAC (C0/00AA, before the box machine C0/1F87 at 00AD) has one box gate:
@@ -2963,26 +2905,9 @@ int main(int argc, char** argv) {
     // is not running", `ctlLocked` for "the player controller is not running" (C0/881E -> 8A6D -> 9C5C), and no $C3
     // stage: a stage runs instead of the field's main loop. field_exit_scan_guard.md.
     if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody && (fm->dx || fm->dy) && (fm->px != fm->doorFromX || fm->py != fm->doorFromY)) {
-      // 9CAB-9CE3: the step's cell in the exit plane C0/A66B built ($7E:7080, indexed through the map's masks $1D1E/$1D1F),
-      // bit 7 = no exit; the record ($E5, seven bytes) is taken when its x is the cell's x and its y within 3F (9CE5-9CF3),
-      // or else its y is the cell's y (9CDB-9CE1). The compares are against the UNMASKED cell. field_exit_scan_guard.md.
-      { uint8_t* s7x = CtWramSys(fieldWram()); long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-        int ftx = ((int)fm->px) >> 4, fty = ((int)fm->py) >> 4;         // the cell = the high bytes $1801/$1881 ($67 / $69)
-        int msk = s7x ? (s7x[FR_MAP_MASK_X] | (s7x[FR_MAP_MASK_Y] << 8)) : 0;
-        int k = s7x ? s7x[FR_EXIT_PLANE + ((((fty & 0xFF) << 8) | (ftx & 0xFF)) & msk & 0xFFFF)] : 0x80;   // 9CB7 LDA $7E7080,X
-        if (!(k & 0x80) && rom && fm->scene >= 0 && fm->scene <= 511) {                                     // 9CBB BMI ->9D35
-          const long BASE = ROM_EXIT_PTRS;
-          long rec = BASE + (FR(BASE + fm->scene * 2) | (FR(BASE + fm->scene * 2 + 1) << 8)) + (long)k * 7;
-          int rx = FR(rec), ry = FR(rec + 1), take = 0;
-          if (rx == (ftx & 0xFF)) {                                                                 // 9CD3 CMP $67
-            int d = ry - (fty & 0xFF); if (d < 0) d = -d;                                           // 9CE5-9CF0
-            take = d < 0x3F;                                                                        // 9CF1 CMP #3F / BCS
-          } else take = (ry == (fty & 0xFF));                                                       // 9CDB CMP $69
-          // An exit only stages: C0/9CF5-9D29 writes the destination into $0112/$0114/$0116 and raises the $0117 latch.
-          // The drain commits at black and the one handler below (CtScenePollLocChange) reads $0100/$0102/$0104 and
-          // decides field vs overworld for every trigger alike ($0100 >= 0x1F0, C0/0066 LDX $0100 / CPX #01F0).
-          if (take) fieldStageExit(fm->scene, k);
-        } }
+      // An exit only stages: the drain commits at black and the one handler below (CtScenePollLocChange) reads
+      // $0100/$0102/$0104 and decides field vs overworld for every trigger alike ($0100 >= 0x1F0, C0/0066 CPX #01F0).
+      fieldExitScan(CtWramSys(fieldWram()), fm->scene, ((int)fm->px) >> 4, ((int)fm->py) >> 4);
     } }
 
     if (getenv("CT_LOCALDBG") && fm->f.vm) {                 // the intra-frame order probe: the script local
@@ -3024,7 +2949,7 @@ int main(int argc, char** argv) {
     // ...and frozen while an op-0xFF sequence is parked and on the frame its reboot is taken. C0/3FD3-3FE0 is `JSR C0/0B4E
     // / LDX #06FF / TXS / JML $C3:0000`: the field main loop is left for good, and nothing of it (no script, no mover,
     // no pending change's drain) runs again until C0/0000 loads whatever $0100 says.
-    fieldResumeRebuildRun(fm->f.vm);                       // a tail run at once: its WRAM half (fieldBattleResume)
+    fieldResumeRebuildRun(fieldWram(), fm->f.vm, g_sndTraceFrame);                       // a tail run at once: its WRAM half (fieldBattleResume)
     if (fm->battleReturnHold > 0) {                        // C0/000B + C0/0304 after a battle: the VM waits it out
       fm->battleReturnHold--;
       // (under the rule each of these frames is one of the chain's C0/00EB waits: CtSceneReturnWaitFrame, see the ack)
@@ -3035,7 +2960,8 @@ int main(int argc, char** argv) {
           if (--fm->battleReturnStall == 0) CtSceneReturnWaitFrame(fm->f.vm);   // ...but the poll's last, where the segment's wait is
         } else {
           fm->battleReturnWait++;
-          int stall = fieldBattleResume(fm->f.vm, &fm->liveHost, fm->battleReturnWait);   // C0/0304's leg after this C0/00EB (fieldBattleResume)
+          battleObjVramLeave();                            // the fight's OBJ uploads stay in the field's VRAM
+          int stall = fieldBattleResume(fieldWram(), fm->f.vm, fm->liveHost.glb[B7_BATTLE_OUTCOME], fm->battleReturnWait, g_sndTraceFrame);   // C0/0304's leg after this C0/00EB (fieldBattleResume)
           fm->fieldIrqPreFlip = !fieldRuleIfast() && fm->battleReturnWait <= 2;   // C0/0327's and C0/0340's segments: the IRQ first (see the ack)
           if (stall > 0) { fm->battleReturnStall = stall; fm->battleReturnHold += stall; }   // its wait comes after the poll
           else CtSceneReturnWaitFrame(fm->f.vm);
@@ -3216,7 +3142,7 @@ int main(int argc, char** argv) {
       fprintf(stderr, "\n");
     }
     if (fm->f.vm && fm->f.sd) {                              // scripted map tile copies (0xE4/0xE5)
-      int dirty = fm->c0d3eDirty;
+      int dirty = 0;
       const uint8_t* pg = CtSceneMem7E(fm->f.vm);        // the field page: under a fight, the copy C0/0918 left at $7F:2000
       if (fm->battlePhase && g_battleObjSaved) pg = pg + 0x12000 - 0x0920;
       if (fieldPicStream(fm->f.sd, pg)) dirty = 1;       // the camera tick's edges, then the VM pass's copies

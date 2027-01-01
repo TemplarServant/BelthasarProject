@@ -57,6 +57,7 @@
 #include "field_scene.h"
 #include "field_ram.h"
 #include "menu_ram.h"
+#include "bank7f_ram.h"
 
 // main()'s frame loop, the block under `if (btDone || fm->frameNo >= fm->selftestFrames - 1)`: moved out unchanged (D8).
 void fieldBattleTestEnd(FieldMain* fm, uint8_t* s, uint8_t* g, int locW, int ackedBack) {
@@ -652,7 +653,7 @@ int fieldModeRenderWram(FieldMain* fm, const char* rw) {
 // main()'s frame loop, the block under `if (getenv("CT_OWBOOTSTRAP") && fm->haveWorld)`: moved out unchanged (D8).
 int fieldModeOwBootstrap(FieldMain* fm) {
   int wid = atoi(getenv("CT_OWBOOTSTRAP"));
-  if (!worldInit(&fm->assets, &fm->wd, wid)) { printf("owboot: world %d did not load\n", wid); return 1; }
+  if (!worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, wid)) { printf("owboot: world %d did not load\n", wid); return 1; }
   memset(fm->wd.wram + OWOBJ_BASE, 0, OWOBJ_END - OWOBJ_BASE);
   uint8_t* B0 = fm->wd.wram + 0x0C30;                     // C2/048A's scan starts at $0C30, not $0B30
   B0[0] = (uint8_t)(OWOBJ_CLASS_VM & 0xFF); B0[1] = (uint8_t)(OWOBJ_CLASS_VM >> 8);
@@ -749,8 +750,8 @@ int fieldModeReturnTest(CtAssets* a) {
       memset(s + FR_BG2_HALF_CAMERA, 0xA5, 0x0BE1 - FR_BG2_HALF_CAMERA);
       memset(s + FR_SCROLL_BOUND_LEFT, 0xA5, 10); memset(s + 0x1D35, 0xA5, 6);
       memset(&h, 0, sizeof h); h.mem = s; h.glb = s + 0x10000;
-      if (way) { fieldBattleResume(vm, &h, -1); fieldResumeRebuildRun(vm); }
-      else for (int stage = 0; stage < 5; stage++) fieldBattleResume(vm, &h, stage);
+      if (way) { fieldBattleResume(fieldWram(), vm, h.glb[B7_BATTLE_OUTCOME], -1, 0); fieldResumeRebuildRun(fieldWram(), vm, 0); }
+      else for (int stage = 0; stage < 5; stage++) fieldBattleResume(fieldWram(), vm, h.glb[B7_BATTLE_OUTCOME], stage, 0);
       memcpy(end[way], s, CT_WRAM_SIZE);
       CtSceneFree(vm);
     }

@@ -42,14 +42,16 @@
 #include "move.h"        // CtPlayerAnimSelect, the lead's facing/anim (C0/9E84)
 #include "world.h"       // the overworld engine
 #include "field_window.h"
-#include "field_sfx.h"
+#include "menu_sfx.h"
+#include "door_chest.h"
+#include "timing_rule.h"
 #include "field_collide.h"
 #include "field_sprite.h"
 #include "field_tilecopy.h"
 #include "field_load.h"
 #include "field_battle.h"
 #include "field_pad.h"
-#include "field_menubuf.h"
+#include "menu_tilebuf.h"
 #include "field_lock.h"
 #include "field_main.h"
 #include "tables/ct_charbase.h"

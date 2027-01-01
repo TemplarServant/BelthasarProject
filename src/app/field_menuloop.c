@@ -47,16 +47,18 @@
 #include "tables/ct_ng_pan.h"      // new-game pan: start camera and length
 #include "world.h"       // the overworld engine
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
-#include "field_treasure.h"
+#include "treasure.h"
 #include "field_window.h"
-#include "field_sfx.h"
+#include "menu_sfx.h"
+#include "door_chest.h"
+#include "timing_rule.h"
 #include "field_collide.h"
 #include "field_sprite.h"
 #include "field_tilecopy.h"
 #include "field_load.h"
 #include "field_battle.h"
 #include "field_pad.h"
-#include "field_menubuf.h"
+#include "menu_tilebuf.h"
 #include "field_lock.h"
 #include "field_main.h"
 #include "field_menu.h"
@@ -68,6 +70,7 @@
 #include "menu_ram.h"
 #include "battle_ram.h"
 #include "world_ram.h"
+#include "field_winrom.h"
 
 // main()'s frame loop, the block under `if (getenv("CT_MENUSFX_COUNT"))`: moved out unchanged (D8).
 void fieldMenuSfxCount(FieldMain* fm) {
@@ -340,14 +343,14 @@ void fieldPendingFrame(FieldMain* fm) {
       // `$4B`: C2/0346 waits for the NEXT change, so the main loop's first look at `$1BEC` (C2/23EF) follows the
       // second NMI, and a request the first pass staged (the Epoch's `86`, C2/4387) is overwritten unposted by the
       // second pass's own (the world's song `10`, C2/18F9) -- the ROM's C2/0454 rule (owNmiOffFrames' *early).
-      fm->owEntryEarly = ct_nmi_wait_frames(owW) == (int)(owW / 346886L);
+      fm->ow.entryEarly = ct_nmi_wait_frames(owW) == (int)(owW / 346886L);
       if (getenv("CT_LOADCOST")) printf("loadwalk: world NMI at C2/23CC %s (%ld into its frame)\n",
-                                        fm->owEntryEarly ? "taken at once" : "at the next vblank", owW % 346886L);
+                                        fm->ow.entryEarly ? "taken at once" : "at the next vblank", owW % 346886L);
       if (getenv("CT_LOADCOST")) printf("loadwalk: world %d -- %ld cycles, %d packet(s), cells %02X/%02X %02X/%02X\n",
                                         fm->haveWorld ? fm->wd.world : 0, owW, owN, e3[0], e7[0], e3[1], e7[1]);
     } else {
       if (getenv("CT_LOADCOST")) printf("loadwalk: world %d -- NOT WALKED: %s\n", fm->haveWorld ? fm->wd.world : 0, owWhy ? owWhy : "?");
-      fm->owEntryEarly = 0;
+      fm->ow.entryEarly = 0;
       lcCyc = ct_lz_world_cost(rimg, (size_t)rl, fm->haveWorld ? fm->wd.world : 0, &owN) + CT_OW_LOAD_REST + owBlackOmenCyc(&fm->wd);
       fm->loadHold = (int)((lcCyc + CT_LOAD_FRAME_CYCLES - 1) / CT_LOAD_FRAME_CYCLES);
       // Under the rule (NMI-on work never costs frames) the window's last frame is not the load's: C2/23CC turns
@@ -362,7 +365,7 @@ void fieldPendingFrame(FieldMain* fm) {
   // load the walk refuses, and the world, keep the one-iteration-late accounting, with the object/script load
   // (C0/0A14, 56D4, B192, 56A6, 28AA) unpriced: field_load_cost.md sections 7 and 9.
 
-  fm->owEnterCd = 20; fm->pendKind = 0; fm->loadFadeF0 = fm->frameNo;
+  fm->ow.enterCd = 20; fm->pendKind = 0; fm->loadFadeF0 = fm->frameNo;
   { const uint8_t* lw = CtWramSys(fieldWram());   // 284B `BNE ->2866`, read once, here
     fm->loadRampSkip = (lw && lw[MR_FIELD_LOAD_RAMP_SKIP]) ? 1 : 0; }
   if (hostSyncFree()) fm->loadHold = 0;            // (the free mode: the load's black is the CPU's, not the game's)
@@ -439,8 +442,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
     // ---- The RTL (R): back in the caller (C0/1964 X / C0/0D1C shop / C2/2556 overworld).
     long reloadS1 = -1; const char* reloadS1Why = NULL;    // the C0/0206 run's CPU time (CtSceneSlot1Cycles)
     if (fm->menuStashOw == 0) memcpy(fm->s7 + MR_FIELD_BLOCK, fm->menuStash, 0x14E0);          // C0/01A5 -> C0/0905
-    else if (fm->menuStashOw == 1) { size_t o = 0; for (int k = 0; k < 6; k++) {  // C2/2E72
-           memcpy(fm->s7 + kOwStash[k].at, fm->menuStash + o, kOwStash[k].len); o += kOwStash[k].len; }
+    else if (fm->menuStashOw == 1) { worldStashLoad(fm->s7, fm->menuStash);      // C2/2E72
            worldUploadQueueEmpty(fm->s7);                                       // C2/2560 JSR C2/03EF
            if (fm->haveWorld) { worldReloadMenuScratch(&fm->assets, &fm->wd);   // ...and C2/2C93: its decompressions into WRAM,
              worldReloadVram(&fm->assets, &fm->wd); } }                        // the sheets and palettes (C2/2CC1, the shadow $0920 too)
@@ -457,7 +459,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // $1DF9` puts the wave's switch back. menu_shell_timing.md section 10.
       CtHdmaTableBuild(fm->s7);
       memset(fm->s7 + MR_FIELD_WINDOW_PAGE, 0, 0x100);
-      fieldMapHeaderStage(CtSceneMem7E(fm->f.vm), fm->scene);
+      fieldMapHeaderStage(CtSceneMem7E(fm->f.vm), fm->scene, menuFont ? menuFont + 0x600 : NULL);
       // 01C3 C0/0960 -> C0/6D2F: the location's BG1/BG2 characters DMA'd to VRAM $2000 again, the animated
       // records' slots with them: until each record's next step (FD/E022) the picture shows the tileset's own
       // graphics there. menu_shell_timing.md section 10.
@@ -533,7 +535,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // C0/2824 -> C0/286C's first JSR, C0/28E1: the map came back from C0/A33B with every door closed, and the
       // list (C0/01A5 does not run C0/28AA) opens again each one opened before the menu. (The render's copy of
       // the map was never closed, since the reload does not rebuild it, so this is the WRAM.)
-      fieldDoorListApply("reload", fm->frameNo);
+      fieldDoorListApply(fieldWram(), "reload", fm->frameNo);
       fieldChestPrebumpWram(CtWramSys(fieldWram()), CtWramGlb(fieldWram()), fm->scene, fm->f.C.cw, fm->f.C.ch);   // 0A50 -> A712
       // ...and C0/286C's next leg, `286F JSR C0/0A50`: the camera from the saved arrival tile (C0/74A6 -> C0/7506 /
       // C0/7553 on $0102/$0103, not the camera the menu found: a scripted scroll does not survive the menu), C0/74AC's
@@ -541,9 +543,9 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // location load's entry, the $1D page being as fresh as after one.
       CtSceneLoadCameraEntry(fm->f.vm, fm->s7[MR_FIELD_LEAD_TILE_X], fm->s7[MR_FIELD_LEAD_TILE_Y]);
       fieldEntryTilemapFill(&fm->f, fm->scene);
-      fieldPassObjSlots();                         // C0/2872 JSR C0/6F79
+      fieldPassObjSlots(CtWramSys(fieldWram()));                         // C0/2872 JSR C0/6F79
       CtSceneMenuReloadObjects(fm->f.vm);              // C0/2875-2881: 7155 / E935 / B204 / A7E9 / B0E6 (the list rebuilt)
-      fieldPaletteText(CtWramSys(fieldWram()));    // C0/2887 JSR C0/70E9 (the reload's C0/01C9 was the rows)
+      if (fieldPaletteText(CtWramSys(fieldWram()))) fieldWindowFromRom(CtWramSys(fieldWram()));    // C0/2887 JSR C0/70E9 (the reload's C0/01C9 was the rows)
     }
     if (fm->menuTest && fm->f.vm) {                            // resume-instant fidelity vs the press instant
       mtSnapshot(fm->f.vm, fm->px, fm->py, fm->pz, fm->pfac, &fm->mtPost);
@@ -556,7 +558,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // object.
       #define CT_OW_RETURN_REST 964078L
       long rl = 0, cyc = 0; const uint8_t* rimg = CtBattleRom(&rl);
-      for (int k = 0; k < 6; k++) cyc += (long)kOwStash[k].len * 46;
+      cyc += WORLD_STASH_CYCLES;
       if (rimg) cyc += ct_lz_world_return_cost(rimg, (size_t)rl, fm->haveWorld ? fm->wd.world : 0, NULL);
       cyc += CT_OW_RETURN_REST;
       fm->menuReloadW = (int)((cyc + CT_LOAD_FRAME_CYCLES - 1) / CT_LOAD_FRAME_CYCLES);

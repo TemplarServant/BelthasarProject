@@ -70,7 +70,7 @@ Install on a phone with USB debugging on:
 
 - `android/app/build.gradle` runs the NDK's CMake on the **root** `CMakeLists.txt`. Its `if(ANDROID)` branch includes
   `android/CMakeLists.cmake`, which builds `libSDL2.so` from `third_party/SDL2-src` and `libmain.so` from the same
-  source list as the desktop `Belthasar` (`CT_FIELD_SRC`), plus `src/platform/android.c` and the data-free loader
+  source list as the desktop `Belthasar` (`CT_FIELD_SRC`), plus `src/platform/android.c`, `src/platform/player_files.c` and the data-free loader
   (`src/assets/datapack.c`, `src/tables/tables_storage.c`). The desktop targets are untouched.
 - SDL's Java glue (`org.libsdl.app`) is compiled straight from `third_party/SDL2-src/android-project`.
   `GameActivity` is SDL's activity. `SetupActivity` is the first-run file picker.
@@ -121,7 +121,7 @@ adb pull /sdcard/Android/data/org.belthasar.ct/files/ct_sram.srm
 - **On-screen gamepad** (`src/platform/touchpad.c`): the d-pad bottom left (eight directions; a finger may slide). A/B/X/Y
   bottom right, placed as on the SNES pad. L and R in the top corners, with Select under L and Start under R. A finger
   can slide from one button to the next, and two fingers hold two buttons. The buttons feed the same pad word as the
-  keyboard and a controller (`field.c` `fieldKeyPad`). Their presses give the same edges a controller button gives.
+  keyboard and a controller (`src/app/field_pad.c` `fieldKeyPad`). Their presses give the same edges a controller button gives.
 - **MENU** (under Select) or the phone's **Back** button opens the options (the desktop's F1 overlay). Back closes them
   again. *Controls* has the on-screen gamepad switch, its opacity and its size. They are saved as you change them, in `ct_settings.ini`
   under `[touch]` (`virtual_pad`, `opacity`, `size`).

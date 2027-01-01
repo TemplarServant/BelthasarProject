@@ -47,7 +47,7 @@
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
 #include "ct_owobj.h"        // (the placard is an overworld object)
 #include "field_modes.h"
-#include "field_treasure.h"
+#include "treasure.h"
 #include "field_window.h"
 #include "field_caption.h"
 #include "field_winrom.h"
@@ -57,7 +57,7 @@
 #include "field_load.h"
 #include "field_battle.h"
 #include "field_pad.h"
-#include "field_menubuf.h"
+#include "menu_tilebuf.h"
 #include "field_lock.h"
 #include "field_main.h"
 #include "field_menu.h"
@@ -100,12 +100,12 @@ void fieldStateInit(FieldMain* fm) {
   fm->pLastAf = -1;                 // ...and the assembly frame it drew (the selftest anim signature)
   fm->pLeadHold = 0; fm->pLeadShown = -1; fm->pLeadHoldAf = -1;   // the battle epilogue's $0F01 for the lead, held for the drain
   fm->pRng = 0x2C9E3D1Bu;      // advanced each frame -> the random idle-blink trigger (ROM gates on $FE00[$F8])
-  fm->owExitWait = 0; fm->owExitOff = 0;              // the overworld's state 3 (C2/2402): NMIs left before $0100, and the record
+  fm->ow.exitWait = 0; fm->ow.exitOff = 0;              // the overworld's state 3 (C2/2402): NMIs left before $0100, and the record
   // The world's main loop inside C2/0462's `JSL C7/0004`: the NMIs go on (the object pass, the lead), but `$1BEC` stands
   // at FF (C2/045D), so C2/2ED9 refuses every request (C2/2EDE BMI), and a `$027C` = 3 the pass sets (C2/35E5) is taken up
   // only when the JSL returns. Measured on playthrough leg 72: audio_commands.md.
-  fm->owMainStall = 0; fm->owMainBusy = 0; fm->owExit3Pend = 0;
-  fm->owEnterCd = 0; fm->running = 1; fm->frameNo = fm->vehicleFrameBase;   // the overworld entry debounce (an A press held across an
+  fm->ow.mainStall = 0; fm->ow.mainBusy = 0; fm->ow.exit3Pend = 0;
+  fm->ow.enterCd = 0; fm->running = 1; fm->frameNo = fm->vehicleFrameBase;   // the overworld entry debounce (an A press held across an
   fm->gameOver = 0;                // battle outcome-1 with $2A1F bit5 clear -> the C0/02A0 defeat sequence
   fm->goPhase = 0;                 //   0 = not in it; 1 = (a) awaiting a button edge, world still
                                    //   ticking; 2 = (b) the screen fade, world still ticking
@@ -147,7 +147,7 @@ void fieldStateInit(FieldMain* fm) {
   fm->menuShellS0 = 16;
   fm->menuFrozen = (uint8_t*)malloc((size_t)CAMW * CAMH * 3);   // the image C2/82B6's task kill freezes
   // The caller's RAM, put aside for the menu and put back after it (the menu program owns WRAM while it runs): the field's
-  // C0/011B `$7E:0920-1DFF -> $7F:2000` and C0/01A5 -> C0/0905 the reverse; the overworld's C2/2E23 six blocks (kOwStash)
+  // C0/011B `$7E:0920-1DFF -> $7F:2000` and C0/01A5 -> C0/0905 the reverse; the overworld's C2/2E23 six blocks (worldStashSave)
   // and C2/2E72 the reverse. The copies live here, not at the ROM's $7F addresses: the port keeps the field's event script
   // at $7F:2000 live. menu_shell_timing.md, menu2_overworld_entry.md.
   fm->menuStash = (uint8_t*)malloc(0x60F8);        // the larger of the two: the overworld's six blocks, 0x60F8 bytes
@@ -378,19 +378,19 @@ void fieldStateInit(FieldMain* fm) {
   // seed's `$0119`. playthrough_leg_ledger.md.
   { const char* sl = getenv("CT_SEED_LOADFADE");
     if (sl && *sl == '1' && fm->loadWramPath) { fm->fade = 2; fm->loadRamp = 1; fm->loadFadeF0 = 0; } }
-  fm->owVehicleModule = 0;   // the last overworld frame ran a vehicle's lead module ($027E != 0; world.c obLeadModule)
-  fm->owEventModule = 0;     // ...or an event cell's ($0280 / $0281 != 0: the lead's own row in the pass)
+  fm->ow.vehicleModule = 0;   // the last overworld frame ran a vehicle's lead module ($027E != 0; world.c obLeadModule)
+  fm->ow.eventModule = 0;     // ...or an event cell's ($0280 / $0281 != 0: the lead's own row in the pass)
   // The time gauge's phases ($027C = 8, C2/261D -> C2/6A34, disasm/notes/ow_time_gauge.md): 1 the world fading out (C2:2EC1,
   // 18 NMIs), 2 the NMI-off load (C2/2E23 + C2/6A34's half), 3 the gauge live (its own 18 NMIs, then a check after each),
   // 4 its fade-out (C2:74B3, 18 NMIs), 5 the NMI-off return (C2/2E72 + C2/2C93), 6 the world fading in (C2:2EC4, 17 NMIs).
-  fm->owGaugePh = 0; fm->owGaugeT = 0; fm->owGaugeN = 0; fm->owGaugeEarly = 0; fm->owGaugeTrip = 0;
+  fm->ow.gaugePh = 0; fm->ow.gaugeT = 0; fm->ow.gaugeN = 0; fm->ow.gaugeEarly = 0; fm->ow.gaugeTrip = 0;
   // The world map's phases ($027C = 6, C2/258D -> C2/631F, disasm/notes/ow_world_map.md), the same shape: 1 the world's mosaic
   // and fade (C2:2EC7, 34 NMIs), 2 the NMI-off load (the stash + C2/631F's half), 3 the map live (a check after each NMI),
   // 4 its last 17 NMIs, 5 the NMI-off return (the stash back, C2/03EF, C2/2C93), 6 the world coming back (C2:2ED0, 41 NMIs).
-  fm->owMapPh = 0; fm->owMapT = 0; fm->owMapEarly = 0;
-  fm->owEntryEarly = 0;                                 // the world loader's NMI taken at once (C2/23CC in a vblank)
-  fm->owPassHold = 0;   // frames the overworld stands still inside its pass's inline JSL (world.c obNative)
-  fm->owPassResume = 0;  // ...and the suspended pass resumes on the frame after them
+  fm->ow.mapPh = 0; fm->ow.mapT = 0; fm->ow.mapEarly = 0;
+  fm->ow.entryEarly = 0;                                 // the world loader's NMI taken at once (C2/23CC in a vblank)
+  fm->ow.passHold = 0;   // frames the overworld stands still inside its pass's inline JSL (world.c obNative)
+  fm->ow.passResume = 0;  // ...and the suspended pass resumes on the frame after them
   fm->entrySweepPend = 0;   // C0/286C's C0/B0E6 owed by a location change, made on the entry ramp's first frame (fade 2)
   fm->loadPostTotal = 0;  // the load's object-pass cycles (g_ctLzSpriteCycles) when its scripts' init was done: where its
                            //   queued sound JSLs stand from its end (CtSceneLoadPostCycles)
@@ -488,7 +488,7 @@ void fieldWorldCaptureStart(FieldMain* fm) {
     static uint8_t keepCap[0x20000];
     memcpy(keepCap, hw, sizeof keepCap);
     fieldFree(&fm->f);
-    fm->haveWorld = worldInit(&fm->assets, &fm->wd, wl - 0x1F0);
+    fm->haveWorld = worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, wl - 0x1F0);
     if (fm->haveWorld) {
       g_owCaptureStart = 1; worldEnterAt(&fm->wd, wpx, wpy); g_owCaptureStart = 0;
       memcpy(hw, keepCap, sizeof keepCap);
@@ -754,7 +754,7 @@ int fieldModeOwEdgeTest(FieldMain* fm) {
   for (int id = 0; id < 8; id++) {
     int wf = 0, wo = 0; uint32_t wh = 2166136261u;
     for (int k = 0; k < 5; k++) {
-      if (!worldInit(&fm->assets, &fm->wd, id)) { printf("owedge: world %d does not load\n", id); return 1; }
+      if (!worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, id)) { printf("owedge: world %d does not load\n", id); return 1; }
       worldEnterAt(&fm->wd, 768, 512);
       // (the world's own script sets the layers' registers in its first passes)
       for (int f = 0; f < 40; f++) { CtWorldDrawListReset(fm->wd.wram); CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm);
@@ -844,14 +844,14 @@ void fieldFreshEntry(FieldMain* fm) {
   // over a restored F5 snapshot, whose camera is where the room had scrolled to: the lead's tile rounded put it a tile off. Nor
   // the tilemaps built for that camera, below: the picture is the restored WRAM's map's (fieldMapFromWram), as after F9.
   if (!fm->stateRestored) CtSceneLoadCameraEntry(fm->f.vm, arrTX, arrTY);
-  fieldDoorListApply("load", g_sndTraceFrame);         // C0/286C's first JSR (the list C0/28AA just emptied)
-  fieldPaletteText(CtWramSys(fieldWram()));            // C0/2887 JSR C0/70E9: the text palette and the page copy
+  fieldDoorListApply(fieldWram(), "load", g_sndTraceFrame);         // C0/286C's first JSR (the list C0/28AA just emptied)
+  if (fieldPaletteText(CtWramSys(fieldWram()))) fieldWindowFromRom(CtWramSys(fieldWram()));            // C0/2887 JSR C0/70E9: the text palette and the page copy
   fieldChestPrebumpWram(CtWramSys(fieldWram()), CtWramGlb(fieldWram()), fm->scene, fm->f.C.cw, fm->f.C.ch);   // ...then 0A50 -> A712
   if (fm->stateRestored) g_fieldVramFillPending = 0;
   else fieldEntryTilemapFill(&fm->f, fm->scene);               // C0/0A73-0AC0: the entry builds the tilemaps and DMAs them
                                                       //   clamp((arrTile-8)*16, mask), 16-aligned. The
                                                       //   arrival tile = the spawn tile (foot = tile*16+8/+16).
-  fieldPassObjSlots();                                 // C0/2872 JSR C0/6F79
+  fieldPassObjSlots(CtWramSys(fieldWram()));                                 // C0/2872 JSR C0/6F79
   // C0/2881 -> C0/B0E6, needs both of the above. Not over a restored F5 snapshot: the sweep is a location load's, and the
   // snapshot already holds what it wrote ($0F00, the slots, the animation timers) as the frame it was taken left them.
   if (!fm->stateRestored) CtScenePalSweepEntry(fm->f.vm);

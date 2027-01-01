@@ -18,7 +18,6 @@ void CtBuildFieldOAM(const uint8_t* ram, uint8_t* oamMain, uint8_t* oamHigh,
 // Compute a sprite object's on-screen coords (the $0A00 / $0A80 that the OAM build consumes) from
 // its actor world position ($1800 / $1880, sub-pixel) minus the camera, where the camera origin
 // is (scroll $1D0A / $1D0E) * 8 + (fine scroll $1D87 / $1D89). C0/AB45..ABA1. Results are 9-bit ($0..$1FF).
-void CtActorScreenCoords(const uint8_t* ram, int idx, int* outScreenX, int* outScreenY);
 
 // One OBJ tile of a sprite's assembly: the position offsets + the OAM tile/attr.
 typedef struct { int16_t xoff; int8_t yoff; uint8_t tile; uint8_t attr; } CtObjTile;

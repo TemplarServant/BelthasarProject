@@ -99,17 +99,19 @@ mechanism that is gone.
 
 ## Still open
 
-On 2026-12-13, 23 of the suite's 1314 checks declare no mutation: the ten named in the next paragraph and
+On 2027-01-01, 33 of the suite's 1664 checks declare no mutation: the ten named in the next paragraph and
 tables-pack-inside-assets-identical, field-battleloop-gato, battle-gato-death-skips-the-death-routine-no-sound,
 battle-naga-ettes-walk-as-the-cartridge-through-their-turns, battle-flame-toss-band-vs-rule-cartridge,
 field-savepoint-a-opens-the-save-screen-vs-rule-cartridge, field-organ-door-opens-live,
 field-battle-hud-name-after-victory, attract-title-tick-with-its-pendulum-vs-cartridge,
 battle-tech-life-revives-a-dead-ally-vs-rule-cartridge, battle-tech-life2-revives-a-dead-ally-vs-rule-cartridge,
-audio-cmd-30-3f-71-poster-census and charm-arm-physical-headers-census. And the STALE mutations are back:
-`python tools/mutation_retarget.py --cross-file` (2026-12-13, nothing written) lists 544 stale edits in 382 checks --
-196 it can re-target (8 of them into another file) and 348 for a person -- the code has moved since the last re-targeting
-(2026-11-03, commits 21e3eaa and 1e8acce). Until they are re-targeted and run with `--mutate`, those checks are not proven to
-grade what their mutations name.
+audio-cmd-30-3f-71-poster-census, charm-arm-physical-headers-census, field-draw-list-rebuilds-the-oam-mirror-over-the-attract,
+field-sprite-ids-in-a-fight, art-pack-in-fights, field-picture-an-item-is-not-the-swing-vs-cartridge,
+seq-frames-between-entry4-in-the-port, seq-frames-between-entry7-in-the-port,
+field-circle-window-from-its-intent-in-every-location, curtain-from-its-intent-in-every-location,
+field-quad-window-from-its-intent-for-every-script and field-quad-window-from-its-intent-in-every-location.
+No mutation is STALE: `python tools/mutation_retarget.py --cross-file` lists 0 (2027-01-01), and the check
+every-mutation-names-one-place keeps it so.
 
 What this audit left open (2026-10-24):
 

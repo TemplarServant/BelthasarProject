@@ -10,6 +10,7 @@
 #include "frame.h"
 #include "hdraster.h"
 #include "ct_vm.h"   // CtScene
+#include "vram_image.h"
 
 typedef struct { int gen, ai, frame, delay, loops, lastFacing, half; } AnimPlay;
 typedef struct { const uint8_t* base; int W, H, camX, camY, cw, ch;   // (W x H: the map, which wraps)
@@ -23,8 +24,6 @@ static inline CtStencilSrc ctFrameMapStencil(const CtFrameMap* m) {
 extern uint8_t g_bootOam[0x220];
 extern uint16_t g_bootVram[0x8000];
 extern int g_bootHave;
-extern uint8_t g_lowKnown[0x1000];
-extern uint8_t g_bg3CharKnown[CT_BG3_CHAR_WORDS];
 extern int g_bootSheetDone;
 extern const uint8_t* g_ctRingLowKnown;          // (scene.c's: the ring reads g_lowKnown through it)
 
@@ -40,8 +39,6 @@ int fieldSpriteLow(const CtFrameWindows* fw, const CtStencilSrc* sten, int px, i
 int drawSprite(CtAssets* a, uint8_t* fb, uint8_t* idx, uint8_t* pal, int spr, int af, int sx, int sy,
                uint8_t* front, int topPrio, int botPrio, uint8_t* allMask, const uint8_t* shadowRow, const CtStencilSrc* sten,
                const CtFrameWindows* fw);
-void fieldLowKnown(int lo, int n, int known);
-void fieldCharsKnown(int known);                  // both character ranges, $1000-$1FFF and $5000-$5FFF
 void fieldBootObjSheet(const uint8_t* s);
 void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, const uint16_t* vramOv,
                         const uint8_t* cgramOv, int boot);

@@ -47,14 +47,16 @@
 #include "player.h"      // CtPlayerControl, input -> velocity (C0/881E)
 #include "world.h"       // the overworld engine
 #include "field_window.h"
-#include "field_sfx.h"
+#include "menu_sfx.h"
+#include "door_chest.h"
+#include "timing_rule.h"
 #include "field_collide.h"
 #include "field_sprite.h"
 #include "field_tilecopy.h"
 #include "field_load.h"
 #include "field_battle.h"
 #include "field_pad.h"
-#include "field_menubuf.h"
+#include "menu_tilebuf.h"
 #include "field_lock.h"
 #include "field_main.h"
 #include "field_menu.h"
@@ -75,6 +77,7 @@
 #include "field_snapshot.h"   // F5 / F9
 #include "battle_ram.h"
 #include "menu_ram.h"
+#include "bank7f_ram.h"
 
 // CT_POKEWRAM_LIST="N:ADDR=HH,...[;M:ADDR=HH,...]": WRAM bytes written on frame N, on the field and on the overworld
 // (before the pass, as ct.exe's PEEK_POKE_AT writes them before the frame runs). docs/DEBUG_SURFACE.md.
@@ -124,7 +127,8 @@ void fieldBattleFrame(FieldMain* fm) {
         if (bs) { fm->pLeadShown = bs[0x0F01 + (bs[FV_PARTY_LEAD] & 0x7E)]; fm->pLeadHold = 1; fm->pLeadHoldAf = -1; fm->pPlay.delay = 0; } }   //   and C0/08FA STZ $1601,Y
       // C0/0304-038C: under the rule its legs run on the chain's waits (the hold below, battleReturnWait 1..4);
       // the ack's frame takes C0/A33B. The old clock runs the tail at once.
-      fieldBattleResume(fm->f.vm, &fm->liveHost, fieldRuleNmiOnHold() ? 0 : -1);
+      battleObjVramLeave();                                // the fight's OBJ uploads stay in the field's VRAM
+      fieldBattleResume(fieldWram(), fm->f.vm, fm->liveHost.glb[B7_BATTLE_OUTCOME], fieldRuleNmiOnHold() ? 0 : -1, g_sndTraceFrame);
       // ...and the reload is not free (sequence_table.md 11.10): C0/18C1 -> C0/0283 -> C0/0304 (C0/A33B, C0/09DD,
       // C0/0A14, C0/56D4, C0/0330, C0/A712 and three C0/00EB). The work is priced on the load's clock
       // (ct_lz_return_cost) plus four counted frames. Not ported on this (non-rule) path: the camera steps of the
@@ -468,10 +472,10 @@ static const char* fieldFrameOwner(const FieldMain* fm) {
   if (fm->gwPhase || (fm->f.vm && CtSceneGateWarp(fm->f.vm) >= 0)) return "gate";
   if (fm->fade || fm->pendKind || fm->coldResetHold || fm->loadFadeEntry || fm->inLoadFade) return "transition";
   if (fm->inWorld) {
-    if (fm->owGaugePh) return "time gauge";
-    if (fm->owMapPh) return "map";
-    if (fm->owExitWait || fm->owExit3Pend) return "transition";
-    if (fm->owMainStall > 0 || fm->owPassHold > 0 || fm->owPassResume) return kF9Loading;   // (a post's JSL, the world's side)
+    if (fm->ow.gaugePh) return "time gauge";
+    if (fm->ow.mapPh) return "map";
+    if (fm->ow.exitWait || fm->ow.exit3Pend) return "transition";
+    if (fm->ow.mainStall > 0 || fm->ow.passHold > 0 || fm->ow.passResume) return kF9Loading;   // (a post's JSL, the world's side)
     const int state = fm->wd.wram ? fm->wd.wram[MR_WORLD_LOOP_STATE] : 1;   // $027C: 1 free, 0 a scripted pan, 7 a vehicle's trip
     return state == 2 || state == 3 ? "transition" : state == 5 || state == 9 ? "menu" : state == 6 ? "map" : state == 8 ? "time gauge" : NULL;
   }
@@ -874,7 +878,7 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
       // One NMI, in the ROM's order: the vblank hooks latch the shadows this frame renders with,
       // and only then do the tasks run (leaving the next frame's cells behind). So the tick comes
       // before the render, and the render draws the latch.
-      seqNmiCount();                                   // C3/090F INC $08, inside the NMI
+      seqNmiCount(CtWramSys(fieldWram()));                                   // C3/090F INC $08, inside the NMI
       CtTitleIntroTick(&titleIntro);
       fieldDrawPureBegin(fm);
       CtTitleIntroRender(&titleIntro.pic, fb, CAMW, CAMH);
@@ -965,7 +969,7 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
     drewSwing = 1;
     if (fm->seqHold > 0) fm->seqHold--;                         // still inside C3:0000's opening: no NMI, black (fb cleared above)
     else {
-      seqNmiCount();                                   // C3/090F INC $08, inside the NMI
+      seqNmiCount(CtWramSys(fieldWram()));                                   // C3/090F INC $08, inside the NMI
       CtTitleIntroTick(&titleIntro);
       fieldDrawPureBegin(fm);
       CtTitleIntroRender(&titleIntro.pic, fb, CAMW, CAMH);

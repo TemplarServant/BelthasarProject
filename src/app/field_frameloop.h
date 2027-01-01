@@ -7,6 +7,8 @@
 #include "seq_race.h"   // CtRaceIo
 #include "seq_pic.h"   // CtSeqPicRec, CtSeqPicArtFn
 #include "field_main.h"   // FieldMain
+#include "room_map.h"
+#include "stage_init.h"
 
 void fieldPokeList(int frameNo);           // CT_POKEWRAM_LIST (a test hook)
 void fieldBattleFrame(FieldMain* fm);
@@ -33,12 +35,10 @@ extern long g_battleSndFrames;
 void stageWideBegin(int skip, int skipModes, CtSeqPicArtFn art);
 void stageWideEnd(void);
 void stagePicOpen(void);
-void seqNmiCount(void);
 void raceSndDeferredFlush(uint8_t* w);
 CtRaceIo raceIoFor(uint8_t* w);
 void hostTitleDrew(const CtFrameTitle* ti);
 void hostDebugPictures(int n);
 void footPrio(const Coll* c, int wx, int wy, int* topF, int* botF);
-void fieldWaitEC60(uint8_t* w);
 void fieldBattleSndPost(CtAudio* a, uint8_t* bs, const char* site, int entry);
 #endif

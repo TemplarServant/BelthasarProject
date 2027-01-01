@@ -109,10 +109,10 @@ In both cases the save's SHA-256 is the same after the first start, its slots lo
 Android try each file the app takes (`ct_assets.dat`, `ct_wide.dat`, `ct_sram.srm`), in the version of this release.
 
 The Steam margins' file has a format version of its own (`CTWD`, the number in `src/mods/widext.c` and `tools/steam_wide.py`; 4
-from 0.36.0 to 0.39.0). With the same number an old `ct_wide.dat` goes on working and nothing is asked. With another one the
-desktop game opens without the margins and leaves the file alone: *Steam margins* is greyed in F1, and nothing says that the
-file is an older version's. Only a new setup, on a computer with the Steam copy, writes it again. The Android picker checks
-the number on its own (`SetupActivity.java`), so a change of the number is made in the three places together, and the release
+since 0.36.0). With the same number an old `ct_wide.dat` goes on working and nothing is asked. With another one the
+desktop game opens without the margins and leaves the file alone: *Steam margins* is greyed in F1, and, when the option and the widescreen were on,
+the game says once at the start that another version made the file. Only a new setup, on a computer with the Steam copy, writes it again. The Android picker checks
+the number on its own (`src/platform/player_files.c`), so a change of the number is made in the three places together, and the release
 notes say it.
 
 Write in the release's record which systems ran it, on which files. A system it did not run on is a reason not to publish.
@@ -140,7 +140,7 @@ On Linux the Python is the player's `python3` unless `--python DIR` names one to
 - text files as in the public tree's scan (their arrays, hex dumps, base64 ...), the kit's known exceptions included
   (`KNOWN_OK`, matched under `setup/kit/` too);
 - binaries -- the executables -- are not findings by themselves; their bytes are searched against an index of the
-  corpora (every 16th window), which finds any run of 40 bytes or more they share with the ROM or `ct_assets.dat`;
+  corpora (every 16th window), which finds any run of 39 bytes or more they share with the ROM or `ct_assets.dat`;
 - windows that are structure, not content, never count: one value repeated, a ramp (`00 01 02 ..`), a word ramp
   (`00 00 01 00 ..`), bit masks (`80 40 20 ..`), two such pieces end to end (a padding run, then a ramp:
   `00 00 .. 00 01 02 ..`, found in the Linux `ct` against `ct_assets.dat`) -- identity, index and bit tables any
@@ -175,9 +175,9 @@ columns of a struct, against the ROM and the decompressed data) found these in t
 | `C3/09D9`, 16 bytes | `src/core/stages/seq_racepic.c` `tab09D9` | the order of the bit planes |
 | `C0/FF20`, 16 bytes | `src/core/room/move.c` `kMask` | bit masks, set and clear |
 | `C2/055C`, 12 bytes | `src/core/world/world.c` `BASES` | six WRAM addresses |
-| `C2/2D13`-`C2/2D29` | `src/app/host_world.c` `grey` | four colours, each the operand of an instruction |
+| `C2/2D13`-`C2/2D29` | `src/core/world/world_load.c` `grey` | four colours, each the operand of an instruction |
 | `FF/F82E` | `src/core/menu/menu.c` `kNine` | the operands of nine `TSB`s |
-| `C0/29F7` | `src/app/field_winrom.c` `fieldWin29F7` | the window frame's tiles, each the operand of an `LDA` |
+| `C0/29F7` | `src/core/room/window_map.c` `fieldWin29F7` | the window frame's tiles, each the operand of an `LDA` |
 | `C2/8555` | `src/core/room/player.c` `MASK` | the WRAM addresses its instructions read |
 | `$7E:5654` | `src/core/stages/seq_endingpic.c`, `src/core/stages/seq_entry4pic.c` | the PPU registers its instructions write, in order |
 

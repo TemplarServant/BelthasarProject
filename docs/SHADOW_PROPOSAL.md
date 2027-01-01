@@ -1,18 +1,19 @@
 # Shadow mode: routine-level validation against the oracle (proposal)
 
 > **Status (2026-12-13): built and in use; no phase work since 2026-10-13.** `ct.exe --shadow` (src/verify/ct_shadow.c) and
-> its suite checks `shadow-attract`, `shadow-route-magus-fight` and `shadow-route-menu-items-equip` run today. The "as
+> its suite checks `shadow-attract`, `shadow-route-magus-fight`, `shadow-route-menu-items-equip` and
+> `shadow-route-new-game-plus` run today. The "as
 > built" sections below record what was done (S0, S1, S2's two routes, S3's watch and census, S4's first mirror); the
 > save load FF/FAA3 is registered, Equip's apply C2/9CC1 is not. The counts on this page are those of 2026-10; the
 > suite's current numbers are in [TESTING_OVERVIEW.md](TESTING_OVERVIEW.md#current-numbers).
 
 ## S0, as built
 
-- `src/verify/ct_shadow.c` / `.h`: the registry (`k_entries`), the entry/return/nesting/interrupt logic, the compare and the
+- `src/verify/ct_shadow.c` / `.h`: the registry (`k_fixed`, with the VM's and the AI's rows added in `s_entries`), the entry/return/nesting/interrupt logic, the compare and the
   report. The oracle's CPU gets a second pair of hooks (`g_cpuShadowOpHook`, `g_cpuShadowIntHook`, `snes/cpu.c`) called
   after the logical mode's own, so neither owns the other's slot.
 - `ct.exe --shadow [--frames N] [--loadstate S] [--btnscript B] [--dump PREFIX]` (docs/DEBUG_SURFACE.md).
-- The suite check `shadow-attract-af22` (docs/TESTING.md): the attract demo from power-on under the logical rule makes 92
+- The suite check `shadow-attract-af22` (today `shadow-attract`, docs/TESTING.md): the attract demo from power-on under the logical rule makes 92
   calls to C1/AF22 (from frame 3991); all 92 match `battleRngBase`, 0 interrupted, 0 exits, 0 skipped, deterministic
   across runs. Three declared mutations are all killed: the cursor's `INC $26` (84 of 92 calls red, the first at
   7E:0026), the draw in A, and X's high byte.
@@ -26,7 +27,7 @@
 
 Today a C routine is graded three ways:
 
-- `--vmdiff` / `CT_FIELDLOCK`: one frame at a time, a few fields per object (`src/verify/main.c:306-750`).
+- `--vmdiff` / `CT_FIELDLOCK`: one frame at a time, a few fields per object (`runVmDiff`, `src/verify/harness_vm.c`).
 - the `--sweep*` modes (54 of them): one routine at a time, fuzzed offline (`--sweepops`, `--sweeprng`,
   `--sweepaieval`, ...).
 - the regression suite: 822 checks that look for substrings in what a run prints (`tools/regress.py`).
@@ -60,11 +61,11 @@ so a battery save in the Black Omen grades our battle AI there even before our e
 
 | Piece | Where | Use |
 |---|---|---|
-| Per-opcode hook | `g_cpuOpHook`, `snes/cpu.c:85,129` | entry detection (today owned by the logical mode, `snes/snes.c:422,435`) |
-| Interrupt hook | `g_cpuIntHook`, `snes/cpu.c:87,125` | mark a call as interrupted |
-| Return by stack climb | `CtOracleCallRoutine`, `src/verify/ct_cpu_infra.c:162-226` | the same return test |
-| WRAM-pure routine bodies | `CtFieldRunnerOne`, `src/core/room/move.h:129`; the families in `move.h:143-252` | the field VM ops, already shared by the live VM and `--sweepops` |
-| Op → ROM handler table | `OPS[211]`, `src/verify/main.c:4767`; entry convention `main.c:6386-6399` | registry rows for every VM op |
+| Per-opcode hook | `g_cpuOpHook`, `snes/cpu.c:85,134` | entry detection (today owned by the logical mode, `snes/snes.c:437,450`) |
+| Interrupt hook | `g_cpuIntHook`, `snes/cpu.c:87,129` | mark a call as interrupted |
+| Return by stack climb | `CtOracleCallRoutine`, `src/verify/ct_cpu_infra.c:182-235` | the same return test |
+| WRAM-pure routine bodies | `CtFieldRunnerOne`, `src/core/room/move.h:99`; the `CtVm...Family` bodies in the same header | the field VM ops, already shared by the live VM and `--sweepops` |
+| Op → ROM handler table | `g_ctVmOps[216]`, `src/core/room/move.c`; entry convention in `src/verify/harness_sweep_act.c` | registry rows for every VM op |
 | Battle and menu functions on `uint8_t* mem` | `battleRngBase` (C1/AF22), `battleHitCore` (C1/DC64), `aiWalk`/`aiCond`/`aiCommit` (C1/AFD2, C1/B80D, C1/8C3E); `CtMenuInvAdd` (C2/8791), `CtMenuInvRemove` (C2/87D5), `CtMenuEquipApply` (C2/9CC1) | the first rows outside the field |
 | Battery save into the oracle | `CT_ORACLE_SRAM`, `src/verify/ct_cpu_infra.c:33-40` | the starting points for late game |
 | State container | `src/verify/ct_lake_state.c` | a repro state written at the first mismatch |
@@ -114,7 +115,7 @@ A 2 MB bitmap over the 24-bit address space keeps the per-opcode cost to one bit
 
   This is a read of the ROM, not a guess.
 - **Hardware side.** Routines that write VRAM or the APU ports are compared through the sinks the port already
-  has (`g_ctVramSink`, `g_ctApuPort1`, `src/core/room/move.h:105,200`), against the oracle's write log over the call
+  has (`g_ctVramSink`, `g_ctApuPort1`, `src/core/room/move.h:215,69`), against the oracle's write log over the call
   (`CtOracleInstallWriteHook`). That log does not see DMA, so a routine that starts a DMA is compared on the VRAM
   image at its return instead.
 - **Timing is not compared**, in line with the no-emulation rule.
@@ -161,7 +162,7 @@ A 2 MB bitmap over the 24-bit address space keeps the per-opcode cost to one bit
 | S1 (field VM done) | Register what the sweeps already grade: the 211 VM ops through `CtFieldRunnerOne`, C0/ACFD, C1/DC64, the AI walk/conditions/commit, the menu inventory and equip | each one shadowed over the attract demo and the recipe states, and a suite check pinned |
 | S2 (first route done) | Battery saves as inputs, plus the first three routes (a boss fight, a shop, a late-game dungeon) | the suite runs the shadow over them; mismatches become ROADMAP entries |
 | S3 (liveness watch done) | Census and `--shadow-poison` | a ranked list of ungraded routines; every `deadBytes` declaration has evidence |
-| S4 (first mirror removed) | Make the live engine run the registered functions where it still runs its own copy (`step()`'s mirrors in `CtScene`, `src/core/room/ct_vm.c:1675-1764`) | what the shadow proves is what the port runs |
+| S4 (first mirror removed) | Make the live engine run the registered functions where it still runs its own copy (`step()`'s mirrors in `CtScene`, `src/core/room/ct_vm.c`) | what the shadow proves is what the port runs |
 
 ## What it does not do
 

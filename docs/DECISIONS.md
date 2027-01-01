@@ -10,6 +10,14 @@ The binding text of the rules is in [CLAUDE.md](../CLAUDE.md). The timing model 
 
 ---
 
+## 2027-01-01: What version 1.1 is
+
+**Decision (owner).** Version 1.1 is the complete decoupling from the SNES's structure together with the code put in order, and the
+packs -- songs, sound effects, texts and the techs' art -- come in the same version.
+
+**Consequences.** Thirteen steps, each proved by the program playing the same as before it
+([DECOUPLING_PLAN.md](DECOUPLING_PLAN.md#version-11-the-rest-of-it)); the packs are X15 of [ROADMAP.md](ROADMAP.md#4-mods).
+
 ## 2026-12-26: One picture more or less where a room and a fight change places
 
 **Decision (the coordinating session's, under the owner's decision of 2026-10-09 on synchronisation).** Where a fight begins the
@@ -488,7 +496,7 @@ rewrites per-line records. Under the rule the beam holds at line 64 while that s
 line 64 on both sides. On the real cartridge they land about 20 lines lower, which is the CPU-timing class this
 model removes.
 
-**Where.** CLAUDE.md; `snes/snes.c`; `src/core/battle/battle.c` (`battleLineCut`).
+**Where.** CLAUDE.md; `snes/snes.c`; `src/core/battle/battle_effects.c` (`battleLineCut`).
 
 ## 2026-09-27: No exception, the zelda3 model is the rule
 
@@ -598,4 +606,6 @@ register and WRAM init ported and checked against the oracle (`M1`).
 
 ## Decisions waiting for the owner
 
-None at present. The last one settled was the decoupling from the SNES (2026-12-15, above).
+The ones the roadmap names: the extra lines past a room's edge, the aspect list and the menus' layout
+([ROADMAP.md](ROADMAP.md#the-picture-at-any-resolution-x13)), and a simpler model for the cycle prices (D6). The last one settled was the
+scope of version 1.1 (2027-01-01, above).
