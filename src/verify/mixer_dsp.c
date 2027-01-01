@@ -1,5 +1,5 @@
-// sound/mixer_dsp.c -- ct_mixer_from_dsp (mixer_dsp.h).
-#include "sound/mixer_dsp.h"
+// verify/mixer_dsp.c -- ct_mixer_from_dsp (mixer_dsp.h).
+#include "mixer_dsp.h"
 
 #include <string.h>
 

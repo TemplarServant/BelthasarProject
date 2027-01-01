@@ -52,6 +52,7 @@ set(CT_SRC_ROOM
   src/core/room/collision.c
   src/core/room/ct_vm.c
   src/core/room/ct_vm_camera.c
+  src/core/room/ct_vm_seed.c
   src/core/room/ct_vm_follow.c
   src/core/room/ct_vm_frame.c
   src/core/room/ct_vm_mover.c
@@ -200,12 +201,9 @@ set(CT_SRC_AUDIO
   src/sound/coro.c
   src/sound/driver.c
   src/sound/keep_music.c
-  src/sound/lockstep.c
   src/sound/machine.c
   src/sound/mixer.c
-  src/sound/mixer_dsp.c
-  src/sound/timing.c
-  src/sound/timing_build.c)
+  src/sound/timing.c)
 # src/mods: The player's options that go past the cartridge.
 set(CT_SRC_MODS
   src/mods/scene_art.c
@@ -247,7 +245,6 @@ set(CT_SRC_APP
   src/app/field_frames.c
   src/app/field_hd.c
   src/app/field_load.c
-  src/app/field_lock.c
   src/app/field_maphd.c
   src/app/field_menu.c
   src/app/field_menuloop.c
@@ -272,17 +269,39 @@ set(CT_SRC_APP
   src/app/field_worldloop.c
   src/app/host_clock.c
   src/app/host_world.c)
-# src/verify: The rule's CPU infra, the state loader, the stages' PPU reference (docs/DECISIONS.md).
+# src/verify: what compares the port with the cartridge -- the rule's CPU infra, the state loader, the stages' PPU reference, the
+# sound machine's (docs/DECISIONS.md). With snes/, only where CT_REFERENCE is on.
 set(CT_SRC_RULE
   src/verify/ct_cpu_infra.c
   src/verify/ct_lake_state.c
   src/verify/ct_vm_bridge.c
+  src/verify/lockstep.c
+  src/verify/mixer_dsp.c
   src/verify/seq_ppu.c
-  src/verify/seq_xlat.c)
+  src/verify/seq_xlat.c
+  src/verify/sound_reference.c
+  src/verify/timing_build.c)
+# The same beside the game: the lockstep oracle and a seed state's parts (src/app/field_lock.h).
+set(CT_SRC_RULE_HOST src/verify/field_lockstep.c src/verify/field_mapbuild_test.c)
+# CT_REFERENCE: Belthasar with the emulator beside it, for the checks (CT_FIELDLOCK, CT_AUDIO_SEEDSTATE, CT_AUDIO_SPC=ref).
+# The released program is made without: the data-free build's default, and always on Android and the Switch.
+if(CT_DATAFREE)
+  option(CT_REFERENCE "Belthasar: link the reference emulator" OFF)
+else()
+  option(CT_REFERENCE "Belthasar: link the reference emulator" ON)
+endif()
+if(ANDROID OR NINTENDO_SWITCH)
+  set(CT_REFERENCE OFF)
+endif()
 # What ct.exe and the game share, and the game: Belthasar, the Android app (android/CMakeLists.cmake), the Switch's.
 set(CT_SHARED_SRC ${CT_SRC_CORE} ${CT_SRC_ROOM} ${CT_SRC_BATTLE} ${CT_SRC_MENU} ${CT_SRC_WORLD} ${CT_SRC_STAGES}
-                  ${CT_SRC_ASSETS} ${CT_SRC_RENDER} ${CT_SRC_AUDIO} ${CT_SRC_MODS} ${CT_SRC_RULE} ${SNES_SRC})
+                  ${CT_SRC_ASSETS} ${CT_SRC_RENDER} ${CT_SRC_AUDIO} ${CT_SRC_MODS})
 set(CT_FIELD_SRC ${CT_SRC_APP} ${CT_SRC_PLATFORM} ${CT_SRC_RENDER_HOST} ${CT_SRC_MODS_HOST} ${CT_SHARED_SRC})
+if(CT_REFERENCE)
+  list(APPEND CT_FIELD_SRC ${CT_SRC_RULE} ${CT_SRC_RULE_HOST} ${SNES_SRC})
+else()
+  list(APPEND CT_FIELD_SRC src/app/no_reference.c)
+endif()
 # The host's pictures at the options (the title's mode 7 at the internal resolution, the frames between, a stage's
 # wide picture): drawn on every core -- MSVC's /openmp and gcc's -fopenmp below, Android's -fopenmp
 # (android/CMakeLists.cmake). Every file with an `omp parallel for` is here (title_pic.c includes title_intro_mods.c),
@@ -333,7 +352,7 @@ function(ct_copy_sdl_dll tgt)
 endfunction()
 
 add_executable(ct
-  ${CT_SHARED_SRC}
+  ${CT_SHARED_SRC} ${CT_SRC_RULE} ${SNES_SRC}
   src/core/boot.c
   # the harness: main() and its modes (docs/DEBUG_SURFACE.md)
   src/verify/ct_shadow.c
@@ -357,7 +376,7 @@ add_executable(ct
   src/verify/main.c
   src/verify/main_args.c
   # the sound machine's checks: --mixreplay, --mixfuzz, CT_AUDIO_SPC=lockstep
-  src/sound/fuzz.c src/sound/keep_check.c src/sound/mixer_replay.c
+  src/verify/sound_fuzz.c src/verify/keep_check.c src/verify/mixer_replay.c
   # --keepmusic effectfiles: a pack's effects
   src/mods/artfile.c src/mods/effects_export.c src/mods/soundpack.c
   # the ROM's programs translated, the references of --xlatcmp and --hdmafuzz
@@ -436,16 +455,16 @@ if(CT_SDL_INC)
   ct_msvc_defaults(ct_viewer)
   ct_copy_sdl_dll(ct_viewer)
   # Native interactive field: VM scheduler (ct_vm.c) + renderer + sprite compositor + SDL.
-  # Belthasar also links the SOUND system: src/audio/audio.c plays the sound machine in C (src/sound/machine.c), the vendored
-  # SPC700/DSP its reference (CT_AUDIO_SPC=ref / lockstep); the whole vendored core (snes/*.c) is linked for that
-  # and for the files that still reach it (src/verify/seq_ppu.c, the stages' PPU reference; src/verify/ct_cpu_infra.c, the oracle
-  # for field.c's lockstep; src/verify/seq_xlat.c). `snes` goes AFTER `src` on the
-  # include path so an ambiguous name (input.h exists in both) still resolves to the engine's.
+  # The sound machine in C plays (src/audio/audio.c, src/sound/machine.c). With CT_REFERENCE the vendored core and src/verify are
+  # linked beside it; `snes` goes AFTER `src` on the include path.
   # src/core/room/move.c runs live: ct_vm.c drives the ported C0/CAD9 animation tree through it (CtAnimDrainPass,
   # CtAnimDrawPass), the field runner CtFieldRunnerOne (which reaches the object loader CtObjLoad) and
   # most of the VM's op families (CtVm*).
   add_executable(Belthasar ${CT_FIELD_SRC})
-  target_include_directories(Belthasar PRIVATE ${CT_INC} ${CT_SDL_INC} snes)
+  target_include_directories(Belthasar PRIVATE ${CT_INC} ${CT_SDL_INC})
+  if(CT_REFERENCE)
+    target_include_directories(Belthasar PRIVATE snes)
+  endif()
   target_link_libraries(Belthasar ${CT_SDL_LIB})
   target_compile_definitions(Belthasar PRIVATE CT_XLAT_NO_GWARP)   # the gate warp is native (src/core/stages/seq_gwarp.c)
   target_compile_definitions(Belthasar PRIVATE CT_AUDIO_SPC_DEFAULT=1)   # the sound machine in C (src/audio/audio.c; CT_AUDIO_SPC=ref the vendored core)

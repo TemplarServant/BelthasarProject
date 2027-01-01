@@ -1,5 +1,5 @@
-// sound/fuzz.c -- `ct.exe --snddrvfuzz <actions> [seed]`: a constructed command stream for the sound driver's
-// lockstep (sound/lockstep.h), reaching what no game run does.
+// verify/sound_fuzz.c -- `ct.exe --snddrvfuzz <actions> [seed]`: a constructed command stream for the sound driver's
+// lockstep (verify/lockstep.h), reaching what no game run does.
 //
 // The original driver runs on the vendored SPC700 (a CtAudio, its upload from the ROM), the C driver beside it in
 // lockstep. A seeded generator drives the ports as the CPU would: the game's own song loads (CtAudioLoadSong), effect
@@ -13,7 +13,7 @@
 #include <string.h>
 
 #include "audio.h"
-#include "sound/lockstep.h"
+#include "lockstep.h"
 #include "sound/machine.h"
 #include "apu.h"
 #include "dsp.h"

@@ -1,4 +1,4 @@
-// sound/timing_build.c -- SndTimingBuild (timing.h): the per-address cost table of the driver's code, measured on the
+// verify/timing_build.c -- SndTimingBuild (timing.h): the per-address cost table of the driver's code, measured on the
 // vendored SPC700. ct.exe and the tools only (it links snes/spc.c); the game reads the table from the asset container.
 //
 // Each address is taken as an instruction and run alone: once over the image itself with A = X = Y = 0 (the accesses:

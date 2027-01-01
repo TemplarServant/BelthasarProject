@@ -26,7 +26,7 @@ const uint8_t* apu_bootRom(void) { return bootRom; }
 // instruction and per S-DSP write. The PC is the instruction's about to run; the write is the $F3 one.
 void (*g_apuOpHook)(Apu* apu, uint16_t pc) = NULL;
 void (*g_apuDspWriteHook)(Apu* apu, uint8_t adr, uint8_t val) = NULL;
-// The SPC700's own bus reads and writes (src/sound/lockstep.c: the ports, timers and S-DSP reads the driver makes, and
+// The SPC700's own bus reads and writes (src/verify/lockstep.c: the ports, timers and S-DSP reads the driver makes, and
 // what its upload receivers store), NULL unless asked for.
 void (*g_apuReadHook)(Apu* apu, uint16_t adr, uint8_t val) = NULL;
 void (*g_apuWriteHook)(Apu* apu, uint16_t adr, uint8_t val) = NULL;

@@ -26,7 +26,7 @@ option(CT_NX_NXLINK "Send stdout/stderr to nxlink -s instead of latest.log (a de
 set(CT_NX_SRC ${CT_FIELD_SRC})
 list(REMOVE_ITEM CT_NX_SRC src/platform/crash_report.c)
 add_executable(Belthasar ${CT_NX_SRC} src/platform/crash_report_nx.c src/platform/nx.c src/assets/datapack.c src/tables/tables_storage.c)
-target_include_directories(Belthasar PRIVATE ${CT_INC} ${SDL2_INCLUDE_DIRS} snes)
+target_include_directories(Belthasar PRIVATE ${CT_INC} ${SDL2_INCLUDE_DIRS})
 target_compile_definitions(Belthasar PRIVATE CT_DATAFREE)
 target_compile_definitions(Belthasar PRIVATE CT_XLAT_NO_GWARP)        # the gate warp is native (src/core/stages/seq_gwarp.c)
 target_compile_definitions(Belthasar PRIVATE CT_AUDIO_SPC_DEFAULT=1)  # the sound machine in C, as the desktop's

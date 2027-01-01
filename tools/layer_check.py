@@ -20,9 +20,9 @@ A file's layer is the table below; a header is its source's (or the table's). Tw
   RULES   -- an #include that crosses the plan's dependency rules:
              core      may include core and data only;
              data      may include data only;
-             audio     may include audio, core and data, and snes only as the reference SPC (counted);
+             audio     may include audio, core and data;
              render    may not include platform, host or verify;
-             nothing outside verify (and the vendored references in audio) may include snes.
+             nothing outside verify may include snes: the released program has neither (CT_REFERENCE, CMakeLists.txt).
   OFFSETS -- the WRAM addresses written as numbers, per file, outside the verify and snes layers and the tests and
              measurements that live in the host (TESTS), in four forms:
              index     a number as a term of an index: `[0x1D2A]`, `[i + 0x2980]`, `[(0x5E4B + b) & 0xFFFF]`;
@@ -70,10 +70,8 @@ BASELINE = os.path.join(ROOT, 'tools', 'layer_baseline.json')
 FOLDERS = {'core': 'core', 'assets': 'data', 'tables': 'data', 'render': 'render', 'audio': 'audio', 'sound': 'audio',
            'mods': 'mod', 'art': 'mod', 'platform': 'platform', 'app': 'host', 'verify': 'verify'}
 # The ones whose folder does not say it: the three the generated files name by their place (src/data_revision.h,
-# src/datapack.h, src/seq_xlat.h: tools/gen/, whose text the player's data is stamped with), and the sound machine's checks.
-BY_NAME = {'data_revision': 'data', 'datapack': 'data', 'seq_xlat': 'verify',
-           'sound/lockstep': 'verify', 'sound/fuzz': 'verify', 'sound/keep_check': 'verify', 'sound/mixer_replay': 'verify',
-           'sound/mixer_dsp': 'verify', 'sound/timing_build': 'verify'}
+# src/datapack.h, src/seq_xlat.h: tools/gen/, whose text the player's data is stamped with).
+BY_NAME = {'data_revision': 'data', 'datapack': 'data', 'seq_xlat': 'verify'}
 BARE = ('tables', 'sound', 'art')     # included by their path from src/; a source of any other folder by its bare name
 SNES = {'snes', 'ppu', 'apu', 'cpu', 'dma', 'cart', 'spc', 'dsp', 'statehandler'}
 SYSTEM_OK = None   # system headers (<...> and names with no source here) are not layered
@@ -90,11 +88,7 @@ ALLOWED = {
 }
 
 # The crossings that stay, each with its reason (docs/DECOUPLING_PLAN.md, "What stays"). Any other fails, in the baseline or not.
-_CHECK = 'a check against the oracle that lives in the game (CT_FIELDLOCK), compiled for the harness'
-ACCEPTED = {
-    'audio.c': 'CT_AUDIO_SPC=ref / lockstep: the vendored sound processor as a reference, never in a player\'s run',
-    'field_lock.c': _CHECK, 'field_lock.h': _CHECK, 'field_tests.c': _CHECK,
-}
+ACCEPTED = {}
 
 # The files that only draw: every render file and these of the host's. None may name the running game's state; what they draw
 # from is handed to them (frame.h's parts, field_fight.h's copy).

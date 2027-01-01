@@ -135,11 +135,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   // The oracle runs here too, first, as on the field: its input comes from the same fieldPadSerialBits and the
   // same parsed drive, so both machines get the same buttons on the same frame. Nothing here needs a scene: the
   // projections read the host's $7E, which worldInit adopts rather than replaces (`w->wram = keepWram`).
-  if (g_lockOracle) {
-    fieldLockFrame(fm->padSerial,
-                   fm->frameNo, fm->tframes, 1, CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y));
-    CtVmWmaskFramePreW(fieldWram());             // no injection on this side -- see the note below
-  }
+  fieldLockWorldFrame(fm);
   // The world's frame is its NMI (C2/0318-0344): the pad latch (C2/031B), INIDISP = `$1C | $1D` (C2/031F), the draw
   // list and the object pass (C2/032B-0333), the OAM build (C2/0336). None of it runs while the loader's window is held
   // (fade 3, NMITIMEN = 0), nor while its pass stands in an inline JSL (world.c obNative, C2/2F0F: every NMI is

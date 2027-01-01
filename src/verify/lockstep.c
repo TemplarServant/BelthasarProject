@@ -1,4 +1,4 @@
-// sound/lockstep.c -- the sound machine against the original on the vendored SPC700 and S-DSP, instruction by
+// verify/lockstep.c -- the sound machine against the original on the vendored SPC700 and S-DSP, instruction by
 // instruction (lockstep.h).
 //
 // The original's side: four hooks on the vendored core (snes/apu.c) queue what it does (each instruction about to run,
@@ -8,9 +8,9 @@
 // the run's end the queue is empty, both stopped on the same cycle, the ports equal.
 // A mismatch is reported (the events before it on both sides) and the machine rejoins with the original's state at its
 // next $0299, so a run counts every stretch.
-#include "sound/lockstep.h"
+#include "lockstep.h"
 #include "sound/machine.h"
-#include "sound/mixer_dsp.h"
+#include "mixer_dsp.h"
 
 #include <stdio.h>
 #include <stdlib.h>

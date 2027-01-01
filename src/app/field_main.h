@@ -11,7 +11,6 @@
 #include "menu.h"   // CtMenuLoaderPlus
 #include "battle.h"   // CtBattleHost
 #include "field_sprite.h"   // AnimPlay
-typedef struct Snes Snes;   // (the oracle beside the game, a check: field_lock.h)
 #include "audio.h"   // CtAudio
 #include <SDL.h>
 #include "host_world.h"   // World
@@ -104,7 +103,7 @@ typedef struct FieldMain {
   int16_t *audioBuf;
   CtAudio *audio;
   int wramSeeded;
-  Snes *seedSpc;
+  int seedSpc;                             // the state the run was seeded from came with its sound processor
   int ruleSpc;
   int ruleSeeded;
   int powerOn;

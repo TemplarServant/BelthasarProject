@@ -550,7 +550,7 @@ void fieldAudioOpen(FieldMain* fm) {
       // them -- the ROM is then not read for the sound; CT_AUDIO_FROM_ROM=1 takes them from the ROM (the comparison)
       fm->audio = fm->powerOn ? CtAudioInitPowerOn(arom, arl, getenv("CT_AUDIO_FROM_ROM") ? NULL : &fm->assets)
                       : CtAudioInitWith(arom, arl, getenv("CT_AUDIO_FROM_ROM") ? NULL : &fm->assets);
-      if (fm->audio && fm->ruleSeeded) CtAudioSeedFromApu(fm->audio, fm->seedSpc->apu);   // (the rule: the image's own SPC)
+      if (fm->audio && fm->ruleSeeded) fieldSeedStateSound(fm->audio);   // (the rule: the image's own SPC)
       if (fm->audio && CtAudioRuleOn() && !g_ruleAudio) CtAudioSetRuleOff(fm->audio, 1);   // (the rule: not this SPC)
       // --loadstate with the snapshot's SPC beside it (`<state>.apu`, written by F5): the restored WRAM already holds the
       // CPU's side of the APU protocol, so neither the mailbox seed nor the song re-stage below may write over it -- the

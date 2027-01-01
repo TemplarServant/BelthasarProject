@@ -86,33 +86,6 @@
 #include "menu_ram.h"
 #include "treasure.h"
 
-// main()'s frame loop: the lockstep oracle's frame. Moved out unchanged (D8).
-void fieldLockOracleFrame(FieldMain* fm) {
-  if (g_lockOracle && fm->f.vm) {                       // one oracle frame per engine frame
-    fieldLockFrame(fm->padSerial,
-                   fm->frameNo, fm->tframes, 0, -1, -1);
-    const uint8_t* w = g_lockOracle->ram;
-    int L = CtScenePlayerObj(fm->f.vm);
-    if (L >= 0) {                                   // lead sync at the ROM's own phase
-      int lx = L * 2;
-      int ox = g_lockPrevX, oy = g_lockPrevY;
-      g_lockPrevX = w[0x1800 + lx] | (w[0x1801 + lx] << 8);
-      g_lockPrevY = w[0x1880 + lx] | (w[0x1881 + lx] << 8);
-      if (ox < 0) { ox = g_lockPrevX; oy = g_lockPrevY; }
-      fm->lead.px = ox / 16.0; fm->lead.py = oy / 16.0;
-      CtSceneSetActorPosF(fm->f.vm, L, fm->lead.px, fm->lead.py);
-      CtVmWmaskExclude(0x7E1800 + (uint32_t)lx, 2);  // injected -> equal by construction
-      CtVmWmaskExclude(0x7E1880 + (uint32_t)lx, 2);
-    }
-    { uint8_t* ms = CtSceneMem7E(fm->f.vm);              // the camera cells, same argument as --vmdiff
-      if (ms) { ms[FR_CAM_LEFT] = w[FR_CAM_LEFT]; ms[FR_CAM_RIGHT] = w[FR_CAM_RIGHT];
-                ms[FR_CAM_TOP] = w[FR_CAM_TOP]; ms[FR_CAM_BOTTOM] = w[FR_CAM_BOTTOM]; } }
-    CtVmWmaskExclude(0x7E1D0A, 1); CtVmWmaskExclude(0x7E1D0C, 1);
-    CtVmWmaskExclude(0x7E1D0E, 1); CtVmWmaskExclude(0x7E1D10, 1);
-    CtVmWmaskFramePreW(fieldWram());                // after every injection
-  }
-}
-
 // main()'s frame loop: the Confirm press's talk scan (C0/1AAC `LDA $F6 / BIT #80`). Moved out unchanged (D8).
 void fieldTalkFrame(FieldMain* fm) {
   if ((fm->padNew & CT_PAD_CONFIRM) && fm->f.vm && fm->nameId < 0 && !fm->atbGate && !fm->gameOver && fm->mlBody) {  // (talk suppressed while naming / the ATB selector / game-over)

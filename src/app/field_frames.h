@@ -4,7 +4,6 @@
 #define CT_FIELD_FRAMES_H
 #include "field_main.h"   // FieldMain
 
-void fieldLockOracleFrame(FieldMain* fm);
 void fieldTalkFrame(FieldMain* fm);
 void fieldArenaApartFrame(FieldMain* fm, const CtFrameMap* map);
 void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm);

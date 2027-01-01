@@ -2,7 +2,7 @@
 // sound driver (Akao, block 0 of the $C7 upload, ARAM $0200-$1DEE) with its tick, sequencer, events, slides, voices,
 // commands and upload session. The map and each routine's reading: disasm/notes/audio_spc_driver.md (listing:
 // `python tools/spc700dis.py driver --follow 0200 --table 1554:60,1608:60,1680:16,16A0:16,16C0:32,1544:8`).
-// src/sound/lockstep.c compares it against the original on the vendored SPC700, instruction by instruction.
+// src/verify/lockstep.c compares it against the original on the vendored SPC700, instruction by instruction.
 //
 // State: SndDrv::m, in the sound processor's own RAM layout (so the lockstep compares it byte for byte); driver.c names
 // each field it uses (D_ / T_ / P_). The same 64 KB is the S-DSP's memory, given to the mixer by sound/machine.h.

@@ -297,13 +297,13 @@ same routines now run as the sound processor's whole program, compared instructi
   ROM's return address as the site), the status ports, timer 1, the control writes, the upload session. API:
   `SndDrvBoot`, `SndDrvCommand` (the loop's command), `SndDrvTick`, and inside a session `SndDrvUploadHeader` (returns
   the receiver), `SndDrvUploadTick` (`$0415`), `SndDrvUploadReset`; the loader stores the blocks' bytes in the driver's RAM (`SndDrv.m`).
-- The lockstep, `src/sound/lockstep.c` (`CT_SNDDRV_LOCKSTEP=1` on Belthasar or ct.exe, every CtAudio's SPC): the
+- The lockstep, `src/verify/lockstep.c` (`CT_SNDDRV_LOCKSTEP=1` on Belthasar or ct.exe, every CtAudio's SPC): the
   original's inputs logged at its own points (the loop's command, each poll's ports, timer 1, the S-DSP reads, the
   session's headers, receivers, bytes and ticks), replayed into the C driver at each `$02A0`; compared: the S-DSP writes
   in order, the status and control writes (the protocol's own left out), the S-DSP register file, the RAM (the scratch,
   the stack, the I/O and the echo buffer left out). `CT_SNDDRV_LOCKSTEP_OUT=<file>` (`%d` = pid), `CT_SNDDRV_TRACE`,
   `CT_SNDDRV_WATCH=<addr>`. Hooks: `g_apuReadHook` / `g_apuWriteHook` added to snes/apu.c.
-- The fuzz, `src/sound/fuzz.c`: `CT_SNDDRV_LOCKSTEP=1 ct.exe --snddrvfuzz <actions> [seed]` -- constructed songs from
+- The fuzz, `src/verify/sound_fuzz.c`: `CT_SNDDRV_LOCKSTEP=1 ct.exe --snddrvfuzz <actions> [seed]` -- constructed songs from
   all 60 events, random commands, upload sessions of every kind, effects, cold boots (FF F0).
 - Results: the attract (`--scene 433`, 11,200 frames) 34,859 ticks identical; the quick tier's runs (242 processes, these two checks among them) 1,129,203 ticks
   identical; the fuzz (600 actions, seed 2) 122,941 ticks identical, all 60 events, all 29 commands it posts, upload
@@ -402,7 +402,7 @@ own time.
   the tools' reference), `lockstep` (both, compared; the game hears the reference). The S-DSP's debug traces are the
   machine's too (`CT_DSP_KONTRACE`, `CT_DSP_RAWPCM`, `CT_DSP_VOICEMASK`, `CT_DSP_LOG`: one sample count a process).
   `CT_MIXER_CAPTURE` and `CT_SPC_COVERAGE` are the vendored core's: run them with `CT_AUDIO_SPC=ref`.
-- **The lockstep v2** (`src/sound/lockstep.c`, `CT_AUDIO_SPC=lockstep`): the host runs the vendored core, then the machine
+- **The lockstep v2** (`src/verify/lockstep.c`, `CT_AUDIO_SPC=lockstep`): the host runs the vendored core, then the machine
   to the same time; four hooks queue the original's instructions (address, cycle) and accesses (S-DSP writes and reads,
   port and timer reads, port and control writes, the stores into `$1E00-$F15E`; the SPC700's dummy read before a store
   dropped); the machine's trace and observer take them in order, every field equal; at each run's end the same stop, the
@@ -468,7 +468,7 @@ own time.
     give the notes of the songs with no effect, at most 0.18 ms apart, and the console's machine the same samples
     (`--keepmusic instant`); the attract's first 6,500 frames, 22 songs and 18 effects, are the same game
     (`tools/keep_music_cmp.py both`).
-  - Proofs: `ct.exe --keepmusic` (src/sound/keep_check.c): the song under effects = the song with none; 366 starts alone and
+  - Proofs: `ct.exe --keepmusic` (src/verify/keep_check.c): the song under effects = the song with none; 366 starts alone and
     the effects over songs `$3C`, `$10`, `$15`, `$24` = the console's with the song at volume 0. Over `$03` one sample in 1,800
     frames differs, with its echo: when an effect ends the driver writes the song's volume to its voice a sample before the
     next note is keyed (voice 6 volume 13 against 00, the same cycle), and the mod, as the console, plays that sample at it.
