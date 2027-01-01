@@ -60,7 +60,9 @@
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
 #include "treasure.h"
 #include "field_window.h"
-#include "field_sfx.h"
+#include "menu_sfx.h"
+#include "door_chest.h"
+#include "timing_rule.h"
 #include "field_collide.h"
 #include "field_wide.h"
 #include "field_sprite.h"
@@ -620,7 +622,7 @@ void fieldPadFrame(FieldMain* fm) {
     fieldPadNmiDeaf(fm->padSerial);
     if ((stageHears || fm->e5FieldWaits > 0) && (CtJoypadPort(fm->padSerial) == 0x3030 || g_padResetAsk)) g_padSoftReset = 1;
   } else if (jumped || fightDeaf || loadFirst || fm->gwPhase == 3) fieldPadNmiDeaf(fm->padSerial);
-  else fieldPadNmi(fm->padSerial);
+  else fieldPadNmi(CtWramSys(fieldWram()), fm->padSerial);
 }
 
 // main()'s frame loop: C0/2824's end of the field's return from the menu (C0/2842-2844). Moved out unchanged (D8).
@@ -1401,8 +1403,8 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
     const int menuNmi = (fm->menuPhase == 2 && fm->menuShellF >= fm->menuShellS0) || fm->menuPhase == 4;
     // The init chain (C .. C+15) has the NMI off: no latch, and C2/807F-8083 leaves 1 in both repeat counters as it ends, so what
     // is held then repeats at the menu's first latch. (C2/940D's fill cleared $0D18 and $0D19.)
-    if (menuNmi) fieldPadMenuNmi(fm->padSerial, fm->frameNo);
-    else if (fm->menuPhase != 2) fieldPadNmi(fm->padSerial);
+    if (menuNmi) fieldPadMenuNmi(CtWramSys(fieldWram()), fm->padSerial, fieldPad2Serial(fm->frameNo));
+    else if (fm->menuPhase != 2) fieldPadNmi(CtWramSys(fieldWram()), fm->padSerial);
     else if (fm->menuShellF == fm->menuShellS0 - 1) {
       fm->s7[FR_PAD_REPEAT_RELOAD] = fm->s7[FR_PAD_REPEAT_COUNT] = 1;
       fm->s7[MR_FAST_SCROLL_REQ] = fm->s7[MR_PAD_REPEAT_RATE] = 0;

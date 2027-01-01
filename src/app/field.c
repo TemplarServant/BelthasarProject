@@ -77,7 +77,10 @@
 #include "field_modes.h"
 #include "field_window.h"
 #include "field_hd.h"
-#include "field_sfx.h"
+#include "menu_sfx.h"
+#include "plain_post.h"
+#include "door_chest.h"
+#include "timing_rule.h"
 #include "field_caption.h"
 #include "field_collide.h"
 #include "field_wide.h"
@@ -1545,30 +1548,13 @@ void footPrio(const Coll* c, int wx, int wy, int* topF, int* botF) {
   *botF = (c->zb[i] & 0x40) ? 1 : 0;                       // prop2&0x40 ($6F -> $0C01, bottom half)
 }
 
-// The mode-3 open prelude: C2/8096, the five mailbox commands the shell posts before any screen appears (C2/80AA $70,
-// 80B6 $18 id $FF, 80C9 $19, 80D2 $82, 80E5 $83; the table below). None goes through C2/EB03, so none is throttled or
-// arms $0D76. The naming screen opens through the same `JSL $C2:8000`, so both callers use this.
-// disasm/notes/menu_sfx.md. Its place in SPC time: the first store stands 263,564 master cycles past the vblank and the
-// open's frame is two of the SPC's -- menuPreludeSpc runs the lead before the posts and one more frame after.
-// disasm/notes/field_load_cost.md.
-// (MENU_PRELUDE_SPC_LEAD: field_sound.h)
+// The mode-3 open prelude C2/8096 (core/menu/menu_sfx.c menuPreludePosts) in its place in SPC time: the first store stands 263,564
+// master cycles past the vblank and the open's frame is two of the SPC's -- menuPreludeSpc runs the lead before the posts and one
+// more frame after. disasm/notes/field_load_cost.md.
 void menuShellPrelude(uint8_t* m, const char* who) {
   if (!m) return;
-  const struct { uint8_t cmd, id, pan; int wid, wpan; } P[5] = {
-    { 0x70, 0x00, 0x00, 1, 0 },   // C2/80AA-80B2   (STZ $1E01; no pan write)
-    { 0x18, 0xFF, 0x80, 1, 1 },   // C2/80B6-80C5
-    { 0x19, 0xFF, 0x80, 0, 0 },   // C2/80C9-80CE   (operands carried from the post above)
-    { 0x82, 0x01, 0xFF, 1, 1 },   // C2/80D2-80E1
-    { 0x83, 0x01, 0xFF, 0, 0 },   // C2/80E5-80EA   (operands carried)
-  };
   menuPreludeSpc(0);
-  for (int i = 0; i < 5; i++) {
-    m[BR_SOUND_CMD] = P[i].cmd;
-    if (P[i].wid)  m[BR_SOUND_CMD + 1] = P[i].id;
-    if (P[i].wpan) m[BR_SOUND_CMD + 2] = P[i].pan;
-    fieldSoundFlush(m);
-    g_mnSfxPosts++; g_mnSfxEvents++; g_mnSfxSeen = 1;
-  }
+  menuPreludePosts(m);
   menuPreludeSpc(1);
   if (getenv("CT_MENUSFX"))
     printf("menusfx-menu: %s prelude 5 -> 70/00, 18/FF, 19/FF, 82/01, 83/01 (C2/8096, unthrottled)\n", who);
@@ -1792,6 +1778,7 @@ static void fieldNoMemory(size_t bytes) {
 
 int main(int argc, char** argv) {
   FieldMain* const fm = &g_fieldMain;   // main()'s state (D8): the loop's blocks become functions over it
+  g_ctPlainPost = fieldSoundFlush;
 #ifdef _OPENMP
   // Let the picture threads sleep between pictures (issue #6). The option pictures (frames between, the internal
   // resolution) use `omp parallel for`; MSVC's runtime keeps its workers spinning after each region, and at one region

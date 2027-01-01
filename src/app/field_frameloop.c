@@ -47,7 +47,9 @@
 #include "player.h"      // CtPlayerControl, input -> velocity (C0/881E)
 #include "world.h"       // the overworld engine
 #include "field_window.h"
-#include "field_sfx.h"
+#include "menu_sfx.h"
+#include "door_chest.h"
+#include "timing_rule.h"
 #include "field_collide.h"
 #include "field_sprite.h"
 #include "field_tilecopy.h"

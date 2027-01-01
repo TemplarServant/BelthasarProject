@@ -39,7 +39,9 @@
 #include "tables/ct_ng_pan.h"      // new-game pan: start camera and length
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
 #include "field_window.h"
-#include "field_sfx.h"
+#include "menu_sfx.h"
+#include "door_chest.h"
+#include "timing_rule.h"
 #include "field_collide.h"
 #include "field_sprite.h"
 #include "field_tilecopy.h"

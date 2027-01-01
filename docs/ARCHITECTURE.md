@@ -81,6 +81,7 @@ says beside the name what it does and where the cartridge keeps it.
 | File | Role |
 |---|---|
 | `boot.c` | The reset path: native-mode entry and the boot register init. |
+| `plain_post.c` | A sound command the game posts and has served at once: the hook the program with a sound machine sets. |
 | `timing_rule.c` | Which parts of the timing rule are on: its measurement switches, read once. |
 | `vwf.c` | Bank `$C2`'s proportional-text engine (`C2/57DF`, `C2/5823`). |
 
@@ -99,9 +100,11 @@ says beside the name what it does and where the cartridge keeps it.
 | `ct_vm_mover.c` | The live VM's side of the move ops: `moveOp` runs `move.c`'s `CtVmMoverFamily` and refreshes the C mirrors; the facing byte and the call ops' scratch. |
 | `ct_vm_frame.c` | The frame's services around `CtSceneTick` out of `ct_vm.c`: the box machine C0/1F87, the `$0117` bit 5 copy service (C0/1770-188B), C0/21E1's entry 0C (the warp circle's wait), obj0's slot-1 frame and the exit commit. |
 | `move.c` | The mover chain, the object loader, the animation drain (`C0/CA76`), and the graded field-op runner `CtFieldRunnerOne` that `--sweepops` checks. Shared op families are called from both runners. |
+| `door_chest.c` | The room's doors and chests: their sound (`C0/1B90`). |
 | `draw_list.c` | The field's draw list as the draw pass met it (`C0/B271`): whose each OAM entry is. A recording; the drawers read the OAM. |
 | `lead_collide.c` | The lead against the room: the planes of a tile (from WRAM or `CT_ASSET_COLLISION`), the tile fetch, the arrival's tile and the step through the controller `C0/881E` / `C0/8A6D` (`fieldPlayerCollide`). |
 | `collision.c` | Field tile collision and z-planes. |
+| `pad_latch.c` | The controller as the game reads it: the NMI's latch `C2/84D2`, the menu's with the repeat's rate, the one that reads no pad. |
 | `player.c` | The lead's input-to-velocity controller (`C0/881E` and its helpers). |
 | `objslot.c` | The palette-effect record service (`FD/E39C`), one body shared by the field and the battle. |
 | `field_cost.c` | What the field's reload after a menu costs, priced from the ROM's control flow (`C0/01A5`, `C0/286C`). |
@@ -135,6 +138,7 @@ says beside the name what it does and where the cartridge keeps it.
 | File | Role |
 |---|---|
 | `menu.c` | The X-menu screens. `menu_priv.h` declares what it shares with the `menu_*.c` files split out of it. |
+| `menu_sfx.c` | The menus' sounds: the stager `C2/EB03` and its throttle, the open's five commands `C2/8096`, the naming screen's and the in-game menu's posts; the scrollbar seeds and the string slot that go with them. |
 | `menu_shop.c` | The shop (menu mode 2, screen `$0C`): buy, sell, the quantity windows and the equip sub-mode, and the fill of its frame part (`CtMenuShopFill`). |
 | `menu_panel_poses.c` | The members' poses in the panels of the Item and the Tech screens (weak below a part of the HP). |
 | `menu_load.c` | The load screen (menu mode 0, screen `$0E`): the cursor and its graph, and the fill of its frame part (`CtMenuLoaderFill`). |
@@ -253,7 +257,6 @@ says beside the name what it does and where the cartridge keeps it.
 | `field.c` | `Belthasar.exe`: the host. The frame loop (`main()`'s state is one struct, `FieldMain`, and its phases are functions), the field compositor, location loads, the battle and menu hand-offs, the overworld bridge, the sound host, the widescreen and frames-between composition, and the headless drives (`--selftest`, `--battletest`, `--menutest`, `--walkscript`, ...). |
 | `field_modes.c` | `Belthasar`'s headless test modes that run field-side logic without a window (`--menucost` ... `--itemtest`), moved out of `field.c` unchanged. |
 | `field_window.c` | The field's windows as the compositor reads them: the iris window (window 1 on BG1/BG2 and on BG3 from HDMA channel 5's table, C0/21E1's circles) the colour window (window 1 as the colour math's, C0/2409) and the text box's HDMA rows (channels 4 and 6), moved out of `field.c` unchanged. |
-| `field_sfx.c` | The sound effects the host posts: the field's own poster C0/1B90, the menu's stager C2/EB03 and its throttle, the name-entry screen's and the in-game menu's posts and the menu helpers that go with them, moved out of `field.c` unchanged. |
 | `field_caption.c` | The caption plane: BG3 drawn from the VRAM image the endings' staff roll and the captions write through WRAM (`fieldVramSink`, `fieldBg3PlaneRow`), moved out of `field.c` unchanged. |
 | `field_winrom.c` | The field window from the ROM: its tiles and map in the saved colour (C0/6E5C, C0/29F7, C0/2B78) and the field NMI's map uploads, moved out of `field.c` unchanged. |
 | `field_collide.c` | The field's collision: the host's `Field` (the room that is open: its picture, its planes, its bounds) and the walk scripts' dump frame. The rules are `src/core/room/lead_collide.c`'s. |

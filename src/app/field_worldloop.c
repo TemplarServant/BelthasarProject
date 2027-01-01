@@ -482,7 +482,7 @@ void fieldWorldAbandon(FieldMain* fm) {
 void fieldWorldPassFrame(FieldMain* fm, int owLoading, int owResumeFrame) {
 if (!owResumeFrame) {
 fieldPokeList(fm->frameNo);                        // (a test hook: CT_POKEWRAM_LIST)
-fieldPadNmi(fm->padSerial);                        // C2/031B's pad latch: after the compare, before the world's tick
+fieldPadNmi(CtWramSys(fieldWram()), fm->padSerial);                        // C2/031B's pad latch: after the compare, before the world's tick
 CtMenuClockTick(CtWramSys(fieldWram()));       // ...and its third routine, C2/85AE, the play clock (see the field's)
 }
 int wUp = 0, wDown = 0, wLeft = 0, wRight = 0;

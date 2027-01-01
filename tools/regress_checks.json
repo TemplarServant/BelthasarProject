@@ -17672,10 +17672,10 @@
       "timeout_s": 120,
       "exclusive": true,
       "note_pass": "Three toggles on CONSECUTIVE frames -> ONE post, because $0D76 swallows the rest.",
-      "notes": "The selector is the shell's screen $0D now (op C8 C0 -> C0/0CC7 -> C2:8000 mode 3; C2/E1ED routes to C2/E576 when $299F | $71 is zero): under --newgame the op triggers at f13, C at f29, S0 = P at f45, the first call (A dropped) at f46. The drive waits 60 frames. The ATB battle-mode selector's ONLY sound is the row change, and it is the generic menu cursor blip: cmd $18, id $00, pan $80, posted with JSL $C7:0004 -- C2/EB03 verbatim (LDX #18 / STX $1E00 ; STA $1E01 = the id ; LDA #80 / STA $1E02 ; JSL C7:0004). The id comes from C2/EAC2 (`LDA #00 / JSR EB03`), which has 89 call sites across the menus.\nMEASURED on saves/battle_re/atb_vram.state with Up at f6: on the SAME frame the cursor flips ($0054 0->1, writer C2:EA4A), $1E01 becomes 00 (writer C2:EB0B) and $1E02 becomes 80 (writer C2:EB1A). A no-input run of the same length stages nothing, so the sound belongs to the move and not to the screen. A-confirm stages NO sound -- it only writes $2990 (writer C2:E256) -- so this is the selector's one and only sound.\n⭐ THE THROTTLE IS PART OF IT. C2/EB0B `LDA $0D76 / BNE ->EB1E` skips the pan write AND the post while $0D76 is non-zero; an accepted post re-arms it to 3 (C2/EB10) and the menu frame handler decrements it once per frame (C2/845E `LDA $0D76 / BEQ` + C2/8463 `DEC $0D76`). Measured on the oracle: $0D76 reads 3,2,1,0 on the frames after a move. So consecutive-frame moves make ONE sound, not three -- which is what this check's two runs pin.\nTHIS RUN: Three toggles on CONSECUTIVE frames -> ONE post, because $0D76 swallows the rest.\nThe nav is driven headlessly because it had to be: it used to live inside the `!selftest` arm, so the one place on this screen with a ROM sound in it was reachable only by a human and nothing could grade it. A drive script's direction is now taken on its EDGE (the ROM's nav is a press, not a hold), and CT_ATBSELSHOT holds the screen live instead of auto-confirming.\n⚠ THE COUNT IS ONE SUMMARY LINE AT THE END OF THE RUN, not a running tally. A running one printed '1 post(s)' on the first post, and regress `expect` is a SUBSTRING match, so this check FIRST PASSED WITH ITS MUTATION ALIVE -- remove the throttle, get three posts, and '1 post(s)' is still in the output. Same trap as the ENTRY#1/ENTRY#2 tilemap probe. Both numbers on one line make the two outcomes textually disjoint. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/app/field_sfx.c; its find is there verbatim, the same edit.",
+      "notes": "The selector is the shell's screen $0D now (op C8 C0 -> C0/0CC7 -> C2:8000 mode 3; C2/E1ED routes to C2/E576 when $299F | $71 is zero): under --newgame the op triggers at f13, C at f29, S0 = P at f45, the first call (A dropped) at f46. The drive waits 60 frames. The ATB battle-mode selector's ONLY sound is the row change, and it is the generic menu cursor blip: cmd $18, id $00, pan $80, posted with JSL $C7:0004 -- C2/EB03 verbatim (LDX #18 / STX $1E00 ; STA $1E01 = the id ; LDA #80 / STA $1E02 ; JSL C7:0004). The id comes from C2/EAC2 (`LDA #00 / JSR EB03`), which has 89 call sites across the menus.\nMEASURED on saves/battle_re/atb_vram.state with Up at f6: on the SAME frame the cursor flips ($0054 0->1, writer C2:EA4A), $1E01 becomes 00 (writer C2:EB0B) and $1E02 becomes 80 (writer C2:EB1A). A no-input run of the same length stages nothing, so the sound belongs to the move and not to the screen. A-confirm stages NO sound -- it only writes $2990 (writer C2:E256) -- so this is the selector's one and only sound.\n⭐ THE THROTTLE IS PART OF IT. C2/EB0B `LDA $0D76 / BNE ->EB1E` skips the pan write AND the post while $0D76 is non-zero; an accepted post re-arms it to 3 (C2/EB10) and the menu frame handler decrements it once per frame (C2/845E `LDA $0D76 / BEQ` + C2/8463 `DEC $0D76`). Measured on the oracle: $0D76 reads 3,2,1,0 on the frames after a move. So consecutive-frame moves make ONE sound, not three -- which is what this check's two runs pin.\nTHIS RUN: Three toggles on CONSECUTIVE frames -> ONE post, because $0D76 swallows the rest.\nThe nav is driven headlessly because it had to be: it used to live inside the `!selftest` arm, so the one place on this screen with a ROM sound in it was reachable only by a human and nothing could grade it. A drive script's direction is now taken on its EDGE (the ROM's nav is a press, not a hold), and CT_ATBSELSHOT holds the screen live instead of auto-confirming.\n⚠ THE COUNT IS ONE SUMMARY LINE AT THE END OF THE RUN, not a running tally. A running one printed '1 post(s)' on the first post, and regress `expect` is a SUBSTRING match, so this check FIRST PASSED WITH ITS MUTATION ALIVE -- remove the throttle, get three posts, and '1 post(s)' is still in the output. Same trap as the ENTRY#1/ENTRY#2 tilemap probe. Both numbers on one line make the two outcomes textually disjoint. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/core/menu/menu_sfx.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/app/field_sfx.c",
+          "file": "src/core/menu/menu_sfx.c",
           "find": "  if (m[MR_SFX_THROTTLE]) return 0;                            // EB0B/EB0E -- throttled: staged, not posted",
           "replace": "  /* MUT: no throttle */",
           "why": "the C2/EB0B $0D76 throttle is gone, so three consecutive moves post three sounds instead of one"
@@ -17816,10 +17816,10 @@
       "timeout_s": 120,
       "exclusive": true,
       "note_pass": "three moves on CONSECUTIVE frames -> ONE blip; $0D76 swallows the other two",
-      "notes": "The naming is the shell's screen $0D: under --newgame the selector comes first (P f45); the drive confirms it with A at f60 (C2/83CA to f67, C2/E40E, the prompt live from f74) and then runs as before. The name-entry keyboard is sub-state $68=1 of ROM mode-3 screen $0D (screen table C2/8292 index $0D -> sub-state table C2/E1E3), the SAME screen as the ATB selector ($68=2), so it uses the SAME stager C2/EB03 (LDX #18 / STX $1E00 ; STA $1E01 = id ; LDA #80 / STA $1E02 ; JSL $C7:0004) and the SAME $0D76 throttle. Full derivation + oracle measurements: disasm/notes/naming_screen_sfx.md.\nDRIVE: the screen is reached headlessly with --newgame and CT_NAMEAS **UNSET** (CT_NAMEAS auto-confirms and the check would grade NOTHING -- the same trap field-newgame-pan's notes warn about). The ATB selector auto-resolves in selftest, then the naming screen opens live. The drive script's direction is taken on its EDGE (the ROM's nav is a press, not a hold), 'a' = A (type), 'b' = B (backspace), 's' = START (accept).\nFIRST PRESS: on the new-game Crono naming the screen opens in sub-state $68=4, the 'Enter a name, then push the Start Button.' prompt (C2/E209), and the FIRST press of any kind is eaten by it -- with its own blip (C2/E20E). That is why every script here spends an 'a:1' before the real input.\nTHE THROTTLE IS PART OF IT. C2/EB0B `LDA $0D76 / BNE ->EB1E` skips the pan write AND the JSL while $0D76 is non-zero; an accepted post re-arms it to 3 (C2/EB10). The two swallowed events still STAGE $1E00/$1E01 -- which is why they are reported as THROTTLED and counted as events.\nThe count is ONE summary line at the END of the run carrying BOTH numbers (posts / events / silences), never a running tally: regress `expect` is a SUBSTRING match, so a per-post running count lets a check pass with its mutation ALIVE (the trap that made field-atbsel-cursor-sfx-throttled pass green once already). ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/app/field_sfx.c; its find is there verbatim, the same edit.",
+      "notes": "The naming is the shell's screen $0D: under --newgame the selector comes first (P f45); the drive confirms it with A at f60 (C2/83CA to f67, C2/E40E, the prompt live from f74) and then runs as before. The name-entry keyboard is sub-state $68=1 of ROM mode-3 screen $0D (screen table C2/8292 index $0D -> sub-state table C2/E1E3), the SAME screen as the ATB selector ($68=2), so it uses the SAME stager C2/EB03 (LDX #18 / STX $1E00 ; STA $1E01 = id ; LDA #80 / STA $1E02 ; JSL $C7:0004) and the SAME $0D76 throttle. Full derivation + oracle measurements: disasm/notes/naming_screen_sfx.md.\nDRIVE: the screen is reached headlessly with --newgame and CT_NAMEAS **UNSET** (CT_NAMEAS auto-confirms and the check would grade NOTHING -- the same trap field-newgame-pan's notes warn about). The ATB selector auto-resolves in selftest, then the naming screen opens live. The drive script's direction is taken on its EDGE (the ROM's nav is a press, not a hold), 'a' = A (type), 'b' = B (backspace), 's' = START (accept).\nFIRST PRESS: on the new-game Crono naming the screen opens in sub-state $68=4, the 'Enter a name, then push the Start Button.' prompt (C2/E209), and the FIRST press of any kind is eaten by it -- with its own blip (C2/E20E). That is why every script here spends an 'a:1' before the real input.\nTHE THROTTLE IS PART OF IT. C2/EB0B `LDA $0D76 / BNE ->EB1E` skips the pan write AND the JSL while $0D76 is non-zero; an accepted post re-arms it to 3 (C2/EB10). The two swallowed events still STAGE $1E00/$1E01 -- which is why they are reported as THROTTLED and counted as events.\nThe count is ONE summary line at the END of the run carrying BOTH numbers (posts / events / silences), never a running tally: regress `expect` is a SUBSTRING match, so a per-post running count lets a check pass with its mutation ALIVE (the trap that made field-atbsel-cursor-sfx-throttled pass green once already). ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/core/menu/menu_sfx.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/app/field_sfx.c",
+          "file": "src/core/menu/menu_sfx.c",
           "find": "  if (m[MR_SFX_THROTTLE]) return 0;                            // EB0B/EB0E -- throttled: staged, not posted",
           "replace": "  /* MUT: no throttle */",
           "why": "C2/EB0B's $0D76 gate is gone, so three moves on consecutive frames post three sounds instead of one"
@@ -18210,7 +18210,7 @@
       "notes": "The in-game menu is ROM mode-3 screens $00-$06 of the SAME shell the naming screen ($0D) lives in, so the SAME stager C2/EB03 and the SAME $0D76 throttle serve them and fieldMenuSfx IS that stager. Full derivation, per screen and per user action, with oracle measurements: disasm/notes/menu_sfx.md.\nDRIVE: --scene 8 + `m:1` (the X key) opens the menu; u/d/l/r are taken on their EDGE (the ROM's nav is a press, not a hold, so `r:1; r:1` is ONE move -- put a `w:N` between them), 'a' = A, 'b' = B. ⭐ THE DRIVE HAD TO BE BUILT FIRST: --menutest navigates by ASSIGNING menuScreen/menuOpt directly, so it never enters the input branches and could not grade a single one of these sounds. The drive now feeds the same variables the keys feed.\n⭐ THE MENU BLOCK ENDS IN `continue`, so a run that ends with the menu OPEN never reaches the normal `selftest:` summary -- the `menusfx-menu:` state line and the count line are printed from the frame-cap branch instead, and the state line is the liveness half of every check here (it proves WHERE the script actually navigated).\nC0/1958 -> C0/1960 JSL $C2:8000 -> C2/8040 BNE -> C2/8064 -> C2/8068 JSR C2/8096, all in ONE frame: $70/00 (a music RESUME that is normally a NO-OP -- C7/08ED CMP $11 / BEQ exits without touching $2140), $18/FF (stop all SFX), $19 (operands carried), $82/01/FF, $83 (carried). NONE of the five goes through C2/EB03, so none is throttled and none arms $0D76 -- which is why they are staged directly and not through fieldMenuSfx. The 15-frame entry fade BEFORE this is silent: bank $FD holds zero JSL $C7:0004 sites. The ribbon then sits idle without posting anything.\nThe count line carries posts / events / silences together at the END of the run, never a running tally: regress `expect` is a SUBSTRING match, and a per-post count has already let a mutation survive green once in this repo (field-atbsel-cursor-sfx-throttled).",
       "mutations": [
         {
-          "file": "src/app/field.c",
+          "file": "src/core/menu/menu_sfx.c",
           "find": "  for (int i = 0; i < 5; i++) {\n    m[BR_SOUND_CMD] = P[i].cmd;",
           "replace": "  for (int i = 0; i < 4; i++) {   /* MUT: one command short */\n    m[BR_SOUND_CMD] = P[i].cmd;",
           "why": "C2/8096 posts FIVE commands, not four -- dropping the $83 tail changes 5 posts into 4"
@@ -23657,13 +23657,13 @@
           "why": "$F1 instead of $F5: a held direction moves the cursor once and stops"
         },
         {
-          "file": "src/app/field_pad.c",
+          "file": "src/core/room/pad_latch.c",
           "find": "  static const uint8_t period[2] = { 0x05, 0x20 };                      // C2/84D0\n",
           "replace": "  static const uint8_t period[2] = { 0x05, 0x05 };                      /* MUT */\n",
           "why": "C2/84D0 is { 05, 20 }: the first repeat waits 32 frames and only then does it settle to every 5; without the delay the 40 frames run eight steps"
         },
         {
-          "file": "src/app/field_pad.c",
+          "file": "src/core/room/pad_latch.c",
           "find": "m[MR_PAD_REPEAT_RATE] = 0;             // 2849E-284A7: DEC, floor 0\n",
           "replace": "(void)0;   /* MUT */\n",
           "why": "$0D19 steps down on the press itself (C2/84A3), so the period after the first repeat is 5; left at 1, the second repeat comes 32 frames after the first and the strip ends on 6"
@@ -32476,14 +32476,14 @@
       "note_pass": "the ROM's pad bytes $00F0-$00FF equal the cartridge's on every frame of a drive with d-pad and A presses, from the NMI's own routine and in its phase",
       "mutations": [
         {
-          "file": "src/app/field_pad.c",
-          "find": "  if (CtJoypadPoll(CtWramSys(fieldWram()), port)) g_padSoftReset = 1;",
+          "file": "src/core/room/pad_latch.c",
+          "find": "  if (CtJoypadPoll(m, port)) g_padSoftReset = 1;",
           "replace": "  /* MUT: no pad latch at all */",
           "why": "no pad latch at all: the ROM's input bytes stay at the fixture's values and every press differs"
         },
         {
-          "file": "src/app/field_pad.c",
-          "find": "  if (CtJoypadPoll(CtWramSys(fieldWram()), port)) g_padSoftReset = 1;",
+          "file": "src/core/room/pad_latch.c",
+          "find": "  if (CtJoypadPoll(m, port)) g_padSoftReset = 1;",
           "replace": "  if (CtJoypadPoll(CtWramSys(fieldWram()), g_padAutoRead)) g_padSoftReset = 1;   /* MUT: the latch a frame behind */",
           "why": "the latch built one frame behind the host's word: the projection (our WRAM before the tick against the cartridge's after its frame) sees every press a frame late"
         }
@@ -32544,8 +32544,8 @@
           "why": "the second FF 02 finds the title machine at the end of its last exit fade and reboots 16 frames later: no second song post"
         },
         {
-          "file": "src/app/field_pad.c",
-          "find": "  if (CtJoypadPoll(CtWramSys(fieldWram()), port)) g_padSoftReset = 1;",
+          "file": "src/core/room/pad_latch.c",
+          "find": "  if (CtJoypadPoll(m, port)) g_padSoftReset = 1;",
           "replace": "  (void)port;   /* MUT: no joypad poll */",
           "why": "no pad latch: op 0x23 reads $00F0 = 0 and the world script never takes its abort arm"
         }
@@ -32594,8 +32594,8 @@
           "why": "op 0x2D never sees a button: loc 01C plays to its end (01B at f3018)"
         },
         {
-          "file": "src/app/field_pad.c",
-          "find": "  if (CtJoypadPoll(CtWramSys(fieldWram()), port)) g_padSoftReset = 1;",
+          "file": "src/core/room/pad_latch.c",
+          "find": "  if (CtJoypadPoll(m, port)) g_padSoftReset = 1;",
           "replace": "  (void)port;   /* MUT: no joypad poll */",
           "why": "no pad latch: $00F8 stays 0 -- the user's report exactly"
         }
@@ -42954,13 +42954,13 @@
       "note_pass": "an arrow held in the Item list repeats on the cartridge's frames (32, then every 5, every 4 while the list slides), and START held under it moves a row a frame without the slide",
       "mutations": [
         {
-          "file": "src/app/field_pad.c",
+          "file": "src/core/room/pad_latch.c",
           "find": "  m[MR_FAST_SCROLL_REQ] = 0;                                            // 284BB STZ $18\n",
           "replace": "  (void)0;   /* MUT */\n",
           "why": "the request stands for one frame: left set, the list never slides again after START is released"
         },
         {
-          "file": "src/app/field_pad.c",
+          "file": "src/core/room/pad_latch.c",
           "find": "  if (m[MR_FAST_SCROLL_REQ]) m[FR_PAD_REPEAT_RELOAD] = m[FR_PAD_REPEAT_COUNT] = 1;   // 28476-2847F\n",
           "replace": "  (void)0;   /* MUT */\n",
           "why": "C2/8476: START held makes what is held repeat every frame"
@@ -43196,7 +43196,7 @@
       "note_pass": "an arrow held on a Config strip steps it on the cartridge's frames: the press, +32, then every 5",
       "mutations": [
         {
-          "file": "src/app/field_pad.c",
+          "file": "src/core/room/pad_latch.c",
           "find": "  if (!((m[MR_PAD_HELD] & 0xFE) | m[MR_PAD_HELD + 1])) m[MR_PAD_REPEAT_RATE] = 1;",
           "replace": "  if (0) m[MR_PAD_REPEAT_RATE] = 1;   /* MUT */",
           "why": "C2/84AB: with nothing held the rate goes back to 32 frames; without it every press after the first repeats after 5"
@@ -56527,7 +56527,7 @@
           "why": "the window closes and nobody hears the Yes"
         },
         {
-          "file": "src/app/field_pad.c",
+          "file": "src/core/room/pad_latch.c",
           "find": "  if (g_padResetAsk) g_padSoftReset = 1;\n",
           "replace": "  /* MUT: the latch does not take the request */\n",
           "why": "no latch takes the request: only the native stages reset"
@@ -64318,9 +64318,9 @@
       "notes": "tools/playthrough.py port_reboot, on the shortest of the five legs whose party falls on the port's own clock (94, 137h, 139, 158, 159). The leg stays DIFFERENT: on the cartridge's clock it is SAME (playthrough-legs-on-the-cartridges-clock). The frame moves when a change moves a roll or the port's own pace: explain it, it does not re-pin itself.",
       "mutations": [
         {
-          "file": "src/app/field_pad.c",
-          "find": "  if (CtJoypadPoll(CtWramSys(fieldWram()), port)) g_padSoftReset = 1;",
-          "replace": "  if (CtJoypadPoll(CtWramSys(fieldWram()), port) || (port & 0x0080)) g_padSoftReset = 1;   /* MUT */",
+          "file": "src/core/room/pad_latch.c",
+          "find": "  if (CtJoypadPoll(m, port)) g_padSoftReset = 1;",
+          "replace": "  if (CtJoypadPoll(m, port) || (port & 0x0080)) g_padSoftReset = 1;   /* MUT */",
           "why": "the A button resets the machine: a reboot with no fall"
         },
         {
@@ -77171,8 +77171,8 @@
             },
             {
               "file": "src/app/field_flow.c",
-              "find": "    else if (fm->menuPhase != 2) fieldPadNmi(fm->padSerial);\n",
-              "replace": "    else if (1) fieldPadNmi(fm->padSerial);\n"
+              "find": "    else if (fm->menuPhase != 2) fieldPadNmi(CtWramSys(fieldWram()), fm->padSerial);\n",
+              "replace": "    else if (1) fieldPadNmi(CtWramSys(fieldWram()), fm->padSerial);\n"
             }
           ],
           "why": "no NMI, no latch: the init chain and the reload (the latch itself and the look at it: each alone hides the other)"

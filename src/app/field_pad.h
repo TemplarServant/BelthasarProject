@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include "SDL.h"
 #include "settings.h"
+#include "pad_latch.h"
 
 #define PAD_B 0x001
 #define PAD_Y 0x002
@@ -22,13 +23,10 @@
 
 extern const uint16_t PAD_OF_BTN[CT_BTN_COUNT];   // each SNES button's bit in the word above (settings.h's order)
 extern SDL_GameController* g_pad;                 // the player's controller, the first connected (an interactive run only)
-extern uint16_t g_padAutoRead;         // the battle's $4218 | $4219 << 8: the previous frame's controller
-extern uint16_t g_padNow;              // (CT_WS_BATTLE_LEAD=1) this frame's word
-extern int g_padSoftReset;             // C2/851B's soft reset: the latch met L+R+Select+Start alone
-extern int g_padResetAsk;              // the options' "Restart the game" waits for that latch: the frames so far, 0 = not asked
 
 uint16_t fieldStickPad(void);
 uint16_t fieldTouchPad(void);
+uint16_t fieldPad2Serial(int frameNo);   // controller 2, which the menu alone reads
 uint16_t fieldKeyPad(void);
 uint16_t fieldKeyPadOf(SDL_Scancode sc);
 uint16_t fieldPadButtonOf(int button);
@@ -36,9 +34,6 @@ void fieldPadOpen(void);
 int fieldPadEvent(const SDL_Event* e);  // 1 = done with it: a controller came or went, or it is not the player's
 void fieldPadTest(int inOptions);      // CT_VPADS (harness): once per poll, the frame's or the F1 window's
 uint16_t fieldPadSerialBits(int scripted, int dx, int dy, int a, int b, int st, int x, int frameNo);
-void fieldPadNmi(uint16_t serial);
-void fieldPadNmiDeaf(uint16_t serial);
-void fieldPadMenuNmi(uint16_t serial, int frameNo);    // ...under the menu's NMI, which sets the repeat's rate
 
 // field.c's, used here
 extern int g_touchOn;                  // the touch screen drives the pad (touchpad.h)

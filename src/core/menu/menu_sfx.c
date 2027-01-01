@@ -1,13 +1,12 @@
-// The sound effects the host posts (field_sfx.h). Moved out of field.c unchanged (docs/ROADMAP.md D8).
+// menu_sfx.c - the menus' sounds (menu_sfx.h).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
 #include "ct_vm.h"
-#include "audio.h"
 #include "menu.h"
-#include "field_host.h"
-#include "field_sfx.h"
+#include "menu_sfx.h"
+#include "plain_post.h"
 #include "battle_ram.h"
 #include "menu_ram.h"
 #include "field_vm.h"
@@ -28,29 +27,11 @@ int fieldMenuSfx(uint8_t* m, uint8_t id) {
   if (m[MR_SFX_THROTTLE]) return 0;                            // EB0B/EB0E -- throttled: staged, not posted
   m[MR_SFX_THROTTLE] = 3;                                      // EB10/EB12
   m[BR_SOUND_CMD + 2] = 0x80;                                   // EB15/EB17
-  fieldSoundFlush(m);                                 // EB1A
+  CtPlainPost(m);                                 // EB1A
   g_menuSfxPosts++;
   if (getenv("CT_MENUSFX"))                           // probe: what the stager actually posted
     printf("menusfx: cmd=18 id=%02X pan=80 posted (throttle $0D76 -> 3)\n", id);
   return 1;
-}
-
-// ---- The field's own SFX poster: C0/1B90, and its one-instruction sibling C0/1BA7 ----
-// $1E01 = the id ($FC, or $FB at 1BA7), $1E02 = the lead's screen X low byte ($0A00,Y with Y = $97) as the pan, $1E00 =
-// $19 last, then `JSL $C7:0004`. Unthrottled: it never touches $0D76, so it does not go through fieldMenuSfx. The ids
-// are the ones cold init seeds at C0/0C50-0C5A: $01FC = 0x53 (door), $01FB = 0x65 (chest).
-// disasm/notes/field_door_chest_sfx.md.
-int g_fieldSfxPosts = 0;
-void fieldSfxPost(uint8_t* m, uint32_t idAddr, const char* what) {
-  if (!m) return;
-  m[BR_SOUND_CMD + 1] = m[idAddr];                              // 1B90/1BA7 -> 1B92
-  m[BR_SOUND_CMD + 2] = m[FV_OBJ_SCREEN_X + m[FV_PARTY_LEAD]];                  // 1B95 LDY $97 / 1B97 LDA $0A00,Y / 1B9A
-  m[BR_SOUND_CMD] = 0x19;                                   // 1B9D / 1B9F
-  fieldSoundFlush(m);                                 // 1BA2
-  g_fieldSfxPosts++;
-  if (getenv("CT_FIELDSFX"))
-    printf("fieldsfx: %s -> cmd=19 id=%02X pan=%02X posted (C0/1B90, unthrottled)\n",
-           what, m[BR_SOUND_CMD + 1], m[BR_SOUND_CMD + 2]);
 }
 
 void fieldMenuSfxTick(uint8_t* m) {            // C2/845E-8463, once per menu frame
@@ -177,7 +158,7 @@ void fieldMenuSfxCmd19(uint8_t* m, uint8_t id, const char* what) {
   if (!m) return;
   m[MR_SFX_THROTTLE] = 0;                                      // EAF9 STZ $0D76
   m[BR_SOUND_CMD] = 0x19; m[BR_SOUND_CMD + 1] = id; m[BR_SOUND_CMD + 2] = 0x80;
-  fieldSoundFlush(m);
+  CtPlainPost(m);
   g_mnSfxPosts++;
   if (getenv("CT_MENUSFX"))
     printf("menusfx-menu: %s -> cmd=19 id=%02X pan=80 posted (C2/EAF9, throttle cleared)\n", what, id);
@@ -188,6 +169,26 @@ void fieldMenuSfxCmd19(uint8_t* m, uint8_t id, const char* what) {
 void fieldLoaderStereo(uint8_t* m) {
   if (!m) return;
   m[BR_SOUND_CMD] = 0xF3; m[BR_SOUND_CMD + 1] = (uint8_t)(m[BR_CONFIG_ATB] & 0x08);
-  fieldSoundFlush(m);
+  CtPlainPost(m);
   if (getenv("CT_MENUSFX")) printf("menusfx-loader: stereo -> cmd=F3 param=%02X (C2/E694)\n", m[BR_CONFIG_ATB] & 0x08);
+}
+
+// The mode-3 open prelude: C2/8096, the five mailbox commands the shell posts before any screen appears (C2/80AA $70,
+// 80B6 $18 id $FF, 80C9 $19, 80D2 $82, 80E5 $83; the table below). None goes through C2/EB03, so none is throttled or
+// arms $0D76. The naming screen opens through the same `JSL $C2:8000`. disasm/notes/menu_sfx.md.
+void menuPreludePosts(uint8_t* m) {
+  const struct { uint8_t cmd, id, pan; int wid, wpan; } P[5] = {
+    { 0x70, 0x00, 0x00, 1, 0 },   // C2/80AA-80B2   (STZ $1E01; no pan write)
+    { 0x18, 0xFF, 0x80, 1, 1 },   // C2/80B6-80C5
+    { 0x19, 0xFF, 0x80, 0, 0 },   // C2/80C9-80CE   (operands carried from the post above)
+    { 0x82, 0x01, 0xFF, 1, 1 },   // C2/80D2-80E1
+    { 0x83, 0x01, 0xFF, 0, 0 },   // C2/80E5-80EA   (operands carried)
+  };
+  for (int i = 0; i < 5; i++) {
+    m[BR_SOUND_CMD] = P[i].cmd;
+    if (P[i].wid)  m[BR_SOUND_CMD + 1] = P[i].id;
+    if (P[i].wpan) m[BR_SOUND_CMD + 2] = P[i].pan;
+    CtPlainPost(m);
+    g_mnSfxPosts++; g_mnSfxEvents++; g_mnSfxSeen = 1;
+  }
 }

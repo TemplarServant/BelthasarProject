@@ -43,6 +43,7 @@ set(CT_INC src src/core src/core/room src/core/battle src/core/menu src/core/wor
 # CT_XLAT_NO_GWARP, CT_AUDIO_SPC_DEFAULT) change how the shared files preprocess, so every target compiles them itself.
 # src/core: The game itself, no window and no picture: what every part of it uses.
 set(CT_SRC_CORE
+  src/core/plain_post.c
   src/core/timing_rule.c
   src/core/vwf.c)
 # src/core/room: A room: the script machine, the movement, the collision.
@@ -57,12 +58,14 @@ set(CT_SRC_ROOM
   src/core/room/ct_vm_textbox.c
   src/core/room/ct_vm_window.c
   src/core/room/ct_vm_wram.c
+  src/core/room/door_chest.c
   src/core/room/draw_list.c
   src/core/room/field_cost.c
   src/core/room/hdma_table.c
   src/core/room/lead_collide.c
   src/core/room/move.c
   src/core/room/objslot.c
+  src/core/room/pad_latch.c
   src/core/room/player.c
   src/core/room/room_map.c
   src/core/room/tileanim.c
@@ -99,6 +102,7 @@ set(CT_SRC_MENU
   src/core/menu/menu_load.c
   src/core/menu/menu_panel_poses.c
   src/core/menu/menu_save.c
+  src/core/menu/menu_sfx.c
   src/core/menu/menu_shop.c
   src/core/menu/menu_tech.c
   src/core/menu/save_repair.c)
@@ -231,7 +235,6 @@ set(CT_SRC_APP
   src/app/field_pad.c
   src/app/field_scene.c
   src/app/field_setup.c
-  src/app/field_sfx.c
   src/app/field_snapshot.c
   src/app/field_sound.c
   src/app/field_sprite.c
