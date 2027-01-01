@@ -1,8 +1,8 @@
-// field_menubuf.h - the menu's tilemap buffers as the field host models them (field_menubuf.c): $7E:3E00-$5DFF byte
+// menu_tilebuf.h - the menu's tilemap buffers as the field host models them (menu_tilebuf.c): $7E:3E00-$5DFF byte
 // by byte with a known flag, C2's writers the model follows (the window programs, the tabs, the equip and list screens),
 // the four records that carry the buffers into VRAM and their drain C2/8663. Private to the Belthasar program.
-#ifndef CT_FIELD_MENUBUF_H
-#define CT_FIELD_MENUBUF_H
+#ifndef CT_MENU_TILEBUF_H
+#define CT_MENU_TILEBUF_H
 #include <stdint.h>
 
 extern int g_mbOn;                     // the X path's menu (mode 1, the ribbon) is modelled

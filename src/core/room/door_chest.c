@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include "plain_post.h"
 #include "field_vm.h"
+#include "move.h"        // g_ctVramSink, g_ctVramMapDma
+#include "field_ram.h"
 #include "battle_ram.h"
 
 // ---- The field's own SFX poster: C0/1B90, and its one-instruction sibling C0/1BA7 ----
@@ -22,4 +24,16 @@ void fieldSfxPost(uint8_t* m, uint32_t idAddr, const char* what) {
   if (getenv("CT_FIELDSFX"))
     printf("fieldsfx: %s -> cmd=19 id=%02X pan=%02X posted (C0/1B90, unthrottled)\n",
            what, m[BR_SOUND_CMD + 1], m[BR_SOUND_CMD + 2]);
+}
+
+// The IRQ's half, C0/EFD6-F05D: the four words.
+void fieldChestVram(uint8_t* w7, int ci, int fam) {
+  int Y = ((ci & 0xFF) * 2 - w7[FR_CAM_LEFT] + w7[FR_TILEMAP_ORIGIN]) & 0x3F, X = (((ci >> 8) & 0xFF) * 2 - w7[FR_CAM_TOP] + w7[FR_TILEMAP_ORIGIN + 1]) & 0x1F;
+  int base = w7[FR_TILEMAP_VRAM_ADDR] | (w7[FR_TILEMAP_VRAM_ADDR + 1] << 8), rec = fam ? 0xBF08 : 0xBFF8;
+  g_ctVramMapDma = 1;
+  for (int k = 0; k < 4; k++) {
+    int y = (Y + (k & 1)) & 0x3F, x = (X + (k >> 1)) & 0x1F;
+    if (g_ctVramSink) g_ctVramSink(base + x * 32 + (y < 0x20 ? y : y - 0x20 + 0x400), w7 + rec + k * 2, 2);
+  }
+  g_ctVramMapDma = 0;
 }

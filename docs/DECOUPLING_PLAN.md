@@ -147,7 +147,7 @@ Each one composes from VRAM/CGRAM images and per-line records (HDMA, windows, co
 - the overworld (`host_world.c`, then `world_pic.c`);
 - the eight `$C3` stage pictures (`seq_*pic.c`) and the gate warp;
 - the title (`title_intro.c`, then `title_pic.c`);
-- the menus and the text (`menu.c`, `host_text.c`, `field_menubuf.c`).
+- the menus and the text (`menu.c`, `host_text.c`, `menu_tilebuf.c`).
 
 Because of that, every mod is written again inside each of them:
 - the widescreen in `field_wide.c` / `field_tall.c`, `CtBattleFxLayerComposeWide` and `title_intro_mods.c`;

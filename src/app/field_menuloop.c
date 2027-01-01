@@ -58,7 +58,7 @@
 #include "field_load.h"
 #include "field_battle.h"
 #include "field_pad.h"
-#include "field_menubuf.h"
+#include "menu_tilebuf.h"
 #include "field_lock.h"
 #include "field_main.h"
 #include "field_menu.h"
@@ -70,6 +70,7 @@
 #include "menu_ram.h"
 #include "battle_ram.h"
 #include "world_ram.h"
+#include "field_winrom.h"
 
 // main()'s frame loop, the block under `if (getenv("CT_MENUSFX_COUNT"))`: moved out unchanged (D8).
 void fieldMenuSfxCount(FieldMain* fm) {
@@ -459,7 +460,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // $1DF9` puts the wave's switch back. menu_shell_timing.md section 10.
       CtHdmaTableBuild(fm->s7);
       memset(fm->s7 + MR_FIELD_WINDOW_PAGE, 0, 0x100);
-      fieldMapHeaderStage(CtSceneMem7E(fm->f.vm), fm->scene);
+      fieldMapHeaderStage(CtSceneMem7E(fm->f.vm), fm->scene, menuFont ? menuFont + 0x600 : NULL);
       // 01C3 C0/0960 -> C0/6D2F: the location's BG1/BG2 characters DMA'd to VRAM $2000 again, the animated
       // records' slots with them: until each record's next step (FD/E022) the picture shows the tileset's own
       // graphics there. menu_shell_timing.md section 10.
@@ -545,7 +546,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       fieldEntryTilemapFill(&fm->f, fm->scene);
       fieldPassObjSlots(CtWramSys(fieldWram()));                         // C0/2872 JSR C0/6F79
       CtSceneMenuReloadObjects(fm->f.vm);              // C0/2875-2881: 7155 / E935 / B204 / A7E9 / B0E6 (the list rebuilt)
-      fieldPaletteText(CtWramSys(fieldWram()));    // C0/2887 JSR C0/70E9 (the reload's C0/01C9 was the rows)
+      if (fieldPaletteText(CtWramSys(fieldWram()))) fieldWindowFromRom(CtWramSys(fieldWram()));    // C0/2887 JSR C0/70E9 (the reload's C0/01C9 was the rows)
     }
     if (fm->menuTest && fm->f.vm) {                            // resume-instant fidelity vs the press instant
       mtSnapshot(fm->f.vm, fm->px, fm->py, fm->pz, fm->pfac, &fm->mtPost);

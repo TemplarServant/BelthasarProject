@@ -11,6 +11,7 @@
 #include "room_map.h"
 #include "fight_return.h"
 #include "fight_entry.h"
+#include "vram_image.h"
 
 extern uint8_t g_stagedRecs[0x70];
 extern int g_resumeRebuildLoc;
@@ -22,5 +23,4 @@ void fieldBattleConsumer(CtScene* vm, int interactive, CtBattleHost* h,
                          int* battleRan, int* gameOver, int* entered);
 
 // field.c's, used here
-extern int g_ringForeign;              // the BG ring image was left by another program (a fight's boot, the world, a stage)
 #endif

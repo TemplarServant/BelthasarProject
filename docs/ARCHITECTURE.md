@@ -100,7 +100,7 @@ says beside the name what it does and where the cartridge keeps it.
 | `ct_vm_mover.c` | The live VM's side of the move ops: `moveOp` runs `move.c`'s `CtVmMoverFamily` and refreshes the C mirrors; the facing byte and the call ops' scratch. |
 | `ct_vm_frame.c` | The frame's services around `CtSceneTick` out of `ct_vm.c`: the box machine C0/1F87, the `$0117` bit 5 copy service (C0/1770-188B), C0/21E1's entry 0C (the warp circle's wait), obj0's slot-1 frame and the exit commit. |
 | `move.c` | The mover chain, the object loader, the animation drain (`C0/CA76`), and the graded field-op runner `CtFieldRunnerOne` that `--sweepops` checks. Shared op families are called from both runners. |
-| `door_chest.c` | The room's doors and chests: their sound (`C0/1B90`). |
+| `door_chest.c` | The room's doors and chests: their sound (`C0/1B90`) and a chest's four words into VRAM (`C0/EFD6`). |
 | `draw_list.c` | The field's draw list as the draw pass met it (`C0/B271`): whose each OAM entry is. A recording; the drawers read the OAM. |
 | `lead_collide.c` | The lead against the room: the planes of a tile (from WRAM or `CT_ASSET_COLLISION`), the tile fetch, the arrival's tile and the step through the controller `C0/881E` / `C0/8A6D` (`fieldPlayerCollide`). |
 | `collision.c` | Field tile collision and z-planes. |
@@ -110,6 +110,8 @@ says beside the name what it does and where the cartridge keeps it.
 | `field_cost.c` | What the field's reload after a menu costs, priced from the ROM's control flow (`C0/01A5`, `C0/286C`). |
 | `room_map.c` | A room's map into WRAM and what stands on it: the tile packets, the image, header, cells and exit plane (`C0/A33B`), the palettes, the text window's gradient, the animated tiles, the doors already open, the object slots. |
 | `treasure.c` | The room's treasure chests: the records at `$F5:F000`, the opened bits, the chest plane's pre-bump, the award's AddItem / AddGold and the `$DE:FF00` message. |
+| `vram_image.c` | The room's VRAM as the port holds it, and which of its words are known: the map's, the characters, BG3's plane. |
+| `window_map.c` | The text window's two tilemaps: its frame's rows (`C0/29F7`), its text's (`C0/2B78`), and their upload. |
 | `wipe.c` | The window wipe `C3/01E4` with its seed `C3/02DD`, and the overworld's window object `C6/E241` / `E27E`, native. |
 | `hdma_table.c` | The field's HDMA table builder `FD/C2C1`, native. |
 
@@ -146,6 +148,7 @@ says beside the name what it does and where the cartridge keeps it.
 | `save_repair.c` | What a save lost to the no-ROM defects of 0.25.0-0.37.0, put back as a slot is loaded (docs/DECISIONS.md, 2026-12-24); the copy of the file kept before it is written. |
 | `menu_save.c` | The save screen's write and checksum, the slot gate and load (`FF/F9C4`, `FF/FAA3`), the new-game wipes (C2/95BB, C2/956E) and the boot SRAM scan (C2/8D6A), moved out of `menu.c` unchanged; and the fill of the Save screen's frame part (`CtMenuSaveFill`). |
 | `menu_tech.c` | The Tech screen (menu screen 3): the tech lists and their costs, and `CtMenuTechFill`, which describes the screen as a frame part (`CtFrameTechMenu`). |
+| `menu_tilebuf.c` | The menu's tilemap buffers (`$7E:3E00-$5DFF`): the writers of `C2` the port follows (window programs, tabs, equip and list screens), the four records into VRAM and their drain `C2/8663`. |
 | `menu_form.c` | The Form screen (menu screen 5, C2/C621) and the exchange with reserves (screen 7, C2/C7A6): their rosters and cursor, and the fills of their frame parts (`CtMenuFormFill`, `CtMenuExchFill`). |
 | `menu_equip.c` | The Equip/Status screen (menu screen 1) as a frame part: `CtMenuEquipFill` fills `CtFrameEquipMenu` from the WRAM image and a `CtMenuEquipState` (the gear slots, the candidate list and its preview, the entry slide and way back C2/A71E, C2/A7B7, C2/A85C). |
 | `menu_cost.c` | What the menu's open costs, priced instruction by instruction. |
@@ -288,7 +291,6 @@ says beside the name what it does and where the cartridge keeps it.
 | `field_scene.c` | field.c's scene state helpers: a $C3 stage's picture and its wide/tall begin and end, the field's VRAM image and its known words (the ring), the gate warp's buffers, the palette rows and text colours, the animated tiles' load, the door list, the menu panels' poses, the map header's stage, the entry's tilemap fill and a fight's sound posts, moved out of `field.c` unchanged. |
 | `field_state.c` | field.c's process state and small host helpers: the process-lifetime $7E image, the cart's SRAM, a scene's free, the title sequence's sound mailbox, the location song's lookup, the X-menu resume snapshot, the loader's menu host, the window wipe's per-line window 2 and the wide picture's assembly, moved out of `field.c` unchanged. |
 | `field_frames.c` | field.c main()'s small frame-loop blocks: the lockstep oracle's frame, a talk, the arena's apart and scroll, the animation tick, the frame legs, a stage's title, the state round trip, a cold reset, the BG windows and BG3 plane, the load's posts, the loader, the choice box, the fight's HUD, the battle test's shot and a stage end's reboot, moved out of `field.c` unchanged; the shared reboot macro `FIELD_REBOOT_PEND` is in `field_main.h`. |
-| `field_menubuf.c` | The menu's tilemap buffers ($7E:3E00-$5DFF) as the field host models them: C2's writers it follows (window programs, tabs, equip and list screens), the four records into VRAM and their drain C2/8663, moved out of `field.c` unchanged. |
 | `field_sprite.c` | The field's sprites: the sprite-animation player (`animTickActor`), the sprite pixel plot with priority halves, window clip and stencil (`spritePixels`, `drawSprite`), the boot OBJ sheet and the OAM pass (`fieldOamDraw`), moved out of `field.c` unchanged. |
 | `field_hd.c` | Which of the field's figures take other art on the enlarged picture (every piece has to show what its ids name), those of the widescreen's sides and of the display's extra lines included, and where each sprite shows. The drawing is `hdraster.c`'s. |
 | `field_maphd.c` | The frame's map composed again at an art pack's scale, by the frame's own steps: the field, a fight's arena, the extra lines (a mod). |

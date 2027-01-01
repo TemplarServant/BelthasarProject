@@ -23,4 +23,12 @@ void fieldWaitEC60(uint8_t* w);   // C0/EC60: the lead's idle frames, one more
 // An object's place on the screen from its word position and the camera's; idx = 2 * object.
 void CtActorScreenCoords(const uint8_t* ram, int idx, int* outScreenX, int* outScreenY);
 
+void fieldMapVouchForget(void);
+// C0/70E9: the text colours and the live page; 0 when there is no palette to read.
+int fieldPaletteText(uint8_t* s);
+// C0/0960-0A14, C0/A33B: the room's tiles and map. `hand`: the cursor's four characters (NULL: not known).
+void fieldMapHeaderStage(uint8_t* s, int loc, const uint8_t* hand);
+// C0/0A73-0AF9: the three tilemaps from the map in WRAM, for a room that has just been entered.
+void roomEntryFill(uint8_t* w7);
+
 #endif

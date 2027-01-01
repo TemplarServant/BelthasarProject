@@ -358,7 +358,7 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
   // The load's C0/00F4 leg, `00FA JSR C0/0960 / 00FD C0/6DCF / 0100 C0/7084 / 0106 C0/A33B (the map into $7E:3000..) /
   // 0109 C0/09DD / 010C C0/0A14` (palettes, tiles, the WRAM map and the two assemblies), all before C0/008E's object
   // init (C0/56A6 -> C0/5709 and C0/56C8 = obj0's slot 1), whose tile copies land on that map and stay.
-  fieldMapHeaderStage(CtWramSys(fieldWram()), scene);
+  fieldMapHeaderStage(CtWramSys(fieldWram()), scene, menuFont ? menuFont + 0x600 : NULL);
   // C0/0112 / C0/0116 (FD/DE98, FD/E292) close the load's C0/00F4 leg, before C0/008E's object init (C0/56A6), whose
   // scripts may already write into what they laid (loc 01B's `4A` pokes to $7F:0401.. stop its six animations on their
   // first frame).

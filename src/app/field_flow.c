@@ -71,7 +71,7 @@
 #include "field_load.h"
 #include "field_battle.h"
 #include "field_pad.h"
-#include "field_menubuf.h"
+#include "menu_tilebuf.h"
 #include "field_lock.h"
 #include "field_main.h"
 #include "field_menu.h"
@@ -94,6 +94,7 @@
 #include "battle_ram.h"
 #include "menu_ram.h"
 #include "world_ram.h"
+#include "field_winrom.h"
 
 // main()'s frame loop: the field's pause, the head of C0/18D9 (disasm/notes/start_pause.md). A new Start in the RAW
 // byte ($00F0 bit 0: Start has no entry in the button map) with $0111 = 0 and $011F != 0 halves the brightness and parks the main loop:
@@ -956,7 +957,7 @@ void fieldFadeFrame(FieldMain* fm) {
             if (dw && *dw) { char fn[512]; snprintf(fn, sizeof fn, "%s_%03X.wram", dw, fm->pendDest);
               FILE* fo = fopen(fn, "wb"); if (fo) { fwrite(CtWramSys(fieldWram()), 1, 0x20000, fo); fclose(fo); } } }
           if (fm->f.vm) fieldDoorListApply(fieldWram(), "load", fm->frameNo);   // C0/286C's first JSR (the list C0/28AA just emptied)
-          fieldPaletteText(CtWramSys(fieldWram()));    // C0/2887 JSR C0/70E9: the text palette and the page copy
+          if (fieldPaletteText(CtWramSys(fieldWram()))) fieldWindowFromRom(CtWramSys(fieldWram()));    // C0/2887 JSR C0/70E9: the text palette and the page copy
           fieldChestPrebumpWram(CtWramSys(fieldWram()), CtWramGlb(fieldWram()), fm->scene, fm->f.C.cw, fm->f.C.ch);   // 0A50 -> A712
           fieldEntryTilemapFill(&fm->f, fm->scene);            // C0/0A73-0AC0: the entry's tilemap build + DMA
           fieldPassObjSlots(CtWramSys(fieldWram()));                         // C0/2872 JSR C0/6F79

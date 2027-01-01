@@ -269,24 +269,7 @@ int drawSprite(CtAssets* a, uint8_t* fb, uint8_t* idx, uint8_t* pal, int spr, in
 // entry keeps them (fieldBootOamSnapshot, at C0/0918's save) and the boot's pictures draw them as the fight's pieces
 // (fieldFrameObjsFill's overrides; field_bcompose.c battleBootPieces). disasm/notes/battle_picture_lags.md.
 uint8_t g_bootOam[0x220]; uint16_t g_bootVram[0x8000]; int g_bootHave;
-// ...but the OBJ tiles 180-1DF: the boot NMI's step machine (`$98CA`, CC/E000) ships the fight's common OBJ sheet in
-// its step 3, CC/E1B0 -- `$7E:2D00` x $0C00 to VRAM word $1800 -- while the field's OAM still stands, and the words
-// stay in the field's VRAM after the fight until the field's drain uploads its frame again (C0/CC78 -> C0/B1B2).
-// disasm/notes/battle_boot.md.
-// BG1 / BG2's characters 0-255 are VRAM $1000-$1FFF (FD/C0D7 `$210B` = 11): the OBJ's second name table, which the
-// field's sprite uploads, a fight's sheets, the menu and the location's window write. g_lowKnown[a - $1000] = 1: the
-// image holds the cartridge's word a; the ring draws a tilemap word naming one of these characters from the image only
-// when the character's 16 words are known (scene.c ring_low_decode). disasm/notes/field_bg_tilemap.md.
-uint8_t g_lowKnown[0x1000];
-// BG3's characters, VRAM $5000-$5FFF, the same way: the load's $1000 bytes (C0/6E19), op 29's font, the window's text lines
-// (C0/6ECB). A character past the end of the room's BG3 file is drawn only when its words are known (CtFieldSceneBg3Chars).
-uint8_t g_bg3CharKnown[CT_BG3_CHAR_WORDS];
 extern const uint8_t* g_ctRingLowKnown;                         // (scene.c's: the ring reads these flags)
-void fieldLowKnown(int lo, int n, int known) {          // words lo..lo+n-1 of the image: (not) known
-  for (int i = 0; i < n; i++) { int a = (lo + i) & 0x7FFF; if (a >= 0x1000 && a < 0x2000) g_lowKnown[a - 0x1000] = (uint8_t)known;
-                                if (a >= CT_VRAM_BG3_CHARS && a < CT_VRAM_BG3_CHARS + CT_BG3_CHAR_WORDS) g_bg3CharKnown[a - CT_VRAM_BG3_CHARS] = (uint8_t)known; }
-}
-void fieldCharsKnown(int known) { fieldLowKnown(0x1000, 0x1000, known); fieldLowKnown(0x5000, 0x1000, known); }
 int g_bootSheetDone;
 void fieldBootObjSheet(const uint8_t* s) {
   if (!s || g_bootSheetDone) return;

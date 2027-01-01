@@ -57,7 +57,7 @@
 #include "field_load.h"
 #include "field_battle.h"
 #include "field_pad.h"
-#include "field_menubuf.h"
+#include "menu_tilebuf.h"
 #include "field_lock.h"
 #include "field_main.h"
 #include "field_menu.h"
@@ -845,7 +845,7 @@ void fieldFreshEntry(FieldMain* fm) {
   // the tilemaps built for that camera, below: the picture is the restored WRAM's map's (fieldMapFromWram), as after F9.
   if (!fm->stateRestored) CtSceneLoadCameraEntry(fm->f.vm, arrTX, arrTY);
   fieldDoorListApply(fieldWram(), "load", g_sndTraceFrame);         // C0/286C's first JSR (the list C0/28AA just emptied)
-  fieldPaletteText(CtWramSys(fieldWram()));            // C0/2887 JSR C0/70E9: the text palette and the page copy
+  if (fieldPaletteText(CtWramSys(fieldWram()))) fieldWindowFromRom(CtWramSys(fieldWram()));            // C0/2887 JSR C0/70E9: the text palette and the page copy
   fieldChestPrebumpWram(CtWramSys(fieldWram()), CtWramGlb(fieldWram()), fm->scene, fm->f.C.cw, fm->f.C.ch);   // ...then 0A50 -> A712
   if (fm->stateRestored) g_fieldVramFillPending = 0;
   else fieldEntryTilemapFill(&fm->f, fm->scene);               // C0/0A73-0AC0: the entry builds the tilemaps and DMAs them

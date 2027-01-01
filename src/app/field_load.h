@@ -28,5 +28,4 @@ extern int g_wramLifeOn;               // --wramlife / CT_WRAMLIFE: probe the $7
 // field.c's, used here
 extern int g_sheetSeeded;              // the base sheets are seeded once
 extern int g_itemDemo;                 // --itemdemo / CT_ITEMDEMO
-void fieldMapHeaderStage(uint8_t* s, int loc);
 #endif

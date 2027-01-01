@@ -19376,9 +19376,9 @@
           "why": "the lead is drawn from the host's walk/idle ticker again instead of the drain's $0F01,X: the decision draws Crono in his idle frame (af 3), not the decision pose"
         },
         {
-          "file": "src/app/field_scene.c",
-          "find": "    fieldWindowGradientD52D(w7); }                               // C1E7-C1E9 `STZ $27 / JSR FD/D52D`",
-          "replace": "    (void)fieldWindowGradientD52D; }  /* MUT */",
+          "file": "src/core/room/room_map.c",
+          "find": "  fieldWindowGradientD52D(w7);                               // C1E7-C1E9 `STZ $27 / JSR FD/D52D`",
+          "replace": "  (void)fieldWindowGradientD52D;  /* MUT */",
           "why": "FD/D52D's records not built at the entry: scene 434, a location the port loads itself, points channel 6's box lines at an empty table and its decision box loses the window's gradient (the frame's hash moves)"
         }
       ]
@@ -21199,8 +21199,8 @@
         },
         {
           "file": "src/app/field_flow.c",
-          "find": "          fieldPaletteText(CtWramSys(fieldWram()));    // C0/2887 JSR C0/70E9: the text palette and the page copy\n          fieldChestPrebumpWram(",
-          "replace": "          fieldPaletteText(CtWramSys(fieldWram()));    // C0/2887 JSR C0/70E9: the text palette and the page copy\n          if (0) fieldChestPrebumpWram(",
+          "find": "          if (fieldPaletteText(CtWramSys(fieldWram()))) fieldWindowFromRom(CtWramSys(fieldWram()));    // C0/2887 JSR C0/70E9: the text palette and the page copy\n          fieldChestPrebumpWram(",
+          "replace": "          if (fieldPaletteText(CtWramSys(fieldWram()))) fieldWindowFromRom(CtWramSys(fieldWram()));    // C0/2887 JSR C0/70E9: the text palette and the page copy\n          if (0) fieldChestPrebumpWram(",
           "why": "C0/A712's WRAM half skipped on a load: the WRAM map keeps the closed lid (FE) that C0/16DC and a WRAM-read picture see"
         }
       ]
@@ -38808,7 +38808,7 @@
           "why": "palette 1's factor over the whole arena: the room goes black after the Frog Squash"
         },
         {
-          "file": "src/app/field_scene.c",
+          "file": "src/core/room/room_map.c",
           "find": "    if (s && CtRomByte(rimg, rl, ROM_LOCATION_RECS + (long)loc * 14 + 2) == 0xFF) s[FR_NO_BG3_TILESET] = 1;   // (the record: romview.h)",
           "replace": "    if (s && CtRomByte(rimg, rl, ROM_LOCATION_RECS + (long)loc * 14 + 2) == 0xFF) (void)0;   /* MUT: no $01BB */",
           "why": "$0BD7 stays 17 at the 087: the Ice Sword's load waits 15 frames and the teardown fades CGRAM $10-$1F up from black"
@@ -42242,9 +42242,9 @@
       "note_pass": "Config's Window Color reaches the field: set to colour 3 in the menu (every frame the cartridge's), the close's reload builds the dialogue window from the ROM in it -- C0/6E5C's twenty tiles, C0/70E9's row-0 colours, C0/29F7's map, the band's 5-line ramp -- and the tent keeper's box frame is the cartridge's pixel for pixel",
       "mutations": [
         {
-          "file": "src/app/field_scene.c",
-          "find": "  fieldWindowFromRom(s);                                                       // (C0/6E5C / C0/29F7, same load)",
-          "replace": "  (void)0;   // MUT: the load keeps the old window",
+          "file": "src/app/field_menuloop.c",
+          "find": "      if (fieldPaletteText(CtWramSys(fieldWram()))) fieldWindowFromRom(CtWramSys(fieldWram()));",
+          "replace": "      fieldPaletteText(CtWramSys(fieldWram()));   // MUT: the load keeps the old window",
           "why": "the location load not rebuilding the window: after the menu the box keeps the colour the field started with (the port's old behaviour, with the lift)"
         },
         {
@@ -44323,13 +44323,13 @@
       "note_pass": "each of Config's eight windows, with no ROM file beside the game, has the cartridge's colours after a save's load, in a dialogue box, the menu, a shop, the naming screen and a fight; no byte is missing from ct_assets.dat",
       "mutations": [
         {
-          "file": "src/app/field_scene.c",
+          "file": "src/core/room/room_map.c",
           "find": "(long)(s[BR_CONFIG_CURSOR_MEMORY] & 7) * 16 + 2;",
           "replace": "(long)(s[BR_CONFIG_CURSOR_MEMORY] & 3) * 16 + 2;   /* MUT */",
           "why": "the window cut to two bits: the field's row 0 is window 0-3's in windows 4-7"
         },
         {
-          "file": "src/app/field_scene.c",
+          "file": "src/core/room/room_map.c",
           "find": "    memcpy(s + BR_CGRAM_BASE + 2, src, 0x1E); }",
           "replace": "    memcpy(s + BR_CGRAM_BASE + 2, src, 0x0E); }   /* MUT */",
           "why": "the copy stopped at the window's own record: colours 8 and 12-15 stay what they were"
@@ -46566,13 +46566,13 @@
           "edits": [
             {
               "file": "src/app/field_menuloop.c",
-              "find": "      fieldMapHeaderStage(CtSceneMem7E(fm->f.vm), fm->scene);",
+              "find": "      fieldMapHeaderStage(CtSceneMem7E(fm->f.vm), fm->scene, menuFont ? menuFont + 0x600 : NULL);",
               "replace": "      /* MUT: the reload's map staged after slot 1 */"
             },
             {
               "file": "src/app/field_menuloop.c",
               "find": "      CtSceneRunObj0Slot1(fm->f.vm, \"C0/0206\");",
-              "replace": "      CtSceneRunObj0Slot1(fm->f.vm, \"C0/0206\"); fieldMapHeaderStage(CtSceneMem7E(fm->f.vm), fm->scene);   /* MUT */"
+              "replace": "      CtSceneRunObj0Slot1(fm->f.vm, \"C0/0206\"); fieldMapHeaderStage(CtSceneMem7E(fm->f.vm), fm->scene, menuFont ? menuFont + 0x600 : NULL);   /* MUT */"
             }
           ],
           "why": "the menu reload's old order: C0/0206 before C0/01CF's C0/A33B, so the decompress undoes slot 1's copies -- the reload ends closed where the cartridge (A33B f82, C0/0206 f100) ends open."
@@ -46581,13 +46581,13 @@
           "edits": [
             {
               "file": "src/app/field_load.c",
-              "find": "  fieldMapHeaderStage(CtWramSys(fieldWram()), scene);",
+              "find": "  fieldMapHeaderStage(CtWramSys(fieldWram()), scene, menuFont ? menuFont + 0x600 : NULL);",
               "replace": "  /* MUT: the load's map staged after the scene is built */"
             },
             {
               "file": "src/app/field_load.c",
               "find": "  f->vm = raw ? CtSceneCreateIn(fieldWram(), raw, (int)rl, gmem, scene) : NULL;",
-              "replace": "  f->vm = raw ? CtSceneCreateIn(fieldWram(), raw, (int)rl, gmem, scene) : NULL; fieldMapHeaderStage(CtWramSys(fieldWram()), scene);   /* MUT */"
+              "replace": "  f->vm = raw ? CtSceneCreateIn(fieldWram(), raw, (int)rl, gmem, scene) : NULL; fieldMapHeaderStage(CtWramSys(fieldWram()), scene, menuFont ? menuFont + 0x600 : NULL);   /* MUT */"
             }
           ],
           "why": "the location load's old order: C0/56C8's slot-1 run inside CtSceneCreateIn before C0/00F4's map, so the load's copies are wiped -- the curtain and the parked rect read the bare decompress where the cartridge's loader leaves them copied."
@@ -49342,7 +49342,7 @@
               "replace": "    if (p) memcpy(s + BR_CGRAM_BASE + 0x22 + r * 0x20, p, 0x1E); }\n  memcpy(s + BR_CGRAM_LIVE, s + BR_CGRAM_BASE, 0x200);   /* MUT: the page copy at the header stage */\n}"
             },
             {
-              "file": "src/app/field_scene.c",
+              "file": "src/core/room/room_map.c",
               "find": "  memcpy(s + BR_CGRAM_LIVE, s + BR_CGRAM_BASE, 0x200);                         // 711D-712A",
               "replace": "  /* MUT */ //                                       // 711D-712A"
             }
@@ -72196,9 +72196,9 @@
           "why": "C0/8385 / 8405 start BG2's column at its own window's row (`$5A` = `$16` - 1), not the camera's `$0E` - 1: other words in the tilemap"
         },
         {
-          "file": "src/app/field_scene.c",
-          "find": "    if (g_ringForeign) fieldRingForget(); g_ringForeign = 0;",
-          "replace": "    fieldRingForget(); g_ringForeign = 0;  /* MUT */",
+          "file": "src/core/room/room_map.c",
+          "find": "  if (g_ringForeign) fieldRingForget(); g_ringForeign = 0;",
+          "replace": "  fieldRingForget(); g_ringForeign = 0;  /* MUT */",
           "why": "every fill forgets the image: the room before's words in the halves it does not write become unknown"
         }
       ]
@@ -73290,13 +73290,13 @@
       "notes": "2026-12-04 (field.c fieldRingMenuOpen; disasm/notes/playthrough_leg_ledger.md leg 40). C2/968D-981F runs straight to C2/9819 `LDX #2E00 / LDY #4000 / JSR C2/9512` (a fixed-source DMA through WMDATA: $7E:2E00-$6DFF = 0) after the font's uploads; a CPU write watch misses it (it found only C2/9622, the font's build, then C2/ED77's op-00 fills). Census: the menu tour's 50 drives and legs 33 39 40 49 54 55 66 73 82 -- no screen writes those words, the cartridge's VRAM ends 0000 there after every drive (and after FC3E's uploads in a visit that reopened on the Config tab, where ED77 did not run). The chained run is the game's own: leg 40 seeded alone keeps its known open (field_bg_tilemap.md). Before: 14 px at port -2 (f3075-f3300 1-24 px). Re-pin only against the cartridge. 2026-12-08: the census of column 31 rows 26-28 (C2/9819's 0000 in $7E:5CBE / 5CFE / 5D3E, kept known through a poison: field.c mbPoison / mbForgetRecordSpans, and fieldRingMenuOpen's span outside the model) is not graded here: no poison happens in this case, and a build that forgets those words is unchanged. ==== MUTATION(S) [0, 1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_menubuf.c",
+          "file": "src/core/menu/menu_tilebuf.c",
           "find": "  for (int a = 0x6F40; a <= 0x6FFF; a++)",
           "replace": "  for (int a = 0x6E00; a <= 0x6FFF; a++)   /* MUT */",
           "why": "a poison forgets only the spans of the records a writer not followed may queue (FBF8 / FC06 / FC45 / FC3E / FC37); $6E00-$6F3F is FC4C's, forgotten on its own frames -- forgetting it leaves C2/940D's 0000 to the map (76 px)"
         },
         {
-          "file": "src/app/field_menubuf.c",
+          "file": "src/core/menu/menu_tilebuf.c",
           "find": "      case 0xFC45: mbUpload(MB_VRAM_BG3 + 32 * 58, BG3_CELL(58, 0), 0x80); break;",
           "replace": "      case 0xFC45: break;   /* MUT */",
           "why": "FC45 carries the model's BG3 rows 58-61 ($7E:5C80) to $6F40: without the drain the words stay what they were and the known count is not the cartridge's"
@@ -73488,7 +73488,7 @@
       "notes": "disasm/notes/field_bg3_chars_past_file.md. Loc 1B6 (playthrough leg 137af), the stained glass: BG3's map names characters 0F4, 0F5, 104 and 105, and the room's file has 192. 0F4 and 0F5 are $7F:5080 + $F40, the overworld's map (C2/645C), which C0/6E19's DMA of $1000 bytes ships past the file's end. MEASURED: 115 px at f5040 with no character past the file, 0 px with VRAM's.",
       "mutations": [
         {
-          "file": "src/app/field_scene.c",
+          "file": "src/core/room/room_map.c",
           "find": "g_fieldVram[CT_VRAM_BG3_CHARS + k] = (uint16_t)(s[FV_BG3_CHARS_STAGE + 2 * k]",
           "replace": "g_fieldVram[CT_VRAM_BG3_CHARS + k] = k >= 0x600 ? 0 : /* MUT: zeros past the file */ (uint16_t)(s[FV_BG3_CHARS_STAGE + 2 * k]",
           "why": "6E19 `LDX #1000` whatever the file's length: the tail is work RAM, not zeros (69 px)"

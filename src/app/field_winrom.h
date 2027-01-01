@@ -4,12 +4,10 @@
 #ifndef CT_FIELD_WINROM_H
 #define CT_FIELD_WINROM_H
 #include <stdint.h>
+#include "window_map.h"
 
 extern uint8_t g_winRom[256 * 80 * 3];     // the window's picture in the saved colour
 extern int g_winRomColour;                 // the colour it was built in (-1 = none)
-void fieldWin29F7(uint16_t* map);          // C0/29F7's 320 words, write for write
-void fieldWin2B78(uint16_t* map);          // C0/2B78's
-void fieldWinMapUpload(uint8_t* s, int text);   // the NMI's map upload (bit 0: C0/6EB0; text: the other)
 void fieldWindowFromRom(const uint8_t* s); // the window's tiles, map and attributes -> g_winRom, tbWinPx
 
 #endif

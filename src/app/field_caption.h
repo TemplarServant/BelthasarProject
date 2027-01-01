@@ -5,8 +5,8 @@
 #include <stdint.h>
 #include "fieldnative.h"
 #include "frame.h"        // CtFramePalette, CtFrameCaption
+#include "vram_image.h"
 
-extern int g_bg3Plane;                                 // 1 while the compose draws BG3 from the VRAM image
 // The field's VRAM sink: `bytes` of src stored at VRAM word `word` (the image, and what it shows of the caption plane).
 void fieldVramSink(int word, const uint8_t* src, int bytes);
 extern CtFrameCaption g_frameCaption;                 // this frame's caption plane (frame.h): fieldBg3PlaneFrame fills it

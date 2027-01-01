@@ -7,6 +7,7 @@
 #include "field_main.h"   // FieldMain
 #include "room_map.h"
 #include "stage_init.h"
+#include "vram_image.h"
 
 void fieldMenuOpenInput(FieldMain* fm);
 void fieldPauseInput(FieldMain* fm);
@@ -70,6 +71,5 @@ void fieldResetAskFrame(FieldMain* fm);                  // ...at the head of ev
 // field.c's, used here
 int fieldBattleBootPost(CtAudio* audio, CtScene* vm);
 int fieldChestBump(uint8_t* w7, int ci);
-void fieldRingSpan(int lo, int hi, int known);
 void stagePicFieldRegs(const uint8_t* w);
 #endif

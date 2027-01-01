@@ -5,4 +5,6 @@
 
 extern int g_fieldSfxPosts;
 void fieldSfxPost(uint8_t* m, uint32_t idAddr, const char* what);
+
+void fieldChestVram(uint8_t* w7, int ci, int fam);
 #endif

@@ -67,7 +67,7 @@
 #include "field_load.h"
 #include "field_battle.h"
 #include "field_pad.h"
-#include "field_menubuf.h"
+#include "menu_tilebuf.h"
 #include "field_lock.h"
 #include "field_main.h"
 #include "field_menu.h"
@@ -96,29 +96,6 @@ CtSeqStagePic g_stagePic;
 // overlay's decompression, C3:0548 storing INIDISP 0F): the room as the field left it stays on the screen until the stage's
 // first NMI. MEASURED on the rule's cartridge, playthrough leg 95: f83984-f83987, the room, unchanged.
 uint8_t g_e5Hold[CAMW * CAMH * 3];
-uint16_t g_fieldVram[0x8000];
-// The three field tilemaps of that image ($6000-$77FF, 64x32 each) word by word: 1 = the word is one the field's own
-// writers put there and this image saw (the entry's fill, the edge streamer: fieldVramSink) -- the cartridge's VRAM
-// holds the same; 0 = not known (a seeded start, whatever a fight, a menu, the overworld or a stage left there).
-// Only known words are drawn in place of the map's (fieldRingOverrides).
-// The image outlives a room's load: a location's fill (C0/0A96-0AF3) writes each camera-built layer's first 32x32 half
-// (C0/7F62) and C0/87F1's one column; the other half keeps what VRAM held. Only a program the image does not follow (a
-// fight's boot, the overworld, a stage) makes the next fill forget it. disasm/notes/field_bg_tilemap.md.
-int g_ringForeign;
-// The bytes of the WRAM map's page ($7E:3000-$7FFF) the port vouches for (move.c g_ctMapVouch, which bgRec reads for a
-// cell outside its layer's own map): none once another program has had the RAM.
-// ...and move.c's provenance of $7E:C800-$DFFF (the column tails, CtVmBgWramMark): the same writers the port does not
-// follow -- a fight (the boot), a menu (the open), the overworld, a stage -- leave it not known; the load's packets and
-// map image, and a seed, make it known again.
-void fieldMapVouchForget(void) { memset(g_ctMapVouch, 0, sizeof g_ctMapVouch); CtVmBgWramMark(0xC800, 0xE000, 0); }
-void fieldRingForget(void) { memset(g_ringKnown, 0, sizeof g_ringKnown); }
-// The field menu's VRAM in the image ($6000-$77FF; C2/8000 -> C2/8096): C2/940D's clear (a fixed-source DMA from VMADD
-// 0000: every word 0000), C2/968D's font ($7100-$77FF from tile 0x20), and the screens' queued records (C2/8385 /
-// C2/838E, drained by C2/8663 from the menu's NMI), whose buffers the port does not keep: those words are not known
-// after a menu. The census of records and callers: disasm/notes/field_bg_tilemap.md.
-void fieldRingSpan(int lo, int hi, int known) {          // words [lo, hi]: 0000 known, or not known
-  for (int a = lo; a <= hi; a++) { g_fieldVram[a] = 0; g_ringKnown[a - 0x6000] = (uint8_t)known; }
-}
 void fieldRingMenuOpen(int exch, int loader, int mb) {
   mbOpen(mb);
   // C2/94F4 clears the whole VRAM (DMA 0, a fixed zero from C2:9510) and C2/869C ships the menu's own characters over
@@ -144,13 +121,6 @@ void fieldRingMenuOpen(int exch, int loader, int mb) {
   if (exch || loader) fieldRingSpan(0x6800, 0x6FFF, 0);         // FC14
   if (loader) fieldRingSpan(0x7108, 0x7407, 0);                 // E88A
 }
-// C2/CE8A `LDX #CE96 / JSR C2/8385` right after C2/CE86's FF/F677: VRAM $7000-$72FF <- $7E:B000, $600 bytes.
-void fieldRingMenuExchChars(const uint8_t* s7, int ok) {
-  for (int k = 0; k < 0x300; k++) {
-    g_fieldVram[0x7000 + k] = ok ? (uint16_t)(s7[MR_FORM_WAVE_CHR + 2 * k] | (s7[MR_FORM_WAVE_CHR + 1 + 2 * k] << 8)) : 0;
-    g_ringKnown[0x1000 + k] = (uint8_t)(ok != 0);
-  }
-}
 // A door / chest handler writes its block to VRAM itself (C0/0D78..1454, C0/1705), words the port's image does not
 // take: BG1's cells of those metatiles are no longer known (the picture there is the map's). A chip stands at the
 // tilemap's origin ($1D99 / $1D9A) plus its distance from the window's first ($1D0A / $1D0E), C0/7F9A.
@@ -164,27 +134,6 @@ int fieldChestBump(uint8_t* w7, int ci) {
   if (v != 0xFE && v != 0xE0) return -1;
   w7[FR_MAP_BG1_CELLS + (ci & 0xFFFF)] = (uint8_t)(v + 1);
   return v == 0xE0;
-}
-// The IRQ's half, C0/EFD6-F05D: the four words.
-void fieldChestVram(uint8_t* w7, int ci, int fam) {
-  int Y = ((ci & 0xFF) * 2 - w7[FR_CAM_LEFT] + w7[FR_TILEMAP_ORIGIN]) & 0x3F, X = (((ci >> 8) & 0xFF) * 2 - w7[FR_CAM_TOP] + w7[FR_TILEMAP_ORIGIN + 1]) & 0x1F;
-  int base = w7[FR_TILEMAP_VRAM_ADDR] | (w7[FR_TILEMAP_VRAM_ADDR + 1] << 8), rec = fam ? 0xBF08 : 0xBFF8;
-  g_ctVramMapDma = 1;
-  for (int k = 0; k < 4; k++) {
-    int y = (Y + (k & 1)) & 0x3F, x = (X + (k >> 1)) & 0x1F;
-    fieldVramSink(base + x * 32 + (y < 0x20 ? y : y - 0x20 + 0x400), w7 + rec + k * 2, 2);
-  }
-  g_ctVramMapDma = 0;
-}
-void fieldRingForgetRect(const uint8_t* pg, int x0, int y0, int x1, int y1) {
-  int base = pg[FR_TILEMAP_VRAM_ADDR] | (pg[FR_TILEMAP_VRAM_ADDR + 1] << 8);
-  for (int y = y0; y <= y1; y++)
-    for (int x = x0; x <= x1; x++)
-      for (int k = 0; k < 4; k++) {
-        int col = (pg[FR_TILEMAP_ORIGIN] + x * 2 + (k & 1) - pg[FR_CAM_LEFT]) & 63, row = (pg[FR_TILEMAP_ORIGIN + 1] + y * 2 + k / 2 - pg[FR_CAM_TOP]) & 31;
-        int a = base + ((col & 32) ? 0x400 : 0) + row * 32 + (col & 31);
-        if (a >= 0x6000 && a < 0x7800) g_ringKnown[a - 0x6000] = 0;
-      }
 }
 void fieldRingDump(const char* pre, int frameNo) {
   char path[512]; snprintf(path, sizeof path, "%s_f%d.ring", pre, frameNo);
@@ -281,57 +230,11 @@ int menuExchBusy(void) {
   CtAudioPorts(g_fieldAudio, NULL, po);
   return po[1] != 0;
 }
-// One `JSL $C7:0004` of the battle's two field-side sound routines, C0/1BAB (enter) and C0/1BE6 (exit); CT_SNDTRACE=1
-// prints it like the VM's own posts.
-// C0/A415-A456 (the map build): $0BD7 / $0BD8 from byte 4 of the map image at $7E:B500, `AND #13` when $01BB is set.
-// The field's VRAM image: what C0/0960 / 6D2F / 6DCF upload and C0/09DD's assembly at $7E:B000, kept for the stages
-// that inherit the PPU (entry 3). sequence_table.md 11.11 and "Source notes".
-int g_fieldVramFillPending = 0;
 // The CGRAM the field shows: what C0/712E last DMA'd from the live page $7E:2200 ($200 bytes, BG rows then OBJ rows).
 // The field NMI runs it on every frame but one a style tilemap takes (ct_vm.c CtFieldNmiTilemapArm: `EAD1 LDA $46 /
 // BNE` -> `BRL EC15`), so the picture reads this image, not the page: during C0/179A's hold FD/E39C keeps stepping the
 // page (C0/00DE's FD:FFF7) while the screen keeps the colours of the frame before the first upload.
 uint8_t g_fieldCgram[0x200];
-void fieldPaletteText(uint8_t* s) {
-  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  if (!s) return;
-  { long t = ROM_WINDOW_COLOURS + (long)(s[BR_CONFIG_CURSOR_MEMORY] & 7) * 16 + 2;                       // 70E9-7107
-    const uint8_t* src = CtRomPtr(rom, rl, t, 0x1E);
-    if (!src) return;
-    memcpy(s + BR_CGRAM_BASE + 2, src, 0x1E); }
-  fieldWindowFromRom(s);                                                       // (C0/6E5C / C0/29F7, same load)
-  s[BR_CGRAM_BASE + 0x12] = 0x63; s[BR_CGRAM_BASE + 0x13] = 0x0C; s[BR_CGRAM_BASE + 0x14] = 0xC6; s[BR_CGRAM_BASE + 0x15] = 0x18; s[BR_CGRAM_BASE + 0x16] = 0x9C; s[BR_CGRAM_BASE + 0x17] = 0x73;   // 7108-7119
-  memcpy(s + BR_CGRAM_LIVE, s + BR_CGRAM_BASE, 0x200);                         // 711D-712A: `LDA #01FF / MVN $7E,$7E`, the whole page (the OBJ rows carry C2/834D's weapon colours)
-}
-void fieldMapHeaderStage(uint8_t* s, int loc) {
-  long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
-  fieldPaletteRows(s, loc);                                                    // C0/7084 (C0/70E9 is C0/286C's)
-  if (rimg) {
-    ct_lz_load_tiles(rimg, (size_t)rl, loc, (uint8_t*)g_fieldVram);          // C0/0960 / C0/6D2F / C0/6DCF -> C0/2DC8
-    // C0/6DCF's FF arm: `LDX $FE / LDA $F60002,X / CMP #FF / BEQ 6E22` -> 6E22 `LDA #01 / STA $BB`: a location with no
-    // BG3 tileset (record byte +2 = FF) sets $01BB, which C0/0BE8 cleared at the load's init (ct_vm.c memLoadInit0B86).
-    // Readers: C0/A429 / A44C below (`AND #13` on $0BD7/$0BD8, copied to $2C66/$2C67 by C0/0691 for CD/0453's bit-2
-    // test), C0/0A14 and the BG3 tilemap gate.
-    if (s && CtRomByte(rimg, rl, ROM_LOCATION_RECS + (long)loc * 14 + 2) == 0xFF) s[FR_NO_BG3_TILESET] = 1;   // (the record: romview.h)
-    if (s) fieldTilePacketsWram(rimg, rl, loc, s);                             // C0/6D2F's scratch, $7E:3000
-    if (s) ct_lz_load_anim_tiles(rimg, (size_t)rl, loc, s);                    // C0/6D65 / 6D97: packets 6-7 -> $7F:6000 / 7000
-    if (s && ct_lz_load_bg3_chars(rimg, (size_t)rl, loc, s)) {                 // C0/6DCF -> $7F:5080 -> VRAM $5000, $1000 bytes:
-      for (int k = 0; k < 0x800; k++)                                          //   past the file, what that WRAM held
-        g_fieldVram[CT_VRAM_BG3_CHARS + k] = (uint16_t)(s[FV_BG3_CHARS_STAGE + 2 * k] | (s[FV_BG3_CHARS_STAGE + 1 + 2 * k] << 8));
-      if (menuFont) {                                                          // C0/289E -> 6F5E: the hand's four, $FF:9260
-        const uint8_t* hand = menuFont + 0x600;
-        for (int k = 0; k < 0x20; k++) g_fieldVram[CT_VRAM_BG3_HAND + k] = (uint16_t)(hand[2 * k] | (hand[2 * k + 1] << 8));
-      }
-      fieldLowKnown(CT_VRAM_BG3_CHARS, 0x800, 1);
-    }
-    fieldMapBuildA33B(s, loc);                                                 // C0/A33B: the map at $7E:3000..30C0/7000 and its header
-    if (s) ct_lz_load_assembly(rimg, (size_t)rl, loc, s + FR_BG12_METATILES);   // C0/09DD -> $7E:B000, kept when FF: after
-    if (s) ct_lz_load_assembly3(rimg, (size_t)rl, loc, s + FR_BG3_METATILES);   // C0/0A14 -> $7E:C000 (the BG3 assembly)
-                                                                                 //   the race 1B1's fill reads the credits'
-                                                                                 //   text the race program left there
-    g_fieldVramFillPending = 1;
-  }
-}
 void fieldEntryTilemapFill(Field* f, int scene) {
   if (!g_fieldVramFillPending || !f->sd || !f->vm) return;
   { const uint8_t* s7 = CtSceneMem7E(f->vm);
@@ -341,42 +244,7 @@ void fieldEntryTilemapFill(Field* f, int scene) {
     fieldTileCopyDrain(f, s7, -1, 0);
     for (int L = 0; L < 3; L++) CtFieldScenePicRelease(f->sd, L, NULL, 0, 0);
     CtFieldSceneMapFromWram(f->sd, s7);
-    // C0/0A73-0A93 (D = $1D00): the tilemaps' VRAM words and the BGnSC size bytes the HDMA records OR in (FD/C129-C147).
-    w7[FR_TILEMAP_VRAM_ADDR] = 0x00; w7[FR_TILEMAP_VRAM_ADDR + 1] = 0x60;                  // 0A73 LDX #6000 / STX $1D7C   BG1
-    w7[FR_TILEMAP_VRAM_ADDR + 2] = 0x00; w7[FR_TILEMAP_VRAM_ADDR + 3] = 0x68;                  // 0A79 LDX #6800 / STX $1D7E   BG2
-    w7[FR_TILEMAP_VRAM_ADDR + 4] = 0x00; w7[FR_TILEMAP_VRAM_ADDR + 5] = 0x70;                  // 0A7F LDX #7000 / STX $1D80   BG3
-    w7[FR_TILEMAP_VRAM_BACK] = 0x00; w7[FR_TILEMAP_VRAM_BACK + 1] = 0x78;                  // 0A85 LDX #7800 / STX $1D82   the back buffer (style 3)
-    w7[FR_TILEMAP_SIZE_BITS] = w7[FR_TILEMAP_SIZE_BITS + 1] = w7[FR_TILEMAP_SIZE_BITS + 2] = 0x01;           // 0A8B-0A93 LDA #01: 64x32 each
-    // C0/0A96-0AF3, the ROM's own fill from the WRAM map (move.c CtVmBgEntryFill): each layer's 32x32 window at the
-    // camera (both halves for a layer built from the map) through fieldVramSink, then C0/87F1's right columns.
-    // C0/74C7-74D1, the tail of C0/74A6: `STZ $99 / STZ $9B / STZ $9D / BRL 7F9A` -- each tilemap's origin back at 0, 0.
-    w7[FR_TILEMAP_ORIGIN] = w7[FR_TILEMAP_ORIGIN + 1] = w7[FR_TILEMAP_ORIGIN + 2] = w7[FR_TILEMAP_ORIGIN + 3] = w7[FR_TILEMAP_ORIGIN + 4] = w7[FR_TILEMAP_ORIGIN + 5] = 0;
-    if (g_ringForeign) fieldRingForget(); g_ringForeign = 0;   // (whatever ran since the last fill -- the overworld, a stage, a
-    CtVmBgEntryFill(w7);                                   //  fight's effects -- left its own words past this fill's halves)
-    CtVmBgEdgeNmi(w7);                                     // the first NMI after it: C0/87F1's right columns ($1D7A), the flags spent
-    if ((s7[FR_MAP_HAS_BG3] & 1) && !s7[FR_NO_BG3_TILESET]) g_bg3Plane = 0;    // C0/0AD8-0AF0: BG3's tilemap is the map's again (7F62 rewrites
-                                                            //   only $7000 when $1D35 bit 2 is clear; the plane is one flag)
-    if (s7[FR_BG3_SIZE_REQUEST]) w7[FR_TILEMAP_SIZE_BITS + 2] = s7[FR_BG3_SIZE_REQUEST];                // 0AF6 LDA $0BE9 / BEQ / STA $1D86: op 0x29's 1 (64x32) or 2 (32x64)
-    // C0/286C's tail (no script between): C0/28A1 JSR C0/0B28 -> JSL FD/C124, the HDMA tables' records. `$7F:14F2 =
-    // $1D81 | $1D86` (BG3SC, FD/C13F-C147), `$7F:1520 / 1521 = $0BD7 / $0BD8` (TM / TS, FD/C1AD-C1B8), channel 4's window
-    // blocks `$1524` = 05 00 00 00 and `$1528` = 01 00 00 00, and the tail FD/D52D (fieldWindowGradientD52D).
-    // textbox.md, "Source notes".
-    w7[B7_IMAGE(B7_FIELD_HDMA_BGSC)] = (uint8_t)(s7[FR_TILEMAP_VRAM_ADDR + 1] | s7[FR_TILEMAP_SIZE_BITS]);            // C129-C131 BG1SC
-    w7[B7_IMAGE(B7_FIELD_HDMA_BGSC) + 1] = (uint8_t)(s7[FR_TILEMAP_VRAM_ADDR + 3] | s7[FR_TILEMAP_SIZE_BITS + 1]);            // C134-C13C BG2SC
-    w7[B7_IMAGE(B7_FIELD_HDMA_BGSC) + 2] = (uint8_t)(s7[FR_TILEMAP_VRAM_ADDR + 5] | s7[FR_TILEMAP_SIZE_BITS + 2]);            // C13F-C147 BG3SC
-    w7[B7_IMAGE(B7_FIELD_HDMA_BGSC) + 3] = 0x00; w7[B7_IMAGE(B7_FIELD_HDMA_BOX_BGSC)] = 0x1C;                      // C14A-C151
-    w7[B7_IMAGE(B7_FIELD_HDMA_BOX_BGSC) + 1] = (uint8_t)(s7[FR_TILEMAP_VRAM_ADDR + 3] | 0x01); w7[B7_IMAGE(B7_FIELD_HDMA_BOX_BGSC) + 2] = 0x1C; w7[B7_IMAGE(B7_FIELD_HDMA_BOX_BGSC) + 3] = 0x00;   // C154-C164
-    { static const uint16_t W16[][2] = { { 0x14F8, 0x0000 }, { 0x14FA, 0x0037 }, { 0x14FC, 0x0000 }, { 0x14FE, 0xFFF1 },
-                                         { 0x1500, 0x0000 }, { 0x1502, 0xFFBC }, { 0x1504, 0x0000 }, { 0x1506, 0xFF76 },
-                                         { 0x1534, 0xFF00 }, { 0x1536, 0xFF00 } };          // C168-C1A0 (REP #20)
-      for (size_t k = 0; k < sizeof W16 / sizeof W16[0]; k++) {
-        w7[B7_IMAGE(W16[k][0])] = (uint8_t)W16[k][1]; w7[B7_IMAGE(W16[k][0]) + 1] = (uint8_t)(W16[k][1] >> 8); } }
-    w7[B7_IMAGE(B7_FIELD_HDMA_BOX_END_MATH) + 1] = 0xE0; w7[B7_IMAGE(B7_FIELD_HDMA_BOX_END_MATH) + 3] = 0xE0;                      // C1A5-C1AA
-    w7[B7_IMAGE(B7_FIELD_HDMA_TM)] = s7[FR_TM_SHADOW]; w7[B7_IMAGE(B7_FIELD_HDMA_TM) + 1] = s7[FR_TS_SHADOW];          // C1AD-C1B8 TM / TS
-    w7[B7_IMAGE(B7_FIELD_HDMA_TM) + 2] = w7[B7_IMAGE(B7_FIELD_HDMA_TM) + 3] = 0x00;                            // C1BB-C1C0 TMW / TSW
-    w7[B7_IMAGE(B7_FIELD_HDMA_BOX_TM)] = 0x05; w7[B7_IMAGE(B7_FIELD_HDMA_BOX_TM) + 1] = w7[B7_IMAGE(B7_FIELD_HDMA_BOX_TM) + 2] = w7[B7_IMAGE(B7_FIELD_HDMA_BOX_TM) + 3] = 0x00;   // C1C3-C1D2 the text's lines
-    w7[B7_IMAGE(B7_FIELD_HDMA_BOX_EDGE_TM)] = 0x01; w7[B7_IMAGE(B7_FIELD_HDMA_BOX_EDGE_TM) + 1] = w7[B7_IMAGE(B7_FIELD_HDMA_BOX_EDGE_TM) + 2] = w7[B7_IMAGE(B7_FIELD_HDMA_BOX_EDGE_TM) + 3] = 0x00;  // C1D5-C1E4 the band's edges
-    fieldWindowGradientD52D(w7); }                               // C1E7-C1E9 `STZ $27 / JSR FD/D52D`
+    roomEntryFill(w7); }
   g_fieldVramFillPending = 0;
   if (getenv("CT_LOCTRACE")) { const uint8_t* a = CtSceneMem7E(f->vm) + 0xB000;
     printf("vram-fill: loc %03X tilemaps filled TM %02X TS %02X asm %02X%02X %02X%02X %02X%02X %02X%02X\n", scene,

@@ -59,7 +59,6 @@ int fieldSoundPostVm(void* ctx, uint8_t* mem7E, int startLine);
 int fieldSoundPostBattleRule(void* ctx, uint8_t* mem7E, int nmiLine, int padLatch);
 uint8_t fieldSoundPort(void* ctx, int k);
 void fieldSoundFrameSpc(void* ctx);
-void fieldPaletteText(uint8_t* s);
 void fieldFree(Field* f);
 void fieldEntryTilemapFill(Field* f, int scene);
 uint8_t* fieldSram(void);

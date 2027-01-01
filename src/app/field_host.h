@@ -8,6 +8,7 @@
 #include "frame.h"
 #include "audio.h"   // CtAudio
 #include "ct_vm.h"   // CtWram
+#include "vram_image.h"
 
 // Debug env vars, read once at main() entry so the hot loops do not call getenv (NULL = unset).
 // One-shot startup probes still call getenv directly.
@@ -49,8 +50,6 @@ void fieldSoundFlush(uint8_t* mem7E);
 #endif
 extern int g_fw, g_fx;
 
-// ---- shared with field_caption.c ----
-extern uint8_t g_ringKnown[0x1800];      // the VRAM words the field's image knows
 extern int g_sndTraceFrame;              // CT_SNDTRACE: the field loop's frame                    // the picture being composed: its width and the view's left
 
 // The game cannot go on: the report, a message to the player, and out with an error code (field.c). Does not return.

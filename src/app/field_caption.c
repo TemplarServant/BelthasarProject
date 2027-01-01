@@ -14,11 +14,6 @@
 #include "field_caption.h"
 #include "field_ram.h"
 
-// ---- Caption plane (disasm/notes/field_caption_plane.md) ----
-// The endings' staff roll writes BG3 through WRAM (ops 0x2A/0x2B: C0/274D, $7E:C800; op 0x32: C0/278F, $7E:D800,
-// uploaded by C0/EC77 at $0BE5; op 0x29: the font at $5000). From the first such upload the bake leaves BG3 out and
-// the compose draws it from this image (fieldBg3PlaneRow), until a build from the map replaces it.
-int g_bg3Plane = 0;
 void fieldVramSink(int word, const uint8_t* src, int bytes) {
   if (getenv("CT_CAPTIONTRACE")) printf("caption: f%d DMA VRAM $%04X <- %d bytes\n", g_sndTraceFrame, word & 0xFFFF, bytes);
   { static int vlo = -2, vhi = 0; if (vlo == -2) { const char* e = getenv("CT_VRAMSINKTRACE"); vlo = -1;   // probe: lo-hi (hex words)

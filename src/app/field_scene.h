@@ -12,25 +12,18 @@
 #include "seq_gwarp.h"   // CtGwarp
 #include "room_map.h"
 #include "menu_panel_poses.h"
+#include "vram_image.h"
+#include "door_chest.h"
 
 extern CtSeqStagePic g_stagePic;
 extern CtGwarp g_gwarp;
 extern uint8_t g_e5Hold[CAMW * CAMH * 3];
-extern uint16_t g_fieldVram[0x8000];
-extern int g_ringForeign;
 extern uint8_t g_gwWram[0x20000];
 extern uint8_t g_gwPic[CAMW * CAMH * 3];
-extern int g_fieldVramFillPending;
 extern uint8_t g_fieldCgram[0x200];
 extern long g_battleSndFrames;
-void fieldMapVouchForget(void);
-void fieldRingForget(void);
-void fieldRingSpan(int lo, int hi, int known);
 void fieldRingMenuOpen(int exch, int loader, int mb);
-void fieldRingMenuExchChars(const uint8_t* s7, int ok);
 int fieldChestBump(uint8_t* w7, int ci);
-void fieldChestVram(uint8_t* w7, int ci, int fam);
-void fieldRingForgetRect(const uint8_t* pg, int x0, int y0, int x1, int y1);
 void fieldRingDump(const char* pre, int frameNo);
 void fieldVramShotDump(const char* pre, int frameNo);
 void stagePicOpen(void);
@@ -40,8 +33,6 @@ int tallNoStage(void);
 void stageWideBegin(int skip, int skipModes, CtSeqPicArtFn art);
 void stageWideEnd(void);
 int menuExchBusy(void);
-void fieldPaletteText(uint8_t* s);
-void fieldMapHeaderStage(uint8_t* s, int loc);
 void fieldEntryTilemapFill(Field* f, int scene);
 void fieldSeedVramTilemaps(Field* f);
 void fieldBattleSndPost(CtAudio* a, uint8_t* bs, const char* site, int entry);

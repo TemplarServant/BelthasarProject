@@ -70,6 +70,8 @@ set(CT_SRC_ROOM
   src/core/room/room_map.c
   src/core/room/tileanim.c
   src/core/room/treasure.c
+  src/core/room/vram_image.c
+  src/core/room/window_map.c
   src/core/room/wipe.c)
 # src/core/battle: The fights.
 set(CT_SRC_BATTLE
@@ -105,6 +107,7 @@ set(CT_SRC_MENU
   src/core/menu/menu_sfx.c
   src/core/menu/menu_shop.c
   src/core/menu/menu_tech.c
+  src/core/menu/menu_tilebuf.c
   src/core/menu/save_repair.c)
 # src/core/world: The world map.
 set(CT_SRC_WORLD
@@ -231,7 +234,6 @@ set(CT_SRC_APP
   src/app/field_lock.c
   src/app/field_maphd.c
   src/app/field_menu.c
-  src/app/field_menubuf.c
   src/app/field_menuloop.c
   src/app/field_modes.c
   src/app/field_nmi.c

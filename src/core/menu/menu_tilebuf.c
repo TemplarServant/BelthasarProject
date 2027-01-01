@@ -1,5 +1,4 @@
-// The menu's tilemap buffers as the field host models them (field_menubuf.h). Moved out of field.c unchanged
-// (docs/ROADMAP.md D8).
+// menu_tilebuf.c - the menu's tilemap buffers as the port keeps them (menu_tilebuf.h).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,12 +9,9 @@
 #include "tileanim.h"
 #include "objslot.h"
 #include "battle.h"
-#include "audio.h"
-#include "field_host.h"
-#include "field_collide.h"
-#include "touchpad.h"
+#include "vram_image.h"
 #include "romview.h"
-#include "field_menubuf.h"
+#include "menu_tilebuf.h"
 #include "menu_ram.h"
 
 // The menu's tilemap buffers ($7E:3E00-$4DFF BG2, $7E:4E00-$5DFF BG3) as C2's writers leave them, byte by byte with a

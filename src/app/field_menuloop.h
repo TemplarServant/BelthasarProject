@@ -4,6 +4,7 @@
 #ifndef CT_FIELD_MENULOOP_H
 #define CT_FIELD_MENULOOP_H
 #include "field_main.h"   // FieldMain
+#include "vram_image.h"
 
 void fieldMenuSfxCount(FieldMain* fm);
 void fieldWalkScriptFrame(FieldMain* fm);
@@ -20,7 +21,6 @@ int menuExchBusy(void);
 long loadSinkWall(int sp);
 int hostSyncFree(void);
 void fieldRingMenuOpen(int exch, int loader, int mb);
-void fieldRingMenuExchChars(const uint8_t* s7, int ok);
 void costSig(const char* what, int frame, int arg);
 int costBiased(const char* cls, int frame, int v, int floor);
 #endif
