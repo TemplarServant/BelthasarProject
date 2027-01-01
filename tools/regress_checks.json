@@ -57111,9 +57111,9 @@
         },
         {
           "file": "src/settings.c",
-          "find": "  put(&t, \"\\n[timing]\\nsync=%s\\ninstant_sound_uploads=%d\\n\", s->sync == CT_SYNC_FREE ? \"free\" : \"frame_perfect\",",
-          "replace": "  put(&t, \"\\n[timing]\\nsync=%s\\ninstant_sound_uploads=%d\\n\", s->sync == CT_SYNC_FREE ? \"Free\" : \"frame_perfect\",   /* MUT */",
-          "why": "the file is written with the names it is read with"
+          "find": "o->choices[v] ? o->choices[v] : o->choices[0]",
+          "replace": "o->choices[v] ? o->choices[0] /* MUT */ : o->choices[0]",
+          "why": "a choice is written as the value it has"
         }
       ]
     },
@@ -57156,8 +57156,8 @@
         },
         {
           "file": "src/settings.c",
-          "find": "    else if (!strcmp(key, \"no_sprite_limits\")) s->noSpriteLimits = iv != 0;",
-          "replace": "    else if (!strcmp(key, \"no_sprite_limit\")) s->noSpriteLimits = iv != 0;   /* MUT: not the name the file is saved with */",
+          "find": "\"no_sprite_limits\",        AT",
+          "replace": "\"no_sprite_limit\",         AT",
           "why": "the settings file's key turns the option on"
         }
       ]
@@ -62012,8 +62012,8 @@
       "mutations": [
         {
           "file": "src/settings.c",
-          "find": "  s->keepMusic = 0;",
-          "replace": "  s->keepMusic = 1; /* MUT */",
+          "find": "AT(keepMusic), SWITCH, 0 }",
+          "replace": "AT(keepMusic), SWITCH, 1 }",
           "why": "the mod on with nobody asking: the option's default"
         },
         {
@@ -62024,8 +62024,8 @@
         },
         {
           "file": "src/settings.c",
-          "find": "\"music_keeps_voices\")) s->keepMusic = iv != 0;",
-          "replace": "\"music_keeps_voices\")) s->keepMusic = 0; /* MUT */",
+          "find": "\"music_keeps_voices\",      AT",
+          "replace": "\"music_keep_voices\",       AT",
           "why": "the file's key does nothing"
         },
         {
@@ -62535,8 +62535,8 @@
         },
         {
           "file": "src/settings.c",
-          "find": "\"instant_sound_uploads\")) s->instantUploads = iv != 0;",
-          "replace": "\"instant_sound_uploads\")) s->instantUploads = 0; /* MUT */",
+          "find": "\"instant_sound_uploads\",  AT",
+          "replace": "\"instant_sound_upload\",   AT",
           "why": "the instant uploads are not on: the run proves nothing about both"
         }
       ]
