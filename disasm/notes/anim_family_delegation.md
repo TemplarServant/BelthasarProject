@@ -291,7 +291,7 @@ Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM
 
   ```
   ---- The animation family: C0/2E67 (0xAA), 2E9A (0xAB), 2F71 (0xAC), 2E8F (0xAE), 2E87 (0xB3), 2E8B (0xB4),
-  2F01 (0xB7); move.c's CtVmAnimFamily. A blocking 0xAB/0xB7 ends on one byte: C0/2E9C `LDA $7F0B01,X` / 2EA2
+  2F01 (0xB7); vm_ops_anim.c's CtVmAnimFamily. A blocking 0xAB/0xB7 ends on one byte: C0/2E9C `LDA $7F0B01,X` / 2EA2
   `DEC A / BEQ` (2 while the step ticker plays, 1 = complete on the next visit), driven 2 -> 1 by the frame legs
   (CtAnimTimerTick's CA4F arm, CtFieldFrameLookup's CBA4 arm) and forced back to 2 off camera by A934.
   The renderer's C fields are derived from the bytes (ctAnimSyncActor). The carry is the handler's: set for the

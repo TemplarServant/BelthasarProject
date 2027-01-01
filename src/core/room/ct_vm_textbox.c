@@ -98,7 +98,7 @@ int CtSceneTextboxOptLines(const CtScene* sc, int* first, int* last) {
 int CtSceneTextboxOp(const CtScene* sc) { return sc->textbox ? sc->tbOp : 0; }
 int CtSceneTextboxObj(const CtScene* sc) { return sc->textbox ? sc->tbObj : -1; }
 
-// Op 0xC8 (C0/3757, move.c's CtVmMenuReqFamily) leaves its request in WRAM: $0117 bit 6 outstanding (only 376D sets
+// Op 0xC8 (C0/3757, vm_ops_exit.c's CtVmMenuReqFamily) leaves its request in WRAM: $0117 bit 6 outstanding (only 376D sets
 // it) and the operand in $0125. The main loop's C0/0CF2 turns the operand into a menu mode: $00 -> mode 5 (the party
 // exchange, C0/0D04 BRL 19C7); >= $80 -> (operand ROL x3) & 3 with X = operand & $3F (0D09-0D16: $C0+ = 3, the naming
 // screen; $80-$BF = 2, the shop); odd -> mode 0 (0D00, the load / new-game shell, screen $0E); even -> mode 6 (0CFC, the

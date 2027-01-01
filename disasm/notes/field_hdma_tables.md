@@ -10,7 +10,7 @@ reference only (`--hdmafuzz`), and Belthasar does not link it.
 
 | ROM | what | port |
 |---|---|---|
-| C0/00C7 | the field main loop, every frame | ct_vm.c CtSceneTick |
+| C0/00C7 | the field main loop, every frame | ct_vm_tick.c CtSceneTick |
 | C0/00DE | the fades' frame (CtSceneReturnWaitFrame, ctXferStyleFrame C0/1770, C0/264F's 32 frames) | ct_vm.c |
 | C0/0B28 | C0/2848, the location load's fade entry | field.c |
 | C0/2824 | the menu / shop resume fade-in, the X-menu fade-out (C0/1949) | field.c |
@@ -120,7 +120,7 @@ C0/264F: `$1DFD` = 11, 32 frames of C0/00DE).
   C0/21E1-only one -- 0 px now. (In the story's iris wipes -- legs 54, 62, 71, 83, 85, 106 -- the 00 is C0/22C8's, C0/21E1's entry 2: there
   the op's own stores rewrite a 00 and change nothing; legs 71 f8884-8887 / f10328-10331 and 83 f9462-9465 are 0 px at -2
   with and without the look-ahead.) So the
-  look-ahead is the next pass itself: ct_vm.c `CtSceneHdmaAheadFrame` runs `CtSceneTick` on a copy of the WRAM and the
+  look-ahead is the next pass itself: ct_vm_ahead.c `CtSceneHdmaAheadFrame` runs `CtSceneTick` on a copy of the WRAM and the
   scene, from its head to the runner's end (nothing after the runner stores these bytes), once a field frame that ticked;
   `CtVmHdmaAhead` hands the picture's readers (field.c: TM / TS for the bake and the colour passes, TMW / TSW for the
   windows, BG2SC / BG3SC, and the per-line OBJ rule's tables) the copy's bytes, which are the live ones wherever that pass
@@ -128,7 +128,7 @@ C0/264F: `$1DFD` = 11, 32 frames of C0/00DE).
   `$00F6`/`$00F7` read 0: the held pad unchanged), the VRAM DMA (none), and the SPC: a staged `JSL C7:0004` is not posted
   and the copy's pass ends at that visit (`CT_HDMAAHEADTRACE=1` prints `STOP-SND` for such a frame and `MISS` when the real
   next tick left the bytes other than the copy). The module state a tick keeps outside the WRAM is put back afterwards
-  (ct_vm.c ctAheadStatics, move.c CtVmMoveStatics). The host state set before a tick is the next frame's on the copy: C0/2848's ramp test (2860
+  (ct_vm_ahead.c ctAheadStatics, vm_runner.c CtVmMoveStatics). The host state set before a tick is the next frame's on the copy: C0/2848's ramp test (2860
   `CMP #0F`, the sequence / gate-warp ends, the `$011E` skip) reads what this pass left, so field.c hands the copy the next
   frame's `loadFadeIn` -- a copy that kept this frame's skipped C0/21E1 on the frame after the ramp's `$0F` iteration
   (leg 86, cartridge f15185, C0:2439's first `$7F:1522` = 17: one MISS before, none now). The copy's one store into the

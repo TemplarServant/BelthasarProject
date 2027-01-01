@@ -203,7 +203,7 @@ The physical hit test only fires when `hit < evade`, so a miss is forced by **pa
   `hit ≥ evade` return HIT **without drawing**; else `roll = battleRng(0..99)` (the `$26` stream), MISS iff
   `hit×100/evade < roll`. Called at the top of **`battleComputeDamage`**: a miss sets `h->actMiss=1`, stages 0,
   and returns **before** the damage/bonus/crit draws — so a miss advances `$26` by exactly 1 (matches the oracle).
-- **Strike suppression** (battle.c `battleAdvanceAction`): `wantStrike && !actMiss` — no flash/knockback/hurt on
+- **Strike suppression** (battle_action.c `battleAdvanceAction`): `wantStrike && !actMiss` — no flash/knockback/hurt on
   a miss. **Popup:** on `actMiss` spawn `battleSpawnPopup(…, kind=1)` (the "MISS" glyph) instead of the number.
   **Apply:** `if (!actMiss) battleApplyDamage(…)` — no HP, not counted as a landed attack; the turn still
   consumes (reload/latch/freeze-clear run unconditionally). `actMiss` reset at every dispatch + `CtBattleBegin`.

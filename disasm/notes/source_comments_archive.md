@@ -4648,7 +4648,7 @@ Above `uint16_t g_fieldVram[0x8000];`:
 
 ```
 // ...but the OBJ tiles 180-1DF: the boot NMI's step machine (`$98CA`, CC/E000) ships the fight's common OBJ sheet in its
-// step 3, CC/E1B0 -- `$7E:2D00` x $0C00 to VRAM word $1800 (battle.c battleBootPalettes: CC/EE8C fills the mirror) -- on
+// step 3, CC/E1B0 -- `$7E:2D00` x $0C00 to VRAM word $1800 (battle_boot.c battleBootPalettes: CC/EE8C fills the mirror) -- on
 // the NMI at the head of the frame before the band's arm, while the field's OAM still stands. A field sprite on those
 // names shows the sheet's tiles from there (blank ones, mostly), and after the fight too until the field's drain uploads
 // its frame again (C0/CC78 -> C0/B1B2): the words stay in the field's VRAM. MEASURED on the rule's cartridge, playthrough
@@ -4938,7 +4938,7 @@ Above `static uint8_t g_fieldCgram[0x200];   // (defined below with its story: w
 // ---- Caption plane (disasm/notes/field_caption_plane.md) ----
 // The endings' staff roll writes BG3 through WRAM, not through the map: ops 0x2A/0x2B have C0/274D zero $7E:C800 (C0/75A0)
 // and the NMI upload it over BG3's tilemap halves (C0/7F5D VRAM $7000, C0/7F58 $7400); op 0x32 has C0/278F write a line
-// of the ASCII credits $FD:A000 into $7E:D800 and the NMI's C0/EC77 upload it at $0BE5 (move.c CtVmCaption274D /
+// of the ASCII credits $FD:A000 into $7E:D800 and the NMI's C0/EC77 upload it at $0BE5 (room_caption.c CtVmCaption274D /
 // CtVmCaptionNmi); op 0x29 DMAs the caption font to the BG3 characters at $5000. From the first such upload into BG3's
 // map the port's bake leaves BG3 out (CtFieldSceneSetVramLayers) and the compose draws it from this image
 // (fieldBg3PlaneRow), until a build from the map replaces it (the entry fill C0/0AD8, fieldEntryTilemapFill; op 0xE5's
@@ -5102,7 +5102,7 @@ Above `static void fieldTilePacketsWram(const uint8_t* rimg, long rl, int loc, u
 // (`$F6:2220` + 3 x the byte), 6D49 `LDA #3000 / STA $0303`, 6D58 `LDA #7E / STA $0305`, `JSL C3/0002` and C0/2DC8's DMA
 // of `$7E:3000` to VRAM. Every packet lands at $7E:3000 over the one before, and C0/A33B (A521..) then writes the map's
 // own cells only: what is left of the packets stays in the cells past each layer's width, where a mask that reaches
-// further reads them (move.c bgRec). MEASURED on the rule's cartridge, playthrough leg 40 (the load of loc 0DD at
+// further reads them (room_bg.c bgRec). MEASURED on the rule's cartridge, playthrough leg 40 (the load of loc 0DD at
 // f1957; BG1 and BG2 `$20` wide): PEEK_WRITEWATCH=3020:8 -- C3:0636 on f1957-f1958 and no C0:A54F after it;
 // `$7E:3020..` = D1 2E C1 3E.. on f2910, where the port kept loc 0D8's cells (1346 bytes of $7E:3000-$3FFF).
 ```
@@ -5125,7 +5125,7 @@ Above `static void fieldWindowGradientD52D(uint8_t* w7) {`:
 Above `w7[0x1D99] = w7[0x1D9A] = w7[0x1D9B] = w7[0x1D9C] = w7[0x1D9D] = w7[0x1D9E] = 0;`:
 
 ```
-// C0/0A96-0AF3, the ROM's own fill from the WRAM map (move.c CtVmBgEntryFill): each layer's 32x32 window at the
+// C0/0A96-0AF3, the ROM's own fill from the WRAM map (room_bg.c CtVmBgEntryFill): each layer's 32x32 window at the
 // camera -- both halves for a layer built from the map -- DMA'd through fieldVramSink, then C0/87F1's right columns.
 // (Its scratch -- $7E:C800.., the builders' direct page -- is the VM's WRAM, as on the cartridge.)
 // C0/74C7-74D1, the tail of the entry's C0/74A6 (after the camera's window): `REP #20 / STZ $99 / STZ $9B / STZ $9D /
@@ -5306,7 +5306,7 @@ Above `static void fieldEpilogueFrame(uint8_t* s, int X, const uint8_t* r) {`:
 //   STZ $1601,Y                 the anim timer restarts
 //   STY $6D / JSR C0/A9CD       LINK (the caller unlinked it with C0/A98A under the old $0A80)
 //   BRL C0/CB0A                 the drain's twin: its gates, then CDC8 / D124 / DD28 rebuild the OAM records of this $0F01
-//                               into $7F4BC0 + $1700,X and stamp $1B00,X = $80 (anim_drain_cad9.md; move.c CtObjRebuildLive)
+//                               into $7F4BC0 + $1700,X and stamp $1B00,X = $80 (anim_drain_cad9.md; obj_load.c CtObjRebuildLive)
 ```
 
 Above `for (int slot = 0; slot < 8; slot++) {                     // 1B3C6 CPX #0008`:
@@ -5516,7 +5516,7 @@ Above `const uint8_t* t = tab + 0x10000 + (setA ? 0x18A8 : 0x17C8);`:
 ```
 // Which table the channel reads this frame. The NMI before the frame's call (FD/C1EE) programmed the set $0153 bit 0
 // named then (clear -> set A $11E1, set -> set B $1499), and C2C1 flipped the bit after building; read here after this
-// frame's C0/00C7 (ct_vm.c CtSceneTick), the bit is flipped once more, so bit set -> set A. The sets' pointers never
+// frame's C0/00C7 (ct_vm_tick.c CtSceneTick), the bit is flipped once more, so bit set -> set A. The sets' pointers never
 // move (`$7F:11E1 = E4 A8 18 F0 0C 19`: $18A8, then $190C; `$7F:1499 = E4 C8 17 F0 2C 18`: $17C8, then $182C), while
 // the calls write their window into $17C8 (odd $0351) and $18A8 (even) and $0153 flips every frame, so the channel
 // shows each call's table one frame later, a new step every frame.
@@ -7163,7 +7163,7 @@ Above `int nact = CtSceneActorCount(f.vm);`:
 // With $0134 == 0 the press was never the box's (1AB4/1AB8): the handler probes even with a box on
 // screen (the box takes no control lock). What stops the dialogue restarting is C0/5AC5's `LDA $1C00,X /
 // CMP #02 / BCC ->5B1E`: the object running the box is at priority 1 and declines the invoke.
-// The action probe is C0/1CFC (ct_vm.c CtSceneActionProbe): a directional, asymmetric box (28 px along
+// The action probe is C0/1CFC (ct_vm_actors.c CtSceneActionProbe): a directional, asymmetric box (28 px along
 // the faced axis, 12 px to either side: #01C0 / #00C0 in 12.4), scanning objects from the highest index
 // down and taking the first hit, not the nearest. 28 px reaches across a counter.
 ```
@@ -7326,7 +7326,7 @@ Above `if (!fieldHeld) {`:
 // (the knockdown fall-pan). The VM camera tick's 99DE deadzone decides whether the d-pad scrolls, from the
 // lead's on-screen foot.
 // ...and the step, handed to his B0. C0/881E runs whatever the lead's script is doing; only his op B0 publishes the
-// step (C0/3040 -> 9E29), and his running function may return onto it within the pass (ct_vm.c, CtSceneLeadDeferStep).
+// step (C0/3040 -> 9E29), and his running function may return onto it within the pass (ct_vm_party.c, CtSceneLeadDeferStep).
 // So the step is computed as the free branch computes it, on copies, with the collision's WRAM bytes (the commit's
 // plane and the intent C0/881E leaves, $1D2C-$1D34) published as there; the VM takes it at his B0 or drops it.
 ```
@@ -7437,7 +7437,7 @@ Above `const int e5Tick = e5FieldWaits > 0 && seqOpen > 0;`:
 ```
 // The play clock, C2/85AE: the third routine of the pad latch C2/84D2 (`JSR 84EC / JSR 8545 / JSR 85AE`), run by
 // every NMI that reaches `JSL C2/8002`: the field's (C0/EC15), the world's (C2/031B) and the fight's (CD/091A /
-// CD/09C6 inside CD/088D, battle.c battleNmiTail). A frame with no NMI has no tick, and neither does a stage with an
+// CD/09C6 inside CD/088D, battle_nmi.c battleNmiTail). A frame with no NMI has no tick, and neither does a stage with an
 // NMI of its own (disasm/notes/field_f8_cursor_play_clock.md). The tick here is the vblank at the head of this frame
 // (the NMI that ended the previous one), and two heads have none although the gates above read open:
 //  - C0/2848's entry frame (loadFadeEntry). C0/286C ends in `JSR C0/0B28` = `LDA $4210 / BPL ->0B38` (the NMI still
@@ -7687,7 +7687,7 @@ Above `if (f.vm && inLoadFade && fade == 2 && loadRamp) {`:
 
 ```
 // The shared indirect HDMA bytes this picture's lines read ($7F:1520-1523, $7F:14F0-14F3): the next pass, run on a copy
-// of this WRAM and scene (ct_vm.c CtSceneHdmaAheadFrame; CtVmHdmaAhead reads them). The field's frames only, as fieldNmi
+// of this WRAM and scene (ct_vm_ahead.c CtSceneHdmaAheadFrame; CtVmHdmaAhead reads them). The field's frames only, as fieldNmi
 // below, and only after a frame whose main loop ran (g_vmTickedFrame): a frame the field stands still in (a fight's
 // return, a menu over the field, a stage, a load) has no pass the next one would go on from.
 // The copy runs the NEXT pass, so it takes the next frame's C0/2848 test, not this one's: the ramp's 2860 `CMP #0F` (and
@@ -7717,7 +7717,7 @@ Above `const uint8_t* rw = CtSceneMem7E(f.vm);`:
 
 ```
 // Under a fight's boot the tables are still the field's: the fight's NMI and IRQ come on the module's third tick
-// (battle.c battleFightNmiOn; D1/F1B0), and until then the field's NMI C0/EA63 runs FD/C1EE on the set $0153 names --
+// (battle_nmi.c battleFightNmiOn; D1/F1B0), and until then the field's NMI C0/EA63 runs FD/C1EE on the set $0153 names --
 // the entry's build C0/1899-18A2 (FD/C2C1 under $53 bit 7: the battle tail, no wave step) is one of them. The page
 // ($1D87-$1D92) is C0/0918's copy; $0128, $0153 and the tables in $7F are where they always are. MEASURED on the
 // rule's cartridge, playthrough leg 136 (Death Peak's snow, the fight from f804): c805 is set A as f803 built it
@@ -7745,7 +7745,7 @@ Above `{ static int16_t l2h[CAMH], l2v[CAMH]; int lines = 0;`:
 Above `if (battlePhase && !CtBattleFightNmiOn(&liveHost)) memcpy(liveHost.fxCgram, liveHost.frames ? cgBefore : g_fie`:
 
 ```
-// ...and the frames of a fight's entry before the module's own NMI is installed (battle.c battleFightNmiOn: the
+// ...and the frames of a fight's entry before the module's own NMI is installed (battle_nmi.c battleFightNmiOn: the
 // frame op D8 ran in, C0/1895-18A4's, C1/0000's first) end in that same NMI, C0/EA63 -> EB86 `JSR C0/712E`: the
 // page as each frame's main thread left it -- a colour record's step (FD/E39C: the main loop's C0/00CD, and
 // C0/00E6 inside the entry's C0/189D `JSR C0/00DE`) is on the screen from the frame after its store. The frame
@@ -7785,7 +7785,7 @@ Above `if (!dbg.noAnim) {`:
 ```
 // ...with the field's tiles still animating: the battle's IRQ D1/FE97 runs FD/E022 on an odd $7C (fieldBattleIrqTiles).
 // Except on the module's tick 1 under the infinitely fast CPU: that frame is still the field's (C0/1895-18A4, its NMI
-// and its IRQ C0/ECCC; battle.c battleNmiTail), and C0:18A4's $0153 flip, free CPU after the frame's last wait, lands
+// and its IRQ C0/ECCC; battle_nmi.c battleNmiTail), and C0:18A4's $0153 flip, free CPU after the frame's last wait, lands
 // before line 211, so the field's IRQ finds bit 0 set and steps the tiles (C0/ECDB `LDA $0153 / AND #01 / BNE` ->
 // C0/ED08 JSL FD/FFFD).
 ```
@@ -7922,7 +7922,7 @@ Above `if (CtSceneFrameLegsOn() && i != pObj && !(CtSceneMem7E(f.vm)[0x1B00 + i 
 // THE DRAW GATE. The draw pass draws an object on C0/B701's carry alone (C0/B309 `JSR C0/B701 / BCC -> draw / RTS`):
 // with n = `$1B00,X` and T = the class's arity, `(n & 7F) < T` with bit 7 clear is SEC -- nothing staged since the
 // latch C0/A88D zeroed the counter (A8FD) -- and every drawing arm leaves bit 7 set (the instantiate arm stores 80,
-// the reposition arm needs it). So after the tick's draw pass (move.c CtAnimDrawPass) bit 7 is "on the screen".
+// the reposition arm needs it). So after the tick's draw pass (obj_draw.c CtAnimDrawPass) bit 7 is "on the screen".
 // `$0F01,X` is the drain's own byte (its $FF is the latch's "no frame yet", which the commit's equality guard
 // CC04 / CF24 / D54C reads, and the battle's staging C0/05E4 copies): the host writes nothing there.
 ```
@@ -8097,7 +8097,7 @@ Above `int tf, bf, tp, bp;                               // tp/bp = the OBJ prio
 Above `{ uint8_t lp0, lp1;`:
 
 ```
-// ...as the lead's template took them, like every object's below (move.c CtAnimShownPrio): the step commit's
+// ...as the lead's template took them, like every object's below (obj_anim.c CtAnimShownPrio): the step commit's
 // store (C0/9D62) is on the screen only from his next template. MEASURED on the rule's cartridge, playthrough
 // leg 26 (walking up into a door; from the state cut on f7200): `$0C02` / `$0C03` = 20 20 on f7270 while his
 // four pieces, OAM 36-39, still carry attribute 3A -- priority 3, in front of the door frame's priority tiles
@@ -8329,7 +8329,7 @@ Above `if (f.vm && getenv("CT_OBJDUMP")) {`:
 
 ```
 // CT_BAGDUMP: the shared inventory + the purse, the output of the seven script opcodes that call
-// $C1:8003 (0xC7/0xC9/0xCA/0xCB items, 0xCC/0xCD/0xCE gold; move.c CtVmItemFamily). $7E:2400 is the
+// $C1:8003 (0xC7/0xC9/0xCA/0xCB items, 0xCC/0xCD/0xCE gold; vm_ops_vars.c CtVmItemFamily). $7E:2400 is the
 // id array and $7E:2500 the parallel counts (C1/D005), $7E:2C53 the 24-bit LE gold (C1/D0A2). A
 // script's item grant has no other headless signature; famops counts the ops that ran.
 // CT_OBJDUMP=<n>: the per-object facing + tile from the ROM's arrays: $7E:1600,X (facing),
@@ -8623,7 +8623,7 @@ Above `// C3/0EFA ('JSL C3/0011', DP $0300): the vertices are ($60,$61) ($62,$63
 
 ```
 // ---- Quad window: C0/21E1's entries 6 and 0E (disasm/notes/field_quad_window.md) ----
-// Op 0xFE (C0/3F26, move.c CtVmScreenFxOp) seeds eight 8.8 channels at $7F:1CE9.. (deltas at $7F:1CF9.., countdown $7F:1CE8)
+// Op 0xFE (C0/3F26, vm_ops_screen.c CtVmScreenFxOp) seeds eight 8.8 channels at $7F:1CE9.. (deltas at $7F:1CF9.., countdown $7F:1CE8)
 // and sets $0139 = 6; `FF 9C` (C0/41C4) sets it to 0E. Entry 6 (C0/2409) is one frame of the line: the channels' high bytes
 // become four vertices at $0360-$0367, C3/0EFA fills window 1's table with the quad between them, and the channels step.
 // The window is the colour window (WOBJSEL $0BDB = $20, CGWSEL $0BDE = $12: math only inside it) and the colour is the
@@ -9033,7 +9033,7 @@ Above `if (legsOn()) {`:
 ```
 // ---- C0/00D6 `JSR C0/CA76`: the drain, once per frame ----
 // C0/CA76 is called only from 00D6 (not per object; the per-object visit C0/CAD9 is inside it).
-// The pass's deadline is the virtual beam (scanline -1; move.c CtAnimDrainPass, src/core/room/ct_vbeam.h; see CLAUDE.md,
+// The pass's deadline is the virtual beam (scanline -1; obj_anim.c CtAnimDrainPass, src/core/room/ct_vbeam.h; see CLAUDE.md,
 // the zelda3 model, and disasm/notes/anim_drain_cad9.md sec. 16): the V the ROM reads at CA88/CA8C advances with
 // the pass's visits and CA99 stops it at line $6B, two visits a pass. The oracle reads the same V under
 // CT_ORACLE_VIRTUAL_BEAM.
@@ -9064,7 +9064,7 @@ Above `static Mem gAheadMem;                 // the copy the next pass ran on`:
 // -- the next frame's pad is not known when this picture is composed; no VRAM DMA (g_ctVramSink); and no SPC: a staged
 // `JSL C7:0004` is not posted, and the copy's pass ends with that visit (only the host's SPC can price it, and a post that
 // parks the cartridge's CPU is where the picture's lines begin). The module state the tick keeps outside the WRAM is put back
-// afterwards (ctAheadStatics, move.c CtVmMoveStatics), so the live tick never sees the copy's. The host's own legs before
+// afterwards (ctAheadStatics, vm_runner.c CtVmMoveStatics), so the live tick never sees the copy's. The host's own legs before
 // the next tick (C0/881E's step and touch scan, the camera's request) are this frame's on the copy. MEASURED on the rule's
 // cartridge: playthrough leg 95 (loc 0AC, Magus's hall), the picture of the frame `$0139` turns 0D (f83008 there) shows BG1
 // whole -- 26FA-271B's TMW 00 over the last circle's tables (479 px at lag -1 when the port kept the circle a picture
@@ -9086,7 +9086,7 @@ Above `static void ctFollowerAnimArm(CtScene* sc, int o, int cur, int advanced) 
 // entry and copies its velocity and priority flags. The follower's position is never written: the integrator
 // (C0/AAFD) moves it, so its subpixel fraction survives the walk.
 // The facing and animation arm: C0/9ED1 / 9F20 after an advance, C0/9F6F on a hold, all ending in `JSR ($9FF7,X)`,
-// the lead's C0/9E84 table (move.c CtAnimDispatch9FF7), with the index from the entry's pre-adjust pair (advance)
+// the lead's C0/9E84 table (obj_anim.c CtAnimDispatch9FF7), with the index from the entry's pre-adjust pair (advance)
 // or (pre-adjust - adj(velocity)) per axis (hold; 0 for an ordinary entry -> the idle chain A1E9).
 // Open question (dossier sec. 6): what makes $1D32|$1D33 nonzero on a frame a script, not input, moves the lead;
 // the push's `leadStepped` term below stands in for part of it.
@@ -12693,7 +12693,7 @@ Above `static void pcSlotArmCommon(Mem* m, int obj, CtVmActor* a) {`:
 ```
 // The PC loader C0/448D (ops 0x57/0x5C/0x62/0x6A/0x68/0x6C/0x6D via C0/41E4-4214, and op 0x80's three in-party
 // arms C0/42B5 / 4329 / 43DC): the same descriptor walk as the NPC loader over the seven PC records at
-// $E4:F000 + id*5 (move.c's ctPcLoad shares ctLoaderWalk with CtObjLoad), then its own tail: the graphics
+// $E4:F000 + id*5 (obj_load.c's ctPcLoad shares ctLoaderWalk with CtObjLoad), then its own tail: the graphics
 // pointer comes straight from the 3-byte table ([$AF],Y at C0/4529; a PC's sheet is resident, so no C0/5C90 and
 // no decompress), and C0/453B-454D store $0C00/$0C01 = $20, $1680 = 0, $1681 = 0, $1600 = 1. It does not write
 // $1B01 (three NOPs at 4498-449A); the party arms set that byte. The frame legs read these tables.
@@ -12707,7 +12707,7 @@ Above `static void pcSlotArmCommon(Mem* m, int obj, CtVmActor* a) {`:
 Above `static void pcLoaderIdStores(Mem* m, int obj, int id) {`:
 
 ```
-// The two stores every PC load makes before its party test (move.c's ctVmPcLoad has both):
+// The two stores every PC load makes before its party test (vm_ops_party.c's ctVmPcLoad has both):
 //   41E4/41EC/.../4214 `LDA $6D / STA $8D+id` (the fixed-char ops) and 422A-4268 the same through op 0x80's
 //   seven-way `CMP #n` chain (no default arm: an id > 6 stores nowhere)
 //     -> $018D+id = this object's X, the char -> object table op 0xD3 reads (C0/3933 `LDX $D9 / LDA $8D,X`);
@@ -12752,7 +12752,7 @@ Above `static void pcFollowerSlotArm(Mem* m, int obj, CtVmActor* a) {`:
 // The 16-bit `LDX $97` reads at 436E/437D are taken as the byte $0197 (as move.c ctPcLoadSlot does): $0198 is
 // 0 in every state the engine can produce.
 // Before that tail, between C0/448D's tables and 4356, the slot's own block; the two slots differ only in their
-// constants (move.c ctVmPcLoad's PS[] table is the --sweepops-graded copy):
+// constants (vm_ops_party.c ctVmPcLoad's PS[] table is the --sweepops-graded copy):
 //   432C LDX $6D / LDA $78 / BEQ / LDA #02 / STA $78 / STZ $1601,X          (43DF, the same)
 //   4339 STX $0B8A                        slot 2: 43EC STX $0B8B (16-bit: the next byte is zeroed too)
 //   433C REP / LDA #0020 / STA $0D00,X / LDA #0020 / STA $1700,X            slot 2: 0028 / 0040
@@ -13180,7 +13180,7 @@ Above `static uint8_t gUnplMover[64];`:
 Above `int off = (op == 0xB6 || op == 0x95 || op == 0x9F || op == 0x99 || op == 0x8F) ? vmSlotTarget(m, op, B[addr + `:
 
 ```
-// Target resolution, as move.c's ctVmMoveActorOp has it (field_party_slot_table.md); the operand is the
+// Target resolution, as vm_ops_move.c's ctVmMoveActorOp has it (field_party_slot_table.md); the operand is the
 // already-doubled slot index:
 //   0x94 / 0xB5  (C0/5215): 5223 LDA $7F2001,X / TAX -- the operand is the target's object offset.
 //   0x95 / 0xB6  (C0/5410): 5423 LDA $97,X -- through the party-slot table $0197 + operand, which
@@ -13557,7 +13557,7 @@ Above `return 1;`:
 // ...and it ends the visit: C0/3FAF's half is `4000 ... 4009 JSR ($400E,X) / 400C CLC / 400D RTS`, and that CLC
 // is unconditional, so the runner's `5AB4 BCC` closes the visit and the next ops wait for the next frame. (opLen
 // gives 5 for 0x90/0x97 and 2 otherwise, C0/4036's four INXs and C0/41BA's two; the parking subs 0x92-0x95 run
-// above, ctWipeOp; 0x9E parks on C0/21E1's entry 0C.) src/core/room/move.c's CtFieldRunnerOne has the whole ladder
+// above, ctWipeOp; 0x9E parks on C0/21E1's entry 0C.) src/core/room/vm_runner.c's CtFieldRunnerOne has the whole ladder
 // (--sweepops FF:60).
 ```
 
@@ -13601,7 +13601,7 @@ Above `int ni = addr + sc->header;`:
 // id from the locals), C0/37E3 (0xCB remove-item), C0/3827 (0xCC has-gold), C0/385B (0xCD add-gold), C0/3874
 // (0xCE sub-gold). All seven share one shape:
 //   TYX / INX / TDC / XBA / LDA $7F2001,X / INX / STX $C7 / TAY / LDA #leaf / JSL $C1:8003
-// i.e. the operand in Y, a leaf index in A, and the gate, which is move.c's ctVmC1Gate (shared body,
+// i.e. the operand in Y, a leaf index in A, and the gate, which is vm_menu_calls.c's ctVmC1Gate (shared body,
 // disasm/notes/vm_two_implementations.md). `mem->s` is the flat 128 KB image it indexes.
 // Carry is set on every exit of all seven, so the visit continues. Lengths and branch arms live in the body.
 // The IP is the ROM's, counted from $7F:2001 (pointer table included), as runFunc passes it: `STX $C7` spills it.
@@ -13610,7 +13610,7 @@ Above `int ni = addr + sc->header;`:
 Above `uint32_t X = (uint32_t)obj * 2;`:
 
 ```
-// ---- Op 0x7A, C0/4D06: the jump toward a tile; move.c's CtVmOp7A. Its two mirrors are this runner's mover pair:
+// ---- Op 0x7A, C0/4D06: the jump toward a tile; vm_ops_move.c's CtVmOp7A. Its two mirrors are this runner's mover pair:
 // $1A80,X = hasTask (the 4D08 armed test) and $1A01,X = cycles (the 4D0D ticket). Armed and running -> park (4D12
 // CLC); armed and spent -> `STZ $1A80 / STZ $1B80`, ip + 4, SEC (4D15-4D20); not armed -> the arm on the WRAM bytes
 // ($1A00 the speed, $1801/$1881 the tile, the committed position) and park (4E21 LDX $C7 / CLC). The motion is
@@ -13620,7 +13620,7 @@ Above `uint32_t X = (uint32_t)obj * 2;`:
 Above `CtHRet cf; cf.ip = nxt + sc->header; cf.carry = 1; cf.ok = 0;`:
 
 ```
-// ---- C0/4892, the per-object colour effect: move.c's CtVmColorFx. The record lands in $0520 and the VM pass
+// ---- C0/4892, the per-object colour effect: vm_ops_screen.c's CtVmColorFx. The record lands in $0520 and the VM pass
 // ticks it (CtObjSlotService, src/core/room/objslot.c, the battle's body: `88 4x` fade to white FD/E82C, `88 5x` scale
 // FD/E5A4). The C mirrors stay (applyEffect below): the renderer draws the rotation (modes 2/3, FD/E532, not
 // ported into the page) from palRot. Carry: the two allocating arms exit CLC when the eight slots are taken
@@ -13731,7 +13731,7 @@ Above `uint8_t* W = (uint8_t*)sc->mem; int X = obj * 2;`:
 
 ```
 // ---- The animation family: C0/2E67 (0xAA), 2E9A (0xAB), 2F71 (0xAC), 2E8F (0xAE), 2E87 (0xB3), 2E8B (0xB4),
-// 2F01 (0xB7); move.c's CtVmAnimFamily. A blocking 0xAB/0xB7 ends on one byte: C0/2E9C `LDA $7F0B01,X` / 2EA2
+// 2F01 (0xB7); vm_ops_anim.c's CtVmAnimFamily. A blocking 0xAB/0xB7 ends on one byte: C0/2E9C `LDA $7F0B01,X` / 2EA2
 // `DEC A / BEQ` (2 while the step ticker plays, 1 = complete on the next visit), driven 2 -> 1 by the frame legs
 // (CtAnimTimerTick's CA4F arm, CtFieldFrameLookup's CBA4 arm) and forced back to 2 off camera by A934.
 // The renderer's C fields are derived from the bytes (ctAnimSyncActor). The carry is the handler's: set for the
@@ -13832,7 +13832,7 @@ Above `op == 0x0F || op == 0x17 || op == 0x1B || op == 0x1D ||`:
 //     554D: STA $1600,X / STZ $1601,X          <- 0x1E/0x1F/0x25/0x26 BRA here (cross-object:
 //     5553: TYX / INX / CLC / RTS                 X is still the operand, so the write targets
 //                                                 another object)
-// IP deltas +1 (0x0F/0x17/0x1B/0x1D) and +2 (the rest), as in OPLEN. The effect is move.c's CtVmFacingFamily
+// IP deltas +1 (0x0F/0x17/0x1B/0x1D) and +2 (the rest), as in OPLEN. The effect is vm_ops_move.c's CtVmFacingFamily
 // (applyEffect and the init pass call it): the facing and the tail's `STZ $1601,X`, the walk-anim timer.
 ```
 

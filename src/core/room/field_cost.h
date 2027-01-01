@@ -27,7 +27,7 @@ typedef struct {
 long ct_field_reload_cycles(const uint8_t* rom, long romLen, const uint8_t* wram, int loc, int caller,
                             CtReloadCost* out);
 // ...the same, with obj0's slot-1 run (C0/0206 JSR C0/595C) priced by the caller when the walk refuses it: `slot1` cycles
-// (the port's VM ran it, ct_vm.c CtSceneSlot1Cycles), `slot1Why` a path that pricing did not walk; slot1 < 0: no fallback.
+// (the port's VM ran it, ct_vm_actors.c CtSceneSlot1Cycles), `slot1Why` a path that pricing did not walk; slot1 < 0: no fallback.
 long ct_field_reload_cycles_slot1(const uint8_t* rom, long romLen, const uint8_t* wram, int loc, int caller, long slot1,
                                   const char* slot1Why, CtReloadCost* out);
 

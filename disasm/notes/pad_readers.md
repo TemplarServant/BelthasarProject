@@ -25,19 +25,19 @@ bit when all of its mask is held, so one button may set two (B: Cancel and Dash)
 
 | ROM | word | reads | does | port |
 |---|---|---|---|---|
-| C0/0097 | `$F0` raw, new | all | ORed into `$0151` | ct_vm.c CtSceneTick |
-| C0/009C | `$F6` decoded, new | all | ORed into `$0150` | ct_vm.c CtSceneTick |
+| C0/0097 | `$F0` raw, new | all | ORed into `$0151` | ct_vm_tick.c CtSceneTick |
+| C0/009C | `$F6` decoded, new | all | ORed into `$0150` | ct_vm_tick.c CtSceneTick |
 | C0/02A0, 02A5 | `$F6`, then `$F0` | any | the game over's wait | field.c (goPhase) |
 | C0/18D9, 18F7 | `$F0` raw, new | Start | the pause (start_pause.md) | field_flow.c fieldPauseInput |
 | C0/1916 | `$F6` decoded, new | Party | the box to the other side, or the party exchange | field.c |
 | C0/1920 | `$F6` decoded, new | Menu | the menu | field_flow.c fieldMenuOpenInput |
 | C0/1AAC | `$F6` decoded, new | Confirm | the box's wait, talk, chests | field_frames.c fieldTalkFrame |
-| C0/1AE7 | `$F7`, new | Down, Up | a choice's cursor | ct_vm.c CtSceneDecisionInput |
+| C0/1AE7 | `$F7`, new | Down, Up | a choice's cursor | ct_vm_actors.c CtSceneDecisionInput |
 | C0/1AF2 | `$F8` decoded, **held** | Confirm | takes the choice | the same |
 | C0/1B0C | `$F6` decoded, new | Confirm | spends the press | the same |
 | C0/88F3 | `$F9`, held | directions | walking | player.c |
 | C0/8925-8A3C (8 sites) | `$F8` decoded, held | Dash | the run | player.c |
-| C0/66A6 (op 2D) | `$F8`, then `$F9`, held | any | a script's branch | move.c CtVmPadBranchFamily |
+| C0/66A6 (op 2D) | `$F8`, then `$F9`, held | any | a script's branch | vm_ops_flow.c CtVmPadBranchFamily |
 | C0/66B3, 66BD (ops 30, 31) | `$F8` decoded, held | Dash, Confirm | the same | the same |
 | C0/66C7-6710 (ops 34-39) | `$F2` **raw**, held | A, B, X, Y, L, R | the same | the same |
 | C0/671A, 6725 (ops 3B, 3C) | `$0150` decoded, latched | Dash, Confirm | the same; spends its bit | the same |

@@ -177,7 +177,7 @@ fills is FF: the point is the byte at `$1D0C + FF` = `$1E0B`, `$1E22`, in the pa
 06 in the fight below); C1/764A adds `$9708 + FF` = `$9807` and `$9812`. Tech AD (CD/E76B) aims five effect objects at
 roles 4-8 (`76 04 00` .. `76 08 00`), so with four targets the fifth heads for that place: `$A5B5+4` = 18 on the rule's
 cartridge (MEASURED, the Son of Sun's formation, `tools/battle_sim.py fight @0FB:11`). The port skipped the op and kept heading
-00: the fifth flame circled from another angle, 166 pictures. battle_script.c battleAscEmptyRole; check
+00: the fifth flame circled from another angle, 166 pictures. battle_script_place.c battleAscEmptyRole; check
 `battle-tech-ad-flame-of-an-empty-role-vs-rule-cartridge`. Modes 13-16, 24-29 and 32-40 still give no point for an empty role.
 
 Measured 2026-10-01 (the rule's oracle, tools/battle_ab.py `combos 69`): Final Kick's track 15 opens `0E 1B 40` -- the
@@ -1107,7 +1107,7 @@ Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keep
   bounds it to the action window, so the publish, when present, owns the seat. The same publish carries a PC tech's
   caster and co-actor poses (battleAscSetPos has no PC gate: C1/5135/C1/6299 split on the track only). A PC
   physical arms no script, so its swing reaches battleAttackRender through cronoAtk above.
-  (a pose the ladder published on its last pass is not in VRAM yet: battle.c CtBattlePcTileHeld)
+  (a pose the ladder published on its last pass is not in VRAM yet: battle_pc_pose.c CtBattlePcTileHeld)
   (...its TILES: the cells stand where the published record puts them, ctAnimengPcBlitOn)
   ```
 

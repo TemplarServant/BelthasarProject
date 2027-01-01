@@ -35,7 +35,7 @@ sec. 4; the third (the fight) is the one that removes a guess.
 | The park: Y = F0 on entries 4-127, high table AA | CE/F066 | `CtBattleOamBuild`, src/render/battle_oam.c:253 |
 | **The list**: present combatants by foot Y, descending; one flagged "front" (`$A5CD`) gets a second entry with key FE | CF/E83F-E8A1 | the same function |
 | **The combatant becomes entries**, at the cursor `$1DC9` from entry 4: [number row, icon or front effect objects] -> cells -> [rear effect objects] -> shadow -> afterimages | CF/E8B4-E923 | `entryHead`, `cellsLay` 123, `fxObject` 143, `numberRow` 198, `groundShadow` 213, `afterimage` 232 |
-| A program's cloud pushes everything 16 entries back | CD/2BFC | src/core/battle/battle.c, `battleOamBuildCheck` |
+| A program's cloud pushes everything 16 entries back | CD/2BFC | src/core/battle/battle_nmi.c, `battleOamBuildCheck` |
 | Entries 0-3, the hand and the bracket | bank C1, the main loop | the host's latches (`handOamShown`, `brkOamShown`) |
 | Shipped | CF/E300 | `CtBattleOamShipped`, src/core/battle/battle.c:5549 |
 
@@ -321,7 +321,7 @@ entries), which `fieldHdDecide` and `CT_IDCHECK` walk. A fight and the overworld
 Three faults of the ids went with it (review_406_407_409_410.md, 407-1, 407-2, 407-4 to 407-6). None reaches the vanilla picture.
 
 - **The writer is known by the record, not by the object.** Every 8-byte record at $7F:4802 / 4BC2 carries the object that
-  wrote it last, its frame and the piece (move.c `g_ctRecord`); the copy C0/B309 takes one writer's whole run of pieces, or says
+  wrote it last, its frame and the piece (obj_anim.c `g_ctRecord`); the copy C0/B309 takes one writer's whole run of pieces, or says
   that nobody knows. Scene 0x145: a 12-piece sprite's records run over the next two sets. `CT_IDCHECK`, `--play 'w:20;u:120;w:100'`:
   every enemy figure agrees; the review had 559 of 1168.
 - **A snapshot's load (F9) and a WRAM seed** clear the list and work the records out again from the image

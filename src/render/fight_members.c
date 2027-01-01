@@ -133,7 +133,7 @@ void battleStanceRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHos
     // ---- Victim flinch (disasm/notes/battle_enemy_anim_script.md sec. 7.2) ----
     // The pose engine's publish (ascPmPose[seat], bounded by ascOn) owns the seat when present: a victim's flinch until
     // the idle stepper re-publishes (C1/2E89), a PC tech's caster and co-actor poses alike.
-    // (a pose the ladder published on its last pass is not in VRAM yet: battle.c CtBattlePcTileHeld; the cells stand
+    // (a pose the ladder published on its last pass is not in VRAM yet: battle_pc_pose.c CtBattlePcTileHeld; the cells stand
     // where the published record puts them, ctAnimengPcBlitOn)
     const int tileHeld = (h && h->mvInited && !(h->ascOn && h->ascPmPose[seat] >= 0) && flinch < 0) ? CtBattlePcTileHeld(seat) : -1;
     if (ladderPose >= 0) poseIdx = ladderPose;             // the ladder wins: it only publishes while

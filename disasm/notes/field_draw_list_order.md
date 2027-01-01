@@ -40,7 +40,7 @@ B2C0     DEY / DEY / BPL ->B2A8          the next bucket, DOWN to 0
 The VM keeps `$0E00/$0E80/$0E81/$0E01` byte for byte while the frame legs run:
 
 - ct_vm.c runs C0/A810's legs and the party tail.
-- The two routines are move.c CtObjListUnlink / CtObjListLink.
+- The two routines are obj_draw.c CtObjListUnlink / CtObjListLink.
 - The port's WRAM at p7589 walks the same nine objects in the same order as the cartridge's at c7687.
 
 The renderer (field.c, the compose block) sorted by (group, the actor's Y), stable by index. So two objects on one `$1880`
@@ -87,7 +87,7 @@ and its `$0E01/$0F00/$1100`):
   - B0E6 walks the objects in index order: B127's window test and stores, AB45, A9CD, the CAD9 drain loop, B1B2, EA42.
     It relinks every visible object with no party tail, so the lead lands behind the later objects of its band.
   - The port keeps the list from before the menu, with the lead at its band's head, until the object pass relinks.
-- The port's B0E6 (ct_vm.c palSweepB0E6) is partial: only B127's latch and the palette. Its note says the
+- The port's B0E6 (ct_vm_tick.c palSweepB0E6) is partial: only B127's latch and the palette. Its note says the
   draw-list stores were deliberately left out.
 
 **What closes it:** the whole C0/286C object re-init at the reload, with B0E6 and B127's six stores. Then the lead and the
@@ -105,7 +105,7 @@ and is not in it.
 
 - **The list decides what is drawn.** C0/B2A5 emits the walk and nothing else, so a drawn object the list does not hold is
   dropped from the compose (field.c; `CT_DRAWLISTDBG=1` names each one). Only a malformed chain keeps the Y sort.
-- **The menu's reload runs C0/286C's object legs** (ct_vm.c CtSceneMenuReloadObjects, after the host's C0/6F79):
+- **The menu's reload runs C0/286C's object legs** (ct_vm_tick.c CtSceneMenuReloadObjects, after the host's C0/6F79):
   `2875 C0/7155` (palette owners), `2878 C0/E935` (arena owners), `287B C0/B204` (the list page), `287E C0/A7E9`
   (`$0F00/$0F01` pairs) and `2881 C0/B0E6` (the sweep: index order, no party tail). C0/70E9 (`2887`) moved after them, in
   the ROM's order.

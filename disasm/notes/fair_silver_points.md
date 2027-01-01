@@ -53,7 +53,7 @@ before layout, like the names.
 * **The dialogue carried a literal `{num}`** (assets/text.py `_NAMES`).
 
 Fixes (structural, shared bodies graded by `--sweepops`):
-* move.c `CtVmPokeFamily` (0x4A-0x4D, C0/67D7..6841) and `CtVmVarFamily` (the variable grid 0x50-0x56/0x58/0x59,
+* vm_ops_vars.c `CtVmPokeFamily` (0x4A-0x4D, C0/67D7..6841) and `CtVmVarFamily` (the variable grid 0x50-0x56/0x58/0x59,
   C0/68C6..6A11) are extracted from `CtFieldRunnerOne`, which calls them; the live VM's `step()` routes 0x4A-0x4D and
   the grid's EIGHT-BIT members (0x51/0x53/0x55/0x56/0x58) to them, and so does the init pass. The 16-bit members stay
   on the live VM's paraphrase: its local WORD model is big-endian (r16/w16, the CTViewer convention ops 0x13/0x15

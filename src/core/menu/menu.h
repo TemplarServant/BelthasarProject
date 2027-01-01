@@ -61,7 +61,7 @@ typedef struct CtMenuHost {
   const uint8_t* (*anySprFrame)(int sprId, int asmFrame, int* cropX, int* cropY);
   const uint8_t* handCursor; // the party-panel selection hand = ROM $FF/9CF0 (CT_ASSET_NAMESPRITES id 0,
                              // [w u8][h u8] + RGBA); NULL = a plain triangle marker
-  const uint8_t* rom;        // the loaded ROM image (battle.c CtBattleRom): item names from the $CC/0B5E table;
+  const uint8_t* rom;        // the loaded ROM image (battle_art.c CtBattleRom): item names from the $CC/0B5E table;
   long romLen;               //   NULL/short = names shown as ids
   // The dialogue VWF (12x12 proportional, CT_ASSET_FONT): the load screen's slot descriptions and era name use
   // these glyphs and advances. NULL = the 8x8 menu font.

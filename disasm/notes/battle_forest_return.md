@@ -114,7 +114,7 @@ Every battle render was audited for which base it uses in the FOREST:
 | `battleEndPoseRender` (victory/fallen PC) | computed | computed | ✅ OK | end T1/T4 |
 | `battleGatoRender` / `battleHetakeRender` | computed `battleEnemyAnchorDelta`+live | computed+live | ✅ OK | A8.1 + enemy_move §A |
 | `battleTargetCursorRender` (hand) | computed enemy anchor+live | computed | ✅ OK | scenario2 T3.2 |
-| `battleFxPopupsRender` (dmg numbers) | live foot `mvLiveX/Y` or `16·rel+fine` (`battle.c battlePopupOrigin`) | live foot | ✅ OK | actionfx P1.3 |
+| `battleFxPopupsRender` (dmg numbers) | live foot `mvLiveX/Y` or `16·rel+fine` (`battle_popups.c battlePopupOrigin`) | live foot | ✅ OK | actionfx P1.3 |
 | `battleDissolveRender` (Hetake corpse) | computed+live | computed | ✅ OK | dissolve gate |
 | **`battleBracketRender` (the bracket frame)** | **fixed abs `ctBracketPos[]`** | **computed (foot-anchored)** | **❌ WRONG** | stance ADD6 A6.2 |
 | **Crono attack LUNGE** (`battleAttackRender` traj) | **origin computed, but lunge = fixed baked offset toward GATO** | **target-relative (toward victim's live foot)** | **❌ WRONG** | actionfx A2 (GATO-only) + enemy_move §A |
@@ -544,7 +544,7 @@ ROM's own no-follower branch), no unconditional enemy hiding.
 
 # IMPLEMENTATION ADDENDUM 2026-07-12 (post-AD.5) — SHIPPED; one mechanism refinement found in-engine
 
-AD.5 is implemented (src/core/room/ct_vm.c `CtSceneBattleRemoveObj`/`CtSceneBattleReturn` + `ct_regroup.h` baked from
+AD.5 is implemented (src/core/room/ct_vm_actors.c `CtSceneBattleRemoveObj`/`CtSceneBattleReturn` + `ct_regroup.h` baked from
 C0/5D37/5D50/5D68; src/app/field.c fieldBattleFinish epilogue — dead-mark via the `$AF02!=FF || deadStanding`
 persist test, alive-restore + PC tile-snap from staging + arena origin, then the resume CALL). Validated:
 interactive forest MASHA victory → `returnprobe: f1100 explore=1 placed=2 placed_enemies=0` (deterministic
@@ -668,7 +668,7 @@ Detail that stood as comments in `src/app/field.c` (the battle's return to the f
   address only counts up. On nine locations (149 14A 151 162 164 17A 182 185 1BF) the stream ends before the map's rows do and
   the ROM goes on into what stood in WRAM past the image; loc 1BF's such cells, row 31 columns 49-63, are inside the room's
   bounds. ct_lz_map_to_wram gave 0 there; it reads on now, as the load's price already did (field_load_cost.md), and those
-  cells are not vouched for (move.c g_ctMapVouch). The check's page is A5 from `$7E:3000` up, so a 0 shows.
+  cells are not vouched for (room_bg.c g_ctMapVouch). The check's page is A5 from `$7E:3000` up, so a 0 shows.
 
 Detail that stood as comments in `src/core/room/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.

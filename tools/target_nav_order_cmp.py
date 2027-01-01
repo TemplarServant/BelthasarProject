@@ -26,7 +26,7 @@ The port: battle.c battleEnemyGroupStep / battleEnemyTargetPass / battleEnemyTar
 The cases whose name holds ':' grade $9614 as the index into C1/2045's compacted list (romdis.py 12045 0x55 1 0; present
 $96F5, $9FF7 bit 7 / $A0A8 / $A09B clear), not an enemy slot: 'gap' stages the fixture without cmb4 (slots 0 / 2 / 3 --
 the Att's Downs walk 0 1 2 0 on the cartridge), 'killed' kills cmb4 first (1 HP, Crono's Att) and opens the select on
-his next turn. The port: battle.c battleEnemyList / battleEnemyCursor / battleTargetNav (battle_target_nav_order.md
+his next turn. The port: battle_turns.c battleEnemyList / battleEnemyCursor / battleTargetNav (battle_target_nav_order.md
 sec. 5).
 
     target-nav <case>: select held cartridge f<a>-f<b> port f<a>-f<b>

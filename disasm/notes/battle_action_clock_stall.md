@@ -34,9 +34,9 @@ The places that compare the action's frame with one exact frame, all of them hel
 
 | where | the step | before |
 |---|---|---|
-| battle.c battleActScriptFrame | the script's load (four copies) | lost |
-| battle.c battleAdvanceAction | battleFxLoadPalArm, the load's fade (`pr - ... - 8 - w`) | lost |
-| battle.c battleAdvanceAction | the close: `actEndRel`, `e2`, `e2 + 1`, `e2 + 2` (the #FF post, the wipe, the fallen pose) | lost, and with the first the action never closed by its script |
+| battle_action.c battleActScriptFrame | the script's load (four copies) | lost |
+| battle_action.c battleAdvanceAction | battleFxLoadPalArm, the load's fade (`pr - ... - 8 - w`) | lost |
+| battle_action.c battleAdvanceAction | the close: `actEndRel`, `e2`, `e2 + 1`, `e2 + 2` (the #FF post, the wipe, the fallen pose) | lost, and with the first the action never closed by its script |
 | battle_effects.c battleFxActionLoadFrame | the staging's frames | caught up by battleAdvanceAction's loop, all in one frame |
 | battle_hud.c battleTypewriterHeld | C1/4841's wait (rel 9) and the close's | off by the stall |
 | battle_pc.c (rel == CT_PC_ATK_ARM) | the fallback route's walk, no script | lost |

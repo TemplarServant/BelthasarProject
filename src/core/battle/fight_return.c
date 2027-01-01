@@ -31,14 +31,14 @@ uint8_t g_battleEndFeet[0x1D2E - 0x1D0C];
 int g_battleEndFeetOn = 0;
 // C0/0837-086E (a surviving enemy) and C0/08CB-0902 (a PC), after the position: the field object takes the record's
 // pose (+4 -> $0F01,Y), its screen position ($0A00,Y / $0A80,Y), `STZ $1601,Y`, the link C0/A9CD and `BRL C0/CB0A`,
-// the drain's twin (anim_drain_cad9.md; move.c CtObjRebuildLive). Listing: battle_forest_return.md, "Source notes".
+// the drain's twin (anim_drain_cad9.md; obj_load.c CtObjRebuildLive). Listing: battle_forest_return.md, "Source notes".
 void fieldEpilogueFrame(uint8_t* s, int X, const uint8_t* r) {
   s[FV_OBJ_FRAME + X] = r[4];
   s[FV_OBJ_SCREEN_X + X] = (uint8_t)((r[0] << 4) | r[2]);
   s[FV_OBJ_SCREEN_Y + X] = (uint8_t)((r[1] << 4) | r[3]);
   s[FV_OBJ_ANIM_TIMER + X] = 0;
   CtObjListLink(s, X);
-  // BRL C0/CB0A: its four gates, then the live records of this $0F01 and `$1B00,X = $80` (move.c CtObjRebuildLive) --
+  // BRL C0/CB0A: its four gates, then the live records of this $0F01 and `$1B00,X = $80` (obj_load.c CtObjRebuildLive) --
   // what the OAM mirror shows of the object until the drain commits another frame.
   { long rl = 0; const uint8_t* rom = CtRomImage(&rl); CtObjRebuildLive(s, rom, (int)rl, X);
     CtObjFightPoseTiles(s, rom, (int)rl, X); }   // (a MODEL: the fight's last upload into the slot -- move.c)
@@ -57,8 +57,8 @@ void fieldEpilogueWords(uint8_t* s, int X, int px, int py) {
 void fieldBattleFinish(CtScene* vm, CtBattleHost* h, int* gameOver) {
   uint8_t* s = CtSceneMem7E(vm);
   // The module's own end tails -- the rewards (C1/83D2-83F2), C1/EAE8, the C1/B442 writeback, C1/B4E9, the drops, `$29AD`
-  // and CF/FBE5's records -- run in the battle module on their own frames (battle.c battleModuleTail), not here.
-  // How many times the main loop's CD/0009 ran the effect teardown CD/0453 this battle (battle.c battleFxTeardown), so a
+  // and CF/FBE5's records -- run in the battle module on their own frames (battle_exit.c battleModuleTail), not here.
+  // How many times the main loop's CD/0009 ran the effect teardown CD/0453 this battle (battle_nmi.c battleFxTeardown), so a
   // check can pin that a battle ran none (the demo's: its pass ends the battle, C1/83AE -> 83B8).
   if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "battle-fx-teardown runs=%d\n", h->fxTeardownRuns);
   if (!h->moduleTailDone && getenv("CT_BATTLE_TRACE")) fprintf(stderr, "battle-module-tail NOT RUN before the ack\n");

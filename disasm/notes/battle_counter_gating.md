@@ -391,7 +391,7 @@ action closes (C1:41BD) and enemy 4's counter decodes; `$9931` restarts on that 
 (C1:40A9); the menu passes then fall on f6408, 6412, ... (`$95D5` from C1/058D), and a Left held from f6405 switches the
 chooser at f6412. The port wiped at the counter window's open (battleOpenAction, two frames later): its passes ran two
 frames early, the chooser switched at f6410, and the alignment's warp there put the rest of the fight a frame or two off
-(the HP chain diverged). battle.c: battleOpenWipe at the counter's decode (and after its message box), and
+(the HP chain diverged). battle_pc_pose.c: battleOpenWipe at the counter's decode (and after its message box), and
 battleOpenAction skips its own wipe when C1/4058 already ran (actOpenWiped), as battleArrive and battleDispatchOpen do.
 
 ## §9 — 2026-11-15: THE COUNTER'S OPEN TEARS THE EFFECT DOWN; THE RELISTED VICTIM IS THE COMBATANT
@@ -411,7 +411,7 @@ handler tail runs the counter loop C1/8671-881C. The counter's window open C1/40
 So: the counter decodes on f33095, its name box (CD/0295) shows from f33097 (`$CCEC` 10) with the dwell on f33105;
 CD/0453 is entered from C1:1110 on f33108 (cputrace), its tail clears `$CCEA` and `$CCA2` on f33128; `$A013` rises on
 f33129. The port had started the teardown from its main loop on the frame after the action, which held the box 21
-frames (box f33118, teardown f33096-f33116) though the window still opened on f33129. battle.c: battleFxTeardownDue
+frames (box f33118, teardown f33096-f33116) though the window still opened on f33129. battle_nmi.c: battleFxTeardownDue
 refuses while battleCounterPhase; battleFxTeardownAtOpen enters CD/0453 at the counter's open and the window opens the
 frame after its last.
 

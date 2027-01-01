@@ -22,7 +22,7 @@ compose: a main pixel no layer covers (and no sub-screen pixel shows through, th
 
 ## 2. The line is C0/21E1's entry 6 (ct_vm.c ctLineStep / ctPolyQuad, field.c fieldColWindowRows)
 
-`FE 30 48 48 4E 4E 48 48 52 52 48 FF 52 80 48 FF 4E 7C` is C0/3F26 (move.c CtVmScreenFxOp): eight 8.8 channels at
+`FE 30 48 48 4E 4E 48 48 52 52 48 FF 52 80 48 FF 4E 7C` is C0/3F26 (vm_ops_screen.c CtVmScreenFxOp): eight 8.8 channels at
 $7F:1CE9.. from (start, target) pairs over D = $30 frames, their deltas through the SNES divider at $7F:1CF9.., the
 countdown $7F:1CE8 = D, `$0139 = 6`. The live VM stepped over it (and over `F1`): no channels, no line.
 
@@ -64,7 +64,7 @@ call complete dispatches the 04 again and its exit 61E0 (`INX x3 / SEC`) is disp
 and fitted the `FE` into f11: the line four frames early. Now the release returns "continue" (one dispatch spent). And the
 runner's write-back of $1180,X holds the call op while it waits (the ROM parks on it; --vmdiff already compared callAddr).
 
-## 4. The jump is op 0x7A + C0/AAC7 (move.c CtVmOp7A, ct_vm.c's integration pass)
+## 4. The jump is op 0x7A + C0/AAC7 (vm_ops_move.c CtVmOp7A, ct_vm.c's integration pass)
 
 The end: obj0 REQs each imp's `7A xx yy 02 / 71 09` and polls `loc[9] == 5`. C0/4D06 (move.c, --sweepops-graded) aims with
 C0/ABA2, builds the velocity with C0/AC69, the ticket = |delta| << 8 / |velocity| through the divider (X axis first, then Y,
@@ -192,7 +192,7 @@ Detail that stood as comments in `src/core/room/ct_vm.c`; the code keeps the ROM
 * **Op 0x7A, C0/4D06** (`src/core/room/ct_vm.c`, above `uint32_t X = (uint32_t)obj * 2;`):
 
   ```
-  ---- Op 0x7A, C0/4D06: the jump toward a tile; move.c's CtVmOp7A. Its two mirrors are this runner's mover pair:
+  ---- Op 0x7A, C0/4D06: the jump toward a tile; vm_ops_move.c's CtVmOp7A. Its two mirrors are this runner's mover pair:
   $1A80,X = hasTask (the 4D08 armed test) and $1A01,X = cycles (the 4D0D ticket). Armed and running -> park (4D12
   CLC); armed and spent -> `STZ $1A80 / STZ $1B80`, ip + 4, SEC (4D15-4D20); not armed -> the arm on the WRAM bytes
   ($1A00 the speed, $1801/$1881 the tile, the committed position) and park (4E21 LDX $C7 / CLC). The motion is

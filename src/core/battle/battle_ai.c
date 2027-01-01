@@ -10,6 +10,17 @@
 #include "battle.h"
 #include "battle_module.h"
 
+// ============================================================================
+// Enemy AI interpreter (battle_interp_verify.md T1, part 2 P2.A). Pointer table CC/8B08[id*2] -> two
+// $FF-delimited blocks (block 1 autonomous, block 2 when hit) -> alternating $FE-delimited sections
+// (4-byte condition list / action list); the first satisfied condition wins and a persistent per-section
+// cursor walks its action list, advancing by FD/BA4A[op] (ROM_AI_ACTION_LEN). The cursor skips move-only ops
+// (op 00 -> C1/9810 arms $5E0D/$5E15 movement) until it lands on a substantive op (01 attack, 02 tech,
+// 0F message, 10 revive), which is this turn's action, then advances past it (wrapping at $FE). Not derived:
+// leading op 0x0A (Hetake block 2, C1/9978 = RTS), traced and skipped in battleOpenAction. Every byte is read
+// from the loaded ROM at interpret time.
+long aiFlat(int ptr16) { return 0x0C0000L | (ptr16 & 0xFFFF); }   // a decoded pointer is a place in bank CC
+
 void battleAiTraceUnknown(CtBattleHost* h, const char* what, uint8_t op) {
   static int on = -1; if (on < 0) { const char* t = getenv("CT_BATTLE_TRACE"); on = (t && *t) ? 1 : 0; }
   if (!on) return;

@@ -198,7 +198,7 @@ void ctXferReorigin(CtScene* sc, int layer) {
   for (int k = 0; k < 4; k++) s[ctr[layer] + k] = 0;
   CtVmBgAddr7F9A(s);                                  // 74E3 JSR C0/7F9A
 }
-// A style frame's tilemap: C0/75E9 / 78EC / 7CB5 build the layer into $7E:C800 at the camera (move.c CtVmBgBuildLayer)
+// A style frame's tilemap: C0/75E9 / 78EC / 7CB5 build the layer into $7E:C800 at the camera (room_bg.c CtVmBgBuildLayer)
 // and the NMI's $46 arm DMAs $0800 bytes of it to the word the arm names (C0/EADC `LDX $1D7C` / EAFC `$1D7E` / EB1C
 // `$1D82` / EB33 `$1D80`, each `JSR C0/7F62`) -- one half, whatever the layer. The DMA is done here, with the buffer as
 // this frame built it and the word as the NMI will find it.

@@ -393,7 +393,7 @@ At f635 the writer is the reload `LDA $B158,X / STA $AFAB,X` (`C1/84DB-84E1`, di
 **`$B158` is the POST-action recharge, not the initial load.** So the enemy's net first-action ≈ **31 stagger +
 72 AI-wait = ~103 ticks**, and `$B158`=102 equals it only by coincidence (30+72=102 for GATO's speed).
 
-Implemented (`battle.c battleCombatStart`, `CT_BATTLE_AI_FIRSTDELAY 0x48`): first turn-order actor pre-charged;
+Implemented (`battle_stage.c battleCombatStart`, `CT_BATTLE_AI_FIRSTDELAY 0x48`): first turn-order actor pre-charged;
 every other present actor (PC *or* enemy) = `0x1E` stagger; an enemy additionally folds the AI first-turn delay
 → `0x1E + 0x48 = 0x66` = 102 (same VALUE as the old stopgap, so `field-battleloop-gato` is unchanged — MASHA
 victory f227/7 attacks/Crono 57 pinned intact), and enemy `$9F22 = 0` (byte-matches the oracle f378). ⚠ The
@@ -479,7 +479,7 @@ monitor `"95D5:1,A6DD:3,5E4A:1,5E30:2"` over 2200f (`cad/death.txt`) proved the 
 (head `$A6DD`=0, tail `$A6DE`=2). But GATO's **idle bank-CC AI-script (the S4 BOUNDARY) does NOT
 physical-spam the lead to death** — after one hit (f635, 70→61) it slow-drains (Marle −1s), so Crono never
 died in-window. So the death rule is derived from the confirmed semantics (`$95D5`==head, queue=$A6D9
-ring, death via alive-list/dead-flag S5) and implemented minimally (`battle.c battleRemoveDead`): **on a
+ring, death via alive-list/dead-flag S5) and implemented minimally (`battle_turns.c battleRemoveDead`): **on a
 combatant's death (block+0x1D bit7), purge his seat from `$A6D9[head..tail)` preserving order; if he was
 the head/`$95D5`, the compaction advances to the next living PC (or empties → 0xFF); his timer already
 stops (the alive-gate halts the −1 decrement AND the re-enqueue).** VERIFIED (`CT_BATTLE_TRACE`, do-nothing

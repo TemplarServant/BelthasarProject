@@ -21,7 +21,7 @@
 
 // ---- The registry ----------------------------------------------------------------------------------------------
 
-// C1/AF22, the battle RNG (battle.c battleRngBase; --sweeprng). Entered `JSR C1/AF22` with A 8-bit = the count and
+// C1/AF22, the battle RNG (battle_turns.c battleRngBase; --sweeprng). Entered `JSR C1/AF22` with A 8-bit = the count and
 // X = the base (AF22 SEP #10 / STX $25: only X's low byte is read); D = 0, absolutes ($B31E, $2989) in bank $7E.
 // AF73 REP #10 / PLX / STX $2C / RTS: X comes back 16-bit holding the $2C saved at AF28; A's low byte is the draw.
 static int rngGuard(const CtShadowEntry* e, const uint8_t* w, const CtShadowRegs* in) { (void)e; (void)w; return in->dp == 0x0000 && in->db == 0x7E; }
@@ -34,7 +34,7 @@ static int rngRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, long r
   return CT_SH_RETURNS;
 }
 
-// The field-script opcode handlers (move.c g_ctVmOps, CtFieldRunnerOne; --sweepops). The runner C0/5A93 latches the
+// The field-script opcode handlers (vm_runner.c g_ctVmOps, CtFieldRunnerOne; --sweepops). The runner C0/5A93 latches the
 // object index (5A9C `STX $6D` -> $016D), then `5AAA AND #00FF / ASL A / TAX / JSR ($5D6E,X)`: D = $0100, X = the
 // opcode doubled, Y = the IP of the opcode byte at $7F:2001+Y. The handler returns the new IP in X (committed at
 // 5ABF) and the carry (1 = keep spending the visit, 0 = yield; 5AB4). The guard requires that X and the byte at the

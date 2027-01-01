@@ -168,7 +168,7 @@ typedef struct CtBattleHost {
   int frames;                // module render frames elapsed (CtBattleBegin resets to 0; CtBattleTick +1/frame).
                              // Real-frame clock: drives the intro delay (CT_BATTLE_INTRO) + the HUD settle
                              // (the host `frames>=82`), which battle_hud Q6 / addendum 2 count in real frames.
-  // --- The main loop's iteration (battle.c battleIterFrameA / the gate in battleTickBody): two frames, the
+  // --- The main loop's iteration (battle_nmi.c battleIterFrameA / the gate in battleTickBody): two frames, the
   //     idle tick C1/106E's two waits. Frame A = C1/109D's wait returned (the walk dispatch, C1/10BB STZ $E5),
   //     frame B = C1/10BD's returned (C1/10C4 INC $E5, the tail: timers/cursors/handlers, the next head). ---
   int iterPh;                // running idle frames since the last iteration head (0 = the head's frame:
@@ -524,7 +524,7 @@ typedef struct CtBattleHost {
                              //   16-word palette (0-7 BG, 8-15 OBJ): -1 = the base page, else the record's acc.
                              //   the host applies it at draw time.
   int palKind[16];           // ...and what the factor does: 0 = FD/E64F (mode 5, (acc * c) >> 8), 1 = FD/E8D7 (mode 4, c + (acc * (31 - c)) >> 8)
-  // ---- The effect layer's hardware side (battle.c battleNmiHead / battleFxLoad): what the ROM puts in VRAM and the
+  // ---- The effect layer's hardware side (battle_nmi.c battleNmiHead / battleFxLoad): what the ROM puts in VRAM and the
   // PPU registers rather than in WRAM, so the host holds it. Everything else of the effect (the programs, the window
   // buffers $C161/$C4E1, the HDMA tables, the shadows $BE89..$BE9A, CGRAM pages $2000/$2200) is the ROM's own RAM.
   uint8_t fxBg3Map[0x800];   // VRAM $F800-$FFFF = BG3 tilemap words $7C00-$7FFF (32x32): CD/0FFD's DMA, CD/0607's blocks
@@ -560,7 +560,7 @@ typedef struct CtBattleHost {
   uint8_t msgStripLive;
   // The afterimage (op A4 C1/691B, CF/ED18, CF/E92C): the frame's compose drew combatant c's current cells at its four
   // recorded positions (trailCmp[c] = 1, the 16-bit screen points newest first); stepped at the compose's place in the frame
-  // (battle_script.c battleTrailCompose, after the recorder, before the script), which also publishes trailShown.
+  // (battle_script_anim.c battleTrailCompose, after the recorder, before the script), which also publishes trailShown.
   uint8_t trailCmp[11], trailShown[11];
   int16_t trailXCmp[11][4], trailYCmp[11][4], trailXShown[11][4], trailYShown[11][4];
   CtFxPopup popups[CT_BATTLE_FX_POOL];

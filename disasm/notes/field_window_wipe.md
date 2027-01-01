@@ -507,7 +507,7 @@ Detail that stood as comments in `src/app/field.c` (fieldWipeWindow and the pict
   the curtain shuts.
 * **Which table the channel reads this frame.** The NMI before the frame's call (FD/C1EE) programmed the set $0153
   bit 0 named then (clear -> set A $11E1, set -> set B $1499), and C2C1 flipped the bit after building; read by the
-  host after this frame's C0/00C7 (ct_vm.c CtSceneTick), the bit is flipped once more, so bit set -> set A. The sets'
+  host after this frame's C0/00C7 (ct_vm_tick.c CtSceneTick), the bit is flipped once more, so bit set -> set A. The sets'
   pointers never move (`$7F:11E1 = E4 A8 18 F0 0C 19`: $18A8, then $190C; `$7F:1499 = E4 C8 17 F0 2C 18`: $17C8, then
   $182C), while the calls write their window into $17C8 (odd $0351) and $18A8 (even) and $0153 flips every frame, so
   the channel shows each call's table one frame later, a new step every frame.

@@ -170,7 +170,7 @@ void battleDissolveRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleH
 // (ROADMAP D7; disasm/notes/battle_pc_physical_script.md).
 
 // The rising damage-number popup (battle_actionfx.md item 2 + part 2): one 8x8 OBJ per digit, centred on the target's
-// origin (battle.c battlePopupOrigin), y = restY + the popup animator CF/E781's rise (battle.c battlePopupRise).
+// origin (battle_popups.c battlePopupOrigin), y = restY + the popup animator CF/E781's rise (battle_popups.c battlePopupRise).
 // The digits' and the MISS glyph's tiles: OBJ 0x190 + k, the boot's strip CC/EE8F-EEB3 builds at $7E:2F00 -- sixteen
 // 4bpp tiles, each the sixteen bytes of D1:4C80 + 16k (its low planes) and sixteen zeros (its high planes). k 0-9 are
 // the digits, k 10-11 MISS (0x19A / 0x19B, battle_miss_evade.md sec. 2).
@@ -217,7 +217,7 @@ void battleFxPopupRender(CtFramePieces* fp, const CtBattleHost* h, int i) {
   {
     const CtFxPopup* p = &h->popups[i];
     if (!p->active) return;
-    int dy = p->rise;                                // CF/E781's steps so far (battle.c battlePopupRise: D1/5E10, or
+    int dy = p->rise;                                // CF/E781's steps so far (battle_popups.c battlePopupRise: D1/5E10, or
     int y = p->restY + dy;                            //   D1/5E49 on a row whose $A0DC is set -- the MP restore's)
     g_recOwn = CtFightFiguresOwner(g_recOwners, 0x31000 + i, p->centerX, y);   // (the frames between: it rises)
     // battle_miss_evade.md sec. 2: a miss popup (kind 1) draws the 2-tile "MISS" glyph (OBJ tiles 0x19A/0x19B, pal0)

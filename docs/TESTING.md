@@ -2550,7 +2550,7 @@ without CT_ACTIVATE prints the wounded pair and `partyops=0`.
 
 Third slice of the delegation. Seven of the ten $C2 opcodes (0xCF/0xD0/0xD1/0xD7/0xF8/0xF9/0xFA, 153
 sites) had NO arm in the live VM while --sweepops reported all ten byte-exact -- because it grades
-move.c's harness-only runner. The BODY is now shared (move.c CtVmPartyGateFamily, 600 micro-executed
+move.c's harness-only runner. The BODY is now shared (vm_ops_party.c CtVmPartyGateFamily, 600 micro-executed
 cases); this check grades the four-line wiring that reaches it. Mutation: restoring the old
 advance-the-IP-and-do-nothing turns it red.
 
@@ -3960,7 +3960,7 @@ A fight's pictures frame by frame at ONE port lag (disasm/notes/battle_picture_l
 fight, the cartridge's f840-f1140, every whole picture against the port's one frame earlier. What the NMI uploads
 (the OAM mirror the frame service composed, the strip's image) is a frame older on the screen than what HDMA reads
 from the frame's own shadows (the mosaic, the bands); the port draws the combatants from the state its compose
-copied and the next NMI head handed over (battle.c CtBattleOamShown) and the strip from the frame before.
+copied and the next NMI head handed over (battle_nmi.c CtBattleOamShown) and the strip from the frame before.
 `301 of 301 whole frames ... at port -1` (250 before). Two mutations (the combatants live, the strip live). The
 single-picture checks cannot see this class: each takes its best lag. Re-pin only with every frame it loses
 explained against the cartridge. `battle-picture-seq-gato-idle-vs-cartridge` is GATO's fight left alone, f600-f840:
@@ -4514,7 +4514,7 @@ JML tick the play clock, and `$010F` / `$0384` land on the last. One mutation.
 keep ATB FF, resolver 06 names no target when its winner is one, and the move arm leaves `$9752` to C1/3742. Two mutations.
 `leg-sound-action-end-after-the-menu-pass-vs-cartridge`: leg 116 +52800: C1/40D3's `18 FF` after the frame's menu blip,
 and no blip on the field Tech's cast A (C2/B4DE). Two mutations.
-`leg-window-death-routine-before-the-counters-vs-cartridge`: leg 116 f109900+5900: C1/B762 runs a fallen victim's whole
+`leg-window-death-routine-before-the-counters-vs-cartridge`: leg 116 f109900+5900 and f118200+4100: C1/B762 runs a fallen victim's whole
 CD/0043 before the counter loop (no death counter, condition 20). Two mutations.
 `leg-window-one-head-after-the-early-scan-vs-cartridge`: leg 116 f118200+4100: the action whose kill C1/B762
 scans returns into C1/8120 once, after the counters it provoked (`$0027`, `$26`). One mutation.

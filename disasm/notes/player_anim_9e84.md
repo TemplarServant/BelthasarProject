@@ -294,7 +294,7 @@ field's side: C0/18A4 `JSR C0/EC60`, the last wait before C0/18A7's `JSL C1:0000
 and the ack frame's C0/00EB (`JSR C0/881E / JSR C0/00DE / BRL C0/EC60`). MEASURED on the rule's cartridge, playthrough leg
 125 (loc 170): `$0158` 5C -> 5D at f324 (C0:EC6C), 5D -> 5E at f1675 (the `$0117` ack, C0:18C1). The port counted neither
 (its count runs only on field frames), so after each fight the idle rolls came 2 frames late: Marle's blink at f29400, the
-third member's at f99900. battle.c battleNmiTail's tick 1 and field.c's ack now count them
+third member's at f99900. battle_nmi.c battleNmiTail's tick 1 and field.c's ack now count them
 (field-picture-idle-counter-counts-the-fights-waits-vs-cartridge).
 
 ## Source notes (moved out of the source, 2026-12-10)

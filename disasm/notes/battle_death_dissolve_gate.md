@@ -247,7 +247,7 @@ Oracle, the rule (saves/battle_re/forest_battle_3hetake.state, A mashed, `--moni
 the end state is the old `ctDissolvePal4Forest`. The Roly Rider (saves/battle_re/roly_rider_battle.state) does the same
 from its own palette (`A508 FF7F B957 4F3E ..` at f324): it ends `BE08 FF7F BE57 5E3E ..`, not the Hetake's colours.
 
-**Port** (src/core/battle/battle.c battleDeathPalCopy + battleDeathSfxTick; src/render/fight_sprites_fx.c battleDissolveLivePal): the copy runs at
+**Port** (src/core/battle/battle_death.c battleDeathPalCopy + battleDeathSfxTick; src/render/fight_sprites_fx.c battleDissolveLivePal): the copy runs at
 the corpse's routine start (the frame before its #95 post), the record is staged at the post, and the existing commit
 and objslot service fade the live page; the dissolve draws with the palette its `$993C` names, read from the CGRAM
 the NMI uploaded (`h->fxCgram`). The forest fixture (`--battletest forest_pre.raw.wram`, mash A) and the Roly
@@ -335,7 +335,7 @@ Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keep
 
   ```
   The death recolor is the live OBJ palette the corpse's $993C names (battle_death_dissolve_gate.md part 5). CF/FE20
-  moves the dying enemy to OBJ palette 4 with its own colours 1-12 copied there (battle.c battleDeathPalCopy), and
+  moves the dying enemy to OBJ palette 4 with its own colours 1-12 copied there (battle_death.c battleDeathPalCopy), and
   CD/00A5's record pulls each colour's red toward 31 over 16 frames (FD:E989, the objslot service on the live page).
   The compositor reads that palette from the CGRAM the NMI uploaded (h->fxCgram), for every dissolving enemy alike.
   The row is the attribute the picture carries, $993C as the compose read it (h->objPalShown), not the live byte:

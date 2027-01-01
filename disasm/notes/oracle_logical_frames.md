@@ -216,7 +216,7 @@ every one past LF_FRAME / 4. GATO's fight (gato_wait, no input): the boot C7:09E
 431,764 / 370,316 / 375,248 / 464,032 in the fight (C1/8231, C1/0299, C1/B223 ...), near-misses at 345,094 and 318,710.
 LF_SAFETY (60 frames) is not the rule: a hold that long means the detector missed a wait -- released, said loudly.
 
-**The battle's boot under the rule** (src/core/battle/battle.c battleBootBandArm): C1/0000's setup (CF/FB97's clear .. CC/EECB) is
+**The battle's boot under the rule** (src/core/battle/battle_boot.c battleBootBandArm): C1/0000's setup (CF/FB97's clear .. CC/EECB) is
 one held stretch; what is left is the ROM's own wait -- CC/F058 `INC $98CA`, CC/F05B waiting for $98CA = 4 while the
 NMI's staged uploads CC/E000 (steps 1-3, `INC $98CA` at CC/E0A5 / E1AC / E22A) run one an NMI -- then the #08 post and
 the band's seed. GATO: the upload's C7:0196 clear f281, #08 f284, seed f285 (the valve: f296); the 0AD (build/_loc0AD.state):
@@ -367,7 +367,7 @@ The rule's cartridge runs GATO's fight 17 frames sooner than the valve's (gato_w
 pinned arm CT_BHUD_ARM_FRAME - 11), so the fixture's offset is 221 and the fight is identical on all 1564 frames
 (tools/gato_logical_cmp.py, which under the switches also gives its oracle the virtual beam: with IFAST and the real beam
 the field's runner C0/5A46 reads a frozen `$213D`, cuts every pass, and gato_wait never reaches its battle).
-* THE RENDER CLOCK (src/core/battle/battle.c CtBattleRenderClock). GATO's pose cursor, the low-HP blink, the combat-live gate and the
+* THE RENDER CLOCK (src/core/battle/battle_nmi.c CtBattleRenderClock). GATO's pose cursor, the low-HP blink, the combat-live gate and the
   target page ran on the module's frames, calibrated on the pinned boot; on the cartridge they are fight-locked
   (`--monitor 7E990D`: every pose change -17 with the fight; `7EA110`: the blink's toggles f303 315 ... -> f286 298 ...).
   The clock now carries the fixture boot's move: every anchored battle shot is byte-identical to the valve's at the

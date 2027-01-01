@@ -57,7 +57,7 @@ no leading zeros** (a 1-damage-digit hit shows a single tile — observed a lone
   byte E4/F604 + id*10 -- and CC/EBB0-EBBE store that record's bytes +1/+2 in `$970B/$9716,slot` (= `$9708/$9713,cmb`,
   the hand's offsets too). CF/FB94 zero-fills `$2D00..$ACEB` at the boot. MEASURED, playthrough leg 94 f9561: the
   Juggler (cmb 7) has `$A00A` 01 and `$971A` E0, and its "147" stands at y 132-139, 32 lines above its foot.
-  battle.c battleMoveInit / battlePopupOrigin.
+  battle_action.c battleMoveInit / battlePopupOrigin.
 
 ### P1.4 Motion — a parabolic hop, MEASURED byte-exact, target-independent
 Step-1 dense sweep of the "17" popup (`arc` sweep). **Vertical offset from the rest row, per render frame,
@@ -514,7 +514,7 @@ Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keep
   ```
   The hurt flash's pal4 white swap (battle_actionfx.md P3) for the enemy layers: the combat-live enemy is drawn by
   battleGatoRender/battleHetakeRender, not battleStanceRender, so the swap is applied there too. Per combatant:
-  h->flashTarget is the combatant index (battle.c battleAdvanceAction) and h->fxFlashPal >= 0 marks the window live, so
+  h->flashTarget is the combatant index (battle_action.c battleAdvanceAction) and h->fxFlashPal >= 0 marks the window live, so
   only the struck enemy flashes. A tech may pulse its whole hit set (battle_tech_cyclone_fx.md: Cyclone blinks every
   victim its radius selected, 4f on / 5f off), which battle.c publishes as the per-combatant fxScriptFlashMask.
   ```
@@ -574,8 +574,8 @@ Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keep
   ```
   Action feedback: the rising damage-number popup (battle_actionfx.md item 2 + part 2). One 8x8 OBJ per digit (baked
   src/battle_fx.h: ctBattleFxDigitTile '0'..'9', palette 0, prio 3), no leading zeros, columns CT_FX_DIGIT_W apart,
-  centred on the target's origin (battle.c battlePopupOrigin, P1.3/P1.6); y = restY + the popup's `rise`, the popup
-  animator CF/E781's steps so far (battle.c battlePopupRise: D1/5E10, or D1/5E49 on a row whose $A0DC is set, 18 px
+  centred on the target's origin (battle_popups.c battlePopupOrigin, P1.3/P1.6); y = restY + the popup's `rise`, the popup
+  animator CF/E781's steps so far (battle_popups.c battlePopupRise: D1/5E10, or D1/5E49 on a row whose $A0DC is set, 18 px
   higher at rest), until battle.c kills the popup at CT_FX_LIFETIME. Drawn after the stance (above the combatants) and
   before the HUD strip (below it).
   One 8x8 4bpp OBJ tile blit at (x,y), palette = ctBattleFxDigitPal (OBJ pal0, shared by the damage digits and the

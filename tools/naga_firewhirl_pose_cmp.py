@@ -14,7 +14,7 @@ Aligned on each side's first enemy step; prints the action's rise on each side a
     naga-pose: <n> frames, <k> differ [first port bf<P> cart f<C>: <cart> | <port>]
 What it grades: C1/4058's two waits are the action state, which never reaches the idle tick's dispatch C1/10A9 -- the
 cartridge's `$990A` holds 04 07 04 04 from C1/405B (f858) through C1/40A9 (f860) and the whole tech; a walk that ran in
-those two frames froze the Naga-ettes in other poses for the tech (battle.c battleIterFrameA, pcThinkDelay).
+those two frames froze the Naga-ettes in other poses for the tech (battle_nmi.c battleIterFrameA, pcThinkDelay).
 """
 import os
 import re

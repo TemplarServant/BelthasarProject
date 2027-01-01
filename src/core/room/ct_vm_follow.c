@@ -129,7 +129,7 @@ void CtSceneUpdateFollowers(CtScene* sc) {
     }
     sc->folRoamPrev[o] = roaming;
     if (!roaming) continue;                             // 3004 TYX / CLC / RTS, or the ip is not on 3002 at all
-    // C0/A26B / A2CE and their arm C0/9ED1 / 9F20 / 9F6F: move.c's CtVmFollowerStep, the body op 0xB0 runs (and --sweepops
+    // C0/A26B / A2CE and their arm C0/9ED1 / 9F20 / 9F6F: vm_runner.c's CtVmFollowerStep, the body op 0xB0 runs (and --sweepops
     // grades). Here for a host that runs the trail without the follower's visit (--followtest).
     int adv = 0, gap = 0;
     int c = CtVmFollowerStep(w, gRomImg, (int)gRomImgLen, member, o * 2, &adv, &gap);
@@ -185,7 +185,7 @@ void ctFolInline(CtScene* sc, int n) {
     g_folPushed = 1;
     return;
   }
-  // A follower's half (C0/A26B / A2CE) runs inside its own op 0xB0, in CtVmPlayerCtlFamily (ct_vm.c vmPcCtlFollower).
+  // A follower's half (C0/A26B / A2CE) runs inside its own op 0xB0, in CtVmPlayerCtlFamily (ct_vm_party.c vmPcCtlFollower).
 }
 // --vmdiff's stand-in for the joypad routine (C2/8500), button pair only: $00F2 = held, $00F0 = newly pressed
 // (A=0x80 X=0x40 L=0x20 R=0x10 B=0x08 Y=0x04 Sel=0x02 St=0x01). The d-pad pair $00F1/$00F3 is not written.

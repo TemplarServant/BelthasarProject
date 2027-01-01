@@ -95,7 +95,12 @@ says beside the name what it does and where the cartridge keeps it.
 | File | Role |
 |---|---|
 | `tileanim.c` | The field's animated background tiles (`FD/DE98`, `FD/E022`). |
-| `ct_vm.c` | The live field event-script VM and its scheduler, the textbox and naming machines, and `CtWram` (the engine's `$7E`/`$7F` work RAM). |
+| `ct_vm.c` | The room's event script, live: its ops' dispatch, a visit's step, the scene made from the location's script. `ct_vm_core_priv.h` is what it shares with the files cut from it (the rows below). |
+| `ct_vm_tick.c` | A tick of the room: the head's fades, the window effects, the runner's queue, the movers, the activation, the drain. |
+| `ct_vm_party.c` | The lead's and the followers' step inside the script's op B0. |
+| `ct_vm_ahead.c` | The next pass run ahead on a copy of the memory, for the line tables the picture already shows. |
+| `ct_vm_actors.c` | The room's objects as the rest of the game sees them: asked about, placed, activated, touched. |
+| `ct_vm_state.c` | The room in a saved state: written, and read back from every version. |
 | `ct_vm_window.c` | The field's window effects out of `ct_vm.c`: the window wipe (ops `FF 92`-`95`), the iris (C0/21E1 entries 1-2, C3/0077's circle), the colour-window circle (4-5), the fixed circles (7-A) and the quad window (6/0E, C3/0EFA). `ct_vm_priv.h` is the private model the `ct_vm*.c` files share (`Mem`, `r8`/`w8`, `struct CtScene`). |
 | `ct_vm_follow.c` | The party followers out of `ct_vm.c`: the ROM's velocity ring (C0/A26B's conga, the followers' anim arm C0/9F17, the inline follower pass). |
 | `ct_vm_seed.c` | The script machine taken up from a WRAM image (`--loadwram`, a seed state), and where an object's script stands. |
@@ -105,7 +110,24 @@ says beside the name what it does and where the cartridge keeps it.
 | `ct_vm_wram.c` | The WRAM image's life out of `ct_vm.c`: cold init (C0/000E), the location load's clears (C0/58CA), `CT_WATCH`, the `CtWram*` API and the opened-door list `$7F:1CC8`. |
 | `ct_vm_mover.c` | The live VM's side of the move ops: `moveOp` runs `move.c`'s `CtVmMoverFamily` and refreshes the C mirrors; the facing byte and the call ops' scratch. |
 | `ct_vm_frame.c` | The frame's services around `CtSceneTick` out of `ct_vm.c`: the box machine C0/1F87, the `$0117` bit 5 copy service (C0/1770-188B), C0/21E1's entry 0C (the warp circle's wait), obj0's slot-1 frame and the exit commit. |
-| `move.c` | The mover chain, the object loader, the animation drain (`C0/CA76`), and the graded field-op runner `CtFieldRunnerOne` that `--sweepops` checks. Shared op families are called from both runners. |
+| `move.c` | How a room's objects move: the step from a heading and a speed, the walls, the snap to a target. `move.h` is what the rest calls; `move_priv.h` what the files cut from it share (the rows below). |
+| `vm_runner.c` | The script's runner: the table of its ops, a visit, the lead and the followers inside it. |
+| `vm_ops_flow.c` | The script's ops that decide what runs next: calls, jumps, tests, waits, the scheduler. |
+| `vm_ops_vars.c` | The script's ops on values: the variables, the work RAM, the items, the random number, the last choice. |
+| `vm_ops_move.c` | The script's ops that place, turn and move an object. |
+| `vm_ops_object.c` | The script's ops on an object itself: loaded, shown, enabled, its speed and its bytes. |
+| `vm_ops_anim.c` | The script's animation ops. |
+| `vm_ops_party.c` | The script's ops on the party: who is in it, loaded or sent to walk. |
+| `vm_ops_screen.c` | The script's ops on the picture: the text box, colours, fades, effects, the scroll, the screen's mode. |
+| `vm_ops_sound.c` | The script's sound ops. |
+| `vm_ops_exit.c` | The script's ops that leave the room: another one, a menu, a fight. |
+| `vm_menu_calls.c` | What the script asks of the menu's bank: the sound and item calls of C1 and C2, their lists in the work RAM. |
+| `obj_anim.c` | An object's animation: which one shows, its clock, the queue and the tiles' arena. |
+| `obj_draw.c` | The objects' draw list and their pieces' way to the OAM. |
+| `obj_load.c` | An object loaded: its record, its sheet, its palette and its tiles' slot. |
+| `room_bg.c` | The room's background tilemaps: built whole, and their edges as the camera moves. |
+| `room_caption.c` | The plane of the captions: its words, its uploads and its op. |
+| `room_tilecopy.c` | Blocks of the map copied while the room runs (ops E4 and E5). |
 | `door_chest.c` | The room's doors and chests (`C0/0D3E`): a door opened or a lid lifted in the map, their sound (`C0/1B90`), a chest's four words into VRAM (`C0/EFD6`). |
 | `draw_list.c` | The field's draw list as the draw pass met it (`C0/B271`): whose each OAM entry is. A recording; the drawers read the OAM. |
 | `exits.c` | The room's exits: the cell the lead stepped on (`C0/9CAB`) and the destination asked for (`C0/9CF5`). |
@@ -134,7 +156,20 @@ says beside the name what it does and where the cartridge keeps it.
 | `fight_entry.c`, `fight_return.c` | A room's side of a fight: which of its objects are the enemies (`C0/0617`) and all the fight reads of the room (`C0/024C`, `fightEntryStage`); at the end the acknowledge, who stays and where (`C0/0715`), the outcome (`C0/0283`) and the room built again (`C0/0304`, `fieldBattleResume`). |
 | `fight_end.c` | The waits a fight ends with: the room's sounds put back (C0/1BE6), its reload and the five passes of the main loop it waits through (C0/0304). |
 | `fight_list.c` | The fight's draw list as the compose met it (`CF/E83A`): whose each OAM entry is, by combatant, kind and place in the run. |
-| `battle.c` | The battle module's core: boot and staging, the main loop, the ATB, the action pipeline, the exit back to the field. The rest of the module is split over the `battle_*.c` files below (`battle_module.h` is what each of them sees; `battle.h` the public interface; `battle_ram.h` names the battle's work-RAM bytes). The battle's picture is drawn in `battle_draw.c` (the HUD strip, the boxes) and `battle_pieces.c` (the figures `fight_figures.c` lists). |
+| `battle.c` | The battle module's main loop: an iteration, a frame, the pause, the tests' run. The rest of the module is in the `battle_*.c` files below (`battle_module.h` is what each of them sees; `battle.h` the public interface; `battle_core_priv.h` what the files cut from `battle.c` share). |
+| `battle_boot.c` | A fight's boot, in the ROM's order. |
+| `battle_stage.c` | Who is in a fight: the party's gear and stats, the enemies' staging, the combat's start. |
+| `battle_turns.c` | Whose turn it is: the random numbers, the ATB, the ready queue, the cursor over the targets. |
+| `battle_action.c` | An action from its dispatch to its tail. |
+| `battle_popups.c` | The numbers over the combatants. |
+| `battle_pc_pose.c` | A member's pose: the ladder of its windows and its tiles' upload. |
+| `battle_messages.c` | The boxes of a name and of a command's message. |
+| `battle_death.c` | Who died: the sweep of the dead flags and what it stages. |
+| `battle_nmi.c` | A fight's interrupt: the uploads, the effects' palettes and loads, the OAM as shipped, the strip. |
+| `battle_exit.c` | A fight's end: fleeing, defeat, the last forms and the module's tail. |
+| `battle_art.c` | A fight's art read from the ROM and the staged memory: sheets, poses, cells, palettes, the status icon. |
+| `battle_sound.c` | The sounds a fight posts. |
+| `battle_trace.c` | What a fight prints for the checks (CT_BATTLE_TRACE). |
 | `battle_effects.c` | The effects of a fight around their program: the sprites' sheets and frames, the load, the palettes, the screen shake, the per-line scroll records. `battle_effects.h` is what `battle.c` calls; `battle_fx_priv.h` what the four files share. |
 | `battle_fx_ops.c` | The effect program (bank CD): what each of its instructions does, and the backgrounds it swaps. |
 | `battle_fx_shapes.c` | The shapes an effect cuts out of the screen: lines, triangles, quads, half planes and circles, into the two windows' line buffers. |
@@ -143,7 +178,11 @@ says beside the name what it does and where the cartridge keeps it.
 | `battle_formula.c` | What an action does to its targets: the software multiply and divide (C1/C90B, C1/C92A), the 12-byte attack header, the damage formulas' shared stages (C1/E0F5), a tech's effects and its executor (C1/D523), the counters and the death dissolve's steps. `battle_formula.h` is what the module's other files call. |
 | `battle_fxpic.c`, `battle_fxscatter.c`, `battle_fxwide.c` | A battle effect past the game's own screen (mods: the widescreen, the taller picture; the game reads none of it): its picture on BG3, the figures it scatters, the circles of its windows. |
 | `battle_hud.c` | The HUD strip of a fight: the band animator CD/05B2, the frame rows at `$7E:0B40`, the status-icon machine, the run-away counter, the selection bracket's clocks, the strip's WRAM images and the message window. `battle_hud.h` is what the module's other files call. |
-| `battle_script.c` | The battle action script interpreter C1/4CA2: the tracks' position and facing ops, slides and hops, the pose engine C1/423A, the effect objects' movers and animation, and the tick. |
+| `battle_script.c` | The fight's action scripts (C1/4CA2): armed, their tracks walked an op at a time, a frame of them. |
+| `battle_script_ops.c` | The fight script's instruction set, by family. |
+| `battle_script_place.c` | Where a script's combatants are: their feet, the points an operand names, the facing, the slides and hops. |
+| `battle_script_movers.c` | The movers the script arms and the frame service runs: the orbits, the arcs, the homing move. |
+| `battle_script_anim.c` | What a script animates: the combatants' poses, the trail, the flash, the effect objects, the palettes' cycles. |
 | `battle_command.c` | The player's command in a fight: the target select and its commit C1/1626, the Tech and Item menus, the pad latch CD/0340 and the menu pass C1/1153. |
 | `battle_status.c` | The timer machine C1/8120-8345: the staging C1/FCFE, the status timers and their handlers C1/B92D, Lifeline, and the turn a disabled PC loses (C1/883D, FD/AB30). |
 | `battle_victory.c` | What a won fight pays: the level-up C1/F623, the tech pass C1/F205, the drops, the rewards and the results message machine CD/01B3. |
@@ -415,8 +454,8 @@ The field is the bulk of the game and of the engine.
 - **Who runs the ops.** The live VM in `ct_vm.c` enters scripts three ways: the init pass `runFunc` (`C0/58ED`, each
   object's init on a location load), the event runner `step()` (`C0/5A46`, with `applyEffect()` and `moveOp()` for
   the effect and movement ops), and `CtSceneRunObj0Slot1` (`C0/595C`, obj0's slot-1 function after a load, a menu
-  exit or a battle return). Many op bodies are shared families in `move.c` (`CtVm*Family`), which the live VM calls
-  through `vmSharedOp` and which `move.c`'s graded runner `CtFieldRunnerOne` calls too. `--sweepops` grades
+  exit or a battle return). Many op bodies are shared families in the `vm_ops_*.c` files (`CtVm*Family`), which the live VM calls
+  through `vmSharedOp` and which the graded runner `CtFieldRunnerOne` (`vm_runner.c`) calls too. `--sweepops` grades
   `CtFieldRunnerOne` against micro-execution of each ROM handler (216 opcodes, 12,960 of 12,960 cases byte-exact over
   the whole 128 KB of work RAM), and `ct.exe --shadow` grades it against the oracle's own calls. A fix to an op in a
   shared family reaches both; an op whose live arm is still private to `ct_vm.c` has to be changed there and is not

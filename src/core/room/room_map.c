@@ -54,7 +54,7 @@ void fieldPaletteRows(uint8_t* s, int loc) {
 // C0/0960's six character packets in WRAM: C0/099E-09D5 call C0/6D2F for the tileset's list bytes 0-5 (`$F6:1C00` +
 // 8 x the record's byte +1; FF = empty), each decompressed (`JSL C3/0002`, packet `$F6:2220` + 3 x the byte) to
 // $7E:3000 over the one before. C0/A33B then writes the map's own cells only, so the cells past each layer's width
-// keep the packets' bytes (move.c bgRec). field_bg_tilemap.md, "Source notes".
+// keep the packets' bytes (room_bg.c bgRec). field_bg_tilemap.md, "Source notes".
 void fieldTilePacketsWram(const uint8_t* rimg, long rl, int loc, uint8_t* s) {
   int ts = CtRomByte(rimg, rl, ROM_LOCATION_RECS + (long)loc * 14 + 1);
   if (ts == 0xFF) return;                                                      // C0/0966 `CMP #FF / BNE / RTS`
@@ -272,7 +272,7 @@ void CtActorScreenCoords(const uint8_t* r, int idx, int* outScreenX, int* outScr
   *outScreenY = ((wY >> 4) - camY) & 0x1FF;
 }
 
-// The bytes of the WRAM map's page ($7E:3000-$7FFF) the port vouches for (move.c g_ctMapVouch, which bgRec reads for a
+// The bytes of the WRAM map's page ($7E:3000-$7FFF) the port vouches for (room_bg.c g_ctMapVouch, which bgRec reads for a
 // cell outside its layer's own map): none once another program has had the RAM.
 // ...and move.c's provenance of $7E:C800-$DFFF (the column tails, CtVmBgWramMark): the same writers the port does not
 // follow -- a fight (the boot), a menu (the open), the overworld, a stage -- leave it not known; the load's packets and
@@ -328,7 +328,7 @@ void roomEntryFill(uint8_t* w7) {
   w7[FR_TILEMAP_VRAM_ADDR + 4] = 0x00; w7[FR_TILEMAP_VRAM_ADDR + 5] = 0x70;                  // 0A7F LDX #7000 / STX $1D80   BG3
   w7[FR_TILEMAP_VRAM_BACK] = 0x00; w7[FR_TILEMAP_VRAM_BACK + 1] = 0x78;                  // 0A85 LDX #7800 / STX $1D82   the back buffer (style 3)
   w7[FR_TILEMAP_SIZE_BITS] = w7[FR_TILEMAP_SIZE_BITS + 1] = w7[FR_TILEMAP_SIZE_BITS + 2] = 0x01;           // 0A8B-0A93 LDA #01: 64x32 each
-  // C0/0A96-0AF3, the ROM's own fill from the WRAM map (move.c CtVmBgEntryFill): each layer's 32x32 window at the
+  // C0/0A96-0AF3, the ROM's own fill from the WRAM map (room_bg.c CtVmBgEntryFill): each layer's 32x32 window at the
   // camera (both halves for a layer built from the map) through fieldVramSink, then C0/87F1's right columns.
   // C0/74C7-74D1, the tail of C0/74A6: `STZ $99 / STZ $9B / STZ $9D / BRL 7F9A` -- each tilemap's origin back at 0, 0.
   w7[FR_TILEMAP_ORIGIN] = w7[FR_TILEMAP_ORIGIN + 1] = w7[FR_TILEMAP_ORIGIN + 2] = w7[FR_TILEMAP_ORIGIN + 3] = w7[FR_TILEMAP_ORIGIN + 4] = w7[FR_TILEMAP_ORIGIN + 5] = 0;
