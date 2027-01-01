@@ -95,7 +95,7 @@ static void fieldMenuDrawDone(FieldMain* fm, const CtMenuHost* mh) {
     // the composed list's signature, on the first frame each cursor row is drawn (the undimmed picture;
     // the hash catches the row geometry, a per-scanline scroll)
     const int row = fm->menu.ldrPlus.heldRow ? fm->menu.ldrPlus.heldRow - 1 : fm->menu.ldrCur;
-    if (fm->selftest && fm->ldrShot != row) { fm->ldrShot = row;
+    if (fm->args.selftest && fm->probe.loaderShot != row) { fm->probe.loaderShot = row;
       uint32_t lf = 2166136261u;
       for (size_t k = 0; k < (size_t)CAMW * CAMH * 3; k++) lf = (lf ^ fm->fb[k]) * 16777619u;
       printf("loader: row %d drawn %dx%d fnv32=%08X\n", row, CAMW, CAMH, lf); }
@@ -205,8 +205,8 @@ void fieldMenuInputOf(FieldMain* fm, CtMenuHost* lh, CtMenuInput* in) {
   fieldLoaderHost(lh);
   *in = (CtMenuInput){ .ms = &fm->menu, .wr = fm->s7, .glb = fm->glb, .shop = &menuShop, .loader = lh, .vm = fm->f.vm,
     .sram = fieldSram(), .sramStore = fieldSramStore, .repair = fieldSaveRepair, .plusImage = fieldSaveRepairPlus,
-    .nameGrid = grid, .nameFrames = nameBuildFrames(), .padSerial = fm->padSerial, .eraseOnePad = CtSettingsGet()->eraseOnePad,
-    .frameNo = fm->frameNo, .trace = fm->selftest };
+    .nameGrid = grid, .nameFrames = nameBuildFrames(), .padSerial = fm->pad.serial, .eraseOnePad = CtSettingsGet()->eraseOnePad,
+    .frameNo = fm->frameNo, .trace = fm->args.selftest };
 }
 
 // The menu's phase 2 (the mode-1 main screen, the module-owned frame): moved out of fieldMenuPhaseFrame unchanged (D8).
@@ -246,19 +246,19 @@ void fieldMenuShellFrame(FieldMain* fm) {
   menuFiguresStep(&in, &mh);
   // --menutest: the animating member's pose, frame by frame, run-length encoded, so the timing is
   // checked too (C2/F750's second `DEC $13` is the difference between a 7- and an 8-frame pose).
-  if (fm->menuTest && fm->menu.screen == 5 && fm->menu.t >= 1 && fm->menu.t <= CT_MSPRSEQ_N) {
+  if (fm->args.menuTest && fm->menu.screen == 5 && fm->menu.t >= 1 && fm->menu.t <= CT_MSPRSEQ_N) {
     uint8_t fp8[9]; CtMenuFormPanels(fm->s7, fm->glb, fp8);
     int rs = fp8[fm->menu.formSlot] & 0x3F, cc = fm->s7[BR_PARTY_CHAR_ID + rs] & 7;
-    fm->mtSprChar = cc; fm->mtSprSeq[fm->menu.t - 1] = (uint8_t)CtMenuSprPose(&mh, cc);
+    fm->probe.menuSprChar = cc; fm->probe.menuSprSeq[fm->menu.t - 1] = (uint8_t)CtMenuSprPose(&mh, cc);
   }
-  if (fm->menuTest && fm->menu.t == CT_MSPRSEQ_N && fm->mtSprChar >= 0) {
+  if (fm->args.menuTest && fm->menu.t == CT_MSPRSEQ_N && fm->probe.menuSprChar >= 0) {
     char sq[256]; int sn = 0;
     for (int i = 0; i < CT_MSPRSEQ_N; ) {
-      int j = i; while (j < CT_MSPRSEQ_N && fm->mtSprSeq[j] == fm->mtSprSeq[i]) j++;
-      sn += snprintf(sq + sn, sizeof sq - sn, "%s%02X*%d", i ? "," : "", fm->mtSprSeq[i], j - i);
+      int j = i; while (j < CT_MSPRSEQ_N && fm->probe.menuSprSeq[j] == fm->probe.menuSprSeq[i]) j++;
+      sn += snprintf(sq + sn, sizeof sq - sn, "%s%02X*%d", i ? "," : "", fm->probe.menuSprSeq[i], j - i);
       i = j;
     }
-    printf("menuspr: char=%d seq=%s\n", fm->mtSprChar, sq);
+    printf("menuspr: char=%d seq=%s\n", fm->probe.menuSprChar, sq);
   }
   fieldMenuDrawBegin(fm, &mh);
   fieldMenuScreenDraw(fm, &mh);
@@ -295,21 +295,21 @@ void fieldMenuShellFrame(FieldMain* fm) {
       }
       printf("menuequipgeom: sub=%d slot=%d cand=%d rules=%s rows=%s\n",
              fm->menu.statSub, fm->menu.equipSlot, fm->menu.eqCount, rl, rw); } }
-  if (fm->menuTest && fm->menu.t == 20) {                       // settled menu frame: capture + assert the data
+  if (fm->args.menuTest && fm->menu.t == 20) {                       // settled menu frame: capture + assert the data
     CtMenuPanel P[3]; char dat[192]; int dn = 0;
-    fm->mtNp = 0; dat[0] = 0;
+    fm->probe.menuParty = 0; dat[0] = 0;
     for (int sl = 0; sl < 3; sl++)
-      if (CtMenuPanelData(fm->s7, sl, &P[fm->mtNp])) {
-        dn += snprintf(dat + dn, sizeof dat - dn, "%s%s LV%d HP %d/%d MP %d/%d", fm->mtNp ? "; " : "",
-                       P[fm->mtNp].name, P[fm->mtNp].lv, P[fm->mtNp].hp, P[fm->mtNp].hpMax, P[fm->mtNp].mp, P[fm->mtNp].mpMax);
-        fm->mtNp++;
+      if (CtMenuPanelData(fm->s7, sl, &P[fm->probe.menuParty])) {
+        dn += snprintf(dat + dn, sizeof dat - dn, "%s%s LV%d HP %d/%d MP %d/%d", fm->probe.menuParty ? "; " : "",
+                       P[fm->probe.menuParty].name, P[fm->probe.menuParty].lv, P[fm->probe.menuParty].hp, P[fm->probe.menuParty].hpMax, P[fm->probe.menuParty].mp, P[fm->probe.menuParty].mpMax);
+        fm->probe.menuParty++;
       }
-    fm->mtFnv = 2166136261u;
-    for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->mtFnv = (fm->mtFnv ^ fm->fb[i]) * 16777619u;
+    fm->probe.menuFnv = 2166136261u;
+    for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->probe.menuFnv = (fm->probe.menuFnv ^ fm->fb[i]) * 16777619u;
     int hh = fm->s7[MR_PLAY_CLOCK_HOUR_TENS] * 10 + fm->s7[MR_PLAY_CLOCK_HOUR_UNITS], mm2 = fm->s7[MR_PLAY_CLOCK_MINUTE_TENS] * 10 + fm->s7[MR_PLAY_CLOCK_MINUTE_UNITS];
     int gold = fm->s7[BR_GOLD] | (fm->s7[BR_GOLD + 1] << 8) | (fm->s7[BR_GOLD + 2] << 16);
     printf("menutest: menu f%d panels=%d [%s] time %02d:%02d gold %d fnv32=%08X\n",
-           fm->frameNo, fm->mtNp, dat, hh, mm2, gold, fm->mtFnv);
+           fm->frameNo, fm->probe.menuParty, dat, hh, mm2, gold, fm->probe.menuFnv);
     {                                                  // ribbon navigation self-check (pure logic,
       // no SDL): drive CtMenuRibbonStep and assert the mod-6 wrap the ROM's C2/E9E5 mover produces.
       int o = 0, seqR[6];
@@ -324,21 +324,21 @@ void fieldMenuShellFrame(FieldMain* fm) {
              seqR[0],seqR[1],seqR[2],seqR[3],seqR[4],seqR[5], lw, ud, o2,
              (cyc && lw == 5 && ud == 3 && o2 == 1) ? "PASS" : "FAIL");
     }
-    if (fm->shot) {                                        // --menutest <wram> --selftest out.raw: dump the
-      FILE* fp = fopen(fm->shot, "wb");                    // composed menu frame for visual layout checks
+    if (fm->args.shot) {                                        // --menutest <wram> --selftest out.raw: dump the
+      FILE* fp = fopen(fm->args.shot, "wb");                    // composed menu frame for visual layout checks
       if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp);
                 fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
     }
     // the pinned oracle panel values (m1_gato_menu / gato_t0 capture; menu_entry.md sec. 1)
-    fm->mtHp[0] = fm->mtNp > 0 ? P[0].hp : 0; fm->mtHp[1] = fm->mtNp > 0 ? P[0].hpMax : 0;
-    fm->mtHp[2] = fm->mtNp > 1 ? P[1].hp : 0; fm->mtHp[3] = fm->mtNp > 1 ? P[1].hpMax : 0;
-    fm->mtDataOk = (fm->mtNp == 2
+    fm->probe.menuHp[0] = fm->probe.menuParty > 0 ? P[0].hp : 0; fm->probe.menuHp[1] = fm->probe.menuParty > 0 ? P[0].hpMax : 0;
+    fm->probe.menuHp[2] = fm->probe.menuParty > 1 ? P[1].hp : 0; fm->probe.menuHp[3] = fm->probe.menuParty > 1 ? P[1].hpMax : 0;
+    fm->probe.menuDataOk = (fm->probe.menuParty == 2
                 && P[0].lv == 1 && P[0].hp == 70 && P[0].hpMax == 70 && P[0].mp == 8 && P[0].mpMax == 8
                 && P[1].lv == 1 && P[1].hp == 65 && P[1].hpMax == 65 && P[1].mp == 12 && P[1].mpMax == 12
                 && hh == 8 && mm2 == 28 && gold == 400);
     // (do not close here: the ribbon canary is captured; the Item screen is driven below)
   }
-  if (fm->menuTest) {
+  if (fm->args.menuTest) {
     fieldMenuTestFrame(fm, &mh, &fm->menu.closeReq);   // the --menutest drive's frame (moved out of main() unchanged, D8; mh / fm->menu.closeReq by pointer)
   }
   // The picture: the $0D10 this frame's logic leaves for the NMI (C2/8455-845B), shown with the rest of the

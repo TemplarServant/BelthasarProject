@@ -36,48 +36,199 @@ typedef struct {
   int ax[64], ay[64], afc[64], ip[64], pr[64];
 } MtSnap;
 
-// field.c main()'s state: the locals its setup and its frame loop share, in one struct so that the loop's blocks
-// can become functions over it (docs/ROADMAP.md D8). Each is assigned where main() declared it before.
 #define CT_MSPRSEQ_N 45                            /* --menutest: menu frames of animator history kept */
-typedef struct FieldMain {
-  const char *datpath;
-  const char *shot;
-  const char *flagsPath;
-  int sprTest;
-  int descTest;
-  int returnTest;
+// What the command line asked for (fieldParseArgs). A player's run has none of it but the data's path and --boot.
+typedef struct {
+  const char *data, *shot, *flagsPath;
+  int sprTest, descTest, returnTest;
   const char *walkScript;
   int walkPipe;
   const char *playScript;
-  int scene;
-  int selftest;
-  int talkObj;
-  int gotoExit;
-  int tframes;
-  int targetPage;
-  int chooseSel;
-  int doSelect;
-  int atX;
-  int atY;
-  int showPrio;
-  int worldTest;
+  int selftest, talkObj, gotoExit, frames, targetPage, chooseSel, doSelect, atX, atY, showPrio, worldTest;
   char walkDir;
-  int reenterDest;
+  int reenterDest, sceneSet, boot;
+  const char *loadWramPath, *loadStatePath;
+  int battleTest, menuTest;
+  const char *battleWramPath;
+  int selftestFrames;
+} RunArgs;
+
+// What the test drives remember between frames, and the census they print.
+typedef struct {
+  int noPcVisit, noPcShot, loaderShot, introShot, stageShot, worldStage;
+  uint8_t *battleWram;
+  int battleFrame, battleResolved, battleResolveFrame, textAdvances, didSelect, fgSkipped, occlCut, occlWin;
+  int occlDrawn, menuSprChar;
+  MtSnap menuPre, menuPost;
+  int menuParty, menuDataOk, menuResumeOk;
+  uint32_t menuFnv;
+  int menuItemOk, menuStatusOk, menuTechOk, menuConfigOk, menuFormOk, menuSaveOk;
+  uint8_t menuSprSeq[CT_MSPRSEQ_N];   // --menutest: the animating member's pose, one per menu frame
+  int menuHp[4];   // Crono cur/max, Marle cur/max (for the verdict line)
+} RunProbe;
+
+// The sound device and the sound processor behind it.
+typedef struct {
+  int on;
+  SDL_AudioDeviceID dev;
+  int hz, perFrame;
+  int16_t *buf;
+  CtAudio *spc;
+  int seedSpc;   // the state the run was seeded from came with its sound processor
+  int ruleSpc, ruleSeeded;
+} RunSound;
+
+// The overworld: its data, and its run while the player is on it.
+typedef struct {
+  World data;
+  uint32_t blobLen;
+  int have, on, tick;
+  CtWorldRun run;
+} RunWorld;
+
+// The fight on screen.
+typedef struct {
+  int phase;
+  CtBattleHost host;
+  uint8_t inidisp;
+  int endReq, compose, defeatHold;
+} RunFight;
+
+// The lead's animation on the field (C0/9E84).
+typedef struct {
+  AnimPlay play;
+  int idle, blink, mode, last, hold, shown, holdFrame;
+  unsigned rng;
+} RunLeadPose;
+
+// Who may act in this frame: the gates frameWhoRuns sets (the lead's own, in frame_room.c) and every phase after it reads.
+typedef struct {
+  int head, body, stepHeld, atbGate, leadBusy, locked, held, heldPre, resume, entry;
+} RunTurn;
+
+// The field's interrupts of this frame: where the line-211 IRQ fell against the main loop, and whether the field's NMI ran.
+typedef struct {
+  int preFlip, loadPrev, commit, loadWas, nmi;
+} RunIrq;
+
+// The game's own resets: the cold one ($00:FF00), and the reboot at C0/0000 a loaded game and a stage's end go through.
+typedef struct {
+  int hold;
+  int stopColour;   // C0/2E1E's plain screen (CGRAM 0), the machine stopped; 0 = none
+  int cold;
+  const char *why;
+  int reboot, loadedSlot;
+} RunReset;
+
+// The new game's camera over the 1000 A.D. world.
+typedef struct {
+  int on, t, done;
+} RunPan;
+
+// The picture's fade: a location change's, and the ramp a load ends with.
+typedef struct {
+  int phase, level, landedAt, ramp, rampSkip, byRom, loading, entryFrame, loadAtTop, sweepDue;
+} RunFade;
+
+// The place the game is about to go to.
+typedef struct {
+  int kind, world, dest, facing, hasFlags, stateLoc;
+  int f9Until;   // F9 pressed on a loading frame: the frame it is given up on; -1 none
+  double x, y;
+  int tileX, tileY, worldX, worldY;
+  uint8_t flags[0x200];
+} RunNext;
+
+// A $C3 sequence stage (op 0xFF below $80): which one, and what its native program is doing.
+typedef struct {
+  int id, open, openFrame, hold, seen, fadeAt, bri0, raceOn, raceEnded, endOn, endEnded, e5FieldWaits, e5Seq, e5TickFrame;
+  int e5Tick, exited;
+} RunStage;
+
+// The gate warp (op 0xFF $80-$8F, bank $FD).
+typedef struct {
+  CtGwarp *native;
+  int nativeState, openFrame, phase, counter, op, loop, setup, id;
+} RunGate;
+
+// The text box: the line being shown, its pages, its pauses, the choice in it.
+typedef struct {
+  const char *str;
+  int len, page, shown, pages, lastIndex, lastTable, pageStart[40], lines, line, top, lastCamY, anim, pageFollowed;
+  int lineStepDue, breakAt, pausePos[TB_MAXPAUSE], pauseArg[TB_MAXPAUSE], pauses, pauseNext, autoEnd, close;
+  int wasActive, wasChoice, lineStart[160];
+  uint8_t lineBreak[160];
+  int choiceSel, table, index, active, chest, choice, pageEnd, pageLen, last, winEnd, limit, more, optFirst, optLast;
+  int options;
+  const uint8_t *dbx;
+  int decision, waiting, bufPos, bufN, slotPos[4], slotN[4];
+} RunText;
+
+// The controller, as this frame's main loop reads it.
+typedef struct {
+  uint16_t serial, pressed, held, tap;
+} RunPad;
+
+// A test's scripted pad (--walkscript, --walkpipe, --play).
+typedef struct {
+  int dx, dy, a, b, x, start;
+  uint16_t mask;
+  int drvCx, drvCy;
+} RunWalk;
+
+// The view this frame is drawn through: the camera, the picture's width and the view's place in it (the widescreen, a mod).
+typedef struct {
+  int camX, camY, romCamX, romCamY, sprDX, sprDY, fillHold, raise, w, x, midX;
+  uint8_t *fb;
+  int arenaShift;
+  uint8_t *colKeepMask;
+  int cw, ch, layerMoved, bgDirty, winOn;
+} RunView;
+
+// The figures of the frame: each actor's animation, the order and the layers they are drawn in.
+typedef struct {
+  AnimPlay play[64];
+  int order[80], layer[80], occluder[80], occluders, y[80], count, actors, pose[64];
+  AnimPlay sidePlay[64];   // the widescreen's side objects' own playback (picture only)
+  AnimPlay tallPlay[64];   // the extra lines' objects the ROM does not draw: their own playback (R3)
+  uint8_t sideShown[64];   // ...and which of them the sides drew last frame
+  int objsFrame;   // the last frame drawn with g_fieldObjs; its sprites are the frame before's
+  int objsHeld;
+  int modObjsHeld;   // ...and what the mods place too, unless a snapshot was just restored
+  int objsRestored;
+  struct CtHdFrame *hd;   // the figures that take an art pack's pictures (hdraster.h), or NULL
+} RunFigures;
+
+// The run's state: every phase of a frame is a function over it. A part with a rule of its own (the lead, the menu, a load's
+// clock, a fight's end) is a struct of the core's; the rest is here by subject.
+typedef struct FieldMain {
+  RunArgs args;
+  RunProbe probe;
+  RunSound sound;
+  RunWorld world;
+  RunFight fight;
+  RunLeadPose pose;
+  RunTurn turn;
+  RunIrq irq;
+  RunReset reset;
+  RunPan pan;
+  RunFade fade;
+  RunNext next;
+  RunStage stage;
+  RunGate gate;
+  RunText text;
+  RunPad pad;
+  RunWalk walk;
+  RunView view;
+  RunFigures figs;
+  int scene;
   int newGame;
-  int sceneSet;
-  int bootNatural;
-  const char *loadWramPath;
-  const char *loadStatePath;
-  int battleTest;
-  int menuTest;
   CtDefeat defeat;                // a lost fight's way to the reset (room_loop.h)
   CtLeaving leaving;              // op 0xFF's fade before the program it jumps to
   CtLoadClock load;               // the frames the load of a place takes (load_clock.h)
   CtFightEnd fightEnd;            // the waits a fight begins and ends with (fight_end.h)
   CtLead lead;                    // the one the player walks: where, which way, this frame's step (lead_step.h)
   CtMenuSession menu;             // the menu that is open: where its hands stand, its tasks (menu_session.h)
-  const char *btWramPath;
-  uint8_t *btWram;
   int haveFlags;
   int vehicleFrameBase;
   CtAssets assets;
@@ -88,237 +239,26 @@ typedef struct FieldMain {
   int prevF9;
   int camSeeded;
   int stateRestored;
-  World wd;
-  uint32_t worldBlobLen;
-  int haveWorld;
-  int inWorld;
-  int worldTick;
-  int wtStage;
   uint8_t flagsBuf[0x200];
   int haveFlagsBuf;
-  int audioOn;
-  SDL_AudioDeviceID audioDev;
-  int audioHz;
-  int audioSamplesPerFrame;
-  int16_t *audioBuf;
-  CtAudio *audio;
   int wramSeeded;
-  int seedSpc;                             // the state the run was seeded from came with its sound processor
-  int ruleSpc;
-  int ruleSeeded;
   int powerOn;
   uint8_t *sidx;
   uint8_t spal[48];
   uint8_t *front;
-  AnimPlay animPlay[64];
-  AnimPlay pPlay;
-  int pIdleCtr;
-  int pBlink;
-  int pAnimMode;
-  int pLastAf;
-  int pLeadHold;
-  int pLeadShown;
-  int pLeadHoldAf;
-  unsigned pRng;
-  CtWorldRun ow;
   int running;
   int exitDue;                             // C0/0C76: the exit whose fade is over commits this frame, after the pause is asked
   int frameNo;
   int gameOver;
-  int battlePhase;
-  CtBattleHost liveHost;
-  int fieldIrqPreFlip;
-  int fieldIrqLoadPrev;
-  int fieldIrqCommit;
-  int coldResetHold;
-  int haltColour;                          // C0/2E1E's plain screen (CGRAM 0), the machine stopped; 0 = none
-  uint8_t battleInidisp;
   uint8_t *menuFrozen;
-  int seqSeen;
-  int noPcVisit;
-  int noPcShot;
-  int ldrShot;
-  int introShot;
-  int seqFadeAt;
-  int seqBri0;
-  int seqShot;
-  int seqOpen;
-  int seqOpenFrame;
-  int raceOn;
-  int raceEnded;
-  int endOn;
-  int endEnded;
-  CtGwarp *gwN;
-  int gwNState;
-  int gwOpenF;
-  int seqHold;
-  int e5FieldWaits;
-  int e5Seq;
-  int e5TickFrame;
-  int mtSprChar;
   uint8_t *menuFb;
-  MtSnap mtPre;
-  MtSnap mtPost;
-  int mtNp;
-  int mtDataOk;
-  int mtResumeOk;
-  uint32_t mtFnv;
-  int mtItemOk;
-  int mtStatusOk;
-  int mtTechOk;
-  int mtConfigOk;
-  int mtFormOk;
-  int mtSaveOk;
-  int btBattleFrame;
-  int battleResolved;
-  int battleResolveFrame;
-  int ngIntro;
-  int ngIntroT;
-  int ngIntroDone;
-  int fade;
-  int fadeBri;
-  int gwPhase;
-  int gwCtr;
-  int gwOp;
-  int gwLoop;
-  int GW_SETUP;
-  int loadFadeF0;
-  int loadRamp;
-  int loadRampSkip;
-  int entrySweepPend;
-  int pendKind;
-  int pendWorld;
-  int pendDest;
-  int pendFac;
-  int pendHasFlags;
-  int pendStateLoc;
-  int f9Until;                                     // F9 pressed on a loading frame: the frame it is given up on; -1 none
-  double pendX;
-  double pendY;
-  int pendTileX;
-  int pendTileY;
-  int pendWX;
-  int pendWY;
-  uint8_t pendFlags[0x200];
-  int selftestFrames;
-  const char *tbStr;
-  int tbStrLen;
-  int tbPage;
-  int tbReveal;
-  int tbN;
-  int tbLastIdx;
-  int tbLastTbl;
-  int tbPageStart[40];
-  int tbNL;
-  int tbLine;
-  int tbTop;
-  int tbAdv;
-  int lastCamY;
-  int tbAnim;
-  int tbPageFollowed;
-  int tbLineStepDue;
-  int tbBreakAt;
-  int tbPausePos[TB_MAXPAUSE];
-  int tbPauseArg[TB_MAXPAUSE];
-  int tbNPause;
-  int tbPauseNext;
-  int tbAutoEnd;
-  int tbClose;
-  int tbWasActive;
-  int tbWasChoice;
-  int tbLS[160];
-  uint8_t tbLB[160];
-  int choiceSel;
-  int didSelect;
-  int coldResetReq;
-  const char *coldResetWhy;
-  int loadAtTop;
-  int battleEndReq;
-  int loadFadeEntry;
   int optionsReq;
-  int romFade;
-  int inLoadFade;
-  int fieldResume;
-  int fieldEntry;
-  int fieldHeld;
-  int fieldHeldPre;
-  int wsDx;
-  int wsDy;
-  int wsA;
-  int wsB;
-  int wsX;
-  int wsStart;
-  uint16_t wsMask;
-  uint16_t padTap;
-  int drvCx;
-  int drvCy;
-  uint16_t padSerial;
-  uint16_t padNew;
-  uint16_t padHeld;
   uint8_t *glb;
   int pObj;
   int xferKind;
-  int mlHead;
-  int mlBody;
-  int held881E;
   int pauseEnd;
-  int tbTable;
-  int tbIndex;
-  int tbActive;
-  int chestBox;
-  int isChoice;
-  int rebootReq;
-  int rebootLoaded;
-  int stageExit;
   int ldrArg;
-  int gwId;
-  int seqId;
-  int atbGate;
-  int tbPageEnd;
-  int tbPageLen;
-  int tbLast;
-  int tbWinEnd;
-  int tbLimit;
-  int tbMore;
-  int optFirst;
-  int optLast;
-  int nopt;
-  const uint8_t *dbx;
-  int decSt;
-  int tbWaiting;
-  int leadBusy;
-  int ctlLocked;
-  int e5Tick;
-  int layerMoved;
-  int bgDirty;
-  int fieldNmi;
-  int fieldIrqLoadWas;
-  int camx;
-  int camy;
-  int romCamX;
-  int romCamY;
-  int sprDX;
-  int sprDY;
-  int fillHold;
-  int bRaise;
-  int wideW;
-  int wideX;
-  int wideXc;
-  uint8_t *fbView;
   CtMotFrame *mot;
-  int arenaShift;
-  uint8_t *colKeepMask;
-  int order[80];
-  int lay[80];
-  int sten[80];
-  int nSten;
-  int occlCut;
-  int occlWin;
-  int occlDrawn;
-  int winOn;
-  int defeatHold;
-  int battleCompose;
-  int fgSkipped;
   int nameId;
   Field f;
   CtPresentConfig pc;
@@ -328,24 +268,6 @@ typedef struct FieldMain {
   SDL_Event e;
   uint8_t *s7;
   const uint8_t *bx;
-  int cw;
-  int ch;
-  int oy[80];
-  int n;
-  int nact;
-  int tbBufPos;
-  int tbBufN;
-  int actorAf[64];
-  // main()'s former locals and statics, read by the frame loop (D8):
-  AnimPlay sidePlay[64];                      // the widescreen's side objects' own playback (picture only)
-  AnimPlay tallPlay[64];                      // the extra lines' objects the ROM does not draw: their own playback (R3)
-  uint8_t sideShown[64];                      // ...and which of them the sides drew last frame
-  int objsFrame, objsHeld;                    // the last frame drawn with g_fieldObjs; its sprites are the frame before's
-  int modObjsHeld, objsRestored;              // ...and what the mods place too, unless a snapshot was just restored
-  struct CtHdFrame* hd;                       // the figures that take an art pack's pictures (hdraster.h), or NULL
-  uint8_t mtSprSeq[CT_MSPRSEQ_N];             // --menutest: the animating member's pose, one per menu frame
-  int mtHp[4];                                // Crono cur/max, Marle cur/max (for the verdict line)
-  int tbSlotPos[4], tbSlotN[4];
 } FieldMain;
 
 // main()'s C0/011B save block (mSave) (the host).
@@ -375,28 +297,28 @@ extern FieldSaveBlock mSave;
       /* The reboot is at forced blank and does not ramp: C2/832F (the menu shell's last step before */ \
       /* `JML $C0:0000`) is `LDA #80 / STA $2100`, and C0/005D's first call (C0/0B4E) writes INIDISP */ \
       /* $80 again, so nothing is on screen until the destination fades itself in. */ \
-      fm->fadeBri = 0; \
+      fm->fade.level = 0; \
       int rl = w[0x0100] | (w[0x0101] << 8), rtx = w[0x0102], rty = w[0x0103], rb = w[0x0104]; \
-      if (fm->rebootLoaded >= 0) { fm->newGame = 0; fm->ngIntroDone = 1; } /* a loaded game is not */ \
+      if (fm->reset.loadedSlot >= 0) { fm->newGame = 0; fm->pan.done = 1; } /* a loaded game is not */ \
       else if (fm->menu.ldrDone)      { fm->newGame = 1; } /* the new-game cinematic; a wiped one is */ \
       if (!((rl - 0x1F0) & 0x8000)) { /* C0/0069 `CPX #01F0 / BMI` -> the overworld */ \
-        fm->haveWorld = worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, (rl & 0x1FF) - 0x1F0); /* C2/274D `AND #01FF` */ \
-        if (!fm->haveWorld) { fm->pendKind = 0; fm->fade = 1; fm->coldResetHold = 1; } \
-        if (fm->haveWorld) { fm->pendKind = 2; fm->pendWX = rtx * 8; fm->pendWY = rty * 8; fm->ngIntro = 0; \
-                         memcpy(fm->flagsBuf, w + 0x10000, 0x200); fm->haveFlagsBuf = 1; fm->fade = 1; } \
+        fm->world.have = worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->world.data, (rl & 0x1FF) - 0x1F0); /* C2/274D `AND #01FF` */ \
+        if (!fm->world.have) { fm->next.kind = 0; fm->fade.phase = 1; fm->reset.hold = 1; } \
+        if (fm->world.have) { fm->next.kind = 2; fm->next.worldX = rtx * 8; fm->next.worldY = rty * 8; fm->pan.on = 0; \
+                         memcpy(fm->flagsBuf, w + 0x10000, 0x200); fm->haveFlagsBuf = 1; fm->fade.phase = 1; } \
       } else if (!((rl - 0x1FF) & 0x8000)) { /* C0/0072 `CPX #01FF / BMI`, else 0077 `LDX #7C00 / BRL 2E1E` */ \
-        fm->pendKind = 0; fm->fade = 1; fm->coldResetHold = 1; fm->haltColour = 0x7C00; \
+        fm->next.kind = 0; fm->fade.phase = 1; fm->reset.hold = 1; fm->reset.stopColour = 0x7C00; \
       } else { /* a field location: C0/42B8's arrival rule */ \
-        fm->pendKind = 1; fm->pendDest = rl & 0x1FF; /* C0/092B: `LDA $01 / AND #01`, and $00 */ \
-        fm->pendX = (rtx * 256 + ((rb & 0x04) ? 0x00 : 0x80)) / 16.0; \
-        fm->pendY = (rty * 256 + ((rb & 0x08) ? 0x7F : 0xFF)) / 16.0; \
-        fm->pendTileX = rtx; fm->pendTileY = rty; \
-        fm->pendFac = rb & 3; \
-        fm->pendHasFlags = 1; memcpy(fm->pendFlags, w + 0x10000, 0x200); \
-        fm->fade = 1; \
+        fm->next.kind = 1; fm->next.dest = rl & 0x1FF; /* C0/092B: `LDA $01 / AND #01`, and $00 */ \
+        fm->next.x = (rtx * 256 + ((rb & 0x04) ? 0x00 : 0x80)) / 16.0; \
+        fm->next.y = (rty * 256 + ((rb & 0x08) ? 0x7F : 0xFF)) / 16.0; \
+        fm->next.tileX = rtx; fm->next.tileY = rty; \
+        fm->next.facing = rb & 3; \
+        fm->next.hasFlags = 1; memcpy(fm->next.flags, w + 0x10000, 0x200); \
+        fm->fade.phase = 1; \
       } \
       printf("reboot: JML C0:0000 -> loc %03X tile(%d,%d) bits%02X%s\n", rl, rtx, rty, rb, \
-             fm->rebootLoaded >= 0 ? " [from a save]" : ""); \
+             fm->reset.loadedSlot >= 0 ? " [from a save]" : ""); \
     } while (0)
 
 #endif

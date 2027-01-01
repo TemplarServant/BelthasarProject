@@ -1,5 +1,5 @@
 // field_audioloop.h - field.c main()'s frame-loop block for the sound (field_audioloop.c): the frame's SPC slice and
-// the sound posts around it, under `if (fm->audio)`. Private to the Belthasar
+// the sound posts around it, under `if (fm->sound.spc)`. Private to the Belthasar
 // program; needs field_main.h (FieldMain) before it.
 #ifndef CT_FIELD_AUDIOLOOP_H
 #define CT_FIELD_AUDIOLOOP_H

@@ -145,7 +145,7 @@ static FieldMain g_fieldMain;
 // (fieldWorldFrame) reach them; main() still clears mSave at its start, as before.
 FieldSaveBlock mSave;                   // the C0/011B save block (FieldSaveBlock: field_main.h)
 void fieldMSaveClear(void) { memset(&mSave, 0, sizeof mSave); }   // (main()'s clear at its start, from fieldStateInit)
-const int FADE_STEP = 1;   // main(): brightness levels per frame of the fade (see fadeBri there)
+const int FADE_STEP = 1;   // main(): brightness levels per frame of the fade (see fade.level there)
 CtTitleIntro titleIntro;   // main(): the title's intro stage (file scope since the loop's blocks moved out, D8)
 CtMenuShop menuShop;   // the shop (screen $0C), menu.c
 void fieldMenuTestFrame(FieldMain* fm, CtMenuHost* mhp, int* closeReqp);
@@ -165,7 +165,7 @@ void fieldCrashContext(FieldMain* fm) {
   if (selftest == -2) { const char* e = getenv("CT_CRASH_SELFTEST"); selftest = e ? atoi(e) : -1; }
   const uint8_t* w = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;
   CtCrashSetContext(fm->frameNo, w ? (w[MR_FIELD_LOCATION] | (w[MR_FIELD_LOCATION + 1] << 8)) : -1,
-                    fm->inWorld ? "world" : fm->battlePhase ? "battle" : fm->menu.phase ? "menu" : "field");
+                    fm->world.on ? "world" : fm->fight.phase ? "battle" : fm->menu.phase ? "menu" : "field");
   if (selftest >= 0 && fm->frameNo == selftest) { volatile int* volatile nowhere = NULL; *nowhere = 0; }
 }
 
@@ -180,7 +180,7 @@ void fieldStop(const char* what) {
   printf("FAIL: the game stopped: %s\n", what); fflush(stdout); fflush(stderr);
   // (g_hostInteractive's own test: this may come before the options are read)
   const char* vd = getenv("SDL_VIDEODRIVER");
-  if (!g_fieldMain.selftest && !g_noPace && !getenv("CT_NOPACE") && !(vd && !strcmp(vd, "dummy"))) {
+  if (!g_fieldMain.args.selftest && !g_noPace && !getenv("CT_NOPACE") && !(vd && !strcmp(vd, "dummy"))) {
     static char msg[512];
     snprintf(msg, sizeof msg, "The game had to stop: %s.\n\nYour saved games were not touched. Close other programs before you "
              "start it again.\nThe details are in ct_crash.txt.", what);
@@ -196,11 +196,11 @@ static void fieldNoMemory(size_t bytes) {
 
 // The frame's pace, its grade and its number.
 static void frameEnd(FieldMain* fm) {
-  if (!fm->selftest && !g_noPace) hostPace();         // the engine logic (VM delays, anim ticks, the validated px/frame
+  if (!fm->args.selftest && !g_noPace) hostPace();         // the engine logic (VM delays, anim ticks, the validated px/frame
                                                   //   velocities) is all 60 Hz-based; the SPC is run by the same frames
   fieldLockGrade(fm->frameNo);                          // close the window and grade this frame
   fieldByteWatch(fm->frameNo); fm->frameNo++; g_sndTraceFrame = g_ctAudioTraceFrame = fm->frameNo;
-  if (fm->selftest && !fm->worldTest && fm->frameNo >= fm->selftestFrames) {
+  if (fm->args.selftest && !fm->args.worldTest && fm->frameNo >= fm->args.selftestFrames) {
     fieldSelftestEnd(fm, &g_frameWin);   // the self-test's end (moved out of main() unchanged, D8)
   }
 }
@@ -270,31 +270,31 @@ static int startGame(FieldMain* fm, int argc, char** argv) {
 #endif
   if (getenv("CT_ANIMENG_SELFCHECK")) return ctAnimengSelfcheck();   // pose-engine gather vs the retired bake
   if (getenv("CT_ENEMY_STAGE_SELFCHECK")) return ctEnemyStageSelfcheck();   // ROM-driven pose staging vs oracle (O6)
-  fm->datpath = NULL; fm->shot = NULL; fm->flagsPath = NULL;
-  fm->sprTest = 0;   // --sprtest: dump every character's menu standing sprite + its placement
-  fm->descTest = 0;  // --desctest: dump the ROM's stored item/equip DESCRIPTION for a set of ids
-  fm->returnTest = 0;  // --returntest: a fight's return at once against its legs, on the 512 locations
-  fm->walkScript = NULL;
-  fm->walkPipe = 0;   // --walkpipe: each frame's key asked for on stdout (`wk <frame>`), read from stdin (`<hex mask> <first>`)
-  fm->playScript = NULL;         // --play: the goal-directed driver (see the runner below)
-  fm->scene = 1; fm->selftest = 0; fm->talkObj = -1; fm->gotoExit = 0; fm->tframes = 0; fm->targetPage = 0;
-  fm->chooseSel = 0; fm->doSelect = 0; fm->atX = -1; fm->atY = -1; fm->showPrio = 0; fm->worldTest = 0; fm->walkDir = 0;
-  fm->reenterDest = -1;                                // --reentertest N: drive a real door transition into
+  fm->args.data = NULL; fm->args.shot = NULL; fm->args.flagsPath = NULL;
+  fm->args.sprTest = 0;   // --sprtest: dump every character's menu standing sprite + its placement
+  fm->args.descTest = 0;  // --desctest: dump the ROM's stored item/equip DESCRIPTION for a set of ids
+  fm->args.returnTest = 0;  // --returntest: a fight's return at once against its legs, on the 512 locations
+  fm->args.walkScript = NULL;
+  fm->args.walkPipe = 0;   // --walkpipe: each frame's key asked for on stdout (`wk <frame>`), read from stdin (`<hex mask> <first>`)
+  fm->args.playScript = NULL;         // --play: the goal-directed driver (see the runner below)
+  fm->scene = 1; fm->args.selftest = 0; fm->args.talkObj = -1; fm->args.gotoExit = 0; fm->args.frames = 0; fm->args.targetPage = 0;
+  fm->args.chooseSel = 0; fm->args.doSelect = 0; fm->args.atX = -1; fm->args.atY = -1; fm->args.showPrio = 0; fm->args.worldTest = 0; fm->args.walkDir = 0;
+  fm->args.reenterDest = -1;                                // --reentertest N: drive a real door transition into
                                                        // scene N (pins the scroll-camera re-seed on scene entry)
-  fm->newGame = 0; fm->sceneSet = 0; fm->bootNatural = 0; fm->loadWramPath = NULL; fm->loadStatePath = NULL;
-  fm->battleTest = 0; fm->menuTest = 0; fm->btWramPath = "saves/battle_re/gato_t0.raw.wram";
+  fm->newGame = 0; fm->args.sceneSet = 0; fm->args.boot = 0; fm->args.loadWramPath = NULL; fm->args.loadStatePath = NULL;
+  fm->args.battleTest = 0; fm->args.menuTest = 0; fm->args.battleWramPath = "saves/battle_re/gato_t0.raw.wram";
   { int rc = fieldParseArgs(fm, argc, argv); if (rc != FIELD_ARGS_GO) return rc; }   // the options (D8: fieldParseArgs)
   if (!fieldBattleTestSetup(fm)) return 2;      // --battletest/--menutest: the capture (D8: fieldBattleTestSetup)
   uint8_t gmem[0x200] = {0}; fm->haveFlags = 0;
   fieldStoryFlagsSetup(fm, gmem);                 // the story flags and the start (D8: fieldStoryFlagsSetup)
-  if (!fm->datpath || !CtAssetsOpen(&fm->assets, fm->datpath)) { printf("FAIL: cannot open assets '%s'\n", fm->datpath ? fm->datpath : "(none)"); return 2; }
-  CtArtData(fm->datpath);
+  if (!fm->args.data || !CtAssetsOpen(&fm->assets, fm->args.data)) { printf("FAIL: cannot open assets '%s'\n", fm->args.data ? fm->args.data : "(none)"); return 2; }
+  CtArtData(fm->args.data);
   fieldLoadUiAssets(fm);                          // the font, windows, naming and menu sprites (D8: fieldLoadUiAssets)
-  if (fm->sprTest) {
+  if (fm->args.sprTest) {
     return fieldModeSprTest(fm);   // the --sprtest headless mode (moved out of main() unchanged, D8)
   }
-  if (fm->descTest) return fieldModeDescTest(fm);   // the --desctest headless mode (D8)
-  if (fm->returnTest) return fieldModeReturnTest(&fm->assets);   // --returntest
+  if (fm->args.descTest) return fieldModeDescTest(fm);   // the --desctest headless mode (D8)
+  if (fm->args.returnTest) return fieldModeReturnTest(&fm->assets);   // --returntest
   fieldLoadNamingAssets(fm);                      // the naming cursor, window, message box and menu font (D8)
 
   fieldLoadRomTables(fm);                         // the ROM (or the ROM-free container) and its tables (D8)
@@ -348,7 +348,7 @@ static int startGame(FieldMain* fm, int argc, char** argv) {
                                                           //   every frame (camPx = $1D0A*8 + phase&7). camSeeded=1
                                                           //   (WRAM/state): the seed carries the live camera; else
                                                           //   the C0/7506 entry law runs.
-  if (fm->atX >= 0) { fm->lead.px = fm->atX; fm->lead.py = fm->atY; }                 // --at override (testing: stand behind a foreground tile; = the words / 16)
+  if (fm->args.atX >= 0) { fm->lead.px = fm->args.atX; fm->lead.py = fm->args.atY; }                 // --at override (testing: stand behind a foreground tile; = the words / 16)
   memset(g_collRam + 0x1D00, 0, 0x100);                   // C0/7F7E -> C0/7F95: the load's DMA clear of $7E:1D00-1DFF
   { int z = fieldArrivalTileMode(&fm->f.C, fm->lead.px, fm->lead.py, fm->f.vm);     // C0/9DC3: the arrival tile's $1D34, $0155, the PCs' pairs
     // pz mirrors $0155 (disasm/notes/field_plane_0155.md): C0/9DC3 just stored the arrival tile's plane, or 1 for a
@@ -372,33 +372,33 @@ static int startGame(FieldMain* fm, int argc, char** argv) {
 
                                                // the overworld engine (cross-engine mode)
   CtWorldSetLeadSlot(owLeadSlotVisit, &g_owLead);       // the lead's visit, called in its slot of the object pass
-  memset(&fm->wd, 0, sizeof fm->wd);
+  memset(&fm->world.data, 0, sizeof fm->world.data);
   // Note: the world is not loaded here. Its tables share the $7E the field and the battle use (a world load
   // overwrites $7E:3000-7E00 and the object array $0B30-1B30), so it loads only on a world entry. Availability is
   // a question about the asset.
-  fm->worldBlobLen = 0;
-  fm->haveWorld = CtAssetGet(&fm->assets, CT_ASSET_WORLD, 0, &fm->worldBlobLen) != NULL && fm->worldBlobLen >= 6;
+  fm->world.blobLen = 0;
+  fm->world.have = CtAssetGet(&fm->assets, CT_ASSET_WORLD, 0, &fm->world.blobLen) != NULL && fm->world.blobLen >= 6;
   // CT_OWBOAT_SHOT=<out.raw>: enter the overworld next to the coastal boat, run the ambient VM a couple of seconds and
   // write the composed 256x224 view. CT_OWBOOTSTRAP=<world>: run the entry's bootstrap (one object of class $0F63, script
   // $7F:0400, installed by C2/04F7; its op $09s spawn the rest) on the port's VM and compare what it builds with the
   // capture. sequence_table.md 9.4.
-  if (getenv("CT_OWBOOTSTRAP") && fm->haveWorld) {
+  if (getenv("CT_OWBOOTSTRAP") && fm->world.have) {
     return fieldModeOwBootstrap(fm);   // the CT_OWBOOTSTRAP headless mode (moved out of main() unchanged, D8)
   }
-  if (getenv("CT_OWBOAT_SHOT") && fm->haveWorld && (g_owObjFromCapture = 1) && worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, 0)) return fieldModeOwBoatShot(fm);   // (moved out of main() unchanged, D8)
-  if (getenv("CT_OWEDGE_TEST") && fm->haveWorld) return fieldModeOwEdgeTest(fm);   // the camera over the map's edges, every world
+  if (getenv("CT_OWBOAT_SHOT") && fm->world.have && (g_owObjFromCapture = 1) && worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->world.data, 0)) return fieldModeOwBoatShot(fm);   // (moved out of main() unchanged, D8)
+  if (getenv("CT_OWEDGE_TEST") && fm->world.have) return fieldModeOwEdgeTest(fm);   // the camera over the map's edges, every world
   // headless check of the boat-ride VM: CT_OWRIDE_TEST=<wram> loads an oracle overworld WRAM
   // (e.g. the ferry .001 state) into the world engine and runs the ambient VM, printing the boat
   // object ($0C30) pc+pos whenever pc advances -- so its scripted sail path can be checked pc-for-pc
   // against the oracle's captured checkpoints. Pure VM test (no camera/render).
-  if (getenv("CT_OWRIDE_TEST") && fm->haveWorld && worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->wd, 0)) return fieldModeOwRideTest(fm);   // (moved out of main() unchanged, D8)
-  fm->inWorld = 0; fm->worldTick = 0; fm->wtStage = 0;
+  if (getenv("CT_OWRIDE_TEST") && fm->world.have && worldInit(CtWramSys(fieldWram()), &fm->assets, &fm->world.data, 0)) return fieldModeOwRideTest(fm);   // (moved out of main() unchanged, D8)
+  fm->world.on = 0; fm->world.tick = 0; fm->probe.worldStage = 0;
    fm->haveFlagsBuf = fm->haveFlags;
   if (fm->haveFlags) memcpy(fm->flagsBuf, gmem, 0x200);
-  if (fm->worldTest) { fm->lead.px = 176; fm->lead.py = 216; }                // start on scene 1's world exit (the front door)
+  if (fm->args.worldTest) { fm->lead.px = 176; fm->lead.py = 216; }                // start on scene 1's world exit (the front door)
 
   // optional: drop the player on the first scene exit (headless door test)
-  if (fm->gotoExit)
+  if (fm->args.gotoExit)
     for (int i = 0; i < fm->f.nexits; i++) {
       const uint8_t* p = fm->f.exits + 1 + (size_t)i * 16;
       if (!p[8]) continue;
@@ -408,13 +408,13 @@ static int startGame(FieldMain* fm, int argc, char** argv) {
     }
 
   // headless walk test: walk via the engine 8-way feeler collision (fieldPlayerCollide) until blocked
-  if (fm->walkDir) return fieldModeWalkTest(fm);   // the headless walk test (moved out of main() unchanged, D8)
+  if (fm->args.walkDir) return fieldModeWalkTest(fm);   // the headless walk test (moved out of main() unchanged, D8)
   return FIELD_ARGS_GO;
 }
 
 // The player's side: the settings, the controller, the sound, the window.
 static int startScreen(FieldMain* fm) {
-  if (fm->selftest) SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
+  if (fm->args.selftest) SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
   SDL_SetMainReady();
   // Audio is optional at every level: SDL_INIT_AUDIO may fail (headless CI runs with
   // SDL_VIDEODRIVER=dummy and often no audio device at all), the ROM may be absent, and the $C7
@@ -426,7 +426,7 @@ static int startScreen(FieldMain* fm) {
   int noScreen;                                        // the dummy video driver: a test's run
   { const char* vd = SDL_GetCurrentVideoDriver();
     noScreen = vd && !strcmp(vd, "dummy");
-    g_hostInteractive = !fm->selftest && !g_noPace && !noScreen;
+    g_hostInteractive = !fm->args.selftest && !g_noPace && !noScreen;
     if (getenv("CT_OVERLAY_SHOT")) g_hostInteractive = 1; }   // (the probe below: the overlay without a visible window)
   CtSettingsLoad(g_hostInteractive);
   hostObjLimits();
@@ -437,36 +437,36 @@ static int startScreen(FieldMain* fm) {
   // (a button held on one would reach the test's game).
   if (g_hostInteractive && !noScreen && SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0) fieldPadOpen();
   if (getenv("CT_OVERLAY_SHOT")) printf("overlay-shot: the machine's controllers: %s\n", SDL_WasInit(SDL_INIT_GAMECONTROLLER) ? "open" : "left alone");
-  fm->audioOn = (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0);
-  fm->audioDev = 0;
-  fm->audioHz = 48000; fm->audioSamplesPerFrame = 0;
-  fm->audioBuf = NULL;
-  fm->audio = NULL;
+  fm->sound.on = (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0);
+  fm->sound.dev = 0;
+  fm->sound.hz = 48000; fm->sound.perFrame = 0;
+  fm->sound.buf = NULL;
+  fm->sound.spc = NULL;
   // CT_AUDIO_FORCE=1 brings audio up even under --selftest (headless checks are silent by default). Under the rule
   // (CtAudioRuleOn) the SPC is part of the game's timing, so it runs headless too (`ruleSpc` below). A run that starts
   // from a WRAM image carries no SPC: it brings one up only when the lockstep oracle hands it the state's
   // (CtAudioSeedFromApu) or the harness names the state the image came from (CT_AUDIO_SEEDSTATE); otherwise it stays
   // silent. oracle_logical_frames.md.
-  fm->wramSeeded = (fm->loadWramPath || fm->btWram || fm->loadStatePath) ? 1 : 0;
-  fm->seedSpc = fieldSeedState(fm->wramSeeded && CtAudioRuleOn() ? getenv("CT_AUDIO_SEEDSTATE") : NULL);
+  fm->wramSeeded = (fm->args.loadWramPath || fm->probe.battleWram || fm->args.loadStatePath) ? 1 : 0;
+  fm->sound.seedSpc = fieldSeedState(fm->wramSeeded && CtAudioRuleOn() ? getenv("CT_AUDIO_SEEDSTATE") : NULL);
   // TEST SURFACE: a WRAM seed carries no VRAM, and the OAM pass draws its
   // sprites' tiles from it. The state the harness names for the SPC holds the PPU's: its VRAM into the field's image,
   // unless the harness gave one itself (CT_SEED_VRAM). No word is marked known (the BG's picture is unchanged).
-  if (fm->seedSpc && fm->wramSeeded && !getenv("CT_SEED_VRAM") && fieldSeedStateVram(g_fieldVram)) {
+  if (fm->sound.seedSpc && fm->wramSeeded && !getenv("CT_SEED_VRAM") && fieldSeedStateVram(g_fieldVram)) {
     fieldCharsKnown(1);
     fprintf(stderr, "[seedstate] VRAM from the state (the OAM renderer)\n");
   }
-  fm->ruleSpc = CtAudioRuleOn() && !getenv("CT_NOAUDIO") && (!fm->wramSeeded || fm->seedSpc);
-  fm->ruleSeeded = fm->ruleSpc && fm->wramSeeded && fm->seedSpc;           // the SPC is the lockstep oracle's / the state's
+  fm->sound.ruleSpc = CtAudioRuleOn() && !getenv("CT_NOAUDIO") && (!fm->wramSeeded || fm->sound.seedSpc);
+  fm->sound.ruleSeeded = fm->sound.ruleSpc && fm->wramSeeded && fm->sound.seedSpc;           // the SPC is the lockstep oracle's / the state's
   // The power-on (--boot from cold, under the rule): the machine starts at the reset, not at scene 0 lit. The SPC
   // powers on in its boot ROM and the reset's C0/0053 uploads the driver on the loader clock: the cartridge's 33 black
   // frames before loc 0's first NMI (below, before the frame loop).
-  fm->powerOn = fm->bootNatural && !fm->wramSeeded && fm->ruleSpc;
-  g_ruleAudio = CtAudioRuleOn() && (!fm->wramSeeded || fm->seedSpc);    // ...and a WRAM run with a device keeps the non-rule clock
+  fm->powerOn = fm->args.boot && !fm->wramSeeded && fm->sound.ruleSpc;
+  g_ruleAudio = CtAudioRuleOn() && (!fm->wramSeeded || fm->sound.seedSpc);    // ...and a WRAM run with a device keeps the non-rule clock
   CtSceneSetRuleIfast(g_ruleAudio);                             //   (the VM's tail rule with it)
   if (fm->f.vm) CtSceneLoadOpsPriced(1);   // the loads are walked (ct_field_load_cycles): their ops are CPU time, SPC or not
   fieldAudioOpen(fm);                             // the audio device and the SPC under the rule (D8: fieldAudioOpen)
-  g_sndPaced = !fm->selftest && !g_noPace;                 // (the same test that picks the vsync'd renderer below)
+  g_sndPaced = !fm->args.selftest && !g_noPace;                 // (the same test that picks the vsync'd renderer below)
   // The window and its backend (present.h). A headless run uses SDL's software renderer with the
   // picture under the logical size. An interactive one takes the player's window, backend, driver and vsync.
   if (!fieldWindowOpen(fm)) return 4;             // the window and its backend (D8: fieldWindowOpen)
@@ -497,12 +497,12 @@ int main(int argc, char** argv) {
     // / JSR C2/0454` at C2/252F (entry) and C2/257F (exit) = 17 frames with the NMI and the object array C2/0333 running,
     // so phases 1 and 3 run the world live under a brightness ramp. Phase 5 (C2/2E72's restore, C2/2C93's rebuild) is
     // NMI-off work with the world stopped: the menu block below keeps it black and counts it.
-    if (fm->inWorld && fm->menu.phase != 2 && fm->menu.phase != 4 && fm->menu.phase != 5) {
+    if (fm->world.on && fm->menu.phase != 2 && fm->menu.phase != 4 && fm->menu.phase != 5) {
       fieldWorldFrame(fm, fm->fb, fm->pr, fm->s7);   // the world branch of the frame (D8: its body moved out of the loop, unchanged)
       continue;
     }
     frameUnderMenu(fm);
-    if (fm->menu.phase && !fm->fieldHeld) { fieldMenuPhaseFrame(fm); continue; }   // no f.vm: on the overworld there is no scene (D8: fieldMenuPhaseFrame)
+    if (fm->menu.phase && !fm->turn.held) { fieldMenuPhaseFrame(fm); continue; }   // no f.vm: on the overworld there is no scene (D8: fieldMenuPhaseFrame)
     frameTestActions(fm);
     frameWhoRuns(fm);
     frameTextBox(fm);
@@ -529,10 +529,10 @@ int main(int argc, char** argv) {
     framePresent(fm);
     frameEnd(fm);
   }
-  free(fm->fb); free(fm->sidx); free(fm->front); free(fm->btWram); free(fm->menuFb);
+  free(fm->fb); free(fm->sidx); free(fm->front); free(fm->probe.battleWram); free(fm->menuFb);
   fieldFree(&fm->f);
-  if (fm->audioDev) { SDL_PauseAudioDevice(fm->audioDev, 1); SDL_CloseAudioDevice(fm->audioDev); }
-  CtAudioFree(fm->audio); free(fm->audioBuf);
+  if (fm->sound.dev) { SDL_PauseAudioDevice(fm->sound.dev, 1); SDL_CloseAudioDevice(fm->sound.dev); }
+  CtAudioFree(fm->sound.spc); free(fm->sound.buf);
   CtOverlayShutdown(); CtPresentDestroy(fm->pr); (void)fm->win; SDL_Quit();
   // The run's effect-program coverage, so a check can grade "no opcode of the battles' programs was missing"
   // (CD/1680 kills a slot on an opcode this port has not derived; the count is cumulative over the process).

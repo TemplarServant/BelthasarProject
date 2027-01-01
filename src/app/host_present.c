@@ -641,17 +641,17 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
 // The picture on the window, and a stage's end.
 void framePresent(FieldMain* fm) {
   { const uint8_t* shown = fm->fb; int shownW = CAMW;
-    if (fm->wideW > CAMW && !fm->gwN && !(fm->seqId >= 0 && fm->seqOpen != 0)) {   // the widescreen: its sides around the finished view
-      fieldWideAssemble(g_wide, g_wfb, fm->fb, fm->wideW, fm->wideX, fm->wideXc, &g_frameScreen, fm->mot, &g_frameWin);
-      shown = g_wide; shownW = fm->wideW;
-    } else if (g_seqWideW > CAMW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn)))) {   // a stage, wide: its side columns
+    if (fm->view.w > CAMW && !fm->gate.native && !(fm->stage.id >= 0 && fm->stage.open != 0)) {   // the widescreen: its sides around the finished view
+      fieldWideAssemble(g_wide, g_wfb, fm->fb, fm->view.w, fm->view.x, fm->view.midX, &g_frameScreen, fm->mot, &g_frameWin);
+      shown = g_wide; shownW = fm->view.w;
+    } else if (g_seqWideW > CAMW && (fm->gate.native || (fm->stage.id >= 0 && fm->stage.open > 0 && (fm->stage.raceOn || fm->stage.endOn)))) {   // a stage, wide: its side columns
       const int sx0 = (g_seqWideW - CAMW) / 2;
       for (int y = 0; y < CAMH; y++) {
         memcpy(g_wide + (size_t)y * g_seqWideW * 3, g_seqWide + (size_t)y * g_seqWideW * 3, (size_t)g_seqWideW * 3);
         memcpy(g_wide + ((size_t)y * g_seqWideW + sx0) * 3, fm->fb + (size_t)y * CAMW * 3, (size_t)CAMW * 3);
       }
       shown = g_wide; shownW = g_seqWideW;
-    } else if (g_bwW > CAMW && fm->battlePhase && !fm->gwN && !(fm->seqId >= 0 && fm->seqOpen != 0)) {   // the widescreen battle: the
+    } else if (g_bwW > CAMW && fm->fight.phase && !fm->gate.native && !(fm->stage.id >= 0 && fm->stage.open != 0)) {   // the widescreen battle: the
       const int bbr = g_frameScreen.levelOver;                                                         //   arena's sides round the view
       for (int y = 0; y < CAMH; y++) {
         memcpy(g_wide + (size_t)y * g_bwW * 3, g_bwFb + (size_t)y * g_bwW * 3, (size_t)g_bwW * 3);
@@ -684,7 +684,7 @@ void framePresent(FieldMain* fm) {
         battleMotWiden(fm->mot, g_bwPre, g_bwW, g_bwX, g_bwX != g_bwXc ? g_bwBand : NULL);
     }
     fieldTallBoxPlace(fm, (uint8_t*)shown, shownW, 0);   // (a box taken out of the view: its place, R5 -- before the settle)
-    if (fm->mot->valid && fm->battlePhase)         // (a fight's boxes stand on the screen, a pixel of the colour under it too)
+    if (fm->mot->valid && fm->fight.phase)         // (a fight's boxes stand on the screen, a pixel of the colour under it too)
       for (int y = 0; y < CAMH; y++)
         if (g_bBoxRow[y]) {
           const size_t at = (size_t)y * shownW + (shownW > CAMW ? g_bwXc : 0);
@@ -694,9 +694,9 @@ void framePresent(FieldMain* fm) {
     if (g_frameScreen.motLevel != 15) fm->mot->arena.row = NULL;   // (a fight fading: its arena as composed)
     if (fieldTallPresented(fm) && shownW == hostWideW()) {   // (the field's own picture: its extra lines, a mod -- R2; a fight's, R6)
       g_tallNext = fieldTallRows(fm, &g_frameMap, &g_frameWin, shown, shownW);
-    } else if (g_seqTallW && g_seqTallW == shownW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))
+    } else if (g_seqTallW && g_seqTallW == shownW && (fm->gate.native || (fm->stage.id >= 0 && fm->stage.open > 0 && (fm->stage.raceOn || fm->stage.endOn))))
       g_tallNext = fieldTallStageRows(shown, shownW);    // (a stage's: its layers past the screen's top and bottom, R6)
-    g_hostPaused = fm->battlePhase ? g_fightPic.paused : fm->menu.phase == MENU_PHASE_PAUSE;
+    g_hostPaused = fm->fight.phase ? g_fightPic.paused : fm->menu.phase == MENU_PHASE_PAUSE;
     fieldDrawPureEnd(fm);
     hostPresentMot(fm->pr, shown, shownW, fm->mot->valid); }
   // The overlay machine's end, in its own frame. The title's exit fade $7E:34C2 and every other entry's plain fade
@@ -711,14 +711,14 @@ void framePresent(FieldMain* fm) {
   fieldStageEndReboot(fm);   // a stage that ended (race / ending): the reboot through C0/0066.
   // The gate warp's exit, in its own frame too: FD's tail (FD/EAB7's restore, FD/EAC8's blank) ends in `JML $C0:0000`
   // inside the frame its program reached it (CtGwarpFrame above), and C0/0066 reads $0100 straight after.
-  if (fm->gwN && fm->gwNState != 0) {
+  if (fm->gate.native && fm->gate.nativeState != 0) {
     uint8_t* w = CtWramSys(fieldWram());
     memcpy(w, g_gwWram, 0x20000);                                  // the program's WRAM: the flags FD/EAB7 restored, $0100 staged
     memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram); fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();
     fieldCharsKnown(1);
-    printf("gatewarp: op-0xFF %02X ran %d frames -> JML C0:0000\n", fm->gwOp, fm->gwN->frames);
-    fm->gwN = NULL; fm->gwNState = 0;
-    CtSceneGateWarpDone(fm->f.vm); fm->gwPhase = 0;
+    printf("gatewarp: op-0xFF %02X ran %d frames -> JML C0:0000\n", fm->gate.op, fm->gate.native->frames);
+    fm->gate.native = NULL; fm->gate.nativeState = 0;
+    CtSceneGateWarpDone(fm->f.vm); fm->gate.phase = 0;
     g_stageRebootLoad = 3;                                         // (its load's posts lead by GATE_WARP_SPC_LEAD)
     FIELD_REBOOT_PEND(w);
   }

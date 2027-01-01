@@ -87,11 +87,11 @@ static void owLandCmpFrame(const FieldMain* fm, const CtFrameWorld* fr) {
   if (!owLandCmpOn()) return;
   if (fr->kind != CT_WORLD_LAND || fr->level <= 0) { owlc.had = 0; return; }
   const int h = fr->map.bg1h, v = fr->map.bg1v; const long bad = owLandCompare(fr);
-  owlc.lit++; owlc.worlds |= 1 << (fm->wd.world & 7); owlc.cells += bad;
+  owlc.lit++; owlc.worlds |= 1 << (fm->world.data.world & 7); owlc.cells += bad;
   // (an edge: the camera's step is small round the world and large on its numbers)
   if (owlc.had) owlc.edges += (abs(h - owlc.h) > 0x5E0) + (abs(v - owlc.v) > 0x3E0);
   owlc.h = h; owlc.v = v; owlc.had = 1;
-  if (bad && owlc.differ++ < 8) printf("owland: f%d world %d camera %d,%d: %ld cells differ\n", fm->frameNo, fm->wd.world, h, v, bad);
+  if (bad && owlc.differ++ < 8) printf("owland: f%d world %d camera %d,%d: %ld cells differ\n", fm->frameNo, fm->world.data.world, h, v, bad);
 }
 // CT_OWFIGCMP=1: on every frame of the overworld, its OAM made again from the frame's figures against the one the picture
 // shows (the entries past the figures' are the ones C2/034D parks); one line at the exit. =list: each figure the run shows,
@@ -107,11 +107,11 @@ static void owFigList(const FieldMain* fm, const CtFrameWorldFigs* fg) {
   static uint32_t seen[2048]; static int n;
   for (int i = 0; i < fg->n; i++) {
     const CtFrameWorldFig* f = &fg->e[i];
-    const uint32_t id = ((uint32_t)f->cls << 16 | f->desc) ^ (uint32_t)(f->slot << 29) ^ (uint32_t)(fm->wd.world << 26);
+    const uint32_t id = ((uint32_t)f->cls << 16 | f->desc) ^ (uint32_t)(f->slot << 29) ^ (uint32_t)(fm->world.data.world << 26);
     int k = 0; while (k < n && seen[k] != id) k++;
     if (k < n || n == 2048) continue;
     seen[n++] = id;
-    printf("owfig: world %d class $%04X slot %d pose %d frame %02X:%04X\n", fm->wd.world, f->cls, f->slot,
+    printf("owfig: world %d class $%04X slot %d pose %d frame %02X:%04X\n", fm->world.data.world, f->cls, f->slot,
            f->descBank == 0xC3 ? CtWorldAnimIdForDesc(f->desc, 0, 0xA5) : -1, f->descBank, f->desc);
   }
 }
@@ -119,8 +119,8 @@ static void owFigCmpFrame(const FieldMain* fm, const CtFrameWorldFigs* fg, int l
   static int on = -1;
   if (on < 0) { const char* e = getenv("CT_OWFIGCMP"); on = e && *e ? 1 + !strcmp(e, "list") : 0; if (on) atexit(owFigCmpEnd); }
   if (!on) return;
-  uint8_t oam[sizeof fm->wd.oamShow]; const uint8_t* show = fm->wd.oamShow;
-  const int n = CtWorldOamFromFigs(fm->wd.wram, fg, oam);
+  uint8_t oam[sizeof fm->world.data.oamShow]; const uint8_t* show = fm->world.data.oamShow;
+  const int n = CtWorldOamFromFigs(fm->world.data.wram, fg, oam);
   int bad = n < 0 || n > 128;
   for (int i = 0; i < 128 && !bad; i++)
     bad = i < n ? memcmp(oam + i * 4, show + i * 4, 4) != 0 : show[i * 4 + 1] != 0xE0;
@@ -128,7 +128,7 @@ static void owFigCmpFrame(const FieldMain* fm, const CtFrameWorldFigs* fg, int l
   owfc.frames++; owfc.figs += fg->list; owfc.entries += n > 0 ? n : 0;
   if (fg->list > owfc.most) owfc.most = fg->list;
   if (bad && !lit) owfc.black++;
-  else if (bad && owfc.differ++ < 8) printf("owfigs: f%d world %d: %d figures, %d entries: not the OAM shown\n", fm->frameNo, fm->wd.world, fg->list, n);
+  else if (bad && owfc.differ++ < 8) printf("owfigs: f%d world %d: %d figures, %d entries: not the OAM shown\n", fm->frameNo, fm->world.data.world, fg->list, n);
   if (on == 2) owFigList(fm, fg);
 }
 void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
@@ -142,34 +142,34 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   // C2/0178's `INC $4B / RTI`); the frame the JSL returns runs the rest of that pass (owPassResume; the lead's visit
   // only if the pass had not reached its slot, owLeadSlotVisit).
   int owPassFrozen = 0;
-  if (fm->ow.passHold > 0) { fm->ow.passHold--; owPassFrozen = 1; }
-  const int owGaugeBlack = worldScreensDark(&fm->ow, fm->wd.wram);
+  if (fm->world.run.passHold > 0) { fm->world.run.passHold--; owPassFrozen = 1; }
+  const int owGaugeBlack = worldScreensDark(&fm->world.run, fm->world.data.wram);
   // The menu block C2/251E's own: its two waits are 17 NMIs each (C2/252F, C2/257F `LDX #0011 / JSR C2/0454`), menuT 1..17;
   // between them the NMI is off -- C2/2536 to the menu (the stash C2/2E23), and the rebuild up to C2/257C -- and no pass runs.
   // (a post after one of the waits, C2/0462's JSL, holds the count while the passes go on: owMainStall)
-  const int owMenuBlack = (fm->menu.phase == 1 && fm->menu.t > 0x11 && !fm->ow.mainStall) || (fm->menu.phase == 3 && fm->menu.t == 0);
+  const int owMenuBlack = (fm->menu.phase == 1 && fm->menu.t > 0x11 && !fm->world.run.mainStall) || (fm->menu.phase == 3 && fm->menu.t == 0);
   if (fm->menu.phase == 3 && fm->menu.t == 0) {
-    CtWorldSpawnVm(fm->wd.wram, 0xC2, 0x2EC4);                                              // C2/2566-256B: the fade-in object
-    if (fm->wd.wram[WR_PLACE_NAME_ID]) fm->wd.wram[WR_PLACE_NAME_REDRAW]++;                 // C2/256E-2573: the place's name again
-    fm->wd.wram[0x4C] |= 0x03;                                                              // C2/2576 `LDA #03 / TSB $4C`
+    CtWorldSpawnVm(fm->world.data.wram, 0xC2, 0x2EC4);                                              // C2/2566-256B: the fade-in object
+    if (fm->world.data.wram[WR_PLACE_NAME_ID]) fm->world.data.wram[WR_PLACE_NAME_REDRAW]++;                 // C2/256E-2573: the place's name again
+    fm->world.data.wram[0x4C] |= 0x03;                                                              // C2/2576 `LDA #03 / TSB $4C`
   }
-  const int owLoading = (fm->fade == 3) || owPassFrozen || owGaugeBlack || owMenuBlack;
+  const int owLoading = (fm->fade.phase == 3) || owPassFrozen || owGaugeBlack || owMenuBlack;
   CtWorldTraceFrame(fm->frameNo);
   { static int at = -2; if (at == -2) { const char* e = getenv("CT_OWDUMPWRAM_AT"); at = e ? atoi(e) : -1; }   // CT_OWDUMPWRAM(_AT):
-    if (at >= 0 && fm->frameNo == at && fm->wd.wram) {                    //   the world's 128 KB at the START of that frame
+    if (at >= 0 && fm->frameNo == at && fm->world.data.wram) {                    //   the world's 128 KB at the START of that frame
       const char* pth = getenv("CT_OWDUMPWRAM"); FILE* df = fopen(pth ? pth : "ct_owdump.wram", "wb");
-      if (df) { fwrite(fm->wd.wram, 1, 0x20000, df); fclose(df); printf("owdumpwram: f%d\n", fm->frameNo); } } }
-  const int owResumeFrame = !owLoading && fm->ow.passResume;
-  const uint8_t owIni = fm->wd.wram ? (uint8_t)(fm->wd.wram[0x1C] | fm->wd.wram[0x1D]) : 0x0F;
+      if (df) { fwrite(fm->world.data.wram, 1, 0x20000, df); fclose(df); printf("owdumpwram: f%d\n", fm->frameNo); } } }
+  const int owResumeFrame = !owLoading && fm->world.run.passResume;
+  const uint8_t owIni = fm->world.data.wram ? (uint8_t)(fm->world.data.wram[0x1C] | fm->world.data.wram[0x1D]) : 0x0F;
   // The NMI's CGRAM half, in the same order: C2/0172 `LDA $4C / BIT #01` takes the full path, where C2/01A6 `BIT #02`
   // DMAs the shadow $7E:0920 to CGRAM (world.c obPalRow) and C2/01CC `STZ $4C`; C2/033B `LDA #01 / TSB $4C` closes the
   // pass below. Its scroll half comes first (C2/01DA-0211, the shadows from $20 on to $210D-$2112), so the picture's
   // camera is one pass behind the WRAM camera, like its brightness, its OAM and its palette (tools/attract_bg_cmp.py).
-  if (!owLoading && fm->wd.wram) {
-    fm->wd.camShow = CtWorldShowOf(fm->wd.wram, &fm->wd.cam); fm->wd.haveShow = 1;
-    memcpy(g_owZpShow, fm->wd.wram, sizeof g_owZpShow); g_owZpHave = 1;   // (the shadows the NMI pushes: owZp)
+  if (!owLoading && fm->world.data.wram) {
+    fm->world.data.camShow = CtWorldShowOf(fm->world.data.wram, &fm->world.data.cam); fm->world.data.haveShow = 1;
+    memcpy(g_owZpShow, fm->world.data.wram, sizeof g_owZpShow); g_owZpHave = 1;   // (the shadows the NMI pushes: owZp)
   }
-  if (!owLoading && fm->wd.wram) worldNmiPalette(&fm->wd, fm->frameNo);
+  if (!owLoading && fm->world.data.wram) worldNmiPalette(&fm->world.data, fm->frameNo);
   if (!owLoading) {
     fieldWorldPassFrame(fm, owLoading, owResumeFrame);
   }   // !owLoading
@@ -180,21 +180,21 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   // Which of the world's screens the frame is in, and the level it is shown at: the scene's own fade, under the world's
   // INIDISP as this frame's NMI took it ($1C force blank, $1D level). (The menu's two fades are the world's own objects:
   // C2/2EC1 -> class $20A2, C2/2EC4 -> class $2105, world.c obFade.)
-  OwFrameAsk ask = { .W = owWideW, .H = fieldTallWorldOn(fm) ? hostPicH() : CAMH, .ext = CtSettingsGet()->sceneAdjust && fm->wd.extOn, .land = owLandCmpOn(),
-                     .scripted = fm->ow.gaugePh == WORLD_SCREEN_NONE && fm->ow.mapPh == WORLD_SCREEN_NONE, .level = (owIni & 0x80) ? 0 : (owIni & 0x0F) };
-  if (fm->fadeBri < ask.level) ask.level = fm->fadeBri;
-  ask.kind = fm->ow.gaugePh == WORLD_SCREEN_ON || fm->ow.gaugePh == WORLD_SCREEN_FADES ? CT_WORLD_GAUGE : fm->ow.mapPh == WORLD_SCREEN_ON || fm->ow.mapPh == WORLD_SCREEN_FADES ? CT_WORLD_MAP
-           : fm->ow.gaugePh == WORLD_SCREEN_OPENS || fm->ow.gaugePh == WORLD_SCREEN_CLOSES || fm->ow.mapPh == WORLD_SCREEN_OPENS || fm->ow.mapPh == WORLD_SCREEN_CLOSES ? CT_WORLD_OFF : CT_WORLD_LAND;
-  owFrameFill(&g_owFrame, &fm->wd, &g_frameWin, &ask);   // the overworld's frame (frame.h CtFrameWorld): after the pass, once
+  OwFrameAsk ask = { .W = owWideW, .H = fieldTallWorldOn(fm) ? hostPicH() : CAMH, .ext = CtSettingsGet()->sceneAdjust && fm->world.data.extOn, .land = owLandCmpOn(),
+                     .scripted = fm->world.run.gaugePh == WORLD_SCREEN_NONE && fm->world.run.mapPh == WORLD_SCREEN_NONE, .level = (owIni & 0x80) ? 0 : (owIni & 0x0F) };
+  if (fm->fade.level < ask.level) ask.level = fm->fade.level;
+  ask.kind = fm->world.run.gaugePh == WORLD_SCREEN_ON || fm->world.run.gaugePh == WORLD_SCREEN_FADES ? CT_WORLD_GAUGE : fm->world.run.mapPh == WORLD_SCREEN_ON || fm->world.run.mapPh == WORLD_SCREEN_FADES ? CT_WORLD_MAP
+           : fm->world.run.gaugePh == WORLD_SCREEN_OPENS || fm->world.run.gaugePh == WORLD_SCREEN_CLOSES || fm->world.run.mapPh == WORLD_SCREEN_OPENS || fm->world.run.mapPh == WORLD_SCREEN_CLOSES ? CT_WORLD_OFF : CT_WORLD_LAND;
+  owFrameFill(&g_owFrame, &fm->world.data, &g_frameWin, &ask);   // the overworld's frame (frame.h CtFrameWorld): after the pass, once
   const CtFrameWorld* fr = &g_owFrame;
   owLandCmpFrame(fm, fr);
   owFigCmpFrame(fm, &fr->figs, fr->level > 0);
   owWipeRowsFill(&g_frameWin, fr);
-  owCurtainFill(&g_frameWin, fm->wd.wram, &fr->lines);
-  owLeadPoseFrame(&fm->wd);
+  owCurtainFill(&g_frameWin, fm->world.data.wram, &fr->lines);
+  owLeadPoseFrame(&fm->world.data);
   CtMotFrame* owMot = &g_motBuf[g_motIdx];
   CtMotBegin(owMot, owWideW); g_motViewX = owWideX;
-  { const CtWorldShow show = fm->wd.haveShow ? fm->wd.camShow : CtWorldShowOf(fm->wd.wram, &fm->wd.cam), *cs = &show;
+  { const CtWorldShow show = fm->world.data.haveShow ? fm->world.data.camShow : CtWorldShowOf(fm->world.data.wram, &fm->world.data.cam), *cs = &show;
     owMot->scene = 0x10000 | CtWramSys(fieldWram())[0x100]; owMot->camX = cs->bg1h; owMot->camY = cs->bg1v;
     owMot->o2x = cs->bg2h - cs->bg1h; owMot->o2y = cs->bg2v - cs->bg1v;
     owMot->o3x = cs->bg3h - cs->bg1h; owMot->o3y = cs->bg3v - cs->bg1v; owMot->bg3X = cs->bg3h; owMot->bg3Y = cs->bg3v;
@@ -205,7 +205,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       memcpy(g_motPic, g_wfb, (size_t)owWideW * CAMH * 3);
     } }
   if (owWideW == CAMW) { g_mot = owMot; g_owNatRec = &g_owNat[g_motIdx]; }
-  CtWorldTraceEnd(fm->wd.wram);                       // (CT_OWVEHTRACE: the frame as it ends, the main thread included)
+  CtWorldTraceEnd(fm->world.data.wram);                       // (CT_OWVEHTRACE: the frame as it ends, the main thread included)
   worldComposeAt(fb, fr, &fr->view[CT_WORLD_VIEW_SNES]);
   // A picture that is not the walkable world's: one screen wide, so the widescreen's sides are black (as the extra lines
   // are, fieldTallWorldOn), and no frames between -- what they would be drawn from is the world under it.
@@ -220,7 +220,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   }
   g_mot = NULL; g_owNatRec = NULL;
   if (owWideW == CAMW) memcpy(g_motPic, fb, (size_t)CAMW * CAMH * 3);
-  owMot->valid = fm->wd.wram != NULL && !owLoading && !owOwnPic;
+  owMot->valid = fm->world.data.wram != NULL && !owLoading && !owOwnPic;
   if (owMot->valid && hostBetween(pr)) owMot->owNative = &g_owNat[g_motIdx];
   // ---- The era placard (disasm/notes/ow_era_placard.md) ----
   // An ordinary ambient-VM object (class $0F63, attr $31) at (8,192) in screen space whose per-world script does `op
@@ -230,7 +230,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     g_placardEra = -1; g_placardX = g_placardW = g_placardPx = 0;   // per frame, not sticky: the
                                    // placard is re-earned from the draw list on every single frame
     for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE) {
-      const uint8_t* B = fm->wd.wram + b;
+      const uint8_t* B = fm->world.data.wram + b;
       if ((B[0] | (B[1] << 8)) != OWOBJ_CLASS_VM || B[OWOBJ_ATTR] != 0x31) continue;
       int ptr = B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8);
       if (!ptr || B[OWOBJ_ANIMBK] != 0xC3) continue;
@@ -242,7 +242,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       if (row < 0) break;                            // id $77 (world 2's era): never observed, so there
                                                      // are no pixels for it, and nothing is drawn rather
                                                      // than invented (ow_era_placard.md, open).
-      if (getenv("CT_PLACARDDBG")) fprintf(stderr, "[placard] f%d blk=$%04X ptr=$%04X era=$%02X row=%d x0=%d w=%d | $1BAD=%02X $1BF7=%02X $1BA6=%02X pc=$%04X shown=%d\n", fm->frameNo, b, ptr, era, row, ctPlacardEra[row][1], ctPlacardEra[row][2], fm->wd.wram[WR_STORY_FLAGS + 6], fm->wd.wram[WR_PLACARD_COUNTER], fm->wd.wram[WR_STORYLINE], B[OWOBJ_PC] | (B[OWOBJ_PC + 1] << 8), CtWorldObjShown(b));
+      if (getenv("CT_PLACARDDBG")) fprintf(stderr, "[placard] f%d blk=$%04X ptr=$%04X era=$%02X row=%d x0=%d w=%d | $1BAD=%02X $1BF7=%02X $1BA6=%02X pc=$%04X shown=%d\n", fm->frameNo, b, ptr, era, row, ctPlacardEra[row][1], ctPlacardEra[row][2], fm->world.data.wram[WR_STORY_FLAGS + 6], fm->world.data.wram[WR_PLACARD_COUNTER], fm->world.data.wram[WR_STORYLINE], B[OWOBJ_PC] | (B[OWOBJ_PC + 1] << 8), CtWorldObjShown(b));
       // The show gate is the placard script's counter, not the anim pointer: the script (world 0, $7F:0699; world 1's
       // at $06DF) takes its show arm (`39 01`, with the C2/0E1D tick) only once $1BF7 >= $78, its hide arm INCs $1BF7,
       // and C2/36E7 zeroes it on every player move. Only the show arm enqueues the object onto the draw list (C2/0B53).
@@ -275,7 +275,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       break;
     }
     { int shown = g_placardEra >= 0;                 // the draw list's verdict for THIS frame
-      uint8_t cur = fm->wd.wram ? fm->wd.wram[WR_PLACARD_COUNTER] : 0;   // the counter the placard's own script gates on
+      uint8_t cur = fm->world.data.wram ? fm->world.data.wram[WR_PLACARD_COUNTER] : 0;   // the counter the placard's own script gates on
       if (g_placardFirstShown < 0) g_placardFirstShown = shown;
       else if (shown != g_placardPrevShown && g_placardFlipN < 8) {
         g_placardFlipF[g_placardFlipN] = fm->frameNo; g_placardFlipTo[g_placardFlipN++] = (uint8_t)shown;
@@ -286,24 +286,24 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     // vwf.c into $7E:8621, the NMI's queue to VRAM $1E00/$1F00, its frame on the draw list) -- an OBJ like the placard.
   }
   { const char* os = dbg.owIdleShot;             // headless idle-fidget capture (pre-fire + the fidget poses)
-    if (os && fm->worldTest) {
-      if (dbg.owDbg && fm->wd.wram) { int lb2 = CtWorldLeadBlock(fm->wd.wram);
-        fprintf(stderr, "owidle f%d $02B1=%02X lead=%04X +0B=%02X%02X +0E=%02X +28=%02X\n", fm->worldTick, fm->wd.wram[WR_IDLE_COUNTER], lb2,
-                fm->wd.wram[lb2 + 0x0C], fm->wd.wram[lb2 + 0x0B], fm->wd.wram[lb2 + 0x0E], fm->wd.wram[lb2 + 0x28]); }
+    if (os && fm->args.worldTest) {
+      if (dbg.owDbg && fm->world.data.wram) { int lb2 = CtWorldLeadBlock(fm->world.data.wram);
+        fprintf(stderr, "owidle f%d $02B1=%02X lead=%04X +0B=%02X%02X +0E=%02X +28=%02X\n", fm->world.tick, fm->world.data.wram[WR_IDLE_COUNTER], lb2,
+                fm->world.data.wram[lb2 + 0x0C], fm->world.data.wram[lb2 + 0x0B], fm->world.data.wram[lb2 + 0x0E], fm->world.data.wram[lb2 + 0x28]); }
       int marks[6] = { 200, 244, 252, 260, 268, 276 };
-      for (int mi = 0; mi < 6; mi++) if (fm->worldTick == marks[mi]) {
-        char bp[512]; snprintf(bp, sizeof bp, "%s.t%d.raw", os, fm->worldTick);
+      for (int mi = 0; mi < 6; mi++) if (fm->world.tick == marks[mi]) {
+        char bp[512]; snprintf(bp, sizeof bp, "%s.t%d.raw", os, fm->world.tick);
         FILE* fp = fopen(bp, "wb");
         if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp); fwrite(fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
       }
     } }
-  if (fm->worldTest && fm->worldTick == 30 && fm->shot) {   // capture mid-walk (birds in view)
-    char bp[512]; snprintf(bp, sizeof(bp), "%s.birds.raw", fm->shot);
+  if (fm->args.worldTest && fm->world.tick == 30 && fm->args.shot) {   // capture mid-walk (birds in view)
+    char bp[512]; snprintf(bp, sizeof(bp), "%s.birds.raw", fm->args.shot);
     FILE* fp = fopen(bp, "wb");
     if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp); fwrite(fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
   }
-  if (fm->worldTest && fm->worldTick == 100 && fm->shot) {  // capture the name banner while ON the door
-    char bp[512]; snprintf(bp, sizeof(bp), "%s.banner.raw", fm->shot);
+  if (fm->args.worldTest && fm->world.tick == 100 && fm->args.shot) {  // capture the name banner while ON the door
+    char bp[512]; snprintf(bp, sizeof(bp), "%s.banner.raw", fm->args.shot);
     FILE* fp = fopen(bp, "wb");
     if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp); fwrite(fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
   }
@@ -323,20 +323,20 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     if (od == (const char*)1) { od = getenv("CT_OWDUMP"); const char* at = getenv("CT_OWDUMP_AT");
                                 odAt = at ? atoi(at) : -1; odTo = odAt;
                                 if (at && strchr(at, '-')) odTo = atoi(strchr(at, '-') + 1); }
-    if (od && fm->frameNo >= odAt && fm->frameNo <= odTo && fm->wd.wram && fm->wd.vram) {
+    if (od && fm->frameNo >= odAt && fm->frameNo <= odTo && fm->world.data.wram && fm->world.data.vram) {
       char odPath[600];
       if (odTo != odAt) snprintf(odPath, sizeof odPath, "%s_f%d", od, fm->frameNo); else snprintf(odPath, sizeof odPath, "%s", od);
       FILE* df = fopen(odPath, "wb");
-      if (df) { uint16_t cw[6] = { CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG2HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG2VOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG3HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG3VOFS_SHADOW) };
-                fwrite(fm->wd.wram, 1, 0x20000, df); fwrite(fm->wd.vram, 1, 0x10000, df);
-                fwrite(fm->wd.stm.tilemap, sizeof(fm->wd.stm.tilemap[0][0]), sizeof(fm->wd.stm.tilemap) / sizeof(fm->wd.stm.tilemap[0][0]), df);
+      if (df) { uint16_t cw[6] = { CtWorldScrollAt(fm->world.data.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG2HOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG1VOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG2VOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG3HOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG3VOFS_SHADOW) };
+                fwrite(fm->world.data.wram, 1, 0x20000, df); fwrite(fm->world.data.vram, 1, 0x10000, df);
+                fwrite(fm->world.data.stm.tilemap, sizeof(fm->world.data.stm.tilemap[0][0]), sizeof(fm->world.data.stm.tilemap) / sizeof(fm->world.data.stm.tilemap[0][0]), df);
                 fwrite(cw, sizeof cw[0], 6, df); fclose(df);
-                printf("owdump: f%d -> %s (tilemap words %u)\n", fm->frameNo, odPath, (unsigned)(sizeof(fm->wd.stm.tilemap) / sizeof(fm->wd.stm.tilemap[0][0]))); } } }
+                printf("owdump: f%d -> %s (tilemap words %u)\n", fm->frameNo, odPath, (unsigned)(sizeof(fm->world.data.stm.tilemap) / sizeof(fm->world.data.stm.tilemap[0][0]))); } } }
   // CT_DUMPWRAM + CT_DUMPWRAM_AT on a world frame: the world's own 128 KB (the field's view has the world's
   // tables at 0 and a stale story/bag), the image tools/playthrough_triage.py grades a leg's end by.
-  if (fm->wd.wram && getenv("CT_DUMPWRAM") && getenv("CT_DUMPWRAM_AT") && fm->frameNo == fieldDumpAt(fm->frameNo)) {
+  if (fm->world.data.wram && getenv("CT_DUMPWRAM") && getenv("CT_DUMPWRAM_AT") && fm->frameNo == fieldDumpAt(fm->frameNo)) {
     FILE* wf = fopen(getenv("CT_DUMPWRAM"), "wb");
-    if (wf) { fwrite(fm->wd.wram, 1, 0x20000, wf); fclose(wf); fprintf(stderr, "[dumpwram@f%d world] wrote\n", fm->frameNo); } }
+    if (wf) { fwrite(fm->world.data.wram, 1, 0x20000, wf); fclose(wf); fprintf(stderr, "[dumpwram@f%d world] wrote\n", fm->frameNo); } }
   { const uint8_t* shown = fb; int shownW = CAMW;
     if (owWideW > CAMW) {                        // the widescreen's sides around the finished view
       fieldWideAssemble(g_wide, g_wfb, fb, owWideW, owWideX, owWideX, scr, owMot, &g_frameWin);
@@ -345,8 +345,8 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     if (owMot->valid) CtMotSettle(owMot, g_motPic, shown, scr->motLevel);
     if (shownW == hostWideW()) g_tallNext = fieldTallWorldRows(fr, shown);   // (R6)
     hostPresentMot(pr, shown, shownW, owMot->valid); }
-  if (!fm->selftest && !g_noPace) hostPace();       // the host clock (top of file): frame k due at T0 + k/60 s
-  if ((fm->menu.phase == 1 || fm->menu.phase == 3) && !fm->ow.mainStall) {   // the overworld's own menu clock: the NMIs of its two waits
+  if (!fm->args.selftest && !g_noPace) hostPace();       // the host clock (top of file): frame k due at T0 + k/60 s
+  if ((fm->menu.phase == 1 || fm->menu.phase == 3) && !fm->world.run.mainStall) {   // the overworld's own menu clock: the NMIs of its two waits
     fm->menu.t++;                                     // (C2/252F / C2/257F `LDX #0011`; 0 = the frame before the first)
     if (fm->menu.t >= 17 && fm->menu.phase == 1 && fm->menu.owStashT != 0) {   // C2/2535 / C2/2E23: the stash's black frames
       if (fm->menu.owStashT < 0) fm->menu.owStashT = cpuFramesWhole(WORLD_STASH_CYCLES) + 1;   // (+1: this frame, the fade's last)
@@ -378,26 +378,26 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   fieldSoftReset(fm, 0);                             // C2/031B's latch met C2/851B's combo this frame
   fieldLockGrade(fm->frameNo);                       // same close-the-window grading as the field path
   fieldByteWatch(fm->frameNo); fm->frameNo++; g_sndTraceFrame = g_ctAudioTraceFrame = fm->frameNo;
-  if (fm->worldTest && fm->wtStage == 3) {               // returned to the overworld: the loop is closed
+  if (fm->args.worldTest && fm->probe.worldStage == 3) {               // returned to the overworld: the loop is closed
     // CtAnimDrawPass bails after 128 links rather than hang on a malformed $0E81 chain. Reporting how often it
     // did shows the guard is not hiding a broken draw list (the !inWorld gate keeps the overworld off $0E00).
     extern int gCtDrawRunaway;   // src/core/room/move.h -- the host does not include it, so declare it here
     printf("worldtest: draw-pass runaway trips: %d (0 = the $0E00 draw list stayed well-formed)\n", gCtDrawRunaway);
     printf("worldtest: PASS -- house -> overworld -> Truce market -> overworld; player (%d,%d) cam (%d,%d)\n",
-           CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y), CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW));
-    if (fm->shot) { FILE* fp = fopen(fm->shot, "wb"); if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp); fwrite(fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); } }
+           CtWorldScrollAt(fm->world.data.wram, WR_PARTY_X), CtWorldScrollAt(fm->world.data.wram, WR_PARTY_Y), CtWorldScrollAt(fm->world.data.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG1VOFS_SHADOW));
+    if (fm->args.shot) { FILE* fp = fopen(fm->args.shot, "wb"); if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp); fwrite(fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); } }
     fm->running = 0;
   }
-  if (fm->worldTest && fm->frameNo > 1200) { printf("worldtest: FAIL (timeout at stage %d)\n", fm->wtStage); fm->running = 0; }
-  if (fm->ngIntro && fm->selftest && fm->shot && fm->worldTick == (dbg.panShot ? atoi(dbg.panShot) : 800)) {  // mid-pan verification shot (CT_PANSHOT=N)
-    char mp[600]; snprintf(mp, sizeof mp, "%s.pan.raw", fm->shot);
+  if (fm->args.worldTest && fm->frameNo > 1200) { printf("worldtest: FAIL (timeout at stage %d)\n", fm->probe.worldStage); fm->running = 0; }
+  if (fm->pan.on && fm->args.selftest && fm->args.shot && fm->world.tick == (dbg.panShot ? atoi(dbg.panShot) : 800)) {  // mid-pan verification shot (CT_PANSHOT=N)
+    char mp[600]; snprintf(mp, sizeof mp, "%s.pan.raw", fm->args.shot);
     FILE* fp = fopen(mp, "wb"); if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp); fwrite(fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
-    printf("ngintro: mid-pan render at worldTick %d, cam(%d,%d) bg3(%d,%d)\n", fm->worldTick, CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG3HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG3VOFS_SHADOW));
+    printf("ngintro: mid-pan render at worldTick %d, cam(%d,%d) bg3(%d,%d)\n", fm->world.tick, CtWorldScrollAt(fm->world.data.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG1VOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG3HOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG3VOFS_SHADOW));
   }
-  if (fm->ngIntro && dbg.bg3Dbg && (fm->ngIntroT % 256) == 1)   // debug: confirm the cloud layer scrolls
-    fprintf(stderr, "  pan f%d cam(%d,%d) bg3(%d,%d)\n", fm->ngIntroT, CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG3HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG3VOFS_SHADOW));
-  if (fm->selftest && !fm->worldTest && !fm->ngIntro && fm->frameNo >= fm->selftestFrames) {  // interactive overworld selftest: capture
-    if (fm->shot) { FILE* fp = fopen(fm->shot, "wb"); if (fp) { uint32_t w = CAMW, h = CAMH; fwrite(&w, 4, 1, fp); fwrite(&h, 4, 1, fp); fwrite(fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); } }
+  if (fm->pan.on && dbg.bg3Dbg && (fm->pan.t % 256) == 1)   // debug: confirm the cloud layer scrolls
+    fprintf(stderr, "  pan f%d cam(%d,%d) bg3(%d,%d)\n", fm->pan.t, CtWorldScrollAt(fm->world.data.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG1VOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG3HOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG3VOFS_SHADOW));
+  if (fm->args.selftest && !fm->args.worldTest && !fm->pan.on && fm->frameNo >= fm->args.selftestFrames) {  // interactive overworld selftest: capture
+    if (fm->args.shot) { FILE* fp = fopen(fm->args.shot, "wb"); if (fp) { uint32_t w = CAMW, h = CAMH; fwrite(&w, 4, 1, fp); fwrite(&h, 4, 1, fp); fwrite(fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); } }
     // cgadsub + a whole-frame fnv: the world colour math is per-world state ($0046, blob fmt 5). menu/$027C: the byte
     // the menu poll gates on (C2/356A) and C2/2585 restores to 1 after the menu. Fields are appended, never inserted,
     // so the older `selftest-ow: world 0 ...` substring checks keep matching. The era placard is named, not hashed: the
@@ -412,11 +412,11 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       if (g_placardShowAt >= 0) printf(" showAt$1BF7=$%02X", g_placardShowAt);
       printf("%s\n", g_placardFlipN ? "" : " none"); }
     printf("selftest-ow: world %d cam(%d,%d) mover(%d,%d) f%d cgadsub=%02X fnv32=%08X menu=%d $027C=%02X\n",
-           fm->wd.world, CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y), fm->frameNo,
-           fm->wd.wram ? fm->wd.wram[WR_CGADSUB_SHADOW] : 0, ctFnv32(fb, (size_t)CAMW * CAMH * 3),
-           fm->menu.phase, fm->wd.wram ? fm->wd.wram[MR_WORLD_LOOP_STATE] : 0);
-    { printf("selftest-ow-anim: lead block %04X, visible pose flips:", fm->wd.wram ? CtWorldLeadBlock(fm->wd.wram) : -1);
-      for (int k = 0; k < fm->wd.owFlipN; k++) printf(" f%d=%04X", fm->wd.owFlipF[k], fm->wd.owFlipD[k] & 0xFFFF);
+           fm->world.data.world, CtWorldScrollAt(fm->world.data.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG1VOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_PARTY_X), CtWorldScrollAt(fm->world.data.wram, WR_PARTY_Y), fm->frameNo,
+           fm->world.data.wram ? fm->world.data.wram[WR_CGADSUB_SHADOW] : 0, ctFnv32(fb, (size_t)CAMW * CAMH * 3),
+           fm->menu.phase, fm->world.data.wram ? fm->world.data.wram[MR_WORLD_LOOP_STATE] : 0);
+    { printf("selftest-ow-anim: lead block %04X, visible pose flips:", fm->world.data.wram ? CtWorldLeadBlock(fm->world.data.wram) : -1);
+      for (int k = 0; k < fm->world.data.owFlipN; k++) printf(" f%d=%04X", fm->world.data.owFlipF[k], fm->world.data.owFlipD[k] & 0xFFFF);
       printf("\n"); }
     fm->running = 0;                                                          // + exit (as the field path does; else it loops forever)
   }
@@ -427,7 +427,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
 void fieldWorldPassFrame(FieldMain* fm, int owLoading, int owResumeFrame) {
 if (!owResumeFrame) {
 fieldPokeList(fm->frameNo);                        // (a test hook: CT_POKEWRAM_LIST)
-fieldPadNmi(CtWramSys(fieldWram()), fm->padSerial);                        // C2/031B's pad latch: after the compare, before the world's tick
+fieldPadNmi(CtWramSys(fieldWram()), fm->pad.serial);                        // C2/031B's pad latch: after the compare, before the world's tick
 CtMenuClockTick(CtWramSys(fieldWram()));       // ...and its third routine, C2/85AE, the play clock (see the field's)
 }
 int wUp = 0, wDown = 0, wLeft = 0, wRight = 0;
@@ -435,32 +435,32 @@ int wUp = 0, wDown = 0, wLeft = 0, wRight = 0;
 // (the tick only) guards both the d-pad and the A that enters a location (C2/35E5), and the handler is the
 // class-$3404 block the bootstrap spawns on its interactive branch. A cutscene world (the ferry, the attract's
 // flyover) has neither, so nothing reads the pad.
-int owPad = fm->wd.wram && (owBootstrapObjects() ? CtWorldHasLead(fm->wd.wram) : 1) && fm->wd.wram[MR_WORLD_LOOP_STATE] == 1;
+int owPad = fm->world.data.wram && (owBootstrapObjects() ? CtWorldHasLead(fm->world.data.wram) : 1) && fm->world.data.wram[MR_WORLD_LOOP_STATE] == 1;
 // (--worldtest's walk is timed from the first frame the pad is read -- the bootstrap spawns the lead and its `13 7C 02
 //  01` opens free roam some frames after the entry, and a drive keyed on the entry pressed into nothing)
 static int wtPad0 = -1;
-if (fm->worldTick == 0) wtPad0 = -1;
-if (owPad && wtPad0 < 0) wtPad0 = fm->worldTick;
-int wtT = wtPad0 < 0 ? -1 : fm->worldTick - wtPad0;
-if (fm->worldTest && dbg.owIdleShot) {
+if (fm->world.tick == 0) wtPad0 = -1;
+if (owPad && wtPad0 < 0) wtPad0 = fm->world.tick;
+int wtT = wtPad0 < 0 ? -1 : fm->world.tick - wtPad0;
+if (fm->args.worldTest && dbg.owIdleShot) {
   // headless idle-fidget test: enter the OW then stand still; the $02B1 timer fires at 240.
-} else if (fm->worldTest) {                          // scripted: spawn -> the Truce-market door, then enter
+} else if (fm->args.worldTest) {                          // scripted: spawn -> the Truce-market door, then enter
   if (wtT < 0) {}
   else if (wtT < 72) wLeft = 1;
   else if (wtT < 80) wDown = 1;
   else if (wtT < 88) wLeft = 1;
-  if (wtT >= 110 && wtT < 118 && fm->wd.wram) fm->wd.wram[BR_JOYPAD_HELD_WORD] |= 0x80;   // A held, as the pad latch would leave it (C2/3572 reads the level)
-} else if (fm->wd.wram) {                               // $F9, the latched directions (C2/3593-35AB)
-  const uint8_t f9 = fm->wd.wram[BR_JOYPAD_HELD_WORD + 1];
+  if (wtT >= 110 && wtT < 118 && fm->world.data.wram) fm->world.data.wram[BR_JOYPAD_HELD_WORD] |= 0x80;   // A held, as the pad latch would leave it (C2/3572 reads the level)
+} else if (fm->world.data.wram) {                               // $F9, the latched directions (C2/3593-35AB)
+  const uint8_t f9 = fm->world.data.wram[BR_JOYPAD_HELD_WORD + 1];
   wUp = (f9 & 0x08) != 0; wDown = (f9 & 0x04) != 0; wLeft = (f9 & 0x02) != 0; wRight = (f9 & 0x01) != 0;
 }
 // The lead's visit (owLeadSlotVisit, called in its slot of the pass) takes the iteration's pad as latched and the
 // host's states as they stand; a resumed pass keeps the pad its first half latched.
-g_owLead.wd = &fm->wd; g_owLead.eventModule = &fm->ow.eventModule; g_owLead.vehicleModule = &fm->ow.vehicleModule;
+g_owLead.wd = &fm->world.data; g_owLead.eventModule = &fm->world.run.eventModule; g_owLead.vehicleModule = &fm->world.run.vehicleModule;
 if (!owResumeFrame) { g_owLead.up = wUp; g_owLead.down = wDown; g_owLead.left = wLeft; g_owLead.right = wRight; }
-g_owLead.fade = fm->fade != 0; g_owLead.menuPhase = fm->menu.phase != 0; g_owLead.exitWait = fm->ow.exitWait != 0;
-g_owLead.enterReq = 0; g_owLead.gate = 0; g_owLead.enterOk = (fm->ow.enterCd == 0);
-if (fm->fade || !owPad || fm->menu.phase || fm->ow.exitWait || fm->ow.exit3Pend) { wUp = wDown = wLeft = wRight = 0; }   // frozen during a scene-transition
+g_owLead.fade = fm->fade.phase != 0; g_owLead.menuPhase = fm->menu.phase != 0; g_owLead.exitWait = fm->world.run.exitWait != 0;
+g_owLead.enterReq = 0; g_owLead.gate = 0; g_owLead.enterOk = (fm->world.run.enterCd == 0);
+if (fm->fade.phase || !owPad || fm->menu.phase || fm->world.run.exitWait || fm->world.run.exit3Pend) { wUp = wDown = wLeft = wRight = 0; }   // frozen during a scene-transition
                                             // fade, and under the menu's two fades: C2/356C
                                             // `$027C != 1 -> JSR C2/0E1D / CLC / RTS` = anim only, no input.
                                             // The ambient object VM, camera and streamer below keep running,
@@ -469,38 +469,38 @@ if (fm->fade || !owPad || fm->menu.phase || fm->ow.exitWait || fm->ow.exit3Pend)
 //  block's anim sub-VM, installed and ticked by CtWorldLeadAnimFrame below)
 // The NMI's VRAM queue (C2/0405): what the objects' anim op 6 queued last frame lands in VRAM before this one's pass.
 if (owResumeFrame) { wUp = wDown = wLeft = wRight = 0; }   // the resumed pass reads no pad (see owPassResume)
-CtWorldSetVram(fm->wd.vram);
-if (!owResumeFrame) CtWorldNmiVramQueue(fm->wd.wram, fm->wd.vram);
+CtWorldSetVram(fm->world.data.vram);
+if (!owResumeFrame) CtWorldNmiVramQueue(fm->world.data.wram, fm->world.data.vram);
 // C2/032B `JSR C2/0C4D`: the draw list is emptied before the whole object pass -- the lead block's tick below
 // is part of that pass and enqueues too. (A resumed pass keeps what its first half enqueued.)
-if (!owResumeFrame) CtWorldDrawListReset(fm->wd.wram);
+if (!owResumeFrame) CtWorldDrawListReset(fm->world.data.wram);
 if (owResumeFrame) {
   // the rest of a suspended pass: the blocks before the suspension already ran in its first half
-} else if (fm->ngIntro) {                           // new-game 1000 A.D. intro pan: no player mover, no input.
+} else if (fm->pan.on) {                           // new-game 1000 A.D. intro pan: no player mover, no input.
   g_owNoMarker = 1;
   // The cutscene's own scripts move the camera (the C2/066C / C2/0568 steppers, op 0x32, world.c obScroll) and ask
   // for loc $10F at the pan's frame 1533 (C2/1100: `$0100 = 010F` C2:1150, `$027C = 02` C2:1163), the frame
   // NG_PAN_END names. This branch does the NMI's part: CtWorldStreamFrame flushes the staged columns/rows and runs
   // the BG3 tick (C2/75C3).
-  CtWorldStreamFrame(&fm->wd.stm, fm->wd.wram, 0, 0);
-  if (++fm->ngIntroT >= NG_PAN_END && !fm->fade && !owBootstrapObjects()) {   // pan complete -> loc 271 (the snapshot path)
-    fm->ngIntro = 0;                                 // (oracle: 496->271 auto @f1533). 271 plays the 3-page "Crono...
+  CtWorldStreamFrame(&fm->world.data.stm, fm->world.data.wram, 0, 0);
+  if (++fm->pan.t >= NG_PAN_END && !fm->fade.phase && !owBootstrapObjects()) {   // pan complete -> loc 271 (the snapshot path)
+    fm->pan.on = 0;                                 // (oracle: 496->271 auto @f1533). 271 plays the 3-page "Crono...
     // Note: g_owNoMarker stays 1 here. The ROM suppresses the era OBJ whenever the overworld is in cutscene mode
     // ($027C=0), which includes the post-pan fade-out to loc 271, not just the pan. It is cleared on the next
     // interactive overworld entry.
-    fm->pendKind = 1; fm->pendDest = 271; fm->pendX = 31 * 16 + 8; fm->pendY = (31 * 256 + 0xFF) / 16.0; fm->pendTileX = fm->pendTileY = 31; fm->pendFac = 1;  // Crono! Good morning,
+    fm->next.kind = 1; fm->next.dest = 271; fm->next.x = 31 * 16 + 8; fm->next.y = (31 * 256 + 0xFF) / 16.0; fm->next.tileX = fm->next.tileY = 31; fm->next.facing = 1;  // Crono! Good morning,
     // ^ lead PC parked off-screen (tile 31,31 = the direct --scene 271 default; cam stays 0,31) so 271
     //   renders black + textbox only -- the ROM's 271 has no visible PC (obj10 is sprite-less). (8,8 = on-screen.)
-    fm->pendHasFlags = fm->haveFlagsBuf; if (fm->haveFlagsBuf) memcpy(fm->pendFlags, fm->flagsBuf, 0x200);   // Crono!" text (str 0x05,
-    fm->fade = 1;                                    // gated storyline<3) over a black screen, then self-routes to
-    if (fm->selftest) printf("ngintro: pan complete (%d f) -> loc 271 (wake-up intro)\n", NG_PAN_END);  // loc 2 (op-0xE0).
+    fm->next.hasFlags = fm->haveFlagsBuf; if (fm->haveFlagsBuf) memcpy(fm->next.flags, fm->flagsBuf, 0x200);   // Crono!" text (str 0x05,
+    fm->fade.phase = 1;                                    // gated storyline<3) over a black screen, then self-routes to
+    if (fm->args.selftest) printf("ngintro: pan complete (%d f) -> loc 271 (wake-up intro)\n", NG_PAN_END);  // loc 2 (op-0xE0).
   }
-} else worldPassStream(&fm->ow, &fm->wd, owBootstrapObjects() ? CtWorldHasLead(fm->wd.wram) : 1);
+} else worldPassStream(&fm->world.run, &fm->world.data, owBootstrapObjects() ? CtWorldHasLead(fm->world.data.wram) : 1);
 // ---- Feed the music-zone object (C2/2F94) the state it reads, then run the object array ----
 // $0283 / $0285, the party's place, are the load's (C2/2703, CtWorldEnter) and then its handler's: the lead's visit, a
 // vehicle's module, an event. $027C = 0 (C2/2C20, the world load) and 1 (the init script's op $13, C2/12C8) are both inside
 // the music object's {0,1,7} gate.
-{ uint8_t* wr = fm->wd.wram;
+{ uint8_t* wr = fm->world.data.wram;
   // $027C is the overworld module state (the menu's entry gate, C2/356A CMP #01). Under the bootstrap the world load
   // zeroes it (C2/2C1D) and the world's own script raises it with op $13 (`13 7C 02 01`, the store at C2/12C8); a
   // replayed snapshot would never raise it, so this writes the settled value: 1 = free roam, 0 = cutscene
@@ -515,90 +515,90 @@ if (owResumeFrame) {
   // harmless, while a clear would eat a command staged after this frame's service (worldEnterSong).
   { static uint8_t f1c = 0xFF, f1d = 0xFF, fb6 = 0xFF;   // CT_OWFADETRACE: the fade objects' three bytes, on change
     static int ft = -1; if (ft < 0) { const char* e = getenv("CT_OWFADETRACE"); ft = (e && *e) ? 1 : 0; }
-    if (ft) { CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm);
+    if (ft) { CtWorldAmbientFrame(fm->world.data.wram, &fm->world.data.cam, &fm->world.data.stm);
               if (wr[0x1C] != f1c || wr[0x1D] != f1d || wr[WR_FADE_MUTEX] != fb6) {
                 f1c = wr[0x1C]; f1d = wr[0x1D]; fb6 = wr[WR_FADE_MUTEX];
                 printf("owfade: f%d $1C=%02X $1D=%02X $1BF6=%02X\n", fm->frameNo, f1c, f1d, fb6); } }
     else
-  CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm); }      // birds & co: the ambient script VM
+  CtWorldAmbientFrame(fm->world.data.wram, &fm->world.data.cam, &fm->world.data.stm); }      // birds & co: the ambient script VM
   // C2/0184 then C2/0336: this frame's NMI DMAs last frame's shadow to OAM, and only after the object pass is
   // the next one built -- so what is composed below is the copy taken here.
   // A pass its inline JSL suspended (world.c obNative) ends neither its OAM build nor its C2/033B here: they run on the
   // frame the JSL returns, after the rest of the pass -- and that frame takes no new OAM DMA (no NMI began on it).
   { const int sn = CtWorldTakePassSuspend();
-    if (!owResumeFrame) owLatchShow(&fm->wd);
-    worldPassEnd(&fm->ow, fm->wd.wram, sn); }
+    if (!owResumeFrame) owLatchShow(&fm->world.data);
+    worldPassEnd(&fm->world.run, fm->world.data.wram, sn); }
   // (The menu's fade-out object, C2/23DB -> C2/251E, 2522-2527, is spawned after this pass, at the open: fieldMenuOpenInput.)
   if (fm->menu.phase == 3 && fm->menu.t == 0x11) wr[MR_WORLD_LOOP_STATE] = 0x01;             // C2/2585, after the 17th NMI of the way back
   // ...and for the time gauge and the world map.
-  worldScreensPass(&fm->ow, &fm->wd, &fm->assets, fm->haveWorld, fm->menu.stash, fm->frameNo);
+  worldScreensPass(&fm->world.run, &fm->world.data, &fm->assets, fm->world.have, fm->menu.stash, fm->frameNo);
   // (The ambient pass includes the spawner -- natives 754D/7598 + RNG -- and the music object.)
   // One of its opcodes can ask to leave: C2/1100 (object-VM op $05) writes the destination into $0100-$0104 and then
   // `LDA #02 / STA $027C` (how the attract advances; sequence_table.md 9). Polled below, right after the VM ran.
   // A script that moves the map stores the cursors $E3-$EA (ops 10 / 13) and asks for the rebuild itself, with op 3E
   // (C2/1947) in the same visit: world.c, disasm/notes/overworld.md "Who writes the cursors".
   { static int ct = -1; if (ct < 0) { const char* e = getenv("CT_OWCAMTRACE"); ct = (e && *e) ? 1 : 0; }
-    if (ct) printf("owcam t%d $24=%04X $2A=%04X $20=%04X $26=%04X $E3=%04X $E7=%04X ng=%d f%d loc%03X\n", fm->worldTick, CtWorldScrollAt(fm->wd.wram, WR_BG3HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG3VOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW),
-                   fm->wd.wram[0xE3] | (fm->wd.wram[0xE4] << 8), fm->wd.wram[0xE7] | (fm->wd.wram[0xE8] << 8), fm->ngIntroT, fm->frameNo,
-                   fm->wd.wram[MR_FIELD_LOCATION] | (fm->wd.wram[MR_FIELD_LOCATION + 1] << 8));
+    if (ct) printf("owcam t%d $24=%04X $2A=%04X $20=%04X $26=%04X $E3=%04X $E7=%04X ng=%d f%d loc%03X\n", fm->world.tick, CtWorldScrollAt(fm->world.data.wram, WR_BG3HOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG3VOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG1VOFS_SHADOW),
+                   fm->world.data.wram[0xE3] | (fm->world.data.wram[0xE4] << 8), fm->world.data.wram[0xE7] | (fm->world.data.wram[0xE8] << 8), fm->pan.t, fm->frameNo,
+                   fm->world.data.wram[MR_FIELD_LOCATION] | (fm->world.data.wram[MR_FIELD_LOCATION + 1] << 8));
     { static int bt = -2; if (bt == -2) { const char* e = getenv("CT_OWBLKTRACE"); bt = e && *e ? (int)strtol(e, NULL, 16) : -1; }
-      if (bt >= 0 && fm->wd.wram) printf("owblk t%d ng=%d $%04X=%04X x=%04X y=%04X $22=%04X $28=%04X\n", fm->worldTick, fm->ngIntroT, bt,
-                                      fm->wd.wram[bt] | (fm->wd.wram[bt + 1] << 8), fm->wd.wram[bt + 0x14] | (fm->wd.wram[bt + 0x15] << 8),
-                                      fm->wd.wram[bt + 0x18] | (fm->wd.wram[bt + 0x19] << 8), CtWorldScrollAt(fm->wd.wram, WR_BG2HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG2VOFS_SHADOW)); }   // (probe) one block a frame
-    if (ct && fm->wd.cam.bg3hLineOn) {                   // the per-line BG3 H table (world.c owBg3WaveTick): phase + lines 0-7
-      printf("owbg3line t%d phase=%04X", fm->worldTick, fm->wd.cam.wavePhase);
-      for (int l = 0; l < 8; l++) printf(" %04X", fm->wd.cam.bg3hLine[l]);
-      unsigned hsum = 0; for (int l = 0; l < 224; l++) hsum = hsum * 31u + fm->wd.cam.bg3hLine[l];
-      printf(" sum=%08X top=%04X\n", hsum, fm->wd.cam.waveTop); } }
+      if (bt >= 0 && fm->world.data.wram) printf("owblk t%d ng=%d $%04X=%04X x=%04X y=%04X $22=%04X $28=%04X\n", fm->world.tick, fm->pan.t, bt,
+                                      fm->world.data.wram[bt] | (fm->world.data.wram[bt + 1] << 8), fm->world.data.wram[bt + 0x14] | (fm->world.data.wram[bt + 0x15] << 8),
+                                      fm->world.data.wram[bt + 0x18] | (fm->world.data.wram[bt + 0x19] << 8), CtWorldScrollAt(fm->world.data.wram, WR_BG2HOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG2VOFS_SHADOW)); }   // (probe) one block a frame
+    if (ct && fm->world.data.cam.bg3hLineOn) {                   // the per-line BG3 H table (world.c owBg3WaveTick): phase + lines 0-7
+      printf("owbg3line t%d phase=%04X", fm->world.tick, fm->world.data.cam.wavePhase);
+      for (int l = 0; l < 8; l++) printf(" %04X", fm->world.data.cam.bg3hLine[l]);
+      unsigned hsum = 0; for (int l = 0; l < 224; l++) hsum = hsum * 31u + fm->world.data.cam.bg3hLine[l];
+      printf(" sum=%08X top=%04X\n", hsum, fm->world.data.cam.waveTop); } }
   // State 3's eighteenth NMI has run: C2/246C-24D2 make the location change (op $05's stores, without its $027C
   // request) and fall into state 2's code -- the same transition the poll below takes for op $05.
   int owExitGo = 0;
-  const int dl = worldExitTake(&fm->ow, fm->wd.wram, fm->fade != 0, &owExitGo);
+  const int dl = worldExitTake(&fm->world.run, fm->world.data.wram, fm->fade.phase != 0, &owExitGo);
   if (dl >= 0) {
     if (dl < 0x1F0) {
       // C2/24E3-2501, the same state 2: `LDA #82 / STA $1E00 / STZ $1E01 / LDA #FF / STA $1E02 / JSL C7/0004`, then the
       // same with $83 ($1E03 as it stands), before the JML.
-      owExitSoundPosts(fm->wd.wram);
-      fm->pendKind = 3; fm->pendDest = dl;
+      owExitSoundPosts(fm->world.data.wram);
+      fm->next.kind = 3; fm->next.dest = dl;
       // C0/42B8's arrival law, as at every other location change here: the location loader places the lead from
       // $0102-$0104 (bit 2 of $0104: $1800 = 00 else 80; bit 3: $1880 = 7F else FF).
-      { int ra = fm->wd.wram[MR_FIELD_LEAD_FACING];
-        fm->pendX = (fm->wd.wram[MR_FIELD_LEAD_TILE_X] * 256 + ((ra & 0x04) ? 0x00 : 0x80)) / 16.0;
-        fm->pendY = (fm->wd.wram[MR_FIELD_LEAD_TILE_Y] * 256 + ((ra & 0x08) ? 0x7F : 0xFF)) / 16.0; }
-      fm->pendTileX = fm->wd.wram[MR_FIELD_LEAD_TILE_X]; fm->pendTileY = fm->wd.wram[MR_FIELD_LEAD_TILE_Y];
-      fm->pendFac = fm->wd.wram[MR_FIELD_LEAD_FACING] & 3;
+      { int ra = fm->world.data.wram[MR_FIELD_LEAD_FACING];
+        fm->next.x = (fm->world.data.wram[MR_FIELD_LEAD_TILE_X] * 256 + ((ra & 0x04) ? 0x00 : 0x80)) / 16.0;
+        fm->next.y = (fm->world.data.wram[MR_FIELD_LEAD_TILE_Y] * 256 + ((ra & 0x08) ? 0x7F : 0xFF)) / 16.0; }
+      fm->next.tileX = fm->world.data.wram[MR_FIELD_LEAD_TILE_X]; fm->next.tileY = fm->world.data.wram[MR_FIELD_LEAD_TILE_Y];
+      fm->next.facing = fm->world.data.wram[MR_FIELD_LEAD_FACING] & 3;
       // No fade-out of the host's own. The main loop's state 2 (C2/24D5) is `SEI / NMITIMEN 0 / ... / JML $C0:0000` on its
       // next pass: whatever darkening there is, the script did before op $05 with its own op 0x28 (the attract's
       // `28 01 / 38 12 / 15 A9 1B 80 / 05`). So the transition runs at once, on the next frame.
-      fm->fade = 1; fm->fadeBri = 0;
+      fm->fade.phase = 1; fm->fade.level = 0;
       printf(owExitGo ? "ow-entry: C2/2470 -> loc %03X tile(%d,%d) flags=%X ret=%03X/(%d,%d) $027C=%02X\n"
                       : "ow-op05: C2/1100 -> loc %03X tile(%d,%d) flags=%X ret=%03X/(%d,%d)\n",
-             dl, fm->wd.wram[MR_FIELD_LEAD_TILE_X], fm->wd.wram[MR_FIELD_LEAD_TILE_Y], fm->wd.wram[MR_FIELD_LEAD_FACING],
-             fm->wd.wram[WR_RETURN_LOCATION] | (fm->wd.wram[WR_RETURN_LOCATION + 1] << 8), fm->wd.wram[WR_RETURN_TILE_X], fm->wd.wram[WR_RETURN_TILE_Y], fm->wd.wram[MR_WORLD_LOOP_STATE]);
+             dl, fm->world.data.wram[MR_FIELD_LEAD_TILE_X], fm->world.data.wram[MR_FIELD_LEAD_TILE_Y], fm->world.data.wram[MR_FIELD_LEAD_FACING],
+             fm->world.data.wram[WR_RETURN_LOCATION] | (fm->world.data.wram[WR_RETURN_LOCATION + 1] << 8), fm->world.data.wram[WR_RETURN_TILE_X], fm->world.data.wram[WR_RETURN_TILE_Y], fm->world.data.wram[MR_WORLD_LOOP_STATE]);
       printf("ow-op05-cam: $20=%04X $22=%04X $26=%04X $28=%04X\n",   // the scroll words the ROM holds at
-             CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG2HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG2VOFS_SHADOW));  // $0020/$0022/$0026/$0028
+             CtWorldScrollAt(fm->world.data.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG2HOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG1VOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG2VOFS_SHADOW));  // $0020/$0022/$0026/$0028
     } else {
       // ...and into another world. State 2 does not look at the destination (`SEI / NMITIMEN 0 / JSR C2/26F0 /
       // $1E00 = 82, 83 / JML $C0:0000`), and the reset's C0/006B `CPX #01F0 / BMI` sends a $0100 of $1F0 or more to
       // the overworld loader again. Lavos's rising is one: 1F4's script ends `05 F5 01 08 08` (C2/1100 -> 1F5,
       // Zeal's sky), and the cartridge goes 1F4 -> 1F5 -> 1EE -> 1F5.
-      owExitSoundPosts(fm->wd.wram);                                  // C2/24E3-2501: $82, $83
-      memcpy(fm->flagsBuf, fm->wd.wram + 0x10000, 0x200); fm->haveFlagsBuf = 1;
-      fm->pendKind = 2; fm->pendWorld = dl - 0x1F0; fm->ngIntro = 0;
-      fm->pendWX = fm->wd.wram[MR_FIELD_LEAD_TILE_X] * 8; fm->pendWY = fm->wd.wram[MR_FIELD_LEAD_TILE_Y] * 8;
-      fm->fade = 1; fm->fadeBri = 0;
-      printf("ow-op05: C2/1100 -> world %03X tile(%d,%d) flags=%X ret=%03X\n", dl, fm->wd.wram[MR_FIELD_LEAD_TILE_X], fm->wd.wram[MR_FIELD_LEAD_TILE_Y],
-             fm->wd.wram[MR_FIELD_LEAD_FACING], fm->wd.wram[WR_RETURN_LOCATION] | (fm->wd.wram[WR_RETURN_LOCATION + 1] << 8));
+      owExitSoundPosts(fm->world.data.wram);                                  // C2/24E3-2501: $82, $83
+      memcpy(fm->flagsBuf, fm->world.data.wram + 0x10000, 0x200); fm->haveFlagsBuf = 1;
+      fm->next.kind = 2; fm->next.world = dl - 0x1F0; fm->pan.on = 0;
+      fm->next.worldX = fm->world.data.wram[MR_FIELD_LEAD_TILE_X] * 8; fm->next.worldY = fm->world.data.wram[MR_FIELD_LEAD_TILE_Y] * 8;
+      fm->fade.phase = 1; fm->fade.level = 0;
+      printf("ow-op05: C2/1100 -> world %03X tile(%d,%d) flags=%X ret=%03X\n", dl, fm->world.data.wram[MR_FIELD_LEAD_TILE_X], fm->world.data.wram[MR_FIELD_LEAD_TILE_Y],
+             fm->world.data.wram[MR_FIELD_LEAD_FACING], fm->world.data.wram[WR_RETURN_LOCATION] | (fm->world.data.wram[WR_RETURN_LOCATION + 1] << 8));
     }
   }
   if (wr[BR_SOUND_CMD] && getenv("CT_OWSONG"))
     printf("owsong: switch cmd=%02X p=%02X region=%02X shadow=%02X req=%02X %02X %02X %02X f%d\n",
            wr[BR_SOUND_CMD], wr[BR_SOUND_CMD + 1], wr[WR_MUSIC_REGION], wr[MR_WORLD_SONG_PLAYING], wr[WR_SOUND_REQ_CMD], wr[WR_SOUND_REQ_CMD + 1], wr[WR_SOUND_REQ_CMD + 2], wr[WR_SOUND_REQ_CMD + 3], fm->frameNo);
 }
-if (dbg.worldDbg && fm->worldTick % 30 == 0) {
-  printf("t%d cam(%d,%d):", fm->worldTick, CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW));
+if (dbg.worldDbg && fm->world.tick % 30 == 0) {
+  printf("t%d cam(%d,%d):", fm->world.tick, CtWorldScrollAt(fm->world.data.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG1VOFS_SHADOW));
   for (int bb = OWOBJ_BASE; bb < OWOBJ_END; bb += OWOBJ_STRIDE) {
-    const uint8_t* B = fm->wd.wram + bb;
+    const uint8_t* B = fm->world.data.wram + bb;
     if ((B[0] | (B[1] << 8)) != OWOBJ_CLASS_VM) continue;
     printf(" [%04X pc=%04X a=%02X pos=(%d,%d) v=(%04X,%04X)]", bb, B[OWOBJ_PC] | (B[OWOBJ_PC + 1] << 8), B[OWOBJ_ATTR],
            B[OWOBJ_XPOS] | (B[OWOBJ_XPOS + 1] << 8), B[OWOBJ_YPOS] | (B[OWOBJ_YPOS + 1] << 8),
@@ -606,7 +606,7 @@ if (dbg.worldDbg && fm->worldTick % 30 == 0) {
   }
   printf("\n");
 }
-if (!fm->fade) fm->worldTick++;                        // the overworld is paused while a transition fades
+if (!fm->fade.phase) fm->world.tick++;                        // the overworld is paused while a transition fades
 // (The sea's colour cycle is the world script's own op 0x04 rows, uploaded by the NMI above, not the host's.)
-worldEntranceTake(&fm->ow, fm->wd.wram, fm->fade != 0, fm->ow.enterReq || g_owLead.enterReq);
+worldEntranceTake(&fm->world.run, fm->world.data.wram, fm->fade.phase != 0, fm->world.run.enterReq || g_owLead.enterReq);
 }

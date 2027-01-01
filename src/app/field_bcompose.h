@@ -1,5 +1,5 @@
 // field_bcompose.h - field.c main()'s frame-loop block that draws a fight's picture (field_bcompose.c): the arena,
-// the combatants, the effects, the HUD and the boxes, under `if (fm->battleCompose)`. Private to the Belthasar program; needs field_main.h (FieldMain) before it.
+// the combatants, the effects, the HUD and the boxes, under `if (fm->fight.compose)`. Private to the Belthasar program; needs field_main.h (FieldMain) before it.
 #ifndef CT_FIELD_BCOMPOSE_H
 #define CT_FIELD_BCOMPOSE_H
 #include "field_host.h"   // FIELD_WMAX

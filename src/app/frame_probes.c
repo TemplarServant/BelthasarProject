@@ -299,9 +299,9 @@ void frameTestActions(FieldMain* fm) {
                                                     // Telepod = obj3, most scenes = obj1). Render/sync the
                                                     // player as this object so a script that moves it (the
                                                     // Telepod demo) doesn't leave a second Crono behind.
-  if (fm->selftest && fm->talkObj >= 0 && fm->f.vm) {            // CT_TALKAT=N: activate at frame N (talk-mid-anim test)
+  if (fm->args.selftest && fm->args.talkObj >= 0 && fm->f.vm) {            // CT_TALKAT=N: activate at frame N (talk-mid-anim test)
     const char* ta = dbg.talkAt; int taf = ta ? atoi(ta) : 0;
-    if (fm->frameNo == taf) CtSceneActivate(fm->f.vm, fm->talkObj);
+    if (fm->frameNo == taf) CtSceneActivate(fm->f.vm, fm->args.talkObj);
   }
   // CT_POKEWRAM="ADDR=HH,...": WRAM bytes written once, on the first frame of a run (ct.exe's PEEK_POKE grammar: flat
   // offsets, a 7E/7F bank folded), e.g. $7F01EC, the lost-battle byte scene 0AC reads before its op FF 96.
@@ -323,7 +323,7 @@ void frameTestActions(FieldMain* fm) {
       q = (*e == ',') ? e + 1 : e;
     }
   }
-  if (fm->selftest && fm->f.vm) {                             // CT_TOUCHAT="obj,frame": force the touch (slot 2), bump test
+  if (fm->args.selftest && fm->f.vm) {                             // CT_TOUCHAT="obj,frame": force the touch (slot 2), bump test
     const char* tc = dbg.touchAt;
     if (tc) { int to = 0, tf = 1; sscanf(tc, "%d,%d", &to, &tf);
               if (fm->frameNo == tf) CtSceneTouch(fm->f.vm, to); }
@@ -338,7 +338,7 @@ void frameTestActions(FieldMain* fm) {
         CtSceneRequestFn(fm->f.vm, co, cs, cp);
       const char* c = strchr(p, ','); p = c ? c + 1 : NULL; }
   }
-  if (fm->selftest && fm->f.vm && fm->frameNo == 1) {             // CT_TESTFOLLOW="obj,member,charid": force a follower (no dialogue)
+  if (fm->args.selftest && fm->f.vm && fm->frameNo == 1) {             // CT_TESTFOLLOW="obj,member,charid": force a follower (no dialogue)
     const char* tf = dbg.testFollow;
     if (tf) { int o = 0, m = 1, cid = 1; sscanf(tf, "%d,%d,%d", &o, &m, &cid);
               CtSceneDebugMakeFollower(fm->f.vm, o, m, cid); }
@@ -372,7 +372,7 @@ void frameDumps(FieldMain* fm) {
       fwrite(CtSceneMem7E(fm->f.vm),1,0x20000,wf); fclose(wf);
       fprintf(stderr,"[dumpwram@f%d scene %d] wrote\n",fm->frameNo,fm->scene); }
     { char xp[600]; snprintf(xp, sizeof xp, "%s.fxobj", getenv("CT_DUMPWRAM"));   // the battle's effect OBJ sheets
-      FILE* xf = fopen(xp, "wb"); if (xf) { fwrite(fm->liveHost.fxObjChr, 1, sizeof fm->liveHost.fxObjChr, xf); fclose(xf); } } }
+      FILE* xf = fopen(xp, "wb"); if (xf) { fwrite(fm->fight.host.fxObjChr, 1, sizeof fm->fight.host.fxObjChr, xf); fclose(xf); } } }
   if (fm->f.vm && getenv("CT_DUMPOBJROW") && getenv("CT_DUMPOBJROW_AT") && fm->frameNo == atoi(getenv("CT_DUMPOBJROW_AT")))
     fieldDumpObjRow(fm->f.vm, atoi(getenv("CT_DUMPOBJROW")), fm->frameNo);
 }
@@ -391,12 +391,12 @@ void frameTraces(FieldMain* fm) {
     }
   }
   { const char* tc = dbg.changeLoc;                    // test hook: force an event ChangeLocation
-    if (tc && fm->f.vm && fm->frameNo == 3 && !fm->fade) {          // (verifies the op-0xDD transition path in
+    if (tc && fm->f.vm && fm->frameNo == 3 && !fm->fade.phase) {          // (verifies the op-0xDD transition path in
       int l = 113, tx = 8, ty = 7, fc = 1;              // isolation from obj11's long cutscene):
       sscanf(tc, "%d,%d,%d,%d", &l, &tx, &ty, &fc);     // CT_CHANGELOC="loc,tileX,tileY,facing"
-      fm->pendKind = 1; fm->pendDest = l; fm->pendX = tx * 16 + 8; fm->pendY = (ty * 256 + 0xFF) / 16.0; fm->pendTileX = tx; fm->pendTileY = ty; fm->pendFac = fc;
-      fm->pendHasFlags = 1; CtSceneGetFlags(fm->f.vm, fm->pendFlags); fm->fade = 1;
-      if (fm->selftest) printf("CT_CHANGELOC: -> loc %d tile(%d,%d) fac%d\n", l, tx, ty, fc);
+      fm->next.kind = 1; fm->next.dest = l; fm->next.x = tx * 16 + 8; fm->next.y = (ty * 256 + 0xFF) / 16.0; fm->next.tileX = tx; fm->next.tileY = ty; fm->next.facing = fc;
+      fm->next.hasFlags = 1; CtSceneGetFlags(fm->f.vm, fm->next.flags); fm->fade.phase = 1;
+      if (fm->args.selftest) printf("CT_CHANGELOC: -> loc %d tile(%d,%d) fac%d\n", l, tx, ty, fc);
       { uint8_t* dw = CtWramSys(fieldWram()); if (dw) dw[MR_FIELD_LEAD_FACING] = (uint8_t)((dw[MR_FIELD_LEAD_FACING] & ~3) | (fc & 3)); }   // (as --reentertest's)
     } }
   if (fm->f.vm && dbg.catTrace) {                          // debug: trace obj vs player each frame
@@ -430,15 +430,15 @@ void frameShots(FieldMain* fm) {
   // combatants). Only an interactive entry reaches here: --battletest/--selftest resolve the fight synchronously
   // (CtBattleRun, battlePhase 0). Independent of the headless battleShotAtCb/CT_BATTLESHOT_AT hook.
   { const char* fp = getenv("CT_BATTLESHOT_FIELD");
-    if (fp && fm->battlePhase) {
+    if (fp && fm->fight.phase) {
       const char* fat = getenv("CT_BATTLESHOT_FIELD_AT");
-      if (!fat || atoi(fat) == fm->liveHost.frames) {
+      if (!fat || atoi(fat) == fm->fight.host.frames) {
         FILE* of = fopen(fp, "wb");
         if (of) { uint32_t wh[2] = { (uint32_t)CAMW, (uint32_t)CAMH };
                   fwrite(wh, 4, 2, of); fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, of); fclose(of); }
         uint32_t ffnv = 2166136261u;
         for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) ffnv = (ffnv ^ fm->fb[i]) * 16777619u;
-        printf("battleshotfield: f%d fnv=%08X%s\n", fm->liveHost.frames, ffnv, g_bhudShotBand);
+        printf("battleshotfield: f%d fnv=%08X%s\n", fm->fight.host.frames, ffnv, g_bhudShotBand);
         // a specific target frame (CT_BATTLESHOT_FIELD_AT set) is the regression-check use: exit once fired
         // so a headless run terminates (there is no --frames cap outside --selftest, which this mode must not
         // set: selftest forces the synchronous battle path, defeating battlePhase).
@@ -459,7 +459,7 @@ void frameShots(FieldMain* fm) {
         FILE* of = fopen(fsp, "wb");
         if (of) { uint32_t wh[2] = { (uint32_t)CAMW, (uint32_t)CAMH };
                   fwrite(wh, 4, 2, of); fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, of); fclose(of); }
-        printf("fieldshot: f%d camx=%d camy=%d fnv=%08X\n", fm->frameNo, fm->camx, fm->lastCamY, sfnv);   /* the ROM camera, not camy+1 */
+        printf("fieldshot: f%d camx=%d camy=%d fnv=%08X\n", fm->frameNo, fm->view.camX, fm->text.lastCamY, sfnv);   /* the ROM camera, not camy+1 */
         if (fsat) fm->running = 0;
       }
     }
@@ -468,7 +468,7 @@ void frameShots(FieldMain* fm) {
   // battle resolves (the field resumed, the follower regroup run), snapshot the return state -- control restored
   // (CtSceneExplore = $011F), enemies gone (placed actors counted) -- and exit. --battletest does not see this resume.
   { const char* rp = getenv("CT_RETURN_PROBE_AT");   // frames after the battle resolves (robust to fight length)
-    if (rp && fm->battleResolved && fm->frameNo - fm->battleResolveFrame >= atoi(rp)) {
+    if (rp && fm->probe.battleResolved && fm->frameNo - fm->probe.battleResolveFrame >= atoi(rp)) {
       int nn = CtSceneActorCount(fm->f.vm), placed = 0, placedEnemies = 0;
       for (int i = 0; i < nn; i++) {
         int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, i, &pl, &sp, &ax, &ay, &fa);
@@ -486,6 +486,6 @@ void frameShots(FieldMain* fm) {
   }
   // ---- --battletest: CT_BATTLESHOT=<out.raw> dumps the composed battle-mode frame (CT_MENUSHOT's [u32 w][u32 h][RGB]
   // format) on the frame the battle resolves (the staged WRAM at $29BF/$2980/$5E2D+ is still valid after the module).
-  // Phase from CT_BATTLEHUD_PHASE (default 0). Fires once; frame 0 is excluded (btBattleFrame's "not yet" is 0).
+  // Phase from CT_BATTLEHUD_PHASE (default 0). Fires once; frame 0 is excluded (probe.battleFrame's "not yet" is 0).
   fieldBattleTestShot(fm);   // the --battletest shot on the frame the battle resolves.
 }

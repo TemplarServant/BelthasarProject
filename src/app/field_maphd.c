@@ -83,7 +83,7 @@ typedef struct Edge { uint8_t what[CT_MOT_W]; FieldPastPx px[CT_MOT_W]; int any,
 static void edgeOf(const Job* j, const CtMapHdLine* l, Edge* o) {
   const CtFrameEdge* e = &j->map->edge; const CtMotFrame* mot = j->fm->mot;
   const int inY = !j->extra || e->wrapY || (l->y >= e->y0 && l->y < e->y1);
-  const int asked = !j->fm->battlePhase && (j->extra || j->fw);   // (do its sides ask what Steam covers? A fight's do not)
+  const int asked = !j->fm->fight.phase && (j->extra || j->fw);   // (do its sides ask what Steam covers? A fight's do not)
   o->any = 0; o->first = 0; o->end = j->w;
   if (!j->map->layers || (inY && e->wrapX && (!e->ext || e->ext->fill || j->extra))) return;
   const int detV = CtSettingsGet()->tallEdgeBlack ? 0 : e->bg;
@@ -186,7 +186,7 @@ static void drawField(const Job* j, CtMapHdPic* p) {
     memset(art, 0, sizeof art);
     edgeOf(j, &j->line[r], &e);
     CtBattleFxLine fx;                                         // (field_tall.c fieldTallRows)
-    const int lit = j->fx && CtBattleFxBandLine(&fx, p->w, &g_frameFight, &g_fightPic.host, g_bwX, (j->extra == 2 ? CAMH + r : r - p->rows) - j->fm->bRaise);
+    const int lit = j->fx && CtBattleFxBandLine(&fx, p->w, &g_frameFight, &g_fightPic.host, g_bwX, (j->extra == 2 ? CAMH + r : r - p->rows) - j->fm->view.raise);
     if (fast) {
       const CtMapSub game = { 1, 0, 0, gameArt };
       for (int k = 0; k < n && (!k || any); k++) {
@@ -231,7 +231,7 @@ static void census(const CtMapHdPic* p, const uint8_t* fb, const uint8_t* own) {
 void fieldMapHdFrame(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw) {
   CtMapHd* const h = begin(map, &s_hd[g_motIdx]);
   const int w = fm->mot->w;
-  if (!h || fm->arenaShift || w != map->cw || !CtMapHdRoom(&h->part[0], w, map->ch, h->n)) return;
+  if (!h || fm->view.arenaShift || w != map->cw || !CtMapHdRoom(&h->part[0], w, map->ch, h->n)) return;
   CtMapHdLine line[CAMH];
   for (int y = 0; y < map->ch; y++) line[y] = (CtMapHdLine){ map->camX + map->lineD[y][0], map->camY + y + map->lineD[y][1], y };
   CtMapHdInks inks;
@@ -239,16 +239,16 @@ void fieldMapHdFrame(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows*
   const int lay = g_bgWinLayOn; g_bgWinLayOn = 0;              // (each line's layers are its own already)
   drawField(&j, &h->part[0]);
   g_bgWinLayOn = lay;
-  census(&h->part[0], fm->wideW > CAMW ? g_wfb : fm->fb, fm->mot->own);
+  census(&h->part[0], fm->view.w > CAMW ? g_wfb : fm->fb, fm->mot->own);
   fm->mot->map = h;
 }
 
 void fieldMapHdFight(FieldMain* fm, const CtFrameMap* map, int w, int x0, const int16_t* rowD, int step, int mosaic) {
   CtMapHd* const h = begin(map, &s_hd[g_motIdx]);
   if (!h || mosaic || w > CT_MOT_W || !CtMapHdRoom(&h->part[0], w, CAMH, h->n)) return;
-  CtMapHdPic* const p = &h->part[0]; const int up = fm->bRaise, n = h->n;   // (the effects stand on the SNES's lines, `up` higher)
+  CtMapHdPic* const p = &h->part[0]; const int up = fm->view.raise, n = h->n;   // (the effects stand on the SNES's lines, `up` higher)
   CtMapHdLine line[CAMH]; CtMapHdInks inks; int y, art = 0;
-  for (y = 0; y < CAMH; y++) line[y] = (CtMapHdLine){ fm->camx - x0 + rowD[y * step], fm->camy + y + rowD[y * step + 1], y };
+  for (y = 0; y < CAMH; y++) line[y] = (CtMapHdLine){ fm->view.camX - x0 + rowD[y * step], fm->view.camY + y + rowD[y * step + 1], y };
   const Job j = { map, &h->m, NULL, fm, line, CtMapHdInksMake(&h->m, &inks) ? &inks : NULL, w, 0, 0 };
   const int fx = map->cov && g_frameFight.fx;
   const int count = fx && counting(); int points = 0;
@@ -286,20 +286,20 @@ void fieldMapHdFront(FieldMain* fm, const uint8_t* before, const uint8_t* fb, co
   CtMapHd* const h = fm->mot->map;
   if (!h || !h->part[0].w) return;
   CtMapHdPic* const p = &h->part[0]; const int x0 = p->w > CAMW ? g_bwX : 0;
-  for (int y = 0; y + fm->bRaise < CAMH; y++)
+  for (int y = 0; y + fm->view.raise < CAMH; y++)
     for (int x = 0; x < CAMW; x++) {
-      const size_t i = (size_t)y * CAMW + x, q = (size_t)(y + fm->bRaise) * p->w + x0 + x;
+      const size_t i = (size_t)y * CAMW + x, q = (size_t)(y + fm->view.raise) * p->w + x0 + x;
       if (p->has[q] && objPal[i] == 0xFF && memcmp(before + i * 3, fb + i * 3, 3)) p->has[q] = 2;
     }
 }
 
 void fieldMapHdExtra(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, int side, int w, int rows, int x, int y) {
   CtMapHd* const h = fm->mot->map;
-  if (!h || (fm->battlePhase && g_bMosOn) || rows <= 0 || rows > CAMH || w > CT_MOT_W || !CtMapHdRoom(&h->part[1 + side], w, rows, h->n)) return;
+  if (!h || (fm->fight.phase && g_bMosOn) || rows <= 0 || rows > CAMH || w > CT_MOT_W || !CtMapHdRoom(&h->part[1 + side], w, rows, h->n)) return;
   CtMapHdLine line[CAMH];
   for (int r = 0; r < rows; r++) line[r] = (CtMapHdLine){ x, y + r, side ? CAMH - 1 : 0 };
   CtMapHdInks inks;
-  const Job j = { map, &h->m, fm->battlePhase ? NULL : fw, fm, line, CtMapHdInksMake(&h->m, &inks) ? &inks : NULL, w, 1 + side, fm->battlePhase && map->cov && w == g_bwW };
+  const Job j = { map, &h->m, fm->fight.phase ? NULL : fw, fm, line, CtMapHdInksMake(&h->m, &inks) ? &inks : NULL, w, 1 + side, fm->fight.phase && map->cov && w == g_bwW };
   const int lay = g_bgWinLayOn; g_bgWinLayOn = 0;
   drawField(&j, &h->part[1 + side]);
   g_bgWinLayOn = lay;

@@ -74,12 +74,12 @@ static void battleArenaLevels(uint8_t level[CAMW * CAMH], const FieldMain* fm, c
   memset(level, 0, (size_t)CAMW * CAMH);
   if (dbg.noFg) return;
   for (int y = 0; y < CAMH; y++) {
-    const int ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;   // (raised: the SNES's line y is the held row y + bRaise)
+    const int ry = y + fm->view.raise < CAMH ? y + fm->view.raise : CAMH - 1;   // (raised: the SNES's line y is the held row y + bRaise)
     const int mz = g_bMosOn ? g_bMosSize[y] : 1;     // (under the mosaic the tile on top of a block is its first pixel's, on
     const int sy = mz > 1 ? g_bMosSrc[y] : y;        //  the anchored row: battleMosaicApply)
     for (int x = 0; x < CAMW; x++) {
-      const size_t bo = ctFrameMapWrap(map, fm->camx + x - (mz > 1 ? x % mz : 0) + arenaD[ry * 4],   // the row's battle scroll
-                                       fm->camy + fm->bRaise + sy + arenaD[ry * 4 + 1]);
+      const size_t bo = ctFrameMapWrap(map, fm->view.camX + x - (mz > 1 ? x % mz : 0) + arenaD[ry * 4],   // the row's battle scroll
+                                       fm->view.camY + fm->view.raise + sy + arenaD[ry * 4 + 1]);
       if (bgWinAt(fw, x, y) || (fx && gBattleFxArenaOff[y * 256 + x])) continue;   // the effect's windows took BG1 / BG2 away
       const int low = osl ? osl[bo] : lcov && (lcov[bo] & 0x03) ? 2 : 0;
       level[y * CAMW + x] = (uint8_t)(map->fgPrio && map->fgPrio[bo] ? 3 : low > 2 ? 2 : low);
@@ -139,7 +139,7 @@ static int battleSidePixel(const CtFrameMap* map, int ax, int ay, const int o[4]
 enum { SIDE_WRAP = 384 };                          // (half-way between the two: 256 + 128)
 static void battleSideSprites(const FieldMain* fm, const CtFrameMap* map, const CtFramePieces* fp, int nCmb, const CtFrameObjs* fo) {
   static struct { uint8_t set, rgb[3], pal, prio, own; } px[FIELD_WMAX * CAMH];
-  const int W = g_bwW, x0 = g_bwX, up = fm->bRaise;
+  const int W = g_bwW, x0 = g_bwX, up = fm->view.raise;
   s_sideN = 0;
   int rows[2] = { CAMH, -1 };
   for (int i = 0, mark = -1; i < fp->n; i++) {
@@ -178,7 +178,7 @@ static void battleSideSprites(const FieldMain* fm, const CtFrameMap* map, const 
       if (!px[at].set) continue;
       if (kind < 0) kind = CtBattleFxSideLine(&fx, W, &g_frameFight, &g_fightPic.host, x0, y);
       uint8_t none[3], c[3]; memcpy(c, px[at].rgb, 3);
-      const int ax = fm->camx - x0 + x + s_bwD[ry * 2], ay = fm->camy + ry + s_bwD[ry * 2 + 1];
+      const int ax = fm->view.camX - x0 + x + s_bwD[ry * 2], ay = fm->view.camY + ry + s_bwD[ry * 2 + 1];
       const int room = battleSidePixel(map, ax, ay, bo, none) < 0, prio = px[at].prio == 0xFF ? 2 : px[at].prio;
       const size_t m = ctFrameMapWrap(map, ax, ay);
       int pal = px[at].pal, off = 0; CtFrameMix mix;
@@ -233,15 +233,15 @@ static void battleArenaPublish(FieldMain* fm, const CtFrameMap* map, const uint8
   if (!ml || fm->mot->map || map->ring) return;
   for (int y = 0; y < CAMH; y++)                   // (`top`: the lines above a raised picture's)
     for (int x = 0; x < CAMW; ) {
-      const size_t from = ctFrameMapWrap(map, fm->camx + x, fm->camy + y);
+      const size_t from = ctFrameMapWrap(map, fm->view.camX + x, fm->view.camY + y);
       int n = map->W - (int)(from % (size_t)map->W); if (n > CAMW - x) n = CAMW - x;
-      const uint8_t* const row = y < fm->bRaise ? top + (size_t)y * CAMW * 3 : arena + (size_t)(y - fm->bRaise) * CAMW * 3;
+      const uint8_t* const row = y < fm->view.raise ? top + (size_t)y * CAMW * 3 : arena + (size_t)(y - fm->view.raise) * CAMW * 3;
       if (memcmp(row + (size_t)x * 3, map->rgb + from * 3, (size_t)n * 3)) return;
       x += n;
     }
   BattleArenaLayers* const r = &rec[at ^= 1];
   r->map = *ml; r->layers = *map->layers; r->room = *map; r->room.layers = &r->layers; r->room.cov = NULL;
-  fm->mot->arena = (CtMotArena){ battleArenaRow, r, fm->camx, fm->camy };
+  fm->mot->arena = (CtMotArena){ battleArenaRow, r, fm->view.camX, fm->view.camY };
 }
 
 // The record of the fight's picture as the effect layer finishes it, once the sprites are drawn and before
@@ -285,12 +285,12 @@ static void battleBootPieces(CtFramePieces* fp, const CtFrameObjs* fo, CtMotFram
 // The effect on a held picture's line y < bRaise (`top`: those lines, W wide): the SNES's line y - bRaise, above its first.
 static void battleRaisedLine(const FieldMain* fm, uint8_t* top, int W, int x0, int y, const uint8_t* cov) {
   static CtBattleFxLine fx;
-  if (CtBattleFxBandLine(&fx, W, &g_frameFight, &g_fightPic.host, x0, y - fm->bRaise)) CtBattleFxLineDo(&fx, top + (size_t)y * W * 3, cov, 1);
+  if (CtBattleFxBandLine(&fx, W, &g_frameFight, &g_fightPic.host, x0, y - fm->view.raise)) CtBattleFxLineDo(&fx, top + (size_t)y * W * 3, cov, 1);
 }
 
-// main()'s frame loop, the block under `if (fm->battleCompose)`: moved out unchanged (D8).
+// main()'s frame loop, the block under `if (fm->fight.compose)`: moved out unchanged (D8).
 // The arena's map -- the canvas, its priority tiles, the bake's coverage, level maps and screens -- is the frame's map part
-// (frame.h CtFrameMap), read at the fight's own crop: the 256 view's camera (fm->camx, the widescreen's shift undone by
+// (frame.h CtFrameMap), read at the fight's own crop: the 256 view's camera (fm->view.camX, the widescreen's shift undone by
 // fieldWideSides) and the rows' records (arenaD), raised by bRaise. A layer's own pixels (map_layers.h CtMapLayersAlone)
 // and the six layers past the room's edge (CtFieldSceneLayers) are other pictures, not the map's.
 void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, const CtFrameMap* map, uint8_t* fb) {
@@ -305,28 +305,28 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   // screen-fixed boxes: the fight moves with its arena, as the field's objects do.
   static uint8_t bRaiseTop[CAMW * 16 * 3];
   const size_t bRow = (size_t)CAMW * 3;
-  if (fm->bRaise) { memcpy(bRaiseTop, fb, bRow * (size_t)fm->bRaise); memmove(fb, fb + bRow * (size_t)fm->bRaise, bRow * (size_t)(CAMH - fm->bRaise)); }
-  const int bcamy = fm->camy + fm->bRaise;                 // (the SNES's origin, for what is drawn raised)
+  if (fm->view.raise) { memcpy(bRaiseTop, fb, bRow * (size_t)fm->view.raise); memmove(fb, fb + bRow * (size_t)fm->view.raise, bRow * (size_t)(CAMH - fm->view.raise)); }
+  const int bcamy = fm->view.camY + fm->view.raise;                 // (the SNES's origin, for what is drawn raised)
   // The run-off's mosaic (battleMosaicApply), before the effect layer and the sprites. The line above the picture is
   // the arena's own, as the rows below were drawn: the canvas at the row's scroll, under the frame's brightness.
   static uint8_t mosFb[CAMW * CAMH * 3];           // (the mosaic's picture: the foreground pass puts its blocks back)
   const CtFrameFight* const F = &g_frameFight;
-  g_bMosOn = !fm->defeatHold && F->mosaics > 0;
+  g_bMosOn = !fm->fight.defeatHold && F->mosaics > 0;
   if (g_bMosOn) {
     memcpy(g_bMosSize, F->mosSize, CAMH); memcpy(g_bMosSrc, F->mosSrc, sizeof F->mosSrc);
     battleMosaicArenaRows(F->mosBand);
     for (int y = 0; y < CAMH; y++)                 // (the band rows the view shows as arena, a mod: gBattleFxArenaRows)
       if (gBattleFxArenaRows[y]) { g_bMosSize[y] = g_bMosArenaSize[y]; g_bMosSrc[y] = g_bMosArenaSrc[y]; }
     static uint8_t mosPre[CAMW * CAMH * 3]; uint8_t mosAbove[CAMW * 3];
-    if (fm->bRaise) memcpy(mosAbove, bRaiseTop + bRow * (size_t)(fm->bRaise - 1), bRow);
+    if (fm->view.raise) memcpy(mosAbove, bRaiseTop + bRow * (size_t)(fm->view.raise - 1), bRow);
     else if (!map->rgb) memcpy(mosAbove, fb, bRow);
     else
       for (int x = 0; x < CAMW; x++) {
-        const uint8_t* c = map->rgb + ctFrameMapWrap(map, fm->camx + x + arenaD[0], fm->camy - 1 + arenaD[1]) * 3;
+        const uint8_t* c = map->rgb + ctFrameMapWrap(map, fm->view.camX + x + arenaD[0], fm->view.camY - 1 + arenaD[1]) * 3;
         for (int k = 0; k < 3; k++) mosAbove[x * 3 + k] = (uint8_t)(g_frameScreen.level <= 0 ? 0 : g_frameScreen.level < 15 ? c[k] * g_frameScreen.level / 15 : c[k]);
       }
     battleMosaicApply(fb, CAMW, 0, mosAbove, mosPre, g_bMosSize, g_bMosSrc);
-    battleMosaicTop(bRaiseTop, fm->bRaise, CAMW, 0);
+    battleMosaicTop(bRaiseTop, fm->view.raise, CAMW, 0);
     memcpy(mosFb, fb, sizeof mosFb);
     // ...and the BG pixel a sprite is the sub pixel of (g_objSubMask, built above from each pixel's own place) is the
     // block's too: the PPU applies the mosaic per BG before priority, so the pixel on top of a block's every column is
@@ -340,9 +340,9 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
         for (int y = 0; y < CAMH; y++) {
           const int mz = g_bMosSize[y];
           if (mz <= 1) continue;
-          const int ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;
+          const int ry = y + fm->view.raise < CAMH ? y + fm->view.raise : CAMH - 1;
           for (int x = 0; x < CAMW; x++) {
-            size_t bi = ctFrameMapWrap(map, fm->camx + x - x % mz + arenaD[ry * 4], bcamy + g_bMosSrc[y] + arenaD[ry * 4 + 1]);
+            size_t bi = ctFrameMapWrap(map, fm->view.camX + x - x % mz + arenaD[ry * 4], bcamy + g_bMosSrc[y] + arenaD[ry * 4 + 1]);
             size_t i = (size_t)y * g_fw + x;
             g_objSubMask[i] = 0; g_objSubTop[i] = 0;
             if (!(mcov[bi] & be)) continue;
@@ -359,7 +359,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   // the other of the two away (W12SEL as CD/08B8 latched it). Only while it is so.
   static uint8_t bAlone[2][CAMW * CAMH * 4]; int bAloneOn = 0;
   { const int mt = map->mainT, st = map->subT;
-    if (fq->sd && !fm->defeatHold) {
+    if (fq->sd && !fm->fight.defeatHold) {
       int need = st & 0x03 & ~mt;
       if (need == 3) need = 0;
       { const int w1 = (P->host.fxWinSel[0] & 0x0A) != 0, w2 = (P->host.fxWinSel[0] & 0xA0) != 0;
@@ -372,10 +372,10 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
         if (ml && mcov && map->covW == map->W && map->covH == map->H) {
           const int k = ex == 2 ? 2 : 0;
           for (int y = 0; y < CAMH; y++) {
-            const int ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;
+            const int ry = y + fm->view.raise < CAMH ? y + fm->view.raise : CAMH - 1;
             for (int x = 0; x < CAMW; x++) {
-              size_t pm = ctFrameMapWrap(map, fm->camx + x + arenaD[ry * 4], bcamy + y + arenaD[ry * 4 + 1]);
-              CtMapPixel e; CtMapPixelAt(&own, 0, fm->camx + x + arenaD[ry * 4 + k], bcamy + y + arenaD[ry * 4 + k + 1], &e);
+              size_t pm = ctFrameMapWrap(map, fm->view.camX + x + arenaD[ry * 4], bcamy + y + arenaD[ry * 4 + 1]);
+              CtMapPixel e; CtMapPixelAt(&own, 0, fm->view.camX + x + arenaD[ry * 4 + k], bcamy + y + arenaD[ry * 4 + k + 1], &e);
               uint8_t* o = bAlone[ex - 1] + ((size_t)y * CAMW + x) * 4;
               memcpy(o, e.rgb, 3);
               o[3] = (uint8_t)(((e.cov & ex) ? 1 : 0) | (e.fgPrio ? 2 : 0) | ((mcov[pm] & 3) ? 4 : 0)
@@ -389,20 +389,20 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   CtBattleFxLayerAlone(1, (bAloneOn & 1) ? bAlone[0] : NULL); CtBattleFxLayerAlone(2, (bAloneOn & 2) ? bAlone[1] : NULL);
   CtBattleFxObjPrio(NULL);
   { const int cvW = map->covW, cvH = map->covH; const uint8_t* cvs = map->cov;
-    if (cvs && !fm->defeatHold) {
+    if (cvs && !fm->fight.defeatHold) {
       for (int y = 0; y < CAMH; y++) {                         // (the row's battle scroll, as the arena is drawn below)
-        const int ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;
+        const int ry = y + fm->view.raise < CAMH ? y + fm->view.raise : CAMH - 1;
         for (int x = 0; x < CAMW; x++) {
-          int sx = fm->camx + x + arenaD[ry * 4], sy = bcamy + y + arenaD[ry * 4 + 1];
+          int sx = fm->view.camX + x + arenaD[ry * 4], sy = bcamy + y + arenaD[ry * 4 + 1];
           if (cvW == map->W && cvH == map->H) { cvwin[y * CAMW + x] = cvs[ctFrameMapWrap(map, sx, sy)]; continue; }
           cvwin[y * CAMW + x] = (sx >= 0 && sy >= 0 && sx < cvW && sy < cvH) ? cvs[(size_t)sy * cvW + sx] : 0;
         }
       }
       CtBattleFxLayerCompose(fb, CAMW, CAMH, cvwin, F, &P->host);   // BG3 through the windows + colour math
-      for (int y = 0; y < fm->bRaise; y++) {                   // (...and on the lines above them)
+      for (int y = 0; y < fm->view.raise; y++) {                   // (...and on the lines above them)
         uint8_t cov[CAMW];
         for (int x = 0; x < CAMW; x++) {
-          const int sx = fm->camx + x + arenaD[y * 4], sy = fm->camy + y + arenaD[y * 4 + 1];
+          const int sx = fm->view.camX + x + arenaD[y * 4], sy = fm->view.camY + y + arenaD[y * 4 + 1];
           cov[x] = cvW == map->W && cvH == map->H ? cvs[ctFrameMapWrap(map, sx, sy)] : sx >= 0 && sy >= 0 && sx < cvW && sy < cvH ? cvs[(size_t)sy * cvW + sx] : 0;
         }
         battleRaisedLine(fm, bRaiseTop, CAMW, 0, y, cov);
@@ -410,15 +410,15 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
       memcpy(fxFrontFb, fb, sizeof fxFrontFb); fxFrontOn = 1;   // BG3's priority pixels come back after the sprites
     } }
   const int16_t* rowD = arenaD; int rowStep = 4;   // (the arena's place line by line, in the picture shown)
-  { int bwW = fm->battlePhase ? hostWideW() : CAMW;   // the widescreen's arena (g_bwFb above)
-    const int bwTall = fm->battlePhase && hostPicH() > CAMH;   // (...and a taller picture's, 256 wide too: its extra lines
+  { int bwW = fm->fight.phase ? hostWideW() : CAMW;   // the widescreen's arena (g_bwFb above)
+    const int bwTall = fm->fight.phase && hostPicH() > CAMH;   // (...and a taller picture's, 256 wide too: its extra lines
                                                        //  take this compose's effect rows and mosaic, fieldTallRows)
     const int cvW = map->covW, cvH = map->covH; const uint8_t* cvs = map->cov;
     if ((bwW > CAMW || bwTall) && bwW <= FIELD_WMAX && map->rgb) {
       int bx0 = (bwW - CAMW) / 2;
       const CtFrameEdge* edge = &map->edge;
       g_bwXc = bx0;
-      if (bwW > CAMW) bx0 = fieldWideViewX(fq, bwW, fm->camx);   // (the widescreen's camera, as the field's: inside the room)
+      if (bwW > CAMW) bx0 = fieldWideViewX(fq, bwW, fm->view.camX);   // (the widescreen's camera, as the field's: inside the room)
       uint8_t* const bcov = s_bwCov;
       const int bo[4] = { fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y };
       // The row's battle scroll (the shake, a line wave). The HUD band's rows carry no arena records (arenaRow != 3: the
@@ -427,7 +427,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
       int16_t* const bwD = s_bwD;
       for (int y = 0; y < CAMH; y++) {
         int src = y, dir = y < CAMH / 2 ? 1 : -1;
-        for (int d = 1; fm->arenaShift && arenaRow[src] != 3 && d < CAMH; d++) {
+        for (int d = 1; fm->view.arenaShift && arenaRow[src] != 3 && d < CAMH; d++) {
           int a = y + dir * d, b = y - dir * d;
           if (a >= 0 && a < CAMH && arenaRow[a] == 3) src = a;
           else if (b >= 0 && b < CAMH && arenaRow[b] == 3) src = b;
@@ -440,7 +440,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
       #pragma omp parallel for schedule(static)
       for (y = 0; y < CAMH; y++)                          // (a row of its own: its pixels, its layers)
         for (int x = 0; x < bwW; x++) {
-          int ux = fm->camx - bx0 + x, sy = fm->camy + y; size_t i = (size_t)y * bwW + x;
+          int ux = fm->view.camX - bx0 + x, sy = fm->view.camY + y; size_t i = (size_t)y * bwW + x;
           int ax = ux + bwD[y * 2], ay = sy + bwD[y * 2 + 1];   // (the map moves under the room's edge with the shake)
           const int past = battleSidePixel(map, ax, ay, bo, g_bwFb + i * 3);
           if (past >= 0) { bcov[i] = (uint8_t)(past == SIDE_EDGES ? fieldPastEdgeLayer(map, ax, ay) : past); continue; }
@@ -452,32 +452,32 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
       static uint8_t bwRaiseTop[FIELD_WMAX * 16 * 3];   // (the held picture, a mod: the effects on the SNES's lines --
       const size_t bwRow = (size_t)bwW * 3;              //  raised as the view is above, lowered back below)
       static uint8_t bwTopCov[FIELD_WMAX * 16];
-      if (fm->bRaise) {
-        memcpy(bwTopCov, bcov, (size_t)bwW * fm->bRaise);
-        memcpy(bwRaiseTop, g_bwFb, bwRow * (size_t)fm->bRaise);
-        memmove(g_bwFb, g_bwFb + bwRow * (size_t)fm->bRaise, bwRow * (size_t)(CAMH - fm->bRaise));
-        memmove(bcov, bcov + (size_t)bwW * fm->bRaise, (size_t)bwW * (CAMH - fm->bRaise));
+      if (fm->view.raise) {
+        memcpy(bwTopCov, bcov, (size_t)bwW * fm->view.raise);
+        memcpy(bwRaiseTop, g_bwFb, bwRow * (size_t)fm->view.raise);
+        memmove(g_bwFb, g_bwFb + bwRow * (size_t)fm->view.raise, bwRow * (size_t)(CAMH - fm->view.raise));
+        memmove(bcov, bcov + (size_t)bwW * fm->view.raise, (size_t)bwW * (CAMH - fm->view.raise));
       }
       if (g_bMosOn) {                              // the flee's mosaic, on the view's own block grid -- beside the HUD too
         static uint8_t bwAbove[FIELD_WMAX * 3];    // (the line above the picture: the map's, as the view's mosAbove; past
-        memcpy(bwAbove, fm->bRaise ? bwRaiseTop + bwRow * (size_t)(fm->bRaise - 1) : g_bwFb, bwRow);   //  the room's edge the top row)
-        for (int x = 0; !fm->bRaise && x < bwW; x++) {
-          const int ax = fm->camx - bx0 + x + bwD[0];
+        memcpy(bwAbove, fm->view.raise ? bwRaiseTop + bwRow * (size_t)(fm->view.raise - 1) : g_bwFb, bwRow);   //  the room's edge the top row)
+        for (int x = 0; !fm->view.raise && x < bwW; x++) {
+          const int ax = fm->view.camX - bx0 + x + bwD[0];
           if ((ax < edge->x0 || ax >= edge->x1) && (!edge->wrapX || (edge->ext && !edge->ext->fill))) continue;
-          memcpy(bwAbove + (size_t)x * 3, map->rgb + ctFrameMapWrap(map, ax, fm->camy - 1 + bwD[1]) * 3, 3);
+          memcpy(bwAbove + (size_t)x * 3, map->rgb + ctFrameMapWrap(map, ax, fm->view.camY - 1 + bwD[1]) * 3, 3);
         }
         battleMosaicApply(g_bwFb, bwW, bx0, bwAbove, g_bwPre, g_bMosArenaSize, g_bMosArenaSrc);
-        battleMosaicTop(bwRaiseTop, fm->bRaise, bwW, bx0);
-        memcpy(g_bMosWideLast, g_bwFb + bwRow * (size_t)(CAMH - 1 - fm->bRaise), bwRow);   // (for the lines below: fieldTallMosaic)
+        battleMosaicTop(bwRaiseTop, fm->view.raise, bwW, bx0);
+        memcpy(g_bMosWideLast, g_bwFb + bwRow * (size_t)(CAMH - 1 - fm->view.raise), bwRow);   // (for the lines below: fieldTallMosaic)
       }
       if (cvs) CtBattleFxLayerComposeWide(g_bwFb, bwW, CAMH, bcov, F, &P->host, bx0);
-      for (int y = 0; cvs && y < fm->bRaise; y++) {  // (the lines above theirs; the view's columns of them are these)
+      for (int y = 0; cvs && y < fm->view.raise; y++) {  // (the lines above theirs; the view's columns of them are these)
         battleRaisedLine(fm, bwRaiseTop, bwW, bx0, y, bwTopCov + (size_t)y * bwW);
-        if (!fm->defeatHold) memcpy(bRaiseTop + bRow * (size_t)y, bwRaiseTop + bwRow * (size_t)y + (size_t)bx0 * 3, bRow);
+        if (!fm->fight.defeatHold) memcpy(bRaiseTop + bRow * (size_t)y, bwRaiseTop + bwRow * (size_t)y + (size_t)bx0 * 3, bRow);
       }
-      if (fm->bRaise) {
-        memmove(g_bwFb + bwRow * (size_t)fm->bRaise, g_bwFb, bwRow * (size_t)(CAMH - fm->bRaise));
-        memcpy(g_bwFb, bwRaiseTop, bwRow * (size_t)fm->bRaise);
+      if (fm->view.raise) {
+        memmove(g_bwFb + bwRow * (size_t)fm->view.raise, g_bwFb, bwRow * (size_t)(CAMH - fm->view.raise));
+        memcpy(g_bwFb, bwRaiseTop, bwRow * (size_t)fm->view.raise);
       }
       memcpy(g_bwPre, g_bwFb, (size_t)bwW * CAMH * 3);
       g_bwW = bwW; g_bwX = bx0;
@@ -495,23 +495,23 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   // BG3's front tiles by their owners here, the HUD and the boxes by CtMotSettle. The effect layer's math is no such thing:
   // it colours the picture and the record alike (battleMotLight). The camera does not move in a fight.
   static uint8_t bMotCanvas[CAMW * CAMH * 3];      // (g_bMotCanvas stays the arena before that math: the host compares it)
-  int bMot = (fm->battlePhase || fm->defeatHold) && fq->vm;
+  int bMot = (fm->fight.phase || fm->fight.defeatHold) && fq->vm;
   if (bMot) {
     memcpy(g_bMotCanvas, fb, sizeof g_bMotCanvas); memcpy(bMotCanvas, fb, sizeof bMotCanvas);
-    CtMapHd* const scenery = fm->defeatHold ? fm->mot->map : NULL;   // (the field's own picture, held)
+    CtMapHd* const scenery = fm->fight.defeatHold ? fm->mot->map : NULL;   // (the field's own picture, held)
     const int o[4] = { fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y };
     CtMotBegin(fm->mot, CAMW); memset(fm->mot->own, CT_MOT_BG1, (size_t)CAMW * CAMH);
     fm->mot->scene = CT_MOT_FIGHT; fm->mot->camX = fm->mot->camY = 0; fm->mot->canvas = bMotCanvas; fm->mot->cW = CAMW; fm->mot->cH = CAMH;
     fm->mot->canvasX0 = fm->mot->canvasY0 = 0;
     g_mot = fm->mot;
     fm->mot->map = scenery;
-    if (!fm->defeatHold) fieldMapHdFight(fm, map, rowStep == 2 ? g_bwW : CAMW, rowStep == 2 ? g_bwX : 0, rowD, rowStep, g_bMosOn);
+    if (!fm->fight.defeatHold) fieldMapHdFight(fm, map, rowStep == 2 ? g_bwW : CAMW, rowStep == 2 ? g_bwX : 0, rowD, rowStep, g_bMosOn);
     fm->mot->o2x = o[0]; fm->mot->o2y = o[1]; fm->mot->o3x = o[2]; fm->mot->o3y = o[3];
-    if (fm->battlePhase) battleArenaPublish(fm, map, fb, bRaiseTop);
+    if (fm->fight.phase) battleArenaPublish(fm, map, fb, bRaiseTop);
   }
   // (the combatants as the NMI uploaded them: the last compose's -- until a fight's first upload, the live ones)
   // (the wide picture the view stands in, a mod: the arena's own, or the field's while a defeat is held)
-  const int held = fm->defeatHold && fm->wideW > CAMW, wideW = held ? fm->wideW : g_bwW, wideX = held ? fm->wideX : g_bwW ? g_bwX : 0;
+  const int held = fm->fight.defeatHold && fm->view.w > CAMW, wideW = held ? fm->view.w : g_bwW, wideX = held ? fm->view.x : g_bwW ? g_bwX : 0;
   uint8_t* const wide = held ? g_wfb : g_bwW ? g_bwPre : NULL;
   const int bOam = P->oam;
   // (the arena as it stands under the sprites -- its tiles under the rows' colour math, the mosaic, a flash: what a
@@ -522,7 +522,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   battleArenaLevels(bLevel, fm, fw, map, fxFrontOn);
   // (the rising numbers are OAM too, each in its combatant's entry: CF/E781 animates them in the frame service,
   //  ahead of the compose -- the mirror's)
-  g_bNoPopups = fm->defeatHold;
+  g_bNoPopups = fm->fight.defeatHold;
   g_bFieldOam = P->before ? bmem : NULL;             // (...and before the fight's first compose is uploaded, the field's OAM)
   g_bCellMode = 0; g_bCellN = 0;
   // The sprites are recorded, one piece per OAM entry (frame.h CtFramePieces), and battle_pieces.c draws them: the
@@ -538,7 +538,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   battleCombatantsRender(&bPieces, bOam ? P->oamPage : bmem, bOam ? &P->oamHost : &P->host);
   int nCmbPieces = bPieces.n;
   { void* const km = g_mot; g_mot = NULL;              // (the cloud, the bracket and the hand: as drawn below)
-    if (!fm->defeatHold) {
+    if (!fm->fight.defeatHold) {
       battleFxCloudRender(&bPieces, &P->host);            // a program's sprite cloud (CD/2BFC), OAM 4-19
       battleBracketRender(&bPieces, bmem, &P->host);      // active-PC selection bracket ($9609==0; battle_stance.md ADD6)
       battleTargetCursorRender(&bPieces, bmem, &P->host); // target hand over the enemy (replaces bracket, $9609==1, P5/A6.4)
@@ -549,7 +549,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   // at its entry there (field_bpieces_oam.c; battle_oam_build.md sec. 8): the list's order, marks and owners stay the
   // painter's. (A check, CT_BATTLE_PIECESCMP: the painter's own pieces against that OAM, and the pieces drawn --
   // battle_pieces_cmp.h.)
-  if (fm->battlePhase && bOam && !g_bFieldOam) {
+  if (fm->fight.phase && bOam && !g_bFieldOam) {
     static CtFramePieces bPainter, bDrawn;
     const int cmp = CtBattlePiecesCmpOn();
     if (cmp) { bPainter.n = bPieces.n; memcpy(bPainter.e, bPieces.e, sizeof bPieces.e[0] * (size_t)bPieces.n); }
@@ -565,14 +565,14 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   fieldPieceIdCheck(&bPieces, bFo, &fm->assets, fm->frameNo);
   if (P->objOff) bPieces.n = nCmbPieces = 0;
   // (THE LINE LIMITS: the entries' list, plot's note)
-  if (fm->battlePhase && g_fw == CAMW) CtFramePiecesLimits(&bPieces);
-  if (fm->hd) {
-    const BattleHdArena ar = { bArenaFb, cvwin, bLevel, &P->host, fxFrontOn, fm->bRaise, bRaiseTop,
+  if (fm->fight.phase && g_fw == CAMW) CtFramePiecesLimits(&bPieces);
+  if (fm->figs.hd) {
+    const BattleHdArena ar = { bArenaFb, cvwin, bLevel, &P->host, fxFrontOn, fm->view.raise, bRaiseTop,
                                wide, wideW, wideX, g_bwW && g_bwX != g_bwXc, g_bwBand };
-    battleHdFrame(fm->hd, &bPieces, nCmbPieces, bFo, &fm->assets, &ar);
+    battleHdFrame(fm->figs.hd, &bPieces, nCmbPieces, bFo, &fm->assets, &ar);
   }
   s_sideN = 0;
-  if (g_bwW > CAMW && fm->battlePhase && !fm->defeatHold) battleSideSprites(fm, map, &bPieces, nCmbPieces, bFo);
+  if (g_bwW > CAMW && fm->fight.phase && !fm->fight.defeatHold) battleSideSprites(fm, map, &bPieces, nCmbPieces, bFo);
   CtFramePiecesDraw(&bPieces, bFo, 0, nCmbPieces, fb);
   g_bFieldOam = NULL;
   g_bNoPopups = 0;
@@ -621,16 +621,16 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
     if (nm && getenv("CT_BATTLE_OBJMATHTRACE")) fprintf(stderr, "battleobjmath f%d %ld px\n", P->host.frames, nm);
   }
   g_bObjPalMask = NULL; g_bObjPalCur = -1;
-  if (fm->bRaise) {                                    // (lowered back: the held picture, its top rows the arena's)
-    const size_t up = bRow * (size_t)fm->bRaise, keep = bRow * (size_t)(CAMH - fm->bRaise);
+  if (fm->view.raise) {                                    // (lowered back: the held picture, its top rows the arena's)
+    const size_t up = bRow * (size_t)fm->view.raise, keep = bRow * (size_t)(CAMH - fm->view.raise);
     memmove(fb + up, fb, keep); memcpy(fb, bRaiseTop, up);
     if (bMot) {                                    // ...and the frames between's record of it, the same
       memmove(g_bMotCanvas + up, g_bMotCanvas, keep); memcpy(g_bMotCanvas, bRaiseTop, up);
       memmove(bMotCanvas + up, bMotCanvas, keep); memcpy(bMotCanvas, bRaiseTop, up);
-      memmove(fm->mot->own + CAMW * fm->bRaise, fm->mot->own, (size_t)CAMW * (CAMH - fm->bRaise)); memset(fm->mot->own, CT_MOT_BG1, (size_t)CAMW * fm->bRaise);
-      memmove(fm->mot->world + CAMW * fm->bRaise, fm->mot->world, (size_t)CAMW * (CAMH - fm->bRaise)); memset(fm->mot->world, 0, (size_t)CAMW * fm->bRaise);
-      for (int i = 0; i < fm->mot->nspx; i++) fm->mot->spx[i].y = (int16_t)(fm->mot->spx[i].y + fm->bRaise);
-      for (int i = 0; i < fm->mot->nspr; i++) fm->mot->sprY[i] += fm->bRaise;
+      memmove(fm->mot->own + CAMW * fm->view.raise, fm->mot->own, (size_t)CAMW * (CAMH - fm->view.raise)); memset(fm->mot->own, CT_MOT_BG1, (size_t)CAMW * fm->view.raise);
+      memmove(fm->mot->world + CAMW * fm->view.raise, fm->mot->world, (size_t)CAMW * (CAMH - fm->view.raise)); memset(fm->mot->world, 0, (size_t)CAMW * fm->view.raise);
+      for (int i = 0; i < fm->mot->nspx; i++) fm->mot->spx[i].y = (int16_t)(fm->mot->spx[i].y + fm->view.raise);
+      for (int i = 0; i < fm->mot->nspr; i++) fm->mot->sprY[i] += fm->view.raise;
     }
   }
   if (bMot) memcpy(g_motPic, fb, (size_t)CAMW * CAMH * 3);   // (finished: what changes from here on is drawn over the fight)
@@ -641,7 +641,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   memcpy(g_bWorld, fb, sizeof g_bWorld);           // (the widescreen: what the screen-fixed boxes below cover)
   memset(g_bBoxRow, 0, sizeof g_bBoxRow);
   { long rl = 0; const uint8_t* rr = CtBattleRom(&rl);
-    int fdy = fm->defeatHold ? 0 : fillBoxBegin(fb, battleWindowsBottom(bmem) ? CT_BRESULT_Y_TOP : CT_BRESULT_Y_BOTTOM, CT_BRESULT_H);
-    if (!fm->defeatHold) battleResultsRender(fb, &P->host, fm->font, rr, rl);   // battle_results_window.md sec. V: victory results box (top)
+    int fdy = fm->fight.defeatHold ? 0 : fillBoxBegin(fb, battleWindowsBottom(bmem) ? CT_BRESULT_Y_TOP : CT_BRESULT_Y_BOTTOM, CT_BRESULT_H);
+    if (!fm->fight.defeatHold) battleResultsRender(fb, &P->host, fm->font, rr, rl);   // battle_results_window.md sec. V: victory results box (top)
     fillBoxEnd(fb, fdy); }
 }

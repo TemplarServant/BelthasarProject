@@ -235,8 +235,8 @@ void fieldLockGrade(int frameNo) {
 
 void fieldLockOracleFrame(FieldMain* fm) {
   if (g_lockOracle && fm->f.vm) {                       // one oracle frame per engine frame
-    fieldLockFrame(fm->padSerial,
-                   fm->frameNo, fm->tframes, 0, -1, -1);
+    fieldLockFrame(fm->pad.serial,
+                   fm->frameNo, fm->args.frames, 0, -1, -1);
     const uint8_t* w = g_lockOracle->ram;
     int L = CtScenePlayerObj(fm->f.vm);
     if (L >= 0) {                                   // lead sync at the ROM's own phase
@@ -260,7 +260,7 @@ void fieldLockOracleFrame(FieldMain* fm) {
 }
 void fieldLockWorldFrame(FieldMain* fm) {
   if (!g_lockOracle) return;
-  fieldLockFrame(fm->padSerial, fm->frameNo, fm->tframes, 1, CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y));
+  fieldLockFrame(fm->pad.serial, fm->frameNo, fm->args.frames, 1, CtWorldScrollAt(fm->world.data.wram, WR_PARTY_X), CtWorldScrollAt(fm->world.data.wram, WR_PARTY_Y));
   CtVmWmaskFramePreW(fieldWram());               // no injection on this side
 }
 
