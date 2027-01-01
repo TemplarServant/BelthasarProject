@@ -159,7 +159,7 @@ static int collGuard(const CtShadowEntry* e, const uint8_t* w, const CtShadowReg
   (void)e; (void)w; return in->dp == 0x1D00 && in->db == 0x00;
 }
 // C0/9C5C's positional exit (C0/9CA1 -> 9D2C) stages the destination $0112-$0116 and the latch $0117 bit 7 ($1D52 is
-// its scratch). The port stages exits in the field host (field.c), not in CtCollisionCommit, so they are skipped.
+// its scratch). The port stages exits in the field host, not in CtCollisionCommit, so they are skipped.
 static const CtShadowSkip s_collSkip[] = {
   { 0x0112, 0x0117, "C0/9CA1's positional exit staging: the field host's" },
   { 0x1D52, 0x1D52, "C0/9CA1's scratch" },

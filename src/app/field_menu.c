@@ -1,4 +1,4 @@
-// The X menu's phase 2 in the field host (field_menu.h). Moved out of field.c unchanged (docs/ROADMAP.md D8).
+// The X menu's phase 2 in the field host (field_menu.h).
 #include "rom_tables.h"
 #include "rom_verify.h"
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)

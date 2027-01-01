@@ -267,8 +267,16 @@ set(CT_SRC_APP
   src/app/field_window.c
   src/app/field_winrom.c
   src/app/field_worldloop.c
+  src/app/frame_input.c
+  src/app/frame_picture.c
+  src/app/frame_probes.c
+  src/app/frame_room.c
   src/app/host_clock.c
-  src/app/host_world.c)
+  src/app/host_pace.c
+  src/app/host_present.c
+  src/app/host_screen.c
+  src/app/host_world.c
+  src/app/picture_shared.c)
 # src/verify: what compares the port with the cartridge -- the rule's CPU infra, the state loader, the stages' PPU reference, the
 # sound machine's (docs/DECISIONS.md). With snes/, only where CT_REFERENCE is on.
 set(CT_SRC_RULE
@@ -306,7 +314,7 @@ endif()
 # wide picture): drawn on every core -- MSVC's /openmp and gcc's -fopenmp below, Android's -fopenmp
 # (android/CMakeLists.cmake). Every file with an `omp parallel for` is here (title_pic.c includes title_intro_mods.c),
 # and field.c for main()'s OMP_WAIT_POLICY.
-set(CT_OMP_SRC src/core/battle/battle_effects.c src/app/field_bcompose.c src/render/map_layers.c src/render/scene.c src/render/title_pic.c src/mods/fieldnative.c src/app/field.c src/app/field_maphd.c src/mods/maphd.c src/mods/motion.c src/render/seq_pic.c src/render/world_pic.c)
+set(CT_OMP_SRC src/core/battle/battle_effects.c src/app/field_bcompose.c src/render/map_layers.c src/render/scene.c src/render/title_pic.c src/mods/fieldnative.c src/app/field.c src/app/field_maphd.c src/app/host_screen.c src/mods/maphd.c src/mods/motion.c src/render/seq_pic.c src/render/world_pic.c)
 
 # THE F1 OPTIONS OVERLAY's library (Dear ImGui -- tools/get_imgui.ps1 puts it in third_party/imgui, git-ignored like
 # SDL2): its core and the SDL / SDL_Renderer / OpenGL backends, the same on the desktop and on Android.

@@ -280,7 +280,15 @@ says beside the name what it does and where the cartridge keeps it.
 
 | File | Role |
 |---|---|
-| `field.c` | `Belthasar.exe`: the host. The frame loop (`main()`'s state is one struct, `FieldMain`, and its phases are functions), the field compositor, location loads, the battle and menu hand-offs, the overworld bridge, the sound host, the widescreen and frames-between composition, and the headless drives (`--selftest`, `--battletest`, `--menutest`, `--walkscript`, ...). |
+| `field.c` | `Belthasar.exe`: `main()`. The start in three parts (the platform, the game, the player's window and sound), then the frame loop, which reads as the frame's order: each line is a phase (`frame_phases.h`) over the run's state (`FieldMain`). Also the crash report's snapshot and the stop when the game cannot go on. |
+| `frame_input.c` | The frame's first phases: the window's events, the options, the pad, the menus asked for, a menu on screen, and who runs this frame. |
+| `frame_room.c` | The room's logic phases: the text box, what a script asked for, the head of the main loop, the lead, the script machine, the ways out, the tile copies. |
+| `frame_picture.c` | The room's picture phases: the screen's registers, the camera, the map, the figures, what stands over them, a stage's picture. |
+| `frame_probes.c` | What a test asks of a frame by environment variables: shots, memory dumps, traces, pokes. Nothing in it runs in a player's game. |
+| `host_pace.c` | The host's clock: one engine frame each 1/60 s for the picture and the sound, and the screen's refresh as that clock (a mod). |
+| `host_screen.c` | The window's side of the picture: its size and place, the notices over it, the upload at the options' scale. |
+| `host_present.c` | A frame shown: the picture, the pictures between two frames (a mod), the checks that redraw them, F5's pictures. |
+| `picture_shared.c` | What the picture's drawers share: the pictures of the frame being composed, a point plotted, the sprite cells within the line limits, a tile's front half. |
 | `field_modes.c` | `Belthasar`'s headless test modes that run field-side logic without a window (`--menucost` ... `--itemtest`), moved out of `field.c` unchanged. |
 | `field_window.c` | The field's windows as the compositor reads them: the iris window (window 1 on BG1/BG2 and on BG3 from HDMA channel 5's table, C0/21E1's circles) the colour window (window 1 as the colour math's, C0/2409) and the text box's HDMA rows (channels 4 and 6), moved out of `field.c` unchanged. |
 | `field_caption.c` | The caption plane: BG3 drawn from the VRAM image the endings' staff roll and the captions write through WRAM (`fieldVramSink`, `fieldBg3PlaneRow`), moved out of `field.c` unchanged. |
@@ -466,7 +474,7 @@ since 2026-10-11). They are exact by construction and graded per instruction aga
 
 ## The frontend and the mods
 
-- **Presenter.** `field.c` composes a 256x224 picture (wider in widescreen) and hands it to `present.c`, which
+- **Presenter.** The program composes a 256x224 picture (wider in widescreen) and hands it to `present.c`, which
   draws it through SDL_Renderer, OpenGL 3.3 or Vulkan, placed by the scaling and aspect options. A backend that
   fails to start falls back to SDL_Renderer. With nearest filtering the three backends give identical pixels
   (`tools/backends_compare.py`, which needs a GPU and is not in the suite). Where a window's line falls exactly
@@ -480,7 +488,7 @@ since 2026-10-11). They are exact by construction and graded per instruction aga
     overworld's native drawer go further and redraw from the layers and sprite pixels directly. At t = 256 and 1x
     each must equal the composed frame (`CT_NATIVECHECK`).
   - *Follow the screen's refresh*. With VSync on a screen of about 60 Hz, one game frame per refresh in place of the
-    host's own 60 Hz clock, the sound resampled to the screen's rate (`hostDisplaySync`, `hostSyncSound` in `field.c`;
+    host's own 60 Hz clock, the sound resampled to the screen's rate (`hostDisplaySync`, `hostSyncSound` in `host_pace.c`;
     [host_display_sync.md](../disasm/notes/host_display_sync.md)).
   - *Widescreen*. The field, overworld, title and battle arena are composed wider than 256 columns, and the middle
     256 columns must equal the vanilla picture (`tools/widescreen_check.py`). Menus are pillarboxed.

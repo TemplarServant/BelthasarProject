@@ -1,4 +1,4 @@
-// Port-side declarations the field host (field.c) calls in ct_vm.c and scene.c, kept out of ct_vm.h / scene.h: main.c
+// Port-side declarations the field host calls in ct_vm.c and scene.c, kept out of ct_vm.h / scene.h: main.c
 // (the oracle, ct_oracle.exe) includes those two, and a change to them relinks the oracle and invalidates every state
 // and cache keyed on it (tools/playthrough.py key_of, tools/ctlib/oracle_cache.py).
 #ifndef CT_FIELD_VM_H

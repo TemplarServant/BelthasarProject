@@ -1,4 +1,4 @@
-// The field's location load and its exits (field_load.h). Moved out of field.c unchanged (docs/ROADMAP.md D8).
+// The field's location load and its exits (field_load.h).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,7 +28,7 @@
 #include "menu_ram.h"
 #include "bank7f_ram.h"
 
-#define FR(o) CtRomByte(rom, rl, (long)(o))   // (as field.c's: a byte of the location's ROM tables)
+#define FR(o) CtRomByte(rom, rl, (long)(o))   // (as the host's: a byte of the location's ROM tables)
 
 // CT_WRAMLIFE=1 -- pins the lifetime rule: the first location load stamps a sentinel into the probe addresses and every
 // later load reports whether each byte survived (dead inside the four windows the ROM clears, alive elsewhere:

@@ -1,4 +1,4 @@
-// field_scene.c - field.c's scene state helpers: a $C3 stage's picture and its wide/tall begin and end, the VRAM image's
+// field_scene.c - the host's scene state helpers: a $C3 stage's picture and its wide/tall begin and end, the VRAM image's
 // seed, step and dumps, the gate warp's buffers, the entry's tilemap fill and a fight's sound posts.
 #include "rom_tables.h"
 #include "timing_rule.h"

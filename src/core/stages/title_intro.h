@@ -92,7 +92,7 @@ void CtTitleIntroDriverReset(CtTitleIntro* t, uint8_t seq);
 // (disasm/notes/title_intro.md sec. 11).
 #define CT_TITLE_SETUP_HOLD 43
 // A native table entry's SETUP (its $3043 routine) in master cycles, priced into the entry's opening with the overlay's
-// decompression (field.c, seqHold); 0 for an entry the port does not run natively. Each entry carries its own measurement.
+// decompression (the host, seqHold); 0 for an entry the port does not run natively. Each entry carries its own measurement.
 long CtTitleIntroStageSetupCycles(int stage);
 // Advance one NMI. Returns 1 while the sequence is still running -- 0 once its fade-out task has
 // walked the brightness to zero and set $7E:0000, which is the frame the stage reboots on.

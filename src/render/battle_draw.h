@@ -1,4 +1,4 @@
-// battle_draw.h - the battle's picture (src/render/battle_draw.c), as the host (field.c) calls it on the frames a fight is on
+// battle_draw.h - the battle's picture (src/render/battle_draw.c), as the host calls it on the frames a fight is on
 // screen. Each drawer paints over the picture the host composed, through field_canvas.h. Private to the Belthasar program.
 #ifndef CT_BATTLE_DRAW_H
 #define CT_BATTLE_DRAW_H

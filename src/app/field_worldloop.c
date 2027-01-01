@@ -1,4 +1,4 @@
-// field.c main()'s world branch (field_worldloop.h). Moved out of field.c unchanged (docs/ROADMAP.md D8).
+// field.c main()'s world branch (field_worldloop.h).
 #include "SDL.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -381,7 +381,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   if (fm->worldTest && fm->wtStage == 3) {               // returned to the overworld: the loop is closed
     // CtAnimDrawPass bails after 128 links rather than hang on a malformed $0E81 chain. Reporting how often it
     // did shows the guard is not hiding a broken draw list (the !inWorld gate keeps the overworld off $0E00).
-    extern int gCtDrawRunaway;   // src/core/room/move.h -- field.c does not include it, so declare it here
+    extern int gCtDrawRunaway;   // src/core/room/move.h -- the host does not include it, so declare it here
     printf("worldtest: draw-pass runaway trips: %d (0 = the $0E00 draw list stayed well-formed)\n", gCtDrawRunaway);
     printf("worldtest: PASS -- house -> overworld -> Truce market -> overworld; player (%d,%d) cam (%d,%d)\n",
            CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y), CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW));

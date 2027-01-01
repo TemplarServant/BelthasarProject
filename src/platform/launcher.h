@@ -13,7 +13,7 @@
 extern "C" {
 #endif
 
-// main()'s hook (field.c): 0 = run the game (argc/argv may be replaced: --assets, --boot), 1 = an error was shown,
+// main()'s hook (the host): 0 = run the game (argc/argv may be replaced: --assets, --boot), 1 = an error was shown,
 // 2 = the player closed the ROM screen.
 int CtLauncherConfigure(int* argc, char*** argv);
 

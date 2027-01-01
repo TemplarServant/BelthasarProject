@@ -627,7 +627,7 @@ void CtTitleIntroReset(CtTitleIntro* t) {
 // zeroes the brightness and sound shadows, and resets the PPU from $7E:3102 (DP = $2100: BGMODE 0, BG12NBA 0,
 // OBSEL $02, scrolls and colour math 0). $0382 is not cleared, so the credits' page counter survives.
 // Only entry 1 (the credits) runs in this machine; the title is its own (CtTitleIntro). The other entries the game
-// reaches have native stages of their own, opened from the field's sequence call (field.c; seq_*.c), listed under G1a
+// reaches have native stages of their own, opened from the field's sequence call (the host; seq_*.c), listed under G1a
 // item (1) in docs/ROADMAP.md.
 typedef void (*CtSeqSetup)(CtTitleIntro*);
 static CtSeqSetup ctSeqEntry(int entry) {

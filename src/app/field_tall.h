@@ -1,6 +1,6 @@
 // field_tall.h - the field's extra lines and widescreen sides (field_tall.c, mods: settings.h CT_WIDE_DISPLAY,
 // docs/ROADMAP.md R2-R6): which pictures get the taller picture's bands, the bands' rows from the map, the world and the
-// stages, the boxes and sprites past the view, and the wide picture's sides. Moved out of field.c (docs/ROADMAP.md D8).
+// stages, the boxes and sprites past the view, and the wide picture's sides.
 // Private to the Belthasar program; needs field_main.h (FieldMain) before it.
 #ifndef CT_FIELD_TALL_H
 #define CT_FIELD_TALL_H
@@ -29,7 +29,7 @@ const CtFrameSheetObjs* fieldTallObjs(int side);          // 0 above the view, 1
 int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const uint8_t* shown, int w);
 void fieldWideSides(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, uint8_t* cover);
 
-// field.c's, used here
+// the host's, used here
 extern uint8_t* g_tallPic;                 // the taller picture this frame, and its size and the view's row in it
 extern size_t g_tallN;
 extern int g_tallW, g_tallH, g_tallVy;

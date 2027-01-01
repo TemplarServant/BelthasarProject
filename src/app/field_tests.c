@@ -1,5 +1,4 @@
-// field.c main()'s frame-loop blocks for the test drives (field_tests.h). Moved out of field.c unchanged
-// (docs/ROADMAP.md D8).
+// field.c main()'s frame-loop blocks for the test drives (field_tests.h).
 #include "rom_tables.h"
 #include "rom_verify.h"
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)

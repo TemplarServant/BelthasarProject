@@ -1,6 +1,6 @@
 // battle.h -- the battle module boundary (ROM entry JSL C1/0000 at C0/18A7; boot CF/FB65 -> C1/8000).
 // CtBattleRun stages the battle data from the field->battle interface (the $7E image the field's C0/1770
-// consumer prepared, field.c) as the ROM boot chain does (FD/A982: party seats FD/B274, enemy ids FD/B2A9, enemy
+// consumer prepared, the host) as the ROM boot chain does (FD/A982: party seats FD/B274, enemy ids FD/B2A9, enemy
 // stat blocks FD/B438 from CC/4700 + id*23, PC blocks FD/AE52 from the $7E2600 char sheets), then runs the frame
 // loop. It also supports the ROM's controller-2 debug instant-end (C1/8357: zero every enemy curHP $5FB0,Y, set
 // $5FCA,Y = 0x80, outcome 0). Open questions: disasm/notes/battle_menu_synthesis.md.
@@ -23,7 +23,7 @@
 
 // The enemy action-window animation length in render frames (battle_actionfx.md A3.1: GATO's rear-up, 49 f).
 // Shared by battle.c (gates h->fxEnemyRearup: rel < this -> animating, else idle for the rest of the frozen
-// span) and field.c (battleHetakeRender scales the Hetake leap arc, battle_scenario2.md T1.4, over this window).
+// span) and the host (battleHetakeRender scales the Hetake leap arc, battle_scenario2.md T1.4, over this window).
 #define CT_GATO_WINDOW 49
 
 // ---- Crono's Cyclone, the tech graphic effect (disasm/notes/battle_tech_cyclone_fx.md) ----
@@ -35,7 +35,7 @@
 
 // ---- Victory results timing (disasm/notes/battle_results_box_timing.md) ----
 // The fixed, non-skippable hold between the victory dispatch and the first reward glyph. Shared: battle.c (the
-// results phase machine) + field.c (the box render gate).
+// results phase machine) + the host (the box render gate).
 // `victoryHold == 1` is the ROM's dispatch frame V (C1/8186 -> C1/356D, `INC $A0FE`). C1/356D's three per-seat
 // removals take V..V+2 and `C1/35CA LDA #28 / STA $5DF1,Y` arms the ladder in V+3 (battleVictoryTeardownFrame;
 // battle_end_ui_teardown.md sec. 9). From there:
@@ -74,7 +74,7 @@
 
 // One active rising damage-number popup (disasm/notes/battle_actionfx.md P1). value = the damage dealt;
 // centerX/restY = the target's per-combatant origin (P1.3/P1.6); age = render frames since birth (drives the
-// P1.4 rise table and the P1.5 lifetime). battle.c owns the pool; field.c renders it.
+// P1.4 rise table and the P1.5 lifetime). battle.c owns the pool; the host renders it.
 // `kind` is the port's render selector: 0 = decimal number (the D1/4C80 digits), 1 = the "MISS" glyph
 // (battle_miss_evade.md sec. 2: OBJ tiles 0x19A/0x19B pal 0). `romKind` is the ROM's $AD9E popup kind
 // (1 = HP restore, 2 = MP restore, 3 = damage, 5 = miss), which C1/5B99-5BAD turns into the digit palette
@@ -167,7 +167,7 @@ typedef struct CtBattleHost {
   int maxFrames;             // a harness's cap on the module loop (0 = none: the fight runs until it resolves)
   int frames;                // module render frames elapsed (CtBattleBegin resets to 0; CtBattleTick +1/frame).
                              // Real-frame clock: drives the intro delay (CT_BATTLE_INTRO) + the HUD settle
-                             // (field.c `frames>=82`), which battle_hud Q6 / addendum 2 count in real frames.
+                             // (the host `frames>=82`), which battle_hud Q6 / addendum 2 count in real frames.
   // --- The main loop's iteration (battle.c battleIterFrameA / the gate in battleTickBody): two frames, the
   //     idle tick C1/106E's two waits. Frame A = C1/109D's wait returned (the walk dispatch, C1/10BB STZ $E5),
   //     frame B = C1/10BD's returned (C1/10C4 INC $E5, the tail: timers/cursors/handlers, the next head). ---
@@ -193,7 +193,7 @@ typedef struct CtBattleHost {
   // --- Action feedback (disasm/notes/battle_actionfx.md): the deferred action window + the render-side
   //     damage-number popup / hurt-flash / attacker skeleton the field composites over the baked stance.
   //     battle.c owns the state machine (dispatch gating + the strike/window timing, in render frames);
-  //     field.c reads these to draw. Reset each battle in CtBattleBegin. F8/CT_BATTLE_DEBUGEND end the
+  //     the host reads these to draw. Reset each battle in CtBattleBegin. F8/CT_BATTLE_DEBUGEND end the
   //     battle from any window state. ---
   int actActive;             // 1 while an action window animates ($95DB=1; no new dispatch until it closes)
   int actAttacker;           // attacking combatant idx 0..10 (-1 none)
@@ -351,7 +351,7 @@ typedef struct CtBattleHost {
                              //   the fxAtkPose->window map (crit ladder / fixtures).
   int fxAtkDX, fxAtkDY;      // per-frame pose offset = trajectory drift from the pose's rep frame (A2.1)
   int fxEnemyRearup;         // 1 while an enemy action is in its rear-up animation phase (rel < the anim
-                             //   length CT_GATO_WINDOW). field.c draws GATO's held rear-up (kf8) only then;
+                             //   length CT_GATO_WINDOW). The host draws GATO's held rear-up (kf8) only then;
                              //   for the rest of the $A013 frozen span he is idle (A3.1 return @rel49).
   int fxTechDarkKRetired;    // unused (the Cyclone darken is the objslot fade page)
   uint8_t objPalCmp[11];     // $993C as the OAM compose read it (CF/EA11 -- the IRQ chain, after the NMI head) ...
@@ -480,7 +480,7 @@ typedef struct CtBattleHost {
   int bootPostPending;       // 1 from the module's start until the host posts C0/1BAB's JSL on C1/0000's frame (the rule)
   int bootApuFrames;         // frames the field's C0/1BAB post (JSL C7:0004) cost: the boot's first wait, before its 18 setup passes
   int bootSyncFree;          // the free sync mode: that post was priced at no frames (not left unpriced -- a fixture's case)
-  int renderFramesAbs;       // a host that never ran a boot (field.c's WRAM render host): its frames are the render clock
+  int renderFramesAbs;       // a host that never ran a boot (the host's WRAM render host): its frames are the render clock
   int sndStall;              // the SPC rule (the sound port's priced post): frames the main thread still sits in a JSL C7/0004 the
                              //   SPC kept past the vblank -- the NMI's service runs, the main loop does not
   int fleeT;                 // frames since the trigger (C1/81F3's frame = 0)
@@ -522,7 +522,7 @@ typedef struct CtBattleHost {
   int cmdMsgTook;            // ...message 03: C1/BC34-BC3B's `$A0B5,$B18B = 1` after it
   int palK[16];             // FD/E5A4's live CGRAM page ($7E2200) relative to the base ($7E2000), one factor per
                              //   16-word palette (0-7 BG, 8-15 OBJ): -1 = the base page, else the record's acc.
-                             //   field.c applies it at draw time.
+                             //   the host applies it at draw time.
   int palKind[16];           // ...and what the factor does: 0 = FD/E64F (mode 5, (acc * c) >> 8), 1 = FD/E8D7 (mode 4, c + (acc * (31 - c)) >> 8)
   // ---- The effect layer's hardware side (battle.c battleNmiHead / battleFxLoad): what the ROM puts in VRAM and the
   // PPU registers rather than in WRAM, so the host holds it. Everything else of the effect (the programs, the window
@@ -549,7 +549,7 @@ typedef struct CtBattleHost {
   // $7800 -- BG3 rows 0..8 (stripVram[0..CT_BSTRIP_TEXT_SIZE), VRAM $7800-$791F) and BG1 rows 16..21 (stripVram
   // [CT_BSTRIP_FRAME_OFS..], VRAM $7A00-$7ABF) -- written only where the ROM writes that VRAM: the boot's CC/E0AF / CC/E1B0
   // and the fight NMI's CF/E338 (the `$A0` record: $0CC0, $A6E1 or $0E80 into rows 1..6) and CF/E384 (`$99E2`: $0B40).
-  // field.c draws the strip from it, never from the live buffers.
+  // The host draws the strip from it, never from the live buffers.
   uint8_t stripVram[CT_BSTRIP_VRAM_SIZE];
   // The message window's text tiles as VRAM holds them: [0..$1FF] tiles 100-11F (VRAM $5800), [$200..$3FF] tiles
   // 130-14F ($5980) -- one half a frame from the strip $7E:B400 / $7E:B600 while the window is up, zeroes while it
@@ -664,7 +664,7 @@ typedef struct CtBattleHost {
   //     0 for every when-hit action, so a mash fight never walks. Reset in CtBattleBegin.
   int mvInited;               // 1 once battleMoveInit staged the live positions (render gate; 0 = pre-init)
   // The live per-combatant position is the WRAM's $1D0C+cmb / $1D23+cmb (BT_LIVEX / BT_LIVEY, sec. A.2). The
-  // field's camera words share that page; in a fight the field reads its page from C0/0918's copy at $7F:2000 (field.c),
+  // field's camera words share that page; in a fight the field reads its page from C0/0918's copy at $7F:2000 (the host),
   // as the cartridge does, so the battle owns the live bytes from the entry to C0/0905.
   // Notes on the mover bytes (BT_MV* and friends):
   //   $971E/$9729,cmb  the box half-extents (E4/F600 record; GATO 16, PC 8): the arrival box is [live +/- ext] X,
@@ -916,9 +916,9 @@ int CtBattlePaused(const CtBattleHost* h);   // the Start pause stands ($CD02)
 int CtBattleNmiDeaf(const CtBattleHost* h);        // the fight's NMI of the frame about to run reads no pad (`$7E` = 0)
 int CtBattleBootArmFrame(const CtBattleHost* h);   // the frame the fight's own NMI / frame service start on (the band's arm)
 // The battle effect layer over an arena composite `fb` (W x H RGB888, row y = PPU line y+1): the lines `F`,
-// BG3 from h->fxBg3Map/fxBg3Chr, windows + colour math. field.c draws it before the sprites; ct --sweepfxcompose grades it.
+// BG3 from h->fxBg3Map/fxBg3Chr, windows + colour math. The host draws it before the sprites; ct --sweepfxcompose grades it.
 void CtBattleFxLayerCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const CtFrameFight* F, const CtBattleHost* h);
-// The bottom lines drawn (a mod): rows a lowered HUD or message window leaves to the arena (field.c fillBoxArenaRows); the
+// The bottom lines drawn (a mod): rows a lowered HUD or message window leaves to the arena (host_text.c fillBoxArenaRows); the
 // view's compose gives them the nearest arena row's effect. All zero otherwise.
 extern uint8_t gBattleFxArenaRows[256];
 // The widescreen's arena (a mod): the same compose over a wider picture whose view starts at column x0 -- see battle.c.

@@ -15,7 +15,7 @@
 #include "bank7f_ram.h"
 #include "lead_collide.h"
 
-// A byte of the ROM's tables (as field.c's FR).
+// A byte of the ROM's tables (as the host's FR).
 #define FR(o) CtRomByte(rom, rl, (long)(o))
 
 // ---- Treasure chests (disasm/notes/field_treasure_chests.md) ----

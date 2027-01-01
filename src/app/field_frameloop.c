@@ -1,4 +1,4 @@
-// More of field.c main()'s frame-loop blocks (field_frameloop.h). Moved out of field.c unchanged (docs/ROADMAP.md D8).
+// More of field.c main()'s frame-loop blocks (field_frameloop.h).
 #include "field_ops.h"
 #include "SDL.h"
 #include <stdio.h>

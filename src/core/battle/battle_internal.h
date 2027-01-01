@@ -215,7 +215,7 @@ void battleModuleTail(CtBattleHost* h, int path);
 #define CT_CRONO_CRIT_SPANEND 146 // A -> $A013 <- 0; = A+83 (the `50` popup birth) + 58 + 5.
 
 // CT_GATO_WINDOW (rel: rear-up start -> return to idle, A3.1) is declared in battle.h: the shared length an enemy's
-// action animates before it idles, also used by field.c's Hetake leap-arc render (battle_scenario2.md T1.4).
+// action animates before it idles, also used by the host's Hetake leap-arc render (battle_scenario2.md T1.4).
 // ---- The $A013 action-freeze span (battle_loop.md sec. I; battle_span_emergence.md sec. 0.2) ----
 // The `$9876`-gated loop C1/4090 runs the interpreter C1/4CA2 once a frame; span = WINDUP + POPUP (CT_FX_POPUP_LIFE) +
 // TAIL (CT_ACT_TAIL_*). The windup is not ported, so the totals are pinned per `$9877` (set at dispatch: PC C1:43FF,

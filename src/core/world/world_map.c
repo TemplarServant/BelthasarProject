@@ -1,7 +1,7 @@
 // world_map.c -- the world map ($027C = 6) and the time gauge ($027C = 8), out of world.c (D8).
 #include "rom_tables.h"
 #include "world.h"
-#include "ct_owobj.h"   // the ambient-object block ABI (offsets/class shared with field.c)
+#include "ct_owobj.h"   // the ambient-object block ABI (offsets/class shared with the host)
 #include "vwf.h"      // C2/57DF / 5823: the proportional text (the world map's era label)
 #include "lz.h"       // C6/E028: the world scripts' far call into C3/0002 (ct_lz_decompress_bounded)
 #include "romview.h"  // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE): every read of g_owRom goes through it

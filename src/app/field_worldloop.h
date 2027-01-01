@@ -8,7 +8,7 @@
 void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7);
 void fieldWorldPassFrame(FieldMain* fm, int owLoading, int owResumeFrame);
 
-// field.c's, used here
+// the host's, used here
 #define NG_PAN_END NG_PAN_FRAMES
 extern int g_placardFlipN, g_placardFirstShown, g_placardPrevShown;   // the era placard's show/hide timeline
 extern int g_placardShowAt;

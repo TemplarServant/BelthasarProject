@@ -1,4 +1,4 @@
-// field_scene.h - field.c's scene state helpers (field_scene.c): a stage's picture, the VRAM image's seed and dumps, the
+// field_scene.h - the host's scene state helpers (field_scene.c): a stage's picture, the VRAM image's seed and dumps, the
 // gate warp's buffers, the entry's tilemap fill and a fight's sound posts. Private to the Belthasar program; needs
 // field_main.h before it.
 #ifndef CT_FIELD_SCENE_H
@@ -36,10 +36,10 @@ void fieldSeedVramTilemaps(Field* f);
 void fieldBattleSndPost(CtAudio* a, uint8_t* bs, const char* site, int entry);
 int fieldBattleBootPost(CtAudio* audio, CtScene* vm);
 
-// The ROM's byte at o (needs rom, rl in scope): field.c's loader code and here
+// The ROM's byte at o (needs rom, rl in scope): the host's loader code and here
 #define FR(o) CtRomByte(rom, rl, (long)(o))
 
-// field.c's, used here
+// the host's, used here
 extern uint8_t g_seqWide[FIELD_WMAX * CAMH * 3];  // a translated stage's picture, wide
 extern const CtSeqPic* g_hostSeqMem;
 #endif

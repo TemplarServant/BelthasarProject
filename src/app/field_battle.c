@@ -1,4 +1,4 @@
-// The field's side of a fight (field_battle.h). Moved out of field.c unchanged (docs/ROADMAP.md D8).
+// The field's side of a fight (field_battle.h).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

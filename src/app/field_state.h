@@ -1,4 +1,4 @@
-// field_state.h - field.c's process state and small host helpers (field_state.c): the $7E image, the SRAM, a scene's free,
+// field_state.h - the host's process state and small host helpers (field_state.c): the $7E image, the SRAM, a scene's free,
 // the title's sound mailbox, the X-menu resume snapshot, the loader's menu host, the window wipe and the wide picture's
 // assembly. Private to the Belthasar program; needs field_main.h before it.
 #ifndef CT_FIELD_STATE_H
@@ -41,5 +41,5 @@ int wideWipeEdge(int e, int w);
 void fieldWideAssemble(uint8_t* out, const uint8_t* wpic, const uint8_t* view, int w, int x0, int xc,
                        const CtFrameScreen* scr, CtMotFrame* m, const CtFrameWindows* fw);
 
-// field.c's, used here
+// the host's, used here
 #endif

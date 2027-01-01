@@ -1,6 +1,5 @@
 // The field's windows (field_window.h): the iris window -- window 1 on BG1/BG2 and on BG3, from HDMA channel 5's table --
-// the colour window, window 1 as the colour math's, and the text box's HDMA rows (channels 4 and 6). Moved out of field.c
-// unchanged (docs/ROADMAP.md D8).
+// the colour window, window 1 as the colour math's, and the text box's HDMA rows (channels 4 and 6).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

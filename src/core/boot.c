@@ -9,7 +9,7 @@
 //   Native vectors: NMI -> $00:FF10 -> JML $00:0500
 //                   IRQ -> $00:FF14 -> JML $00:0504   (handlers relocated to RAM)
 //
-// The game's own power-on and reset (FD:C000 -> C0/000E) run natively: field.c (the power-on load, the cold reset)
+// The game's own power-on and reset (FD:C000 -> C0/000E) run natively: the host (the power-on load, the cold reset)
 // and ct_vm.c memBoot.
 #include "boot.h"
 #include "field_ram.h"

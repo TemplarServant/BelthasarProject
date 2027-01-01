@@ -1,6 +1,6 @@
 // overlay.h - the F1 options overlay (Dear ImGui over the game's picture). C interface; src/platform/overlay.cpp implements it
 // when third_party/imgui is present (CT_HAVE_IMGUI), src/platform/overlay_stub.c otherwise (no overlay, F1 does nothing).
-// The host (field.c) runs it modal: the game stands still while it is open. The options it edits are settings.h's.
+// The host runs it modal: the game stands still while it is open. The options it edits are settings.h's.
 #ifndef CT_OVERLAY_H
 #define CT_OVERLAY_H
 #include "SDL.h"
@@ -21,7 +21,7 @@ enum {
 int  CtOverlayInit(CtPresenter* pr);                      // 1 = the overlay is available (on pr's backend)
 void CtOverlayShutdown(void);
 int  CtOverlayAvailable(void);
-// The controller button that opens and closes the F1 overlay (field.c, field_nmi.c): the Guide button, which a Switch
+// The controller button that opens and closes the F1 overlay (the host, field_nmi.c): the Guide button, which a Switch
 // pad lacks (its HOME belongs to the system), so there the right stick's click.
 #ifdef __SWITCH__
 #define CT_PAD_OPTIONS_BUTTON SDL_CONTROLLER_BUTTON_RIGHTSTICK

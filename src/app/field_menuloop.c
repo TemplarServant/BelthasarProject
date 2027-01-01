@@ -1,5 +1,4 @@
-// field.c main()'s frame-loop blocks around the X menu (field_menuloop.h). Moved out of field.c unchanged
-// (docs/ROADMAP.md D8).
+// field.c main()'s frame-loop blocks around the X menu (field_menuloop.h).
 #include "rom_tables.h"
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)
 #include "SDL.h"

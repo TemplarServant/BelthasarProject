@@ -23,7 +23,7 @@ uint8_t* CtRenderSceneFromAssets(const CtAssets* a, int index, int frame,
 void* CtFieldSceneOpen(const CtAssets* a, int index, int frame);
 void  CtFieldSceneClose(void* h);
 uint8_t* CtFieldSceneBake(void* h, int* outW, int* outH, uint8_t** outPrioMask);
-// The widescreen's still backdrop (a mod; field.c fieldWideStill): layers BL2 2 / BL3 4 held to the wide picture --
+// The widescreen's still backdrop (a mod; the host fieldWideStill): layers BL2 2 / BL3 4 held to the wide picture --
 // the 256 view's columns (canvas column vx on) drawn from canvas column vw -- and mirrored past them instead of
 // repeated; 0 = the plain bake. Returns 1 when changed (re-bake).
 int CtFieldSceneSetStill(void* h, int bits, int vx, int vw);
@@ -56,11 +56,11 @@ typedef struct CtSceneLayers {
   int backEn;                              // CGADSUB bit 5: the backdrop is in the math (it takes the sub pixel)
   int objMain;                             // OBJ is on the main screen (TM bit 4)
   uint8_t backdrop[3];
-  int beyond;                              // (host, widescreen) layers drawn past the room's edge (field.c fieldBeyondLayers): left side in bits 0-7, right in 8-15
+  int beyond;                              // (host, widescreen) layers drawn past the room's edge (field_wide.c fieldBeyondLayers): left side in bits 0-7, right in 8-15
   uint8_t past[3];                         // (host, widescreen) the void there, on the sub screen: field_wide.c fieldPastVoid
   int still, viewX;                        // (host, widescreen) the still backdrop's layers and the 256 view's picture column
   int cut, cutL, cutR;                     // (host, widescreen) `beyond` ends on the left (cut bit 0) left of map column
-                                           //   cutL, on the right (bit 1) from cutR on: field.c fieldSteamCovers past the margins
+                                           //   cutL, on the right (bit 1) from cutR on: field_wide.c fieldSteamCovers past the margins
 } CtSceneLayers;
 // The colour math of two pixels, as the PPU's: s added to d or subtracted, halved or not (five bits a channel).
 static inline void CtLayerMix(uint8_t* d, const uint8_t* s, int subtract, int half) {

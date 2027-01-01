@@ -1,4 +1,4 @@
-// Belthasar's headless test modes (--menucost ... --itemtest): field-side logic run without a window and printed for the checks. Moved out of field.c unchanged (docs/ROADMAP.md D8; the modes are listed in docs/DEBUG_SURFACE.md).
+// Belthasar's headless test modes (--menucost ... --itemtest): field-side logic run without a window and printed for the checks. Moved out of the host unchanged (docs/ROADMAP.md D8; the modes are listed in docs/DEBUG_SURFACE.md).
 #include "rom_verify.h"
 #include "SDL.h"
 #include <stdio.h>

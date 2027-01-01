@@ -1,7 +1,6 @@
 // field_setup.h - field.c main()'s setup (field_setup.c): the option loop (fieldParseArgs), the asset and ROM-table
 // reads, the seeds (load WRAM, battle WRAM, a load state, the fresh entry), the story flags, the audio and the window,
-// the frame loop's starting state (fieldStateInit) and the probe modes that run instead of the game. Moved out of
-// field.c (docs/ROADMAP.md D8). Private to the Belthasar program; needs field_main.h (FieldMain) before it.
+// the frame loop's starting state (fieldStateInit) and the probe modes that run instead of the game. Private to the Belthasar program; needs field_main.h (FieldMain) before it.
 #ifndef CT_FIELD_SETUP_H
 #define CT_FIELD_SETUP_H
 #include "title_intro.h"   // CtTitleIntro
@@ -34,7 +33,7 @@ int fieldModeDescTest(FieldMain* fm);
 int fieldBattleTestSetup(FieldMain* fm);
 int fieldParseArgs(FieldMain* fm, int argc, char** argv);
 
-// field.c's, used here
+// the host's, used here
 #define LD_FRAME_MASTER 357368L        // a frame, 262 lines of 1,364 master cycles
 #define POWERON_TO_C7 676798L          // power-on (c 0) -> C0/0053's JSL C7:0000: the SPC's time before the upload
 #define RESET_SRAM_SCAN 102888L        // C0/0057 -> C0/005D, the blank cart's scan (CPU work in the reset's black)

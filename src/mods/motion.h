@@ -1,7 +1,7 @@
 // motion.h -- what moves each pixel of the field's picture, and the picture redrawn from it at a higher internal
 // scale and between frames (the frames-between mod).
 //
-// The field's compositor (field.c) remains the only source of the picture. While it draws the 256x224 frame it
+// The field's compositor (the host) remains the only source of the picture. While it draws the 256x224 frame it
 // records, per pixel, what that pixel moves with: the camera (the map canvas, behind or in front of the sprites),
 // the caption plane's scroll, one object (by draw order), or nothing (text box, HUD, a wipe: screen-fixed).
 // CtMotRaster redraws the frame at k x 256 by k x 224 with each owner placed between its previous and current
@@ -99,7 +99,7 @@ typedef struct CtMotFrame {
   const void* native;                     // the map's layers when the frame can be drawn natively (fieldnative.c), else NULL
   int glow;                               // the glow's lowest row is the band's (a mod, scene.h CtFieldSceneSetGlowBand)
   const void* nativeFx;                   // the field's iris / colour window / caption plane for the native drawer (fieldnative.h)
-  const void* owNative;                   // the overworld's own (field.c OwNat) when it can be drawn natively, else NULL
+  const void* owNative;                   // the overworld's own (the host OwNat) when it can be drawn natively, else NULL
   CtMotArena arena;                       // a fight's arena, when nothing but its own scrolling layers changes it
   struct CtHdFrame* hd;                   // the figures that take other art (hdraster.h, a mod), or NULL
   struct CtMapHd* map;                    // the scenery in other art (maphd.h, a mod), or NULL
@@ -113,7 +113,7 @@ void CtMotEngine(CtMotFrame* m, const uint8_t* w7, int camWX, int camWY);
 // of the same location (a history kept here). A layer whose recent offsets are not one steady slope keeps its own.
 void CtMotFit(CtMotFrame* cur);
 void CtMotKeep(CtMotFrame* m, const uint8_t* fb);   // `fb` (the frame as shown) into m->shown, where the native drawer may ask it
-extern int g_ctMotAll;                    // (CT_MOTSTILL, field.c) 1 = CtMotRaster redraws a frame where nothing moved too, 2 = every pixel of it
+extern int g_ctMotAll;                    // (CT_MOTSTILL, the host) 1 = CtMotRaster redraws a frame where nothing moved too, 2 = every pixel of it
 extern int g_ctMotNoFrac;                 // 1 = CtMotRaster ignores the continuous offsets (the owners' check)
 // Between prev and cur at tt (0..1): the camera's place less cur's (dx, dy) and object i's (j its index in prev) less where
 // cur has it -- the continuous places where CtMotFit fitted them, else the straight line of the step (dcx/dcy, wx/wy: the

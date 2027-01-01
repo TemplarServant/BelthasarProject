@@ -62,7 +62,7 @@ extern int g_ctAudioTraceFrame;   // the host's frame number, stamped on CT_SNDP
 // background at its raster position) and reports the NMIs crossed (frames lost) and the RTL's line.
 struct Apu;
 void      CtAudioSeedFromApu(CtAudio* a, const struct Apu* src);   // adopt a savestate's SPC/DSP/ARAM (the oracle's driver state)
-// The debug snapshot's sound processor (field.c F5/F9): the SPC, the DSP, ARAM and the timers to a file and back. The
+// The debug snapshot's sound processor (the host F5/F9): the SPC, the DSP, ARAM and the timers to a file and back. The
 // restored WRAM holds the CPU's side of the APU protocol, which only works against the SPC of the same moment.
 int       CtAudioSaveState(CtAudio* a, const char* path);
 int       CtAudioLoadState(CtAudio* a, const char* path);
@@ -140,7 +140,7 @@ struct SndMachine* CtAudioMachine(CtAudio* a);   // the sound machine in C (NULL
 // CtAudioRunCycles runs the sound processor `cycles` (apu_runCycles' way: to the first instruction starting at or after
 // them) and returns the cycles run.
 void      CtAudioPortWrite(CtAudio* a, int k, uint8_t v);
-// The instant sound uploads (a mod, src/app/field.c hostSoundInstant): a JSL's SPC time is not owed to the next frames and
+// The instant sound uploads (a mod, src/app/host_clock.c hostSoundInstant): a JSL's SPC time is not owed to the next frames and
 // its output is not played -- the host freezes no frame for it. Off = the SNES's timing. Command $70, which changes the
 // effects under a song that goes on, holds the song meanwhile; a song cut by another goes on for 50 ms under it.
 void      CtAudioSetInstant(CtAudio* a, int on);

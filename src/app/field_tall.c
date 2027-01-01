@@ -1,4 +1,4 @@
-// The field's extra lines and widescreen sides (field_tall.h). Moved out of field.c unchanged (docs/ROADMAP.md D8).
+// The field's extra lines and widescreen sides (field_tall.h).
 #include "SDL.h"
 #include <stdio.h>
 #include <stdlib.h>

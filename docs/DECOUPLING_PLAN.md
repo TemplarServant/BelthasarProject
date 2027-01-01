@@ -337,7 +337,7 @@ limits.
 ## P6, step by step
 
 The game keeps composing its 256-wide picture as today. A pack acts only where that picture is enlarged for the screen
-(`src/app/field.c`, `hostUploadPictureAt`), and only with the option on.
+(`src/app/host_present.c`, `hostUploadPictureAt`), and only with the option on.
 
 1. **Ids on the field's sprites -- in** (2026-12-22). A placed piece says which sheet (`CT_ASSET_SPRITE`'s id), which
    frame of it (the facing is part of the frame) and which 16x16 unit it is; -1 = nobody knows. `CT_IDCHECK` compares
@@ -450,6 +450,9 @@ sound processor itself costs stays with the audio (`src/audio/audio.c`).
 Step 8: the released program is made of the game alone. The emulator stands behind two headers (`src/sound/reference.h`, `src/app/field_lock.h`);
 the checks' build links it there (`CT_REFERENCE`), the released one, Android's and the Switch's link `src/app/no_reference.c`. No file of the
 game includes `snes/` or `src/verify`, and `tools/layer_check.py` accepts no exception any more.
+Step 9, so far: `main()` was 1,993 lines; it is the start in three parts and a loop of 33 lines, one a phase, in the order of the frame.
+`src/app/field.c` went from 4,160 lines to 540: the phases are in `frame_input.c`, `frame_room.c` and `frame_picture.c`, the test's probes in
+`frame_probes.c`, the clock, the window and the presents in `host_pace.c`, `host_screen.c` and `host_present.c`.
 
 The packs go between: sound effects and the exports after 4, texts after 10, the techs' art after 11.
 

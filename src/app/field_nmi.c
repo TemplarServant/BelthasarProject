@@ -1,6 +1,5 @@
 // field_nmi.c - the last of field.c main()'s frame-loop blocks: the sprites' order and gather, a location change, the
-// event poll, the decision and walk pipe frames, and the fight's and the field's NMI frames. Moved out of field.c
-// unchanged (docs/ROADMAP.md D8).
+// event poll, the decision and walk pipe frames, and the fight's and the field's NMI frames.
 #include "SDL.h"
 #include <stdio.h>
 #include <stdlib.h>

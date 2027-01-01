@@ -494,7 +494,7 @@ int runOwForce(const char* romPath, const char* statePath, int world, const char
 // +0F ($A8 -> OBJ palette 4). The atlas is every 16x16 tile the lead's scripts can name, walked from the ROM's
 // tables (C2:39AA stand ids, C2:397F walk ids, +$0C for Magus, $A2 the fidget) through their op-4 descriptors and
 // decoded from the state's VRAM and CGRAM. Output <out>.spr: [n u8] then per frame {fac=$FE, par=name lo,
-// mov=name hi, w=16, h=16, ox=0, oy=0, 16*16*4 RGBA}; field.c picks the frame by name and applies dX/dY and flips.
+// mov=name hi, w=16, h=16, ox=0, oy=0, 16*16*4 RGBA}; the host picks the frame by name and applies dX/dY and flips.
 int runOwSprite(const char* romPath, const char* statePath, const char* outPath) {
   uint8_t* rom = NULL;
   Snes* s = ctLoadStateOracle(romPath, statePath, &rom);
@@ -572,7 +572,7 @@ int runOwSprite(const char* romPath, const char* statePath, const char* outPath)
 // object (script@0E04, attr +0F = 0xB4) that bobs a 32x32 ship in place; its anim sub-VM (bank C3 bytecode at
 // block +0B/0C) ticks every frame even off screen, so its anim PCs are read from the loaded state, dereferenced
 // in the ROM to OAM sprite lists, and decoded from the resident OBJ VRAM. Output <out>.spr feeds
-// extract_assets.py -> CT_ASSET_WORLDSPR id 2 -> field.c worldCompose.
+// extract_assets.py -> CT_ASSET_WORLDSPR id 2 -> the host worldCompose.
 int runOwBoat(const char* romPath, const char* statePath, const char* outPath) {
   uint8_t* rom = NULL;
   Snes* s = ctLoadStateOracle(romPath, statePath, &rom);
@@ -955,7 +955,7 @@ int runOwBalloons(const char* romPath, const char* statePath, const char* outPat
     for (int k = 0; k < nbf; k++) {
       fputc(k, fp); fputc(bf[k].tile, fp); fputc(bf[k].pal, fp);     // byte1 = OAM base tile, byte2 = palette
       fputc(bf[k].w, fp); fputc(bf[k].w, fp); fputc((uint8_t)-8, fp); fputc((uint8_t)-8, fp);  // w=h: 8 explosion / 16 bunch
-      fwrite(bf[k].px, (size_t)bf[k].w * bf[k].w * 4, 1, fp);        // px rows are w-wide; byte count = w*h*4 (field.c advances by it)
+      fwrite(bf[k].px, (size_t)bf[k].w * bf[k].w * 4, 1, fp);        // px rows are w-wide; byte count = w*h*4 (the host advances by it)
     }
     fclose(fp);
   }

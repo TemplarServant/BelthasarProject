@@ -1,6 +1,6 @@
 // field_flow.c - field.c main()'s frame-loop blocks for the field's flow: the X press that opens the menu, a text box's
 // open, the wide latch, a resume's end, the door, the move, the transfer consumer, the fades, a $C3 sequence's steps and
-// the menu phase. Moved out of field.c unchanged (docs/ROADMAP.md D8).
+// the menu phase.
 #include "rom_tables.h"
 #include "field_ops.h"
 #include "seq_ram.h"
@@ -108,7 +108,7 @@ void fieldPauseInput(FieldMain* fm) {
     if (start) {                                             // C0/190F: the same pass goes on into the loop's other legs
       roomPauseEnd(fm->s7, fm->f.vm);
       fm->menu.phase = 0; fm->fieldHeld = fm->fieldHeldPre = 0;
-      fm->pauseEnd = 1;                                      // C0/1913 STZ $0407: after the clock's tick of this frame (field.c)
+      fm->pauseEnd = 1;                                      // C0/1913 STZ $0407: after the clock's tick of this frame (the host)
     } else roomPauseHold(fm->s7, fm->f.vm);
     return;
   }

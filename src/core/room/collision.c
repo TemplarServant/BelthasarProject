@@ -2,7 +2,7 @@
 // DP = $1D00 throughout, so the ROM's "$XX" is the byte $1DXX; each has its name in field_ram.h or field_vm.h.
 #include "collision.h"
 // Set when the commit (C0/9D54-9D67) writes the lead's plane and OAM priority pair; the host copies them into
-// its scene WRAM (field.c fieldPlayerCollide).
+// its scene WRAM (lead_collide.c fieldPlayerCollide).
 int g_collPairCommit = 0;
 #include <stdio.h>
 #include <stdlib.h>

@@ -1,4 +1,4 @@
-// field_frames.h - field.c main()'s small frame-loop blocks (field_frames.c). Moved out of field.c (docs/ROADMAP.md D8).
+// field_frames.h - field.c main()'s small frame-loop blocks (field_frames.c).
 // Private to the Belthasar program; needs field_main.h (FieldMain) before it.
 #ifndef CT_FIELD_FRAMES_H
 #define CT_FIELD_FRAMES_H
@@ -29,7 +29,7 @@ void fieldBattleTestShot(FieldMain* fm);
 void fieldStageEndReboot(FieldMain* fm);
 void fieldStageDrop(FieldMain* fm);   // an open stage closed before its end (the debug F9)
 
-// field.c's, used here
+// the host's, used here
 extern int arenaApartOk;
 extern uint8_t fillArena[CAMH];              // the lines a lowered box of the fight's leaves: the arena's
 #endif

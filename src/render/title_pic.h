@@ -6,7 +6,7 @@
 
 // Compose the latched frame into a w*h RGB888 buffer (the engine's 256x224 field frame buffer).
 void CtTitleIntroRender(const CtFrameTitle* t, unsigned char* fb, int w, int h);
-// The host's options (field.c): the same latched frame drawn `w1` columns wide with the SNES's 256 at `x0` (the widescreen),
+// The host's options (the host): the same latched frame drawn `w1` columns wide with the SNES's 256 at `x0` (the widescreen),
 // at k x the pixels (the internal resolution), and -- given the previous frame's places `prev` -- at t/256 of the way
 // from it (the frames between): the mode-7 matrix and its scroll are interpolated and the mode-7 layer is sampled at
 // the sub-pixel, which is the pendulum's swing; sprites and the tiled modes keep their 1x pixel, and only mode 7 extends

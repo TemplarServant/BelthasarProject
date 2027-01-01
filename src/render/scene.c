@@ -375,7 +375,7 @@ static void ring_corner(uint16_t v, int bg3, Corner* c) {      // a tilemap word
 }
 static int ring_low(uint16_t v, int bg3) { return !bg3 && (v & 0x3FF) < 256; }   // (a character of `$1000-$1FFF`)
 // The host's flags over VRAM words $1000-$1FFF (one byte a word, 1 = the image holds the cartridge's word); NULL: none of
-// them is known. Set by field.c (g_lowKnown).
+// them is known. Set by the host (g_lowKnown).
 const uint8_t* g_ctRingLowKnown = NULL;
 // The 8x8 pixels a cell's word draws (its corner in *c), or NULL: none, or not on this priority.
 static const uint8_t* ring_tile(const RingOv* o, uint16_t v, int bg3, const uint8_t* chips, const uint8_t* present,
@@ -1198,7 +1198,7 @@ int CtFieldSceneObjLevels(void* h, const uint8_t** mainLvl, const uint8_t** subL
   if (subLvl) *subLvl = sd->bakeSubLvl;
   return 1;
 }
-// The last bake's two screens, for a colour window that limits the math (field.c fieldColWindowApply): the sub screen's
+// The last bake's two screens, for a colour window that limits the math (field_window.c fieldColWindowApply): the sub screen's
 // pixels (NULL when the bake had no sub screen) and its layer bits (0 = transparent), the main screen before the math, and
 // the math the bake applied everywhere (blend layers, subtract, half) -- what a pixel outside the window must lose.
 const uint8_t* CtFieldSceneScreens(void* h, const uint8_t** subCov, const uint8_t** mainPre, int* blendEn, int* subOp,
@@ -1792,7 +1792,7 @@ int CtFieldSceneSetLayerOffsets(void* h, int bg2x, int bg2y, int bg3x, int bg3y,
   return 1;
 }
 
-// BG2's scroll a line at a time, as HDMA channel 2 hands it out (field.c reads the channel's table; FD/C2C1 points it at
+// BG2's scroll a line at a time, as HDMA channel 2 hands it out (the host reads the channel's table; FD/C2C1 points it at
 // the window wave while `$1DFD` is set, hdma_table.c ch2): screen line y shows the tilemap's pixel (x + hofs[y],
 // y + vofs[y]), y < 224. narrow = the tilemap is 32x32 (BG2SC's size bits clear). The layer is then drawn from the
 // tilemap's known words alone (CtFieldSceneSetRing, called after this). hofs = NULL: one scroll for the screen, as the
@@ -1807,7 +1807,7 @@ int CtFieldSceneSetBg2Lines(void* h, const int16_t* hofs, const int16_t* vofs, i
   sd->l2LineOn = 1; sd->l2Narrow = narrow != 0;
   return 1;
 }
-// BG3's horizontal scroll a line at a time, as HDMA channel 3 hands it out (field.c reads the channel's table): canvas
+// BG3's horizontal scroll a line at a time, as HDMA channel 3 hands it out (the host reads the channel's table): canvas
 // row y0 + r shows BG3 `dx[r]` pixels further along than its offset (CtFieldSceneSetLayerOffsets), r < n. n = 0: one
 // offset for every row. Returns 1 when that changed (re-bake).
 int CtFieldSceneSetBg3Rows(void* h, const int16_t* dx, int n, int y0) {
@@ -1819,7 +1819,7 @@ int CtFieldSceneSetBg3Rows(void* h, const int16_t* dx, int n, int y0) {
   memcpy(sd->l3RowDx, dx, (size_t)n * sizeof dx[0]); sd->l3RowN = n; sd->l3RowY0 = y0;
   return 1;
 }
-// The widescreen's still backdrop (a mod: field.c fieldWideStill): the layers (BL2 2 / BL3 4) the bake holds to the wide
+// The widescreen's still backdrop (a mod: the host fieldWideStill): the layers (BL2 2 / BL3 4) the bake holds to the wide
 // picture -- the 256 view's columns (canvas column vx on) drawn from canvas column vw, the picture's middle -- and mirrors
 // past them instead of repeating; 0 = none, the bake as the PPU repeats a layer. Returns 1 when that changed (re-bake).
 // The glow's lowest row gives way to the air's band (a mod, field_wide.c fieldWideExtGlowEnd, the room's side of it): a
@@ -2118,7 +2118,7 @@ void CtFieldSceneCopyTiles(void* h, int sl, int st, int el, int eb, int dl, int 
     uint16_t* L; int lw, lh, bit;
     // C0/AF4E flag dispatch: bit0/1/2 = tile planes $3000/$3040/$3080 (L1/L2/L3); bits
     // 3/4/5 = the prop planes $30C0/$7000/$7040 (bit3's full-byte copy carries the prio bits
-    // 0-1 = tprio below; the shape/z part lands in the field's collision planes, field.c).
+    // 0-1 = tprio below; the shape/z part lands in the field's collision planes, the host).
     // Not ported here: bits 6/7, the partial $30C0 bit0/bit1-only copies.
     if (pass == 0) { L = sd->l1t; lw = sd->w1; lh = sd->h1; bit = flags & 0x01; }
     else if (pass == 1) { L = sd->l2t; lw = sd->w2; lh = sd->h2; bit = flags & 0x02; }
@@ -2134,7 +2134,7 @@ void CtFieldSceneCopyTiles(void* h, int sl, int st, int el, int eb, int dl, int 
   }
   if ((flags & 0x08) && sd->tprio) {                    // $30C0 full-byte copy: the half-tile
     int lw = sd->tpw, lh = sd->tph;                     // BG-prio bits travel with the room
-    for (int y = 0; y < rh; y++)                        // state (the shape part = field.c
+    for (int y = 0; y < rh; y++)                        // state (the shape part = the host
       for (int x = 0; x < rw; x++) {                    // fieldCollFromWramRect)
         int sx = sl + x, sy = st + y, dx = dl + x, dy = dt + y;
         if (sx < 0 || sx >= lw || sy < 0 || sy >= lh) continue;

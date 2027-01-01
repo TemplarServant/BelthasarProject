@@ -20,7 +20,7 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem);
 
 extern int g_wramLifeOn;               // --wramlife / CT_WRAMLIFE: probe the $7E lifetime per load
 
-// field.c's, used here
+// the host's, used here
 extern int g_sheetSeeded;              // the base sheets are seeded once
 extern int g_itemDemo;                 // --itemdemo / CT_ITEMDEMO
 #endif

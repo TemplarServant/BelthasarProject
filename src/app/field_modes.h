@@ -1,4 +1,4 @@
-// Belthasar's headless test modes (--menucost ... --itemtest): field-side logic run without a window and printed for the checks. Moved out of field.c (docs/ROADMAP.md D8), unchanged. ct only.
+// Belthasar's headless test modes (--menucost ... --itemtest): field-side logic run without a window and printed for the checks., unchanged. ct only.
 #pragma once
 #include <stdint.h>
 #include "wipe.h"

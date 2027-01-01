@@ -1,5 +1,4 @@
-// field.c main()'s frame-loop block that draws a fight's picture (field_bcompose.h). Moved out of field.c unchanged
-// (docs/ROADMAP.md D8).
+// field.c main()'s frame-loop block that draws a fight's picture (field_bcompose.h).
 #include "SDL.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -495,7 +494,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   // with its live foot (battleMotOwn), and what stands over them is the screen's: the foreground tiles, the cursor and
   // BG3's front tiles by their owners here, the HUD and the boxes by CtMotSettle. The effect layer's math is no such thing:
   // it colours the picture and the record alike (battleMotLight). The camera does not move in a fight.
-  static uint8_t bMotCanvas[CAMW * CAMH * 3];      // (g_bMotCanvas stays the arena before that math: field.c compares it)
+  static uint8_t bMotCanvas[CAMW * CAMH * 3];      // (g_bMotCanvas stays the arena before that math: the host compares it)
   int bMot = (fm->battlePhase || fm->defeatHold) && fq->vm;
   if (bMot) {
     memcpy(g_bMotCanvas, fb, sizeof g_bMotCanvas); memcpy(bMotCanvas, fb, sizeof bMotCanvas);

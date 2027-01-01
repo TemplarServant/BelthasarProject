@@ -1,7 +1,7 @@
 // touchpad.h -- the on-screen virtual gamepad (a player option, settings.h `touchPad`; on by default on Android only).
 //
 // A host feature, like the keyboard and the controller: fingers on the screen become the SNES controller's twelve
-// buttons (settings.h CT_BTN_*), which field.c folds into the same pad word the keyboard and a physical pad produce
+// buttons (settings.h CT_BTN_*), which the host folds into the same pad word the keyboard and a physical pad produce
 // (fieldKeyPad). Nothing here reaches the game any other way. The overlay draws it over the picture (overlay.h
 // CtOverlayDraw); it hides while a physical controller is in use (from its first press until the next touch).
 // Headless runs never see a finger and the option is off by default outside Android, so desktop and regression runs

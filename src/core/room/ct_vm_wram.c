@@ -346,7 +346,7 @@ int CtWramDoorListApply(CtWram* w) {
 }
 // C0/0D4C: the five door handlers' $7E:3000 half. `0D4C LDX $5B / LDA $7E3000,X` dispatches on the metatile's value and
 // each handler INCs a fixed block (H below), 8-bit except the E6 handler's second cell (0D7D-0D8E, a 16-bit INC of the
-// word at (r-1,c)). Returns 1 when a handler ran, 0 for any other id (C0/0D75 BRL ->16DC); field.c copies the bumped
+// word at (r-1,c)). Returns 1 when a handler ran, 0 for any other id (C0/0D75 BRL ->16DC); the host copies the bumped
 // cells to the render's map.
 int CtWramDoorOpen(CtWram* w, int tileIndex) {
   Mem* m = (Mem*)w;

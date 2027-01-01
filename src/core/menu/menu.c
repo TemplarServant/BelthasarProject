@@ -1167,7 +1167,7 @@ void CtMenuEquipWriteBack(uint8_t* mem, int charId) {
 void CtMenuOpenFlags(uint8_t* mem, const uint8_t* glb) {
   if (!mem) return;
   // C2/987B-9892: `STZ $0D7C / STZ $0D7E`, then with $7F00BA bit 0 `DEC $0D7C` and, bit 1 clear, `DEC $0D7E` -- FFFF: the
-  // items confiscated (the Blackbird), which hides the bag in the Equip and Item screens (C2/90FC, field.c).
+  // items confiscated (the Blackbird), which hides the bag in the Equip and Item screens (C2/90FC, the host).
   mem[MR_EXCHANGE_REFUSED] = mem[MR_EXCHANGE_REFUSED + 1] = 0; mem[MR_BAG_CONFISCATED] = mem[MR_BAG_CONFISCATED + 1] = 0;
   if (glb && (glb[B7_STOLEN_FLAGS] & 0x01)) {
     mem[MR_EXCHANGE_REFUSED] = mem[MR_EXCHANGE_REFUSED + 1] = 0xFF;
@@ -1499,7 +1499,7 @@ static int mSprPlace(const uint8_t* blob, int cx, int feetY, int* ox, int* oy,
   if (iy0o) *iy0o = iy0; if (iy1o) *iy1o = iy1;
   return 1;
 }
-// The party art carries each pixel's OBJ colour index in its alpha byte (field.c's compose). Colours 1-12 are the
+// The party art carries each pixel's OBJ colour index in its alpha byte (the host's compose). Colours 1-12 are the
 // character's own ($E4; FF/F628 halves them for a dim), 13-15 its weapon's: C2/F5ED loads them from $D1 by the sheet's
 // +0x29 when a screen runs C2/F5A7, and until then they hold what the menu's init left (black, the art's own).
 // The X menu's screens that run C2/F5A7 in their build (Item C2/AE0A, Tech C2/B8EF, Form C2/CA21 / CB0A) load
@@ -1563,7 +1563,7 @@ typedef struct { uint8_t want, cur, count, frame, pose, shown, loop; int chr; } 
 static CtMenuSprBlk g_mspr[8];
 
 // CT_ASSET_SPRITEANIM: [nAnims u8] then per anim [n u8] + n x {U,D,L,R asm u8, delay u8}. Returns the frame array for
-// `ai` (and its count), or NULL. The same walk as field.c's animFrames.
+// `ai` (and its count), or NULL. The same walk as the host's animFrames.
 static const uint8_t* msprFrames(const CtMenuHost* h, int c, int ai, int* n) {
   *n = 0;
   if (!h || c < 0 || c > 6) return NULL;

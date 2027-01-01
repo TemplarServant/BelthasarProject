@@ -1,7 +1,7 @@
 // world_vehicle.c -- boarding and leaving a vehicle ($027E 4 / 5), out of world.c (D8).
 #include "rom_tables.h"
 #include "world.h"
-#include "ct_owobj.h"   // the ambient-object block ABI (offsets/class shared with field.c)
+#include "ct_owobj.h"   // the ambient-object block ABI (offsets/class shared with the host)
 #include "romview.h"  // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE): every read of g_owRom goes through it
 #include "tables/ow_anim.h"  // ROM $C3:E000..EFFF: the anim sub-VM's pointer table + bytecode
 #include <string.h>
@@ -248,7 +248,7 @@ int obClass7849(uint8_t* ram, uint8_t* B) {
 }
 // The pass's own JSL C7/0004: a native that posts to the sound driver inline (C2/2F0F, C2/2F49) stays in bank C7 while
 // every NMI met finds the pass incomplete (`$4C` bit 0, C2/0178 `JMP C2/033D`). The host prices the JSL on its own SPC
-// (g_owSound.post: NMIs crossed) and holds the world that many frames (field.c). ow_party_followers.md sec. 6.
+// (g_owSound.post: NMIs crossed) and holds the world that many frames (the host). ow_party_followers.md sec. 6.
 CtSoundPort g_owSound;
 int g_owSuspendNmis = 0;      // NMIs the pass's inline JSL crossed: the pass is suspended until they are spent
 int g_owResumeBlock = -1;     // ...on this block (its script resumes at its saved pc)

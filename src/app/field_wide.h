@@ -1,7 +1,7 @@
 // field_wide.h - the field's picture past the game's view (field_wide.c, mods: the widescreen and the taller picture,
 // docs/ROADMAP.md R1-R6): the map's wrap, the wide view's mask and place, the layers hidden behind others, the Steam
 // data's own art past a room's edge (FieldWideExtPic), the still layers and the BG3 row scroll, and the pixel the
-// picture shows beyond the view (fieldPastEdge). Moved out of field.c (docs/ROADMAP.md D8). Private to Belthasar.
+// picture shows beyond the view (fieldPastEdge). Private to Belthasar.
 #ifndef CT_FIELD_WIDE_H
 #define CT_FIELD_WIDE_H
 #include <stddef.h>

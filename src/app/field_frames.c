@@ -1,7 +1,7 @@
 // field_frames.c - field.c main()'s small frame-loop blocks: the lockstep oracle's frame, a talk, the arena's apart and
 // scroll, the animation tick, the frame legs, a stage's title, the state round trip, a cold reset, the BG windows and
 // BG3 plane, the load's posts, the loader, the choice box, the fight's HUD, the battle test's shot and a stage end's
-// reboot. Moved out of field.c unchanged (docs/ROADMAP.md D8).
+// reboot.
 #include "SDL.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -184,7 +184,7 @@ static void fieldMapNeed(const CtFrameMap* m, const FieldMain* fm) {
 }
 
 // The frame's map part (frame.h CtFrameMap): the bake's planes, borrowed from the scene handle, and the crop's state as
-// main()'s compose has them -- once a frame, after the last bake (field.c's main site, after the tile copies' and the
+// main()'s compose has them -- once a frame, after the last bake (the host's main site, after the tile copies' and the
 // loads') and after the crop's inputs (the camera, the widescreen's shift, the fight's line records). A pure read: it
 // writes nothing but the part.
 void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm) {
@@ -761,7 +761,7 @@ static void fieldStageTeardown(FieldMain* fm, uint8_t* w) {
 }
 
 // F9 (a debug key; pendStateLoc) left a stage before its end, or on the frame of it: closed as its end closes it, without the reboot. An open stage stops the
-// field's own frame (field.c, seqOpen), so the room F9 enters would stand still over it.
+// field's own frame (the host, seqOpen), so the room F9 enters would stand still over it.
 void fieldStageDrop(FieldMain* fm) {
   uint8_t* w = CtWramSys(fieldWram());
   if (fm->seqOpen > 0 && (fm->raceOn || fm->endOn)) fieldStageTeardown(fm, w);

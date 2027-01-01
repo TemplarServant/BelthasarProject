@@ -1,5 +1,4 @@
-// field.c main()'s frame-loop block for the sound (field_audioloop.h). Moved out of field.c unchanged
-// (docs/ROADMAP.md D8).
+// field.c main()'s frame-loop block for the sound (field_audioloop.h).
 #include "SDL.h"
 #include <stdio.h>
 #include <stdlib.h>

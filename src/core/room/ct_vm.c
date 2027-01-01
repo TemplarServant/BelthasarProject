@@ -113,7 +113,7 @@ int opLen(const uint8_t* b, int o) {
   return OPLEN[op];
 }
 
-// $C1 item/gold family ops this runner has executed. CT_BAGDUMP (field.c) prints it so the check
+// $C1 item/gold family ops this runner has executed. CT_BAGDUMP (the host) prints it so the check
 // `field-item-op-live-vm` can tell an inventory that ran no item ops from one that did.
 int g_ctVmItemOps;
 int g_ctVmAnimOps;   // liveness: anim-family ops the live VM ran through the shared body (CtVmAnimFamily)
@@ -289,7 +289,7 @@ static void vmShowOp(Mem* m, CtVmActor* actors, int nobj, const uint8_t* B, int 
 
 static int g_initLastOp = -1;   // C0/5906 TXY: the offset of the last op the init runner dispatched (C0/56CB's Y)
 // A script op wrote the lead's words $1800/$1880 at run time (8B C0/4B74, 8C C0/4BC3, 8D C0/4C31 / 4C3D): counted, so the
-// host's copy of his position (field.c's px / py) follows the ROM's only storage before its next step.
+// host's copy of his position (the host's px / py) follows the ROM's only storage before its next step.
 // The lead's step not yet in his words: C0/881E leaves it in $1D32 / $1D33 and C0/A810 adds it after the event pass, so all
 // that runs between, a pass parked in a song's upload for frames included, reads $1800 / $1880,X without it.
 static int g_leadHeld /* his object + 1; 0 = none */; static double g_leadHeldX, g_leadHeldY;
@@ -632,7 +632,7 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
 // (the live side of the move ops, whose body is move.c's CtVmMoverFamily: ct_vm_mover.c)
 
 // ---- The lead's step ticket (C0/3040 arms it; a later `STZ $1A01,X` in the same pass drops it) ----
-// The ROM moves the lead in C0/A810's integrate (AB06-AB3F), after the event pass. The host (field.c) moves him before
+// The ROM moves the lead in C0/A810's integrate (AB06-AB3F), after the event pass. The host moves him before
 // the tick, hands the step's origin here (CtSceneLeadStepFrom), and the integrate leg takes it back when no ticket
 // stands (vmLeadStepAtA810). Statics, not CtScene members (a member breaks every --loadstate .state).
 // call_wait_latch_preempt.md.
@@ -727,11 +727,11 @@ void CtSceneLeadStepFrom(CtScene* sc, double x, double y) {
   g_leadFromLocked = 0;
   if (!g_leadHeld) { g_leadHeld = sc->playerObj + 1; g_leadHeldX = x; g_leadHeldY = y; }   // (the stepped place follows: CtSceneSetActorPosF)
 }
-// The same origin for the step C0/881E makes with $011F = 0 (field.c's locked path, the conveyor's momentum): its B0 visit is
+// The same origin for the step C0/881E makes with $011F = 0 (the host's locked path, the conveyor's momentum): its B0 visit is
 // read from the last pass (CtSceneActorAtB0, CtSceneLeadInstalled), and only a drop later in this pass takes it back.
 void CtSceneLeadStepFromLocked(CtScene* sc, double x, double y) { CtSceneLeadStepFrom(sc, x, y); g_leadFromLocked = 1; }
 // The busy lead's step: what moves the lead is his op B0 (C0/3040 `STA $1A01,X` / 9E29), wherever in the pass his visit
-// reaches it. The host does not move a lead whose own function is running (field.c's leadBusy); it hands the step's
+// reaches it. The host does not move a lead whose own function is running (the host's leadBusy); it hands the step's
 // destination here.
 // Likewise the host's C0/9E84 of a frame whose lead was not on his B0: the B0 visit he returns onto (C0/3002 -> 3040 ->
 // 9E29 -> 9E84) selects his animation from the intent C0/881E published this frame. playthrough_leg_ledger.md (leg 107).
@@ -743,7 +743,7 @@ static int g_vmBodyLeg = 1;
 void CtSceneLeadAnimPend(CtScene* sc) { (void)sc; g_leadAnimPend = 1; g_leadAnimPendTick = gVmTick; }
 // The host's C0/9E84 of a frame whose lead was on his B0 when it ran is that pass's one run of the arm. Every other
 // visit runs it: C0/3040 -> 9E29 -> 9E84 has no gate but `$0138` / `$1100`. This holds only where a host runs the player
-// layer (field.c marks each frame it reads C0/881E's gate); without one (--vmdiff) the B0 runs 9E84 on the gate the VM
+// layer (the host marks each frame it reads C0/881E's gate); without one (--vmdiff) the B0 runs 9E84 on the gate the VM
 // reads itself. playthrough_leg_ledger.md (leg 54).
 static int g_leadAnimRanTick = -2, g_leadHostTick = -2, g_leadHostGateOff;
 void CtSceneLeadAnimRan(CtScene* sc) { (void)sc; g_leadAnimRanTick = gVmTick; }
@@ -929,7 +929,7 @@ static void vmFfLeave(void* ctx, int sub) {
 }
 // 96, C0/4181: `LDA $4210 / BPL` (the vblank-flag spin, NMI on), `JSR C0/0B4E`, `LDX #06FF / TXS`, `JML FD/C000`: a cold
 // reboot that never returns to the runner. The host performs the spin and the cold init at the vblank, as for 0xDF/0xE1
-// (field.c). oracle_rdnmi_rule.md.
+// (the host). oracle_rdnmi_rule.md.
 static void vmFfReboot(void* ctx) { ((CtScene*)ctx)->rebootReq = 3; }
 // 9F's C2/8D65 `STA $30:7FE2`: the battery's, not on the look-ahead's copy.
 static void vmFfSram(void* ctx, int off, int v) { (void)ctx; if (!gAheadSpec && g_ctSramSink) g_ctSramSink(off, v); }
@@ -1043,7 +1043,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
       // the whole pan; the C copy follows the byte. The camera then seeks $1D0A/$1D0E toward $1D02/$1D03 while the op
       // parks on $1D00 (CtSceneCameraSeekTick, C0/91AC; battle_entry_camera.md A.2).
       // Op 0xD8 (the battle request, C0/3A83, move.c's CtVmBattleReqFamily) issues with STZ $1F (3AA8) the same way: the
-      // request's consumer is the field tick (field.c, C0/1770-18D6); without one (ct.exe --vmdiff) the op parks forever.
+      // request's consumer is the field tick (the host, C0/1770-18D6); without one (ct.exe --vmdiff) the op parks forever.
       if (op == FOP_SCROLL_TO) sc->explore = sc->mem->s[FR_PLAYER_CONTROL] ? 1 : 0;
       if (op == FOP_START_BATTLE && !(o117 & 0x01) && (sc->mem->s[FR_TRANSFER_REQ] & 0x01)) sc->explore = 0;  // only the issuing visit
       // Ops 0xDD / 0xDE (C0/3B1B / 3B45, move.c's CtVmChangeLocNow) changed $0100 here (the oracle's `--monitor 7E0100:2`
@@ -1380,7 +1380,7 @@ static int step(CtScene* sc, int obj) {            // 1 = yield, 0 = continue
     // The non-returning half of the family. 0xE1 = C0/3B4B, 0xDF = C0/3B98 (`LDA #01 / STA $1E / BRA ->3B4B`): the stores
     // into $0112 / $0114 / $0116, the vblank-flag spin (3B71), C0/0B4E (3B76), the location copies (3B79, 3B85) and the
     // reboot (3B91). Here the stores are made, the visit parks on the op, and the host performs the rest at the vblank
-    // (field.c, 'THE DF/E1 REBOOT'). field_op_e0_fadechange.md.
+    // (the host, 'THE DF/E1 REBOOT'). field_op_e0_fadechange.md.
     if (sc->rebootReq) return 1;                    // (a dead main loop never gets back here: no second staging)
     if (op == FOP_CHANGE_LOCATION_NOW_NO_RAMP) setRam8(sc->mem, MR_FIELD_LOAD_RAMP_SKIP, 1);  // 3B98 LDA #01 / 3B9A STA $1E
     int word = B[addr + 1] | (B[addr + 2] << 8);
@@ -1468,7 +1468,7 @@ void CtSceneGetParty(const CtScene* sc, int* a, int* b, int* c) {
 
 // Location song carry ($7E29AE and the $1E00-$1E03 staging; C0/1B53, disasm/notes/audio_commands.md sec. 7).
 // The loader runs C0/092B -> 1B53 (song) -> 0960 (map, script), so the song is set before the scene's init,
-// and an init op 0xEA overrides it. field.c computes the song from the $F6 record before CtSceneCreate,
+// and an init op 0xEA overrides it. The host computes the song from the $F6 record before CtSceneCreate,
 // which writes it ahead of the init pass. -1 = the location declines (record bit 7, C0/1B7D BMI) or no ROM.
 static int g_carrySong = -1;
 void CtSceneSetCarrySong(int song) { g_carrySong = song; }
@@ -1710,7 +1710,7 @@ CtScene* CtSceneCreateIn(CtWram* w, const uint8_t* raw0, int rawLen, const uint8
   for (int o = 0; o < sc->nobj; o++)
     setRam8(sc->mem, FV_OBJ_VISIBLE + (uint32_t)o * 2,
        sc->actors[o].draw == 0 ? 0x01 : (sc->actors[o].draw == 2 ? 0x80 : 0x00));
-  // No palette sweep here: C0/B0E6 needs the camera. field.c runs it on entry (CtScenePalSweepEntry).
+  // No palette sweep here: C0/B0E6 needs the camera. The host runs it on entry (CtScenePalSweepEntry).
   return sc;
 }
 
@@ -1871,12 +1871,12 @@ void CtSceneTick(CtScene* sc) {
       ctXferReorigin(sc, 0);                                                 // 261B JSR C0/74D4
       ctXferUpload(sc->mem->s, FR_TILEMAP_VRAM_ADDR);                                      // (2625 C0/EC60: the NMI's $46 = 1 arm)
       setRam8(sc->mem, FR_NMI_TILEMAP_JOB, 0x01);                            // 2621 LDA #01 / STA $46 (D = $0100)
-      // (263D `LDA #80 / STA $00010F` comes after the waits: the host writes it on the last one, field.c e5FieldWaits)
+      // (263D `LDA #80 / STA $00010F` comes after the waits: the host writes it on the last one, the host e5FieldWaits)
       sc->seqReq = 0x85; sc->seqHas = 1;                                     // 2649 LDA #85 / JML C3:0000
     }
     ct21E1Entry(sc, st39);
     // C0/00B4 JSR C0/274D: the caption requests in $0154 bits 2/3/4 and, with none of them, bit 5's C0/2758: a chest's box
-    // closed (`$29 = 0D`) when its tile $015D/$015E (field.c's probe, C0/1E52) leaves the camera (move.c CtVmCaption274D).
+    // closed (`$29 = 0D`) when its tile $015D/$015E (the host's probe, C0/1E52) leaves the camera (move.c CtVmCaption274D).
     CtVmCaption274D(sc->mem->s, gRomImg, (int)gRomImgLen);
   }
   if (sc->sndFrozenTick) return;                        // the song-upload freeze: no queue-build, no runner, no legs
@@ -2374,7 +2374,7 @@ void CtSceneActor(const CtScene* sc, int obj, int* placed, int* sprite, int* x, 
   *placed = a->defined && !a->dead && a->hasPos
             && ram8((Mem*)sc->mem, FV_OBJ_ACTIVE + (uint32_t)obj * 2) != 0;
   // The ROM's gate has no palette-op term: C0/A88D, C0/B127 and the OAM drain C0/CAD9 test only $1100,X bit 7,
-  // $1A81,X in 1..7F and the camera window. A colour-gated swirl is hidden by the PPU window (field.c's iris
+  // $1A81,X in 1..7F and the camera window. A colour-gated swirl is hidden by the PPU window (the host's iris
   // clip, keyed on CtSceneActorColorGated).
   *sprite = a->sprite; *x = a->hasPos ? (int)vmPosX(sc, obj) : 0; *y = a->hasPos ? (int)vmPosY(sc, obj) : 0; *facing = a->facing;
   if (g_leadHeld == obj + 1) { *x = (int)g_leadHeldX; *y = (int)g_leadHeldY; }   // (where the host has him)
@@ -2407,7 +2407,7 @@ int CtSceneActorPalBlob(const CtScene* sc, int obj, int* start, uint16_t* bgr) {
 int CtSceneActorColorGated(const CtScene* sc, int obj) {   // 1 = an op 0x88 colour-gated sprite
   return (obj >= 0 && obj < sc->nobj) ? sc->actors[obj].colorGated : 0;
 }
-// Write an actor's live position. field.c calls this every free-control frame for the lead so the VM
+// Write an actor's live position. The host calls this every free-control frame for the lead so the VM
 // object tracks the input-driven player and a later script that drives it starts from there.
 void CtSceneSetActorPos(CtScene* sc, int obj, int x, int y) {
   if (obj < 0 || obj >= sc->nobj) return;
@@ -2953,7 +2953,7 @@ int CtSceneActorAnim(const CtScene* sc, int i, int* mode, int* index, int* il, i
 
 // The move-anim selector (C0/5614 -> C0/5654-569C) rewrites the lead PC's $1680 anim mode every frame while the
 // player has control (idle 0, walk 1, run 6), so a shape a script set on the lead (op 0xAC, $1680 = $FF) does not
-// survive once control returns. field.c calls this each free-roam frame so the VM actor tracks the controller.
+// survive once control returns. The host calls this each free-roam frame so the VM actor tracks the controller.
 void CtSceneSetActorAnim(CtScene* sc, int i, int mode, int index) {
   if (i < 0 || i >= sc->nobj) return;
   CtVmActor* a = &sc->actors[i];
@@ -3017,7 +3017,7 @@ void CtSceneArrivalPriorities(CtScene* sc, int onMap, uint8_t z6a, uint8_t p6e, 
   x = ram8(m, FV_PARTY_MEMBER2); setRam8(m, FV_OBJ_PRIO + x, p6f); setRam8(m, FV_OBJ_PRIO + 1 + x, p6f);
   x = ram8(m, FV_PARTY_MEMBER3); setRam8(m, FV_OBJ_PRIO + x, p6f); setRam8(m, FV_OBJ_PRIO + 1 + x, p6f);
 }
-// The $7E image (64 KB); with CtSceneMemGlb, the globals page ($7F0000, 0x200). The battle transfer (field.c,
+// The $7E image (64 KB); with CtSceneMemGlb, the globals page ($7F0000, 0x200). The battle transfer (the host,
 // C0/1770-18D6) and battle.c operate on them directly. NULL-safe: the overworld holds a NULL scene.
 uint8_t* CtSceneMem7E(CtScene* sc) { return sc ? sc->mem->s : NULL; }
 // C0/56D4 again, as C0/0304's tail runs it after a battle: the script image back at $7F:2000 (the battle entry's

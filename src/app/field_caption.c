@@ -1,5 +1,5 @@
 // The caption plane (field_caption.h): BG3 drawn from the VRAM image the endings' staff roll and the story's captions
-// write through WRAM. Moved out of field.c unchanged (docs/ROADMAP.md D8).
+// write through WRAM.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

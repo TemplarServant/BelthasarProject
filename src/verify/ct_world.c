@@ -165,7 +165,7 @@ int main(int argc, char** argv) {
         int ep = (CtWorldProp(wram, cx - 1, cy - 1) & CtWorldProp(wram, cx, cy - 1) & 4) != 0;
         entryLatch = ep ? CtWorldEntryScan(wram, LEAD_X, LEAD_Y) : 0xFFFF;
       }
-      int aPress = selftest ? (frame == 110) : SDL_GetKeyboardState(NULL)[SDL_SCANCODE_Z];   // A = Z (field.c fieldKeyPad)
+      int aPress = selftest ? (frame == 110) : SDL_GetKeyboardState(NULL)[SDL_SCANCODE_Z];   // A = Z (field_pad.c fieldKeyPad)
       if (aPress && entryLatch != 0xFFFF) {         // A on an entry -> the $027C=3 transition (C2/35E5)
         CtWorldEntry e;
         CtWorldEntryDecode(wram, entryLatch, &e);
@@ -193,7 +193,7 @@ int main(int argc, char** argv) {
         uint8_t rr = 0, gg = 0, bb = 0;
         for (int bg = 1; bg >= 0; bg--) {           // BG2 first (base), BG1 over
           uint16_t hofs = bg == 0 ? CtWorldScrollAt(wram, 0x20) : CtWorldScrollAt(wram, 0x22), vofs = bg == 0 ? CtWorldScrollAt(wram, 0x26) : CtWorldScrollAt(wram, 0x28);
-          int wx = (hofs + x), wy = (vofs + y + 1);   // BG line `vScroll + row + 1` (OW_BG_VLINE, src/app/field.c)
+          int wx = (hofs + x), wy = (vofs + y + 1);   // BG line `vScroll + row + 1` (OW_BG_VLINE, the host)
           int col = (wx >> 3) & 0x3F, row = (wy >> 3) & 0x1F;
           uint16_t chip = stm.tilemap[bg][(col & 0x1F) + ((col & 0x20) << 5) + row * 0x20];
           int t = chip & 0x3FF, pb = ((chip >> 10) & 7) * 16;

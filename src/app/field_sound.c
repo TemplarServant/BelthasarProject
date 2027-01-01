@@ -1,6 +1,6 @@
-// field_sound.c - field.c's sound hooks: the location song's post (C0/1B53), the field's and a fight's sound posts and
+// field_sound.c - the host's sound hooks: the location song's post (C0/1B53), the field's and a fight's sound posts and
 // their SPC time, the cold init, the load's sound sink, the CT_LITTAPE / CT_CLKTAPE tapes, a stage's opening lead, the
-// race's sound hooks and a native stage's opening priced whole. Moved out of field.c unchanged (docs/ROADMAP.md D8).
+// race's sound hooks and a native stage's opening priced whole.
 #include "SDL.h"
 #include <stdio.h>
 #include <stdlib.h>

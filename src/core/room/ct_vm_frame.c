@@ -50,7 +50,7 @@ void tbMachineTick(CtScene* sc) {
   // $0131 is the line cursor. Its writers are these handlers (1FB9 STZ, 1FC2 INC, 1FEE STZ) and the typewriter's head
   // (tbLineStep: here at 1FC5's JSR C0/2126, the host's typewriter otherwise). $0136 is the NMI's upload request (C0/EB79
   // -> C0/6ECB copies the line buffer into window line $0131 while it is non-zero): 1FBB = 1, 1FF2 = 0 here, 21A3 = 1
-  // in the host's typewriter, 21DC = $81 in CtSceneTextboxRevealDone, and the NMI's own EB7F STZ (field.c).
+  // in the host's typewriter, 21DC = $81 in CtSceneTextboxRevealDone, and the NMI's own EB7F STZ (the host).
   if (st == 8 && sc->tbPageArmed) {
     // the host's press turned the page this frame: the ROM's 2086 `LDA #08 / STA $29 / RTL` ends the machine's frame,
     // so 1FB4 (the clear, $0131 = 0) belongs to the next frame.
@@ -146,7 +146,7 @@ void ctObjSlotFrame(CtScene* sc) {
 
 // C0/00EB, one wait of the field's return from a battle: `JSR C0/881E / JSR C0/00DE / BRL C0/EC60`, i.e. the
 // camera tail, then C0/00DE (`JSL FD/C2C1`, which builds a HDMA table set and flips $0153 bit 0, and `JSL FD/FFF7`
-// -> FD/E39C), then the NMI wait. C0/0304 makes four of them and C0/18C1's tail a fifth (field.c); each is one
+// -> FD/E39C), then the NMI wait. C0/0304 makes four of them and C0/18C1's tail a fifth (the host); each is one
 // frame of the return, the first on the ack's own frame.
 void CtSceneReturnWaitFrame(CtScene* sc) {
   if (!sc) return;

@@ -1,5 +1,4 @@
-// The field's sprites (field_sprite.h): animation player, sprite plot, drawSprite and the OAM pass. Moved out of
-// field.c unchanged (docs/ROADMAP.md D8).
+// The field's sprites (field_sprite.h): animation player, sprite plot, drawSprite and the OAM pass.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

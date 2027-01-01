@@ -1,6 +1,6 @@
 // field_main.h - field.c main()'s state (FieldMain): the locals its setup and its frame loop share, in one struct so
 // the loop's blocks can be functions over it and live in other files (docs/ROADMAP.md D8). Private to the Belthasar
-// program; field.c and the field_*.c files it was split into include it after their other headers.
+// program; the host and the field_*.c files it was split into include it after their other headers.
 #ifndef CT_FIELD_MAIN_H
 #define CT_FIELD_MAIN_H
 #include "present.h"   // CtPresentConfig
@@ -348,7 +348,7 @@ typedef struct FieldMain {
   int tbSlotPos[4], tbSlotN[4];
 } FieldMain;
 
-// main()'s C0/011B save block (mSave) (field.c).
+// main()'s C0/011B save block (mSave) (the host).
 typedef struct {                         // the C0/011B save block, mirrored on the live values:
   int valid;                     //   $0102-4 lead tile/facing (written into the $7E image),
   double px, py;                 //   the player's own position ($7F1D09/0F/15, the three slots' position words

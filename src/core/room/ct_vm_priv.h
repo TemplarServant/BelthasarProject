@@ -98,7 +98,7 @@ struct CtScene {
                                               // run_tasks (as the ROM's walk blocks on $7F03FC every frame),
                                               // so a follower stops the moment it enters the target tile.
   // The camera (field_camera_unification.md part G): the VM keeps the DP=$1D00 scroll every frame via CtSceneCameraTick
-  // (99DE gate -> 91AC seek/auto -> 93E1 commit). This frame's input from field.c (CtSceneCameraInput): camReqX/Y = the
+  // (99DE gate -> 91AC seek/auto -> 93E1 commit). This frame's input from the host (CtSceneCameraInput): camReqX/Y = the
   // post-collision scroll request (881E's $1D2E/$1D30), camLeadX/Y = the lead's foot position before the host moves it.
   int camReqX, camReqY, camLeadX, camLeadY, camHaveLead;
   int camAutoWarned;                          // one-shot log guard for the dormant $01BC auto-scroll (open)

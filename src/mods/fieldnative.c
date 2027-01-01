@@ -169,7 +169,7 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
     for (int i = 0; i < w * CT_MOT_H; i++)
       if (world[i] & CT_MOT_UNDER) for (int z = 0; z < 3; z++) mar[i * 3 + z] = dimc(under[i * 3 + z], bright);
   }
-  // a still backdrop (field.c fieldWideStill): held to the picture -- its layer column at the view's column 0 (stillK) shown
+  // a still backdrop (the host fieldWideStill): held to the picture -- its layer column at the view's column 0 (stillK) shown
   // at the picture's middle 256 (from stillA), in 1/k pixels -- and mirrored past them
   long stillK[6], stillA[6]; int still[6];
   for (int i = 0; i < 6; i++) {
@@ -386,10 +386,10 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
         if (!iris && !noBg3 && mtFull < 0 && fx->capOpq[0][ci]) memcpy(c, fx->capRgb[0] + ci * 3, 3);
       }
       // a sprite, unless the priority-1 foreground (BG1 / BG2) is here and the pixel is not in front of it -- and, with
-      // OBJ on the main screen, never over BG3's priority-1 pixel there, which is above every OBJ (BGMODE 09; field.c's
+      // OBJ on the main screen, never over BG3's priority-1 pixel there, which is above every OBJ (BGMODE 09; the host's
       // foreground pass). With OBJ on the sub screen alone the recorded pixel is already the mix the frame drew.
       // Outside a colour window a sprite of the sub screen does not show at all, nor where BG3's window left the main screen
-      // its backdrop alone and that takes no math (field.c, C0/2589's disc).
+      // its backdrop alone and that takes no math (the host, C0/2589's disc).
       const int bare = noBg3 && !L->objMain && !mc && !(fx->colMath & 0x20);
       int sprPal = 0xFF, capFront = 0, part = 0, spr = 0;   // (part: a pixel of other art that lets some of the map show)
       if (spf1 && !bare && !(L->objMain && (mT & BL3) && cv[5]) && !(colOut && !L->objMain)) {

@@ -8,7 +8,7 @@
 #include "lead_collide.h"
 
 #define CT_NL "\n"      /* one place for the trace newline */
-// The scene state (rebuilt on a door transition; field.c owns it).
+// The scene state (rebuilt on a door transition; the host owns it).
 typedef struct {
   uint8_t* base; int W, H;
   void* sd;                       // mutable scene handle (scripted tile copies re-bake from it)

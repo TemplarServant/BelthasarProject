@@ -1,6 +1,6 @@
 // battle_draw.c - the battle's picture: the HUD strip, the combatants (the stance, the pose engines, the enemies'
 // sheets), the effects' sprites, the popups, the results box and the target hand, drawn over the picture the host's
-// compositor made (field_canvas.h). The battle's logic is battle.c; the host (field.c) calls these through
+// compositor made (field_canvas.h). The battle's logic is battle.c; the host calls these through
 // battle_draw.h on the frames a fight is on screen.
 #include <stdio.h>
 #include <stdlib.h>
