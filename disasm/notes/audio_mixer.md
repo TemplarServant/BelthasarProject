@@ -143,7 +143,7 @@ snes/dsp.c). Binary, little-endian: `CTMX`, u32 version 1, then records:
 | `R` | varint, reg, value: an S-DSP register read and the value the SPC got |
 | `H` | u32 n, u32 FNV-1a: the next n samples the live DSP made (4096 a record) |
 
-**The replay** (`ct.exe --mixreplay <file>`, src/sound/mixer_replay.c). Each segment: the vendored `Dsp` is loaded from
+**The replay** (`ct.exe --mixreplay <file>`, src/verify/mixer_replay.c). Each segment: the vendored `Dsp` is loaded from
 the state, the mixer is filled field for field from it (`mixerFromDsp`), each gets its own copy of the RAM. The S-DSP
 makes a sample at every APU cycle divisible by 32, and `apu.c`'s `apu_cycle` runs before the access that carries a write
 or a read, so an event at cycle W lands after the samples of the cycles before W: the replay renders

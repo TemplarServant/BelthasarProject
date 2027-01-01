@@ -447,6 +447,9 @@ who may act in a frame (the gates of `field.c`'s loop, step 9) and the gate warp
 Step 7: the frames a load takes are `src/core/load_clock.c`'s, a fight's end `src/core/battle/fight_end.c`'s, the conversions between cycles
 and frames `src/core/timing_rule.c`'s; whether a run keeps the cartridge's timing is asked of `src/app/host_clock.c` alone. What the
 sound processor itself costs stays with the audio (`src/audio/audio.c`).
+Step 8: the released program is made of the game alone. The emulator stands behind two headers (`src/sound/reference.h`, `src/app/field_lock.h`);
+the checks' build links it there (`CT_REFERENCE`), the released one, Android's and the Switch's link `src/app/no_reference.c`. No file of the
+game includes `snes/` or `src/verify`, and `tools/layer_check.py` accepts no exception any more.
 
 The packs go between: sound effects and the exports after 4, texts after 10, the techs' art after 11.
 

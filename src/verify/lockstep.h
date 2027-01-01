@@ -1,4 +1,4 @@
-// sound/lockstep.h -- the sound machine in C (sound/machine.h) run beside the original on the vendored SPC700 and S-DSP,
+// verify/lockstep.h -- the sound machine in C (sound/machine.h) run beside the original on the vendored SPC700 and S-DSP,
 // instruction by instruction.
 //
 // CT_AUDIO_SPC=lockstep on Belthasar or ct.exe (src/audio/audio.c): every CtAudio runs both, with the same calls from the host

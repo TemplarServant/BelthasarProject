@@ -345,9 +345,13 @@ def main(argv):
     # CT_DATAFREE=1: Belthasar without the generated tables compiled in; it loads them from the pack made from the
     # player's ROM (ct_tables.dat, docs/ROM.md). Passed both ways so the cache follows the environment.
     datafree = os.environ.get("CT_DATAFREE", "") not in ("", "0")
+    # CT_REFERENCE: the emulator linked beside the game, for the checks. On, but for the data-free build, which is the one
+    # released; CT_REFERENCE=1 CT_DATAFREE=1 is its twin for the route (docs/INFRA.md).
+    reference = os.environ.get("CT_REFERENCE", "0" if datafree else "1") not in ("", "0")
     cfg = [cmake, "-S", ROOT, "-B", BUILD, "-G", "Ninja",
            "-DCMAKE_MAKE_PROGRAM=" + ninja, "-DCMAKE_BUILD_TYPE=" + btype,
            "-DCT_DATAFREE=" + ("ON" if datafree else "OFF"),
+           "-DCT_REFERENCE=" + ("ON" if reference else "OFF"),
            # CT_COVERAGE=1: the coverage tree tools/covmap.py builds (CMakeLists.txt). Passed both ways, as CT_DATAFREE.
            "-DCT_COVERAGE=" + ("ON" if os.environ.get("CT_COVERAGE", "") not in ("", "0") else "OFF")]
     request_cmake_sources()

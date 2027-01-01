@@ -23,7 +23,7 @@ add_subdirectory(${SDL2_SRC_DIR} ${CMAKE_CURRENT_BINARY_DIR}/SDL2)
 # the tables inside the player's ct_assets.dat -- so an APK built from the shapes (tools/gen/shapes.py) holds no byte
 # of the game and is the one the release ships.
 add_library(main SHARED ${CT_FIELD_SRC} src/platform/android.c src/platform/player_files.c src/assets/datapack.c src/tables/tables_storage.c)
-target_include_directories(main PRIVATE ${CT_INC} ${SDL2_SRC_DIR}/include snes)
+target_include_directories(main PRIVATE ${CT_INC} ${SDL2_SRC_DIR}/include)
 target_compile_definitions(main PRIVATE CT_DATAFREE)
 target_compile_options(main PRIVATE -O2 -Wno-everything)
 target_compile_definitions(main PRIVATE CT_XLAT_NO_GWARP)   # the gate warp is native (src/core/stages/seq_gwarp.c)

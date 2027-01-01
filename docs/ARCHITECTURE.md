@@ -19,7 +19,7 @@ The Android app builds the same sources as `Belthasar` into `libmain.so` (`andro
 | Program | Sources | What it is |
 |---|---|---|
 | `ct.exe` | `src/verify/main.c` + `src/verify/harness_*.c` + the engine + `snes/*.c` | **The oracle harness.** Headless. It loads your ROM into the vendored LakeSnes core (the *oracle*) and runs the original game next to the C engine: lockstep differentials (`--vmdiff`), the 512-scene check (`--vm`), micro-execution sweeps of single ROM routines (`--sweep*`), RAM probes (`--peek`, `--monitor`, `--read`, `--followvm`), savestates. Always built; needs no SDL. |
-| `Belthasar.exe` | `src/app/field.c`, `src/app/field_modes.c` + the engine + the frontend + `snes/*.c` | **The game.** SDL2. Boots like the cartridge (`--boot`), runs the field, battles, menus, overworld, title and attract, plays the sound, and carries the F1 overlay and the mods. Its many headless flags (`--selftest`, `--battletest`, `--menutest`, `--walkscript`, ...) are what most regression checks drive. It links the LakeSnes core for two things only: the reference SPC700/DSP (`CT_AUDIO_SPC=ref`; the game plays the sound machine in C) and `CT_FIELDLOCK` (the oracle running inside the game for live comparison). It runs no translated program. |
+| `Belthasar.exe` | `src/app/field.c`, `src/app/field_modes.c` + the engine + the frontend | **The game.** SDL2. Boots like the cartridge (`--boot`), runs the field, battles, menus, overworld, title and attract, plays the sound, and carries the F1 overlay and the mods. Its many headless flags (`--selftest`, `--battletest`, `--menutest`, `--walkscript`, ...) are what most regression checks drive. The released program holds no emulator. The one the checks run does (`CT_REFERENCE`, `CMakeLists.txt`): `src/verify` and `snes/*.c` beside the game, for the reference SPC700/DSP (`CT_AUDIO_SPC=ref`), the states a check starts from (`CT_AUDIO_SEEDSTATE`) and the oracle running next to it (`CT_FIELDLOCK`). It runs no translated program. |
 | `ct_world.exe` | `src/verify/ct_world.c`, `src/core/world/world.c` | An overworld viewer: walks the lead over the world map with the C mover and camera. A development tool. |
 | `ct_viewer.exe` | `src/verify/viewer.c`, `src/render/scene.c` | A field-scene browser over `ct_assets.dat` (`--datonly`) or the ROM. A development tool. |
 
@@ -97,6 +97,7 @@ says beside the name what it does and where the cartridge keeps it.
 | `ct_vm.c` | The live field event-script VM and its scheduler, the textbox and naming machines, and `CtWram` (the engine's `$7E`/`$7F` work RAM). |
 | `ct_vm_window.c` | The field's window effects out of `ct_vm.c`: the window wipe (ops `FF 92`-`95`), the iris (C0/21E1 entries 1-2, C3/0077's circle), the colour-window circle (4-5), the fixed circles (7-A) and the quad window (6/0E, C3/0EFA). `ct_vm_priv.h` is the private model the `ct_vm*.c` files share (`Mem`, `r8`/`w8`, `struct CtScene`). |
 | `ct_vm_follow.c` | The party followers out of `ct_vm.c`: the ROM's velocity ring (C0/A26B's conga, the followers' anim arm C0/9F17, the inline follower pass). |
+| `ct_vm_seed.c` | The script machine taken up from a WRAM image (`--loadwram`, a seed state), and where an object's script stands. |
 | `ct_vm_camera.c` | The field camera out of `ct_vm.c`: the seek C0/91AC, the commit C0/93E1, the gate C0/99DE, the entry's camera law C0/7506 and the layers' scroll (C0/74AC's half window, the parallax decode, the published counters). |
 | `ct_vm_textbox.c` | The textbox unpark out of `ct_vm.c`: the box machine's own `$0129` (C0/1F87's arms after a box opens, the reveal, the A press, the close), field_textbox_unpark.md. |
 | `ct_vm_objload.c` | The OBJ palette allocator (C0/7170 / C0/734C) and the object loaders' WRAM mirrors (NPC, PC, monster; the PC slot and follower arms; the op bodies' C-field mirrors `vmObjByteOp` / `vmPlaceOp` / `vmFadeOp`) out of `ct_vm.c`. |
@@ -235,9 +236,9 @@ says beside the name what it does and where the cartridge keeps it.
 
 | File | Role |
 |---|---|
-| `audio.c` | The sound system: the bank `$C7` driver upload, the song loader, the command channel, and pricing of each transfer on SPC time. It drives the sound machine in C (`sound/`); `CT_AUDIO_SPC=ref` runs the vendored SPC700/DSP instead. |
+| `audio.c` | The sound system: the bank `$C7` driver upload, the song loader, the command channel, and pricing of each transfer on SPC time. It drives the sound machine in C (`sound/`); `CT_AUDIO_SPC=ref` runs the vendored SPC700/DSP instead, in a program that has it. |
 | `effect_takes.c` | Each of the game's sound effects played alone, from its first sample to its last, for who writes them out. |
-| `sound/*.c` | The sound processor in C: `driver.c` (the SPC700 program, routine by routine), `machine.c` (its clock, timers, ports and S-DSP), `mixer.c` (the S-DSP, sample-exact against `snes/dsp.c`), `timing.c` (the cost table's asset), `coro.c`; `keep_music.c`, a mod: the song on a machine of its own, so that a sound effect takes no voice from it; the references and tests `lockstep.c`, `fuzz.c`, `keep_check.c`, `mixer_replay.c`, `mixer_dsp.c`, `timing_build.c`. |
+| `sound/*.c` | The sound processor in C: `driver.c` (the SPC700 program, routine by routine), `machine.c` (its clock, timers, ports and S-DSP), `mixer.c` (the S-DSP, sample-exact against `snes/dsp.c`), `timing.c` (the cost table's asset), `coro.c`; `keep_music.c`, a mod: the song on a machine of its own, so that a sound effect takes no voice from it; `reference.h`, the vendored core behind it where the program has one. |
 
 ### `src/mods`: the player's options that go past the cartridge
 
@@ -295,7 +296,7 @@ says beside the name what it does and where the cartridge keeps it.
 | `field_battle.c` | The host's side of a fight: it takes the room's request (`fieldBattleConsumer`, over `fight_entry.c`) and runs a headless one, with the CT_BATTLESHOT_AT / _ON shot. |
 | `field_pad.c` | The field host's controller: the pad word (LakeSnes serial order), the keyboard, controller and touch screen as a pad under the player's bindings and the lockstep's input word (the pad latch is `src/core/room/pad_latch.c`'s), moved out of `field.c` unchanged. |
 | `field_snapshot.c` | The player's snapshot, F5 and F9: the scene's state file and the field's VRAM image. |
-| `field_lock.c` | The lockstep oracle inside Belthasar (CT_FIELDLOCK): its set-up, one oracle frame per engine frame with the CT_PROJECT comparisons and the verdict, plus a seed state's VRAM and SPC, moved out of `field.c` unchanged. |
+| `field_lock.h`, `no_reference.c` | What the game calls of the emulator beside it (`src/verify/field_lockstep.c`), and the released program's answer: there is none. `no_reference.c` is the same for the sound's reference (`src/sound/reference.h`). |
 | `field_menu.c` | The X menu's phase 2 in the field host: the mode-1 shell frame and the open screen's draw (the input is `src/core/menu/menu_input.c`'s, the frame's own steps `menu_run.c`'s); `field_main.h` holds `FieldMain`, main()'s state, which they take. |
 | `field_setup.c` | field.c main()'s setup: the option loop (`fieldParseArgs`), the asset and ROM-table reads, the seeds, the story flags, the audio and the window, the frame loop's starting state (`fieldStateInit`) and the probe modes, moved out of `field.c` unchanged. |
 | `field_tests.c` | field.c main()'s frame-loop blocks for the test drives: the --battletest end, the --menutest frame, the sprite test, the WRAM render and the overworld bootstrap, moved out of `field.c` unchanged. |
@@ -343,8 +344,11 @@ says beside the name what it does and where the cartridge keeps it.
 | `harness_drive.c` | Timed pad scripts that drive the oracle from power-on (for example, to Crono's bedroom). |
 | `ct_cpu_infra.c` | The comparison core: loads the ROM into the oracle (`CtOracleCreate`), snapshots, verification, micro-execution of single routines. |
 | `ct_lake_state.c` | The `CTLS` savestate container (magic, length, CRC-32) around LakeSnes's state stream. |
-| `ct_vm_bridge.c` | The WRAM bridge of the lockstep oracle differential (`--vmdiff`) out of `ct_vm.c`: the scene <-> 128 KB image sync, the write mask (`gWm*`) and its byte compare. |
-| `seq_xlat.c`, `seq_ppu.c` | `ct.exe`'s references: a `src/xlat/*.c` program run over the vendored 65816, DMA and PPU (`--xlatcmp`), and a stage's picture on the vendored PPU (`--seqppucmp`). `CMakeLists.txt`'s `CT_FIELD_SRC` compiles both into `Belthasar` too, where nothing calls them. |
+| `ct_vm_bridge.c` | The WRAM bridge of the lockstep oracle differential (`--vmdiff`) out of `ct_vm.c`: the scene <-> 128 KB image sync, the write mask (`gWm*`) and its byte compare. What the game itself takes from an image is `src/core/room/ct_vm_seed.c`'s. |
+| `field_lockstep.c`, `field_mapbuild_test.c` | The oracle inside Belthasar (`CT_FIELDLOCK`: one oracle frame per engine frame, the `CT_PROJECT` comparisons, the verdict), a seed state's VRAM and sound processor, and `--mapbuildtest`. |
+| `sound_reference.c`, `lockstep.c`, `timing_build.c`, `mixer_dsp.c` | The vendored SPC700/DSP behind `src/sound/reference.h`: run, compared with the sound machine cycle by cycle, timed for its cost table, and its mixer's state as the native one's. |
+| `sound_fuzz.c`, `keep_check.c`, `mixer_replay.c` | `ct.exe`'s sound checks: the driver's fuzz, the kept music's, the mixer's replays. |
+| `seq_xlat.c`, `seq_ppu.c` | `ct.exe`'s references: a `src/xlat/*.c` program run over the vendored 65816, DMA and PPU (`--xlatcmp`), and a stage's picture on the vendored PPU (`--seqppucmp`). |
 | `ct_shadow.c` | `ct.exe --shadow`: routine-level validation against the oracle ([SHADOW_PROPOSAL.md](SHADOW_PROPOSAL.md)). |
 | `ct_world.c` | `ct_world.exe`. |
 | `viewer.c` | `ct_viewer.exe`. |

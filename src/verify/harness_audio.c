@@ -348,7 +348,7 @@ int runSongLoad(const char* romPath, const char* songSpec, const char* statePath
 
 #ifndef CT_ORACLE_ONLY   // modes main() dispatches only outside the oracle build (see main)
 // --mixreplay <capture>: the native mixer (src/sound/mixer.c) against the vendored S-DSP, sample for sample, over a
-// CT_MIXER_CAPTURE of a real run (src/sound/mixer_replay.c; tools/mixer_replay.py).
+// CT_MIXER_CAPTURE of a real run (src/verify/mixer_replay.c; tools/mixer_replay.py).
 int runMixReplay(int argc, char** argv) {
   extern int CtMixerReplayMain(const char* path); return CtMixerReplayMain(argv[2]);
 }
@@ -360,7 +360,7 @@ int runMixFuzz(int argc, char** argv) {
 }
 
 // --snddrvfuzz <actions> [seed] (with CT_AUDIO_SPC=lockstep): the sound machine in C against the original on a
-// constructed command stream (src/sound/fuzz.c); the lockstep's report is the verdict.
+// constructed command stream (src/verify/sound_fuzz.c); the lockstep's report is the verdict.
 int runSndDrvFuzz(int argc, char** argv) {
   extern int CtSndFuzz(const uint8_t* rom, long romLen, long actions, uint32_t seed);
   long rl = 0; const uint8_t* rom = CtRomImage(&rl);
@@ -368,7 +368,7 @@ int runSndDrvFuzz(int argc, char** argv) {
 }
 
 // --snddrvsongs <cmd> <id|id+id...>... (with CT_AUDIO_SPC=lockstep): the game's song loader called directly on a fresh
-// CtAudio per argument, each load's ARAM against its ROM blocks and the driver playing it (src/sound/fuzz.c).
+// CtAudio per argument, each load's ARAM against its ROM blocks and the driver playing it (src/verify/sound_fuzz.c).
 int runSndDrvSongs(int argc, char** argv) {
   extern int CtSndSongs(const uint8_t* rom, long romLen, uint8_t cmd, int nspec, char** spec);
   long rl = 0; const uint8_t* rom = CtRomImage(&rl);
@@ -376,7 +376,7 @@ int runSndDrvSongs(int argc, char** argv) {
 }
 
 // --keepmusic song|effects|over|play ... (with CT_AUDIO_SPC=machine): the mod "the music keeps its voices" against the console's
-// machine without it, sample for sample (src/sound/keep_check.c).
+// machine without it, sample for sample (src/verify/keep_check.c).
 int runKeepMusic(int argc, char** argv) {
   extern int CtKeepMusicCheck(const uint8_t* rom, long romLen, int argc, char** argv);
   long rl = 0; const uint8_t* rom = CtRomImage(&rl);

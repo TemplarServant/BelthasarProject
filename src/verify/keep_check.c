@@ -1,4 +1,4 @@
-// sound/keep_check.c -- `ct.exe --keepmusic`: the mod "the music keeps its voices" (sound/keep_music.h) against the
+// verify/keep_check.c -- `ct.exe --keepmusic`: the mod "the music keeps its voices" (sound/keep_music.h) against the
 // console's machine without it, sample for sample. No game: the game's own song loader and the ports.
 //
 //   ct.exe --keepmusic song <id> <frames> <from> <fxfrom> [seed=<n>] [save=<n>] [change=<id2>]

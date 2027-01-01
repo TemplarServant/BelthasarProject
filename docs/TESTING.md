@@ -1438,7 +1438,7 @@ one that says 1 has the mod, and turned on and off as the song plays the frames 
 three have both sound mods on, this one and the instant uploads: songs changed under effects play the notes of the songs with
 no effect, and the attract is the same game. The last loads a savestate's part of the mod with another version, another size
 and a bad answer: left out, the sound loads. The zeros, "no step lost", "as today" and "identical" are the verdict and never move; the counts move only with the generator
-(src/sound/keep_check.c) or the script.
+(src/verify/keep_check.c) or the script.
 
 ### effects-pack-sounds-as-the-game
 

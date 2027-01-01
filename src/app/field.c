@@ -1536,7 +1536,6 @@ void menuShellPrelude(uint8_t* m, const char* who) {
 // ---- scene state (rebuilt on a door transition) ----
 // (Field, the scene state: field_collide.h)
 
-extern int g_ctLogicalHoldApu;                   // snes/snes.c: the APU through a logical-frame hold
 // The F1 overlay, modal: draws the paused picture and the options until the player closes them; 1 = leave the game.
 static int fieldOptionsModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
   if (dev) SDL_PauseAudioDevice(dev, 1);
@@ -1803,9 +1802,6 @@ int main(int argc, char** argv) {
       return 2;
     } }
 #endif
-  // A player runs one frame of SPC per displayed frame, so a stage's holds do not run the APU (snes.c).
-  // CT_XLAT_HOLDAPU=1 keeps the oracle's way.
-  g_ctLogicalHoldApu = getenv("CT_XLAT_HOLDAPU") ? 1 : 0;
   if (getenv("CT_ANIMENG_SELFCHECK")) return ctAnimengSelfcheck();   // pose-engine gather vs the retired bake
   if (getenv("CT_ENEMY_STAGE_SELFCHECK")) return ctEnemyStageSelfcheck();   // ROM-driven pose staging vs oracle (O6)
   fm->datpath = NULL; fm->shot = NULL; fm->flagsPath = NULL;
@@ -1900,7 +1896,7 @@ int main(int argc, char** argv) {
   if (fm->camSeeded) fieldSeedVramTilemaps(&fm->f);             // the seed's tilemaps into the VRAM image (no fill ran)
   if (!fm->camSeeded && fm->f.vm) fieldFreshEntry(fm);   // fresh scene entry, no WRAM/state seed (D8: fieldFreshEntry)
   { const char* fl = getenv("CT_FIELDLOCK");            // the oracle lockstep, off unless asked
-    if (fl && fm->f.vm) { fieldLockInit(fl); CtVmWmaskResetW(fieldWram(), g_lockOracle ? g_lockOracle->ram : NULL); }
+    if (fl && fm->f.vm) fieldLockInit(fl);
   }
 
   // CT_DUMPOBJROW: the object row for the oracle's fresh-load comparison, sampled after the location entry (the palette
@@ -1981,13 +1977,12 @@ int main(int argc, char** argv) {
   // (CtAudioSeedFromApu) or the harness names the state the image came from (CT_AUDIO_SEEDSTATE); otherwise it stays
   // silent. oracle_logical_frames.md.
   fm->wramSeeded = (fm->loadWramPath || fm->btWram || fm->loadStatePath) ? 1 : 0;
-  fm->seedSpc = g_lockOracle;
-  if (!fm->seedSpc && fm->wramSeeded && CtAudioRuleOn()) { const char* sp = getenv("CT_AUDIO_SEEDSTATE"); if (sp && *sp) fm->seedSpc = fieldSeedStateLoad(sp); }
+  fm->seedSpc = fieldSeedState(fm->wramSeeded && CtAudioRuleOn() ? getenv("CT_AUDIO_SEEDSTATE") : NULL);
   // TEST SURFACE: a WRAM seed carries no VRAM, and the OAM pass draws its
   // sprites' tiles from it. The state the harness names for the SPC holds the PPU's: its VRAM into the field's image,
   // unless the harness gave one itself (CT_SEED_VRAM). No word is marked known (the BG's picture is unchanged).
-  if (fm->seedSpc && fm->wramSeeded && !getenv("CT_SEED_VRAM") && fm->seedSpc->ppu) {
-    memcpy(g_fieldVram, fm->seedSpc->ppu->vram, sizeof g_fieldVram); fieldCharsKnown(1);
+  if (fm->seedSpc && fm->wramSeeded && !getenv("CT_SEED_VRAM") && fieldSeedStateVram(g_fieldVram)) {
+    fieldCharsKnown(1);
     fprintf(stderr, "[seedstate] VRAM from the state (the OAM renderer)\n");
   }
   fm->ruleSpc = CtAudioRuleOn() && !getenv("CT_NOAUDIO") && (!fm->wramSeeded || fm->seedSpc);

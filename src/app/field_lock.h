@@ -1,19 +1,20 @@
-// field_lock.h - the lockstep oracle inside Belthasar (field_lock.c, CT_FIELDLOCK): the oracle's set-up, one oracle
-// frame per engine frame with the CT_PROJECT comparisons and the verdict, plus a seed
-// state's VRAM and SPC (CT_SEED_VRAM, CT_AUDIO_SEEDSTATE). Private to the Belthasar program.
+// field_lock.h - the cartridge beside the game, for the checks: the lockstep oracle (CT_FIELDLOCK), one oracle frame per engine
+// frame with the CT_PROJECT comparisons and the verdict, and a seed state's VRAM and sound processor (CT_SEED_VRAM,
+// CT_AUDIO_SEEDSTATE). In src/verify/field_lockstep.c; a program made without the emulator has none of it (no_reference.c).
 #ifndef CT_FIELD_LOCK_H
 #define CT_FIELD_LOCK_H
 #include <stdint.h>
-#include "scene.h"
-#include "snes.h"
-#include "vram_image.h"
 
-extern Snes* g_lockOracle;             // the oracle running beside the port (NULL: no CT_FIELDLOCK)
-extern int   g_lockPrevX, g_lockPrevY; // the lead's previous-frame place, injected at the ROM's phase
+typedef struct FieldMain FieldMain;
+struct CtAudio;
 
 void fieldLockInit(const char* statePath);
-int fieldSeedVramFromEnv(const char* tag);
-Snes* fieldSeedStateLoad(const char* statePath);
-void fieldLockFrame(uint16_t ob, int frameNo, int tframes, int inWorld, int owPx, int owPy);
+void fieldLockOracleFrame(FieldMain* fm);      // the oracle's frame, a room's
+void fieldLockWorldFrame(FieldMain* fm);       //   ...the world map's
 void fieldLockGrade(int frameNo);
+int  fieldSeedVramFromEnv(const char* tag);
+int  fieldSeedState(const char* path);         // the state the run was seeded from: the lockstep's, else this one; 1: there is one
+int  fieldSeedStateVram(uint16_t* vram);
+void fieldSeedStateSound(struct CtAudio* a);
+int  fieldModeMapBuildTest(void);              // --mapbuildtest
 #endif

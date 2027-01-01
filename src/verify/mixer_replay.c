@@ -14,7 +14,7 @@
 #include "dsp.h"
 #include "statehandler.h"
 #include "sound/mixer.h"
-#include "sound/mixer_dsp.h"
+#include "mixer_dsp.h"
 
 static int popcount8(uint8_t x) { int n = 0; for (; x; x &= x - 1) n++; return n; }
 

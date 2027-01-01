@@ -1,0 +1,155 @@
+// ct_vm_seed.c -- the script machine taken up from a WRAM image (--loadwram, a state), and where an object's script stands.
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
+#include <stddef.h>   // offsetof: the CtWram layout assert
+#include <stdlib.h>
+#include <math.h>
+#include "field_ops.h"
+#include "move.h"
+#include "ct_vm.h"
+#include "field_vm.h"
+#include "field_ram.h"
+#include "menu_ram.h"
+#include "ct_vm_follow.h"
+#include "ct_vm_window.h"
+#include "ct_vm_priv.h"   // Mem, its accessors, struct CtScene: shared by the ct_vm*.c files
+#include "tables/ct_regroup.h"          // baked ROM battle-RETURN regroup script templates (tools/_gen_regroup.py)
+#define CTPI 3.14159265358979323846
+#include "ct_vm_priv.h"
+
+int gDrawGraded = 0, gDrawTotal = 0;   // the draw compare's (verify/ct_vm_bridge.c); a saved state keeps them
+
+// Seed our VM's per-object scheduler state + script memory from an oracle WRAM image.
+void CtSceneSeedFromWram(CtScene* sc, const uint8_t* w) {
+  memcpy(sc->mem->s, w, 0x10000);                    // $7E0000..$7EFFFF
+  memcpy(sc->mem->g, w + 0x10000, 0x200);            // $7F0000 globals/flags
+  memcpy(sc->mem->l, w + FV_LOCAL_VARS, 0x200);            // $7F0200 locals
+  // ...and $7F:0400-FFFF (Mem is a flat 128 KB image, see ct_wram_layout_assert), which holds the sprite
+  // templates at $7F:4800 and the staged OAM records at $7F:4BC0 read by C0/CAD9 and C0/B309.
+  memcpy(sc->mem->hi, w + FV_LOCAL_VARS + 0x200, 0xFC00);         // $7F0400..$7FFFFF
+  CtObjRecordsFromImage(sc->mem->s);
+  // ...and the engine's programs at $7F3700-3785 (C0/5CEC's copies), which this VM executes from sc->raw.
+  // They change while a scene runs: op 0xD9 writes each walk's destination and facing into its `96 x y` /
+  // `A6 f` (C0/3311-333C), so a mid-walk state carries them only in WRAM.
+  if (sc->raw && sc->rgBase >= 0) memcpy(sc->raw + (FV_REGROUP_PROGRAM - FV_SCRIPT_IMAGE), w + FV_REGROUP_PROGRAM, 0x86);
+  // ...and the rest of the image, $7F2000-36FF: the runner reads every op from $7F:2001 + IP (C0/5A46), so the
+  // seed's bytes are the script it runs. Taken only when the seed holds this scene's image (same object count
+  // and fn table). A poked seed runs the poked script on both sides (tools/battle_sim.py writes
+  // `83 id op2 / 8B x y ...` at $7F:3000 and points objects' $1180,X there).
+  if (sc->raw && sc->rgBase >= 0 && !memcmp(w + FV_SCRIPT_IMAGE, sc->raw, (size_t)(1 + sc->header)))
+    memcpy(sc->raw, w + FV_SCRIPT_IMAGE, FV_REGROUP_PROGRAM - FV_SCRIPT_IMAGE);
+  int hoff = CTW_IPOFF(sc);
+  // The dialogue string table is $012B/$012C/$012D (op 0xB8, C0/3557); the loader clears the bank byte
+  // (C0/0BDA) and op 0xBB refuses a box while it is zero (C0/3570). Read the seed's pointer back.
+  if (w[FV_STRING_TABLE_PTR + 2] != 0) {
+    sc->tbTable = (w[FV_STRING_TABLE_PTR] | (w[FV_STRING_TABLE_PTR + 1] << 8) | (w[FV_STRING_TABLE_PTR + 2] << 16)) - 0xC00000;
+    if (w[MR_FIELD_TEXTBOX_STATE] != 0) sc->tbTableAtShow = sc->tbTable;   // a box already up: it was opened on this table
+  }
+  // A box up at capture time ($0129 != 0 with the speaker's $7F0A00,X latch set): rebuild the host view
+  // (sc->textbox, speaker $012E, string $012A, position request $0130) so CtSceneAdvance can close it.
+  if (w[MR_FIELD_TEXTBOX_STATE] != 0) {
+    int spk = w[FR_TEXTBOX_SPEAKER_OBJ] / 2;
+    if (spk < sc->nobj && w[FV_OBJ_TEXTBOX_LATCH + spk * 2] != 0) {
+      sc->textbox = 1; sc->tbObj = spk; sc->tbIndex = w[FR_TEXTBOX_STRING_ID]; sc->tbChoice = 0; sc->tbOpt = -1;
+      sc->tbOp = (w[FR_TEXTBOX_POS_REQ] == 1) ? 0xC1 : (w[FR_TEXTBOX_POS_REQ] == 2) ? 0xC2 : 0xBB;
+      sc->st[spk].tb = 1;
+    }
+  }
+  // Iris (DP = $0100): $0139 = state (1 opening, 2 closing, 0 idle; C0/2263 `STZ $39` ends the open and the
+  // radius stays), $013A/$013B = centre in screen pixels (copied to $0350/$0352 for C3/0008), $013C = radius
+  // (INC at C0/2260, DEC at 226D), $013D = target ($20).
+  sc->irisState = (w[FR_WINDOW_FX_STATE] == 1) ? 1 : (w[FR_WINDOW_FX_STATE] == 2) ? 2 : 0;   // (the rest -- $013A-$013D, the tables -- IS the seed)
+  // The party trail runs in the player movement controller, gated by $0162 == 0 && $011F != 0 (player.c);
+  // restore both from the state.
+  sc->explore  = (w[FR_PLAYER_CONTROL] != 0);                    // $011F: 0 = control locked (E3 00 / cutscene)
+  sc->moveLock = (w[FR_DECISION_STATE] != 0);                    // $0162 != 0 also locks the controller (+ party-trail)
+  // The screen brightness is $0119 (the NMI's C0/EC4E `LDA $0119 / BNE ->EC55 / LDA #80 / STA $2100` writes it
+  // to INIDISP every frame). sc->bright is its low nibble (CtSceneSyncBright); rebuild it from the byte rather
+  // than keep what the create-time prescan's fn0 set.
+  sc->bright = w[FR_INIDISP_SHADOW] & 0x0F;
+  for (int o = 0; o < sc->nobj; o++) {
+    int x = o * 2;
+    int ip   = w[FV_OBJ_IP + x] | (w[FV_OBJ_IP + 1 + x] << 8);
+    int prio = w[FV_OBJ_LEVEL + x] & 0x07;
+    int px   = w[MR_FIELD_OBJ_X + x] | (w[MR_FIELD_OBJ_X + 1 + x] << 8);
+    int py   = w[MR_FIELD_OBJ_Y + x] | (w[MR_FIELD_OBJ_Y + 1 + x] << 8);
+    int waitf= w[FV_CALL_LATCH + x];                       // $7F0980 CALL wait flag
+    CtSS* s = &sc->st[o];
+    memset(s->ret, 0, sizeof s->ret);
+    for (int p = 0; p < 8; p++) {                    // $7F0580[ prio*0x80 + obj*2 ] return stack
+      int ra = w[FV_CALL_SAVE + p * 0x80 + x] | (w[FV_CALL_SAVE + p * 0x80 + x + 1] << 8);
+      s->ret[p] = ra ? (ra - hoff) : 0;
+    }
+    int cd = w[FV_OBJ_SCHED_COUNTDOWN + x];                          // $1001,X cadence countdown (run when it hits 0)
+    int pd = w[FV_OBJ_SCHED_PERIOD + x] & 0x7F;                   // $1000,X cadence period (bit 7 = paused), taken from the
+    sc->actors[o].moveAnim = pd;                     // seed (op 0x87 periods set before the capture are not
+                                                     // replayed). pd = 0 -> the C0/42D7 fallback cadence 1.
+    s->prio = prio; s->dc = cd; s->tb = 0; s->nm = 0;   // the shadow is $1001,X, seeded as is: 0 means
+                                                        // "expired, not yet enqueued" and C0/59F2 runs it
+                                                        // on the first build.
+    s->waitObj = -1; s->waitPrio = 0; s->callAddr = -1;
+    // Op 0xB0/0xB2 is an active idle-keeper (C0/3002: drives the idle anim, sets $1A01 = 1 and CLCs so the IP
+    // never advances), not "no script". Keep the IP so it keeps running.
+    uint8_t opAtIp = (FV_SCRIPT_IMAGE + 1 + ip < 0x20000) ? w[FV_SCRIPT_IMAGE + 1 + ip] : 0;   // script base = $7F2001 (= w[FV_SCRIPT_IMAGE + 1])
+    int parkedScript = (opAtIp == FOP_PC_CONTROLLER || opAtIp == FOP_HALT);
+    // Prio-7 disposition: the ROM has no idle state; the runner executes at $1180 every cadence visit, and
+    // a finished object parks on a forever-yield op (B0/B2). A prio-7 object on any other op is an autorun
+    // in flight and resumes at its IP. Only a stale Return park (op 0x00) seeds as idle; the port's own
+    // op 0x00 at prio 7 idles it again at once, so both converge.
+    s->addr = (prio >= 7 && w[FV_OBJ_STEP_TICKET + x] == 0 && !parkedScript && opAtIp == FOP_RETURN) ? -1 : (ip - hoff);
+                                                     // a ticket ($1A01 > 0) or a B0/B2 park keeps the IP: a
+                                                     // paced NPC runs its mover at prio 7
+    // An in-flight CALL+WAIT (op 0x04/0x07) needs no bridge: the ROM parks $1180 ON the call op with the latch
+    // $7F0980,X set, and this runner does the same (the latch is WRAM's; vmSchedOp).
+    // Units: WRAM $1800/$1880 are subpixels (1/16 px); actors[].x/.y are pixels.
+    sc->actors[o].x = px >> 4; sc->actors[o].y = py >> 4; sc->actors[o].hasPos = 1;
+    sc->actors[o].facing = w[FV_OBJ_FACING + x];            // $1600,X facing (read by op 0x24/branches)
+    // `dead` is $1100,X bit 7: the byte op 0x0A stores (C0/625F `LDA #80 / STA $1100,X`) and the first test of
+    // the draw-list gate (C0/A88F BMI), the rebuild (C0/B0F3) and the OAM drain (C0/CAD9). Taken from the
+    // seed, not from the create-time prescan, which ran fn0 with whatever story flags the host passed.
+    sc->actors[o].dead = (w[FV_OBJ_STATE + x] & 0x80) ? 1 : 0;
+    // The sprite's identity, from the seed: every loader keeps its id operand in `$1101,X` -- C0/448A (op 0x81,
+    // `$1100,X` = 3), C0/4564 (ops 0x82 / 0x83: 4, and 5 -- 6 when the second operand's bit 7 is set, C0/47F0).
+    // pc_loader_op80.md.
+    { int ty = w[FV_OBJ_STATE + x], id = w[FV_OBJ_LOAD_ID + x];
+      if (ty == 3) sc->actors[o].sprite = id;
+      else if (ty == 4) sc->actors[o].sprite = id + 7;
+      else if (ty == 5 || ty == 6) sc->actors[o].sprite = id + 256; }   // (THE SEED'S SPRITE)
+    sc->actors[o].solid = w[FV_OBJ_SOLID + x] & 1;        // $1B01,X bit 0 = solid: a loaded NPC blocks and touch-triggers
+    // `draw` is $1A81, the script-visibility byte the ops write (C0/4CD5 #01 shown, 4CE0 #00 hidden, 4CE6 #80
+    // removed, all into the tail C0/4CD9). $0F00 is a different quantity: C0/A810 derives it from $1A81 and
+    // the camera window. Consumers that mean "this frame" read $0F00 directly (the solid test C0/5B95 /
+    // CtSceneActorTouchable).
+    sc->actors[o].draw = (w[FV_OBJ_VISIBLE + x] & 0x80) ? 2 : (w[FV_OBJ_VISIBLE + x] ? 0 : 1);
+    if (w[FV_OBJ_ACTIVE + x] != 0) sc->actors[o].defined = 1;        // an active/placed NPC -> defined (so it counts as placed)
+    sc->actors[o].cadPause = (w[FV_OBJ_SCHED_PERIOD + x] & 0x80) ? 1 : 0;  // $1000 bit 7 pause (op 0x0B/0x0C)
+    // $1A81, the script visibility flag the activation pass reads, copied from the seed.
+    w8(sc->mem, 0x7E0000 + FV_OBJ_VISIBLE + (uint32_t)x, w[FV_OBJ_VISIBLE + x]);
+    // In-flight move: the velocity $1900/$1980, the step ticket $1A01 and the latch $7F0B00 are the image's, so a mover
+    // caught mid-step goes on from them this frame.
+    int vx = (int8_t)w[FV_OBJ_VEL_X + x], vy = (int8_t)w[FV_OBJ_VEL_Y + x], tk = w[FV_OBJ_STEP_TICKET + x];
+    if ((vx || vy) && tk > 0) sc->hasTask[o] = 1;          // active mid-step = a nonzero ticket, at any prio (a paced
+                                                           // NPC whose autorun returned to prio 7 still drains its
+                                                           // mover); with tk == 0 the velocity is stale
+    // In-flight blocking anim (op 0xAB/0xB7): C0/2E9A parks the IP on the op with $1780 = 2 (once), $1781 =
+    // anim id, $7F0B01,X = 2 while C0/CA4B plays it and 1 = "complete on next visit". CtVmAnimFamily tests
+    // that byte on every visit, so a seeded 2 parks and a seeded 1 completes. See ctAnimSyncActor.
+    ctAnimSyncActor(&sc->actors[o], w, x);
+  }
+  // ...and the lead. CtSceneCreate took $0197 from the party the scene was built with, before this seed; the seed's
+  // $0197 (C0/426A's slot-0 object) is the lead the state carries, the same rule as there. A state whose lead is not
+  // Crono's object (Marle leading after Crono fell) otherwise steers the old object and leaves the lead standing.
+  { int v = w[FV_PARTY_LEAD];
+    if (!(v & 0x80) && v / 2 < sc->nobj) { sc->playerObj = v / 2; sc->playerLoaded = 1; } }
+}
+
+// Our projected $1180 IP for one object (header+addr; the CALL op for a waiting caller); -1 = idle.
+int CtSceneObjIp(const CtScene* sc, int obj, int* prio) {
+  const CtSS* s = &sc->st[obj];
+  if (prio) *prio = s->prio;
+  if (s->prio >= 7) return -1;
+  int addr = s->addr;
+  return (addr < 0) ? -1 : (addr + sc->header);
+}

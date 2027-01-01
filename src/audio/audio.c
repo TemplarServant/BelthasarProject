@@ -8,19 +8,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef _WIN32
-#include <process.h>     // getpid: CT_SPC_COVERAGE's per-process file
-#else
-#include <unistd.h>
-#endif
 #include "rom_tables.h"
 #include "audio.h"
 #include "assets.h"
 #include "sound/keep_music.h"
-#include "sound/lockstep.h"
 #include "sound/machine.h"
+#include "sound/reference.h"
 #include "sound/timing.h"
-#include "snes.h"
 #include "field_ram.h"
 #include "battle_ram.h"
 
@@ -70,10 +64,7 @@ typedef struct {
 struct CtAudio {
   const uint8_t* rom;                // retained for the song directory below (the IPL upload also
   long  romLen;                      //   reads it; both read, neither writes)
-  Snes* shell;      // zeroed stand-in: dsp_getSamples reads only its palTiming
-                    // (snes/dsp.c), and apu.c/spc.c/dsp.c touch no other field.
-  Apu*  apu;                         // the vendored SPC700 + S-DSP: the reference (CT_AUDIO_SPC=ref), the lockstep's original,
-                                     //   and the stretch a seeded state runs before the machine takes over at $0299
+  SndRef* ref;                       // its reference (sound/reference.h), or NULL: the program has none
   SndMachine* mach;                  // the sound machine in C (sound/machine.h): the game's (CT_AUDIO_SPC=machine)
   int spc;                           // SPC_REF / SPC_MACHINE / SPC_BOTH (the lockstep: both, the game hears the reference)
   SndKeep* keep;                     // the mod "the music keeps its voices" (sound/keep_music.h): running beside `mach`, or NULL
@@ -105,7 +96,6 @@ struct CtAudio {
   // emitted (apuRun) and each output frame is the next 534 of them (song_load_freeze.md sec. 6).
   int16_t fifo[CT_AUD_FIFO * 2];
   unsigned fifoHead, fifoLen;        // head = the oldest sample
-  uint16_t dspRead;                  // dsp->sampleOffset already taken
   unsigned seam;                     // instant uploads: samples left of the cut sound's 50 ms under the new one (instantJsl)
   long fifoDropped;                  // samples lost to a full FIFO or to more than 0x400 emitted between two takes
   uint16_t src[C7_NBLOCKS];          // as read from $C7:0010
@@ -119,7 +109,7 @@ struct CtAudio {
 // ---- The sound processor ----
 // The game's is the sound machine in C (sound/machine.h: the boot ROM, the driver, the timers, the ports and the
 // native S-DSP, timed by the listing's cycles). The vendored core (snes/apu.c, spc.c, dsp.c) is the reference:
-// CT_AUDIO_SPC=ref runs it instead, CT_AUDIO_SPC=lockstep runs both and compares them (sound/lockstep.h; the game
+// CT_AUDIO_SPC=ref runs it instead, CT_AUDIO_SPC=lockstep runs both and compares them (verify/lockstep.h; the game
 // hears the reference). Belthasar defaults to the machine (CT_AUDIO_SPC_DEFAULT, CMakeLists.txt), the tools to the
 // reference. A run seeded from an oracle state or a reference savestate starts on the vendored core and hands over
 // at its next pass over the driver's main loop ($0299).
@@ -137,12 +127,13 @@ static int spcModeWanted(void) {
   return m;
 }
 static int machineRuns(const CtAudio* a) { return a->spc == SPC_MACHINE && !a->machPending; }
+static unsigned long long spcCycles(const CtAudio* a) { return machineRuns(a) ? (unsigned long long)SndMachineCycles(a->mach) : SndRefCycles(a->ref); }
 static void W(CtAudio* a, int k, uint8_t v) {
   if (a->keep) SndKeepPort(a->keep, k, v);
-  if (a->spc != SPC_MACHINE || a->machPending) a->apu->inPorts[k] = v;
+  if (!machineRuns(a)) SndRefPortWrite(a->ref, k, v);
   if (a->spc != SPC_REF) SndMachinePortWrite(a->mach, k, v);
 }
-static uint8_t R(CtAudio* a, int k) { return machineRuns(a) ? SndMachinePortRead(a->mach, k) : a->apu->outPorts[k]; }
+static uint8_t R(CtAudio* a, int k) { return machineRuns(a) ? SndMachinePortRead(a->mach, k) : SndRefPortOut(a->ref, k); }
 static int ctStepCycles(void) {   // the unclocked poll step (above); CT_AUDIO_QUANTUM overrides it
   static int n = -1;
   if (n < 0) { const char* e = getenv("CT_AUDIO_QUANTUM"); n = e ? atoi(e) : 16; }
@@ -151,8 +142,6 @@ static int ctStepCycles(void) {   // the unclocked poll step (above); CT_AUDIO_Q
 static long g_sndSpcCycles;   // SPC700 cycles stepped inside the current CtAudioLoadSong (the upload's own clock)
 static long g_sndSettleCycles;   // ...of which the post-echo settle (the 65816's inter-unit time, handed to the SPC)
 static long g_sndMovedBytes;     // bytes the defragmenter (command $07) had the SPC move: priced by the SPC's memmove
-// Take every sample the DSP emitted since the last take (snes/dsp.c writes sampleBuffer[(sampleOffset & 0x3ff) * 2]
-// then sampleOffset++). More than the ring's 0x400 between two takes cannot be recovered; apuRun never lets that happen.
 #define CT_SEAM 1602   // 50 ms
 static int16_t under(int cut, int now, unsigned left) {   // the cut sound, going away in a straight line
   int v = now + cut * (int)left / CT_SEAM;
@@ -170,34 +159,8 @@ static void fifoPut(CtAudio* a, const int16_t* lr, int n) {
   }
 }
 static void machineSink(void* c, const int16_t* lr, int n) { fifoPut((CtAudio*)c, lr, n); }
-static void audTake(CtAudio* a) {
-  if (machineRuns(a)) return;                          // (the machine's samples come through its sink)
-  Dsp* dsp = a->apu->dsp;
-  unsigned n = (uint16_t)(dsp->sampleOffset - a->dspRead);
-  if (n > 0x400) { a->fifoDropped += n - 0x400; a->dspRead = (uint16_t)(dsp->sampleOffset - 0x400); n = 0x400; }
-  int16_t buf[0x400 * 2];
-  for (unsigned i = 0; i < n; i++) {
-    unsigned r = ((unsigned)a->dspRead + i) & 0x3FF;
-    buf[i * 2] = dsp->sampleBuffer[r * 2]; buf[i * 2 + 1] = dsp->sampleBuffer[r * 2 + 1];
-  }
-  fifoPut(a, buf, (int)n);
-  if (a->spc == SPC_BOTH && n) CtSndLockstepSamples(a->apu, buf, (int)n, ((uint64_t)a->apu->cycles + 31) / 32 - n);
-  a->dspRead = dsp->sampleOffset;
-}
-// apu_runCycles, taking the samples as it goes: 0x400 samples are 32768 APU cycles, so a run is cut into pieces well
-// under that. Returns the cycles run, like apu_runCycles.
+static void refSink(void* c, const int16_t* lr, int n) { if (lr) fifoPut((CtAudio*)c, lr, n); else ((CtAudio*)c)->fifoDropped += n; }
 static long long g_apuTotal;   // CT_AUDIO_SPCCLOCK: every SPC cycle this CtAudio ran, printed per CtAudioFrame
-void CtSndMachineAdoptApu(SndMachine* m, const Apu* apu);   // (sound/lockstep.c)
-static int refRun(CtAudio* a, int cycles, int toLoop) {   // toLoop: stop at $0299 (the machine takes over)
-  int ran = 0;
-  while (ran < cycles) {
-    if (toLoop && a->apu->spc->pc == 0x0299 && !a->apu->spc->resetWanted) break;
-    int chunk = cycles - ran; if (chunk > 16000) chunk = 16000;
-    ran += apu_runCycles(a->apu, toLoop ? 1 : chunk);
-    audTake(a);
-  }
-  return ran;
-}
 static void keepStop(CtAudio* a) { SndKeepFree(a->keep); a->keep = NULL; a->songsSet = 0; }   // (the machine's own sound again)
 static int tapeRoom(CtAudio* a, int cycles);   // (the cartridge's clock, below: the SPC never passes a store not yet made)
 static int apuRun(CtAudio* a, int cycles) {
@@ -207,9 +170,9 @@ static int apuRun(CtAudio* a, int cycles) {
   if (a->spc == SPC_MACHINE) {
     ran = 0;
     if (a->machPending) {   // the seeded stretch, up to the main loop's top
-      ran = refRun(a, cycles, 1);
+      ran = SndRefRun(a->ref, cycles, 1);
       if (ran >= cycles) { g_apuTotal += ran; return ran; }
-      CtSndMachineAdoptApu(a->mach, a->apu);
+      SndRefHand(a->ref, a->mach);
       SndMachineSetSink(a->mach, machineSink, a);
       a->machPending = 0;
     }
@@ -219,34 +182,14 @@ static int apuRun(CtAudio* a, int cycles) {
       a->songAt = SndKeepSongs(a->keep); a->songAtKnown = 1;
       keepStop(a);
     }
-  } else {
-    uint32_t start = a->apu->cycles;
-    if (a->spc == SPC_BOTH) CtSndLockstepRunStart(a->apu);
-    ran = refRun(a, cycles, 0);
-    if (a->spc == SPC_BOTH) {
-      int mr = 0;
-      if (CtSndLockstepActive(a->apu)) mr = SndMachineRun(a->mach, (int)(uint32_t)(start + (uint32_t)cycles - (uint32_t)SndMachineCycles(a->mach)));
-      CtSndLockstepRunEnd(a->apu, ran, mr);
-    }
-  }
+  } else ran = SndRefRun(a->ref, cycles, 0);
   g_apuTotal += ran;
   { static int rt = -1; if (rt < 0) rt = getenv("CT_AUDIO_RUNTRACE") ? 1 : 0;   // every run: asked, ran, the ports after
     if (rt) { uint8_t o[4]; for (int k = 0; k < 4; k++) o[k] = R(a, k);
               fprintf(stderr, "spcrun %d %d %02X%02X%02X%02X%c", cycles, ran, o[0], o[1], o[2], o[3], 10); } }
   return ran;
 }
-// CT_AUDIO_PORTTRACE on the reference SPC (CT_AUDIO_SPC=ref) also prints the SPC's side, as PEEK_APUTRACE does: every
-// store to its port 0 ($F4; the driver's timer routine writes 00 at $02DD each tick) and its first read of each new
-// value, with PC and cycle count, to line up with the cartridge's `aputrace` lines by `apuc`.
-static SpcWriteHandler g_ptSpcW; static SpcReadHandler g_ptSpcR; static uint8_t g_ptSeen = 0xFF;
-static void ptSpcWrite(void* mem, uint16_t adr, uint8_t val) { Apu* apu = (Apu*)mem; uint16_t pc = apu->spc->pc;
-  g_ptSpcW(mem, adr, val);
-  if (adr == 0xF4 || adr == 0xF5) fprintf(stderr, "porttrace SPC $%02X := %02X at pc %04X apuc=%u\n", adr, val, pc, apu->cycles); }
-static uint8_t ptSpcRead(void* mem, uint16_t adr) { Apu* apu = (Apu*)mem; uint16_t pc = apu->spc->pc;
-  uint8_t v = g_ptSpcR(mem, adr);
-  if (adr == 0xF4 && v != g_ptSeen) { g_ptSeen = v; fprintf(stderr, "porttrace SPC reads $F4 = %02X at pc %04X apuc=%u\n", v, pc, apu->cycles); }
-  return v; }
-static void audReset(CtAudio* a) { a->fifoHead = a->fifoLen = a->seam = 0; a->dspRead = a->apu->dsp->sampleOffset; }
+static void audReset(CtAudio* a) { a->fifoHead = a->fifoLen = a->seam = 0; if (a->ref) SndRefForget(a->ref); }
 static void step(CtAudio* a)                { int c = ctStepCycles(); g_sndSpcCycles += c; apuRun(a, c); }
 
 // ---- The loader clock (disasm/notes/song_load_freeze.md sec. 6) ----
@@ -547,8 +490,8 @@ static int g_tapeJslStored, g_tapeAlignNmis; static long g_tapeAlignMaster;
                                   // (a not-walked load's posts come up to a frame and a line late: leg 54's 0E2, 17,354)
 static int g_tapeAtStore;
 static int tapeRoom(CtAudio* a, int cycles) {
-  if (g_tapeState != 1 || g_tapeWatch || g_tapePos >= g_tapeN || !a || !a->apu) return cycles;
-  uint32_t cur = (a->spc == SPC_MACHINE && !a->machPending) ? (uint32_t)SndMachineCycles(a->mach) : a->apu->cycles;
+  if (g_tapeState != 1 || g_tapeWatch || g_tapePos >= g_tapeN || !a) return cycles;
+  uint32_t cur = CtAudioApuCycles(a);
   if (g_tapePoll) return cycles;                          // the CPU is waiting for the SPC's answer: it runs
   int32_t room = (int32_t)(g_tape[g_tapePos].apuc - cur) - (g_tapeAtStore ? 0 : TAPE_SHORT);
   if (room >= cycles) return cycles;
@@ -633,11 +576,11 @@ static void tapeHold(CtAudio* a, int k, uint8_t v) {       // the SPC is level w
   g_tapePos++;
   if (!ld.active) return;                                   // a store outside a clocked JSL (CtAudioPortWrite): in order only
   if (g_tapeWatch) {                                        // (watch: the lead of each JSL's first store, nothing moved)
-    uint32_t wc = machineRuns(a) ? (uint32_t)SndMachineCycles(a->mach) : a->apu->cycles;
+    uint32_t wc = CtAudioApuCycles(a);
     if (!g_tapeJslStored) fprintf(stderr, "aputape: f%d watch $214%d = %02X lead %d APU\n", g_ctAudioTraceFrame, k, v, (int32_t)(e->apuc - wc));
     g_tapeJslStored = 1; g_tapeLast = (int32_t)(e->apuc - wc); return;
   }
-  uint32_t cur = machineRuns(a) ? (uint32_t)SndMachineCycles(a->mach) : a->apu->cycles;
+  uint32_t cur = CtAudioApuCycles(a);
   int32_t d = (int32_t)(e->apuc - cur);
   { static int t1 = -1; if (t1 < 0) t1 = getenv("CT_APUTAPE_TRACE") ? 1 : 0;
     if (t1 && !g_tapeJslStored) fprintf(stderr, "aputape: f%d first store $214%d = %02X lead %d APU (line %d h %d)\n", g_ctAudioTraceFrame, k, v, d,
@@ -682,8 +625,8 @@ static void    Wc(CtAudio* a, int k, uint8_t v) {   // snes_cpuWrite -> writeBBu
   // CT_AUDIO_PORTTRACE=1: every CPU store to the ports with the SPC's cycle count and its PC -- the port's side of the
   // oracle's PEEK_APUTRACE (`aputrace fN CPU $2140 = ..  apuc=..`), to set the two processors' interleaving side by side
   { static int pt = -1; if (pt < 0) pt = getenv("CT_AUDIO_PORTTRACE") ? 1 : 0;
-    if (pt && a->apu) fprintf(stderr, "porttrace CPU $214%d = %02X apuc=%llu out=%02X%02X%02X%02X v=%d h=%d\n", k, v,
-                              machineRuns(a) ? (unsigned long long)SndMachineCycles(a->mach) : (unsigned long long)a->apu->cycles,
+    if (pt) fprintf(stderr, "porttrace CPU $214%d = %02X apuc=%llu out=%02X%02X%02X%02X v=%d h=%d\n", k, v,
+                              spcCycles(a),
                               R(a, 0), R(a, 1), R(a, 2), R(a, 3), ld.active ? ld.vPos : -1, ld.active ? ld.hPos : -1); }
 }
 static uint8_t Rc(CtAudio* a, int k)            { ldCatch(a); return R(a, k); }   // snes_cpuRead  -> readBBus
@@ -721,8 +664,8 @@ static int ldPoll400(CtAudio* a, uint8_t want) {
 static int ldPoll400Body(CtAudio* a, uint8_t want) {
   for (int px = 0; px < 0x400; px++) { ldRun(I_CMP_BB); if (Rc(a, 0) == want) {
       { static int pt = -1; if (pt < 0) pt = getenv("CT_AUDIO_PORTTRACE") ? 1 : 0;
-        if (pt && a->apu) fprintf(stderr, "porttrace ECHO %02X seen apuc=%llu after %d polls\n", want,
-                                  machineRuns(a) ? (unsigned long long)SndMachineCycles(a->mach) : (unsigned long long)a->apu->cycles, px); }
+        if (pt) fprintf(stderr, "porttrace ECHO %02X seen apuc=%llu after %d polls\n", want,
+                                  spcCycles(a), px); }
       ldRun(I_BR_T); return 1; } ldRun(I_BR_NT + I_IMPL + I_BR_T); ld.polls++; }
   return 0;
 }
@@ -1818,94 +1761,15 @@ int CtAudioColdBoot(CtAudio* a, long long* master, int* frames) {
 // ---- Measuring the driver (disasm/notes/audio_spc_driver.md) ----
 // CT_SPC_COVERAGE=<file>: every SPC700 address the driver executed, `ADDR COUNT` a line, written at exit (the listing
 // tools/spc700dis.py --coverage marks). CT_DSP_LOG=<file>: every S-DSP register write, `frame apucycle reg value`.
-static uint32_t* g_spcCov;
 static FILE* g_dspLog;
 static long g_audFrameNo;
-static void spcCovHook(Apu* apu, uint16_t pc) { (void)apu; g_spcCov[pc]++; }
-// CT_MIXER_CAPTURE=<file>: what the S-DSP was given and what it made, for the native mixer's replay (ct.exe --mixreplay,
-// tools/mixer_replay.py; disasm/notes/audio_mixer.md sec. 9). Binary, little-endian: "CTMX", u32 version 1, then records:
-//   'S' u32 apucycles, u32 n, n bytes of dsp_handleState, 64 KB ARAM: a segment starts (power-on, a seeded or loaded SPC)
-//   'W' varint dcyc, reg, val      an S-DSP register write ($F3), dcyc APU cycles after the previous record
-//   'A' varint dcyc, u16 adr, val  an SPC write to its RAM that changes the byte (not the DSP's own echo writes,
-//                                  which both replays make)
-//   'R' varint dcyc, reg, val      an S-DSP register read and the value the SPC got
-//   'H' u32 n, u32 fnv             the next n samples the DSP made (FNV-1a/32 over int16 L,R), 4096 a record
-// One SPC is followed: the last CtAudio made, seeded or loaded (each starts a new segment).
-static FILE* g_mixCap;
-static const Apu* g_mixApu;
-static uint32_t g_mixLast;              // the APU cycle of the last record
-static uint32_t g_mixHash, g_mixHashN;
-#define MIXCAP_CHUNK 4096
-static void mixPut32(uint32_t v) { uint8_t b[4] = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) }; fwrite(b, 1, 4, g_mixCap); }
-static void mixStamp(int tag, const Apu* apu) {
-  uint32_t d = apu->cycles - g_mixLast;
-  g_mixLast = apu->cycles;
-  fputc(tag, g_mixCap);
-  do { uint8_t b = d & 0x7f; d >>= 7; fputc(b | (d ? 0x80 : 0), g_mixCap); } while (d);
-}
-static void mixFlushHash(void) {
-  if (!g_mixHashN) return;
-  fputc('H', g_mixCap); mixPut32(g_mixHashN); mixPut32(g_mixHash);
-  g_mixHash = 2166136261u; g_mixHashN = 0;
-}
-static void mixSampleHook(Dsp* dsp, int16_t l, int16_t r) {
-  if (dsp->apu != g_mixApu) return;
-  uint8_t b[4] = { (uint8_t)l, (uint8_t)((uint16_t)l >> 8), (uint8_t)r, (uint8_t)((uint16_t)r >> 8) };
-  for (int i = 0; i < 4; i++) g_mixHash = (g_mixHash ^ b[i]) * 16777619u;
-  if (++g_mixHashN == MIXCAP_CHUNK) mixFlushHash();
-}
-static void mixRamHook(Apu* apu, uint16_t adr, uint8_t val) {
-  if (apu != g_mixApu || apu->ram[adr] == val) return;
-  mixStamp('A', apu); fputc(adr & 0xff, g_mixCap); fputc(adr >> 8, g_mixCap); fputc(val, g_mixCap);
-}
-static void mixReadHook(Apu* apu, uint8_t adr, uint8_t val) {
-  if (apu != g_mixApu) return;
-  mixStamp('R', apu); fputc(adr, g_mixCap); fputc(val, g_mixCap);
-}
-static void mixSnapshot(const Apu* apu) {   // a segment begins: the DSP's whole state and the RAM it reads
-  if (!g_mixCap) return;
-  mixFlushHash();
-  g_mixApu = apu; g_mixLast = apu->cycles;
-  StateHandler* sh = sh_init(true, NULL, 0);
-  dsp_handleState(apu->dsp, sh);
-  fputc('S', g_mixCap); mixPut32(apu->cycles); mixPut32((uint32_t)sh->offset);
-  fwrite(sh->data, 1, (size_t)sh->offset, g_mixCap); fwrite(apu->ram, 1, 0x10000, g_mixCap);
-  sh_free(sh);
-}
-static void mixCapClose(void) { if (g_mixCap) { mixFlushHash(); fclose(g_mixCap); g_mixCap = NULL; } }
-
-static void dspLogHook(Apu* apu, uint8_t adr, uint8_t val) {
-  if (g_mixCap && apu == g_mixApu) { mixStamp('W', apu); fputc(adr, g_mixCap); fputc(val, g_mixCap); }
-  if (g_dspLog) fprintf(g_dspLog, "%ld %llu %02X %02X\n", g_audFrameNo, (unsigned long long)apu->cycles, adr, val);
-}
-static void spcCovWrite(void) {
-  const char* p = getenv("CT_SPC_COVERAGE");
-  char path[1024];
-  if (p && strstr(p, "%d")) { snprintf(path, sizeof path, p, (int)getpid()); p = path; }   // one file per process
-  FILE* f = p ? fopen(p, "w") : NULL;
-  if (!f) return;
-  for (int i = 0; i < 0x10000; i++) if (g_spcCov[i]) fprintf(f, "%04X %u\n", i, g_spcCov[i]);
-  fclose(f);
-}
 static void dspLogClose(void) { if (g_dspLog) fclose(g_dspLog); }
 static void measureInit(void) {
   static int done;
   if (done) return;
   done = 1;
-  const char* c = getenv("CT_SPC_COVERAGE");
-  if (c && *c && (g_spcCov = (uint32_t*)calloc(0x10000, sizeof *g_spcCov))) { g_apuOpHook = spcCovHook; atexit(spcCovWrite); }
   const char* d = getenv("CT_DSP_LOG");
-  if (d && *d && (g_dspLog = fopen(d, "w"))) { g_apuDspWriteHook = dspLogHook; atexit(dspLogClose); }
-  const char* x = getenv("CT_MIXER_CAPTURE");
-  if (x && *x && (g_mixCap = fopen(x, "wb"))) {
-    static char buf[1 << 20];
-    setvbuf(g_mixCap, buf, _IOFBF, sizeof buf);
-    fwrite("CTMX", 1, 4, g_mixCap); mixPut32(1);
-    g_mixHash = 2166136261u; g_mixHashN = 0;
-    g_apuDspWriteHook = dspLogHook; g_apuRamWriteHook = mixRamHook; g_apuDspReadHook = mixReadHook;
-    g_dspSampleHook = mixSampleHook;
-    atexit(mixCapClose);
-  }
+  if (d && *d && (g_dspLog = fopen(d, "w"))) atexit(dspLogClose);
 }
 
 static void machineDspLog(void* c, char k, uint8_t reg, uint8_t val, uint64_t io) {
@@ -1934,14 +1798,10 @@ static const SndTiming* sndTiming(CtAudio* a, const uint8_t* rom, long romLen) {
   int ok = rom && sndBootLoad(a, rom, romLen) && (long)a->dst[0] + a->size[0] <= 0xFFC0;
   a->spc = keep;
   if (!ok) return NULL;
-  uint8_t* img = (uint8_t*)calloc(0x10000, 1);
   SndTiming* nt = (SndTiming*)calloc(1, sizeof *nt);
-  if (!img || !nt) { free(img); free(nt); return NULL; }
-  memcpy(img + a->dst[0], a->blk[0], a->size[0]);
-  memcpy(img + 0xFFC0, apu_bootRom(), 0x40);
-  if (SndTimingBuild(nt, img, a->dst[0], (uint16_t)(a->dst[0] + a->size[0])) && SndTimingBuild(nt, img, 0xFFC0, 0x0000)) t = nt;
+  if (!nt) return NULL;
+  if (SndRefTiming(nt, a->blk[0], a->dst[0], a->size[0])) t = nt;
   else free(nt);
-  free(img);
   return t;
 }
 
@@ -1951,13 +1811,8 @@ int CtAudioTimingExport(const uint8_t* rom, long romLen, const char* path) {
   static CtAudio r;
   memset(&r, 0, sizeof r);
   if (!sndBootLoad(&r, rom, romLen) || (long)r.dst[0] + r.size[0] > 0xFFC0) return 0;
-  uint8_t* img = (uint8_t*)calloc(0x10000, 1);
-  if (!img) return 0;
-  memcpy(img + r.dst[0], r.blk[0], r.size[0]);
-  memcpy(img + 0xFFC0, apu_bootRom(), 0x40);
   uint8_t* out = NULL;
-  long n = SndTimingExport(img, r.dst[0], r.size[0], &out);
-  free(img);
+  long n = SndRefTimingExport(r.blk[0], r.dst[0], r.size[0], &out);
   FILE* f = n > 0 ? fopen(path, "wb") : NULL;
   int ok = f && fwrite(out, 1, (size_t)n, f) == (size_t)n;
   if (f) fclose(f);
@@ -1978,8 +1833,6 @@ static CtAudio* audioInit(const uint8_t* rom, long romLen, const CtAssets* snd, 
   measureInit();
   CtAudio* a = (CtAudio*)calloc(1, sizeof *a);
   if (!a) return NULL;
-  a->shell = (Snes*)calloc(1, sizeof(Snes));          // palTiming = false = NTSC
-  if (!a->shell) { free(a); return NULL; }
   a->rom = rom; a->romLen = romLen;
   a->snd = snd;
   if (snd) while (CtAssetGet(snd, CT_ASSET_SND_SAMPLE, (uint32_t)(a->ninst + 1), NULL)) a->ninst++;
@@ -1987,23 +1840,23 @@ static CtAudio* audioInit(const uint8_t* rom, long romLen, const CtAssets* snd, 
   a->engineMode = 0; a->postLine = 12;
   a->rulePostAt = LD_PAD_WAIT; a->ruleNmiWait = LD_PAD_WAIT;   // the rule: the field's main loop, after its NMI's pad latch
   a->ruleIrqLine = -1;                                         // ...and no V-IRQ until the host says one is armed
-  a->apu = apu_init(a->shell);
-  apu_reset(a->apu);                                   // SPC PC -> $FFC0, the IPL
-  a->spc = spcModeWanted();
+  a->ref = SndRefNew(refSink, a);                      // SPC PC -> $FFC0, the IPL
+  a->spc = a->ref ? spcModeWanted() : SPC_MACHINE;
+  if (a->ref) SndRefMeasure(g_dspLog, &g_audFrameNo);
   if (a->spc != SPC_REF) {                             // the sound machine, powered on beside it
     const SndTiming* tim = sndTiming(a, rom, romLen);
     a->mach = tim ? SndMachineNew(tim) : NULL;
+    if (!a->mach && !a->ref) { fprintf(stderr, "[audio] the sound machine has no cost table -- no sound\n"); free(a); return NULL; }
     if (!a->mach) { fprintf(stderr, "[audio] the sound machine has no cost table -- the reference SPC700 runs\n"); a->spc = SPC_REF; }
     else if (a->spc == SPC_MACHINE) {
       SndMachineSetSink(a->mach, machineSink, a);
       a->mach->traces = 1;
       if (g_dspLog) SndMachineSetObserver(a->mach, machineDspLog, a);   // CT_DSP_LOG, the vendored hook's line
     }
-    else CtSndLockstepAttach(a->apu, a->mach, 1);
+    else SndRefBeside(a->ref, a->mach);
   }
-  mixSnapshot(a->apu);
-  if (getenv("CT_AUDIO_PORTTRACE") && a->spc == SPC_REF) {   // (the SPC's side of the trace, on the reference core)
-    g_ptSpcW = a->apu->spc->write; a->apu->spc->write = ptSpcWrite; g_ptSpcR = a->apu->spc->read; a->apu->spc->read = ptSpcRead; }
+  if (a->ref) SndRefFollow(a->ref);
+  if (getenv("CT_AUDIO_PORTTRACE") && a->spc == SPC_REF) SndRefTracePorts(a->ref);
   a->ready = powerOn ? sndBootLoad(a, rom, romLen) : uploadDriver(a, rom, romLen);
   audReset(a);                                         // the IPL transfer's own output is not the game's
   if (!a->ready) fprintf(stderr, "[audio] $C7 upload did not complete -- running silent\n");
@@ -2013,10 +1866,8 @@ static CtAudio* audioInit(const uint8_t* rom, long romLen, const CtAssets* snd, 
 void CtAudioFree(CtAudio* a) {
   if (!a) return;
   keepStop(a);
-  if (a->apu == g_mixApu) { mixFlushHash(); g_mixApu = NULL; }
-  if (a->mach) { if (a->spc == SPC_BOTH) CtSndLockstepDetach(a->apu); SndMachineFree(a->mach); }
-  if (a->apu) apu_free(a->apu);
-  free(a->shell);
+  if (a->ref) SndRefFree(a->ref);                      // (before the machine it may run beside)
+  SndMachineFree(a->mach);
   free(a);
 }
 
@@ -2036,10 +1887,10 @@ void CtAudioFrame(CtAudio* a) {
     if (ck) fprintf(stderr, "spcclock pass%ld total=%lld carry=%.1f" "\n", fr++, g_apuTotal, a->cycleCarry); }
   double want = apuFrameCycles(a) + a->cycleCarry;
   { static int pt = -1; if (pt < 0) pt = getenv("CT_AUDIO_PORTTRACE") ? 1 : 0;   // (CT_AUDIO_PORTTRACE: each slice's start)
-    if (pt && a->apu) { static int ab = -2; if (ab == -2) { const char* e = getenv("CT_AUDIO_ARAMBYTE"); ab = (e && *e) ? (int)strtol(e, NULL, 16) & 0xFFFF : -1; }
+    if (pt) { static int ab = -2; if (ab == -2) { const char* e = getenv("CT_AUDIO_ARAMBYTE"); ab = (e && *e) ? (int)strtol(e, NULL, 16) & 0xFFFF : -1; }
       fprintf(stderr, "porttrace FRAME n=%ld apuc=%llu carry=%.1f spcpc=%04X", g_audFrameNo,
-              machineRuns(a) ? (unsigned long long)SndMachineCycles(a->mach) : (unsigned long long)a->apu->cycles,
-              a->cycleCarry, machineRuns(a) ? 0 : a->apu->spc->pc);
+              spcCycles(a),
+              a->cycleCarry, machineRuns(a) ? 0 : SndRefPc(a->ref));
       if (ab >= 0) fprintf(stderr, " aram[%04X]=%02X", ab, CtAudioAram(a)[ab]);   // CT_AUDIO_ARAMBYTE=<hex>: one ARAM byte
       fprintf(stderr, "\n"); } }
   a->evenFrame ^= 1;                                   // (the next slice's frame)
@@ -2048,7 +1899,7 @@ void CtAudioFrame(CtAudio* a) {
   int n = (int)want;
   int ran = apuRun(a, n);                              // overshoots by at most one opcode
   a->cycleCarry = want - (double)ran;                  // carry it, so long runs do not drift
-  if (a->spc == SPC_BOTH) CtSndLockstepRam(a->apu);
+  if (a->spc == SPC_BOTH) SndRefCompareRam(a->ref);
 }
 
 static uint64_t s_hash = 0xCBF29CE484222325u; static int s_hashOn;   // CT_STATEHASH: every sample played so far
@@ -2056,7 +1907,7 @@ void CtAudioHashOn(void) { s_hashOn = 1; }
 uint64_t CtAudioHash(void) { return s_hash; }
 void CtAudioSamples(CtAudio* a, int16_t* out, int samples) {
   if (!a || !out || samples <= 0) return;
-  audTake(a);                                          // a translated stage's bus runs this SPC without apuRun
+  if (!machineRuns(a)) SndRefTake(a->ref);             // a translated stage's bus runs this SPC without apuRun
   // One frame of the stream: the next 534 samples (17088 APU cycles = 534 x 32), resampled to `samples` the way
   // dsp_getSamples does. With the stream empty (a host tick with no SPC time behind it) the frame is the DSP's newest
   // 534, as the reference reads it.
@@ -2091,7 +1942,7 @@ void CtAudioSamples(CtAudio* a, int16_t* out, int samples) {
     a->fifoHead = (a->fifoHead + n) % CT_AUD_FIFO; a->fifoLen = 0;
   } else if (a->keep) SndKeepNewest(a->keep, fr, 534);
   else if (machineRuns(a)) SndMachineNewest(a->mach, fr, 534);
-  else dsp_getSamples(a->apu->dsp, fr, 534);
+  else SndRefNewest(a->ref, fr, 534);
   if (s_hashOn) for (int i = 0; i < take * 2; i++) s_hash = (s_hash ^ (uint16_t)fr[i]) * 0x100000001B3u;
   // CT_AUDIO_PCM=<path>: the frame as played at 32040 Hz (int16 L,R), 534 samples a frame; a drained frame's 536 are read
   // down to 534 by the nearest sample, centred, so frame k of the file is output frame k (the same layout as ct.exe
@@ -2318,7 +2169,7 @@ int CtAudioService(CtAudio* a, uint8_t* mem7E) {
     g_tapePoll -= tailPriced; }
   ldCatch(a);                                          // the SPC is level with the CPU at the RTL
   if (holds) instantHold(a, 0);
-  if (a->spc == SPC_BOTH) CtSndLockstepRam(a->apu);
+  if (a->spc == SPC_BOTH) SndRefCompareRam(a->ref);
   a->lastMaster = ld.clk; a->lastCode = ld.clk - ld.clk0; a->lastFrames = ld.nmis; a->lastEndLine = ld.vPos; a->lastPolls = ld.polls;
   if (ldTrace() && ld.polls) { fprintf(stderr, "[ldtrace] polls per token:"); for (int k = 0; k <= 64; k++) if (ldHist[k]) fprintf(stderr, " %d:%ld", k, ldHist[k]);
     fprintf(stderr, "  | %lld master, %d NMIs, line %d\n", ld.clk, ld.nmis, ld.vPos); memset(ldHist, 0, sizeof ldHist); }
@@ -2374,30 +2225,28 @@ int CtAudioWaitReplyNibble(CtAudio* a, int* frames) {
   return got;
 }
 
+// The reference has just been given a state: its driver's moment, and the machine follows at its next $0299.
+static void refTakesOver(CtAudio* a) {
+  a->ready = 1; a->cycleCarry = 0.0; a->mutedFrame = 0;
+  audReset(a);
+  if (a->spc == SPC_MACHINE) a->machPending = 1;
+}
+
 // Seed this instance from a LakeSnes Apu (a loaded savestate's): ARAM, the SPC's registers and the
 // DSP's state are copied whole and only the object pointers are re-planted, so the driver is in the
 // oracle's state (song, resident sets, timers) and a clocked load runs the transfer the oracle runs.
-void CtAudioSeedFromApu(CtAudio* a, const Apu* src) {
-  if (!a || !src || !a->apu) return;
+void CtAudioSeedFromApu(CtAudio* a, const struct Apu* src) {
+  if (!a || !src || !a->ref) return;
   keepStop(a);
-  Apu* d = a->apu; Snes* shell = d->snes; Spc* spc = d->spc; Dsp* dsp = d->dsp;
-  memcpy(d, src, sizeof *d); d->snes = shell; d->spc = spc; d->dsp = dsp;
-  { void* mem = spc->mem; SpcReadHandler r = spc->read; SpcWriteHandler w = spc->write; SpcIdleHandler i = spc->idle;
-    memcpy(spc, src->spc, sizeof *spc); spc->mem = mem; spc->read = r; spc->write = w; spc->idle = i; }
-  memcpy(dsp, src->dsp, sizeof *dsp); dsp->apu = d;
-  if (src->snes && src->snes->ppu) a->evenFrame = src->snes->ppu->evenFrame ? 1 : 0;   // the state's field: the next frame flips it
-  a->ready = 1; a->cycleCarry = 0.0; a->mutedFrame = 0;
-  audReset(a);
-  if (a->spc == SPC_MACHINE) a->machPending = 1;       // the machine takes over at its $0299
-  else if (a->spc == SPC_BOTH) CtSndLockstepAdoptNext(a->apu);
-  mixSnapshot(d);
+  const int even = SndRefSeed(a->ref, src);
+  if (even >= 0) a->evenFrame = even;                  // the state's field: the next frame flips it
+  refTakesOver(a);
 }
-#define CT_APUSTATE_MAGIC 0x50415443u   /* 'CTAP' LE */
 #define CT_KEEPSTATE_MAGIC 0x4D4B5443u  /* 'CTKM' LE */
 // The sound machine's savestate (sound/machine.h: its restore point and the host's inputs since) is "CTSM"; the
 // reference's is the vendored core's state, "CTAP". Either loads into the machine (a "CTAP" one runs to $0299 first).
 int CtAudioSaveState(CtAudio* a, const char* path) {
-  if (!a || !a->apu || !path) return 0;
+  if (!a || !path) return 0;
   if (machineRuns(a)) {
     uint8_t* b = NULL; long n = 0;
     if (!SndMachineSave(a->mach, &b, &n)) return 0;
@@ -2414,22 +2263,18 @@ int CtAudioSaveState(CtAudio* a, const char* path) {
     free(b);
     return ok;
   }
-  StateHandler* sh = sh_init(true, NULL, 0);
-  apu_handleState(a->apu, sh);
   FILE* f = fopen(path, "wb");
-  uint32_t hdr[2] = { CT_APUSTATE_MAGIC, (uint32_t)sh->offset };
-  int ok = f && fwrite(hdr, 4, 2, f) == 2 && fwrite(sh->data, 1, (size_t)sh->offset, f) == (size_t)sh->offset;
+  int ok = f && SndRefSave(a->ref, f);
   if (f) fclose(f);
-  sh_free(sh);
   return ok;
 }
 int CtAudioLoadState(CtAudio* a, const char* path) {
-  if (!a || !a->apu || !path) return 0;
+  if (!a || !path) return 0;
   FILE* f = fopen(path, "rb");
   if (!f) return 0;
   const int keepWas = a->keep != NULL;                 // (the mod is on: it goes on from the state)
   keepStop(a);
-  uint32_t hdr[2] = { 0, 0 }; uint8_t* buf = NULL;
+  uint32_t hdr[1] = { 0 }; uint8_t* buf = NULL;
   if (fread(hdr, 4, 1, f) == 1 && hdr[0] == 0x4D535443u) {   // the machine's
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
     int ok = 0;
@@ -2448,21 +2293,11 @@ int CtAudioLoadState(CtAudio* a, const char* path) {
     fclose(f); free(buf);
     return ok;
   }
-  fseek(f, 0, SEEK_SET);
-  int ok = fread(hdr, 4, 2, f) == 2 && hdr[0] == CT_APUSTATE_MAGIC && hdr[1] > 0 && hdr[1] < (1u << 20)
-           && (buf = (uint8_t*)malloc(hdr[1])) != NULL && fread(buf, 1, hdr[1], f) == hdr[1];
-  fclose(f);
-  if (ok) {
-    StateHandler* sh = sh_init(false, buf, (int)hdr[1]);
-    apu_handleState(a->apu, sh);
-    sh_free(sh);
-    mixSnapshot(a->apu);
-    a->ready = 1; a->cycleCarry = 0.0; a->mutedFrame = 0;   // (as CtAudioSeedFromApu: the adopted driver's moment)
-    audReset(a);
-    if (a->spc == SPC_MACHINE) a->machPending = 1;
-    else if (a->spc == SPC_BOTH) CtSndLockstepAdoptNext(a->apu);
-  }
-  free(buf);
+  fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+  int ok = a->ref && n > 0 && n < (1 << 20) + 8 && (buf = (uint8_t*)malloc((size_t)n)) && fread(buf, 1, (size_t)n, f) == (size_t)n && SndRefLoad(a->ref, buf, n);
+  fclose(f); free(buf);
+  if (ok) refTakesOver(a);
+  else if (!a->ref) fprintf(stderr, "[loadstate] %s: a state of the reference SPC700's, which this program does not have\n", path);
   return ok;
 }
 void CtAudioSetEngineMode(CtAudio* a, int mode) { if (a) a->engineMode = (mode >= 0 && mode <= 2) ? mode : 0; }   // 2 = the loader's quiet background
@@ -2525,8 +2360,8 @@ void CtAudioSeedMailboxPage(const CtAudio* a, uint8_t* mem7E) {
   m[BR_SOUND_CMD] = 0x00;
 }
 
-const uint8_t* CtAudioAram(const CtAudio* a) { return !a ? NULL : machineRuns(a) ? a->mach->d.m : a->apu->ram; }
-struct Apu* CtAudioApu(CtAudio* a) { return a ? a->apu : NULL; }
+const uint8_t* CtAudioAram(const CtAudio* a) { return !a ? NULL : machineRuns(a) ? a->mach->d.m : SndRefRam(a->ref); }
+struct Apu* CtAudioApu(CtAudio* a) { return a && a->ref ? SndRefApu(a->ref) : NULL; }
 struct SndMachine* CtAudioMachine(CtAudio* a) { return a ? a->mach : NULL; }
 void CtAudioPortWrite(CtAudio* a, int k, uint8_t v) { if (a) { if (tapeOn()) tapeHold(a, k & 3, v); W(a, k & 3, v); } }
 int CtAudioRunCycles(CtAudio* a, int cycles) { return a ? apuRun(a, cycles) : 0; }
@@ -2556,7 +2391,7 @@ void CtAudioAdvanceTo(CtAudio* a, uint32_t target) {
   int ran = apuRun(a, d);
   a->cycleCarry -= (double)ran;
 }
-uint32_t CtAudioApuCycles(const CtAudio* a) { return !a ? 0 : machineRuns(a) ? (uint32_t)SndMachineCycles(a->mach) : a->apu->cycles; }
+uint32_t CtAudioApuCycles(const CtAudio* a) { return !a ? 0 : (uint32_t)spcCycles(a); }
 
 uint32_t CtAudioAramFnv(const CtAudio* a) {
   if (!a) return 0;
@@ -2569,13 +2404,11 @@ uint32_t CtAudioAramFnv(const CtAudio* a) {
 void CtAudioPorts(const CtAudio* a, uint8_t in[4], uint8_t out[4]) {
   if (!a) return;
   if (machineRuns(a)) { for (int i = 0; i < 4; i++) { if (in) in[i] = a->mach->in[i]; if (out) out[i] = a->mach->out[i]; } return; }
-  for (int i = 0; i < 4; i++) { if (in) in[i] = a->apu->inPorts[i]; if (out) out[i] = a->apu->outPorts[i]; }
+  for (int i = 0; i < 4; i++) { if (in) in[i] = SndRefPortIn(a->ref, i); if (out) out[i] = SndRefPortOut(a->ref, i); }
 }
 
 int CtAudioVoicesSounding(const CtAudio* a) {
   if (!a) return 0;
   if (machineRuns(a)) return SndMachineVoicesSounding(a->mach);
-  int n = 0;
-  for (int c = 0; c < 8; c++) if (a->apu->dsp->channel[c].gain) n++;
-  return n;
+  return SndRefVoices(a->ref);
 }

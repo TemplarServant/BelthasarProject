@@ -241,7 +241,7 @@ void ctAnimSyncActor(CtVmActor* a, const uint8_t* w, int x);
 extern int gHdmaBuilt;                        // the tables in $7F are a builder's (CtScenePubCounter)
 int legsOn(void);                             // the frame legs switch (frame_wiring.md)
 int opLen(const uint8_t* b, int o);         // an op's length at b[o]
-extern int gDrawGraded, gDrawTotal;         // (ct_vm_bridge.c) the draw grade's counters
+extern int gDrawGraded, gDrawTotal;         // (ct_vm_seed.c) the draw grade's counters
 extern int gE0CWait;                        // C0/21E1's entry 0C (C0/264F) waits
 extern int gTbResumeArmed;                  // the box machine's resume
 int palAllocScan(Mem* m, int objX, int lo, int end);   // C0/7170's scan

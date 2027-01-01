@@ -1,4 +1,4 @@
-// The lockstep oracle inside Belthasar (field_lock.h). Moved out of field.c unchanged (docs/ROADMAP.md D8).
+// The lockstep oracle inside Belthasar (field_lock.h).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +13,10 @@
 #include "ct_cpu_infra.h"
 #include "ct_lake_state.h"
 #include "field_lock.h"
+#include "field_main.h"
+#include "snes.h"
+#include "statehandler.h"
+#include "world.h"
 #include "field_ram.h"
 #include "battle_ram.h"
 #include "menu_ram.h"
@@ -23,12 +27,16 @@
 // $019D/$01A3, the battle boot $AEC6, field.c's own stores) with --vmdiff's write mask (ct_vm.h) union a per-frame
 // shadow diff. The lead is synced at the ROM's phase: the VM reads $1801 as of the end of the previous frame (C0/881E
 // -> C0/5A46 -> C0/A810's commit, writer C0:AB28), so the previous frame's is injected. disasm/notes/field_tick.md.
-Snes*    g_lockOracle = NULL;
+static Snes* g_lockOracle = NULL;         // the oracle running beside the port (NULL: no CT_FIELDLOCK)
 static uint8_t* g_lockRom = NULL;
-int      g_lockPrevX = -1, g_lockPrevY = -1;
+static int g_lockPrevX = -1, g_lockPrevY = -1;   // the lead's previous-frame place, injected at the ROM's phase
+extern int g_ctLogicalHoldApu;             // snes/snes.c: the APU through a logical-frame hold
 static int      g_lockFirstF = -1, g_lockDiffs = 0;
 
 void fieldLockInit(const char* statePath) {
+  // A player runs one frame of SPC per displayed frame, so a stage's holds do not run the APU (snes.c).
+  // CT_XLAT_HOLDAPU=1 keeps the oracle's way.
+  g_ctLogicalHoldApu = getenv("CT_XLAT_HOLDAPU") ? 1 : 0;
   long rl = 0; const uint8_t* rb = CtBattleDumpRom(&rl);  // the dump (the oracle runs the ROM's code), even with no ROM-free one
   if (!rb || rl <= 0) { fprintf(stderr, "[fieldlock] no ROM image -- disabled\n"); return; }
   g_lockRom = (uint8_t*)malloc((size_t)rl);
@@ -45,6 +53,7 @@ void fieldLockInit(const char* statePath) {
   snes_handleState(g_lockOracle, sh);
   sh_free(sh); free(sdata);
   CtVmWmaskEnable(1);
+  CtVmWmaskResetW(fieldWram(), g_lockOracle->ram);
   fprintf(stderr, "[fieldlock] oracle up from %s\n", statePath);
 }
 // CT_AUDIO_SEEDSTATE=<lake .state>: the SPC half of the lockstep alone -- a harness whose image is a state's WRAM hands
@@ -74,7 +83,7 @@ int fieldSeedVramFromEnv(const char* tag) {
   return n >= 0x2000;
 }
 
-Snes* fieldSeedStateLoad(const char* statePath) {
+static Snes* seedStateLoad(const char* statePath) {
   long rl = 0; const uint8_t* rb = CtBattleDumpRom(&rl);   // the dump: the state's SPC runs the ROM's driver
   if (!rb || rl <= 0) { fprintf(stderr, "[seedstate] no ROM image -- ignored\n"); return NULL; }
   uint8_t* rom = (uint8_t*)malloc((size_t)rl);            // the oracle keeps its ROM: this copy lives with it
@@ -101,7 +110,7 @@ static int g_lockOwFrames = 0;    // frames graded on the overworld
 // field-only and stay at their call site.
 // Phase: the oracle runs its whole frame before ours, so a quantity the ROM commits late in the frame (`loc`, for
 // one) reads one frame ahead on the oracle side. That is a property of the comparison, not of the engine.
-void fieldLockFrame(uint16_t ob, int frameNo, int tframes, int inWorld, int owPx, int owPy) {
+static void fieldLockFrame(uint16_t ob, int frameNo, int tframes, int inWorld, int owPx, int owPy) {
   if (!g_lockOracle) return;
   g_lockOracle->input1->currentState = ob;
   CtOracleRunFrame(g_lockOracle);
@@ -223,3 +232,48 @@ void fieldLockGrade(int frameNo) {
     }
   }
 }
+
+void fieldLockOracleFrame(FieldMain* fm) {
+  if (g_lockOracle && fm->f.vm) {                       // one oracle frame per engine frame
+    fieldLockFrame(fm->padSerial,
+                   fm->frameNo, fm->tframes, 0, -1, -1);
+    const uint8_t* w = g_lockOracle->ram;
+    int L = CtScenePlayerObj(fm->f.vm);
+    if (L >= 0) {                                   // lead sync at the ROM's own phase
+      int lx = L * 2;
+      int ox = g_lockPrevX, oy = g_lockPrevY;
+      g_lockPrevX = w[0x1800 + lx] | (w[0x1801 + lx] << 8);
+      g_lockPrevY = w[0x1880 + lx] | (w[0x1881 + lx] << 8);
+      if (ox < 0) { ox = g_lockPrevX; oy = g_lockPrevY; }
+      fm->lead.px = ox / 16.0; fm->lead.py = oy / 16.0;
+      CtSceneSetActorPosF(fm->f.vm, L, fm->lead.px, fm->lead.py);
+      CtVmWmaskExclude(0x7E1800 + (uint32_t)lx, 2);  // injected -> equal by construction
+      CtVmWmaskExclude(0x7E1880 + (uint32_t)lx, 2);
+    }
+    { uint8_t* ms = CtSceneMem7E(fm->f.vm);              // the camera cells, same argument as --vmdiff
+      if (ms) { ms[FR_CAM_LEFT] = w[FR_CAM_LEFT]; ms[FR_CAM_RIGHT] = w[FR_CAM_RIGHT];
+                ms[FR_CAM_TOP] = w[FR_CAM_TOP]; ms[FR_CAM_BOTTOM] = w[FR_CAM_BOTTOM]; } }
+    CtVmWmaskExclude(0x7E1D0A, 1); CtVmWmaskExclude(0x7E1D0C, 1);
+    CtVmWmaskExclude(0x7E1D0E, 1); CtVmWmaskExclude(0x7E1D10, 1);
+    CtVmWmaskFramePreW(fieldWram());                // after every injection
+  }
+}
+void fieldLockWorldFrame(FieldMain* fm) {
+  if (!g_lockOracle) return;
+  fieldLockFrame(fm->padSerial, fm->frameNo, fm->tframes, 1, CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y));
+  CtVmWmaskFramePreW(fieldWram());               // no injection on this side
+}
+
+// ---- The state a run was seeded from ----
+static Snes* g_seed;
+int fieldSeedState(const char* path) {
+  g_seed = g_lockOracle;
+  if (!g_seed && path && *path) g_seed = seedStateLoad(path);
+  return g_seed != NULL;
+}
+int fieldSeedStateVram(uint16_t* vram) {
+  if (!g_seed || !g_seed->ppu) return 0;
+  memcpy(vram, g_seed->ppu->vram, 0x10000);
+  return 1;
+}
+void fieldSeedStateSound(CtAudio* a) { if (g_seed) CtAudioSeedFromApu(a, g_seed->apu); }

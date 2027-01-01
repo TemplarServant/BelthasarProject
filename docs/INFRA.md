@@ -34,6 +34,9 @@ SDL2 is present — on Windows fetch it once with `tools\get_sdl2.ps1`).
   tools/gen/pack_tables.py pack`; `tools/setup.py` runs both), and refuses a pack that does not match it. `ct.exe`
   and the other targets are unaffected. The design, the pack and the loader's checks:
   [ROM.md](ROM.md#the-data-free-belthasar).
+- **Without the emulator.** The data-free build is made without `snes/` and `src/verify` (CMake `-DCT_REFERENCE=OFF`), as Android's and the
+  Switch's always are. What starts from a cartridge state (the route's legs, `CT_FIELDLOCK`, `CT_AUDIO_SEEDSTATE`) needs the twin that has
+  them: `CT_DATAFREE=1 CT_REFERENCE=1 python tools/build.py Belthasar`.
 - **Tables from an older generator are refused.** `src/data/*.h` are made from the ROM and git does not track them, so a
   pull that changes a generator (`tools/gen/*.py`, a module of `tools/gen/`, `assets/` or `tools/` it imports, or the
   generator of a file it reads) leaves the old tables behind. Each
