@@ -1,4 +1,5 @@
 // More of field.c main()'s frame-loop blocks (field_frameloop.h). Moved out of field.c unchanged (docs/ROADMAP.md D8).
+#include "field_ops.h"
 #include "SDL.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -565,9 +566,9 @@ void fieldGateWarpRequest(FieldMain* fm) {
   if (fm->gwId >= 0 && !fm->gwPhase) {
     uint8_t* gw0 = CtWramSys(fieldWram());
     fm->gwOp = fm->gwId; fm->gwPhase = 1; fm->gwCtr = 0;
-    fm->gwLoop = (fm->gwId == 0x81) ? 0x00FF : (fm->gwId == 0x82) ? 0x009F : 0x02FF;
+    fm->gwLoop = (fm->gwId == FOP_SCREEN_MODE_WARP_1) ? 0x00FF : (fm->gwId == FOP_SCREEN_MODE_WARP_2) ? 0x009F : 0x02FF;
     printf("gatewarp: op-0xFF %02X -> FD/%s, $0119=%02X + %d setup + %d loop, then reboot into loc %03X\n",
-           fm->gwOp, fm->gwId == 0x80 ? "DA00" : fm->gwId == 0x81 ? "DA5F" : fm->gwId == 0x82 ? "DABE" : "DB1D",
+           fm->gwOp, fm->gwId == FOP_SCREEN_MODE_WARP_0 ? "DA00" : fm->gwId == FOP_SCREEN_MODE_WARP_1 ? "DA5F" : fm->gwId == FOP_SCREEN_MODE_WARP_2 ? "DABE" : "DB1D",
            gw0 ? gw0[FR_INIDISP_SHADOW] : 0, fm->GW_SETUP, fm->gwLoop,
            gw0 ? (gw0[MR_FIELD_LOCATION] | (gw0[MR_FIELD_LOCATION + 1] << 8)) : -1);
   }
@@ -595,7 +596,7 @@ void fieldGateWarpFrame(FieldMain* fm) {
         if (CtGwarpOpen(&g_gwarp, g_gwWram, (uint8_t)fm->gwOp, &g_stagePic, xrb, xrl) == 0) {
           fm->gwN = &g_gwarp;
           printf("gatewarp: the native program takes over at f%d (JML $FD:%04X)\n", fm->frameNo,
-                 fm->gwOp == 0x80 ? 0xFFF1 : fm->gwOp == 0x81 ? 0xFFEB : fm->gwOp == 0x82 ? 0xFFE8 : 0xFFE5);
+                 fm->gwOp == FOP_SCREEN_MODE_WARP_0 ? 0xFFF1 : fm->gwOp == FOP_SCREEN_MODE_WARP_1 ? 0xFFEB : fm->gwOp == FOP_SCREEN_MODE_WARP_2 ? 0xFFE8 : 0xFFE5);
           fm->gwPhase = 3; fm->gwNState = 0; fm->gwOpenF = fm->frameNo;
         }
       }

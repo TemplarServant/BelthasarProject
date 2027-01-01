@@ -4,6 +4,7 @@
 #include <time.h>
 #include <stdlib.h>
 #include <string.h>
+#include "fx_ops.h"
 #include "ct_cpu_infra.h"
 #include "dma.h"
 #include "ct_shadow.h"
@@ -720,7 +721,7 @@ int runSweepFxShape(const char* romPath) {
   #define NEXT() (rng = rng * 1103515245u + 12345u, (int)((rng >> 16) & 0xFF))
   int ok = 0, bad = 0, lost = 0, refused = 0, shown = 0, cases = 0;
   int drew[6] = { 0 }, runaway = 0, nodraw = 0, opsOk[4] = { 0 };
-  static const int OPS[4] = { 0x8A, 0x89, 0xAB, 0x8B };
+  static const int OPS[4] = { FXOP_SHAPE_SET, FXOP_SHAPE_STEP, FXOP_SHAPE_AT_POINT, FXOP_SHAPE_DRAW };
   static const uint16_t ENTRY[4] = { 0x2FED, 0x2FBC, 0x24F3, 0x2FB7 };
   for (int c = 0; c < 8000; c++) {
     uint8_t* r = s->ram;
@@ -732,7 +733,7 @@ int runSweepFxShape(const char* romPath) {
     for (int i = 0; i < 8; i++) r[BR_FX_SHAPE_RADIUS + i] = (uint8_t)NEXT();   // $CAA4..$CAAB: both records, $CAAA
     r[BR_FX_SHAPE_KIND] = (uint8_t)NEXT(); r[0xCAD2] = (uint8_t)NEXT(); r[BR_BOOT_NMI_STEPS_ON] = (uint8_t)NEXT(); r[BR_FX3D_X] = (uint8_t)NEXT();
     for (int i = 0; i < 4; i++) r[0x5DA0 + i] = (uint8_t)NEXT();
-    if (op == 0x8B) {
+    if (op == FXOP_SHAPE_DRAW) {
       int k = (c % 23 == 5) ? (NEXT() & 3) : (NEXT() & 1);         // the records programs name (0/1), a few beyond
       b[0] = (uint8_t)k;
       int shape = NEXT() % 6, rr = NEXT(), sel = NEXT() % 10;
@@ -763,7 +764,7 @@ int runSweepFxShape(const char* romPath) {
     int p40 = r[0x0040] | (r[0x0041] << 8);
     if (p40 != 0x0300 + adv) { diff = 1; firstDiff = 0x40; }
     for (int i = 0x0200; i < 0x20000 && !diff; i++) if (work[i] != r[i]) { diff = 1; firstDiff = i; }
-    if (op == 0x8B && !diff) {
+    if (op == FXOP_SHAPE_DRAW && !diff) {
       int k = b[0], changed = 0;
       for (int i = 0; i < 0x700; i++) if (r[BR_FX_LINE_BUFFER_A + i] != (uint8_t)(0x96 ^ ((i + 0x61) * 7) ^ (c >> 3))) { changed = 1; break; }
       if ((r[BR_FX_SHAPE_RADIUS + k] & 0x7F) == 0) nodraw++;
@@ -803,7 +804,8 @@ int runSweepFxQuad(const char* romPath) {
   Snes* s = CtOracleCreate(rom, len, NULL);
   if (!s) { printf("FAIL: oracle load failed\n"); free(rom); return 3; }
   for (int f = 0; f < 2; f++) CtOracleRunFrame(s);
-  static const uint8_t OPS[] = { 0x85, 0x86, 0xA1, 0xA3, 0xA4, 0xAC, 0xBD, 0xC3, 0xD2, 0xDA, 0xE0 };
+  static const uint8_t OPS[] =
+      { FXOP_BLOCK_LOOP_START, FXOP_BLOCK_LOOP_END, FXOP_TRIANGLE_FILL, FXOP_OBJECT_STEP, FXOP_OBJECT_VERTICES, FXOP_BEAM_ROTATED, FXOP_SHAPE_KIND, FXOP_INC_STORE_0F, FXOP_PALETTE_FROM_STORE, FXOP_CONE, FXOP_KEEP_SPRITES };
   const int NOPS = (int)sizeof OPS;
   static uint8_t work[0x20000];
   uint32_t rng = 0x2468ACE1;
@@ -827,12 +829,12 @@ int runSweepFxQuad(const char* romPath) {
     for (int i = 0; i < 0x11; i++) r[BR_FX_QUAD_X + i] = (uint8_t)NEXT();
     r[BR_FX_SEGMENT_ANGLE] = (uint8_t)NEXT(); r[BR_FX_WINDOW_PAIR] = (uint8_t)NEXT(); r[BR_FX_OAM_CLEAR_OFF] = (uint8_t)NEXT();
     int X = (q & 1) ? 0x10 : 0x00;
-    if (op == 0x86 && (q % 4 == 0)) r[BR_FX_PROG_LOOP_COUNT + X] = 1;             // the loop's last pass (the exit arm)
+    if (op == FXOP_BLOCK_LOOP_END && (q % 4 == 0)) r[BR_FX_PROG_LOOP_COUNT + X] = 1;  // the loop's last pass (the exit arm)
     r[0x007C] = (uint8_t)NEXT(); r[0x007D] = (uint8_t)NEXT();      // which buffer is drawn ($7C & 1)
     uint8_t b[8];
     for (int i = 0; i < 8; i++) b[i] = (uint8_t)NEXT();
-    if (op == 0xAC || op == 0xDA) { b[0] = (uint8_t)(b[0] & 3); b[1] = (uint8_t)(b[1] % 3); }   // quad n, pair k (programs: 00 00)
-    if (op == 0xA1 || op == 0xA3 || op == 0xA4) b[0] = (uint8_t)(b[0] & 1);   // the object (programs: 0 / 1)
+    if (op == FXOP_BEAM_ROTATED || op == FXOP_CONE) { b[0] = (uint8_t)(b[0] & 3); b[1] = (uint8_t)(b[1] % 3); }  // quad n, pair k (programs: 00 00)
+    if (op == FXOP_TRIANGLE_FILL || op == FXOP_OBJECT_STEP || op == FXOP_OBJECT_VERTICES) b[0] = (uint8_t)(b[0] & 1);  // the object (programs: 0 / 1)
     for (int i = 0; i < 8; i++) r[0x0300 + i] = b[i];
     r[0x0040] = 0x00; r[0x0041] = 0x03; r[0x0042] = 0x7E; r[0x0043] = (uint8_t)X; r[0x0044] = 0;
     memcpy(work, r, 0x20000);
@@ -856,10 +858,10 @@ int runSweepFxQuad(const char* romPath) {
     int rp = r[0x40] | (r[0x41] << 8);
     if (diff < 0 && rp != pp) { diff = 0x40; lenBad++; }
     { int changed = 0;                                             // liveness: for the rasterizers, window lines the ROM
-      if (op == 0xA1 || op == 0xAC || op == 0xDA) {                //   drew (a buffer byte off its poison); for D2, a
+      if (op == FXOP_TRIANGLE_FILL || op == FXOP_BEAM_ROTATED || op == FXOP_CONE) {  //   drew (a buffer byte off its poison); for D2, a
         for (int i = 0xC161; i < 0xC861 && !changed; i++)          //   palette word written; else always counted
           if (r[i] != (uint8_t)((i & 1) ? (0x3C ^ ((i - 1) >> 3)) : (0x96 ^ (i * 7)))) changed = 1;
-      } else if (op == 0xD2) changed = r[0x5D8A] != 0xFF;
+      } else if (op == FXOP_PALETTE_FROM_STORE) changed = r[0x5D8A] != 0xFF;
       else changed = 1;
       if (changed) live[oi]++; }
     if (diff < 0) ok[oi]++;
@@ -1057,7 +1059,7 @@ int runSweepFx80(const char* romPath) {
       else {
         for (int i = 0; i < 0x20000; i++) r[i] = (uint8_t)NEXT();
         int q = (c >> 1) & 3;
-        if (op == 0xB8 || op == 0xA1) {
+        if (op == FXOP_WEDGE_FILL || op == FXOP_TRIANGLE_FILL) {
           int k = o & 0xFF;
           if (q == 1) r[BR_FX3D_TRI_Y + 4 + k] = r[BR_FX3D_TRI_Y + k];               // y0 = y1
           if (q == 2) r[((c >> 3) & 1) ? 0xCAF0 + k : 0xCAEC + k] = 0;   // an apex on line 0
@@ -1156,12 +1158,12 @@ int runSweepFxMisc(const char* romPath) {
         for (int i = 0; i < 0x20000; i++) r[i] = (uint8_t)NEXT();
         r[0x007C] = (uint8_t)NEXT(); r[0x007D] = (uint8_t)NEXT();
         if ((c & 3) == 2) {                                        // the split points
-          if (op == 0xD5) r[BR_FX_SHAPE_RADIUS + b0] = 0;
-          if (op == 0xD6) r[BR_FX_SHAPE_RADIUS + b0] = r[0x5D8E];
-          if (op == 0xE8) r[BR_FX_BAND_HALF_HEIGHT] = (uint8_t)(NEXT() % 0x60);
-          if (op == 0xEE) { r[0x5DA1] = (uint8_t)(8 + NEXT() % 0xCD); r[0xCD3A] = (uint8_t)(NEXT() % 9); r[0xCD3B] = (uint8_t)(NEXT() % 10); }
-          if (op == 0xD3) r[0x5D8E] = (uint8_t)(NEXT() & 0x3F);
-          if (op == 0xD4) r[0x5D89] = (uint8_t)(NEXT() & 0x0F);
+          if (op == FXOP_LOOP_UNTIL_RADIUS_ZERO) r[BR_FX_SHAPE_RADIUS + b0] = 0;
+          if (op == FXOP_LOOP_UNTIL_RADIUS_FULL) r[BR_FX_SHAPE_RADIUS + b0] = r[0x5D8E];
+          if (op == FXOP_BAND_GROW) r[BR_FX_BAND_HALF_HEIGHT] = (uint8_t)(NEXT() % 0x60);
+          if (op == FXOP_POINT_BAND_GROW) { r[0x5DA1] = (uint8_t)(8 + NEXT() % 0xCD); r[0xCD3A] = (uint8_t)(NEXT() % 9); r[0xCD3B] = (uint8_t)(NEXT() % 10); }
+          if (op == FXOP_RADIUS_GROW) r[0x5D8E] = (uint8_t)(NEXT() & 0x3F);
+          if (op == FXOP_RADIUS_SHRINK) r[0x5D89] = (uint8_t)(NEXT() & 0x0F);
         }
       }
       r[0x0040] = (uint8_t)at; r[0x0041] = (uint8_t)(at >> 8); r[0x0042] = 0xD1;
@@ -1181,7 +1183,7 @@ int runSweepFxMisc(const char* romPath) {
       int firstDiff = -1;
       for (int i = 0; i < 0x20000 && firstDiff < 0; i++) {
         if ((i >= 0x40 && i <= 0x44) || (i >= 0x100 && i < 0x200)) continue;
-        if (op == 0xF4 && i <= 0x2A) continue;
+        if (op == FXOP_SWAYING_BEAM && i <= 0x2A) continue;
         if (work[i] != r[i]) firstDiff = i;
       }
       if (firstDiff < 0 && romP == pp) { ok++; continue; }
@@ -1265,7 +1267,7 @@ int runSweepFx3d(const char* romPath) {
       cases++; perOp[op]++;
       if (CtOracleRunToPC(s, 0xCD, 0xFFFE, 400000) < 0) { lost++; perOpBad[op]++; continue; }
       if (pp < 0) { stop++; perOpBad[op]++; continue; }
-      if (op == 0xBA || op == 0xBE) {                               // liveness: a window line the ROM filled
+      if (op == FXOP_MODEL_SPIN || op == FXOP_MODEL_DRAW_20) {      // liveness: a window line the ROM filled
         for (int i = 0xC161; i < 0xC861; i++) if (r[i] != pre[i - 0xC161]) { drew++; break; }
       }
       int romP = r[0x40] | (r[0x41] << 8);
@@ -2279,7 +2281,8 @@ int runSweepFxTri(const char* romPath) {
   for (int f = 0; f < 2; f++) CtOracleRunFrame(s);
   enum { CASES = 6000 };
   static uint8_t work[0x20000]; static CtBattleHost hh;
-  static const struct { int op; uint32_t addr; } OPS[3] = { { 0xDD, 0xCD191E }, { 0xAD, 0xCD21C0 }, { 0xAE, 0xCD2173 } };
+  static const struct { int op; uint32_t addr; } OPS[3] = { { FXOP_TRIANGLE_FROM_POINTS_2, 0xCD191E },
+      { FXOP_TRIANGLE_CENTRE, 0xCD21C0 }, { FXOP_TRIANGLE_FILL_SCALED, 0xCD2173 } };
   int at[2] = { -1, -1 };
   for (int p = 0; p < 0x10000 && (at[0] < 0 || at[1] < 0); p++) { int v = rom[0x110000 + p]; if (v < 2 && at[v] < 0) at[v] = p; }
   int ok[3] = { 0 }, bad = 0, lost = 0, shown = 0, dirs[4] = { 0 };

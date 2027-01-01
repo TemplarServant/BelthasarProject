@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "anim_ops.h"
 #include "battle_ram.h"
 #include "romview.h"
 #include "battle.h"
@@ -16,7 +17,7 @@
 // Opcode length from the handler's canonical advance tail `A9 len 4C BB 75` (LDA #len / JMP C1/75BB); -1 when the
 // handler advances another way (resolved by handler address in battleAnimOpLen).
 static int battleAnimOpLenRom(const uint8_t* rom, long romLen, int op) {
-  if (!rom || op < 0 || op > 0xDA) return -1;
+  if (!rom || op < 0 || op > ASC_PRIORITY_RESET) return -1;
   long jte = ROM_ANIM_OP_JT + (long)op * 2;
   if (jte + 1 >= romLen) return -1;
   int jt = CtRomByte(rom, 0x400000L, (long)(jte)) | (CtRomByte(rom, 0x400000L, (long)(jte + 1)) << 8);
@@ -30,7 +31,7 @@ static int battleAnimOpLenRom(const uint8_t* rom, long romLen, int op) {
   return -1;
 }
 int battleAnimOpHandler(const uint8_t* rom, long romLen, int op) {   // handler addr = the op's class
-  if (!rom || op < 0 || op > 0xDA) return -1;
+  if (!rom || op < 0 || op > ASC_PRIORITY_RESET) return -1;
   long jte = ROM_ANIM_OP_JT + (long)op * 2;
   if (jte + 1 >= romLen) return -1;
   return CtRomByte(rom, 0x400000L, (long)(jte)) | (CtRomByte(rom, 0x400000L, (long)(jte + 1)) << 8);
@@ -134,7 +135,7 @@ static int battleAnimOpLen(const uint8_t* rom, long romLen, int op) {
 int battleAnimOpLenAt(const uint8_t* rom, long romLen, long ip) {
   if (!rom || ip < 0 || ip + 1 >= romLen) return -1;
   int op = CtRomByte(rom, 0x400000L, (long)(ip));
-  if (op == 0x80) return 1 + (CtRomByte(rom, 0x400000L, (long)(ip + 1)) & 0x0F);          // C1/621B `ADC #01` on the masked count
+  if (op == ASC_EFFECT_REQUEST) return 1 + (CtRomByte(rom, 0x400000L, (long)(ip + 1)) & 0x0F);  // C1/621B `ADC #01` on the masked count
   return battleAnimOpLen(rom, romLen, op);
 }
 int battleAnimOpClass(const uint8_t* rom, long romLen, int op) {
@@ -162,13 +163,13 @@ static void ascCensusWalk(const uint8_t* rom, long romLen, long q, int depth, ui
     if (!seen[op]) { seen[op] = 1; if (*on < 1000) *on += snprintf(order + *on, (size_t)(1024 - *on), "%s%02X", *on ? "," : "", op); }
     int cls = battleAnimOpClass(rom, romLen, op);
     if (cls == ANIM_TRACKEND || cls == ANIM_ENDACT) return;
-    if (op == 0x1F) return;                                          // C1/56FB: the super's return
+    if (op == ASC_RETURN) return;                                    // C1/56FB: the super's return
     int len = battleAnimOpLenAt(rom, romLen, q);
     if (len < 0) {
       if (!stop[0]) snprintf(stop, (size_t)stopLen, "%02X@%02X/%04X", op, (int)(0xC0 + (q >> 16)), (int)(q & 0xFFFF));
       return;
     }
-    if (op == 0x1E && depth < 3 && q + 1 < romLen) {                   // C1/56CC: CE/0000[ss*2]
+    if (op == ASC_CALL_SUPER && depth < 3 && q + 1 < romLen) {         // C1/56CC: CE/0000[ss*2]
       long tb = (long)ROM_CE_SUPER_TBL + (long)CtRomByte(rom, 0x400000L, (long)(q + 1)) * 2;
       if (tb + 1 < romLen) ascCensusWalk(rom, romLen, (long)ROM_CE_BASE | (CtRomByte(rom, 0x400000L, (long)(tb)) | (CtRomByte(rom, 0x400000L, (long)(tb + 1)) << 8)), depth + 1,
                                          seen, order, on, stop, stopLen);
@@ -268,7 +269,7 @@ static int battleAnimParse(CtBattleHost* h, int sel, int isTech) {
       // C1:6B1D) walks the live position of `$A014[$A010]`, the combatant of the role running the track, along the
       // pre-aimed bearing $A5AA. Only role 3 = the primary victim ($A014[3]) is the strike knock; roles >= 4 (C1/6A2A,
       // C1/6A99) move an effect object. battle_enemy_move_target.md.
-      else if ((op == 0xA9 || op == 0xA8) && role == 3) {
+      else if ((op == ASC_FORWARD_STOP_IF_BLOCKED || op == ASC_FORWARD) && role == 3) {
         int hnd = battleAnimOpHandler(rom, romLen, op);
         if ((hnd == 0x6AF0 || hnd == 0x69C3) && len > 1 && q + 1 < romLen)
           h->animKnockDist = CtRomByte(rom, 0x400000L, (long)(q + 1));
@@ -294,7 +295,7 @@ static int battleAnimParse(CtBattleHost* h, int sel, int isTech) {
           case ANIM_PLAY: k="=play"; break;   case ANIM_SUPER: k="=STRIKE"; break;
           case ANIM_SHOWDMG: k="=showdmg"; break; case ANIM_SYNC: k="=sync"; break;
           case ANIM_TRACKEND: k="=ret"; break; case ANIM_ENDACT: k="=end"; break;
-          default: if (op != 0x80 && battleAnimOpLen(rom, romLen, op) < 0) k="=UNK"; break;
+          default: if (op != ASC_EFFECT_REQUEST && battleAnimOpLen(rom, romLen, op) < 0) k="=UNK"; break;
         }
         n += snprintf(buf + n, sizeof buf - n, " %02X%s", op, k);
       }

@@ -7,7 +7,9 @@
 Included by their path (`sound/driver.h`), so no folder to search: src/data and src/xlat (made by the build), src/tables,
 src/sound, src/art. Any other folder with a header in it is searched, src/ and snes/ first.
 """
+import functools
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -31,6 +33,19 @@ def find(name, tree=ROOT):
     if len(hit) != 1:
         raise SystemExit('src_tree: %d files of src/ are called %s: %s' % (len(hit), name, ', '.join(hit)))
     return hit[0]
+
+
+@functools.lru_cache(None)
+def _op_numbers(tree):
+    """{name: '0xNN'} of the script instructions named in the *_ops.h headers (field_ops.h, anim_ops.h, fx_ops.h, ai_ops.h)."""
+    return {n: v for f in files(tree, ('.h',)) if f.endswith('_ops.h')
+            for n, v in re.findall(r'(?m)^  (\w+) = (0x[0-9A-F]{2}),', open(os.path.join(tree, f), encoding='utf-8').read())}
+
+
+def numbered(text, tree=ROOT):
+    """C text with each instruction's name given back as its number, for a tool that counts a switch's cases."""
+    num = _op_numbers(tree)
+    return re.sub(r'\b(?:FOP|ASC|FXOP|AI[CETL])_\w+', lambda m: num.get(m.group(), m.group()), text)
 
 
 def include_dirs(tree=ROOT):

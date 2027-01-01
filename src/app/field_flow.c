@@ -1,6 +1,7 @@
 // field_flow.c - field.c main()'s frame-loop blocks for the field's flow: the X press that opens the menu, a text box's
 // open, the wide latch, a resume's end, the door, the move, the transfer consumer, the fades, a $C3 sequence's steps and
 // the menu phase. Moved out of field.c unchanged (docs/ROADMAP.md D8).
+#include "field_ops.h"
 #include "seq_ram.h"
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)
 #include "SDL.h"
@@ -249,8 +250,8 @@ void fieldTextboxOpenFrame(FieldMain* fm) {
         CtSceneActor(fm->f.vm, spkObj, &pl, &sp, &ax, &ay, &fa);
         if (pl) spkSy = ay - fm->lastCamY;
       }
-      fm->tbTop = (tbOp == 0xC1 || tbOp == 0xC3) ? TB_TOPY
-            : (tbOp == 0xC2 || tbOp == 0xC4) ? TB_BOTY
+      fm->tbTop = (tbOp == FOP_TEXTBOX_TOP || tbOp == FOP_CHOICE_TOP) ? TB_TOPY
+            : (tbOp == FOP_TEXTBOX_BOTTOM || tbOp == FOP_CHOICE_BOTTOM) ? TB_BOTY
             : (((spkSy & 0xFF) >= 128) ? TB_TOPY : TB_BOTY);
     } else if (fm->isChoice && !(fm->tbStr && choiceOptions(fm->tbStr, 0, fm->tbStrLen) > 0)) fm->isChoice = 0;  // length-3 op but plain text
   } else fm->tbLastIdx = -1;

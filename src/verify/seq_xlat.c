@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "field_ops.h"
 #include "seq_xlat.h"
 #include "apu.h"
 #include "ppu.h"
@@ -85,7 +86,7 @@ int CtXlatStageHas(uint8_t seqId) {
   if (seqId == 0x60 || seqId == 0x63) return 1;
 #endif
 #ifndef CT_XLAT_NO_GWARP
-  if (seqId >= 0x80 && seqId <= 0x8F) return 1;                     // $80-$8F: the gate warp (C0/3FE4)
+  if (seqId >= FOP_SCREEN_MODE_WARP_0 && seqId <= 0x8F) return 1;   // $80-$8F: the gate warp (C0/3FE4)
 #endif
   return 0;
 }
@@ -134,7 +135,7 @@ CtXlatStage* CtXlatStageOpen(const uint8_t* rom, long romLen, const uint8_t* wra
   if (hostApu) { st->ownApu = s->apu; s->apu = hostApu; }
   Cpu* c = s->cpu;
   // C0/3FD3..3FE0 and C0/0B4E, as seq_xlat.h lists them.
-  int warp = seqId >= 0x80;
+  int warp = seqId >= FOP_SCREEN_MODE_WARP_0;
 #if defined(CT_XLAT_SEQ_C3) && !defined(CT_XLAT_NO_GWARP)
   st->prog = warp ? CtXlat_gwarp_fd : CtXlat_seq_c3;
 #elif defined(CT_XLAT_SEQ_C3)

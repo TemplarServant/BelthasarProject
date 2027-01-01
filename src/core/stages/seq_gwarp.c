@@ -8,6 +8,7 @@
 // high byte, which XBA / TAX / TAY carry into an address or a colour) the register is kept as the ROM leaves it. The
 // setup is NMI-off work of a fixed length, so its frame count is a constant; every NMI-on iteration is free (the
 // infinitely fast CPU) and its writes land in the vblank.
+#include "field_ops.h"
 #include "seq_gwarp.h"
 #include "romview.h"     // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE)
 #include "field_ram.h"
@@ -506,7 +507,7 @@ int CtGwarpOpen(CtGwarp* g, uint8_t* w, uint8_t op, CtSeqStagePic* sp, const uin
   memset(g, 0, sizeof *g);
   if (!rom || romLen < 0x400000) return -1;
   g->rom = rom; g->romLen = romLen; g->op = op;
-  g->entry = op == 0x80 ? 0 : op == 0x81 ? 1 : op == 0x82 ? 2 : 3;               // C0/3FE4-3FFC
+  g->entry = op == FOP_SCREEN_MODE_WARP_0 ? 0 : op == FOP_SCREEN_MODE_WARP_1 ? 1 : op == FOP_SCREEN_MODE_WARP_2 ? 2 : 3;  // C0/3FE4-3FFC
   g->c = op; g->x = 0x06FF; g->y = 0; g->s = 0x06FF;                             // C0/3FD6 LDX #06FF / TXS, A = $DF
   return 0;
 }

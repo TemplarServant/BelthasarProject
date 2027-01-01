@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include "ai_ops.h"
 #include "battle_ram.h"
 #include "bank7f_ram.h"
 #include "romview.h"
@@ -207,7 +208,7 @@ static void battleStageAtkHeader(CtBattleHost* h, int atk) {
     memset(s + BR_DELTA_SLOT_VALUE, 0, 0x84);                                           // D7C4 / D8D1 JSL FD/ACFD
     s[BR_MULTI_HIT_SUM] = 0; s[BR_MULTI_HIT_SUM + 1] = 0;                                          // D7C8-D7CA
     int ab = battleBlock(atk);
-    int cls2 = (s[BR_ENEMY_TURN_OP] == 2);
+    int cls2 = (s[BR_ENEMY_TURN_OP] == AIT_TECH);
     unsigned act = cls2 ? s[BR_ENEMY_TURN_P1] : ((s[BR_ENEMY_TURN_P1] == 1) ? s[ab + 0x1B] : 0);
     unsigned actBase = cls2 ? ROM_CLS2_ACT_REC : ROM_ENEMY_ACT_REC;
     unsigned rec = actBase + act * 11;
@@ -372,7 +373,7 @@ static int battleD2DE(CtBattleHost* h, int atk, int tgt) {
   int etype = battleIsPc(atk) ? -1 : s[BR_ATTACK_HEADER + 5];
   int eported = etype == 4 || etype == 3 || etype == 0 || etype > 8;
   if (!battleIsPc(atk) && s[BR_EFFECT_REC_ID] == 0xFF) eported = 0;          // D81D / D92A: no id -> no header staged
-  if (!battleIsPc(atk) && s[BR_ENEMY_TURN_OP] == 2 && !eported) {
+  if (!battleIsPc(atk) && s[BR_ENEMY_TURN_OP] == AIT_TECH && !eported) {
     if (getenv("CT_BATTLE_TRACE"))
       fprintf(stderr, "battle-formula f%d atk=%d class2 act=%02X type=%d NOT PORTED -> 1\n", h->frames, atk, s[BR_ACTION_REC_INDEX], etype);
     h->actMiss = 0;
@@ -429,7 +430,7 @@ static int battleD2DE(CtBattleHost* h, int atk, int tgt) {
     // executed entry's operand1 is 1; it selects an 11-byte action record whose attack-id list starts at +4, and
     // $AEE3 == 2 picks the other class's tables (C0/18E09 `LDA $AEE3 / CMP #02 / BEQ`).
     unsigned act2 = (s[BR_ENEMY_TURN_P1] == 1) ? s[ab + 0x1B] : 0;           // $B18C (C1/99BE; +0x1B staged above)
-    int cls2 = (s[BR_ENEMY_TURN_OP] == 2);                                   // C0/18E09: the class selector
+    int cls2 = (s[BR_ENEMY_TURN_OP] == AIT_TECH);                            // C0/18E09: the class selector
     unsigned actBase = cls2 ? ROM_CLS2_ACT_REC : ROM_ENEMY_ACT_REC;
     unsigned atkBase = cls2 ? ROM_CLS2_ATK_REC : ROM_ENEMY_ATK_REC;
     unsigned recIdx = rom ? CtRomByte(rom, 0x400000L, (long)(actBase + act2 * 11 + 4)) : 0;      // = $B2C8; bit7 = list terminator
@@ -489,7 +490,7 @@ static int battleD2DE(CtBattleHost* h, int atk, int tgt) {
   // (accuracy given, mask 04) on every landed physical, not on an enemy tech.
   {
     const char* st = getenv("CT_BATTLE_STATUSTEST");
-    if (st && !battleIsPc(atk) && s[BR_ENEMY_TURN_OP] == 2) st = NULL;
+    if (st && !battleIsPc(atk) && s[BR_ENEMY_TURN_OP] == AIT_TECH) st = NULL;
     int gate = st ? 1 : (s[BR_ATTACKER_HDR_FLAGS] & 0x04) != 0;                   // 1D338 LDA $AE4D / AND #04
     int acc  = st ? atoi(st) : s[BR_ATTACK_HEADER + 1];                          // 1D155 LDA $AEE7 / STA $16
     int mask = st ? 0x04     : s[BR_ATTACK_HEADER + 2];                          // 1D15A LDA $AEE8 / STA $18
@@ -953,7 +954,7 @@ void battleEnemyExecute(CtBattleHost* h, int atk, int n, const int* list) {
   int tgt = list[0];
   h->actValue = 0;
   if (!rom || s[BR_EFFECT_REC_ID] == 0xFF) return;                          // D81D / D92A: no id -> no effect
-  int cls2 = (s[BR_ENEMY_TURN_OP] == 2);
+  int cls2 = (s[BR_ENEMY_TURN_OP] == AIT_TECH);
   unsigned rec = (cls2 ? ROM_CLS2_ACT_REC : ROM_ENEMY_ACT_REC) + s[BR_ACTION_REC_INDEX] * 11u;
   s[BR_ENEMY_ACTION_REC_BYTE2] = CtRomByte(rom, 0x400000L, (long)(rec + 2));                                       // D874-D878
   s[0xAE4F] = 0;                                                  // D87D
@@ -2033,7 +2034,7 @@ void battleEarlyDeathB762(CtBattleHost* h) {
       int fid = s[BR_STAGED_ID + v];
       long p = aiFlat(CtRomByte(rom, 0x400000L, (long)(ROM_AI_PTR_TABLE + fid * 2)) | (CtRomByte(rom, 0x400000L, (long)(ROM_AI_PTR_TABLE + fid * 2 + 1)) << 8));
       for (int g = 0; g < 0x2000 && p < romLen && CtRomByte(rom, 0x400000L, (long)(p)) != 0xFF; p++, g++) {}
-      if (p + 1 < romLen && CtRomByte(rom, 0x400000L, (long)(p + 1)) == 0x20) continue;
+      if (p + 1 < romLen && CtRomByte(rom, 0x400000L, (long)(p + 1)) == AIC_SELF_DYING) continue;
     }
     s[BR_DYING_MARK + v] = 1; s[BR_DEATH_LATCHED + v] = 1; s[BR_DEATH_SCAN_REQ] = 1; s[BR_DYING_MARK_HELD_BY_COMBATANT + v] = 0;   // B7AF-B7BC
     gEarlyDeath[slot] = 1; any = 1;

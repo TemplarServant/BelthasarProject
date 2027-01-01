@@ -3,6 +3,8 @@
 // battle_boot.md, battle_menu_synthesis.md 1.7/1.12. C1/8357 is the controller-2 debug end (enemy curHP zeroed, outcome
 // 0 in $7F01EC).
 #include <stdio.h>
+#include "fx_ops.h"
+#include "ai_ops.h"
 #include "battle_ram.h"
 #include "bank7f_ram.h"
 #include "romview.h"
@@ -2420,13 +2422,13 @@ void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
       }
       battleAtbLoad(s, atk); battleAtbRearm(s, atk);
       battleSpanEndArm(h, slot);
-      snprintf(evbuf, sizeof evbuf, "%s id%02X#%d", ran == 0x0F ? "enemy-message" : "enemy-noop", id, slot);
+      snprintf(evbuf, sizeof evbuf, "%s id%02X#%d", ran == AIT_MESSAGE ? "enemy-message" : "enemy-noop", id, slot);
       battleTrace(h, evbuf); return;
     }
     // C1/8E47 JSR C1/AC57 at once (BT_AI_ACT_HDR: 07's arrival, 09, 0A, 10, 16): no C1/8DA4 -- no C1/ACF2 of the turn (the
     // handler wrote $AE90-$AE94 itself), no target re-check, no C1/D7C4 / C1/D8D1 decode; C1/4058 plays the header's class-2
     // script ($9877 = $AE93, C1/469A) and C1/AC85 -> C1/EC7F applies what the $B328 slots hold. Then the step.
-    isTech = (op == 0x02 || op == BT_AI_ACT_HDR);
+    isTech = (op == AIT_TECH || op == BT_AI_ACT_HDR);
     // C1/8DA4-8DF8: the eval's target, unless it has left the roster ($AEFF = FF, written by C1/B279 at a death).
     // An enemy target (C1/8DBC-8DCF): no action and no step -- the move request goes to 04 and the eval runs again.
     // A PC target, or none (FF): a living PC at random -- `LDA #30 / JSR C1/AF22 / LSR x4` until $AEFF holds one
@@ -2473,7 +2475,7 @@ void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
     // the draws %30, %100, %13; C1/8E28 not visited; the eval's %100, %99 on the same frame; the gauges run on.
     if (op != BT_AI_ACT_HDR && s[BR_TARGET_COUNT] == 0) {
       battleAiActionHeader(s);                                         // C1/8DA4 JSR C1/ACF2
-      s[BR_ENEMY_TURN_OP] = isTech ? 0x02 : 0x01;                      // (C1/8D7E's op, as battleArriveDecode)
+      s[BR_ENEMY_TURN_OP] = isTech ? AIT_TECH : AIT_ATTACK;            // (C1/8D7E's op, as battleArriveDecode)
       { int one = tgt; battleEnemyExecute(h, atk, 1, &one); }          // C1/8E09-8E18 the decode's draws
       s[BR_AI_REEVAL_MARK + slot] = 0xFF;                              // C1/8E1A-8E20 STA $B242,X
       s[BR_AI_EVALUATED + slot] = 0;                                            // C1/8E78-8E7D STZ $B2B6,X
@@ -2533,7 +2535,7 @@ void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
   if (!reactive) {
   if (battleIsPc(atk)) { s[BR_COACTOR_SEAT] = 0xFF; s[BR_COACTOR_SEAT + 1] = 0xFF; }
   // An enemy tech runs the attack's pipeline on its class-2 header (C1/8E15 JSR C1/D7C4; see battleArrive).
-  if (!battleIsPc(atk)) s[BR_ENEMY_TURN_OP] = isTech ? 0x02 : 0x01;         // C1/8D7E, the turn's op
+  if (!battleIsPc(atk)) s[BR_ENEMY_TURN_OP] = isTech ? AIT_TECH : AIT_ATTACK;  // C1/8D7E, the turn's op
   battleShowRecordsClear(s);                                       // FD/ACEE at the enemy's command (C1/8835..)
   }
   if (reactive) { }                                                // (the counter's C1/8DA4-8E15 ran at its decode)
@@ -2855,7 +2857,7 @@ static int battleCounterDecode(CtBattleHost* h, int slot) {
       int fid = s[BR_STAGED_ID + atk];
       long p = rom ? aiFlat(CtRomByte(rom, 0x400000L, (long)(ROM_AI_PTR_TABLE + fid * 2)) | (CtRomByte(rom, 0x400000L, (long)(ROM_AI_PTR_TABLE + fid * 2 + 1)) << 8)) : 0;
       for (int g = 0; rom && g < 0x2000 && p < romLen && CtRomByte(rom, 0x400000L, (long)(p)) != 0xFF; p++, g++) {}   // C1/B488: block 2
-      if (!rom || p + 1 >= romLen || CtRomByte(rom, 0x400000L, (long)(p + 1)) != 0x20) return 0;  // 86B4-86C8
+      if (!rom || p + 1 >= romLen || CtRomByte(rom, 0x400000L, (long)(p + 1)) != AIC_SELF_DYING) return 0;  // 86B4-86C8
       s[BR_ENEMY_ALIVE_ID + slot] = s[BR_ENEMY_ID + slot];                           // 86BC-86C3
     }
     if (s[battleBlock(atk) + 0x1E] & 0x8F) return 0; }               // C1/86FF-8704
@@ -2886,7 +2888,7 @@ static int battleCounterDecode(CtBattleHost* h, int slot) {
   }
   // A tech's name box comes first, inside op 02's handler (C1/9B35 JSL CD/0033, CD/0295's waits), and only then C1/8D8B
   // returns into C1/8DA4 -- as on a turn.
-  if (h->aiTurnMsg && (op == 0x02 || op == BT_AI_ACT_HDR)) {
+  if (h->aiTurnMsg && (op == AIT_TECH || op == BT_AI_ACT_HDR)) {
     int hold = battleNameBoxPost(h, h->aiTurnMsg);
     h->aiTurnMsg = 0;
     if (hold > 0) {
@@ -2902,7 +2904,7 @@ static int battleCounterDecode(CtBattleHost* h, int slot) {
 static int battleCounterDecodeRest(CtBattleHost* h, int slot, int op, int tgt) {
   uint8_t* s = h->mem; int atk = slot + 3, id = s[battleBlock(atk) + 0];
   char evbuf[32];
-  int isTech = (op == 0x02 || op == BT_AI_ACT_HDR);
+  int isTech = (op == AIT_TECH || op == BT_AI_ACT_HDR);
   // C1/8DA4-8DF8 inside the counter's C1/8CF9, as on a turn: a target that has left the roster -- an enemy: no action;
   // a PC: a living PC at random (`LDA #30 / JSR C1/AF22 / LSR x4`).
   if (op != BT_AI_ACT_HDR && (tgt < 0 || tgt == 0xFF || s[BR_ROSTER_ID + tgt] == 0xFF)) {
@@ -2930,7 +2932,7 @@ static int battleCounterDecodeRest(CtBattleHost* h, int slot, int op, int tgt) {
   // No co-actor clear here: C1/8CF9's only `STA $AE97 / STA $AE98` is its head, C1/8D1F-8D24 (battleAiTurn, which the
   // counter's turn ran), and the handler between may have stored a tech's co-actors, which 8DA4-8E15 keep.
   battleAiActionHeader(s);                                         // C1/8DA4 JSR C1/ACF2
-  s[BR_ENEMY_TURN_OP] = isTech ? 0x02 : 0x01;                                // C1/8D7E, the turn's op
+  s[BR_ENEMY_TURN_OP] = isTech ? AIT_TECH : AIT_ATTACK;                      // C1/8D7E, the turn's op
   battleShowRecordsClear(s);                                       // FD/ACEE
   { int list[8], n = h->aiTurnTgtN;                                // C1/8E15 on the turn's victim list (C1/C1DD for a
     if (n < 1 || n > 8) n = 1;                                     //   tech: action 76's group 08 is every PC), its first
@@ -4843,8 +4845,8 @@ static void battleFleeProgSlotRun(CtBattleHost* h, int X) {
   int p = s[BR_FX_PROG_PTR + X] | (s[BR_FX_PROG_PTR + 1 + X] << 8);                    // D1655-165D ($40/$41; $42 = $CA37 = D1)
   for (int guard = 0; guard < 256; guard++) {
     int op = CtRomByte(rom, 0x400000L, (long)(ROM_BANK_D1 + (p & 0xFFFF)));                       // D165F LDA [$40]
-    if (op < 0x80) {
-      if (op == 0x7F) {                                            // D1663-1672: idle -- one byte, the frame is spent
+    if (op < FXOP_MISC) {
+      if (op == FXOP_IDLE) {                                       // D1663-1672: idle -- one byte, the frame is spent
         p++; s[BR_FX_PROG_PTR + X] = (uint8_t)p; s[BR_FX_PROG_PTR + 1 + X] = (uint8_t)(p >> 8);
         if (tr) fprintf(stderr, "fleeprog f%d slot%d idle ptr=%04X BE9A=%02X CFFF=%02X 9FFA=%02X loop=%d\n",
                         h->frames, X >> 4, p, s[BR_MOSAIC], s[BR_EFFECT_LOCK], s[BR_HIDDEN + 3], s[BR_FX_PROG_LOOP_COUNT + X]);
@@ -4858,7 +4860,7 @@ static void battleFleeProgSlotRun(CtBattleHost* h, int X) {
       if (tr) fprintf(stderr, "fleeprog f%d slot%d hdma=%02X ptr=%04X\n", h->frames, X >> 4, op, p);
       return;
     }
-    if (op == 0xFF) {                                              // D1691-16A5: the slot goes inactive
+    if (op == FXOP_END) {                                          // D1691-16A5: the slot goes inactive
       s[BR_FX_PROG_ACTIVE + X] = 0;
       if (tr) fprintf(stderr, "fleeprog f%d slot%d end ptr=%04X BE9A=%02X CFFF=%02X 9FFA=%02X\n", h->frames, X >> 4, p, s[BR_MOSAIC], s[BR_EFFECT_LOCK], s[BR_HIDDEN + 3]);
       return;

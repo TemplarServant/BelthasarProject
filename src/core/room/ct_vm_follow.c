@@ -6,6 +6,7 @@
 #include <stddef.h>   // offsetof: the CtWram layout assert
 #include <stdlib.h>
 #include <math.h>
+#include "field_ops.h"
 #include "move.h"
 #include "ct_vm.h"
 #include "field_vm.h"
@@ -37,7 +38,7 @@ void CtSceneUpdateFollowers(CtScene* sc) {
   // The gate is the follower's own script op: C0/A26B and C0/A2CE are called only from C0/3002 = op 0xB0 (and op
   // 0xAF through C0/2FFD), which does nothing while $0138 != 0. A PC's fn0 is `5C 00 B0`, so it sits on the B0. Not
   // modelled: a visit the runner's raster budget skipped (C0/5A5D). party_follower_ring.md.
-  #define CT_FOL_ON_B0(o) (sc->st[o].addr >= 0 && sc->st[o].addr < sc->blen && (sc->body[sc->st[o].addr] == 0xB0                            || (sc->atB0[o] && sc->st[o].addr >= 1 && sc->body[sc->st[o].addr - 1] == 0xAF)))
+  #define CT_FOL_ON_B0(o) (sc->st[o].addr >= 0 && sc->st[o].addr < sc->blen && (sc->body[sc->st[o].addr] == FOP_PC_CONTROLLER                            || (sc->atB0[o] && sc->st[o].addr >= 1 && sc->body[sc->st[o].addr - 1] == FOP_PC_CONTROLLER_ONCE)))
   int haveAny = 0;
   for (int o = 0; o < sc->nobj; o++)
     if ((vmMode(sc, o) == 1 || vmMode(sc, o) == 2) && o != lead && sc->actors[o].hasPos && !sc->actors[o].dead)
