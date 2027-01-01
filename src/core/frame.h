@@ -709,6 +709,8 @@ typedef struct CtFrameExchMenu {   // 26 KB: keep it off the stack
   // The prompt's text, typed by the VWF: 4 rows of 8 cells whose tiles (0x100 on) are in the strip.
   uint16_t promptCell[4][8];
   uint8_t promptChr[CT_EXCH_PROMPT_TILES * 32];   // 4bpp tiles, 32 bytes each
+  int promptId;                 // its number in FF:CF3B (4 or 5), 0 = it is not laid yet
+  char promptLine[2][CT_WORD_LINE];   // a pack's words in place of a line's cells (a mod: wordpack.h), "" = the cells
 } CtFrameExchMenu;
 
 // The Config screen (menu screen 4): every setting's place on it, the hand, and the bar that names one of them. Filled
@@ -742,6 +744,8 @@ typedef struct CtFrameAtbSel {
   CtFrameHand hand;
   uint16_t cell[CT_ATBSEL_ROWS][32];   // tile words, the characters from tile 100 on
   uint8_t chars[256 * 16];      // 2bpp characters, 16 bytes each
+  int textId, line, typed;      // the description's number in FF:CF3B (0 = none yet), the line being typed and its letters so far
+  char words[2][CT_WORD_LINE];  // a pack's words in place of a line's cells (a mod: wordpack.h), "" = the cells
 } CtFrameAtbSel;
 
 // The naming screen (C2/E21E) as what it shows: whose name, its letters, where the hand and the arrows stand and the

@@ -62607,8 +62607,8 @@
         "tools/text_pack_check.py"
       ],
       "expect": [
-        "text pack: 4341 boxes of dialogue written, 0 in files already there left as they are",
-        "text pack: 4341 boxes, 0 remarks",
+        "text pack: 4344 boxes of dialogue written, 0 in files already there left as they are",
+        "text pack: 4344 boxes, 0 remarks",
         "text-pack: box same: 199 pictures, 0 differ; the box ends the same",
         "text-pack: box accents: 199 pictures, 54 differ, by 79 points at most, rows 138-158; the box ends the same",
         "text-pack: box short: 199 pictures, 57 differ, by 1193 points at most, rows 140-167; the box ends the same",
@@ -62616,7 +62616,7 @@
         "text-pack: decision accents: 543 pictures, 217 differ, by 179 points at most, rows 17-174; the box ends the same",
         "text-pack: decision short: 543 pictures, 222 differ, by 2508 points at most, rows 17-182; the box ends the same",
         "text-pack: item same: 139 pictures, 0 differ; the box ends the same",
-        "text-pack: item accents: 139 pictures, 38 differ, by 7 points at most, rows 33-35; the box ends the same",
+        "text-pack: item accents: 139 pictures, 38 differ, by 26 points at most, rows 33-35; the box ends the same",
         "text-pack: item short: 139 pictures, 47 differ, by 703 points at most, rows 33-44; the box ends the same",
         "text-pack: typed spaces same: 159 pictures, 0 differ; the box ends the same",
         "text-pack: typed spaces accents: 159 pictures, 86 differ, by 65 points at most, rows 138-142; the box ends the same",
@@ -62643,8 +62643,14 @@
         "^text-pack: "
       ],
       "timeout_s": 300,
-      "notes": "The game's own dialogue exported and put on as a pack changes no picture of four boxes: one page, a decision of two, an item found (an empty first line), a line whose spaces are typed. Accents and shorter words change the box alone, and the box ends in the same state; each kind of line --pack-check refuses. Not graded: the other tables in play, and the treasure chests' box, which no pack changes.",
+      "notes": "The game's own dialogue exported and put on as a pack changes no picture of four boxes: one page, a decision of two, an item found (an empty first line), a line whose spaces are typed. Accents and shorter words change the box alone, and the box ends in the same state; each kind of line --pack-check refuses. {item} says the pack's name of the item found. Not graded: the other tables in play; the treasure boxes are tools/word_pack_check.py's.",
       "mutations": [
+        {
+          "file": "src/mods/textpack.c",
+          "find": "if (page && renamed)",
+          "replace": "if (0)",
+          "why": "{item} says the game's name of an item the pack renames"
+        },
         {
           "file": "src/mods/textpack.c",
           "find": "  int left = seen >= all ? mine : (int)((int64_t)seen * mine / all), pos = 0;",

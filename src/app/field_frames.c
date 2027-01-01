@@ -685,7 +685,8 @@ void fieldTextBoxDraw(FieldMain* fm) {
   if (!tb->on) return;
   static CtFrameTextBox own;                                 // (a pack's words in the game's box, a mod: textpack.h)
   own = *tb;
-  if (CtTextPackBox(&own, fm->text.table, fm->text.index, fm->f.vm)) tb = &own;
+  const int chest = fm->text.chest && fm->f.vm;             // (no script's: the table C0/20F2 reads, and its entry)
+  if (CtTextPackBox(&own, chest ? (int)ROM_TREASURE_MSG_PTRS : fm->text.table, chest ? CtSceneMem7E(fm->f.vm)[FR_TEXTBOX_STRING_ID] : fm->text.index, fm->f.vm)) tb = &own;
   int fdy = fillBoxBegin(fm->fb, tb->top, TB_H);
   drawTextBox(fm->fb, fm->font, tb);
   fillBoxEnd(fm->fb, fdy);

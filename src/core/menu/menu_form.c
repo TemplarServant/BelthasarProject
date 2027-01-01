@@ -292,6 +292,7 @@ void CtMenuExchFill(const CtMenuHost* h, const CtMenuExchState* s, CtFrameExchMe
       f->promptCell[r][k] = (uint16_t)(m[a] | (m[a + 1] << 8));
     }
   memcpy(f->promptChr, m + MR_VWF_STRIP_BUF, sizeof f->promptChr);
+  f->promptId = f->promptCell[0][0] ? m[BR_MSG_ID] : 0;
 }
 
 // The Form screen as its widgets: the ribbon's preview (opt 4) is the same part with no hand. C2/CC4F dims the rows

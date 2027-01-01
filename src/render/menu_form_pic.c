@@ -63,8 +63,11 @@ static void mExchWave(uint8_t* fb, const CtFrameExchMenu* f, const uint8_t* zero
 }
 // The prompt's cells at BG1 (6..13, 21..24) whose tile is the strip's ($0100-$013F), in BG1's palette (CGRAM 0 on: the
 // menu's palettes).
-static void mExchPrompt(uint8_t* fb, const CtFrameExchMenu* f) {
-  for (int r = 21; r <= 24; r++)
+static void mExchPrompt(const CtMenuHost* h, uint8_t* fb, const CtFrameExchMenu* f) {
+  for (int l = 0; l < 2; l++)                                         // (a pack's line: the strip's glyphs stand four rows into its tiles)
+    if (f->promptLine[l][0]) mBarVwf(h, fb, f->promptLine[l], 48, (21 + 2 * l) * 8 + 4, ctMenuChromePal[(f->promptCell[2 * l][0] >> 10) & 7]);
+  for (int r = 21; r <= 24; r++) {
+    if (f->promptLine[(r - 21) >> 1][0]) continue;
     for (int c = 6; c <= 13; c++) {
       int e = f->promptCell[r - 21][c - 6], t = e & 0x3FF, pl = (e >> 10) & 7;
       if (t < 0x100 || t >= 0x100 + CT_EXCH_PROMPT_TILES) continue;
@@ -79,6 +82,7 @@ static void mExchPrompt(uint8_t* fb, const CtFrameExchMenu* f) {
           memcpy(d, ctMenuChromePal[pl][ci], 3);
         }
     }
+  }
 }
 // The prompt's figure at y 202, x 32, attr 20 (C2/F871): OBJ, priority 2, over BG1 and BG2.
 static void mExchFigure(const CtMenuHost* h, uint8_t* fb) {
@@ -111,7 +115,7 @@ void CtMenuDrawExch(const CtMenuHost* host, uint8_t* fb, const CtFrameExchMenu* 
     mChromeTM(&(MenuChromeLook){ .h = h, .windows = &f->windows }, fb, scratch, 0, ctMenuChromePal, mWinGrad(0));
     mChromeZero = NULL;
     if (f->wave) mExchWave(fb, f, zero); }
-  mExchPrompt(fb, f);
+  mExchPrompt(h, fb, f);
   if (f->figure) mExchFigure(h, fb);
   for (int r = 0; r < 3; r++) {                                       // the actives, C2/C784 column 3
     const CtFrameFormMember* o = &f->active[r];

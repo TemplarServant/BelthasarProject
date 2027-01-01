@@ -3,13 +3,13 @@
 
   same     the game's own words exported and put on as a pack: every picture is the one of the game without it
   changed  every word another, with accents: the pictures differ inside the words' places alone
-  long     every word longer than its place: cut there, so the pictures differ inside the same places
+  long     every word longer than its place: cut there, so the pictures differ inside the same places; and a treasure's box of its own
   each of the three: the game's memory (its 128 KB, and the field's VRAM), looked at every 20 frames, is the one without the pack
 
     python tools/word_pack_check.py [<scene> ..]          (all of them: no name)
     python tools/word_pack_check.py --look <folder> <scene> <frame> ..      the changed pictures of these frames, as PNG files
 
-A scene is a line of SCENES: a battery file (or a field's memory), the buttons, the frames, the first one looked at, the places (x0, y0,
+A scene is a line of SCENES: a battery file (or a field's memory, or the game's arguments), the buttons, the frames, the first one looked at, the places (x0, y0,
 x1, y1) the words of the game's screens may stand in, and more of the environment. The members of a battery are named after labels,
 which the pack changes: their names stand in no place, so one that changes with the label is seen. A new list of words needs none of its own here: `reworded` changes every file there is.
 """
@@ -79,6 +79,13 @@ SCENES = {
     'shopgear': (SHOP, 'n:10,a:1,n:50,d:1,n:90,a:1,n:90,u:1,n:30,a:1,n:30,d:1,n:30,u:1,n:30,a:1,n:30,d:1,n:30,b:1,n:30', 480, 60,
                  MERCHANT + [(24, 48, 104, 148), (152, 48, 232, 96), (128, 100, 160, 136), (184, 100, 224, 136), (128, 136, 216, 144), (24, 16, 232, 36)],
                  {'CT_POKEWRAM': BAG}),
+    'exchange': (OMEN, 'n:198,s:1,n:125,a:1,n:500', 700, 560, [(48, 168, 112, 204)] + [p for k in range(7) for p in panel(24 if k < 3 else 152, 24 + 48 * (k if k < 3 else k - 3))], {'CT_HOLDBTN': '4@530:2'}),
+    'refused': (OMEN, 'n:198,s:1,n:125,a:1,n:500', 640, 560, [(48, 168, 112, 204)] + [p for k in range(7) for p in panel(24 if k < 3 else 152, 24 + 48 * (k if k < 3 else k - 3))],
+                {'CT_HOLDBTN': '4@530:2', 'CT_POKEWRAM_LIST': '515:100BA=01'}),       # (the byte a script sets where nobody may be exchanged)
+    'mode': (('--newgame',), 'n:130,d:2,n:150', 280, 30, [(40, 134, 232, 168), (104, 80, 200, 92), (112, 96, 208, 108)]),
+    'chest': (('--scene', '26', '--at', '488', '623'), 'u:2,.:4,a:4,.:120,a:4,.:40,a:4,.:120', 290, 2, [(8, 0, 248, 88), (8, 136, 248, 211)]),
+    'gold': (('--scene', '14', '--at', '664', '159'), 'u:2,.:4,a:4,.:150', 150, 2, [(8, 0, 248, 88), (8, 136, 248, 211)]),
+    'found': (('--scene', '33', '--talk', '12'), 'n:140', 140, 2, [(8, 0, 248, 88), (8, 136, 248, 211)], {'TB_AUTOADV': '1'}),
 }
 
 
@@ -115,9 +122,9 @@ def play(tmp, scene, pack):
     save, script, frames, first = SCENES[scene][:4]
     more = dict(SCENES[scene][5]) if len(SCENES[scene]) > 5 else {}
     pre, sram, ram = os.path.join(tmp, 'shot'), os.path.join(tmp, 'cart.srm'), os.path.join(tmp, 'ram')
-    if save.endswith('.srm'):
+    if isinstance(save, str) and save.endswith('.srm'):
         battery(save, sram, more.pop('finished', 0))
-    start = ['--boot'] if save.endswith('.srm') else ['--scene', '5', '--loadwram', save]
+    start = list(save) if isinstance(save, tuple) else ['--boot'] if save.endswith('.srm') else ['--scene', '5', '--loadwram', save]
     env = {'CT_ART_PACK': pack} if pack else {}
     game(start + ['--selftest', os.path.join(tmp, 'last.raw'), '--frames', str(frames), '--walkscript', script], CT_SRAM=sram,
          CT_SETTINGS=os.path.join(tmp, 'none.ini'), CT_WIDESHOTS=pre, CT_WIDESHOTS_EVERY='1', CT_WIDESHOTS_FROM=str(first),
@@ -147,7 +154,10 @@ def reworded(own, to, longer):
     os.makedirs(os.path.join(to, 'texts'))
     for p in glob.glob(os.path.join(own, 'texts', '*.txt')):
         name, out, room = os.path.basename(p), [], ''
-        if re.match(r'[0-9A-F]{6}\.txt', name):
+        if re.match(r'[0-9A-F]{6}\.txt', name):                # (the dialogue stays the game's: an item's new name stands in it)
+            if name == '1EFF00.txt' and longer:
+                with open(os.path.join(to, 'texts', name), 'w', encoding='utf-8') as f:
+                    f.write('[000]\nVocê ganhou\num {item}, só!\n[001]\n\n{number2} moedas já!\n[002]\nNão há nada.\n')
             continue
         with open(p, encoding='utf-8') as f:
             for ln in f.read().split('\n'):

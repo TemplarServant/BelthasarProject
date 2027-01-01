@@ -54,7 +54,7 @@ int CtWordDecode(long at, char* out, int cap) {
   out[n] = 0;
   return n;
 }
-static int fromTable(long table, long bank, int i, char* out, int cap) {
+int CtWordFromTable(long table, long bank, int i, char* out, int cap) {
   if (!CtRomViewHas(table + 2 * i) || !CtRomViewHas(table + 2 * i + 1)) return -1;
   return CtWordDecode(bank + (CtRomByte(NULL, 0, table + 2 * i) | CtRomByte(NULL, 0, table + 2 * i + 1) << 8), out, cap);
 }
@@ -63,10 +63,10 @@ static int copied(const char* s, char* out, int cap) { snprintf(out, (size_t)cap
 static int ownItem(int i, char* out, int cap)      { return CtMenuItemName(NULL, 0, i, out, cap); }
 static int ownItemLine(int i, char* out, int cap)  { return CtMenuEquipDesc(i, out, cap); }
 static int ownTech(int i, char* out, int cap)      { return CtMenuTechName(NULL, 0, i, out, cap); }
-static int ownTechLine(int i, char* out, int cap)  { return fromTable(ROM_TECH_DESC_PTRS, ROM_BANK_CC, i, out, cap); }
-static int ownEnemyTech(int i, char* out, int cap) { return fromTable(ROM_ENEMY_TECH_TEXT_PTRS, ROM_BANK_CC, i, out, cap); }
-static int ownMessage(int i, char* out, int cap)   { return fromTable(ROM_BATTLE_MSG_PTRS, ROM_BANK_CE, i, out, cap); }
-static int ownPlace(int i, char* out, int cap)     { return fromTable(ROM_PLACE_NAME_PTRS, ROM_BANK_C6, i, out, cap); }
+static int ownTechLine(int i, char* out, int cap)  { return CtWordFromTable(ROM_TECH_DESC_PTRS, ROM_BANK_CC, i, out, cap); }
+static int ownEnemyTech(int i, char* out, int cap) { return CtWordFromTable(ROM_ENEMY_TECH_TEXT_PTRS, ROM_BANK_CC, i, out, cap); }
+static int ownMessage(int i, char* out, int cap)   { return CtWordFromTable(ROM_BATTLE_MSG_PTRS, ROM_BANK_CE, i, out, cap); }
+static int ownPlace(int i, char* out, int cap)     { return CtWordFromTable(ROM_PLACE_NAME_PTRS, ROM_BANK_C6, i, out, cap); }
 static int ownConfig(int i, char* out, int cap)    { CtMenuConfigBarStr(i, out, cap); return (int)strlen(out); }
 static int ownChapter(int i, char* out, int cap)   { return copied(CtMenuLoaderChapterText(i), out, cap); }
 static int ownEra(int i, char* out, int cap)       { return copied(CtMenuLoaderEraText(i), out, cap); }
@@ -96,11 +96,23 @@ static const Label LABEL[] = {
   { "Warp", 7, ", the Config menu" }, { "Exchange", 8, ", the Form menu" },
   { "Save", 5, SAVES }, { "Erase", 5, SAVES }, { "old", 5, SAVES }, { "save?", 5, SAVES }, { "Yes", 4, SAVES }, { "No", 4, SAVES },
   { "New Game", 10, ", the Load menu" }, { "New Game +", 11, ", the Load menu" },
-  { "Buy", 4, ", the shop" }, { "Sell", 4, ", the shop" }, { "Equip", 8, ", the shop" }, { "Owned", 8, ", the shop" }, { "Equipped", 8, ", the shop" } };
+  { "Buy", 4, ", the shop" }, { "Sell", 4, ", the shop" }, { "Equip", 8, ", the shop" }, { "Owned", 8, ", the shop" }, { "Equipped", 8, ", the shop" },
+  { "ACTIVE", 12, ", the battle mode's screen" }, { "WAIT", 12, ", the battle mode's screen" } };
 static const Label LABEL_LINE[] = { { CT_LOADER_ASK1, 72, ", the Load menu" }, { CT_LOADER_ASK2, 72, ", the Load menu" } };
 enum { LABELS = (int)(sizeof LABEL / sizeof *LABEL), LABEL_LINES = (int)(sizeof LABEL_LINE / sizeof *LABEL_LINE) };
 static int ownLabel(int i, char* out, int cap)     { return copied(LABEL[i].own, out, cap); }
 static int ownLabelLine(int i, char* out, int cap) { return copied(LABEL_LINE[i].own, out, cap); }
+static int ownTwoLines(int id, int k, char* out, int cap) {   // line k of string `id` of FF:CF3B
+  char all[256]; const char* s = all;
+  if (CtWordFromTable(ROM_MENU_PROMPT_PTRS, ROM_BANK_FF, id, all, sizeof all) < 0) return -1;
+  for (; k && *s; s++) k -= *s == '\n';
+  int n = (int)strcspn(s, "\n");
+  while (n && s[n - 1] == ' ') n--;
+  snprintf(out, (size_t)cap, "%.*s", n, s);
+  return (int)strlen(out);
+}
+static int ownExchange(int i, char* out, int cap)  { return ownTwoLines(4 + i / 2, i % 2, out, cap); }
+static int ownMode(int i, char* out, int cap)      { return ownTwoLines(1 + i / 2, i % 2, out, cap); }
 static int ownKind(int i, char* out, int cap) {            // the kinds of item, as the items come to them
   char kind[KINDS][LINE]; int n = 0;
   for (int id = 0, k; id <= 0xF1; id++) {
@@ -135,7 +147,9 @@ static const List LIST[CT_WORD_LISTS] = {
   { CT_WORDS_MENUS,     120,   8,  72, 1, ownEra,       1, "", ", the Save and Load menus" },
   { CT_WORDS_MENUS,     130,  50,  56, 1, ownConfig,    0, "", ", the Config menu's bar" },
   { CT_WORDS_MENUS,       0, LABELS, 0, 0, ownLabel,    1, "", "" },
-  { CT_WORDS_MENUS,      76, LABEL_LINES, 0, 1, ownLabelLine, 1, "", "" } };
+  { CT_WORDS_MENUS,      76, LABEL_LINES, 0, 1, ownLabelLine, 1, "", "" },
+  { CT_WORDS_MENUS,     190,   4,  64, 1, ownExchange,  0, "", ", the exchange with the reserves" },
+  { CT_WORDS_MENUS,     194,   4, 192, 1, ownMode,      0, "", ", the battle mode's screen" } };
 
 static const List* listOf(int file, int number) {
   for (int k = 0; k < CT_WORD_LISTS; k++)
@@ -278,6 +292,16 @@ static void configBar(CtFrameConfigMenu* c) {              // the value stands a
   if (!c->barValue[0] || !CtWordTyped(CT_LIST_CONFIG, c->barValueId, NULL, CtWordLetters(c->barValue), CtWordLetters(own), whole, sizeof whole)) return;
   cut(g_font, CONFIG_RIGHT - c->barValueX, 1, whole, c->barValue, sizeof c->barValue);
 }
+static void exchangePrompt(CtFrameExchMenu* x) {
+  for (int k = 0; k < 2 && x->promptId >= 4; k++) CtWordEntry(CT_LIST_EXCHANGE, (x->promptId - 4) * 2 + k, NULL, x->promptLine[k], CT_WORD_LINE);
+}
+static void modeText(CtFrameAtbSel* m) {                   // (the letters are counted from each line's first)
+  char own[LINE];
+  for (int k = 0; k <= m->line && m->textId; k++) {
+    const int i = (m->textId - 1) * 2 + k, all = i < 4 ? ownMode(i, own, sizeof own) : 0;
+    CtWordTyped(CT_LIST_MODES, i, NULL, k < m->line ? all : m->typed, all, m->words[k], CT_WORD_LINE);
+  }
+}
 static int label(const char* own, char* out, int cap) {
   return CtWordInPlaceOf(CT_LIST_LABELS, own, out, cap) || CtWordInPlaceOf(CT_LIST_LABEL_LINES, own, out, cap);
 }
@@ -356,6 +380,8 @@ const CtFrameMenu* CtWordPackMenu(const CtFrameMenu* f) {
       itemLine(my.shop.descId, my.shop.desc);
       shopRows(&my.shop);
       break;
+    case CT_MENU_PIC_EXCHANGE: exchangePrompt(&my.exchange); break;
+    case CT_MENU_PIC_MODE: modeText(&my.atbSel); break;
     default: break;
   }
   return &my;
@@ -423,13 +449,12 @@ static void checkOne(const uint8_t* font, int file, int number, const char* e, i
     break;
   }
 }
-void CtWordPackCheck(const uint8_t* font, const char* folder) {
-  CtAssets a; int words = 0, changed = 0;
-  if (!tablesThere() || !CtMapArtData(&a)) return;
+void CtWordPackCheck(const uint8_t* font, const char* folder) {   // (the player's data is in use)
+  int words = 0, changed = 0;
+  if (!tablesThere()) return;
   for (int file = 0; file < CT_WORD_FILES; file++) for (int i = 0; i < 256; i++) {
     const char* const e = ctTextPackEntry(CT_WORDS_FIRST + file, i);
     if (e) { words++; checkOne(font, file, i, e, &changed); }
   }
   printf("text pack: %s: %d names and lines of the menus, the fights and the maps, %d of them not the game's\n", folder, words, changed);
-  CtMapArtDataDone(&a);
 }

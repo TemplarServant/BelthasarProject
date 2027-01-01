@@ -265,6 +265,7 @@
 #define ROM_ATBSEL_TITLE_ARGS       0x3FC42DL  // FF:C42D: op 06 operands of the battle mode title: string word, +2 x, +3 y, +4 attribute byte
 #define ROM_ATBSEL_WINDOW_ARGS      0x3FC436L  // FF:C436: op 04 operands of the battle mode selector's window, 6 bytes
 #define ROM_MENU_STRING_PTRS        0x3FC457L  // FF:C457[id*2]: bank-FF pointers to op 06's menu strings
+#define ROM_MENU_PROMPT_PTRS        0x3FCF3BL  // FF:CF3B[id*2]: bank-FF pointers to the menus' proportional strings: 1 and 2 the battle modes', 4 and 5 the exchange's
 #define ROM_NAME_KEYS               0x3FC9AC   // FF:C9AC[row*10 + column]: naming screen keyboard, 80 codes (now NAME_KEYS, NAME_GRID)
 #define ROM_RESTORE_POPUP_COLOURS   0x3FCB9CL  // FF:CB9C: four colours of a restore's pop-up digits
 #define ROM_TAB_POPUP_COLOURS       0x3FCBACL  // FF:CBAC: four colours of a Tab's pop-up digits

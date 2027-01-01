@@ -3,9 +3,12 @@
 #include "artfile.h"
 #include "artmap.h"
 #include "assets.h"
+#include "bank7f_ram.h"
 #include "field_op_len.h"
 #include "field_ops.h"
 #include "host_text.h"
+#include "menu.h"
+#include "romview.h"
 #include "wordpack.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,6 +16,7 @@
 
 enum { LINES = 4, STRINGS = 256, TABLES = 128, LOCATIONS = 512, WIDTH = 256 - 2 * 8, BYTES = 1 << 20 };
 #define PAGE '\f'
+#define CHEST ((int)ROM_TREASURE_MSG_PTRS)                  // the table of the treasure boxes: an item, gold, empty
 
 typedef struct Table { int id; char* text; const char* box[STRINGS]; } Table;   // box: its pages, the font's letters, NUL at the end
 static struct { int turn, n, boxes, words, bad, serial; Table t[TABLES + CT_WORD_FILES]; char folder[CT_ART_PATH], first[200]; } s_txt = { -1 };
@@ -204,16 +208,48 @@ static void linesOf(const char* s, int from, int to, Lines* l) {
     at = e + 1;
   }
 }
-int CtTextPackBox(CtFrameTextBox* b, int table, int index, const CtScene* sc) {
+// The pack's name of an item in a page: of the pack's box, where {item} is; of the game's, where its own name stands -- a dialogue
+// has it in the game's codes, which no other word there is in (CtResolveNames), a chest in letters. NULL = it stands nowhere.
+static const char* pageNamed(const char* s, int* len, const char* own, int n, const char* name) {
+  static char page[2048]; const int add = (int)strlen(name); int o = 0, hits = 0;
+  for (int i = 0; i < *len;) {
+    if (o + add >= (int)sizeof page) return NULL;
+    if (n && i + n <= *len && !memcmp(s + i, own, (size_t)n)) { memcpy(page + o, name, (size_t)add); o += add; i += n; hits++; }
+    else page[o++] = s[i++];
+  }
+  page[o] = 0; *len = o;
+  return hits ? page : NULL;
+}
+static int itemInText(int chest, int item, char* out, int cap) {
+  int n = 0;
+  if (chest) return CtMenuItemName(NULL, 0, item, out, cap);
+  for (; n < 10 && n < cap; n++) {
+    const int c = CtRomByte(NULL, 0, ROM_ITEM_NAMES + 1 + item * 11L + n);
+    if (c == 0xEF) break;
+    out[n] = (char)(c == 0xFF ? ' ' : c);
+  }
+  return n;
+}
+int CtTextPackBox(CtFrameTextBox* b, int table, int index, CtScene* sc) {
   static char shown[2048];
+  static struct { int table, index, item; } s_at = { -1 };   // (the item the box was opened with)
   packSync();
-  const char* box = s_txt.n ? boxOf(table, index) : NULL;
-  if (!box || !b->str) return 0;
+  if (!s_txt.n || !b->str) return 0;
+  const char* box = boxOf(table, index);
   int last = -1, at = 0, from, to, seen = 0, len, gone = 0;
   for (int k = 0; k < LINES; k++) if (b->linePos[k] > last) { last = b->linePos[k]; at = k; }
+  if (sc && (last < 0 || table != s_at.table || index != s_at.index)) { s_at.table = table; s_at.index = index; s_at.item = CtSceneMemGlb(sc)[B7_TEXT_ARGS]; }
   if (last < 0) return 0;                                  // (no line typed yet)
-  const char* page = pageOf(box, pageAt(b->str, b->len, last, &from, &to), &len);
-  if (!page) return 0;                                     // (the pack's box is shorter: the game's own page)
+  const int turn = pageAt(b->str, b->len, last, &from, &to);
+  const char* page = box ? pageOf(box, turn, &len) : NULL; // (NULL: the pack has no such box, or a shorter one, and the game's own page is shown)
+  char name[24], its[24];
+  const int renamed = sc && CtWordEntry(CT_LIST_ITEMS, s_at.item, NULL, name, sizeof name);
+  if (page && renamed) { const char* const p = pageNamed(page, &len, "\x01\x1F", 2, name); if (p) page = p; }
+  if (!page && renamed && (table != CHEST || !index)) {
+    len = to - from;
+    page = pageNamed(b->str + from, &len, its, itemInText(table == CHEST, s_at.item, its, sizeof its), name);
+  }
+  if (!page) return 0;
   for (int k = 0; k < LINES; k++) if (b->linePos[k] >= from && b->linePos[k] <= to) seen += b->lineN[k];
   Lines own; linesOf(b->str, from, to, &own);
   for (int k = 0; k < at; k++) if (b->linePos[k] < 0 && own.typed[k]) gone = k + 1;   // (the page is turned: the window blanks from the first line down)
@@ -250,6 +286,7 @@ void CtTextPackStatus(char* out, size_t n) {
 // ---- The game's own ----
 static int gameBox(const CtAssets* a, int table, int index, char* out, int cap) {   // in the field's letters, its pauses out
   static char raw[4096]; int len, at[TB_MAXPAUSE], arg[TB_MAXPAUSE], n, end;
+  if (table == CHEST) return index < 3 ? CtWordFromTable(table, ROM_BANK_DE, index, out, cap) : -1;   // (in no script's table)
   const char* s = CtAssetString(a, CT_ASSET_DIALOGUE, (uint32_t)table, index, &len);
   if (!s) return -1;
   len = tbConvert(s, len, raw, sizeof raw);
@@ -269,6 +306,7 @@ static Used* usedTable(Used* u, int* n, int id) {
 static int tableNamed(const uint8_t* op) { return (op[1] | op[2] << 8 | op[3] << 16) - 0xC00000; }
 static int usedAll(const CtAssets* a, Used* u) {
   int n = 0;
+  for (int i = 0; i < 3; i++) usedTable(u, &n, CHEST)->in[i][0] = 1;   // (the engine's own, in any place: tableWrite)
   for (int loc = 0; loc < LOCATIONS; loc++) {
     uint32_t len = 0; const uint8_t* h = CtAssetGet(a, CT_ASSET_SCENE_HEADER, (uint32_t)loc, &len);
     const uint8_t* s = h ? CtAssetGet(a, CT_ASSET_SCRIPT, (uint32_t)(h[8] | h[9] << 8), &len) : NULL;
@@ -313,6 +351,7 @@ static int tableWrite(const char* folder, const CtAssets* a, const Used* u, int*
     int n = 0, len;
     for (int loc = 0; loc < LOCATIONS; loc++) if (u->in[i][loc >> 3] >> (loc & 7) & 1) {
       const char* name = CtMapArtPlace(a, loc);
+      if (u->id == CHEST) { n = fputs("\n# a treasure box", f) >= 0; break; }
       fprintf(f, "%s%03d%s%s", n++ ? ", " : "\n# ", loc, name[0] ? " " : "", name);
     }
     if (!n) continue;
@@ -349,7 +388,7 @@ int CtTextPackCheck(const char* folder) {
   snprintf(path, sizeof path, "%s/texts", folder);
   if (!ctArtPathIs(path, 1)) return 0;
   s_told = 1; packLook(folder);
-  const int data = CtAssetsOpen(&a, ctArtDataFile());
+  const int data = CtMapArtData(&a);
   const uint8_t* font = data ? CtAssetGet(&a, CT_ASSET_FONT, 0, &len) : NULL;
   for (int i = 0; font && i < s_txt.n; i++)
     for (int k = 0; k < STRINGS; k++) {
@@ -374,7 +413,7 @@ int CtTextPackCheck(const char* folder) {
       }
     }
   if (font && s_txt.words) CtWordPackCheck(font, folder);
-  if (data) CtAssetsClose(&a);
+  if (data) CtMapArtDataDone(&a);
   printf("text pack: %s: %d boxes, %d remarks\n", folder, s_txt.boxes, s_txt.bad);
   s_told = 0; s_txt.turn = -1;
   return s_txt.bad;

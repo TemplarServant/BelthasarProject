@@ -21,8 +21,9 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-// The box as it is drawn (frame.h) with the pack's words, when it has that page; `sc` gives the names and numbers. 1 = changed.
-int  CtTextPackBox(CtFrameTextBox* box, int table, int index, const CtScene* sc);
+// The box as it is drawn (frame.h) with the pack's words, when it has that page or a new name for the item the page tells of; `sc`
+// gives the names and numbers. A treasure box is box $012A of the table 1EFF00. 1 = changed.
+int  CtTextPackBox(CtFrameTextBox* box, int table, int index, CtScene* sc);
 void CtTextPackStatus(char* out, size_t n);        // what the F1 overlay shows
 int  CtTextPackCheck(const char* folder);          // --pack-check: what the game would never show, or show cut. How many
 // The game's own, from the player's data, as a pack's: how many boxes of dialogue and words (wordpack.h) were written, how many are in
