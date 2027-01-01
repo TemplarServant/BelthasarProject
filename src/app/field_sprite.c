@@ -267,7 +267,7 @@ int drawSprite(CtAssets* a, uint8_t* fb, uint8_t* idx, uint8_t* pal, int spr, in
 // A fight's boot shows the field's last OAM upload: the boot's NMI uploads no OAM (`$7E` = 0, CD/09F1) until the band's
 // seed (CF:EB60's first store), so the PPU keeps the OAM, OBJ tiles and OBJ palettes the field's NMI last shipped. The
 // entry keeps them (fieldBootOamSnapshot, at C0/0918's save) and the boot's pictures draw them as the fight's pieces
-// (fieldFrameObjsFill's overrides; field_bcompose.c battleBootPieces). disasm/notes/battle_picture_lags.md.
+// (fieldFrameObjsFill's overrides; field_fill.c fightBootFigures). disasm/notes/battle_picture_lags.md.
 uint8_t g_bootOam[0x220]; uint16_t g_bootVram[0x8000]; int g_bootHave;
 extern const uint8_t* g_ctRingLowKnown;                         // (scene.c's: the ring reads these flags)
 int g_bootSheetDone;

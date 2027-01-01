@@ -1095,7 +1095,7 @@ said below of the port is the port before it; after it the same pictures are 0 p
   Picture rows 80-85 hold 35 sprite tiles and the PPU draws 34: it fetches the sprites in range from the last slot found
   to the first (snes/ppu.c), so the lowest slot's tile goes, here slot 13, the first digit. The port has the same rule
   (src/app/field.c `battleObjCellLimits`) but takes the last recorded piece as the lowest slot, and `battleFxPopupRender`
-  (src/render/battle_draw.c) records the digits left to right: it loses the last digit.
+  (src/render/fight_sprites_fx.c) records the digits left to right: it loses the last digit.
 
 `137w_sun_palace` (16720 frames, from 137v's end, 2026-12-23): the Sun Stone, first part. It was the cheapest quest left to
 reach: 137v ends beside the Epoch on 1F2, and 2300 A.D.'s entrance list holds the Sun Palace (0FB) with no story gate on the

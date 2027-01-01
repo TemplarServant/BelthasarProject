@@ -35573,7 +35573,7 @@
       ],
       "timeout_s": 600,
       "note_pass": "the same on the wide picture and between the ROM's frames, with the party's art alone, and from a fight's first picture",
-      "notes": "2026-12-23 (P6 step 7; a MOD). 433 is the attract demo to f6832: the boot's pictures of its fights are the field's last sprites (battleBootPieces), and from f6776 BG3 stands in front of a fight's figures. 135 is every picture to f760, through the effects over the figures: until issue #444 was fixed the reference itself was short of a pixel between frames at f350 and from f388 on, and the case ended at f385. ==== MUTATION [0] RE-TARGETED 2026-12-31 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
+      "notes": "2026-12-23 (P6 step 7; a MOD). 433 is the attract demo to f6832: the boot's pictures of its fights are the field's last sprites (fightBootFigures), and from f6776 BG3 stands in front of a fight's figures. 135 is every picture to f760, through the effects over the figures: until issue #444 was fixed the reference itself was short of a pixel between frames at f350 and from f388 on, and the case ended at f385. ==== MUTATION [0] RE-TARGETED 2026-12-31 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
           "file": "src/app/field_fill.c",
