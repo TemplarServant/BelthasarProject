@@ -32873,8 +32873,8 @@
         },
         {
           "file": "src/core/room/room_loop.c",
-          "find": "  if (d->phase != DEFEAT_FADES) return 0;",
-          "replace": "  else if (d->phase != DEFEAT_FADES) return 0;",
+          "find": "  if (d->phase == DEFEAT_WAITS && wr && (wr[FR_PAD_DECODED_NEW] | wr[MR_PAD_NEW])) d->phase = DEFEAT_FADES;   // (a) 02A0-02A8",
+          "replace": "  if (d->phase == DEFEAT_WAITS && wr && (wr[FR_PAD_DECODED_NEW] | wr[MR_PAD_NEW])) { d->phase = DEFEAT_FADES; return 0; }   // (a) 02A0-02A8",
           "why": "the edge's own pass does not take the first step (02A3 BNE ->02AF): the fade starts a frame late"
         },
         {
