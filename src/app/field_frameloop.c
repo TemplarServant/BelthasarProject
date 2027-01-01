@@ -77,6 +77,7 @@
 #include "field_snapshot.h"   // F5 / F9
 #include "battle_ram.h"
 #include "menu_ram.h"
+#include "bank7f_ram.h"
 
 // CT_POKEWRAM_LIST="N:ADDR=HH,...[;M:ADDR=HH,...]": WRAM bytes written on frame N, on the field and on the overworld
 // (before the pass, as ct.exe's PEEK_POKE_AT writes them before the frame runs). docs/DEBUG_SURFACE.md.
@@ -126,7 +127,8 @@ void fieldBattleFrame(FieldMain* fm) {
         if (bs) { fm->pLeadShown = bs[0x0F01 + (bs[FV_PARTY_LEAD] & 0x7E)]; fm->pLeadHold = 1; fm->pLeadHoldAf = -1; fm->pPlay.delay = 0; } }   //   and C0/08FA STZ $1601,Y
       // C0/0304-038C: under the rule its legs run on the chain's waits (the hold below, battleReturnWait 1..4);
       // the ack's frame takes C0/A33B. The old clock runs the tail at once.
-      fieldBattleResume(fm->f.vm, &fm->liveHost, fieldRuleNmiOnHold() ? 0 : -1);
+      battleObjVramLeave();                                // the fight's OBJ uploads stay in the field's VRAM
+      fieldBattleResume(fieldWram(), fm->f.vm, fm->liveHost.glb[B7_BATTLE_OUTCOME], fieldRuleNmiOnHold() ? 0 : -1, g_sndTraceFrame);
       // ...and the reload is not free (sequence_table.md 11.10): C0/18C1 -> C0/0283 -> C0/0304 (C0/A33B, C0/09DD,
       // C0/0A14, C0/56D4, C0/0330, C0/A712 and three C0/00EB). The work is priced on the load's clock
       // (ct_lz_return_cost) plus four counted frames. Not ported on this (non-rule) path: the camera steps of the

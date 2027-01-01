@@ -121,6 +121,9 @@
 #include "tile_ids_check.h"
 #include "crash_report.h"
 #include "ct_need.h"
+#include "exits.h"
+#include "treasure.h"
+#include "bank7f_ram.h"
 
 HostDbg dbg;   // the debug env vars, read once at main() entry (field_host.h)
 int g_noPace = 0;            // CT_NOPACE: no 60fps governor / vsync (headless drives)
@@ -2706,7 +2709,6 @@ int main(int argc, char** argv) {
     // frame. field_doors_occluders_decisionbox.md.
     if (fm->f.vm) CtSceneHeadLatch(fm->f.vm);                // the same head's $0117 for the tick's exit drain (C0/0C8A)
     g_fieldExitDue = fm->f.vm && fm->mlHead && CtSceneExitDrainDue(fm->f.vm);   // C0/0C8A commits this frame: the loop is left at C0/00A4, before C0/881E
-    fm->c0d3eDirty = 0;
     fieldDoorFrame(fm);   // the door machine C0/0D3E ($0117 bit 4 / $015B).
     // ---- The A press is the box's only in its wait state ($0129 == 7 / $0134 == $FFFF) ----
     // disasm/notes/field_textbox_a_press.md. C0/1AAC (C0/00AA, before the box machine C0/1F87 at 00AD) has one box gate:
@@ -2905,26 +2907,9 @@ int main(int argc, char** argv) {
     // is not running", `ctlLocked` for "the player controller is not running" (C0/881E -> 8A6D -> 9C5C), and no $C3
     // stage: a stage runs instead of the field's main loop. field_exit_scan_guard.md.
     if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody && (fm->dx || fm->dy) && (fm->px != fm->doorFromX || fm->py != fm->doorFromY)) {
-      // 9CAB-9CE3: the step's cell in the exit plane C0/A66B built ($7E:7080, indexed through the map's masks $1D1E/$1D1F),
-      // bit 7 = no exit; the record ($E5, seven bytes) is taken when its x is the cell's x and its y within 3F (9CE5-9CF3),
-      // or else its y is the cell's y (9CDB-9CE1). The compares are against the UNMASKED cell. field_exit_scan_guard.md.
-      { uint8_t* s7x = CtWramSys(fieldWram()); long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-        int ftx = ((int)fm->px) >> 4, fty = ((int)fm->py) >> 4;         // the cell = the high bytes $1801/$1881 ($67 / $69)
-        int msk = s7x ? (s7x[FR_MAP_MASK_X] | (s7x[FR_MAP_MASK_Y] << 8)) : 0;
-        int k = s7x ? s7x[FR_EXIT_PLANE + ((((fty & 0xFF) << 8) | (ftx & 0xFF)) & msk & 0xFFFF)] : 0x80;   // 9CB7 LDA $7E7080,X
-        if (!(k & 0x80) && rom && fm->scene >= 0 && fm->scene <= 511) {                                     // 9CBB BMI ->9D35
-          const long BASE = ROM_EXIT_PTRS;
-          long rec = BASE + (FR(BASE + fm->scene * 2) | (FR(BASE + fm->scene * 2 + 1) << 8)) + (long)k * 7;
-          int rx = FR(rec), ry = FR(rec + 1), take = 0;
-          if (rx == (ftx & 0xFF)) {                                                                 // 9CD3 CMP $67
-            int d = ry - (fty & 0xFF); if (d < 0) d = -d;                                           // 9CE5-9CF0
-            take = d < 0x3F;                                                                        // 9CF1 CMP #3F / BCS
-          } else take = (ry == (fty & 0xFF));                                                       // 9CDB CMP $69
-          // An exit only stages: C0/9CF5-9D29 writes the destination into $0112/$0114/$0116 and raises the $0117 latch.
-          // The drain commits at black and the one handler below (CtScenePollLocChange) reads $0100/$0102/$0104 and
-          // decides field vs overworld for every trigger alike ($0100 >= 0x1F0, C0/0066 LDX $0100 / CPX #01F0).
-          if (take) fieldStageExit(fm->scene, k);
-        } }
+      // An exit only stages: the drain commits at black and the one handler below (CtScenePollLocChange) reads
+      // $0100/$0102/$0104 and decides field vs overworld for every trigger alike ($0100 >= 0x1F0, C0/0066 CPX #01F0).
+      fieldExitScan(CtWramSys(fieldWram()), fm->scene, ((int)fm->px) >> 4, ((int)fm->py) >> 4);
     } }
 
     if (getenv("CT_LOCALDBG") && fm->f.vm) {                 // the intra-frame order probe: the script local
@@ -2966,7 +2951,7 @@ int main(int argc, char** argv) {
     // ...and frozen while an op-0xFF sequence is parked and on the frame its reboot is taken. C0/3FD3-3FE0 is `JSR C0/0B4E
     // / LDX #06FF / TXS / JML $C3:0000`: the field main loop is left for good, and nothing of it (no script, no mover,
     // no pending change's drain) runs again until C0/0000 loads whatever $0100 says.
-    fieldResumeRebuildRun(fm->f.vm);                       // a tail run at once: its WRAM half (fieldBattleResume)
+    fieldResumeRebuildRun(fieldWram(), fm->f.vm, g_sndTraceFrame);                       // a tail run at once: its WRAM half (fieldBattleResume)
     if (fm->battleReturnHold > 0) {                        // C0/000B + C0/0304 after a battle: the VM waits it out
       fm->battleReturnHold--;
       // (under the rule each of these frames is one of the chain's C0/00EB waits: CtSceneReturnWaitFrame, see the ack)
@@ -2977,7 +2962,8 @@ int main(int argc, char** argv) {
           if (--fm->battleReturnStall == 0) CtSceneReturnWaitFrame(fm->f.vm);   // ...but the poll's last, where the segment's wait is
         } else {
           fm->battleReturnWait++;
-          int stall = fieldBattleResume(fm->f.vm, &fm->liveHost, fm->battleReturnWait);   // C0/0304's leg after this C0/00EB (fieldBattleResume)
+          battleObjVramLeave();                            // the fight's OBJ uploads stay in the field's VRAM
+          int stall = fieldBattleResume(fieldWram(), fm->f.vm, fm->liveHost.glb[B7_BATTLE_OUTCOME], fm->battleReturnWait, g_sndTraceFrame);   // C0/0304's leg after this C0/00EB (fieldBattleResume)
           fm->fieldIrqPreFlip = !fieldRuleIfast() && fm->battleReturnWait <= 2;   // C0/0327's and C0/0340's segments: the IRQ first (see the ack)
           if (stall > 0) { fm->battleReturnStall = stall; fm->battleReturnHold += stall; }   // its wait comes after the poll
           else CtSceneReturnWaitFrame(fm->f.vm);
@@ -3158,7 +3144,7 @@ int main(int argc, char** argv) {
       fprintf(stderr, "\n");
     }
     if (fm->f.vm && fm->f.sd) {                              // scripted map tile copies (0xE4/0xE5)
-      int dirty = fm->c0d3eDirty;
+      int dirty = 0;
       const uint8_t* pg = CtSceneMem7E(fm->f.vm);        // the field page: under a fight, the copy C0/0918 left at $7F:2000
       if (fm->battlePhase && g_battleObjSaved) pg = pg + 0x12000 - 0x0920;
       if (fieldPicStream(fm->f.sd, pg)) dirty = 1;       // the camera tick's edges, then the VM pass's copies

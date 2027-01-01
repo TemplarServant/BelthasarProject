@@ -432,8 +432,8 @@ void fieldBattleNmiFrame(FieldMain* fm) {
     fm->bgDirty |= fieldTileDmaFlush(fm->f.sd);
     g_bTileHold = 1;
     if (fm->liveHost.frames == 0 || (fieldRuleIfast() && fm->liveHost.frames == 1))
-      fieldIrqTiles(fm->f.sd, CtSceneMem7E(fm->f.vm), fm->frameNo);
-    else fieldBattleIrqTiles(fm->f.sd, CtSceneMem7E(fm->f.vm), fm->frameNo);
+      fieldPicIrq(fm->f.sd, CtSceneMem7E(fm->f.vm), fm->frameNo, FIELD_IRQ_ROOM);
+    else fieldPicIrq(fm->f.sd, CtSceneMem7E(fm->f.vm), fm->frameNo, FIELD_IRQ_FIGHT);
     g_bTileHold = 0;
   }
   // ...and with the battle's colour math, not the map header's: CGWSEL/CGADSUB from the shadow block the battle's NMI
@@ -473,9 +473,9 @@ void fieldNmiFrame(FieldMain* fm) {
   // 211) and a stage's reboot frame (`JML $C0:0000` -> C0/005D's C0/0B4E) have none either. field_bg_anim.md.)
   const int irqStage = (fm->seqOpen > 0 && fm->e5TickFrame != fm->frameNo) || fm->gwPhase == 3 || fm->ffPro == 2 || fm->stageExit;
   if (!dbg.noAnim && !irqLoad && !fm->fieldIrqLoadWas && !irqStage)
-    fm->bgDirty |= fieldIrqTiles(fm->f.sd, bw, fm->frameNo);                  // C0/ECDB-ED08: the IRQ's `LDA $0153 / AND #01 / BNE`
+    fm->bgDirty |= fieldPicIrq(fm->f.sd, bw, fm->frameNo, FIELD_IRQ_ROOM);                  // C0/ECDB-ED08: the IRQ's `LDA $0153 / AND #01 / BNE`
   else if (dbg.noAnim && !irqLoad && !fm->fieldIrqLoadWas && !(bw[FR_IRQ_SERVICE_OFF] & 0x80) && !(bw[FR_HDMA_BUILD_FLAGS] & 0x01))
-    fm->bgDirty |= fieldIrqMapJobs(fm->f.sd, bw);                         // (CT_NOANIM stills the tiles, not the doors)
+    fm->bgDirty |= fieldPicIrq(fm->f.sd, bw, fm->frameNo, FIELD_IRQ_JOBS);                         // (CT_NOANIM stills the tiles, not the doors)
   if (fm->fieldIrqPreFlip) bw[FR_HDMA_BUILD_FLAGS] ^= 0x01;
   fm->bgDirty |= CtFieldSceneSetCgram(fm->f.sd, g_fieldCgram);
   fm->bgDirty |= fieldTileDmaFlush(fm->f.sd);                           // (a fight's last step, if the fight ended on it)

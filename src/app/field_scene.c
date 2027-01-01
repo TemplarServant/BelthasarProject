@@ -86,6 +86,7 @@
 #include "battle_ram.h"
 #include "menu_ram.h"
 #include "bank7f_ram.h"
+#include "fight_entry.h"
 
 // A $C3 stage's picture: the stage's PPU state (the compositor's arrays and registers, the HDMA channels, the ports),
 // filled by the stage's own code (seq_racepic.c, seq_entry3pic.c) and drawn after each NMI. Opened with the stage: the
@@ -120,20 +121,6 @@ void fieldRingMenuOpen(int exch, int loader, int mb) {
   for (int r = 26; r <= 28; r++) fieldRingSpan(0x6C1F + 32 * r, 0x6C1F + 32 * r, 1);
   if (exch || loader) fieldRingSpan(0x6800, 0x6FFF, 0);         // FC14
   if (loader) fieldRingSpan(0x7108, 0x7407, 0);                 // E88A
-}
-// A door / chest handler writes its block to VRAM itself (C0/0D78..1454, C0/1705), words the port's image does not
-// take: BG1's cells of those metatiles are no longer known (the picture there is the map's). A chip stands at the
-// tilemap's origin ($1D99 / $1D9A) plus its distance from the window's first ($1D0A / $1D0E), C0/7F9A.
-// (fieldVramSink: field_caption.h)
-// The chest handler's half, C0/16E5-1701: the lid's family into $0161 (0 = $FE, 1 = $E0) and the WRAM map's cell
-// $7E:3000,X bumped (the edge streamer builds from it). Returns the family, -1 for a cell that is no lid (16FE BRA
-// ->1770: no request). The four tilemap words (C0/1705-1767) and the IRQ arm C0/EFD6: field_treasure_chests.md.
-int fieldChestBump(uint8_t* w7, int ci) {
-  int v = w7[FR_MAP_BG1_CELLS + (ci & 0xFFFF)];
-  w7[FR_IRQ_CHEST_FAMILY] = (uint8_t)(v != 0xFE);                               // 16E5 STZ $61 / 16F8 INC $61
-  if (v != 0xFE && v != 0xE0) return -1;
-  w7[FR_MAP_BG1_CELLS + (ci & 0xFFFF)] = (uint8_t)(v + 1);
-  return v == 0xE0;
 }
 void fieldRingDump(const char* pre, int frameNo) {
   char path[512]; snprintf(path, sizeof path, "%s_f%d.ring", pre, frameNo);
@@ -303,14 +290,6 @@ int fieldBattleBootPost(CtAudio* audio, CtScene* vm) {
   // CT_ORACLE_NMION_HOLD=0 (measurement only) leaves the engine mode alone (battle.c battleBootBandArm).
   { const char* e = getenv("CT_ORACLE_NMION_HOLD"); if (audio && !(e && *e == '0')) CtAudioSetEngineMode(audio, 1); }
   { uint8_t* bs = CtSceneMem7E(vm);
-    if (!(bs[BR_BATTLE_FLAGS_2] & 0x40)) {                  // C0/1BB7 LDA $7E2A1F / BIT #40 / BNE
-      bs[FR_SOUND_DRIVER_MODE] = 0xFF;                         // C0/1BBF -- the driver normalises FF -> 1
-      bs[BR_SOUND_CMD + 1] = bs[FR_BATTLE_SONG_ID];                   //   at C7/04D0 (measured); $01FA = the battle
-      bs[BR_SOUND_CMD] = 0x14;                         //   song id, seeded $45 by C0/0C58
-      fieldBattleSndPost(audio, bs, "C0/1BCE", 1);      // C0/1BCE JSL $C7:0004
-    } else {
-      bs[BR_SOUND_CMD + 1] = 0x01; bs[BR_SOUND_CMD] = 0x70;      // C0/1BD5-1BDC
-      fieldBattleSndPost(audio, bs, "C0/1BDF", 1);      // C0/1BDF JSL $C7:0004
-    } }
+    fieldBattleSndPost(audio, bs, fightEntrySoundCmd(bs), 1); }   // C0/1BCE, C0/1BDF JSL $C7:0004
   return (int)g_battleSndFrames;
 }

@@ -9,12 +9,8 @@
 #include <stddef.h>
 #include "room_map.h"
 
-extern char g_chestMsg[96];            // the chest's message line (fieldTreasureProbe)
-extern int  g_chestMsgLen, g_chestMsgSeq, g_chestUp;
 extern int g_arrivalFromSpawn;         // a cold start: fieldLoad seeds $0102/$0103 from the spawn it computes
 
-void fieldStageExit(int sceneNo, int idx);
-int fieldTreasureProbe(Field* f, int loc, double px, double py, int pfac);
 int fieldDebugNextCapture(void);
 void fieldDebugLogCapture(int n, const char* what, int frameNo, const uint8_t* w, double px, double py, const char* notARoom);
 void fieldByteWatch(int frameNo);

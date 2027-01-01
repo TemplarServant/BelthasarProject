@@ -84,6 +84,7 @@
 #include "battle_ram.h"
 #include "battle_fxwide.h"
 #include "menu_ram.h"
+#include "treasure.h"
 
 // main()'s frame loop: the lockstep oracle's frame. Moved out unchanged (D8).
 void fieldLockOracleFrame(FieldMain* fm) {
@@ -167,7 +168,7 @@ void fieldTalkFrame(FieldMain* fm) {
       }
       // C0/1ADC BRL ->C0/1DF4, the treasure probe: the A handler's fall-through. The object probe's result
       // does not gate it (1AD3 BCC ->1ADC skips only the invoke), so it runs on every A press.
-      fieldTreasureProbe(&fm->f, fm->scene, fm->px, fm->py, fm->pfac);
+      if (fm->f.vm) fieldTreasureProbe(CtSceneMem7E(fm->f.vm), CtSceneMemGlb(fm->f.vm), fm->scene, fm->px, fm->py, fm->pfac, fm->f.C.cw, fm->f.C.ch);
     }
   }
 }

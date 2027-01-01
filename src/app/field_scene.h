@@ -23,7 +23,6 @@ extern uint8_t g_gwPic[CAMW * CAMH * 3];
 extern uint8_t g_fieldCgram[0x200];
 extern long g_battleSndFrames;
 void fieldRingMenuOpen(int exch, int loader, int mb);
-int fieldChestBump(uint8_t* w7, int ci);
 void fieldRingDump(const char* pre, int frameNo);
 void fieldVramShotDump(const char* pre, int frameNo);
 void stagePicOpen(void);

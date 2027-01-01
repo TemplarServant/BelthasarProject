@@ -455,7 +455,6 @@ typedef struct FieldMain {
   int nopt;
   const uint8_t *dbx;
   int decSt;
-  int c0d3eDirty;
   int tbWaiting;
   int prun;
   int leadBusy;

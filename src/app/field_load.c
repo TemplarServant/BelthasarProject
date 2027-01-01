@@ -48,118 +48,6 @@ static const struct { uint32_t off; const char* tag; int cleared; } kWramLifePro
 #define CT_WRAMLIFE_SENTINEL 0xA5
 static int g_wramLifeLoads = 0;
 
-// C0/9CF5-9D29: the lead steps onto an exit tile. The ROM stages the destination into $0112..$0116 and sets the
-// $0117 bit 7 latch; the generic commit (C0/0C9A, in CtSceneTick) copies it into $0100/$0102/$0104 once $0119
-// drains. The bytes come from the ROM's table (@0x250000: 512 u16 pointers, then 7-byte records).
-// field_exit_scan_guard.md, "Source notes".
-void fieldStageExit(int sceneNo, int idx) {
-  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  if (!rom || sceneNo < 0 || sceneNo > 511) return;
-  const long BASE = ROM_EXIT_PTRS;
-  if (BASE + 1024 > rl) return;
-  long addr = BASE + (FR(BASE + sceneNo * 2) | (FR(BASE + sceneNo * 2 + 1) << 8));
-  long rec = addr + (long)idx * 7;
-  if (rec < BASE || rec + 7 > rl) return;
-  uint8_t* r = CtWramSys(fieldWram());
-  if (!r) return;
-  uint8_t hi = FR(rec + 4);                                    // 9CF5 LDA $E50004,X -> $52
-  if (getenv("CT_EXITDBG"))
-    fprintf(stderr, "exitstage: scene %d exit %d @%06lX -> $0112=%02X%02X $0114=%02X $0115=%02X $0116=%02X\n",
-            sceneNo, idx, rec, hi & 1, FR(rec + 3), FR(rec + 5), FR(rec + 6),
-            (unsigned)(((hi >> 1) & 0x0F) | (hi & 0x80)));
-  r[FR_DEST_FACING] = (uint8_t)(((hi >> 1) & 0x0F) | (hi & 0x80));      // 9CFB LSR / AND #0F / STA, 9D03 AND #80 / TSB
-  r[FR_DEST_LOCATION + 1] = (uint8_t)(hi & 0x01);                             // 9D0A AND #01 / STA $0113 = bit 8 of the dest
-  r[FR_DEST_LOCATION] = FR(rec + 3);                                     // 9D0F / 9D13
-  r[FR_DEST_TILE_X] = FR(rec + 5);                                     // 9D16 / 9D1A
-  r[FR_DEST_TILE_Y] = FR(rec + 6);                                     // 9D1D / 9D21
-  r[FR_TRANSFER_REQ] = (uint8_t)(r[FR_TRANSFER_REQ] | 0x80);                      // 9D24-9D29 -- the latch the commit waits on
-}
-
-// The host's treasure box. The ROM's is C0/1F87's $0129 state machine (ported: ct_vm.c, the message box machine) feeding
-// the text engine C2/0003, whose field buffers are still the host's; what this file ports is
-// its content and lifecycle: the string from $DE:FF00, the result code in $012A, the $0154 bit 5 that selects that
-// table, and $0129 as the busy flag the probe reads (1DF4 LDA $29 / BNE ->1E09). The window, the auto position and the
-// typewriter are the field textbox's; the text is injected into it below.
-char g_chestMsg[96];
-int  g_chestMsgLen = 0, g_chestMsgSeq = 0, g_chestUp = 0;
-
-// C0/1DF4, the treasure probe (the A handler's fall-through), plus the award C0/1E0C-1E8F. Returns the ROM's result code
-// ($012A): 0 = item, 1 = gold, 2 = already open; -1 = no chest (nothing found, or payload bit 14 = "award nothing",
-// which returns at C0/1E63 without a box).
-int fieldTreasureProbe(Field* f, int loc, double px, double py, int pfac) {
-  if (!f || !f->vm) return -1;
-  uint8_t* s7  = CtSceneMem7E(f->vm);
-  uint8_t* glb = CtSceneMemGlb(f->vm);
-  if (!s7 || !glb) return -1;
-  if (s7[MR_FIELD_TEXTBOX_STATE]) return -1;                                   // 1DF4 LDA $29 / BNE ->1E09 (box busy)
-  if (!s7[FR_PLAYER_CONTROL]) return -1;                                  // 1AC1 LDA $1F / BEQ (no player control)
-  CtTreasure rec[CT_TREAS_MAX];
-  int n = fieldTreasureList(loc, rec, CT_TREAS_MAX);
-  if (n <= 0) return -1;                                       // A756: this location ships no records
-  // The player's own $1801/$1881 = the high bytes of its 12.4 position; (px, py) is that word / 16.
-  int fx16 = (int)(px * 16.0), fy16 = (int)(py * 16.0);
-  int ptx = (fx16 >> 8) & 0xFF, pty = (fy16 >> 8) & 0xFF;
-  int cx[2], cy[2], ncand;
-  switch (pfac & 3) {                                          // JSR ($1E92,X) = 9A 1E C7 1E E0 1E F7 1E
-    case 0:  cx[0] = ptx; cy[0] = pty - 1;                     // 1E9A UP: one tile...
-             cx[1] = ptx; cy[1] = pty - 2; ncand = 2; break;   // 1EB1 ...then two (this facing only)
-    case 1:  cx[0] = ptx; cy[0] = pty + 1; ncand = 1; break;   // 1EC7 DOWN
-    case 2:  cx[0] = ptx - 1; cy[0] = pty; ncand = 1; break;   // 1EE0 LEFT
-    default: cx[0] = ptx + 1; cy[0] = pty; ncand = 1; break;   // 1EF7 RIGHT
-  }
-  int mask = (int)((f->C.ch <= 16 ? 0x0F : f->C.ch <= 32 ? 0x1F : 0x3F) << 8)   // $1D1F / $1D1E, built
-           | (f->C.cw <= 16 ? 0x0F : f->C.cw <= 32 ? 0x1F : 0x3F);              // as 9AA1's
-  for (int k = 0; k < ncand; k++) {
-    int tile = ((cy[k] & 0xFF) << 8) | (cx[k] & 0xFF);
-    int r = -1;
-    for (int i = 0; i < n; i++)                                // the plane hit (A777 AND $1E) and the
-      if ((rec[i].tile & mask) == tile && rec[i].tile == tile) { r = i; break; }   // 1E18 CMP $DB re-check
-    if (r < 0) continue;                                       // 1EAD/1EDA BMI: bit7 set = nothing here
-    int idx = rec[r].idx, pay = rec[r].payload, result, itemId = 0, value = 0;
-    if (fieldTreasureOpened(glb, idx)) result = 2;             // 1E44 BNE ->1E8D  (LDA #02, no writes)
-    else {
-      fieldTreasureSetOpened(glb, idx);                        // 1E46 ORA / STA $7F0001,X
-      g_collRam[FR_TRANSFER_REQ] |= 0x02;                               // 1E4C LDA #02 / TSB $17 -> C0/16DC
-      s7[FR_CHEST_REQUEST_TILE] = (uint8_t)tile;                              // 1E50 LDX $DB / STX $5D -- the scene's WRAM: C0/16DC
-      s7[FR_CHEST_REQUEST_TILE + 1] = (uint8_t)(tile >> 8);                       //   bumps it and C0/2758 closes the box when it leaves the camera
-      if (pay & 0x8000) {                                      // 1E5C BMI ->1E7B: GOLD
-        value = (pay << 1) & 0xFFFF;
-        s7[0x0200] = (uint8_t)value; s7[0x0201] = (uint8_t)(value >> 8);   // 1E7C STA $0200
-        fieldAddGold(s7, value);                               // 1E82 LDA #04 / JSL C1/8003
-        result = 1;
-      } else if (pay & 0x4000) {                               // 1E5E BIT #4000 / 1E63 SEP / RTS:
-        return -1;                                             //   award nothing, and no box at all
-      } else {
-        itemId = pay & 0x01FF;                                 // 1E66 AND #01FF
-        glb[B7_TEXT_ARGS] = (uint8_t)itemId; glb[B7_TEXT_ARGS + 1] = (uint8_t)(itemId >> 8);  // 1E69 STA $7F0200 = loc[0]
-        fieldAddItem(s7, itemId);                              // 1E70 LDA #01 / JSL C1/8003
-        result = 0;
-      }
-    }
-    s7[FR_TEXTBOX_STRING_ID] = (uint8_t)result;                              // 1F0E STA $2A
-    s7[FR_TEXTBOX_SPEAKER_OBJ] = s7[FV_PARTY_LEAD];                                   // 1F10 LDA $97 / STA $2E: the lead is the speaker
-    s7[0x0132] = 0;                                            // 1F14 STZ $32
-    s7[MR_FIELD_TEXTBOX_STATE] = 1;                                            // 1F16 LDA #01 / STA $29 (box busy)
-    s7[FR_TEXTBOX_POS_REQ] = 0;                                            // 1F1A STZ $30: auto position
-    g_chestUp = 1;                                             // the host's own latch: cleared when the ramp ends
-    s7[FR_SCRIPT_REQUEST_FLAGS] = (uint8_t)(s7[FR_SCRIPT_REQUEST_FLAGS] | 0x20);                 // 1F1C LDA #20 / TSB $54 = "treasure
-    s7[FR_TEXT_NUMBER_HEX] = 0;                                            //   string table $DE:FF00"; 1F20 STZ $02A1
-    g_chestMsgLen = fieldTreasureMessage(result, itemId, value, g_chestMsg, (int)sizeof g_chestMsg);
-    g_chestMsgSeq++;
-    if (getenv("CT_CHESTDBG")) {                              // one line, the message's centring stripped so the
-      const char* m = g_chestMsg;                             // text itself is gradable by a check
-      while (*m == '\n' || *m == ' ' || *m == TB_IND) m++;   // (TB_IND: the 06 token's own indent)
-      fprintf(stderr, "chest: loc %d tile(%d,%d) idx %d payload %04X -> result %d item %d gold %d msg '%s'\n",
-              loc, tile & 0xFF, (tile >> 8) & 0xFF, idx, pay, result, itemId, value, m);
-    }
-    return result;
-  }
-  if (getenv("CT_CHESTDBG"))
-    fprintf(stderr, "chest: loc %d player t(%d,%d) face %d -> no chest (%d record(s) here)\n",
-            loc, ptx, pty, pfac & 3, n);
-  return -1;
-}
-
 int g_arrivalFromSpawn = 0;   // a cold start: fieldLoad seeds $0102/$0103 from the spawn it computes (see there)
 // F5 keeps every capture. Each press writes the next free number -- ct_debug_001.state, ct_debug_002.state, .. (or
 // .wram + .srm off the field) -- so a play session can mark several moments, and appends one line per capture to
@@ -260,16 +148,7 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
   g_collRam[FR_TRANSFER_REQ] = 0;
   if (col) {
     f->C.cw = col[0]; f->C.ch = col[1];
-    // C0/A712, the treasure plane, built at every location load (callers C0/033C and C0/0A59). A745: fill $7E:70C0 with
-    // $80 (64 rows of $40 at stride $100), then for each record `A771 LDA $F50000,X / AND $1E / TAX / LDA $54 /
-    // STA $7E70C0,X`: the record's slot, bit 7 clear. The store is unconditional (A782's isOpened test gates only the
-    // pre-bump above), so an opened chest keeps blocking. C0/9AA1 (CtCollisionSolidAt) is the only reader.
-    { for (int row = 0; row < 64; row++) memset(g_collRam + 0x70C0 + row * 0x100, 0x80, 0x40);
-      CtTreasure prec[CT_TREAS_MAX];
-      int pn = fieldTreasureList(scene, prec, CT_TREAS_MAX);
-      int pmask = (int)((f->C.ch <= 16 ? 0x0F : f->C.ch <= 32 ? 0x1F : 0x3F) << 8)
-                | (f->C.cw <= 16 ? 0x0F : f->C.cw <= 32 ? 0x1F : 0x3F);   // $1D1F / $1D1E
-      for (int i = 0; i < pn; i++) g_collRam[FR_TREASURE_PLANE + (prec[i].tile & pmask)] = (uint8_t)i; }
+    fieldTreasurePlane(g_collRam, scene, f->C.cw, f->C.ch);            // C0/A712: where the chests stand
     int plane = f->C.cw * f->C.ch;
     // mutable copies: scripted tile copies (0xE4/0xE5, ROM C0/AF4E bits 3-5) mutate the
     // collision planes at runtime (doors), so they can't alias the read-only asset.

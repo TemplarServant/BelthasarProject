@@ -12,6 +12,11 @@
 #include "menu_ram.h"
 #include "world_ram.h"
 #include "bank7f_ram.h"
+#include "lz.h"
+#include "treasure.h"
+#include "room_map.h"
+#include "window_map.h"
+#include "battle.h"
 
 #define CT_NL "\n"
 
@@ -151,4 +156,68 @@ void fieldBattleFinish(CtScene* vm, CtBattleHost* h, int* gameOver) {
   // outcome == 2 is vestigial: no ROM writer of 2 exists (all four $7F01EC stores are 0 or 1; D = 0 at CF/FB74-78).
   // Its C0/02CD gate is `2C 10 00` = BIT $0010 absolute, apparently a ROM bug for `BIT #$10`. Not implemented
   // (synthesis 1.8/1.9); outcome 0 falls through = continue.
+}
+
+// ---- C0/0304-038C: the field resume tail every continuing outcome reaches (after fieldBattleFinish) ----
+// Dispatch C0/0289-0295: `$7F01EC` 0 or >= 3 -> 0304; 1 -> 0304 when $2A1F bit 5, else the game over; 2 -> 02CD (not
+// modelled). Under the rule the tail runs on its own C0/00EB waits (`stage` 0-4, battleReturnWait; -1 = all at once: the
+// map header's decode at once, before obj0's slot 1 as in the ROM (0316, then 0330: the slot may write the same cells, loc
+// 1A0's `4A E0 0B 7E 00`), the rest of the map's WRAM at the next field frame's start, fieldResumeRebuildRun).
+// battle_forest_return.md, "Source notes".
+int g_resumeRebuildLoc = -1;
+
+void fieldResumeRebuild(CtWram* wram, int loc, int part, int frameNo) {
+  uint8_t* const s = CtWramSys(wram);
+  long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
+  if (part & 1) fieldMapBuildA33B(s, loc);                                                             // 0316 C0/A33B
+  if (part & 32) fieldMapBuildPart(s, loc, 2);                                                         // ...without its header (stage -1)
+  if (part & 2) if (rimg) ct_lz_load_assembly(rimg, (size_t)rl, loc, s + FR_BG12_METATILES);           // 0324 C0/09DD
+  if (part & 4) if (rimg) ct_lz_load_assembly3(rimg, (size_t)rl, loc, s + FR_BG3_METATILES);           // 032A C0/0A14
+  if (part & 8) fieldChestPrebumpWram(s, CtWramGlb(wram), loc, 0, 0);                          // 0333 C0/A712
+  if (part & 16) fieldDoorListApply(wram, "battle", frameNo);                                       // 18C4 C0/28E1
+}
+
+void fieldResumeRebuildRun(CtWram* wram, CtScene* vm, int frameNo) {
+  if (g_resumeRebuildLoc < 0) return;
+  if (vm) fieldResumeRebuild(wram, g_resumeRebuildLoc, 2 | 4 | 8 | 16 | 32, frameNo);
+  g_resumeRebuildLoc = -1;
+}
+// Returns the frames C0/0330's sound posts cost (CtSceneRunObj0Slot1): C0/0304 waits them out in C7's poll before it goes on.
+int fieldBattleResume(CtWram* wram, CtScene* vm, int outcome, int stage, int frameNo) {
+  uint8_t* s = CtSceneMem7E(vm);
+  if (!s) return 0;
+  int cont = outcome == 1 ? (s[BR_BATTLE_FLAGS_2] & 0x20) != 0 : outcome != 2;   // C0/028D-029E
+  if (!cont) return 0;
+  // The map in WRAM, built again (the fight used $7E:3000-$CFFF): C0/0316 JSR C0/A33B (the image, its header's decode over
+  // the page C0/0905 put back, the cells, the exit plane), C0/0324 JSR C0/09DD and C0/032A JSR C0/0A14 (the assemblies at
+  // $7E:B000 / $7E:C000), C0/0333 JSR C0/A712 (the treasure plane and the opened chests' bump).
+  int loc = (s[MR_FIELD_LOCATION] | (s[MR_FIELD_LOCATION + 1] << 8)) & 0x1FF;
+  if (stage < 0) { fieldMapBuildPart(s, loc, 1); g_resumeRebuildLoc = loc; }   // 0316's header (the rest next frame: fieldResumeRebuildRun)
+  if (stage == 0) fieldResumeRebuild(wram, loc, 1, frameNo);          // 0316 C0/A33B
+  // C0/032D JSR C0/56D4 / C0/0330 JSR C0/595C run after C0/0327's wait, in stage 2 below (obj0 slot 1's `EA 18` posts
+  // `$1E01 = 18` at the ack + 2). field_load_cost.md sec. 16.
+  // C0/031C `JSL C0/29F7` and C0/0320 `LDA #09 / TSB $47`, before C0/0324: the window's map rows, uploaded by the NMI
+  // that ends this segment (bit 0, C0/6EB0; bit 3's C0/6F5E the NMI after).
+  if (stage < 0 || stage == 1) fieldWinMapUpload(s, 0);
+  if (stage == 1) fieldResumeRebuild(wram, loc, 2, frameNo);          // 0324 C0/09DD
+  if (stage == 2) fieldResumeRebuild(wram, loc, 4, frameNo);          // 032A C0/0A14
+  int stall = 0;
+  if (stage < 0 || stage == 2) {
+    CtSceneScriptImage(vm);                               // 032D JSR C0/56D4: the image C0/0918 overwrote
+    stall = CtSceneRunObj0Slot1(vm, "C0/0330");           // 0330 JSR C0/595C (its sound posts: frames in C7's poll)
+  }
+  if (stage == 2) fieldResumeRebuild(wram, loc, 8, frameNo);          // 0333-033F DP=$1D00 / JSR C0/A712
+  // C0/034B `LDA $7E2A1F / BIT #80 / BNE ->035D`: a scripted battle (D8's imm2 bit 7, e.g. the attract's demo fights
+  // `D8 B0 C0`) skips the regroup and the control restore: only `$7F03FE = 3` (C0/035D).
+  // Every return that reaches C0/0304 runs it: a won fight and a lost one that continues (C0/0289-029E: `$7F01EC` 0 ->
+  // BRL 0304; 1 with `$2A1F` bit 5 -> BNE 0304, the same tail).
+  if (stage < 0 || stage == 3) {
+    fieldWinMapUpload(s, 1);                                 // 0343 `JSL C0/2B78`, 0347 `LDA #02 / TSB $47` (C0/6EF1)
+    if (s[BR_BATTLE_FLAGS_2] & 0x80) s[FV_LOCAL_VARS + 0x1FE] = 3;                    // 035D-035F, $7F is at +0x10000 in the flat image
+    else CtSceneBattleReturn(vm);                            // 0353-038C seed barrier + VM-CALL the followers
+  }
+  // The tail ends `038C BRL ->00EB` and returns through C0/0283 to C0/18C4 `JSR C0/28E1`: the opened-door list re-applied
+  // over the map C0/0316's C0/A33B decompressed afresh (above).
+  if (stage == 4) fieldResumeRebuild(wram, loc, 16, frameNo);
+  return stall;
 }

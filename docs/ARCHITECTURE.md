@@ -100,16 +100,18 @@ says beside the name what it does and where the cartridge keeps it.
 | `ct_vm_mover.c` | The live VM's side of the move ops: `moveOp` runs `move.c`'s `CtVmMoverFamily` and refreshes the C mirrors; the facing byte and the call ops' scratch. |
 | `ct_vm_frame.c` | The frame's services around `CtSceneTick` out of `ct_vm.c`: the box machine C0/1F87, the `$0117` bit 5 copy service (C0/1770-188B), C0/21E1's entry 0C (the warp circle's wait), obj0's slot-1 frame and the exit commit. |
 | `move.c` | The mover chain, the object loader, the animation drain (`C0/CA76`), and the graded field-op runner `CtFieldRunnerOne` that `--sweepops` checks. Shared op families are called from both runners. |
-| `door_chest.c` | The room's doors and chests: their sound (`C0/1B90`) and a chest's four words into VRAM (`C0/EFD6`). |
+| `door_chest.c` | The room's doors and chests (`C0/0D3E`): a door opened or a lid lifted in the map, their sound (`C0/1B90`), a chest's four words into VRAM (`C0/EFD6`). |
 | `draw_list.c` | The field's draw list as the draw pass met it (`C0/B271`): whose each OAM entry is. A recording; the drawers read the OAM. |
+| `exits.c` | The room's exits: the cell the lead stepped on (`C0/9CAB`) and the destination asked for (`C0/9CF5`). |
 | `lead_collide.c` | The lead against the room: the planes of a tile (from WRAM or `CT_ASSET_COLLISION`), the tile fetch, the arrival's tile and the step through the controller `C0/881E` / `C0/8A6D` (`fieldPlayerCollide`). |
 | `collision.c` | Field tile collision and z-planes. |
 | `pad_latch.c` | The controller as the game reads it: the NMI's latch `C2/84D2`, the menu's with the repeat's rate, the one that reads no pad. |
 | `player.c` | The lead's input-to-velocity controller (`C0/881E` and its helpers). |
 | `objslot.c` | The palette-effect record service (`FD/E39C`), one body shared by the field and the battle. |
 | `field_cost.c` | What the field's reload after a menu costs, priced from the ROM's control flow (`C0/01A5`, `C0/286C`). |
+| `room_irq.c` | What the room's screen interrupt does after the picture (`C0/ECCC`; a fight's `D1/FE97`): the decision's hand, a door's block or a chest's lid, the animated tiles. Who draws the room is told through `CtRoomIrqOut`. |
 | `room_map.c` | A room's map into WRAM and what stands on it: the tile packets, the image, header, cells and exit plane (`C0/A33B`), the palettes, the text window's gradient, the animated tiles, the doors already open, the object slots. |
-| `treasure.c` | The room's treasure chests: the records at `$F5:F000`, the opened bits, the chest plane's pre-bump, the award's AddItem / AddGold and the `$DE:FF00` message. |
+| `treasure.c` | The room's treasure chests: the records at `$F5:F000`, the opened bits, the chest plane and its pre-bump, the A button before a chest (`C0/1DF4`), the award's AddItem / AddGold and the `$DE:FF00` message. |
 | `vram_image.c` | The room's VRAM as the port holds it, and which of its words are known: the map's, the characters, BG3's plane. |
 | `window_map.c` | The text window's two tilemaps: its frame's rows (`C0/29F7`), its text's (`C0/2B78`), and their upload. |
 | `wipe.c` | The window wipe `C3/01E4` with its seed `C3/02DD`, and the overworld's window object `C6/E241` / `E27E`, native. |
@@ -119,7 +121,7 @@ says beside the name what it does and where the cartridge keeps it.
 
 | File | Role |
 |---|---|
-| `fight_entry.c`, `fight_return.c` | A room's side of a fight: which of its objects are the enemies (`C0/0617`); at the end the acknowledge, who stays and where (`C0/0715`), and the outcome (`C0/0283`). |
+| `fight_entry.c`, `fight_return.c` | A room's side of a fight: which of its objects are the enemies (`C0/0617`) and all the fight reads of the room (`C0/024C`, `fightEntryStage`); at the end the acknowledge, who stays and where (`C0/0715`), the outcome (`C0/0283`) and the room built again (`C0/0304`, `fieldBattleResume`). |
 | `fight_list.c` | The fight's draw list as the compose met it (`CF/E83A`): whose each OAM entry is, by combatant, kind and place in the run. |
 | `battle.c` | The battle module's core: boot and staging, the main loop, the ATB, the action pipeline, the exit back to the field. The rest of the module is split over the `battle_*.c` files below (`battle_module.h` is what each of them sees; `battle.h` the public interface; `battle_ram.h` names the battle's work-RAM bytes). The battle's picture (combatants, HUD strip, results box, popups) is drawn in `battle_draw.c`. |
 | `battle_effects.c` | The battle's effect layer: the effect program (bank CD) and its ops, the effect's sprites, the screen shake, the per-line scroll records, the palette fades, the windows and the colour math. `battle_effects.h` is what `battle.c` calls. |
@@ -271,9 +273,9 @@ says beside the name what it does and where the cartridge keeps it.
 | `field_wide_rooms.c` | The rooms of a map that a larger picture leaves out (a mod): their rectangles, written by `tools/wide_rooms.py`, and which the view is in. |
 | `field_wide_crowd.c` | The second picture of a crowd the Steam margins hold still (a mod, with the scene adjustments): a table of heads by location, each lowered a pixel or two with the room's animated-tile record it follows. |
 | `field_tall.c` | The field's extra lines and the widescreen's sides (mods): which pictures get the taller picture's bands, their rows from the map, the world and the stages, the boxes and sprites past the view (`fieldTallRows`), and `fieldWideSides`, moved out of `field.c` unchanged. |
-| `field_tilecopy.c` | The field's tile DMAs (FD/E022's, a fight's held a frame) and its picture following the ROM's tilemap uploads: the streamed windows, the tile-copy drain, the field IRQ's tile and map jobs and the tile animation pass, moved out of `field.c` unchanged. |
-| `field_load.c` | The field's location load (`fieldLoad`), the exit staging C0/9CF5 and exit plane C0/A66B, the treasure probe, the $7E lifetime probe and the debug captures that sat with them, moved out of `field.c` unchanged. |
-| `field_battle.c` | The field's side of a fight: the request's consumer (`fieldBattleConsumer`), the resume tail C0/0304-038C (`fieldBattleResume`) and the CT_BATTLESHOT_AT / _ON shot, moved out of `field.c` unchanged. |
+| `field_tilecopy.c` | The room's picture following the tilemap uploads: the tile DMAs (a fight's held a frame), the streamed windows, the tile-copy drain, and the screen interrupt's changes (`fieldPicIrq`, over `room_irq.c`). |
+| `field_load.c` | The field's location load (`fieldLoad`), the $7E lifetime probe and the debug captures that sat with them. |
+| `field_battle.c` | The host's side of a fight: it takes the room's request (`fieldBattleConsumer`, over `fight_entry.c`) and runs a headless one, with the CT_BATTLESHOT_AT / _ON shot. |
 | `field_pad.c` | The field host's controller: the pad word (LakeSnes serial order), the keyboard, controller and touch screen as a pad under the player's bindings, the lockstep's input word and the pad latch C2/84D2 (`fieldPadNmi`), moved out of `field.c` unchanged. |
 | `field_snapshot.c` | The player's snapshot, F5 and F9: the scene's state file and the field's VRAM image. |
 | `field_lock.c` | The lockstep oracle inside Belthasar (CT_FIELDLOCK): its set-up, one oracle frame per engine frame with the CT_PROJECT comparisons and the verdict, plus a seed state's VRAM and SPC, moved out of `field.c` unchanged. |

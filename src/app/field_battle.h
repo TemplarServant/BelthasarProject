@@ -13,12 +13,6 @@
 #include "fight_entry.h"
 #include "vram_image.h"
 
-extern uint8_t g_stagedRecs[0x70];
-extern int g_resumeRebuildLoc;
-
-void fieldResumeRebuild(uint8_t* s, int loc, int part);
-void fieldResumeRebuildRun(CtScene* vm);
-int fieldBattleResume(CtScene* vm, CtBattleHost* h, int stage);
 void fieldBattleConsumer(CtScene* vm, int interactive, CtBattleHost* h,
                          int* battleRan, int* gameOver, int* entered);
 

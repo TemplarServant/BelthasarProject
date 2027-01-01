@@ -20,4 +20,9 @@ void fieldAddGold(uint8_t* s7, int amount);
 // One $DE:FF00 message (0 = "Got 1 {item}!", 1 = "Found {num}G!", 2 = "Empty!") decoded into out; returns its length.
 int fieldTreasureMessage(int result, int itemId, int value, char* out, int cap);
 
+extern char g_chestMsg[96];            // the chest's message line (fieldTreasureProbe)
+extern int  g_chestMsgLen, g_chestMsgSeq, g_chestUp;
+void fieldTreasurePlane(uint8_t* ram, int loc, int cw, int ch);      // C0/A712: where the room's chests stand (cw x ch: the map)
+// C0/1DF4: the A button before a chest; the award, its message and the box asked for. 0 item, 1 gold, 2 empty, -1 no chest.
+int fieldTreasureProbe(uint8_t* s7, uint8_t* glb, int loc, double px, double py, int pfac, int cw, int ch);
 #endif

@@ -663,53 +663,7 @@ void fieldResumeEnd(FieldMain* fm) {
 void fieldDoorFrame(FieldMain* fm) {
   if (fm->f.vm && fm->f.sd && !fm->battlePhase && !fm->inWorld && fm->menuPhase == 0 && !fm->inLoadFade && CtSceneShop(fm->f.vm) < 0 &&
       fm->mlHead && !(CtSceneMem7E(fm->f.vm)[0x0117] & 0x80)) {
-    int dirty = 0;
-    // The door machine, C0/0D3E. The collision commit raises $0117 bit 4 with the tile index in $015B when the tile
-    // has prop1 bit 4 (C0/9D35, collision.c). The consumer clears the bit and bumps the door's block (CtWramDoorOpen =
-    // the five C0/0D78..1454 handlers); `dirty` only when the metatile was a door (the ROM's 16DC fall-through).
-    if (g_collRam[FR_TRANSFER_REQ] & 0x10) {
-      g_collRam[FR_TRANSFER_REQ] &= (uint8_t)~0x10;            // 0D45 LDA #10 / TRB $17
-      int di = g_collRam[FR_DOOR_REQUEST_TILE] | (g_collRam[FR_DOOR_REQUEST_TILE + 1] << 8);
-      // 0D49 JSR C0/28C0: the request's tile goes into the opened-door list at $7F:1CC8 -- for every request, before
-      // the dispatch looks at the metatile -- which C0/28E1 walks after the next fresh map (the menu's or a battle's
-      // reload) to open the door again. Then 0D4C: the handler bumps the map in WRAM, the $7E:3000 the ROM's own
-      // readers see (C0/28E1 among them), and the render's copy takes the bumped cells from it.
-      CtWramDoorListAppend(fieldWram(), di);
-      if (getenv("CT_DOORLIST")) { printf("doorlist: f%d C0/28C0 tile %04X", fm->frameNo, di & 0xFFFF);
-                                   fieldDoorListPrint(CtWramSys(fieldWram())); printf("\n"); }
-      // The handler reads the WRAM map (0D4C `LDX $5B / LDA $7E3000,X`), so the WRAM decides, and the render's copy takes
-      // the bumped cells from it (rows r-2..r and columns c-1..c+1 cover all five handlers). This also covers a door a
-      // script drew into the WRAM map (e.g. the Manoria cathedral's after the organ), which the render's copy lacks.
-      int dv = CtSceneMem7E(fm->f.vm)[0x3000 + (di & 0xFFFF)];             // 0D4E LDA $7E3000,X: the kind
-      int opened = CtWramDoorOpen(fieldWram(), di);                    // 0D4C LDX $5B
-      // The block's words are the IRQ's to write (fieldIrqMapJobs): the handler leaves the kind in $0160 (0D90 `STZ $60`,
-      // 0E8B / 1043 `LDA #01`, 1215 / 14A0 `LDA #02`) and asks -- `LDA #10 / TSB $5F`.
-      if (opened) { uint8_t* dw = CtSceneMem7E(fm->f.vm);
-        dw[FR_IRQ_DOOR_KIND] = (uint8_t)(dv == 0xE6 ? 0 : (dv == 0xEC || dv == 0xEE) ? 1 : 2);
-        dw[FR_IRQ_MAP_JOBS] |= 0x10; g_irqDoorIdx = di; }
-      // The door sound belongs to the handlers, not to the request: `JSR C0/1B90` sits inside each of the five
-      // after the metatile bump (C0/0D92, 0E8F, 1040, 1212, 149D, its only callers in bank C0), so it fires when a
-      // handler matched, which is what CtWramDoorOpen returns.
-      if (opened) fieldSfxPost(CtSceneMem7E(fm->f.vm), 0x01FC, "door");
-      if (dbg.trigDbg) fprintf(stderr, "[door] tile(%d,%d) opened=%d\n", di & 0xFF, (di >> 8) & 0xFF, opened ? 1 : 0);
-    }
-    // ...and the same routine's chest arm (C0/16DC gates on $0117 bit1, the treasure probe's own
-    // request at C0/1E4C, with the tile in $015D). One metatile, id $FE->$FF or $E0->$E1.
-    if (g_collRam[FR_TRANSFER_REQ] & 0x02) {
-      g_collRam[FR_TRANSFER_REQ] &= (uint8_t)~0x02;            // 16E9 LDA #02 / TRB $17
-      // The chest sound is unconditional, unlike the door's: `16EB JSR C0/1BA7` sits between the TRB and
-      // `16EE LDX $5D`, before the $FE/$E0 metatile test, so it fires on the request whether or not the tile
-      // is a chest lid.
-      fieldSfxPost(CtSceneMem7E(fm->f.vm), 0x01FB, "chest");
-      const uint8_t* cw7 = CtSceneMem7E(fm->f.vm);
-      int ci = cw7 ? cw7[FR_CHEST_REQUEST_TILE] | (cw7[FR_CHEST_REQUEST_TILE + 1] << 8) : 0;
-      int bumped = cw7 && fieldChestBump((uint8_t*)cw7, ci) >= 0;              // 16EE LDX $5D .. 1701: the WRAM cell
-      if (bumped) {
-        ((uint8_t*)cw7)[0x015F] |= 0x02; g_irqChestIdx = ci;                   // 176C LDA #02 / TSB $5F: the lid's words are
-      }                                                                        //   the IRQ's (fieldIrqMapJobs, C0/EFD6)
-      if (getenv("CT_CHESTDBG")) fprintf(stderr, "chest: tile(%d,%d) bumped=%d\n", ci & 0xFF, (ci >> 8) & 0xFF, bumped);
-    }
-    fm->c0d3eDirty = dirty;
+    fieldDoorService(fieldWram(), fm->frameNo, dbg.trigDbg != NULL);
   }
 }
 
@@ -1458,7 +1412,7 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
       if (fm->f.vm && fm->menuT >= 1 && fm->menuT <= 15) {
         if (!MENU_VIA_C8()) CtHdmaTableBuild(fm->s7);
         else fieldColourRecords(fm->s7);
-        fieldIrqTiles(fm->f.sd, fm->s7, fm->frameNo);
+        fieldPicIrq(fm->f.sd, fm->s7, fm->frameNo, FIELD_IRQ_ROOM);
         // ...ending in `JSR C0/EC60` (C0/1953 / C0/0CE5): the idle counter $0158 counts the fade's frames.
         if (!fm->inWorld) fieldWaitEC60(fm->s7);
       }
@@ -1497,7 +1451,7 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
       if (fm->f.vm && fm->menuT >= 1 && fm->menuT <= 15) {              // C0/2829-2839: INC $19, C0/881E, C0/00DE = `JSL FD/C2C1 /
         CtHdmaTableBuild(fm->s7);                              //   JSL FD/FFF7`, then the NMI wait -- and the IRQ's tiles
         fieldColourRecords(fm->s7);
-        fieldIrqTiles(fm->f.sd, fm->s7, fm->frameNo);
+        fieldPicIrq(fm->f.sd, fm->s7, fm->frameNo, FIELD_IRQ_ROOM);
         if (!fm->inWorld) fieldWaitEC60(fm->s7);                   // C0/2839 JSR C0/EC60: the idle counter counts the resume too
       }
       int bri = fm->menuT; if (bri > 15) bri = 15;

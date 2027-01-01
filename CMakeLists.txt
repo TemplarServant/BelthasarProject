@@ -59,6 +59,7 @@ set(CT_SRC_ROOM
   src/core/room/ct_vm_window.c
   src/core/room/ct_vm_wram.c
   src/core/room/door_chest.c
+  src/core/room/exits.c
   src/core/room/draw_list.c
   src/core/room/field_cost.c
   src/core/room/hdma_table.c
@@ -67,6 +68,7 @@ set(CT_SRC_ROOM
   src/core/room/objslot.c
   src/core/room/pad_latch.c
   src/core/room/player.c
+  src/core/room/room_irq.c
   src/core/room/room_map.c
   src/core/room/tileanim.c
   src/core/room/treasure.c

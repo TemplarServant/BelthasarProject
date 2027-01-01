@@ -13,4 +13,8 @@ void fieldEpilogueFrame(uint8_t* s, int X, const uint8_t* r);
 void fieldEpilogueWords(uint8_t* s, int X, int px, int py);
 void fieldBattleFinish(CtScene* vm, CtBattleHost* h, int* gameOver);
 
+extern int g_resumeRebuildLoc;
+void fieldResumeRebuild(CtWram* wram, int loc, int part, int frameNo);
+void fieldResumeRebuildRun(CtWram* wram, CtScene* vm, int frameNo);
+int fieldBattleResume(CtWram* wram, CtScene* vm, int outcome, int stage, int frameNo);
 #endif

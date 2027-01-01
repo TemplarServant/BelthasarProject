@@ -1646,7 +1646,7 @@
       "notes": "Headless field<->overworld round trip (recorded 'worldtest PASS' in 675cbfa, 43f9320). Failure mode prints 'worldtest: FAIL (timeout at stage N)'. No ROM needed.  ==== 2026-08-09: THIS PINS A RATCHET, AND IT CAUGHT A FALSE 'FIXED' ON ITS FIRST RUN. CtAnimDrawPass bails after 128 links rather than hanging on a malformed $0E81 chain; that guard had been absorbing the $0E00 draw-list corruption in silence, so the run passed and the fix for it was ungraded. The trip count is now reported. ⚠ THE COUNT IS A DEFECT COUNT, NOT A TARGET: it must only ever go DOWN, and it has now reached 0. IT TOOK FIVE CANDIDATES, FOUR OF THEM INERT. Each of the four was a true statement about the ROM applied to a window nobody had measured: the !inWorld gate (15 trips with it and 15 without, byte-identical -- it stays as independently derived ROM fidelity, --hookpc from an overworld state reports zero visits/frame to C0/0097, 00C4, 5A46, A810, B271, B204 with the CPU always in bank $C2, but it repairs nothing because inWorld is still 0 all through a field->world FADE), the $0117 bit7 latch, sc->locChange, and pendDest. THE FIFTH IS MEASURED, not reasoned: ct.exe --monitor \"7E0100:2,7E0B30:2,7E0EB0:2\" --from saves/truce_market.state --btnscript \"0:10,20:60,0:200\" --settle 10 --diff --writer walks the real Truce-market door and reports the location word flipping 011 -> 1F0 at f43 (C0/0CB8), C2/047E first touching the object array at f44 -- ONE FRAME LATER -- and C2/04AA installing the music object at f87. The ROM does not write $0B30..$1B2F while the field is alive. worldInit did, at the START of the fade, ~15 frames early, and that span contains the $0E00..$0EFF draw list whole -- one wiped list per fade frame, which is exactly the 15. The blocks now land in w->objSnap and reach WRAM at worldEnterAt, where the ROM writes them. MUTATION: restoring the eager `memcpy(w->wram + OWOBJ_BASE, p, 0x1000)` in worldInit reads 15 again. THE COMPANION CHECK IS ow-song-zone-switch, which the first attempt at this deferral turned RED -- and that was a real finding, not collateral: its CT_OWSONG probe scanned the live blocks for the class-$2F94 music object at a moment the ROM has not created it yet (census seq: song issued 270471-270473 at C2/2F2B/2F2E/2F3F, object installed 282259 at C2/04AA -- ~11,800 writes later). The probe reads objSnap now, which is also what makes it deterministic on a RE-entry.\nUNIFICATION GRADE (added when the two location-change machines became one): this round trip goes scene -> overworld -> town door -> back, and it now depends on the SAME staging as the field->overworld lockstep. A map exit no longer decides anything -- it runs C0/9CF5-9D29 (destination into $0112/$0114/$0116, latch $0117 bit7) and stops; the $0119 drain commits at black and ONE handler reads $0100 to work out field-vs-overworld, the ROM's own test (C0/0066 CPX #01F0). The declared mutation removes that single latch: if this check and lockstep-forest-hop-crossing both die from it, the two paths are provably one mechanism and not two that happen to agree. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/app/field_load.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/app/field_load.c",
+          "file": "src/core/room/exits.c",
           "find": "  r[FR_TRANSFER_REQ] = (uint8_t)(r[FR_TRANSFER_REQ] | 0x80);                      // 9D24-9D29 -- the latch the commit waits on",
           "replace": "  /* MUT: the shared exit latch is never raised */",
           "why": "the ONE latch every exit raises (C0/9D24) is never set -- proves this round trip and the overworld lockstep now run on the SAME machine, not two lookalikes"
@@ -1901,9 +1901,9 @@
       "note_pass": "GATO D8->staging->module->debug-end->0x0F pinned",
       "mutations": [
         {
-          "file": "src/app/field_battle.c",
-          "find": "  if (CtSceneXferFrame(vm) != CT_XF_NORMAL || (s[FR_TRANSFER_REQ] & 0xC0)) return;",
-          "replace": "  { static int mutw; if (CtSceneXferFrame(vm) != CT_XF_NORMAL || (s[0x117] & 0xC0)) { mutw = 1; return; } if (mutw) { mutw = 0; return; } }   /* MUT: one more field frame before the bit-0 pass */",
+          "file": "src/core/battle/fight_entry.c",
+          "find": "  if (CtSceneXferFrame(vm) != CT_XF_NORMAL || (s[FR_TRANSFER_REQ] & 0xC0)) return 0;",
+          "replace": "  { static int mutw; if (CtSceneXferFrame(vm) != CT_XF_NORMAL || (s[FR_TRANSFER_REQ] & 0xC0)) { mutw = 1; return 0; } if (mutw) { mutw = 0; return 0; } }   /* MUT: one more field frame before the bit-0 pass */",
           "why": "the battle stages one frame late: GATO's idle advances to pose 05 first"
         }
       ]
@@ -3027,9 +3027,9 @@
           "why": "C0/9AA1's head is the ONLY thing that makes a treasure tile impassable (9AAA LDA $7E70C0,X / 9AAE BMI / 9AB0 SEC). Without it the player walks ONTO the chest tile and the probe, which looks at the tile in FRONT of him, points past the chest -- it can never be opened. Measured: the oracle stops at y 135.9 one tile below, the port walked to y 123."
         },
         {
-          "file": "src/app/field_load.c",
-          "find": "      for (int i = 0; i < pn; i++) g_collRam[FR_TREASURE_PLANE + (prec[i].tile & pmask)] = (uint8_t)i; }",
-          "replace": "      (void)pn; (void)pmask; }  /* MUT: plane filled but no records stored */",
+          "file": "src/core/room/treasure.c",
+          "find": "  for (int i = 0; i < n; i++) ram[FR_TREASURE_PLANE + (rec[i].tile & mask)] = (uint8_t)i;",
+          "replace": "  (void)n; (void)mask;  /* MUT: plane filled but no records stored */",
           "why": "C0/A712's second half (A771 LDA $F50000,X / AND $1E / TAX / LDA $54 / STA $7E70C0,X) is what puts each record's slot into the plane. With only the $80 fill no tile ever blocks and the chest is unreachable again."
         },
         {
@@ -7837,7 +7837,7 @@
       ],
       "mutations": [
         {
-          "file": "src/app/field_battle.c",
+          "file": "src/core/battle/fight_entry.c",
           "find": "  if (s[MR_FIELD_TEXTBOX_STATE]) { s[MR_FIELD_TEXTBOX_STATE] = 0; s[MR_FIELD_TEXTBOX_SIDE] = 0; s[MR_FIELD_TEXTBOX_HEIGHT] = 0; }",
           "replace": "  (void)0; /* MUT: C0/0257's discard not done */",
           "why": "the box keeps $0129 = 07 / $0127 = 28 through the fight and is drawn over the arena -- the user's report"
@@ -16353,13 +16353,13 @@
       "notes": "THE FIGHT'S RETURN ALL AT ONCE (field_battle.c fieldBattleResume(-1): the headless fight of --battletest and --selftest, and CT_ORACLE_NMION_HOLD=0) against the same return one C0/00EB wait at a time (stages 0-4, which the playthrough grades against the cartridge). C0/0316 `JSR C0/A33B` decodes the map header, C0/0330 `JSR C0/595C` runs obj0's slot 1 after it, and in 28 locations that slot writes one of the header's cells itself: loc 1A0's `4A 1C 1D 7E 05 / 4A 1D 1D 7E 10` (with the story flag, `4A D7 0B 7E 17 / 4A E0 0B 7E 00`), 14E, 123. The at-once return leaves the map's cells and assemblies for the next field frame, and until 2026-12-23 it left the header there too, over what slot 1 had written. Each location's scene is created twice on a page whose header cells are A5, both returns run, and $0BC9-$0BE0, $1D1A-$1D23, $1D35-$1D3A are compared. Two ways of the port against each other: the ROM's own bytes are map-build-a33b-vs-rom's. disasm/notes/battle_forest_return.md.",
       "mutations": [
         {
-          "file": "src/app/field_battle.c",
-          "find": "  if (s) fieldResumeRebuild(s, g_resumeRebuildLoc, 2 | 4 | 8 | 16 | 32);",
-          "replace": "  if (s) fieldResumeRebuild(s, g_resumeRebuildLoc, 31);   /* MUT: the header again, after obj0's slot 1 */",
+          "file": "src/core/battle/fight_return.c",
+          "find": "  if (vm) fieldResumeRebuild(wram, g_resumeRebuildLoc, 2 | 4 | 8 | 16 | 32, frameNo);",
+          "replace": "  if (vm) fieldResumeRebuild(wram, g_resumeRebuildLoc, 31, frameNo);   /* MUT: the header again, after obj0's slot 1 */",
           "why": "C0/0316 comes before C0/0330: a second decode takes back what slot 1 wrote on 28 locations"
         },
         {
-          "file": "src/app/field_battle.c",
+          "file": "src/core/battle/fight_return.c",
           "find": "  if (stage < 0) { fieldMapBuildPart(s, loc, 1); g_resumeRebuildLoc = loc; }",
           "replace": "  if (stage < 0) g_resumeRebuildLoc = loc;   /* MUT: no header decode */",
           "why": "C0/0316: without the decode the cells a script changed before the fight stay (A5 here)"
@@ -17424,9 +17424,9 @@
           "why": "the latched directions stop reaching the world mover: the oracle walks, we stand still, pos can never heal"
         },
         {
-          "file": "src/app/field.c",
-          "find": "          if (take) fieldStageExit(fm->scene, k);",
-          "replace": "          if (take) { }   /* MUT: the exit no longer stages */",
+          "file": "src/core/room/exits.c",
+          "find": "  if (take) fieldStageExit(s, scene, k);",
+          "replace": "  (void)take;   /* MUT: the exit no longer stages */",
           "why": "the exit stops staging $0112/$0117 -- now that staging is ALL an exit does, the whole transition never happens and the run never leaves the forest"
         },
         {
@@ -21005,7 +21005,7 @@
       "mutations": [
         {
           "file": "src/app/field_frames.c",
-          "find": "      fieldTreasureProbe(&fm->f, fm->scene, fm->px, fm->py, fm->pfac);",
+          "find": "      if (fm->f.vm) fieldTreasureProbe(CtSceneMem7E(fm->f.vm), CtSceneMemGlb(fm->f.vm), fm->scene, fm->px, fm->py, fm->pfac, fm->f.C.cw, fm->f.C.ch);",
           "replace": "        /* MUT: the A handler stops at the object probe, as it did before this pass */",
           "why": "no chest anywhere in the game opens again -- the exact user-reported defect"
         }
@@ -21049,7 +21049,7 @@
       "notes": "USER REPORT (translated from Portuguese): 'chests do not open'. The whole treasure-chest subsystem was ABSENT from src/ -- a chest is not an event object and uses no event opcode (op 0xCA AddItem has 220 script sites for CT's 249 treasures, and every one sampled is a hidden Tab pickup), it is a dedicated engine subsystem: the per-location table at $F5:F000 (513 u16 local pointers, then 4-byte records `u16 tile=(ty<<8)|tx, u16 payload`; 249 records / 118 locations / 16 gold / 5 alias records), the $7E:70C0 plane built by C0/A712 at every location load, the probe C0/1DF4 reached by the A handler's FALL-THROUGH `C0/1ADC BRL ->1DF4` (our field_action_probe.md:26 called that branch 'nothing happens' -- corrected), the opened-flag bank $7F:0001..$7F:0020, the award leaves C1/D005 / C1/D0A2 behind JSL C1/8003, and the metatile bump C0/16DC ($FE->$FF, $E0->$E1) requested by $0117 bit1 + $015D. Dossier: disasm/notes/field_treasure_chests.md. THIS CHECK is the gold arm: payload 8032 -> bit15 set -> C0/1E7B ASL A = 0x0064 = 100 gold, awarded through C1/D0A2 into the 24-bit total $2C53. MEASURED on the oracle (loc 14 chest #3, `--teleport 14 41 9 0`): $7F0001=08 (C0:1E4C) and $7E2C53 0x24E -> 0x2B2 = +100 exactly, writer C1:D0B6, with $7E3829 FE->FF at C0:1705. The message is $DE:FF00 entry 1, 'F' + dict[3] 'ou' + dict[0x21] 'nd' + ' ' + {num} + 'G!' -- the dictionary is decoded from $DE:FA00 at runtime, so a wrong decode shows here. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/app/field_load.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/app/field_load.c",
+          "file": "src/core/room/treasure.c",
           "find": "        value = (pay << 1) & 0xFFFF;",
           "replace": "        value = pay & 0x7FFF;   // MUT: the payload IS the amount (no ASL)",
           "why": "every gold chest pays HALF -- 50G where the ROM pays 100G"
@@ -21244,7 +21244,7 @@
       "notes": "USER REPORT (translated from Portuguese): 'chests do not open'. The whole treasure-chest subsystem was ABSENT from src/ -- a chest is not an event object and uses no event opcode (op 0xCA AddItem has 220 script sites for CT's 249 treasures, and every one sampled is a hidden Tab pickup), it is a dedicated engine subsystem: the per-location table at $F5:F000 (513 u16 local pointers, then 4-byte records `u16 tile=(ty<<8)|tx, u16 payload`; 249 records / 118 locations / 16 gold / 5 alias records), the $7E:70C0 plane built by C0/A712 at every location load, the probe C0/1DF4 reached by the A handler's FALL-THROUGH `C0/1ADC BRL ->1DF4` (our field_action_probe.md:26 called that branch 'nothing happens' -- corrected), the opened-flag bank $7F:0001..$7F:0020, the award leaves C1/D005 / C1/D0A2 behind JSL C1/8003, and the metatile bump C0/16DC ($FE->$FF, $E0->$E1) requested by $0117 bit1 + $015D. Dossier: disasm/notes/field_treasure_chests.md. THIS CHECK is the other half of C0/16DC's id test: `CMP #FE / BEQ ... CMP #E0 / BEQ`. Exactly two closed ids ship and both are live in the data -- $FE at locs 13/22/26/30/42/71/112/130/131/142/144/... and $E0 at 47/48/49/160/161/195/285/... (a sweep also found loc 437 = $E5 and locs 0/12 = $00, records whose metatile is in NEITHER family, where both compares miss and the bump is inert -- the ROM's own behaviour, not a gap here). MEASURED on the oracle at loc 47 chest #11: $7F0002 = 08 (index 11 -> byte 1, bit 3), item 0x99 = 153, $7E3B0C E0->E1 writer C0:1705, with $0161 = 01 (C0:16FA) flagging the second family. bumped=1 is the part the mutation kills. ==== MUTATION [0] RE-TARGETED 2026-12-17: it edited scene.c's CtFieldSceneChestOpen (the picture's copy); the bump the check reads is C0/16E5's on the WRAM map, fieldChestBump.",
       "mutations": [
         {
-          "file": "src/app/field_scene.c",
+          "file": "src/core/room/door_chest.c",
           "find": "  if (v != 0xFE && v != 0xE0) return -1;",
           "replace": "  if (v != 0xFE) return -1;   /* MUT: only the $FE family is a chest */",
           "why": "an $E0-family chest awards its item but the box on screen never opens"
@@ -30509,9 +30509,9 @@
           "why": "C0/1C0D's BNE is gone: the exit runs `81 00 00 FF` (volume to 0) .. `81 40 FF FF` (fade back) -- the user's 'when the battle ends, the music dips'"
         },
         {
-          "file": "src/app/field_scene.c",
-          "find": "      bs[BR_SOUND_CMD + 1] = 0x01; bs[BR_SOUND_CMD] = 0x70;      // C0/1BD5-1BDC",
-          "replace": "      bs[BR_SOUND_CMD] = 0x00;  /* MUT: no `70 01` on entry */",
+          "file": "src/core/battle/fight_entry.c",
+          "find": "  s[BR_SOUND_CMD + 1] = 0x01; s[BR_SOUND_CMD] = 0x70;  // C0/1BD5-1BDC",
+          "replace": "  s[BR_SOUND_CMD] = 0x00;  /* MUT: no `70 01` on entry */",
           "why": "C0/1BD5's arm is gone: the battle keeps the FIELD SFX set, so every battle sound plays on the wrong samples (in-battle ARAM set A, cartridge set B)"
         },
         {
@@ -30560,7 +30560,7 @@
       "note_pass": "obj0's slot 1 re-runs after a battle (C0/0330) and a menu (C0/0206) exactly as on the cartridge: the same ops, obj0 untouched, the mailbox in the cartridge's order",
       "mutations": [
         {
-          "file": "src/app/field_battle.c",
+          "file": "src/core/battle/fight_return.c",
           "find": "    stall = CtSceneRunObj0Slot1(vm, \"C0/0330\");           // 0330 JSR C0/595C (its sound posts: frames in C7's poll)",
           "replace": "    /* MUT: C0/0330's JSR C0/595C dropped */",
           "why": "the pre-fix port: no slot-1 run after a battle, so loc 0AD never re-posts `10 18` and its trail is empty"
@@ -34331,7 +34331,7 @@
           "why": "CD/0F16-0F25 runs `LDA #0F / JSR CD/3E3B` when $2C66|$2C67 has bit 2 -- loc 07D's map header sets it; without the fifteen the tech $28 script opens at rel 30."
         },
         {
-          "file": "src/app/field_battle.c",
+          "file": "src/core/battle/fight_entry.c",
           "find": "  s[BR_FIELD_TM] = s[FR_TM_SHADOW]; s[BR_FIELD_TM + 1] = s[FR_TS_SHADOW]; s[BR_FIELD_TM + 2] = 0; s[BR_FIELD_TM + 3] = 0; s[BR_FIELD_CGWSEL] = 0x02;",
           "replace": "  s[BR_FIELD_TM] = 0; s[BR_FIELD_TM + 1] = 0; s[BR_FIELD_TM + 2] = 0; s[BR_FIELD_TM + 3] = 0; s[BR_FIELD_CGWSEL] = 0x02;   /* MUT: C0/0691 stages nothing */",
           "why": "C0/0691 copies $0BD7/$0BD8 (the map header's byte 4, C0/A415-A456) into $2C66/$2C67 for the effect load; with zeros the demo's tech $28 loses its fifteen-packet clear."
@@ -34487,7 +34487,7 @@
           "why": "The band arm under the rule is 2 + the C0/1BAB post's frames + 3 + 1 (battle.c battleBootBandArm: C1/0000 and the post in one frame, CC/F05B's $98CA wait, #08); the pinned CT_BHUD_ARM_FRAME - 11 is a song battle's (a --battletest fixture's): battle-start f57 for f17."
         },
         {
-          "file": "src/app/field_battle.c",
+          "file": "src/core/battle/fight_return.c",
           "find": "    if (s[BR_BATTLE_FLAGS_2] & 0x80) s[FV_LOCAL_VARS + 0x1FE] = 3;                    // 035D-035F, $7F is at +0x10000 in the flat image",
           "replace": "    if (0) s[FV_LOCAL_VARS + 0x1FE] = 3;                                   /* MUT: every return regroups */",
           "why": "C0/034B skips the C0/5B1F regroup for a scripted battle (D8 imm2 bit 7); with it the followers walk to the lead while obj9's call waits, ~50 frames."
@@ -41364,9 +41364,9 @@
       "note_pass": "the forest ambush's field side stages the battle on the cartridge's frame, byte for byte: $29B0, the eight $29BF records, $019D, $0102",
       "mutations": [
         {
-          "file": "src/app/field_battle.c",
-          "find": "  if (CtSceneXferFrame(vm) != CT_XF_NORMAL || (s[FR_TRANSFER_REQ] & 0xC0)) return;",
-          "replace": "  { static int mutw; if (CtSceneXferFrame(vm) != CT_XF_NORMAL || (s[FR_TRANSFER_REQ] & 0xC0)) { mutw = 1; return; } if (mutw) { mutw = 0; return; } }   /* MUT: the staging one fm->frame later */",
+          "file": "src/core/battle/fight_entry.c",
+          "find": "  if (CtSceneXferFrame(vm) != CT_XF_NORMAL || (s[FR_TRANSFER_REQ] & 0xC0)) return 0;",
+          "replace": "  { static int mutw; if (CtSceneXferFrame(vm) != CT_XF_NORMAL || (s[FR_TRANSFER_REQ] & 0xC0)) { mutw = 1; return 0; } if (mutw) { mutw = 0; return 0; } }   /* MUT: one more field frame before the bit-0 pass */",
           "why": "the bit-0 pass waits a frame more, as before ee50f5f: the records land at f282, after that frame's legs"
         }
       ],
@@ -42685,8 +42685,8 @@
         },
         {
           "file": "src/app/field_nmi.c",
-          "find": "    fm->bgDirty |= fieldIrqTiles(fm->f.sd, bw, fm->frameNo);                  // C0/ECDB-ED08",
-          "replace": "    (void)0;   // MUT: the field's IRQ never calls FD/E022 -- C0/ECDB-ED08",
+          "find": "    fm->bgDirty |= fieldPicIrq(fm->f.sd, bw, fm->frameNo, FIELD_IRQ_ROOM);                  // C0/ECDB-ED08: the IRQ's `LDA $0153 / AND #01 / BNE`",
+          "replace": "    (void)0;   // MUT: the field's IRQ never calls FD/E022",
           "why": "C0/ED08 `JSL FD/FFFD` on the frames $0153 bit 0 is set: without it the flags hold the frame the seed showed while the cartridge's wave."
         },
         {
@@ -46443,9 +46443,9 @@
           "why": "C0/2824 -> C0/286C's first JSR re-opens the listed doors over the map C0/A33B just decompressed closed; without it the door stays F2F4/F6F8/FAFC in WRAM after every menu close."
         },
         {
-          "file": "src/app/field_flow.c",
-          "find": "      CtWramDoorListAppend(fieldWram(), di);",
-          "replace": "      (void)di;   // MUT: no C0/28C0 at the door",
+          "file": "src/core/room/door_chest.c",
+          "find": "    CtWramDoorListAppend(wram, di);",
+          "replace": "    (void)di;   // MUT: no C0/28C0 at the door",
           "why": "C0/0D49 `JSR C0/28C0`: the door opened in the walk drive never enters the list, so the menu's reload leaves it closed."
         },
         {
@@ -46455,9 +46455,9 @@
           "why": "C0/0091 `JSR C0/28AA` empties the list on every location load; without it the stairs' loads keep the poked 2935."
         },
         {
-          "file": "src/app/field_flow.c",
-          "find": "      CtWramDoorListAppend(fieldWram(), di);",
-          "replace": "      (void)0;   // MUT: the handlers bump the render's copy only",
+          "file": "src/core/room/door_chest.c",
+          "find": "    int opened = CtWramDoorOpen(wram, di);                    // 0D4C LDX $5B",
+          "replace": "    int opened = 1;   // MUT: the cells in WRAM stay closed                    // 0D4C LDX $5B",
           "why": "C0/0D4C's handlers INC the $7E:3000 cells; bumping only the render's copy leaves WRAM closed from the door's open to the menu's reload (the port before this change)."
         },
         {
@@ -48099,7 +48099,7 @@
       "notes": "THE FIGHT'S ENTRY SHIPS THE UPLOAD QUEUE (2026-11-17, disasm/notes/oam.md). C0/024C runs JSR C0/0617, JSR C0/038F (its C0/EC60 frame waits) and JSR C0/0918 (the object page $0920-$1DFF to $7F:2000); the field NMI of those waits ships the OBJ upload queue (C0/EB8C JSR C0/B1B2, B201 STZ $A0), so the saved page holds $09A0 = 0. Measured on the cartridge at 087's entry (f7201 the drain appends [0200<-7F:3800 | 0300<-7F:3900], f7202 B203 zeroes the queue, C0/0927 saves $7F:2080 = 00). The port saved 01 and C0/0905 restored it: on the return the pre-fight pose went up over the fight's last one (Lucca's box: 13 / 256 px the cartridge's for 11 frames). Graded with the field drawn from OAM (CT_OAMRENDER=1): the sheet drawer draws from the frame number and does not show it. Pairs from tools/attract_divergence.py (port = cartridge + 2066 in loc 087). Re-pin only after a picture check against the cartridge. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_battle.c",
+          "file": "src/core/battle/fight_entry.c",
           "find": "  if (CtSceneFrameLegsOn()) CtAnimUploadFlush(s, NULL);\n  memcpy(s + B7_IMAGE(B7_BATTLE_STASH_FIELD), s + MR_FIELD_BLOCK, 0x14E0);",
           "replace": "  memcpy(s + B7_IMAGE(B7_BATTLE_STASH_FIELD), s + MR_FIELD_BLOCK, 0x14E0);  /* MUT */",
           "why": "without the NMI's flush before C0/0918 the saved page keeps the queue; the return uploads the pre-fight pose"
@@ -48919,12 +48919,12 @@
       "mutations": [
         {
           "file": "src/app/field_nmi.c",
-          "find": "    else fieldBattleIrqTiles(fm->f.sd, CtSceneMem7E(fm->f.vm), fm->frameNo);",
+          "find": "    else fieldPicIrq(fm->f.sd, CtSceneMem7E(fm->f.vm), fm->frameNo, FIELD_IRQ_FIGHT);",
           "replace": "    else { }   /* MUT: no battle IRQ tiles */",
           "why": "without the battle's IRQ (field.c, the live battle compose: fieldBattleIrqTiles on every tick after the first, whose frame is still the field's under the infinitely fast CPU) the field's tiles stand still under the fight and its tail."
         },
         {
-          "file": "src/app/field_tilecopy.c",
+          "file": "src/core/room/room_irq.c",
           "find": "  if (!w || !(w[BR_NMI_FRAME_COUNT] & 1) || w[BR_PAUSED]) return 0;",
           "replace": "  if (!w || w[BR_PAUSED]) return 0;   /* MUT: every fm->frame */",
           "why": "the IRQ's even-$7C arm is D1/FE4C, not the tiles: stepping them every frame of the fight is wrong."
@@ -51246,7 +51246,7 @@
       "timeout_s": 120,
       "mutations": [
         {
-          "file": "src/app/field_battle.c",
+          "file": "src/core/battle/fight_return.c",
           "find": "  if (stage < 0 || stage == 3) {\n    fieldWinMapUpload(s, 1);",
           "replace": "  if ((stage < 0 || stage == 3) && s[0x101EC] == 0) {  /* MUT: the won fight's tail only */\n    fieldWinMapUpload(s, 1);",
           "why": "C0/0289-029E sends a lost fight with $2A1F bit 5 to the same C0/0304 tail: without its regroup $7F03FE stays 00 and $011F never comes back -- the player never moves again after losing to GATO"
@@ -55969,7 +55969,7 @@
           "why": "C0/2753's branch to 2758 dropped: the same as no arm"
         },
         {
-          "file": "src/app/field_load.c",
+          "file": "src/core/room/treasure.c",
           "find": "      s7[FR_CHEST_REQUEST_TILE] = (uint8_t)tile;                              // 1E50 LDX $DB / STX $5D -- the scene's WRAM: C0/16DC",
           "replace": "      g_collRam[FR_CHEST_REQUEST_TILE] = (uint8_t)tile;",
           "why": "the chest's column back in the collision host's RAM: the arm reads column 0, always left of the camera, and closes the box the frame it opens"
@@ -64761,7 +64761,7 @@
       "notes": "A FIGHT'S RETURN DECODES THE MAP HEADER AGAIN. Playthrough leg 137v, the Geno Dome's Mother Brain (loc 10C): her scene's `F1 68 00` (C0/3D07; the store C0/3D4A) sets the colour-math shadow $0BE0 = 17 (f2712: two steps, 00 then 17, on both sides) and the fight starts on it. After the fight C0/0905 brings the page back with the 17 and C0/0316 `JSR C0/A33B` decodes the header over it (C0/A40B-A412: byte 5 = 00 into $0BDF and $0BE0), so the beam of light over the platform is gone from f11037 on. The port rebuilt the map's cells and left the header out: $0BE0 stayed 17 and the beam stood in every picture until the party left the room (1900-9200 px); the leg's own grade (its bytes and its last picture, on another location) says SAME either way. The cells are all A33B's: $0BDF / $0BE0, TM / TS, the bounds and masks $1D1A-$1D23, the layers' own scroll $1D35-$1D3A. The fight's page is not graded, nor by how many frames the two returns are apart (the `free:` line, outside the pin). The decode itself is graded on the 512 locations by map-build-a33b-vs-rom. RE-PIN only with the cartridge's values in hand. disasm/notes/battle_forest_return.md.",
       "mutations": [
         {
-          "file": "src/app/field_battle.c",
+          "file": "src/core/battle/fight_return.c",
           "find": "  if (part & 1) fieldMapBuildA33B(s, loc);                                                             // 0316 C0/A33B",
           "replace": "  if (part & 1) { uint8_t k = s[FR_CGADSUB_SHADOW]; fieldMapBuildA33B(s, loc); s[FR_CGADSUB_SHADOW] = k; } /* MUT: the restored page's colour math stays */",
           "why": "C0/0316 runs all of C0/A33B after C0/0905's restore: A412 stores the header's byte over the script's 17"
@@ -65454,9 +65454,9 @@
           "why": "a respawned object that holds a position of any kind is left there: Ayla stays at 0000 FFFF"
         },
         {
-          "file": "src/app/field.c",
-          "find": "          if (take) fieldStageExit(fm->scene, k);",
-          "replace": "          if (take && (rx >> 4) == (ftx >> 4)) fieldStageExit(fm->scene, k);   /* MUT */",
+          "file": "src/core/room/exits.c",
+          "find": "  if (take) fieldStageExit(s, scene, k);",
+          "replace": "  if (take && (rx >> 4) == ((tx & 0xFF) >> 4)) fieldStageExit(s, scene, k);   /* MUT */",
           "why": "the door is taken only where the record's unmasked x is the cell's (the asset spans' old test): a y-matched exit is missed"
         }
       ]
@@ -68521,7 +68521,7 @@
       "notes": "A HIDDEN ENEMY TAKES ITS PALETTE AT THE STAGING. C0/05EB-05F8: for an object with `$1A81,Y` bit 7 the fill runs `STY $6D / JSR C0/72B4` -- the OBJ palette allocator's scan of slots 1-3 (share one that holds the same palette, else claim a free one and upload its 48 bytes) -- before C0/05F9 stores `$0F81,Y >> 1` in the record's +8. A hidden object was never latched (C0/A88D's A905 `JSR C0/7170` is the visible ones'), so without the call its `$0F81,Y` is 0: the record said palette 0 where the cartridge says 1, and the called guards were drawn in the wrong colours whenever the battle read it (506 px over the dissolve, f16760-f16830). ct_vm.c CtScenePalAlloc72B4. Graded on f16790, inside the dissolve. THE FIGHT: playthrough leg 34, the prison (loc 048), enemies 3E 3E 3F 3F -- two guards on the floor and two HIDDEN ones (field objects with `$1A81,X` bit 7) that the guards' action 7D calls in. The state is the cartridge's, cut 75 frames before the fight (f15400); the fight's pictures are the port's a frame on, so each is graded at `lag=-1`. With the five fixes of 2026-11-16 every picture of the fight, f15480-f16840, is the cartridge's (1361 of 1361 at 0 px).  RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_battle.c",
+          "file": "src/core/battle/fight_entry.c",
           "find": "    if (s[FV_OBJ_VISIBLE + X] & 0x80) { s[FR_CURRENT_OBJECT] = (uint8_t)X; CtScenePalAlloc72B4(vm, o); }   // (THE HIDDEN ENEMY'S PALETTE)",
           "replace": "    (void)o;   /* MUT: no palette for a hidden enemy */",
           "why": "05EE BPL ->05F9 / 05F4 JSR C0/72B4: only a hidden object's palette is allocated here"
@@ -68555,13 +68555,13 @@
       "notes": "THE STAGING READS WHAT THE ROM READS. C0/0557, one enemy record of 12 bytes at `$29BF + 12 * slot`: +0 / +1 the tile `$1801,Y - $F0` / `$1881,Y - $F1`, +2 / +3 the ON-SCREEN pixel `$0A00,Y & 0F` / `$0A80,Y & 0F` (0589 / 059C) -- the pair C0/AB45 stores for an object it positions, so a hidden object's is the last one it had -- +4 `$0F01,Y`, the drain's frame byte (0 for class 3: 05D8 `LDA $D9 / AND #07 / CMP #03` on `$1201,Y & 03`), +5 the id, +7 the flags, +8 `$0F81,Y >> 1` after C0/72B4 for a hidden one. MEASURED on the rule's cartridge, leg 34 f15476, slots 2 and 3 (objects $1A and $1C, both at X $0D80 / Y $24FF): `05 07 08 03 FF 3F 00 80 01 00 80 7F` and `05 07 08 0F FF 3F 00 80 01 00 80 7F`. `$0A1A` / `$0A9A` = 58 / D3 and `$0A1C` / `$0A9C` = A8 / BF since the room's load; `$0F1B` / `$0F1D` = FF, the latch's `no frame yet` (nothing is ever staged for a hidden object). The port took the pixel from the world position (0F for both), wrote its own ticker's frame over the drain's FF (15), and tested `$1201,Y & 07` for the class. `$1D28` -- the called guard's Y the battle builds from the record -- was 7F for the cartridge's 73. The fight opens a frame apart on the two sides, so the span before the staged frame is free and the one step compared is the records'. RE-PIN only with the cartridge's bytes in hand. ==== MUTATION(S) [0, 1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_battle.c",
+          "file": "src/core/battle/fight_entry.c",
           "find": "    r[3] = (uint8_t)(s[FV_OBJ_SCREEN_Y + X] & 15);            // 059C `LDA $0A80,Y`: a hidden object's is its last one (THE STORED PIXEL)",
           "replace": "    r[3] = (uint8_t)(ay & 15);   /* MUT: the world position's pixel */",
           "why": "059C LDA $0A80,Y / AND #0F: the stored on-screen pixel"
         },
         {
-          "file": "src/app/field_battle.c",
+          "file": "src/core/battle/fight_entry.c",
           "find": "    if (s[FV_OBJ_VISIBLE + X] & 0x80) { s[FR_CURRENT_OBJECT] = (uint8_t)X; CtScenePalAlloc72B4(vm, o); }   // (THE HIDDEN ENEMY'S PALETTE)",
           "replace": "    (void)o;   /* MUT: no palette for a hidden enemy */",
           "why": "the record's +8 is the palette C0/72B4 allocated"
@@ -69079,9 +69079,9 @@
       "notes": "THE IRQ WRITES A DOOR'S BLOCK AND A CHEST'S LID, ON ITS OWN PARITY. The main loop's handlers only ask: each door handler bumps the metatiles, leaves the kind in `$0160` and ends `LDA #10 / TSB $5F` (C0/0E58, 100D, 11C2, 144D, 16D8); the chest's ends `176C LDA #02 / TSB $5F`. The field's IRQ (C0/ECCC, line 211) does `ECFC LDA $0153 / AND #01 / BNE ->ED08` -- an odd frame runs the tile animation (FD/FFFD) -- else `JSR C0/ED15`: the decision hand (F05E), then `ED24 LDA $5F / BIT #10` the door's words to the addresses in `$09CA..` and `EFCC LDA #10 / TRB $5F / RTS`, else `EFD1 BIT #02` the lid's four words (EFD6) and `TRB`. So the block is on the screen from the first IRQ at or after the request that finds `$0153` bit 0 clear. The port released the block (and wrote the lid's words) in the handler. field.c fieldIrqMapJobs, from the IRQ's even arm. MEASURED on the rule's cartridge, playthrough leg 26 (the door before loc 0C6, column 07 row 26; both sides from the state cut on f7200): the latch `$0117` = 10 on f7245 (C0:9D52), the metatiles `$7E:5607..` FA FC -> FB FD (and the two rows above) on f7246 (C0:11D8 / 11F5 / 1212) with `$0153` = 01 after that frame's flip, VRAM `$608F-$6131` (22 words) on f7247 (`$0153` = 00), the open door on picture f7249. Graded on f7248, still shut: 0 px (568 with the block released in the handler). Found from a triage subagent's note (the latch read 10 on the cartridge's frames). RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
-          "file": "src/app/field_tilecopy.c",
-          "find": "  if (!(w[FR_HDMA_BUILD_FLAGS] & 0x01)) { fieldIrqHand(w); return fieldIrqMapJobs(sd, w); }   // C0/ED03 JSR C0/ED15",
-          "replace": "  if (fieldIrqMapJobs(sd, w)) return 1; if (!(w[FR_HDMA_BUILD_FLAGS] & 0x01)) { fieldIrqHand(w); return 0; }   /* MUT: the map jobs on either parity */",
+          "file": "src/core/room/room_irq.c",
+          "find": "  if (!(w[FR_HDMA_BUILD_FLAGS] & 0x01)) { fieldIrqHand(w); return fieldIrqMapJobs(w, out); }   // C0/ED03 JSR C0/ED15",
+          "replace": "  if (fieldIrqMapJobs(w, out)) return 1; if (!(w[FR_HDMA_BUILD_FLAGS] & 0x01)) { fieldIrqHand(w); return 0; }   /* MUT: the map jobs on either parity */",
           "why": "C0/ECFC LDA $0153 / AND #01 / BNE ->ED08: C0/ED15 (the hand, the door's block, the lid) only with bit 0 clear"
         }
       ]
@@ -69113,9 +69113,9 @@
       "notes": "THE IRQ WRITES A DOOR'S BLOCK AND A CHEST'S LID, ON ITS OWN PARITY. The main loop's handlers only ask: each door handler bumps the metatiles, leaves the kind in `$0160` and ends `LDA #10 / TSB $5F` (C0/0E58, 100D, 11C2, 144D, 16D8); the chest's ends `176C LDA #02 / TSB $5F`. The field's IRQ (C0/ECCC, line 211) does `ECFC LDA $0153 / AND #01 / BNE ->ED08` -- an odd frame runs the tile animation (FD/FFFD) -- else `JSR C0/ED15`: the decision hand (F05E), then `ED24 LDA $5F / BIT #10` the door's words to the addresses in `$09CA..` and `EFCC LDA #10 / TRB $5F / RTS`, else `EFD1 BIT #02` the lid's four words (EFD6) and `TRB`. So the block is on the screen from the first IRQ at or after the request that finds `$0153` bit 0 clear. The port released the block (and wrote the lid's words) in the handler. field.c fieldIrqMapJobs, from the IRQ's even arm. MEASURED, playthrough leg 93 (the chest of `Got 1 Dark Mail!`): the picture f26048, the one frame of f26030-f26090 that differed (146 px, box x 113-126 y 176-187: the lid a frame early): 0 px. Played from the leg's start (a state cut on f26000 leaves 69 px of its own elsewhere). RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f25300 of the leg (`at`, made by playing the route) and play 748 frames, not 26048 from the leg's start; the frame graded (f26048), the count and the port frame are the ones of before, and the fault is still KILLED.",
       "mutations": [
         {
-          "file": "src/app/field_tilecopy.c",
-          "find": "  if (!(w[FR_HDMA_BUILD_FLAGS] & 0x01)) { fieldIrqHand(w); return fieldIrqMapJobs(sd, w); }   // C0/ED03 JSR C0/ED15",
-          "replace": "  if (fieldIrqMapJobs(sd, w)) return 1; if (!(w[FR_HDMA_BUILD_FLAGS] & 0x01)) { fieldIrqHand(w); return 0; }   /* MUT: the map jobs on either parity */",
+          "file": "src/core/room/room_irq.c",
+          "find": "  if (!(w[FR_HDMA_BUILD_FLAGS] & 0x01)) { fieldIrqHand(w); return fieldIrqMapJobs(w, out); }   // C0/ED03 JSR C0/ED15",
+          "replace": "  if (fieldIrqMapJobs(w, out)) return 1; if (!(w[FR_HDMA_BUILD_FLAGS] & 0x01)) { fieldIrqHand(w); return 0; }   /* MUT: the map jobs on either parity */",
           "why": "C0/ECFC LDA $0153 / AND #01 / BNE ->ED08: C0/ED15 (the hand, the door's block, the lid) only with bit 0 clear"
         }
       ]
@@ -69456,8 +69456,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "          int stall = fieldBattleResume(fm->f.vm, &fm->liveHost, fm->battleReturnWait);   // C0/0304's leg after this C0/00EB (fieldBattleResume)",
-          "replace": "          int stall = 0; fieldBattleResume(fm->f.vm, &fm->liveHost, fm->battleReturnWait);  /* MUT */   // C0/0304's leg after this C0/00EB (fieldBattleResume)",
+          "find": "          int stall = fieldBattleResume(fieldWram(), fm->f.vm, fm->liveHost.glb[B7_BATTLE_OUTCOME], fm->battleReturnWait, g_sndTraceFrame);   // C0/0304's leg after this C0/00EB (fieldBattleResume)",
+          "replace": "          int stall = 0; fieldBattleResume(fieldWram(), fm->f.vm, fm->liveHost.glb[B7_BATTLE_OUTCOME], fm->battleReturnWait, g_sndTraceFrame);   // C0/0304's leg after this C0/00EB (fieldBattleResume)  /* MUT */",
           "why": "the song's poll costs no frame: the return chain runs two frames early"
         }
       ]
@@ -71708,8 +71708,8 @@
         },
         {
           "file": "src/app/field_tilecopy.c",
-          "find": "  CtTileAnimRun(w, g_bTileHold ? fieldTileDmaHoldCb : fieldTileDmaCb, &tc);\n",
-          "replace": "  CtTileAnimRun(w, fieldTileDmaCb, &tc);   /* MUT: a fight's tile DMAs in the fm->scene at once */\n",
+          "find": "  const CtRoomIrqOut out = { &tc, fieldIrqCells, g_bTileHold ? fieldTileDmaHoldCb : fieldTileDmaCb };",
+          "replace": "  const CtRoomIrqOut out = { &tc, fieldIrqCells, fieldTileDmaCb };   /* MUT: a fight's tile DMAs in the scene at once */",
           "why": "the battle's IRQ makes the DMAs on line 211 under its forced blank: the stepped tiles are on the screen in the next frame, whatever else re-bakes the arena on the step's own frame"
         },
         {
