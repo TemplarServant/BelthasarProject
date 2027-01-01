@@ -17,6 +17,9 @@ int fieldTreasureProbe(Field* f, int loc, double px, double py, int pfac);
 int fieldDebugNextCapture(void);
 void fieldDebugLogCapture(int n, const char* what, int frameNo, const uint8_t* w, double px, double py, const char* notARoom);
 void fieldByteWatch(int frameNo);
+extern int g_stateHashOn;                                   // CT_STATEHASH is set
+void fieldStateHash(int frameNo);                           // a line of it: the frame that ends
+void fieldStateHashPicture(const uint8_t* fb, size_t n);    // ...and the picture it showed
 int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem);
 
 extern int g_wramLifeOn;               // --wramlife / CT_WRAMLIFE: probe the $7E lifetime per load

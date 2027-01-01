@@ -230,7 +230,28 @@ void fieldDebugLogCapture(int n, const char* what, int frameNo, const uint8_t* w
 // CT_BYTEWATCH=<hex>[,<hex>..] (flat WRAM offsets, $7E at 0, $7F at 0x10000): one line per frame on which one of them
 // changed, `bytewatch f<N> $<adr> <old> -> <new>` -- the port's side of an oracle `--monitor ... --diff` over a byte that
 // several machines write (the field, the overworld, a translated stage's hand-back), e.g. C3/02DD's $0386.
+// CT_STATEHASH=<path> (measurement): a line a frame, `f<n> <the 128 KB of WRAM> <VRAM and CGRAM> <the sound so far> <the picture
+// shown>`, hashes all: two builds whose lines are equal played the same game (tools/legs_ab.py).
+int g_stateHashOn;
+static uint64_t s_hashPicture;
+static uint64_t hash64(uint64_t h, const void* p, size_t n) {
+  const uint8_t* b = (const uint8_t*)p; uint64_t v;
+  for (; n >= 8; n -= 8, b += 8) { memcpy(&v, b, 8); h = (h ^ v) * 0x9E3779B97F4A7C15u; h ^= h >> 29; }
+  for (; n; n--) h = (h ^ *b++) * 0x100000001B3u;
+  return h;
+}
+void fieldStateHashPicture(const uint8_t* fb, size_t n) { if (g_stateHashOn) s_hashPicture = hash64(n, fb, n); }
+void fieldStateHash(int frameNo) {
+  static FILE* f = (FILE*)1;
+  if (f == (FILE*)1) { const char* e = getenv("CT_STATEHASH"); f = e && *e ? fopen(e, "w") : NULL; g_stateHashOn = f != NULL; if (f) CtAudioHashOn(); }
+  if (!f) return;
+  const uint8_t* w = CtWramSys(fieldWram());
+  fprintf(f, "f%d %016llx %016llx %016llx %016llx\n", frameNo, (unsigned long long)(w ? hash64(1, w, 0x20000) : 0),
+          (unsigned long long)hash64(hash64(2, g_fieldVram, sizeof g_fieldVram), g_fieldCgram, sizeof g_fieldCgram),
+          (unsigned long long)CtAudioHash(), (unsigned long long)s_hashPicture);
+}
 void fieldByteWatch(int frameNo) {
+  fieldStateHash(frameNo);
   static int n = -1; static int adr[16]; static int last[16];
   if (n < 0) {
     n = 0; const char* e = getenv("CT_BYTEWATCH");

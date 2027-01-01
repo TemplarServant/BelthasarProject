@@ -610,6 +610,7 @@ static int fieldShotNear(int frameNo) {
   return 0;
 }
 void presentShot(const uint8_t* fb, int w, int h, int frameNo, int loc, const char* mode) {
+  fieldStateHashPicture(fb, (size_t)w * h * 3);
   static const char* pre = (const char*)1; static const char* at; static int every, luma;
   if (pre == (const char*)1) { pre = getenv("CT_SHOTS"); at = getenv("CT_SHOTS_AT");
                                every = getenv("CT_SHOTS_EVERY") ? atoi(getenv("CT_SHOTS_EVERY")) : 0;

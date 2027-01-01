@@ -54,6 +54,8 @@ int      CtAudioPost(CtAudio* a, uint8_t p0, uint8_t p1, uint8_t p2, uint8_t p3)
 // nothing to do, -1 for a command whose handler is not ported (the mailbox is still
 // cleared, as the ROM does). Not ported: $30-$3F ($C7:071D) and $71 ($C7:0755).
 int      CtAudioService(CtAudio* a, uint8_t* mem7E);
+void CtAudioHashOn(void);          // CT_STATEHASH (field_load.c): hash every sample given out
+uint64_t CtAudioHash(void);
 extern int g_ctAudioTraceFrame;   // the host's frame number, stamped on CT_SNDPOSTS's lines
 // The loader clock (audio.c, song_load_freeze.md sec. 6): every CtAudioService re-runs the JSL's master
 // cycles (the listing's instruction costs, the SPC caught up before each port access, the frame's

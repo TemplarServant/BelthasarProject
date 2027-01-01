@@ -2050,6 +2050,9 @@ void CtAudioFrame(CtAudio* a) {
   if (a->spc == SPC_BOTH) CtSndLockstepRam(a->apu);
 }
 
+static uint64_t s_hash = 0xCBF29CE484222325u; static int s_hashOn;   // CT_STATEHASH: every sample played so far
+void CtAudioHashOn(void) { s_hashOn = 1; }
+uint64_t CtAudioHash(void) { return s_hash; }
 void CtAudioSamples(CtAudio* a, int16_t* out, int samples) {
   if (!a || !out || samples <= 0) return;
   audTake(a);                                          // a translated stage's bus runs this SPC without apuRun
@@ -2088,6 +2091,7 @@ void CtAudioSamples(CtAudio* a, int16_t* out, int samples) {
   } else if (a->keep) SndKeepNewest(a->keep, fr, 534);
   else if (machineRuns(a)) SndMachineNewest(a->mach, fr, 534);
   else dsp_getSamples(a->apu->dsp, fr, 534);
+  if (s_hashOn) for (int i = 0; i < take * 2; i++) s_hash = (s_hash ^ (uint16_t)fr[i]) * 0x100000001B3u;
   // CT_AUDIO_PCM=<path>: the frame as played at 32040 Hz (int16 L,R), 534 samples a frame; a drained frame's 536 are read
   // down to 534 by the nearest sample, centred, so frame k of the file is output frame k (the same layout as ct.exe
   // --peek's PEEK_PCM).
