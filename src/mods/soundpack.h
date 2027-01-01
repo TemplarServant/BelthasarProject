@@ -18,6 +18,15 @@ void CtSoundPackNow(int song);                    // the number of the song play
 void CtSoundPackStatus(char* out, size_t n);      // what the F1 overlay shows
 int  CtSoundPackCheck(const char* folder);        // --pack-check: every song's and effect's file looked at, the refused ones named. Returns how many, with the odd names
 int  CtEffectsExport(const char* folder, int* kept);   // (effects_export.c) the game's own effects, from the player's data, as a pack's: how many; -1 failed
+// The game's own songs as a pack's (songs_export.c), in steps: started, a step while it says there is more, and what each song was.
+enum { CT_SONGS = 0x53 };                         // (C7/01A1 takes an id below $53)
+typedef struct CtSongSaid { int song, kind; double seconds, loop; } CtSongSaid;   // `song` -1: none ended in this step; `kind`: CT_SONG_... (song_files.h)
+int  CtSoundsWhere(const char* folder);          // music/where.txt and sfx/where.txt: where the game plays each (sounds_where.c). 0: they cannot be written
+int  CtSongsExport(const char* folder, int from, int to);   // 0: it cannot be written
+int  CtSongsExportStep(CtSongSaid* said);         // 1 there is more
+void CtSongsExportStop(void);                     // the song under way is dropped, the written ones stay
+int  CtSongsExportGoing(void);
+int  CtSongsExportSay(char* out, size_t n);       // a line for the window; how many were written, -1 failed
 #ifdef __cplusplus
 }
 #endif

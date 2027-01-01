@@ -462,13 +462,30 @@ static int artRange(const char* s, int* lo, int* hi) {    // <n> or <n>-<n>
   if (*end == '-') *hi = artNumber(end + 1, &end);
   return !*end && *lo >= 0 && *hi >= *lo;
 }
+static int songsWrite(const char* folder, int from, int to) {   // the --songs-export mode: a line a song
+  static const char* const KIND[] = { "", "loops", "ends", "no sound of its own: not written", "never comes round: the first of it" };
+  CtSongSaid said; char line[120];
+  int more = CtSoundsWhere(folder) && CtSongsExport(folder, from, to);
+  while (more) {
+    more = CtSongsExportStep(&said);
+    if (said.song < 0) continue;
+    printf("sound pack: song %03d (%02X): %.2f seconds, %s", said.song, said.song, said.seconds, KIND[said.kind]);
+    printf(said.loop > 0 ? ", the last %.2f go round\n" : "\n", said.loop);
+    fflush(stdout);
+  }
+  const int made = CtSongsExportSay(line, sizeof line);
+  printf("sound pack: %s: %s\n", folder, line);
+  return made < 0;
+}
 int fieldModeArt(int argc, char** argv) {
-  int at = 0, check = 0, map = 0, effects = 0, texts = 0;
+  int at = 0, check = 0, map = 0, effects = 0, texts = 0, music = 0, where = 0;
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--assets") && i + 1 < argc) CtArtData(argv[++i]);
     else if (!at && !strcmp(argv[i], "--art-export-map")) at = i, map = 1;
     else if (!at && !strcmp(argv[i], "--effects-export")) at = i, effects = 1;
     else if (!at && !strcmp(argv[i], "--texts-export")) at = i, texts = 1;
+    else if (!at && !strcmp(argv[i], "--songs-export")) at = i, music = 1;
+    else if (!at && !strcmp(argv[i], "--sounds-where")) at = i, where = 1;
     else if (!at && (!strcmp(argv[i], "--art-export") || !strcmp(argv[i], "--art-check") || !strcmp(argv[i], "--pack-check"))) { at = i; check = !!strstr(argv[i], "-check"); }
   }
   if (!at) return -1;
@@ -486,6 +503,10 @@ int fieldModeArt(int argc, char** argv) {
     if (made >= 0) printf("sound pack: %s: %d effects written, %d already there left as they are\n", arg[0], made, kept);
     return made < 0;
   }
+  if (music) { ok = n > 0 && n < 3 && arg[0][0]; lo = 0; hi = CT_SONGS - 1; if (ok && n > 1) ok = artRange(arg[1], &lo, &hi) && hi < CT_SONGS; }
+  if (music && ok) return songsWrite(arg[0], lo, hi);
+  if (where) ok = n == 1 && arg[0][0];
+  if (where && ok) return !CtSoundsWhere(arg[0]);
   if (texts && n == 1 && arg[0][0]) {
     int kept; const int made = CtTextsExport(arg[0], &kept);
     if (made >= 0) printf("text pack: %s: %d boxes of dialogue written, %d in files already there left as they are\n", arg[0], made, kept);
@@ -495,7 +516,8 @@ int fieldModeArt(int argc, char** argv) {
   if (!ok) {
     printf("art pack: --art-export <folder> [<sheet>[-<sheet>]] [<scale 1-4>], or --pack-check <folder>,\n"
            "art pack: or --art-export-map <folder> location|sheet <n>[-<n>] [<scale 1-4>] [row <0-7>] (the scenery),\n"
-           "art pack: or --effects-export <folder> (the sound effects), or --texts-export <folder> (the dialogue)\n");
+           "art pack: or --effects-export <folder> (the sound effects), or --texts-export <folder> (the dialogue),\n"
+           "art pack: or --songs-export <folder> [<song>[-<song>]] (the songs, 0-82), or --sounds-where <folder> (where the game plays each)\n");
     return 2;
   }
   if (check) {

@@ -62582,7 +62582,7 @@
         },
         {
           "file": "src/mods/soundpack.c",
-          "find": "at = (int64_t)i - (half - 1) + t; const float k = a[t] + (b[t] - a[t]) * q;",
+          "find": "at = (int64_t)i - (half - 1) + t; const float k = same ? 1 : a[t] + (b[t] - a[t]) * q;",
           "replace": "at = (int64_t)i - (half - 1) + t; const float k = a[t];",
           "why": "the places between two kernels are not drawn between them"
         },
@@ -62698,6 +62698,110 @@
           "find": "w += TAG[t2].wide;",
           "replace": "w += 0;",
           "why": "names are measured as nothing"
+        }
+      ]
+    },
+    {
+      "name": "sounds-list-names-every-use",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/song_pack_check.py",
+        "where"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/song_pack_check.py"
+      ],
+      "expect": [
+        "sounds-where: 2826 uses in the ROM, 2826 in the lists, 0 not in both; 10 songs of the worlds' regions, 18 sounds of the code"
+      ],
+      "pin": [
+        "^sounds-where: "
+      ],
+      "timeout_s": 60,
+      "notes": "The lists --sounds-where writes, made from the data file, against a walk of the ROM with the tools' own reader: every place's song, every song and effect of the scripts of the 512 places and of the 8 world maps. 2027-01-01.",
+      "mutations": [
+        {
+          "file": "src/mods/sounds_where.c",
+          "find": "if (!(h[0] & 0x80)) mark(w->song[BY_ROOM], h[0], loc);",
+          "replace": "if (!(h[0] & 0x80)) mark(w->song[BY_ROOM], h[0], loc ^ 1);",
+          "why": "a place's song is told of the one beside it"
+        },
+        {
+          "file": "src/mods/sounds_where.c",
+          "find": "else if (by) todo[left++]",
+          "replace": "else if (0) todo[left++]",
+          "why": "a world script's branches are not followed"
+        },
+        {
+          "file": "src/mods/sounds_where.c",
+          "find": "else if (cmd == 0x18 || cmd == 0x19) mark",
+          "replace": "else if (cmd == 0x18) mark",
+          "why": "the effects on the other voices are left out"
+        }
+      ]
+    },
+    {
+      "name": "songs-pack-sounds-as-the-game",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/song_pack_check.py",
+        "songs"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/song_pack_check.py"
+      ],
+      "expect": [
+        "keepmusic: song files: the song under way the same",
+        "keepmusic: song files: 12: 6.17 seconds, goes round: the game's song sample for sample, whose notes come again when the file does",
+        "keepmusic: song files: 1C: 6.61 seconds, ends: the game's song sample for sample, and as quiet after its end",
+        "keepmusic: song files: 2E: 4.90 seconds, ends: the game's song sample for sample, and as quiet after its end",
+        "keepmusic: song files: 41: 31.17 seconds, goes round: the game's song sample for sample, whose notes come again when the file does",
+        "keepmusic: song files: 13: 180.00 seconds, a part that goes round: the game's song sample for sample",
+        "keepmusic: song files: a second time: 0 songs written, 1 already there, 0 without a sound of their own."
+      ],
+      "pin": [
+        "^keepmusic: song files"
+      ],
+      "timeout_s": 180,
+      "notes": "Five of the game's songs exported in the middle of another that does not notice, and read back as a pack's: each is the game's own sample for sample to its end; one that goes round plays its pass again, and the game's notes come again when it does, the same voices on the same tick of the driver; one that ends stays quiet; a file that is there is left. All 82 were run once by hand. 2027-01-01.",
+      "mutations": [
+        {
+          "file": "src/audio/song_takes.c",
+          "find": "  t->loop = pass; t->settle = from; t->found = 1;",
+          "replace": "  t->loop = pass - 2; t->settle = from; t->found = 1;",
+          "why": "the pass is two ticks short"
+        },
+        {
+          "file": "src/audio/song_takes.c",
+          "find": "  t->loop = pass; t->settle = from; t->found = 1;",
+          "replace": "  t->loop = pass / 2; t->settle = from; t->found = 1;",
+          "why": "half the pass goes round"
+        },
+        {
+          "file": "src/mods/soundpack.c",
+          "find": "  const int same = w->rate == CT_SONG_RATE;  ",
+          "replace": "  const int same = 0;  ",
+          "why": "a song at the sound processor's own rate is filtered, and is not the game's samples"
+        },
+        {
+          "file": "src/mods/wavfile.c",
+          "find": "put(&p, (uint32_t)(n - 1), 4);",
+          "replace": "put(&p, (uint32_t)(n - 2), 4);",
+          "why": "the loop in the file ends a sample early"
+        },
+        {
+          "file": "src/mods/songs_export.c",
+          "find": "if (ctArtPathIs(path, 0)) return 1; }",
+          "replace": "if (0) return 1; }",
+          "why": "a file that is there is not left alone"
         }
       ]
     },
@@ -63778,7 +63882,7 @@
       ],
       "env": {},
       "expect": [
-        "nodrift: 17 host clock / RNG calls in src/, all in the 10 allowed host places"
+        "nodrift: 19 host clock / RNG calls in src/, all in the 10 allowed host places"
       ],
       "pin": [
         "^nodrift: "

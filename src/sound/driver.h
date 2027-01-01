@@ -87,6 +87,12 @@ int      SndDrvMeterOn(const SndDrv* d);   // command FF 01: the ports carry the
 // pause, mono, and the music's fade (0 to $FF00).
 typedef struct SndSongNow { uint8_t song, playing, paused, mono; uint16_t fade; } SndSongNow;
 SndSongNow SndDrvSongNow(const SndDrv* d);
+// Where the song is, as two numbers. `heard`: every track's place, its countdown and the settings its notes take: what sounds. `whole`: that and
+// the open loops: two ticks with the same one play the same for ever after. Left out of both: the low bytes of what slides and the phases of
+// the vibratos, which drift from one pass to the next and are not heard, and how often an endless loop went round. `ticks`: the music's tick
+// counter's fraction; it gets smaller when a tick of the song has passed.
+typedef struct SndSongPlace { uint64_t heard, whole; uint8_t ticks; } SndSongPlace;
+SndSongPlace SndDrvSongPlace(const SndDrv* d);
 // The effects of a group (0 voices 7-6, 1 voices 5-4) as the program has them: the voices it has now, the fade (0 to $FF00), the
 // speed (command 89: + speed / 128), the pause, mono; and, when one has just started, its id, its pan and the voices it took.
 typedef struct SndEffectNow { uint8_t voices, speed, paused, mono, id, pan, took; uint16_t fade; } SndEffectNow;

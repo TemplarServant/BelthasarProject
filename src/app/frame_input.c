@@ -28,6 +28,7 @@
 #include "title_intro.h"
 #include "title_pic.h"
 #include "audio.h"
+#include "soundpack.h"
 #include "seq_gwarp.h"
 #include "seq_pic.h"
 #include "obj_limits.h"
@@ -129,6 +130,8 @@ static int fieldOptionsModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
 #endif
       if (e.type == SDL_CONTROLLERBUTTONDOWN && e.cbutton.button == CT_PAD_OPTIONS_BUTTON) open = 0;
     }
+    CtSongSaid said;                                 // the songs' export under way, whatever tab is shown: some of it a frame
+    for (const Uint32 from = SDL_GetTicks(); CtSongsExportGoing() && SDL_GetTicks() - from < 12; ) CtSongsExportStep(&said);
     int ch = CtOverlayFrame();
     CtSettingsKeep(&kept, SDL_GetTicks(), 0);
     hostObjLimits();
@@ -145,6 +148,7 @@ static int fieldOptionsModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
   CtMacTakeSettingsRequest(); // Already-open Settings commands must not reopen it on close.
 #endif
   CtSettingsSave();
+  CtSongsExportStop();                               // (its steps are this loop's)
   g_hostInOptions = 0; CtTouchPadReset();
   g_hostCursorMoveMs = SDL_GetTicks();               // the cursor's idle time starts at the close
   g_hostT0 = -1.0; g_hostFrames = 0;                 // the pause is not a stall to catch up on

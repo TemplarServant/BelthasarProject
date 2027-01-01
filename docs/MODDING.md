@@ -8,7 +8,7 @@ file that holds it. `tools/modding_check.py` (check `modding-guide-names-the-cod
 There are three ways to change the game, the easiest first.
 
 1. **A pack**: a folder of pictures, songs, sound effects and words, with no programming ([ART_PACKS.md](ART_PACKS.md)). F1, *Video* has the buttons
-   that export the game's own pictures, sound effects and dialogue to start from (songs have no export).
+   that export the game's own pictures, songs, sound effects and dialogue to start from.
 2. **An option**: F1 in the game, or `ct_settings.ini`.
 3. **The code**: what this page is mostly for. [INFRA.md](INFRA.md) says how to build it, [ARCHITECTURE.md](ARCHITECTURE.md) what each file is.
 
@@ -1079,9 +1079,9 @@ Put UTF-8 text at `packs/<name>/texts/<table>.txt` (for example `texts/18D000.tx
 
 ### How do I export the game's own art, sounds and texts to start a pack from?
 
-The Export buttons in F1, Video write to `packs/original`, of the figures only the seven heroes (any other needs --art-export with its sheet's number); the dialogue's function is `CtTextsExport` in `src/mods/textpack.c`; --art-export, --art-export-map, --effects-export and --texts-export do it from a command line. Songs have no export.
+The Export buttons in F1, Video write to `packs/original`, of the figures only the seven heroes (any other needs --art-export with its sheet's number); the dialogue's function is `CtTextsExport` in `src/mods/textpack.c`; --art-export, --art-export-map, --songs-export, --effects-export and --texts-export do it from a command line. The songs and the effects come with a `where.txt`: where the game plays each.
 
-- Decided by: [`CtArtExport`](../src/mods/artpack.c), [`CtMapArtExport`](../src/mods/artmap.c), [`CtEffectsExport`](../src/mods/effects_export.c)
+- Decided by: [`CtArtExport`](../src/mods/artpack.c), [`CtMapArtExport`](../src/mods/artmap.c), [`CtEffectsExport`](../src/mods/effects_export.c), [`CtSongsExport`](../src/mods/songs_export.c), [`CtSoundsWhere`](../src/mods/sounds_where.c)
 - Shown or played by: [`artPackRows`](../src/platform/overlay.cpp)
 
 ### Where is my save file, and how is it read and written?
