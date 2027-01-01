@@ -534,8 +534,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    if (fm->menuLoaderOn && ((fm->menuPhase == 1 && fm->menuT == 15 && !fm->glb[0x61]) || (fm->menuPhase == 4 && fm->menuBri <= 0))) {",
-          "replace": "    if (fm->menuLoaderOn && ((fm->menuPhase == 1 && fm->menuT == 15 && 0) || (fm->menuPhase == 4 && fm->menuBri <= 0))) {   /* MUT */",
+          "find": "    if (fm->menu.loaderOn && ((fm->menu.phase == 1 && fm->menu.t == 15 && !fm->glb[0x61]) || (fm->menu.phase == 4 && fm->menu.bri <= 0))) {",
+          "replace": "    if (fm->menu.loaderOn && ((fm->menu.phase == 1 && fm->menu.t == 15 && 0) || (fm->menu.phase == 4 && fm->menu.bri <= 0))) {   /* MUT */",
           "why": "C2/8000's MODE-0 SHORT CIRCUIT (28042 LDA $7F0061 / BNE) is what makes a blank cart skip the load screen entirely and reboot into a new game. Without it the boot stops on an empty slot list."
         },
         {
@@ -1000,8 +1000,8 @@
         },
         {
           "file": "src/app/field_menuloop.c",
-          "find": "    fm->menuBri = (fm->menuBri - 2 < 0) ? 0 : fm->menuBri - 2;\n    if (fm->menuLoaderOn) fm->ldrFadeF++;\n    // Screen $07's close is C2/CC0E's own fade (C2/83CA), not C2/82B2's: no task is killed until the song is back,",
-          "replace": "          fm->menuBri = (fm->menuBri - 1 < 0) ? 0 : fm->menuBri - 1;   /* MUT */\n          if (fm->menuLoaderOn) fm->ldrFadeF++;\n",
+          "find": "    fm->menu.bri = (fm->menu.bri - 2 < 0) ? 0 : fm->menu.bri - 2;\n    if (fm->menu.loaderOn) fm->menu.ldrFadeF++;\n    // Screen $07's close is C2/CC0E's own fade (C2/83CA), not C2/82B2's: no task is killed until the song is back,",
+          "replace": "          fm->menu.bri = (fm->menu.bri - 1 < 0) ? 0 : fm->menu.bri - 1;   /* MUT */\n          if (fm->menu.loaderOn) fm->menu.ldrFadeF++;\n",
           "why": "C2/8320 runs C2/83CA -- `LDA #FE`, minus two on the brightness nibble per pass -- BEFORE 2832F forces the blank, so the load screen is still up, dimming, for eight frames. Cutting straight to the reboot shows the scene underneath the shell instead: location 0's black map with the lead PC on it, a sprite the ROM never draws here. Measured on the oracle: brightness ~5, ~3, ~1, 0 on consecutive frames after the press."
         }
       ],
@@ -9037,8 +9037,8 @@
         },
         {
           "file": "src/app/field_menuloop.c",
-          "find": "    fm->menuShellS0 = st > 0 ? (int)(st / CT_FRAME_CPU_CYCLES) : 16;",
-          "replace": "            fm->menuShellS0 = 16;   /* MUT */",
+          "find": "    fm->menu.shellS0 = st > 0 ? (int)(st / CT_FRAME_CPU_CYCLES) : 16;",
+          "replace": "            fm->menu.shellS0 = 16;   /* MUT */",
           "why": "the init chain's length fixed at 16: with a save on the battery the menu opens a frame early"
         }
       ]
@@ -9183,8 +9183,8 @@
             },
             {
               "file": "src/app/field_menu.c",
-              "find": "    if (fm->menuScreen == 0) fm->menuSbTask = 0;",
-              "replace": "    if (fm->menuScreen == 0 && fm->menuOpt == 1 && !fm->menuSbTask) { fm->menuSbTask = 1; fm->s7[0x0D9A] = 0; fm->s7[0x0D92] = 0xE8; fm->s7[0x0D93] = 0x50; fm->s7[0x0DDB] = 0; CtMenuListWindow(fm->s7, 0x0A, 0xF2, 0x6800); fm->s7[0x0D95] = fm->s7[0x0416]; }   /* MUT: C2/ADD0 + C2/AE02 on the Item hover */"
+              "find": "    if (fm->menu.screen == 0) fm->menu.sbTask = 0;",
+              "replace": "    if (fm->menu.screen == 0 && fm->menu.opt == 1 && !fm->menu.sbTask) { fm->menu.sbTask = 1; fm->s7[0x0D9A] = 0; fm->s7[0x0D92] = 0xE8; fm->s7[0x0D93] = 0x50; fm->s7[0x0DDB] = 0; CtMenuListWindow(fm->s7, 0x0A, 0xF2, 0x6800); fm->s7[0x0D95] = fm->s7[0x0416]; }   /* MUT: C2/ADD0 + C2/AE02 on the Item hover */"
             }
           ],
           "why": "draws the Item screen's scrollbar on the ribbon hover, where C2/8C0B parks it ($0D94 = 0): the screen's C2/ADD0 seeds and C2/AE02 task run on the hover and the preview's `cell < 0` stand-in is dropped. BOTH are needed: since c2bd21e CtMenuRenderScrollbar reads $0D92..$0D9A itself, and on the hover they are all zero (C2/940D's fill, nothing seeds them -- measured at f53), so the stand-in alone is redundant (dropping it survived) and the seeds alone meet the stand-in."
@@ -10750,7 +10750,7 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "          CtSceneSetAtbMode(fm->f.vm, fm->atbSelRow == 0);     // 2E24C LDA $54 / LSR / BCS: row 0 TSB, row 1 TRB $2990 bit 6\n",
+          "find": "          CtSceneSetAtbMode(fm->f.vm, fm->menu.atbSelRow == 0);     // 2E24C LDA $54 / LSR / BCS: row 0 TSB, row 1 TRB $2990 bit 6\n",
           "replace": "          CtSceneSetAtbMode(fm->f.vm, 1);   /* MUT */\n",
           "why": "the confirm always sets bit 6 (ACTIVE)"
         }
@@ -10786,7 +10786,7 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "          CtSceneSetAtbMode(fm->f.vm, fm->atbSelRow == 0);     // 2E24C LDA $54 / LSR / BCS: row 0 TSB, row 1 TRB $2990 bit 6\n",
+          "find": "          CtSceneSetAtbMode(fm->f.vm, fm->menu.atbSelRow == 0);     // 2E24C LDA $54 / LSR / BCS: row 0 TSB, row 1 TRB $2990 bit 6\n",
           "replace": "          CtSceneSetAtbMode(fm->f.vm, 0);   /* MUT */\n",
           "why": "the confirm always clears bit 6 (WAIT)"
         }
@@ -17630,7 +17630,7 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "        }                                              //   5, 6 killed: the typing stops), 2E264 JMP C2/83CA\n        else if (fm->atbSelRow != rowWas) fieldMenuSfx(fm->s7, 0x00);   // C2/E241 `LDA $0081 / CMP $54` / C2/E248 EAC2",
+          "find": "        }                                              //   5, 6 killed: the typing stops), 2E264 JMP C2/83CA\n        else if (fm->menu.atbSelRow != rowWas) fieldMenuSfx(fm->s7, 0x00);   // C2/E241 `LDA $0081 / CMP $54` / C2/E248 EAC2",
           "replace": "        }                                              //   5, 6 killed: the typing stops), 2E264 JMP C2/83CA\n        /* MUT: the row change is silent again */",
           "why": "the row change stops staging its cursor blip -- the reported defect, restored"
         }
@@ -17771,7 +17771,7 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "        // direction rewrites $9380/$9381 ($24 + col*16, $53 + row*16), so it never suppresses here.\n        if (fm->nmCol != nmColWas || fm->nmRow != nmRowWas) nameSfx(fm->s7, 0x00, \"cursor\");   // C2/E287 -> EAC2",
+          "find": "        // direction rewrites $9380/$9381 ($24 + col*16, $53 + row*16), so it never suppresses here.\n        if (fm->menu.nmCol != nmColWas || fm->menu.nmRow != nmRowWas) nameSfx(fm->s7, 0x00, \"cursor\");   // C2/E287 -> EAC2",
           "replace": "              /* MUT: the keyboard cursor is silent again */\n",
           "why": "C2/E287's blip is gone -> only the prompt dismiss sounds"
         }
@@ -17868,8 +17868,8 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "  // Not in menuPhase 1 -- the C0/1943 fade runs before the mode-3 shell exists.\n  fieldMenuSfxTick(fm->s7);\n  fm->menuCloseReq = 0;",
-          "replace": "  // Not in menuPhase 1 -- the C0/1943 fade runs before the mode-3 shell exists.\n  /* MUT: the NMI never drains $0D76 */\n  fm->menuCloseReq = 0;",
+          "find": "  // Not in menuPhase 1 -- the C0/1943 fade runs before the mode-3 shell exists.\n  fieldMenuSfxTick(fm->s7);\n  fm->menu.closeReq = 0;",
+          "replace": "  // Not in menuPhase 1 -- the C0/1943 fade runs before the mode-3 shell exists.\n  /* MUT: the NMI never drains $0D76 */\n  fm->menu.closeReq = 0;",
           "why": "C2/8463's per-frame DEC is gone: $0D76 arms to 3 on the first post and never returns to 0, so the screen goes permanently silent after ONE blip"
         }
       ]
@@ -18115,7 +18115,7 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "            } }\n          recs[fm->menuNameId * 6] = 0x00;                 // (1): the own record is empty for the compare",
+          "find": "            } }\n          recs[fm->menu.nameId * 6] = 0x00;                 // (1): the own record is empty for the compare",
           "replace": "            } }\n          /* MUT: the own record is not blinded */",
           "why": "C2/E369 zeroes byte 0 of the character's OWN record before the walk. Without it an all-spaces name no longer self-matches (and a character could not re-accept its own name)"
         }
@@ -18357,8 +18357,8 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "        if (fm->menuScreen >= 1 && fm->menuScreen <= 4) menuSfx(fm->s7, 0x00, \"screen-open\");",
-          "replace": "              if (fm->menuScreen >= 1 && fm->menuScreen <= 4) { /* MUT: the sub-screen opens silently */ }",
+          "find": "        if (fm->menu.screen >= 1 && fm->menu.screen <= 4) menuSfx(fm->s7, 0x00, \"screen-open\");",
+          "replace": "              if (fm->menu.screen >= 1 && fm->menu.screen <= 4) { /* MUT: the sub-screen opens silently */ }",
           "why": "the blip belongs to the DESTINATION screen's sub-state 0 (C2/9C31 / AA40 / B35D / BF3D), not to the ribbon's A press -- deleting it makes entering a sub-screen silent"
         },
         {
@@ -18559,7 +18559,7 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "        if (fm->menuItemRow != rowWas || fm->menuItemScroll != scrWas) menuSfx(fm->s7, 0x00, \"item-cursor\");\n        else menuSfxSilent(\"item-edge\");",
+          "find": "        if (fm->menu.itemRow != rowWas || fm->menu.itemScroll != scrWas) menuSfx(fm->s7, 0x00, \"item-cursor\");\n        else menuSfxSilent(\"item-edge\");",
           "replace": "                  menuSfx(fm->s7, 0x00, \"item-cursor\");   /* MUT: blip even when nothing fm->moved */",
           "why": "at row 0 / scroll 0 the ROM's computed slot is $FF >= $F0 and $54 does not move, so neither C2/AC65 nor C2/ACB9 is reached -- measured as no monitor row at all"
         }
@@ -23009,8 +23009,8 @@
       "mutations": [
         {
           "file": "src/app/field_worldloop.c",
-          "find": "        fm->menuPhase = 0; fm->menuT = 0;\n        if (fm->menuExchOn) fieldMenuExchDone(fm);",
-          "replace": "        fm->menuT = 0;   /* MUT: the overworld resume never completes */\n        if (fm->menuExchOn) fieldMenuExchDone(fm);",
+          "find": "        fm->menu.phase = 0; fm->menu.t = 0;\n        if (fm->menu.exchOn) fieldMenuExchDone(fm);",
+          "replace": "        fm->menu.t = 0;   /* MUT: the overworld resume never completes */\n        if (fm->menu.exchOn) fieldMenuExchDone(fm);",
           "why": "the exit fade never hands the frame back to the world: the run keeps drawing a full-brightness overworld but stays in menuPhase 3 forever, so the module state the line reports reads menu=3 instead of menu=0 -- which is exactly what 'the menu closed and the overworld came back' means here"
         },
         {
@@ -23030,7 +23030,7 @@
         },
         {
           "file": "src/app/field_menuloop.c",
-          "find": "    else if (fm->menuStashOw == 1) { worldStashLoad(fm->s7, fm->menuStash);      // C2/2E72",
+          "find": "    else if (fm->menu.stashOw == 1) { worldStashLoad(fm->s7, fm->menu.stash);      // C2/2E72",
           "replace": "    else if (0) { (void)0;   // MUT: no C2/2E72 restore",
           "why": "the menu's own writes (the sheet pass's HP-bar scale at $0D38..) stay in the overworld's object blocks and its picture changes"
         }
@@ -23130,8 +23130,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "      int cfgBack = CtMenuConfigFrame(fm->s7, &fm->menuCfgCur, &fm->menuCfgSub, &cio);",
-          "replace": "      int cfgBack = 0 && CtMenuConfigFrame(fm->s7, &fm->menuCfgCur, &fm->menuCfgSub, &cio);   /* MUT: the screen is inert */",
+          "find": "      int cfgBack = CtMenuConfigFrame(fm->s7, &fm->menu.cfgCur, &fm->menu.cfgSub, &cio);",
+          "replace": "      int cfgBack = 0 && CtMenuConfigFrame(fm->s7, &fm->menu.cfgCur, &fm->menu.cfgSub, &cio);   /* MUT: the screen is inert */",
           "why": "the whole config frame stops running: no toggle, no blip, no stereo post, and B never packs"
         }
       ],
@@ -23327,7 +23327,7 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "    if (fm->menuEqCount > 0) { mbListOpen(fm->s7);                       // C2/9C95 JMP C2/A41A",
+          "find": "    if (fm->menu.eqCount > 0) { mbListOpen(fm->s7);                       // C2/9C95 JMP C2/A41A",
           "replace": "                if (0) { mbListOpen(fm->s7);  /* MUT: A on a gear row is a no-op again */",
           "why": "restores the old defect: A on a gear row never opens the candidate list (C2/9C88), so nothing can ever be equipped"
         },
@@ -23345,7 +23345,7 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "    if (fm->menuEqSlide == 25) menuSfx(fm->s7, 0x00, \"equip-panel-open\");     // C2/9C5E JSR C2/EAC2",
+          "find": "    if (fm->menu.eqSlide == 25) menuSfx(fm->s7, 0x00, \"equip-panel-open\");     // C2/9C5E JSR C2/EAC2",
           "replace": "              /* MUT: C2/9C5E's blip dropped */",
           "why": "the gear panel's SECOND blip (C2/9C5E, 25 frames after the first: the cartridge posts at f141 and f166 on the tour) is lost -- the port's old 'NOT ported, no coroutine' state"
         }
@@ -23541,8 +23541,8 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "    fm->menuTechTab = (fm->menuTechTab + ((rHeld && !fm->prevRBtn) ? 1 : 2)) % 3;",
-          "replace": "                fm->menuTechTab = fm->menuTechTab; /* MUT: LEFT/RIGHT no longer move the tab */",
+          "find": "    fm->menu.techTab = (fm->menu.techTab + ((rHeld && !fm->menu.prevR) ? 1 : 2)) % 3;",
+          "replace": "                fm->menu.techTab = fm->menu.techTab; /* MUT: LEFT/RIGHT no longer move the tab */",
           "why": "C2/B520 moves $7E:0418 with LEFT/RIGHT and wraps it; without that the Double and Triple tabs are unreachable and the screen is Single-only again -- which is the defect this check exists for"
         },
         {
@@ -23711,7 +23711,7 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "          CtMenuFormSwap(fm->s7, fpan[fm->menuFormPick] & 0x3F, fpan[fm->menuFormSlot] & 0x3F);   // C2/C70C",
+          "find": "          CtMenuFormSwap(fm->s7, fpan[fm->menu.formPick] & 0x3F, fpan[fm->menu.formSlot] & 0x3F);   // C2/C70C",
           "replace": "                  (void)0;   /* MUT: the exchange never happens */",
           "why": "C2/C70C is the screen's ONE intentional RAM write -- the two-byte exchange in $2980; without it the party never reorders and the pin's 010080 stays 000180"
         }
@@ -23742,8 +23742,8 @@
       "mutations": [
         {
           "file": "src/app/field_menuloop.c",
-          "find": "      { int pe = fm->menuShellF + 2 + (priced ? fr + fw : 0);",
-          "replace": "      { int pe = fm->menuShellF + (priced ? fr + fw : 0);  /* MUT: no scheduler scans */",
+          "find": "      { int pe = fm->menu.shellF + 2 + (priced ? fr + fw : 0);",
+          "replace": "      { int pe = fm->menu.shellF + (priced ? fr + fw : 0);  /* MUT: no scheduler scans */",
           "why": "substate 0 reaches C2/C649 two scans after the song task's JSLs release the CPU (MEASURED: `14 3E` consumed f84, $54 f86): without them the cursor lands at f84"
         },
         {
@@ -23766,8 +23766,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "                                  fm->menuFormPickTask = 1; }          // ... C2/C6B0 JMP C2/8A31: the Form's slot-6 task",
-          "replace": "                                  fm->menuFormPickTask = 0; }   /* MUT */",
+          "find": "                                  fm->menu.formPickTask = 1; }          // ... C2/C6B0 JMP C2/8A31: the Form's slot-6 task",
+          "replace": "                                  fm->menu.formPickTask = 0; }   /* MUT */",
           "why": "the exchange's first pick starts C2/8A45's blink task"
         },
         {
@@ -23921,8 +23921,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "        if (!(fpan[fm->menuFormSlot] & 0xC0)) break;          // skip locked (0x40) and empty (0x80)",
-          "replace": "                if (!(fm->s7[0x2980 + fm->menuFormSlot] & 0x80)) break; /* MUT: only empties are skipped */",
+          "find": "        if (!(fpan[fm->menu.formSlot] & 0xC0)) break;          // skip locked (0x40) and empty (0x80)",
+          "replace": "                if (!(fm->s7[0x2980 + fm->menu.formSlot] & 0x80)) break; /* MUT: only empties are skipped */",
           "why": "the old rule: the cursor skipped $80-empty slots but happily rested on a LOCKED member, which C2/C805 -> C2/C9AE -> C2/C9CD does not"
         }
       ],
@@ -23973,20 +23973,20 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "      menuSfx(fm->s7, 0x00, \"save-overwrite-prompt\");\n      fm->menuSavePrompt = 3;",
+          "find": "      menuSfx(fm->s7, 0x00, \"save-overwrite-prompt\");\n      fm->menu.savePrompt = 3;",
           "replace": "                menuSfxSilent(\"save-overwrite-prompt\"); /* MUT: the prompt never opens */",
           "why": "restores the old behaviour: A on an occupied slot refused in silence, so a second save was impossible and save# never reached 2"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "      if (yes) { fm->menuSaveDoWrite = 1;                // ... and only Yes falls into C2/CF37, in this frame",
-          "replace": "      if (0) { fm->menuSaveDoWrite = 1;   /* MUT: Yes does not save */",
+          "find": "      if (yes) { fm->menu.saveDoWrite = 1;                // ... and only Yes falls into C2/CF37, in this frame",
+          "replace": "      if (0) { fm->menu.saveDoWrite = 1;   /* MUT: Yes does not save */",
           "why": "C2/D4BB saves only when $54 == 3 (Yes); breaking that arm leaves the second save unwritten while everything else about the prompt still happens"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "      fm->menuSavePrompt = 3;",
-          "replace": "                fm->menuSavePrompt = 4; /* MUT: the prompt opens on No */",
+          "find": "      fm->menu.savePrompt = 3;",
+          "replace": "                fm->menu.savePrompt = 4; /* MUT: the prompt opens on No */",
           "why": "C2/CF19 seeds $0054 = 3, i.e. the cursor starts on YES; seeding it on No makes the very next A cancel instead of save"
         },
         {
@@ -24314,8 +24314,8 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "        fm->menuTechPre = 10;                                         // C2/B4F7 LDA #0A / JSR C2/822B",
-          "replace": "        fm->menuTechPre = 11;   /* MUT: the pre-roll is not 10 frames */",
+          "find": "        fm->menu.techPre = 10;                                         // C2/B4F7 LDA #0A / JSR C2/822B",
+          "replace": "        fm->menu.techPre = 11;   /* MUT: the pre-roll is not 10 frames */",
           "why": "C2/B4F0's `LDA #0A / JSR C2/822B` sleeps EXACTLY 10 frames before C2/8F55, and the RNG cursor $7E:0D00 advances once per frame -- so casting one frame late draws a different roll and heals a different amount"
         },
         {
@@ -24326,8 +24326,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "        && CtMenuTechFieldUsable(fm->s7, fm->menuStatChar, tid)",
-          "replace": "        && (1 || CtMenuTechFieldUsable(fm->s7, fm->menuStatChar, tid))   /* MUT */",
+          "find": "        && CtMenuTechFieldUsable(fm->s7, fm->menu.statChar, tid)",
+          "replace": "        && (1 || CtMenuTechFieldUsable(fm->s7, fm->menu.statChar, tid))   /* MUT */",
           "why": "C2/B401 requires $7E:7700+id bit7, which FF/F82E sets on exactly nine SINGLE ids -- without the gate the refusal path is dead and a tech the ROM never lets you cast would fire"
         }
       ],
@@ -24431,8 +24431,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "          CtMenuFormSwap(fm->s7, fpan[fm->menuFormPick] & 0x3F, fpan[fm->menuFormSlot] & 0x3F);   // C2/C70C",
-          "replace": "          CtMenuFormSwap(fm->s7, fm->menuFormPick, fm->menuFormSlot); /* MUT: swap the CELLS */",
+          "find": "          CtMenuFormSwap(fm->s7, fpan[fm->menu.formPick] & 0x3F, fpan[fm->menu.formSlot] & 0x3F);   // C2/C70C",
+          "replace": "          CtMenuFormSwap(fm->s7, fm->menu.formPick, fm->menu.formSlot); /* MUT: swap the CELLS */",
           "why": "C2/C6A8 and C2/C6D5 both store $0F0D -- the panel ENTRY under the cursor -- into $0F00/$0F01, and C2/C70F loads X/Y from those. With a leading hole the cursor cells are 0 and 1 while the roster slots are 1 and 2, so swapping cells exchanges the EMPTY slot with Marle instead of Marle with Lucca"
         }
       ],
@@ -24548,7 +24548,7 @@
       "mutations": [
         {
           "file": "src/app/field_audioloop.c",
-          "find": "  if (!fm->gwN && (!fm->menuPhase || owMenuWait))",
+          "find": "  if (!fm->gwN && (!fm->menu.phase || owMenuWait))",
           "replace": "      if (!fm->gwN)   /* MUT: the catch-all services the menu's staged posts again */",
           "why": "the throttled blip is shipped the frame after the trade and cuts it after one note (the user's report)"
         }
@@ -24757,38 +24757,38 @@
       "mutations": [
         {
           "file": "src/app/field_menuloop.c",
-          "find": "  fm->menuShellP = fm->menuShellS0 + (fm->menuShopOn ? 4 : ((fm->menuOpt == 2 || fm->menuOpt == 3) ? 1 : 2));",
-          "replace": "  fm->menuShellP = fm->menuShellS0 - 1 + (fm->menuShopOn ? 4 : ((fm->menuOpt == 2 || fm->menuOpt == 3) ? 1 : 2));   // MUT: one black fm->frame short",
+          "find": "  fm->menu.shellP = fm->menu.shellS0 + (fm->menu.shopOn ? 4 : ((fm->menu.opt == 2 || fm->menu.opt == 3) ? 1 : 2));",
+          "replace": "  fm->menu.shellP = fm->menu.shellS0 - 1 + (fm->menu.shopOn ? 4 : ((fm->menu.opt == 2 || fm->menu.opt == 3) ? 1 : 2));   // MUT: one black fm->frame short",
           "why": "the fade-in one frame early on both drives"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "    int v = fm->menuBri + (fm->menuNameOut ? -2 : 2);",
-          "replace": "    int v = fm->menuBri + (fm->menuNameOut ? -2 : 3);   // MUT",
+          "find": "    int v = fm->menu.bri + (fm->menu.nameOut ? -2 : 2);",
+          "replace": "    int v = fm->menu.bri + (fm->menu.nameOut ? -2 : 3);   // MUT",
           "why": "C2/83C0's step of 2 read as 3: the fade-in reaches full two frames early"
         },
         {
           "file": "src/app/field_fill.c",
-          "find": "if (fm->fieldEntry) br = 15 - fm->menuT < 0 ? 0 : 15 - fm->menuT;",
-          "replace": "if (fm->fieldEntry) br = 16 - fm->menuT > 15 ? 15 : 16 - fm->menuT;   /* MUT: the old INIDISP lag */",
+          "find": "if (fm->fieldEntry) br = 15 - fm->menu.t < 0 ? 0 : 15 - fm->menu.t;",
+          "replace": "if (fm->fieldEntry) br = 16 - fm->menu.t > 15 ? 15 : 16 - fm->menu.t;   /* MUT: the old INIDISP lag */",
           "why": "the caller's fade one frame late -- the 'previous frame's value' the P+1 alignment had compensated for"
         },
         {
           "file": "src/app/field.c",
-          "find": "      fm->menuPhase = 1; fm->menuT = fieldMenuFadeT0(fm->menuTest ? NULL : fm->f.vm, fm->inWorld); fm->menuOpt = 0; fm->menuScreen = 0x0C; fm->menuShopOn = 1;   // (C0/0CCE is the next frame's)",
-          "replace": "      fm->menuPhase = 1; fm->menuT = fieldMenuFadeT0(fm->menuTest ? NULL : fm->f.vm, fm->inWorld) + 1; fm->menuOpt = 0; fm->menuScreen = 0x0C; fm->menuShopOn = 1;   // MUT: the shop's fm->fade one DEC ahead",
+          "find": "      fm->menu.phase = 1; fm->menu.t = fieldMenuFadeT0(fm->menuTest ? NULL : fm->f.vm, fm->inWorld); fm->menu.opt = 0; fm->menu.screen = 0x0C; fm->menu.shopOn = 1;   // (C0/0CCE is the next frame's)",
+          "replace": "      fm->menu.phase = 1; fm->menu.t = fieldMenuFadeT0(fm->menuTest ? NULL : fm->f.vm, fm->inWorld) + 1; fm->menu.opt = 0; fm->menu.screen = 0x0C; fm->menu.shopOn = 1;   // MUT: the shop's fm->fade one DEC ahead",
           "why": "the shop's whole open one frame early"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "    fm->menuBri = (fm->menuBri - 2 < 0) ? 0 : fm->menuBri - 2;    // C2/83DA .. the first step lands on the B frame itself",
+          "find": "    fm->menu.bri = (fm->menu.bri - 2 < 0) ? 0 : fm->menu.bri - 2;    // C2/83DA .. the first step lands on the B frame itself",
           "replace": "    (void)0;   /* MUT: the fade-out's first step a frame late */    // C2/83DA .. the first step lands on the B frame itself",
           "why": "the close one frame late on both closes"
         },
         {
           "file": "src/app/field_menuloop.c",
-          "find": "      fm->menuReloadT = 0; fm->menuPhase = 5; fm->menuT = 0;\n      if (getenv(\"CT_MENUSHELL\")) printf(\"menushell: f%d RTL world, return %ld cycles = %d frame(s)\\n\",",
-          "replace": "      fm->menuReloadT = 0; fm->menuPhase = 3; fm->menuT = 0;   // MUT: no return window\n      if (getenv(\"CT_MENUSHELL\")) printf(\"menushell: f%d RTL world, return %ld cycles = %d frame(s)\\n\",",
+          "find": "      fm->menu.reloadT = 0; fm->menu.phase = 5; fm->menu.t = 0;\n      if (getenv(\"CT_MENUSHELL\")) printf(\"menushell: f%d RTL world, return %ld cycles = %d frame(s)\\n\",",
+          "replace": "      fm->menu.reloadT = 0; fm->menu.phase = 3; fm->menu.t = 0;   // MUT: no return window\n      if (getenv(\"CT_MENUSHELL\")) printf(\"menushell: f%d RTL world, return %ld cycles = %d frame(s)\\n\",",
           "why": "the overworld's C2/2E72 + C2/2C93 window lost: the world fades back in 34 frames early (the port's old close)"
         },
         {
@@ -24799,20 +24799,20 @@
         },
         {
           "file": "src/app/field_menuloop.c",
-          "find": "      if (cyc > 0) fm->menuReloadW = costBiased(\"reload\", fm->frameNo, ct_nmi_wait_frames(cyc), 1);   // C0/0B38's wait: + 1 only past the vblank's 37 lines",
-          "replace": "      if (cyc > 0) fm->menuReloadW = costBiased(\"reload\", fm->frameNo, (int)(cyc), 1 / 346886L);   /* MUT */",
+          "find": "      if (cyc > 0) fm->menu.reloadW = costBiased(\"reload\", fm->frameNo, ct_nmi_wait_frames(cyc), 1);   // C0/0B38's wait: + 1 only past the vblank's 37 lines",
+          "replace": "      if (cyc > 0) fm->menu.reloadW = costBiased(\"reload\", fm->frameNo, (int)(cyc), 1 / 346886L);   /* MUT */",
           "why": "the reload's black frames without the frame C0/0B38's vblank wait adds when its `LDA $4210` lands past the vblank's 37 lines (ct_nmi_wait_frames): the field's fade-in one frame early after the menu closes"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "  g_frameScreen = (CtFrameScreen){ .level = fm->menuBri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menuBri };",
-          "replace": "  g_frameScreen = (CtFrameScreen){ .level = fm->menuBri + 1, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menuBri };   // MUT",
+          "find": "  g_frameScreen = (CtFrameScreen){ .level = fm->menu.bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };",
+          "replace": "  g_frameScreen = (CtFrameScreen){ .level = fm->menu.bri + 1, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };   // MUT",
           "why": "the shell's screen part filled a step above $0D10: the fade-in's frames drawn one level brighter"
         },
         {
           "file": "src/app/field_menuloop.c",
-          "find": "    g_frameScreen = (CtFrameScreen){ .level = fm->menuBri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menuBri };   // (the frame's screen part)",
-          "replace": "    g_frameScreen = (CtFrameScreen){ .level = fm->menuBri + 1, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menuBri };   // MUT",
+          "find": "    g_frameScreen = (CtFrameScreen){ .level = fm->menu.bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };   // (the frame's screen part)",
+          "replace": "    g_frameScreen = (CtFrameScreen){ .level = fm->menu.bri + 1, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menu.bri };   // MUT",
           "why": "the close's screen part filled a step above $0D10: the fade-out's frames over the frozen picture one level brighter"
         }
       ]
@@ -24878,20 +24878,20 @@
       "mutations": [
         {
           "file": "src/app/field_menuloop.c",
-          "find": "    if (fm->menuStashOw == 0) memcpy(fm->s7 + MR_FIELD_BLOCK, fm->menuStash, 0x14E0);          // C0/01A5 -> C0/0905",
-          "replace": "          if (0) memcpy(fm->s7 + 0x0920, fm->menuStash, 0x14E0);          // MUT: no C0/0905 restore",
+          "find": "    if (fm->menu.stashOw == 0) memcpy(fm->s7 + MR_FIELD_BLOCK, fm->menu.stash, 0x14E0);          // C0/01A5 -> C0/0905",
+          "replace": "          if (0) memcpy(fm->s7 + 0x0920, fm->menu.stash, 0x14E0);          // MUT: no C0/0905 restore",
           "why": "$0D38 stays 0900 (and $0D00 at 21) after the RTL where the cartridge has the field's 6800 / 00"
         },
         {
           "file": "src/app/field_flow.c",
           "find": "    if (menuNmi) {",
-          "replace": "      if (fm->menuPhase == 2 && fm->menuShellF > fm->menuShellP) {   // MUT: the RNG only in the screen's frames",
+          "replace": "      if (fm->menu.phase == 2 && fm->menu.shellF > fm->menu.shellP) {   // MUT: the RNG only in the screen's frames",
           "why": "$0D00 starts three frames late and stops at the close"
         },
         {
           "file": "src/app/field_menuloop.c",
-          "find": "  if (fm->menuShellF == 1) { memset(fm->s7 + MR_MENU_BLOCK, 0, 0x1200); fm->menuSbTask = 0;   // (C2/82B6's FF kill: no task survives)",
-          "replace": "        if (fm->menuShellF == 1) { fm->menuSbTask = 0;   // MUT: no C2/940D fill",
+          "find": "  if (fm->menu.shellF == 1) { memset(fm->s7 + MR_MENU_BLOCK, 0, 0x1200); fm->menu.sbTask = 0;   // (C2/82B6's FF kill: no task survives)",
+          "replace": "        if (fm->menu.shellF == 1) { fm->menu.sbTask = 0;   // MUT: no C2/940D fill",
           "why": "$0D38 keeps the field's 6800 through the init chain where the cartridge has 0000"
         }
       ]
@@ -25004,14 +25004,14 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "    fm->menuEqListRise += 4;",
-          "replace": "    fm->menuEqListRise += 8;   // MUT",
+          "find": "    fm->menu.eqListRise += 4;",
+          "replace": "    fm->menu.eqListRise += 8;   // MUT",
           "why": "the climb in half the frames"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "      fm->menuEqListFall = 32;                         // discard (C2/9CB4 -> C2/A64D): its hand swap, this frame",
-          "replace": "      fm->menuEqListFall = 4;   // MUT: no descent",
+          "find": "      fm->menu.eqListFall = 32;                         // discard (C2/9CB4 -> C2/A64D): its hand swap, this frame",
+          "replace": "      fm->menu.eqListFall = 4;   // MUT: no descent",
           "why": "B snaps back to the gear panel"
         },
         {
@@ -25034,8 +25034,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "      fm->menuEqListFall = 32;                         // both A and B go back to the gear panel through C2/A64D",
-          "replace": "      fm->menuEqListFall = 36;   // MUT: the old compensating fm->frame",
+          "find": "      fm->menu.eqListFall = 32;                         // both A and B go back to the gear panel through C2/A64D",
+          "replace": "      fm->menu.eqListFall = 36;   // MUT: the old compensating fm->frame",
           "why": "the way back after the commit starts a frame late (the hand swap one frame after the A)"
         }
       ]
@@ -30432,7 +30432,7 @@
       "mutations": [
         {
           "file": "src/app/field_menuloop.c",
-          "find": "  menuShellPrelude(fm->s7, fm->menuNameOn ? \"naming\" : fm->menuLoaderOn ? \"loader\" : \"menu\");   // C2/8068 JSR C2/8096",
+          "find": "  menuShellPrelude(fm->s7, fm->menu.nameOn ? \"naming\" : fm->menu.loaderOn ? \"loader\" : \"menu\");   // C2/8068 JSR C2/8096",
           "replace": "          /* MUT: no prelude */",
           "why": "C2/8064-8068 JSR C2/8096 opens the load screen with the shell's five commands (oracle boot+SRAM f480, C2:80AF..80EA); without it the screen opens silent of them"
         },
@@ -34903,13 +34903,13 @@
         },
         {
           "file": "src/app/field_frameloop.c",
-          "find": "  if (fm->menuPhase)\n    return fm->menuShopOn",
-          "replace": "  if (0)\n    return fm->menuShopOn",
+          "find": "  if (fm->menu.phase)\n    return fm->menu.shopOn",
+          "replace": "  if (0)\n    return fm->menu.shopOn",
           "why": "A menu does not refuse."
         },
         {
           "file": "src/app/field_frameloop.c",
-          "find": "  if (fm->menuPhase == MENU_PHASE_PAUSE) return \"pause\";\n",
+          "find": "  if (fm->menu.phase == MENU_PHASE_PAUSE) return \"pause\";\n",
           "replace": "  /* MUT */\n",
           "why": "The pause is taken for a menu: the wrong word."
         },
@@ -41469,14 +41469,14 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "  if (fm->menuStatSub == 1 && fm->menuEqExit >= 2) return CT_EQUIP_EXIT;",
-          "replace": "  if (fm->menuStatSub == 1 && fm->menuEqExit >= 3) return CT_EQUIP_EXIT;   // MUT",
+          "find": "  if (fm->menu.statSub == 1 && fm->menu.eqExit >= 2) return CT_EQUIP_EXIT;",
+          "replace": "  if (fm->menu.statSub == 1 && fm->menu.eqExit >= 3) return CT_EQUIP_EXIT;   // MUT",
           "why": "C2/A85C's setup frame drawn as the gear panel: the hand the 16-bit DEC $0D9A hides is back, and the band's first frame is lost"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "  if (fm->menuStatSub == 0 || fm->menuEqSlide == 0) return CT_EQUIP_SELECT;",
-          "replace": "  if (fm->menuStatSub == 0) return CT_EQUIP_SELECT;   // MUT",
+          "find": "  if (fm->menu.statSub == 0 || fm->menu.eqSlide == 0) return CT_EQUIP_SELECT;",
+          "replace": "  if (fm->menu.statSub == 0) return CT_EQUIP_SELECT;   // MUT",
           "why": "C2/A71E's setup frame (the A frame) drawn as the built panel instead of the member select with its hand"
         },
         {
@@ -41644,14 +41644,14 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "    fm->menuItemOrg = 2;\n  } else if (fm->menuItemOrg == 2) {                    // frame 2: C2/AE43 + FBE3 (the sorted rows), $54 := 0A,",
-          "replace": "              fm->menuItemOrg = 0; fm->menuItemLabel = 0; fm->menuItemSub = 1;   // MUT: the organize in one fm->frame\n            } else if (fm->menuItemOrg == 2) {                    // fm->frame 2: C2/AE43 + FBE3 (the sorted rows), $54 := 0A,",
+          "find": "    fm->menu.itemOrg = 2;\n  } else if (fm->menu.itemOrg == 2) {                    // frame 2: C2/AE43 + FBE3 (the sorted rows), $54 := 0A,",
+          "replace": "              fm->menu.itemOrg = 0; fm->menu.itemLabel = 0; fm->menu.itemSub = 1;   // MUT: the organize in one fm->frame\n            } else if (fm->menu.itemOrg == 2) {                    // fm->frame 2: C2/AE43 + FBE3 (the sorted rows), $54 := 0A,",
           "why": "C2/AB4A without its yield: the sorted rows and the hand's return a frame early"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "        fm->menuItemRow = fm->s7[MR_ITEM_LIST_ROW];                   //   LDA $0415 / STA $54",
-          "replace": "        fm->menuItemRow = 0;   // MUT",
+          "find": "        fm->menu.itemRow = fm->s7[MR_ITEM_LIST_ROW];                   //   LDA $0415 / STA $54",
+          "replace": "        fm->menu.itemRow = 0;   // MUT",
           "why": "A on Use/Move puts the hand on row 0 instead of the saved row $0415 (the port's old Organize reset)"
         },
         {
@@ -41668,8 +41668,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "    if (fm->menuSbTask == 1 || (fm->menuShopOn && menuShop.sbTask)) {   // (the shop's lists spawn the same task; 2 =",
-          "replace": "    if (fm->menuScreen == 2) {   /* MUT: the old Item-only tick */   // (the shop's lists spawn the same task; 2 =",
+          "find": "    if (fm->menu.sbTask == 1 || (fm->menu.shopOn && menuShop.sbTask)) {   // (the shop's lists spawn the same task; 2 =",
+          "replace": "    if (fm->menu.screen == 2) {   /* MUT: the old Item-only tick */   // (the shop's lists spawn the same task; 2 =",
           "why": "the scrollbar task ticked only on the Item screen: the Equip panel's 113 ticks are lost and the blink is out of phase"
         },
         {
@@ -41707,14 +41707,14 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "      menuStrF2F3(fm->s7, 0x76 + fm->menuTechTab, 1, 96, 10);   //   characters a step at x 96",
-          "replace": "      menuStrF2F3(fm->s7, 0x76 + fm->menuTechTab, 1, 96, 1);   // MUT: one a step",
+          "find": "      menuStrF2F3(fm->s7, 0x76 + fm->menu.techTab, 1, 96, 10);   //   characters a step at x 96",
+          "replace": "      menuStrF2F3(fm->s7, 0x76 + fm->menu.techTab, 1, 96, 1);   // MUT: one a step",
           "why": "C2/BE16's $0DC9 = 0A read as the descriptions' 1: the tab name types over eleven frames instead of two"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "                               fm->s7[MR_DESC_DRAWN_VALUE_ID] = 0xFF; fm->menuTechFresh = 1;   // C2/B991 STA $0D78; no list until the",
-          "replace": "                               fm->s7[0x0D78] = 0xFF; fm->menuTechFresh = 0;   // MUT",
+          "find": "                               fm->s7[MR_DESC_DRAWN_VALUE_ID] = 0xFF; fm->menu.techFresh = 1;   // C2/B991 STA $0D78; no list until the",
+          "replace": "                               fm->s7[0x0D78] = 0xFF; fm->menu.techFresh = 0;   // MUT",
           "why": "the build frame (C2/B979) draws the list and the bar a frame before C2/BC6F / C2/BE16 do"
         },
         {
@@ -41770,8 +41770,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "            fm->menuFormSlot = CtMenuFormEntryCell(fm->s7, fm->glb);   //   C2/C649's first entry with neither bit 7 (empty)",
-          "replace": "            fm->menuFormSlot = 0;   // MUT",
+          "find": "            fm->menu.formSlot = CtMenuFormEntryCell(fm->s7, fm->glb);   //   C2/C649's first entry with neither bit 7 (empty)",
+          "replace": "            fm->menu.formSlot = 0;   // MUT",
           "why": "the picker on cell 0, a locked Crono, where C2/C649 skips to Lucca"
         }
       ],
@@ -41821,8 +41821,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "                                                      fm->menuItemTgtBuild = 1;  // C2/AF42's first frame",
-          "replace": "                                                      fm->menuItemTgtBuild = 0;  // MUT",
+          "find": "                                                      fm->menu.itemTgtBuild = 1;  // C2/AF42's first frame",
+          "replace": "                                                      fm->menu.itemTgtBuild = 0;  // MUT",
           "why": "C2/AF42's two build frames lost: the overlay on the A frame itself"
         },
         {
@@ -41839,8 +41839,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "      fm->menuItemPicked = -1; fm->menuItemSub = 2;         //   LIST, whose every frame clears $0F00 -- and slot 6",
-          "replace": "                fm->menuItemSub = 3;   // MUT: the pick survives the overlay",
+          "find": "      fm->menu.itemPicked = -1; fm->menu.itemSub = 2;         //   LIST, whose every frame clears $0F00 -- and slot 6",
+          "replace": "                fm->menu.itemSub = 3;   // MUT: the pick survives the overlay",
           "why": "C2/AB41 lost: after the overlay's B the item stays picked with its blinking hand (the port's old path)"
         },
         {
@@ -41879,14 +41879,14 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "  } else if (fm->menuItemAAFF) {                        // C2/AAFF after its yield: C2/AE43 + FBE3 (the rows",
+          "find": "  } else if (fm->menu.itemAAFF) {                        // C2/AAFF after its yield: C2/AE43 + FBE3 (the rows",
           "replace": "            } else if (0) {   // MUT: no yield",
           "why": "C2/AAFF's yield lost: the pick and its hand stay up (the flag never clears) -- the swap never ends"
         },
         {
           "file": "src/app/field_menu.c",
           "find": "      .pinnedOn = fm->s7[MR_HAND_BLINK_MASK] & 1, ",
-          "replace": "      .pinnedOn = !((fm->menuT >> 2) & 1),   /* MUT: the old menu-clock blink */ ",
+          "replace": "      .pinnedOn = !((fm->menu.t >> 2) & 1),   /* MUT: the old menu-clock blink */ ",
           "why": "the pinned hand blinking on the menu's own clock instead of C2/8B6E's counters (the port's old picture)"
         }
       ],
@@ -41988,14 +41988,14 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "    if (fm->menuFormAnimReq > 0) CtMenuSprFormAnims(&mh, fm->menuFormSlot, fm->menuFormPick);\n    else if (fm->menuFormAnimReq < 0) CtMenuSprFormAnims(&mh, -1, -1);",
-          "replace": "          CtMenuSprFormAnims(&mh, fm->menuFormSlot, fm->menuFormPick);   // MUT: every fm->frame",
+          "find": "    if (fm->menu.formAnimReq > 0) CtMenuSprFormAnims(&mh, fm->menu.formSlot, fm->menu.formPick);\n    else if (fm->menu.formAnimReq < 0) CtMenuSprFormAnims(&mh, -1, -1);",
+          "replace": "          CtMenuSprFormAnims(&mh, fm->menu.formSlot, fm->menu.formPick);   // MUT: every fm->frame",
           "why": "C2/C973 run every frame: the picked member's anim 0B starts on the A frame, a frame early"
         },
         {
           "file": "src/app/field_menu.c",
           "find": "      .pickBlink = !(fm->s7[MR_HAND_BLINK_MASK] & 1) };",
-          "replace": "      .pickBlink = !((fm->menuT >> 2) & 1) };   // MUT",
+          "replace": "      .pickBlink = !((fm->menu.t >> 2) & 1) };   // MUT",
           "why": "the pick's hand on the menu clock instead of C2/8B6E"
         }
       ],
@@ -42069,8 +42069,8 @@
       "mutations": [
         {
           "file": "src/app/field_menuloop.c",
-          "find": "    fm->menuWinColour = fm->s7[BR_CONFIG_CURSOR_MEMORY] & 7;                  // C2/983F: $0D8C = $2991 & 7 / JMP C2/C511",
-          "replace": "          fm->menuWinColour = 0;   // MUT: the captured colour",
+          "find": "    fm->menu.winColour = fm->s7[BR_CONFIG_CURSOR_MEMORY] & 7;                  // C2/983F: $0D8C = $2991 & 7 / JMP C2/C511",
+          "replace": "          fm->menu.winColour = 0;   // MUT: the captured colour",
           "why": "C2/983F lost: every menu opens grey whatever the saved colour"
         },
         {
@@ -42087,7 +42087,7 @@
         },
         {
           "file": "src/app/field_menuloop.c",
-          "find": "  if (fm->menuScreen <= 6 && ((fm->menuShellF == fm->menuShellP && fm->menuOpt == 0) || (fm->menuShellF == fm->menuShellS0 && fm->menuOpt == 4)))",
+          "find": "  if (fm->menu.screen <= 6 && ((fm->menu.shellF == fm->menu.shellP && fm->menu.opt == 0) || (fm->menu.shellF == fm->menu.shellS0 && fm->menu.opt == 4)))",
           "replace": "        if (0)   // MUT: the open's builder never halves",
           "why": "the open's Equip builder (C2/A0E2) not halving: the first hover's dim panels in the captured colour"
         },
@@ -42097,7 +42097,7 @@
             {
               "file": "src/app/field_menu.c",
               "find": "    fieldMenuRibbonDraw(mh, fm->fb, &s);",
-              "replace": "    { extern int g_mutTabBuilds; g_mutTabBuilds = fm->menuRibbonWait > 0 && fm->menuOpt != 4; }   // MUT: the new tab\n    fieldMenuRibbonDraw(mh, fm->fb, &s);"
+              "replace": "    { extern int g_mutTabBuilds; g_mutTabBuilds = fm->menu.ribbonWait > 0 && fm->menu.opt != 4; }   // MUT: the new tab\n    fieldMenuRibbonDraw(mh, fm->fb, &s);"
             },
             {
               "file": "src/render/menu_form_pic.c",
@@ -42140,13 +42140,13 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "                               if (fm->menuOpt == 4) fm->menuWinDim = fm->menuWinColour;   // C2/CA27, before its yields",
+          "find": "                               if (fm->menu.opt == 4) fm->menu.winDim = fm->menu.winColour;   // C2/CA27, before its yields",
           "replace": "                                       ;   // MUT: no CA27",
           "why": "the Form tab's C2/CA27 lost: after the change to colour 3 its dim panels keep the open's half"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "        if (fm->menuOpt == 0) fm->menuWinDim = fm->menuWinColour;  //   (the Equip tab's builder resumes into C2/A0E2)",
+          "find": "        if (fm->menu.opt == 0) fm->menu.winDim = fm->menu.winColour;  //   (the Equip tab's builder resumes into C2/A0E2)",
           "replace": "              ;   // MUT: no A0E2",
           "why": "the Equip tab's C2/A0E2 lost: after the change to colour 5 the member select's dim panels keep colour 3's half"
         }
@@ -42199,8 +42199,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "      if (back) { s.cand = fm->menuEqShowCand; s.candN = fm->menuEqShowCount; }",
-          "replace": "      if (back) { s.candN = fm->menuEqShowCount; }   // MUT",
+          "find": "      if (back) { s.cand = fm->menu.eqShowCand; s.candN = fm->menu.eqShowCount; }",
+          "replace": "      if (back) { s.candN = fm->menu.eqShowCount; }   // MUT",
           "why": "C2/A64D's frame drawing the committed bag's list: the new rows a frame before C2/A45D writes them"
         }
       ],
@@ -42296,13 +42296,13 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "        fm->menuTechPre = 10;                                         // C2/B4F7 LDA #0A / JSR C2/822B",
-          "replace": "        fm->menuTechPre = 1;   // MUT",
+          "find": "        fm->menu.techPre = 10;                                         // C2/B4F7 LDA #0A / JSR C2/822B",
+          "replace": "        fm->menu.techPre = 1;   // MUT",
           "why": "C2/822B's 10-frame sleep lost: the heal and its number nine frames early"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": ".casterMp = fm->menuTechShownMp,",
+          "find": ".casterMp = fm->menu.techShownMp,",
           "replace": ".casterMp = -1,   // MUT",
           "why": "the caster panel reading the live MP: the paid MP on screen a frame before C2/BE79 redraws it"
         },
@@ -42320,8 +42320,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "      fm->menuTechOvBuild = 1; fm->menuTechOvFirst = 1;               // C2/B488 JSR C2/BE79: C2/BA2F, then",
-          "replace": "      fm->menuTechOvBuild = 1; fm->menuTechOvFirst = 0;   // MUT",
+          "find": "      fm->menu.techOvBuild = 1; fm->menu.techOvFirst = 1;               // C2/B488 JSR C2/BE79: C2/BA2F, then",
+          "replace": "      fm->menu.techOvBuild = 1; fm->menu.techOvFirst = 0;   // MUT",
           "why": "the overlay on the list's A frame, before C2/BE79's second half has laid anything"
         }
       ],
@@ -42353,14 +42353,14 @@
       "mutations": [
         {
           "file": "src/app/field_worldloop.c",
-          "find": "      if (fm->menuOwStashT < 0) fm->menuOwStashT = (int)(WORLD_STASH_CYCLES / CT_LOAD_FRAME_CYCLES) + 1;   // (+1: this frame, the fade's last)",
-          "replace": "      if (fm->menuOwStashT < 0) fm->menuOwStashT = 1;   // MUT: no stash",
+          "find": "      if (fm->menu.owStashT < 0) fm->menu.owStashT = (int)(WORLD_STASH_CYCLES / CT_LOAD_FRAME_CYCLES) + 1;   // (+1: this frame, the fade's last)",
+          "replace": "      if (fm->menu.owStashT < 0) fm->menu.owStashT = 1;   // MUT: no stash",
           "why": "C2/2E23's stash unpriced: the shell starts three frames early (the port's old open)"
         },
         {
           "file": "src/app/field_worldloop.c",
-          "find": "        fm->menuShellF = -1; fm->menuBri = 0; fm->menuRngCur = 0;  // the same shell (see menuShellF); -1: the",
-          "replace": "        fm->menuShellF = 0; fm->menuBri = 0; fm->menuRngCur = 0;  // MUT",
+          "find": "        fm->menu.shellF = -1; fm->menu.bri = 0; fm->menu.rngCur = 0;  // the same shell (see menuShellF); -1: the",
+          "replace": "        fm->menu.shellF = 0; fm->menu.bri = 0; fm->menu.rngCur = 0;  // MUT",
           "why": "the overworld's switch counted as the shell's first step (it runs before the menu block's increment): the ramp a frame early"
         },
         {
@@ -42418,14 +42418,14 @@
       "mutations": [
         {
           "file": "src/app/field_audioloop.c",
-          "find": "  const int owMenuWait = fm->inWorld && (fm->menuPhase == 1 || fm->menuPhase == 3) && fm->menuT >= 2 && fm->menuT <= 0x12;",
+          "find": "  const int owMenuWait = fm->inWorld && (fm->menu.phase == 1 || fm->menu.phase == 3) && fm->menu.t >= 2 && fm->menu.t <= 0x12;",
           "replace": "  const int owMenuWait = 0;   /* MUT: no post in the menu's waits */",
           "why": "C2/0458's look after each NMI of the two waits: without it the song's request is overwritten"
         },
         {
           "file": "src/app/field_worldloop.c",
-          "find": "  if ((fm->menuPhase == 1 || fm->menuPhase == 3) && !fm->ow.mainStall) {",
-          "replace": "  if (fm->menuPhase == 1 || fm->menuPhase == 3) {   /* MUT: the count goes on */",
+          "find": "  if ((fm->menu.phase == 1 || fm->menu.phase == 3) && !fm->ow.mainStall) {",
+          "replace": "  if (fm->menu.phase == 1 || fm->menu.phase == 3) {   /* MUT: the count goes on */",
           "why": "the main loop is inside the JSL while the song goes up: the wait's count stands"
         },
         {
@@ -42497,8 +42497,8 @@
       "mutations": [
         {
           "file": "src/app/field_worldloop.c",
-          "find": "        fm->menuShellP = 16 + (!fm->menuExchOn && (fm->menuOpt == 2 || fm->menuOpt == 3) ? 1 : 2);",
-          "replace": "        fm->menuShellP = 16 + ((fm->menuOpt == 2 || fm->menuOpt == 3) ? 1 : 2);   /* MUT: the X menu's tab prices the exchange */",
+          "find": "        fm->menu.shellP = 16 + (!fm->menu.exchOn && (fm->menu.opt == 2 || fm->menu.opt == 3) ? 1 : 2);",
+          "replace": "        fm->menu.shellP = 16 + ((fm->menu.opt == 2 || fm->menu.opt == 3) ? 1 : 2);   /* MUT: the X menu's tab prices the exchange */",
           "why": "C2/CA2D and C2/CA33 are screen $07's own, on every visit"
         },
         {
@@ -43003,14 +43003,14 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "        fm->menuTechSlide = dir; fm->menuTechColRow = was;\n",
-          "replace": "        fm->menuTechSlide = dir; fm->menuTechColRow = -1;   /* MUT */\n",
+          "find": "        fm->menu.techSlide = dir; fm->menu.techColRow = was;\n",
+          "replace": "        fm->menu.techSlide = dir; fm->menu.techColRow = -1;   /* MUT */\n",
           "why": "C2/BB1F runs after the loop: the column shows the new tech's participants three frames early"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "        fm->menuTechColRow = row0; fm->menuTechPageTop = fm->menuTechScroll;\n",
-          "replace": "        fm->menuTechColRow = row0; fm->menuTechPageTop = -1;   /* MUT */\n",
+          "find": "        fm->menu.techColRow = row0; fm->menu.techPageTop = fm->menu.techScroll;\n",
+          "replace": "        fm->menu.techColRow = row0; fm->menu.techPageTop = -1;   /* MUT */\n",
           "why": "C2/B705: the page's rows reach VRAM only after its yield"
         },
         {
@@ -43092,14 +43092,14 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "          else fm->prevUBtn = fm->prevDBtn = 1;           // (293D9",
+          "find": "          else fm->menu.prevU = fm->menu.prevD = 1;           // (293D9",
           "replace": "          // (293D9",
           "why": "the arrow moves the cursor off the clamped row"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "    if (fm->menuItemSub != fm->menuItemSubSeen) aNew = bNew = fm->menuPageBits = 0;\n",
-          "replace": "    if (fm->menuItemSub != fm->menuItemSubSeen) aNew = bNew = 0;   /* MUT */\n",
+          "find": "    if (fm->menu.itemSub != fm->menu.itemSubSeen) aNew = bNew = fm->menu.pageBits = 0;\n",
+          "replace": "    if (fm->menu.itemSub != fm->menu.itemSubSeen) aNew = bNew = 0;   /* MUT */\n",
           "why": "L on the list's first call turns a page"
         },
         {
@@ -43133,13 +43133,13 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "  if (fm->menuTechListIn) {",
+          "find": "  if (fm->menu.techListIn) {",
           "replace": "  if (0) {   /* MUT */",
           "why": "L on the list's first call turns its page"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "      fm->prevUBtn = fm->prevDBtn = 1;                       // (2E9E2",
+          "find": "      fm->menu.prevU = fm->menu.prevD = 1;                       // (2E9E2",
           "replace": "      // (2E9E2",
           "why": "the arrow moves the cursor off the clamped row"
         }
@@ -43269,8 +43269,8 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "      si.r = !fm->menuShellFirst && (fm->s7[MR_PAD_NAV] & fm->s7[MR_BUTTON_MAP + 6]) != 0;",
-          "replace": "      si.r = !fm->menuShellFirst && (fm->s7[MR_PAD_NEW] & 0x10) != 0;   /* MUT */",
+          "find": "      si.r = !fm->menu.shellFirst && (fm->s7[MR_PAD_NAV] & fm->s7[MR_BUTTON_MAP + 6]) != 0;",
+          "replace": "      si.r = !fm->menu.shellFirst && (fm->s7[MR_PAD_NEW] & 0x10) != 0;   /* MUT */",
           "why": "C2/E9B5 reads $F4: a held R turns a second page 32 frames on"
         }
       ],
@@ -43334,8 +43334,8 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "        fm->menuItemPopPal = ROM_TAB_POPUP_COLOURS; fm->menuItemTabX = tabX;",
-          "replace": "                  fm->menuItemPopPal = 0x3FCB9CL; fm->menuItemTabX = tabX;   // MUT",
+          "find": "        fm->menu.itemPopPal = ROM_TAB_POPUP_COLOURS; fm->menu.itemTabX = tabX;",
+          "replace": "                  fm->menu.itemPopPal = 0x3FCB9CL; fm->menu.itemTabX = tabX;   // MUT",
           "why": "the pop-up in a restore's colours (C2/8F55's FF/CB9C) instead of C2/B2A7's FF/CBAC"
         },
         {
@@ -43352,8 +43352,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "        fm->menuItemPopPal = ROM_TAB_POPUP_COLOURS; fm->menuItemTabX = tabX;",
-          "replace": "                  fm->menuItemPopPal = 0x3FCBACL; fm->menuItemTabX = 0; CtMenuItemTabApply(trom, trl, fm->s7, fm->menuItemTgt, tabX);   // MUT",
+          "find": "        fm->menu.itemPopPal = ROM_TAB_POPUP_COLOURS; fm->menu.itemTabX = tabX;",
+          "replace": "                  fm->menu.itemPopPal = 0x3FCBACL; fm->menu.itemTabX = 0; CtMenuItemTabApply(trom, trl, fm->s7, fm->menu.itemTgt, tabX);   // MUT",
           "why": "the stat on the A frame (the old port) instead of after C2/9016's task, at C2/B31C's frame"
         }
       ],
@@ -43520,12 +43520,12 @@
           "edits": [
             {
               "file": "src/app/field_menu.c",
-              "find": "menuStrF2F3(fm->s7, fm->menuEqCand[fm->menuEqCell], 0, 24, 1);   //   $04C9 / JSR C2/F2F3`: the description, typed",
+              "find": "menuStrF2F3(fm->s7, fm->menu.eqCand[fm->menu.eqCell], 0, 24, 1);   //   $04C9 / JSR C2/F2F3`: the description, typed",
               "replace": "(void)0;   // MUT"
             },
             {
               "file": "src/app/field_menu.c",
-              "find": "        menuStrF2F3(fm->s7, fm->menuEqCand[fm->menuEqCell], 0, 24, 1);   // C2/A5C3 -> C2/A5DF",
+              "find": "        menuStrF2F3(fm->s7, fm->menu.eqCand[fm->menu.eqCell], 0, 24, 1);   // C2/A5C3 -> C2/A5DF",
               "replace": "        (void)0;   // MUT"
             }
           ],
@@ -43533,8 +43533,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "    if ((fm->menuScreen == 1 || fm->menuScreen == 2 || fm->menuScreen == 3) && g_strRun) {   // C2/FAA5, the string task: one",
-          "replace": "          if ((fm->menuScreen == 2 || fm->menuScreen == 3) && g_strRun) {   // MUT",
+          "find": "    if ((fm->menu.screen == 1 || fm->menu.screen == 2 || fm->menu.screen == 3) && g_strRun) {   // C2/FAA5, the string task: one",
+          "replace": "          if ((fm->menu.screen == 2 || fm->menu.screen == 3) && g_strRun) {   // MUT",
           "why": "the string task not stepped on the Equip screen: the description never types"
         },
         {
@@ -43608,20 +43608,20 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "      fm->menuSaveRowsHold = 2; fm->menuSavePanelHold = 3;",
-          "replace": "      fm->menuSaveRowsHold = 0; fm->menuSavePanelHold = 3;   // MUT",
+          "find": "      fm->menu.saveRowsHold = 2; fm->menu.savePanelHold = 3;",
+          "replace": "      fm->menu.saveRowsHold = 0; fm->menu.savePanelHold = 3;   // MUT",
           "why": "the row redrawn on the write's frame, not after C2/CF37's two yields"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "      fm->menuSaveRowsHold = 2; fm->menuSavePanelHold = 3;",
-          "replace": "      fm->menuSaveRowsHold = 2; fm->menuSavePanelHold = 2;   // MUT",
+          "find": "      fm->menu.saveRowsHold = 2; fm->menu.savePanelHold = 3;",
+          "replace": "      fm->menu.saveRowsHold = 2; fm->menu.savePanelHold = 2;   // MUT",
           "why": "the summary panel with the rows, not C2/D32C's frame after"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "    fm->menuSaveHoverPanel = fm->menuSaveCur;              // C2/9B71 -> C2/D0DB: the picture stays (its panel too)",
-          "replace": "              fm->menuSaveHoverPanel = -1;   // MUT",
+          "find": "    fm->menu.saveHoverPanel = fm->menu.saveCur;              // C2/9B71 -> C2/D0DB: the picture stays (its panel too)",
+          "replace": "              fm->menu.saveHoverPanel = -1;   // MUT",
           "why": "the ribbon's Save preview rebuilt blank after B (C2/D0DB redraws nothing)"
         }
       ],
@@ -43668,8 +43668,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "                 fm->menuSavePromptHold = 2;             //   its two C2/821E yields",
-          "replace": "                           fm->menuSavePromptHold = 0; ",
+          "find": "                 fm->menu.savePromptHold = 2;             //   its two C2/821E yields",
+          "replace": "                           fm->menu.savePromptHold = 0; ",
           "why": "the prompt closed on the Yes frame, not by C2/D4D5 after C2/CF37's yields"
         }
       ],
@@ -43702,8 +43702,8 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "        fm->menuItemPicked = absSlot; fm->menuItemSub = 3;  // C2/AAA2 INC $68",
-          "replace": "                  if (!fm->s7[0x2400 + absSlot]) {} else fm->menuItemPicked = absSlot, fm->menuItemSub = 3;   // MUT",
+          "find": "        fm->menu.itemPicked = absSlot; fm->menu.itemSub = 3;  // C2/AAA2 INC $68",
+          "replace": "                  if (!fm->s7[0x2400 + absSlot]) {} else fm->menu.itemPicked = absSlot, fm->menu.itemSub = 3;   // MUT",
           "why": "the port's old refusal of an empty slot (a guard C2/AA99 does not have)"
         }
       ],
@@ -43747,13 +43747,13 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "        if (fm->menuScreen == 3) { fm->menuTechTab = fm->s7[MR_TECH_TAB] < 3 ? fm->s7[MR_TECH_TAB] : 0;   // $0418 as it stands: only the",
-          "replace": "              if (fm->menuScreen == 3) { fm->menuTechTab = 0;   // MUT",
+          "find": "        if (fm->menu.screen == 3) { fm->menu.techTab = fm->s7[MR_TECH_TAB] < 3 ? fm->s7[MR_TECH_TAB] : 0;   // $0418 as it stands: only the",
+          "replace": "              if (fm->menu.screen == 3) { fm->menu.techTab = 0;   // MUT",
           "why": "Tech entered on tab 0 whatever $0418 holds (the port's old 'reset on entry')"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "    fm->s7[MR_TECH_TAB] = (uint8_t)fm->menuTechTab;           // C2/B53F STX $0418",
+          "find": "    fm->s7[MR_TECH_TAB] = (uint8_t)fm->menu.techTab;           // C2/B53F STX $0418",
           "replace": "                (void)0;   // MUT",
           "why": "C2/B53F's STX $0418 lost: the tab not remembered"
         }
@@ -43885,13 +43885,13 @@
       "mutations": [
         {
           "file": "src/app/field_flow.c",
-          "find": "      fm->menuOpt = fm->s7[MR_RIBBON_OPTION] < 6 ? fm->s7[MR_RIBBON_OPTION] : 0;           // ribbon opens on $0411 (Equip/Status unless remembered)",
-          "replace": "        fm->menuOpt = 0;   // MUT",
+          "find": "      fm->menu.opt = fm->s7[MR_RIBBON_OPTION] < 6 ? fm->s7[MR_RIBBON_OPTION] : 0;           // ribbon opens on $0411 (Equip/Status unless remembered)",
+          "replace": "        fm->menu.opt = 0;   // MUT",
           "why": "the ribbon always opens on Equip (the port's old open)"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "      if (fm->menuOpt != optWas) fm->s7[MR_RIBBON_OPTION] = (uint8_t)fm->menuOpt;   // C2/9A45 STA $0411",
+          "find": "      if (fm->menu.opt != optWas) fm->s7[MR_RIBBON_OPTION] = (uint8_t)fm->menu.opt;   // C2/9A45 STA $0411",
           "replace": "              (void)0;   // MUT",
           "why": "C2/9A45's STA $0411 lost: nothing to remember"
         },
@@ -43946,7 +43946,7 @@
         },
         {
           "file": "src/app/field_menuloop.c",
-          "find": "    CtMenuLoaderEraStep(&lh, fm->ldrCur, fm->s7);          // C2/E7E8 JSR C2/D36C",
+          "find": "    CtMenuLoaderEraStep(&lh, fm->menu.ldrCur, fm->s7);          // C2/E7E8 JSR C2/D36C",
           "replace": "    /* MUT */",
           "why": "the build's own C2/D36C gone: the opening row's era (here not 0) is not drawn"
         }
@@ -44108,7 +44108,7 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "  else CtMenuLoaderEraStep(&lh, fm->ldrCur, fm->s7);   // C2/E7AC JSR C2/D36C: the new row's summary",
+          "find": "  else CtMenuLoaderEraStep(&lh, fm->menu.ldrCur, fm->s7);   // C2/E7AC JSR C2/D36C: the new row's summary",
           "replace": "  /* MUT */",
           "why": "C2/D36C not run on a move: the line stays blank on every save"
         },
@@ -44173,7 +44173,7 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "    p->leftRow = 1 + fm->ldrCur;\n",
+          "find": "    p->leftRow = 1 + fm->menu.ldrCur;\n",
           "replace": "",
           "why": "B's frame already on the top row: the save's bar and party a frame short"
         },
@@ -44583,8 +44583,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "      CtMenuSaveLoadPlus(fieldSaveRepairPlus(fm->ldrCur)",
-          "replace": "      if (0) CtMenuSaveLoadPlus(fieldSaveRepairPlus(fm->ldrCur)",
+          "find": "      CtMenuSaveLoadPlus(fieldSaveRepairPlus(fm->menu.ldrCur)",
+          "replace": "      if (0) CtMenuSaveLoadPlus(fieldSaveRepairPlus(fm->menu.ldrCur)",
           "why": "the button starts a plain new game: FF/FAED not run"
         },
         {
@@ -44765,31 +44765,31 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": " || fm->ldrCur >= CT_MENU_SAVE_SLOTS)) return 0;",
+          "find": " || fm->menu.ldrCur >= CT_MENU_SAVE_SLOTS)) return 0;",
           "replace": ")) return 0;",
           "why": "C2/E624 CMP #03 / BCS: never on New Game."
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "    fm->ldrAsk = onePad ? 5 : 4;\n",
-          "replace": "    fm->ldrAsk = 5;\n",
+          "find": "    fm->menu.ldrAsk = onePad ? 5 : 4;\n",
+          "replace": "    fm->menu.ldrAsk = 5;\n",
           "why": "C2/E89C LDA #04: the hand opens on Yes."
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "const int yes = aNew && fm->ldrAsk == 4;",
-          "replace": "const int yes = fm->ldrAsk == 4;",
+          "find": "const int yes = aNew && fm->menu.ldrAsk == 4;",
+          "replace": "const int yes = fm->menu.ldrAsk == 4;",
           "why": "C2/E719: B is No whatever the row."
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "if (fm->ldrAskEnd == 1) lh2.sram = ldrBefore; else ",
+          "find": "if (fm->menu.ldrAskEnd == 1) lh2.sram = ldrBefore; else ",
           "replace": "",
           "why": "C2/E906 yields before the rows are shipped: the frame of the A still shows the prompt."
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "else if (fm->ldrAskEnd == 2) lh2.sramPanel = ldrBefore;",
+          "find": "else if (fm->menu.ldrAskEnd == 2) lh2.sramPanel = ldrBefore;",
           "replace": "",
           "why": "the summary is redrawn by the list, a frame after the rows."
         }
@@ -44951,14 +44951,14 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "  if (++fm->ldrHold < 60) return 0;",
-          "replace": "  if (++fm->ldrHold < 59) return 0;",
+          "find": "  if (++fm->menu.ldrHold < 60) return 0;",
+          "replace": "  if (++fm->menu.ldrHold < 59) return 0;",
           "why": "let go before the second is over, nothing opens (59 frames)."
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "  if (held != chord || !fm->ldrHoldArm ||",
-          "replace": "  if ((held && held != chord) || !fm->ldrHoldArm ||",
+          "find": "  if (held != chord || !fm->menu.ldrHoldArm ||",
+          "replace": "  if ((held && held != chord) || !fm->menu.ldrHoldArm ||",
           "why": "letting go starts the count again (30 + 30 frames)."
         },
         {
@@ -44975,14 +44975,14 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "  if (held & ~chord) fm->ldrHoldArm = 0;",
-          "replace": "  if (0) fm->ldrHoldArm = 0;",
+          "find": "  if (held & ~chord) fm->menu.ldrHoldArm = 0;",
+          "replace": "  if (0) fm->menu.ldrHoldArm = 0;",
           "why": "another button stops the count until both are up."
         },
         {
           "file": "src/app/field_menuloop.c",
-          "find": "fm->ldrHold = fm->ldrHoldArm = 0;\n",
-          "replace": "fm->ldrHold = 0; fm->ldrHoldArm = 1;\n",
+          "find": "fm->menu.ldrHold = fm->menu.ldrHoldArm = 0;\n",
+          "replace": "fm->menu.ldrHold = 0; fm->menu.ldrHoldArm = 1;\n",
           "why": "both buttons have to go down on the list."
         }
       ]
@@ -45061,8 +45061,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "fm->ldrAsk = onePad ? 5 : 4;",
-          "replace": "fm->ldrAsk = 5;",
+          "find": "fm->menu.ldrAsk = onePad ? 5 : 4;",
+          "replace": "fm->menu.ldrAsk = 5;",
           "why": "C2/E61B: on this path the hand opens on Yes."
         }
       ]
@@ -45225,7 +45225,7 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "        fm->menuEqLRYield = 1;                                     // 2A04C JSR C2/821E",
+          "find": "        fm->menu.eqLRYield = 1;                                     // 2A04C JSR C2/821E",
           "replace": "                    (void)0;   // MUT",
           "why": "no C2/821E yield after the switch: the list rebuilt a frame early"
         },
@@ -45309,8 +45309,8 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "      int dir = fm->menuEqSlideO > 0 ? 1 : -1;         //   29FB4 JSR C2/EB1F: the table at the new $0DAB, a yield\n      fm->menuEqSlideStep++; fm->menuEqSlideO = 3 * dir * fm->menuEqSlideStep;",
-          "replace": "      int dir = fm->menuEqSlideO > 0 ? 1 : -1;         //   29FB4 JSR C2/EB1F: the table at the new $0DAB, a yield\n      fm->menuEqSlideStep++; fm->menuEqSlideO = 4 * dir * fm->menuEqSlideStep;   // MUT",
+          "find": "      int dir = fm->menu.eqSlideO > 0 ? 1 : -1;         //   29FB4 JSR C2/EB1F: the table at the new $0DAB, a yield\n      fm->menu.eqSlideStep++; fm->menu.eqSlideO = 3 * dir * fm->menu.eqSlideStep;",
+          "replace": "      int dir = fm->menu.eqSlideO > 0 ? 1 : -1;         //   29FB4 JSR C2/EB1F: the table at the new $0DAB, a yield\n      fm->menu.eqSlideStep++; fm->menu.eqSlideO = 4 * dir * fm->menu.eqSlideStep;   // MUT",
           "why": "4 px a step instead of $0D22's 3"
         },
         {
@@ -45321,7 +45321,7 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "        s.previewId = fm->menuEqSlideStep && fm->menuEqPrevId >= 0 ? fm->menuEqPrevId\n                    : s.cell",
+          "find": "        s.previewId = fm->menu.eqSlideStep && fm->menu.eqPrevId >= 0 ? fm->menu.eqPrevId\n                    : s.cell",
           "replace": "        s.previewId = /* MUT */ s.cell",
           "why": "the preview follows the cursor through the slide (C2/A5C3 is not reached until the loop ends)"
         },
@@ -45329,8 +45329,8 @@
           "edits": [
             {
               "file": "src/app/field_menu.c",
-              "find": "      fm->s7[MR_SLIDE_OFFSET] = (uint8_t)fm->menuEqSlideO; fm->s7[MR_SLIDE_COUNTER] = (uint8_t)(4 - fm->menuEqSlideStep);\n      fm->s7[MR_SCROLLBAR_POS] = (uint8_t)(fm->s7[MR_SCROLLBAR_POS] + dir);",
-              "replace": "      fm->s7[MR_SLIDE_OFFSET] = (uint8_t)fm->menuEqSlideO; fm->s7[MR_SLIDE_COUNTER] = (uint8_t)(4 - fm->menuEqSlideStep);\n      (void)0;   // MUT"
+              "find": "      fm->s7[MR_SLIDE_OFFSET] = (uint8_t)fm->menu.eqSlideO; fm->s7[MR_SLIDE_COUNTER] = (uint8_t)(4 - fm->menu.eqSlideStep);\n      fm->s7[MR_SCROLLBAR_POS] = (uint8_t)(fm->s7[MR_SCROLLBAR_POS] + dir);",
+              "replace": "      fm->s7[MR_SLIDE_OFFSET] = (uint8_t)fm->menu.eqSlideO; fm->s7[MR_SLIDE_COUNTER] = (uint8_t)(4 - fm->menu.eqSlideStep);\n      (void)0;   // MUT"
             },
             {
               "file": "src/app/field_menu.c",
@@ -45372,7 +45372,7 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "        if (!(fm->s7[MR_FAST_SCROLL_REQ] & 0x80)) {\n          fm->menuItemSlideStep = 1; fm->menuItemSlideO = 3 * dir; itSlid = 1;",
+          "find": "        if (!(fm->s7[MR_FAST_SCROLL_REQ] & 0x80)) {\n          fm->menu.itemSlideStep = 1; fm->menu.itemSlideO = 3 * dir; itSlid = 1;",
           "replace": "        if (!(fm->s7[MR_FAST_SCROLL_REQ] & 0x80)) {\n          (void)0;   // MUT",
           "why": "no slide: the Item list jumps a row at once"
         },
@@ -45547,8 +45547,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "        fm->menuMemSlide = 1; fm->menuMemDir = dir;\n        fm->s7[MR_SLIDE_STEP] = (uint8_t)(4 * dir); fm->s7[MR_SLIDE_OFFSET] = fm->s7[MR_SLIDE_STEP];    //   ($0D22 +-4, $0D24 12 - 1)",
-          "replace": "        fm->menuMemSlide = 0; fm->menuMemDir = dir;   // MUT\n        fm->s7[MR_SLIDE_STEP] = (uint8_t)(4 * dir); fm->s7[MR_SLIDE_OFFSET] = fm->s7[MR_SLIDE_STEP];    //   ($0D22 +-4, $0D24 12 - 1)",
+          "find": "        fm->menu.memSlide = 1; fm->menu.memDir = dir;\n        fm->s7[MR_SLIDE_STEP] = (uint8_t)(4 * dir); fm->s7[MR_SLIDE_OFFSET] = fm->s7[MR_SLIDE_STEP];    //   ($0D22 +-4, $0D24 12 - 1)",
+          "replace": "        fm->menu.memSlide = 0; fm->menu.memDir = dir;   // MUT\n        fm->s7[MR_SLIDE_STEP] = (uint8_t)(4 * dir); fm->s7[MR_SLIDE_OFFSET] = fm->s7[MR_SLIDE_STEP];    //   ($0D22 +-4, $0D24 12 - 1)",
           "why": "no C2/9DAF slide: the window jumps a member and $71 never settles"
         },
         {
@@ -45561,8 +45561,8 @@
           "edits": [
             {
               "file": "src/app/field_menu.c",
-              "find": "    fm->s7[MR_SCROLLBAR_POS] = (uint8_t)(fm->s7[MR_SCROLLBAR_POS] + fm->menuMemDir);\n    if (++fm->menuMemSlide < 12) { fm->s7[MR_SLIDE_OFFSET] = (uint8_t)(4 * fm->menuMemDir * fm->menuMemSlide); fm->s7[MR_SLIDE_COUNTER]",
-              "replace": "    (void)0;   // MUT\n    if (++fm->menuMemSlide < 12) { fm->s7[MR_SLIDE_OFFSET] = (uint8_t)(4 * fm->menuMemDir * fm->menuMemSlide); fm->s7[MR_SLIDE_COUNTER]"
+              "find": "    fm->s7[MR_SCROLLBAR_POS] = (uint8_t)(fm->s7[MR_SCROLLBAR_POS] + fm->menu.memDir);\n    if (++fm->menu.memSlide < 12) { fm->s7[MR_SLIDE_OFFSET] = (uint8_t)(4 * fm->menu.memDir * fm->menu.memSlide); fm->s7[MR_SLIDE_COUNTER]",
+              "replace": "    (void)0;   // MUT\n    if (++fm->menu.memSlide < 12) { fm->s7[MR_SLIDE_OFFSET] = (uint8_t)(4 * fm->menu.memDir * fm->menu.memSlide); fm->s7[MR_SLIDE_COUNTER]"
             },
             {
               "file": "src/app/field_menu.c",
@@ -45574,7 +45574,7 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "          menuMemberScrollbar(fm->s7, &fm->menuSbTask);        // C2/A15D JSR C2/A170\n        }",
+          "find": "          menuMemberScrollbar(fm->s7, &fm->menu.sbTask);        // C2/A15D JSR C2/A170\n        }",
           "replace": "          (void)0;   // MUT\n        }",
           "why": "no C2/A170 at the build: the member select spawns no scrollbar"
         }
@@ -45709,8 +45709,8 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "                               if (fm->menuOpt == 0) menuEquipWindow(fm); }",
-          "replace": "                               if (fm->menuOpt == 0) fm->menuStat0412 = fm->menuStatDimSlot = 1; }   // MUT: the seat",
+          "find": "                               if (fm->menu.opt == 0) menuEquipWindow(fm); }",
+          "replace": "                               if (fm->menu.opt == 0) fm->menu.stat0412 = fm->menu.statDimSlot = 1; }   // MUT: the seat",
           "why": "the row taken from the seat's number: with the first seat empty the lead is on row 0 of the window but on seat 1"
         }
       ],
@@ -45749,7 +45749,7 @@
         {
           "file": "src/app/field_menu.c",
           "find": "        goto menuTechSlideStart;                                     // (C2/B54D after the loop)\n",
-          "replace": "        fm->menuMemSlide = 0; goto menuTechSlideStart;   // MUT\n",
+          "replace": "        fm->menu.memSlide = 0; goto menuTechSlideStart;   // MUT\n",
           "why": "no C2/B5C8 slide: the column jumps a member"
         },
         {
@@ -45877,7 +45877,7 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "          menuMemberScrollbar(fm->s7, &fm->menuSbTask);        // C2/A15D JSR C2/A170\n        }",
+          "find": "          menuMemberScrollbar(fm->s7, &fm->menu.sbTask);        // C2/A15D JSR C2/A170\n        }",
           "replace": "                                      (void)0; }   // MUT\n",
           "why": "no C2/A170 after the gear panel: the window's scrollbar keeps the gear panel's seeds (hidden)"
         }
@@ -45959,14 +45959,14 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "            nameSfxSilent(\"accept\");                   // C2/E233 JMP C2/82B2: no mailbox store on the way out\n            fm->menuCloseReq = 1;\n",
+          "find": "            nameSfxSilent(\"accept\");                   // C2/E233 JMP C2/82B2: no mailbox store on the way out\n            fm->menu.closeReq = 1;\n",
           "replace": "            nameSfxSilent(\"accept\");                   // C2/E233 JMP C2/82B2: no mailbox store on the way out\n            (void)0;   /* MUT */\n",
           "why": "the accept never reaches C2/82B2: the screen stays up"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "          fm->menuName68 = 1; fm->nmMsgShow = 0;               //   neither types nor moves.",
-          "replace": "                fm->menuName68 = 1;   /* MUT */",
+          "find": "          fm->menu.name68 = 1; fm->menu.nmMsgShow = 0;               //   neither types nor moves.",
+          "replace": "                fm->menu.name68 = 1;   /* MUT */",
           "why": "the prompt's windows stay up after the dismiss ($0D13 = 1D not applied)"
         },
         {
@@ -46006,8 +46006,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "  f->letter = fm->nmPos < 5 ? fm->nmPos : 4;\n",
-          "replace": "  f->letter = fm->nmPos;   /* MUT: no clamp */\n",
+          "find": "  f->letter = fm->menu.nmPos < 5 ? fm->menu.nmPos : 4;\n",
+          "replace": "  f->letter = fm->menu.nmPos;   /* MUT: no clamp */\n",
           "why": "C2/E34A's CMP #05 / LDA #04: a full name keeps the arrows over its fifth letter"
         }
       ],
@@ -46036,8 +46036,8 @@
       "mutations": [
         {
           "file": "src/app/field_menuloop.c",
-          "find": "  if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[MR_NAMING_DONE] | fm->menuNameId) & 0xFF) ? nameBuildFrames() : 0);",
-          "replace": "  if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[MR_NAMING_DONE] | fm->menuNameId) & 0xFF) ? nameBuildFrames() : 1);   /* MUT */",
+          "find": "  if (fm->menu.nameOn) fm->menu.shellP = fm->menu.shellS0 + (((fm->s7[MR_NAMING_DONE] | fm->menu.nameId) & 0xFF) ? nameBuildFrames() : 0);",
+          "replace": "  if (fm->menu.nameOn) fm->menu.shellP = fm->menu.shellS0 + (((fm->s7[MR_NAMING_DONE] | fm->menu.nameId) & 0xFF) ? nameBuildFrames() : 1);   /* MUT */",
           "why": "the selector's build yields once: the fade-in a frame late"
         },
         {
@@ -46048,8 +46048,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "          fm->menuShellP = fm->menuShellF + 2 + nameBuildFrames();   // yield (2826C), Z+2 C2/E201 -> C2/E40E, whose spawn is\n        }                                              //   four frames on under the valve: P' = Z+6; none under",
-          "replace": "          fm->menuShellP = fm->menuShellF + 1 + nameBuildFrames();   /* MUT */\n        }                                              //   four frames on under the valve: P' = Z+6; none under",
+          "find": "          fm->menu.shellP = fm->menu.shellF + 2 + nameBuildFrames();   // yield (2826C), Z+2 C2/E201 -> C2/E40E, whose spawn is\n        }                                              //   four frames on under the valve: P' = Z+6; none under",
+          "replace": "          fm->menu.shellP = fm->menu.shellF + 1 + nameBuildFrames();   /* MUT */\n        }                                              //   four frames on under the valve: P' = Z+6; none under",
           "why": "C2/E40E one frame cheaper"
         },
         {
@@ -46096,14 +46096,14 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "    int v = fm->menuBri + (fm->menuNameOut ? -2 : 2);",
-          "replace": "          int v = fm->menuBri + 2;   /* MUT */",
+          "find": "    int v = fm->menu.bri + (fm->menu.nameOut ? -2 : 2);",
+          "replace": "          int v = fm->menu.bri + 2;   /* MUT */",
           "why": "the fade-in keeps its own +2 beside C2/83CA"
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "        } else if (!aE && CtMenuAtbSelTyping()) { fm->atbTypeStep++; CtMenuAtbSelTick(arom, arl); }   // (the A kills slot 2 first)",
-          "replace": "        } else if (CtMenuAtbSelTyping()) {   /* MUT */ fm->atbTypeStep++; CtMenuAtbSelTick(arom, arl); }   // (the A kills slot 2 first)",
+          "find": "        } else if (!aE && CtMenuAtbSelTyping()) { fm->menu.atbTypeStep++; CtMenuAtbSelTick(arom, arl); }   // (the A kills slot 2 first)",
+          "replace": "        } else if (CtMenuAtbSelTyping()) {   /* MUT */ fm->menu.atbTypeStep++; CtMenuAtbSelTick(arom, arl); }   // (the A kills slot 2 first)",
           "why": "the typewriter takes one more step on the A frame (slot 2 not killed first)"
         }
       ],
@@ -46134,8 +46134,8 @@
       "mutations": [
         {
           "file": "src/app/field_menuloop.c",
-          "find": "  if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[MR_NAMING_DONE] | fm->menuNameId) & 0xFF) ? nameBuildFrames() : 0);",
-          "replace": "  if (fm->menuNameOn) fm->menuShellP = fm->menuShellS0 + (((fm->s7[MR_NAMING_DONE] | fm->menuNameId) & 0xFF) ? nameBuildFrames() - 1 : 0);   /* MUT */",
+          "find": "  if (fm->menu.nameOn) fm->menu.shellP = fm->menu.shellS0 + (((fm->s7[MR_NAMING_DONE] | fm->menu.nameId) & 0xFF) ? nameBuildFrames() : 0);",
+          "replace": "  if (fm->menu.nameOn) fm->menu.shellP = fm->menu.shellS0 + (((fm->s7[MR_NAMING_DONE] | fm->menu.nameId) & 0xFF) ? nameBuildFrames() - 1 : 0);   /* MUT */",
           "why": "C2/E40E one frame cheaper at S0"
         },
         {
@@ -46178,7 +46178,7 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "  f->windows = (CtFrameMenuWindows){ .colour = fm->menuWinColour, .dim = -1 };",
+          "find": "  f->windows = (CtFrameMenuWindows){ .colour = fm->menu.winColour, .dim = -1 };",
           "replace": "  f->windows = (CtFrameMenuWindows){ .colour = 0, .dim = -1 };   /* MUT */",
           "why": "the windows always in colour 0"
         },
@@ -46231,8 +46231,8 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "  f->windows = (CtFrameMenuWindows){ .colour = fm->menuWinColour, .dim = -1 };",
-          "replace": "  f->windows = (CtFrameMenuWindows){ .colour = fm->menuWinColour & 3, .dim = -1 };   /* MUT */",
+          "find": "  f->windows = (CtFrameMenuWindows){ .colour = fm->menu.winColour, .dim = -1 };",
+          "replace": "  f->windows = (CtFrameMenuWindows){ .colour = fm->menu.winColour & 3, .dim = -1 };   /* MUT */",
           "why": "the colour cut to two bits: 6 drawn as 2 (3 would not see it)"
         },
         {
@@ -46620,7 +46620,7 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    fm->fieldResume = (fm->menuPhase == 3 && !fm->inWorld && fm->f.vm != NULL);",
+          "find": "    fm->fieldResume = (fm->menu.phase == 3 && !fm->inWorld && fm->f.vm != NULL);",
           "replace": "    fm->fieldResume = 0;   /* MUT */",
           "why": "the fade-in re-presents the frame the menu froze at its open: the pre-menu camera for 15 frames, then the cut to the reloaded field (~14,000-16,000 px a frame)"
         }
@@ -52454,8 +52454,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "      fm->menuPhase = 1; fm->menuT = 1; fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;   // (1: the pass before stored the 9)",
-          "replace": "      fm->menuPhase = 1; fm->menuT = 1; fm->menuScreen = 0; fm->menuExchOn = 0; fm->menuExch68 = 0;   /* MUT */",
+          "find": "      fm->menu.phase = 1; fm->menu.t = 1; fm->menu.screen = 0x07; fm->menu.exchOn = 3; fm->menu.exch68 = 0;   // (1: the pass before stored the 9)",
+          "replace": "      fm->menu.phase = 1; fm->menu.t = 1; fm->menu.screen = 0; fm->menu.exchOn = 0; fm->menu.exch68 = 0;   /* MUT */",
           "why": "C2/2545-2552: `$027C = 9` is mode 5, screen $07, not the ribbon"
         }
       ]
@@ -59890,8 +59890,8 @@
         },
         {
           "file": "src/app/field_frameloop.c",
-          "find": "(!fm->menuPhase || fm->fieldHeld) && !fm->gameOver;\n",
-          "replace": "(!fm->menuPhase || fm->fieldHeld) && !fm->gameOver && fm->wideW <= CAMW;\n",
+          "find": "(!fm->menu.phase || fm->fieldHeld) && !fm->gameOver;\n",
+          "replace": "(!fm->menu.phase || fm->fieldHeld) && !fm->gameOver && fm->wideW <= CAMW;\n",
           "why": "The launch shows pieces of the hangar's map."
         },
         {
@@ -64796,7 +64796,7 @@
       "mutations": [
         {
           "file": "src/app/field_worldloop.c",
-          "find": "        if (fm->menuExchOn) fieldMenuExchDone(fm);   // ($027C = 9's visit: the next X opens mode 1)",
+          "find": "        if (fm->menu.exchOn) fieldMenuExchDone(fm);   // ($027C = 9's visit: the next X opens mode 1)",
           "replace": "        /* MUT: the exchange's state outlives its visit */",
           "why": "C2/2545-2550: the mode is the call's, from $027C; the exchange's song task belongs to its own visit"
         }
@@ -64842,8 +64842,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "    if (fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->ow.mainBusy && fm->menuPhase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind) {",
-          "replace": "    static int mutLate; if (!(fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->ow.mainBusy && fm->menuPhase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind)) mutLate = 0; else if (mutLate++ == 1) {   /* MUT: a frame late, the fade object with it */",
+          "find": "    if (fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->ow.mainBusy && fm->menu.phase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind) {",
+          "replace": "    static int mutLate; if (!(fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->ow.mainBusy && fm->menu.phase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind)) mutLate = 0; else if (mutLate++ == 1) {   /* MUT: a frame late, the fade object with it */",
           "why": "the dispatch C2/23DB follows the pass that stored `$027C = 9`"
         }
       ]
@@ -65268,8 +65268,8 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "        fm->menuTechPre = 10;                                         // C2/B4F7 LDA #0A / JSR C2/822B",
-          "replace": "                    fm->menuTechPre = 10; menuSfx(fm->s7, 0x00, \"tech-cast\");  /* MUT */",
+          "find": "        fm->menu.techPre = 10;                                         // C2/B4F7 LDA #0A / JSR C2/822B",
+          "replace": "                    fm->menu.techPre = 10; menuSfx(fm->s7, 0x00, \"tech-cast\");  /* MUT */",
           "why": "a blip on the Tech cast's A"
         }
       ]
@@ -65545,7 +65545,7 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "  else if (fm->menuScreen == 2 || fm->menuScreen == 3 || fm->menuScreen == 5 || fm->menuScreen == 7) CtMenuWeaponPal(&mh, 1, &fm->menuWeapons);   // C2/AE0A, B8EF, CA21 / CB0A",
+          "find": "  else if (fm->menu.screen == 2 || fm->menu.screen == 3 || fm->menu.screen == 5 || fm->menu.screen == 7) CtMenuWeaponPal(&mh, 1, &fm->menu.weapons);   // C2/AE0A, B8EF, CA21 / CB0A",
           "replace": "  /* MUT: the weapon colours stay black */   // C2/AE0A, B8EF, CA21 / CB0A",
           "why": "Marle's crossbow is black: 117b's picture differs"
         },
@@ -67541,8 +67541,8 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "  f->letter = fm->nmPos < 5 ? fm->nmPos : 4;\n",
-          "replace": "  f->letter = fm->nmPos;   /* MUT: no clamp */\n",
+          "find": "  f->letter = fm->menu.nmPos < 5 ? fm->menu.nmPos : 4;\n",
+          "replace": "  f->letter = fm->menu.nmPos;   /* MUT: no clamp */\n",
           "why": "C2/E34A's CMP #05 / LDA #04: a full name keeps the arrows over its fifth letter"
         }
       ]
@@ -67652,8 +67652,8 @@
       "mutations": [
         {
           "file": "src/app/field_menuloop.c",
-          "find": "    if (fm->menuExchOn && fm->menuExchDrawn) {",
-          "replace": "          if (0 && fm->menuExchOn && fm->menuExchDrawn) { /* MUT: the frozen image */",
+          "find": "    if (fm->menu.exchOn && fm->menu.exchDrawn) {",
+          "replace": "          if (0 && fm->menu.exchOn && fm->menu.exchDrawn) { /* MUT: the frozen image */",
           "why": "C2/CC0E's fade kills no task: the wave and the sprite blocks step under it"
         }
       ]
@@ -69538,8 +69538,8 @@
         },
         {
           "file": "src/app/field_menuloop.c",
-          "find": "  } else if (fm->menuExchOn && fm->menuExchSong == 0 && !fm->menuExchTail) {",
-          "replace": "        } else if (0 && fm->menuExchOn && fm->menuExchSong == 0 && !fm->menuExchTail) {  /* MUT */",
+          "find": "  } else if (fm->menu.exchOn && fm->menu.exchSong == 0 && !fm->menu.exchTail) {",
+          "replace": "        } else if (0 && fm->menu.exchOn && fm->menu.exchSong == 0 && !fm->menu.exchTail) {  /* MUT */",
           "why": "screen $07's close returns a frame early: the room's clocks a frame ahead"
         },
         {
@@ -73332,7 +73332,7 @@
         },
         {
           "file": "src/app/field_menuloop.c",
-          "find": "  else { fieldRingMenuOpen(fm->menuExchOn != 0, fm->menuLoaderOn != 0,     // C2/8096 -> C2/940D + records (and C2 works in $7E:3000-$669F)",
+          "find": "  else { fieldRingMenuOpen(fm->menu.exchOn != 0, fm->menu.loaderOn != 0,     // C2/8096 -> C2/940D + records (and C2 works in $7E:3000-$669F)",
           "replace": "          else { fieldRingForget(); g_ringForeign = 1; if (0) fieldRingMenuOpen(0, 0,   /* MUT: the menu's VRAM not modelled */",
           "why": "without the menu's clear and font in the image, BG2's and BG3's second halves are not known after the return"
         }
@@ -74181,7 +74181,7 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    fm->fieldEntry = (fm->menuPhase == 1 && fm->menuT < 15 && !fm->inWorld && fm->f.vm != NULL);",
+          "find": "    fm->fieldEntry = (fm->menu.phase == 1 && fm->menu.t < 15 && !fm->inWorld && fm->f.vm != NULL);",
           "replace": "    fm->fieldEntry = 0;   /* MUT: the frozen frame */",
           "why": "the fade scales the frame the open froze: the flame walls keep their colours"
         }
@@ -74630,8 +74630,8 @@
       "mutations": [
         {
           "file": "src/app/field_fill.c",
-          "find": "  if (!fm->inWorld && (fm->seqId < 0 || !fm->seqOpen) && fm->ldrCur < 0 && fm->nameId < 0 && !fm->atbGate &&",
-          "replace": "  if (!fm->inWorld && fm->seqId < 0 && fm->ldrCur < 0 && fm->nameId < 0 && !fm->atbGate &&",
+          "find": "  if (!fm->inWorld && (fm->seqId < 0 || !fm->seqOpen) && fm->menu.ldrCur < 0 && fm->nameId < 0 && !fm->atbGate &&",
+          "replace": "  if (!fm->inWorld && fm->seqId < 0 && fm->menu.ldrCur < 0 && fm->nameId < 0 && !fm->atbGate &&",
           "why": "the blank stops when the sequence is asked: the ramp draws lines 211-223"
         }
       ],
@@ -75149,8 +75149,8 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "    if (fm->menuTechOvFirst && g_strRun) g_strWait++;",
-          "replace": "                if (0 && fm->menuTechOvFirst && g_strRun) g_strWait++;   /* MUT */",
+          "find": "    if (fm->menu.techOvFirst && g_strRun) g_strWait++;",
+          "replace": "                if (0 && fm->menu.techOvFirst && g_strRun) g_strWait++;   /* MUT */",
           "why": "no INC $C1: the string task steps on the frame the overlay's build returns, the bar a glyph ahead"
         }
       ],
@@ -75536,8 +75536,8 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "    const CtMenuRibbonState s = fm->menuRibbonWait > 0 ? fm->menuHover : ribbonState(fm);",
-          "replace": "    CtMenuRibbonState s = ribbonState(fm); if (fm->menuRibbonWait > 0) s.opt = fm->menuHover.opt;   /* MUT */",
+          "find": "    const CtMenuRibbonState s = fm->menu.ribbonWait > 0 ? fm->menu.hover : ribbonState(fm);",
+          "replace": "    CtMenuRibbonState s = ribbonState(fm); if (fm->menu.ribbonWait > 0) s.opt = fm->menu.hover.opt;   /* MUT */",
           "why": "the ribbon move redraws the Item list from row 0 for the two frames the cartridge keeps the scrolled list"
         }
       ],
@@ -76419,8 +76419,8 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "  else if (fm->menuScreen == 2 || fm->menuScreen == 3 || fm->menuScreen == 5 || fm->menuScreen == 7) CtMenuWeaponPal(&mh, 1, &fm->menuWeapons);   // C2/AE0A, B8EF, CA21 / CB0A",
-          "replace": "        else if (fm->menuScreen == 2 || fm->menuScreen == 3 || fm->menuScreen == 5) CtMenuWeaponPal(&mh, 1, &fm->menuWeapons);   /* MUT */",
+          "find": "  else if (fm->menu.screen == 2 || fm->menu.screen == 3 || fm->menu.screen == 5 || fm->menu.screen == 7) CtMenuWeaponPal(&mh, 1, &fm->menu.weapons);   // C2/AE0A, B8EF, CA21 / CB0A",
+          "replace": "        else if (fm->menu.screen == 2 || fm->menu.screen == 3 || fm->menu.screen == 5) CtMenuWeaponPal(&mh, 1, &fm->menu.weapons);   /* MUT */",
           "why": "the exchange without C2/F5A7's weapon colours: colour 13 of Crono's pose black"
         }
       ],
@@ -76490,7 +76490,7 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    if (!fm->fieldHeld && fm->menuPhase == 1 && fm->menuT < 15 && !fm->inWorld && fm->f.vm != NULL) { fm->fieldEntry = 1; fm->fieldHeld = 1; }",
+          "find": "    if (!fm->fieldHeld && fm->menu.phase == 1 && fm->menu.t < 15 && !fm->inWorld && fm->f.vm != NULL) { fm->fieldEntry = 1; fm->fieldHeld = 1; }",
           "replace": "    /* MUT */",
           "why": "the arm's frame draws the frozen frame: the flames' colour step a picture late"
         }
@@ -76524,7 +76524,7 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "      if (fm->menuSbTask) fm->menuSbTask = 2;",
+          "find": "      if (fm->menu.sbTask) fm->menu.sbTask = 2;",
           "replace": "                  /* MUT */",
           "why": "the scrollbar task keeps stepping under the target overlay: the arrow's blink 4 frames early"
         }
@@ -77158,7 +77158,7 @@
         },
         {
           "file": "src/app/field_flow.c",
-          "find": "    if (fieldSoftReset(fm, (fm->menuPhase == 2 && fm->menuShellF < fm->menuShellS0) || fm->menuPhase == 5)) {",
+          "find": "    if (fieldSoftReset(fm, (fm->menu.phase == 2 && fm->menu.shellF < fm->menu.shellS0) || fm->menu.phase == 5)) {",
           "replace": "    if (0) {   /* MUT: the menu's frame does not look */",
           "why": "C2/8473 is the menu NMI's latch too: the combo on a menu's screen resets"
         },
@@ -77166,12 +77166,12 @@
           "edits": [
             {
               "file": "src/app/field_flow.c",
-              "find": "    if (fieldSoftReset(fm, (fm->menuPhase == 2 && fm->menuShellF < fm->menuShellS0) || fm->menuPhase == 5)) {",
+              "find": "    if (fieldSoftReset(fm, (fm->menu.phase == 2 && fm->menu.shellF < fm->menu.shellS0) || fm->menu.phase == 5)) {",
               "replace": "    if (fieldSoftReset(fm, 0)) {   /* MUT: a latch with the NMI off */"
             },
             {
               "file": "src/app/field_flow.c",
-              "find": "    else if (fm->menuPhase != 2) fieldPadNmi(CtWramSys(fieldWram()), fm->padSerial);\n",
+              "find": "    else if (fm->menu.phase != 2) fieldPadNmi(CtWramSys(fieldWram()), fm->padSerial);\n",
               "replace": "    else if (1) fieldPadNmi(CtWramSys(fieldWram()), fm->padSerial);\n"
             }
           ],
@@ -77291,7 +77291,7 @@
         },
         {
           "file": "src/app/field_flow.c",
-          "find": "  fm->ldrCur = -1; fm->ldrPendSlot = -1;                 // (the save list)\n",
+          "find": "  fm->menu.ldrCur = -1; fm->menu.ldrPendSlot = -1;                 // (the save list)\n",
           "replace": "  /* MUT: the save list's row stays */\n",
           "why": "the demo's scenes lose the V-IRQ's black lines 211-223"
         },
@@ -79589,8 +79589,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "      if (partyNew && fm->menuPhase == 0",
-          "replace": "      if (partyNew && !(CtJoypadNewWord(fm->s7, CtJoypadPort(fm->padSerial)) & CT_PAD_MENU) && fm->menuPhase == 0",
+          "find": "      if (partyNew && fm->menu.phase == 0",
+          "replace": "      if (partyNew && !(CtJoypadNewWord(fm->s7, CtJoypadPort(fm->padSerial)) & CT_PAD_MENU) && fm->menu.phase == 0",
           "why": "C0/1916 is polled before C0/1920: Party and Menu on one frame open the exchange, not the menu (save: $67)."
         },
         {
@@ -79750,7 +79750,7 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "    if (fm->menuPhase != MENU_PHASE_PAUSE && !exitDue) fieldFadeFrame(fm);",
+          "find": "    if (fm->menu.phase != MENU_PHASE_PAUSE && !exitDue) fieldFadeFrame(fm);",
           "replace": "    fieldFadeFrame(fm);",
           "why": "C0/0C76 is not called inside C0/18D9: an exit's fade waits (door), and its commit comes after the poll (black)."
         }
@@ -79895,7 +79895,7 @@
       "mutations": [
         {
           "file": "src/app/field_flow.c",
-          "find": "  if (fm->menuPhase == MENU_PHASE_PAUSE) return;    // (the Start pause",
+          "find": "  if (fm->menu.phase == MENU_PHASE_PAUSE) return;    // (the Start pause",
           "replace": "  // (the Start pause",
           "why": "an object the sides alone show goes on walking on the spot in the pause (walk, the wide pictures)."
         },
@@ -81416,7 +81416,7 @@
         },
         {
           "file": "src/app/field_menu.c",
-          "find": "      if (n) fieldSaveRepair(fm->ldrCur, fm->s7);      // (not the ROM's: save_repair.h)\n",
+          "find": "      if (n) fieldSaveRepair(fm->menu.ldrCur, fm->s7);      // (not the ROM's: save_repair.h)\n",
           "replace": "",
           "why": "the Load screen does not repair"
         },
@@ -81468,7 +81468,7 @@
       "mutations": [
         {
           "file": "src/app/field_menu.c",
-          "find": "CtMenuSaveLoadPlus(fieldSaveRepairPlus(fm->ldrCur),",
+          "find": "CtMenuSaveLoadPlus(fieldSaveRepairPlus(fm->menu.ldrCur),",
           "replace": "CtMenuSaveLoadPlus(fieldSram(),",
           "why": "the wrong numbers go on into the new game"
         },

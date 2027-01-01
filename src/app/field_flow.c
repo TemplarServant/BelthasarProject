@@ -104,10 +104,10 @@
 // the SPC (no command is posted) go on. The paused frames are the held ones the menus' fades use (fieldHeld).
 void fieldPauseInput(FieldMain* fm) {
   const uint8_t start = (uint8_t)(CtJoypadRawNew(fm->s7, CtJoypadPort(fm->padSerial)) & 0x01);   // $F0 as this frame's latch makes it
-  if (fm->menuPhase == MENU_PHASE_PAUSE) {
+  if (fm->menu.phase == MENU_PHASE_PAUSE) {
     if (start) {                                             // C0/190F: the same pass goes on into the loop's other legs
       fm->s7[FR_INIDISP_SHADOW] = fm->s7[FR_PAUSE_BRIGHT_SAVE];
-      fm->menuPhase = 0; fm->fieldHeld = fm->fieldHeldPre = 0;
+      fm->menu.phase = 0; fm->fieldHeld = fm->fieldHeldPre = 0;
       fm->pauseEnd = 1;                                      // C0/1913 STZ $0407: after the clock's tick of this frame (field.c)
       CtSceneSkipPadLatch(fm->f.vm);                         // (C0/0097 ran before the pause)
     } else {
@@ -119,7 +119,7 @@ void fieldPauseInput(FieldMain* fm) {
     CtSceneSyncBright(fm->f.vm);
     return;
   }
-  if (!start || fm->menuPhase || !fm->f.vm || fm->inWorld || fm->battlePhase || fm->gameOver) return;
+  if (!start || fm->menu.phase || !fm->f.vm || fm->inWorld || fm->battlePhase || fm->gameOver) return;
   if (fm->s7[FR_PAUSE_REFUSED] || !CtSceneExplore(fm->f.vm)) return;   // C0/18E0 / 18E4
   // C0/00A1 is its only call: the main loop, on a pass that reaches its head.
   const int xk = CtSceneXferFrame(fm->f.vm);
@@ -132,7 +132,7 @@ void fieldPauseInput(FieldMain* fm) {
   fm->s7[FR_PLAY_CLOCK_PAUSE] = 0xFF;
   CtSceneSyncBright(fm->f.vm);
   fieldWaitEC60(fm->s7);                                     // C0/18F4
-  fm->menuPhase = MENU_PHASE_PAUSE; fm->fieldHeld = 1;
+  fm->menu.phase = MENU_PHASE_PAUSE; fm->fieldHeld = 1;
 }
 
 // main()'s frame loop: the open of the X menu. On the field the press itself (C0/1920, the decoded new press $F6: X, or
@@ -155,27 +155,27 @@ void fieldMenuOpenInput(FieldMain* fm) {
            && fm->s7[FR_DECISION_STATE] == 0                               // $0162 == 0
            && fm->s7[0x110] == 0                               // $0110 == 0
            && !CtSceneOffMainLoop(fm->f.vm));                  // C0/00A1 runs only inside C0/0097's loop
-    if (xEdge && fm->menuPhase == 0 && getenv("CT_MENUGATE"))  // trace: every X press and the gate's inputs
+    if (xEdge && fm->menu.phase == 0 && getenv("CT_MENUGATE"))  // trace: every X press and the gate's inputs
       printf("menugate-x: f%d ow=%d offloop=%d (seq=%d shell=%d name=%d) explore=%d $0162=%02X $0110=%02X fade=%d"
              " battle=%d -> %s\n",
              fm->frameNo, fm->inWorld, fm->f.vm ? CtSceneOffMainLoop(fm->f.vm) : -1, fm->f.vm ? CtSceneSequence(fm->f.vm) : -1,
              fm->f.vm ? CtSceneLoader(fm->f.vm) : -1, fm->f.vm ? CtSceneNaming(fm->f.vm) : -1, fm->f.vm ? CtSceneExplore(fm->f.vm) : -1,
              fm->s7[FR_DECISION_STATE], fm->s7[0x110], fm->fade, fm->battlePhase,
              (!fm->battlePhase && (xFire || fm->inWorld) && !fm->gameOver && fm->menuFb && modGate && !fm->fade && !fm->pendKind) ? "OPEN" : "refused");
-    if (fm->menuPhase == 0 && !fm->battlePhase && (xFire || fm->inWorld) && !fm->gameOver && fm->menuFb && modGate
+    if (fm->menu.phase == 0 && !fm->battlePhase && (xFire || fm->inWorld) && !fm->gameOver && fm->menuFb && modGate
         && !fm->fade && !fm->pendKind) {                           // engine transfer boundary (see above)
-      fm->menuPhase = 1; fm->menuT = fm->inWorld ? 1 : fieldMenuFadeT0(fm->menuTest ? NULL : fm->f.vm, 0);
+      fm->menu.phase = 1; fm->menu.t = fm->inWorld ? 1 : fieldMenuFadeT0(fm->menuTest ? NULL : fm->f.vm, 0);
       if (fm->inWorld) CtWorldSpawnVm(fm->s7, 0xC2, 0x2EC1);   // C2/2522-2527, after the pass that stored the 5
-      fm->menuSaveHoverPanel = -1;
+      fm->menu.saveHoverPanel = -1;
       // C2/99D9 `LDA $0D88 / BNE`: the Config's cursor memory ($0D88, bit 5 of the packed $2990 as C2/9350 packs it;
       // C2/8133 unpacks it at C+15, but the ribbon's option already sets the builder's yields at the switch). Off,
       // $0411 / $0412 / $0413 / $041A are zeroed and the ribbon opens on Equip; on, they stand.
       int curMem = (fm->s7[BR_CONFIG_ATB] >> 5) & 1;
       if (!curMem) { fm->s7[MR_RIBBON_OPTION] = fm->s7[MR_EQUIP_MEMBER_ROW] = fm->s7[MR_EQUIP_MEMBER_SCROLL] = fm->s7[MR_TECH_MEMBER_SCROLL] = 0; }
-      fm->menuOpt = fm->s7[MR_RIBBON_OPTION] < 6 ? fm->s7[MR_RIBBON_OPTION] : 0;           // ribbon opens on $0411 (Equip/Status unless remembered)
-      { const char* mo = getenv("CT_MENUOPT"); if (mo) fm->menuOpt = atoi(mo); }   // test only: force the initial option
-      fm->menuScreen = 0;                                      // ...on the ribbon (C2/8076: mode-1 $0067=0)
-      fm->menuStatSlot = fm->menuStat0412 = fm->menuStatDimSlot = 0;   // (the member cursor: menuRibbonMembers, at S0)
+      fm->menu.opt = fm->s7[MR_RIBBON_OPTION] < 6 ? fm->s7[MR_RIBBON_OPTION] : 0;           // ribbon opens on $0411 (Equip/Status unless remembered)
+      { const char* mo = getenv("CT_MENUOPT"); if (mo) fm->menu.opt = atoi(mo); }   // test only: force the initial option
+      fm->menu.screen = 0;                                      // ...on the ribbon (C2/8076: mode-1 $0067=0)
+      fm->menu.statSlot = fm->menu.stat0412 = fm->menu.statDimSlot = 0;   // (the member cursor: menuRibbonMembers, at S0)
       if (!fm->inWorld) {                                  // (the overworld never writes $0407: its play clock keeps
                                                            //  ticking across the whole menu)
         // The frame's own tick first: C2/85AE runs in the NMI at this frame's head (the field's call below stands for
@@ -432,7 +432,7 @@ static int sideObjFront(FieldMain* fm, int spr, int frame, int ax, int ay, int k
 }
 void fieldWideLatchFrame(FieldMain* fm) {
   if (fm->f.vm && !fm->battleCompose) CtDrawListAskCheck(fm->seqOpen > 0 ? NULL : CtSceneMem7E(fm->f.vm), fm->frameNo);   // (a sequence has the page for its own data)
-  if (fm->menuPhase == MENU_PHASE_PAUSE) return;    // (the Start pause holds the loop: the sides' objects stand as they were)
+  if (fm->menu.phase == MENU_PHASE_PAUSE) return;    // (the Start pause holds the loop: the sides' objects stand as they were)
   g_sideObjs.n = 0; g_sideFront = 0;
   static int mods;                                 // (an option was on: turned off, the rows are not followed. A fight only stops them)
   if (hostWideW() <= CAMW && hostPicH() <= CAMH) { if (mods) objRowsReset(); mods = 0; }
@@ -526,21 +526,21 @@ void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindow
 // The exchange's visit is over. C2/8000 takes its mode in A from each caller (C0/19CC and C8 00's `LDA #05`; the overworld's
 // C2/2545-2550, by `$027C`), so nothing of a mode-5 visit -- the song task's `$0F0F`, its waits, screen $07 -- reaches the next.
 void fieldMenuExchDone(FieldMain* fm) {
-  fm->menuExchOn = 0; fm->menuExchDrawn = 0; fm->menuExch68 = 0; fm->menuExchSong = 0; fm->menuExchHold = 0; fm->menuExchTail = 0;
-  fm->menuExchWaveP = -1; fm->menuExchFig = 0; fm->menuScreen = 0;
+  fm->menu.exchOn = 0; fm->menu.exchDrawn = 0; fm->menu.exch68 = 0; fm->menu.exchSong = 0; fm->menu.exchHold = 0; fm->menu.exchTail = 0;
+  fm->menu.exchWaveP = -1; fm->menu.exchFig = 0; fm->menu.screen = 0;
 }
 
 // A menu's visit cut short by the machine's reset (C0/FF00, from any of its frames): the cold init has cleared the WRAM and the
 // boot goes on from location 0, so nothing of the visit -- the block to put back, the parked op's screen, the bag hidden by
 // C2/90FC -- may reach a later frame.
 void fieldMenuAbandon(FieldMain* fm) {
-  if (!fm->menuPhase) return;
-  if (getenv("CT_MENUSHELL")) printf("menushell: f%d the reset ends the visit (phase %d, screen %d)\n", fm->frameNo, fm->menuPhase, fm->menuScreen);
-  fm->menuPhase = 0; fm->menuT = 0; mbClose();
-  fm->menuStashOw = -1; fm->menuOwStashT = -1; fm->menuBagHidden = 0;
-  fm->menuShopOn = 0; fm->menuSavePtOn = 0; fm->menuNameOn = 0; fm->menuNameOut = 0; fm->menuLoaderOn = 0; fm->ldrRebootPend = -2;
-  fm->ldrCur = -1; fm->ldrPendSlot = -1;                 // (the save list)
-  fm->menuItemInfo = -1; fm->menuMemSlide = 0; fm->menuEqListFall = 0;   // (an item's panel, the short slides)
+  if (!fm->menu.phase) return;
+  if (getenv("CT_MENUSHELL")) printf("menushell: f%d the reset ends the visit (phase %d, screen %d)\n", fm->frameNo, fm->menu.phase, fm->menu.screen);
+  fm->menu.phase = 0; fm->menu.t = 0; mbClose();
+  fm->menu.stashOw = -1; fm->menu.owStashT = -1; fm->menu.bagHidden = 0;
+  fm->menu.shopOn = 0; fm->menu.savePtOn = 0; fm->menu.nameOn = 0; fm->menu.nameOut = 0; fm->menu.loaderOn = 0; fm->menu.ldrRebootPend = -2;
+  fm->menu.ldrCur = -1; fm->menu.ldrPendSlot = -1;                 // (the save list)
+  fm->menu.itemInfo = -1; fm->menu.memSlide = 0; fm->menu.eqListFall = 0;   // (an item's panel, the short slides)
   fieldMenuExchDone(fm);
   mSave.valid = 0;
 }
@@ -628,23 +628,23 @@ void fieldPadFrame(FieldMain* fm) {
 
 // main()'s frame loop: C0/2824's end of the field's return from the menu (C0/2842-2844). Moved out unchanged (D8).
 void fieldResumeEnd(FieldMain* fm) {
-  if (fm->fieldResume && fm->menuT >= 15) {
+  if (fm->fieldResume && fm->menu.t >= 15) {
     uint8_t* s7r = CtSceneMem7E(fm->f.vm);
-    fm->menuPhase = 0; mbClose();
+    fm->menu.phase = 0; mbClose();
     s7r[FR_PLAY_CLOCK_PAUSE] = 0;                                        // C0/2844 STZ $0407 (resume complete)
-    if (fm->menuShopOn || fm->menuSavePtOn) {                      // C0/0D33-0D39: $0117 bit6 off, $0118 bit6 on -> the
-      const char* what = fm->menuSavePtOn ? "savepoint" : "shop";
-      fm->menuShopOn = 0; fm->menuSavePtOn = 0; fm->menuScreen = 0;    //   op's next visit steps over it (C0/3774)
+    if (fm->menu.shopOn || fm->menu.savePtOn) {                      // C0/0D33-0D39: $0117 bit6 off, $0118 bit6 on -> the
+      const char* what = fm->menu.savePtOn ? "savepoint" : "shop";
+      fm->menu.shopOn = 0; fm->menu.savePtOn = 0; fm->menu.screen = 0;    //   op's next visit steps over it (C0/3774)
       CtSceneShopDone(fm->f.vm);
       if (getenv("CT_SHOPTRACE")) printf("%s: f%d closed, script resumes\n", what, fm->frameNo);
     }
-    if (fm->menuNameOn) {                                      // the same C0/0D33-0D39 handshake: the op's next visit
-      fm->menuNameOn = 0; fm->menuScreen = 0;                      //   steps over it and the script goes on
+    if (fm->menu.nameOn) {                                      // the same C0/0D33-0D39 handshake: the op's next visit
+      fm->menu.nameOn = 0; fm->menu.screen = 0;                      //   steps over it and the script goes on
       CtSceneNameDone(fm->f.vm);
       if (getenv("CT_NAMETRACE")) printf("naming: f%d closed, script resumes\n", fm->frameNo);
     }
-    if (fm->menuExchOn) {                                      // C0/19EB-19F7 (the Y path's return, `C8 00`'s too): $0117
-      if (fm->menuExchOn == 2) CtSceneShopDone(fm->f.vm);          //   bit6 -> $0118 bit6, so a parked `C8 00` steps over
+    if (fm->menu.exchOn) {                                      // C0/19EB-19F7 (the Y path's return, `C8 00`'s too): $0117
+      if (fm->menu.exchOn == 2) CtSceneShopDone(fm->f.vm);          //   bit6 -> $0118 bit6, so a parked `C8 00` steps over
       if (getenv("CT_SHOPTRACE")) printf("exchange: f%d closed, party %02X %02X %02X\n", fm->frameNo,
                                          s7r[BR_PARTY_CHAR_ID], s7r[BR_PARTY_CHAR_ID + 1], s7r[BR_PARTY_CHAR_ID + 2]);
       fieldMenuExchDone(fm);
@@ -661,7 +661,7 @@ void fieldResumeEnd(FieldMain* fm) {
 
 // main()'s frame loop: the door machine C0/0D3E ($0117 bit 4 / $015B). Moved out unchanged (D8).
 void fieldDoorFrame(FieldMain* fm) {
-  if (fm->f.vm && fm->f.sd && !fm->battlePhase && !fm->inWorld && fm->menuPhase == 0 && !fm->inLoadFade && CtSceneShop(fm->f.vm) < 0 &&
+  if (fm->f.vm && fm->f.sd && !fm->battlePhase && !fm->inWorld && fm->menu.phase == 0 && !fm->inLoadFade && CtSceneShop(fm->f.vm) < 0 &&
       fm->mlHead && !(CtSceneMem7E(fm->f.vm)[0x0117] & 0x80)) {
     fieldDoorService(fieldWram(), fm->frameNo, dbg.trigDbg != NULL);
   }
@@ -1346,26 +1346,26 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
     if (g_mbOn) mbDrain();                               // the menu NMI's C2/8663: the records the last frame queued
     mbDumpAt(fm->frameNo);                                   // CT_MENUBUF_DUMP (docs/DEBUG_SURFACE.md)
     // (Over the world map too: fieldFree ran at the hop, but the menu program is the same one, on the same s7 / glb.)
-    if (fm->menuPhase == 2) {                                  // the shell's frame count (see menuShellF)
-      fm->menuShellF++;
-      if (fm->menuShellF == fm->menuShellS0 - 1 && !fm->inWorld) fm->s7[FR_PLAY_CLOCK_PAUSE] = 0;   // C2/8073 `STZ $0407` (the overworld never set it)
+    if (fm->menu.phase == 2) {                                  // the shell's frame count (see menuShellF)
+      fm->menu.shellF++;
+      if (fm->menu.shellF == fm->menu.shellS0 - 1 && !fm->inWorld) fm->s7[FR_PLAY_CLOCK_PAUSE] = 0;   // C2/8073 `STZ $0407` (the overworld never set it)
       // C2/C32E's FC4C ($6E00-$6FFF <- $7E:4E00, the menu's BG3 rows 48-63): the ribbon's panel for tab $0411 = 3
       // (C2/9B54 -> C2/C2FF, run by C2/9A13, the ribbon's build, and C2/9A70, a move onto it), screen 4 behind it. The
       // port keeps no $7E:4E00: those words are not known (fieldRingMenuOpen).
-      if (!fm->inWorld && (fm->menuScreen == 4 || (fm->menuScreen == 0 && fm->menuOpt == 3))) fieldRingSpan(0x6E00, 0x6FFF, 0);
+      if (!fm->inWorld && (fm->menu.screen == 4 || (fm->menu.screen == 0 && fm->menu.opt == 3))) fieldRingSpan(0x6E00, 0x6FFF, 0);
     }
     // The pad latch: the menu's NMI (C2/844D JSR C2/8473), or the field's under the entry fade and the resume.
-    const int menuNmi = (fm->menuPhase == 2 && fm->menuShellF >= fm->menuShellS0) || fm->menuPhase == 4;
+    const int menuNmi = (fm->menu.phase == 2 && fm->menu.shellF >= fm->menu.shellS0) || fm->menu.phase == 4;
     // The init chain (C .. C+15) has the NMI off: no latch, and C2/807F-8083 leaves 1 in both repeat counters as it ends, so what
     // is held then repeats at the menu's first latch. (C2/940D's fill cleared $0D18 and $0D19.)
     if (menuNmi) fieldPadMenuNmi(CtWramSys(fieldWram()), fm->padSerial, fieldPad2Serial(fm->frameNo));
-    else if (fm->menuPhase != 2) fieldPadNmi(CtWramSys(fieldWram()), fm->padSerial);
-    else if (fm->menuShellF == fm->menuShellS0 - 1) {
+    else if (fm->menu.phase != 2) fieldPadNmi(CtWramSys(fieldWram()), fm->padSerial);
+    else if (fm->menu.shellF == fm->menu.shellS0 - 1) {
       fm->s7[FR_PAD_REPEAT_RELOAD] = fm->s7[FR_PAD_REPEAT_COUNT] = 1;
       fm->s7[MR_FAST_SCROLL_REQ] = fm->s7[MR_PAD_REPEAT_RATE] = 0;
     }
     // C2/8473 polls the reset on every screen. The NMI is off through the init chain (C .. C+15) and the caller's reload (phase 5).
-    if (fieldSoftReset(fm, (fm->menuPhase == 2 && fm->menuShellF < fm->menuShellS0) || fm->menuPhase == 5)) {
+    if (fieldSoftReset(fm, (fm->menu.phase == 2 && fm->menu.shellF < fm->menu.shellS0) || fm->menu.phase == 5)) {
       memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
       fieldMenuFrameEnd(fm);
       return;
@@ -1374,72 +1374,72 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
     // NMI (S0 = C+16) through the close's fade-out; C2/940D's WRAM fill zeroed it at the switch (after the RTL C0/0905
     // puts the field's byte back).
     if (menuNmi) {
-      fm->menuRngCur = (fm->menuRngCur + 1) & 0xFF;
-      fm->s7[0x0D00] = (uint8_t)fm->menuRngCur;
+      fm->menu.rngCur = (fm->menu.rngCur + 1) & 0xFF;
+      fm->s7[0x0D00] = (uint8_t)fm->menu.rngCur;
     }
     // The NMI-path clock (C2/85AE): paused by $0407 = FF through the X path's entry fade; no NMI at all through the
     // init chain (C..C+15) and through the field's reload (phase 5); live from S0 on and during the field fade-in.
-    if (!(fm->menuPhase == 2 && fm->menuShellF < fm->menuShellS0) && fm->menuPhase != 5)
+    if (!(fm->menu.phase == 2 && fm->menu.shellF < fm->menu.shellS0) && fm->menu.phase != 5)
       CtMenuClockTick(fm->s7);
     // The bag hidden while the items are confiscated ($0D7E = FF, C2/9875): the Equip and Item screens' substates C2/A11A /
     // C2/ADD0 `JSR C2/90FC` -- `$2400-$25FF -> $7E:9B96` (MVN, $200 bytes), then the ids `$2400-$24FF` zeroed (STZ / MVN
     // $FD) -- and their exits C2/A101 / C2/ADC3 (C2/9B71's dispatch by $0411) `JSR C2/9121`, the $200 bytes back. Here a frame
     // after the screen's entry (the cartridge: $67 = 2 at f67421, the clear at f67422; leg 125) and at its exit.
-    { int inBag = fm->menuPhase == 2 && (fm->menuScreen == 1 || fm->menuScreen == 2);
-      if (inBag && !fm->menuBagHidden && fm->s7[MR_BAG_CONFISCATED]) {
-        memcpy(fm->s7 + 0x9B96, fm->s7 + 0x2400, 0x200); memset(fm->s7 + 0x2400, 0, 0x100); fm->menuBagHidden = 1;
-      } else if (!inBag && fm->menuBagHidden) { memcpy(fm->s7 + 0x2400, fm->s7 + 0x9B96, 0x200); fm->menuBagHidden = 0; } }
+    { int inBag = fm->menu.phase == 2 && (fm->menu.screen == 1 || fm->menu.screen == 2);
+      if (inBag && !fm->menu.bagHidden && fm->s7[MR_BAG_CONFISCATED]) {
+        memcpy(fm->s7 + 0x9B96, fm->s7 + 0x2400, 0x200); memset(fm->s7 + 0x2400, 0, 0x100); fm->menu.bagHidden = 1;
+      } else if (!inBag && fm->menu.bagHidden) { memcpy(fm->s7 + 0x2400, fm->s7 + 0x9B96, 0x200); fm->menu.bagHidden = 0; } }
     // The exchange's BG3 wave task (C2/CECE -> FF/F716): every second frame from P, through the close's fade and its
     // `$2141` wait, until the `11` post's JSLs hold the CPU (no step on the frame the close posts `11`). The task is the
     // menu's: after C2/82B2's RTL nothing steps it, and `$0D0C` / `$0D0E` / `$0F10` / `$0F11` are the caller's again
     // (C0/0905's restore). Measured on playthrough leg 156: menu2_form_screen.md.
-    if (fm->menuExchOn && (fm->menuPhase == 2 || fm->menuPhase == 4) && fm->menuExchWaveP >= 0 && fm->frameNo > fm->menuExchWaveP && !((fm->frameNo - fm->menuExchWaveP) & 1) &&
-        fm->menuExchSong != 2 && !fm->menuExchHold &&
-        !(fm->menuPhase == 4 && fm->menuBri <= 0 && fm->menuExchSong == 1 && !menuExchBusy())) {
+    if (fm->menu.exchOn && (fm->menu.phase == 2 || fm->menu.phase == 4) && fm->menu.exchWaveP >= 0 && fm->frameNo > fm->menu.exchWaveP && !((fm->frameNo - fm->menu.exchWaveP) & 1) &&
+        fm->menu.exchSong != 2 && !fm->menu.exchHold &&
+        !(fm->menu.phase == 4 && fm->menu.bri <= 0 && fm->menu.exchSong == 1 && !menuExchBusy())) {
       long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
       CtMenuExchWaveTick(fm->s7, rom, rl);
     }
-    if (fm->menuPhase == 1) {                                  // entry fade: 15 frames, 1 step/frame (C0/1949)
+    if (fm->menu.phase == 1) {                                  // entry fade: 15 frames, 1 step/frame (C0/1949)
       // menuT = k on the frame of the k-th `DEC $19` ($0119 = 15 - k): the X path's first DEC is the edge frame itself
       // (C0/193E), the shop's the next main-loop iteration (C0/0C76 -> C0/0CCE). The frame's picture is $0119 = 15 - k;
       // the switch C (C0/1958 force blank + `JSL $C2:8000`) is the frame after the 15th DEC, k = 16 (menu_shell_timing.md
       // sec. 4.1/4.2).
-      fm->menuT++;
+      fm->menu.t++;
       // ...and the fade's own frame work: the X path's iteration is `DEC $19 / JSL FD/C2C1 / JSR C0/EC60` (C0/1949-1953,
       // $0153 flips), the shop's `DEC $19 / JSR C0/881E / JSL FD/FFF7 / JSR C0/EC60` (C0/0CD4-0CE5, the colour records
       // tick), and under both the field's IRQ steps the tiles. Only the switch's frame comes here on the field (the
       // fade's own frames, the edge's included, are fieldEntry's).
-      if (fm->f.vm && fm->menuT >= 1 && fm->menuT <= 15) {
+      if (fm->f.vm && fm->menu.t >= 1 && fm->menu.t <= 15) {
         if (!MENU_VIA_C8()) CtHdmaTableBuild(fm->s7);
         else fieldColourRecords(fm->s7);
         fieldPicIrq(fm->f.sd, fm->s7, fm->frameNo, FIELD_IRQ_ROOM);
         // ...ending in `JSR C0/EC60` (C0/1953 / C0/0CE5): the idle counter $0158 counts the fade's frames.
         if (!fm->inWorld) fieldWaitEC60(fm->s7);
       }
-      int bri = 15 - fm->menuT; if (bri > 15) bri = 15; if (bri < 0) bri = 0;
+      int bri = 15 - fm->menu.t; if (bri > 15) bri = 15; if (bri < 0) bri = 0;
       // ...and the byte itself: C0/1949 / C0/0CD4 / C0/19B2 `DEC $19`. The field is halted under the fade, so nothing
       // reads it before the resume's C0/2829 puts it back up.
-      if (fm->f.vm && !fm->inWorld && fm->menuT >= 1) { fm->s7[FR_INIDISP_SHADOW] = (uint8_t)bri; CtSceneSyncBright(fm->f.vm); }
+      if (fm->f.vm && !fm->inWorld && fm->menu.t >= 1) { fm->s7[FR_INIDISP_SHADOW] = (uint8_t)bri; CtSceneSyncBright(fm->f.vm); }
       g_frameScreen = (CtFrameScreen){ .level = bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = bri };   // (the frame's screen part)
       for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFb[i] * g_frameScreen.level / 15);
-      if (fm->menuT >= 16) {
+      if (fm->menu.t >= 16) {
         fieldMenuOpenFrame(fm);   // the menu open after its 16 frames (moved out of main() unchanged, D8)
       }
-    } else if (fm->menuPhase == 2 && fm->menuShellF <= fm->menuShellP) {
+    } else if (fm->menu.phase == 2 && fm->menu.shellF <= fm->menu.shellP) {
       fieldMenuFrame(fm);   // the menu's frame (phase 2) (moved out of main() unchanged, D8)
-    } else if (fm->menuPhase == 2) {                           // the mode-1 main screen (module-owned frame)
+    } else if (fm->menu.phase == 2) {                           // the mode-1 main screen (module-owned frame)
       fieldMenuShellFrame(fm);
-    } else if (fm->menuPhase == 4) {
+    } else if (fm->menu.phase == 4) {
       fieldMenuCloseFrame(fm);   // the menu's phase 4 (moved out of main() unchanged, D8)
-    } else if (fm->menuPhase == 5) {                           // the reload: black, NMI off, no input, no clock
+    } else if (fm->menu.phase == 5) {                           // the reload: black, NMI off, no input, no clock
       memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
       // The cartridge's clock (the HARNESS mode, CT_LITTAPE; never the game's), as a location load's black takes it
       // (fade == 3, above): a reload whose own count ends within three frames of the cartridge's first lit frame ends on it.
       if (!fm->inWorld) { int L = fieldLitTapeNext(fm->frameNo);
-        if (L >= 0) { int want = L - fm->frameNo, left = fm->menuReloadW - fm->menuReloadT;
-          if (want >= 1 && want - left <= 3 && left - want <= 3) fm->menuReloadW = fm->menuReloadT + want; } }
-      if (++fm->menuReloadT >= fm->menuReloadW || hostSyncFree()) {   // (free: no reload black)   // C0/2824's first INC is the next frame's
-        fm->menuPhase = 3; fm->menuT = 0;
+        if (L >= 0) { int want = L - fm->frameNo, left = fm->menu.reloadW - fm->menu.reloadT;
+          if (want >= 1 && want - left <= 3 && left - want <= 3) fm->menu.reloadW = fm->menu.reloadT + want; } }
+      if (++fm->menu.reloadT >= fm->menu.reloadW || hostSyncFree()) {   // (free: no reload black)   // C0/2824's first INC is the next frame's
+        fm->menu.phase = 3; fm->menu.t = 0;
         // C0/286C's tail, `28A1 JSR C0/0B28 / 28A4 JSR C0/EC60`: C0/0B28's `JSL FD/C124 / JSL FD/C2C1 / JSL FD/C1EE`
         // builds the tables once more with $0119 still 00 (the wave's phase steps, the set bit flips; MEASURED, leg 55:
         // the cartridge's FD/C2C1 at f2983 line 24, $1DFB 00 -> 01) before its vblank wait, and the reload's last wait
@@ -1447,34 +1447,34 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
         if (fm->f.vm && !fm->inWorld) { CtHdmaTableBuild(fm->s7); fieldWaitEC60(fm->s7); }
       }
     } else {                                               // resume fade-in (C0/2824: 15 frames, field
-      fm->menuT++;                                             // still frozen - synchronous EC60 loop)
-      if (fm->f.vm && fm->menuT >= 1 && fm->menuT <= 15) {              // C0/2829-2839: INC $19, C0/881E, C0/00DE = `JSL FD/C2C1 /
+      fm->menu.t++;                                             // still frozen - synchronous EC60 loop)
+      if (fm->f.vm && fm->menu.t >= 1 && fm->menu.t <= 15) {              // C0/2829-2839: INC $19, C0/881E, C0/00DE = `JSL FD/C2C1 /
         CtHdmaTableBuild(fm->s7);                              //   JSL FD/FFF7`, then the NMI wait -- and the IRQ's tiles
         fieldColourRecords(fm->s7);
         fieldPicIrq(fm->f.sd, fm->s7, fm->frameNo, FIELD_IRQ_ROOM);
         if (!fm->inWorld) fieldWaitEC60(fm->s7);                   // C0/2839 JSR C0/EC60: the idle counter counts the resume too
       }
-      int bri = fm->menuT; if (bri > 15) bri = 15;
+      int bri = fm->menu.t; if (bri > 15) bri = 15;
       // C0/2829 INC $19 (01 .. 0F over the resume); the byte is the scene's brightness (as fieldResume's).
       if (fm->f.vm && !fm->inWorld) { fm->s7[FR_INIDISP_SHADOW] = (uint8_t)bri; CtSceneSyncBright(fm->f.vm); }
       g_frameScreen = (CtFrameScreen){ .level = bri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = bri };   // (the frame's screen part)
       for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFb[i] * g_frameScreen.level / 15);
-      if (fm->menuT >= 15) {
-        fm->menuPhase = 0; mbClose();                          // (the menu buffers' model ends with the visit)
+      if (fm->menu.t >= 15) {
+        fm->menu.phase = 0; mbClose();                          // (the menu buffers' model ends with the visit)
         fm->s7[FR_PLAY_CLOCK_PAUSE] = 0;                                     // C0/2844 STZ $0407 (resume complete)
-        if (fm->menuShopOn || fm->menuSavePtOn) {                  // C0/0D33-0D39: $0117 bit6 off, $0118 bit6 on -> the
-          const char* what = fm->menuSavePtOn ? "savepoint" : "shop";
-          fm->menuShopOn = 0; fm->menuSavePtOn = 0; fm->menuScreen = 0;   //   op's next visit steps over it (C0/3774)
+        if (fm->menu.shopOn || fm->menu.savePtOn) {                  // C0/0D33-0D39: $0117 bit6 off, $0118 bit6 on -> the
+          const char* what = fm->menu.savePtOn ? "savepoint" : "shop";
+          fm->menu.shopOn = 0; fm->menu.savePtOn = 0; fm->menu.screen = 0;   //   op's next visit steps over it (C0/3774)
           if (fm->f.vm) CtSceneShopDone(fm->f.vm);
           if (getenv("CT_SHOPTRACE")) printf("%s: f%d closed, script resumes\n", what, fm->frameNo);
         }
-        if (fm->menuNameOn) {                                  // the same C0/0D33-0D39 handshake: the op's next visit
-          fm->menuNameOn = 0; fm->menuScreen = 0;                  //   steps over it and the script goes on
+        if (fm->menu.nameOn) {                                  // the same C0/0D33-0D39 handshake: the op's next visit
+          fm->menu.nameOn = 0; fm->menu.screen = 0;                  //   steps over it and the script goes on
           if (fm->f.vm) CtSceneNameDone(fm->f.vm);
           if (getenv("CT_NAMETRACE")) printf("naming: f%d closed, script resumes\n", fm->frameNo);
         }
-        if (fm->menuExchOn) {                                  // C0/19EB-19F7 (the Y path's return, `C8 00`'s too): $0117
-          if (fm->menuExchOn == 2 && fm->f.vm) CtSceneShopDone(fm->f.vm);   //   bit6 -> $0118 bit6, so a parked `C8 00` steps over
+        if (fm->menu.exchOn) {                                  // C0/19EB-19F7 (the Y path's return, `C8 00`'s too): $0117
+          if (fm->menu.exchOn == 2 && fm->f.vm) CtSceneShopDone(fm->f.vm);   //   bit6 -> $0118 bit6, so a parked `C8 00` steps over
           if (getenv("CT_SHOPTRACE")) printf("exchange: f%d closed, party %02X %02X %02X\n", fm->frameNo,
                                              fm->s7[BR_PARTY_CHAR_ID], fm->s7[BR_PARTY_CHAR_ID + 1], fm->s7[BR_PARTY_CHAR_ID + 2]);
           fieldMenuExchDone(fm);
@@ -1498,19 +1498,19 @@ static void fieldMenuFrameEnd(FieldMain* fm) {
     if (!fm->selftest && !g_noPace) hostPace();
     fieldByteWatch(fm->frameNo); fm->frameNo++; g_sndTraceFrame = g_ctAudioTraceFrame = fm->frameNo;
     if (fm->selftest && fm->frameNo >= fm->selftestFrames) {           // safety: a stuck menu must not spin forever
-      if (fm->menuTest) printf("menutest: FAIL (timeout in menuPhase %d)\n", fm->menuPhase);
+      if (fm->menuTest) printf("menutest: FAIL (timeout in menuPhase %d)\n", fm->menu.phase);
       // --selftest <out.raw>: the frame just presented, as the field path's end-of-run dump would write it (that
       // dump is below the `continue`). A drive that ends on a shell screen (e.g. the boot Load list, screen $0E)
       // lands here. (--menutest's <out.raw> is its own: the menu frame at menuT 20.)
       if (fm->shot && !fm->menuTest) { FILE* fp = fopen(fm->shot, "wb"); if (fp) { uint32_t w = CAMW, h = CAMH; fwrite(&w, 4, 1, fp); fwrite(&h, 4, 1, fp); fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); } }
-      if (fm->menuNameOn && getenv("CT_MENUSFX_COUNT")) {      // screen $0D's tallies (the field path's summary is not
+      if (fm->menu.nameOn && getenv("CT_MENUSFX_COUNT")) {      // screen $0D's tallies (the field path's summary is not
         printf("menusfx-count: %d post(s) from %d row change(s)\n", g_menuSfxPosts, g_menuSfxMoves);   // reached)
         if (g_nameSfxSeen) {
           printf("namesfx-count: %d post(s) from %d event(s), %d silent\n",
                  g_nameSfxPosts, g_nameSfxEvents, g_nameSfxSilent);
           // a reject does not close the screen (C2/E231 BNE ->E22B RTS): its other half is the screen still up
-          if (fm->menuPhase == 2) {
-            const uint8_t* nr = fm->s7 + BR_CHAR_NAME + (fm->menuNameId & 7) * 6;
+          if (fm->menu.phase == 2) {
+            const uint8_t* nr = fm->s7 + BR_CHAR_NAME + (fm->menu.nameId & 7) * 6;
             printf("namesfx-open: screen STILL OPEN at the last frame, record %02X%02X%02X%02X%02X%02X\n",
                    nr[0], nr[1], nr[2], nr[3], nr[4], nr[5]);
           }

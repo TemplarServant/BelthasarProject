@@ -70,13 +70,13 @@ void fieldAudioFrame(FieldMain* fm, Field* fq) {
   // (C2/EB03, C2/EB1A) and a throttled one (C2/EB0E BNE) ships nothing. audio_commands.md.
   // The menu block's two waits on the overworld (C2/252F, C2/257F `LDX #0011 / JSR C2/0454`) are that same loop: a look
   // after each of their 17 NMIs, menuT 2..18 here (the pass before this frame's was the wait's 1..17).
-  const int owMenuWait = fm->inWorld && (fm->menuPhase == 1 || fm->menuPhase == 3) && fm->menuT >= 2 && fm->menuT <= 0x12;
+  const int owMenuWait = fm->inWorld && (fm->menu.phase == 1 || fm->menu.phase == 3) && fm->menu.t >= 2 && fm->menu.t <= 0x12;
   fm->ow.mainBusy = fm->ow.mainStall > 0;
-  if (!fm->gwN && (!fm->menuPhase || owMenuWait))
+  if (!fm->gwN && (!fm->menu.phase || owMenuWait))
   { uint8_t* mm = CtWramSys(fieldWram());
     int gated = fm->inWorld;
     // (the NMI that ended with a 5 or a 9 in `$027C`: C2/23CF goes to C2/251E, past C2/23EF's look)
-    if (gated && !fm->menuPhase && (mm[MR_WORLD_LOOP_STATE] == 5 || mm[MR_WORLD_LOOP_STATE] == 9)) gated = 2;
+    if (gated && !fm->menu.phase && (mm[MR_WORLD_LOOP_STATE] == 5 || mm[MR_WORLD_LOOP_STATE] == 9)) gated = 2;
     // the main loop's C2/0454 does not run while the world's NMI is held in its pass's JSL (owPassHold / owPassResume)
     if (gated && (fm->ow.passHold > 0 || fm->ow.passResume)) gated = 2;
     // ...nor while the main loop is still inside an earlier post's JSL (owMainStall), nor in its state 3, whose
@@ -123,7 +123,7 @@ void fieldAudioFrame(FieldMain* fm, Field* fq) {
       uint8_t* rw = CtWramSys(fieldWram());
       int rf = rw && (rw[FR_TRANSFER_REQ] & 0x80) && !fm->inWorld && fq->vm && !fm->gwPhase;
       int fb = rf ? rw[FR_INIDISP_SHADOW] : fm->fadeBri - FADE_STEP;
-      if (fm->menuPhase == MENU_PHASE_PAUSE) fb = 1;            // (C0/18D9's pause halves $0119 and holds the drain: no commit)
+      if (fm->menu.phase == MENU_PHASE_PAUSE) fb = 1;            // (C0/18D9's pause halves $0119 and holds the drain: no commit)
       int owLoad = g_owExitPosted && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 3;
       int stLoad = g_stageRebootLoad && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 1;
       int dfLoad = g_dfRebootLoad && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 1;

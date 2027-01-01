@@ -641,8 +641,8 @@ void fieldLoadPostsFrame(FieldMain* fm) {
 
 // main()'s frame loop: the loader's C8 arm (reboot / load). Moved out unchanged (D8).
 void fieldLoaderFrame(FieldMain* fm) {
-  if (fm->ldrRebootPend != -2 && fm->ldrArg >= 0 && !fm->ldrDone) {
-    if (fm->ldrRebootPend == -3) {
+  if (fm->menu.ldrRebootPend != -2 && fm->ldrArg >= 0 && !fm->menu.ldrDone) {
+    if (fm->menu.ldrRebootPend == -3) {
       // C2/8000 with A = 0 on a blank cart (the arm above): the wipe, $7F0061 = 1, $30:7FE2/7FE1 = 0, then
       // C2/832F; the shell never opens.
       uint8_t* w = CtWramSys(fieldWram());
@@ -654,11 +654,11 @@ void fieldLoaderFrame(FieldMain* fm) {
       w[0x10000 + 0x61] = 1;
       { uint8_t* sr = fieldSram(); sr[SR_GAME_FINISHED] = 0; sr[SR_NEXT_FILE_ID] = 0; }
       if (fm->selftest) printf("loader: blank cart -> C2/956E wipe, $7F0061=1, reboot (C2/832F)\n");
-      fm->ldrRebootPend = -1;
+      fm->menu.ldrRebootPend = -1;
     }
-    fm->rebootReq = 1; fm->rebootLoaded = fm->ldrRebootPend; fm->ldrRebootPend = -2;
-    fm->ldrDone = 1; fm->ldrCur = -1;
-  } else if (fm->ldrArg < 0) fm->ldrDone = 0;                     // the shell closed -> re-arm for the next one
+    fm->rebootReq = 1; fm->rebootLoaded = fm->menu.ldrRebootPend; fm->menu.ldrRebootPend = -2;
+    fm->menu.ldrDone = 1; fm->menu.ldrCur = -1;
+  } else if (fm->ldrArg < 0) fm->menu.ldrDone = 0;                     // the shell closed -> re-arm for the next one
 }
 
 // The BG3 caption plane's part (frame.h CtFrameCaption): field_caption_plane.md.
