@@ -395,6 +395,8 @@ static void ctAnimTemplate(uint8_t* r, const uint8_t* rom, int romLen, int idx,
                            int rec, int recBank, int pieces, int recOff, int e8Test, int jumpAt) {
   ctAnimTemplateTo(r, rom, romLen, idx, rec, recBank, pieces, recOff, e8Test, jumpAt, B7_OBJ_PIECES_STAGED, 1);
 }
+// `dst` = where the record set goes, at its +2: $7F:4802 + $1700,X for the drain's template (CD47..), $7F:4BC2 for the
+// live records C0/CB0A's arms rebuild (CDF0..); `track` = whether the port's "shown template" trackers follow it.
 void ctAnimTemplateTo(uint8_t* r, const uint8_t* rom, int romLen, int idx, int rec, int recBank, int pieces,
                              int recOff, int e8Test, int jumpAt, int dst, int track) {
   if (track && idx >= 0 && idx < 0x80 && !(idx & 1)) g_ctAnimShown[idx >> 1] = r[FV_OBJ_FRAME + idx];   // (THE TEMPLATE'S FRAME)
@@ -554,6 +556,10 @@ int CtAnimDrainVisit(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   }
 }
 
+// ---- C0/B701 (the release) and C0/CA76 (the FIFO drain) ----
+// With the enqueue (C0/C98A, from C0/00D3's A810) and the visit (C0/CAD9, from C0/00D6) they close the arena's
+// lifecycle within one frame; the free is the draw pass's (C0/00DB -> B271 -> B309 -> B701, the only caller of
+// E9E2 / E9FF / EA1F). anim_drain_cad9.md.
 int CtAnimRelease(uint8_t* r, int idx) {
   // C0/B701, called only by C0/B309 (B30C BCC = the draw gate: SEC = no OAM this frame). T = (class & 3) + 1 slots;
   // ($1B00,X & $7F) < T: bit 7 set -> the reposition emitter, CLC, else SEC; otherwise the instantiate emitter, free T
@@ -576,15 +582,6 @@ int CtAnimRelease(uint8_t* r, int idx) {
   return 0;                                                // B72C / B751 / B778 CLC
 }
 
-// ---- C0/B271: the draw pass, ported for the arena lifecycle ----
-// Ported: the per-group cursor init (B271-B2A3), the bucket walk (B2A5-B2C2), the B701 gate (C0/B309), stage 2's
-// cursor bookkeeping (B341 / B397 / B3BB) and the hide-the-stale-tail loops (B2C4-B306). `unresolved` (may be NULL)
-// counts objects whose B701 gate could not be decided. oam.md.
-int gCtDrawSkipped;   // objects the B701 gate refused (SEC) on the last pass -- see --sweepdraw
-// Cumulative trips of the draw walk's non-convergence guard, reported by Belthasar's worldtest so the guard cannot
-// hide a corrupted list.
-int gCtDrawRunaway;
-int gCtDrawClsMask;   // bitmask of the sprite classes that reached the draw list, i.e. the classes whose OAM bytes
 
 int CtAnimDrainPass(uint8_t* r, const uint8_t* rom, int romLen, int scanline) {
   // C0/CA76. Pops the FIFO head into $6D and calls C0/CAD9 until the queue empties or the raster

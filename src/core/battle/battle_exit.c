@@ -206,6 +206,10 @@ int battleExitFbe5Tick(CtBattleHost* h) {
   h->fleeStage = 2; h->fleeExitT = 5; h->exitCd0c = 0;            // e == 5: CD/03B4's first frame (CF/FCCF's)
   return battleFleeStageTick(h);
 }
+// The stage machine: one frame of C1/81EC-821E's blocked main loop. The defeat sequence C1/813F-8164 blocks like the
+// flee's (the frame service and the ladder copier run, the turn machinery does not): `$7F01EC = 1`, C1/B7F2, `$A10E =
+// 1` on the check's frame D; eight C1/106E idle ticks (D+1 .. D+16); C1/354D and the copier C1/35DD, 64 frames (D+17
+// .. D+81); JMP C1/8423. battle_defeat_flow.md.
 int battleDefeatStageTick(CtBattleHost* h) {
   uint8_t* s = h->mem;
   int t = h->defeatT++;

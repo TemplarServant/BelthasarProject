@@ -43,6 +43,9 @@ int battleSfxPost(CtBattleHost* h, uint8_t cmd, uint8_t id, uint8_t pan) {
   }
   return 1;
 }
+// The post made by the ACTION SCRIPT's sound ops (78-7D, C1/619E / 61C1 / 61EB / 61F5): the ROM runs them
+// after the menu pass C1/10FA and its blip C1/1B55, so on an action's frames they wait here for the pass
+// (battleTickBody, the `wasFrozen` branch). audio_commands.md.
 static struct { uint8_t cmd, id, pan, nopan; } gScriptSfxQ[8];
 int gScriptSfxN, gScriptSfxDefer;
 int battleSfxPostScript(CtBattleHost* h, uint8_t cmd, uint8_t id, uint8_t pan) {

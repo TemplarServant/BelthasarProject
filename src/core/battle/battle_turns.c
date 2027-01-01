@@ -155,20 +155,6 @@ void battleAtbLoad(uint8_t* s, int x) {
   if (x < 3) { s[BR_ATB_GAUGE_TIMER + x] = (uint8_t)v; s[BR_ATB_BAR_MAX + x] = (uint8_t)v; }
 }
 
-// ============================================================================
-// Enemy AI interpreter (battle_interp_verify.md T1, part 2 P2.A). Pointer table CC/8B08[id*2] -> two
-// $FF-delimited blocks (block 1 autonomous, block 2 when hit) -> alternating $FE-delimited sections
-// (4-byte condition list / action list); the first satisfied condition wins and a persistent per-section
-// cursor walks its action list, advancing by FD/BA4A[op] (ROM_AI_ACTION_LEN). The cursor skips move-only ops
-// (op 00 -> C1/9810 arms $5E0D/$5E15 movement) until it lands on a substantive op (01 attack, 02 tech,
-// 0F message, 10 revive), which is this turn's action, then advances past it (wrapping at $FE). Not derived:
-// leading op 0x0A (Hetake block 2, C1/9978 = RTS), traced and skipped in battleOpenAction. Every byte is read
-// from the loaded ROM at interpret time.
-long aiFlat(int ptr16) { return 0x0C0000L | (ptr16 & 0xFFFF); }   // a decoded pointer value is
-
-#undef AIFAIL
-#undef AICOMMIT
-
 // ---- PC ready queue, the ROM's fixed-slot model (C1/0560, C1/1224): $A6D9[k] = seat k when enqueued, else 0xFF;
 // $A6DD = the head cursor ($95D5 = $A6D9[$A6DD]); $A6DE = the pending count. battle_hud_render.md addendum 3 sec. C/F,
 // addendum 4 sec. G. The boot's CC/E30B-E336 (A = FF) fills the slots, $A6DD, $A6DF and $A6E0; $A6DE is CF/FB92's 00.
@@ -240,10 +226,6 @@ void battleNav(CtBattleHost* h, int seat, int upE, int dnE, int upH, int dnH) {
   } else         { h->navDir = 0; h->navRepeat = 0; }
 }
 
-// ---- PC death: scheduling cleanup. A dead combatant (block+0x1D bit 7, C1/ED04) leaves the PC ready queue:
-// every dead and enqueued seat goes through battleQueueRemove, which also moves the cursor off a dead head.
-// His timer already stops (the battleAlive gate in step C). Note: this rule is extrapolated from $95D5 = queue
-// head and the per-seat $A6D9 array (battle_loop.md S5); no oracle death frame pins it. ----
 // C1/8570-8585: every seat's command record that is queued (`$93EE,X` bit 7: 81 from the ready moment, C1/8562 + C1/1B2B)
 // goes into the pending latch `$B188,X`. The handler's tail (C1/860D) and an enemy entry (C1/84EC) read the latch.
 // battle_menu_pass.md sec. 7.
@@ -259,6 +241,10 @@ void battleTurnReturn85D1(CtBattleHost* h, int seat) {
   s[BR_CMD_PENDING + seat] = 0; s[BR_CMD_RECORD + seat * 7] = 0;
   if (seat == 2) battleDisabledSweep883D(h);
 }
+// ---- PC death: scheduling cleanup. A dead combatant (block+0x1D bit 7, C1/ED04) leaves the PC ready queue:
+// every dead and enqueued seat goes through battleQueueRemove, which also moves the cursor off a dead head.
+// His timer already stops (the battleAlive gate in step C). Note: this rule is extrapolated from $95D5 = queue
+// head and the per-seat $A6D9 array (battle_loop.md S5); no oracle death frame pins it. ----
 void battleRemoveDead(CtBattleHost* h) {
   uint8_t* s = h->mem;
   for (int seat = 0; seat < 3; seat++) {

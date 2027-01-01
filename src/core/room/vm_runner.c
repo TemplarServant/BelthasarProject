@@ -467,7 +467,6 @@ int CtFieldRunner(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   r[FV_OBJ_IP + idx] = (uint8_t)ip; r[FV_OBJ_IP + 1 + idx] = (uint8_t)(ip >> 8);   // write the IP back
   return trapped;
 }
-                      // a lockstep check can compare
 // The state the movers, the animations and the sound ops keep outside the WRAM, as one block (ct_vm_ahead.c CtSceneHdmaAheadFrame: the next pass run on a copy of the WRAM
 // puts it back afterwards). save = 1 copies it into buf, 0 copies buf back; returns the block's size (buf NULL: the size only).
 size_t CtVmMoveStatics(uint8_t* buf, int save) {

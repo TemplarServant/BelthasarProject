@@ -3,7 +3,7 @@ r"""How many field-script opcodes the graded runner and the live VM run through 
 
     python tools/vm_shared_census.py [--list]
 
-`src/core/room/move.c`'s CtFieldRunnerOne is the runner `ct.exe --sweepops` micro-executes against the ROM; the game runs
+`src/core/room/vm_runner.c`'s CtFieldRunnerOne is the runner `ct.exe --sweepops` micro-executes against the ROM; the game runs
 `src/core/room/ct_vm.c`'s step() and its init pass. An opcode is SHARED when its arm in CtFieldRunnerOne is a call to a
 `CtVm...` body that ct_vm.c calls too (then what is graded is what runs); otherwise the live VM has its own arm
 (or none) and the count is PRIVATE. Read from the two sources, no build needed. Prints
@@ -34,7 +34,7 @@ def body_of(src, head):
 
 
 def main():
-    mv = src_tree.numbered(open(os.path.join(ROOT, src_tree.find('move.c'))).read())
+    mv = src_tree.numbered(open(os.path.join(ROOT, src_tree.find('vm_runner.c'))).read())
     # the live VM is ct_vm.c and the ct_vm_*.c files split out of it (D8)
     vm = ''.join(open(os.path.join(ROOT, f)).read() for f in [src_tree.find('ct_vm.c')] +
                  [f for f in src_tree.files(ROOT, ('.c',)) if os.path.basename(f).startswith('ct_vm_')])

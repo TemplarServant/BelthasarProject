@@ -4,17 +4,14 @@
 #include <stdlib.h>
 #include "battle_core_priv.h"
 
-// The death-sound countdown (CD/0043's tail). CD/0052: `$99D2` in {0,2} -> CD/0083; CD/005B: `$2A21` bit 4 -> CD/0093;
-// CD/0062: `$A08C,X` set -> the dissolve, #40 via CD/0E05; CD/0083: `$A01D,X` bit 0 -> #38 via CD/0E05; CD/0093, the
-// plain death: id #95, pan `$1D0C,X` (CD/3B71). battle_boss_death_0e05.md.
-// CF/FE2D-FE33, per dying combatant with `$9FF7,X` clear: `INC $A0A8,X / STZ $AEB0,X / STZ $98A4,X` -- the corpse's
-// segment flag ($98A7 + slot), so the stepper CF/F978 never moves it again.
 // C1/AC5E-AC73 (the death scan's head, C1/881C): with `$AEB2` set, each enemy slot whose death byte `$AEB3,X` is set
 // gets `$AE85,X := 1`, the "killed" list FD/AAB0 hands to the field. Idempotent. battle_death_dissolve_order.md.
 void battleKilledLatchAC5E(uint8_t* s) {
   if (!s[BR_DEATH_SCAN_REQ]) return;                                        // AC5E LDA $AEB2 / BEQ AC81
   for (int x = 0; x < 8; x++) if (s[BR_DYING_MARK + 3 + x]) s[BR_DEATH_LATCHED + 3 + x] = 1;   // AC63-AC73
 }
+// CF/FE2D-FE33, per dying combatant with `$9FF7,X` clear: `INC $A0A8,X / STZ $AEB0,X / STZ $98A4,X` -- the corpse's
+// segment flag ($98A7 + slot), so the stepper CF/F978 never moves it again.
 void battleDeathScanStores(CtBattleHost* h, int cmb) {
   uint8_t* s = h->mem;
   battleKilledLatchAC5E(s);                                      // C1/AC5E ran before CF/FE20's loop
@@ -41,6 +38,9 @@ void battleDeathPalCopy(CtBattleHost* h, int slot) {
   h->deathPal[cmb] = 1;
   for (int x = 0; x < 0x18; x++) s[BR_CGRAM_LIVE + 386 + x] = s[BR_CGRAM_BASE + 386 + x] = s[BR_CGRAM_LIVE + 258 + y + x];   // CF/FE61-FE72
 }
+// The death-sound countdown (CD/0043's tail). CD/0052: `$99D2` in {0,2} -> CD/0083; CD/005B: `$2A21` bit 4 -> CD/0093;
+// CD/0062: `$A08C,X` set -> the dissolve, #40 via CD/0E05; CD/0083: `$A01D,X` bit 0 -> #38 via CD/0E05; CD/0093, the
+// plain death: id #95, pan `$1D0C,X` (CD/3B71). battle_boss_death_0e05.md.
 void battleDeathSfxTick(CtBattleHost* h) {
   uint8_t* s = h->mem;
   for (int slot = 0; slot < 8; slot++) {

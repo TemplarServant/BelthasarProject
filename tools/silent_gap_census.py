@@ -194,7 +194,7 @@ def field(rom, use):
                 use['screen mode', b[a + 1]].append('loc %03X @%04X' % (locs[si][0], a))
         for a in init:
             use['init op', b[a]].append('loc %03X @%04X' % (locs[si][0], a))
-    vm = source('ct_vm*.c', 'move.c')
+    vm = source('ct_vm*.c', 'vm_*.c', 'room_caption.c', 'move.c')
     has = {'field op': dispatched(vm, 'step', 'op') | dispatched(vm, 'applyEffect', 'op'),
            'init op': dispatched(vm, 'runFunc', 'op')}
     real = {k: {o for o in range(256) if handler[o] != STUB} for k in has}
@@ -407,12 +407,13 @@ def fight(rom, use):
                 todo.append(p + 2 - x[0])
             if op != 0x92:
                 todo.append(p + flen.get(op, 2))
-    ai, anim = source('battle_ai.c'), source('battle_script.c')
+    ai, anim = source('battle_ai.c'), source('battle_script*.c')
     guard = r'case 0x05:[^}]*?c->unported'         # turn op 05 (C1/9B48) has a label that only raises the flag
     turn = body_of(ai, 'aiTurnOp')
     has = {'AI condition': dispatched(ai, 'aiCond', 'op'),
            'AI action': dispatched(ai, 'aiTurnOp', 'op') - ({5} if re.search(guard, turn) else set()),
-           'anim op': dispatched(anim, 'battleAscOp', 'op') | dispatched(anim, 'battleAscTrack', 'op') | ends,
+           'anim op': set().union(*(dispatched(anim, 'battleAscOp' + f, 'op') for f in ('Travel', 'Curve', 'Aim', 'Pose', 'Look', 'Flow'))) |
+                      dispatched(anim, 'battleAscTrack', 'op') | ends,
            'effect op': dispatched(source('battle_fx_ops.c'), 'battleFleeProgOp', 'op') | {0xFF}}
     real = {'AI condition': set(range(0x29)), 'AI action': set(range(0x17)),
             'anim op': {op for op in range(0xDB) if lengths[op] > 0}, 'effect op': set(range(0x80, 0xFA))}

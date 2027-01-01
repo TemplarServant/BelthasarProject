@@ -29,9 +29,16 @@ import src_tree
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+FAMILIES = ('Travel', 'Curve', 'Aim', 'Pose', 'Look', 'Flow')
+
+
 def handled_ops():
-    src = src_tree.numbered(open(os.path.join(ROOT, src_tree.find('battle_script.c')), encoding='utf-8', errors='replace').read()).splitlines()
-    start = next(i for i, l in enumerate(src) if l.startswith('static void battleAscOp('))
+    src = src_tree.numbered(open(os.path.join(ROOT, src_tree.find('battle_script_ops.c')), encoding='utf-8', errors='replace').read()).splitlines()
+    return set().union(*(family_ops(src, 'battleAscOp' + f) for f in FAMILIES))
+
+
+def family_ops(src, name):
+    start = next(i for i, l in enumerate(src) if re.match(r'static \w+ %s\(' % name, l))
     sw = next(i for i in range(start, len(src)) if 'switch (op) {' in src[i])
     # The switch's extent by its layout, not by a comment's text: it closes at the first `}` alone at its own
     # indentation, and its case labels sit one level in (the first `case` line's indentation). A label at another

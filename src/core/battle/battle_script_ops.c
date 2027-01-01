@@ -6,11 +6,6 @@
 #include "tables/battle_trig.h"  // ctBattleFaceTab: the facing ops' aim law (C1/0222)
 #include "battle_script_priv.h"
 
-// The feet as the script loop's menu pass reads them: the pass (C1/40B6 `JSR C1/10FA`) runs before that iteration's
-// tracks (C1/40CB `JSR C1/4BBE`), so it reads $1D0C,X / $1D23,X as they stood at the tracks' entry. The port runs the
-// tracks first, so it keeps that copy. Statics, keyed on the host and its frame (the raw savestates keep
-// CtBattleHost's layout). battle_menu_pass.md.
-uint8_t gPassFeet[22]; const CtBattleHost* gPassFeetHost; int gPassFeetFrame = -1;
 
 // A combatant or an effect object on its way: the walk, the slides, the steps forward, the teleports, the shake.
 static int battleAscOpTravel(CtBattleHost* h, CtAscVisit* av) {
@@ -763,9 +758,6 @@ static int battleAscOpPose(CtBattleHost* h, CtAscVisit* av) {
         }
       }
       break; }
-    // ---- The ground shadow: D0 = C1/6FFC `INC $A5D8,X`, D1 = C1/702B `STZ $A5D8,X` (an effect track does
-    // nothing; track 4 walks the roles from $A015 on); both cost the frame. CF/EA8A draws the shadow while the
-    // byte is non-zero.
     // ---- ShowDamage, op 50 = C1/5ADB: a three-visit machine on $A3D1 (C1/5AE0 clears the digits, C1/5B2D draws
     // them and `$AC5A := 1`, C1/5CE0 waits for $AC5A), every visit costing the frame; the popup animator (CF/E781)
     // clears $AC5A 57 frames after the spawn. battle_asc_inert_ops.md.
@@ -939,6 +931,9 @@ static int battleAscOpLook(CtBattleHost* h, CtAscVisit* av) {
         if (t != 4) break;
       }
       break; }
+    // ---- The ground shadow: D0 = C1/6FFC `INC $A5D8,X`, D1 = C1/702B `STZ $A5D8,X` (an effect track does
+    // nothing; track 4 walks the roles from $A015 on); both cost the frame. CF/EA8A draws the shadow while the
+    // byte is non-zero.
     case ASC_SHADOW_ON: case ASC_SHADOW_OFF: {
       if (t >= 8) break;
       for (int k = (t == 4) ? 1 : t; k < 16; k++) {

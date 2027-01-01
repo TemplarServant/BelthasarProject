@@ -16,6 +16,9 @@ void battleAscTeleportList(CtBattleHost* h, int x, int y) {
     h->mem[BR_FOOT_X + cs[i]] = (uint8_t)x; h->mem[BR_FOOT_Y + cs[i]] = (uint8_t)y;
   }
 }
+// The combatants an op on track t acts on. Every combatant-side handler opens with the same split (C1/5806, C1/6D14,
+// C1/74B4 ...): `LDA $A010 / CMP #08 / BCS` (an effect object: not a combatant), `CMP #04 / BEQ` (every entry of the
+// $A018 list up to a byte with bit 7), else `TAX / LDA $A014,X` -- the one combatant of that role.
 int battleAscCmbs(const CtBattleHost* h, int t, int* out) {
   int n = 0;
   if (t < 4 && t != 4) { int c = h->ascRole[t]; if (c >= 0 && c < 11) out[n++] = c; }
@@ -74,12 +77,6 @@ static int battleFxSinScaled(const uint8_t* rom, long romLen, int ang, int r) {
   if (idx >= 0x200) v = -v;
   return (int)(((uint32_t)((r & 0xFF) * (v & 0xFFFF)) & 0xFFFF) >> 8);
 }
-// ---- CF/EFED-F01B: the effect-object mover, once a frame over the eight scratch objects ----
-// Per moving object ($A342,X) on its rate countdown ($A2F6,X, reload $A309,X): `JSR ($F02E,X)` by the mode $A878,X.
-// Mode 3 (CF/F68D) is the orbit: the angle $AAA5,Y += $AADE,Y, the point $A240,X / $A250,X = the centre $AA7F,Y /
-// $AA92,Y + r * cos / sin (r = $AAF1,Y, CF/F9FB), the count $AAC3,X down to the done flag $A1E0,Y. A slot in a mode
-// the port does not drive from this table is named. The port mirrors the object's position into the track that owns
-// it (slot Y = track - 8, C1/4C0F-4C92). battle_effect_orbit.md sec. 3.
 // CF/F957, the movers' arrival test: |$CC - $CE| < $D1 and |$CD - $CF| < $D1, 8-bit differences made absolute (a
 // difference of exactly 0x80 stays 0x80 and never counts as near); $D0 = 1 when both hold.
 static int battleFxNear(int cx, int cy, int tx, int ty, int thr) {
@@ -327,6 +324,12 @@ static void battleCmbMode4Frame(CtBattleHost* h) {
     h->ascHopY[c] = (int)(int8_t)s[BR_DRAW_OFFSET_Y + c];                              // the draw offset (CF/EAF8 adds it to $1D23)
   }
 }
+// ---- CF/EFED-F01B: the effect-object mover, once a frame over the eight scratch objects ----
+// Per moving object ($A342,X) on its rate countdown ($A2F6,X, reload $A309,X): `JSR ($F02E,X)` by the mode $A878,X.
+// Mode 3 (CF/F68D) is the orbit: the angle $AAA5,Y += $AADE,Y, the point $A240,X / $A250,X = the centre $AA7F,Y /
+// $AA92,Y + r * cos / sin (r = $AAF1,Y, CF/F9FB), the count $AAC3,X down to the done flag $A1E0,Y. A slot in a mode
+// the port does not drive from this table is named. The port mirrors the object's position into the track that owns
+// it (slot Y = track - 8, C1/4C0F-4C92). battle_effect_orbit.md sec. 3.
 void battleEffectMoverFrame(CtBattleHost* h) {
   long romLen = 0; const uint8_t* rom = CtBattleRom(&romLen);
   uint8_t* s = h->mem;

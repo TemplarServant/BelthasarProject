@@ -56,7 +56,7 @@ def histogram(rom):
     return hist, scenes
 
 
-def ported_opcodes(path='src/core/room/move.c'):
+def ported_opcodes(path='src/core/room/vm_runner.c'):
     """The runner's dispatch set, read from the switch in CtFieldRunnerOne."""
     src = src_tree.numbered(open(path, encoding='utf-8', errors='replace').read())
     body = src[src.index('int CtFieldRunnerOne'):]

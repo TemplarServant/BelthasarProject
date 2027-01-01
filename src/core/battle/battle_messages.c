@@ -7,8 +7,6 @@
 #include "menu_ram.h"
 #include "battle_core_priv.h"
 
-// Drain the enemy think handshake (battle_pacing_v2.md fix B), the idle between ready and the action window opening;
-// on expiry battleArrive opens the deferred dispatch. Held while another window animates.
 // The enemy tech's name box: CD/0033 -> CD/0295, JSL'd by the op-02 turn (C1/9B35) and op 0F's (C1/9E63) with A = the
 // id, inside the turn, before C1/4058 (`$020D-$020F := CC:CBC9`; nothing more when `$CE17` already holds the id). From
 // the decision frame D: $CCEC = 10 at D + 2, $CCEB and $CE17 at D + 10, C1/4058 at D + 11 (C2/0009's render is NMI-on

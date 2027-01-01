@@ -7,11 +7,6 @@
 #include "menu_ram.h"
 #include "move_priv.h"
 
-// ---- C0/B701 (the release) and C0/CA76 (the FIFO drain) ----
-// With the enqueue (C0/C98A, from C0/00D3's A810) and the visit (C0/CAD9, from C0/00D6) they close the arena's
-// lifecycle within one frame; the free is the draw pass's (C0/00DB -> B271 -> B309 -> B701, the only caller of
-// E9E2 / E9FF / EA1F). anim_drain_cad9.md.
-
 // C0/B788 (reposition) and C0/B8CA (instantiate): class 0's two OAM emitters (anim_drain_cad9.md sec. 13-14). They
 // write +0/+1 of the record; B7D9/B836 classify the screen Y ($C5/$C6): path A >= $100, B $80..$FF, C <= $7F.
 // ctOamClamp: the Y clamp per class and path; `d` = the record's Y displacement, `sy` = the screen Y.
@@ -170,6 +165,16 @@ static void ctOamStage2Copy(uint8_t* r, int obj, int cls, int ent, int mc, int h
   for (int g = 0; g < ent; g++) r[(hc + g) & 0xFFFF] = r[B7_IMAGE((HIDST[cls][g] + obj) & 0xFFFF)];
   CtDrawListPlaced(r, (CtFieldDraw){ (int16_t)(obj >> 1), of.by, of.frame, of.piece, (uint8_t)((mc - BR_OAM_MIRROR) >> 2), (uint8_t)(4 * ent) });          // (here, not at the pass's end: the next object may write these records)
 }
+// ---- C0/B271: the draw pass, ported for the arena lifecycle ----
+// Ported: the per-group cursor init (B271-B2A3), the bucket walk (B2A5-B2C2), the B701 gate (C0/B309), stage 2's
+// cursor bookkeeping (B341 / B397 / B3BB) and the hide-the-stale-tail loops (B2C4-B306). `unresolved` (may be NULL)
+// counts objects whose B701 gate could not be decided. oam.md.
+int gCtDrawSkipped;   // objects the B701 gate refused (SEC) on the last pass -- see --sweepdraw
+// Cumulative trips of the draw walk's non-convergence guard, reported by Belthasar's worldtest so the guard cannot
+// hide a corrupted list.
+int gCtDrawRunaway;
+int gCtDrawClsMask;   // bitmask of the sprite classes that reached the draw list, i.e. the classes whose OAM bytes
+                      // a lockstep check can compare
 int CtAnimDrawPass(uint8_t* r, int* unresolved) {
   int drawn = 0, unres = 0; gCtDrawSkipped = 0; gCtDrawClsMask = 0;
   r[FV_OAM_HIGH_CURSOR_GROUP_C] = 0x01; r[FV_OAM_HIGH_CURSOR_GROUP_C + 1] = 0x09;                      // B271 LDX #0901 / B274 STX $89

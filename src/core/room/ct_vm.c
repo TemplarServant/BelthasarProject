@@ -152,6 +152,11 @@ int gHdmaBuilt;                                  // the tables in $7F are a buil
 int gIrqBeforeFlip; // the line-211 IRQ came before this tick's FD/C2C1 (a song's JSL came back after it)
 int CtSceneIrqBeforeFlip(void) { return gIrqBeforeFlip; }
 int gFfFadeBegan;   // this tick's pass took op 0xFF's first `DEC $19` (a static: CtScene's layout is the .state's)
+// ---- Frame legs switch (disasm/notes/frame_wiring.md) ----
+// C0/A810's four per-object legs (C98A / A98A / AB45 / A9CD), the A88D edges, C0/CA76's drain and C0/B271's draw pass
+// are one chain, on together or not at all. On by default; `CT_FRAMELEGS=0` turns them off. The field frame does not run
+// while the overworld owns $7E:0B30-1B2F (`!inWorld`).
+static int gLegs = -1;
 int legsOn(void) {
   if (gLegs < 0) { const char* e = getenv("CT_FRAMELEGS"); gLegs = (e && *e == '0') ? 0 : 1; }
   return gLegs;

@@ -6,9 +6,6 @@
 #include "map_known.h"
 #include "move_priv.h"
 
-// C0/75A0 -- the caption buffer's fill: seven MVNs in a doubling ladder, 0x20 bytes from $D2:0000 into $7E:C800, then
-// each block copied onto its own tail (0x20, 0x40, 0x80, 0x100, 0x200, 0x400) until $C800-$CFFF are covered. $D2:0000-001F
-// is thirty-two zero bytes, so this is a 2048-byte zero fill, read from that source.
 
 // ============================================================================================================
 // The field's BG tilemaps in VRAM: the entry's fill and the camera's edge streamer

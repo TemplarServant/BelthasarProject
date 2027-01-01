@@ -135,7 +135,6 @@ void battleBootPalettes(CtBattleHost* h) {
     for (int x = 0; x < 6; x++) s[BR_CGRAM_LIVE + 378 + x] = CtRomByte(gRom, 0x400000L, (long)(ROM_OBJPAL3_TAIL + x));    // CC/EF25-EF32
   }
 }
-int gPcTileHeld[3];                                         // (the ladder's, below)
 // The module's HDMA / window init at the field-to-battle transition, D1/F1DF-F3FA (with the bootstrap's CF/FB7D-FB8C
 // before it). battle_boot.md.
 static void battleBootHdmaInit(CtBattleHost* h) {

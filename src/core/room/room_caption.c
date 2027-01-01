@@ -10,7 +10,15 @@
 #include "map_known.h"
 #include "move_priv.h"
 
+// ---- The caption plane's consumers (disasm/notes/field_caption_plane.md) ----
+// The host's VRAM, if it keeps one: a DMA the ROM fires into VRAM (word address, source bytes, byte count). NULL in
+// hosts without one (the sweeps, --vm); the WRAM side of every routine below is the same either way.
+CtVramSinkFn g_ctVramSink = NULL;
+CtSramSinkFn g_ctSramSink = NULL;
 void vmVramDma(int word, const uint8_t* src, int bytes) { if (g_ctVramSink) g_ctVramSink(word, src, bytes); }
+// C0/75A0 -- the caption buffer's fill: seven MVNs in a doubling ladder, 0x20 bytes from $D2:0000 into $7E:C800, then
+// each block copied onto its own tail (0x20, 0x40, 0x80, 0x100, 0x200, 0x400) until $C800-$CFFF are covered. $D2:0000-001F
+// is thirty-two zero bytes, so this is a 2048-byte zero fill, read from that source.
 static void vmFill75A0(uint8_t* r, const uint8_t* rom, int romLen) {
   CtVmBgWramMark(FV_TILEMAP_STAGE, FV_TILEMAP_STAGE + 0x800, 0);                            // (the caption plane's: gBgKnownW)
   for (int q = 0; q < 0x800; q++)

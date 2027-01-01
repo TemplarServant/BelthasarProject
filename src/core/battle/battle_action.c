@@ -508,6 +508,7 @@ void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
 // ROM. One action animates at a time: the committed action waits out the current freeze. The commit already
 // dequeued and advanced $95D5, so this must not dequeue again.
 #define CT_BATTLE_DISPATCH_LAT 5   // freeze end -> animate is 8 frames on the ROM (battle_pacing_v2.md fix D); the
+                                   //   pop path contributes 3, so hold the remaining 5.
 static int battleC1ActionRoles(CtBattleHost* h);   // C1/4093-40A6 + CC/F156 + C1/4310 (below)
 void battleDispatchScheduled(CtBattleHost* h) {
   uint8_t* s = h->mem;
@@ -972,6 +973,8 @@ int battleThinkPending(const CtBattleHost* h) {            // a turn is inside C
   if (battleCounterPhase(h)) return 1;                            // ...or the counter loop C1/8671-881C, armed to its last turn
   return 0;
 }
+// Drain the enemy think handshake (battle_pacing_v2.md fix B), the idle between ready and the action window opening;
+// on expiry battleArrive opens the deferred dispatch. Held while another window animates.
 void battleThinkTick(CtBattleHost* h) {
   if (h->pcThinkDelay > 0 && !h->actActive && h->ctrPendSlot < 0) {   // C1/B967 -> C1/4058 for a PC's committed command:
     if (h->pcThinkDelay == CT_BATTLE_ENEMY_THINK) h->mem[BR_GROUP_UPLOAD_REQ] = 0;   //   C1/4062 STZ $E5 after C1/405F's wait, and
@@ -1024,8 +1027,6 @@ void battleThinkTick(CtBattleHost* h) {
     battleArrive(h, slot + 3);                                    // think done -> open the deferred window (C1/40A6)
   }
 }
-// Advance the action window one render frame (called every post-intro frame, before the logic-tick gate): the death
-// sounds, the popups and flashes, the action's script, and the window's close.
 // The turn's close after its action returned (C1/AC57's RTS): the reloads, the record clears, C1/85D1 and the
 // handler's tail. Returns 1 when the tail waits on a lifeline revive (the caller's FD/ACEE then waits too).
 int battleTurnTail(CtBattleHost* h, int atk, int isPc, int wasCounter, int statusFx) {
@@ -1248,7 +1249,7 @@ static void battleActFlashProject(CtBattleHost* h, int ascDrives) {
       if (h->fxScriptFlashMask != lastMask && getenv("CT_BATTLE_ASCTRACE"))
         fprintf(stderr, "scriptflash f%d mask=%03X\n", h->frames, h->fxScriptFlashMask);
       lastMask = h->fxScriptFlashMask; }
-    // flashLeft stays 1 while lit: the countdown at the top of this function then clears the pair every
+    // flashLeft stays 1 while lit: battleActAge's countdown then clears the pair every
     // frame and this projection immediately re-sets it, so `flashLeft > 0` keeps meaning "flashing" for
     // the trace line and for anything else that reads the legacy triple.
     if (lit >= 0) { h->flashTarget = lit; h->fxFlashPal = BT_OBJPALDEF(h, lit) >> 1; h->flashLeft = 1; }
@@ -1438,7 +1439,8 @@ static void battleActSpanEnd(CtBattleHost* h, int isPc) {
   if (h->actForced) { h->actForced = 0; s[BR_ACTION_NO_TARGET]++; }             // ...or FD/AB30's: FD/AB72 / AB9E `INC $AF23`
   h->actDropTech = 0;
 }
-// A frame of the action under way.
+// Advance the action window one render frame (called every post-intro frame, before the logic-tick gate): the death
+// sounds, the popups and flashes, the action's script, and the window's close.
 void battleAdvanceAction(CtBattleHost* h) {
   uint8_t* s = h->mem;
   battleActAge(h);

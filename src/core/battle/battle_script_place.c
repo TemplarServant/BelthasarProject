@@ -102,9 +102,6 @@ void battleAscFwdService(CtBattleHost* h, int t, int rel, int tr) {
       fprintf(stderr, "ascfwd f%d rel=%d t%d cmb%d cnt=%d acc=%d head=%02X pos=(%d,%d)\n", h->frames, rel, t, c,
               h->ascFwdN[t], h->ascFwdAcc[t], h->ascHead[t] & 0xFF, nx & 0xFF, ny & 0xFF); }
 }
-// C1/762E's mode table (`TAY / ASL / TAX / JSR ($79D3,X)`, 64 entries): battle_enemy_anim_script.md, "Source notes".
-// Every mode but 12 (C1/767D, a bare RTS) stores its point into $A2B0/$A2B2; mode 16 (C1/76D8) puts the X sum / 3 in
-// both (a ROM quirk, kept). A combatant that is not there (a role of FF) returns 0 and the caller leaves the op inert.
 // The role byte k of the action, `$A014 + k` (C1 handlers: `LDA $A014,X`; the list walks C1/4D79 & co. `LDA $A018,X` up
 // to a byte with bit 7). Roles 0-3 are the interpreter's own (ascRole); 4 on is the WRAM table CC/F156 built, which holds
 // the WHOLE victim list -- ascRole keeps only its first four, so a fifth victim ($A01C, a five-enemy spell) was lost.
@@ -124,6 +121,9 @@ static int battleAscEmptyRole(const CtBattleHost* h, int k) {   // $A014,k when 
   int v = h->mem[BR_ACTION_ROLES + k];
   return v >= 11 ? v : -1;
 }
+// C1/762E's mode table (`TAY / ASL / TAX / JSR ($79D3,X)`, 64 entries): battle_enemy_anim_script.md, "Source notes".
+// Every mode but 12 (C1/767D, a bare RTS) stores its point into $A2B0/$A2B2; mode 16 (C1/76D8) puts the X sum / 3 in
+// both (a ROM quirk, kept). A combatant that is not there (a role of FF) returns 0 and the caller leaves the op inert.
 static int battleAscResolvePt(const CtBattleHost* h, int self, int mode, int* gx, int* gy) {
   if (mode >= 0 && mode <= 8) {
     int c = battleAscRoleOf(h, mode);

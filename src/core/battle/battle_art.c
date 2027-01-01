@@ -262,6 +262,9 @@ int CtBattleObjPal1Tail(uint16_t out[16]) {           // colours 13..15 filled; 
     out[13 + k] = (uint16_t)(CtRomByte(gRom, 0x400000L, (long)(ROM_BATTLE_OBJPAL1_TAIL + k * 2)) | (CtRomByte(gRom, 0x400000L, (long)(ROM_BATTLE_OBJPAL1_TAIL + k * 2 + 1)) << 8));
   return 1;
 }
+// The icon's 4bpp tile data, mirroring CtBattlePcSheetTile's shape; vramTile is the full 0x1xx name. The ground shadow
+// (CF/EA8A): one 16x16 OAM entry, name $02, attribute $A5E3 | $9F46; names $02/$03 match D1/5E82, palette 1's colours
+// 13-15 are the boot's copy CC/E6D5. battle_sprite_zorder.md, "Source notes".
 const uint8_t* CtBattleStatusIconTile(int vramTile) {
   if (!gRom || vramTile < 0x1A0) return NULL;
   uint32_t a = ROM_STATUS_ICON_SHEET + (uint32_t)(vramTile - 0x1A0) * 32u;
@@ -435,8 +438,6 @@ int CtBattleEnemyGatherTiles(int cmb, int id, int pose, int type, int16_t* vtile
 // CC/E000 ships the UI's OBJ tiles (group -4); CD/3ED2 has shipped a corpse's dither levels (group -5: `cmb` = the
 // combatant | the levels shipped whole << 8 | the next level's packets shipped << 16). NULL: nobody keeps the image.
 void (*g_ctBattleObjUploadHook)(const uint8_t* mem, int group, int cmb) = NULL;
-// Run k (0-7) of CF/E3F8's table: group k & 3's first (k < 4) or second run -- its VRAM word (CC:F967[k]) and its byte
-// count (CC:F977[k]; 0 = no run, CF/E45B). Returns 0 when unreadable.
 // A combatant's gathers (C1/1C4A past its C1/1C60 equality test): the boot's (C1/34BA), an anim script's (C1/4307), the
 // walks' (C1/2F10 / C1/345D) -- counted, so the picture knows when a dissolved corpse's mirror was built again.
 uint32_t gGatherGen[11];
@@ -448,6 +449,8 @@ int CtBattleDissolveRegion(int cmb, int type, int* vramWord, int* bytes) {
   *bytes = CtRomByte(gRom, 0x400000L, (long)(ROM_DISSOLVE_BYTES + (type & 7) * 2)) | (CtRomByte(gRom, 0x400000L, (long)(0x0EF157 + (type & 7) * 2)) << 8);
   return 1;
 }
+// Run k (0-7) of CF/E3F8's table: group k & 3's first (k < 4) or second run -- its VRAM word (CC:F967[k]) and its byte
+// count (CC:F977[k]; 0 = no run, CF/E45B). Returns 0 when unreadable.
 int CtBattleObjUploadRun(int k, int* vramWord, int* bytes) {
   if (!gRom || k < 0 || k > 7 || (long)(ROM_OBJ_UPLOAD_VRAM + 0x20) > gRomLen) return 0;
   *vramWord = CtRomByte(gRom, 0x400000L, (long)(ROM_OBJ_UPLOAD_VRAM + k * 2)) | (CtRomByte(gRom, 0x400000L, (long)(ROM_OBJ_UPLOAD_VRAM + k * 2 + 1)) << 8);

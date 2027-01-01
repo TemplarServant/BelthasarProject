@@ -568,9 +568,3 @@ int CtVmPadBranchFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_
   *out = h;
   return 1;
 }
-
-// ---- The caption plane's consumers (disasm/notes/field_caption_plane.md) ----
-// The host's VRAM, if it keeps one: a DMA the ROM fires into VRAM (word address, source bytes, byte count). NULL in
-// hosts without one (the sweeps, --vm); the WRAM side of every routine below is the same either way.
-CtVramSinkFn g_ctVramSink = NULL;
-CtSramSinkFn g_ctSramSink = NULL;

@@ -10,6 +10,11 @@
 #include "lz.h"
 #include "ct_vm_core_priv.h"
 
+// THE PICTURE'S LIVE BYTES. Every HDMA set's channel 4 reads `$7F:1520-1523` and channel 0 `$7F:14F0-14F3`, the same
+// bytes for both sets, and under the rule the next pass writes them before the picture's lines. So the picture takes
+// them from the next pass itself: CtSceneTick on a copy of the WRAM and scene, head to the runner's end, without the
+// host's pad, VRAM DMA or SPC. field_hdma_tables.md.
+static Mem gAheadMem;                 // the copy the next pass ran on
 static CtScene gAheadSc;              // (its scene: the pass writes C mirrors too, kept off the live one)
 static const uint8_t* gAheadOf;       // the WRAM image gAheadMem was taken from this frame (NULL: none)
 size_t CtVmMoveStatics(uint8_t* buf, int save);   // move.c

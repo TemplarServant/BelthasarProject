@@ -11,12 +11,6 @@
 #include "battle_core_priv.h"
 void CtHdmaTableBuild(uint8_t* wram128);   // ct_vm.c: `JSL FD/C2C1`, the field's HDMA table builder
 
-// One module frame (CtBattleTick / battleTickBody, below), on the live field scene: the ATB scheduler after the intro,
-// ended by victory ($7F01EC = 0, C1/817A), defeat ($7F01EC = 1, C1/813F) or the ROM's debug end C1/8357; returns 1 on
-// the frame the battle ends. Timers $AFAB+idx count down at C1/8267; a ready PC enqueues into $A6D9 and the queue head
-// is the actor $95D5. The HUD's ATB mirror C1/8290 ($AFAB.. -> $99DD.., read by the gauge builder
-// C1/0700) follows the timer pass (battleIterAfterSweep). The idle-tick cursor walk ($9841, C1/10A9 -> C1/2D9F, C1/333D-3489) is
-// battleIdleWalk. battle_loop.md, battle_facing_engine.md.
 // CF/E510-E589, the tail every path of the upload service falls into: `LDA $A118 / BEQ / DEC $A118 / BNE`, and at 0 group
 // 0's two runs go up (CC:F957 / F95F at X = 0), whatever `$A013`, `$E5` and `$A4` hold. The action's close (C1/41AF) is what
 // starts it: the seats it fells lie down in their own tiles though the fight ends there and no group upload follows.
@@ -128,6 +122,10 @@ static void battleFxTilemapUpload(CtBattleHost* h) {
 }
 static void battleOamUpload(const CtBattleHost* h);
 static void battleOamBuildCheck(const CtBattleHost* h);
+// CD/064B-06AF, where CD/0607 ends on every NMI it runs: `LDX #0200 / STX $45 / INC $CE14`, then ONE HALF of the
+// message window's text tiles, picked by the count's bit 0 -- the window up (`$CCEC` = 10): $200 bytes of the strip,
+// $7E:B400 -> VRAM $5800 (odd) or $7E:B600 -> $5980 (even), through CD/3E8E; the window down (CD/065A-0693): CD:06B2's
+// zero word to the same half. `$CE14` is never initialised. battle_message_window.md.
 static void battleMsgStripUpload(CtBattleHost* h) {
   uint8_t* s = h->mem;
   s[BR_MSG_STRIP_HALF_PARITY]++;                                                     // CD/0650

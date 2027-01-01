@@ -56,8 +56,6 @@ int step(CtScene* sc, int obj);
 extern int g_carrySong;
 extern int g_loadSongPrice;
 // ct_vm_tick.c
-extern int gLegs;
-extern Mem gAheadMem;
 // ct_vm_party.c
 extern int g_leadDefer, g_leadDeferTick;
 extern double g_leadDeferX, g_leadDeferY;

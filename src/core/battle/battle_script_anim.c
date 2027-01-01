@@ -278,9 +278,6 @@ static void battleFxObjFrame(CtBattleHost* h, int o) {
   if (one) fr |= 0x20;                                             // CC/F358-F361
   s[BR_FX_OBJ_FRAME + o] = (uint8_t)fr;
 }
-// CF/ECC2 (the IRQ chain, CF/E753, after the movers and before the compose, while an action runs): every object whose
-// link $A437 is not negative takes a point -- bit 6: object (link & 7)'s 16-bit point; else combatant `link`'s live foot
-// ($1D0C/$1D23, the high bytes zero). Ops 1C / 1D set and clear the link.
 // The heading ops' WRAM: C1/6273 / C1/612D / C1/616F store it at $A5AA,X for the track's combatant, C1/628C / C1/6149 /
 // C1/6193 at $A5B5,$A2B6 for an effect object (the orbit's arm reads it back when its angle operand is FF, C1/6E9A). The
 // port keeps one heading per track (h->ascHead) and writes the ROM's byte from it.
@@ -289,6 +286,9 @@ void battleAscHeadMirror(CtBattleHost* h, int t) {
   int c = (t >= 0 && t < 16) ? h->ascRole[t] : -1;
   if (c >= 0 && c < 11) h->mem[BR_HEADING + c] = (uint8_t)h->ascHead[t];
 }
+// CF/ECC2 (the IRQ chain, CF/E753, after the movers and before the compose, while an action runs): every object whose
+// link $A437 is not negative takes a point -- bit 6: object (link & 7)'s 16-bit point; else combatant `link`'s live foot
+// ($1D0C/$1D23, the high bytes zero). Ops 1C / 1D set and clear the link.
 // `links` = $A437 as this frame's chain read it: before this iteration's script. Op 1C (C1/5694 `STA $A437,X`) is the
 // main loop's, after the frame's IRQ chain, so the object takes the point at the NEXT frame's chain (MEASURED, the rule's
 // cartridge, dual 5B: C1:56B3 stores $A437 = 00 at f1082, CF:ECED moves $A250 66 -> 93 at f1083); a link op 1D cleared

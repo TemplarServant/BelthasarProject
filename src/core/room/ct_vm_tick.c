@@ -23,12 +23,6 @@ void CtHdmaTableBuild(uint8_t* wram128) {
   if (!gRomImg || CtHdmaBuildNative(wram128, gRomImg, gRomImgLen) != 0) wram128[FR_HDMA_BUILD_FLAGS] ^= 0x01;
   else gHdmaBuilt = 1;
 }
-// ---- Frame legs switch (disasm/notes/frame_wiring.md) ----
-// C0/A810's four per-object legs (C98A / A98A / AB45 / A9CD), the A88D edges, C0/CA76's drain and C0/B271's draw pass
-// are one chain, on together or not at all. On by default; `CT_FRAMELEGS=0` turns them off. The field frame does not run
-// while the overworld owns $7E:0B30-1B2F (`!inWorld`).
-int gLegs = -1;
-
 // The scene-entry sweep, C0/B0E6 -> C0/B127; not the per-frame pass (A88D): its box differs on three terms and it admits
 // class 8. On a pass (B16D-B18F) it makes the per-frame pass's rising edge for the object, then C0/AB45, A9CD, CAD9,
 // B1B2, EA42, and the sweep ends `BRL C0/B271`. It needs the camera and the placed objects (C0/286C's 2881, after the
@@ -649,9 +643,3 @@ void CtSceneTick(CtScene* sc) {
   }
   ctXferAfterVm(sc);
 }
-
-// THE PICTURE'S LIVE BYTES. Every HDMA set's channel 4 reads `$7F:1520-1523` and channel 0 `$7F:14F0-14F3`, the same
-// bytes for both sets, and under the rule the next pass writes them before the picture's lines. So the picture takes
-// them from the next pass itself: CtSceneTick on a copy of the WRAM and scene, head to the runner's end, without the
-// host's pad, VRAM DMA or SPC. field_hdma_tables.md.
-Mem gAheadMem;                 // the copy the next pass ran on

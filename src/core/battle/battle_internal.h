@@ -156,7 +156,6 @@ void battleStripBoot(CtBattleHost* h);
 extern uint32_t gGatherGen[11];
 extern int gBattleSndOn;
 extern int gPcTileHeld[3];
-extern int gPcTileHeld[3];
 extern uint8_t gOamPreShadow[11];
 extern CtFxPopup gOamPrePopups[CT_BATTLE_FX_POOL];
 extern uint8_t gOamPreX[11], gOamPreY[11];

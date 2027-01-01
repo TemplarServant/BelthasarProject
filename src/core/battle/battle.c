@@ -534,6 +534,12 @@ static int battleIterAfterSweep(CtBattleHost* h) {
   return 0;
 }
 
+// One module frame (CtBattleTick / battleTickBody, below), on the live field scene: the ATB scheduler after the intro,
+// ended by victory ($7F01EC = 0, C1/817A), defeat ($7F01EC = 1, C1/813F) or the ROM's debug end C1/8357; returns 1 on
+// the frame the battle ends. Timers $AFAB+idx count down at C1/8267; a ready PC enqueues into $A6D9 and the queue head
+// is the actor $95D5. The HUD's ATB mirror C1/8290 ($AFAB.. -> $99DD.., read by the gauge builder
+// C1/0700) follows the timer pass (battleIterAfterSweep). The idle-tick cursor walk ($9841, C1/10A9 -> C1/2D9F, C1/333D-3489) is
+// battleIdleWalk. battle_loop.md, battle_facing_engine.md.
 static int battleTickBody(CtBattleHost* h, int endRequest) {
   if (!h || !h->mem || !h->glb) return 1;
   uint8_t* s = h->mem;

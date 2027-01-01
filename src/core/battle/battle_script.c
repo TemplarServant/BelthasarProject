@@ -239,6 +239,11 @@ static void battleAscTrack(CtBattleHost* h, int rel, int t, const uint8_t* rom, 
   }
 }
 
+// The feet as the script loop's menu pass reads them: the pass (C1/40B6 `JSR C1/10FA`) runs before that iteration's
+// tracks (C1/40CB `JSR C1/4BBE`), so it reads $1D0C,X / $1D23,X as they stood at the tracks' entry. The port runs the
+// tracks first, so it keeps that copy. Statics, keyed on the host and its frame (the raw savestates keep
+// CtBattleHost's layout). battle_menu_pass.md.
+uint8_t gPassFeet[22]; const CtBattleHost* gPassFeetHost; int gPassFeetFrame = -1;
 void battleAscTick(CtBattleHost* h, int rel) {
   long romLen = 0; const uint8_t* rom = CtBattleRom(&romLen);
   if (!h->ascOn || !rom) return;

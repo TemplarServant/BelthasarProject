@@ -4,12 +4,9 @@
 #include <stdint.h>
 #include "battle_module.h"
 
-// The icon's 4bpp tile data, mirroring CtBattlePcSheetTile's shape; vramTile is the full 0x1xx name. The ground shadow
-// (CF/EA8A): one 16x16 OAM entry, name $02, attribute $A5E3 | $9F46; names $02/$03 match D1/5E82, palette 1's colours
-// 13-15 are the boot's copy CC/E6D5. battle_sprite_zorder.md, "Source notes".
 #define ROM_BATTLE_OBJPAL1_TAIL 0x3F9E0Au  /* FF:9E0A: OBJ palette 1 colours 13..15 (CC/E6D5 -> $213A) */
 #define ENEMY_BLOCK(slot) (0x5FADu + (unsigned)(slot) * 0x80u)
-// ...and a corpse's death sound the same way: CD/0043's wait CD/3E75 runs the menu pass (CD/3E78 `JSL C1/0012`), so the
+// A corpse's death sound waits for the frame's menu pass, as a script's sounds do (battle_sound.c gScriptSfxQ): CD/0043's wait CD/3E75 runs the menu pass (CD/3E78 `JSL C1/0012`), so the
 // `LDA #95 / JSR CD/3B71` that follows comes after that frame's blip. audio_commands.md, "Source notes".
 typedef struct CtDeathSfx { uint8_t pan; } CtDeathSfx;
 // ============================================================================
