@@ -14,7 +14,6 @@
 #define CT_PC_ATK_WIN_RECOVER 0x38
 
 void battlePcAtkTick(CtBattleHost* h, int rel);
-void battlePcAtkRunTick(CtBattleHost* h);
 void battlePcAtkArm(CtBattleHost* h);
 void battlePcWalkArm(CtBattleHost* h, int cmb, int gx, int gy);
 int battlePcWalkTick(CtBattleHost* h);

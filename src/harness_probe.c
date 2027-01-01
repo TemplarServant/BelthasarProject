@@ -4,7 +4,6 @@
 #include <time.h>
 #include <stdlib.h>
 #include <string.h>
-#include "rom_verify.h"
 #include "ct_cpu_infra.h"
 #include "../snes/dma.h"
 #include "field_ram.h"
@@ -20,7 +19,6 @@
 #include "harness_fieldcheck.h"
 #include "harness_ow.h"
 #include "harness_seq.h"
-#include "boot.h"
 #include "lz.h"
 #include "romview.h"
 #include "scene.h"
@@ -28,10 +26,6 @@
 #include "ct_vm.h"
 #include "oam.h"
 #include "move.h"
-#include "input.h"
-#include "player.h"
-#include "collision.h"
-#include "world.h"
 #include "audio.h"
 #include "battle.h"   // --sweepaitarget: C1/B8BB's resolvers (CtBattleAiResolveList)
 #include "statehandler.h"

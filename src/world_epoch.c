@@ -1,9 +1,6 @@
 // world_epoch.c -- the Epoch on the overworld map (classes $309E, $42DD, $495E, the lead's modules 2/4/5), out of world.c (D8).
 #include "world.h"
 #include "ct_owobj.h"   // the ambient-object block ABI (offsets/class shared with field.c)
-#include "vwf.h"      // C2/57DF / 5823: the proportional text (the world map's era label)
-#include "lz.h"       // C6/E028: the world scripts' far call into C3/0002 (ct_lz_decompress_bounded)
-#include "romview.h"  // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE): every read of g_owRom goes through it
 #include "tables/ow_anim.h"  // ROM $C3:E000..EFFF: the anim sub-VM's pointer table + bytecode
 #include <string.h>
 #include <stddef.h>   // ptrdiff_t (the draw list maps a block pointer back to its index)

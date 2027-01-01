@@ -1138,7 +1138,6 @@ int CtBattlePcWinPose(int charId, int winOff, int entry, int facing);
 int CtBattlePcWinDwell(int charId, int winOff, int entry);
 // facing = ctBattleFaceTab[atan2((tx,ty) - (sx,sy))] (C1/0222 + C0/F700) -- the aim law shared by the
 // PC entry facing, the strike re-aim, and the enemy mover stamps.
-int CtBattleAimFacing(int sx, int sy, int tx, int ty);
 // Enemy OBJ palette from ROM: E4:0000 + record[+2]*24 = colors 1..12 (idle cells use nothing above 12).
 // out[0]/[13..15] are zeroed. 1 on success.
 int CtBattleEnemyPalRom(int id, uint16_t out[16]);
@@ -1152,10 +1151,8 @@ int CtBattleEnemyIdleWin(int id, int mode, int facing, uint8_t poses[8], uint8_t
 // the dispatch damage loop share it -- the ROM's highlight table $A62D is the $99C0 the handler built.
 int CtBattleHitSet(CtBattleHost* h, int group, int primary, int* out, int cap);
 // 1 when target group $960D's handler (C1/1FF8[grp & 7F]) walks the PC side: 00 / 01 / 03 / 04, bit 7 or not.
-int CtBattleGroupPcSide(int grp);
 // 1 when group $960D's handler is the radius around a party member (C1/1FF8[11] / [13] / [14] / [1B]): the select
 // publishes its whole set in $A62D (`$960C = 80`) and the hand lights it.
-int CtBattleGroupCasterRadius(int grp);
 // The enemy under the target cursor: the entry `$9614` indexes in the list C1/20A9 -> C1/2045 builds from live WRAM
 // (`$96F5` / `$9FF7` / `$A0A8` / `$A09B`, combatants 3..0A in order); -1 when the index is past the list's end.
 int CtBattleEnemyCursor(const uint8_t* mem);

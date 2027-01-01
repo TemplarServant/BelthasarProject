@@ -2050,6 +2050,9 @@ void CtAudioFrame(CtAudio* a) {
   if (a->spc == SPC_BOTH) CtSndLockstepRam(a->apu);
 }
 
+static uint64_t s_hash = 0xCBF29CE484222325u; static int s_hashOn;   // CT_STATEHASH: every sample played so far
+void CtAudioHashOn(void) { s_hashOn = 1; }
+uint64_t CtAudioHash(void) { return s_hash; }
 void CtAudioSamples(CtAudio* a, int16_t* out, int samples) {
   if (!a || !out || samples <= 0) return;
   audTake(a);                                          // a translated stage's bus runs this SPC without apuRun
@@ -2088,6 +2091,7 @@ void CtAudioSamples(CtAudio* a, int16_t* out, int samples) {
   } else if (a->keep) SndKeepNewest(a->keep, fr, 534);
   else if (machineRuns(a)) SndMachineNewest(a->mach, fr, 534);
   else dsp_getSamples(a->apu->dsp, fr, 534);
+  if (s_hashOn) for (int i = 0; i < take * 2; i++) s_hash = (s_hash ^ (uint16_t)fr[i]) * 0x100000001B3u;
   // CT_AUDIO_PCM=<path>: the frame as played at 32040 Hz (int16 L,R), 534 samples a frame; a drained frame's 536 are read
   // down to 534 by the nearest sample, centred, so frame k of the file is output frame k (the same layout as ct.exe
   // --peek's PEEK_PCM).
@@ -2547,17 +2551,6 @@ void CtAudioAdvanceTo(CtAudio* a, uint32_t target) {
   a->cycleCarry -= (double)ran;
 }
 uint32_t CtAudioApuCycles(const CtAudio* a) { return !a ? 0 : machineRuns(a) ? (uint32_t)SndMachineCycles(a->mach) : a->apu->cycles; }
-// A translated stage's exit frame. While a stage is open its bus runs this SPC (the host's slice is skipped, field.c
-// `!seqX && !gwX`), and in the frame it leaves (`JML C0:0000`) only up to the jump. The cartridge's SPC runs the rest of
-// that frame while the CPU goes on into C0/000E, so the remainder is run here; otherwise the frame's output comes out
-// short. `ran`: the APU cycles the stage's bus ran in that last frame.
-void CtAudioStageExitFrame(CtAudio* a, uint32_t ran) {
-  if (!a || !a->ready) return;
-  double want = apuFrameCycles(a) - (double)ran;
-  if (want < 1.0) return;
-  int got = apuRun(a, (int)want);
-  a->cycleCarry += want - (double)got;                 // (an opcode's overshoot, carried as CtAudioFrame carries it)
-}
 
 uint32_t CtAudioAramFnv(const CtAudio* a) {
   if (!a) return 0;

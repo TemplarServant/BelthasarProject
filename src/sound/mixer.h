@@ -88,25 +88,14 @@ void    ct_mixer_echo_sample(CtMixer* m);
 // 1364 x 262 x 60 cycles. An even field is 1364 x 262 master cycles, an odd one 4 cycles shorter (line 240's short
 // line, snes.c), so a frame holds 534 samples or, now and then, 533. The clock counts in integers, so it does not drift.
 typedef struct CtMixerClock { uint64_t master; } CtMixerClock;
-int     ct_mixer_clock_frame(CtMixerClock* c, int oddFrame);   // samples this frame holds (advances the clock)
 
 // ---- voice-level operations: a thin layer over the same registers ----
 void ct_mixer_voice_source(CtMixer* m, int v, uint8_t srcn);
 void ct_mixer_voice_pitch(CtMixer* m, int v, uint16_t pitch);                 // 14 bits
-void ct_mixer_voice_volume(CtMixer* m, int v, int8_t l, int8_t r);
 void ct_mixer_voice_adsr(CtMixer* m, int v, uint8_t adsr1, uint8_t adsr2);    // ADSR1 bit 7 set = ADSR mode
 void ct_mixer_voice_gain(CtMixer* m, int v, uint8_t gain);                    // GAIN (takes effect with ADSR1 bit 7 clear)
 // KON / KOFF write the whole mask like the registers do: a voice not in a KON mask loses a key-on still pending.
 void ct_mixer_key_on(CtMixer* m, uint8_t mask);
-void ct_mixer_key_off(CtMixer* m, uint8_t mask);
 // One voice keyed with its source, pitch and envelope: SRCN, P, ADSR1/2 (or GAIN), then KON with that voice's bit.
-void ct_mixer_voice_key_on(CtMixer* m, int v, uint8_t srcn, uint16_t pitch, uint8_t adsr1, uint8_t adsr2, uint8_t gain);
-void ct_mixer_main_volume(CtMixer* m, int8_t l, int8_t r);
-void ct_mixer_echo(CtMixer* m, uint8_t esaPage, uint8_t edl, int8_t volL, int8_t volR, int8_t feedback,
-                   const int8_t fir[8], uint8_t eonMask);
-void ct_mixer_noise(CtMixer* m, uint8_t nonMask);                             // the rate is FLG's (ct_mixer_flags)
-void ct_mixer_flags(CtMixer* m, uint8_t flg);                                 // reset / mute / echo write off / noise rate
-void ct_mixer_pitch_mod(CtMixer* m, uint8_t pmonMask);
-void ct_mixer_directory(CtMixer* m, uint8_t dirPage);
 
 #endif

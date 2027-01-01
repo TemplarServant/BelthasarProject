@@ -29,20 +29,7 @@
 #include "harness_census.h"
 #include "harness_vm.h"
 #include "main_args.h"
-#include "boot.h"
-#include "lz.h"
-#include "romview.h"
-#include "scene.h"
 #include "assets.h"
-#include "ct_vm.h"
-#include "oam.h"
-#include "move.h"
-#include "input.h"
-#include "player.h"
-#include "collision.h"
-#include "world.h"
-#include "audio.h"
-#include "battle.h"   // --sweepaitarget: C1/B8BB's resolvers (CtBattleAiResolveList)
 #include "statehandler.h"
 
 // ---- Button-script cursor, shared by every drive mode: CtBtnScript / ctBtnNext, in harness_util.h ----

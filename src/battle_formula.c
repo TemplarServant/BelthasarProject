@@ -7,8 +7,6 @@
 #include "bank7f_ram.h"
 #include "romview.h"
 #include "battle.h"
-#include "rom_verify.h"
-#include "rom_census.h"
 #include "battle_module.h"
 
 // C1/C92A, 32-step restoring divide, $28 (with $2E above it) / $2A -> quotient $2C, remainder $32.

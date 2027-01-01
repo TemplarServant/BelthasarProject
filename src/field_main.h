@@ -3,6 +3,20 @@
 // program; field.c and the field_*.c files it was split into include it after their other headers.
 #ifndef CT_FIELD_MAIN_H
 #define CT_FIELD_MAIN_H
+#include "present.h"   // CtPresentConfig
+#include "field_collide.h"   // Field
+#include "host_text.h"   // TB_MAXPAUSE
+#include "field_cost.h"   // CtLoadCost
+#include "seq_gwarp.h"   // CtGwarp
+#include "menu.h"   // CtMenuLoaderPlus
+#include "battle.h"   // CtBattleHost
+#include "field_sprite.h"   // AnimPlay
+typedef struct Snes Snes;   // (the oracle beside the game, a check: field_lock.h)
+#include "audio.h"   // CtAudio
+#include <SDL.h>
+#include "host_world.h"   // World
+#include "assets.h"   // CtAssets
+#include <stdint.h>
 // Which bake the scene handle's last CtFieldSceneBake was (scene.c): a count every successful bake of every handle
 // moves on (0 = none yet), so a borrowed pointer into the bake's planes (frame.h CtFrameMap) can say which bake it is
 // from. Declared here, not in scene.h: scene.h is in the oracle's source closure (tools/playthrough.py), and a port-only

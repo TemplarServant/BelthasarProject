@@ -3,7 +3,7 @@
 #ifndef CT_SEQ_ENDING_H
 #define CT_SEQ_ENDING_H
 #include <stdint.h>
-#include "seq_race.h"   // CtRaceIo and the shared $C3 machine (CtSeqStageBegin / CtSeqStageNmi / CtSeqScript)
+#include "seq_race.h"   // CtRaceIo and the shared $C3 machine (CtSeqStageBegin / CtSeqStageNmiHooks / CtSeqScript)
 
 // 1 if `operand` (the `FF` op's byte, $0384) is one of the ending's entries -- 10, 11, 14 or 15 ($7E:3043's table points all
 // four at $7E:8538), or 13 ($7E:8EA8) -- called from the story (bit 6 clear).

@@ -1,7 +1,6 @@
 // ct_vm.c -- the scene-script (event) VM: init and per-frame execution of the location scripts, the
 // location load's memory init, and the op handlers. assets/script.py (run_func) is the Python reference VM.
 #include <stdio.h>
-#include "romview.h"     // the ROM's small tables from ct_assets.dat (CT_ASSET_TABLE)
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
@@ -22,15 +21,11 @@
 #include "collision.h"   // the solid test's counters
 #include "ct_vm_wram.h"
 #include "ct_vm_objload.h"
-#include "ct_vm_textbox.h"
-#include "ct_vm_camera.h"
 #include "ct_vm_follow.h"
 #include "ct_vm_window.h"
 #include "bank7f_ram.h"
 #include "ct_vm_priv.h"   // Mem, its accessors, struct CtScene: shared by the ct_vm*.c files
 #include "hdma_table.h"     // FD/C2C1, the field's HDMA table builder (CtHdmaTableBuild)
-#include "rom_verify.h"
-#include "objslot.h"       // FD/E39C, the palette-effect records op 0x88 arms (the battle's body)
 #include "lz.h"
 #include "field_cost.h"     // ct_vm_op_cycles: the load's object pass, op by op
 #include "tables/ct_regroup.h"          // baked ROM battle-RETURN regroup script templates (tools/_gen_regroup.py)
@@ -2238,8 +2233,8 @@ static int gAheadTr = -1, gAheadTrN;
 #define CT_DUP2 dup2
 #define CT_CLOSE close
 #define CT_NULLDEV "/dev/null"
+extern char** environ;                                  // (Windows: stdlib.h has it)
 #endif
-extern char** environ;
 static int gAheadMuteOn = -1, gAheadMuteFd[2] = { -1, -1 };
 static FILE* gAheadNull;
 static void ctAheadMute(int on) {

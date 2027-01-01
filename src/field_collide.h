@@ -6,6 +6,7 @@
 #define CT_FIELD_COLLIDE_H
 #include <stdint.h>
 #include "scene.h"
+#include "ct_vm.h"   // CtScene
 
 #define CT_NL "\n"      /* one place for the trace newline */
 typedef struct { uint8_t* shp; uint8_t* zb; uint8_t* mv; int cw, ch; } Coll;

@@ -13,40 +13,6 @@
   ],
   "field_tests.c": [
    "ct_cpu_infra.h"
-  ],
-  "seq_ending.c": [
-   "seq_endingpic.h",
-   "seq_entry6pic.h",
-   "seq_entry7pic.h",
-   "seq_racepic.h"
-  ],
-  "seq_entry3.c": [
-   "seq_entry3pic.h",
-   "seq_racepic.h"
-  ],
-  "seq_entry4.c": [
-   "seq_entry4pic.h",
-   "seq_racepic.h"
-  ],
-  "seq_entry5.c": [
-   "seq_entry5pic.h"
-  ],
-  "seq_entry6.c": [
-   "seq_entry6pic.h",
-   "seq_racepic.h"
-  ],
-  "seq_entry7.c": [
-   "seq_entry7pic.h",
-   "seq_racepic.h"
-  ],
-  "seq_gwarp.h": [
-   "seq_pic.h"
-  ],
-  "seq_race.c": [
-   "seq_racepic.h"
-  ],
-  "seq_race.h": [
-   "seq_pic.h"
   ]
  },
  "raw": {

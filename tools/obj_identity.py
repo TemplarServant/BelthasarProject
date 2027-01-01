@@ -7,7 +7,9 @@ A rename-only change (a raw WRAM offset given its enum name, docs/DECOUPLING_PLA
 declaration) must leave every compiled object byte-identical. This compiles each C file under src/ that the change can
 reach -- the changed .c files, and every .c file when a header changed (or with --all) -- twice with the same flags
 and no debug information: once from the base ref's tree (git archive into a temp folder) and once from the working
-tree, each from its tree's root so that __FILE__ is the same text. It prints
+tree, each from its tree's root. A file git sees as moved is compared with the one it was. What is compared is what the
+program is made of: the bytes of every section with code or data, and where each one refers to what. A file's own name and
+those of its static functions are not in it, unless a symbol of another file is renamed: that is a difference. It prints
 
     obj-identity: <n> file(s) compiled against <base>: <i> identical, <d> differ, <s> not compiled on either side
 
@@ -15,10 +17,12 @@ and exits 1 when an object differs (the files are listed). A file that does not 
 flags (it needs a library this machine lacks) is counted apart and is not a failure; one that compiles on one side only
 is a difference. The flags are Belthasar's own definitions at -O2 (gcc or clang from PATH; CC overrides).
 """
-import hashlib, os, shutil, subprocess, sys, tempfile
+import hashlib, os, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+import src_tree
+
+ROOT = src_tree.ROOT
 DEFS = ['-DCT_XLAT_NO_GWARP', '-DCT_AUDIO_SPC_DEFAULT=1', '-DCT_DATAFREE']
 
 
@@ -30,11 +34,16 @@ def sdl_flags():
 
 
 def compile_one(cc, flags, tree, rel, out):
-    r = subprocess.run([cc, '-std=c11', '-O2', '-w', '-c', rel, '-o', out, '-Isrc', '-Isnes'] + DEFS + flags,
+    r = subprocess.run([cc, '-std=c11', '-O2', '-w', '-c', rel, '-o', out] + src_tree.include_flags(tree) + DEFS + flags,
                        cwd=tree, capture_output=True, text=True)
     if r.returncode != 0 or not os.path.exists(out):
         return None
-    return hashlib.sha256(open(out, 'rb').read()).hexdigest()
+    # -h: a section's size and place in memory, .bss too; the object's own name and the sections' places in the file go
+    d = subprocess.run(['objdump', '-h', '-r', '-s', out], capture_output=True, text=True, errors='replace')
+    if d.returncode != 0 or 'Contents of section' not in d.stdout:
+        sys.exit('obj-identity: objdump cannot read %s: %s' % (rel, d.stderr.strip()))
+    text = re.sub(r'(?m)^(\s*\d+ \S+\s+[0-9a-f]+\s+[0-9a-f]+\s+[0-9a-f]+\s+)[0-9a-f]+', r'\1', d.stdout.replace(out, ''))
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def main():
@@ -46,9 +55,14 @@ def main():
     args = [a for a in args if a != '--all']
     base = args[0] if args else 'origin/main'
     git = lambda *a: subprocess.run(['git'] + list(a), cwd=ROOT, capture_output=True, text=True).stdout
-    changed = [f for f in git('diff', '--name-only', base, '--', 'src', 'snes').split() if f]
+    changed, was = [], {}                       # was: a moved file's path in the base
+    for line in git('diff', '--name-status', '-M', base, '--', 'src', 'snes').splitlines():
+        part = line.split('\t')
+        changed.append(part[-1])
+        if part[0][0] == 'R':
+            was[part[2]] = part[1]
     headers = [f for f in changed if f.endswith('.h')]
-    allc = sorted(f for f in git('ls-files', 'src/*.c').split() if f.count('/') == 1)
+    allc = sorted(f for f in git('ls-files', 'src/*.c').split() if f.split('/')[1] not in src_tree.GENERATED + ('tables',))
     files = allc if (headers or every) else sorted(f for f in changed if f.endswith('.c') and f in allc)
     if not files:
         print('obj-identity: 0 file(s) compiled against %s: nothing under src/ changed' % base)
@@ -68,8 +82,9 @@ def main():
 
         def both(rel):
             n = rel.replace('/', '_')
-            a = compile_one(cc, flags, old, rel, os.path.join(objs, n + '.old.o')) \
-                if os.path.exists(os.path.join(old, rel)) else None
+            before = was.get(rel, rel)
+            a = compile_one(cc, flags, old, before, os.path.join(objs, n + '.old.o')) \
+                if os.path.exists(os.path.join(old, before)) else None
             b = compile_one(cc, flags, ROOT, rel, os.path.join(objs, n + '.new.o'))
             return rel, a, b
         with ThreadPoolExecutor(max_workers=jobs) as ex:

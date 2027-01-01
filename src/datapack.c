@@ -202,5 +202,3 @@ int CtDataPackLoadForArgs(int argc, char** argv, char* err, size_t errLen) {
   return fail(err, errLen, "%sno table pack (ct_tables.dat beside the assets, or --tables <path>): run the setup "
               "on your ROM first (docs/ROM.md)", "", 0);
 }
-
-const char* CtDataPackPath(void) { return g_packPath[0] ? g_packPath : NULL; }

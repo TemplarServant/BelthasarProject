@@ -7,8 +7,6 @@
 #include "bank7f_ram.h"
 #include "romview.h"
 #include "battle.h"
-#include "rom_verify.h"
-#include "rom_census.h"
 #include "battle_module.h"
 
 // XP level-up and stat growth for one PC battle block, C1/F623 (F7B9 threshold, F871 HP/MP growth, the F633 core-stat

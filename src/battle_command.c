@@ -6,8 +6,6 @@
 #include "battle_ram.h"
 #include "romview.h"
 #include "battle.h"
-#include "rom_verify.h"
-#include "rom_census.h"
 #include "battle_module.h"
 
 // ---- The target-select confirm is an immediate commit (C1/1626-1735, battle_confirm_queue.md sec. C.2). ----
@@ -117,7 +115,6 @@ static void battleTargetLitFlag(uint8_t* s) {
     if (x == 0x0A) s[BR_TARGET_NONE_LIT] = 0xFF;
 }
 static int battleGroupCasterRadius(int grp) { int g = grp & 0x7F; return g == 0x11 || g == 0x13 || g == 0x14 || g == 0x1B; }
-int CtBattleGroupCasterRadius(int grp) { return battleGroupCasterRadius(grp); }
 static int battleCasterRadiusBuild(CtBattleHost* h, int chooser) {
   uint8_t* s = h->mem;
   int g = s[BR_TARGET_GROUP] & 0x7F, c = chooser;
@@ -407,7 +404,6 @@ int CtBattleHitSet(CtBattleHost* h, int group, int primary, int* out, int cap) {
   if (!h || !out || cap <= 0) return 0;
   return battleBuildHitSet(h, group, primary, out, cap);
 }
-int CtBattleGroupPcSide(int grp) { return battleGroupPcSide(grp); }
 // The target hand's actors, C1/1979's `$A62D` (battle_multitarget_cursor.md sec. 2), shared by the menu pass's rebuild
 // (battleMenuPassTail) and the renderer (battle_draw.c battleTargetCursorRender): a PC-side group (C1/1FF8) and a
 // radius around a party member use the published $A62D; any other group the hit set (`$960C = 80`) or the cursor entry.

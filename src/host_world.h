@@ -5,6 +5,7 @@
 #include "frame.h"
 #include "world.h"
 #include "ct_owobj.h"
+#include "assets.h"   // CtAssets
 
 // ---- Overworld mode: a field 'world' exit switches here; talk on a location-entry record loads that field
 // scene. State from CT_ASSET_WORLD. ----

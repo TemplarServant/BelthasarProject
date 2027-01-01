@@ -54,6 +54,8 @@ int      CtAudioPost(CtAudio* a, uint8_t p0, uint8_t p1, uint8_t p2, uint8_t p3)
 // nothing to do, -1 for a command whose handler is not ported (the mailbox is still
 // cleared, as the ROM does). Not ported: $30-$3F ($C7:071D) and $71 ($C7:0755).
 int      CtAudioService(CtAudio* a, uint8_t* mem7E);
+void CtAudioHashOn(void);          // CT_STATEHASH (field_load.c): hash every sample given out
+uint64_t CtAudioHash(void);
 extern int g_ctAudioTraceFrame;   // the host's frame number, stamped on CT_SNDPOSTS's lines
 // The loader clock (audio.c, song_load_freeze.md sec. 6): every CtAudioService re-runs the JSL's master
 // cycles (the listing's instruction costs, the SPC caught up before each port access, the frame's
@@ -160,7 +162,6 @@ void CtAudioFrameOrigin(CtAudio* a, long master);   // the frame grid begins `ma
 CtAudio* CtAudioInitPowerOn(const uint8_t* rom, long romLen, const CtAssets* snd);   // the SPC at power-on: no upload yet
 void      CtAudioAdvanceTo(CtAudio* a, uint32_t target);   // run the SPC up to its cycle `target`, owed by the slices
 uint32_t  CtAudioApuCycles(const CtAudio* a);               // the SPC's own cycle count (a stage's share of a frame)
-void      CtAudioStageExitFrame(CtAudio* a, uint32_t ran);  // a translated stage left mid-frame: the frame's remaining SPC
 // The reset's `JSL $C7:0000` (C0/0053) on the running driver: F0 hands the SPC to its IPL and the driver is uploaded
 // again, on the loader clock with the reset's quiet background. Out: the master cycles and the frames it took.
 int CtAudioColdBoot(CtAudio* a, long long* master, int* frames);

@@ -12,10 +12,11 @@ It reads case labels, so it finds a MISSING case. A case that is there and does 
 is not its business, and neither are the menus and the pad: the note lists what was found there by reading.
 """
 import collections
-import glob
+import fnmatch
 import os
 import re
 import sys
+import src_tree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, 'assets'), os.path.join(ROOT, 'tools')]
@@ -36,8 +37,8 @@ def source(*names):
     """The files' text with the comments blanked."""
     out = []
     for name in names:
-        for path in sorted(glob.glob(os.path.join(ROOT, 'src', name))):
-            text = open(path, encoding='utf-8').read()
+        for path in [f for f in src_tree.files(ROOT) if fnmatch.fnmatch(f[4:], name) or fnmatch.fnmatch(os.path.basename(f), name)]:
+            text = open(os.path.join(ROOT, path), encoding='utf-8').read()
             text = re.sub(r'/\*.*?\*/', ' ', text, flags=re.S)
             out.append(re.sub(r'//[^\n]*', '', text))
     if not out:

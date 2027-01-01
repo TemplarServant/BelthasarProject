@@ -1,6 +1,5 @@
 // ct_vm_camera.c -- the field camera and the layers' scroll, out of ct_vm.c (D8).
 #include <stdio.h>
-#include "romview.h"     // the ROM's small tables from ct_assets.dat (CT_ASSET_TABLE)
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
@@ -15,10 +14,6 @@
 #include "ct_vm_follow.h"
 #include "ct_vm_window.h"
 #include "ct_vm_priv.h"   // Mem, its accessors, struct CtScene: shared by the ct_vm*.c files
-#include "rom_verify.h"
-#include "objslot.h"       // FD/E39C, the palette-effect records op 0x88 arms (the battle's body)
-#include "lz.h"
-#include "field_cost.h"     // ct_vm_op_cycles: the load's object pass, op by op
 #include "tables/ct_regroup.h"          // baked ROM battle-RETURN regroup script templates (tools/_gen_regroup.py)
 #define CTPI 3.14159265358979323846
 #include "ct_vm_priv.h"
@@ -275,25 +270,6 @@ static void cameraLaw7506(uint8_t* s, int arrTileX, int arrTileY) {
   camPut16(s, FR_CAM_LEFT, caxX); camPut16(s, FR_CAM_RIGHT, caxX + 0x20);
   camPut16(s, FR_CAM_TOP, caxY); camPut16(s, FR_CAM_BOTTOM, caxY + 0x1C);
 }
-void CtSceneCameraEntry(CtScene* sc, int arrTileX, int arrTileY) {
-  if (!sc) return;
-  uint8_t* s = sc->mem->s;
-  cameraLaw7506(s, arrTileX, arrTileY);
-  s[FR_CAM_PHASE_X] = s[FR_CAM_PHASE_Y] = 0;                                  // phases 0 (16-aligned)
-  camPut16(s, BR_FIELD_SCROLL_COUNTERS, 0); camPut16(s, BR_FIELD_SCROLL_COUNTERS + 2, 0);             // step counters zeroed at entry
-  s[FR_SCROLL_FRAC] = s[FR_SCROLL_FRAC + 1] = 0;                                  // fraction accumulators zeroed
-  s[FV_CAM_SEEK_STATE] = 0; s[FV_CAM_SEEK_ARRIVED] = 0; s[FV_CAMERA_ALIGN_BUSY] = 0;                // no seek / no align in progress
-  sc->bgD2x = sc->bgD2y = sc->bgD3x = sc->bgD3y = 0;          // every layer built at this camera (C0/0A50)
-  s[FV_SCROLL_DRIFT] = s[FV_SCROLL_DRIFT + 1] = s[FV_AUTO_SCROLL_DELTA] = s[FV_AUTO_SCROLL_DELTA + 1] = 0;          // op 0xE6 / auto deltas cleared
-  // ...and the BG2/BG3 half: a load zeroes all six step counters and the layer-scroll setup together;
-  // the map-header decode (CtSceneLayerScrollLoad) then writes only what the new map asks for.
-  s[FV_SCROLL_DRIFT + 2] = s[FV_SCROLL_DRIFT + 3] = s[FV_SCROLL_DRIFT + 4] = s[FV_SCROLL_DRIFT + 5] = 0;          // op 0xE6 BG2/BG3 drift
-  s[FR_SCROLL_FRAC + 2] = s[FR_SCROLL_FRAC + 3] = s[FR_SCROLL_FRAC + 4] = s[FR_SCROLL_FRAC + 5] = 0;          // BG2/BG3 4.4 fraction accumulators
-  s[FR_LAYER_MAP_BUILT] = s[FR_LAYER_DETACHED] = 0;                                  // free-scroll / detached-from-camera bits
-  s[FV_LAYER_OWN_SPEED] = s[FV_LAYER_OWN_SPEED + 1] = s[FV_LAYER_OWN_SPEED + 2] = s[FV_LAYER_OWN_SPEED + 3] = 0;          // BG2/BG3 own speeds
-  camPut16(s, BR_FIELD_SCROLL_COUNTERS + 4, 0); camPut16(s, BR_FIELD_SCROLL_COUNTERS + 6, 0);             // BG2 step counters
-  camPut16(s, BR_FIELD_SCROLL_COUNTERS + 8, 0); camPut16(s, BR_FIELD_SCROLL_COUNTERS + 10, 0);             // BG3 step counters
-}
 
 // C0/A385-A4FB, the location load's layer-scroll setup from the map header at $7E:B500 (md[1] bits $20 / $10 detach
 // BG3 / BG2 in $1D36; md[2] / md[3] give BG2's / BG3's own signed 4.4 speed, $1D37-$1D3A). field_bg_tilemap.md.
@@ -304,19 +280,8 @@ static void layerHalfWindow74AC(uint8_t* s) {
     s[FV_BG2_HALF_CAM_TOP] = (uint8_t)(s[FR_CAM_TOP] >> 1);          s[FV_BG2_HALF_CAM_BOTTOM] = (uint8_t)(s[FV_BG2_HALF_CAM_TOP] + 0x1C);
   }
 }
-void CtSceneLayerScrollLoad(CtScene* sc, uint8_t md1, uint8_t md2, uint8_t md3) {
-  if (!sc) return;
-  uint8_t* s = sc->mem->s;
-  CtWramLayerScrollDecode(s, md1, md2, md3);
-  layerHalfWindow74AC(s);                                     // decoded after the camera entry, so the window is set here
-  s[FV_BG2_PHASE_X] = s[FV_BG2_PHASE_Y] = 0;                                  // BG2's phases, zeroed with the rest of the $1D page
-  // ...and BG3's ($95 / $98): the edge streamer flags BG3's crossings on them (C0/96B7-979A), so a phase left from before
-  // a menu put BG3's rows and columns a chip off the camera's (MEASURED: loc 165, playthrough leg 118 f7040, after the
-  // shop's menu: $1D95 / $1D98 = 02 / 04 where the cartridge has BG1's 07 / 06, BG3's origin a column and a row ahead).
-  s[FV_BG3_PHASE_X] = s[FV_BG3_PHASE_Y] = 0;
-}
 // The location load's C0/286C entry, after its object init: the camera law (C0/7506 / 7553) and C0/74AC's window.
-// C0/7F7E's clear of the $1D page (CtSceneCameraEntry's extra) and the header decode (CtWramLayerScrollDecode,
+// C0/7F7E's clear of the $1D page and the header decode (CtWramLayerScrollDecode,
 // C0/A385-A4FB in C0/A33B) ran before the init (memLocationLoad, C0/7F95), so an init op's own store into the page
 // stays (e.g. op 0x29's `TSB $1D36 / $1D35` at C0/3E87).
 void CtSceneLoadCameraEntry(CtScene* sc, int arrTileX, int arrTileY) {

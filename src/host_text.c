@@ -6,22 +6,17 @@
 #include <stdint.h>
 #include <math.h>
 #include "SDL.h"
-#include "rom_verify.h"
 #include "romview.h"
 #include "scene.h"
 #include "assets.h"
 #include "lz.h"
 #include "ct_vm.h"
-#include "field_vm.h"
 #include "battle.h"
 #include "motion.h"
-#include "fieldnative.h"
-#include "widext.h"
 #include "menu.h"
 #include "audio.h"
 #include "wipe.h"
 #include "vwf.h"
-#include "datapack.h"
 #include "tables/menu_chrome.h"       // (menu_shop.h takes the chrome's sizes)
 #include "tables/menu_shop.h"         // the menus' text colours (ctShopTextPal)
 #include "host_text.h"

@@ -5,7 +5,6 @@
 #include <string.h>
 #include "ct_cpu_infra.h"
 #include "assets.h"
-#include "ct_vm.h"
 #include "field_ram.h"
 #include "field_vm.h"
 #include "harness_sweep_field.h"

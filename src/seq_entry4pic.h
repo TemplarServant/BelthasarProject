@@ -2,7 +2,7 @@
 #ifndef CT_SEQ_ENTRY4PIC_H
 #define CT_SEQ_ENTRY4PIC_H
 #include <stdint.h>
-#include "seq_pic.h"
+#include "seq_screen.h"
 #include "seq_race.h"
 
 // The setup's picture: A = $7E:53BB-54B0 (before the script), B = $7E:54C1-54E9 (after it and the stars).

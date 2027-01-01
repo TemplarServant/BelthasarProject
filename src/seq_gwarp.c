@@ -501,8 +501,6 @@ const CtSeqPicTunnel* CtGwarpTunnel(const CtGwarp* g) {
   return &tunnel;
 }
 
-int CtGwarpHas(uint8_t op) { return op >= 0x80 && op < 0x90; }
-
 int CtGwarpOpen(CtGwarp* g, uint8_t* w, uint8_t op, CtSeqStagePic* sp, const uint8_t* rom, long romLen) {
   (void)w; (void)sp;
   memset(g, 0, sizeof *g);

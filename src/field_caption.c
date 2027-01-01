@@ -4,10 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
-#include "scene.h"
-#include "assets.h"
 #include "ct_vm.h"
-#include "field_vm.h"
 #include "move.h"
 #include "motion.h"
 #include "audio.h"

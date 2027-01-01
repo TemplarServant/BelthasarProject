@@ -11,6 +11,5 @@ void vmSetFacing(Mem* m, CtVmActor* a, int obj, int fac);
 void vmFaceToOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int obj);
 int CtVmMoveTrace(CtScene* sc, int obj, int op, int addr, const char* where);
 int moveOp(CtScene* sc, CtSS* s, int obj, int addr, uint8_t op);
-void reqScratch(CtScene* sc, int op, int tgt, int pr);
 
 #endif

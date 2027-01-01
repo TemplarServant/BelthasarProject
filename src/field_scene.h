@@ -4,6 +4,12 @@
 // needs field_main.h before it.
 #ifndef CT_FIELD_SCENE_H
 #define CT_FIELD_SCENE_H
+#include "audio.h"   // CtAudio
+#include "field_collide.h"   // Field
+#include "seq_pic.h"   // CtSeqPicRec, CtSeqPicArtFn
+#include "field_host.h"   // FIELD_WMAX
+#include "field_canvas.h"   // CAMW
+#include "seq_gwarp.h"   // CtGwarp
 
 extern CtSeqStagePic g_stagePic;
 extern CtGwarp g_gwarp;

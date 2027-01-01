@@ -3,6 +3,7 @@
 #define CT_HOST_TEXT_H
 #include "field_canvas.h"
 #include "frame.h"
+#include "assets.h"   // CtAssets
 
 // Font blob v2: [84 advance widths] + per glyph 12 rows x {plane0 u16 LE, plane1 u16 LE},
 // bits 11..0 = pixels left..right (the full 12px VWF incl. wide m/w/M/W; widths = the ROM

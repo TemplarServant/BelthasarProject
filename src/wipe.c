@@ -65,11 +65,6 @@ static uint8_t seed(const WipeBus* b, uint8_t a, int c, uint16_t x, uint8_t db) 
   return a;
 }
 
-uint8_t CtWipeSeed(uint8_t* wram128, uint8_t a, int carry, uint16_t x, uint8_t db) {
-  WipeBus b = { wram128, NULL, 0 };
-  return seed(&b, a, carry != 0, x, db);
-}
-
 int CtWipeRoutine(const uint8_t* rom, long romLen, uint8_t* w, uint16_t callerX, uint8_t callerDb) {
   if (!rom || !w || romLen < 0x10000) return -1;
   WipeBus b = { w, rom, romLen };

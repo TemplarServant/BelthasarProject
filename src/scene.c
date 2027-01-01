@@ -580,7 +580,7 @@ typedef struct {
   int scrTM, scrTS;                   // ...and its layer designations (BL1/BL2/BL3 bits)
   int scrObjM, scrObjS;               // ...and OBJ's ($212C/$212D bit 4)
   // The map header's layer-scroll bytes md[1..3] (C0/A385-A4FB decodes them; see
-  // CtSceneLayerScrollLoad) and whether this map carried them (older packs do not).
+  // CtWramLayerScrollDecode) and whether this map carried them (older packs do not).
   uint8_t md1, md2, md3; int haveMdScroll;
   // Per-layer sample offset in pixels, relative to BG1 (the camera): the canvas is cropped at the
   // camera, so a layer scrolling on its own is drawn sampled at +offset. 0 = locked to the camera.
@@ -599,7 +599,7 @@ typedef struct {
   uint8_t* palAnimDesc;  int palAnimDescLen;
   uint8_t* prevChips;                      // shadow of chips12 to detect when a re-bake is needed
   int animFrame;                           // last frame applied to chips12/pal
-  uint8_t* bakeMain;                       // the last bake's main screen before the colour math (CtFieldSceneMainScreen)
+  uint8_t* bakeMain;                       // the last bake's main screen before the colour math (CtFieldSceneObjSub)
   uint8_t* bakeMainLvl; uint8_t* bakeSubLvl;   // ...and each screen's top BG pixel against the sprites (CtFieldSceneObjLevels)
   int16_t l3RowDx[448]; int l3RowN, l3RowY0;   // BG3's scroll a line at a time (CtFieldSceneSetBg3Rows), 0 rows = none (448: the
                                               //   display's taller picture, a mod, up to 447 lines)
@@ -1188,9 +1188,6 @@ int CtFieldSceneObjSub(void* h, int* blendEn, int* subOp, int* half, int* objBot
   if (blendEn) *blendEn = be; if (subOp) *subOp = so; if (half) *half = hf;
   return 1;
 }
-const uint8_t* CtFieldSceneMainScreen(void* h, int* blendEn, int* subOp, int* half, int* objBoth) {
-  return CtFieldSceneObjSub(h, blendEn, subOp, half, objBoth) ? ((SceneData*)h)->bakeMain : NULL;
-}
 // ...and that bake's top BG pixel against the sprites on each screen (the bake's size; BG_OBJ_LVL: the lowest OBJ
 // priority that wins the pixel, 4 = none, 0 = no BG pixel). Returns 0 before a bake.
 int CtFieldSceneObjLevels(void* h, const uint8_t** mainLvl, const uint8_t** subLvl) {
@@ -1567,15 +1564,6 @@ void CtFieldSceneLayersForget(void* h) { SceneData* sd = (SceneData*)h; if (sd) 
 const uint8_t* CtFieldSceneMotionCoverage(void* h) {
   SceneData* sd = (SceneData*)h;
   return sd ? sd->bakeMotCov : NULL;
-}
-// The map header's layer-scroll bytes md[1..3]. Returns 0 (and zeros) for a pack that predates them.
-int CtFieldSceneMapHeader(void* h, uint8_t* md1, uint8_t* md2, uint8_t* md3) {
-  SceneData* sd = (SceneData*)h;
-  int ok = sd && sd->haveMdScroll;
-  if (md1) *md1 = ok ? sd->md1 : 0;
-  if (md2) *md2 = ok ? sd->md2 : 0;
-  if (md3) *md3 = ok ? sd->md3 : 0;
-  return ok;
 }
 int CtFieldSceneBg1Size(void* h, int* w, int* hgt) {
   SceneData* sd = (SceneData*)h;
@@ -2102,37 +2090,6 @@ void CtFieldSceneDumpTiles(void* h, int x0, int y0, int x1, int y1) {
   }
 }
 
-// C0/0D3E, the door machine: when the collision commit reports a door underfoot ($0117 bit 4, C0/9D47), it clears the
-// bit, reads the L1 metatile at the latched tile $015B and dispatches on its value (0xE6 C0/0D78, 0xEC 0E5F, 0xEE
-// 1014, 0xFA 11C9, 0xFC 1454, else C0/16DC). Each handler runs `INC A / STA $7E3000,X` over a fixed block of tiles
-// (DOOR below), so "open" is "closed + 1". The bumped ids match no case, so a second step is inert and the door stays
-// open until the location reloads; the collision planes do not change. disasm/notes/field_doors_occluders_decisionbox.md.
-// The +256 bank bit is the top byte of the l1t word, and the ROM's INC is 8-bit on the plane byte, so it must not
-// carry into it.
-int CtFieldSceneDoorOpen(void* h, int tx, int ty) {
-  SceneData* sd = (SceneData*)h;
-  if (!sd || !sd->l1t || tx < 0 || ty < 0 || tx >= sd->w1 || ty >= sd->h1) return 0;
-  int id = sd->l1t[ty * sd->w1 + tx] & 0xFF;
-  static const struct { uint8_t id; int8_t n; int8_t dc[6], dr[6]; } DOOR[5] = {
-    { 0xE6, 2, { 0, 0, 0, 0, 0, 0 },  {  0, -1,  0,  0,  0,  0 } },   // C0/0D78
-    { 0xEC, 4, { 0, 1, 1, 0, 0, 0 },  {  0,  0, -1, -1,  0,  0 } },   // C0/0E5F
-    { 0xEE, 4, { 0,-1,-1, 0, 0, 0 },  {  0,  0, -1, -1,  0,  0 } },   // C0/1014
-    { 0xFA, 6, { 0, 1, 1, 0, 0, 1 },  {  0,  0, -1, -1, -2, -2 } },   // C0/11C9
-    { 0xFC, 6, { 0,-1,-1, 0, 0,-1 },  {  0,  0, -1, -1, -2, -2 } },   // C0/1454
-  };
-  for (int k = 0; k < 5; k++) {
-    if (DOOR[k].id != id) continue;
-    for (int u = 0; u < DOOR[k].n; u++) {
-      int cx = tx + DOOR[k].dc[u], cy = ty + DOOR[k].dr[u];
-      if (cx < 0 || cy < 0 || cx >= sd->w1 || cy >= sd->h1) continue;
-      uint16_t* t = &sd->l1t[cy * sd->w1 + cx];
-      *t = (uint16_t)((*t & 0xFF00) | ((*t + 1) & 0xFF));   // 8-bit INC of the plane byte only
-    }
-    return 1;
-  }
-  return 0;                                              // C0/16DC: not a door metatile
-}
-
 // C0/16DC, the treasure chest (the door dispatcher falls into it, C0/0D75 BRL). A chest is requested by the A-button
 // treasure probe C0/1E4C ($0117 bit 1 + $015D):
 //   16DC LDA $17 / BIT #02 / BNE ->16E5 / BRL ->1770      ; the request bit
@@ -2196,9 +2153,6 @@ void CtFieldSceneCopyTiles(void* h, int sl, int st, int el, int eb, int dl, int 
 // were drawn from the tiles 1024 below -- playthrough leg 126's end, her frames 1D / 1E.)
 int CtComposeSprite(const uint8_t* blob, uint32_t blobLen, int frame, uint8_t* out, uint8_t* outPal) {
   return CtComposeSpriteHalves(blob, blobLen, frame, out, outPal, NULL, NULL);
-}
-int CtComposeSpriteBox(const uint8_t* blob, uint32_t blobLen, int frame, uint8_t* out, uint8_t* outPal, int* box) {
-  return CtComposeSpriteHalves(blob, blobLen, frame, out, outPal, box, NULL);
 }
 // Which priority byte each unit takes -- the anim drain's attr fill, read off the four class bodies (bank C0):
 //   class 0 (4 units), C0/CD47-CDBB and its twin C0/CE77..: per unit, `LDA $7F4804,X` (the unit's Y offset, the frame

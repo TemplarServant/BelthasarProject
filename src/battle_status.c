@@ -6,8 +6,6 @@
 #include "battle_ram.h"
 #include "romview.h"
 #include "battle.h"
-#include "rom_verify.h"
-#include "rom_census.h"
 #include "battle_module.h"
 #include "field_ram.h"
 #include "menu_ram.h"

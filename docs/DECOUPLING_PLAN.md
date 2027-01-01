@@ -405,6 +405,49 @@ shows the ROM's art, never a wrong character. One that takes the colour math (pa
 does, keeps the ROM's art too. Art outside a frame's 16x16 units needs the object list above the OAM
 placement (P3).
 
+## Version 1.1: the rest of it
+
+Owner, 2027-01-01: 1.1 is the complete decoupling and the code put in order, and the packs (ROADMAP X15). Measured that day on 7fab44a7:
+394 of 449 sources lie directly in `src/`; 22 rule crossings and 876 raw offsets; `main()` of `src/field.c` is 1,993 lines; five
+sources are over 3,000 lines; the host layer, which the rules exempt, is about 25,000 lines and holds rules of the game (the X menu,
+collision, chests, the room's load, a fight's entry and exit).
+
+| # | Step | Proof |
+|---|---|---|
+| 1 | The tools see sources in any folder; an A/B of two builds that compares memory, sound and pictures a frame, over the attract and recorded pads (menu, shop, save, world, a fight); a 1.0 F5 state and a battery save made by a recipe, loaded from here on; ratchets for the length of functions and files and for shared globals | the tools' self-tests |
+| 2 | One table for the player's options | a 1.0 settings file read and written back the same |
+| 3 | Before the move: includes nobody uses, dead functions, `input.h`'s twin in `snes/`, F5 / F9 and the pad out of the oracle's files, a stage's image apart from its drawer | identical code; the A/B |
+| 4 | `src/` in folders by layer, core by part of the game, each host file with a destination; one source list a folder | identical code; the oracle's program the same |
+| 5 | Names for the script instructions and the ROM's tables | identical code |
+| 6 | The game's rules leave the host for the core | the A/B, the area's checks |
+| 7 | The cartridge's timing behind one interface | the A/B, the prices printed |
+| 8 | No emulator in the released program, F5 / F9 kept | the A/B between the two builds; the route with no ROM |
+| 9 | The loop: phases by name, probes outside, `FieldMain` by subject, one end of frame, one place that says the mode | the A/B, the quick tier |
+| 10 | Drawing out of the rules (spell effects, the fight's strip, the menus), then one `CtFrame` and one drawing entry | the A/B, the pictures' checks |
+| 11 | A fight's figures handed over as a list, beside the painter | both lists compared |
+| 12 | `battle.c`, `move.c`, `battleAscOp`, `CtSceneTick` in parts | the sweeps, the A/B |
+| 13 | `docs/MODDING.md`: a question a line, to the data, the rule and the drawer, held by a check | the check |
+
+**Done so far (2027-01-01).** Step 1, but for the 1.0 state and save and the new ratchets; step 2; step 3: 998 includes and 35 functions out,
+every header compiles by itself (`tools/header_check.py`), the stages' screen (`seq_screen.c`) apart from its drawer. The stages' own files
+hand over registers and memories, not pixels, so they are the game's: the rule crossings went from 22 to 6, none of them in the core.
+
+The packs go between: sound effects and the exports after 4, texts after 10, the techs' art after 11.
+
+**Tests.** Steps 1 to 5 run no game. From 6 on, [TESTING.md](TESTING.md) asks for the whole route at each merge that moves a fight, a load, the
+pad or the script machine: the pull requests of a step are joined first, and the route runs once a step. The full suite runs once, at the end.
+
+**Done, when a command says so:** no rule crossing; the layer read from the folder; no rule of the game in the host; one end of frame; no
+function of the game over 300 lines but a switch over an instruction set, each named with its reason; no `snes/` nor `src/verify` in the
+released program; every source in ARCHITECTURE.md.
+
+**What stays SNES-shaped:** the 128 KB image, which the ROM's scripts address by number; the save's format; the reference renderer and its
+registers a line; the order of sound, rules and picture in a frame and the length of the loads, which the rolls depend on; the fight's
+painter, beside the list.
+
+**Left for after 1.1:** typed views and typed storage (P5), names for the fight's scratch bytes, the painter replaced by the list, the
+second copy of the script scheduler, a new F5 format, the prices replaced by a simpler model.
+
 ## What stays SNES-shaped on purpose
 
 - The ROM's scripts and their address space, behind the bus. The vanilla game runs the original scripts.

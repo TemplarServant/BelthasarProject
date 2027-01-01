@@ -3,23 +3,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
-#include "scene.h"
-#include "assets.h"
 #include "ct_vm.h"
-#include "field_vm.h"
-#include "move.h"
-#include "collision.h"
 #include "player.h"
 #include "field_ram.h"
 #include "menu_ram.h"
-#include "motion.h"
-#include "tileanim.h"
-#include "objslot.h"
-#include "battle.h"
 #include "audio.h"
 #include "field_host.h"
 #include "field_collide.h"
-#include "field_window.h"
 #include "overlay.h"
 #include "touchpad.h"
 #include "field_pad.h"
@@ -163,7 +153,7 @@ void fieldPadTest(int inOptions) {
   if (strcmp(was, now)) { printf("[pads] f%d %s\n", frameNo, now); fflush(stdout); snprintf(was, sizeof was, "%s", now); }
 }
 
-uint16_t fieldLockInputBits(int scripted, int dx, int dy, int a, int b, int st, int x, int frameNo) {
+uint16_t fieldPadSerialBits(int scripted, int dx, int dy, int a, int b, int st, int x, int frameNo) {
   uint16_t ob = fieldKeyPad();
   if (scripted) {                                 // headless drive, on top (kb is all-zero there)
     if (dx > 0) ob |= 0x080; else if (dx < 0) ob |= 0x040;

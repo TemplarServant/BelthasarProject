@@ -382,7 +382,6 @@ int CtMenuListPage(uint8_t* mem, int pageBits, int* cell);
 // shorter, so that a held arrow starts the next row on the frame the slide ends.
 void CtMenuListSlideSeed(uint8_t* mem, int dir);
 // C2/8BB8's picture: the scrollbar task's two arrows from $0D92-$0D9A (see menu.c).
-void CtMenuRenderScrollbar(const CtMenuHost* h, uint8_t* fb);
 // C2/E9E2 + the nav records at $7E:9380 (6 bytes per cell: [x, y, up, down, left, right]).
 // dir: 0 = Right, 1 = Left, 2 = Down, 3 = Up (the ROM's $0D1E index order). Returns the new cell.
 int  CtMenuConfigNav(const uint8_t* mem, int cell, int dir);

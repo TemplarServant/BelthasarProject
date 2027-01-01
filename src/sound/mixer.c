@@ -336,13 +336,6 @@ void ct_mixer_write(CtMixer* m, uint8_t reg, uint8_t val) {
 }
 
 // ---- the clock ----
-// samples = master x (32,040 / (1364 x 262 x 60)) = master x 267 / 178,684 (both / 120): an even field, 357,368 master
-// cycles, is exactly 534.
-int ct_mixer_clock_frame(CtMixerClock* c, int oddFrame) {
-  uint64_t a = c->master * 267u / 178684u;
-  c->master += oddFrame ? 357364u : 357368u;
-  return (int)(c->master * 267u / 178684u - a);
-}
 
 // ---- voice-level operations ----
 void ct_mixer_voice_source(CtMixer* m, int v, uint8_t srcn) { ct_mixer_write(m, (uint8_t)(v << 4 | 4), srcn); }
@@ -350,38 +343,9 @@ void ct_mixer_voice_pitch(CtMixer* m, int v, uint16_t p) {
   ct_mixer_write(m, (uint8_t)(v << 4 | 2), p & 0xff);
   ct_mixer_write(m, (uint8_t)(v << 4 | 3), (p >> 8) & 0x3f);
 }
-void ct_mixer_voice_volume(CtMixer* m, int v, int8_t l, int8_t r) {
-  ct_mixer_write(m, (uint8_t)(v << 4 | 0), (uint8_t)l);
-  ct_mixer_write(m, (uint8_t)(v << 4 | 1), (uint8_t)r);
-}
 void ct_mixer_voice_adsr(CtMixer* m, int v, uint8_t a1, uint8_t a2) {
   ct_mixer_write(m, (uint8_t)(v << 4 | 5), a1);
   ct_mixer_write(m, (uint8_t)(v << 4 | 6), a2);
 }
 void ct_mixer_voice_gain(CtMixer* m, int v, uint8_t g) { ct_mixer_write(m, (uint8_t)(v << 4 | 7), g); }
 void ct_mixer_key_on(CtMixer* m, uint8_t mask) { ct_mixer_write(m, 0x4c, mask); }
-void ct_mixer_key_off(CtMixer* m, uint8_t mask) { ct_mixer_write(m, 0x5c, mask); }
-void ct_mixer_voice_key_on(CtMixer* m, int v, uint8_t srcn, uint16_t pitch, uint8_t a1, uint8_t a2, uint8_t gain) {
-  ct_mixer_voice_source(m, v, srcn);
-  ct_mixer_voice_pitch(m, v, pitch);
-  ct_mixer_voice_adsr(m, v, a1, a2);
-  ct_mixer_voice_gain(m, v, gain);
-  ct_mixer_key_on(m, (uint8_t)(1 << v));
-}
-void ct_mixer_main_volume(CtMixer* m, int8_t l, int8_t r) {
-  ct_mixer_write(m, 0x0c, (uint8_t)l);
-  ct_mixer_write(m, 0x1c, (uint8_t)r);
-}
-void ct_mixer_echo(CtMixer* m, uint8_t esa, uint8_t edl, int8_t vl, int8_t vr, int8_t fb, const int8_t fir[8], uint8_t eon) {
-  ct_mixer_write(m, 0x6d, esa);
-  ct_mixer_write(m, 0x7d, edl);
-  ct_mixer_write(m, 0x2c, (uint8_t)vl);
-  ct_mixer_write(m, 0x3c, (uint8_t)vr);
-  ct_mixer_write(m, 0x0d, (uint8_t)fb);
-  if (fir) for (int i = 0; i < 8; i++) ct_mixer_write(m, (uint8_t)(i << 4 | 0xf), (uint8_t)fir[i]);
-  ct_mixer_write(m, 0x4d, eon);
-}
-void ct_mixer_noise(CtMixer* m, uint8_t non) { ct_mixer_write(m, 0x3d, non); }
-void ct_mixer_flags(CtMixer* m, uint8_t flg) { ct_mixer_write(m, 0x6c, flg); }
-void ct_mixer_pitch_mod(CtMixer* m, uint8_t pmon) { ct_mixer_write(m, 0x2d, pmon); }
-void ct_mixer_directory(CtMixer* m, uint8_t page) { ct_mixer_write(m, 0x5d, page); }

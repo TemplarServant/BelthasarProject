@@ -4,6 +4,7 @@
 #include "save_repair.h"
 #include "SDL.h"
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,11 +21,80 @@ static const char* const BTN_KEY[CT_BTN_COUNT] = {     // the INI key stem
 };
 const char* CtSettingsButtonName(int btn) { return (btn >= 0 && btn < CT_BTN_COUNT) ? BTN_NAME[btn] : "?"; }
 
+// ---- the options: a row each, in the file's order (the buttons' own lines follow the controls' rows) ----
+// A new option is its field in settings.h, its row here and its line in the F1 overlay (overlay.cpp).
+#if defined(__ANDROID__) || defined(__SWITCH__)
+enum { WHOLE_SCREEN = 1 };                             // a phone, the TV or the handheld screen
+#else
+enum { WHOLE_SCREEN = 0 };
+#endif
+#ifdef __ANDROID__
+enum { FINGERS = 1 };                                  // the fingers as the pad
+#else
+enum { FINGERS = 0 };
+#endif
+typedef struct Option {
+  const char* section, * key;
+  size_t at;                                           // its field: an int, or for TEXT a string of `hi` bytes
+  enum { SWITCH, NUMBER, CHOICE, TEXT } kind;
+  int first;                                           // the value with no file
+  int lo, hi;                                          // NUMBER: its limits
+  const char* choices[6];                              // CHOICE: the word of each value, 0 up; any other word is value 0
+} Option;
+#define AT(field) offsetof(CtSettings, field)
+#define TEXT_AT(field) AT(field), TEXT, 0, 0, (int)sizeof ((CtSettings*)0)->field
+static const Option OPTIONS[] = {
+  { "video", "backend",                 AT(backend), CHOICE, 0, 0, 0, { "sdl", "opengl", "vulkan" } },
+  { "video", "fullscreen",              AT(fullscreen), SWITCH, WHOLE_SCREEN },
+  { "video", "window_scale",            AT(windowScale), NUMBER, 2, 1, 8 },
+  { "video", "scale",                   AT(scaleMode), CHOICE, CT_SCALE_FIT, 0, 0, { "fit", "integer", "stretch", "overscan" } },
+  { "video", "aspect",                  AT(aspect), CHOICE, CT_ASPECT_PIXEL, 0, 0, { "pixel", "4:3" } },
+  { "video", "filter",                  AT(linearFilter), CHOICE, 0, 0, 0, { "nearest", "linear" } },
+  { "video", "widescreen",              AT(widescreen), CHOICE, CT_WIDE_OFF, 0, 0, { "off", "16:9", "16:10", "21:9", "display" } },
+  { "video", "steam_margins",           AT(wideSteamMargins), SWITCH, 0 },
+  { "video", "extra_lines_past_edge",   AT(tallEdgeBlack), CHOICE, 0, 0, 0, { "sides", "black" } },
+  { "video", "fill_bottom_lines",       AT(fillBottomLines), SWITCH, 0 },
+  { "video", "no_sprite_limits",        AT(noSpriteLimits), SWITCH, 0 },
+  { "video", "scene_adjustments",       AT(sceneAdjust), SWITCH, 0 },
+  { "video", "render_scale",            AT(renderScale), NUMBER, 1, 1, 4 },
+  { "video", "interpolation",           AT(interpolate), SWITCH, 0 },
+  { "video", "art_pack",                TEXT_AT(artPack) },
+  { "video", "vsync",                   AT(vsync), SWITCH, 1 },
+  { "video", "display_sync",            AT(displaySync), SWITCH, 0 },
+  { "video", "render_driver",           TEXT_AT(renderDriver) },
+  { "sound", "volume",                  AT(volume), NUMBER, 100, 0, 100 },
+  { "sound", "mute",                    AT(mute), SWITCH, 0 },
+  { "sound", "music_keeps_voices",      AT(keepMusic), SWITCH, 0 },
+  { "controls", "pad_stick",            AT(padStick), SWITCH, 1 },
+  { "controls", "erase_save_one_controller", AT(eraseOnePad), SWITCH, 0 },
+  { "touch", "virtual_pad",             AT(touchPad), SWITCH, FINGERS },
+  { "touch", "opacity",                 AT(touchOpacity), NUMBER, 45, 10, 100 },
+  { "touch", "size",                    AT(touchScale), NUMBER, 100, 50, 150 },
+  { "timing", "sync",                   AT(sync), CHOICE, CT_SYNC_FRAME_PERFECT, 0, 0, { "frame_perfect", "free" } },
+  { "timing", "instant_sound_uploads",  AT(instantUploads), SWITCH, 0 },
+};
+#undef AT
+#undef TEXT_AT
+enum { N_OPTIONS = sizeof OPTIONS / sizeof OPTIONS[0] };
+static int* intOf(CtSettings* s, const Option* o) { return (int*)((char*)s + o->at); }
+static char* textOf(CtSettings* s, const Option* o) { return (char*)s + o->at; }
+
+static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+static void optionRead(CtSettings* s, const Option* o, const char* val) {
+  const int iv = atoi(val);
+  switch (o->kind) {
+    case SWITCH: *intOf(s, o) = iv != 0; break;
+    case NUMBER: *intOf(s, o) = clampi(iv, o->lo, o->hi); break;
+    case CHOICE: *intOf(s, o) = 0;
+                 for (int i = 0; i < 6 && o->choices[i]; i++) if (!strcmp(val, o->choices[i])) *intOf(s, o) = i;
+                 break;
+    case TEXT:   snprintf(textOf(s, o), (size_t)o->hi, "%s", val); break;
+  }
+}
+
 void CtSettingsDefaults(CtSettings* s) {
   memset(s, 0, sizeof *s);
-  s->fullscreen = 0; s->windowScale = 2; s->scaleMode = CT_SCALE_FIT; s->aspect = CT_ASPECT_PIXEL;
-  s->linearFilter = 0; s->renderScale = 1; s->vsync = 1; s->renderDriver[0] = 0; s->backend = 0;
-  s->volume = 100; s->mute = 0;
+  for (int i = 0; i < N_OPTIONS; i++) if (OPTIONS[i].kind != TEXT) *intOf(s, &OPTIONS[i]) = OPTIONS[i].first;
   // the default keyboard (field.c fieldKeyPad): the arrows; A = Z, B = X, X = A, Y = S, L = D, R = C,
   // Select = Backspace, Start = Enter (and the keypad's Enter)
   static const int k0[CT_BTN_COUNT] = {
@@ -41,19 +111,6 @@ void CtSettingsDefaults(CtSettings* s) {
     SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,
     SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START };
   for (int b = 0; b < CT_BTN_COUNT; b++) s->pad[b] = p0[b];
-  s->padStick = 1;
-#ifdef __ANDROID__
-  s->touchPad = 1; s->fullscreen = 1;               // a phone: the whole screen, the fingers as the pad
-#elif defined(__SWITCH__)
-  s->touchPad = 0; s->fullscreen = 1;               // the TV or the handheld screen, whole
-#else
-  s->touchPad = 0;
-#endif
-  s->touchOpacity = 45; s->touchScale = 100;
-  s->sync = CT_SYNC_FRAME_PERFECT;
-  s->instantUploads = 0;
-  s->keepMusic = 0;
-  s->noSpriteLimits = 0;
 }
 
 int CtSettingsSnesLimitsIgnored(const CtSettings* s) {
@@ -90,54 +147,17 @@ static char* trim(char* p) {
   while (e > p && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' || e[-1] == '\n')) *--e = 0;
   return p;
 }
-static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
-
 static void setKey(CtSettings* s, const char* sec, const char* key, const char* val) {
-  int iv = atoi(val);
-  if (!strcmp(sec, "video")) {
-    if (!strcmp(key, "fullscreen")) s->fullscreen = iv != 0;
-    else if (!strcmp(key, "window_scale")) s->windowScale = clampi(iv, 1, 8);
-    else if (!strcmp(key, "scale")) s->scaleMode = !strcmp(val, "integer") ? CT_SCALE_INTEGER : !strcmp(val, "stretch") ? CT_SCALE_STRETCH
-                                                 : !strcmp(val, "overscan") ? CT_SCALE_OVERSCAN : CT_SCALE_FIT;
-    else if (!strcmp(key, "aspect")) s->aspect = !strcmp(val, "4:3") ? CT_ASPECT_4_3 : CT_ASPECT_PIXEL;
-    else if (!strcmp(key, "filter")) s->linearFilter = !strcmp(val, "linear");
-    else if (!strcmp(key, "render_scale")) s->renderScale = clampi(iv, 1, 4);
-    else if (!strcmp(key, "interpolation")) s->interpolate = iv != 0;
-    else if (!strcmp(key, "wide_room_wrap")) {}                       // (a retired option: read, ignored)
-    else if (!strcmp(key, "steam_margins")) s->wideSteamMargins = iv != 0;
-    else if (!strcmp(key, "no_sprite_limits")) s->noSpriteLimits = iv != 0;
-    else if (!strcmp(key, "fill_bottom_lines")) s->fillBottomLines = iv != 0;
-    else if (!strcmp(key, "extra_lines_past_edge")) s->tallEdgeBlack = !strcmp(val, "black");
-    else if (!strcmp(key, "scene_adjustments")) s->sceneAdjust = iv != 0;
-    else if (!strcmp(key, "widescreen")) s->widescreen = !strcmp(val, "16:9") ? CT_WIDE_16_9 : !strcmp(val, "16:10") ? CT_WIDE_16_10 :
-                                                         !strcmp(val, "21:9") ? CT_WIDE_21_9 : !strcmp(val, "display") ? CT_WIDE_DISPLAY : CT_WIDE_OFF;
-    else if (!strcmp(key, "art_pack")) snprintf(s->artPack, sizeof s->artPack, "%s", val);
-    else if (!strcmp(key, "vsync")) s->vsync = iv != 0;
-    else if (!strcmp(key, "display_sync")) s->displaySync = iv != 0;
-    else if (!strcmp(key, "render_driver")) snprintf(s->renderDriver, sizeof s->renderDriver, "%s", val);
-    else if (!strcmp(key, "backend")) s->backend = !strcmp(val, "opengl") ? 1 : !strcmp(val, "vulkan") ? 2 : 0;
-  } else if (!strcmp(sec, "sound")) {
-    if (!strcmp(key, "volume")) s->volume = clampi(iv, 0, 100);
-    else if (!strcmp(key, "mute")) s->mute = iv != 0;
-    else if (!strcmp(key, "music_keeps_voices")) s->keepMusic = iv != 0;
-  } else if (!strcmp(sec, "controls")) {
-    if (!strcmp(key, "pad_stick")) { s->padStick = iv != 0; return; }
-    if (!strcmp(key, "erase_save_one_controller")) { s->eraseOnePad = iv != 0; return; }
-    for (int b = 0; b < CT_BTN_COUNT; b++) {
-      char k1[32], k2[32], kp[32];
-      snprintf(k1, sizeof k1, "key_%s", BTN_KEY[b]); snprintf(k2, sizeof k2, "key2_%s", BTN_KEY[b]);
-      snprintf(kp, sizeof kp, "pad_%s", BTN_KEY[b]);
-      if (!strcmp(key, k1)) s->keys[b][0] = *val ? (int)SDL_GetScancodeFromName(val) : 0;
-      else if (!strcmp(key, k2)) s->keys[b][1] = *val ? (int)SDL_GetScancodeFromName(val) : 0;
-      else if (!strcmp(key, kp)) s->pad[b] = *val ? (int)SDL_GameControllerGetButtonFromString(val) : -1;
-    }
-  } else if (!strcmp(sec, "touch")) {
-    if (!strcmp(key, "virtual_pad")) s->touchPad = iv != 0;
-    else if (!strcmp(key, "opacity")) s->touchOpacity = clampi(iv, 10, 100);
-    else if (!strcmp(key, "size")) s->touchScale = clampi(iv, 50, 150);
-  } else if (!strcmp(sec, "timing")) {
-    if (!strcmp(key, "sync")) s->sync = !strcmp(val, "free") ? CT_SYNC_FREE : CT_SYNC_FRAME_PERFECT;
-    else if (!strcmp(key, "instant_sound_uploads")) s->instantUploads = iv != 0;
+  for (int i = 0; i < N_OPTIONS; i++)
+    if (!strcmp(sec, OPTIONS[i].section) && !strcmp(key, OPTIONS[i].key)) { optionRead(s, &OPTIONS[i], val); return; }
+  if (strcmp(sec, "controls")) return;                 // (an option of another version)
+  for (int b = 0; b < CT_BTN_COUNT; b++) {
+    char k1[32], k2[32], kp[32];
+    snprintf(k1, sizeof k1, "key_%s", BTN_KEY[b]); snprintf(k2, sizeof k2, "key2_%s", BTN_KEY[b]);
+    snprintf(kp, sizeof kp, "pad_%s", BTN_KEY[b]);
+    if (!strcmp(key, k1)) s->keys[b][0] = *val ? (int)SDL_GetScancodeFromName(val) : 0;
+    else if (!strcmp(key, k2)) s->keys[b][1] = *val ? (int)SDL_GetScancodeFromName(val) : 0;
+    else if (!strcmp(key, kp)) s->pad[b] = *val ? (int)SDL_GameControllerGetButtonFromString(val) : -1;
   }
 }
 
@@ -177,30 +197,30 @@ static void put(Text* t, const char* fmt, ...) {
   t->n = n < 0 ? (int)sizeof t->s : t->n + n;
 }
 
+static void putButtons(Text* t, const CtSettings* s) {
+  for (int b = 0; b < CT_BTN_COUNT; b++) {
+    put(t, "key_%s=%s\n", BTN_KEY[b], s->keys[b][0] ? SDL_GetScancodeName((SDL_Scancode)s->keys[b][0]) : "");
+    put(t, "key2_%s=%s\n", BTN_KEY[b], s->keys[b][1] ? SDL_GetScancodeName((SDL_Scancode)s->keys[b][1]) : "");
+    const char* pn = s->pad[b] >= 0 ? SDL_GameControllerGetStringForButton((SDL_GameControllerButton)s->pad[b]) : NULL;
+    put(t, "pad_%s=%s\n", BTN_KEY[b], pn ? pn : "");
+  }
+}
+
 // Put in place whole (CtSaveRepairSwapIn), as a save is: a process killed on the way leaves the file it had.
 int CtSettingsSave(void) {
-  const CtSettings* s = CtSettingsGet();
+  CtSettings* s = CtSettingsGet();
   Text t = { { 0 }, 0 };
-  put(&t, "; Belthasar -- options. Edited by the F1 overlay; safe to edit by hand.\n\n");
-  put(&t, "[video]\nbackend=%s\nfullscreen=%d\nwindow_scale=%d\nscale=%s\naspect=%s\nfilter=%s\nwidescreen=%s\nsteam_margins=%d\nextra_lines_past_edge=%s\nfill_bottom_lines=%d\nno_sprite_limits=%d\nscene_adjustments=%d\nrender_scale=%d\ninterpolation=%d\nart_pack=%s\nvsync=%d\ndisplay_sync=%d\nrender_driver=%s\n\n",
-          s->backend == 1 ? "opengl" : s->backend == 2 ? "vulkan" : "sdl", s->fullscreen, s->windowScale,
-          s->scaleMode == CT_SCALE_INTEGER ? "integer" : s->scaleMode == CT_SCALE_STRETCH ? "stretch"
-          : s->scaleMode == CT_SCALE_OVERSCAN ? "overscan" : "fit",
-          s->aspect == CT_ASPECT_4_3 ? "4:3" : "pixel", s->linearFilter ? "linear" : "nearest",
-          s->widescreen == CT_WIDE_16_9 ? "16:9" : s->widescreen == CT_WIDE_16_10 ? "16:10" : s->widescreen == CT_WIDE_21_9 ? "21:9" : s->widescreen == CT_WIDE_DISPLAY ? "display" : "off",
-          s->wideSteamMargins, s->tallEdgeBlack ? "black" : "sides", s->fillBottomLines, s->noSpriteLimits, s->sceneAdjust, s->renderScale, s->interpolate, s->artPack, s->vsync, s->displaySync,
-          s->renderDriver);
-  put(&t, "[sound]\nvolume=%d\nmute=%d\nmusic_keeps_voices=%d\n\n", s->volume, s->mute, s->keepMusic);
-  put(&t, "[controls]\npad_stick=%d\nerase_save_one_controller=%d\n", s->padStick, s->eraseOnePad);
-  for (int b = 0; b < CT_BTN_COUNT; b++) {
-    put(&t, "key_%s=%s\n", BTN_KEY[b], s->keys[b][0] ? SDL_GetScancodeName((SDL_Scancode)s->keys[b][0]) : "");
-    put(&t, "key2_%s=%s\n", BTN_KEY[b], s->keys[b][1] ? SDL_GetScancodeName((SDL_Scancode)s->keys[b][1]) : "");
-    const char* pn = s->pad[b] >= 0 ? SDL_GameControllerGetStringForButton((SDL_GameControllerButton)s->pad[b]) : NULL;
-    put(&t, "pad_%s=%s\n", BTN_KEY[b], pn ? pn : "");
+  put(&t, "; Belthasar -- options. Edited by the F1 overlay; safe to edit by hand.\n");
+  for (int i = 0; i < N_OPTIONS; i++) {
+    const Option* o = &OPTIONS[i];
+    if (!i || strcmp(o->section, o[-1].section)) put(&t, "\n[%s]\n", o->section);
+    if (o->kind == TEXT) put(&t, "%s=%s\n", o->key, textOf(s, o));
+    else if (o->kind == CHOICE) {
+      const int v = *intOf(s, o);
+      put(&t, "%s=%s\n", o->key, v >= 0 && v < 6 && o->choices[v] ? o->choices[v] : o->choices[0]);
+    } else put(&t, "%s=%d\n", o->key, *intOf(s, o));
+    if (!strcmp(o->section, "controls") && (i + 1 == N_OPTIONS || strcmp(o[1].section, "controls"))) putButtons(&t, s);
   }
-  put(&t, "\n[touch]\nvirtual_pad=%d\nopacity=%d\nsize=%d\n", s->touchPad, s->touchOpacity, s->touchScale);
-  put(&t, "\n[timing]\nsync=%s\ninstant_sound_uploads=%d\n", s->sync == CT_SYNC_FREE ? "free" : "frame_perfect",
-          s->instantUploads);
   return t.n < (int)sizeof t.s && CtSaveRepairSwapIn(CtSettingsPath(), (const uint8_t*)t.s, t.n);
 }
 

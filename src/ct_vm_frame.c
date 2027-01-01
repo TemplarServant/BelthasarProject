@@ -1,6 +1,5 @@
 // ct_vm_frame.c -- the frame's services around the tick: the box machine C0/1F87, the $0117 bit 5 copy service, C0/21E1's entry 0C, the exit commit, out of ct_vm.c (D8).
 #include <stdio.h>
-#include "romview.h"     // the ROM's small tables from ct_assets.dat (CT_ASSET_TABLE)
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
@@ -18,15 +17,10 @@
 #include "ct_vm_mover.h"
 #include "ct_vm_wram.h"
 #include "ct_vm_objload.h"
-#include "ct_vm_textbox.h"
-#include "ct_vm_camera.h"
 #include "ct_vm_follow.h"
 #include "ct_vm_window.h"
 #include "ct_vm_priv.h"   // Mem, its accessors, struct CtScene: shared by the ct_vm*.c files
-#include "rom_verify.h"
 #include "objslot.h"       // FD/E39C, the palette-effect records op 0x88 arms (the battle's body)
-#include "lz.h"
-#include "field_cost.h"     // ct_vm_op_cycles: the load's object pass, op by op
 #include "tables/ct_regroup.h"          // baked ROM battle-RETURN regroup script templates (tools/_gen_regroup.py)
 #define CTPI 3.14159265358979323846
 #include "ct_vm_priv.h"

@@ -27097,15 +27097,15 @@
       "notes": "C3/02DD's 16-bit entry reads STAT77 ($213E), whose range-over / time-over bits CtSeqPicStep raises; the option belongs to CtSeqPicDraw. No $C3 stage passes a limit in play, so the frame is made up: 40 sprites of 8 px (past 32 sprites), then 20 of 16 px (past 34 slivers).",
       "mutations": [
         {
-          "file": "src/seq_pic.c",
+          "file": "src/seq_screen.c",
           "find": "  if (over) p->rangeOver = 1;",
-          "replace": "  if (over && !g_objNoLimits) p->rangeOver = 1;   /* MUT */",
+          "replace": "  { extern int g_objNoLimits; if (over && !g_objNoLimits) p->rangeOver = 1; }   /* MUT */",
           "why": "the option reaches STAT77's range-over bit: the seed moves with it"
         },
         {
-          "file": "src/seq_pic.c",
+          "file": "src/seq_screen.c",
           "find": "  if (slivers > CT_OBJ_SLIVERS) p->timeOver = 1;",
-          "replace": "  if (slivers > CtObjSliverMax()) p->timeOver = 1;   /* MUT */",
+          "replace": "  { extern int g_objNoLimits; if (slivers > CT_OBJ_SLIVERS && !g_objNoLimits) p->timeOver = 1; }   /* MUT */",
           "why": "the option reaches STAT77's time-over bit: the seed moves with it"
         }
       ]
@@ -27138,19 +27138,19 @@
       "note_pass": "the sequence stages' HDMA tables are read once a frame into per-line records (src/frame.h CtFrameStageLines), and nobody writes them before the picture is done (disasm/notes/seq_picture.md sec. 10)",
       "mutations": [
         {
-          "file": "src/seq_pic.c",
+          "file": "src/seq_screen.c",
           "find": "    w[i].doTransfer = (w[i].rep & 0x80) != 0;",
           "replace": "    w[i].doTransfer = 1;",
           "why": "a run without bit 7 writes on its first line only."
         },
         {
-          "file": "src/seq_pic.c",
+          "file": "src/seq_screen.c",
           "find": "memset(out->n, 0, sizeof out->n);",
           "replace": "",
           "why": "a frame's record starts empty."
         },
         {
-          "file": "src/seq_pic.c",
+          "file": "src/seq_screen.c",
           "find": "  CtSeqPicStep(&sp->p, &sp->lines, &sp->walked);\n",
           "replace": "  CtSeqPicStep(&sp->p, &sp->lines, &sp->walked);\n  if (sp->hdmaen & 2) ((uint8_t*)w)[((uint32_t)(sp->ch[1].aBank & 1) << 16) | (uint16_t)(sp->ch[1].aAdr + 1)] ^= 1;\n",
           "why": "a store into a table while the picture is drawn is seen."
@@ -27198,7 +27198,7 @@
       "note_pass": "the sequence stages' HDMA tables are read once a frame into per-line records (src/frame.h CtFrameStageLines), and nobody writes them before the picture is done (disasm/notes/seq_picture.md sec. 10)",
       "mutations": [
         {
-          "file": "src/seq_pic.c",
+          "file": "src/seq_screen.c",
           "find": "  for (int line = 0; line <= 224; line++) hdmaRun(",
           "replace": "  for (int line = 0; line < 224; line++) hdmaRun(",
           "why": "the transfer after the last line counts: it leaves the registers the stage's code finds."
@@ -30685,7 +30685,7 @@
           "why": "mode 7's line start drops the low 6 bits of each product (the PPU's own arithmetic)"
         },
         {
-          "file": "src/seq_pic.c",
+          "file": "src/seq_screen.c",
           "find": "  if (t) lineWrites(p, t, 0);\n",
           "replace": "  /* MUT */\n",
           "why": "HDMA's first transfer comes before line 1: without it every per-line register lands a line late"
@@ -31712,7 +31712,7 @@
           "why": "the setup's DMA is mode 1: $2134 and $2135 in turn (00 01)"
         },
         {
-          "file": "src/seq_pic.c",
+          "file": "src/seq_screen.c",
           "find": "    if (hi == ((sp->vmain & 0x80) != 0)) {",
           "replace": "    if (!hi) {   /* MUT */",
           "why": "the read buffer refills on the read VMAIN bit 7 names"
@@ -32488,7 +32488,7 @@
           "why": "the latch built one frame behind the host's word: the projection (our WRAM before the tick against the cartridge's after its frame) sees every press a frame late"
         }
       ],
-      "notes": "USER REPORT (attract) (translated from Portuguese): 'when pressing A in the middle of the demo, it was not stopping and leaving'. The attract's 'a button aborts the demo' arms read the ROM's pad bytes -- the field VM's op 0x2D (C0/66A5: $00F8 or $00F9 non-zero) in loc 01C's obj0 fn0 (`2D 0A / 56 00 62 00 / E0 B1 01 00 00`) and the overworld object VM's op 0x23 (C2/148B, `23 F0 00 08` in the 1F5 world script) -- and the port NEVER wrote $00F8 (its only writer was the collision image's run bit) nor, on the overworld, $00F0. The bytes belong to C2/84D2 (JSL C2/8002 from all three NMIs: field C0/EC15, overworld C2/031B, battle C1/EE27): C2/84EC ($4218/$4219 -> held $F2/$F3, previous $FE/$FF, new $F0/$F4, autorepeat $FC/$FD) and C2/8545 (three passes through the config $2993-$299A -> $F6/$F7, $F8/$F9, $FA/$FB), ported long ago as player.c CtJoypadPoll and graded by --portrun, but only ever called by that harness. field.c fieldPadNmi now runs it once per frame on the host's $7E from the controller word fieldLockInputBits builds -- the same word the oracle is handed -- through the auto-joypad bit reversal, one frame behind (measured: A given at frame 44 of this drive, $00F0 = 80 at f45 on the cartridge). This check hands both machines that word for 250 frames (Up 10-33, A 44-47 and 201-204) and compares all sixteen bytes every frame: apart only on f0-f1, where the fixture's hardware register still held the capture's Down ($F1/$F3 = 04) while ours starts empty. The mutations cut the latch and move it to the same frame. 2026-09-14 (later the same day): THE PHASE IS THE HOST'S CONVENTION, not the console's latency. The first version built the latch one frame behind (the console's vblank-to-NMI delay) and read `apart f0..f1` against the cartridge; but this port's ticks take every other input on its own frame and the lockstep's projections compare our WRAM before tick N with the cartridge's after frame N. The latch is now built from the frame's own word after the compare and before the tick (called once per path: field, overworld, menu) and the projection is CLEAN over all 249 frames -- the seed frames included, because the compare now sees the fixture's own latch. The one-frame-behind variant is a mutation. The battle keeps a one-frame-late auto-read (its frames are graded label for label). ==== MUTATION(S) [0, 1] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code."
+      "notes": "USER REPORT (attract) (translated from Portuguese): 'when pressing A in the middle of the demo, it was not stopping and leaving'. The attract's 'a button aborts the demo' arms read the ROM's pad bytes -- the field VM's op 0x2D (C0/66A5: $00F8 or $00F9 non-zero) in loc 01C's obj0 fn0 (`2D 0A / 56 00 62 00 / E0 B1 01 00 00`) and the overworld object VM's op 0x23 (C2/148B, `23 F0 00 08` in the 1F5 world script) -- and the port NEVER wrote $00F8 (its only writer was the collision image's run bit) nor, on the overworld, $00F0. The bytes belong to C2/84D2 (JSL C2/8002 from all three NMIs: field C0/EC15, overworld C2/031B, battle C1/EE27): C2/84EC ($4218/$4219 -> held $F2/$F3, previous $FE/$FF, new $F0/$F4, autorepeat $FC/$FD) and C2/8545 (three passes through the config $2993-$299A -> $F6/$F7, $F8/$F9, $FA/$FB), ported long ago as player.c CtJoypadPoll and graded by --portrun, but only ever called by that harness. field.c fieldPadNmi now runs it once per frame on the host's $7E from the controller word fieldPadSerialBits builds -- the same word the oracle is handed -- through the auto-joypad bit reversal, one frame behind (measured: A given at frame 44 of this drive, $00F0 = 80 at f45 on the cartridge). This check hands both machines that word for 250 frames (Up 10-33, A 44-47 and 201-204) and compares all sixteen bytes every frame: apart only on f0-f1, where the fixture's hardware register still held the capture's Down ($F1/$F3 = 04) while ours starts empty. The mutations cut the latch and move it to the same frame. 2026-09-14 (later the same day): THE PHASE IS THE HOST'S CONVENTION, not the console's latency. The first version built the latch one frame behind (the console's vblank-to-NMI delay) and read `apart f0..f1` against the cartridge; but this port's ticks take every other input on its own frame and the lockstep's projections compare our WRAM before tick N with the cartridge's after frame N. The latch is now built from the frame's own word after the compare and before the tick (called once per path: field, overworld, menu) and the projection is CLEAN over all 249 frames -- the seed frames included, because the compare now sees the fixture's own latch. The one-frame-behind variant is a mutation. The battle keeps a one-frame-late auto-read (its frames are graded label for label). ==== MUTATION(S) [0, 1] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code."
     },
     {
       "name": "attract-ow-abort-to-title",
@@ -38878,12 +38878,6 @@
           "find": "    if ((long)a->fifoLen - 534 - debt >= 4) take = 536;",
           "replace": "    (void)debt;   // MUT: no drain",
           "why": "the host's unclocked SPC time at the loads piles up in the FIFO for good"
-        },
-        {
-          "file": "src/audio.c",
-          "find": "  int got = apuRun(a, (int)want);",
-          "replace": "  int got = 0; (void)want;   /* MUT: a stage's exit frame runs no more SPC */",
-          "why": "the race's and entry 3's exit frames come out ~528 samples short again (out8534 / out9025: the held gap the user heard as the curtain cutting the music)"
         }
       ]
     },
@@ -46946,10 +46940,10 @@
       "note_pass": "the attract's 390 C3/02DD calls, power-on to f8899, find the cartridge's $0386, $0008 and caller -- the seed's whole history under the rule",
       "mutations": [
         {
-          "file": "src/seq_xlat.c",
-          "find": "  int vbWas = g_ctVirtualBeam; g_ctVirtualBeam = 2;\n  int lfWas = g_ctLogicalFrames;",
-          "replace": "  int vbWas = g_ctVirtualBeam; g_ctVirtualBeam = 0;   /* MUT: the stage on the real beam */\n  int lfWas = g_ctLogicalFrames;",
-          "why": "the rule is both sides' or nothing: a stage whose C3/02DD reads the real beam draws its own seeds from call 311 (the race's first)"
+          "file": "src/seq_stagelib.c",
+          "find": "  t = a + w[0x0351] + *c; a = (uint8_t)t; *c = t > 0xFF;              // 02EE ADC $213C",
+          "replace": "  t = a + *c; a = (uint8_t)t; *c = t > 0xFF;              /* MUT: the beam's column reads 0 */",
+          "why": "the rule's virtual beam is both sides' or nothing: a stage whose C3/02DD reads another beam draws its own seeds from the race's first call on"
         },
         {
           "file": "src/battle_formula.c",
@@ -47085,7 +47079,7 @@
           "why": "the run length's ADC takes the carry the CMP #02 left: the close's first run is one longer"
         },
         {
-          "file": "src/seq_pic.c",
+          "file": "src/seq_screen.c",
           "find": "  CtSeqPicLinesFill(&sp->lines, sp->ch, sp->hdmaen, stageRead, (void*)w);\n  CtSeqPicStep(&sp->p, &sp->lines, &sp->walked);\n",
           "replace": "  CtSeqPicStep(&sp->p, &sp->lines, &sp->walked);\n  CtSeqPicLinesFill(&sp->lines, sp->ch, sp->hdmaen, stageRead, (void*)w);   /* MUT */\n",
           "why": "the tables are read after the frame's code has run: read before it, the picture has the frame before's"
@@ -57111,9 +57105,9 @@
         },
         {
           "file": "src/settings.c",
-          "find": "  put(&t, \"\\n[timing]\\nsync=%s\\ninstant_sound_uploads=%d\\n\", s->sync == CT_SYNC_FREE ? \"free\" : \"frame_perfect\",",
-          "replace": "  put(&t, \"\\n[timing]\\nsync=%s\\ninstant_sound_uploads=%d\\n\", s->sync == CT_SYNC_FREE ? \"Free\" : \"frame_perfect\",   /* MUT */",
-          "why": "the file is written with the names it is read with"
+          "find": "o->choices[v] ? o->choices[v] : o->choices[0]",
+          "replace": "o->choices[v] ? o->choices[0] /* MUT */ : o->choices[0]",
+          "why": "a choice is written as the value it has"
         }
       ]
     },
@@ -57156,8 +57150,8 @@
         },
         {
           "file": "src/settings.c",
-          "find": "    else if (!strcmp(key, \"no_sprite_limits\")) s->noSpriteLimits = iv != 0;",
-          "replace": "    else if (!strcmp(key, \"no_sprite_limit\")) s->noSpriteLimits = iv != 0;   /* MUT: not the name the file is saved with */",
+          "find": "\"no_sprite_limits\",        AT",
+          "replace": "\"no_sprite_limit\",         AT",
           "why": "the settings file's key turns the option on"
         }
       ]
@@ -62012,8 +62006,8 @@
       "mutations": [
         {
           "file": "src/settings.c",
-          "find": "  s->keepMusic = 0;",
-          "replace": "  s->keepMusic = 1; /* MUT */",
+          "find": "AT(keepMusic), SWITCH, 0 }",
+          "replace": "AT(keepMusic), SWITCH, 1 }",
           "why": "the mod on with nobody asking: the option's default"
         },
         {
@@ -62024,8 +62018,8 @@
         },
         {
           "file": "src/settings.c",
-          "find": "\"music_keeps_voices\")) s->keepMusic = iv != 0;",
-          "replace": "\"music_keeps_voices\")) s->keepMusic = 0; /* MUT */",
+          "find": "\"music_keeps_voices\",      AT",
+          "replace": "\"music_keep_voices\",       AT",
           "why": "the file's key does nothing"
         },
         {
@@ -62535,8 +62529,8 @@
         },
         {
           "file": "src/settings.c",
-          "find": "\"instant_sound_uploads\")) s->instantUploads = iv != 0;",
-          "replace": "\"instant_sound_uploads\")) s->instantUploads = 0; /* MUT */",
+          "find": "\"instant_sound_uploads\",  AT",
+          "replace": "\"instant_sound_upload\",   AT",
           "why": "the instant uploads are not on: the run proves nothing about both"
         }
       ]

@@ -2,7 +2,7 @@
 #ifndef CT_SEQ_ENDINGPIC_H
 #define CT_SEQ_ENDINGPIC_H
 #include <stdint.h>
-#include "seq_pic.h"
+#include "seq_screen.h"
 #include "seq_race.h"
 
 // 1 if the picture of the ending's entry `operand` is ported: all four (10, 11, 14, 15).

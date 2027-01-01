@@ -2,7 +2,7 @@
 #ifndef CT_SEQ_ENTRY6PIC_H
 #define CT_SEQ_ENTRY6PIC_H
 #include <stdint.h>
-#include "seq_pic.h"
+#include "seq_screen.h"
 #include "seq_race.h"
 
 // The setup's picture: A = $7E:78DD-79A1 (before the script), B = $7E:79D0-79F7 (after $8205).

@@ -6,9 +6,7 @@
 #ifndef CT_OBJ_LIMITS_H
 #define CT_OBJ_LIMITS_H
 
-#define CT_OBJ_LINE    32              // the PPU's sprites a line (range over)
-#define CT_OBJ_SLIVERS 34              // ... and their 8-pixel slivers (time over)
-#define CT_OBJ_ALL     128             // OAM's entries: what a line can hold with no limit
+#include "frame.h"                     // CT_OBJ_LINE, CT_OBJ_SLIVERS, CT_OBJ_ALL
 
 extern int g_objNoLimits;              // the mod; 0 (the default, and always headless) = the PPU's limits
 static inline int CtObjLineMax(void)    { return g_objNoLimits ? CT_OBJ_ALL : CT_OBJ_LINE; }

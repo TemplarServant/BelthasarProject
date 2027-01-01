@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include "scene.h"
 #include "battle.h"
+#include "ct_vm.h"   // CtScene
 
 extern int g_battleObjSaved;           // C0/0918 copied $0920..$1DFF to $7F:2000 at the entry
 extern uint8_t g_battleEndFeet[0x1D2E - 0x1D0C];

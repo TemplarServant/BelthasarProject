@@ -3,6 +3,7 @@
 // of field.c (docs/ROADMAP.md D8). Private to the Belthasar program; needs field_main.h (FieldMain) before it.
 #ifndef CT_FIELD_TESTS_H
 #define CT_FIELD_TESTS_H
+#include "field_main.h"   // FieldMain
 
 void fieldBattleTestEnd(FieldMain* fm, uint8_t* s, uint8_t* g, int locW, int ackedBack);
 int fieldModeSprTest(FieldMain* fm);

@@ -8,7 +8,6 @@
 #include "audio.h"
 #include "field_canvas.h"
 #include "ct_vm.h"
-#include "field_host.h"
 #include "field_window.h"
 #include "sheet.h"
 #include <string.h>

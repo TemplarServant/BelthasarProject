@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include "harness_audio.h"   // (--sndassets / --sndtiming run during the parse)
 #include "harness_assets.h"  // (--lzpack ... --tabassets too)
+#include "ct_cpu_infra.h"   // CtCallSetup
 
 // main()'s command line: the options and the modes they select (D8: main()'s locals are MainArgs, its option loop
 // mainParseArgs). A mode that runs during the parse returns its exit code; MAIN_ARGS_GO means "go on to the dispatch".

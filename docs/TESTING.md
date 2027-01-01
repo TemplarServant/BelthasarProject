@@ -40,6 +40,8 @@ every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don
 | ...that moves the pad, a fight, a load or the script machine | also the whole route once, `playthrough.py cmp all -j16 --clock --pictures` | about 20 minutes more |
 | before a release | the full suite once, on the release's tree | overnight at most, never in the way of work |
 
+- A change that must not change the game (a move, a split, a new interface) runs `tools/legs_ab.py` against a build the route was graded on,
+  in place of the route: every frame of every leg the same in memory, sound and picture says more than the route's grades. `--few` while working.
 - The parts run beside each other; the longest starts first. Nothing is graded twice on one tree.
 - A check over 60 seconds is `full`, never `quick`.
 - The route's own run grades every field picture its legs show (`cmp --pictures`; 143 checks name it in `route_run`): a new

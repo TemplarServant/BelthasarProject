@@ -13,10 +13,11 @@ r"""How many field-script opcodes the graded runner and the live VM run through 
 --list adds the private opcodes. docs/ROADMAP.md F11: the private count only goes down
 (check vm-shared-census-ratchet).
 """
-import glob
 import os
 import re
 import sys
+
+import src_tree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -33,10 +34,10 @@ def body_of(src, head):
 
 
 def main():
-    mv = open(os.path.join(ROOT, 'src', 'move.c')).read()
+    mv = open(os.path.join(ROOT, src_tree.find('move.c'))).read()
     # the live VM is ct_vm.c and the ct_vm_*.c files split out of it (D8)
-    vm = ''.join(open(f).read() for f in [os.path.join(ROOT, 'src', 'ct_vm.c')] +
-                 sorted(glob.glob(os.path.join(ROOT, 'src', 'ct_vm_*.c'))))
+    vm = ''.join(open(os.path.join(ROOT, f)).read() for f in [src_tree.find('ct_vm.c')] +
+                 [f for f in src_tree.files(ROOT, ('.c',)) if os.path.basename(f).startswith('ct_vm_')])
     live = set(re.findall(r'\b(CtVm\w+)\(', vm))
     run = body_of(mv, 'int CtFieldRunnerOne(')
     run = run[run.index('switch (op) {'):]

@@ -5,6 +5,7 @@
 #include "field_host.h"
 #include "frame.h"
 #include "maphd.h"
+#include "field_main.h"   // FieldMain
 
 // A line of a picture: the canvas pixel under its column 0, and the view's line whose windows it takes.
 typedef struct CtMapHdLine { int x, y, win; } CtMapHdLine;

@@ -4,7 +4,7 @@
 #ifndef CT_SEQ_RACE_H
 #define CT_SEQ_RACE_H
 #include <stdint.h>
-#include "seq_pic.h"   // CtSeqStagePic: the stage's picture, when the host draws it
+#include "seq_screen.h"   // CtSeqStagePic: the stage's picture, when the host draws it
 
 // What the race sends to the sound processor and what it reads from the ROM:
 //   `sfx`  = a mailbox command through $7E:377E ($1E00-$1E02, already written to WRAM by the caller),
@@ -52,7 +52,6 @@ typedef unsigned (*CtSeqTaskFn)(uint8_t* w, unsigned slot, unsigned task, const 
 
 // C3/08D0 -- one NMI of the stage, its logic (INC $08, the snapshot, the pad and the pause, the tasks through `run`).
 // Returns 1 once the script ENDed ($7E:0000 != 0), 2 on the soft reset, else 0.
-int  CtSeqStageNmi(uint8_t* w, uint16_t joy, const CtRaceIo* io, CtSeqTaskFn run);
 // The same with the vblank hooks first (C3/08F7 JSL $7E:39BE, before `INC $08`: the live list $0940, eight slots, each hook
 // able to remove itself -- $39DE -- or replace itself -- $39E8): `hook` returns what its slot holds afterwards, as `run`.
 int  CtSeqStageNmiHooks(uint8_t* w, uint16_t joy, const CtRaceIo* io, CtSeqTaskFn hook, CtSeqTaskFn run);

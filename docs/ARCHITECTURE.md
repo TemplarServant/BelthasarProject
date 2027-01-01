@@ -90,7 +90,6 @@ macOS integration's interface).
 | `ct_lake_state.c` | The `CTLS` savestate container (magic, length, CRC-32) around LakeSnes's state stream. |
 | `rom_verify.c` | SHA-1 check of the supported dump; strips a copier header. |
 | `boot.c` | The reset path: native-mode entry and the boot register init. |
-| `input.c` | The per-frame joypad read (`C2/8500`), ported and checked against the oracle. |
 | `assets.c` | Loader for `ct_assets.dat`. |
 | `lz.c` | The game's LZ decompressor (the format reverse-engineered by Michael Springer, via CTViewer), graded on its output. |
 | `scene.c` | Field-scene rendering: one load path (ROM or `ct_assets.dat`) feeding one compose path (layers, priorities, colour math). |
@@ -129,7 +128,8 @@ macOS integration's interface).
 | `field_load.c` | The field's location load (`fieldLoad`), the exit staging C0/9CF5 and exit plane C0/A66B, the treasure probe, the $7E lifetime probe and the debug captures that sat with them, moved out of `field.c` unchanged. |
 | `field_battle.c` | The field's side of a fight: the request's consumer (`fieldBattleConsumer`), the battle tail C0/18B9 / C0/0283 (`fieldBattleFinish`), the resume tail C0/0304-038C (`fieldBattleResume`) and the CT_BATTLESHOT_AT / _ON shot, moved out of `field.c` unchanged. |
 | `field_pad.c` | The field host's controller: the pad word (LakeSnes serial order), the keyboard, controller and touch screen as a pad under the player's bindings, the lockstep's input word and the pad latch C2/84D2 (`fieldPadNmi`), moved out of `field.c` unchanged. |
-| `field_lock.c` | The lockstep oracle inside Belthasar (CT_FIELDLOCK): its set-up, one oracle frame per engine frame with the CT_PROJECT comparisons and the verdict, plus the port's state files and a seed state's VRAM and SPC, moved out of `field.c` unchanged. |
+| `field_snapshot.c` | The player's snapshot, F5 and F9: the scene's state file and the field's VRAM image. |
+| `field_lock.c` | The lockstep oracle inside Belthasar (CT_FIELDLOCK): its set-up, one oracle frame per engine frame with the CT_PROJECT comparisons and the verdict, plus a seed state's VRAM and SPC, moved out of `field.c` unchanged. |
 | `field_menu.c` | The X menu's phase 2 in the field host: the mode-1 shell frame, the open screen's draw and the menu's input with its per-screen arms (equip, tech, item, save), moved out of `field.c` unchanged; `field_main.h` holds `FieldMain`, main()'s state, which they take. |
 | `field_setup.c` | field.c main()'s setup: the option loop (`fieldParseArgs`), the asset and ROM-table reads, the seeds, the story flags, the audio and the window, the frame loop's starting state (`fieldStateInit`) and the probe modes, moved out of `field.c` unchanged. |
 | `field_tests.c` | field.c main()'s frame-loop blocks for the test drives: the --battletest end, the --menutest frame, the sprite test, the WRAM render and the overworld bootstrap, moved out of `field.c` unchanged. |
@@ -201,7 +201,9 @@ macOS integration's interface).
 | `sound/*.c` | The sound processor in C: `driver.c` (the SPC700 program, routine by routine), `machine.c` (its clock, timers, ports and S-DSP), `mixer.c` (the S-DSP, sample-exact against `snes/dsp.c`), `timing.c` (the cost table's asset), `coro.c`; `keep_music.c`, a mod: the song on a machine of its own, so that a sound effect takes no voice from it; the references and tests `lockstep.c`, `fuzz.c`, `keep_check.c`, `mixer_replay.c`, `mixer_dsp.c`, `timing_build.c`. |
 | `seq_stage.c`, `seq_stagelib.c` | The `$C3` stage machine every sequence stage shares (declared in `seq_race.h`): the script interpreter `C3/0AFF`, the overlay and common init, the stage NMI and its song check, the fades, the curtain `C3/01E4`; and the overlay's routines several entries call (the RNG `C3/02DD`, the stars, the mode-7 matrix). |
 | `seq_race.c`, `seq_ending.c`, `seq_entry3.c` ... `seq_entry7.c` | The `$C3` sequence stages, native: the motorcycle race, the ending, and entries 3, 4, 5, 6 and 7, each one's setup and tasks on that machine. |
-| `seq_racepic.c`, `seq_endingpic.c`, `seq_entry*pic.c`, `seq_pic.c` | Those stages' pictures, native, over a stage picture of their own (`seq_pic.c`). |
+| `seq_screen.c` | The stages' screen: the registers, memories and line records their code fills. No pixel is drawn here. |
+| `seq_racepic.c`, `seq_endingpic.c`, `seq_entry*pic.c` | What each of those stages puts on that screen. |
+| `seq_pic.c` | The drawing of that screen, and its frames between. |
 | `seq_gwarp.c` | The gate warp (bank `$FD`, ops `FF 80`-`8F`), native: logic and picture. |
 | `wipe.c` | The window wipe `C3/01E4` with its seed `C3/02DD`, and the overworld's window object `C6/E241` / `E27E`, native. |
 | `hdma_table.c` | The field's HDMA table builder `FD/C2C1`, native. |

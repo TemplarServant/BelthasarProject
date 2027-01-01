@@ -3,6 +3,8 @@
 // (docs/ROADMAP.md D8). Private to the Belthasar program; needs field_main.h (FieldMain) before it.
 #ifndef CT_FIELD_BCOMPOSE_H
 #define CT_FIELD_BCOMPOSE_H
+#include "field_host.h"   // FIELD_WMAX
+#include "field_main.h"   // FieldMain
 
 void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, const CtFrameMap* map, uint8_t* fb);
 

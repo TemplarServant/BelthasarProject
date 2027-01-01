@@ -3,6 +3,7 @@
 // field.c (docs/ROADMAP.md D8). Private to the Belthasar program; needs field_main.h (FieldMain) before it.
 #ifndef CT_FIELD_NMI_H
 #define CT_FIELD_NMI_H
+#include "field_main.h"   // FieldMain
 
 void fieldSpriteOrder(FieldMain* fm);
 void fieldLocChangeFrame(FieldMain* fm, int lc, int lx, int ly, int lf, int lst);

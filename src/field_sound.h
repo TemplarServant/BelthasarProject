@@ -3,6 +3,7 @@
 // (docs/ROADMAP.md D8). Private to the Belthasar program.
 #ifndef CT_FIELD_SOUND_H
 #define CT_FIELD_SOUND_H
+#include "audio.h"   // CtAudio
 
 extern CtAudio* g_fieldAudio;
 extern int g_sndTraceFrame;            // CT_SNDTRACE: the field loop's frame

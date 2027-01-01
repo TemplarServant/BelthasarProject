@@ -13,7 +13,6 @@
 #ifndef __ANDROID__                // Android: SDL's activity calls main as SDL_main (SDL_main.h renames it)
 #define SDL_MAIN_HANDLED
 #endif
-#include "rom_verify.h"
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)
 #include "SDL.h"
 #include <stdio.h>
@@ -28,11 +27,9 @@
 #endif
 #include "scene.h"
 #include "assets.h"
-#include "lz.h"          // ct_lz_load_cost: the ROM's cost of a location load
 #include "ct_vm.h"
 #include "field_vm.h"     // ct_vm.c / scene.c calls kept out of the oracle's headers
 #include "battle.h"      // the battle module (the op 0xD8 handoff)
-#include "objslot.h"     // FD/E292, FD/E39C: the location's colour animation records
 #include "settings.h"    // player options (ct_settings.ini)
 #include "overlay.h"     // the F1 options overlay (a stub without third_party/imgui)
 #include "touchpad.h"    // on-screen gamepad (on by default on Android only)
@@ -47,31 +44,18 @@
 #include "motion.h"      // internal scale and frames between (mods)
 #include "fieldnative.h" // frames between, drawn from the map layers and sprites
 #include "widext.h"      // widescreen margins from ct_wide.dat (a mod)
-#include "tileanim.h"    // FD/DE98, FD/E022: animated BG tiles
 #ifdef CT_DATAFREE
 #include "datapack.h"    // data-free build: the tables below come from the pack
 #endif
 #include "tables/ow_gullmap.h" // ROM tile -> captured gull atlas slot
-#include "oam.h"            // CtActorScreenCoords
 #include "menu.h"
-#include "menu_cost.h"         // the menu open's NMI-off stretch, priced
 #include "field_cost.h"        // the reload after a menu close, priced (C0/01A5, C0/286C)
 #include "title_intro.h"        // the X-button menu entry (C0/192F -> C2/8000 mode 1)
 #include "title_pic.h"          // the title's drawer
 #include "audio.h"       // sound: driver upload, $2140-43 ports
-#include "wipe.h"        // window wipe C3/01E4, C3/02DD; overworld window object C6/E241
 #include "seq_gwarp.h"   // the gate warp (op 0xFF $80-$8F, bank $FD)
-#include "seq_race.h"    // the race (entry 0, `FF 00` / `FF 09`): logic
 #include "seq_pic.h"     // the race's picture (src/seq_racepic.c)
 #include "obj_limits.h"  // the PPU's sprite limits of a line (a mod drops them)
-#include "seq_ending.h"   // the ending's $C3 stage (FF 2A/2B/2E/2F)
-#include "seq_endingpic.h"   // its picture (entries 11, 14, 15)
-#include "seq_entry3.h"   // entry 3 (FF 23, after the Blackbird)
-#include "seq_entry4.h"   // entry 4 (FF 24, the Tyranno Lair: Lavos falls)
-#include "debug_sections.h"
-#include "seq_entry5pic.h"
-#include "seq_entry5.h"   // entry 5 (C0/260E's A = 85: the vortex after Magus)
-#include "seq_entry6.h"   // entry 6 (FF 26, the Epoch into Lavos's shell)
 #include "seq_entry7.h"   // entry 7 (FF 07, the Day of Lavos after the lost final battle)
 #include "host_text.h"
 #include "field_host.h"
@@ -81,24 +65,19 @@
 #include "battle_draw.h"   // the battle's picture (src/battle_draw.c)
 #include "scene_art.h"     // scene adjustments' art past a stage's edge (a mod)
 #include "tables/ct_charbase.h" // $CC:0000 character base stats (new game)
-#include "collision.h"   // CtCollisionShapeSolid (C0/9AD3)
 #include "player.h"      // CtPlayerControl, input -> velocity (C0/881E)
 #include "move.h"        // CtPlayerAnimSelect, the lead's facing/anim (C0/9E84)
 #include "draw_list.h"   // CtDrawListClear, CtFieldDrawn
 #include "tables/ct_ng_pan.h"      // new-game pan: start camera and length
 #include "world.h"       // the overworld engine
-#include "ct_owobj.h"    // overworld object block layout (shared with world.c)
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
-#include "ct_owobj.h"        // (the placard is an overworld object)
 #include "artmap.h"
 #include "artpack.h"        // CtArtData: the data the packs' export reads (a mod)
 #include "field_modes.h"
-#include "field_treasure.h"
 #include "field_window.h"
 #include "field_hd.h"
 #include "field_sfx.h"
 #include "field_caption.h"
-#include "field_winrom.h"
 #include "field_collide.h"
 #include "field_wide.h"
 #include "field_wide_rooms.h"
@@ -133,6 +112,7 @@
 #include "field_frames.h"
 #include "field_fill.h"
 #include "field_fight.h"
+#include "field_snapshot.h"   // F5 / F9
 #include "map_layers.h"
 #include "tile_ids_check.h"
 #include "crash_report.h"
@@ -610,6 +590,7 @@ static int fieldShotNear(int frameNo) {
   return 0;
 }
 void presentShot(const uint8_t* fb, int w, int h, int frameNo, int loc, const char* mode) {
+  fieldStateHashPicture(fb, (size_t)w * h * 3);
   static const char* pre = (const char*)1; static const char* at; static int every, luma;
   if (pre == (const char*)1) { pre = getenv("CT_SHOTS"); at = getenv("CT_SHOTS_AT");
                                every = getenv("CT_SHOTS_EVERY") ? atoi(getenv("CT_SHOTS_EVERY")) : 0;
@@ -1477,7 +1458,7 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
   hostUpShot(frameNo - 1);
   hostFrameDone(interp);
 }
-// A sprite on the sub screen alone (scene.c CtFieldSceneMainScreen): per screen pixel, set each frame from the bake, 1 where
+// A sprite on the sub screen alone (scene.c CtFieldSceneObjSub): per screen pixel, set each frame from the bake, 1 where
 // the main screen's top layer there has colour math, and that layer's colour before the math. drawSprite adds (subtracts,
 // halves) the sprite's colour to it in 5 bits, as ppu_handlePixel does with the sub pixel the sprite is. Example: the
 // Manoria cathedral (loc 081, header $B4: TM BG3, TS BG1 BG2 OBJ, CGADSUB $24), whose sunbeams brighten the sprites under them.
@@ -2313,7 +2294,7 @@ int main(int argc, char** argv) {
     // side of the hop -- and the NMI's pad latch is made from it (fieldPadNmi: C2/84D2, one frame behind, as on the
     // console). Nothing past this line asks for a button: the game's readers take the latch's words, decoded through the
     // button map ($2993-$299A) or raw where the ROM reads them raw (pad_readers.md has the table).
-    fm->padSerial = (uint16_t)(fieldLockInputBits(fm->walkScript || fm->playScript, fm->wsDx, fm->wsDy, fm->wsA, fm->wsB, fm->wsStart, fm->wsX, fm->frameNo)
+    fm->padSerial = (uint16_t)(fieldPadSerialBits(fm->walkScript || fm->playScript, fm->wsDx, fm->wsDy, fm->wsA, fm->wsB, fm->wsStart, fm->wsX, fm->frameNo)
                                           | fm->wsMask | fm->padTap);
 
     // ---- X-button menu entry: two polls, one menu program (`JSL $C2:8000` with A = 1; C2/808F[mode] picks the opening

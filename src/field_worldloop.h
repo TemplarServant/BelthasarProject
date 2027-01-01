@@ -3,6 +3,8 @@
 // Belthasar program; needs field_main.h (FieldMain) before it.
 #ifndef CT_FIELD_WORLDLOOP_H
 #define CT_FIELD_WORLDLOOP_H
+#include "field_host.h"   // FIELD_WMAX
+#include "field_main.h"   // FieldMain
 
 void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7);
 void fieldWorldPassFrame(FieldMain* fm, int owLoading, int owResumeFrame);
