@@ -1413,7 +1413,7 @@ skipped. MEASURED on the rule's cartridge, playthrough leg 137p (the Geno Dome's
 tech header 14), f4846: `--hookpc C18DA4 --hookwatch 7EAECB` reads 00; C1/8E23 visited, C1/8E28 not; the draws %30,
 %100, %13 (re-pick, decode) and then the eval's %100, %99 on the same frame; the ATB gauges run on, no HP changes.
 The port opened the action on the re-drawn PC (Magus, -58 HP) and froze the gauges 173 frames, and the fight parted
-(the fight ended 18 frames late and Robo's HP after it was 450 for 449). src/core/battle/battle.c battleOpenAction now takes the
+(the fight ended 18 frames late and Robo's HP after it was 450 for 449). src/core/battle/battle_action.c battleOpenAction now takes the
 same exit (`enemy-notarget`): the decode's draws, `$B242,X = FF`, `$B2B6,X = 0`, FD/ACEE, the reload and the eval.
 
 ## The per-seat forwarding table $AE6D

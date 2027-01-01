@@ -783,7 +783,7 @@ Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keep
   ```
   ---- Battle HUD strip ----
   Drawn over the composed field at renderY CT_BHUD_Y0..+CT_BHUD_H (160..207, or 8..55 for a top strip) from the strip's
-  VRAM image (battle.c CtBattleStripVram; disasm/notes/battle_hud_upload_pipeline.md): the tilemap at word $7800 as the
+  VRAM image (battle_nmi.c CtBattleStripVram; disasm/notes/battle_hud_upload_pipeline.md): the tilemap at word $7800 as the
   ROM's NMI last uploaded it (BG1 rows 16..21 the window frames, BG3 rows 0..8 the text), never the live state, so
   every change shows on the frame the cartridge shows it.
   The whole strip chrome (window bodies with the per-line COLDATA gradient, ch5 HDMA $2132 add on lines 160-183 and

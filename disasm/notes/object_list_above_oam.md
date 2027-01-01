@@ -35,7 +35,7 @@ sec. 4; the third (the fight) is the one that removes a guess.
 | The park: Y = F0 on entries 4-127, high table AA | CE/F066 | `CtBattleOamBuild`, src/render/battle_oam.c:253 |
 | **The list**: present combatants by foot Y, descending; one flagged "front" (`$A5CD`) gets a second entry with key FE | CF/E83F-E8A1 | the same function |
 | **The combatant becomes entries**, at the cursor `$1DC9` from entry 4: [number row, icon or front effect objects] -> cells -> [rear effect objects] -> shadow -> afterimages | CF/E8B4-E923 | `entryHead`, `cellsLay` 123, `fxObject` 143, `numberRow` 198, `groundShadow` 213, `afterimage` 232 |
-| A program's cloud pushes everything 16 entries back | CD/2BFC | src/core/battle/battle.c, `battleOamBuildCheck` |
+| A program's cloud pushes everything 16 entries back | CD/2BFC | src/core/battle/battle_nmi.c, `battleOamBuildCheck` |
 | Entries 0-3, the hand and the bracket | bank C1, the main loop | the host's latches (`handOamShown`, `brkOamShown`) |
 | Shipped | CF/E300 | `CtBattleOamShipped`, src/core/battle/battle.c:5549 |
 

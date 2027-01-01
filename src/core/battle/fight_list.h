@@ -2,7 +2,7 @@
 // a combatant's piece becomes OAM entries: whose each entry is, which the OAM cannot say.
 // disasm/notes/object_list_above_oam.md sec. 8.
 //
-// A recording: the builder (battle_oam.c CtBattleOamBuild) and the image's keeper (battle.c battleOamBuildCheck) call it
+// A recording: the builder (battle_oam.c CtBattleOamBuild) and the image's keeper (battle_nmi.c battleOamBuildCheck) call it
 // and read nothing back. Outside the WRAM. The field's is draw_list.h.
 #ifndef CT_FIGHT_LIST_H
 #define CT_FIGHT_LIST_H

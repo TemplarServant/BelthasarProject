@@ -100,7 +100,7 @@ int fightEntryStage(CtScene* vm) {
   s[BR_FIELD_CGWSEL + 1] = s[FR_MAP_CGADSUB]; s[BR_FIELD_CGWSEL + 2] = s[FR_COLDATA_SHADOW]; s[BR_FIELD_CGWSEL + 3] = 0; s[BR_FIELD_BGMODE] = 0x09; s[BR_FIELD_MOSAIC] = 0;
   // ---- C0/038F staging master (`JSR 039B / JSR 041A / JSR 04ED / BRL 066D`). Ported: 041A/0430 (PCs), 04ED/0557
   // (enemies), 066D's $2C56-$2C6F (above), 039B's collision windows (below; its tail C0/0409 runs on the module's tick 1)
-  // and the lead cell. C0/2C41 runs under the battle (battle.c battleFieldScrollTick). Not checked here: the $0153 pulse
+  // and the lead cell. C0/2C41 runs under the battle (battle_nmi.c battleFieldScrollTick). Not checked here: the $0153 pulse
   // and the C0/EC60 frame waits, of which only the OBJ queue's flush is taken (below, before C0/0918's page save).
   for (int k = 0; k < 3; k++) {                      // PC records $29B0+5k (C0/0430)
     int po = -1;                                     // PC k = the object at party slot k ($1100 == k)

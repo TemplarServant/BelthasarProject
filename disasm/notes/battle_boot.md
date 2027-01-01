@@ -109,7 +109,7 @@ $7C count). And C0/0283's `JSR C0/0905` puts the copy back, so the field resumes
 attract's 0AD (saves/attract_cena_inicial.state, --monitor 7F3415:12,7F3469:10,7E2C70:12 --writer): the copy at f1744
 (C0:0927) holds 02 02 20 10 and 025C/012E, then +2/+1 every frame (C0:2CD2/2CD6) -- Zeal's starfield drifting behind Flea.
 The port kept the copy aside and never ran the routine (the starfield stood still for ~520 frames, the audit's item 2);
-battle.c battleFieldScrollTick is it now, and the arena reads the field's layer offsets from the copy while the fight runs
+battle_nmi.c battleFieldScrollTick is it now, and the arena reads the field's layer offsets from the copy while the fight runs
 (field.c, CtSceneLayerOffsetsOf).
 
 ## The fight's NMI starts on the third tick
@@ -308,7 +308,7 @@ MEASURED on the rule's cartridge, playthrough leg 51 (the factory; frames of the
 The port made ONE copy -- CC/E6EC's, in CtBattleBegin, with the boot's other palette stores -- at the entry (its f583):
 close to the staging's (a frame early: 304 px on picture f585), nothing on f622 (the record's 4701 on pictures
 f624-f627, 300 px each: the room's lights), and the boot's colours 13-15 of OBJ rows 2 and 3 under the field's sprites
-through the whole upload (not on screen in leg 51). battle.c: battleBootPalettes (the stager's and CC/ED87's stores) runs
+through the whole upload (not on screen in leg 51). battle_boot.c: battleBootPalettes (the stager's and CC/ED87's stores) runs
 at the end of the tick `battleBootResumeFrame` -- the band's arm - 4 under the rule -- after that frame's colour
 records; the staging's copy is on tick 1, before them. Leg 51 f584-f640, every frame: 0 px.
 

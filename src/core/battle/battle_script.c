@@ -79,7 +79,7 @@ static void battleOamHopBefore(const CtBattleHost* h, int c) {
 // write for this frame's compose. battle_picture_lags.md.
 static uint8_t gFxPosScript;     // bit o: a script's teleport wrote effect object o's point this frame
 static int gFxPreX[8], gFxPreY[8];                                // its point before the write
-// ...and the same marks for the compose's copy (battle.c battleOamPosesKeep: the builder's CF/EEEB reads `$A240` / `$A250`),
+// ...and the same marks for the compose's copy (battle_nmi.c battleOamPosesKeep: the builder's CF/EEEB reads `$A240` / `$A250`),
 // kept past the tick's end; battleOamPosesBefore clears them at the next tick's head.
 uint8_t gOamFxPosScript; int gOamFxPreX[8], gOamFxPreY[8];
 static void battleFxPosScriptMark(const CtBattleHost* h, int t) {

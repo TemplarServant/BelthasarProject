@@ -284,7 +284,7 @@ int fieldBattleBootPost(CtAudio* audio, CtScene* vm) {
   if (audio) CtAudioSetPostLine(audio, 142);
   // ...and its background is the battle's: C1/0000 has set the battle's NMI up before the JSL, so the frames the upload
   // spans carry the battle NMI, its DMA and the battle's eight HDMA channels, not the field's (LD_BG[1]).
-  // CT_ORACLE_NMION_HOLD=0 (measurement only) leaves the engine mode alone (battle.c battleBootBandArm).
+  // CT_ORACLE_NMION_HOLD=0 (measurement only) leaves the engine mode alone (battle_boot.c battleBootBandArm).
   if (audio && fieldRuleNmiOnHold()) CtAudioSetEngineMode(audio, 1);
   { uint8_t* bs = CtSceneMem7E(vm);
     fieldBattleSndPost(audio, bs, fightEntrySoundCmd(bs), 1); }   // C0/1BCE, C0/1BDF JSL $C7:0004

@@ -108,7 +108,7 @@ bit5 set, bit6 clear -> the scripted-loss continue C0/0304, not the game over):
 The attract's 07D fight (`$2A1F` bit6 set, saves/attract_07d_battle_f4540.state): `$CA25 = 08` f616, C0/1C89's `70 00`
 f618 -- the two waits and no poll.
 
-PORTED (battle.c battleDefeatStageTick -> battleFbe5Begin/Step -> the run-off's stage 2; stage 4 + CtBattleExitPoll, the
+PORTED (battle_exit.c battleDefeatStageTick -> battleFbe5Begin/Step -> the run-off's stage 2; stage 4 + CtBattleExitPoll, the
 SPC's port through CtBattleSoundSink.port; field.c's battleExitPoll). The port on B6: every frame above equal, the chain
 f954, the ack f964.
 

@@ -198,7 +198,7 @@ Two checks, both in docs/DEBUG_SURFACE.md:
   at each CF/E83A the WRAM and the mirror are snapshot, the builder runs with `h == NULL`, and its `$0710-$091F` is
   compared with the ROM's at CF/E77B (`$0900` aside: entries 0-3 are the menu's). This grades the derivation alone.
 * **Port mode** -- `python3 tools/battle_oam_cmp.py [case|attract] [-v]`: Belthasar with `CT_BATTLE_OAMBUILD=<file>`
-  (src/core/battle/battle.c battleOamBuildCheck, after battleOamUpload; the cloud's CD/2BFC moves applied when it ran) against
+  (src/core/battle/battle_nmi.c battleOamBuildCheck, after battleOamUpload; the cloud's CD/2BFC moves applied when it ran) against
   `ct.exe --monitor O0:544` (the PPU OAM the frame's NMI shipped; `O` is new in src/verify/harness_probe.c) under the rule,
   entries 4-127 per field (Y, 9-bit X, name, attr, size; Y F0 on both = parked = equal). This grades the port's state.
 
@@ -247,7 +247,7 @@ port's STATE, not the builder (the builder is exact on the cartridge's state, ab
    it (the field's entries), and the first compose is that NMI's own, shipped a frame later. The port's upload frames
    were already right (CtBattleNmiUploads: from the arm); its check built the arm frame's image from a copy
    battleOamComposeIfNone takes on the boot's frames, which is no CF/E83A run (`$7E` = 0: CD/09F1 composes nothing).
-   Fixed in the check (src/core/battle/battle.c battleOamBuildCheck): a copy taken before battleBootBandArm builds nothing, the image
+   Fixed in the check (src/core/battle/battle_nmi.c battleOamBuildCheck): a copy taken before battleBootBandArm builds nothing, the image
    is the port's WRAM mirror as it stands, and the first build is the arm frame's copy on the next NMI. (The pre-arm copy
    stays: the picture's boot window reads it -- g_bFieldOam keeps the field's OAM while the shown copy's frame is before
    the arm -- and the picture must not move.) The port's WRAM `$0700-$091F` at the arm is the cartridge's byte for byte
@@ -273,7 +273,7 @@ port's STATE, not the builder (the builder is exact on the cartridge's state, ab
    idle offsets (GATO's attack, PC offsets after an action) or stayed zero (the attract fights, whose combatants are
    posed by the boot, the ladder and the scripts before any walk publishes -- the "X off by 8" was the same zero
    offset). Fixed by calling the ported gather at every site: src/core/battle/battle_walk.c `CtBattleCellGather(s, cmb, pose,
-   typeGate)` (typeGate 0 = the C1/1C55 entry), called from battle_script.c (C1/4307), battle.c `CtBattlePcLadderTick`
+   typeGate)` (typeGate 0 = the C1/1C55 entry), called from battle_script.c (C1/4307), battle_pc_pose.c `CtBattlePcLadderTick`
    (C1/3702), `CtBattlePcLadderFallen` (C1/416A..41AC) and `battleBootFirstPublish` (C1/34A7; the boot's `$9907` of
    the enemies is now FF from battleMoveInit, CC/E366, as the PCs' was). The compose's copy keeps `$9F47` from ahead
    of the action's step with `$9907` (battleOamPosesBefore / battleOamPosesKeep), since the two are written together.
@@ -293,16 +293,16 @@ port's STATE, not the builder (the builder is exact on the cartridge's state, ab
    difference was the COMPOSE'S COPY: the cartridge's compose CF/E778 runs in the IRQ chain before the main loop's
    C1/40B9 `JSL CC/F278` (the dwell `$A1B0`, the offsets `$A260/$A270`, the frame `$A2C0`) and its script (ops 6E-71
    `$A1D8`, 73 / 74 `$A3DF`, D9 / DA `$AB5F`), so the mirror of frame F holds the frame F-1's stores (`$A2C0` 01 by
-   CC:F358 at f1372, the frame's name on the OAM of f1374); the port took its copy (battle.c battleOamCompose) after
+   CC:F358 at f1372, the frame's name on the OAM of f1374); the port took its copy (battle_nmi.c battleOamCompose) after
    its whole tick. The painter had it right already (h->fxObjCmp, the tick head's). Fixed: battleAscTick latches those
    bytes between the IRQ chain's work it runs first (the movers CF/EFED / CF/EFAF, whose orbit writes `$A3DF`'s depth
-   CF/F7FC, the afterimage recorder) and the main loop's (battle.c battleOamMainLoopHead, called before C1/423A's pose
+   CF/F7FC, the afterimage recorder) and the main loop's (battle_nmi.c battleOamMainLoopHead, called before C1/423A's pose
    tick), and battleOamCompose puts them into its copy. The points `$A240/$A250` are CF/ECC2's (the chain) and stay the
    copy's.
 5. **Number row's last frame -- RESOLVED 2026-12-18.** `$A3D1` (ShowDamage's state) is cleared by the script's C1:5CEC
    (marle-heal f581, both sides); the cartridge's compose of f581 ran before it and laid the row (on the OAM of f582),
    the port's copy took the cleared byte. The same latch (item 4) carries `$A3D1`, `$A3D4` and the rows `$922D-$92E7`.
-   And the port now lays the rows in WRAM as the ROM does: ShowDamage's second visit (battle.c battleShowRowPut /
+   And the port now lays the rows in WRAM as the ROM does: ShowDamage's second visit (battle_popups.c battleShowRowPut /
    battleShowRowsPut, called by op 50 in battle_script.c) stores each digit entry at `$922D + 16c + 4k` -- X = the
    origin (`$1D0C,Y`, + `$9708,Y` with `$A003,Y`, C1/5B4D-5B6E) + CC:F5C4[blanks * 4 + k], Y = `$1D23,Y` (+ `$9713,Y`),
    the digit CC:F90D[d] of CF/FDAD's decimal split (MISS 90 90 9A 9B, two blanks, C1/5B7E-5B95), attribute 31 / 39 for
@@ -581,7 +581,7 @@ a check's input and the enemies' tile source; their words are untouched).
 
 ## 8. Step 3: the source switch -- the pieces from the OAM (2026-12-20)
 
-**What moved.** The builder is on the picture path: battle.c battleOamBuildCheck builds the mirror `$0700-$091F` from
+**What moved.** The builder is on the picture path: battle_nmi.c battleOamBuildCheck builds the mirror `$0700-$091F` from
 the compose's copy at every NMI head of a fight (before, only under `CT_BATTLE_OAMBUILD` / `CT_BATTLE_PIECESCMP`) and
 keeps the image the last OAM-shipping NMI sent with each entry's tag (`CtBattleOamShipped`). In the compose
 (src/app/field_bcompose.c), after the painter recorded the pieces and before the line limits, `CtBattlePiecesFromOam`

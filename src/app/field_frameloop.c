@@ -343,7 +343,7 @@ void fieldBattleDriftFrame(FieldMain* fm) {
   // field_bg3_wave_and_obj_under_bg.md.
   g_bg3RowOn = 0;
   // Under a fight's boot the tables are still the field's: the fight's NMI and IRQ come on the module's third tick
-  // (battle.c battleFightNmiOn; D1/F1B0), and until then the field's NMI C0/EA63 runs FD/C1EE on the set $0153 names.
+  // (battle_nmi.c battleFightNmiOn; D1/F1B0), and until then the field's NMI C0/EA63 runs FD/C1EE on the set $0153 names.
   // The page ($1D87-$1D92) is C0/0918's copy. field_bg3_wave_and_obj_under_bg.md.
   const uint8_t* rw = CtSceneMem7E(fm->f.vm);
   if ((!fm->fight.phase || !CtBattleFightNmiOn(&fm->fight.host)) && (rw[FR_HDMAEN_SHADOW] & 0x08)) {

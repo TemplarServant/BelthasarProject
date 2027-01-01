@@ -154,7 +154,7 @@ frames where the singer's cell led the spotlight.
   row their request is raised on (f33322 / f33334 for `$9931` 04 / 10 on rows f33321 / f33333, inside the teardown
   of rows f33318-f33338), and the port's trace has every blip of the leg one frame number ahead of the cartridge's
   EXCEPT the six a teardown's pass made (f33322 / f33334, f37959 / f37971, f43178 / f43190), which sat on the
-  cartridge's own number: a frame late. With the pass past the service (battle.c g_fxTdPassDue, the tick's `fxTd`
+  cartridge's own number: a frame late. With the pass past the service (battle_nmi.c g_fxTdPassDue, the tick's `fxTd`
   branch, where the action freeze makes its own) the rows, the picture and the six blips are the cartridge's: GATO
   left alone 1669 of 1669 (f232-f1900), check `battle-picture-seq-gato-song-end-vs-cartridge`. Leg 65's fights then
   release their exits on another step of the SPC's fade -- the in-fight rows and every trace line are the same to the
@@ -251,7 +251,7 @@ cartridge's at the fight's lag. What the other 52 were:
   row f2149 and 02 on f2153 (CF/FBE5's waits make no pass), 00 on f2156-f2172, then 01 .. 04 on f2173-f2185 (CD/0516's
   waits are CD/3E7D's). The port made none: 01 .. 0A. Found on playthrough leg 65's fight ending at f68168 (the
   `--cputrace` of that frame: CF/FCE9 `JSL CD/0006` -> CD/03D3 -> CD/03AB `JSL C7/0004` -> CD/03B1 `JMP CD/3E3B`).
-  battle.c battleFleeStageTick, stage 2; `tools/battle_rows_cmp.py` compares rows.
+  battle_exit.c battleFleeStageTick, stage 2; `tools/battle_rows_cmp.py` compares rows.
 
 With them the fight is 1975 of 1975. Checks `battle-picture-seq-gato-won-vs-cartridge` and
 `battle-rows-gato-won-exit-vs-cartridge`.
@@ -282,7 +282,7 @@ window publishes 5B on row f9133, 5C on f9153 and 00 on f9167 (C1:1C69) -- the l
 row f10138 (CF:FCBC, the exit's CF/FBE5) and `$A4` steps on f10139 (CF:E479). VRAM words $0200-$02FF (his tiles
 020-02F) are the same at f9160 and f9180; the pictures f9168 .. f10139 show the 5C -- his cape spread -- and f10140 the
 record 00. The port drew the 00 at once: 301 px a picture for 970 frames (the audit's legs 135 and 136 the same).
-battle.c gPcTileHeld keeps the pose a seat's tiles still are, from the ladder's last call to the next group-0 upload
+battle_boot.c gPcTileHeld keeps the pose a seat's tiles still are, from the ladder's last call to the next group-0 upload
 (or a script's publish for the seat); check `field-picture-ladders-last-pass-is-not-uploaded-vs-cartridge`.
 
 Not modelled: the enemies' groups (1-3; an enemy's buffer can straddle two groups, cmb 6's $70AD-$73AC is in groups 2,
@@ -349,7 +349,7 @@ is under a shake too: sec. 7's 612 px).
 
 ## 9. 2026-11-14: an item's user is drawn from its script's poses
 
-The port keeps a baked ladder for seat 0's physical swing (battle.c battleSkeleton -> `fxAtkPose`; field.c
+The port keeps a baked ladder for seat 0's physical swing (battle_action.c battleSkeleton -> `fxAtkPose`; field.c
 battleAttackRender draws it and the stance pass steps aside), and battleSkeleton left it only for a tech
 (`actTechId`) or a scripted physical (`actPhysScript`): an ITEM used by seat 0 was drawn with the swing's run-up.
 
@@ -390,7 +390,7 @@ cell is in the mask now -- 1474-2066 px on each picture of f32382-f32420 -> 0.
 And the switch's frame: the row is f32379 and the picture f32382, a pose's distance (sec. 2). Both writers come after
 the compose in the cartridge's frame -- the runner CD/1609 later in the same service, the script in the main loop --
 so the mirror of a frame holds the priority the frame before left. The port's compose comes after its runner: the
-mirror's copy of `$99B5..$99BF` is the tick's first state now (battle.c battleOamPrioBefore). Before, the form began
+mirror's copy of `$99B5..$99BF` is the tick's first state now (battle_nmi.c battleOamPrioBefore). Before, the form began
 a picture early (f32381: 2044 px).
 
 Checks `field-picture-low-priority-sprite-is-the-sub-pixel-vs-cartridge` (f32401) and
@@ -730,7 +730,7 @@ Detail that stood as comments in `src/core/battle/battle_move.c`; the code keeps
   each such step was a picture early (f1050, f1058, f1066, f1082 ..: 399-441 px).
 
 * **The CGRAM page of a fight's entry frames** (`src/app/field.c`). ...and the frames of a fight's entry before the
-  module's own NMI is installed (battle.c battleFightNmiOn: the frame op D8 ran in, C0/1895-18A4's, C1/0000's first)
+  module's own NMI is installed (battle_nmi.c battleFightNmiOn: the frame op D8 ran in, C0/1895-18A4's, C1/0000's first)
   end in that same NMI, C0/EA63 -> EB86 `JSR C0/712E`: the page as each frame's main thread left it -- a colour
   record's step (FD/E39C: the main loop's C0/00CD, and C0/00E6 inside the entry's C0/189D `JSR C0/00DE`) is on the
   screen from the frame after its store. The frame op D8 ran in is still a field picture (this frame's page, like any

@@ -300,7 +300,7 @@ Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keep
   The window's band is the installed table's: the presets with `$CCEC` = $10 in their id (D1/FE5E) put a second $BE9B
   entry in $7E:C867, outside the strip's rows (ctBattleHudBand). D1/FE70 installs a preset on the NMI after its request
   (`INC $CA24`), so the band opens and closes a frame after `$CCEC` changes -- while the text tiles follow the strip a
-  half a frame (battle.c battleMsgStripUpload). Returns the entry's lines (0: no window on screen), *top its first row.
+  half a frame (battle_nmi.c battleMsgStripUpload). Returns the entry's lines (0: no window on screen), *top its first row.
   ```
 
 ## Source notes (moved out of the source, 2026-12-10)

@@ -144,7 +144,7 @@ ROM itself.
 Measured on the rule's cartridge, playthrough leg 95 (Magus's fight, called on f9962), f10800: enemy block 0 id F9,
 `$990A` EB, `$967C` 00, the alive list F9, the foot (78,6F), and `$1C60..$1C62` = 00 00 D2. The port's WRAM had the same
 bytes; its renderer LZ-decompressed the id's E4:2000 source instead of following the pointer, and drew nothing --
-Magus was not on the screen in his own fight (544-594 px a picture). battle.c CtBattleCmbSheetRaw /
+Magus was not on the screen in his own fight (544-594 px a picture). battle_art.c CtBattleCmbSheetRaw /
 CtBattleCmbRawSheetTile read the tile through the pointer when its bank is a ROM bank; check
 `field-picture-magus-is-drawn-from-his-raw-sheet-vs-cartridge`. (The container's table D2:0000-D5:FFFF covers these
 sheets, so the ROM-free runtime reads them too.)

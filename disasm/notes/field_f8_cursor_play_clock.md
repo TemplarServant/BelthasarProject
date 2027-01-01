@@ -89,7 +89,7 @@ auto-scroll (`$01BC` armed) steps the camera from `$0400`'s bits.
 
 * **The host's play-clock tick** (`src/app/field.c`). The play clock, C2/85AE: the third routine of the pad latch C2/84D2
   (`JSR 84EC / JSR 8545 / JSR 85AE`), run by every NMI that reaches `JSL C2/8002`: the field's (C0/EC15), the world's
-  (C2/031B) and the fight's (CD/091A / CD/09C6 inside CD/088D, battle.c battleNmiTail). A frame with no NMI has no
+  (C2/031B) and the fight's (CD/091A / CD/09C6 inside CD/088D, battle_nmi.c battleNmiTail). A frame with no NMI has no
   tick, and neither does a stage with an NMI of its own (disasm/notes/field_f8_cursor_play_clock.md). The tick here is
   the vblank at the head of this frame (the NMI that ended the previous one), and two heads have none although the
   gates above read open: - C0/2848's entry frame (loadFadeEntry). C0/286C ends in `JSR C0/0B28` = `LDA $4210 / BPL

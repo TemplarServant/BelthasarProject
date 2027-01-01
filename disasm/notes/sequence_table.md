@@ -2039,7 +2039,7 @@ The leg is 1033 frames (f4261 -> f5294 of attract_cena_inicial). The port held 8
   (sound +5, `$CE16` +20) are the same formula with no sheets.
 - field.c: `battleReturnHold` = the C0/1BE6 chain's measured frames + 1 + ceil(ct_lz_return_cost / 346888) + 4,
   the VM frozen meanwhile (`battle-return:` line, docs/DEBUG_SURFACE.md).
-- battle.c: `battleBootBandArm` = 1 + the C0/1BAB post's frames + 18, `battleBootIntro` = arm + 84 (C1/8461's
+- battle_boot.c: `battleBootBandArm` = 1 + the C0/1BAB post's frames + 18, `battleBootIntro` = arm + 84 (C1/8461's
   first turn: 13 band + 64 entrance + the AI init + 3; the forest's 159 kept, the demo's 116 against the
   cartridge's 118), and C1/80F4's bit-5 arm (`$AFAB..AD = 01`, `$AFAE..B5 = FF`) at the combat start. With no
   measured post (a --battletest fixture) the pinned 69/159 stand.
@@ -2056,7 +2056,7 @@ The leg is 1033 frames (f4261 -> f5294 of attract_cena_inicial). The port held 8
   C0/0304 (c4323: 0715, A33B, 00EB, JSL 29F7, 09DD, 00EB, 0A14, 56D4, 595C, A712, 00EB, JSL 2B78, the 034B gate,
   BRL 00EB) and the runner at c4331. The port acked on the C0/1BE6 frame and froze the field for all 25 frames: the
   starfield came back 22 steps (44 px) behind. Now field.c runs `battleTailLeft` = the chain's frames + 1 of
-  battle.c's CtBattleTailFrame (the NMI's head and tail) before fieldBattleFinish, and holds only the reload
+  battle_nmi.c's CtBattleTailFrame (the NMI's head and tail) before fieldBattleFinish, and holds only the reload
   (`ceil(ct_lz_return_cost / F) + 4`); the ack lands on the cartridge's exact values, the VM on the same frame as
   before. OPEN: the six camera ticks inside C0/0304 (each C0/00EB is JSR C0/881E + JSR C0/00DE; C0/9585 steps the
   drift) -- the hold stands still, 12 px behind; which frame each lands on is the reload's cycle schedule.

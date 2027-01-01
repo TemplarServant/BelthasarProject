@@ -419,7 +419,7 @@ void fieldBattleNmiFrame(FieldMain* fm) {
     } }
   // ...with the field's tiles still animating: the battle's IRQ D1/FE97 runs FD/E022 on an odd $7C
   // (fieldBattleIrqTiles). Except on the module's tick 1 under the infinitely fast CPU: that frame is still the field's
-  // (C0/1895-18A4; battle.c battleNmiTail), and C0:18A4's $0153 flip lands before line 211, so the field's IRQ steps
+  // (C0/1895-18A4; battle_nmi.c battleNmiTail), and C0:18A4's $0153 flip lands before line 211, so the field's IRQ steps
   // the tiles (C0/ECDB `LDA $0153 / AND #01 / BNE` -> C0/ED08 JSL FD/FFFD).
   if (!dbg.noAnim) {
     { static int tr = -1; if (tr < 0) tr = getenv("CT_TILEANIMTRACE") ? 1 : 0;

@@ -85,9 +85,14 @@ set(CT_SRC_ROOM
 # src/core/battle: The fights.
 set(CT_SRC_BATTLE
   src/core/battle/battle.c
+  src/core/battle/battle_action.c
   src/core/battle/battle_ai.c
+  src/core/battle/battle_art.c
+  src/core/battle/battle_boot.c
   src/core/battle/battle_command.c
+  src/core/battle/battle_death.c
   src/core/battle/battle_effects.c
+  src/core/battle/battle_exit.c
   src/core/battle/battle_formula.c
   src/core/battle/battle_fx_lines.c
   src/core/battle/battle_fx_ops.c
@@ -96,11 +101,19 @@ set(CT_SRC_BATTLE
   src/core/battle/battle_fxscatter.c
   src/core/battle/battle_fxwide.c
   src/core/battle/battle_hud.c
+  src/core/battle/battle_messages.c
   src/core/battle/battle_move.c
+  src/core/battle/battle_nmi.c
   src/core/battle/battle_pc.c
+  src/core/battle/battle_pc_pose.c
+  src/core/battle/battle_popups.c
   src/core/battle/battle_script.c
+  src/core/battle/battle_sound.c
+  src/core/battle/battle_stage.c
   src/core/battle/battle_status.c
   src/core/battle/battle_timing.c
+  src/core/battle/battle_trace.c
+  src/core/battle/battle_turns.c
   src/core/battle/battle_victory.c
   src/core/battle/battle_walk.c
   src/core/battle/fight_end.c

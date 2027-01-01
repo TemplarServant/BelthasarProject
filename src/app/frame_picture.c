@@ -251,7 +251,7 @@ void frameScreenSetup(FieldMain* fm) {
     if (!(fm->irq.nmi && CtFieldNmiTilemapArm(cw[FR_NMI_TILEMAP_JOB]))) memcpy(g_fieldCgram, cw + 0x2200, sizeof g_fieldCgram);
     else if (getenv("CT_XFERTRACE")) printf("nmi: f%d $46=%02X tilemap -- no CGRAM\n", fm->frameNo, cw[FR_NMI_TILEMAP_JOB]);
     fieldFramePaletteFill(&g_frame.palette, g_fieldCgram);   // (the frame's palette part: CGRAM as this NMI left it)
-    // ...and the frames of a fight's entry before the module's own NMI is installed (battle.c battleFightNmiOn) end in
+    // ...and the frames of a fight's entry before the module's own NMI is installed (battle_nmi.c battleFightNmiOn) end in
     // the field's NMI, C0/EA63 -> EB86 `JSR C0/712E`. The frame op D8 ran in takes this frame's page; the two after it
     // are drawn a frame nearer the cartridge's, so they take the page the NMI before this frame shipped.
     // battle_picture_lags.md.

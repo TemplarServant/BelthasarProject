@@ -13,7 +13,7 @@
 // text on top. disasm/notes/battle_hud_render.md, battle_hud_upload_pipeline.md.
 static int g_bhudStripDy;         // the strip's Y origin (0 = the bottom layout, -152 = top), set by battleHudRenderStrip
 char g_bhudShotBand[32];   // the iris band measured on the live compose (CT_BATTLESHOT_FIELD)
-// ASCII -> CT textcode: the inverse of battle.c's ctChar() (battle_boot.md Section 4):
+// ASCII -> CT textcode: the inverse of battle_art.c's ctChar() (battle_boot.md Section 4):
 // 'A'-'Z'=0xA0-0xB9, 'a'-'z'=0xBA-0xD3, '0'-'9'=0xD4-0xDD, space=0xFF (else: unmapped -> space; ctChar's
 // own ASCII decode -- which CtBattleEnemyName uses -- only ever emits letters/digits/space/'?').
 static int battleHudCtEncode(char c) {
@@ -193,7 +193,7 @@ void battleMosaicArenaRows(const uint8_t* band) {
   }
 }
 // The fight's sprites and strip as the NMI uploaded them, a frame after they were computed: the compose's OAM mirror
-// (battle.c CtBattleOamShown) and the strip's posted image (CF/E334-E3C0: g_bStripShown). The registers HDMA feeds
+// (battle_nmi.c CtBattleOamShown) and the strip's posted image (CF/E334-E3C0: g_bStripShown). The registers HDMA feeds
 // from the line-64 shadows are read in the frame itself. disasm/notes/battle_picture_lags.md.
 CtBattleHost g_bOamHost; uint8_t g_bStripShown[sizeof ((CtBattleHost*)0)->stripVram]; int g_bStripOn;
 // ...and on the `n` lines a held picture (a mod: fieldBattleCompose's bRaise) shows above the SNES's line 0: the same grid.
@@ -323,7 +323,7 @@ void battleResultsRender(uint8_t* fb, const CtBattleHost* h, const uint8_t* font
   int boxTop = battleWindowsBottom(h->mem) ? CT_BRESULT_Y_TOP : CT_BRESULT_Y_BOTTOM;
   if (band) boxTop = bandTop;
   for (int y = boxTop + g_fillBoxDy; y < boxTop + g_fillBoxDy + CT_BRESULT_H; y++) if (y >= 0 && y < CAMH) g_bBoxRow[y] = 1;
-  // The text tiles: VRAM's copy where the fight's NMI keeps one (battle.c battleMsgStripUpload: a half a frame), else
+  // The text tiles: VRAM's copy where the fight's NMI keeps one (battle_nmi.c battleMsgStripUpload: a half a frame), else
   // the strip itself ($7E:B400-$B7FF is the two halves in VRAM's order) -- a host staged by hand.
   battleMsgWindowDraw(fb, h->mem, h->msgStripLive ? h->msgStripVram : h->mem + 0xB400, boxTop);
 }

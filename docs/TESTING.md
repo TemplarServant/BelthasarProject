@@ -3960,7 +3960,7 @@ A fight's pictures frame by frame at ONE port lag (disasm/notes/battle_picture_l
 fight, the cartridge's f840-f1140, every whole picture against the port's one frame earlier. What the NMI uploads
 (the OAM mirror the frame service composed, the strip's image) is a frame older on the screen than what HDMA reads
 from the frame's own shadows (the mosaic, the bands); the port draws the combatants from the state its compose
-copied and the next NMI head handed over (battle.c CtBattleOamShown) and the strip from the frame before.
+copied and the next NMI head handed over (battle_nmi.c CtBattleOamShown) and the strip from the frame before.
 `301 of 301 whole frames ... at port -1` (250 before). Two mutations (the combatants live, the strip live). The
 single-picture checks cannot see this class: each takes its best lag. Re-pin only with every frame it loses
 explained against the cartridge. `battle-picture-seq-gato-idle-vs-cartridge` is GATO's fight left alone, f600-f840:

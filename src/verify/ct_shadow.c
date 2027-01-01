@@ -21,7 +21,7 @@
 
 // ---- The registry ----------------------------------------------------------------------------------------------
 
-// C1/AF22, the battle RNG (battle.c battleRngBase; --sweeprng). Entered `JSR C1/AF22` with A 8-bit = the count and
+// C1/AF22, the battle RNG (battle_turns.c battleRngBase; --sweeprng). Entered `JSR C1/AF22` with A 8-bit = the count and
 // X = the base (AF22 SEP #10 / STX $25: only X's low byte is read); D = 0, absolutes ($B31E, $2989) in bank $7E.
 // AF73 REP #10 / PLX / STX $2C / RTS: X comes back 16-bit holding the $2C saved at AF28; A's low byte is the draw.
 static int rngGuard(const CtShadowEntry* e, const uint8_t* w, const CtShadowRegs* in) { (void)e; (void)w; return in->dp == 0x0000 && in->db == 0x7E; }

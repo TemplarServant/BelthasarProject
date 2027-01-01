@@ -98,7 +98,7 @@ The staged **PC record `$29B0 + 5*seat`** is written field-side at the C0/038F�
 +3 fineY, +4 prio = $0F01,X}` — i.e. **the PC's field tile/fine position when battle triggered** (seat0
 f460 = `08 09 06 00 03`), *not* the on-screen battle anchor (~109,108). The **enemy record
 `$29BF + 12*slot`** carries `+5 = id` (slot3 `$29E3+5` = **0x92 = GATO**), `+6/+7` empty/hidden bits
-(`battle.c stageAll`). So the module PLACES combatants from its own **battle-formation layout** (PC seat
+(`battle_stage.c stageAll`). So the module PLACES combatants from its own **battle-formation layout** (PC seat
 → left staggered column; enemy → formation coords), seeding the walk-in from `$29B0` — the formation
 ROM math is a BOUNDARY. The **settled anchors are read byte-exact from the OAM / `$7E0700` shadow**
 (the ground truth for replay): Crono (109,108), Marle (164,63), GATO (104,63); baked in

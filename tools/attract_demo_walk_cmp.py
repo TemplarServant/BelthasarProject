@@ -7,7 +7,7 @@ A demo battle is one pass of the main loop: its first iteration's idle tick visi
 takes the demo's turn (C1/8461 -> C1/B725 -> C1/B967) and only returns once the action has run -- into the loop tail
 C1/83AE, whose `LDA $2989 / BIT #20` ends the fight instead of `JMP C1/8120`. So no walk runs after the demo's action;
 an extra one would commit an idle window and publish pose 00 over the tech's closing 01 for the teardown (the 07D's
-right Vamp; src/core/battle/battle.c battleIterFrameA, h->demoPass).
+right Vamp; src/core/battle/battle_nmi.c battleIterFrameA, h->demoPass).
 
 Port: the interactive attract (--scene 433, CT_AUDIO_LOCKSTEP=1) with CT_BATTLE_WALKTRACE, one `idlewalk` line per
 dispatch; cartridge: `ct.exe --hookpc C12DA4` (after `LDA $A4`: A = the group) under the rule (CT_ORACLE_LOGICAL /

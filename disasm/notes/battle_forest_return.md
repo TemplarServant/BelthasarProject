@@ -114,7 +114,7 @@ Every battle render was audited for which base it uses in the FOREST:
 | `battleEndPoseRender` (victory/fallen PC) | computed | computed | ✅ OK | end T1/T4 |
 | `battleGatoRender` / `battleHetakeRender` | computed `battleEnemyAnchorDelta`+live | computed+live | ✅ OK | A8.1 + enemy_move §A |
 | `battleTargetCursorRender` (hand) | computed enemy anchor+live | computed | ✅ OK | scenario2 T3.2 |
-| `battleFxPopupsRender` (dmg numbers) | live foot `mvLiveX/Y` or `16·rel+fine` (`battle.c battlePopupOrigin`) | live foot | ✅ OK | actionfx P1.3 |
+| `battleFxPopupsRender` (dmg numbers) | live foot `mvLiveX/Y` or `16·rel+fine` (`battle_popups.c battlePopupOrigin`) | live foot | ✅ OK | actionfx P1.3 |
 | `battleDissolveRender` (Hetake corpse) | computed+live | computed | ✅ OK | dissolve gate |
 | **`battleBracketRender` (the bracket frame)** | **fixed abs `ctBracketPos[]`** | **computed (foot-anchored)** | **❌ WRONG** | stance ADD6 A6.2 |
 | **Crono attack LUNGE** (`battleAttackRender` traj) | **origin computed, but lunge = fixed baked offset toward GATO** | **target-relative (toward victim's live foot)** | **❌ WRONG** | actionfx A2 (GATO-only) + enemy_move §A |

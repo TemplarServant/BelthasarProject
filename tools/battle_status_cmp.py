@@ -34,7 +34,7 @@ OUT = os.path.join(ROOT, 'build', '_status_cmp', 'run%d' % os.getpid())
 STATE = 'saves/battle_re/gato_wait.state'
 OFF = 227                                           # cartridge frame - port battle frame on gato_wait
 # ...under the rule (CT_ORACLE_NMION_HOLD=1, both sides): 228 -- the cartridge's boot holds C1/0000's setup, the port's is
-# `2 + apu + 3 + 1` (battle.c battleBootBandArm), so the fight's frames meet one later (disasm/notes/battle_menu_pass.md 12).
+# `2 + apu + 3 + 1` (battle_boot.c battleBootBandArm), so the fight's frames meet one later (disasm/notes/battle_menu_pass.md 12).
 if os.environ.get('CT_ORACLE_NMION_HOLD', '1') != '0': OFF = 228
 # ...and under the infinitely fast CPU (CT_ORACLE_NMION_HOLD=1 + CT_ORACLE_IFAST=1, the rule's model): the cartridge's
 # fight comes 17 frames sooner (C1/0000 at f222 in every model; the band seed `$CA1E = FF` f279 against f296: the boot's

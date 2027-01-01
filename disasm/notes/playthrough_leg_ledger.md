@@ -1004,7 +1004,7 @@ change on the same frame, the end picture 0 px.
 What it found, one port error: an enemy turn whose handler resolved no target (`$AECB` = 0) runs no action in the ROM
 (C1/8E23 `LDA $AECB / BEQ C1/8E78`), even after C1/8DE4 re-draws a PC; the port attacked that PC. At f4846 a Laser
 Guard's tech 14 hit Magus on the port, the gauges froze 173 frames, and the fight ended 18 frames late with Robo one
-HP apart. battle_ai_interp.md sec. 27; src/core/battle/battle.c battleOpenAction `enemy-notarget`.
+HP apart. battle_ai_interp.md sec. 27; src/core/battle/battle_action.c battleOpenAction `enemy-notarget`.
 
 `137q_geno_dome_third_power_door` (20733 frames, from 137p's end, 2026-12-20): the hall 100 has two halves the
 start cannot join on foot: the gate at (38, 17-19) shuts the east side, and the conveyor (cols 34-35) runs south. The
@@ -1569,7 +1569,7 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
     - **Legs 157 f8930 / f21249 / f21257 and 137 f55575** (the fights' exit tails: the water a scroll step ahead of its
       palette, 31295 px; the snow's cycling colours, 202 px): D1/F4C0 stores `$2C70..$2C7B` into the scroll registers
       (F4F5-F545) before its drift (F549 `JSL CD/0C89`), so the tail's pictures show the counters as the last NMI left
-      them; the port drew them after the drift. battle.c CtBattleTailFrame keeps those words (CtBattleArenaFillWords).
+      them; the port drew them after the drift. battle_nmi.c CtBattleTailFrame keeps those words (CtBattleArenaFillWords).
       f8915-f8936: 22 of 22 at 0 px.
     - **Leg 159 f64125** (33912 px, the Core's scene un-faded for one picture): CD/0453's CD/048F stages the arena's
       shadows after CD/048C's wait, so D1/E7AF copies them into the live records a frame later; the port's teardown step
@@ -1597,7 +1597,7 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
       with CGADSUB bit 5's math. `field-picture-sub-screen-bg2-takes-its-own-wave-vs-cartridge`.
   - **Leg 159, the Core's exit (f104670, FIXED; found by the workflow's skeptic)**: CD/0453 ends `CD/0497-04A1 /
     CD/04A2 JSR CD/3E75 / RTS`, and CD/0DE2's test and CD/040D's `$CA25` = 08 (the exit tail's install) come after
-    that wait; the port's last-form exit (battle.c battleExitLastForm, case 1/5) ran the test on the teardown's last
+    that wait; the port's last-form exit (battle_exit.c battleExitLastForm, case 1/5) ran the test on the teardown's last
     frame, so the tail's NMI came a frame early: `$7C` stopped at 41 (odd) and the battle IRQ stepped `$051D` 11 times
     through the tail, the play clock a tick short -- the animated tiles' parity and the next rooms' `$01F8` rolls apart.
     Now `$CA25`, `$7C`, `$051D` and `$0400` are the cartridge's on every frame f104664-f104690
@@ -1946,7 +1946,7 @@ leg 00 (the route's port starts from its own power-on, `--boot`) -- with `--boot
   **Round 3 (full audit full_c with 4e25800: 70189 -> 56608 differing frames over 167 legs; labs 5-8, 2026-12-08):**
   - **FIXED 107 f14761**: the battle NMI's CD/0997 `JSL C1/000C` composes the OAM (CF/E83A, vPos 225) before
     CD/09AF runs the background program (op 80 1B `INC $9FFA..$A001` at vPos 64): the compose reads the hidden flags
-    `$9FF7,X` the frame before left. battle.c battleOamPrioBefore snapshots them (gOamGateHid). 62 -> 0 px.
+    `$9FF7,X` the frame before left. battle_nmi.c battleOamPrioBefore snapshots them (gOamGateHid). 62 -> 0 px.
   - **FIXED 121 (harness)**: the cartridge's clock (CT_APUTAPE) did not price C7/0192's teardown (~304 master cycles,
     real C7 time under the rule): the fight boot's `JSL C7/0004` (C0/1BAB) returned before the vblank where the
     cartridge's returns past it, so the stager C1/0023 ran a frame early and the whole fight and what follows drifted.

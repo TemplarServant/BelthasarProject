@@ -1107,7 +1107,7 @@ Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keep
   bounds it to the action window, so the publish, when present, owns the seat. The same publish carries a PC tech's
   caster and co-actor poses (battleAscSetPos has no PC gate: C1/5135/C1/6299 split on the track only). A PC
   physical arms no script, so its swing reaches battleAttackRender through cronoAtk above.
-  (a pose the ladder published on its last pass is not in VRAM yet: battle.c CtBattlePcTileHeld)
+  (a pose the ladder published on its last pass is not in VRAM yet: battle_pc_pose.c CtBattlePcTileHeld)
   (...its TILES: the cells stand where the published record puts them, ctAnimengPcBlitOn)
   ```
 

@@ -29,7 +29,7 @@ no select, no dispatch.
 'Area Bomb, walked out': the confirm with cmb4 / cmb6 inside, then (f850, while a Hetake's attack holds the dispatch back)
 both feet moved out of the radius on both sides ($1D0C / $1D23, battle_ab's timed pokes). The dispatch's pass finds nobody:
 C1/C659 -> C1/C66A stages `$AE91 = $B18B`, `$AE92 = 02`, `$AE96 = 10`, `$AE93 = 7B` and plays that action (C1/AC57), then
-C1/C72B `$AF23 = 1` and C1/BB8B -> C1/BC5A: C1/BDB3's reloads, no MP spent (battle.c battleDispatchScheduled, actDropTech).
+C1/C72B `$AF23 = 1` and C1/BB8B -> C1/BC5A: C1/BDB3's reloads, no MP spent (battle_action.c battleDispatchScheduled, actDropTech).
 
     caster-radius <tech>: select ($9609 $960C $A62D) on <n> frames, first difference <f|none>
     caster-radius <tech>: the hand's sprites over the select cartridge [<x,y> ..] port [<x,y> ..]

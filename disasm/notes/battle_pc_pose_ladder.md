@@ -393,7 +393,7 @@ C1/41BA  STZ $A013
 MEASURED on the rule's cartridge, playthrough leg 29 (the ball's hit on Lucca, 1 HP): `$9876` 01 on f1653 (C1:4D03),
 the wipe on f1655 (CC:F0EC), `$9908` 40 by C1:1C69 on f1656, `$5EB0` 0000 by C1:ED12 and `$A013` 00 on f1658; her
 fallen picture from f1659 (row + 3). The port published the pose from the HP write (battleApplyHpED1A), two pictures
-late. battle.c: battleCloseDoomed41BE on the wipe's frame and the publish on the frame after it (the script-ended
+late. battle_death.c: battleCloseDoomed41BE on the wipe's frame and the publish on the frame after it (the script-ended
 close; the HP write's publish stays for a death no close's walk announced). Check
 leg-window-doomed-pc-pose-vs-cartridge.
 
@@ -402,7 +402,7 @@ NMI's upload service CF/E3F8-E481 falls into CF/E510: `LDA $A118 / BEQ / DEC $A1
 (CC:F957 / CC:F95F at X = 0), whatever `$A013`, `$E5` and `$A4` hold. The port stored the 2 and nothing read it; the main loop's
 own group upload covered it a few frames later, unless the fight ends on that action. MEASURED, playthrough leg 137af: Yakra
 XIII's last blow fells Marle and he dies on it: `$9907` 4E and `$A118` 02 on f21887, 01, 00 on f21889; the port kept pose D9's
-tiles under 4E's offsets to f22440 (574 px). battle.c battleSeatTilesCountdown; 0 px. The check above grades `$A118` too.
+tiles under 4E's offsets to f22440 (574 px). battle_nmi.c battleSeatTilesCountdown; 0 px. The check above grades `$A118` too.
 
 ### 9. The close's tail is the published pose's -- no baked trajectory (2026-11-15)
 

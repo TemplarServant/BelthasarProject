@@ -1,6 +1,6 @@
 // battle_oam.c - the fight's OAM mirror $0700-$091F as the ROM builds it each frame: the park CE/F066 and the compose
 // CF/E83A with its callees (disasm/notes/battle_oam_build.md). It runs on the state the port kept at the compose
-// (battle.c gOamCmpMem / gOamCmpHost) and writes nothing but the caller's image, so the game is unchanged: the picture
+// (battle_nmi.c gOamCmpMem / gOamCmpHost) and writes nothing but the caller's image, so the game is unchanged: the picture
 // reads it (the sprites' tiles and colours, field_bpieces_oam.c, sec. 8) and CT_BATTLE_OAMBUILD (battle.c) records it
 // beside the oracle's shipped OAM (tools/battle_oam_cmp.py).
 //
@@ -198,7 +198,7 @@ static void statusIcon(OamB* b, int cmb) {
 }
 // CF/EE9F: a combatant's number row, four entries copied from $922D + 16 * cmb while `$A3D4,X` (CF/EEA5), and the whole
 // high-table byte at the cursor's from $92DD (CF/EEAA-EEB3). The port lays the rows in WRAM as ShowDamage's second visit
-// does (battle.c battleShowRowPut, C1/5B49-5CBD; the rise is CF/E781's on $922E), so both modes read the same bytes.
+// does (battle_popups.c battleShowRowPut, C1/5B49-5CBD; the rise is CF/E781's on $922E), so both modes read the same bytes.
 static void numberRow(OamB* b, int cmb) {
   if (!b->m[BR_POPUP_ROW_ON + cmb]) return;
   wr(b, BR_OAM_HIGH_TABLE + hiByte(b, b->c9), b->m[BR_POPUP_OAM_HIGH + cmb]);

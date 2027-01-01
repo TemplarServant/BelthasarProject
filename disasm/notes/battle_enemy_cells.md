@@ -88,7 +88,7 @@ enemy in the captures.
 
 ## 5. The port
 
-* src/core/battle/battle.c `CtBattleEnemyCells` (sections 1-3), `CtBattleEnemyE3Rec` now holds 24 cells.
+* src/core/battle/battle_art.c `CtBattleEnemyCells` (sections 1-3), `CtBattleEnemyE3Rec` now holds 24 cells.
 * src/app/field.c `battleEnemyPoseBlitT` draws its cells; `battleEnemyGenRender` takes types 0-3 (GATO in slot 3 keeps
   its dedicated renderer); `battleObjOrder` lists present combatants only and adds the front entry;
   `battleCombatantsRender` skips a flagged body entry's cells and the front entry's shadow.

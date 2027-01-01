@@ -69,7 +69,7 @@ failed holds: 1,002,430 - n * (F - I) < 357,368 gives 3 with I = 114k, and 309k 
 price needs W (the VWF walk -- src/core/menu/menu_cost.c prices C2/58B2 -> C2/5DC4 already, but not the dictionary codes, which
 switch to `$30 = 1` at C2/58D4-58FA and run C2/5BF5..5C3C) AND I (the battle NMI's cost in each spanned frame).
 
-**Ported (2026-09-26 b):** battle.c `battleNameBoxPost` (C1/9B2A's read in `battleAiTurn`, CD/0295's head and CD/025E's bytes, posted at the think arm) and `battleNameBoxFrame` (the 11 waits: the band on the 2nd, the dwell on the 10th), D1/E7EC's `$CE17 = FF`, the boot's `$CE16/$CE17 = FF` (D1/F28A-F28D); field.c draws CC:CBC9[`$020C`] (`fieldCtDecodeAt`, the `$DE:FA00` dictionary) in the message window while `$CCEC = 10`. Graded then: post/band/dwell/close 0/2/10/170 from the turn against the cartridge's 0/5/13/173 -- C = 3 unpriced.
+**Ported (2026-09-26 b):** battle_messages.c `battleNameBoxPost` (C1/9B2A's read in `battleAiTurn`, CD/0295's head and CD/025E's bytes, posted at the think arm) and `battleNameBoxFrame` (the 11 waits: the band on the 2nd, the dwell on the 10th), D1/E7EC's `$CE17 = FF`, the boot's `$CE16/$CE17 = FF` (D1/F28A-F28D); field.c draws CC:CBC9[`$020C`] (`fieldCtDecodeAt`, the `$DE:FA00` dictionary) in the message window while `$CCEC = 10`. Graded then: post/band/dwell/close 0/2/10/170 from the turn against the cartridge's 0/5/13/173 -- C = 3 unpriced.
 
 **Under the rule C is 0 (2026-10-01).** C2/0009's render is NMI-on CPU work between two waits, which costs no frames
 on either side (CLAUDE.md, "NMI-on work never costs frames"): `tools/yakra_cmp.py` reads 0/2/10/170 on both sides and

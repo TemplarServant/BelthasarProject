@@ -4648,7 +4648,7 @@ Above `uint16_t g_fieldVram[0x8000];`:
 
 ```
 // ...but the OBJ tiles 180-1DF: the boot NMI's step machine (`$98CA`, CC/E000) ships the fight's common OBJ sheet in its
-// step 3, CC/E1B0 -- `$7E:2D00` x $0C00 to VRAM word $1800 (battle.c battleBootPalettes: CC/EE8C fills the mirror) -- on
+// step 3, CC/E1B0 -- `$7E:2D00` x $0C00 to VRAM word $1800 (battle_boot.c battleBootPalettes: CC/EE8C fills the mirror) -- on
 // the NMI at the head of the frame before the band's arm, while the field's OAM still stands. A field sprite on those
 // names shows the sheet's tiles from there (blank ones, mostly), and after the fight too until the field's drain uploads
 // its frame again (C0/CC78 -> C0/B1B2): the words stay in the field's VRAM. MEASURED on the rule's cartridge, playthrough
@@ -7437,7 +7437,7 @@ Above `const int e5Tick = e5FieldWaits > 0 && seqOpen > 0;`:
 ```
 // The play clock, C2/85AE: the third routine of the pad latch C2/84D2 (`JSR 84EC / JSR 8545 / JSR 85AE`), run by
 // every NMI that reaches `JSL C2/8002`: the field's (C0/EC15), the world's (C2/031B) and the fight's (CD/091A /
-// CD/09C6 inside CD/088D, battle.c battleNmiTail). A frame with no NMI has no tick, and neither does a stage with an
+// CD/09C6 inside CD/088D, battle_nmi.c battleNmiTail). A frame with no NMI has no tick, and neither does a stage with an
 // NMI of its own (disasm/notes/field_f8_cursor_play_clock.md). The tick here is the vblank at the head of this frame
 // (the NMI that ended the previous one), and two heads have none although the gates above read open:
 //  - C0/2848's entry frame (loadFadeEntry). C0/286C ends in `JSR C0/0B28` = `LDA $4210 / BPL ->0B38` (the NMI still
@@ -7717,7 +7717,7 @@ Above `const uint8_t* rw = CtSceneMem7E(f.vm);`:
 
 ```
 // Under a fight's boot the tables are still the field's: the fight's NMI and IRQ come on the module's third tick
-// (battle.c battleFightNmiOn; D1/F1B0), and until then the field's NMI C0/EA63 runs FD/C1EE on the set $0153 names --
+// (battle_nmi.c battleFightNmiOn; D1/F1B0), and until then the field's NMI C0/EA63 runs FD/C1EE on the set $0153 names --
 // the entry's build C0/1899-18A2 (FD/C2C1 under $53 bit 7: the battle tail, no wave step) is one of them. The page
 // ($1D87-$1D92) is C0/0918's copy; $0128, $0153 and the tables in $7F are where they always are. MEASURED on the
 // rule's cartridge, playthrough leg 136 (Death Peak's snow, the fight from f804): c805 is set A as f803 built it
@@ -7745,7 +7745,7 @@ Above `{ static int16_t l2h[CAMH], l2v[CAMH]; int lines = 0;`:
 Above `if (battlePhase && !CtBattleFightNmiOn(&liveHost)) memcpy(liveHost.fxCgram, liveHost.frames ? cgBefore : g_fie`:
 
 ```
-// ...and the frames of a fight's entry before the module's own NMI is installed (battle.c battleFightNmiOn: the
+// ...and the frames of a fight's entry before the module's own NMI is installed (battle_nmi.c battleFightNmiOn: the
 // frame op D8 ran in, C0/1895-18A4's, C1/0000's first) end in that same NMI, C0/EA63 -> EB86 `JSR C0/712E`: the
 // page as each frame's main thread left it -- a colour record's step (FD/E39C: the main loop's C0/00CD, and
 // C0/00E6 inside the entry's C0/189D `JSR C0/00DE`) is on the screen from the frame after its store. The frame
@@ -7785,7 +7785,7 @@ Above `if (!dbg.noAnim) {`:
 ```
 // ...with the field's tiles still animating: the battle's IRQ D1/FE97 runs FD/E022 on an odd $7C (fieldBattleIrqTiles).
 // Except on the module's tick 1 under the infinitely fast CPU: that frame is still the field's (C0/1895-18A4, its NMI
-// and its IRQ C0/ECCC; battle.c battleNmiTail), and C0:18A4's $0153 flip, free CPU after the frame's last wait, lands
+// and its IRQ C0/ECCC; battle_nmi.c battleNmiTail), and C0:18A4's $0153 flip, free CPU after the frame's last wait, lands
 // before line 211, so the field's IRQ finds bit 0 set and steps the tiles (C0/ECDB `LDA $0153 / AND #01 / BNE` ->
 // C0/ED08 JSL FD/FFFD).
 ```
