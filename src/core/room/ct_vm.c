@@ -1741,56 +1741,24 @@ static void ct21E1Entry(CtScene* sc, int st39) {
   else if (st39 == 6 || st39 == 0x0E) ctLineFrame(sc);
   else ctWipeFrame(sc);
 }
-// The pass that ends the Start pause (C0/190F) ran its C0/0097 when the pause began: the next tick latches no press.
-static int gPadLatchDone;
-void CtSceneSkipPadLatch(CtScene* sc) { (void)sc; gPadLatchDone = 1; }
-void CtSceneTick(CtScene* sc) {
-  // An op 0xDF/0xE1 has run: the ROM is spinning inside C0/3B71 until the vblank and then reboots, so no leg of
-  // the main loop happens again in this scene (only the NMI, which is the host's).
-  if (sc->rebootReq) return;
-  if (sc->exitCommitted) { gVmTick++; return; }         // C0/0CC0 left the main loop (CtSceneExitCommit); the frame still counts
-  // The $0117 bit 5 service decides which legs of the main loop this frame has (CtSceneXferFrame, the helpers above):
-  // `head` = C0/0097-00A4 (the $51 latch, 18D9, 0C76's fades and dispatch), `body` = C0/00A7-00B4 (881E, 1AAC, the box
-  // machine 1F87, the wipe 21E1, 274D); the event pass C0/00BF runs in every kind but STYLE.
-  int xk = CtSceneXferFrame(sc);
-  int nmiTilemap = CtFieldNmiTilemapArm((uint8_t)ram8(sc->mem, FR_NMI_TILEMAP_JOB));   // C0/EAD1 on the $46 the last frame left
-  if (sc->xferNmi46) { sc->xferNmi46 = 0; setRam8(sc->mem, FR_NMI_TILEMAP_JOB, 0); }   // C0/EAE4.. STZ $46: the NMI took the upload
-  CtVmCaptionNmi(sc->mem->s);                            // C0/EB46-EB77: the caption plane's uploads, one arm an NMI
-  if (xk == CT_XF_ENTER) {                               // 1779 LDA #20 / TRB $17 / 177D LDA #01 / STA $38
-    setRam8(sc->mem, FR_TRANSFER_REQ, (uint8_t)(ram8(sc->mem, FR_TRANSFER_REQ) & ~0x20));
-    setRam8(sc->mem, FV_CAMERA_ALIGN_BUSY, 1);           //   (1781's 885A is this frame's camera tick)
-    sc->xfer = 1;
-  } else if (xk == CT_XF_ALIGN) sc->xfer = 1;
-  int head = (xk == CT_XF_NORMAL || xk == CT_XF_ENTER), body = (xk == CT_XF_NORMAL || xk == CT_XF_RESUME);
-  g_vmBodyLeg = body;                                    // op B0's lead arm: did 881E run this frame (above)
-  // C0/0097, the first instructions of the field frame: `LDA $00F0 / TSB $51 / LDA $00F6 / TSB $50` ($0151, the raw new
-  // presses ops 0x3F-0x44 consume, and $0150, the decoded ones, ops 0x3B / 0x3C); only on a main-loop frame. The park: while a script's `JSL $C7:0004` waits inside the runner, or the loop is
-  // inside C0/264F, the head (C0/0097, 0C76, 881E, 1F87, 21E1, 274D) does not run again. song_load_freeze.md sec. 9.
-  const int e0cHold = gE0CWait != 0;
-  const int parked = sc->sndPostResumeFreeze || sc->sndWait > 0 || e0cHold;   // (THE PARK HAS NO HEAD) this tick is lost, or the return's
-  const int latched = gPadLatchDone; gPadLatchDone = 0;
-  if (!sc->loadFadeIn && head && !parked && !latched) {
-    setRam8(sc->mem, FV_PAD_RAW_EDGE_LATCH, (uint8_t)(ram8(sc->mem, FV_PAD_RAW_EDGE_LATCH) | ram8(sc->mem, MR_PAD_NEW)));   // 009A TSB $51
-    setRam8(sc->mem, FV_PAD_DECODED_EDGE_LATCH, (uint8_t)(ram8(sc->mem, FV_PAD_DECODED_EDGE_LATCH) | ram8(sc->mem, FR_PAD_DECODED_NEW)));   // 009F TSB $50
-  }
-  // The message box machine C0/1F87, in the ROM's frame slot (C0/00AD, after the A handler and before the VM).
-  // It lives here because the event ops read its bytes and --vmdiff runs the VM without a field layer. It is a
-  // main-loop leg, so the load's fade-in ramp does not run it.
-  if (!sc->loadFadeIn && body && !parked) tbMachineTick(sc);
 
-  gVmTick++;
-  gIrqBeforeFlip = 0;                            // (this tick's alone, statics: CtScene's layout is the .state's)
-  gFfFadeBegan = 0;                              // (op 0xFF's own fade begun by this tick's pass: see the runner's end)
-  // The song-upload freeze, decided first (the sndWait fields; song_load_freeze.md sec. 6). While the main
-  // loop is parked inside `JSL $C7:0004` only the NMI's work happens (the upload flush below, the fade
-  // counter's INIDISP, the deferred copies); no main-loop leg runs: not the camera, the $0117 drain or the
-  // scheduler.
-  int sndResuming = 0;
+// One tick of the room, as its steps pass it on: the legs of the main loop this frame has (CtSceneXferFrame), whether a
+// song's wait parks it, and the runner's queue.
+typedef struct VmTick {
+  int head, body, parked, e0cHold;   // (the head C0/0097-00A4; the body C0/00A7-00B4; a wait holds the loop; C0/264F runs)
+  int sndResuming;                   // the frame a song's `JSL C7/0004` returns: the runner goes on from that visit
+  uint8_t elig[64], order[64]; int nq;   // who runs this frame, in which order, how many
+} VmTick;
+// The song-upload freeze, decided first (the sndWait fields; song_load_freeze.md sec. 6). While the main
+// loop is parked inside `JSL $C7:0004` only the NMI's work happens (the upload flush below, the fade
+// counter's INIDISP, the deferred copies); no main-loop leg runs: not the camera, the $0117 drain or the
+// scheduler.
+static void vmTickSongFreeze(CtScene* sc, VmTick* tk) {
   sc->sndFrozenTick = 0;
   if (sc->sndPostResumeFreeze) { sc->sndPostResumeFreeze = 0; sc->sndFrozenTick = 1; }   // the tail overran: no tick this window
   else if (sc->sndWait > 0) {
     if (--sc->sndWait > 0) sc->sndFrozenTick = 1;
-    else { sndResuming = 1; sc->rasterLine = sc->sndEndLine;
+    else { tk->sndResuming = 1; sc->rasterLine = sc->sndEndLine;
            // (under the rule's infinitely fast CPU the tick's tail after the JSL costs no beam and never overruns
            // the NMI; the frames lost are the JSL's own, vmRuleIfast)
            sc->sndPostResumeFreeze = !vmRuleIfast() && (sc->sndEndLine + SND_TAIL_LINES >= 225);
@@ -1800,17 +1768,14 @@ void CtSceneTick(CtScene* sc) {
   // it begins where that wait left the beam: MEASURED, route leg 00's ramp into loc 000, the song op's JSL (C0/3C43) on
   // line 228 (`--hookpc C03C43`), and the attract's ramp after the title the same.
   sc->sndPosted = 0; sc->sndFreezeFrames = 0;
-  // C0/EB8C, the NMI's upload flush (C0/B1B2 clears $09A0, the gate C0/CA76's prologue tests), at the top of the
-  // frame; `vram = NULL` clears the gate without copying. Not after an NMI a style tilemap took (`BRL EC15`).
-  // frame_wiring.md.
-  if (legsOn() && !nmiTilemap) CtAnimUploadFlush(sc->mem->s, NULL);
-  if (xk == CT_XF_STYLE) { ctXferStyleFrame(sc); return; }   // C0/179A's branch: C0/00DE and the NMI, nothing else
-  // ...and once per ITERATION: on the frame the JSL returns the iteration goes on from the visit (C0/00C4), with no
-  // head: the camera leg C0/00A7 JSR C0/881E and the layers' drift do not step again. song_load_freeze.md.
-  if (!sc->sndFrozenTick && !sndResuming && !e0cHold) CtSceneCameraTick(sc);   // (THE RESUMED ITERATION HAS NO HEAD)
-  // Op 0xE0 fade-change drain (C0/0C8A): while $0117 bit 7 is latched, DEC $0119 once per frame; at 0 or negative
-  // commit (CtSceneExitCommit) and raise locChange. It reads the $0117 of the frame's head (C0/0C76 runs before
-  // C0/881E, whose C0/9D24 stages a positional exit): CtSceneHeadLatch. field_op_e0_fadechange.md.
+}
+
+// The head's fades, C0/0C76. 0 = the room is left.
+// Op 0xE0 fade-change drain (C0/0C8A): while $0117 bit 7 is latched, DEC $0119 once per frame; at 0 or negative
+// commit (CtSceneExitCommit) and raise locChange. It reads the $0117 of the frame's head (C0/0C76 runs before
+// C0/881E, whose C0/9D24 stages a positional exit): CtSceneHeadLatch. field_op_e0_fadechange.md.
+static int vmTickFades(CtScene* sc, const VmTick* tk) {
+  const int head = tk->head, parked = tk->parked;
   uint8_t d117 = sc->head117Set ? sc->head117 : (uint8_t)ram8(sc->mem, FR_TRANSFER_REQ);
   sc->head117Set = 0;
   if (!parked && !sc->loadFadeIn && head && (d117 & 0x80)) {
@@ -1822,7 +1787,7 @@ void CtSceneTick(CtScene* sc) {
       sc->bright = (fc - 1) & 0x0F;
     } else {
       CtSceneExitCommit(sc);
-      return;                                            // the main loop is left (see CtSceneExitCommit)
+      return 0;                                            // the main loop is left (see CtSceneExitCommit)
     }
   }
   // The armed fade, C0/0C76 -> C0/1F24, once per main-loop frame, gated on $0118 bit 1: $0119's low nibble steps
@@ -1852,17 +1817,23 @@ void CtSceneTick(CtScene* sc) {
       setRam8(sc->mem, FR_COLDATA_SHADOW, (uint8_t)(c21 < c22 ? c21 + 1 : c21 - 1));   // 1F6F INC $21 / 1F7F DEC $21
     }
   }
-  // C0/00B1 JSR C0/21E1, before the pass, on $0139 (table C0/21EE): 1 / 2 the iris (C0/220E / 2269), 3 the wipe
-  // (C0/22D8), 4 / 5 the colour circle (C0/232A / 238A), 6 / 0E the quad window (C0/2409 / 23E2), 7-0A the fixed
-  // circles (C0/2514 / 2589), 0B = C0/260E -> $C3 entry 5, 0C = C0/264F (106 frames), 0D the bare RTS C0/2329.
-  // field_iris_window.md.
-  if (e0cHold) {
-    if (!ctEntry0CFrame(sc)) { sc->sndFrozenTick = 1; return; }             // still inside C0/264F: nothing else runs
+  return 1;
+}
+
+// The window effects. 0 = the frame ends inside one.
+// C0/00B1 JSR C0/21E1, before the pass, on $0139 (table C0/21EE): 1 / 2 the iris (C0/220E / 2269), 3 the wipe
+// (C0/22D8), 4 / 5 the colour circle (C0/232A / 238A), 6 / 0E the quad window (C0/2409 / 23E2), 7-0A the fixed
+// circles (C0/2514 / 2589), 0B = C0/260E -> $C3 entry 5, 0C = C0/264F (106 frames), 0D the bare RTS C0/2329.
+// field_iris_window.md.
+static int vmTickWindowFx(CtScene* sc, const VmTick* tk) {
+  const int body = tk->body, parked = tk->parked;
+  if (tk->e0cHold) {
+    if (!ctEntry0CFrame(sc)) { sc->sndFrozenTick = 1; return 0; }             // still inside C0/264F: nothing else runs
     CtVmCaption274D(sc->mem->s, gRomImg, (int)gRomImgLen);                   // its RTS: C0/00B4 JSR C0/274D, then C0/00BF
   }
   if (!parked && !sc->loadFadeIn && body) {
     int st39 = ram8(sc->mem, FR_WINDOW_FX_STATE);
-    if (st39 == 0x0C) { ctEntry0CBegin(sc); sc->sndFrozenTick = 1; return; }   // C0/264F: the frame ends in its first wait
+    if (st39 == 0x0C) { ctEntry0CBegin(sc); sc->sndFrozenTick = 1; return 0; }   // C0/264F: the frame ends in its first wait
     if (st39 == 0x0B && !sc->seqHas) {
       // 260E-2625: BG1's tilemap rebuilt at the camera into $7E:C800 (C0/75E9), re-origined (C0/74D4) and, `$46 = 1`,
       // uploaded by the NMI to BG1's word $1D7C (C0/EADC); the vortex's setup reads that buffer.
@@ -1879,12 +1850,15 @@ void CtSceneTick(CtScene* sc) {
     // closed (`$29 = 0D`) when its tile $015D/$015E (the host's probe, C0/1E52) leaves the camera (move.c CtVmCaption274D).
     CtVmCaption274D(sc->mem->s, gRomImg, (int)gRomImgLen);
   }
-  if (sc->sndFrozenTick) return;                        // the song-upload freeze: no queue-build, no runner, no legs
-  // Frame routine C0/00BF: queue build (C0/59D9), then run (C0/5A46). Pass 1: every live object's cadence ($1001)
-  // counts down, idle ones too; on expiry it reloads from $1000 and the object is enqueued. The queue is fixed here.
-  // frame_wiring.md.
-  uint8_t elig[64];
-  if (sndResuming) memcpy(elig, sc->sndElig, sizeof elig); else   // the resume frame runs the queue the JSL interrupted
+  return 1;
+}
+
+// Frame routine C0/00BF: queue build (C0/59D9), then run (C0/5A46). Pass 1: every live object's cadence ($1001)
+// counts down, idle ones too; on expiry it reloads from $1000 and the object is enqueued. The queue is fixed here.
+// frame_wiring.md.
+static void vmTickQueue(CtScene* sc, VmTick* tk) {
+  const int sndResuming = tk->sndResuming; uint8_t *elig = tk->elig, *order = tk->order;
+  if (sndResuming) memcpy(elig, sc->sndElig, sizeof tk->elig); else   // the resume frame runs the queue the JSL interrupted
   for (int n = 0; n < sc->nobj && n < 64; n++) {
     elig[n] = 0;
     // C0/59EC `LDA $00,X / BMI ->59F8`: the pause bit is the only test before the countdown. A killed object (op
@@ -1910,8 +1884,8 @@ void CtSceneTick(CtScene* sc) {
   // Pass 2 (runner): the queue from its head (C0/5A66 `LDA $74`, links `$1080,X`). C0/5A01 prepends the object whose
   // move mode is 0, the lead PC (5A3B / 5A3D); every other is appended at the tail $0175 (5A11-5A1B). So the lead
   // runs first and the rest in ascending order. frame_wiring.md.
-  uint8_t order[64]; int nq = 0;
-  if (sndResuming) { memcpy(order, sc->sndOrder, sizeof order); nq = sc->sndNq; }
+  int nq = 0;
+  if (sndResuming) { memcpy(order, sc->sndOrder, sizeof tk->order); nq = sc->sndNq; }
   else {
     int heads = 0;
     for (int n = 0; n < sc->nobj && n < 64; n++) if (elig[n] && vmMode(sc, n) == 0) heads++;
@@ -1923,15 +1897,25 @@ void CtSceneTick(CtScene* sc) {
     }
     nq = t;
   }
+  tk->nq = nq;
+}
+
+// CT_VMTRACE=<object>: the scheduler's view of one object, a line a frame.
+static void vmTickTrace(const CtScene* sc, const uint8_t* elig) {
   { static int trObj = -2; if (trObj == -2) { const char* e = getenv("CT_VMTRACE"); trObj = e ? atoi(e) : -1; }
     if (trObj >= 0 && trObj < sc->nobj) {              // DEBUG (CT_VMTRACE=obj): per-frame scheduler view of one object
-      CtSS* ts = &sc->st[trObj];
+      const CtSS* ts = &sc->st[trObj];
       fprintf(stderr, "[vmtrace t%d obj%d loc=%d] addr=%04X prio=%d dc=%d elig=%d dead=%d cadP=%d mode=%02X op=%02X l9=%02X%02X l10=%02X%02X\n",
               gVmTick, trObj, sc->mem->s[MR_FIELD_LOCATION] | (sc->mem->s[MR_FIELD_LOCATION + 1] << 8),
               ts->addr & 0xFFFF, ts->prio, ts->dc, elig[trObj], sc->actors[trObj].dead,
               sc->actors[trObj].cadPause, vmMode(sc, trObj),
               (ts->addr >= 0 && ts->addr < sc->blen) ? sc->body[ts->addr] : 0xEE,
               sc->mem->l[0x13], sc->mem->l[0x12], sc->mem->l[0x15], sc->mem->l[0x14]); } }
+}
+
+// The runner, C0/5A46: each queued object's visit. 0 = the tick ends inside it (a reboot, a song's wait).
+static int vmTickRun(CtScene* sc, VmTick* tk) {
+  const int sndResuming = tk->sndResuming, nq = tk->nq; const uint8_t *elig = tk->elig, *order = tk->order;
   if (!sndResuming) g_leadTk = -1;                      // no B0 visit of the lead yet in this pass (a resumed one had it)
   if (!sndResuming) { g_daRingPend = 0; g_daObj = -1; g_daSaveIdx = -1; }
   if (!sndResuming) { memset(g_ranB0, 0, sizeof g_ranB0); memset(g_landedB0, 0, sizeof g_landedB0); }   // a resumed
@@ -1955,40 +1939,30 @@ void CtSceneTick(CtScene* sc) {
     if (s->addr >= 0) { uint32_t ipw = (uint32_t)(s->addr + CTW_IPOFF(sc));   // (an object its op 00 idled keeps
       setRam8(sc->mem, FV_OBJ_IP + (uint32_t)n * 2, ipw & 0xFF);               //   that 00 there: vmSchedOp)
       setRam8(sc->mem, FV_OBJ_IP + 1 + (uint32_t)n * 2, (ipw >> 8) & 0xFF); }
-    if (sc->rebootReq) return;                          // op 0xDF/0xE1 never returned to the runner (C0/3B71)
-    if (gAheadStop) return;                             // (the look-ahead's copy met a sound JSL: CtSceneHdmaAheadFrame)
+    if (sc->rebootReq) return 0;                          // op 0xDF/0xE1 never returned to the runner (C0/3B71)
+    if (gAheadStop) return 0;                             // (the look-ahead's copy met a sound JSL: CtSceneHdmaAheadFrame)
     if (sc->sndPosted) {                                // this visit's JSL $C7:0004 was priced
       sc->sndPosted = 0;
       if (sc->sndFreezeFrames > 0) {                    // frames lost: suspend here, resume on the return frame
         sc->sndWait = sc->sndFreezeFrames; sc->sndResumeN = qi + 1; sc->sndResumeObj = n;
-        sc->sndEndLine = sc->rasterLine; memcpy(sc->sndElig, elig, sizeof elig);
-        memcpy(sc->sndOrder, order, sizeof order); sc->sndNq = nq;
+        sc->sndEndLine = sc->rasterLine; memcpy(sc->sndElig, elig, sizeof tk->elig);
+        memcpy(sc->sndOrder, order, sizeof tk->order); sc->sndNq = nq;
         sc->sndSavedAddr = s->addr; s->addr = sc->sndOpAddr;   // the ip commits when the visit ends, on the return frame
         { uint32_t ipw = (uint32_t)(s->addr + CTW_IPOFF(sc));  // ...so the $1180,X mirror commits it too
           setRam8(sc->mem, FV_OBJ_IP + (uint32_t)n * 2, ipw & 0xFF);
           setRam8(sc->mem, FV_OBJ_IP + 1 + (uint32_t)n * 2, (ipw >> 8) & 0xFF); }
-        sc->sndFrozenTick = 1; return;
+        sc->sndFrozenTick = 1; return 0;
       }
       if (!vmRuleIfast() && sc->rasterLine + SND_TAIL_LINES >= 225) sc->sndPostResumeFreeze = 1;   // same frame, but the tail will overrun the NMI
     }
   }
-  // The look-ahead's copy ends with the runner (CtSceneHdmaAheadFrame): what follows -- FD/C2C1, FD/FFF7, C0/A810, the drain,
-  // the draw -- writes none of the shared indirect bytes.
-  if (gAheadSpec) return;
-  // A visit that began op 0xFF's own fade (C0/3FBB, `< $90`) never returns: its loop `3FC1 DEC $19 / JSR C0/881E /
-  // JSL FD/FFF7 / JSR C0/EC60` holds the CPU until the jump, so nothing after the runner runs (no FD/C2C1, no `$0153`
-  // flip, no drain, no draw), only the loop's FD/FFF7. gate_warp_fd_family.md.
-  if (gFfFadeBegan) { ctObjSlotFrame(sc); return; }
-  // The party trail, in the ROM's slot: the PCs' op 0xB0 (C0/3002 -> 9E29 / A26B / A2CE), part of the runner above.
-  // The lead's step at C0/A810 (AB06 `LDA $1A01,X / BEQ`) stands only on a ticket his B0 armed this pass
-  // (vmLeadStepAtA810). party_follower_ring.md.
-  vmLeadStepAtA810(sc, 0);
-  CtSceneUpdateFollowers(sc);
-  vmLeadStepAtA810(sc, 1);
-  g_leadFromOk = 0;
-  // C0/A810's object loop is unconditional (A819); mode 7 goes to A86B `JSR C0/A947`, the only writer of a mode-7
-  // object's activation latch $0F00,X: A88D's camera-window test without the clamps. From obj1: obj0's slot is
-  // aliased with the draw list (C0/A9C1). field_trigger_latch_a947.md.
+  return 1;
+}
+
+// C0/A810's object loop is unconditional (A819); mode 7 goes to A86B `JSR C0/A947`, the only writer of a mode-7
+// object's activation latch $0F00,X: A88D's camera-window test without the clamps. From obj1: obj0's slot is
+// aliased with the draw list (C0/A9C1). field_trigger_latch_a947.md.
+static void vmTickTriggers(CtScene* sc) {
   for (int n = 1; n < sc->nobj; n++) {
     if (vmMode(sc, n) != 7 || !sc->actors[n].hasPos) continue;
     int c3 = (sc->mem->s[FR_CAM_LEFT] - 4) & 0xFF, c4 = (sc->mem->s[FR_CAM_RIGHT] + 4) & 0xFF;
@@ -2003,6 +1977,10 @@ void CtSceneTick(CtScene* sc) {
     #undef CT_S8
     setRam8(sc->mem, FV_OBJ_ACTIVE + (uint32_t)n * 2, in ? 0x80 : 0x00);
   }
+}
+
+// The movers' step: every object whose ticket stands moves by its velocity.
+static void vmTickMove(CtScene* sc) {
   for (int n = 0; n < sc->nobj; n++) {               // run_tasks: integrate movement (ROM C0/AA07)
     const uint8_t* ob = sc->mem->s + n * 2;
     int tk = ob[FV_OBJ_STEP_TICKET];                 // AA11 / AB06 LDA $1A01,X / BEQ
@@ -2059,44 +2037,12 @@ void CtSceneTick(CtScene* sc) {
       vmTicketSet(sc->mem, n, tk - 1);                 // AA17 DEC A / AA18 STA $1A01,X
     }
   }
-  // C0/AB06 (AAFD's arm for a PC, $1100,X < 3; AAC7 the same under $1B80): `LDA $1A01,X / BEQ / DEC A / STA $1A01,X`
-  // consumes the ticket the PC's op 0xB0 armed this pass (C0/3040 / 3030 / 3020, CtVmPlayerCtlFamily). This runner keeps
-  // the PCs' step in C (g_leadTk, g_folInl and the party trail above), so the mover loop above leaves them out and the
-  // byte is counted down here, once.
-  for (int n = 0; n < sc->nobj && n < 64; n++) {
-    uint32_t X2 = (uint32_t)n * 2;
-    if (!g_ranB0[n] || sc->mem->s[FV_OBJ_STATE + X2] >= 3) continue;
-    if (sc->mem->s[FV_OBJ_STEP_TICKET + X2]) sc->mem->s[FV_OBJ_STEP_TICKET + X2]--;
-  }
-  if (gWm)                                             // (--vmdiff's write mask: a placed object's position is this VM's, moved or not)
-    for (int n = 0; n < sc->nobj; n++)
-      if (sc->actors[n].hasPos || (n < 64 && gUnplMover[n]))
-        for (uint32_t a = WRAM_AT(MR_FIELD_OBJ_X); a <= WRAM_AT(MR_FIELD_OBJ_Y); a += MR_FIELD_OBJ_Y - MR_FIELD_OBJ_X) w16(sc->mem, a + (uint32_t)n * 2, r16(sc->mem, a + (uint32_t)n * 2));
-  dbgFlags();
-  if (gEnvRaceMv) { static int last[64]; static int init9; if(!init9){init9=1;for(int o=0;o<64;o++)last[o]=-1;}
-    for (int o = 8; o <= 11 && o < sc->nobj; o++) { int s = sc->mem->s[FV_OBJ_SPEED + o * 2];   // TEST: log racer speed changes
-      if (s != last[o]) { fprintf(stderr, "RACE f%d obj%d mspd=%02X pos(%d,%d)\n", gVmTick, o, s & 0xFF, (int)vmPosX(sc, o), (int)vmPosY(sc, o)); last[o] = s; } } }
-  for (int n = 0; n < sc->nobj; n++)                     // op 0x88 palette rotation: advance the phase
-    if (sc->palRot[n].active && ++sc->palRot[n].ctr >= sc->palRot[n].rate) {   // one step every `rate` frames
-      sc->palRot[n].ctr = 0;                              // ROM FD/E532 cyclic-shifts span+1 colours
-      sc->palRot[n].phase = (sc->palRot[n].phase + 1) % (sc->palRot[n].span + 1);
-    }
-  // The order is C0/00BF's: 00C4 the runner, 00C7 `JSL FD/C2C1` (builds the HDMA table set `$0153` bit 0 names and
-  // flips the bit), 00CD `JSL FD/FFF7`, then 00D3 `JSR C0/A810` (whose A905 `JSR C0/7170` uploads a base palette),
-  // 00D6 the drain, 00DB the draw. The NMI's FD/C1EE programs the set the bit names. frame_wiring.md.
-  // A sound command's `JSL C7/0004` in the runner that comes back between line 211 and the vblank leaves the field's IRQ
-  // (C0/ECCC) ahead of this flip: C0/ECDB read `$0153` as the pass before left it. song_load_freeze.md sec. 12.
-  gIrqBeforeFlip = vmRuleIfast() && (sc->sndPosted || sndResuming) && sc->rasterLine >= 211 && sc->rasterLine < 225;
-  CtHdmaTableBuild(sc->mem->s);
-  // C0/00CD `JSL FD/FFF7` (-> FD/E39C): one frame of the twelve palette-effect records $0520..$05AF (op 0x88's
-  // `88 4x` fade to white, `88 5x` scale), writing the CGRAM page $7E:2200 the NMI uploads; the same body the
-  // battle's frame service ticks (src/core/room/objslot.c). Also the location's own colour animation, modes 1/2/3/8
-  // (records 0-5, FD/E292 at the load), with op 0x88's `88 20` / `88 30` rotations (field_bg_anim.md sec. 3).
-  ctObjSlotFrame(sc);
-  // (The iris is WRAM: $0139..$013D and the window tables, stepped by C0/21E1 before the pass: ctIrisFrame.)
-  // ---- $0F00 activation pass (C0/A810 + C0/A88D) ----
-  // $0F00,X is the per-frame camera-window activation latch (the scans C0/1CFC and C0/9923 skip a 0), a pure function
-  // of $1100,X, $1A81,X and the saturated window $C3-$C6 around the camera. field_trigger_latch_a947.md.
+}
+
+// ---- $0F00 activation pass (C0/A810 + C0/A88D) ----
+// $0F00,X is the per-frame camera-window activation latch (the scans C0/1CFC and C0/9923 skip a 0), a pure function
+// of $1100,X, $1A81,X and the saturated window $C3-$C6 around the camera. field_trigger_latch_a947.md.
+static void vmTickActivate(CtScene* sc) {
   {
     Mem* m = sc->mem;
     int c3 = m->s[FR_CAM_LEFT] - 4; if (c3 < 0) c3 = 0;              // A89F + A8A3 clamp
@@ -2174,6 +2120,139 @@ void CtSceneTick(CtScene* sc) {
         if (R[FV_OBJ_ANIM_OP_STATE + idx] != 0) R[FV_OBJ_ANIM_OP_STATE + idx] = 0x02;
       }
     }
+  }
+}
+
+// ---- C0/00D6 `JSR C0/CA76`: the drain, once per frame ----
+// Its deadline is the virtual beam (CA88/CA8C against $6B, two visits a pass; move.c CtAnimDrainPass,
+// src/core/room/ct_vbeam.h; anim_drain_cad9.md sec. 16). CT_DRAINQTRACE=1 (+ CT_DRAINQTRACE_ADDR=<hex>:<hexlen>,...) traces it.
+static void vmTickDrain(Mem* m) {
+  static int qt = -1; if (qt < 0) qt = getenv("CT_DRAINQTRACE") ? 1 : 0;
+  char qb[192]; int qn = 0;
+  if (qt) { int x = m->s[FV_ANIM_QUEUE_HEAD], n = 0; qn = snprintf(qb, sizeof qb, "drainq loc %03X q[", m->s[MR_FIELD_LOCATION] | (m->s[MR_FIELD_LOCATION + 1] << 8));
+            while (!(x & 0x80) && n++ < 64 && qn < 150) { qn += snprintf(qb + qn, sizeof qb - qn, " %d", x / 2); x = m->s[FV_OBJ_ANIM_QUEUE_NEXT + x]; } }
+  int dv = CtAnimDrainPass(m->s, gRomImg, (int)gRomImgLen, -1);   // C0/CA76 on the virtual beam
+  if (qt) { int x = m->s[FV_ANIM_QUEUE_HEAD], n = 0; const char* al = getenv("CT_DRAINQTRACE_ADDR");
+            fprintf(stderr, "%s ] visits %d -> [", qb, dv);
+            while (!(x & 0x80) && n++ < 64) { fprintf(stderr, " %d", x / 2); x = m->s[FV_OBJ_ANIM_QUEUE_NEXT + x]; }
+            fprintf(stderr, " ]");
+            while (al && *al) { char* e; long ad = strtol(al, &e, 16), ln = 1; if (*e == ':') ln = strtol(e + 1, &e, 16);
+                                fprintf(stderr, " %04lX=", ad);
+                                for (long i = 0; i < ln && ad + i < 0x20000; i++) fprintf(stderr, "%02X", m->s[ad + i]);
+                                al = (*e == ',') ? e + 1 : NULL; }
+            fprintf(stderr, "\n"); }
+}
+// The pass that ends the Start pause (C0/190F) ran its C0/0097 when the pause began: the next tick latches no press.
+static int gPadLatchDone;
+void CtSceneSkipPadLatch(CtScene* sc) { (void)sc; gPadLatchDone = 1; }
+void CtSceneTick(CtScene* sc) {
+  // An op 0xDF/0xE1 has run: the ROM is spinning inside C0/3B71 until the vblank and then reboots, so no leg of
+  // the main loop happens again in this scene (only the NMI, which is the host's).
+  if (sc->rebootReq) return;
+  if (sc->exitCommitted) { gVmTick++; return; }         // C0/0CC0 left the main loop (CtSceneExitCommit); the frame still counts
+  // The $0117 bit 5 service decides which legs of the main loop this frame has (CtSceneXferFrame, the helpers above):
+  // `head` = C0/0097-00A4 (the $51 latch, 18D9, 0C76's fades and dispatch), `body` = C0/00A7-00B4 (881E, 1AAC, the box
+  // machine 1F87, the wipe 21E1, 274D); the event pass C0/00BF runs in every kind but STYLE.
+  int xk = CtSceneXferFrame(sc);
+  int nmiTilemap = CtFieldNmiTilemapArm((uint8_t)ram8(sc->mem, FR_NMI_TILEMAP_JOB));   // C0/EAD1 on the $46 the last frame left
+  if (sc->xferNmi46) { sc->xferNmi46 = 0; setRam8(sc->mem, FR_NMI_TILEMAP_JOB, 0); }   // C0/EAE4.. STZ $46: the NMI took the upload
+  CtVmCaptionNmi(sc->mem->s);                            // C0/EB46-EB77: the caption plane's uploads, one arm an NMI
+  if (xk == CT_XF_ENTER) {                               // 1779 LDA #20 / TRB $17 / 177D LDA #01 / STA $38
+    setRam8(sc->mem, FR_TRANSFER_REQ, (uint8_t)(ram8(sc->mem, FR_TRANSFER_REQ) & ~0x20));
+    setRam8(sc->mem, FV_CAMERA_ALIGN_BUSY, 1);           //   (1781's 885A is this frame's camera tick)
+    sc->xfer = 1;
+  } else if (xk == CT_XF_ALIGN) sc->xfer = 1;
+  VmTick tk; memset(&tk, 0, sizeof tk);
+  int head = (xk == CT_XF_NORMAL || xk == CT_XF_ENTER), body = (xk == CT_XF_NORMAL || xk == CT_XF_RESUME);
+  g_vmBodyLeg = body;                                    // op B0's lead arm: did 881E run this frame (above)
+  // C0/0097, the first instructions of the field frame: `LDA $00F0 / TSB $51 / LDA $00F6 / TSB $50` ($0151, the raw new
+  // presses ops 0x3F-0x44 consume, and $0150, the decoded ones, ops 0x3B / 0x3C); only on a main-loop frame. The park: while a script's `JSL $C7:0004` waits inside the runner, or the loop is
+  // inside C0/264F, the head (C0/0097, 0C76, 881E, 1F87, 21E1, 274D) does not run again. song_load_freeze.md sec. 9.
+  const int e0cHold = gE0CWait != 0;
+  const int parked = sc->sndPostResumeFreeze || sc->sndWait > 0 || e0cHold;   // (THE PARK HAS NO HEAD) this tick is lost, or the return's
+  tk.head = head; tk.body = body; tk.parked = parked; tk.e0cHold = e0cHold;
+  const int latched = gPadLatchDone; gPadLatchDone = 0;
+  if (!sc->loadFadeIn && head && !parked && !latched) {
+    setRam8(sc->mem, FV_PAD_RAW_EDGE_LATCH, (uint8_t)(ram8(sc->mem, FV_PAD_RAW_EDGE_LATCH) | ram8(sc->mem, MR_PAD_NEW)));   // 009A TSB $51
+    setRam8(sc->mem, FV_PAD_DECODED_EDGE_LATCH, (uint8_t)(ram8(sc->mem, FV_PAD_DECODED_EDGE_LATCH) | ram8(sc->mem, FR_PAD_DECODED_NEW)));   // 009F TSB $50
+  }
+  // The message box machine C0/1F87, in the ROM's frame slot (C0/00AD, after the A handler and before the VM).
+  // It lives here because the event ops read its bytes and --vmdiff runs the VM without a field layer. It is a
+  // main-loop leg, so the load's fade-in ramp does not run it.
+  if (!sc->loadFadeIn && body && !parked) tbMachineTick(sc);
+
+  gVmTick++;
+  gIrqBeforeFlip = 0;                            // (this tick's alone, statics: CtScene's layout is the .state's)
+  gFfFadeBegan = 0;                              // (op 0xFF's own fade begun by this tick's pass: see the runner's end)
+  vmTickSongFreeze(sc, &tk);
+  // C0/EB8C, the NMI's upload flush (C0/B1B2 clears $09A0, the gate C0/CA76's prologue tests), at the top of the
+  // frame; `vram = NULL` clears the gate without copying. Not after an NMI a style tilemap took (`BRL EC15`).
+  // frame_wiring.md.
+  if (legsOn() && !nmiTilemap) CtAnimUploadFlush(sc->mem->s, NULL);
+  if (xk == CT_XF_STYLE) { ctXferStyleFrame(sc); return; }   // C0/179A's branch: C0/00DE and the NMI, nothing else
+  // ...and once per ITERATION: on the frame the JSL returns the iteration goes on from the visit (C0/00C4), with no
+  // head: the camera leg C0/00A7 JSR C0/881E and the layers' drift do not step again. song_load_freeze.md.
+  if (!sc->sndFrozenTick && !tk.sndResuming && !e0cHold) CtSceneCameraTick(sc);   // (THE RESUMED ITERATION HAS NO HEAD)
+  if (!vmTickFades(sc, &tk)) return;                    // the main loop is left (see CtSceneExitCommit)
+  if (!vmTickWindowFx(sc, &tk)) return;
+  if (sc->sndFrozenTick) return;                        // the song-upload freeze: no queue-build, no runner, no legs
+  vmTickQueue(sc, &tk);
+  vmTickTrace(sc, tk.elig);
+  if (!vmTickRun(sc, &tk)) return;
+  // The look-ahead's copy ends with the runner (CtSceneHdmaAheadFrame): what follows -- FD/C2C1, FD/FFF7, C0/A810, the drain,
+  // the draw -- writes none of the shared indirect bytes.
+  if (gAheadSpec) return;
+  // A visit that began op 0xFF's own fade (C0/3FBB, `< $90`) never returns: its loop `3FC1 DEC $19 / JSR C0/881E /
+  // JSL FD/FFF7 / JSR C0/EC60` holds the CPU until the jump, so nothing after the runner runs (no FD/C2C1, no `$0153`
+  // flip, no drain, no draw), only the loop's FD/FFF7. gate_warp_fd_family.md.
+  if (gFfFadeBegan) { ctObjSlotFrame(sc); return; }
+  // The party trail, in the ROM's slot: the PCs' op 0xB0 (C0/3002 -> 9E29 / A26B / A2CE), part of the runner above.
+  // The lead's step at C0/A810 (AB06 `LDA $1A01,X / BEQ`) stands only on a ticket his B0 armed this pass
+  // (vmLeadStepAtA810). party_follower_ring.md.
+  vmLeadStepAtA810(sc, 0);
+  CtSceneUpdateFollowers(sc);
+  vmLeadStepAtA810(sc, 1);
+  g_leadFromOk = 0;
+  vmTickTriggers(sc);
+  vmTickMove(sc);
+  // C0/AB06 (AAFD's arm for a PC, $1100,X < 3; AAC7 the same under $1B80): `LDA $1A01,X / BEQ / DEC A / STA $1A01,X`
+  // consumes the ticket the PC's op 0xB0 armed this pass (C0/3040 / 3030 / 3020, CtVmPlayerCtlFamily). This runner keeps
+  // the PCs' step in C (g_leadTk, g_folInl and the party trail above), so the mover loop above leaves them out and the
+  // byte is counted down here, once.
+  for (int n = 0; n < sc->nobj && n < 64; n++) {
+    uint32_t X2 = (uint32_t)n * 2;
+    if (!g_ranB0[n] || sc->mem->s[FV_OBJ_STATE + X2] >= 3) continue;
+    if (sc->mem->s[FV_OBJ_STEP_TICKET + X2]) sc->mem->s[FV_OBJ_STEP_TICKET + X2]--;
+  }
+  if (gWm)                                             // (--vmdiff's write mask: a placed object's position is this VM's, moved or not)
+    for (int n = 0; n < sc->nobj; n++)
+      if (sc->actors[n].hasPos || (n < 64 && gUnplMover[n]))
+        for (uint32_t a = WRAM_AT(MR_FIELD_OBJ_X); a <= WRAM_AT(MR_FIELD_OBJ_Y); a += MR_FIELD_OBJ_Y - MR_FIELD_OBJ_X) w16(sc->mem, a + (uint32_t)n * 2, r16(sc->mem, a + (uint32_t)n * 2));
+  dbgFlags();
+  if (gEnvRaceMv) { static int last[64]; static int init9; if(!init9){init9=1;for(int o=0;o<64;o++)last[o]=-1;}
+    for (int o = 8; o <= 11 && o < sc->nobj; o++) { int s = sc->mem->s[FV_OBJ_SPEED + o * 2];   // TEST: log racer speed changes
+      if (s != last[o]) { fprintf(stderr, "RACE f%d obj%d mspd=%02X pos(%d,%d)\n", gVmTick, o, s & 0xFF, (int)vmPosX(sc, o), (int)vmPosY(sc, o)); last[o] = s; } } }
+  for (int n = 0; n < sc->nobj; n++)                     // op 0x88 palette rotation: advance the phase
+    if (sc->palRot[n].active && ++sc->palRot[n].ctr >= sc->palRot[n].rate) {   // one step every `rate` frames
+      sc->palRot[n].ctr = 0;                              // ROM FD/E532 cyclic-shifts span+1 colours
+      sc->palRot[n].phase = (sc->palRot[n].phase + 1) % (sc->palRot[n].span + 1);
+    }
+  // The order is C0/00BF's: 00C4 the runner, 00C7 `JSL FD/C2C1` (builds the HDMA table set `$0153` bit 0 names and
+  // flips the bit), 00CD `JSL FD/FFF7`, then 00D3 `JSR C0/A810` (whose A905 `JSR C0/7170` uploads a base palette),
+  // 00D6 the drain, 00DB the draw. The NMI's FD/C1EE programs the set the bit names. frame_wiring.md.
+  // A sound command's `JSL C7/0004` in the runner that comes back between line 211 and the vblank leaves the field's IRQ
+  // (C0/ECCC) ahead of this flip: C0/ECDB read `$0153` as the pass before left it. song_load_freeze.md sec. 12.
+  gIrqBeforeFlip = vmRuleIfast() && (sc->sndPosted || tk.sndResuming) && sc->rasterLine >= 211 && sc->rasterLine < 225;
+  CtHdmaTableBuild(sc->mem->s);
+  // C0/00CD `JSL FD/FFF7` (-> FD/E39C): one frame of the twelve palette-effect records $0520..$05AF (op 0x88's
+  // `88 4x` fade to white, `88 5x` scale), writing the CGRAM page $7E:2200 the NMI uploads; the same body the
+  // battle's frame service ticks (src/core/room/objslot.c). Also the location's own colour animation, modes 1/2/3/8
+  // (records 0-5, FD/E292 at the load), with op 0x88's `88 20` / `88 30` rotations (field_bg_anim.md sec. 3).
+  ctObjSlotFrame(sc);
+  // (The iris is WRAM: $0139..$013D and the window tables, stepped by C0/21E1 before the pass: ctIrisFrame.)
+  vmTickActivate(sc);
+  {
+    Mem* m = sc->mem;
     // A846-A867, the party re-link tail: member 2 ($0199) then the lead ($0197) are unlinked and relinked when their
     // latch is set. It is the fall-through of A844 alone: when the room's last object is a party member the routine
     // returns at A88C without it. field_draw_list_order.md.
@@ -2185,25 +2264,7 @@ void CtSceneTick(CtScene* sc) {
         if (ram8(m, FV_OBJ_ACTIVE + (uint32_t)b) == 0) continue;   // A84B / A85D  BEQ -> skip
         CtObjListUnlink(m->s, b); CtObjListLink(m->s, b);         // A852/A855, A864/A867
       } }
-    // ---- C0/00D6 `JSR C0/CA76`: the drain, once per frame ----
-    // Its deadline is the virtual beam (CA88/CA8C against $6B, two visits a pass; move.c CtAnimDrainPass,
-    // src/core/room/ct_vbeam.h; anim_drain_cad9.md sec. 16). CT_DRAINQTRACE=1 (+ CT_DRAINQTRACE_ADDR=<hex>:<hexlen>,...) traces it.
-    if (legsOn()) {
-      static int qt = -1; if (qt < 0) qt = getenv("CT_DRAINQTRACE") ? 1 : 0;
-      char qb[192]; int qn = 0;
-      if (qt) { int x = m->s[FV_ANIM_QUEUE_HEAD], n = 0; qn = snprintf(qb, sizeof qb, "drainq loc %03X q[", m->s[MR_FIELD_LOCATION] | (m->s[MR_FIELD_LOCATION + 1] << 8));
-                while (!(x & 0x80) && n++ < 64 && qn < 150) { qn += snprintf(qb + qn, sizeof qb - qn, " %d", x / 2); x = m->s[FV_OBJ_ANIM_QUEUE_NEXT + x]; } }
-      int dv = CtAnimDrainPass(m->s, gRomImg, (int)gRomImgLen, -1);   // C0/CA76 on the virtual beam
-      if (qt) { int x = m->s[FV_ANIM_QUEUE_HEAD], n = 0; const char* al = getenv("CT_DRAINQTRACE_ADDR");
-                fprintf(stderr, "%s ] visits %d -> [", qb, dv);
-                while (!(x & 0x80) && n++ < 64) { fprintf(stderr, " %d", x / 2); x = m->s[FV_OBJ_ANIM_QUEUE_NEXT + x]; }
-                fprintf(stderr, " ]");
-                while (al && *al) { char* e; long ad = strtol(al, &e, 16), ln = 1; if (*e == ':') ln = strtol(e + 1, &e, 16);
-                                    fprintf(stderr, " %04lX=", ad);
-                                    for (long i = 0; i < ln && ad + i < 0x20000; i++) fprintf(stderr, "%02X", m->s[ad + i]);
-                                    al = (*e == ',') ? e + 1 : NULL; }
-                fprintf(stderr, "\n"); }
-    }
+    if (legsOn()) vmTickDrain(m);
     // ---- C0/00DB `BRL C0/B271`: the draw pass ----
     // In the same tick because C0/B701, the arena release, is reached only from C0/B309 inside it; without it
     // the four slots are never handed back. See CtAnimDrawPass for what it does and does not port.

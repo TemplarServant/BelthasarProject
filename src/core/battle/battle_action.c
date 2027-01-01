@@ -1112,7 +1112,8 @@ void battleActClockHold(CtBattleHost* h) {
   if (h->fxStageAct == h->actStart) h->fxStageAct++;               // (the staging's key follows its action)
   h->actStart++;
 }
-void battleAdvanceAction(CtBattleHost* h) {
+// A frame older: the numbers on screen, the struck enemy's flash and pose, the death sounds waiting.
+static void battleActAge(CtBattleHost* h) {
   uint8_t* s = h->mem;
   battleDeathSfxTick(h);                                         // CD/0043's $CCEA wait, then the #95 post
   h->deathCceaSeen = h->mem[BR_FX_PROGRAM_ENDED];                             // what next frame's wait loop reads (CD/3E75 first)
@@ -1124,26 +1125,26 @@ void battleAdvanceAction(CtBattleHost* h) {
   if (s[BR_ACTION_ACTIVE]) battlePopupAnimator(h);                         // CF/E74B `LDA $A013 / BEQ` .. CF/E759 `JSR CF/E781`
   if (h->flashLeft > 0 && --h->flashLeft == 0) { h->flashTarget = -1; h->fxFlashPal = -1; }
   if (h->hurtPoseLeft > 0 && --h->hurtPoseLeft == 0) h->hurtPoseTgt = -1;   // struck-enemy hurt pose (~15f)
-  if (!h->actActive) { h->fxAtkPal = -1; h->fxAtkPose = -1; h->fxEnemyRearup = 0; h->critAnim = 0;
-                       // CT_BATTLE_ASCTRACE names the frame the interpreter is disarmed: clearing ascOn is what
-                       // stops battleStanceRender drawing the pose engine's published index (h->ascPmPose).
-                       if (h->ascOn && getenv("CT_BATTLE_ASCTRACE"))
-                         fprintf(stderr, "asc off f%d (no action live)\n", h->frames);
-                       h->ascOn = 0;
-                       // $993C is left as the script left it: the ROM restores it only through C1/5E8B (op 6A,
-                       // op 6C's off arm), for the track's combatant or the $A018 list -- never all eleven, so an
-                       // empty slot keeps the boot's 00 beside its $9888 FF (disasm/notes/battle_objpal_restore.md).
-                       if (h->ascOwnsFlash) { h->flashTarget = -1; h->fxFlashPal = -1; h->ascOwnsFlash = 0; }
-                       h->fxScriptFlashMask = 0;
-                       return; }                                                  // no action -> no tech FX
-  int rel = h->frames - h->actStart;
-  int isPc = battleIsPc(h->actAttacker);
-  // ---- The action's own script (battleAscArm/Tick), armed on the frame the staging pre-roll ends (battleActPreroll)
-  // and ticked once per render frame; its 69/6A opcodes own the victim flash, the fallback below otherwise.
-  // The effect load, C1/4833-48EB, one frame each (battleFxActionLoadFrame): the caster's sheets, C1/4857 `JSL CD0018`
-  // = CD/0F2C when `$987C` != FF (D1:6240[fx*4] and the two background programs, CD/0D53 -> CD/15D5), the frame table.
-  // Its rel 0 is the $A013 rise's frame; a frame not yet run runs on the next pass, before that pass's own.
-  // battle_fx_program_census.md.
+}
+// A frame with no action live: nothing of a tech's picture stays, and the interpreter is disarmed.
+static void battleActIdle(CtBattleHost* h) {
+  h->fxAtkPal = -1; h->fxAtkPose = -1; h->fxEnemyRearup = 0; h->critAnim = 0;
+  // CT_BATTLE_ASCTRACE names the frame the interpreter is disarmed: clearing ascOn is what
+  // stops battleStanceRender drawing the pose engine's published index (h->ascPmPose).
+  if (h->ascOn && getenv("CT_BATTLE_ASCTRACE"))
+    fprintf(stderr, "asc off f%d (no action live)\n", h->frames);
+  h->ascOn = 0;
+  // $993C is left as the script left it: the ROM restores it only through C1/5E8B (op 6A,
+  // op 6C's off arm), for the track's combatant or the $A018 list -- never all eleven, so an
+  // empty slot keeps the boot's 00 beside its $9888 FF (disasm/notes/battle_objpal_restore.md).
+  if (h->ascOwnsFlash) { h->flashTarget = -1; h->fxFlashPal = -1; h->ascOwnsFlash = 0; }
+  h->fxScriptFlashMask = 0;
+}
+// The effect load, C1/4833-48EB, one frame each (battleFxActionLoadFrame): the caster's sheets, C1/4857 `JSL CD0018`
+// = CD/0F2C when `$987C` != FF (D1:6240[fx*4] and the two background programs, CD/0D53 -> CD/15D5), the frame table.
+// Its rel 0 is the $A013 rise's frame; a frame not yet run runs on the next pass, before that pass's own.
+// battle_fx_program_census.md.
+static void battleActLoadFrames(CtBattleHost* h, int rel) {
   if (!h->actEndByScript && rel >= 0 && rel <= battleActPreroll(h)) {
     if (h->fxStageAct != h->actStart) { h->fxStageAct = h->actStart; h->fxStageNext = 0; }
     while (h->fxStageNext <= rel) battleFxActionLoadFrame(h, h->fxStageNext++);
@@ -1155,13 +1156,12 @@ void battleAdvanceAction(CtBattleHost* h) {
   { int w = battleActLoadWait(h);
     if (!h->actEndByScript && w && rel == battleActPreroll(h) - CT_FX_LOAD_TO_FIRST_OP - 8 - w)
       battleFxLoadPalArm(h->mem); }
-  // A PC tech, a PC item and a scripted PC physical are always the interpreter's (their CE scripts); an enemy action is
-  // when its CD script parsed. (animParsed is 0 for the PC kinds: battleAnimParse does not walk their scripts.)
-  int ascDrives = isPc ? (h->actIsTech || h->actItemId > 0 || h->actPhysScript) : h->animParsed;
-  // The action's close is its script's. C1/40CE `LDA $9876 / BEQ ->40B0` is the action loop's only exit for every
-  // action -- enemy, PC tech, item, run-off -- and every script ends in op 01 (C1/4CF7 -> C1/4D00 INC $9876); there is
-  // no per-action length in the ROM. The pinned spans (CT_SPAN_ENEMY_AVG, battlePcTechSpan, battlePcItemSpan) remain
-  // only as the fallback when there is no ROM or no script.
+}
+// The action's close is its script's. C1/40CE `LDA $9876 / BEQ ->40B0` is the action loop's only exit for every
+// action -- enemy, PC tech, item, run-off -- and every script ends in op 01 (C1/4CF7 -> C1/4D00 INC $9876); there is
+// no per-action length in the ROM. The pinned spans (CT_SPAN_ENEMY_AVG, battlePcTechSpan, battlePcItemSpan) remain
+// only as the fallback when there is no ROM or no script.
+static void battleActScripts(CtBattleHost* h, int rel, int isPc) {
   if (!isPc && h->animParsed) {
     battleActScriptFrame(h, rel, h->actIsTech, 0);
   }
@@ -1187,10 +1187,13 @@ void battleAdvanceAction(CtBattleHost* h) {
     h->actSpan = rel + 2;                                            //   or an enemy's): it can never reach its 01 --
     if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "asc f%d rel=%d STALLED script -> closing the action without its op 01\n", h->frames, rel);
   }                                                                  //   close now (traced above)
-  // ---- An action that ends when its script does (battle_flee.md 5.2): the action loop C1/40B0-40CE falls through to
-  // C1/40D3's #FF post, then up to five frame waits to `STZ $A013` (C1/41BA): C1/40E1 (the `$5D9B` re-test), C1/4116
-  // (before the CC/F06B wipe and the C1/411D scan-all), C1/414B, C1/41B4, C1/41B7. This one's span is written on its
-  // end-action frame.
+}
+// ---- An action that ends when its script does (battle_flee.md 5.2): the action loop C1/40B0-40CE falls through to
+// C1/40D3's #FF post, then up to five frame waits to `STZ $A013` (C1/41BA): C1/40E1 (the `$5D9B` re-test), C1/4116
+// (before the CC/F06B wipe and the C1/411D scan-all), C1/414B, C1/41B4, C1/41B7. This one's span is written on its
+// end-action frame.
+static void battleActCloseTail(CtBattleHost* h, int rel) {
+  uint8_t* s = h->mem;
   if ((h->actEndByScript || h->actScriptEnd) && h->actEndRel > 0) {
     if (rel == h->actEndRel) {
       if (battleSfxPostScriptNoPan(h, 0x18, 0xFF /* C1/40D3 */) || !gBattleSndOn)
@@ -1230,10 +1233,12 @@ void battleAdvanceAction(CtBattleHost* h) {
         s[BR_SEAT_TILES_UPLOAD_COUNT] = 2;                                             // C1/41AF
       } }
   }
-  // Project $993C onto the render fields (flashTarget / fxFlashPal). $993C is the OAM attribute's palette field (bits
-  // 1-3), so the stance-palette number is $9888 >> 1 (PC seats 5, 6, 7; each enemy its staged palette). The picture's
-  // $993C is the uploaded one (h->objPalShown) and every combatant carrying 08 is white; the single flashTarget below
-  // is the older single-victim view. battle_hurt_flash_sync.md.
+}
+// Project $993C onto the render fields (flashTarget / fxFlashPal). $993C is the OAM attribute's palette field (bits
+// 1-3), so the stance-palette number is $9888 >> 1 (PC seats 5, 6, 7; each enemy its staged palette). The picture's
+// $993C is the uploaded one (h->objPalShown) and every combatant carrying 08 is white; the single flashTarget below
+// is the older single-victim view. battle_hurt_flash_sync.md.
+static void battleActFlashProject(CtBattleHost* h, int ascDrives) {
   h->ascOwnsFlash = ascDrives;
   h->fxScriptFlashMask = 0;
   if (ascDrives) {
@@ -1249,19 +1254,14 @@ void battleAdvanceAction(CtBattleHost* h) {
     if (lit >= 0) { h->flashTarget = lit; h->fxFlashPal = BT_OBJPALDEF(h, lit) >> 1; h->flashLeft = 1; }
     else if (h->flashTarget >= 0)          { h->flashTarget = -1; h->fxFlashPal = -1; h->flashLeft = 0; }
   }
-  // Per-attacker visual strike offset (the fallback route): Crono melee (rel 29) / his crit anim 0x01 (rel 87,
-  // battle_crit.md sec. C.2) / Marle crossbow (rel 67, char id 1) / GATO claw (rel 27).
-  int strikeRel = isPc ? (s[BR_PARTY_CHAR_ID + h->actAttacker] == 1 ? CT_MARLE_STRIKE
-                          : (h->actCrit ? CT_CRONO_CRIT_STRIKE : CT_CRONO_STRIKE))
-                       : CT_GATO_STRIKE;
-  int animRel   = isPc ? CT_CRONO_WINDOW : CT_GATO_WINDOW;      // animation length: swing/rear-up return-to-idle
-  int spanRel   = h->actSpan;                                  // per-attack $A013 frozen span (stored at dispatch);
-                                                                //   the HP apply lands on the span's last frame.
-  // ---- The unscripted PC physical's weapon sounds (the fallback route; battle_sfx_ops_inputs.md sec. 4-7): the
-  // script's first sound op 7C (C1/61EB: cmd $18, id `CD/6D4C[$A4E7]`, pan `$1D0C,$A014`) is placed on `rel` --
-  // arrival + 2 for a melee, dispatch + 24 for the no-walk route (measured offsets, not derived from a ROM counter:
-  // sec. 7.6). The crit's script CE/03CC (`$9877 == 0x01`) carries a second op 7D (C1/61F5, `CD/6DAC[$A4E7]`), posted
-  // 41 frames after the first, same pan. `h->actItemId == 0`: an item's sounds come from its own script.
+}
+// ---- The unscripted PC physical's weapon sounds (the fallback route; battle_sfx_ops_inputs.md sec. 4-7): the
+// script's first sound op 7C (C1/61EB: cmd $18, id `CD/6D4C[$A4E7]`, pan `$1D0C,$A014`) is placed on `rel` --
+// arrival + 2 for a melee, dispatch + 24 for the no-walk route (measured offsets, not derived from a ROM counter:
+// sec. 7.6). The crit's script CE/03CC (`$9877 == 0x01`) carries a second op 7D (C1/61F5, `CD/6DAC[$A4E7]`), posted
+// 41 frames after the first, same pan. `h->actItemId == 0`: an item's sounds come from its own script.
+static void battleActWeaponSound(CtBattleHost* h, int rel, int isPc) {
+  uint8_t* s = h->mem;
   if (isPc && !h->actIsTech && h->actItemId == 0 && !h->actPhysScript && !h->actMiss && h->sfxAtkPosted < 2) {
     long rl = 0; const uint8_t* srom = CtBattleRom(&rl);
     int slot = h->actAttacker;                                    // $AE91, the acting battle slot
@@ -1295,6 +1295,174 @@ void battleAdvanceAction(CtBattleHost* h) {
       h->sfxAtkPosted = 2;
     }
   }
+}
+// The visual strike (the animation's strike moment, not the HP apply): hurt flash and knockback.
+static void battleActStrike(CtBattleHost* h, int isPc, int ascDrives) {
+  h->actApplied = 1;
+  // The fallback route's strike, on the pinned CT_CRONO_STRIKE / CT_GATO_STRIKE frame: fired by a 1E super (C1/56CC)
+  // or a physical's 50 ShowDamage (battle_span_emergence.md sec. 3; a tech's 50 is its late damage), and always
+  // without a parsed script. None for an item (battle_item_slice.md sec. 5) or a miss (battle_miss_evade.md sec. 2);
+  // the popup spawns late, below (battle_hp_timing.md sec. c).
+  int wantStrike  = (!h->animParsed || h->animHasStrike || (h->animHasShowDmg && !h->actIsTech)) && h->actItemId == 0
+                    && !h->actMiss;
+  if (wantStrike) {
+    // While the interpreter drives, the flash is the script's own op 0x69/0x6A. What script event marks the
+    // knockback/hurt pose below is underived (battle_hurt_flash_sync.md A9.1), so they stay on strikeRel.
+    if (!ascDrives) { h->flashTarget = h->actTarget; h->flashLeft = CT_FX_FLASH_DUR; h->fxFlashPal = battleFlashPal(h->actTarget); }
+    if (h->actTarget >= 0 && h->actAttacker >= 0) {           //   inside the span, before the HP write lands.
+      // The victim's live recoil is the victim track's own `A9 dd` (e.g. GATO's `76 00 03 | 0C | A9 04`), run by the
+      // interpreter's move-forward mover (battle_enemy_move_target.md, "the move-forward mover").
+      h->fxKnockTarget = h->actTarget;
+      // An enemy victim's foot does not move during a hit; its recoil is its hurt pose (E3 0x0C, held ~15f;
+      // battle_anim_polish2.md item 1). Not while the interpreter drives: the hurt pose is then the victim track's
+      // own playAnim, published when the script reaches it.
+      if (h->actTarget >= 3 && !ascDrives) {                     // (a PC victim gets no offset at all: see
+        h->hurtPoseLeft = CT_ENEMY_HURT_POSE_F; h->hurtPoseTgt = h->actTarget;   //  CT_FX_KNOCK_MAG)
+      }
+    }
+  }
+  battleTrace(h, "strike");
+}
+// Fallback only (no parsed script): GATO's attack-B flurry ($9877 = 0x34) pulses the struck PC's flash on each fist
+// onset (battle_polish3.md sec. 1). With the interpreter, CD/7B8F's own seven `78 46 / 69 00 / 06 05 / 20 03 / 6A /
+// 06 03 / 20 04` blocks do it.
+static void battleActFlurryFlash(CtBattleHost* h, int rel, int isPc, int ascDrives) {
+  uint8_t* s = h->mem;
+  if (!ascDrives && !isPc && s[BR_ANIM_SELECTOR] == 0x34 && h->actTarget >= 0 && h->actTarget < 3 && !h->actMiss) {  // no flurry flash on a MISS
+    int per = CT_FLURRY_FLASH_DWELL * 2;                                    // fist+retract period (16f)
+    int flurryEnd = CT_FLURRY_FLASH_WINDUP + per * CT_FLURRY_FLASH_CYCLES;  // window [WINDUP, WINDUP+96)
+    if (rel >= CT_FLURRY_FLASH_WINDUP && rel < flurryEnd &&
+        ((rel - CT_FLURRY_FLASH_WINDUP) % per) == 0) {                      // a fist onset
+      h->flashTarget = h->actTarget;
+      h->fxFlashPal  = battleFlashPal(h->actTarget);
+      h->flashLeft   = CT_FLURRY_FLASH_DUR;                                 // ~7f on -> 9f off completes the 16f period
+    }
+  }
+}
+// The span's end of an action that hit: its effect's slots written, the deaths, the charm roll, the count.
+static void battleActApplyHit(CtBattleHost* h, int atk, int isPc, int wasCounter) {
+  uint8_t* s = h->mem;
+  // C1/AC57 `JSR C1/BFA4 / JSR C1/AC85` -> C1/EC7F: every action's span end writes what its effect staged in the slots
+  // $B328 (C1/EBF8 -- the damage, a heal's negated restore, an MP lane, a drain's two sides, a miss's flag-20 zero),
+  // all three sets, then clears them (ED84 FD/ACFD). EC7F is called only from C1/8B0C and C1/AC85, and AC85 is every
+  // action's. The when-hit counter is armed first, per victim.
+  battleApplySlotsEC7F(h);
+  if (!h->actStatusFx && !h->actEndByScript && !wasCounter && !h->actDropTech) battleEarlyDeathB762(h);   // C1/863D
+  if (h->actItemId > 0)
+    for (int vi = 0; vi < h->actTgtN && vi < 8; vi++) battleItemFxTrace(h, h->actTgtList[vi], h->actItemId);
+  // The charm roll (C1/E9D5 at the physical hit tail 1D34C; battle_drop_charm.md): a PC physical hit rolls to steal
+  // the target's charm item iff the attacker's staged header byte +7 bit 1 ($AE4D) is set (Ayla's Charm only).
+  // The header staging is ported (battle_formula.c battleStageAtkHeader, C1/D5EF -> C1/EB0E fills $AE4D), and a tech's
+  // D2DE runs the roll (battleTechCharmE9D5). The physical path's own `D345 LDA $AE4D / AND #02` arm is never taken:
+  // no header a physical stages sets bit 1 (tools/charm_arm_census.py), so here the roll is drawn only when
+  // CT_BATTLE_CHARMTEST=<chance> forces it (a test of battleCharmRoll, not a game path).
+  if (isPc && !h->actIsTech && h->actItemId == 0 && h->actTgtN >= 1) {
+    const char* cf = getenv("CT_BATTLE_CHARMTEST");
+    if (cf) battleCharmRoll(h, atk, h->actTgtList[0], atoi(cf));   // forced only
+  }
+  // The status rider (C1/D338-D342) runs at dispatch, inside battleComputeDamage right after C1/DCAD; the span
+  // end only writes the HP (C1/ED1A).
+  if (isPc) h->pcAttacks++; else h->enemyAttacks++;
+  // The multi-victim trace (battle_multitarget.md sec. 0/4): per-victim damage, resulting HP and the alive list
+  // ($AF02). Only for actTgtN > 1 under CT_BATTLE_TRACE, so single-target output is unchanged.
+  if (h->actTgtN > 1 && getenv("CT_BATTLE_TRACE")) {
+    printf("battle-multi f%d atk=%d group=%02X n=%d", h->frames, atk, battleTechGroup(h->actTechId), h->actTgtN);
+    for (int vi = 0; vi < h->actTgtN; vi++) { int vb = battleBlock(h->actTgtList[vi]);
+      printf(" [cmb%d dmg%d hp%d]", h->actTgtList[vi], h->actTgtVal[vi], s[vb + 3] | (s[vb + 4] << 8)); }
+    printf(" af02=%02X%02X%02X%02X\n", s[BR_ENEMY_ALIVE_ID], s[BR_ENEMY_ALIVE_ID + 1], s[BR_ENEMY_ALIVE_ID + 2], s[BR_ENEMY_ALIVE_ID + 3]);
+  }
+}
+// ...and of one that missed, or of the run-off: no HP write, no landed attack counted.
+static void battleActApplyMiss(CtBattleHost* h, int atk, int isPc) {
+  uint8_t* s = h->mem;
+  if (!h->actEndByScript) battleApplySlotsEC7F(h);           // C1/AC85: the miss's slot (flag 20) zeroed, the slots cleared
+  if (isPc) h->pcMisses++;
+  // One-shot trace of the miss presentation (battle_miss_evade.md sec. 3): the target HP flat, the "MISS" popup
+  // (kind 1) live, no hurt flash or hurt pose. Read by the forced-miss regression check.
+  if (!h->missReported) {
+    h->missReported = 1;
+    int tb2 = battleBlock(h->actTarget), thp = s[tb2 + 3] | (s[tb2 + 4] << 8);
+    printf("battlemiss: f%d pc=%d tgt=%d tgtHP=%d(dmg0,flat) missPopup=%d hurtPose=%d flash=%d span=%d\n",
+           h->frames, atk, h->actTarget, thp, h->missPopupSpawned, (h->hurtPoseLeft > 0), (h->flashLeft > 0), h->actSpan);
+  }
+}
+// The span's end (`$A013` 0 <- 1, C1/41BA's STZ): the HP apply, the death and the dissolve land on this last frame, and
+// the action is over.
+static void battleActSpanEnd(CtBattleHost* h, int isPc) {
+  uint8_t* s = h->mem;
+  int atk = h->actAttacker;
+  // A miss applies no HP (C1/EC39 zeros the 0x20-flagged stage before the EC99 HP write) and is no landed attack
+  // (battle_miss_evade.md sec. 3), but the turn is consumed. A script-ended window (the run-off) applies nothing:
+  // the flee's end writes back through C1/8212's chain.
+  // The counter path's arm (C1/8626-8704), for every action that reaches its tail, hit or miss (C1/BB2D: nothing
+  // reads the result); not a status timer's action 7F nor a script-ended window.
+  // (A command whose message is due arms it after the message: C1/8626 is past C1/BC21 -- battleCmdMsgTick.)
+  int cmdMsg = battleCmdMsgDue(h, isPc);
+  if (cmdMsg) { h->cmdMsgTgtN = h->actTgtN; memcpy(h->cmdMsgTgt, h->actTgtList, sizeof h->cmdMsgTgt); }
+  else if (!h->actStatusFx && !h->actEndByScript && !h->actCounter && !h->actDropTech)   // (C1/BC5A: no C1/BC4A, no victims)
+    battleCounterArmROM(h, h->actTgtN, h->actTgtList);
+  int wasCounter = h->actCounter;                          // (kept for the reload below)
+  h->actCounter = 0;                                       // (a counter runs inside C1/8706's loop: it arms none)
+  if (h->actStatusFx) {
+    // a status timer's action 7F applies its staged slots after the close (battleStatusActClose, C1/AC85 -> C1/EC7F)
+  } else if (!h->actMiss && !h->actEndByScript) battleActApplyHit(h, atk, isPc, wasCounter);
+  else battleActApplyMiss(h, atk, isPc);
+  int statusFx = h->actStatusFx;                              // a timer handler's action 7F takes no turn: none of
+  // A PC tech's command reads the charm's marker first (C1/BC21): its message holds the close (battleCmdMsgTick).
+  int tailWaits = cmdMsg ? (battleCmdMsgBC21(h, atk), 1) : battleTurnTail(h, atk, isPc, wasCounter, statusFx);
+  // No re-aim here: a PC's facing after its action is whatever its script left (a plain attack's own op 72, C1/5FDE ->
+  // C1/75CC), until the idle walk's re-aim latch C1/2F22 turns him and publishes the pose.
+  s[BR_ACTION_ACTIVE] = 0;                                              // clear the action freeze: the tick gate + ATB unfreeze
+                                                              //   ($95DB, the command sub-mode, is not touched)
+  // FD/ACEE on the closing frame -- the caller's, after C1/AC57 returns: not for the revive's action 7A, whose caller
+  // (the sweep) runs it after the message (C1/B38A).
+  if (!tailWaits && !(statusFx && h->stActHandler == BATTLE_LL_HANDLER)) battleShowRecordsClear(s);
+  h->actActive = 0; h->actAttacker = -1; h->actTarget = -1; h->fxAtkPal = -1; h->fxAtkPose = -1;
+  h->actTgtN = 1; h->actTgtList[0] = -1; h->actTgtVal[0] = 0;  // battle_multitarget.md: consume the per-action victim list (no stale leak)
+  h->fxEnemyRearup = 0; h->fxKnockTarget = -1;                    // the struck marker ended at animRel (above)
+  battleTrace(h, "act-end");                                 // span end: HP applies and timers reload here
+  // C1/4119 JSL CC/F06B, the close's wipe -- once per action: a script-ended tail ran it at C1/4116 already (above);
+  // a second one would restart `$9931` (CC/F0E6) late.
+  if (!h->actCloseWiped) { battleCloseRebase40FB(h); CtBattlePcLadderWipe(h);     // C1/40FB-4114, C1/4119
+                           battleStatusCloseService(h); }      // C1/411D-4131: scan all eleven, dispatch after each
+  h->actCloseWiped = 0;
+  // The action loop's exit posts #FF, once per action: the frame C1/40CE `LDA $9876 / BEQ loop` falls through,
+  // C1/40D3 posts `$1E01 = FF / $1E00 = 18` with no pan write, then tears the action down. (What id $FF means to the
+  // sound driver is not derived.)
+  if (!h->actEndByScript && !h->actScriptEnd) {             // (a script-ended window posted it on its own exit frame)
+    if (battleSfxPostScriptNoPan(h, 0x18, 0xFF) || !gBattleSndOn)
+      if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "battlesfx f%d act-end id=FF (C1/40D3, no pan)\n", h->frames);
+  }
+  h->actEndByScript = 0; h->actEndRel = 0; h->actScriptEnd = 0; h->actEndHold = 0;
+  if (statusFx) { h->actStatusFx = 0; battleStatusActClose(h); }   // C1/41BA's return: C1/AC85 -> C1/EC7F, the handler's tail
+  if (h->actForced) { h->actForced = 0; s[BR_ACTION_NO_TARGET]++; }             // ...or FD/AB30's: FD/AB72 / AB9E `INC $AF23`
+  h->actDropTech = 0;
+}
+// A frame of the action under way.
+void battleAdvanceAction(CtBattleHost* h) {
+  uint8_t* s = h->mem;
+  battleActAge(h);
+  if (!h->actActive) { battleActIdle(h); return; }           // no action -> no tech FX
+  int rel = h->frames - h->actStart;
+  int isPc = battleIsPc(h->actAttacker);
+  battleActLoadFrames(h, rel);
+  // A PC tech, a PC item and a scripted PC physical are always the interpreter's (their CE scripts); an enemy action is
+  // when its CD script parsed. (animParsed is 0 for the PC kinds: battleAnimParse does not walk their scripts.)
+  int ascDrives = isPc ? (h->actIsTech || h->actItemId > 0 || h->actPhysScript) : h->animParsed;
+  // ---- The action's own script (battleAscArm/Tick), armed on the frame the staging pre-roll ends (battleActPreroll)
+  // and ticked once per render frame; its 69/6A opcodes own the victim flash, the fallback below otherwise.
+  battleActScripts(h, rel, isPc);
+  battleActCloseTail(h, rel);
+  battleActFlashProject(h, ascDrives);
+  // Per-attacker visual strike offset (the fallback route): Crono melee (rel 29) / his crit anim 0x01 (rel 87,
+  // battle_crit.md sec. C.2) / Marle crossbow (rel 67, char id 1) / GATO claw (rel 27).
+  int strikeRel = isPc ? (s[BR_PARTY_CHAR_ID + h->actAttacker] == 1 ? CT_MARLE_STRIKE
+                          : (h->actCrit ? CT_CRONO_CRIT_STRIKE : CT_CRONO_STRIKE))
+                       : CT_GATO_STRIKE;
+  int animRel   = isPc ? CT_CRONO_WINDOW : CT_GATO_WINDOW;      // animation length: swing/rear-up return-to-idle
+  int spanRel   = h->actSpan;                                  // per-attack $A013 frozen span (stored at dispatch);
+                                                                //   the HP apply lands on the span's last frame.
+  battleActWeaponSound(h, rel, isPc);
   battleSkeleton(h, rel);                                       // Crono pose+offset (auto-idles past the table clamp)
   battlePcAtkTick(h, rel);                                      // advance his run-to-victim / spring-home foot
   // Once a PC route is armed, the victim flash, the ShowDamage popup and the span end are arrival-anchored (op 18 /
@@ -1310,45 +1478,8 @@ void battleAdvanceAction(CtBattleHost* h) {
   }
   h->fxEnemyRearup = (!isPc && rel < animRel) ? 1 : 0;          // GATO rear-up only during its anim phase; idle
                                                                 //   for the rest of the frozen span (the host)
-  if (!h->actApplied && rel >= strikeRel) {                     // the visual strike (the anim's strike moment, not
-    h->actApplied = 1;                                          //   the HP apply): hurt flash + knockback.
-    // The fallback route's strike, on the pinned CT_CRONO_STRIKE / CT_GATO_STRIKE frame: fired by a 1E super (C1/56CC)
-    // or a physical's 50 ShowDamage (battle_span_emergence.md sec. 3; a tech's 50 is its late damage), and always
-    // without a parsed script. None for an item (battle_item_slice.md sec. 5) or a miss (battle_miss_evade.md sec. 2);
-    // the popup spawns late, below (battle_hp_timing.md sec. c).
-    int wantStrike  = (!h->animParsed || h->animHasStrike || (h->animHasShowDmg && !h->actIsTech)) && h->actItemId == 0
-                      && !h->actMiss;
-    if (wantStrike) {
-      // While the interpreter drives, the flash is the script's own op 0x69/0x6A. What script event marks the
-      // knockback/hurt pose below is underived (battle_hurt_flash_sync.md A9.1), so they stay on strikeRel.
-      if (!ascDrives) { h->flashTarget = h->actTarget; h->flashLeft = CT_FX_FLASH_DUR; h->fxFlashPal = battleFlashPal(h->actTarget); }
-      if (h->actTarget >= 0 && h->actAttacker >= 0) {           //   inside the span, before the HP write lands.
-        // The victim's live recoil is the victim track's own `A9 dd` (e.g. GATO's `76 00 03 | 0C | A9 04`), run by the
-        // interpreter's move-forward mover (battle_enemy_move_target.md, "the move-forward mover").
-        h->fxKnockTarget = h->actTarget;
-        // An enemy victim's foot does not move during a hit; its recoil is its hurt pose (E3 0x0C, held ~15f;
-        // battle_anim_polish2.md item 1). Not while the interpreter drives: the hurt pose is then the victim track's
-        // own playAnim, published when the script reaches it.
-        if (h->actTarget >= 3 && !ascDrives) {                     // (a PC victim gets no offset at all: see
-          h->hurtPoseLeft = CT_ENEMY_HURT_POSE_F; h->hurtPoseTgt = h->actTarget;   //  CT_FX_KNOCK_MAG)
-        }
-      }
-    }
-    battleTrace(h, "strike");
-  }
-  // Fallback only (no parsed script): GATO's attack-B flurry ($9877 = 0x34) pulses the struck PC's flash on each fist
-  // onset (battle_polish3.md sec. 1). With the interpreter, CD/7B8F's own seven `78 46 / 69 00 / 06 05 / 20 03 / 6A /
-  // 06 03 / 20 04` blocks do it.
-  if (!ascDrives && !isPc && s[BR_ANIM_SELECTOR] == 0x34 && h->actTarget >= 0 && h->actTarget < 3 && !h->actMiss) {  // no flurry flash on a MISS
-    int per = CT_FLURRY_FLASH_DWELL * 2;                                    // fist+retract period (16f)
-    int flurryEnd = CT_FLURRY_FLASH_WINDUP + per * CT_FLURRY_FLASH_CYCLES;  // window [WINDUP, WINDUP+96)
-    if (rel >= CT_FLURRY_FLASH_WINDUP && rel < flurryEnd &&
-        ((rel - CT_FLURRY_FLASH_WINDUP) % per) == 0) {                      // a fist onset
-      h->flashTarget = h->actTarget;
-      h->fxFlashPal  = battleFlashPal(h->actTarget);
-      h->flashLeft   = CT_FLURRY_FLASH_DUR;                                 // ~7f on -> 9f off completes the 16f period
-    }
-  }
+  if (!h->actApplied && rel >= strikeRel) battleActStrike(h, isPc, ascDrives);
+  battleActFlurryFlash(h, rel, isPc, ascDrives);
   // Late popup spawn, fallback only (battle_span_emergence.md sec. 5): birth = span end - CT_FX_POPUP_LIFE - the
   // end tail (CT_ACT_TAIL_PC / _ENEMY), so the number ages out just before the span-end HP write. One-shot
   // (popupSpawned, reset at dispatch); an action whose parsed script carries no 50 stays popup-free. An interpreted
@@ -1359,95 +1490,7 @@ void battleAdvanceAction(CtBattleHost* h) {
   }
   if (h->fxKnockTarget >= 0 && rel >= animRel) { h->fxKnockTarget = -1; }  // the struck marker ends at the
                                                                        //   anim's end, not the longer frozen-span end
-  if (rel >= spanRel) {                                         // span end ($A013 0<-1, C1/41BA STZ): the HP apply,
-    int atk = h->actAttacker;                                  //   death and dissolve land on the last frame
-    // A miss applies no HP (C1/EC39 zeros the 0x20-flagged stage before the EC99 HP write) and is no landed attack
-    // (battle_miss_evade.md sec. 3), but the turn is consumed. A script-ended window (the run-off) applies nothing:
-    // the flee's end writes back through C1/8212's chain.
-    // The counter path's arm (C1/8626-8704), for every action that reaches its tail, hit or miss (C1/BB2D: nothing
-    // reads the result); not a status timer's action 7F nor a script-ended window.
-    // (A command whose message is due arms it after the message: C1/8626 is past C1/BC21 -- battleCmdMsgTick.)
-    int cmdMsg = battleCmdMsgDue(h, isPc);
-    if (cmdMsg) { h->cmdMsgTgtN = h->actTgtN; memcpy(h->cmdMsgTgt, h->actTgtList, sizeof h->cmdMsgTgt); }
-    else if (!h->actStatusFx && !h->actEndByScript && !h->actCounter && !h->actDropTech)   // (C1/BC5A: no C1/BC4A, no victims)
-      battleCounterArmROM(h, h->actTgtN, h->actTgtList);
-    int wasCounter = h->actCounter;                          // (kept for the reload below)
-    h->actCounter = 0;                                       // (a counter runs inside C1/8706's loop: it arms none)
-    if (h->actStatusFx) {
-      // a status timer's action 7F applies its staged slots after the close (battleStatusActClose, C1/AC85 -> C1/EC7F)
-    } else if (!h->actMiss && !h->actEndByScript) {
-      // C1/AC57 `JSR C1/BFA4 / JSR C1/AC85` -> C1/EC7F: every action's span end writes what its effect staged in the slots
-      // $B328 (C1/EBF8 -- the damage, a heal's negated restore, an MP lane, a drain's two sides, a miss's flag-20 zero),
-      // all three sets, then clears them (ED84 FD/ACFD). EC7F is called only from C1/8B0C and C1/AC85, and AC85 is every
-      // action's. The when-hit counter is armed first, per victim.
-      battleApplySlotsEC7F(h);
-      if (!h->actStatusFx && !h->actEndByScript && !wasCounter && !h->actDropTech) battleEarlyDeathB762(h);   // C1/863D
-      if (h->actItemId > 0)
-        for (int vi = 0; vi < h->actTgtN && vi < 8; vi++) battleItemFxTrace(h, h->actTgtList[vi], h->actItemId);
-      // The charm roll (C1/E9D5 at the physical hit tail 1D34C; battle_drop_charm.md): a PC physical hit rolls to steal
-      // the target's charm item iff the attacker's staged header byte +7 bit 1 ($AE4D) is set (Ayla's Charm only).
-      // The header staging is ported (battle_formula.c battleStageAtkHeader, C1/D5EF -> C1/EB0E fills $AE4D), and a tech's
-      // D2DE runs the roll (battleTechCharmE9D5). The physical path's own `D345 LDA $AE4D / AND #02` arm is never taken:
-      // no header a physical stages sets bit 1 (tools/charm_arm_census.py), so here the roll is drawn only when
-      // CT_BATTLE_CHARMTEST=<chance> forces it (a test of battleCharmRoll, not a game path).
-      if (isPc && !h->actIsTech && h->actItemId == 0 && h->actTgtN >= 1) {
-        const char* cf = getenv("CT_BATTLE_CHARMTEST");
-        if (cf) battleCharmRoll(h, atk, h->actTgtList[0], atoi(cf));   // forced only
-      }
-      // The status rider (C1/D338-D342) runs at dispatch, inside battleComputeDamage right after C1/DCAD; the span
-      // end only writes the HP (C1/ED1A).
-      if (isPc) h->pcAttacks++; else h->enemyAttacks++;
-      // The multi-victim trace (battle_multitarget.md sec. 0/4): per-victim damage, resulting HP and the alive list
-      // ($AF02). Only for actTgtN > 1 under CT_BATTLE_TRACE, so single-target output is unchanged.
-      if (h->actTgtN > 1 && getenv("CT_BATTLE_TRACE")) {
-        printf("battle-multi f%d atk=%d group=%02X n=%d", h->frames, atk, battleTechGroup(h->actTechId), h->actTgtN);
-        for (int vi = 0; vi < h->actTgtN; vi++) { int vb = battleBlock(h->actTgtList[vi]);
-          printf(" [cmb%d dmg%d hp%d]", h->actTgtList[vi], h->actTgtVal[vi], s[vb + 3] | (s[vb + 4] << 8)); }
-        printf(" af02=%02X%02X%02X%02X\n", s[BR_ENEMY_ALIVE_ID], s[BR_ENEMY_ALIVE_ID + 1], s[BR_ENEMY_ALIVE_ID + 2], s[BR_ENEMY_ALIVE_ID + 3]);
-      }
-    } else {                                                   // miss: no HP write, no landed-attack count
-      if (!h->actEndByScript) battleApplySlotsEC7F(h);           // C1/AC85: the miss's slot (flag 20) zeroed, the slots cleared
-      if (isPc) h->pcMisses++;
-      // One-shot trace of the miss presentation (battle_miss_evade.md sec. 3): the target HP flat, the "MISS" popup
-      // (kind 1) live, no hurt flash or hurt pose. Read by the forced-miss regression check.
-      if (!h->missReported) {
-        h->missReported = 1;
-        int tb2 = battleBlock(h->actTarget), thp = s[tb2 + 3] | (s[tb2 + 4] << 8);
-        printf("battlemiss: f%d pc=%d tgt=%d tgtHP=%d(dmg0,flat) missPopup=%d hurtPose=%d flash=%d span=%d\n",
-               h->frames, atk, h->actTarget, thp, h->missPopupSpawned, (h->hurtPoseLeft > 0), (h->flashLeft > 0), h->actSpan);
-      }
-    }
-    int statusFx = h->actStatusFx;                              // a timer handler's action 7F takes no turn: none of
-    // A PC tech's command reads the charm's marker first (C1/BC21): its message holds the close (battleCmdMsgTick).
-    int tailWaits = cmdMsg ? (battleCmdMsgBC21(h, atk), 1) : battleTurnTail(h, atk, isPc, wasCounter, statusFx);
-    // No re-aim here: a PC's facing after its action is whatever its script left (a plain attack's own op 72, C1/5FDE ->
-    // C1/75CC), until the idle walk's re-aim latch C1/2F22 turns him and publishes the pose.
-    s[BR_ACTION_ACTIVE] = 0;                                              // clear the action freeze: the tick gate + ATB unfreeze
-                                                                //   ($95DB, the command sub-mode, is not touched)
-    // FD/ACEE on the closing frame -- the caller's, after C1/AC57 returns: not for the revive's action 7A, whose caller
-    // (the sweep) runs it after the message (C1/B38A).
-    if (!tailWaits && !(statusFx && h->stActHandler == BATTLE_LL_HANDLER)) battleShowRecordsClear(s);
-    h->actActive = 0; h->actAttacker = -1; h->actTarget = -1; h->fxAtkPal = -1; h->fxAtkPose = -1;
-    h->actTgtN = 1; h->actTgtList[0] = -1; h->actTgtVal[0] = 0;  // battle_multitarget.md: consume the per-action victim list (no stale leak)
-    h->fxEnemyRearup = 0; h->fxKnockTarget = -1;                    // the struck marker ended at animRel (above)
-    battleTrace(h, "act-end");                                 // span end: HP applies and timers reload here
-    // C1/4119 JSL CC/F06B, the close's wipe -- once per action: a script-ended tail ran it at C1/4116 already (above);
-    // a second one would restart `$9931` (CC/F0E6) late.
-    if (!h->actCloseWiped) { battleCloseRebase40FB(h); CtBattlePcLadderWipe(h);     // C1/40FB-4114, C1/4119
-                             battleStatusCloseService(h); }      // C1/411D-4131: scan all eleven, dispatch after each
-    h->actCloseWiped = 0;
-    // The action loop's exit posts #FF, once per action: the frame C1/40CE `LDA $9876 / BEQ loop` falls through,
-    // C1/40D3 posts `$1E01 = FF / $1E00 = 18` with no pan write, then tears the action down. (What id $FF means to the
-    // sound driver is not derived.)
-    if (!h->actEndByScript && !h->actScriptEnd) {             // (a script-ended window posted it on its own exit frame)
-      if (battleSfxPostScriptNoPan(h, 0x18, 0xFF) || !gBattleSndOn)
-        if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "battlesfx f%d act-end id=FF (C1/40D3, no pan)\n", h->frames);
-    }
-    h->actEndByScript = 0; h->actEndRel = 0; h->actScriptEnd = 0; h->actEndHold = 0;
-    if (statusFx) { h->actStatusFx = 0; battleStatusActClose(h); }   // C1/41BA's return: C1/AC85 -> C1/EC7F, the handler's tail
-    if (h->actForced) { h->actForced = 0; s[BR_ACTION_NO_TARGET]++; }             // ...or FD/AB30's: FD/AB72 / AB9E `INC $AF23`
-    h->actDropTech = 0;
-  }
+  if (rel >= spanRel) battleActSpanEnd(h, isPc);
 }
 // C1/4093-40A6 + CC/F156 + C1/4310 -> C1/45BB: the run-off's action opens as a PC tech does, minus the queue. The WRAM
 // half (the roles and the config) is shared with the status timers' action 7F (C1/895B too); returns the actor.
