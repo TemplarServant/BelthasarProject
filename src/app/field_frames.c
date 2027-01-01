@@ -452,7 +452,7 @@ void fieldStateRoundTrip(FieldMain* fm) {
 void fieldColdResetFrame(FieldMain* fm) {
   if (fm->coldResetReq) {
     g_padResetAsk = 0;                                     // (whatever reset the machine, the player's request is met)
-    uint8_t* cw = fieldColdInit(fm->audio, fm->coldResetWhy, fm->frameNo, &fm->coldResetCyc, &fm->coldResetWall);
+    uint8_t* cw = fieldColdInit(fm->audio, fm->coldResetWhy, fm->frameNo, &fm->load.resetCpu, &fm->load.resetWall);
     fm->coldResetHold = 1; fm->fadeBri = 0;
     fieldMenuAbandon(fm);                              // (the reset left a menu: its visit does not come back)
     worldRunAbandon(&fm->ow);                             // (...nor the world map's, the time gauge's, an exit's)
@@ -577,19 +577,18 @@ void fieldBg3WindowFrame(FieldMain* fm, const CtFrameWindows* fw, const CtFrameM
 
 // main()'s frame loop: the load's sound posts inside a walked load (field_load_cost.md sec. 17). Moved out unchanged (D8).
 void fieldLoadPostsWalked(FieldMain* fm) {
-  if (fm->f.vm && CtSceneLoadPostsPending() && fm->fade == 3 && fm->loadW > 0 && g_loadSpcBaseOn && fm->audio) {
-    long tail = fm->loadWalk.party + fm->loadWalk.pass + fm->load9dc3;
+  if (fm->f.vm && CtSceneLoadPostsPending() && fm->fade == 3 && fm->load.work > 0 && g_loadSpcBaseOn && fm->audio) {
     double fapu = 17088.0, apm = 32040.0 * 32.0 / (1364.0 * 262.0 * 60.0);   // APU cycles a frame / a master cycle
     uint32_t gridNext = g_loadSpcBase + (uint32_t)((fm->frameNo - g_loadSpcBaseF + 2) * fapu);   // where the next slices end
     while (CtSceneLoadPostsPending()) {
-      long T = fm->loadW - (fm->loadPostTotal - CtSceneLoadPostCycles(0) + tail);   // the CPU work before this JSL
-      uint32_t at = g_loadSpcBase + (uint32_t)(((double)LOAD_NMIOFF_AT + (double)T * 357368.0 / CT_LOAD_FRAME_CYCLES) * apm);
+      long T = fm->load.work - loadClockAfter(&fm->load, CtSceneLoadPostCycles(0));   // the CPU work before this JSL
+      uint32_t at = g_loadSpcBase + (uint32_t)(((double)LOAD_NMIOFF_AT + masterOfCpu(T)) * apm);
       if ((int32_t)(at - gridNext) >= 0) break;          // a later frame's
       CtAudioAdvanceTo(fm->audio, at);
       // The load runs with the NMI off (C0/0B5D) and the screen blank: no NMI, no V-IRQ and no HDMA run steals from C7
       // -- the loader's quiet background, as C0/1B8B's JSL at the load's head is priced -- and the JSL begins on the
       // line the walk's work reached.
-      g_loadPostLine = (int)((225L + ((long)LOAD_NMIOFF_AT + (long)((double)T * 357368.0 / CT_LOAD_FRAME_CYCLES)) / 1364L) % 262L);
+      g_loadPostLine = (int)((225L + ((long)LOAD_NMIOFF_AT + (long)masterOfCpu(T)) / 1364L) % 262L);
       if (g_ruleAudio) CtAudioSetEngineMode(fm->audio, 2);
       int sp = CtSceneLoadPostsFlush(fm->f.vm, 1);
       if (g_ruleAudio) CtAudioSetEngineMode(fm->audio, 0);
@@ -598,26 +597,21 @@ void fieldLoadPostsWalked(FieldMain* fm) {
         // The JSL's own wall time: it began where the SPC was advanced to (`at`, the rule's clock), not on the nominal
         // line 12 loadSinkWall counts from -- the driver answers on its tick, so the end is the same line either way and
         // (end - 12) charged the lines before the JSL a second time (leg 78's `10 38`: lines 139-210, not 12-210).
-        fm->loadW += (long)((double)CtAudioLastPostCode(fm->audio) * (double)CT_LOAD_FRAME_CYCLES / 357368.0);
-        int h = ct_nmi_wait_frames(fm->loadW) - 1;
-        fm->loadHold += h - fm->loadW0; fm->loadW0 = h;
+        loadClockAddPost(&fm->load, (long)CtAudioLastPostCode(fm->audio));
       }
       if (getenv("CT_LOADCOST")) printf("loadpost: f%d 1 JSL at APU %u (W %ld), %d frame(s) before the load's end, %d crossed\n",
-                                        fm->frameNo, at, T, fm->loadHold, sp >= 0 ? sp >> 10 : 0);
+                                        fm->frameNo, at, T, fm->load.hold, sp >= 0 ? sp >> 10 : 0);
     }
   }
 }
 
 // main()'s frame loop: the load's sound posts outside a walked load. Moved out unchanged (D8).
 void fieldLoadPostsFrame(FieldMain* fm) {
-  if (fm->f.vm && CtSceneLoadPostsPending() && !(fm->fade == 3 && fm->loadW > 0 && g_loadSpcBaseOn && fm->audio)) {
+  if (fm->f.vm && CtSceneLoadPostsPending() && !(fm->fade == 3 && fm->load.work > 0 && g_loadSpcBaseOn && fm->audio)) {
     int np = CtSceneLoadPostsPending(), due = 0;
     if (fm->fade != 3) due = np;
     else {
-      // ...and on a walked load, everything the ROM runs after the init runner: C0/9DC3's arm (C0/5926), slot 1 and C2/8004
-      // (C0/56C8 / C0/56CF) and C0/2848's pass to C0/0B38 -- the frames the hold still counts after the object pass.
-      long tail = fm->loadW > 0 ? fm->loadWalk.party + fm->loadWalk.pass + fm->load9dc3 : 0;
-      while (due < np && (fm->loadPostTotal - CtSceneLoadPostCycles(due) + tail) / CT_LOAD_FRAME_CYCLES >= fm->loadHold) due++;
+      while (due < np && cpuFramesWhole(loadClockAfter(&fm->load, CtSceneLoadPostCycles(due))) >= fm->load.hold) due++;
     }
     if (due) {
       const int quiet = fm->fade == 3 && g_ruleAudio && fm->audio;   // (inside the load's black: NMI off, as above)
@@ -627,14 +621,10 @@ void fieldLoadPostsFrame(FieldMain* fm) {
       // The frames those JSLs crossed are the load's too (an init script's song upload): the black holds for them, as
       // it holds for C0/1B8B's above, and the SPC time they ran ahead is what those frames stand still for (audio.c).
       // A walked load's W takes their time whole -- the fraction too: the hold is ct_nmi_wait_frames of the new W.
-      if (sp >= 0 && fm->fade == 3 && fm->loadW > 0) {
-        fm->loadW += (long)((double)loadSinkWall(sp) * (double)CT_LOAD_FRAME_CYCLES / 357368.0);
-        int h = ct_nmi_wait_frames(fm->loadW) - 1;
-        fm->loadHold += h - fm->loadW0; fm->loadW0 = h;
-      }
-      else if (sp >= 0 && fm->fade == 3) fm->loadHold += sp >> 10;
+      if (sp >= 0 && fm->fade == 3 && fm->load.work > 0) loadClockAddPost(&fm->load, loadSinkWall(sp));
+      else if (sp >= 0 && fm->fade == 3) fm->load.hold += sp >> 10;
       if (getenv("CT_LOADCOST")) printf("loadpost: f%d %d JSL(s), %d frame(s) before the load's end, %d crossed\n", fm->frameNo,
-                                        due, fm->fade == 3 ? fm->loadHold : 0, sp >= 0 ? sp >> 10 : 0);
+                                        due, fm->fade == 3 ? fm->load.hold : 0, sp >= 0 ? sp >> 10 : 0);
     }
   }
 }

@@ -44,6 +44,7 @@ set(CT_INC src src/core src/core/room src/core/battle src/core/menu src/core/wor
 # src/core: The game itself, no window and no picture: what every part of it uses.
 set(CT_SRC_CORE
   src/core/plain_post.c
+  src/core/load_clock.c
   src/core/timing_rule.c
   src/core/vwf.c)
 # src/core/room: A room: the script machine, the movement, the collision.
@@ -268,6 +269,7 @@ set(CT_SRC_APP
   src/app/field_window.c
   src/app/field_winrom.c
   src/app/field_worldloop.c
+  src/app/host_clock.c
   src/app/host_world.c)
 # src/verify: The rule's CPU infra, the state loader, the stages' PPU reference (docs/DECISIONS.md).
 set(CT_SRC_RULE

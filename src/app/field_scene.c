@@ -209,8 +209,7 @@ CtRaceIo raceIoFor(uint8_t* w) {
 // The sound driver still busy on its port 1 ($2141 != 0) -- what screen $07's song task polls before each post (C2/CBC1,
 // C2/CC28). Read only where the SPC keeps the console's clock (lockstep, paced, the rule's audio); elsewhere it never waits.
 int menuExchBusy(void) {
-  static int ls = -1; if (ls < 0) ls = getenv("CT_AUDIO_LOCKSTEP") ? 1 : 0;
-  if (!g_fieldAudio || !(ls || g_sndPaced || g_ruleAudio) || hostSoundInstant()) return 0;
+  if (!g_fieldAudio || !hostSoundStalls()) return 0;
   uint8_t po[4] = { 0, 0, 0, 0 };
   CtAudioPorts(g_fieldAudio, NULL, po);
   return po[1] != 0;
@@ -269,9 +268,8 @@ void fieldBattleSndPost(CtAudio* a, uint8_t* bs, const char* site, int entry) {
   // advances with the engine's frames: under CT_AUDIO_LOCKSTEP, on a paced real-time host (hostPace) or under the rule's
   // audio. An unpaced headless run off the rule's audio (CT_NOPACE, --selftest) also steps one SPC frame per engine
   // frame, but its driver is a cold one seeded from nothing, so the price stays uncharged there.
-  { static int ls = -1; if (ls < 0) ls = getenv("CT_AUDIO_LOCKSTEP") ? 1 : 0;
-    int fr = 0; CtAudioLastPostRaster(a, &fr, NULL, NULL);
-    if ((ls || g_sndPaced || g_ruleAudio) && !hostSoundInstant()) g_battleSndFrames += fr; }   // (instant: the uploads cost nothing)
+  { int fr = 0; CtAudioLastPostRaster(a, &fr, NULL, NULL);
+    if (hostSoundStalls()) g_battleSndFrames += fr; }   // (instant: the uploads cost nothing)
   if (tr) { int fr = 0, el = 0; long long mc = CtAudioLastPostRaster(a, &fr, &el, NULL);
             fprintf(stderr, "[snd] field %s priced: %lld master cycles, %d NMI(s) crossed, returns on line %d\n", site, mc, fr, el); }
 }

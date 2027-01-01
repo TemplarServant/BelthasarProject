@@ -45,7 +45,6 @@ extern CtTitleIntro titleIntro;              // main(): the title's intro stage
 extern uint8_t* g_titleMail;
 extern int g_sramForceFresh;
 extern int g_presentFrame0;                   // the first present's number
-extern int g_noPace;                          // CT_NOPACE: no 60fps governor / vsync (headless drives)
 void fieldMSaveClear(void);
 void titleSoundWait(void* ctx);
 void titleSoundPost(void* ctx);

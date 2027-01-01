@@ -126,13 +126,8 @@
 #include "bank7f_ram.h"
 
 HostDbg dbg;   // the debug env vars, read once at main() entry (field_host.h)
-int g_noPace = 0;            // CT_NOPACE: no 60fps governor / vsync (headless drives)
-int g_ruleAudio = 0;         // the rule (CtAudioRuleOn) applies to this run's SPC: it stands for the cartridge's
-                                    //   (not a WRAM-seeded run without the oracle's SPC); set in main()
 static int g_vmTickedFrame;         // this frame ran the event VM's tick (CtSceneTick): the look-ahead follows it
 int g_fieldIrqLine = -1;     // the field's V-IRQ line this frame (211, or -1): the line a field script's JSL meets
-int g_sndPaced = 0;          // a paced real-time host (not --selftest, not CT_NOPACE): the SPC runs one frame per
-                                    //   engine frame (hostPace), so the driver answers a post as the console's does
 
 // ---- Host clock: one clock for the picture and the sound ----
 // A host mechanism, shaped like the vendored LakeSnes loop: frame k is due at T0 + k/60 s and the SPC runs one frame
@@ -355,11 +350,6 @@ void hostSyncSound(SDL_AudioDeviceID dev, int16_t* in, int n, Uint32 q, int fram
 int g_hostInteractive = 0;
 static int g_hostOutW, g_hostOutH;       // the output's size as the last draw found it
 static int hostDisplayPic(int* W, int* H);
-// Free sync mode (a mod: settings.h `sync`, the F1 overlay's SNES limits tab): waits that exist only because the SNES's CPU,
-// SPC or DMA was busy (song uploads that park the field's scripts or the battle's boot and exit, a location load, the
-// reload after the menu, the overworld's inline sound JSL) cost no frames. The scripts, fades and designed waits are
-// unchanged. Frame-perfect (the default, and always headless) keeps the waits.
-int hostSyncFree(void) { return g_hostInteractive && CtSettingsGet()->sync == CT_SYNC_FREE; }
 // CT_COSTSIG=1 (measurement, with the above): one line per ANCHOR -- an event of the game, not a frame number -- with the
 // state a player's game is made of: the play clock $7E:0400-0403, the field's random cursor $7E:01F8, and FNV-1a/32 of
 // the party and inventory block $7E:2400-2CFF and of the story's flags $7F:0000-03FF. Two runs whose lines differ only in
@@ -385,10 +375,6 @@ static void hostObjLimits(void) {
   static int env = -1; if (env < 0) { const char* e = getenv("CT_NO_SPRITE_LIMITS"); env = e && *e && *e != '0'; }
   g_objNoLimits = env || (g_hostInteractive && CtSettingsGet()->noSpriteLimits);
 }
-// Instant sound uploads (a mod: settings.h instantUploads; the free mode implies it): a song or sound-set upload costs
-// no frames. The sound machine takes the upload's time between two frames (src/audio/audio.c CtAudioSetInstant), so the new
-// song starts with the scene. Off (the default, and always headless): the SNES's timing.
-int hostSoundInstant(void) { return g_hostInteractive && (CtSettingsGet()->sync == CT_SYNC_FREE || CtSettingsGet()->instantUploads); }
 // The overscan scale (a mod, settings.h CT_SCALE_OVERSCAN): the lines it cuts at the picture's bottom, for the boxes of
 // "Fill the bottom lines" (fillBoxDyOf); 0 in every other mode and headless.
 int g_overscanCutBottom;

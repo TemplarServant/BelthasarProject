@@ -128,7 +128,7 @@ void fieldStateInit(FieldMain* fm) {
   // battleDemoAbortFrame). coldResetHold: the field frame loop is
   // dead until that reboot's load (the CPU is in the reset, not in C0/0097); coldResetCyc: the reset's CPU time, owed
   // as black frames by the load; battleInidisp: $2100 as the battle's NMI wrote it this frame (CD/0900-0925).
-  fm->coldResetHold = 0; fm->haltColour = 0; fm->coldResetCyc = 0; fm->coldResetWall = 0; fm->battleInidisp = 0x0F;
+  fm->coldResetHold = 0; fm->haltColour = 0; fm->load.resetCpu = 0; fm->load.resetWall = 0; fm->battleInidisp = 0x0F;
   // ---- X-button menu (C0/1920 X edge -> C0/192F gates -> JSL C2/8000 A=1 at C0/1960; exit C2/82B4 RTL -> resume
   // C0/1964-1984) ----
   // menuPhase: 0 off; 1 = entry fade (15 frames, C0/1949 DEC $19 1/frame); 2 = the menu screen (the module owns the
@@ -392,13 +392,13 @@ void fieldStateInit(FieldMain* fm) {
   fm->ow.passHold = 0;   // frames the overworld stands still inside its pass's inline JSL (world.c obNative)
   fm->ow.passResume = 0;  // ...and the suspended pass resumes on the frame after them
   fm->entrySweepPend = 0;   // C0/286C's C0/B0E6 owed by a location change, made on the entry ramp's first frame (fade 2)
-  fm->loadPostTotal = 0;  // the load's object-pass cycles (g_ctLzSpriteCycles) when its scripts' init was done: where its
+  fm->load.objects = 0;  // the load's object-pass cycles (g_ctLzSpriteCycles) when its scripts' init was done: where its
                            //   queued sound JSLs stand from its end (CtSceneLoadPostCycles)
-   fm->loadWalkCyc = -1;   // the location load walked (field_cost.c) on the WRAM fieldLoad left
-  fm->load9dc3 = 1928;    // ...and C0/9DC3's arm on the arrival tile (ct_load_9dc3_cycles), the host's half
-  fm->loadW = 0; fm->loadW0 = 0;   // a walked load's CPU + sound-driver work from the NMI-off, and the hold it gave
-  memset(&fm->loadWalk, 0, sizeof fm->loadWalk);
-  fm->loadHold = 0;      // frames still owed to the load itself (fade == 3): the ROM is inside
+   fm->load.walked = -1;   // the location load walked (field_cost.c) on the WRAM fieldLoad left
+  fm->load.tile = 1928;    // ...and C0/9DC3's arm on the arrival tile (ct_load_9dc3_cycles), the host's half
+  fm->load.work = 0; fm->load.workHold = 0;   // a walked load's CPU + sound-driver work from the NMI-off, and the hold it gave
+  memset(&fm->load.walk, 0, sizeof fm->load.walk);
+  fm->load.hold = 0;      // frames still owed to the load itself (fade == 3): the ROM is inside
                          // C0/00F4 with the screen blank and nothing else running at all
   fm->pendKind = 0;   // transition captured at fade-out start: 0 none, 1 scene->scene door, 2 scene->overworld, 3 overworld->scene
   fm->pendWorld = -1; // pendKind 2 from the overworld itself: the world C0:0000 loads (worldInit at the commit)
@@ -440,7 +440,7 @@ void fieldStateInit(FieldMain* fm) {
   fm->menu.atbSelRow = 0;
   fm->menu.atbTypeStep = 1 << 20;
 
-  fm->powerOnLoad = 0;                               // the load below is the power-on's (its window begins on frame 0)
+  fm->load.powerOn = 0;                               // the load below is the power-on's (its window begins on frame 0)
   fieldPowerOnAudio(fm);   // the power-on's sound start (the driver boot and the first posts).
   // ---- A world-map capture as the start: `--loadwram` of a state whose $0100 is a world (>= 0x1F0) ----
   // The world loads (worldInit), the loader's placement runs on the capture's position (worldEnterAt; party $0283/$0285,
@@ -463,11 +463,11 @@ void fieldPowerOnAudio(FieldMain* fm) {
     CtAudioFrameOrigin(fm->audio, LD_FRAME_MASTER + (262L - 225L) * 1364L);
     CtAudioAdvance(fm->audio, POWERON_TO_C7);            // FD:C000, C0/000E's clears: the SPC runs from its own power-on
     long long um = 0; int uf = 0;
-    if (CtAudioColdBoot(fm->audio, &um, &uf)) fm->coldResetWall = POWERON_TO_C7 + (long)um;
+    if (CtAudioColdBoot(fm->audio, &um, &uf)) fm->load.resetWall = POWERON_TO_C7 + (long)um;
     CtAudioSeedMailboxPage(fm->audio, cw);
-    fm->coldResetCyc = RESET_SRAM_SCAN;
+    fm->load.resetCpu = RESET_SRAM_SCAN;
     printf("power-on: C0/0053 JSL C7:0000 uploaded the driver from the SPC's boot ROM: %lld master cycles, %d frame(s)\n", um, uf);
-    fm->coldResetHold = 1; fm->fadeBri = 0; fm->powerOnLoad = 1;
+    fm->coldResetHold = 1; fm->fadeBri = 0; fm->load.powerOn = 1;
     { int rl = cw[MR_FIELD_LOCATION] | (cw[MR_FIELD_LOCATION + 1] << 8), rtx = cw[MR_FIELD_LEAD_TILE_X], rty = cw[MR_FIELD_LEAD_TILE_Y], rb = cw[MR_FIELD_LEAD_FACING];
       fm->pendKind = 1; fm->pendDest = rl;
       fm->pendX = (rtx * 256 + ((rb & 0x04) ? 0x00 : 0x80)) / 16.0;

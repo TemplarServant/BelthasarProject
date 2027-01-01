@@ -136,7 +136,7 @@ void fieldBattleFrame(FieldMain* fm) {
       { long rl = 0; const uint8_t* rimg = CtBattleRom(&rl); uint8_t* bs = CtSceneMem7E(fm->f.vm);
         int loc = bs ? (bs[MR_FIELD_LOCATION] | (bs[MR_FIELD_LOCATION + 1] << 8)) : -1;
         long cyc = (rimg && loc >= 0) ? ct_lz_return_cost(rimg, (size_t)rl, loc) : 0;
-        int work = (int)((cyc + CT_LOAD_FRAME_CYCLES - 1) / CT_LOAD_FRAME_CYCLES);
+        int work = cpuFramesBegun(cyc);
         fm->battleReturnHold = work + 4;
         // Under the rule (NMI-on work never costs frames; docs/DECISIONS.md) what is left of the return is the
         // chain's own waits: C0/0304 calls C0/00EB four times (C0/0319, C0/0327, C0/0340 and the gate's C0/0365 /

@@ -215,87 +215,17 @@ void fieldMenuOpenFrame(FieldMain* fm) {
 
 // main()'s frame loop, the block under `if (fm->pendKind)`: moved out unchanged (D8).
 void fieldPendingFrame(FieldMain* fm) {
-  long lcDma = 0, lcCyc = 0; long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
-  // Walked (field_cost.c): every leg of C0/0B5D -> C0/0B38 on the WRAM the load left, the object pass's ops as
-  // the VM ran them (g_ctLzSpriteCycles, below) and C0/9DC3's arm (load9dc3). ct_lz_load_cost (the packets and a
-  // measured first pass) stays only for a load the walk refuses (loadWalk.why: a leg it does not decide).
-  int walked = 0;
-  if (rimg && !fm->inWorld) {
-    if (fm->loadWalkCyc >= 0) { lcCyc = fm->loadWalk.total + fm->load9dc3; walked = 1; }
-    else lcCyc = ct_lz_load_cost(rimg, (size_t)rl, fm->pendDest, &lcDma, NULL);
-  }
-  // ...and the object pass's own decompressions, which no table can give: WHICH sprite sheets a location
-  // loads depends on its objects' load ops and on C0/5C90's per-scene dedup, so the loaders count them as
-  // they run (lz.h, g_ctLzSpriteCycles) and the window holds for them like the rest.
-  if (!fm->inWorld) { fm->loadPostTotal = g_ctLzSpriteCycles; lcCyc += g_ctLzSpriteCycles; g_ctLzSpriteCycles = 0; }
-  // Rounded up, as the ROM's arithmetic is: the window ends inside C0/286C at `JSR C0/EC60`, a wait for the next
-  // vblank. Two kinds of time: lcCyc/lcDma are CPU and DMA work, of which a load frame hands 346888 cycles; the
-  // JSLs are priced on the loader clock (wall time, 357368 a frame), so they must not be divided by the CPU share.
-  // field_load_cost.md.
-  const int fromReset = fm->coldResetCyc != 0;      // this load is the reset's C0:0066
-  lcCyc += fm->coldResetCyc; fm->coldResetCyc = 0;     // a reset's C0/000E ran before this load (and in the same black): its DMA
-  long lcWall = fm->coldResetWall; fm->coldResetWall = 0;   // ...and its JSL C7:0000
-  const long owExitW = g_owExitWall; g_owExitWall = 0;   // ...or the world's exit before it (C2/246D -> C0/0B5D)
-  if (!fm->inWorld) lcWall += owExitW;
-  // ...and C0/1B8B's song JSL, inside the load: its whole-frame boundaries and the lines around them.
-  { int sp = (!fm->inWorld && fm->f.vm) ? CtSceneLoadSongPrice() : -1;
-    if (sp >= 0) lcWall += loadSinkWall(sp); }
-  if (walked) {
-    // The ROM's frames (CLAUDE.md, NMI-off loads): the stretch from C0/0B5A starts at phase 0, so its CPU work W
-    // crosses floor(W / F) boundaries before C0/0B38's `LDA $4210 / BPL` (which waits a frame more past the
-    // vblank's first 37 lines: ct_nmi_wait_frames), and C0/0B3F's NMI is followed by C0/EC60's wait: the first `INC
-    // $19` is ct_nmi_wait_frames(W) + 1 frames after the commit = the port's loadHold + 2.
-    long W = lcCyc + (long)((double)lcWall * (double)CT_LOAD_FRAME_CYCLES / 357368.0);
-    fm->loadHold = ct_nmi_wait_frames(W) - 1;
-    fm->loadW = W; fm->loadW0 = fm->loadHold;                // (the queued posts' SPC time joins W when they are flushed)
-  } else {
-    fm->loadW = 0;
-    double lf = (double)(lcCyc + lcDma) / CT_LOAD_FRAME_CYCLES + (double)lcWall / 357368.0;
-    fm->loadHold = (int)lf; if ((double)fm->loadHold < lf) fm->loadHold++;
-  }
-  // A load's window begins on the frame the load runs; a reset's on the reset's frame (C0/000E), and the port loads
-  // one iteration after it, the window's second frame. The power-on's stretch starts on frame 0 and the port loads
-  // in that same iteration: one frame more. field_load_cost.md.
-  if (fm->powerOnLoad) fm->loadHold++;
-  else if (fromReset && fm->loadHold > 0) fm->loadHold--;
-  fm->powerOnLoad = 0;
-  if (fm->inWorld && rimg) {                        // bank C2's loader (see above)
-    int owN = 0;
-    // Walked (ct_lz_world_load_cycles): the whole stretch from C0/0B5A to C2/23CC's `STA $4200`, priced over the
-    // world's packets and the camera's cells ($E3/$E7 = the camera >> 3), from phase 0. C2/23CC turns the NMI on
-    // (the same edge as the field's C0/0B38 poll), so the first world NMI is ct_nmi_wait_frames(W) frames after the
-    // commit's and the port's black frames are one less. CT_OW_LOAD_REST stays only for a world the walk refuses.
-    const char* owWhy = NULL;
-    uint16_t e3[2] = { (uint16_t)(CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW) >> 3), (uint16_t)(CtWorldScrollAt(fm->wd.wram, WR_BG2HOFS_SHADOW) >> 3) };
-    uint16_t e7[2] = { (uint16_t)(CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW) >> 3), (uint16_t)(CtWorldScrollAt(fm->wd.wram, WR_BG2VOFS_SHADOW) >> 3) };
-    long owW = ct_lz_world_load_cycles(rimg, (size_t)rl, fm->haveWorld ? fm->wd.world : 0, e3, e7, &owN, &owWhy);
-    if (owW >= 0) {
-      { long bo = owBlackOmenCyc(&fm->wd);          // C2/2D91 (C2/2D6A), story D4 on 1F0 / 1F1 / 1F2 / 1F6
-        if (bo && getenv("CT_LOADCOST")) printf("loadwalk: world %d -- C2/2D91 %ld cycles\n", fm->haveWorld ? fm->wd.world : 0, bo);
-        owW += bo; }
-      owW += (long)((double)owExitW * (double)CT_LOAD_FRAME_CYCLES / 357368.0);   // (a world left for another)
-      lcCyc = owW;
-      fm->loadHold = ct_nmi_wait_frames(owW) - 1;
-      // ...and when C2/23CC lands inside that vblank the NMI is taken at once, before C2/23CF's `JSR C2/046E` reads
-      // `$4B`: C2/0346 waits for the NEXT change, so the main loop's first look at `$1BEC` (C2/23EF) follows the
-      // second NMI, and a request the first pass staged (the Epoch's `86`, C2/4387) is overwritten unposted by the
-      // second pass's own (the world's song `10`, C2/18F9) -- the ROM's C2/0454 rule (owNmiOffFrames' *early).
-      fm->ow.entryEarly = ct_nmi_wait_frames(owW) == (int)(owW / 346886L);
-      if (getenv("CT_LOADCOST")) printf("loadwalk: world NMI at C2/23CC %s (%ld into its frame)\n",
-                                        fm->ow.entryEarly ? "taken at once" : "at the next vblank", owW % 346886L);
-      if (getenv("CT_LOADCOST")) printf("loadwalk: world %d -- %ld cycles, %d packet(s), cells %02X/%02X %02X/%02X\n",
-                                        fm->haveWorld ? fm->wd.world : 0, owW, owN, e3[0], e7[0], e3[1], e7[1]);
-    } else {
-      if (getenv("CT_LOADCOST")) printf("loadwalk: world %d -- NOT WALKED: %s\n", fm->haveWorld ? fm->wd.world : 0, owWhy ? owWhy : "?");
-      fm->ow.entryEarly = 0;
-      lcCyc = ct_lz_world_cost(rimg, (size_t)rl, fm->haveWorld ? fm->wd.world : 0, &owN) + CT_OW_LOAD_REST + owBlackOmenCyc(&fm->wd);
-      fm->loadHold = (int)((lcCyc + CT_LOAD_FRAME_CYCLES - 1) / CT_LOAD_FRAME_CYCLES);
-      // Under the rule (NMI-on work never costs frames) the window's last frame is not the load's: C2/23CC turns
-      // the NMI on (`LDA #81 / STA $4200`) and waits (C2/23CF JSR C2/046E -> C2/0346), and the first NMI's object
-      // pass builds the tilemap (C2/0A5A / C2/0A8D), NMI-on work the rule holds. CT_OW_LOAD_REST was measured
-      // without the rule, so it carries that frame.
-      if (fieldRuleNmiOnHold() && fm->loadHold > 0) fm->loadHold--;
-    }
+  long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
+  CtLoadPrice price = { 0, 0, 0 };
+  const long owExitW = g_owExitWall; g_owExitWall = 0;   // the world's exit before this load (C2/246D -> C0/0B5D)
+  // C0/1B8B's song JSL, inside a room's load: its whole-frame boundaries and the lines around them
+  const int sp = (!fm->inWorld && fm->f.vm) ? CtSceneLoadSongPrice() : -1;
+  if (fm->inWorld) loadClockStart(&fm->load, NULL, 0, -1, 0, 0, &price);
+  else { loadClockStart(&fm->load, rimg, rl, fm->pendDest, g_ctLzSpriteCycles, owExitW + (sp >= 0 ? loadSinkWall(sp) : 0), &price); g_ctLzSpriteCycles = 0; }
+  if (fm->inWorld && rimg) {                        // bank C2's loader
+    const uint16_t e3[2] = { (uint16_t)(CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW) >> 3), (uint16_t)(CtWorldScrollAt(fm->wd.wram, WR_BG2HOFS_SHADOW) >> 3) };
+    const uint16_t e7[2] = { (uint16_t)(CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW) >> 3), (uint16_t)(CtWorldScrollAt(fm->wd.wram, WR_BG2VOFS_SHADOW) >> 3) };
+    fm->ow.entryEarly = loadClockStartWorld(&fm->load, rimg, rl, fm->haveWorld ? fm->wd.world : 0, e3, e7, owBlackOmenCyc(&fm->wd), owExitW, &price);
   }
   // ...and the port loads one iteration after the commit: C0/0C9A commits and then `LDX #06FF / TXS / BRL C0/0000`,
   // while the port learns the destination from the tick's poll. A walked load counts its frames from the commit; a
@@ -305,26 +235,26 @@ void fieldPendingFrame(FieldMain* fm) {
   fm->ow.enterCd = 20; fm->pendKind = 0; fm->loadFadeF0 = fm->frameNo;
   { const uint8_t* lw = CtWramSys(fieldWram());   // 284B `BNE ->2866`, read once, here
     fm->loadRampSkip = (lw && lw[MR_FIELD_LOAD_RAMP_SKIP]) ? 1 : 0; }
-  if (hostSyncFree()) fm->loadHold = 0;            // (the free mode: the load's black is the CPU's, not the game's)
-  fm->loadHold = costBiased("load", fm->frameNo, fm->loadHold, 0);   // (CT_COSTBIAS: measurement only)
-  if (fm->loadHold > 0) { fm->fade = 3; fm->fadeBri = 0; }
+  if (hostSyncFree()) fm->load.hold = 0;            // (the free mode: the load's black is the CPU's, not the game's)
+  fm->load.hold = costBiased("load", fm->frameNo, fm->load.hold, 0);   // (CT_COSTBIAS: measurement only)
+  if (fm->load.hold > 0) { fm->fade = 3; fm->fadeBri = 0; }
   else if (fm->inWorld) { fm->fade = 0; fm->fadeBri = 15; }  // the world lights itself (its fade object), see above
   else { fm->fade = 2; fm->fadeBri = 0; fm->loadFadeEntry = 1; fm->loadRamp = 1; }
   costSig(fm->inWorld ? "world" : "load", fm->frameNo, fm->inWorld ? (fm->haveWorld ? fm->wd.world : 0) : fm->scene);
   int opsN = 0;
   if ((fm->selftest || getenv("CT_LOADCOST")) && !fm->inWorld)
     printf("loadwalk: scene %d -- packets %ld anim %ld objects %ld party %ld pass %ld 9dc3 %ld vm %ld (ops %ld x%d)%s%s%s%s\n",
-           fm->scene, fm->loadWalk.packets, fm->loadWalk.anim, fm->loadWalk.objects, fm->loadWalk.party, fm->loadWalk.pass, fm->load9dc3, fm->loadPostTotal,
+           fm->scene, fm->load.walk.packets, fm->load.walk.anim, fm->load.walk.objects, fm->load.walk.party, fm->load.walk.pass, fm->load.tile, fm->load.objects,
            CtSceneLoadOpCycles(NULL), (CtSceneLoadOpCycles(&opsN), opsN),
-           fm->loadWalk.why ? " -- NOT WALKED: " : "", fm->loadWalk.why ? fm->loadWalk.why : "",
+           fm->load.walk.why ? " -- NOT WALKED: " : "", fm->load.walk.why ? fm->load.walk.why : "",
            CtSceneLoadCostWhy() ? " -- op: " : "", CtSceneLoadCostWhy() ? CtSceneLoadCostWhy() : "");
   if (fm->selftest || getenv("CT_LOADCOST")) {
-    if (lcWall) printf("loadcost: %s %d -- %ld cycles + %ld DMA + %ld on the loader clock = %d black frame(s) at f%d\n",
+    if (price.wall) printf("loadcost: %s %d -- %ld cycles + %ld DMA + %ld on the loader clock = %d black frame(s) at f%d\n",
                        fm->inWorld ? "world" : "scene", fm->inWorld ? (fm->haveWorld ? fm->wd.world : -1) : fm->scene,
-                       lcCyc, lcDma, lcWall, fm->loadHold, fm->frameNo);
+                       price.cpu, price.dma, price.wall, fm->load.hold, fm->frameNo);
     else printf("loadcost: %s %d -- %ld cycles + %ld DMA = %d black frame(s) at f%d\n",
                        fm->inWorld ? "world" : "scene", fm->inWorld ? (fm->haveWorld ? fm->wd.world : -1) : fm->scene,
-                       lcCyc, lcDma, fm->loadHold, fm->frameNo); }
+                       price.cpu, price.dma, fm->load.hold, fm->frameNo); }
 }
 
 // What the picture keeps of the room's VRAM, built again as the field comes back from a menu (fieldMenuReturn).
@@ -368,14 +298,13 @@ void fieldMenuCloseFrame(FieldMain* fm) {
     int fr = 0;
     fm->s7[BR_SOUND_CMD] = 0x11; fm->s7[BR_SOUND_CMD + 1] = (uint8_t)fm->menu.exchOld; fm->s7[BR_SOUND_CMD + 2] = 0x80; fm->s7[BR_SOUND_CMD + 3] = 0x80;
     fieldSoundFlush(fm->s7);
-    if (g_fieldAudio) { int f1 = 0; CtAudioLastPostRaster(g_fieldAudio, &f1, NULL, NULL); fr += f1; }
+    fr += hostPostFrames();
     uint8_t v = fm->s7[MR_SONG_VOLUME_BACK] ? fm->s7[MR_SONG_VOLUME_BACK] : 0xFF;
     fm->s7[BR_SOUND_CMD] = 0x81; fm->s7[BR_SOUND_CMD + 1] = 0x10; fm->s7[BR_SOUND_CMD + 2] = v; fm->s7[BR_SOUND_CMD + 3] = v;
     fieldSoundFlush(fm->s7);
-    if (g_fieldAudio) { int f2 = 0; CtAudioLastPostRaster(g_fieldAudio, &f2, NULL, NULL); fr += f2; }
+    fr += hostPostFrames();
     g_mnSfxPosts += 2; g_mnSfxEvents += 2; g_mnSfxSeen = 1;
-    { static int ls = -1; if (ls < 0) ls = getenv("CT_AUDIO_LOCKSTEP") ? 1 : 0;
-      fm->menu.exchHold = ((ls || g_sndPaced || g_ruleAudio) && !hostSoundInstant()) ? fr : 0; }
+    fm->menu.exchHold = hostSoundStalls() ? fr : 0;
     fm->menu.exchSong = 2;
     memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
     if (getenv("CT_MENUSFX")) printf("menusfx-menu: exchange close 11 %02X, 81 10 %02X (C2/CC33) -- %d frame(s)\n",
@@ -421,7 +350,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // and the measured remainder CT_OW_RETURN_REST (derived like CT_OW_LOAD_REST); then C2/2566's fade-in
       // object.
       const long cyc = worldReturnCycles(fm->haveWorld ? fm->wd.world : 0);
-      fm->menu.reloadW = (int)((cyc + CT_LOAD_FRAME_CYCLES - 1) / CT_LOAD_FRAME_CYCLES);
+      fm->menu.reloadW = cpuFramesBegun(cyc);
       fm->menu.reloadT = 0; fm->menu.phase = 5; fm->menu.t = 0;
       if (getenv("CT_MENUSHELL")) printf("menushell: f%d RTL world, return %ld cycles = %d frame(s)\n",
                                          fm->frameNo, cyc, fm->menu.reloadW);
@@ -449,8 +378,7 @@ void fieldMenuFrame(FieldMain* fm) {
   // C2/CBBF, the song task: `LDA $2141 / BEQ` (a yield a frame while the driver is busy), C2/CBEB `14 3E 80 80`, C2/CBF7
   // `81 01 FF FF`, C2/CBE0 the `$2143 & 0F` spin, C2/8216. Its JSLs and its spin are the frames before C2/C649 (P).
   if (fm->menu.exchOn && fm->menu.exchSong == 3 && fm->menu.shellF >= fm->menu.shellS0) {
-    static int ls = -1; if (ls < 0) ls = getenv("CT_AUDIO_LOCKSTEP") ? 1 : 0;
-    const int priced = (ls || g_sndPaced || g_ruleAudio) && !hostSoundInstant() && g_fieldAudio;
+    const int priced = hostSoundStalls() && g_fieldAudio;
     uint8_t po[4] = { 0, 0, 0, 0 };
     if (priced) CtAudioPorts(g_fieldAudio, NULL, po);
     if (po[1]) { if (fm->menu.shellP < fm->menu.shellF + 3) fm->menu.shellP = fm->menu.shellF + 3; }   // C2/CBC5 BEQ not taken: C2/CBC7
@@ -464,10 +392,10 @@ void fieldMenuFrame(FieldMain* fm) {
       if (menuHdmaOff) CtAudioSetRuleHdma(g_fieldAudio, fm->s7, 1, 0, 0, -1);
       fm->s7[BR_SOUND_CMD] = 0x14; fm->s7[BR_SOUND_CMD + 1] = 0x3E; fm->s7[BR_SOUND_CMD + 2] = 0x80; fm->s7[BR_SOUND_CMD + 3] = 0x80;   // C2/CBCC-CBF0
       fieldSoundFlush(fm->s7);                             // C2/CBF3 JSL C7/0004
-      if (g_fieldAudio) { int f1 = 0; CtAudioLastPostRaster(g_fieldAudio, &f1, NULL, NULL); fr += f1; }
+      fr += hostPostFrames();
       fm->s7[BR_SOUND_CMD] = 0x81; fm->s7[BR_SOUND_CMD + 1] = 0x01; fm->s7[BR_SOUND_CMD + 2] = 0xFF; fm->s7[BR_SOUND_CMD + 3] = 0xFF;   // C2/CBF7-CC06 ($02 = 01, $03 = FF)
       fieldSoundFlush(fm->s7);                             // C2/CC09 JSL C7/0004
-      if (g_fieldAudio) { int f2 = 0; CtAudioLastPostRaster(g_fieldAudio, &f2, NULL, NULL); fr += f2;
+      if (g_fieldAudio) { fr += hostPostFrames();
                           if (priced) CtAudioWaitReplyNibble(g_fieldAudio, &fw); }   // C2/CBE0-CBE6
       if (menuHdmaOff) CtAudioSetRuleHdma(g_fieldAudio, NULL, 0, 0, 0, -1);
       // The JSLs hold the CPU, so substate 0's two scans come after them (P = the posts' end + 2). (A post a busy
