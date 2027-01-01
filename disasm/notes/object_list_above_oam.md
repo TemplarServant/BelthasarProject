@@ -39,7 +39,7 @@ sec. 4; the third (the fight) is the one that removes a guess.
 | Entries 0-3, the hand and the bracket | bank C1, the main loop | the host's latches (`handOamShown`, `brkOamShown`) |
 | Shipped | CF/E300 | `CtBattleOamShipped`, src/core/battle/battle.c:5549 |
 
-The fight has a second list in the port. The painter (`battleCombatantsRender`, src/render/battle_draw.c) walks the same order and
+The fight has a second list in the port. The painter (`battleCombatantsRender`, src/render/fight_figures.c) walks the same order and
 records `CtFramePieces`; each piece then looks for its OAM entry (sec. 2).
 
 ### Elsewhere

@@ -312,6 +312,6 @@ each level (CD/00CA-0107, `CMP #20`: 32 levels) calls CD/010A twice. One call:
   (x, y) in every tile.
 
 So pixel (x, y) is cleared by call k where v_k = 0x17 (k + 1) mod 256 has v & 7 = the mask of column x and
-(v >> 3) & 7 = y; its level is k >> 1. Built this way (src/render/battle_draw.c battleDissolveMatrix) the matrix equals
+(v >> 3) & 7 = y; its level is k >> 1. Built this way (src/render/fight_sprites_fx.c battleDissolveMatrix) the matrix equals
 S3's measured one in all 64 cells, and none of the other seven steps does. `src/data/battle_dissolve.h`, its
 generator and the recipe's use for it are gone; the palette was already the live CGRAM's (PART 5).

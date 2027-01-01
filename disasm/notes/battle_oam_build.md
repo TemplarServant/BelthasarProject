@@ -399,7 +399,7 @@ in the order it plotted them.
 
 **Where recording starts and ends** (src/app/field_bcompose.c): the list is cleared after the arena and the crit flash.
 The combatants are recorded where they were drawn (after `fieldBootObjSheet`; on the boot's pictures the entries of the
-field's last OAM take their place, `battleBootPieces`, since 2026-12-23), then the cloud, the bracket and the hand (formerly drawn after the foreground repaint; they read only the host
+field's last OAM take their place, `fightBootFigures`, since 2026-12-23), then the cloud, the bracket and the hand (formerly drawn after the foreground repaint; they read only the host
 and the WRAM page, which the repaint does not touch) with the context their draw had (`g_bObjPrioMask` set, `g_mot`
 NULL). `nCmb` marks the combatants' end. Then the backend: `CtFramePiecesLimits` lists every OBJ piece through
 `battleObjCellBegin` mode 1 and runs `battleObjCellLimits` (the old listing walk, which ran the painter a second time
@@ -522,7 +522,7 @@ when a piece's source is switched, each move explained).
 
 ### 7.1 The image's missing uploads, mirrored (2026-12-19)
 
-The port's OBJ VRAM image (`g_bObjVram`, battle_draw.c) now receives, as the cartridge's VRAM does:
+The port's OBJ VRAM image (`g_bObjVram`, fight_obj_vram.c) now receives, as the cartridge's VRAM does:
 
 * **The PC seats, CF/E3F8 group 0** (`$A4` = 0, `$E5` set, `$A013` clear): two DMA runs, channel 7, from the OBJ
   mirror the gather C1/1C4A builds -- CC:F957 / CC:F95F (sources in `$7E`), CC:F967 / CC:F96F (VRAM words), CC:F977 /
@@ -681,7 +681,7 @@ priority (when the piece keeps one) from the entry. The pieces check reads resol
 
 **What is left as `CtFramePieces` pixels** (`src = CT_PIECE_SRC_OWN`): the painter-only classes of sec. 8 (a corpse's
 dissolve -- the OAM's since sec. 9 --, the status icon -- since object_list_above_oam.md sec. 8.2 --, the port's own fallback hurt flash), every piece of a fight with no OBJ VRAM image, the
-battle-shot and the render test; the boot's pictures are pieces of their own `CtFrameObjs` (`battleBootPieces`). Next as before: those classes from the OAM, then the list from the OAM alone (the side record shrinks
+battle-shot and the render test; the boot's pictures are pieces of their own `CtFrameObjs` (`fightBootFigures`). Next as before: those classes from the OAM, then the list from the OAM alone (the side record shrinks
 to the marks), then one backend for the field's and the fight's entries.
 
 **Results.** port_ab against the base (#354): 4,546 pictures, 0 differ.
@@ -704,7 +704,7 @@ group -2 note, battle_dissolve.md "Host drawing notes").
 **The image.** Until now the port's OBJ VRAM image took the corpse's region only at the dissolve's end (group -2: the
 own runs blanked), and the painter folded the levels into its own pixels (`dissolveStepShown` / `dissolvePktShown`).
 Now the NMI head (battle.c, where it latches those two) hands the image each dissolving corpse's shipped state (hook
-group -5) and battle_draw.c battleObjDissolveLevels ANDs every own tile of the image with the masks of every call its
+group -5) and fight_obj_vram.c battleObjDissolveLevels ANDs every own tile of the image with the masks of every call its
 packet has shipped: levels `dissolveStepShown` whole, one more for the tiles of the first `dissolvePktShown` packets
 (the tile's byte offset in the region / the packet size). The ANDs are cumulative, so the result does not depend on
 what an upload put back in between: it is the gathered tile ANDed to the shipped level, as the mirror the ROM ships.

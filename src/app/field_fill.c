@@ -37,6 +37,10 @@
 #include "host_world.h"
 #include "field_canvas.h"  // the compositor's surface the other drawers plot through
 #include "battle_draw.h"   // the battle's picture (src/render/battle_draw.c)
+#include "fight_figures.h"
+#include "battle_pieces.h"
+#include "battle_pieces_cmp.h"   // (the pieces check, CT_BATTLE_PIECESCMP)
+#include "field_bpieces_oam.h"
 #include "tables/ct_charbase.h" // $CC:0000 character base stats (new game)
 #include "tables/ct_ng_pan.h"      // new-game pan: start camera and length
 #include "world.h"       // the overworld engine
@@ -310,6 +314,53 @@ void fieldFightPageFill(const CtBattleHost* h, const uint8_t* m7) {
   CtBattlePictureTables(h, P->page);
   P->host = *h; P->host.mem = P->page;
 }
+// The fight's boot shows the field's last OAM (fightFiguresFill): its entries as pieces, the last one first, as the PPU has them. Those
+// off the picture stay out: the record holds CT_MOT_MAXSPR owners.
+static void fightBootFigures(CtFightFigures* to) {
+  CtFramePieces* const fp = &to->pieces; const CtFrameObjs* const fo = &to->objs;
+  fp->n = to->owners = 0; to->hasObjs = 1;
+  for (int e = 127; e >= 0; e--) {
+    const CtFrameObj* q = &fo->e[e];
+    const int y = q->y >= 224 ? q->y - 256 : q->y;
+    if (q->x <= -q->size || y <= -q->size) continue;
+    CtFramePiece* p = &fp->e[fp->n++];
+    memset(p, 0, sizeof *p);
+    p->size = (uint8_t)q->size; p->prio = (int8_t)q->prio; p->pal = (int8_t)q->pal;
+    p->x = q->x; p->y = (int16_t)y;
+    p->owner = q->owner >= 0 ? CtFightFiguresOwner(to, q->owner, q->ownerX, q->ownerY) : CtFightFiguresOwner(to, 0x10000 + e, q->x, q->y);
+    p->sheet = q->sheet; p->frame = q->frame; p->unit = q->unit;
+    p->src = CT_PIECE_SRC_OBJS; p->obj = (uint8_t)e;
+  }
+  to->under = fp->n;
+}
+
+// The fight's figures as a list. Their tiles and colours are taken from the OAM the NMI shipped: it is published beside the list (the
+// entries, the OBJ VRAM image's names, the shipped CGRAM's OBJ rows) and each piece points at its entry there
+// (field_bpieces_oam.c; battle_oam_build.md sec. 8). A check, CT_BATTLE_PIECESCMP (battle_pieces_cmp.h): the pieces as they were
+// made against that OAM, and the pieces as they go to the painter.
+static void fightFiguresFill(FieldMain* fm, int boot, int objOff) {
+  FieldFightPic* const P = &g_fightPic; CtFightFigures* const F = &P->figs;
+  if (boot) fightBootFigures(F);
+  // (the combatants as the NMI uploaded them: the last compose's -- until a fight's first upload, the live ones. The rising numbers
+  //  are OAM too, each in its combatant's entry: CF/E781 animates them in the frame service, ahead of the compose)
+  else CtFightFiguresMake(F, &(CtFightFiguresFrom){ P->oam ? P->oamPage : P->page, P->oam ? &P->oamHost : &P->host, P->page, &P->host,
+                                                    P->before ? P->page : NULL, fm->fight.defeatHold ? 0 : CT_FIG_MENU, fm->fight.defeatHold, 1 });
+  if (fm->fight.phase && P->oam && !P->before) {
+    static CtFramePieces made, given;
+    const int cmp = CtBattlePiecesCmpOn();
+    if (cmp) { made.n = F->pieces.n; memcpy(made.e, F->pieces.e, sizeof made.e[0] * (size_t)made.n); }
+    int kept = 0;
+    const int sw = CtBattlePiecesFromOam(&F->pieces, &F->objs, CtBattlePieceClasses(), &P->host, &P->ship, &P->oamHost, &kept);
+    F->hasObjs = sw != 0;
+    if (cmp) {
+      given.n = F->pieces.n;
+      for (int i = 0; i < given.n; i++) CtFramePieceResolve(&given.e[i], &F->pieces.e[i], F->hasObjs ? &F->objs : NULL);
+      CtBattlePiecesCmp(&made, &given, sw, kept, &P->host, &P->ship, &P->oamHost);
+    }
+  }
+  fieldPieceIdCheck(&F->pieces, F->hasObjs ? &F->objs : NULL, &fm->assets, fm->frameNo);
+  if (objOff) F->pieces.n = F->under = 0;
+}
 // The fight's part. Its page again: the one its lines were read from (fieldFightLinesFill) is older than the colours the
 // frame's own work wrote since.
 static void fieldFightFill(FieldMain* fm) {
@@ -331,13 +382,14 @@ static void fieldFightFill(FieldMain* fm) {
   P->before = fm->fight.phase && g_battleObjSaved && (P->oam ? P->oamHost.frames : h->frames) < CtBattleBootArmFrame(h);
   // (the field's last OAM and VRAM, which no NMI of the boot ships again -- but one CGRAM, the page every NMI ships:
   //  the field's C0/712E on ticks 1-2, the fight's CD/08B4 -> CF/E3C0 from tick 3, the arena's own colours)
-  P->boot = P->before && g_bootHave && !g_picUnseen;
-  if (P->boot) fieldFrameObjsFill(&P->bootObjs, fm->f.vm, g_bootOam, g_bootVram, h->fxCgram, 1);
+  const int boot = P->before && g_bootHave && !g_picUnseen;
+  if (boot) fieldFrameObjsFill(&P->figs.objs, fm->f.vm, g_bootOam, g_bootVram, h->fxCgram, 1);
   // (the sprites off the arena's lines: HDMA channel 4's record there is $BE8D, TM and TS -- no sprite shows on a frame with
   //  the OBJ bit off TM, unless the sub screen's reach the picture by the math. battle_sprite_zorder.md, "Off the screens".)
   const uint8_t* const m = P->page;
-  P->objOff = fm->fight.phase && h->frames > 0 && !CtBattleTailHdma() && !(m[BR_PPU_HDMA_TM] & 0x10)
+  const int objOff = fm->fight.phase && h->frames > 0 && !CtBattleTailHdma() && !(m[BR_PPU_HDMA_TM] & 0x10)
               && !((m[BR_PPU_HDMA_TM + 1] & 0x10) && (m[BR_PPU_HDMA_CGWSEL] & 0x02) && (m[BR_PPU_HDMA_CGWSEL + 1] & 0x27));
+  if (!g_picUnseen) fightFiguresFill(fm, boot, objOff);
 }
 
 void fieldFrameFill(FieldMain* fm, const CtFrameMap* map) {

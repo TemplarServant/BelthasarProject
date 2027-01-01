@@ -7,7 +7,7 @@
 #include "battle.h"
 #include "battle_oam_check.h"
 
-// The OBJ VRAM word `a` as the fight's sprites read it: the fight's image (battle_draw.c g_bObjVram, `obj`) below word
+// The OBJ VRAM word `a` as the fight's sprites read it: the fight's image (fight_obj_vram.c g_bObjVram, `obj`) below word
 // $1800, the field's image (the boot's sheet CC/E1B0 at $1800) above it.
 uint16_t CtBattleObjVramWord(const uint16_t* obj, int a);
 // The 4bpp colour index of OBJ name `n` (9 bits: the second table at word $1000), pixel (x, y) of its 8x8.

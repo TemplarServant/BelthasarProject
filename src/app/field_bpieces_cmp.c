@@ -30,7 +30,7 @@ int CtBattlePiecesCmpOn(void) {
 static const char* const kCls[CT_BPCLS_N] = { "none", "pc", "enemy", "dissolve", "icon", "fx", "popup", "shadow", "trail",
                                               "cloud", "bracket", "hand" };
 
-static void rgbOf(uint16_t w, uint8_t* o) {                // BGR555 -> RGB888 as the painter converts (battle_draw.c bpBegin)
+static void rgbOf(uint16_t w, uint8_t* o) {                // BGR555 -> RGB888 as the painter converts (fight_figures.c bpBegin)
   o[0] = (uint8_t)(((w & 31) << 3) | ((w & 31) >> 2));
   o[1] = (uint8_t)((((w >> 5) & 31) << 3) | (((w >> 5) & 31) >> 2));
   o[2] = (uint8_t)((((w >> 10) & 31) << 3) | (((w >> 10) & 31) >> 2));

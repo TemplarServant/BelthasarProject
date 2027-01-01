@@ -564,7 +564,7 @@ typedef struct CtBattleHost {
   uint8_t trailCmp[11], trailShown[11];
   int16_t trailXCmp[11][4], trailYCmp[11][4], trailXShown[11][4], trailYShown[11][4];
   CtFxPopup popups[CT_BATTLE_FX_POOL];
-  // --- Death dissolve (disasm/notes/battle_dissolve.md part 2; the dither, battle_draw.c battleDissolveMatrix): per enemy slot
+  // --- Death dissolve (disasm/notes/battle_dissolve.md part 2; the dither, fight_sprites_fx.c battleDissolveMatrix): per enemy slot
   //     (0..7, matching $AF02+slot) render-only state that lets a dead enemy's corpse keep drawing
   //     (pal1->pal4 recolor + the 8x8 ordered-dither clear) after the death bookkeeping
   //     ($AF02=FF + block+0x1D bit7, battleApplyDamage) delisted it. Targeting/AI/victory read only

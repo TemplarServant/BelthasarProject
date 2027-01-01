@@ -462,7 +462,7 @@ typedef struct CtFrameCaption {
   uint8_t bg3sc;            // BG3SC: the map's word address (bits 2-7) and its size (bit 0 wide, bit 1 high)
 } CtFrameCaption;
 
-// The fight's sprites: one piece per OAM entry, in the painter's order (back to front). The painter (battle_draw.c)
+// The fight's sprites: one piece per OAM entry, in the painter's order (back to front). The recorder (fight_figures.c)
 // records them with the pixels and colours it computed; the compose then publishes the shipped OAM as the fight's
 // CtFrameObjs (the entries; tilePx from the fight's OBJ VRAM image, pal from the shipped CGRAM's OBJ rows) and points
 // each piece at its entry there (src = CT_PIECE_SRC_OBJS, obj = the entry): its tiles, colours, palette, priority and

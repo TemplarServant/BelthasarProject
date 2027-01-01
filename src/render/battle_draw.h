@@ -10,11 +10,6 @@
 
 // ---- The drawers ----
 void CtBattleHudRender(uint8_t* fb, const uint8_t* mem, const uint8_t* vram);          // the HUD strip, from its VRAM image
-// The sprite painters RECORD their OAM entries into a piece list (frame.h CtFramePieces), which battle_pieces.c draws.
-void battleCombatantsRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHost* h);   // the ROM's OAM order (CF/E83F)
-void battleBracketRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHost* h);
-void battleTargetCursorRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHost* h);
-void battleFxCloudRender(CtFramePieces* fp, const CtBattleHost* h);
 void battleResultsRender(uint8_t* fb, const CtBattleHost* h, const uint8_t* font, const uint8_t* rom, long romLen);
 void battleMosaicApply(uint8_t* fb, int W, int vx, const uint8_t* above, uint8_t* pre, const uint8_t* size, const int16_t* src);
 void battleMosaicArenaRows(const uint8_t* band);
@@ -32,8 +27,6 @@ int ctAnimengSelfcheck(void);
 int ctEnemyStageSelfcheck(void);
 
 // ---- State the host sets or reads around the drawers ----
-extern const uint8_t* g_bFieldOam;      // the field's OAM the fight's picture draws under it (NULL: none this frame)
-extern int g_bNoPopups;                 // the defeat's hold draws no popup
 extern uint8_t g_bMosSize[CAMH];        // the flee mosaic per row (CtBattleLinesFill): block size, source row, on
 extern int16_t g_bMosSrc[CAMH];
 extern int g_bMosOn;

@@ -405,7 +405,7 @@ int CtBattleHitSet(CtBattleHost* h, int group, int primary, int* out, int cap) {
   return battleBuildHitSet(h, group, primary, out, cap);
 }
 // The target hand's actors, C1/1979's `$A62D` (battle_multitarget_cursor.md sec. 2), shared by the menu pass's rebuild
-// (battleMenuPassTail) and the renderer (battle_draw.c battleTargetCursorRender): a PC-side group (C1/1FF8) and a
+// (battleMenuPassTail) and the renderer (fight_figures.c battleTargetCursorRender): a PC-side group (C1/1FF8) and a
 // radius around a party member use the published $A62D; any other group the hit set (`$960C = 80`) or the cursor entry.
 int CtBattleTargetHandSet(CtBattleHost* h, const uint8_t* mem, int* set, int cap) {
   if (!h || !mem || !set || cap <= 0) return 0;

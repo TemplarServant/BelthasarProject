@@ -15,6 +15,7 @@
 #include "field_tilecopy.h"
 #include "host_text.h"
 #include "battle_draw.h"
+#include "fight_figures.h"
 #include "battle_pieces.h"
 #include "oam.h"
 #include "room_map.h"   // CtActorScreenCoords
@@ -71,12 +72,9 @@ static int battleShotAtCb(void* ctx0) {
     if (buf) {
       fieldFightPageFill(c->h, CtSceneMem7E(c->vm));
       const uint8_t* smem = g_fightPic.page; const CtBattleHost* const ph = &g_fightPic.host;
-      static CtFramePieces pcs; CtFramePiecesClear(&pcs);             // (the painter records, battle_pieces.c draws)
-      battleCombatantsRender(&pcs, smem, ph);       // the ROM's own OAM order (Y sort)
-      battleFxCloudRender(&pcs, ph);                                // a program's sprite cloud (CD/2BFC), OAM 4-19
-      battleBracketRender(&pcs, smem, ph);                          // active-PC selection bracket ($9609==0; ADD6)
-      battleTargetCursorRender(&pcs, smem, ph);                     // target hand if $9609==1 (replaces bracket, P5/A6.4)
-      CtFramePiecesDraw(&pcs, NULL, 0, pcs.n, buf);
+      static CtFightFigures figs;
+      CtFightFiguresMake(&figs, &(CtFightFiguresFrom){ smem, ph, smem, ph, NULL, CT_FIG_MENU, 0, 0 });
+      CtFramePiecesDraw(&figs.pieces, NULL, 0, figs.pieces.n, buf);
       // CT_BATTLESHOT_HUD: also composite the HUD strip (as the main compose), for the per-PC command-box queue gating
       // (ADDENDUM 3 sec. C) and the target-select layout. Opt-in, so the combatant-only shots stay HUD-free.
       if (getenv("CT_BATTLESHOT_HUD")) CtBattleHudRender(buf, smem, CtBattleStripVram(ph));

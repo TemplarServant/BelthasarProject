@@ -19,7 +19,7 @@ disasm/notes/battle_death_dissolve_order.md.
     python tools/roly_dissolve_cmp.py --oam
 
 The same kill with the fight's OBJ VRAM image on (the port's WRAM seed gets the battle state's VRAM, CT_SEED_VRAM), so
-the corpse is drawn from the OAM through the image, into which the NMI ships CD/3ED2's level packets (battle_draw.c
+the corpse is drawn from the OAM through the image, into which the NMI ships CD/3ED2's level packets (fight_obj_vram.c
 battleObjDissolveLevels): every frame from -2 to +45, the port's picture against the cartridge's around the corpse
 (80 x 80, exact to the colour conversion), and the pieces' source (CT_BATTLE_PIECES_SRCTRACE: the corpse's pieces from
 the OAM, those left the painter's, and those whose painter pixels differ from their entry's). battle_oam_build.md sec. 9.

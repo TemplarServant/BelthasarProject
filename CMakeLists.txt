@@ -197,6 +197,12 @@ set(CT_SRC_RENDER
 set(CT_SRC_RENDER_HOST
   src/render/battle_draw.c
   src/render/battle_pieces.c
+  src/render/fight_enemies.c
+  src/render/fight_figures.c
+  src/render/fight_members.c
+  src/render/fight_obj_vram.c
+  src/render/fight_pose_checks.c
+  src/render/fight_sprites_fx.c
   src/render/host_text.c
   src/render/map_layers.c
   src/render/map_verify.c

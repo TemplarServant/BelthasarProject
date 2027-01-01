@@ -27,7 +27,7 @@ typedef struct CtFightDrawList {
 // battle_pieces_cmp.h) and the place in it. The hand's and the bracket's are the menu's entries 0-3, which no build lays:
 // `at` is the entry.
 typedef struct CtFightKey { int8_t cmb; uint8_t slot, at; } CtFightKey;
-const CtFightKey* CtBattlePieceKeys(void);   // battle_draw.c: the recorded pieces', indexed like CtFramePieces.e
+const CtFightKey* CtBattlePieceKeys(void);   // fight_figures.c: the recorded pieces', indexed like CtFramePieces.e
 
 // The list of the image the last OAM-shipping NMI sent (battle_oam_check.h CtBattleOamShipped's).
 const CtFightDrawList* CtFightDraws(void);

@@ -6115,7 +6115,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest) {
   // ...and the always-front flags the same CF/E83A builds its draw list from (CF/E855 `LDA $A5C1,Y / STA $1D39,Y / BEQ`,
   // $A5C1 + object = $A5CD + cmb, after CF/E84A took the sort key from `$1D17,Y`, the foot the movers left this frame).
   // Ops 27/28 write them from the script, so the list sees a write one frame later, while it sorts the feet of its own
-  // frame: battle_draw.c battleObjOrder draws the live feet and these flags.
+  // frame: fight_figures.c battleObjOrder draws the live feet and these flags.
   if (!h->composeHeld) memcpy(h->frontCmp, h->mem + 0xA5CD, sizeof h->frontCmp);
   // ...and the presence bytes it gates each combatant on (CF/E845 `LDA $96E9,Y / BEQ`, Y = $0C + cmb: $96F5 + cmb): a
   // combatant the main loop makes present is in the list of the next frame's compose and on the picture after its

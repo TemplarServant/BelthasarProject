@@ -104,7 +104,7 @@ picture, and the top two at E4 (228), on no line. The port wrote FC as 252, belo
 missing. The same byte holds for every piece the fight draws: the target hand (C1/19D4), a cell and its shadow (CF/EAA5),
 a number (C1/5C16).
 
-* src/render/battle_draw.c `bpBegin`: the piece is placed once, at `Y - 256` when its byte reaches past line 255 back to line 0;
+* src/render/fight_figures.c `bpBegin`: the piece is placed once, at `Y - 256` when its byte reaches past line 255 back to line 0;
   `bpPix` moves its pixels with it. A picture taller than the 224 lines (a mod) shows lines above and below them, 76 and 41 at
   4:3, so there the sum's sign decides: below 0 the piece stays above, from 0 up it stays below, where the fighter is.
 * Measured: enemy C5 (tech 40) and 8E, 1800 frames each in gato_wait's arena, the technique leaves a character at

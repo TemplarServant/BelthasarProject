@@ -1,5 +1,5 @@
 // battle_pieces.c - the fight's sprite pieces drawn (docs/DECOUPLING_PLAN.md seam 2, P3; disasm/notes/battle_oam_build.md
-// sec. 6, 8). The painter (battle_draw.c) records one piece per OAM entry; a piece's pixels are its entry's in the
+// sec. 6, 8). The recorder (fight_figures.c) records one piece per OAM entry; a piece's pixels are its entry's in the
 // fight's CtFrameObjs (tilePx, pal, the entry's palette, priority and flips) or, for the classes the OAM path does not
 // draw, its own. This draws them as the blitters did: the same plot() calls in the same order, inside the same
 // battleObjCellBegin / End, with the same priority, palette and owner set around them -- so the picture and plot's

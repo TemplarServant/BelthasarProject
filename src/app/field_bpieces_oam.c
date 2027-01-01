@@ -1,7 +1,7 @@
 // field_bpieces_oam.c - the fight's sprite pieces from the OAM the NMI shipped, through the fight's OBJ VRAM image and
 // the shipped CGRAM (docs/DECOUPLING_PLAN.md "The battle's sprites", P3; disasm/notes/battle_oam_build.md sec. 8).
 //
-// The painter (battle_draw.c) records one piece per OAM entry, in the walk's order, with the OBJ priority context, the
+// The recorder (fight_figures.c) records one piece per OAM entry, in the walk's order, with the OBJ priority context, the
 // frames between's owner and the priority pass's SNAP / STAMP marks around it (frame.h CtFramePieces). The OAM the
 // port builds (battle_oam.c CtBattleOamBuild, the ROM's CE/F066 + CF/E83A on the compose's copy; battle.c keeps the
 // image the last OAM-shipping NMI sent, CtBattleOamShipped) lays the same entries. Here each recorded piece takes
@@ -15,11 +15,11 @@
 // A piece's entry is the one the fight's list names (fight_list.h: recorded by the builder as it lays the entries) for its
 // combatant, its kind and its place in the run. A piece the list does not name keeps the painter's pixels.
 //
-// A corpse's dissolve is the OAM's since the image takes CD/3ED2's level packets (battle_draw.c battleObjDissolveLevels):
+// A corpse's dissolve is the OAM's since the image takes CD/3ED2's level packets (fight_obj_vram.c battleObjDissolveLevels):
 // MEASURED, tools/roly_dissolve_cmp.py --oam, every picture -2..+45 the cartridge's (battle_oam_build.md sec. 9).
 // Left the painter's (battle_oam_build.md sec. 8; the status icon is the OAM's since object_list_above_oam.md sec. 8.2):
 //   * a combatant whose hurt flash the port raises itself (no parsed script, battle.c's fallback route): no OAM
-//     attribute carries it, the painter draws op 69's ROM row (battle_draw.c battleFlashPalFor(h, -1)).
+//     attribute carries it, the painter draws op 69's ROM row (fight_figures.c battleFlashPalFor(h, -1)).
 // A run-off's fade (h->palK, which the painter applies to an enemy's E4 record) is the OAM's too: the objslot service
 // writes the live page the NMI ships -- MEASURED, tools/battle_picture_seq_cmp.py forest-flee with the image seeded,
 // 301 of 301 pictures the cartridge's either way, the enemies' 1,176 pieces under the factor unchanged.
@@ -96,12 +96,12 @@ static int painterOnly(int cls, const CtBattleOamEnt* en, const CtBattleHost* h)
   if ((cls == CT_BPCLS_PC || cls == CT_BPCLS_ENEMY || cls == CT_BPCLS_TRAIL) && h && en && en->cmb < 11) {
     const int c = en->cmb;
     if (h->fxFlashPal >= 0 && !(h->fxScriptFlashMask & (1 << c)) && (c < 3 ? h->fxFlashPal == 5 + c : h->flashTarget == c))
-      return 1;                                            // (the port's own hurt flash: battle_draw.c battleFlashPalFor(h, -1))
+      return 1;                                            // (the port's own hurt flash: fight_figures.c battleFlashPalFor(h, -1))
   }
   return 0;
 }
 
-static void rgbOf(uint16_t w, uint8_t* o) {                // BGR555 -> RGB888 as the painter converts (battle_draw.c bpBegin)
+static void rgbOf(uint16_t w, uint8_t* o) {                // BGR555 -> RGB888 as the painter converts (fight_figures.c bpBegin)
   o[0] = (uint8_t)(((w & 31) << 3) | ((w & 31) >> 2));
   o[1] = (uint8_t)((((w >> 5) & 31) << 3) | (((w >> 5) & 31) >> 2));
   o[2] = (uint8_t)((((w >> 10) & 31) << 3) | (((w >> 10) & 31) >> 2));
