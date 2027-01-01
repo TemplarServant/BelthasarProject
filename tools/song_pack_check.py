@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""A pack's songs in the game (src/mods/soundpack.c, src/sound/keep_music.c) -- a check.
+"""A pack's songs and sound effects in the game (src/mods/soundpack.c, src/sound/keep_music.c) -- a check.
 
-    python tools/song_pack_check.py [files|game]
+    python tools/song_pack_check.py [files|game|effects]
 
 `files`: WAV files a pack may hold, each made here and looked at by `Belthasar --pack-check`: the kinds that are good, the ones refused
 with their reason, and a pack that holds songs and nothing else (no pack.ini).
@@ -9,6 +9,7 @@ with their reason, and a pack that holds songs and nothing else (no pack.ini).
 kind of sample the tone has to come out at its pitch and loudness with nothing beside it (the noise, in dB under the tone), through the
 loop as well; a tone no console sample can carry has to be gone; and the game's pictures and its own sound machine stay those of a run
 without the pack.
+`effects`: the game's own effects written out and read back as a pack's (`ct.exe --keepmusic effectfiles`, in a folder that goes away).
 """
 import array
 import math
@@ -77,12 +78,38 @@ def files():
             f.write(whole[:len(whole) // 2])
         with open(os.path.join(m, 'notes.txt'), 'w') as f:
             f.write('mine')
+        for name in ('field', 'battle'):
+            os.makedirs(os.path.join(d, 'pack', 'sfx', name))
+        fx = lambda name: os.path.join(d, 'pack', 'sfx', *name.split('/'))
+        wav(fx('field/000.wav'), 44100, t[:200])              # an effect may be this short, and its loop
+        wav(fx('field/255.wav'), 22050, t[:4410], '8', 1, loop=(100, 199))
+        wav(fx('battle/000.wav'), 96000, t, 'f32')
+        wav(fx('field/256.wav'), 44100, t)
+        wav(fx('field/001.once.wav'), 44100, t)
+        wav(fx('battle/002.wav'), 44100, t[:10])
+        wav(fx('battle/003.wav'), 44100, t, loop=(4410, 44100))
+        wav(fx('battle/004.wav'), 8000, [0] * 480000, '8', 1)
         r = subprocess.run([EXE, '--pack-check', os.path.join(d, 'pack')], cwd=ROOT, capture_output=True, text=True, errors='replace')
         for line in sorted((r.stdout + r.stderr).replace(d + os.sep, '').splitlines()):
             if line.startswith(('sound pack', 'art pack')):
                 print('song-pack: files: ' + line)
         print('song-pack: files: exit %d' % r.returncode)
     return 0
+
+
+def effects():
+    with tempfile.TemporaryDirectory() as d:
+        env = dict(os.environ, CT_AUDIO_SPC='machine', CT_ART_PACK=os.path.join(d, 'pack'))
+        ct = [os.path.join(ROOT, 'build', 'ct.exe'), '--keepmusic']
+        rc = subprocess.run(ct + ['effectfiles', 'save=90'], cwd=ROOT, env=env).returncode
+        for i, (rate, hz, kind) in enumerate(((44100, 1000, '16'), (96000, 3000, 'f32'), (22050, 1000, '24'))):
+            pack = os.path.join(d, 'tone%d' % i)               # a loop of a fifth of a second, whole periods, after a silence
+            os.makedirs(os.path.join(pack, 'sfx', 'field'))
+            at = rate // 5
+            wav(os.path.join(pack, 'sfx', 'field', '007.wav'), rate, [0.0] * at + tone(rate, hz, rate // 2)[at:], kind, loop=(at, at + rate // 5 - 1))
+            print('keepmusic: effect tone: %d Hz at %d' % (hz, rate), flush=True)
+            rc |= subprocess.run(ct + ['effecttone', '7', str(hz)], cwd=ROOT, env=dict(env, CT_ART_PACK=pack)).returncode
+        return rc
 
 
 def run(d, name, pack):
@@ -145,4 +172,4 @@ def game():
 
 
 if __name__ == '__main__':
-    sys.exit((files() if 'files' in sys.argv else 0) | (game() if 'game' in sys.argv else 0))
+    sys.exit((files() if 'files' in sys.argv else 0) | (effects() if 'effects' in sys.argv else 0) | (game() if 'game' in sys.argv else 0))

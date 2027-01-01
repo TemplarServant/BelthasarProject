@@ -11,6 +11,10 @@
 //
 // A pack's songs (SndKeepSetFiles) are heard in place of that second machine's sound: it goes on playing the song unheard, and
 // says when the song starts, stops, is kept aside for a fight and goes on, how far it has faded, and the pause.
+//
+// A pack's effects are heard in place of the first machine's voices that play them, which go on unheard. The file starts on
+// the sample the effect does, goes on to its end, and is cut where the game cuts: another effect on those voices, a stop, a song.
+// A file with a loop goes round while the effect has its voices. It takes the effect's pan, fade, speed and pause.
 #ifndef CT_SOUND_KEEP_MUSIC_H
 #define CT_SOUND_KEEP_MUSIC_H
 
@@ -31,6 +35,8 @@ void SndKeepHold(SndKeep* k, int on);                 // m is about to hold an u
 int  SndKeepRun(SndKeep* k);                          // after m ran: the song caught up and the sound given out. 0: it fell
                                                       //   out of step (free it and start again)
 void SndKeepNewest(const SndKeep* k, int16_t* out, int n);   // the newest n samples given out (SndMachineNewest's twin)
+// Which of the two sets of effects the sound RAM holds: 1 the fights'. Asked when an effect of a pack's may start.
+void SndKeepSetWhich(SndKeep* k, int (*battle)(void* ctx, const uint8_t* aram), void* ctx);
 // The files of a pack's songs, or NULL. `voices`: 0 = the mod is on for the files alone, and a song with no file is heard as
 // the console has it. `was`: where the songs were in a mod that ended (SndKeepSongs), or NULL: a song under way begins anew.
 typedef struct SndKeepSong {

@@ -14,6 +14,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - A pack can hold songs: WAV files played in place of the game's music, looping, fading and pausing as the game's do and going on after
   a fight from where it cut them. The options' *Art pack* is now called *Pack* and says the number of the song playing. The guide is
   docs/ART_PACKS.md.
+- A pack can hold sound effects too: a WAV file for each of the game's 379, outside the fights and in them. *Export the sound effects*, in
+  the options, writes the game's own to start from, with a list.
 
 ### Audio
 - With *The music keeps its voices* on, the music could lose a few notes when the game asked again for the song already playing.

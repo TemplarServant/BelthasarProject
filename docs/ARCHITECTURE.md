@@ -202,6 +202,7 @@ says beside the name what it does and where the cartridge keeps it.
 | File | Role |
 |---|---|
 | `audio.c` | The sound system: the bank `$C7` driver upload, the song loader, the command channel, and pricing of each transfer on SPC time. It drives the sound machine in C (`sound/`); `CT_AUDIO_SPC=ref` runs the vendored SPC700/DSP instead. |
+| `effect_takes.c` | Each of the game's sound effects played alone, from its first sample to its last, for who writes them out. |
 | `sound/*.c` | The sound processor in C: `driver.c` (the SPC700 program, routine by routine), `machine.c` (its clock, timers, ports and S-DSP), `mixer.c` (the S-DSP, sample-exact against `snes/dsp.c`), `timing.c` (the cost table's asset), `coro.c`; `keep_music.c`, a mod: the song on a machine of its own, so that a sound effect takes no voice from it; the references and tests `lockstep.c`, `fuzz.c`, `keep_check.c`, `mixer_replay.c`, `mixer_dsp.c`, `timing_build.c`. |
 
 ### `src/mods`: the player's options that go past the cartridge
@@ -211,8 +212,10 @@ says beside the name what it does and where the cartridge keeps it.
 | `title_intro_mods.c` | The title sequence's picture at the host's options (wider, sharper, frames between: `CtTitleIntroRenderEx`). A mod, outside the ROM mandate; compiled as part of `title_pic.c`, whose static compositor it draws with. |
 | `motion.c` | Mods: what each pixel of the picture moves with (its owner), and the redraw at a higher internal scale or between two frames. |
 | `hdraster.c` | Mods: a field figure drawn from other art than its tiles, on the enlarged picture: the player's art pack or one of three test sources, what shows at each pixel, the frame without those figures for the frames between, the census (docs/DECOUPLING_PLAN.md, P6). |
+| `artfile.c` | Mods: the files of a pack's folder: the one place that opens, lists and writes them. |
 | `artpack.c` | Mods: the art packs, folders of pictures shown in place of the game's own: the packs there are, the pictures of the one that is on, and the export of the game's art as a pack ([ART_PACKS.md](ART_PACKS.md)). |
-| `soundpack.c` | Mods: a pack's songs, WAV files heard in place of the game's own: found, read as they play and brought to the sound processor's rate ([ART_PACKS.md](ART_PACKS.md)). |
+| `soundpack.c` | Mods: a pack's songs and sound effects, WAV files heard in place of the game's own: found, read as they play and brought to the sound processor's rate ([ART_PACKS.md](ART_PACKS.md)). |
+| `effects_export.c` | Mods: the game's own sound effects written out as a pack's. |
 | `artmap.c` | Mods: the art packs' part for the scenery: a sheet a graphics packet, read, checked and exported, with the lists of the locations and palette rows that use each ([ART_PACKS.md](ART_PACKS.md)). |
 | `maphd.c` | Mods: the scenery of an art pack on the enlarged picture, where the frame still shows the map; the layers' rows for the frames between. |
 | `png.c` | The art packs' pictures: PNG files read, those of up to 16 colours written, with no library. |

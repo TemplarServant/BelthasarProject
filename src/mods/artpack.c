@@ -10,14 +10,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#include <direct.h>
-#else
-#include <dirent.h>
-#include <sys/stat.h>
-#endif
 
 enum { ART_SHEETS = 1024, ART_PATH = 1024, ART_FILE = ART_PATH + 64,   // (ART_FILE: a file of the folder)
        ART_BYTES = 256 << 20 };                            // the pictures kept at most
@@ -30,63 +22,6 @@ static struct {
   size_t bytes;
 } s_pack;
 
-// ---- Files and folders ----
-// A pack may come from anywhere: only regular files are opened, and as much of them is read as they can need. The names are
-// UTF-8; Windows takes them as UTF-16 (a command line's may be in the system's code page).
-typedef void (*FolderEach)(void* to, const char* name);
-#ifdef _WIN32
-static const wchar_t* wide(const char* path, wchar_t* w) {
-  if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, w, ART_FILE) && !MultiByteToWideChar(CP_ACP, 0, path, -1, w, ART_FILE)) w[0] = 0;
-  return w;
-}
-static int pathIs(const char* path, int folder) {
-  wchar_t w[ART_FILE]; const DWORD a = GetFileAttributesW(wide(path, w));
-  return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY) == !folder;
-}
-static FILE* fileOpen(const char* path) { wchar_t w[ART_FILE]; return pathIs(path, 0) ? _wfopen(wide(path, w), L"rb") : NULL; }
-static FILE* fileNew(const char* path) {                   // a file that is not there yet: whatever has its name stays
-  wchar_t w[ART_FILE];
-  return GetFileAttributesW(wide(path, w)) != INVALID_FILE_ATTRIBUTES ? NULL : _wfopen(w, L"wb");
-}
-static void fileGone(const char* path) { wchar_t w[ART_FILE]; _wremove(wide(path, w)); }
-static void folderMakeOne(const char* path) { wchar_t w[ART_FILE]; _wmkdir(wide(path, w)); }
-static void folderEach(const char* path, FolderEach each, void* to) {
-  char all[ART_FILE], name[ART_PATH]; wchar_t w[ART_FILE]; WIN32_FIND_DATAW fd;
-  snprintf(all, sizeof all, "%s/*", path);
-  const HANDLE h = FindFirstFileW(wide(all, w), &fd);
-  for (int more = h != INVALID_HANDLE_VALUE; more; more = FindNextFileW(h, &fd))
-    if (WideCharToMultiByte(CP_UTF8, 0, fd.cFileName, -1, name, sizeof name, NULL, NULL)) each(to, name);
-  if (h != INVALID_HANDLE_VALUE) FindClose(h);
-}
-#else
-static int pathIs(const char* path, int folder) {
-  struct stat st;
-  return !stat(path, &st) && (folder ? S_ISDIR(st.st_mode) : S_ISREG(st.st_mode));
-}
-static FILE* fileOpen(const char* path) { return pathIs(path, 0) ? fopen(path, "rb") : NULL; }
-static FILE* fileNew(const char* path) { return fopen(path, "wbx"); }   // a file that is not there yet: whatever has its name stays
-static void fileGone(const char* path) { remove(path); }
-static void folderMakeOne(const char* path) { mkdir(path, 0777); }
-static void folderEach(const char* path, FolderEach each, void* to) {
-  DIR* d = opendir(path);
-  for (const struct dirent* e; d && (e = readdir(d));) each(to, e->d_name);
-  if (d) closedir(d);
-}
-#endif
-static int folderMake(const char* path) {                  // ...with the ones above it
-  char p[ART_FILE];
-  snprintf(p, sizeof p, "%s", path);
-  for (char* c = p; *c; c++) {
-    if ((*c != '/' && *c != '\\') || c == p) continue;
-    const char was = *c;
-    *c = 0;
-    if (!pathIs(p, 1)) folderMakeOne(p);
-    *c = was;
-  }
-  if (!pathIs(path, 1)) folderMakeOne(path);
-  return pathIs(path, 1);
-}
-
 // ---- A pack ----
 static int lower(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
 static int scaleOf(const char* line) {                     // a line `scale = <n>`: n; any other 0
@@ -97,16 +32,16 @@ static int scaleOf(const char* line) {                     // a line `scale = <n
   const int v = *line == '=' ? atoi(line + 1) : 0;
   return v >= 1 && v <= 4 ? v : 0;
 }
-static int folderHas(const char* folder, const char* part) { char p[ART_FILE]; snprintf(p, sizeof p, "%s/%s", folder, part); return pathIs(p, 1); }
+static int folderHas(const char* folder, const char* part) { char p[ART_FILE]; snprintf(p, sizeof p, "%s/%s", folder, part); return ctArtPathIs(p, 1); }
 // The pack's scale from its pack.ini, or 0 and why the folder is none. A pack with no pictures needs no scale, nor the file:
 // 0, and `why` NULL.
 static int folderPackScale(const char* folder, const char** why) {
   char path[ART_FILE], ini[4096]; int scale = 0;
   *why = "it is not a folder";
-  if (!pathIs(folder, 1)) return 0;
+  if (!ctArtPathIs(folder, 1)) return 0;
   snprintf(path, sizeof path, "%s/pack.ini", folder);
-  FILE* f = fileOpen(path);
-  const int soundOnly = folderHas(folder, "music") && !folderHas(folder, "field") && !folderHas(folder, "map");
+  FILE* f = ctArtOpen(path);
+  const int soundOnly = (folderHas(folder, "music") || folderHas(folder, "sfx")) && !folderHas(folder, "field") && !folderHas(folder, "map");
   *why = soundOnly ? NULL : "it has no pack.ini";
   if (!f) return 0;
   ini[fread(ini, 1, sizeof ini - 1, f)] = 0;
@@ -132,7 +67,7 @@ static void listAdd(void* to, const char* name) {
   if (!why && s_list.n == s_list.max) why = "the list is full";
   if (!why) { snprintf(s_list.names[s_list.n++], CT_ART_NAME, "%s", name); return; }
   snprintf(path, sizeof path, "packs/%.255s", name);
-  const int folder = pathIs(path, 1);                      // (a folder says more than the archive it came in)
+  const int folder = ctArtPathIs(path, 1);                      // (a folder says more than the archive it came in)
   if (!s_list.out++ || (folder && !s_list.folder)) {
     s_list.folder = folder; snprintf(s_list.note, sizeof s_list.note, "packs/%.80s is not listed: %s.", name, why);
   }
@@ -140,7 +75,7 @@ static void listAdd(void* to, const char* name) {
 static int nameCmp(const void* a, const void* b) { return strcmp((const char*)a, (const char*)b); }
 int CtArtPackList(char names[][CT_ART_NAME], int max, char* note, size_t noteN) {
   memset(&s_list, 0, sizeof s_list); s_list.names = names; s_list.max = max;
-  folderEach("packs", listAdd, NULL);
+  ctArtFolderEach("packs", listAdd, NULL);
   qsort(names, (size_t)s_list.n, CT_ART_NAME, nameCmp);
   if (s_list.out > 1) snprintf(note, noteN, "%s And %d more.", s_list.note, s_list.out - 1);
   else snprintf(note, noteN, "%s", s_list.note);
@@ -194,7 +129,7 @@ static ArtSheet* packSheet(int sheet) {
   if (!s->known) {
     char path[ART_FILE];
     snprintf(path, sizeof path, "%s/field/%03d", s_pack.folder, sheet);
-    s->known = 1; s->has = pathIs(path, 1);
+    s->known = 1; s->has = ctArtPathIs(path, 1);
   }
   return s->has ? s : NULL;
 }
@@ -292,7 +227,7 @@ const CtArt* CtArtFrame(int sheet, int frame, const uint8_t* blob, uint32_t len)
   s->asked[frame] = 1;
   char path[ART_FILE], why[96];
   snprintf(path, sizeof path, "%s/field/%03d/%03d.png", s_pack.folder, sheet, frame);
-  FILE* f = fileOpen(path);
+  FILE* f = ctArtOpen(path);
   if (!f) return NULL;
   s->frame[frame] = artRead(f, s_pack.scale, frame, blob, len, why, sizeof why);
   fclose(f);
@@ -389,12 +324,12 @@ static int packIni(const char* folder, int scale) {        // the scale of the p
   if (has && scale && has != scale) { fprintf(stderr, "art pack: %s is a pack at %dx: export at that scale, or to another folder\n", folder, has); return 0; }
   if (has) return has;
   snprintf(path, sizeof path, "%s/pack.ini", folder);
-  if (pathIs(path, 0)) { fprintf(stderr, "art pack: %s: %s\n", folder, why ? why : "its pack.ini has no line scale=1, 2, 3 or 4, which pictures need"); return 0; }
-  FILE* f = folderMake(folder) ? fileNew(path) : NULL;
+  if (ctArtPathIs(path, 0)) { fprintf(stderr, "art pack: %s: %s\n", folder, why ? why : "its pack.ini has no line scale=1, 2, 3 or 4, which pictures need"); return 0; }
+  FILE* f = ctArtFolderMake(folder) ? ctArtNew(path) : NULL;
   int ok = f && fprintf(f, "; an art pack for Belthasar: docs/ART_PACKS.md\nscale=%d\n", scale ? scale : 4) > 0;
   if (f && fclose(f)) ok = 0;
   if (!ok) fprintf(stderr, "art pack: cannot write %s\n", path);
-  if (f && !ok) fileGone(path);
+  if (f && !ok) ctArtGone(path);
   return !ok ? 0 : scale ? scale : 4;
 }
 int CtArtExport(const char* folder, int lo, int hi, int scale, int* kept) {
@@ -409,21 +344,21 @@ int CtArtExport(const char* folder, int lo, int hi, int scale, int* kept) {
     uint8_t has[256];
     if (!ctSheetFrames(blob, len) || !framesHas(&a, s, blob, len, has)) continue;
     snprintf(path, sizeof path, "%s/field/%03d", folder, s);
-    ok = folderMake(path);
+    ok = ctArtFolderMake(path);
     for (int f = 0; ok && f < 256; f++) {
       if (!has[f]) continue;
       int box[4]; uint8_t at[CT_SHEET_UNITS][2];
       const int units = ctSheetFrameBox(blob, len, f, box, at), w = box[2] * scale;
       if (!units) continue;
       snprintf(path, sizeof path, "%s/field/%03d/%03d.png", folder, s, f);
-      if (pathIs(path, 0)) { ++*kept; continue; }          // (it may be someone's work)
+      if (ctArtPathIs(path, 0)) { ++*kept; continue; }          // (it may be someone's work)
       boxPixels(blob, len, f, units, at, box[2]);
       for (int y = 0; y < box[3] * scale; y++)
         for (int x = 0; x < w; x++) big[y * w + x] = s_box[y / scale * box[2] + x / scale];
-      FILE* out = fileNew(path);
+      FILE* out = ctArtNew(path);
       ok = out && CtPngWrite(out, w, box[3] * scale, big, blob + 4);
       if (out && fclose(out)) ok = 0;
-      if (out && !ok) fileGone(path);                      // (a cut one would stay: an export leaves what is there)
+      if (out && !ok) ctArtGone(path);                      // (a cut one would stay: an export leaves what is there)
       n += ok;
     }
     if (!ok) fprintf(stderr, "art pack: cannot write %s\n", path);
@@ -451,7 +386,7 @@ static void checkSheet(void* to, const char* name) {       // an entry of field/
   CtAssets* a = (CtAssets*)to; char path[ART_FILE]; uint32_t len = 0;
   if (name[0] == '.') return;
   snprintf(path, sizeof path, "%.1000s/field/%.60s", s_pack.folder, name);
-  const int folder = pathIs(path, 1), sheet = threeDigits(name) >= 0 && !name[3] ? threeDigits(name) : -1;
+  const int folder = ctArtPathIs(path, 1), sheet = threeDigits(name) >= 0 && !name[3] ? threeDigits(name) : -1;
   const uint8_t* blob = sheet < 0 ? NULL : CtAssetGet(a, CT_ASSET_SPRITE, (uint32_t)sheet, &len);
   if (folder ? !ctSheetFrames(blob, len) : endsPng(name)) checkOdd(-1, name);
 }
@@ -459,7 +394,7 @@ static void checkFrame(void* to, const char* name) {       // an entry of field/
   char path[ART_FILE]; const int sheet = *(const int*)to, frame = threeDigits(name);
   if (name[0] == '.' || !endsPng(name)) return;
   snprintf(path, sizeof path, "%s/field/%03d/%03d.png", s_pack.folder, sheet, frame < 0 ? 0 : frame);
-  if (frame < 0 || frame > 255 || strlen(name) != 7 || !pathIs(path, 0)) checkOdd(sheet, name);
+  if (frame < 0 || frame > 255 || strlen(name) != 7 || !ctArtPathIs(path, 0)) checkOdd(sheet, name);
 }
 static void checkPaint(int sheet, int frame, const CtArt* a, const uint8_t* blob, uint32_t len) {
   int box[4], n = 0; uint8_t at[CT_SHEET_UNITS][2]; const int k = s_pack.scale;
@@ -478,7 +413,7 @@ static void checkNone(int sheet, const uint8_t has[256]) {
   for (int f = 0; f < 256; f++) {
     if (has[f]) { last = f; continue; }
     snprintf(path, sizeof path, "%s/field/%03d/%03d.png", s_pack.folder, sheet, f);
-    if (!pathIs(path, 0)) continue;
+    if (!ctArtPathIs(path, 0)) continue;
     if (!n++) lo = f;
     hi = f;
   }
@@ -492,12 +427,12 @@ int CtArtCheck(const char* folder) {
   memset(&s_check, 0, sizeof s_check);
   packOpen(folder);
   snprintf(path, sizeof path, "%s/field", folder);
-  if (s_pack.scale) folderEach(path, checkSheet, &a);
+  if (s_pack.scale) ctArtFolderEach(path, checkSheet, &a);
   for (int s = 0; s < ART_SHEETS && s_pack.scale; s++) {
     uint32_t len = 0; const uint8_t* blob = CtArtPackHas(s) ? CtAssetGet(&a, CT_ASSET_SPRITE, (uint32_t)s, &len) : NULL;
     if (!ctSheetFrames(blob, len)) continue;                // (checkSheet named it)
     snprintf(path, sizeof path, "%s/field/%03d", folder, s);
-    folderEach(path, checkFrame, &s);
+    ctArtFolderEach(path, checkFrame, &s);
     uint8_t has[256];
     framesHas(&a, s, blob, len, has);
     checkNone(s, has);
@@ -515,12 +450,6 @@ int CtArtCheck(const char* folder) {
 }
 
 // ---- For the map's part (artfile.h) ----
-int ctArtPathIs(const char* path, int folder) { return pathIs(path, folder); }
-FILE* ctArtOpen(const char* path) { return fileOpen(path); }
-FILE* ctArtNew(const char* path) { return fileNew(path); }
-void ctArtGone(const char* path) { fileGone(path); }
-int ctArtFolderMake(const char* path) { return folderMake(path); }
-void ctArtFolderEach(const char* path, void (*each)(void* to, const char* name), void* to) { folderEach(path, each, to); }
 int ctArtIni(const char* folder, int scale) { return packIni(folder, scale); }
 int ctArtScaleOf(const char* folder) { const char* why; return folderPackScale(folder, &why); }
 const char* ctArtFolder(void) { return s_pack.folder; }

@@ -36158,7 +36158,7 @@
         },
         {
           "file": "src/mods/artpack.c",
-          "find": "      if (pathIs(path, 0)) { ++*kept; continue; }",
+          "find": "      if (ctArtPathIs(path, 0)) { ++*kept; continue; }",
           "replace": "      if (0) { ++*kept; continue; }",
           "why": "An export leaves the pictures that are there: they may be an artist's."
         },
@@ -36169,7 +36169,7 @@
           "why": "An export at another scale would make every picture of the pack a refused one."
         },
         {
-          "file": "src/mods/artpack.c",
+          "file": "src/mods/artfile.c",
           "find": "S_ISDIR(st.st_mode) : S_ISREG(st.st_mode)",
           "replace": "S_ISDIR(st.st_mode) : 1",
           "why": "Only a regular file is opened: a pipe named pack.ini would stop the game for good.",
@@ -36200,7 +36200,7 @@
           "why": "A picture with soft edges is not one of places: a place is there or it is not."
         },
         {
-          "file": "src/mods/artpack.c",
+          "file": "src/mods/artfile.c",
           "find": "fopen(path, \"wbx\")",
           "replace": "fopen(path, \"wb\")",
           "why": "An export makes new files only: a pipe in the place of one would stop the game for good.",
@@ -61891,7 +61891,7 @@
         },
         {
           "file": "src/sound/keep_music.c",
-          "find": "if (k->s.owner & mx->voiceMask & bit)",
+          "find": "if (k->s.owner & ~k->s.unheard & mx->voiceMask & bit)",
           "replace": "if (SndDrvEffectVoices(&k->m->d) & mx->voiceMask & bit) /* MUT */",
           "why": "a voice's sound belongs to who keyed it, not to who owns the voice now: an effect's release is cut"
         },
@@ -62413,12 +62413,17 @@
         "song-pack: files: sound pack: music/005.wav refused: its rate is not between 8 and 192 kHz",
         "song-pack: files: sound pack: music/006.wav refused: it is shorter than a tenth of a second",
         "song-pack: files: sound pack: music/010.wav refused: not a WAV file",
-        "song-pack: files: sound pack: music/011.ogg refused: songs are WAV files: save it as one",
+        "song-pack: files: sound pack: music/011.ogg refused: songs and effects are WAV files: save it as one",
         "song-pack: files: sound pack: music/012.wav refused: a compressed or unusual WAV: save it as 16-bit PCM",
         "song-pack: files: sound pack: music/013.wav refused: it has more than two channels",
         "song-pack: files: sound pack: music/083.wav refused: the game has songs 000 to 082",
         "song-pack: files: sound pack: music/7.wav refused: the game never looks for it: a song's file is three digits and .wav, or .once.wav",
-        "song-pack: files: sound pack: pack: 5 songs good, 10 refused",
+        "song-pack: files: sound pack: pack: 5 songs and 3 effects good, 15 refused",
+        "song-pack: files: sound pack: sfx/battle/002.wav refused: it has no sound",
+        "song-pack: files: sound pack: sfx/battle/003.wav refused: its loop does not fit it",
+        "song-pack: files: sound pack: sfx/battle/004.wav refused: it is longer than a minute",
+        "song-pack: files: sound pack: sfx/field/001.once.wav refused: the game never looks for it: an effect's file is three digits and .wav",
+        "song-pack: files: sound pack: sfx/field/256.wav refused: the game has effects 000 to 255",
         "song-pack: files: sound pack: song 000: 1.0 seconds, 44100 Hz, loops whole",
         "song-pack: files: sound pack: song 001: 5.5 seconds, 8000 Hz, loops whole",
         "song-pack: files: sound pack: song 002: 0.2 seconds, 192000 Hz, played once",
@@ -62430,12 +62435,12 @@
         "^song-pack: "
       ],
       "timeout_s": 60,
-      "notes": "The WAV files a pack may hold, by --pack-check: the kinds that play, the ones refused with the reason a player reads, and a pack of songs alone, which needs no pack.ini. 2027-01-01.",
+      "notes": "The WAV files a pack may hold, by --pack-check: the kinds that play, the ones refused with the reason a player reads, and a pack of songs alone, which needs no pack.ini; the effects' files beside them. 2027-01-01.",
       "mutations": [
         {
           "file": "src/mods/soundpack.c",
-          "find": "from > to || to >= w->frames || to - from < LOOP_MIN",
-          "replace": "from > to || to - from < LOOP_MIN",
+          "find": "from > to || to >= w->frames || to - from < (effect ? EFFECT_MIN : LOOP_MIN)",
+          "replace": "from > to || to - from < (effect ? EFFECT_MIN : LOOP_MIN)",
           "why": "a loop past the file's end is taken"
         },
         {
@@ -62497,6 +62502,93 @@
           "find": "w->loopFrom = from; w->loopTo = to + 1;",
           "replace": "w->loopFrom = from; w->loopTo = to - 40;",
           "why": "the loop's end is not where the file says"
+        }
+      ]
+    },
+    {
+      "name": "effects-pack-sounds-as-the-game",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/song_pack_check.py",
+        "effects"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/song_pack_check.py"
+      ],
+      "expect": [
+        "keepmusic: effect files: 379 written, the song under way the same",
+        "keepmusic: effect files: the field's: 179 effects, 179 their files sample for sample, 179 the game's own, 4 without a sound",
+        "keepmusic: effect files: the fights': 200 effects, 200 their files sample for sample, 200 the game's own, 1 without a sound",
+        "keepmusic: effect files: starts at the left: heard, as the game's",
+        "keepmusic: effect files: another group stops: heard, as the game's",
+        "keepmusic: effect files: paused: silent, as the game's",
+        "keepmusic: effect files: goes on: heard, as the game's",
+        "keepmusic: effect files: half as loud: heard, as the game's",
+        "keepmusic: effect files: loud again: heard, as the game's",
+        "keepmusic: effect files: stopped: silent, as the game's",
+        "keepmusic: effect files: again: heard, as the game's",
+        "keepmusic: effect files: an effect that is none: silent, as the game's",
+        "keepmusic: effect files: on the other voices: heard, as the game's",
+        "keepmusic: effect files: a song starts: silent, as the game's",
+        "keepmusic: effect files: 385 effects over a song, 768 savestates, the game's sound machine identical",
+        "keepmusic: effect tone: 1000 Hz at 44100",
+        "keepmusic: effect tone: at its speed: 100% loud, noise under -70 dB, goes round",
+        "keepmusic: effect tone: half as fast again: 100% loud, noise under -70 dB, goes round",
+        "keepmusic: effect tone: after the game's effect: the file to its end",
+        "keepmusic: effect tone: 3000 Hz at 96000",
+        "keepmusic: effect tone: 1000 Hz at 22050"
+      ],
+      "pin": [
+        "^keepmusic: effect"
+      ],
+      "timeout_s": 400,
+      "notes": "The game's 379 sound effects, both sets, exported in the middle of a song that does not notice, and read back as a pack's: each comes out its file sample for sample and as loud as the game's own all along; the stops, fades, pause, pan and a song's start do to it what they do to the game's; random effects over a song with savestates leave the game's sound machine as it is beside one with no pack; and a tone in files of other rates, whose loop goes round while the effect lasts and is over after it. 2027-01-01.",
+      "mutations": [
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "    if (k->s.owner & ~k->s.unheard & mx->voiceMask & bit) {",
+          "replace": "    if (k->s.owner & mx->voiceMask & bit) {",
+          "why": "the game's own effect is heard under the file"
+        },
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "  if (!(now.voices & e->took)) e->at.loop = 0;",
+          "replace": "  if (0) e->at.loop = 0;",
+          "why": "a file with a loop goes on after the effect it stands for"
+        },
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "  const int pan[2] = { now.mono ? 127 : 255 - e->pan, now.mono ? 128 : e->pan };",
+          "replace": "  const int pan[2] = { now.mono ? 127 : e->pan, now.mono ? 128 : 255 - e->pan };",
+          "why": "left and right change places"
+        },
+        {
+          "file": "src/sound/driver.c",
+          "find": "static void stopSfxA(SndDrv* d) {\n  tellMusic(d, 'a');",
+          "replace": "static void stopSfxA(SndDrv* d) {",
+          "why": "a stop does not reach the file"
+        },
+        {
+          "file": "src/audio/audio.c",
+          "find": "return b && n >= 0x400 && !memcmp(aram + 0x2F00, b, 0x400);",
+          "replace": "return 0;",
+          "why": "a fight's effects take the field's files"
+        },
+        {
+          "file": "src/mods/soundpack.c",
+          "find": "else if (at->again && x < (int64_t)w->loopFrom) x = w->loopTo - 1 - (w->loopFrom - 1 - x) % loop;",
+          "replace": "",
+          "why": "the samples before a loop are not those of its end"
+        },
+        {
+          "file": "src/audio/effect_takes.c",
+          "find": "    post(t, 0x70, (uint8_t)set, 0);",
+          "replace": "    post(t, 0x70, 0, 0);",
+          "why": "the fights' files hold the field's effects"
         }
       ]
     },
@@ -79372,8 +79464,8 @@
         },
         {
           "file": "src/mods/artpack.c",
-          "find": "  if (has) return has;\n  snprintf(path, sizeof path, \"%s/pack.ini\", folder);\n  if (pathIs(path, 0)) {",
-          "replace": "  snprintf(path, sizeof path, \"%s/pack.ini\", folder);\n  if (!has && pathIs(path, 0)) {",
+          "find": "  if (has) return has;\n  snprintf(path, sizeof path, \"%s/pack.ini\", folder);\n  if (ctArtPathIs(path, 0)) {",
+          "replace": "  snprintf(path, sizeof path, \"%s/pack.ini\", folder);\n  if (!has && ctArtPathIs(path, 0)) {",
           "why": "...and leaves its pack.ini."
         }
       ]

@@ -1,10 +1,10 @@
 # Packs
 
-A pack is a folder of pictures and songs that Belthasar shows and plays in place of the game's own. It is a mod: with no pack chosen
+A pack is a folder of pictures, songs and sound effects that Belthasar shows and plays in place of the game's own. It is a mod: with no pack chosen
 nothing of it runs, and the game itself does not change with one. Today a pack can hold the **figures of the field**
 (the party, the townspeople, the enemies walking about), the **combatants of a fight**, which are the same figures, and the
-**scenery** both stand in, at up to four times the original resolution. The figures may have as many colours as you like. It can hold **songs** too ("The songs" below), with
-pictures or without.
+**scenery** both stand in, at up to four times the original resolution. The figures may have as many colours as you like. It can hold
+**songs** and **sound effects** too ("The songs" and "The sound effects" below), with pictures or without.
 
 ## For players
 
@@ -159,14 +159,37 @@ packs/<name>/music/<song>.once.wav     e.g. music/058.once.wav       (plays once
   short tunes that end (a fight won, a night at the inn): such a file never repeats.
 - **The loudness** is the file's own. When the game fades its music, lowers it, pauses it or goes back to mono, the song does the same.
 - After a fight the song goes on from where the fight cut it, as the game's does.
-- The sound effects stay the game's, and no longer take two of the music's voices while one of the pack's songs plays.
+- The sound effects no longer take two of the music's voices while one of the pack's songs plays.
 
 The game does not know of the file: it goes on playing its own song unheard, and a scene that waits for its music waits for the
 original's. So a recording of about the same length and pace fits best where the picture follows the music (the opening, the ending),
 and a song the game sends to another part of itself by a command does not follow it: the file goes on.
 
-A pack with songs and no pictures needs no `pack.ini`. Do not pass on recordings of the game's own music, nor of anyone else's you
-have no right to share.
+A pack with songs or effects and no pictures needs no `pack.ini`. Do not pass on recordings of the game's own music, nor of anyone
+else's you have no right to share.
+
+## The sound effects
+
+```
+packs/<name>/sfx/field/<effect>.wav    e.g. sfx/field/000.wav     (the menu's cursor; everywhere but in the fights)
+packs/<name>/sfx/battle/<effect>.wav   e.g. sfx/battle/042.wav    (in the fights, where the same number is another sound)
+```
+
+- **To start**: F1, tab *Video*, *Export the sound effects* writes the game's own, 379 of them, to `packs/original/sfx`, each where a
+  pack's goes, with `list.txt`: the numbers, the seconds, and which go on until the game stops them. (From a command line:
+  `Belthasar --effects-export <folder>`.) Listen, and put your own sound under the same name in your pack. With a pack that has
+  effects on, the options also say the number of the last one played.
+- **A WAV file** as a song's is, up to a minute long. An effect with no file stays the game's.
+- **How it plays**: once, from the moment the game's starts, to the file's end, even where the game's is shorter. The game cuts it as it
+  cuts its own: when another effect starts on the same two voices, when it stops them (a fight's action does as it ends), when
+  a song starts. So a long tail is not always heard whole.
+- **One that goes on** (an engine, a wind) needs loop points in the file (a `smpl` chunk): the loop repeats for as long as the game's
+  effect lasts, and the rest of the file follows. Without them it plays once and is silent until the game stops it.
+- **The loudness** is the file's own, at the middle. The game's place from left to right, its fades, its pause and the race's rising
+  engine apply to it. The echo a song adds to the game's effects does not.
+- While a pack with effects is on, the music keeps its voices, as with the option of that name: on the console an effect takes two.
+
+The exported effects are the game's own sounds: they are for your work, not for passing on.
 
 ## How it works
 
@@ -177,6 +200,7 @@ figures of a frame take them and `src/mods/hdraster.c` draws those on the enlarg
 took, once with the pack's art and once with the game's; where the finished frame still shows the second, the enlarged
 picture takes the first. `tools/artmap_check.py` is its check. The songs: `src/mods/soundpack.c` reads the files, and `src/sound/keep_music.c` puts
 them in place of the second sound machine, which plays the game's song beside the one the game talks to (`tools/song_pack_check.py`,
-`ct.exe --keepmusic files`). `tools/artpack_check.py` is the check of the figures:
+`ct.exe --keepmusic files`). The effects are read there too and take the place of the first machine's voices that play them,
+which go on unheard; `src/audio/effect_takes.c` plays the game's own one by one and `src/mods/effects_export.c` writes them (`ct.exe --keepmusic effectfiles`). `tools/artpack_check.py` is the check of the figures:
 a pack of the game's own art has to give the plain game's picture, saved in either way; a pack of random pixels has to land
 each of them in its place; colours of their own, clear parts and changed palettes are held to the rules above.
