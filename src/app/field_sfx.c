@@ -183,7 +183,6 @@ void fieldMenuSfxCmd19(uint8_t* m, uint8_t id, const char* what) {
     printf("menusfx-menu: %s -> cmd=19 id=%02X pan=80 posted (C2/EAF9, throttle cleared)\n", what, id);
 }
 
-
 // C2/E694, on both of the load screen's exits (a slot, New Game): `LDA #F3 / STA $1E00 / LDA $2990 / AND #08 /
 // STA $1E01 / JSL $C7:0004` -- the driver's stereo/mono from the (just loaded or wiped) config.
 void fieldLoaderStereo(uint8_t* m) {
@@ -191,21 +190,4 @@ void fieldLoaderStereo(uint8_t* m) {
   m[BR_SOUND_CMD] = 0xF3; m[BR_SOUND_CMD + 1] = (uint8_t)(m[BR_CONFIG_ATB] & 0x08);
   fieldSoundFlush(m);
   if (getenv("CT_MENUSFX")) printf("menusfx-loader: stereo -> cmd=F3 param=%02X (C2/E694)\n", m[BR_CONFIG_ATB] & 0x08);
-}
-// The rule (NMI-on work never costs frames; CLAUDE.md, the zelda3 model): a screen build the menu shell runs with the
-// NMI on (C2/8085 has turned it back on) ends inside its frame, however long; only the ROM's own waits (a task's yield,
-// C2/821E / C2/822B) cost frames. CT_ORACLE_NMION_HOLD=0 (measurement only) brings back the old one-frame valve on both
-// sides. Read once.
-int menuRuleNmiOnHold(void) {
-  static int v = -1; if (v < 0) { const char* e = getenv("CT_ORACLE_NMION_HOLD"); v = !(e && *e == '0'); } return v;
-}
-// The same switch for the field host's own transitions (the battle's return, the world's load): read once.
-int fieldRuleNmiOnHold(void) { return menuRuleNmiOnHold(); }
-// ...and the infinitely fast CPU (on with the rule unless CT_ORACLE_IFAST=0; CLAUDE.md, oracle_logical_frames.md sec. 7): with the
-// NMI on, the main thread's work costs no beam time, so whatever it writes after the frame's last wait lands before the
-// line-211 IRQ of that picture. Read once.
-int fieldRuleIfast(void) {
-  static int v = -1;
-  if (v < 0) { const char* f = getenv("CT_ORACLE_IFAST"); v = fieldRuleNmiOnHold() && !(f && *f == '0'); }
-  return v;
 }

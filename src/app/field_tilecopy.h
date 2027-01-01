@@ -6,6 +6,7 @@
 #define CT_FIELD_TILECOPY_H
 #include <stdint.h>
 #include "field_collide.h"
+#include "room_map.h"
 
 typedef struct { void* sd; const uint8_t* w; int dirty; } FieldTileDma;   // one FD/E022 DMA's target and result
 
@@ -15,7 +16,6 @@ extern int g_irqDoorIdx, g_irqChestIdx, g_irqMapDirty;
 
 int fieldTileDmaFlush(void* sd);
 int fieldTileAnimSeedShown(void* sd, const uint8_t* w);
-int fieldPicWindow(const uint8_t* pg, int L, int win[4], int* cmx, int* cmy);
 int fieldPicStream(void* sd, const uint8_t* pg);
 int fieldTileCopyDrain(Field* f, const uint8_t* pg, int frameNo, int hold);
 void fieldMapFromWram(Field* f, const uint8_t* sw, const char* tag);
@@ -24,7 +24,6 @@ int fieldIrqMapJobs(void* sd, uint8_t* w);
 int fieldIrqTiles(void* sd, uint8_t* w, int frameNo);
 int fieldBattleIrqTiles(void* sd, uint8_t* w, int frameNo);
 int fieldTileAnimRun(void* sd, uint8_t* w, int frameNo);
-void fieldColourRecords(uint8_t* w);
 
 // field.c's, used here
 void fieldRingForget(void);

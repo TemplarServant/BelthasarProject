@@ -119,7 +119,6 @@
 #include "crash_report.h"
 #include "ct_need.h"
 
-
 HostDbg dbg;   // the debug env vars, read once at main() entry (field_host.h)
 int g_noPace = 0;            // CT_NOPACE: no 60fps governor / vsync (headless drives)
 int g_ruleAudio = 0;         // the rule (CtAudioRuleOn) applies to this run's SPC: it stands for the cartridge's
@@ -566,7 +565,6 @@ static void dbgInit(void) {
   dbg.atbSelShotAt = getenv("CT_ATBSELSHOT_AT");
 }
 
-
 // CT_SHOTS=<prefix> with CT_SHOTS_AT=<f1,f2,...> and/or CT_SHOTS_EVERY=<n>: dump the presented frame, whatever mode
 // drew it, to <prefix>_f<frameNo>.raw (tools/ctlib/fb.py's format). CT_SHOTS_LUMA=1 prints each frame's mean RGB byte;
 // CT_SHOTS_EXIT=1 ends the run after the last CT_SHOTS_AT frame. Called at every SDL present site; docs/DEBUG_SURFACE.md.
@@ -575,13 +573,6 @@ static int g_shotsExit = 0;
 // memmon below reads it, so a byte the program keeps there (the warp's $7F:0000 scratch, FD/EAA6) is sampled as the
 // cartridge's --monitor samples it.
 static const uint8_t* g_memmonStage = NULL;
-// C0/EC60's head, `LDA $0158 / INC A / AND #83FF / STA $0158`: the field frame's wait counts the lead's idle frames. The
-// main loop's call is in the frame loop below; the menu's two field loops (the fade before it, the resume) call it too.
-void fieldWaitEC60(uint8_t* w) {
-  if (!w) return;
-  int c = ((w[BR_FIELD_IDLE_COUNTER] | (w[BR_FIELD_IDLE_COUNTER + 1] << 8)) + 1) & 0x83FF;
-  w[BR_FIELD_IDLE_COUNTER] = (uint8_t)c; w[BR_FIELD_IDLE_COUNTER + 1] = (uint8_t)(c >> 8);
-}
 // CT_DRAW_NEAR=<n>: a frame is painted only when a CT_SHOTS_AT frame is at most n frames ahead (1 always without it).
 static int fieldShotNear(int frameNo) {
   static const char* at = (const char*)1; static int near;
@@ -732,34 +723,6 @@ FILE* mapEditsOpen(void) {
   return f;
 }
 
-// The sequence overlay's common init ($7E:3063, the first JSR of every `JML $C3:0000`), its WRAM half: the stores and
-// fills of 3063 / 3092 / 30BD / 30E9 / 30F6 / 30F9, for the native entries (the title, the credits). It clears $1BF6,
-// whose fade-out bit world 7's `28 00` leaves set (C2/20D1) and the next world's `29 01` tests (C2/2116). $3177's four
-// sound commands are the title's sound model's (title_intro.c, audio.c). disasm/notes/sequence_table.md.
-void seqCommonInitWram(uint8_t* w, uint8_t seq) {
-  if (!w) return;
-  static const uint16_t Z[] = { 0x0380, 0x0381, 0x0390, 0x0392, 0x0394, 0x0391, 0x0393, 0x0395, 0x0396, 0x0388, 0x038D, 0x038C, 0x0366 };
-  w[FR_SEQUENCE_FADE_PERIOD] = 0x04; w[FR_SEQUENCE_FADE_TIMER] = 0x04;
-  for (size_t i = 0; i < sizeof Z / sizeof Z[0]; i++) w[Z[i]] = 0;
-  memset(w + 0x0000, 0, 0x0100);
-  CtDrawListClear();                    // (either clear below takes the field's list page $0E00)
-  if (seq & 0x80) { memset(w + 0x0920, 0, 0x14E0); return; }
-  memset(w + 0x0900, 0, 0x1500);
-  if (!(seq & 0x20)) w[FR_SEQUENCE_SONG] = 0;
-  memset(w + 0x0700, 0xE0, 0x0200);
-  w[0x0013] = 0x00; w[0x0014] = 0x09;
-}
-
-// The $C3 overlay NMI's direct-page counter: C3/08D0 sets D = 0 and every NMI does `REP #20 / INC $08` (C3/090F), a
-// 16-bit frame count the native title/credits machine (title_intro.c) does not keep and the sequences never read. The
-// field does: C3/02DD (the seed) folds $0008 into $0386, so the field's window wipes depend on what the last sequence
-// left there (sequence_table.md sec. 11.13). seqCommonInitWram clears the direct page first, so the count starts at 0.
-void seqNmiCount(void) {
-  uint8_t* w = CtWramSys(fieldWram());
-  unsigned v = ((unsigned)(w[0x08] | (w[0x09] << 8)) + 1u) & 0xFFFF;
-  w[0x08] = (uint8_t)v; w[0x09] = (uint8_t)(v >> 8);
-}
-
 // The new-game 1000 A.D. overworld intro pan. It starts from the capture instant of saves/field_re/start_scene.state (the intro object
 // snapshot and NG_PAN_START); the cutscene's own object scripts then move the camera (C2/066C, C2/0568 -> world.c
 // obScroll): up (Y 331->187), up-left (X 376->312, Y ->112), settle, down-left (X ->264, Y ->192), and at frame
@@ -786,7 +749,6 @@ int g_sheetSeeded = 0;    // the base sheets are seeded once; $2600 then lives i
 // ramp). disasm/notes/ow_world_map.md.
 #ifndef OW_MAP_FIXLINE
 #endif
-
 
 // The battle's OBJ palette per pixel (the sprites' colour math, battle_effects.c CtBattleFxObjMath). While the battle compose
 // records it (g_bObjPalMask != NULL), every plot stamps its pixel with the OBJ palette the drawer is plotting with --
@@ -1568,7 +1530,6 @@ void plot(uint8_t* fb, int x, int y, int r, int g, int b) {
 int g_fillBoxOn;
 int g_fillBoxDy;
 
-
 // Position-based sprite priority (C0/9B41 -> $6E/$6F -> $0C00/$0C01): the foot tile sets each sprite half's OAM
 // priority. Top half = prop1&0x40 ($6E, zb bit7), bottom half = prop2&0x40 ($6F, zb bit6); a set flag = that half is
 // OAM priority 3 (in front of the foreground), else priority 2.
@@ -1583,7 +1544,6 @@ void footPrio(const Coll* c, int wx, int wy, int* topF, int* botF) {
   *topF = (c->zb[i] & 0x80) ? 1 : 0;                       // prop1&0x40 ($6E -> $0C00, top half)
   *botF = (c->zb[i] & 0x40) ? 1 : 0;                       // prop2&0x40 ($6F -> $0C01, bottom half)
 }
-
 
 // The mode-3 open prelude: C2/8096, the five mailbox commands the shell posts before any screen appears (C2/80AA $70,
 // 80B6 $18 id $FF, 80C9 $19, 80D2 $82, 80E5 $83; the table below). None goes through C2/EB03, so none is throttled or
@@ -2159,7 +2119,6 @@ int main(int argc, char** argv) {
     if (fm->audio) {
       fieldAudioFrame(fm, &fm->f);   // the frame's sound (moved out of main() unchanged, D8)
     }
-
 
     // --reentertest N: at frame 3 drive a door transition (pendKind=1 -- the same at-black block + camera re-seed as
     // an overworld entry pendKind=3) into scene N, whose own spawn is the arrival (pendX/Y = -1 sentinel). The initial

@@ -51,7 +51,7 @@
   "field_sound.c": 10,
   "field_tall.c": 7,
   "field_tilecopy.c": 1,
-  "field_treasure.c": 1,
+  "treasure.c": 1,
   "field_wide.c": 2,
   "field_window.c": 11,
   "field_worldloop.c": 13,

@@ -43,6 +43,7 @@ set(CT_INC src src/core src/core/room src/core/battle src/core/menu src/core/wor
 # CT_XLAT_NO_GWARP, CT_AUDIO_SPC_DEFAULT) change how the shared files preprocess, so every target compiles them itself.
 # src/core: The game itself, no window and no picture: what every part of it uses.
 set(CT_SRC_CORE
+  src/core/timing_rule.c
   src/core/vwf.c)
 # src/core/room: A room: the script machine, the movement, the collision.
 set(CT_SRC_ROOM
@@ -59,10 +60,13 @@ set(CT_SRC_ROOM
   src/core/room/draw_list.c
   src/core/room/field_cost.c
   src/core/room/hdma_table.c
+  src/core/room/lead_collide.c
   src/core/room/move.c
   src/core/room/objslot.c
   src/core/room/player.c
+  src/core/room/room_map.c
   src/core/room/tileanim.c
+  src/core/room/treasure.c
   src/core/room/wipe.c)
 # src/core/battle: The fights.
 set(CT_SRC_BATTLE
@@ -82,7 +86,9 @@ set(CT_SRC_BATTLE
   src/core/battle/battle_timing.c
   src/core/battle/battle_victory.c
   src/core/battle/battle_walk.c
-  src/core/battle/fight_list.c)
+  src/core/battle/fight_entry.c
+  src/core/battle/fight_list.c
+  src/core/battle/fight_return.c)
 # src/core/menu: The menus and the save file.
 set(CT_SRC_MENU
   src/core/menu/menu.c
@@ -91,6 +97,7 @@ set(CT_SRC_MENU
   src/core/menu/menu_equip.c
   src/core/menu/menu_form.c
   src/core/menu/menu_load.c
+  src/core/menu/menu_panel_poses.c
   src/core/menu/menu_save.c
   src/core/menu/menu_shop.c
   src/core/menu/menu_tech.c
@@ -232,7 +239,6 @@ set(CT_SRC_APP
   src/app/field_tall.c
   src/app/field_tests.c
   src/app/field_tilecopy.c
-  src/app/field_treasure.c
   src/app/field_wide.c
   src/app/field_wide_crowd.c
   src/app/field_wide_rooms.c

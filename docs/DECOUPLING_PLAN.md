@@ -96,6 +96,8 @@
 > `tools/name_offsets.py` applies a table of derived names (only to the `$7E` image's pointers), and
 > `tools/obj_identity.py <base>` compiles every source before and after and requires byte-identical objects, so a
 > naming step needs no run of the suite beyond the checks that read the sources as text.
+> `tools/moved_same.py <base>` does it function by function, wherever each stands now: a move between files is proved by it, and
+> what it lists as different is what was edited.
 >
 > The owner's answers
 > ([DECISIONS.md](DECISIONS.md), 2026-12-15):

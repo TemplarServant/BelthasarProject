@@ -8,6 +8,7 @@
 #include "dma.h"
 #include "ct_shadow.h"
 #include "oam.h"
+#include "room_map.h"   // CtActorScreenCoords
 #include "move.h"
 #include "player.h"
 #include "collision.h"

@@ -8,25 +8,19 @@
 #include "scene.h"
 #include "battle.h"
 #include "ct_vm.h"   // CtScene
+#include "room_map.h"
+#include "fight_return.h"
+#include "fight_entry.h"
 
-extern int g_battleObjSaved;           // C0/0918 copied $0920..$1DFF to $7F:2000 at the entry
-extern uint8_t g_battleEndFeet[0x1D2E - 0x1D0C];
-extern int g_battleEndFeetOn;
 extern uint8_t g_stagedRecs[0x70];
 extern int g_resumeRebuildLoc;
 
-void fieldEpilogueFrame(uint8_t* s, int X, const uint8_t* r);
-void fieldEpilogueWords(uint8_t* s, int X, int px, int py);
-void fieldBattleFinish(CtScene* vm, CtBattleHost* h, int* gameOver);
 void fieldResumeRebuild(uint8_t* s, int loc, int part);
 void fieldResumeRebuildRun(CtScene* vm);
 int fieldBattleResume(CtScene* vm, CtBattleHost* h, int stage);
-int fieldEnemyList0617(CtScene* vm, uint8_t list[13]);
 void fieldBattleConsumer(CtScene* vm, int interactive, CtBattleHost* h,
                          int* battleRan, int* gameOver, int* entered);
 
 // field.c's, used here
 extern int g_ringForeign;              // the BG ring image was left by another program (a fight's boot, the world, a stage)
-void fieldLzImageKnown(int lo, int hi);
-void fieldDoorListApply(const char* site, int frameNo);
 #endif

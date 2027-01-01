@@ -1,8 +1,7 @@
 // The location's treasure chests (disasm/notes/field_treasure_chests.md): the records at $F5:F000, the opened bits at
-// $7F:0001, the chest plane's pre-bump, the award's AddItem / AddGold leaves and the $DE:FF00 message. Moved out of
-// field.c unchanged (docs/ROADMAP.md D8).
-#ifndef CT_FIELD_TREASURE_H
-#define CT_FIELD_TREASURE_H
+// $7F:0001, the chest plane's pre-bump, the award's AddItem / AddGold leaves and the $DE:FF00 message.
+#ifndef CT_TREASURE_H
+#define CT_TREASURE_H
 #include <stdint.h>
 
 #define CT_TREAS_MAX   16                 /* records in one location (the shipped max is 5)       */

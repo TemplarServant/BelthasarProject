@@ -21,7 +21,7 @@
 #include "host_text.h"
 #include "romview.h"
 #include "tables/ct_charbase.h"
-#include "field_treasure.h"
+#include "treasure.h"
 #include "field_load.h"
 #include "field_ram.h"
 #include "battle_ram.h"
@@ -74,42 +74,6 @@ void fieldStageExit(int sceneNo, int idx) {
   r[FR_DEST_TILE_Y] = FR(rec + 6);                                     // 9D1D / 9D21
   r[FR_TRANSFER_REQ] = (uint8_t)(r[FR_TRANSFER_REQ] | 0x80);                      // 9D24-9D29 -- the latch the commit waits on
 }
-
-// C0/A66B-A70F, the exit plane, the last leg of C0/A33B's map build: `$7E:7080` filled with $80, then each exit record
-// ($E5:0000, seven bytes) stores its index into its cells -- the tile word & `$1E` and `+2`'s count: bit 7 clear a
-// row of count + 1 (A6BE-A6DA, the column wraps inside the row), set a column of (count & 7F) + 1 (A6DC-A6FF).
-// field_exit_scan_guard.md, "Source notes".
-void fieldExitPlaneWram(uint8_t* s, int loc) {
-  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  if (!s || !rom || loc < 0 || loc > 511) return;
-  const long BASE = ROM_EXIT_PTRS;
-  if (BASE + 1026 > rl) return;
-  for (int row = 0; row < 0x40; row++) memset(s + 0x7080 + row * 0x100, 0x80, 0x40);   // A66B-A693
-  int beg = FR(BASE + loc * 2) | (FR(BASE + loc * 2 + 1) << 8);                       // A695-A6A9 ($04, $56)
-  int end = FR(BASE + loc * 2 + 2) | (FR(BASE + loc * 2 + 3) << 8);
-  int mask = s[FR_MAP_MASK_X] | (s[FR_MAP_MASK_Y] << 8);
-  uint8_t k = 0;                                                                        // A6AD STZ $54
-  for (int off = beg; off < end; off += 7, k++) {                                       // A6AF CPX $56 / BCS
-    long r = BASE + off;
-    if (r + 3 > rl) break;
-    int w = FR(r) | (FR(r + 1) << 8), cnt = FR(r + 2);
-    int x = w & mask;                                                                   // A6C7 / A6E7 (16-bit)
-    if (!(cnt & 0x80)) {                                                                // A6BC BMI
-      for (int y = cnt;; y--) {
-        s[FR_EXIT_PLANE + x] = k;                                                              // A6CE STA $7E7080,X
-        if (!y) break;                                                                  // A6D2 CPY #0000 / BEQ
-        x = (x & 0xFF00) | (((x + 1) & 0xFF) & s[FR_MAP_MASK_X]);                              // A6D8 INX / TXA / AND $1E / TAX
-      }
-    } else {
-      for (int y = cnt & 0x7F;; y--) {
-        s[FR_EXIT_PLANE + x] = k;                                                              // A6EE
-        if (!y) break;
-        x = (x + 0x100) & mask;                                                         // A6FA-A6FF, A6E7 AND $1E
-      }
-    }
-  }
-}
-
 
 // The host's treasure box. The ROM's is C0/1F87's $0129 state machine (ported: ct_vm.c, the message box machine) feeding
 // the text engine C2/0003, whose field buffers are still the host's; what this file ports is
@@ -398,7 +362,7 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
   // C0/0112 / C0/0116 (FD/DE98, FD/E292) close the load's C0/00F4 leg, before C0/008E's object init (C0/56A6), whose
   // scripts may already write into what they laid (loc 01B's `4A` pokes to $7F:0401.. stop its six animations on their
   // first frame).
-  fieldBgAnimLoad(CtWramSys(fieldWram()), scene);
+  fieldBgAnimLoad(CtWramSys(fieldWram()), scene, g_sndTraceFrame);
   // (C0/A33B's header decode is in that leg, over the $1D page C0/7F7E cleared (CtWramLocationLoad above), and before the
   // init, whose ops may write the page: fn0's `29 xx`, C0/3E84 `TSB $1D36 / $1D35`, which the C0/286C pass then reads, or loc
   // 1A0's `4A 1C 1D 7E 05 / 4A 1D 1D 7E 10` over the bounds. The host's entry after the init (CtSceneLoadCameraEntry) places

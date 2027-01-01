@@ -3,6 +3,8 @@
 // They sit in entry 4's part of the overlay (disasm/notes/sequence_table.md sec. 15: seq_entry4.c runs them every frame);
 // the ending's star screen and its planet call them too (seq_ending.c, seq_endingpic.c), and the stage machine's curtain
 // draws its seed from the RNG (seq_stage.c).
+#include "stage_init.h"
+#include "draw_list.h"   // CtDrawListClear
 #include "seq_entry4.h"   // their declarations (and CtRaceIo, through seq_race.h)
 #include "seq_wram.h"   // CT_SEQ_W16 / CT_SEQ_W16_PUT: the WRAM word helpers
 #include "seq_ram.h"
@@ -125,4 +127,31 @@ void CtSeqMatrix56B4(uint8_t* w, const CtRaceIo* io) {
   a = spin56D1(w, CtSeqSine(io, rd(w, d + 0x0A)));                    // 56C0 LDA $0A / JSR $3465 / JSR $56D1
   wr(w, d + 0x16, a);                                                 // 56C8 STA $16
   wr(w, d + 0x18, ((a ^ 0xFFFF) + 1) & 0xFFFF);                       // 56CA EOR #FFFF / INC A / STA $18
+}
+
+// The sequence overlay's common init ($7E:3063, the first JSR of every `JML $C3:0000`), its WRAM half: the stores and
+// fills of 3063 / 3092 / 30BD / 30E9 / 30F6 / 30F9, for the native entries (the title, the credits). It clears $1BF6,
+// whose fade-out bit world 7's `28 00` leaves set (C2/20D1) and the next world's `29 01` tests (C2/2116). $3177's four
+// sound commands are the title's sound model's (title_intro.c, audio.c). disasm/notes/sequence_table.md.
+void seqCommonInitWram(uint8_t* w, uint8_t seq) {
+  if (!w) return;
+  static const uint16_t Z[] = { 0x0380, 0x0381, 0x0390, 0x0392, 0x0394, 0x0391, 0x0393, 0x0395, 0x0396, 0x0388, 0x038D, 0x038C, 0x0366 };
+  w[FR_SEQUENCE_FADE_PERIOD] = 0x04; w[FR_SEQUENCE_FADE_TIMER] = 0x04;
+  for (size_t i = 0; i < sizeof Z / sizeof Z[0]; i++) w[Z[i]] = 0;
+  memset(w, 0, 0x0100);
+  CtDrawListClear();                    // (either clear below takes the field's list page $0E00)
+  if (seq & 0x80) { memset(w + SR_TASKS, 0, 0x14E0); return; }
+  memset(w + WR_OAM_SHADOW + 0x200, 0, 0x1500);
+  if (!(seq & 0x20)) w[FR_SEQUENCE_SONG] = 0;
+  memset(w + WR_OAM_SHADOW, 0xE0, 0x0200);
+  w[SR_OAM_HIGH_PTR] = 0x00; w[SR_OAM_HIGH_PTR + 1] = 0x09;
+}
+
+// The $C3 overlay NMI's direct-page counter: C3/08D0 sets D = 0 and every NMI does `REP #20 / INC $08` (C3/090F), a
+// 16-bit frame count the native title/credits machine (title_intro.c) does not keep and the sequences never read. The
+// field does: C3/02DD (the seed) folds $0008 into $0386, so the field's window wipes depend on what the last sequence
+// left there (sequence_table.md sec. 11.13). seqCommonInitWram clears the direct page first, so the count starts at 0.
+void seqNmiCount(uint8_t* w) {
+  unsigned v = ((unsigned)(w[SR_FRAME_COUNT] | (w[SR_FRAME_COUNT + 1] << 8)) + 1u) & 0xFFFF;
+  w[SR_FRAME_COUNT] = (uint8_t)v; w[SR_FRAME_COUNT + 1] = (uint8_t)(v >> 8);
 }

@@ -874,7 +874,7 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
       // One NMI, in the ROM's order: the vblank hooks latch the shadows this frame renders with,
       // and only then do the tasks run (leaving the next frame's cells behind). So the tick comes
       // before the render, and the render draws the latch.
-      seqNmiCount();                                   // C3/090F INC $08, inside the NMI
+      seqNmiCount(CtWramSys(fieldWram()));                                   // C3/090F INC $08, inside the NMI
       CtTitleIntroTick(&titleIntro);
       fieldDrawPureBegin(fm);
       CtTitleIntroRender(&titleIntro.pic, fb, CAMW, CAMH);
@@ -965,7 +965,7 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
     drewSwing = 1;
     if (fm->seqHold > 0) fm->seqHold--;                         // still inside C3:0000's opening: no NMI, black (fb cleared above)
     else {
-      seqNmiCount();                                   // C3/090F INC $08, inside the NMI
+      seqNmiCount(CtWramSys(fieldWram()));                                   // C3/090F INC $08, inside the NMI
       CtTitleIntroTick(&titleIntro);
       fieldDrawPureBegin(fm);
       CtTitleIntroRender(&titleIntro.pic, fb, CAMW, CAMH);

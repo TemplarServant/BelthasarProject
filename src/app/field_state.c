@@ -244,14 +244,6 @@ uint8_t fieldSoundPort(void* ctx, int k) {
   CtAudioPorts((CtAudio*)ctx, in, out);
   return out[k & 3];
 }
-int fieldLocationSong(int loc) {
-  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  long rec = ROM_LOCATION_RECS + (long)loc * 14;              // HiROM: bank $F6 -> file (0xF6-0xC0)<<16
-  if (!rom || rec >= rl) return -1;                   // no ROM -> same as "declined": leave $29AE alone
-  uint8_t song = FR(rec);
-  return (song & 0x80) ? -1 : song;                   // C0/1B7D BMI
-}
-
 
 // The show/hide timeline, so the draw-list gate is checked and not only its shown end (an idling drive draws a gated
 // placard and an always-on one alike on the last frame).
@@ -263,7 +255,6 @@ int g_placardShowAt = -1;
 int g_placardFlipF[8]; uint8_t g_placardFlipTo[8];
 int g_placardEra = -1, g_placardX, g_placardW, g_placardPx;   // the era placard this OW compose drew
                                                                      // (-1 = none: not on this frame's draw list)
-
 
 // ---- X-menu resume snapshot (--menutest): everything the menu must not perturb ----
 // menu_entry.md sec. 4: the field is frozen across the menu (the fades C0/193E and C0/2824 are synchronous EC60
@@ -299,28 +290,6 @@ void fieldLoaderHost(CtMenuHost* o) {
   o->sram = fieldSram(); o->sramLen = CT_SRAM_BYTES;
 }
 
-// ---- the window wipe's per-line window 2 (field_window_wipe.md sec. 5) ----
-// The edge HDMA channel 7 hands line `line` (1..224) while a wipe's shadows are armed: FD/C477's table `E4 <T> F0
-// <T+64> 00` with T = $7F:17C8 or $7F:18A8, the data C3/01E4 wrote. Returns the window's [l, r] and 1, or 0 when
-// nothing is masked: TMW ($7F:1522) clear, or no wipe ($0350 = 0).
-int fieldWipeWindow(const uint8_t* wram, const uint8_t* tab, int setA, int line, int* l, int* r) {
-  // The mask outlives the wipe: TMW ($7F:1522) decides whether the layers are windowed. The opening wipes clear it
-  // (C0/406C, C0/40FE, C0/2307); the closing ones (94/95) leave TMW at $17 with the edge closed, so the screen stays
-  // black. field_window_wipe.md.
-  if (!wram || !(CtVmHdmaAhead(wram, FV_TMW_SHADOW - 0x10000) & 0x17)) return 0;   // (TMW as this picture's lines read it: ct_vm.c CtVmHdmaAhead)
-  // ...and only window 2's. The wipe hands window 2 to every layer (C0/22D8: $0BD9/$0BDA/$0BDB = $88); the iris (C0/2214)
-  // arms TMW = $17 too, but with W12SEL = $22 (window 1 on BG1/BG2) and tables of (left, right) pairs.
-  if (!(wram[FR_W12SEL_SHADOW] & 0x88)) return 0;
-  // Which table the channel reads this frame: read after this frame's C0/00C7, $0153 bit 0 set -> set A ($7F:11E1,
-  // data $18A8), clear -> set B ($7F:1499, data $17C8); the calls write $17C8 on an odd $0351 and $18A8 on an even
-  // one, so the channel shows each call's table one frame later. field_window_wipe.md.
-  const uint8_t* t = tab + B7_IMAGE(B7_FIELD_HDMA_WINDOW) + (setA ? 0xE0 : 0);
-  int i = line - 1; if (i < 0) i = 0; if (i > 211) i = 211;                          // E4 (100) + F0 (112) lines, then held
-  int v = t[i];
-  if (wram[FV_WIPE_EDGE] & 1) { *l = wram[FR_WH2_SHADOW]; *r = v; }                          // FD/C233 BIT #01 -> $2129 (WH3, right)
-  else                  { *l = v; *r = wram[FR_WH3_SHADOW]; }                                //                 -> $2128 (WH2, left)
-  return 1;
-}
 // What the frame after this one's NMI shows (the field's logic frame P is the cartridge's picture P+2): that NMI
 // programs channel 7 with the set $0153 names now, and the data is the buffer after the next C0/22D8 call (C0/00B1,
 // before the lines are drawn). The shadows the gates read are this frame's. field_window_wipe.md;

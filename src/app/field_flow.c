@@ -58,7 +58,7 @@
 #include "tables/ct_ng_pan.h"      // new-game pan: start camera and length
 #include "world.h"       // the overworld engine
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
-#include "field_treasure.h"
+#include "treasure.h"
 #include "field_window.h"
 #include "field_sfx.h"
 #include "field_collide.h"
@@ -673,7 +673,7 @@ void fieldDoorFrame(FieldMain* fm) {
       // readers see (C0/28E1 among them), and the render's copy takes the bumped cells from it.
       CtWramDoorListAppend(fieldWram(), di);
       if (getenv("CT_DOORLIST")) { printf("doorlist: f%d C0/28C0 tile %04X", fm->frameNo, di & 0xFFFF);
-                                   fieldDoorListPrint(); printf("\n"); }
+                                   fieldDoorListPrint(CtWramSys(fieldWram())); printf("\n"); }
       // The handler reads the WRAM map (0D4C `LDX $5B / LDA $7E3000,X`), so the WRAM decides, and the render's copy takes
       // the bumped cells from it (rows r-2..r and columns c-1..c+1 cover all five handlers). This also covers a door a
       // script drew into the WRAM map (e.g. the Manoria cathedral's after the organ), which the render's copy lacks.
@@ -953,11 +953,11 @@ void fieldFadeFrame(FieldMain* fm) {
             const char* dw = getenv("CT_LOADWALK_DUMP");   // CT_LOADWALK_DUMP=<prefix>: the WRAM the walk read, per load
             if (dw && *dw) { char fn[512]; snprintf(fn, sizeof fn, "%s_%03X.wram", dw, fm->pendDest);
               FILE* fo = fopen(fn, "wb"); if (fo) { fwrite(CtWramSys(fieldWram()), 1, 0x20000, fo); fclose(fo); } } }
-          if (fm->f.vm) fieldDoorListApply("load", fm->frameNo);   // C0/286C's first JSR (the list C0/28AA just emptied)
+          if (fm->f.vm) fieldDoorListApply(fieldWram(), "load", fm->frameNo);   // C0/286C's first JSR (the list C0/28AA just emptied)
           fieldPaletteText(CtWramSys(fieldWram()));    // C0/2887 JSR C0/70E9: the text palette and the page copy
           fieldChestPrebumpWram(CtWramSys(fieldWram()), CtWramGlb(fieldWram()), fm->scene, fm->f.C.cw, fm->f.C.ch);   // 0A50 -> A712
           fieldEntryTilemapFill(&fm->f, fm->scene);            // C0/0A73-0AC0: the entry's tilemap build + DMA
-          fieldPassObjSlots();                         // C0/2872 JSR C0/6F79
+          fieldPassObjSlots(CtWramSys(fieldWram()));                         // C0/2872 JSR C0/6F79
           // The ROM's C0/7506 entry law (cam = clamp((arrTile-8)*16, mask $1D1A-$1D1D), 16-aligned) runs on every
           // scene load: fieldLoad seeded the new mask, and CtSceneLoadCameraEntry above seeds the camera from the
           // arrival tile.

@@ -47,7 +47,7 @@
 #include "tables/ct_ng_pan.h"      // new-game pan: start camera and length
 #include "world.h"       // the overworld engine
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
-#include "field_treasure.h"
+#include "treasure.h"
 #include "field_window.h"
 #include "field_sfx.h"
 #include "field_collide.h"
@@ -533,7 +533,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // C0/2824 -> C0/286C's first JSR, C0/28E1: the map came back from C0/A33B with every door closed, and the
       // list (C0/01A5 does not run C0/28AA) opens again each one opened before the menu. (The render's copy of
       // the map was never closed, since the reload does not rebuild it, so this is the WRAM.)
-      fieldDoorListApply("reload", fm->frameNo);
+      fieldDoorListApply(fieldWram(), "reload", fm->frameNo);
       fieldChestPrebumpWram(CtWramSys(fieldWram()), CtWramGlb(fieldWram()), fm->scene, fm->f.C.cw, fm->f.C.ch);   // 0A50 -> A712
       // ...and C0/286C's next leg, `286F JSR C0/0A50`: the camera from the saved arrival tile (C0/74A6 -> C0/7506 /
       // C0/7553 on $0102/$0103, not the camera the menu found: a scripted scroll does not survive the menu), C0/74AC's
@@ -541,7 +541,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // location load's entry, the $1D page being as fresh as after one.
       CtSceneLoadCameraEntry(fm->f.vm, fm->s7[MR_FIELD_LEAD_TILE_X], fm->s7[MR_FIELD_LEAD_TILE_Y]);
       fieldEntryTilemapFill(&fm->f, fm->scene);
-      fieldPassObjSlots();                         // C0/2872 JSR C0/6F79
+      fieldPassObjSlots(CtWramSys(fieldWram()));                         // C0/2872 JSR C0/6F79
       CtSceneMenuReloadObjects(fm->f.vm);              // C0/2875-2881: 7155 / E935 / B204 / A7E9 / B0E6 (the list rebuilt)
       fieldPaletteText(CtWramSys(fieldWram()));    // C0/2887 JSR C0/70E9 (the reload's C0/01C9 was the rows)
     }

@@ -55,4 +55,7 @@ int  CtWipeStoryShown(const CtWipeStory* st, int odd);
 // field_window_wipe.md, "The curtain as an intent"). `rom`: its run chain at $C0:FE00.
 void CtWipeEdges(const uint8_t* rom, long romLen, int mode, int step, const uint8_t* seed, uint8_t* edge224);
 
+// Line `line` (1-224) of the picture under a wipe: window 2's [l, r] and 1, or 0 when nothing is masked. `tab`: the WRAM the table is
+// read from, setA: which of the two.
+int fieldWipeWindow(const uint8_t* wram, const uint8_t* tab, int setA, int line, int* l, int* r);
 #endif

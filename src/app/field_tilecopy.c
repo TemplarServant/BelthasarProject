@@ -73,19 +73,6 @@ int fieldTileAnimSeedShown(void* sd, const uint8_t* w) {
   }
   return c.dirty;
 }
-// ---- The picture follows the ROM's tilemap uploads, not the WRAM map (disasm/notes/field_tile_copy_e4.md) ----
-// Op 0xE4 (C0/3D97) schedules no upload; the VRAM changes with the load's fill (C0/0A50), op 0xE5's rebuild
-// (C0/179A), the streamer's edges (C0/93E1 -> C0/979B-9918, C0/EB91) and the door / chest handlers.
-// fieldPicWindow: the layer's streamed window (chips, inclusive) from the field page `pg` and its map's chip masks
-// ($1D1E.. are metatile masks: C0/7612 `LSR / AND $1E`); 0 = built from the map (`$1D35` bit 1 / 2), never streamed.
-// field_bg_tilemap.md, "Source notes".
-int fieldPicWindow(const uint8_t* pg, int L, int win[4], int* cmx, int* cmy) {
-  *cmx = (pg[FR_MAP_MASK_X + L * 2] << 1) | 1; *cmy = (pg[FR_MAP_MASK_Y + L * 2] << 1) | 1;
-  if (L && (pg[FR_LAYER_MAP_BUILT] & (L == 1 ? 0x02 : 0x04))) return 0;
-  int b = (L == 1 && (pg[FR_BG2_HALF_CAMERA] & 0x80)) ? 0x1D12 : 0x1D0A;          // C0/8385 / 8405 / 8285 / 8305: $12-$18
-  win[0] = pg[b]; win[1] = pg[b + 4]; win[2] = pg[b + 2]; win[3] = pg[b + 6];
-  return 1;
-}
 // This frame's edges: every held chip that left the window comes back from the WRAM map (the line that brings it in is
 // built from it). Before the frame's copies: the camera tick C0/881E runs before the VM pass C0/00BF.
 int fieldPicStream(void* sd, const uint8_t* pg) {
@@ -210,10 +197,4 @@ int fieldTileAnimRun(void* sd, uint8_t* w, int frameNo) {
               for (int k = 0; k < 60; k++) printf("%02X", w[FR_TILEANIM_REC + k]);
               printf("\n"); } }
   return tc.dirty;
-}
-// FD/E39C from a caller other than the VM pass (the fades' C0/0CE1 / C0/00E6): the whole table, colour modes on.
-void fieldColourRecords(uint8_t* w) {
-  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  CtObjSlotIo io = { w, NULL, NULL, NULL, 0, 1, rom, rl };
-  CtObjSlotService(&io);
 }

@@ -47,7 +47,7 @@
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
 #include "ct_owobj.h"        // (the placard is an overworld object)
 #include "field_modes.h"
-#include "field_treasure.h"
+#include "treasure.h"
 #include "field_window.h"
 #include "field_caption.h"
 #include "field_winrom.h"
@@ -844,14 +844,14 @@ void fieldFreshEntry(FieldMain* fm) {
   // over a restored F5 snapshot, whose camera is where the room had scrolled to: the lead's tile rounded put it a tile off. Nor
   // the tilemaps built for that camera, below: the picture is the restored WRAM's map's (fieldMapFromWram), as after F9.
   if (!fm->stateRestored) CtSceneLoadCameraEntry(fm->f.vm, arrTX, arrTY);
-  fieldDoorListApply("load", g_sndTraceFrame);         // C0/286C's first JSR (the list C0/28AA just emptied)
+  fieldDoorListApply(fieldWram(), "load", g_sndTraceFrame);         // C0/286C's first JSR (the list C0/28AA just emptied)
   fieldPaletteText(CtWramSys(fieldWram()));            // C0/2887 JSR C0/70E9: the text palette and the page copy
   fieldChestPrebumpWram(CtWramSys(fieldWram()), CtWramGlb(fieldWram()), fm->scene, fm->f.C.cw, fm->f.C.ch);   // ...then 0A50 -> A712
   if (fm->stateRestored) g_fieldVramFillPending = 0;
   else fieldEntryTilemapFill(&fm->f, fm->scene);               // C0/0A73-0AC0: the entry builds the tilemaps and DMAs them
                                                       //   clamp((arrTile-8)*16, mask), 16-aligned. The
                                                       //   arrival tile = the spawn tile (foot = tile*16+8/+16).
-  fieldPassObjSlots();                                 // C0/2872 JSR C0/6F79
+  fieldPassObjSlots(CtWramSys(fieldWram()));                                 // C0/2872 JSR C0/6F79
   // C0/2881 -> C0/B0E6, needs both of the above. Not over a restored F5 snapshot: the sweep is a location load's, and the
   // snapshot already holds what it wrote ($0F00, the slots, the animation timers) as the frame it was taken left them.
   if (!fm->stateRestored) CtScenePalSweepEntry(fm->f.vm);

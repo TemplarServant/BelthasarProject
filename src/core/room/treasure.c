@@ -1,7 +1,6 @@
-// The location's treasure chests: the records, the opened bits, the chest plane, the award and the message (field_treasure.h).
-// Moved out of field.c unchanged (docs/ROADMAP.md D8).
+// The location's treasure chests: the records, the opened bits, the chest plane, the award and the message (treasure.h).
 #include "rom_tables.h"
-#include "field_treasure.h"
+#include "treasure.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -132,7 +131,7 @@ int fieldTreasureMessage(int result, int itemId, int value, char* out, int cap) 
   for (long a = off; a < rl && o < cap - 1; a++) {
     uint8_t v = CtRomByte(rom, 0x400000L, (long)(a));
     if (v == 0x00) break;                                          // terminator
-    // 0x06 = newline + the token's own indent, drawn and never typed: TB_IND, as the dialogue packer marks it (C0/2126
+    // 0x06 = newline + the token's own indent, drawn and never typed: '\x02', as the dialogue packer marks it (C0/2126
     // spends one iteration on the token). MEASURED on the rule's cartridge, playthrough leg 93 ("Got 1 Dark Mail!",
     // `06` + 13 x `EF` + "Got 1 {item}!"): `$0129` 06 on f26059, 07 on f26089 -- 30 iterations, the 3 spaces free; the
     // port typed them (33, its 07 on f26092) and the box's close came a frame early.

@@ -4,6 +4,7 @@
 #ifndef CT_FIELD_MENU_H
 #define CT_FIELD_MENU_H
 #include "field_main.h"   // FieldMain
+#include "menu_panel_poses.h"
 
 void fieldMenuShellFrame(FieldMain* fm);
 void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh);
@@ -27,8 +28,6 @@ uint8_t* fieldSram(void);
 void fieldSramStore(void);
 void fieldSaveRepair(int slot, uint8_t* wram);
 const uint8_t* fieldSaveRepairPlus(int slot);
-void menuItemPanelPoses(const uint8_t* s7);
-void menuTechPanelPoses(const uint8_t* s7);
 void fieldMenuTestFrame(FieldMain* fm, CtMenuHost* mhp, int* closeReqp);
 void fieldLoaderHost(CtMenuHost* o);
 #endif

@@ -5,6 +5,7 @@
 #ifndef CT_FIELD_SFX_H
 #define CT_FIELD_SFX_H
 #include <stdint.h>
+#include "timing_rule.h"
 
 extern int g_menuSfxPosts, g_menuSfxMoves;
 extern int g_fieldSfxPosts;
@@ -30,8 +31,5 @@ int menuEqCandidates(uint8_t* m, int gearSlot, int charId, uint8_t* cand, uint8_
 void menuStrF2F3(uint8_t* m, int id, int kind, int x, int per);
 void fieldMenuSfxCmd19(uint8_t* m, uint8_t id, const char* what);
 void fieldLoaderStereo(uint8_t* m);
-int menuRuleNmiOnHold(void);
-int fieldRuleNmiOnHold(void);
-int fieldRuleIfast(void);
 
 #endif

@@ -10,6 +10,8 @@
 #include "field_host.h"   // FIELD_WMAX
 #include "field_canvas.h"   // CAMW
 #include "seq_gwarp.h"   // CtGwarp
+#include "room_map.h"
+#include "menu_panel_poses.h"
 
 extern CtSeqStagePic g_stagePic;
 extern CtGwarp g_gwarp;
@@ -21,7 +23,6 @@ extern uint8_t g_gwPic[CAMW * CAMH * 3];
 extern int g_fieldVramFillPending;
 extern uint8_t g_fieldCgram[0x200];
 extern long g_battleSndFrames;
-void fieldLzImageKnown(int lo, int hi);
 void fieldMapVouchForget(void);
 void fieldRingForget(void);
 void fieldRingSpan(int lo, int hi, int known);
@@ -39,19 +40,8 @@ int tallNoStage(void);
 void stageWideBegin(int skip, int skipModes, CtSeqPicArtFn art);
 void stageWideEnd(void);
 int menuExchBusy(void);
-void fieldPaletteRows(uint8_t* s, int loc);
 void fieldPaletteText(uint8_t* s);
-void fieldBgAnimLoad(uint8_t* s, int loc);
-void fieldDoorListPrint(void);
-void fieldDoorListApply(const char* site, int frameNo);
-void fieldPassObjSlots(void);
-void menuItemPanelPoses(const uint8_t* s7);
-void menuTechPanelPoses(const uint8_t* s7);
-void fieldTilePacketsWram(const uint8_t* rimg, long rl, int loc, uint8_t* s);
-void fieldMapBuildA33B(uint8_t* s, int loc);
-void fieldMapBuildPart(uint8_t* s, int loc, int part);   // 1 the header's decode, 2 the image, the cells and the exit plane
 void fieldMapHeaderStage(uint8_t* s, int loc);
-void fieldWindowGradientD52D(uint8_t* w7);
 void fieldEntryTilemapFill(Field* f, int scene);
 void fieldSeedVramTilemaps(Field* f);
 void fieldBattleSndPost(CtAudio* a, uint8_t* bs, const char* site, int entry);
