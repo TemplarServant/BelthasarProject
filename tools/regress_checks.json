@@ -3133,8 +3133,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    if (fm->f.vm) fm->pz = CtSceneMem7E(fm->f.vm)[0x0155] & 3;\n    else if (z >= 0) fm->pz = z & 3; }",
-          "replace": "    if (fm->f.vm) CtSceneMem7E(fm->f.vm)[0x0155] = (uint8_t)fm->pz;   /*MUT: back to the scene record's spawnZ*/\n    else if (z >= 0) fm->pz = z & 3; }",
+          "find": "    if (fm->f.vm) fm->lead.plane = CtSceneMem7E(fm->f.vm)[0x0155] & 3;\n    else if (z >= 0) fm->lead.plane = z & 3; }",
+          "replace": "    if (fm->f.vm) CtSceneMem7E(fm->f.vm)[0x0155] = (uint8_t)fm->lead.plane;   /*MUT: back to the scene record's spawnZ*/\n    else if (z >= 0) fm->lead.plane = z & 3; }",
           "why": "the Z plane comes from spawnZ again -- the player cannot move at all"
         }
       ]
@@ -7671,7 +7671,7 @@
         },
         {
           "file": "src/app/field_flow.c",
-          "find": "    if (atB0) fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->pObj, &fm->pz, &fm->px, &fm->py, 0, 0, 0, 1, &fm->camReqX, &fm->camReqY);\n    else { fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->pObj, &fm->pz, &dpx, &dpy, 0, 0, 0, 1, &fm->camReqX, &fm->camReqY);\n           if (dpx != fm->px || dpy != fm->py) CtSceneLeadDeferStep(fm->f.vm, dpx, dpy); }",
+          "find": "    if (atB0) fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->pObj, &fm->lead.plane, &fm->lead.px, &fm->lead.py, 0, 0, 0, 1, &fm->lead.camReqX, &fm->lead.camReqY);\n    else { fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->pObj, &fm->lead.plane, &dpx, &dpy, 0, 0, 0, 1, &fm->lead.camReqX, &fm->lead.camReqY);\n           if (dpx != fm->lead.px || dpy != fm->lead.py) CtSceneLeadDeferStep(fm->f.vm, dpx, dpy); }",
           "replace": "    (void)dpx; (void)dpy;   /* MUT: C0/881E not run with explore off */",
           "why": "C0/881E not run with explore off: the momentum never becomes the scroll request"
         }
@@ -17489,7 +17489,7 @@
       "mutations": [
         {
           "file": "src/app/field_setup.c",
-          "find": "          fm->pz = wram[FR_LEAD_PLANE] & 3;",
+          "find": "          fm->lead.plane = wram[FR_LEAD_PLANE] & 3;",
           "replace": "          /* MUT: the seeded player plane is ignored */",
           "why": "--loadwram goes back to ignoring the state's $0155, so the lead walks the wrong plane and the exit is unreachable again"
         }
@@ -18560,7 +18560,7 @@
         {
           "file": "src/core/menu/menu_item_input.c",
           "find": "        if (ms->itemRow != rowWas || ms->itemScroll != scrWas) menuSfx(wr, 0x00, \"item-cursor\");\n        else menuSfxSilent(\"item-edge\");",
-          "replace": "                  menuSfx(wr, 0x00, \"item-cursor\");   /* MUT: blip even when nothing fm->moved */",
+          "replace": "                  menuSfx(wr, 0x00, \"item-cursor\");   /* MUT: blip even when nothing fm->lead.moved */",
           "why": "at row 0 / scroll 0 the ROM's computed slot is $FF >= $F0 and $54 does not move, so neither C2/AC65 nor C2/ACB9 is reached -- measured as no monitor row at all"
         }
       ]
@@ -21005,7 +21005,7 @@
       "mutations": [
         {
           "file": "src/app/field_frames.c",
-          "find": "      if (fm->f.vm) fieldTreasureProbe(CtSceneMem7E(fm->f.vm), CtSceneMemGlb(fm->f.vm), fm->scene, fm->px, fm->py, fm->pfac, fm->f.C.cw, fm->f.C.ch);",
+          "find": "      if (fm->f.vm) fieldTreasureProbe(CtSceneMem7E(fm->f.vm), CtSceneMemGlb(fm->f.vm), fm->scene, fm->lead.px, fm->lead.py, fm->lead.facing, fm->f.C.cw, fm->f.C.ch);",
           "replace": "        /* MUT: the A handler stops at the object probe, as it did before this pass */",
           "why": "no chest anywhere in the game opens again -- the exact user-reported defect"
         }
@@ -21737,13 +21737,13 @@
           "edits": [
             {
               "file": "src/app/field.c",
-              "find": "        fm->py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; fm->pfac = fa;\n",
-              "replace": "        fm->py = ay; fm->px = ax; fm->pfac = fa;  /* MUT */\n"
+              "find": "        fm->lead.py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; fm->lead.facing = fa;\n",
+              "replace": "        fm->lead.py = ay; fm->lead.px = ax; fm->lead.facing = fa;  /* MUT */\n"
             },
             {
               "file": "src/app/field.c",
-              "find": "                fm->py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; fm->pfac = fa; }\n",
-              "replace": "                fm->py = ay; fm->px = ax; fm->pfac = fa; }  /* MUT */\n"
+              "find": "                fm->lead.py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; fm->lead.facing = fa; }\n",
+              "replace": "                fm->lead.py = ay; fm->lead.px = ax; fm->lead.facing = fa; }  /* MUT */\n"
             }
           ],
           "why": "the scripted-lead follow (both reads, before and after the tick) taking CtSceneActor's integer pixel: the first free frame writes 39F0/08A0 over the cartridge's 39F8/08A6"
@@ -21797,7 +21797,7 @@
         },
         {
           "file": "src/app/field_setup.c",
-          "find": "    if (fm->atX >= 0 || !CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py))",
+          "find": "    if (fm->atX >= 0 || !CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->lead.px, &fm->lead.py))",
           "replace": "      if (1)   /* MUT: the cold entry pushes the spawn over the fn0's own placement */",
           "why": "Scene 2's Crono is placed by his own fn0 after his load op; pushing the host's spawn over it ends the wake-up walk at (390,128) instead of the cartridge's (394.25,143.94) (saves/wake.state)."
         }
@@ -22169,8 +22169,8 @@
       "mutations": [
         {
           "file": "src/app/field_flow.c",
-          "find": "        if (leadRan9E84) fm->pfac = g_collRam[FV_OBJ_FACING + 2] & 3;",
-          "replace": "          fm->pfac = fm->dx > 0 ? 3 : fm->dx < 0 ? 2 : fm->dy > 0 ? 1 : fm->dy < 0 ? 0 : fm->pfac;   /* MUT: X-beats-Y again */",
+          "find": "        if (leadRan9E84) fm->lead.facing = g_collRam[FV_OBJ_FACING + 2] & 3;",
+          "replace": "          fm->lead.facing = fm->lead.dx > 0 ? 3 : fm->lead.dx < 0 ? 2 : fm->lead.dy > 0 ? 1 : fm->lead.dy < 0 ? 0 : fm->lead.facing;   /* MUT: X-beats-Y again */",
           "why": "restores the invented axis priority the ROM does not have -- the lead snaps to LEFT the frame the diagonal starts, which is the reported defect"
         },
         {
@@ -22332,13 +22332,13 @@
       "mutations": [
         {
           "file": "src/app/field_flow.c",
-          "find": "        if (leadRan9E84) fm->pfac = g_collRam[FV_OBJ_FACING + 2] & 3;",
-          "replace": "          fm->pfac = fm->dx > 0 ? 3 : fm->dx < 0 ? 2 : fm->dy > 0 ? 1 : fm->dy < 0 ? 0 : fm->pfac;   /* MUT: X-beats-Y again */",
+          "find": "        if (leadRan9E84) fm->lead.facing = g_collRam[FV_OBJ_FACING + 2] & 3;",
+          "replace": "          fm->lead.facing = fm->lead.dx > 0 ? 3 : fm->lead.dx < 0 ? 2 : fm->lead.dy > 0 ? 1 : fm->lead.dy < 0 ? 0 : fm->lead.facing;   /* MUT: X-beats-Y again */",
           "why": "the invented axis priority comes back, so the down-left approach faces LEFT and the FIRST press already hits -- the miss this check exists to pin disappears"
         },
         {
           "file": "src/app/field_frames.c",
-          "find": "      int hit = CtSceneActionProbe(fm->f.vm, fm->pObj, fm->pfac);",
+          "find": "      int hit = CtSceneActionProbe(fm->f.vm, fm->pObj, fm->lead.facing);",
           "replace": "        int hit = CtSceneActionProbe(fm->f.vm, fm->pObj, 2);   /* MUT: the probe ignores the facing */",
           "why": "C0/1D08 is handed a fixed LEFT instead of the lead's own $1600, so a player facing away still talks"
         }
@@ -22386,8 +22386,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "    if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody && (fm->dx || fm->dy) && (fm->px != fm->doorFromX || fm->py != fm->doorFromY)) {",
-          "replace": "    if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !fm->tbActive && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody && (fm->dx || fm->dy) && (fm->px != fm->doorFromX || fm->py != fm->doorFromY)) {   /* MUT: a box closes the door again */",
+          "find": "    if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody && (fm->lead.dx || fm->lead.dy) && (fm->lead.px != fm->lead.fromX || fm->lead.py != fm->lead.fromY)) {",
+          "replace": "    if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !fm->tbActive && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody && (fm->lead.dx || fm->lead.dy) && (fm->lead.px != fm->lead.fromX || fm->lead.py != fm->lead.fromY)) {   /* MUT: a box closes the door again */",
           "why": "puts back the invented `!tbActive` term: with an NPC still talking the exit scan is switched off, so the lead walks over the door tile and off the bottom of the map -- the reported defect (Re-derived 2026-09-17: the line had drifted and the mutation read STALE.)"
         }
       ]
@@ -29134,13 +29134,13 @@
           "edits": [
             {
               "file": "src/app/field_setup.c",
-              "find": "    if (fm->atX >= 0 || !CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py))\n      CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }",
-              "replace": "    CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }   /* MUT: the host's arrival wins over the fn0's own 8B */"
+              "find": "    if (fm->atX >= 0 || !CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->lead.px, &fm->lead.py))\n      CtSceneSetActorPosF(fm->f.vm, L, fm->lead.px, fm->lead.py); }",
+              "replace": "    CtSceneSetActorPosF(fm->f.vm, L, fm->lead.px, fm->lead.py); }   /* MUT: the host's arrival wins over the fn0's own 8B */"
             },
             {
               "file": "src/app/field_flow.c",
-              "find": "                      if (!CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py)) CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }",
-              "replace": "                      CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }   /* MUT */"
+              "find": "                      if (!CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->lead.px, &fm->lead.py)) CtSceneSetActorPosF(fm->f.vm, L, fm->lead.px, fm->lead.py); }",
+              "replace": "                      CtSceneSetActorPosF(fm->f.vm, L, fm->lead.px, fm->lead.py); }   /* MUT */"
             }
           ],
           "why": "The old order: 01B's lead stays on the arrival pixel (136,144) and walks down through the throne instead of up from the bottom. (Re-derived 2026-09-17: the placement now lives at the load (CtSceneLeadScriptPlaced at the entry) and at the transition's arrival; both sites are mutated.)"
@@ -34019,8 +34019,8 @@
       "mutations": [
         {
           "file": "src/app/field_flow.c",
-          "find": "                      if (!CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py)) CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }",
-          "replace": "                        CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py); }   /* MUT: the transition does not place an unplaced lead */",
+          "find": "                      if (!CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->lead.px, &fm->lead.py)) CtSceneSetActorPosF(fm->f.vm, L, fm->lead.px, fm->lead.py); }",
+          "replace": "                        CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->lead.px, &fm->lead.py); }   /* MUT: the transition does not place an unplaced lead */",
           "why": "Without the arrival placement Crono sits at (0,0) in the cutscene, his `96 08 13` ends at once and the pan starts ~56 frames early."
         },
         {
@@ -46504,8 +46504,8 @@
       "mutations": [
         {
           "file": "src/app/field.c",
-          "find": "      { const uint8_t* pl = CtSceneMem7E(fm->f.vm); fm->crun = pl && (pl[BR_JOYPAD_HELD_WORD] & 0x02) != 0; }",
-          "replace": "      { const Uint8* kq = SDL_GetKeyboardState(NULL); fm->crun = kq && (kq[SDL_SCANCODE_LSHIFT] || kq[SDL_SCANCODE_RSHIFT]); }   // MUT: the retired Shift binding",
+          "find": "      { const uint8_t* pl = CtSceneMem7E(fm->f.vm); fm->lead.padRun = pl && (pl[BR_JOYPAD_HELD_WORD] & 0x02) != 0; }",
+          "replace": "      { const Uint8* kq = SDL_GetKeyboardState(NULL); fm->lead.padRun = kq && (kq[SDL_SCANCODE_LSHIFT] || kq[SDL_SCANCODE_RSHIFT]); }   // MUT: the retired Shift binding",
           "why": "the invented binding: a held B (hold) and a Dash remapped to Y (remap) walk, because nothing reads C0/8925's $00F8 bit 1."
         },
         {
@@ -46516,8 +46516,8 @@
         },
         {
           "file": "src/app/field.c",
-          "find": "fm->cdx = k8902[n][0]; fm->cdy = k8902[n][1]; }",
-          "replace": "fm->cdx = (n & 1) ? 1 : (n & 2) ? -1 : 0; fm->cdy = (n & 4) ? 1 : (n & 8) ? -1 : 0; (void)k8902; }   // MUT: a priority between opposed directions",
+          "find": "fm->lead.padX = k8902[n][0]; fm->lead.padY = k8902[n][1]; }",
+          "replace": "fm->lead.padX = (n & 1) ? 1 : (n & 2) ? -1 : 0; fm->lead.padY = (n & 4) ? 1 : (n & 8) ? -1 : 0; (void)k8902; }   // MUT: a priority between opposed directions",
           "why": "the host's old key priority: Left+Right walks right while the cartridge's C0/8902 entry 3 returns without a step (opposed)."
         }
       ],
@@ -57572,7 +57572,7 @@
         {
           "file": "src/app/field_nmi.c",
           "find": "    g_objPlaces.e[k].obj = (int16_t)o; g_objPlaces.e[k].x = ax;",
-          "replace": "    if (lead) { ax = (int)fm->px; ay = (int)fm->py; }\n    g_objPlaces.e[k].obj = (int16_t)o; g_objPlaces.e[k].x = ax;",
+          "replace": "    if (lead) { ax = (int)fm->lead.px; ay = (int)fm->lead.py; }\n    g_objPlaces.e[k].obj = (int16_t)o; g_objPlaces.e[k].x = ax;",
           "why": "The lead is listed at the program's place, his sprites at the VM's: at two places for a frame."
         }
       ]
@@ -58259,8 +58259,8 @@
             },
             {
               "file": "src/app/field.c",
-              "find": "        fm->pz = lw[FR_LEAD_PLANE] & 3;\n      }",
-              "replace": "        { int tx = (int)fm->px / 16, ty = (int)fm->py / 16; if (fm->f.C.shp && tx >= 0 && ty >= 0 && tx < fm->f.C.cw && ty < fm->f.C.ch) fm->pz = fm->f.C.zb[ty * fm->f.C.cw + tx] & 3; }   /* MUT: re-anchor */\n      }"
+              "find": "        fm->lead.plane = lw[FR_LEAD_PLANE] & 3;\n      }",
+              "replace": "        { int tx = (int)fm->lead.px / 16, ty = (int)fm->lead.py / 16; if (fm->f.C.shp && tx >= 0 && ty >= 0 && tx < fm->f.C.cw && ty < fm->f.C.ch) fm->lead.plane = fm->f.C.zb[ty * fm->f.C.cw + tx] & 3; }   /* MUT: re-anchor */\n      }"
             }
           ],
           "why": "the old code, both halves: the probe's $0155 from the host's pz, and pz re-derived as `zb & 3` under a scripted lead -- Crono wedged at 0704,0C7F after the meal (97 frames differ)."
@@ -65893,8 +65893,8 @@
       "mutations": [
         {
           "file": "src/app/field_flow.c",
-          "find": "    if (fm->f.vm) CtSceneSetActorPosF(fm->f.vm, fm->pObj, fm->px, fm->py);   // the lead PC tracks the player so a later",
-          "replace": "    if (fm->f.vm && fm->fade) CtSceneSetTouchHit(fm->f.vm, -1); if (fm->f.vm) CtSceneSetActorPosF(fm->f.vm, fm->pObj, fm->px, fm->py);   // the lead PC tracks the player so a later",
+          "find": "    if (fm->f.vm) CtSceneSetActorPosF(fm->f.vm, fm->pObj, fm->lead.px, fm->lead.py);   // the lead PC tracks the player so a later",
+          "replace": "    if (fm->f.vm && fm->fade) CtSceneSetTouchHit(fm->f.vm, -1); if (fm->f.vm) CtSceneSetActorPosF(fm->f.vm, fm->pObj, fm->lead.px, fm->lead.py);   // the lead PC tracks the player so a later",
           "why": "the port's old rule back: the touch latch cleared on a frame of a fade -- the exit object's third `E8 FF` (f677) is not posted"
         }
       ]
@@ -67506,8 +67506,8 @@
       "mutations": [
         {
           "file": "src/app/field_flow.c",
-          "find": "      lw[FV_LEAD_VEL_X] = g_collRam[FV_LEAD_VEL_X]; lw[FV_LEAD_VEL_X + 1] = g_collRam[FV_LEAD_VEL_X + 1];\n      lw[FV_LEAD_SHAPE] = g_collRam[FV_LEAD_SHAPE]; }\n    if (atB0) {\n      if (fm->px != stepFromX || fm->py != stepFromY) CtSceneLeadStepFromLocked(fm->f.vm, stepFromX, stepFromY);",
-          "replace": "      /* MUT: the momentum's velocity is not published */ (void)0; }\n    if (atB0) {\n      if (fm->px != stepFromX || fm->py != stepFromY) CtSceneLeadStepFromLocked(fm->f.vm, stepFromX, stepFromY);",
+          "find": "      lw[FV_LEAD_VEL_X] = g_collRam[FV_LEAD_VEL_X]; lw[FV_LEAD_VEL_X + 1] = g_collRam[FV_LEAD_VEL_X + 1];\n      lw[FV_LEAD_SHAPE] = g_collRam[FV_LEAD_SHAPE]; }\n    if (atB0) {\n      if (fm->lead.px != stepFromX || fm->lead.py != stepFromY) CtSceneLeadStepFromLocked(fm->f.vm, stepFromX, stepFromY);",
+          "replace": "      /* MUT: the momentum's velocity is not published */ (void)0; }\n    if (atB0) {\n      if (fm->lead.px != stepFromX || fm->lead.py != stepFromY) CtSceneLeadStepFromLocked(fm->f.vm, stepFromX, stepFromY);",
           "why": "C0/9175 leaves the momentum's velocity in $1D32/$1D33 on a locked frame: `$1D33` 20 on f183147, the push and Lucca's held cursor"
         }
       ]
@@ -74006,8 +74006,8 @@
       "mutations": [
         {
           "file": "src/app/field_flow.c",
-          "find": "    if (fm->f.vm && (fm->dx || fm->dy) && leadRan9E84) CtSceneActorSetFacing(fm->f.vm, fm->pObj, fm->pfac);   // the lead's own facing (a follower's",
-          "replace": "      if (fm->f.vm && (fm->dx || fm->dy)) CtSceneActorSetFacing(fm->f.vm, fm->pObj, g_collRam[0x1602] & 3);   /* MUT: the host's 9E84 facing at any visit */",
+          "find": "    if (fm->f.vm && (fm->lead.dx || fm->lead.dy) && leadRan9E84) CtSceneActorSetFacing(fm->f.vm, fm->pObj, fm->lead.facing);   // the lead's own facing (a follower's",
+          "replace": "      if (fm->f.vm && (fm->lead.dx || fm->lead.dy)) CtSceneActorSetFacing(fm->f.vm, fm->pObj, g_collRam[0x1602] & 3);   /* MUT: the host's 9E84 facing at any visit */",
           "why": "the host's routine turns a lead whose script is not on its B0: Crono faces right in the gate"
         }
       ],
@@ -74147,7 +74147,7 @@
       "mutations": [
         {
           "file": "src/app/field_flow.c",
-          "find": "        if (fm->f.vm) fm->pfac = CtSceneMem7E(fm->f.vm)[0x1600 + fm->pObj * 2] & 3;",
+          "find": "        if (fm->f.vm) fm->lead.facing = CtSceneMem7E(fm->f.vm)[0x1600 + fm->pObj * 2] & 3;",
           "replace": "          ;   /* MUT: the host's mirror */",
           "why": "the routine starts from the host's stale facing: Crono faces up on the diagonal"
         }
@@ -75894,7 +75894,7 @@
       "mutations": [
         {
           "file": "src/app/field_flow.c",
-          "find": "           if (dpx != fm->px || dpy != fm->py) CtSceneLeadDeferStep(fm->f.vm, dpx, dpy); }",
+          "find": "           if (dpx != fm->lead.px || dpy != fm->lead.py) CtSceneLeadDeferStep(fm->f.vm, dpx, dpy); }",
           "replace": "             }",
           "why": "off B0 the lead's step is dropped: no deferred move"
         }
@@ -75966,8 +75966,8 @@
       "mutations": [
         {
           "file": "src/app/field_flow.c",
-          "find": "          memset(g_collRam + 0x1D00, 0, 0x100);\n          const int arrZ = fieldArrivalTileMode(&fm->f.C, fm->px, fm->py, fm->f.vm);   // C0/9DC3: $1D34, $0155 and the PCs' pairs from the",
-          "replace": "          (void)0;\n          const int arrZ = fieldArrivalTileMode(&fm->f.C, fm->px, fm->py, fm->f.vm);   // C0/9DC3: $1D34, $0155 and the PCs' pairs from the",
+          "find": "          memset(g_collRam + 0x1D00, 0, 0x100);\n          const int arrZ = fieldArrivalTileMode(&fm->f.C, fm->lead.px, fm->lead.py, fm->f.vm);   // C0/9DC3: $1D34, $0155 and the PCs' pairs from the",
+          "replace": "          (void)0;\n          const int arrZ = fieldArrivalTileMode(&fm->f.C, fm->lead.px, fm->lead.py, fm->f.vm);   // C0/9DC3: $1D34, $0155 and the PCs' pairs from the",
           "why": "the door arrival keeps $1D00-1DFF: the lead one pixel down"
         }
       ],

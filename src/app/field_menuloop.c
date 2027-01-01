@@ -188,8 +188,8 @@ void fieldMenuOpenFrame(FieldMain* fm) {
   // the string restarted: C0/1FF4 JSR C0/20F2 -> JSL C2/0003), so a re-requested box is laid out again from its
   // start.
   if (fm->f.vm && fm->s7[MR_FIELD_TEXTBOX_STATE]) { fm->s7[MR_FIELD_TEXTBOX_STATE] = 1; fm->s7[MR_FIELD_TEXTBOX_SIDE] = 0; fm->s7[MR_FIELD_TEXTBOX_HEIGHT] = 0; fm->tbLastIdx = -1; }
-  fieldMenuStash(fm->s7, (int)fm->px >> 4, (int)fm->py >> 4, fm->pfac);
-  mSave.px = fm->px; mSave.py = fm->py; mSave.pz = fm->pz; mSave.pfac = fm->pfac;   // camera lives in mem.s (VM frozen)
+  fieldMenuStash(fm->s7, (int)fm->lead.px >> 4, (int)fm->lead.py >> 4, fm->lead.facing);
+  mSave.px = fm->lead.px; mSave.py = fm->lead.py; mSave.pz = fm->lead.plane; mSave.pfac = fm->lead.facing;   // camera lives in mem.s (VM frozen)
   // C0/013D-0164: `LDA $97,X / BMI / TAY`: slot k's object is the one the slot table $0197/$0199/$019B names, not
   // an object whose $1100 mode reads k (a scene's party ops rewrite the table before the menu opens), and an empty
   // slot (bit 7) writes nothing: its $7F:1D09 record keeps what the last save left. The records are the WRAM
@@ -408,11 +408,11 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       const CtFieldMenuReturn ret = { .loc = fm->scene, .cols = fm->f.C.cw, .rows = fm->f.C.ch, .frameNo = fm->frameNo,
         .hand = menuFont ? menuFont + 0x600 : NULL, .before = mSave.party, .ctx = &cc, .characters = fieldMenuCharsBack, .tilemaps = fieldMenuTilemapsBack };
       const int textPalette = fieldMenuReturn(fieldWram(), fm->f.vm, &ret, &reloadS1, &reloadS1Why);
-      fm->px = mSave.px; fm->py = mSave.py; fm->pz = mSave.pz; fm->pfac = mSave.pfac;
+      fm->lead.px = mSave.px; fm->lead.py = mSave.py; fm->lead.plane = mSave.pz; fm->lead.facing = mSave.pfac;
       if (textPalette) fieldWindowFromRom(CtWramSys(fieldWram()));    // C0/2887 JSR C0/70E9 (the reload's C0/01C9 was the rows)
     }
     if (fm->menuTest && fm->f.vm) {                            // resume-instant fidelity vs the press instant
-      mtSnapshot(fm->f.vm, fm->px, fm->py, fm->pz, fm->pfac, &fm->mtPost);
+      mtSnapshot(fm->f.vm, fm->lead.px, fm->lead.py, fm->lead.plane, fm->lead.facing, &fm->mtPost);
       fm->mtResumeOk = (memcmp(&fm->mtPre, &fm->mtPost, sizeof fm->mtPre) == 0);
     }
     if (fm->inWorld) {

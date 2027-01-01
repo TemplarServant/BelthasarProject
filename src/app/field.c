@@ -1721,7 +1721,7 @@ static void fieldHdFrame(FieldMain* fm, const CtFrameMap* map, CtHdFrame* hd, co
 static int fieldCrashSave(void* ctx, const char* path) {
   FieldMain* fm = (FieldMain*)ctx;
   if (!fm->f.vm) return 0;
-  double plr[4] = { fm->px, fm->py, (double)fm->pz, (double)fm->pfac };
+  double plr[4] = { fm->lead.px, fm->lead.py, (double)fm->lead.plane, (double)fm->lead.facing };
   return fieldStateSave(fm->f.vm, path, plr);
 }
 
@@ -1885,28 +1885,28 @@ int main(int argc, char** argv) {
     CtSceneActor(fm->f.vm, 1, &pl, &sp, &ax, &ay, &fa);
     if (pl) { fm->f.spawnX = ax; fm->f.spawnY = ay; fm->pfacInit = fa; }
   }
-  fm->px = fm->f.spawnX; fm->py = fm->f.spawnY; fm->pz = 1; fm->pfac = fm->pfacInit;   // (pz: the load's default, C0/0C4C `LDA #01 / STA $55`)
+  fm->lead.px = fm->f.spawnX; fm->lead.py = fm->f.spawnY; fm->lead.plane = 1; fm->lead.facing = fm->pfacInit;   // (pz: the load's default, C0/0C4C `LDA #01 / STA $55`)
   // Seed $0100..$0104 for a debug entry: what the location-change commit C0/0C9D-0CBE (CtWramCommitLocation) would write,
   // the location asked for and the lead's spawn tile. A cold `--scene N` (or --battletest/--menutest) start skips the
   // commit, and these bytes are record 3 of a save (boot_loader.md S6).
   { uint8_t* w0 = CtWramSys(fieldWram());
     w0[MR_FIELD_LOCATION] = (uint8_t)(fm->scene & 0xFF); w0[MR_FIELD_LOCATION + 1] = (uint8_t)((fm->scene >> 8) & 0xFF);
-    w0[MR_FIELD_LEAD_TILE_X] = (uint8_t)(((int)fm->px / 16) & 0xFF);         // C0/0CB8's arrival tile pair, from the
-    w0[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(((int)fm->py / 16) & 0xFF);         //   spawn this load actually used
-    w0[MR_FIELD_LEAD_FACING] = (uint8_t)(fm->pfac & 3); }                     // C0/0CBC's arrival byte: bits 0-1 = facing
+    w0[MR_FIELD_LEAD_TILE_X] = (uint8_t)(((int)fm->lead.px / 16) & 0xFF);         // C0/0CB8's arrival tile pair, from the
+    w0[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(((int)fm->lead.py / 16) & 0xFF);         //   spawn this load actually used
+    w0[MR_FIELD_LEAD_FACING] = (uint8_t)(fm->lead.facing & 3); }                     // C0/0CBC's arrival byte: bits 0-1 = facing
   fm->prevF5 = 0; fm->prevF9 = 0;                            // debug save/load (F5/F9) edge detection
   fm->camSeeded = 0;                                     // the camera lives in the VM ($1D0A/$1D0E coarse + $1D93/$1D96
                                                           //   phase, field_camera_unification.md); the render reads it
                                                           //   every frame (camPx = $1D0A*8 + phase&7). camSeeded=1
                                                           //   (WRAM/state): the seed carries the live camera; else
                                                           //   the C0/7506 entry law runs.
-  if (fm->atX >= 0) { fm->px = fm->atX; fm->py = fm->atY; }                 // --at override (testing: stand behind a foreground tile; = the words / 16)
+  if (fm->atX >= 0) { fm->lead.px = fm->atX; fm->lead.py = fm->atY; }                 // --at override (testing: stand behind a foreground tile; = the words / 16)
   memset(g_collRam + 0x1D00, 0, 0x100);                   // C0/7F7E -> C0/7F95: the load's DMA clear of $7E:1D00-1DFF
-  { int z = fieldArrivalTileMode(&fm->f.C, fm->px, fm->py, fm->f.vm);     // C0/9DC3: the arrival tile's $1D34, $0155, the PCs' pairs
+  { int z = fieldArrivalTileMode(&fm->f.C, fm->lead.px, fm->lead.py, fm->f.vm);     // C0/9DC3: the arrival tile's $1D34, $0155, the PCs' pairs
     // pz mirrors $0155 (disasm/notes/field_plane_0155.md): C0/9DC3 just stored the arrival tile's plane, or 1 for a
     // plane-0 tile. A scene with no VM has no $0155 to mirror: the value C0/9DFE would have stored, the same rule.
-    if (fm->f.vm) fm->pz = CtSceneMem7E(fm->f.vm)[0x0155] & 3;
-    else if (z >= 0) fm->pz = z & 3; }
+    if (fm->f.vm) fm->lead.plane = CtSceneMem7E(fm->f.vm)[0x0155] & 3;
+    else if (z >= 0) fm->lead.plane = z & 3; }
   fieldSeedFromLoadWram(fm);                      // --loadwram: the VM + player from a lake state's WRAM (D8)
   fieldSeedFromBattleWram(fm);                    // --battletest: the VM + player from the raw capture (D8)
   fm->stateRestored = 0;                                 // (a restored snapshot already carries C0/B0E6's bytes)
@@ -1947,15 +1947,15 @@ int main(int argc, char** argv) {
   fm->inWorld = 0; fm->worldTick = 0; fm->wtStage = 0;
    fm->haveFlagsBuf = fm->haveFlags;
   if (fm->haveFlags) memcpy(fm->flagsBuf, gmem, 0x200);
-  if (fm->worldTest) { fm->px = 176; fm->py = 216; }                // start on scene 1's world exit (the front door)
+  if (fm->worldTest) { fm->lead.px = 176; fm->lead.py = 216; }                // start on scene 1's world exit (the front door)
 
   // optional: drop the player on the first scene exit (headless door test)
   if (fm->gotoExit)
     for (int i = 0; i < fm->f.nexits; i++) {
       const uint8_t* p = fm->f.exits + 1 + (size_t)i * 16;
       if (!p[8]) continue;
-      fm->px = (p[0] | (p[1] << 8)) + ((p[4] | (p[5] << 8)) / 2);
-      fm->py = (p[2] | (p[3] << 8)) + ((p[6] | (p[7] << 8)) / 2);
+      fm->lead.px = (p[0] | (p[1] << 8)) + ((p[4] | (p[5] << 8)) / 2);
+      fm->lead.py = (p[2] | (p[3] << 8)) + ((p[6] | (p[7] << 8)) / 2);
       break;
     }
 
@@ -2170,8 +2170,8 @@ int main(int argc, char** argv) {
     //   CT_DRIVEDBG=1 explains any refusal (the movement gate + the collision extent).
     // Where the driver thinks it is: the field measures in 16 px map tiles; the overworld player is an 8 px quantized
     // stepper (C2/3404; its place is $0283 / $0285), so `goto` counts 8 px cells there.
-    fm->drvCx = fm->inWorld ? (CtWorldScrollAt(fm->wd.wram, WR_PARTY_X) >> 3) : ((int)fm->px / 16);
-    fm->drvCy = fm->inWorld ? (CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y) >> 3) : ((int)fm->py / 16);
+    fm->drvCx = fm->inWorld ? (CtWorldScrollAt(fm->wd.wram, WR_PARTY_X) >> 3) : ((int)fm->lead.px / 16);
+    fm->drvCy = fm->inWorld ? (CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y) >> 3) : ((int)fm->lead.py / 16);
     if (fm->playScript) {
       fieldPlayScriptFrame(fm);   // the --play script's frame (moved out of main() unchanged, D8)
     }
@@ -2367,7 +2367,7 @@ int main(int argc, char** argv) {
     { const char* po = dbg.playerObj; if (po) fm->pObj = atoi(po); }   // debug override
     if (fm->f.vm && dbg.saveStateAt && fm->frameNo == atoi(dbg.saveStateAt)) {                       // headless capture:
       const char* sp = dbg.saveState; if (!sp) sp = "ct_debug.state";                        // save the live scene at
-      double plr[4] = { fm->px, fm->py, (double)fm->pz, (double)fm->pfac };                                  // frame N (lets you settle
+      double plr[4] = { fm->lead.px, fm->lead.py, (double)fm->lead.plane, (double)fm->lead.facing };                                  // frame N (lets you settle
       fprintf(stderr, "[savestate] frame %d -> %s: %s\n", fm->frameNo, sp,                       // a scene then snapshot it)
               fieldStateSave(fm->f.vm, sp, plr) ? "ok" : "FAIL");
     }
@@ -2786,7 +2786,7 @@ int main(int argc, char** argv) {
     // movement (frozen while a textbox is up). Not frozen during a scene-transition fade: the field loop
     // keeps running while the screen fades (the door trigger C0/9CA1 only sets door side-state; it does not
     // lock the controller $0162/$0138), so the player keeps walking as it fades.
-    fm->dx = 0; fm->dy = 0; fm->moved = 0; fm->prun = 0;   // prun = the latched Dash bit ($00F8 bit 1) this frame
+    fm->lead.dx = 0; fm->lead.dy = 0; fm->lead.moved = 0; fm->lead.running = 0;   // prun = the latched Dash bit ($00F8 bit 1) this frame
     // Field movement gate (player controller C0/8833): the d-pad moves the lead iff $0162 == 0 && $011F != 0 (op 0xE3,
     // C0/3C05; CtSceneExplore mirrors it); a box alone does not lock the player. The controller runs inside the lead's
     // control loop, so a lead running its own event function ignores input. field_sprite_prio_and_player_gate.md.
@@ -2796,7 +2796,7 @@ int main(int argc, char** argv) {
     // Camera d-pad (C0/88EE): read on the camera flag (explore $011F, not a choice/naming box), not
     // leadBusy, so the camera pans during a knockdown while the lead's own event fn holds it; the lead's
     // movement below stays gated on !ctlLocked.
-    fm->cdx = 0; fm->cdy = 0; fm->crun = 0;
+    fm->lead.padX = 0; fm->lead.padY = 0; fm->lead.padRun = 0;
     if (!fm->battlePhase && fm->f.vm && CtSceneExplore(fm->f.vm) && !fm->inLoadFade && !fm->fieldHeld &&                          // frozen in battle
         !(fm->tbActive && fm->isChoice) && fm->nameId < 0 && !fm->atbGate) {   // ...and while C0/2848 holds $011F at 0
       // The direction is the latched pad's high byte: C0/88EE `LDA $00F9 / AND #0F / ASL A / TAX / JSR ($8902,X)`, a
@@ -2804,36 +2804,36 @@ int main(int argc, char** argv) {
       // pair (3, 7, B, C-F) points at C0/8924, an RTS: no step at all. fieldPadNmi wrote the byte this frame.
       static const int8_t k8902[16][2] = { {0,0}, {1,0}, {-1,0}, {0,0}, {0,1}, {1,1}, {-1,1}, {0,0},
                                            {0,-1}, {1,-1}, {-1,-1}, {0,0}, {0,0}, {0,0}, {0,0}, {0,0} };
-      { const uint8_t* pd = CtSceneMem7E(fm->f.vm); const int n = pd ? pd[BR_JOYPAD_HELD_WORD + 1] & 0x0F : 0; fm->cdx = k8902[n][0]; fm->cdy = k8902[n][1]; }
+      { const uint8_t* pd = CtSceneMem7E(fm->f.vm); const int n = pd ? pd[BR_JOYPAD_HELD_WORD + 1] & 0x0F : 0; fm->lead.padX = k8902[n][0]; fm->lead.padY = k8902[n][1]; }
       // The run is the Dash row of the button map: C0/8925 `LDA $00F8 / BIT #02`, the held byte C2/8545 decodes from $00F2
       // through the map (bit 1 = C2/8555's `AND $2996 / CMP $2996 / ROR`). fieldPadNmi wrote it this frame.
       // field_dash_run.md.
-      { const uint8_t* pl = CtSceneMem7E(fm->f.vm); fm->crun = pl && (pl[BR_JOYPAD_HELD_WORD] & 0x02) != 0; }
+      { const uint8_t* pl = CtSceneMem7E(fm->f.vm); fm->lead.padRun = pl && (pl[BR_JOYPAD_HELD_WORD] & 0x02) != 0; }
     }
     // field_camera_unification.md G.1.2: the lead's start-of-frame foot and this frame's post-collision scroll request go
     // to the VM camera tick (CtSceneCameraInput) before CtSceneTick. The request flows even while the lead is
     // script-locked; the move stays gated on !ctlLocked.
-    fm->camReqX = 0; fm->camReqY = 0; fm->leadStartX = (int)fm->px; fm->leadStartY = (int)fm->py;
-    fm->doorFromX = fm->px; fm->doorFromY = fm->py;            // the step this frame, for the door test (C0/9C5C -> 9CA1, below)
+    fm->lead.camReqX = 0; fm->lead.camReqY = 0; fm->lead.startX = (int)fm->lead.px; fm->lead.startY = (int)fm->lead.py;
+    fm->lead.fromX = fm->lead.px; fm->lead.fromY = fm->lead.py;            // the step this frame, for the door test (C0/9C5C -> 9CA1, below)
     // CT_DRIVEDBG=1: why the player is (not) moving this frame: every term of the movement gate below,
     // plus the direction the driver asked for, so a refused drive can be told from an idle one.
     { static int dd = -1; if (dd < 0) { const char* e = getenv("CT_DRIVEDBG"); dd = (e && *e) ? 1 : 0; }
       static int lastGate = -1;
       if (dd) {
         int gate = !fm->battlePhase && !fm->ctlLocked && !(fm->tbActive && fm->isChoice) && fm->nameId < 0 && !fm->atbGate && !fm->gameOver;
-        if (gate != lastGate || (fm->cdx || fm->cdy)) {
+        if (gate != lastGate || (fm->lead.padX || fm->lead.padY)) {
           lastGate = gate;
           fprintf(stderr, "drivedbg f%d gate=%d ask=(%d,%d) pObj=%d pos=(%.0f,%.0f) z=%d | battlePhase=%d "
                           "ctlLocked=%d explore=%d leadBusy=%d tb=%d choice=%d name=%d atb=%d over=%d "
                           "| coll shp=%d cw=%d ch=%d\n",
-                  fm->frameNo, gate, fm->cdx, fm->cdy, fm->pObj, fm->px, fm->py, fm->pz, fm->battlePhase, fm->ctlLocked,
+                  fm->frameNo, gate, fm->lead.padX, fm->lead.padY, fm->pObj, fm->lead.px, fm->lead.py, fm->lead.plane, fm->battlePhase, fm->ctlLocked,
                   fm->f.vm ? CtSceneExplore(fm->f.vm) : -1, fm->leadBusy, fm->tbActive, fm->isChoice, fm->nameId, fm->atbGate, fm->gameOver,
                   fm->f.C.shp ? 1 : 0, fm->f.C.cw, fm->f.C.ch);   // shp=0 -> fieldPlayerCollide always returns 0
           // ...and which tile refused: the foot tile and the one being stepped into, with their raw shape/z
           // bytes (a wrong map, plane or z-test each look different here).
-          if (fm->f.C.shp && (fm->cdx || fm->cdy)) {
-            int ftx = (int)fm->px >> 4, fty = (int)fm->py >> 4;
-            int ttx = ftx + (fm->cdx > 0 ? 1 : fm->cdx < 0 ? -1 : 0), tty = fty + (fm->cdy > 0 ? 1 : fm->cdy < 0 ? -1 : 0);
+          if (fm->f.C.shp && (fm->lead.padX || fm->lead.padY)) {
+            int ftx = (int)fm->lead.px >> 4, fty = (int)fm->lead.py >> 4;
+            int ttx = ftx + (fm->lead.padX > 0 ? 1 : fm->lead.padX < 0 ? -1 : 0), tty = fty + (fm->lead.padY > 0 ? 1 : fm->lead.padY < 0 ? -1 : 0);
             #define DDT(tx, ty) (((tx) >= 0 && (ty) >= 0 && (tx) < fm->f.C.cw && (ty) < fm->f.C.ch) \
                                   ? fm->f.C.shp[(ty) * fm->f.C.cw + (tx)] : 0xFF)
             #define DDZ(tx, ty) (((tx) >= 0 && (ty) >= 0 && (tx) < fm->f.C.cw && (ty) < fm->f.C.ch) \
@@ -2841,7 +2841,7 @@ int main(int argc, char** argv) {
             fprintf(stderr, "drivedbg      foot(%d,%d) shp=%02X zb=%02X -> step(%d,%d) shp=%02X zb=%02X"
                             " mv=%02X walkable=%d\n",
                     ftx, fty, DDT(ftx, fty), DDZ(ftx, fty), ttx, tty, DDT(ttx, tty), DDZ(ttx, tty),
-                    fm->f.C.mv ? DDT(ttx, tty) : 0xFF, fieldTileWalkable(&fm->f.C, ttx, tty, fm->pz));
+                    fm->f.C.mv ? DDT(ttx, tty) : 0xFF, fieldTileWalkable(&fm->f.C, ttx, tty, fm->lead.plane));
             #undef DDT
             #undef DDZ
           }
@@ -2856,8 +2856,8 @@ int main(int argc, char** argv) {
     // follows, so a frame of the main loop's body on which this host ran no scan leaves no hit; a frame that is not the
     // body's (the camera's align loop C0/1781, a transfer, a parked loop) leaves the latch as it stood (ct_vm.c, the
     // lead's op 0xB0).
-    if (fm->f.vm && (fm->mlBody || fm->held881E) && g_touchLatchSeq == fm->touchSeq0) CtSceneSetTouchHit(fm->f.vm, -1);
-    if (fm->f.vm) CtSceneCameraInput(fm->f.vm, fm->camReqX, fm->camReqY, fm->leadStartX, fm->leadStartY, 1);   // hand the request + lead foot to the VM camera
+    if (fm->f.vm && (fm->mlBody || fm->held881E) && g_touchLatchSeq == fm->lead.touchSeq) CtSceneSetTouchHit(fm->f.vm, -1);
+    if (fm->f.vm) CtSceneCameraInput(fm->f.vm, fm->lead.camReqX, fm->lead.camReqY, fm->lead.startX, fm->lead.startY, 1);   // hand the request + lead foot to the VM camera
     if (!fm->battlePhase && fm->f.vm && fm->ctlLocked && CtSceneActorCount(fm->f.vm) > 1) {   // the script drives Crono: follow
       int pl, sp, ax, ay, fa;                                 // PC1's position/facing while a
       CtSceneActor(fm->f.vm, fm->pObj, &pl, &sp, &ax, &ay, &fa);     // cutscene runs (get-out-of-bed)
@@ -2865,12 +2865,12 @@ int main(int argc, char** argv) {
         // (px, py) is the lead's word / 16 (fieldPlayerCollide's note on C0/8AB5), and a script can leave it mid-pixel
         // (loc 00C's wake-up vectors `92 80 38 / 92 40 4A` end on 39F8/08A6), so read the words, not CtSceneActor's pixel.
         const uint8_t* lw = CtSceneMem7E(fm->f.vm);
-        fm->px = (lw[0x1800 + fm->pObj * 2] | (lw[0x1801 + fm->pObj * 2] << 8)) / 16.0;
-        fm->py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; fm->pfac = fa;
+        fm->lead.px = (lw[0x1800 + fm->pObj * 2] | (lw[0x1801 + fm->pObj * 2] << 8)) / 16.0;
+        fm->lead.py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; fm->lead.facing = fa;
         // The plane is not re-derived here. A scripted move (op 0x96 -> C0/A810, op 0xD9's programs) never
         // writes $0155 (only the step commit C0/9D5A and the load, C0/0C4C / C0/9DFE, do), so the lead leaves a
         // cutscene on the plane it entered it with. disasm/notes/field_plane_0155.md.
-        fm->pz = lw[FR_LEAD_PLANE] & 3;
+        fm->lead.plane = lw[FR_LEAD_PLANE] & 3;
       }
     }
 
@@ -2878,7 +2878,7 @@ int main(int argc, char** argv) {
     // re-rolls at every 0x80-frame boundary (C0/A232 reads $FE00[$F8++]: < 8 arms the blink anim 0x21 at C0/A246, >= 8
     // stops it at C0/A211). Any input (or a cutscene/textbox/fade) resets it.
     fm->pRng = fm->pRng * 1103515245u + 12345u;
-    if (fm->battlePhase || fm->ctlLocked || fm->tbActive || fm->dx || fm->dy || fm->nameId >= 0 || fm->atbGate || fm->fade) { fm->pIdleCtr = 0; fm->pBlink = 0; }  // battle interrupts the idle timer
+    if (fm->battlePhase || fm->ctlLocked || fm->tbActive || fm->lead.dx || fm->lead.dy || fm->nameId >= 0 || fm->atbGate || fm->fade) { fm->pIdleCtr = 0; fm->pBlink = 0; }  // battle interrupts the idle timer
     else {
       if (fm->pIdleCtr < 0x7FFF) fm->pIdleCtr++;
       if (fm->pIdleCtr >= 0x2FF && (fm->pIdleCtr & 0x7F) == 0x7F)      // a roll boundary -> re-roll the RNG
@@ -2893,10 +2893,10 @@ int main(int argc, char** argv) {
     // A textbox does not block the door (C0/9CA1 tests only the latch). `battlePhase` stands in for "the field main loop
     // is not running", `ctlLocked` for "the player controller is not running" (C0/881E -> 8A6D -> 9C5C), and no $C3
     // stage: a stage runs instead of the field's main loop. field_exit_scan_guard.md.
-    if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody && (fm->dx || fm->dy) && (fm->px != fm->doorFromX || fm->py != fm->doorFromY)) {
+    if (!fm->battlePhase && !fm->ctlLocked && fm->seqOpen <= 0 && !(w17 && (w17[FR_TRANSFER_REQ] & 0x80)) && fm->mlBody && (fm->lead.dx || fm->lead.dy) && (fm->lead.px != fm->lead.fromX || fm->lead.py != fm->lead.fromY)) {
       // An exit only stages: the drain commits at black and the one handler below (CtScenePollLocChange) reads
       // $0100/$0102/$0104 and decides field vs overworld for every trigger alike ($0100 >= 0x1F0, C0/0066 CPX #01F0).
-      fieldExitScan(CtWramSys(fieldWram()), fm->scene, ((int)fm->px) >> 4, ((int)fm->py) >> 4);
+      fieldExitScan(CtWramSys(fieldWram()), fm->scene, ((int)fm->lead.px) >> 4, ((int)fm->lead.py) >> 4);
     } }
 
     if (getenv("CT_LOCALDBG") && fm->f.vm) {                 // the intra-frame order probe: the script local
@@ -2988,8 +2988,8 @@ int main(int argc, char** argv) {
     // and the host's copy follows them.
     if (fm->f.vm && !fm->battlePhase && CtSceneLeadStepDropped(fm->f.vm)) {
       const uint8_t* lw = CtSceneMem7E(fm->f.vm);
-      fm->px = (lw[0x1800 + fm->pObj * 2] | (lw[0x1801 + fm->pObj * 2] << 8)) / 16.0;
-      fm->py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0;
+      fm->lead.px = (lw[0x1800 + fm->pObj * 2] | (lw[0x1801 + fm->pObj * 2] << 8)) / 16.0;
+      fm->lead.py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0;
     }
     // The scripted lead is drawn where this frame's C0/A810 put him. The follow above read the VM before its tick (the
     // previous frame's commit), and the lead is drawn from px/py, while every other object's sprite is built after A810
@@ -2998,8 +2998,8 @@ int main(int argc, char** argv) {
     if (!fm->battlePhase && fm->f.vm && fm->ctlLocked && CtSceneActorCount(fm->f.vm) > 1) {
       int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, fm->pObj, &pl, &sp, &ax, &ay, &fa);
       if (pl) { const uint8_t* lw = CtSceneMem7E(fm->f.vm);       // the word / 16, as the follow above
-                fm->px = (lw[0x1800 + fm->pObj * 2] | (lw[0x1801 + fm->pObj * 2] << 8)) / 16.0;
-                fm->py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; fm->pfac = fa; }
+                fm->lead.px = (lw[0x1800 + fm->pObj * 2] | (lw[0x1801 + fm->pObj * 2] << 8)) / 16.0;
+                fm->lead.py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; fm->lead.facing = fa; }
     }
     // The typewriter, C0/2126 (textbox.md): one iteration per frame in state 6 (C0/2018), the first on the frame the open
     // ramp (2045) or a page ramp (1FC5) completes. A break costs its own iteration (the next one's head, 215B, steps
@@ -3112,7 +3112,7 @@ int main(int argc, char** argv) {
       int tobj = atoi(dbg.catTrace); int pl,sp,cx,cy,fa; CtSceneActor(fm->f.vm, tobj, &pl,&sp,&cx,&cy,&fa);
       int solid = fm->f.C.shp ? !fieldTileWalkable(&fm->f.C, cx>>4, cy>>4, 0) : -1;
       fprintf(stderr, "f%3d obj%d(%3d,%3d) t(%2d,%2d) onSolid=%d face=%d(%c)  player(%3d,%3d)\n",
-              fm->frameNo, tobj, cx, cy, cx>>4, cy>>4, solid, fa, "UDLR?????"[fa&7], (int)fm->px, (int)fm->py);
+              fm->frameNo, tobj, cx, cy, cx>>4, cy>>4, solid, fa, "UDLR?????"[fa&7], (int)fm->lead.px, (int)fm->lead.py);
     }
     if (fm->f.vm && dbg.storyDbg) {                          // debug: print storyline ($7F0000)/explore/obj-IP on change
       static int prevStory = -1, prevExp = -1, prevIp = -2, prev54 = -1; uint8_t gf[0x200]; CtSceneGetFlags(fm->f.vm, gf);

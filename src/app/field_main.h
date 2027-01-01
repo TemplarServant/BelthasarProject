@@ -19,6 +19,7 @@ typedef struct Snes Snes;   // (the oracle beside the game, a check: field_lock.
 #include <stdint.h>
 #include "world_run.h"
 #include "menu_session.h"
+#include "lead_step.h"
 #include "timing_rule.h"   // CT_LOAD_FRAME_CYCLES
 // Which bake the scene handle's last CtFieldSceneBake was (scene.c): a count every successful bake of every handle
 // moves on (0 = none yet), so a borrowed pointer into the bake's planes (frame.h CtFrameMap) can say which bake it is
@@ -66,6 +67,7 @@ typedef struct FieldMain {
   const char *loadStatePath;
   int battleTest;
   int menuTest;
+  CtLead lead;                    // the one the player walks: where, which way, this frame's step (lead_step.h)
   CtMenuSession menu;             // the menu that is open: where its hands stand, its tasks (menu_session.h)
   const char *btWramPath;
   uint8_t *btWram;
@@ -296,19 +298,8 @@ typedef struct FieldMain {
   const uint8_t *dbx;
   int decSt;
   int tbWaiting;
-  int prun;
   int leadBusy;
   int ctlLocked;
-  int cdx;
-  int cdy;
-  int crun;
-  int camReqX;
-  int camReqY;
-  int leadStartX;
-  int leadStartY;
-  double doorFromX;
-  double doorFromY;
-  int touchSeq0;
   int e5Tick;
   int layerMoved;
   int bgDirty;
@@ -340,10 +331,6 @@ typedef struct FieldMain {
   int defeatHold;
   int battleCompose;
   int fgSkipped;
-  double px;
-  double py;
-  int pz;
-  int pfac;
   int nameId;
   Field f;
   CtPresentConfig pc;
@@ -353,9 +340,6 @@ typedef struct FieldMain {
   SDL_Event e;
   uint8_t *s7;
   const uint8_t *bx;
-  int dx;
-  int dy;
-  int moved;
   int cw;
   int ch;
   int oy[80];

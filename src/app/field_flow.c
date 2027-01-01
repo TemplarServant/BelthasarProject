@@ -178,7 +178,7 @@ void fieldMenuOpenInput(FieldMain* fm) {
                                                            // (C2/252F `LDX #0011 / JSR C2/0454`) run the object array
                                                            // live, so that path keeps rendering the world.
         CtJoypadLatchNew(fm->s7, port);                    // C0/0097-009F, ahead of the poll at the same head
-        if (fm->menuTest) mtSnapshot(fm->f.vm, fm->px, fm->py, fm->pz, fm->pfac, &fm->mtPre);
+        if (fm->menuTest) mtSnapshot(fm->f.vm, fm->lead.px, fm->lead.py, fm->lead.plane, fm->lead.facing, &fm->mtPre);
       }
     }
   }
@@ -237,7 +237,7 @@ void fieldTextboxOpenFrame(FieldMain* fm) {
       // Auto (0xBB/0xC0) keys on the speaker's screen Y, threshold 128 (C0/1FCD: bit 7 of
       // $0A80,speaker; >= 128 means the speaker is in the bottom half -> box at the top).
       int spkObj = fm->chestBox ? -1 : CtSceneTextboxObj(fm->f.vm);  // ...keyed on the player's own screen half
-      int spkSy = (int)fm->py - fm->lastCamY;              // fallback: the player
+      int spkSy = (int)fm->lead.py - fm->lastCamY;              // fallback: the player
       if (spkObj >= 0) {
         int pl, sp, ax, ay, fa;
         CtSceneActor(fm->f.vm, spkObj, &pl, &sp, &ax, &ay, &fa);
@@ -634,22 +634,22 @@ void fieldDoorFrame(FieldMain* fm) {
 
 // main()'s frame loop: the player's movement chain (C0/881E's mover and its frozen / explore arms). Moved out unchanged (D8).
 void fieldMoveFrame(FieldMain* fm) {
-  fm->touchSeq0 = g_touchLatchSeq;          // (the touch latch: written below when this frame's C0/881E runs)
+  fm->lead.touchSeq = g_touchLatchSeq;          // (the touch latch: written below when this frame's C0/881E runs)
   if (!fm->battlePhase && !fm->ctlLocked && !(fm->tbActive && fm->isChoice) && fm->nameId < 0 && !fm->atbGate && !fm->gameOver && !fm->fieldHeld && fm->mlBody) {   // movement frozen while the naming
                                                   // screen / the ATB selector is up / after a game-over (input freeze)
-    fm->dx = fm->cdx; fm->dy = fm->cdy; fm->prun = fm->crun;
-    if (fm->worldTest && (fm->wtStage == 0 || fm->wtStage == 2)) { fm->dx = 0; fm->dy = 1; }   // scripted: step off the house's door / walk out the market's south exit
+    fm->lead.dx = fm->lead.padX; fm->lead.dy = fm->lead.padY; fm->lead.running = fm->lead.padRun;
+    if (fm->worldTest && (fm->wtStage == 0 || fm->wtStage == 2)) { fm->lead.dx = 0; fm->lead.dy = 1; }   // scripted: step off the house's door / walk out the market's south exit
     // C0/881E -> C0/8A6D steps from the lead's own words $1800/$1880,X, so a script op that placed him since the last
     // step (8B / 8C / 8D, CtSceneLeadPlaceSeq) is where this step starts; (px, py) is their copy. (--at is the harness's
     // placement and keeps winning.) field_op8c_place_from_vars.md.
     { static int leadSeqSeen = 0; const int q = CtSceneLeadPlaceSeq();
       if (fm->f.vm && fm->pObj >= 0 && q != leadSeqSeen && fm->atX < 0) { const uint8_t* lw = CtSceneMem7E(fm->f.vm);
-        fm->px = (lw[0x1800 + fm->pObj * 2] | (lw[0x1801 + fm->pObj * 2] << 8)) / 16.0;
-        fm->py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0;
-        fm->leadStartX = (int)fm->px; fm->leadStartY = (int)fm->py; fm->doorFromX = fm->px; fm->doorFromY = fm->py; }   // (the frame's start, as C0/99DE reads it)
+        fm->lead.px = (lw[0x1800 + fm->pObj * 2] | (lw[0x1801 + fm->pObj * 2] << 8)) / 16.0;
+        fm->lead.py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0;
+        fm->lead.startX = (int)fm->lead.px; fm->lead.startY = (int)fm->lead.py; fm->lead.fromX = fm->lead.px; fm->lead.fromY = fm->lead.py; }   // (the frame's start, as C0/99DE reads it)
       leadSeqSeen = q; }
-    double stepFromX = fm->px, stepFromY = fm->py;           // where C0/A810 leaves him if the step's ticket is dropped
-    fm->moved = fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->pObj, &fm->pz, &fm->px, &fm->py, fm->dx, fm->dy, fm->prun, 1, &fm->camReqX, &fm->camReqY);   // engine 8-way feelers + 9923 actor collision
+    double stepFromX = fm->lead.px, stepFromY = fm->lead.py;           // where C0/A810 leaves him if the step's ticket is dropped
+    fm->lead.moved = fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->pObj, &fm->lead.plane, &fm->lead.px, &fm->lead.py, fm->lead.dx, fm->lead.dy, fm->lead.running, 1, &fm->lead.camReqX, &fm->lead.camReqY);   // engine 8-way feelers + 9923 actor collision
     // The five ROM bytes C0/9E3F reads, copied out of this host's collision scratch page into the
     // scene's WRAM at their real addresses: the post-collision velocity, the pre-adjust direction intent
     // ($1D2C/$1D2D -- what C0/9EFC's dispatch turns into a follower's facing) and the terrain-shape byte.
@@ -667,8 +667,8 @@ void fieldMoveFrame(FieldMain* fm) {
         // X = $0197 = 02, this host's player slot. The routine starts from the lead's own `$1600,X` (the diagonal arms
         // keep it when it is one of their two, C0/A108), which a script may have turned since the host last took it.
         // player_anim_9e84.md.
-        if (fm->f.vm) fm->pfac = CtSceneMem7E(fm->f.vm)[0x1600 + fm->pObj * 2] & 3;
-        g_collRam[FV_OBJ_FACING + 2] = (uint8_t)(fm->pfac & 3);
+        if (fm->f.vm) fm->lead.facing = CtSceneMem7E(fm->f.vm)[0x1600 + fm->pObj * 2] & 3;
+        g_collRam[FV_OBJ_FACING + 2] = (uint8_t)(fm->lead.facing & 3);
         // ...and its animation: the routine's tails (A171 walk, A18C run / head-shake, A1E9 idle and blink, A254 ladder)
         // set $1680,X and zero $1681,X / $1601,X on a change (A175). They are the VM's WRAM, seeded into this page and
         // copied back only on a visit that reaches 9E84 (op 0xB0's, C0/3002 -> 3040 -> 9E29). player_anim_9e84.md.
@@ -692,14 +692,14 @@ void fieldMoveFrame(FieldMain* fm) {
         if (ls) { ls[FV_OBJ_ANIM_MODE + fm->pObj * 2] = g_collRam[FV_OBJ_ANIM_MODE + 2]; ls[FV_OBJ_ANIM_PHASE + fm->pObj * 2] = g_collRam[FV_OBJ_ANIM_PHASE + 2];
                   ls[FV_OBJ_ANIM_TIMER + fm->pObj * 2] = g_collRam[FV_OBJ_ANIM_TIMER + 2];
                   ls[BR_FIELD_IDLE_COUNTER] = g_collRam[BR_FIELD_IDLE_COUNTER]; ls[BR_FIELD_IDLE_COUNTER + 1] = g_collRam[BR_FIELD_IDLE_COUNTER + 1]; ls[FR_RANDOM_CURSOR] = g_collRam[FR_RANDOM_CURSOR]; }
-        if (leadRan9E84) fm->pfac = g_collRam[FV_OBJ_FACING + 2] & 3;
+        if (leadRan9E84) fm->lead.facing = g_collRam[FV_OBJ_FACING + 2] & 3;
       } else { static int once; if (!once++)
         fprintf(stderr, "[lead] no ROM image: C0/9E84's facing arm cannot run -- the lead's facing will hold\n"); } }
-    if (fm->f.vm && (fm->dx || fm->dy) && leadRan9E84) CtSceneActorSetFacing(fm->f.vm, fm->pObj, fm->pfac);   // the lead's own facing (a follower's
+    if (fm->f.vm && (fm->lead.dx || fm->lead.dy) && leadRan9E84) CtSceneActorSetFacing(fm->f.vm, fm->pObj, fm->lead.facing);   // the lead's own facing (a follower's
                                                                // comes from the velocity it is handed, not
                                                                // from a history of the lead's facing)
-    if (fm->f.vm && (fm->px != stepFromX || fm->py != stepFromY)) CtSceneLeadStepFrom(fm->f.vm, stepFromX, stepFromY);   // (ct_vm.c, the ticket)
-    if (fm->f.vm) CtSceneSetActorPosF(fm->f.vm, fm->pObj, fm->px, fm->py);   // the lead PC tracks the player so a later
+    if (fm->f.vm && (fm->lead.px != stepFromX || fm->lead.py != stepFromY)) CtSceneLeadStepFrom(fm->f.vm, stepFromX, stepFromY);   // (ct_vm.c, the ticket)
+    if (fm->f.vm) CtSceneSetActorPosF(fm->f.vm, fm->pObj, fm->lead.px, fm->lead.py);   // the lead PC tracks the player so a later
                                                                // script that drives Crono (the curtain
                                                                // activate -> raise-arms) doesn't snap
                                                                // him back to the bed-exit position
@@ -716,16 +716,16 @@ void fieldMoveFrame(FieldMain* fm) {
       // ...and his animation: 3040's `JSR C0/9E29` opens with 9E84 on every B0 visit of the lead, so a function that
       // returns onto his B0 this pass runs the facing / anim arm there, d-pad or not. player_anim_9e84.md.
       CtSceneLeadAnimPend(fm->f.vm);
-      double dpx = fm->px, dpy = fm->py; int dpz = fm->pz;
-      fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->pObj, &dpz, &dpx, &dpy, fm->cdx, fm->cdy, fm->crun, 1, &fm->camReqX, &fm->camReqY);
+      double dpx = fm->lead.px, dpy = fm->lead.py; int dpz = fm->lead.plane;
+      fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->pObj, &dpz, &dpx, &dpy, fm->lead.padX, fm->lead.padY, fm->lead.padRun, 1, &fm->lead.camReqX, &fm->lead.camReqY);
       { uint8_t* lw = CtSceneMem7E(fm->f.vm);
         lw[FV_LEAD_PREADJ_X] = g_collRam[FV_LEAD_PREADJ_X]; lw[FV_LEAD_PREADJ_X + 1] = g_collRam[FV_LEAD_PREADJ_X + 1];
         lw[FV_LEAD_VEL_X] = g_collRam[FV_LEAD_VEL_X]; lw[FV_LEAD_VEL_X + 1] = g_collRam[FV_LEAD_VEL_X + 1];
         lw[FV_LEAD_SHAPE] = g_collRam[FV_LEAD_SHAPE]; }
-      fm->pz = dpz;                                            // the commit's $0155 (C0/9D54) stands either way
-      if (dpx != fm->px || dpy != fm->py) CtSceneLeadDeferStep(fm->f.vm, dpx, dpy);
+      fm->lead.plane = dpz;                                            // the commit's $0155 (C0/9D54) stands either way
+      if (dpx != fm->lead.px || dpy != fm->lead.py) CtSceneLeadDeferStep(fm->f.vm, dpx, dpy);
     } else
-    fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->pObj, &fm->pz, &fm->px, &fm->py, fm->cdx, fm->cdy, fm->crun, 0, &fm->camReqX, &fm->camReqY);
+    fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->pObj, &fm->lead.plane, &fm->lead.px, &fm->lead.py, fm->lead.padX, fm->lead.padY, fm->lead.padRun, 0, &fm->lead.camReqX, &fm->lead.camReqY);
   }
   else if (!fm->battlePhase && fm->f.vm && !CtSceneExplore(fm->f.vm) && CtSceneMem7E(fm->f.vm)[0x0120] && !(fm->tbActive && fm->isChoice) &&
            fm->nameId < 0 && !fm->atbGate && !fm->gameOver && !fm->fieldHeld && fm->mlBody) {
@@ -733,21 +733,21 @@ void fieldMoveFrame(FieldMain* fm) {
     // collision, whose head C0/88E5 copies the momentum $1D2A/$1D2B into the scroll request $2E/$30. C0/8A6D works on the
     // lead's words $1800/$1880,X, which a placing op (8B, C0/5709's family) changes: read them back first.
     { const uint8_t* lw = CtSceneMem7E(fm->f.vm);
-      fm->px = (lw[0x1800 + fm->pObj * 2] | (lw[0x1801 + fm->pObj * 2] << 8)) / 16.0;
-      fm->py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; }
+      fm->lead.px = (lw[0x1800 + fm->pObj * 2] | (lw[0x1801 + fm->pObj * 2] << 8)) / 16.0;
+      fm->lead.py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; }
     // The step stands on the ticket the lead's op B0 arms (C0/3040), which A810 integrates (AB06 `LDA $1A01,X / BEQ`). A
     // function another object installs on him (the blade's `CALLpc0 fn3` in 0A7: C0/6031-6034 `STZ $1A80,X / STZ
     // $1A01,X`, X = the lead) drops the ticket armed earlier in that pass -- the tick takes the step back
     // (CtSceneLeadStepFromLocked) -- and has his next visit run that function, not B0: no step that frame.
     int atB0 = CtSceneActorAtB0(fm->f.vm, fm->pObj) && !CtSceneLeadInstalled(fm->f.vm);
-    double stepFromX = fm->px, stepFromY = fm->py;
+    double stepFromX = fm->lead.px, stepFromY = fm->lead.py;
     // A lead not on his B0 when the frame starts may return onto it within this pass (op 00's return C0/5F74 -> B0 ->
     // C0/3040 -> 9E29, whose 9E53/9E5D copy this frame's `$1D32/$1D33` into `$1900/$1980,X`), so the step is computed on
     // copies and handed to his B0 (CtSceneLeadDeferStep), as the explore-on busy branch does.
-    double dpx = fm->px, dpy = fm->py;
-    if (atB0) fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->pObj, &fm->pz, &fm->px, &fm->py, 0, 0, 0, 1, &fm->camReqX, &fm->camReqY);
-    else { fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->pObj, &fm->pz, &dpx, &dpy, 0, 0, 0, 1, &fm->camReqX, &fm->camReqY);
-           if (dpx != fm->px || dpy != fm->py) CtSceneLeadDeferStep(fm->f.vm, dpx, dpy); }
+    double dpx = fm->lead.px, dpy = fm->lead.py;
+    if (atB0) fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->pObj, &fm->lead.plane, &fm->lead.px, &fm->lead.py, 0, 0, 0, 1, &fm->lead.camReqX, &fm->lead.camReqY);
+    else { fieldPlayerCollide(&fm->f.C, fm->f.vm, fm->pObj, &fm->lead.plane, &dpx, &dpy, 0, 0, 0, 1, &fm->lead.camReqX, &fm->lead.camReqY);
+           if (dpx != fm->lead.px || dpy != fm->lead.py) CtSceneLeadDeferStep(fm->f.vm, dpx, dpy); }
     // ...and C0/881E's bytes are the scene's here too: the momentum's velocity C0/9175 leaves in $1D32/$1D33 (with the
     // intent and shape bytes) is what the lead's B0 pushes into the ring and what the followers' gap test reads (A275
     // `LDA $1D32 / ORA $1D33`: 0x18 behind a moving lead, 0x10 behind a standing one). party_follower_ring.md.
@@ -756,8 +756,8 @@ void fieldMoveFrame(FieldMain* fm) {
       lw[FV_LEAD_VEL_X] = g_collRam[FV_LEAD_VEL_X]; lw[FV_LEAD_VEL_X + 1] = g_collRam[FV_LEAD_VEL_X + 1];
       lw[FV_LEAD_SHAPE] = g_collRam[FV_LEAD_SHAPE]; }
     if (atB0) {
-      if (fm->px != stepFromX || fm->py != stepFromY) CtSceneLeadStepFromLocked(fm->f.vm, stepFromX, stepFromY);
-      CtSceneSetActorPosF(fm->f.vm, fm->pObj, fm->px, fm->py);
+      if (fm->lead.px != stepFromX || fm->lead.py != stepFromY) CtSceneLeadStepFromLocked(fm->f.vm, stepFromX, stepFromY);
+      CtSceneSetActorPosF(fm->f.vm, fm->pObj, fm->lead.px, fm->lead.py);
     }
   }
 }
@@ -856,16 +856,16 @@ void fieldFadeFrame(FieldMain* fm) {
           fm->noPcShot = -1;              // a reload re-arms the no-PC check below: the New Game
                                       //   reboot re-enters the same scene 0, and the window the
                                       //   user sees is that one, not the one under the shell
-          fm->scene = fm->pendDest; fm->px = (fm->pendX >= 0) ? fm->pendX : fm->f.spawnX;   // pendX/Y = -1 (--reentertest) -> the
-          fm->py = (fm->pendY >= 0) ? fm->pendY : fm->f.spawnY; fm->pfac = fm->pendFac; fm->pz = 1;   // dest scene's own spawn (C0/0C4C's 01;
+          fm->scene = fm->pendDest; fm->lead.px = (fm->pendX >= 0) ? fm->pendX : fm->f.spawnX;   // pendX/Y = -1 (--reentertest) -> the
+          fm->lead.py = (fm->pendY >= 0) ? fm->pendY : fm->f.spawnY; fm->lead.facing = fm->pendFac; fm->lead.plane = 1;   // dest scene's own spawn (C0/0C4C's 01;
                                                                           //   C0/9DC3 below stores the arrival's)
           // The entry law reads the arrival tile, not the foot: C0/7553 `LDA $0103 / CMP $52` (and C0/7506 the
           // $0102 twin). py is a foot anchor, `(tile*256 + $FF + 1)/16` = (tile+1)*16 whenever arrival bit 3 is
           // clear (the ChangeLocation and reboot sites), so `py / 16` would put the camera 16 px low. Each staging
           // site carries the tile it staged; an entry that has none (a --reentertest spawn) keeps the foot's tile.
           // (the map header's BG2/BG3 scroll, C0/A385-A4FB, was decoded in fieldLoad before the init: CtWramLayerScrollDecode)
-          if (fm->f.vm) CtSceneLoadCameraEntry(fm->f.vm, fm->pendTileX >= 0 ? fm->pendTileX : (int)fm->px / 16,
-                                                  fm->pendTileY >= 0 ? fm->pendTileY : (int)fm->py / 16);
+          if (fm->f.vm) CtSceneLoadCameraEntry(fm->f.vm, fm->pendTileX >= 0 ? fm->pendTileX : (int)fm->lead.px / 16,
+                                                  fm->pendTileY >= 0 ? fm->pendTileY : (int)fm->lead.py / 16);
           // The load, priced as the ROM runs it (field_cost.c ct_field_load_cycles), on the WRAM the load left -- once the
           // map header's layer bytes are in (C0/A385-A4FB's $0BC9/$0BCA, which decide C0/286C's BG3 builder: 315,802
           // cycles on loc 002) and before the host's own halves of C0/286C below write their part of the pass into it
@@ -890,17 +890,17 @@ void fieldFadeFrame(FieldMain* fm) {
           // controller's momentum $1D2A/$1D2B with it; this host's controller page is that page (MEASURED, leg 134, loc 0F4 -> 0F5:
           // the wind's $1D2B = 10 reached the new room's first step, the lead one pixel down).
           memset(g_collRam + 0x1D00, 0, 0x100);
-          const int arrZ = fieldArrivalTileMode(&fm->f.C, fm->px, fm->py, fm->f.vm);   // C0/9DC3: $1D34, $0155 and the PCs' pairs from the
+          const int arrZ = fieldArrivalTileMode(&fm->f.C, fm->lead.px, fm->lead.py, fm->f.vm);   // C0/9DC3: $1D34, $0155 and the PCs' pairs from the
                                                           //   arrival tile (else a ladder's climb flag walks through the door)
           fm->load9dc3 = ct_load_9dc3_cycles(g_collRam[FR_PROBE_CELL_PROP0], g_collRam[FR_PROBE_CELL_PLANE], g_collRam[FR_LEAD_VEL_REQ_Y]);   // ...and its arm's cost
-          if (fm->f.vm) fm->pz = CtSceneMem7E(fm->f.vm)[0x0155] & 3;  // pz mirrors the byte C0/9DC3 just stored
-          else if (arrZ >= 0) fm->pz = arrZ & 3;              // (no scene VM: the value C0/9DFE stores)
+          if (fm->f.vm) fm->lead.plane = CtSceneMem7E(fm->f.vm)[0x0155] & 3;  // pz mirrors the byte C0/9DC3 just stored
+          else if (arrZ >= 0) fm->lead.plane = arrZ & 3;              // (no scene VM: the value C0/9DFE stores)
           // The lead starts where its fn0 last wrote $1800/$1880: C0/42B8's arrival, or a later `8B`/`8D` in the same fn0
           // (ct_vm_objload.c pcLeadInitArm, which leaves the arrival's write to the host). The plane and $1D34 above stay the
           // arrival tile's (C0/9DDE reads $0102/$0103).
           // With no object of the party's lead ($0197 bit 7) nobody takes it: the arrival is C0/42B8's, the lead's own op.
           if (fm->f.vm && !(CtSceneMem7E(fm->f.vm)[FV_PARTY_LEAD] & 0x80)) { int L = CtScenePlayerObj(fm->f.vm);
-                      if (!CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py)) CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }
+                      if (!CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->lead.px, &fm->lead.py)) CtSceneSetActorPosF(fm->f.vm, L, fm->lead.px, fm->lead.py); }
           // ...and C0/2881 -> C0/B0E6, the entry's sweep: the objects in the window are latched ($0F00,X = 80, C0:B175)
           // before any script's first visit, so one that dies on its first visit gets C0/A910's falling edge and its box
           // is cancelled. It runs where C0/286C does, C0/2848's first JSR, on the first frame of the entry ramp.
