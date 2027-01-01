@@ -9,7 +9,7 @@
     python tools/word_pack_check.py [<scene> ..]          (all of them: no name)
     python tools/word_pack_check.py --look <folder> <scene> <frame> ..      the changed pictures of these frames, as PNG files
 
-A scene is a line of SCENES: a battery file (or a field's memory, or the game's arguments), the buttons, the frames, the first one looked at, the places (x0, y0,
+A scene is a line of SCENES: a battery file (or a field's or a world's memory, or the game's arguments), the buttons, the frames, the first one looked at, the places (x0, y0,
 x1, y1) the words of the game's screens may stand in, and more of the environment. The members of a battery are named after labels,
 which the pack changes: their names stand in no place, so one that changes with the label is seen. A new list of words needs none of its own here: `reworded` changes every file there is.
 """
@@ -32,6 +32,7 @@ CASTLE = 'saves/public/fantasyanime/ctsave06-magus_castle.srm'    # weapons in t
 MENU = 'n:198,s:1,n:125,a:1,n:200,m:2,n:60'                       # the last save loaded, the menu open (frame 588)
 NAMES = ['Armor', 'Save', 'Erase', 'Menu', 'Yes', 'No', 'Equip']      # the members'
 SHOP = 'saves/field_re/shop90.lakewram'                           # the fair's merchant before the party (tools/fixtures.py makes it)
+WORLD = 'saves/field_re/ow_w0.lakewram'                           # on foot by a town (tools/fixtures.py makes it)
 ARENA = 'saves/battle_re/gato_wait.lakewram'                      # the fair's robot before his fight (tools/fixtures.py makes it)
 BAG = '2401=9D,2501=01,2402=A8,2502=01,2403=02,2503=02'           # two rings and two swords: gear to compare, and a weapon to sell
 
@@ -75,6 +76,7 @@ MESSAGE, ENEMIES = (7, 10, 248, 27), (7, 168, 96, 206)           # a fight's win
 COMMANDS = [(15 + 48 * k, 168, 48 + 48 * k, 206) for k in range(3)]
 THREE = [(0x15, 5, 6, 7), (0x0C, 9, 8, 7), (0x0D, 8, 10, 7)]
 NOVICE = dict({'x%X' % a: 0 for a in range(0x283E, 0x2850)}, x2837=0, x2830=0, x2838=0x80, x2831=1, x262B=1, x262C=0, x262D=1, x262E=0)   # one that rises and learns
+NAME = (80, 64, 176, 80)                                          # the place's, over the lead
 HEADER = [(56, 32, 136, 40), (152, 32, 232, 40)]                  # Use/Move, Organize
 BAGS = HEADER + [(48, 84, 128, 208), (160, 84, 232, 208)]
 TECHS = panel(40, 24) + [(40, 48, 96, 56), (144, 52, 240, 156), (24, 174, 232, 196)]
@@ -119,6 +121,9 @@ SCENES = {
             {'scene': '6', 'memory': lambda: staged([(0x15, 5, 8, 7)], **NOVICE), 'CT_POKEWRAM': '60B0=01,60B1=00', 'CT_POKEWRAM_AT': '600'}),
     'fled': (ARENA, 'a:8,n:640,HC00:900', 1500, 250, [MESSAGE, ENEMIES] + COMMANDS,
              {'scene': '6', 'memory': lambda: staged([(0x1E, 3, 8, 7)]), 'CT_POKEWRAM': '2989=02', 'CT_POKEWRAM_AT': '900'}),   # (refused, then not)
+    'place': (WORLD, 'n:43,l:72,d:8,l:8,n:60,r:30,n:30,l:30,n:60', 340, 100, [NAME],
+              {'scene': '1', 'CT_POKEWRAM_LIST': '310:1B58=00;311:1B58=0C'}),   # to the town, off it, and back; and at once to another name
+    'worldmap': (WORLD, 'n:43,l:72,d:8,l:8,n:800', 860, 180, [NAME, (78, 184, 176, 200)], {'scene': '1', 'CT_HOLDBTN': '02@180:2,08@520:2'}),   # its map, from the town
 }
 
 

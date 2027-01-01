@@ -265,8 +265,8 @@ int CtWordEntry(int list, int i, const uint8_t* mem, char* out, int cap) {
   if (!e) return 0;
   for (; *e && n < (int)sizeof all - 8; e++) {
     if (*e != 1) { all[n++] = *e; continue; }
-    char name[8] = ""; const int who = *++e - 0x13;
-    if (mem && who >= 0 && who < 7) CtNameText(mem + BR_CHAR_NAME + who * 6, name);
+    char name[8] = ""; const int tag = *++e, who = tag == 0x20 ? 7 : tag - 0x13;   // (the eighth record of names is the Epoch's)
+    if (mem && who >= 0 && who < 8) CtNameText(mem + BR_CHAR_NAME + who * 6, name);
     n += copied(name, all + n, sizeof name);
   }
   all[n] = 0;

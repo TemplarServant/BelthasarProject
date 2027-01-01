@@ -21,6 +21,7 @@ void frameTextAdvance(FieldMain* fm);
 void frameLead(FieldMain* fm);
 void frameTick(FieldMain* fm);
 void frameDumps(FieldMain* fm);
+void frameDumpListed(int frameNo, const void* wram, const void* vram);   // CT_DUMPLIST's, on any frame of the game
 void frameTransfers(FieldMain* fm);
 void frameTraces(FieldMain* fm);
 void frameTileCopies(FieldMain* fm);

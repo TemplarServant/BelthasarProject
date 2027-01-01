@@ -333,23 +333,26 @@ void frameTestActions(FieldMain* fm) {
   fieldLockOracleFrame(fm);   // the lockstep oracle's frame.
 }
 
-// The memory dumps a probe asked for.
-void frameDumps(FieldMain* fm) {
-  // PEEK_SHOTS_SIDECARS dumps (the OAM mirror $0700-$091F and the OBJ tiles, frame by frame).
-  if (fm->f.vm && getenv("CT_DUMPLIST") && getenv("CT_DUMPLIST_AT")) {
+// PEEK_SHOTS_SIDECARS dumps (the OAM mirror $0700-$091F and the OBJ tiles, frame by frame).
+void frameDumpListed(int frameNo, const void* wram, const void* vram) {
+  if (getenv("CT_DUMPLIST") && getenv("CT_DUMPLIST_AT")) {
     static int dlN = -1; static int dlA[512], dlB[512];
     if (dlN < 0) { dlN = 0; const char* s = getenv("CT_DUMPLIST_AT");
       while (*s && dlN < 512) { char* e; long x = strtol(s, &e, 10), y = x; if (e == s) break;
         if (*e == '-') { const char* s2 = e + 1; y = strtol(s2, &e, 10); }
         dlA[dlN] = (int)x; dlB[dlN] = (int)y; dlN++; s = (*e == ',') ? e + 1 : e; if (!*e) break; } }
     for (int k = 0; k < dlN; k++)
-      if (fm->frameNo >= dlA[k] && fm->frameNo <= dlB[k]) {
-        char pth[600]; snprintf(pth, sizeof pth, "%s_f%d.wram", getenv("CT_DUMPLIST"), fm->frameNo);
-        FILE* df = fopen(pth, "wb"); if (df) { fwrite(CtSceneMem7E(fm->f.vm), 1, 0x20000, df); fclose(df); }
-        snprintf(pth, sizeof pth, "%s_f%d.vram", getenv("CT_DUMPLIST"), fm->frameNo);
-        df = fopen(pth, "wb"); if (df) { fwrite(g_fieldVram, 2, 0x8000, df); fclose(df); }
+      if (frameNo >= dlA[k] && frameNo <= dlB[k]) {
+        char pth[600]; snprintf(pth, sizeof pth, "%s_f%d.wram", getenv("CT_DUMPLIST"), frameNo);
+        FILE* df = fopen(pth, "wb"); if (df) { fwrite(wram, 1, 0x20000, df); fclose(df); }
+        snprintf(pth, sizeof pth, "%s_f%d.vram", getenv("CT_DUMPLIST"), frameNo);
+        df = fopen(pth, "wb"); if (df) { fwrite(vram, 1, 0x10000, df); fclose(df); }
         break;
       } }
+}
+// The memory dumps a probe asked for.
+void frameDumps(FieldMain* fm) {
+  if (fm->f.vm) frameDumpListed(fm->frameNo, CtSceneMem7E(fm->f.vm), g_fieldVram);
   // probe: CT_DUMPVRAM=<path> with CT_DUMPWRAM_AT -- the field's VRAM image (64 KB, word-ordered as the PPU's) that frame
   if (getenv("CT_DUMPVRAM") && getenv("CT_DUMPWRAM_AT") && fm->frameNo == fieldDumpAt(fm->frameNo)) {
     FILE* vf = fopen(getenv("CT_DUMPVRAM"), "wb"); if (vf) { fwrite(g_fieldVram, 2, 0x8000, vf); fclose(vf); } }

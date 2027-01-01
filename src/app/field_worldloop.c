@@ -262,6 +262,7 @@ static void worldTestShots(FieldMain* fm, const uint8_t* fb) {
 }
 
 static void worldDumps(const FieldMain* fm) {
+  if (fm->world.data.wram && fm->world.data.vram) frameDumpListed(fm->frameNo, fm->world.data.wram, fm->world.data.vram);
   // CT_OWDUMP=<path> + CT_OWDUMP_AT=<frame> (or <a>-<b>: every frame, each to <path>_f<frame>): the world's own state
   // at that presented frame -- 128 KB wram, 64 KB vram, both 64x32 streamed tilemaps and the eight scroll words ($20
   // $22 $26 $28 $24 $2A order) -- to set beside an oracle --peek. (CT_DUMPWRAM reads the field's view, where the world
