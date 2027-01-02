@@ -358,7 +358,7 @@ static void fightFiguresFill(FieldMain* fm, int boot, int objOff) {
   // (the combatants as the NMI uploaded them: the last compose's -- until a fight's first upload, the live ones. The rising numbers
   //  are OAM too, each in its combatant's entry: CF/E781 animates them in the frame service, ahead of the compose)
   else CtFightFiguresMake(F, &(CtFightFiguresFrom){ P->oam ? P->oamPage : P->page, P->oam ? &P->oamHost : &P->host, P->page, &P->host,
-                                                    P->before ? P->page : NULL, fm->fight.defeatHold ? 0 : CT_FIG_MENU, fm->fight.defeatHold, 1 });
+                                                    fm->fight.defeatHold ? 0 : CT_FIG_MENU, fm->fight.defeatHold, 1 });
   if (fm->fight.phase && P->oam && !P->before) {
     static CtFramePieces made, given;
     const int cmp = CtBattlePiecesCmpOn();
@@ -396,7 +396,7 @@ static void fieldFightFill(FieldMain* fm) {
   if (fm->fight.phase) CtFightWordsMessage(&P->host, CtBattleMsgItem());
   P->ship = CtBattleOamShipped(h);
   P->oam = fm->fight.phase && CtBattleOamShown(h, &P->oamHost, &P->oamPage);
-  // (before the fight's first compose is uploaded, the field's OAM: battleFieldOamOrder. The compose shown is
+  // (before the fight's first compose is uploaded, the field's OAM: fightBootFigures. The compose shown is
   //  the one of the frame before the picture's; the first is the band's arm frame's.)
   P->before = fm->fight.phase && g_battleObjSaved && (P->oam ? P->oamHost.frames : h->frames) < CtBattleBootArmFrame(h);
   // (the field's last OAM and VRAM, which no NMI of the boot ships again -- but one CGRAM, the page every NMI ships:

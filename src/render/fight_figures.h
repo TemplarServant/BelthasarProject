@@ -20,7 +20,6 @@ enum { CT_FIG_CLOUD = 1, CT_FIG_BRACKET = 2, CT_FIG_HAND = 4, CT_FIG_MENU = CT_F
 typedef struct CtFightFiguresFrom {
   const uint8_t* cmbMem; const CtBattleHost* cmbHost;   // the combatants: as the NMI last uploaded them
   const uint8_t* mem; const CtBattleHost* host;         // the CT_FIG_* after them: as the fight has them now
-  const uint8_t* fieldOam;       // the field's live page while its last OAM is still the one on the screen, else NULL
   int extras;                    // CT_FIG_*
   int noNumbers;                 // the defeat's hold shows none
   int priorities;                // the pieces carry their OBJ priorities (a picture with an arena; not the checks' bare shots)

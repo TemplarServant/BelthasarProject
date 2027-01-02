@@ -11,8 +11,6 @@
 // The battle builds its own OAM $7E0700 of combatant sprites (the boot clears the field object arrays, C1:CE04),
 // drawn here over the field BG and under the HUD strip. A dead combatant is not drawn ($AF02[slot] == 0xFF, writer
 // C1:B2C3; dead flag block+0x1D bit 7, C1/ED04).
-// CT_BATTLE_COMBAT_LIVE_F: the frames after the module boot at which the HUD and stance have settled.
-#define CT_BATTLE_COMBAT_LIVE_F 82
 // A combatant the walk is not at (g_bDrawOnly, -1: everyone is drawn).
 #define BATTLE_ZSKIP(cmb) (g_bDrawOnly >= 0 && (cmb) != (g_bDrawOnly))
 #define BPCLS_CALL(c, call) do { const int k_ = g_bPieceCls; g_bPieceCls = (c); call; g_bPieceCls = k_; } while (0)

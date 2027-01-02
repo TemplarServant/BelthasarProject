@@ -752,8 +752,7 @@ int battleBootIntro(const CtBattleHost* h) {
   return battleBootBandArm(h) + 76 + CT_BATTLE_BOOT_CPU;
 }
 // The render layer's clock: the host draws GATO's dead-stand frame (deadStandFrame), the low-HP digits'
-// blink (C1/0620's `$A110`, CF/E58A's 12-frame countdown) and the combat-live gate CT_BATTLE_COMBAT_LIVE_F on the
-// module's frames, calibrated on the pinned fixture boot (CT_BHUD_ARM_FRAME). When a fixture's pinned boot moves
+// blink (C1/0620's `$A110`, CF/E58A's 12-frame countdown) on the module's frames, calibrated on the pinned fixture boot (CT_BHUD_ARM_FRAME). When a fixture's pinned boot moves
 // (battleBootBandArm) the clock moves with the fight; a boot whose upload is priced (bootApuFrames) keeps the module's
 // frames. battle_boot_turns.md.
 int CtBattleRenderClock(const CtBattleHost* h) {

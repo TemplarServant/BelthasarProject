@@ -39,10 +39,4 @@ extern uint8_t g_bStripShown[sizeof ((CtBattleHost*)0)->stripVram];
 extern int g_bStripOn;
 extern int g_fieldVramReal;             // 0: a WRAM seed with no VRAM (CT_SEED_VRAM) -- the image is not the cartridge's
 
-// A combatant's art reach from its foot (battle_stance.md ADDENDUM 8, A8.1's table): anchor = footScreen + extent.
-#define CT_EXT_GATO_X   (-32)
-#define CT_EXT_GATO_Y   (-48)
-#define CT_EXT_HETAKE_X (-16)
-#define CT_EXT_HETAKE_Y (-28)
-
 #endif

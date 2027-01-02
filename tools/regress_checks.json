@@ -69969,9 +69969,9 @@
       "notes": "UNTIL THE FIGHT'S FIRST COMPOSE IS ON THE SCREEN THE OAM IS THE FIELD'S: the boot's NMI uploads no OAM (`$7E` = 0, CD/09F1) and the frame service's compose first stores the mirror `$0700` (CF:EB60) on the frame of the band's arm (`$CA1E/$CA1F` = FF / 17), so the boot's pictures show the field's last upload, the sprites in the order C0/B2A5 walked the draw list (`$0E00,Y` from $7E down, each chain through `$0E81,X`; the page as C0/0918 saved it to $7F:2000). Playthrough leg 74 (the fight from f589, four reptites on one foot line): the mirror's last field store is on f587, `$98CA` 01-04 on f638-f641, the compose's first store and the band's seed on f642; the pictures f590-f643 keep OAM 28-43 = objs 12, 11, 10, 9 (slots 3, 2, 1, 0 by `$01A3+slot`), cmb 6 in front of 5, 4, 3, and from f644 the compose's (a tie keeps the lower object in front). The port drew the boot with the compose's sort (162 px a picture, 54 pictures). field.c battleFieldOamOrder. Played from the leg's start, graded on f620. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/render/battle_draw.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/render/fight_figures.c",
-          "find": "  if (g_bFieldOam) { int nf = battleFieldOamOrder(g_bFieldOam, mem, out); if (nf > 0) return nf; }   // (THE FIELD'S OAM)",
-          "replace": "  /* MUT: the boot takes the compose's sort */",
+          "file": "src/app/field_fill.c",
+          "find": "  for (int e = 127; e >= 0; e--) {",
+          "replace": "  for (int e = 0; e < 128; e++) {   /* MUT: the last entry in front */",
           "why": "the boot's pictures are the field's OAM, whose order is the draw list's"
         }
       ]
@@ -70731,9 +70731,9 @@
       "notes": "THE BOOT'S PICTURES ARE THE FIELD'S OAM, PRIORITY AND ALL. Until the fight's first compose is uploaded the hardware OAM is the field's last (battle_sprite_zorder.md, 'The boot'): the port had its ORDER right (battleFieldOamOrder) and gave the cells the fight's priority -- `$99B5 + cmb`, CC/E3F9's copy of `$A5E3 = ($2989 & 10) | 20` (CF/FBAE) -- which reaches OAM only through the compose (CF/EB46 `AND #C1FF / ORA $36`). MEASURED on the rule's cartridge, playthrough leg 61 (Truce Canyon's fight, from f2387): OAM 44-51, field object 11's cells (tiles 040-04E), read attribute 22 (OBJ priority 2) on f2387-f2447; `$A5E3` and `$99B5..` take 30 on f2442; the compose's first store is on f2446 (CF:EB60) and on f2448 the same tiles sit at entries 4-11 with attribute 32. The enemy's wing is behind the foliage's priority tiles for the boot's 60 pictures and in front from f2448; the port drew it in front throughout (62 px a picture). field.c battleCmbObjPrio: inside the field-OAM window a combatant's priority is the pair its field object's last template took (move.c CtAnimShownPrio; the saved page's `$0C00,X` otherwise). The state is cut on f2360; graded on f2400 at the fight's lag (`lag=-1`). f2388-f2447, every frame: 0 px. NOT MEASURED: an object whose two halves carry different priorities through a boot (the port keeps one a combatant). Found by a triage subagent, confirmed here. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/app/field.c -> src/render/battle_draw.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/render/fight_figures.c",
-          "find": "      return (p0 >> 4) & 3;                             // (THE BOOT KEEPS THE FIELD'S PRIORITY)",
-          "replace": "      (void)p0; return (mem[0x99B5 + cmb] >> 4) & 3;   /* MUT: the fight's priority from the first picture */",
+          "file": "src/app/field_fill.c",
+          "find": "    p->size = (uint8_t)q->size; p->prio = (int8_t)q->prio; p->pal = (int8_t)q->pal;",
+          "replace": "    to->objs.e[e].prio = 3;   /* MUT: the fight's priority from the first picture */\n    p->size = (uint8_t)q->size; p->prio = (int8_t)q->prio; p->pal = (int8_t)q->pal;",
           "why": "the fight's priority reaches OAM through the compose alone; the boot shows the field's attributes"
         }
       ]
