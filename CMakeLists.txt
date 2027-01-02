@@ -35,8 +35,8 @@ endif()
 
 # THE FOLDERS OF src/ THAT INCLUDES SEARCH (docs/ARCHITECTURE.md "The folders"): a header is included by its bare name; the ones of
 # src/sound, src/tables and src/art by their path from src/.
-set(CT_INC src src/core src/core/state src/core/room src/core/battle src/core/menu src/core/world src/core/stages src/assets src/render src/audio
-           src/mods src/platform src/app src/verify)
+set(CT_INC src src/core src/core/state src/core/saved src/core/room src/core/battle src/core/menu src/core/world src/core/stages
+           src/assets src/render src/audio src/mods src/platform src/app src/verify)
 
 # THE SOURCES, a list a folder of src/ (docs/ARCHITECTURE.md "The folders"): a new file goes into its folder's list, and
 # every program that plays takes it from there. Plain lists, not OBJECT libraries: each target's own defines (CT_DATAFREE,
@@ -48,8 +48,8 @@ set(CT_SRC_CORE
   src/core/load_clock.c
   src/core/timing_rule.c
   src/core/vwf.c
-  src/core/state/crc32.c
-  src/core/state/state_file.c)
+  src/core/saved/crc32.c
+  src/core/saved/state_file.c)
 # src/core/room: A room: the script machine, the movement, the collision.
 set(CT_SRC_ROOM
   src/core/room/collision.c
@@ -505,7 +505,7 @@ endif()
 
 # The container of a saved moment, attacked with made-up files (tests/test_state_file.py); with the compiler's own watch over
 # memory where it has one. Any program may be cross-built here, so only a desktop's takes the watch.
-add_executable(ct_state_file EXCLUDE_FROM_ALL tests/state_file_test.c src/core/state/state_file.c src/core/state/crc32.c)
+add_executable(ct_state_file EXCLUDE_FROM_ALL tests/state_file_test.c src/core/saved/state_file.c src/core/saved/crc32.c)
 target_include_directories(ct_state_file PRIVATE ${CT_INC})
 if(MSVC)
   target_compile_definitions(ct_state_file PRIVATE _CRT_SECURE_NO_WARNINGS)

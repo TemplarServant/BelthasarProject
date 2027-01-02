@@ -99,6 +99,11 @@ out knows where its bytes lie, so that a part of the state can move to storage o
 |---|---|
 | `state_word.h` | The numbers of two and three bytes, and the compile-time check of a field's place. |
 | `party.h` | The characters: a character's sheet (`CtCharSheet`, `ctSheet` / `ctSheetC`). |
+
+### `src/core/saved`: a saved moment
+
+| File | Role |
+|---|---|
 | `state_file.c` | The container of a saved moment: named parts, columns by tag, one sum over the whole; a file that was cut or changed is refused, a part or column of a later program skipped. Not used by F5 yet. |
 | `crc32.c` | The sum of zip and PNG files and of a saved moment. |
 

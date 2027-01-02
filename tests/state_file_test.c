@@ -1,4 +1,4 @@
-// state_file_test.c - the container of a saved moment (src/core/state/state_file.c) with made-up files: what is written comes
+// state_file_test.c - the container of a saved moment (src/core/saved/state_file.c) with made-up files: what is written comes
 // back, a later or an earlier program's file is read as far as it goes, and a damaged one is refused. No game data.
 // Run by tests/test_state_file.py; each file is read from a block of exactly its size, so that a read past it is seen.
 #include "state_file.h"

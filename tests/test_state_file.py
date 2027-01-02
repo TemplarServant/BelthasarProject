@@ -1,4 +1,4 @@
-"""The container of a saved moment (src/core/state/state_file.c): tests/state_file_test.c built and run, with the compiler's
+"""The container of a saved moment (src/core/saved/state_file.c): tests/state_file_test.c built and run, with the compiler's
 watch over memory on Linux and macOS."""
 import os
 import subprocess
