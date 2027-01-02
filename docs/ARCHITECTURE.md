@@ -101,6 +101,10 @@ out knows where its bytes lie, so that a part of the state can move to storage o
 | `state_word.h` | The numbers of two and three bytes, and the compile-time check of a field's place. |
 | `party.h` | The characters: a character's sheet (`CtCharSheet`, `ctSheet` / `ctSheetC`). |
 
+What has no view yet is read by its name in the 128 KB, a header a mode: `field_ram.h` and `field_vm.h` (a room), `battle_ram.h` (a fight),
+`world_ram.h`, `seq_ram.h` (the stages), `menu_ram.h`, and `bank7f_ram.h` for the second 64 KB, where the story's flags are. The modes share the
+low page, so one byte has a name in several of them: the name to use is that of the mode that runs the line.
+
 ### `src/core/saved`: a saved moment
 
 | File | Role |

@@ -18,7 +18,8 @@
 > - `g_fieldVram` and `g_fieldCgram` are the PPU's image, not the game's state: the drawing reads them;
 > - the menus' few drawing helpers with file state (`mHalfBand`, `mChromeZero`, the sprite clip): set and used within one draw.
 >
-> P5 (typed storage) waits for a mod that needs it. The history of each phase follows.
+> Since 2027-01-02 the code goes on to the owner's final goal ("The goal" below), in five more parts, all of them in 1.1 ("The five
+> parts", under "Version 1.1"). The history of each phase follows.
 
 > **Status (2026-12-15): approved by the owner, P0 in progress.** P0's ratchet is in: `tools/layer_check.py`
 > (check `layer-check-ratchet`). Baseline: 186 files in layers, 132 rule crossings, 12,960 raw WRAM offsets.
@@ -61,8 +62,9 @@
 > The field's fight hand-over, its load and the overworld (2026-12-22): 21 more names (`WR_*` the circle builder C3/0008's
 > parameters, the Black Omen's place, the scanner's finds and the three cell tables; `B7_*` the field HDMA channels'
 > records and the held song) and the existing `FV_*` / `MR_*` ones over the enemies' staging, 190 indexes in twelve files.
-> `B7_IMAGE(o)` is a bank `$7F` byte's place in the flat 128 KB image. A story byte whose bits only the scripts read
-> (`$7F:00AA`, `$7F:00CD`, `$7F:019A`, ...) keeps its number, and so does a VRAM word address (`g_fieldVram[0x7100]`).
+> `B7_IMAGE(o)` is a bank `$7F` byte's place in the flat 128 KB image. The story bytes the code reads have their names since 2027-01-02
+> (`B7_LAVOS_DAY`, `B7_EPOCH_ARRIVAL`, ...; of `B7_STORY_019A` one bit's meaning is not known). A VRAM word address keeps its number
+> (`g_fieldVram[0x7100]`).
 > Six files of the room again (2026-12-26): `src/app/field_sprite.c`, `src/app/field_state.c`, `src/app/field_battle.c`, `src/render/oam.c` and
 > `src/core/room/objslot.c` to 0, `src/app/field_scene.c` 19 -> 4; nine names new. The four left are no WRAM: a font's bytes, and VRAM words.
 > The stages (2026-12-22): 23 more names (`SR_*` entry 5's mosaic, the VRAM DMA helpers' parameters, the stars, the race's
@@ -94,9 +96,13 @@
 > the ROM only zeroes there: `$01E4`, `$0132`, and the pairs `$0183`, `$0187` and `$018B`.
 > **The state by name (2027-01-02).** The count above does not see a byte named by its neighbour (`BR_HP_CUR + 1`), nor the
 > low page and a record's fields by number (`sheet[0x29]`). `layer_check.py` counts both now, a file at a time, down only:
-> 4,140 and 2,758. What takes them away is a view (`src/core/state/`): a struct over the bytes, reached through one function,
+> 4,140 and 2,758 that day, 4,113 and 2,712 once the names below were in. What takes them away is a view (`src/core/state/`): a struct over the bytes, reached through one function,
 > so that the storage behind it can move. The character's sheet is the first, used by the equipment and the tech screens.
 > `tools/views_same.py <base>` proves such a step: the same bytes, function by function, from the sources.
+> **The names again (2027-01-02, V2, V3, A1, A2).** Raw offsets 822 -> 77. The room, the host, the menus, the data, the sound, the worlds
+> and the stages have none. The 77 are the fight's. In its rules, 63: the motion record of an effect's slot, which means three things by the
+> effect and waits for a view; bytes the game only clears; `$AE51`, read, its meaning not derived; and three hardware registers' numbers that
+> land in the RAM. In what draws it, 14, in the files the list of figures replaces or changes.
 > How a naming step is made and proved:
 > `tools/name_offsets.py` applies a table of derived names (only to the `$7E` image's pointers), and
 > `tools/obj_identity.py <base>` compiles every source before and after and requires byte-identical objects, so a
@@ -125,6 +131,10 @@ Today the engine is faithful, but it is faithful *in the SNES's shape*:
 The goal is to keep the faithfulness and change the shape. The game's logic should talk about the game (a party
 member, an object's position, a fade), and the SNES's shape should survive only where it is the truth we check
 against.
+
+**The final goal, in the owner's words (2027-01-02, translated from Portuguese):** "a Chrono Trigger that behaves the same way as on the
+SNES, but without its couplings and technical limitations. The code must be organised, human-readable and simple." Every line is judged by
+it, so the 128 KB is where the state lies today, not where it has to stay: see P5.
 
 **What this is not:**
 - not a behaviour change: every phase ends with the vanilla game byte-identical on the oracle, as today;
@@ -332,7 +342,7 @@ is the check that keeps the phase's progress from going back.
 | P2 | **One truth per byte** | the field VM's C copies go: `fx/fy`, `mode`, `b00`, `coll/collMap`, `c1C81`, `mspd`, `cycles` read the image through P1's accessors; render-only state (`folMoving`, `vecMove`) moves to the frame. **Done** (2026-12-23): F11 (#432), then `mode` and the position, whose one storage is `$1100,X` and `$1800` / `$1880,X` | `--vmdiff`, `--vm` 512 scenes, the playthrough on the cartridge's clock, unchanged | the `CtScene` fields that mirror an address (from the map), down only | M |
 | P3 | **The frame, field first** | `Frame` + the reference backend for the field; then the battle, the overworld, the stages, the title, the menus; the mods move onto it. **Begun** (2026-12-18, `src/core/frame.h`): the field's sprite pass reads `CtFrameObjs` only (the pieces after the OAM placement, the OBJ tiles and palettes), and the field's window rows live in `CtFrameWindows`; the map's composed canvas and its crop in `CtFrameMap` (2026-12-19, still a raster). The object list above the OAM placement is in, the field's and the fight's (2026-12-23); the text box (2026-12-21) and the field's windows -- the circle, the quad, the curtain, the overworld's curtain too (2026-12-24) -- are in as intents, the windows still drawn from their rows; the caption plane and the palette are storage-only (2026-12-19). Left in the field: the map still handed out as a raster to the 256 view's readers (its layers are grids of cells since 2026-12-23), the sprites' colour-math state built from the map's bake, the level shipped at the NMI's place. A fight's lines -- the arena's scroll, the mosaic, the screens, the colour math, the effects' windows -- are in as `CtFrameFight` (2026-12-25), filled once a picture (battle_fx_lines.c `CtBattleLinesFill`, one walk of the eight HDMA channels in place of three) and read by every drawer, the mods' too; its HUD and message box still read the tables. Left past the field: the fight's painter's side record, the overworld's map as cells in the SNES's form, the stages' HDMA programs (records a line), the title's tilemaps, the menus' chrome: the rows of the table above | pixel-identical on every picture check and every leg's end picture; mod checks (widescreen, frames between) unchanged | compositors left, raster share, down only | XL |
 | P4 | **The sound seam** | `SoundCmd` at the 59 post sites; `audio.c` as its backend. **First step in** (2026-12-18): one `CtSoundPort` (`src/core/sound_port.h`) replaces the four per-engine sink types (the field VM's, the battle's, the title's, the overworld's JSL hook), with the engine's timing context in `CtSoundAt` and the staged command readable as `CtSoundCmd`. **Done** (2026-12-23): no file of the game's own layers includes `audio.h` (`tools/layer_check.py` keeps it so); what calls `audio.c` directly is the host, which owns the backend. The post sites stage their command in the mailbox (`$1E00-$1E03`) for good: its arguments are sticky (many posters leave `$1E02` / `$1E03` as they are, and a song load rewrites both), so a command passed by value would lose what the ROM keeps | the sound checks and the playthrough identical | -- | S |
-| P5 | **Typed storage, where needed** | **Not started: nothing planned needs it** (surveyed 2026-12-23, disasm/notes/p5_storage_survey.md; [DECISIONS.md](DECISIONS.md)). It starts with an approved mod that wants a 65th object, a fourth party member, a room past 64 x 64 tiles, or rules in finer coordinates than 1/16 pixel. A subsystem's storage leaves the image only for such an extension. The codec carries it to and from the 128 KB | `decode(encode(s)) == s` and `encode(decode(w)) == w` on every recipe state and every route leg (the scratch bytes excepted by proof); the shadow and the sweeps through the codec, identical | bytes typed vs total | L per subsystem |
+| P5 | **Typed storage, where needed** | **Open, by steps** (2027-01-02, for the final goal; until then it waited for a mod that needed it, disasm/notes/p5_storage_survey.md). First the views (`src/core/state/`): code says `sheet->weapon`, and one function alone knows where the sheet lies. Then a pilot moves the characters' sheets into storage of their own behind that function, and what it costs and gains says how far the rest goes. The codec carries it to and from the 128 KB | `decode(encode(s)) == s` and `encode(decode(w)) == w` on every recipe state and every route leg (the scratch bytes excepted by proof); the shadow and the sweeps through the codec, identical | bytes typed vs total | L per subsystem |
 | P6 | **The extension surface** | asset overrides keyed by the frame's ids (a sheet and frame, a metatile, a palette): HD sprite and tile packs from the player's own files, as the Steam margins are; a proof-of-concept HD backend as a mod. **Begun** (2026-12-22): the field's sprites carry their ids, and a figure can be drawn from other art on the enlarged picture; the steps are below | vanilla untouched (`settings` absent = today's bytes) | -- | M |
 
 **P1 and P2 are worth doing on their own.** They give readability and remove the "two copies" bugs even if nothing
@@ -488,8 +498,25 @@ released program; every source in ARCHITECTURE.md.
 registers a line; the order of sound, rules and picture in a frame and the length of the loads, which the rolls depend on; the fight's
 painter, beside the list.
 
-**Left for after 1.1:** typed views and typed storage (P5), names for the fight's scratch bytes, the painter replaced by the list, the
-second copy of the script scheduler, a new F5 format, the prices replaced by a simpler model.
+### The five parts
+
+The list of what was left for after 1.1 is in 1.1, by the owner's decision of 2027-01-01. They land in waves; a wave ends in one join, where all
+of it is compared with the program of the wave before.
+
+| Part | What it changes | Where it stands (2027-01-02, after the first wave) |
+|---|---|---|
+| The state by name | Names for every byte, then views over the records, then the pilot of P5 | The names are in, 77 offsets left in the fight. One view: the character's sheet, used by two menus |
+| The fight's figures | The painter draws from the list; what recorded the sprites goes | The dead code is out |
+| One script machine | A room's script runs in one place, on one copy of its state | One function moves an object, one says who takes part in a frame. Who runs, and in which order, is one function graded against the original (`ctRoomQueueBuild`); the game's own tick still has a second one |
+| A file format for F5 | Named parts, for the dump of a struct that fixes its layout for ever | The container is in, and the game does not use it yet. 1.0.0 wrote fifteen files that every later build must go on from as it did (`tools/release10.py`) |
+| The prices | How long a load keeps the picture black, without walking the original's instructions | Measured (disasm/notes/load_frames_table.md): a table gives the length of each of the 277 world loads tried, and of 78.7% of the rooms'. The worlds, the menu and the stages go to a table; **the rooms keep their walk**, since on 47 of the route's legs another length is another game |
+
+Also in the first wave: the replay of the cartridge's sound stores, a check's business, is out of `audio.c` (`src/verify/apu_tape.c`), and the
+clock of the sound driver's calls has a file of its own (`src/audio/c7_clock.c`).
+
+**What was measured at the join (2027-01-02).** The program before the first wave against the one after it: the route's 223 legs, 5,763,742
+frames, the same memory, sound and pictures in all (`tools/legs_ab.py`); the demo's 4,546 pictures and 601 of the widescreen's the same
+(`tools/port_ab.py`). The cartridge's own program did not change (`tools/oracle_same.py`).
 
 ## What stays SNES-shaped on purpose
 

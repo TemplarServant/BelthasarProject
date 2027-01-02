@@ -10,6 +10,18 @@ The binding text of the rules is in [CLAUDE.md](../CLAUDE.md). The timing model 
 
 ---
 
+## 2027-01-02: The final goal
+
+**Decision (owner).** "A Chrono Trigger that behaves the same way as on the SNES, but without its couplings and technical limitations. The
+code must be organised, human-readable and simple."
+
+**Consequences.**
+- The five parts once left for after 1.1 (the state by name, the fight's figures from their list, one script machine, a file format for
+  F5, the prices of the loads) are in 1.1, as he decided on 2027-01-01
+  ([DECOUPLING_PLAN.md](DECOUPLING_PLAN.md#the-five-parts)).
+- Typed storage no longer waits for a mod (the entry of 2026-12-23 below). Views come first; then a pilot moves the characters' sheets
+  into storage of their own.
+
 ## 2027-01-01: What version 1.1 is
 
 **Decision (owner).** Version 1.1 is the complete decoupling from the SNES's structure together with the code put in order, and the
@@ -159,7 +171,7 @@ complete."
 ## 2026-12-23: The decoupling plan's sound seam is closed; typed storage waits for a mod that needs it
 
 **Decision (delegated: the owner left the order and the shape of the roadmap's work to the agents).** P4 is done as it
-stands, and P5 does not start.
+stands, and P5 does not start. (P5 is open again since 2027-01-02, by the entry above.)
 
 **Why.**
 - P5's condition is that an extension needs more than the 128 KB image can hold. The survey went through every planned

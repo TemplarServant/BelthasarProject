@@ -42,6 +42,9 @@ every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don
 
 - A change that must not change the game (a move, a split, a new interface) runs `tools/legs_ab.py` against a build the route was graded on,
   in place of the route: every frame of every leg the same in memory, sound and picture says more than the route's grades. `--few` while working.
+- Work in several lanes is joined before it is graded whole. Each lane proves its own slices; the join runs once: `--quick`, `legs_ab.py` on
+  every leg and `port_ab.py` with and without `--mods` against the program of the join before, both compilers, `oracle_same.py --write`, and
+  `mutation_compile.py` (a planted fault may use a name another lane removed). The joined program is kept: it is the next join's A.
 - The parts run beside each other; the longest starts first. Nothing is graded twice on one tree.
 - A check over 60 seconds is `full`, never `quick`.
 - The route's own run grades every field picture its legs show (`cmp --pictures`; 143 checks name it in `route_run`): a new

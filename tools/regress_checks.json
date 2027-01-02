@@ -4601,7 +4601,7 @@
         {
           "file": "src/render/fight_enemies.c",
           "find": "    const int etype = mem[BR_CELL_LAYOUT + 3 + slot] & 7;\n",
-          "replace": "    const int etype = mem[BR_CELL_LAYOUT + 3 + slot] & 7;\n    if (CtBattleRenderClock(h) < CT_BATTLE_COMBAT_LIVE_F) continue;   // MUT: the engine waits 82 frames again\n",
+          "replace": "    const int etype = mem[BR_CELL_LAYOUT + 3 + slot] & 7;\n    if (CtBattleRenderClock(h) < 82) continue;   // MUT: the engine waits 82 frames again\n",
           "why": "GATO is not drawn by the engine for the boot's 82 frames (the retired bake drew him there, 8 px low; the generic renderer draws every enemy from the fight's first frame)"
         }
       ]
@@ -21457,7 +21457,7 @@
         {
           "file": "src/render/fight_enemies.c",
           "find": "    const int etype = mem[BR_CELL_LAYOUT + 3 + slot] & 7;\n",
-          "replace": "    const int etype = mem[BR_CELL_LAYOUT + 3 + slot] & 7;\n    if (CtBattleRenderClock(h) < CT_BATTLE_COMBAT_LIVE_F) continue;   // MUT: the engine waits 82 frames again\n",
+          "replace": "    const int etype = mem[BR_CELL_LAYOUT + 3 + slot] & 7;\n    if (CtBattleRenderClock(h) < 82) continue;   // MUT: the engine waits 82 frames again\n",
           "why": "GATO's own fight loses GATO before frame 82 (the engine waits for the retired bake's hand-over)"
         },
         {
