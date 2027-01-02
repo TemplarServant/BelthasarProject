@@ -14,7 +14,8 @@ the original resolution. The figures may have as many colours as you like. It ca
    there too; on a Mac it is `~/Library/Application Support/BelthasarProject`): `packs/<name>/pack.ini`.
    A pack that came as a .zip may stay one: put the file in `packs` and, in the game, press F1, tab *Video*, *Unpack <file>*. Its folder is
    made and the pack put on; only a pack's own files are taken out, and a pack of that name which is there already stays as it is
-   (`Belthasar --pack-install <file.zip> <folder of packs>` does the same without the game).
+   (`Belthasar --pack-install <file.zip> <folder of packs>` does the same without the game). On Android choose the .zip in the app's file
+   screen ([ANDROID.md](ANDROID.md#packs)); on the Switch `packs` is beside `Belthasar.nro` ([SWITCH.md](SWITCH.md#packs)).
 2. In the game, press F1, tab *Video*, *Pack*, and choose it. A folder that is not listed is named below the list, with the
    reason (most often a folder inside the folder, from the way it was unpacked).
 
@@ -191,6 +192,17 @@ not have.
 
 The exported pictures are the game's own art: they are for your work, not for passing on. A pack to share holds pictures
 you drew.
+
+### Sharing a pack
+
+Make a plain .zip of the pack's folder, the folder included: its name is the pack's. The game unpacks it by itself, and says why if it cannot.
+
+- **A pack must not carry the game's own recordings, pictures or texts**, nor anyone else's you have no right to share. What the exports write is
+  the game's: take out of the folder every file you did not change, and the lists (`list.txt`, `where.txt`) too.
+- Only a pack's files are taken out: `pack.ini`; PNG in `field`, `map` and `tech`; WAV in `music` and `sfx`; the texts; and, beside `pack.ini`, notes of
+  yours (.txt, .md). Anything else in the archive is left out.
+- One pack an archive, packed the usual way, with no password, under 2 GB and no file over 128 MB. Names have to be fit for Windows too: none
+  with `< > : " | ? *`, ending in a dot or a space, or called `CON`, `NUL` and the like.
 
 ## The songs
 

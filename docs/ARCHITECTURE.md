@@ -326,7 +326,7 @@ says beside the name what it does and where the cartridge keeps it.
 |---|---|
 | `launcher.c`, `launcher_ui.cpp`, `launcher_ui_stub.c` | The player's first start: the ROM screen that runs the setup (Windows and Linux). |
 | `macos_paths.m`, `macos_window.m`, `macos_menu.m` | macOS only (`macos.h`): the bundle's data folder and writable Application Support paths, the window's aspect constraint, the app menu's Settings item (it opens the F1 overlay). |
-| `android.c`, `touchpad.c` | The Android host, the on-screen gamepad. |
+| `android.c`, `touchpad.c` | The Android host, with what its file screen asks of the game (the files' checks, a pack's .zip); the on-screen gamepad. |
 | `nx.c`, `crash_report_nx.c` | The Switch host, and its stand-in for `crash_report.c` ([SWITCH.md](SWITCH.md)). |
 | `player_files.c` | Which of the player's files the Android app runs on, and why not: asked by its start and by its file screen. |
 | `settings.c` | `ct_settings.ini`: the player's options. Headless runs never read it. |

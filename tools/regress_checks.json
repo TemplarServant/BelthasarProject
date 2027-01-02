@@ -240,6 +240,8 @@
         "android-process: the app opened in a process on its way out waits for a new one, before it looks at any file: yes",
         "android-process: the icon's shortcut opens the file screen with the data in place, in a task that is not the game's: yes",
         "android-process: with the game open it asks before the game is closed: yes",
+        "android-process: picked files are copied and unpacked off the screen's thread, one piece of work at a time: yes",
+        "android-process: a pack that is there is replaced only if the player says so, and comes back if the new one is not installed: yes",
         "android-process: OK"
       ],
       "tier": "quick",
@@ -292,6 +294,30 @@
           "find": "(problem() == null && !asked())",
           "replace": "problem() == null",
           "why": "the shortcut starts the game when the data is good, which is when it is needed"
+        },
+        {
+          "file": "android/app/src/main/java/org/belthasar/ct/SetupActivity.java",
+          "find": "        WORKER.execute(() -> {\n            String said;",
+          "replace": "        new Handler().post(() -> {\n            String said;",
+          "why": "a large pack is unpacked on the screen's thread: Android offers to close the app"
+        },
+        {
+          "file": "android/app/src/main/java/org/belthasar/ct/SetupActivity.java",
+          "find": "            if (packIs(tmp.getAbsolutePath())) {",
+          "replace": "            if (fileName(tmp.getAbsolutePath(), new String[1]) == null && packIs(tmp.getAbsolutePath())) {",
+          "why": "a pack of 8192 bytes replaces the player's save"
+        },
+        {
+          "file": "android/app/src/main/java/org/belthasar/ct/SetupActivity.java",
+          "find": "(old.renameTo(now) ? \"The one",
+          "replace": "(now.exists() ? \"The one",
+          "why": "a bad .zip chosen over a pack loses the one that was there"
+        },
+        {
+          "file": "android/app/src/main/java/org/belthasar/ct/SetupActivity.java",
+          "find": "        if (!busy()) tidy(this);\n",
+          "replace": "",
+          "why": "a pack moved aside by a Replace that was stopped never comes back"
         }
       ]
     },
@@ -305,7 +331,7 @@
       "expect": [
         "player-files: a folder: 12 of 12 answers right",
         "player-files: a picked file: 12 of 12 answers right",
-        "player-files: ct_wide.dat version 4; the screen asks 3 questions of the library",
+        "player-files: ct_wide.dat version 4; the screen asks 5 questions of the library",
         "player-files: OK"
       ],
       "tier": "quick",

@@ -269,8 +269,8 @@ int CtPackInstall(const char* zip, const char* saidName, const char* packs, char
   if (taken) snprintf(say, sayN, "a pack named %s is there already: it stays as it is", name);
   else if (why && z.bad) snprintf(say, sayN, "%.100s: %s", z.bad, why);
   else if (why) snprintf(say, sayN, "%s", why);
-  else if (others) snprintf(say, sayN, "%d files, and %d others in the archive left out", z.kept, others);
-  else snprintf(say, sayN, "%d files", z.kept);
+  else if (others) snprintf(say, sayN, "%d file%s, and %d other%s in the archive left out", z.kept, z.kept == 1 ? "" : "s", others, others == 1 ? "" : "s");
+  else snprintf(say, sayN, "%d file%s", z.kept, z.kept == 1 ? "" : "s");
   for (char* c = say; *c; c++) if ((unsigned char)*c < ' ' || *c == 0x7F) *c = '?';   // (a stranger's name on a terminal)
   free(z.dir); free(z.e);
   if (z.f) fclose(z.f);

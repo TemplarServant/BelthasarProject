@@ -1474,6 +1474,11 @@ write outside its folder or leave a part. After a change to the installer or to 
 program built with gcc's `-fsanitize=address,undefined`, whose `main` hands its arguments to `CtPackInstall` and prints the two lines
 `--pack-install` does (`--exe <program> --seeds 5000`, eleven seconds). About four seconds.
 
+On Android the same code is called from the app's file screen, whose Java the suite only reads (`android-one-game-a-process`). After a change to
+`SetupActivity.java`, in an emulator with archives of your own: a good .zip, a bad one and `ct_assets.dat` picked together; a pack that is there,
+with *Cancel*, with *Replace*, and with *Replace* and a damaged .zip (the old one stays); a .zip of exactly 8192 bytes (a pack, not a save); one of some
+hundred MB, turning the screen and leaving the app meanwhile; and `am force-stop` while that one replaces itself (the old one is back at the next start).
+
 ### art-pack-techs-land-pixel-by-pixel / art-pack-tech-backgrounds-land-pixel-by-pixel / art-pack-tech-whole-lands-pixel-by-pixel / art-pack-tech-files
 
 A pack's sheets for the sprites of the techs (`tools/artpack_check.py`). The first plays five fights from the recipe `gato_wait`, one member and one

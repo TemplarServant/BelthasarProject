@@ -22,9 +22,10 @@ touch controls are drawn over the picture, and a Bluetooth or USB controller wor
   stays. The checks are C, `src/platform/player_files.c`: the file screen (`SetupActivity`) asks them through JNI and the game's
   start (`src/platform/android.c`) asks the same ones, so a `ct_assets.dat` the start would refuse always opens the screen
   (`python tools/player_files_check.py`, no ROM and no phone).
+- **A pack** of pictures, songs, sounds or texts ([ART_PACKS.md](ART_PACKS.md)) is chosen in the same screen, as a .zip ("Packs" below).
 - **After an update that needs the data made again** the file screen opens by itself and says why. Choose the new
   `ct_assets.dat` there. The save and the options are not touched.
-- **To change a file later** (other data, the Steam margins, a save), press and hold the app's icon and choose *Choose
+- **To change a file later** (other data, the Steam margins, a save, a pack), press and hold the app's icon and choose *Choose
   files* (Android 7.1 on). With the game open it asks first: the game has to close, and what was not saved is lost.
 
 ## Requirements (Windows)
@@ -83,6 +84,10 @@ Install on a phone with USB debugging on:
   for each of these.
 - **The icon's shortcut** (`res/xml/shortcuts.xml`) opens `FilesActivity`, the file screen that also opens when the data is good.
   It has a task of its own because Android clears the task a fixed shortcut opens in: in the game's, it would close the game.
+- **The file screen's work** (copying, checking, unpacking) runs on one thread of the process, not of the screen, which may be turned, left or
+  opened a second time meanwhile: whichever is open shows how it stands, and nothing it does is undone. A pack is installed by
+  `src/mods/packzip.c`, as everywhere; its name and the messages cross from Java as UTF-8 bytes, since JNI's own strings are not UTF-8.
+  `tools/android_process_check.py` reads the source for these too.
 - `src/platform/android.c` (`CtAndroidConfigure`, called first thing in `main`) makes the data folder the working folder. It
   points `CT_SRAM` and `CT_SETTINGS` there, sends stdout/stderr to `latest.log` in it, and starts the game
   with `--assets ct_assets.dat --boot` (the title screen).
@@ -115,6 +120,21 @@ folder and is erased with it.** If you must clear it, copy the save out first:
 ```bat
 adb pull /sdcard/Android/data/org.belthasar.ct/files/ct_sram.srm
 ```
+
+## Packs
+
+1. Get the pack's .zip onto the phone, press and hold the app's icon and choose *Choose files* (with the game's data in place the app goes
+   straight to the game, and this is the way to the screen). Press *Choose the game's files* and pick the .zip; several, or the game's files
+   with them, may be picked at once.
+2. Start the game, press **Back**, tab *Video*, *Pack*, and choose it.
+
+The app needs no permission for it. The pack goes to `packs/<name>` in the data folder; a .zip that is damaged, or is no pack, leaves nothing and the
+screen says why. If there is a pack of that name the screen asks: *Replace*, or *Cancel*. A replaced one is only deleted once the new
+one is in place: if that fails, or the app is ended in the middle, the old one comes back (the next time the app is opened, at the latest).
+A large pack takes some seconds and needs the room for the .zip, the new pack and the old one together. A .zip pushed by hand into
+`packs` can be unpacked in the game's options, as on a computer.
+
+A pack must not carry the game's own recordings, pictures or texts.
 
 ## Controls
 

@@ -158,7 +158,7 @@ def main():
     want('sources', 'ct_wide.dat: tools/steam_wide.py writes the version src/mods/widext.c reads', py.group(1) if py else 'not found', str(version))
     java, jni = read(JAVA), read('src/platform/android.c')
     natives = re.findall(r'static native \w+ (\w+)\(', java)
-    want('sources', 'the screen asks the library', ' '.join(sorted(natives)), 'assetsProblem fileName wideProblem')
+    want('sources', 'the screen asks the library', ' '.join(sorted(natives)), 'assetsProblem fileName packInstall packIs wideProblem')
     for f in natives:
         if 'Java_org_belthasar_ct_SetupActivity_%s(' % f not in jni:
             bad.append('sources: SetupActivity.%s has no function in src/platform/android.c' % f)
