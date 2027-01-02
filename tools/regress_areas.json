@@ -74,6 +74,7 @@
       ],
       "also": [
         "art-pack-scenery-lands-pixel-by-pixel",
+        "art-pack-techs-land-pixel-by-pixel",
         "attract-audit-from-boot-one-timing-event-vs-rule-cartridge",
         "charm-arm-physical-headers-census",
         "debug-keys-f5-f9-in-the-storys-stages",
@@ -241,7 +242,7 @@
         "CT_(WIDE|MOT|HD|NATIVE|TALL)"
       ],
       "files": [
-        "src/([a-z]+/)*(motion|artpack|artmap|hdraster|settings|field_(tall|wide|hd|maphd)|battle_hd|tile_ids|fieldnative|overlay|art/|png)"
+        "src/([a-z]+/)*(motion|artpack|artmap|arttech|fx_sheets|hdraster|settings|field_(tall|wide|hd|maphd)|battle_hd|tile_ids|fieldnative|overlay|art/|png)"
       ],
       "also": [
         "android-file-screen-asks-the-starts-checks",

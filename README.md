@@ -93,7 +93,7 @@ own Steam copy: no Steam data is in this repository or a release, only these pic
 ### Art packs
 
 A pack is a folder of PNG pictures shown in place of the game's own art, at up to four times the original resolution:
-the characters and enemies, on the field and in fights, and the scenery they stand in. It can hold songs and sound effects too, WAV files
+the characters and enemies, on the field and in fights, the scenery they stand in, and the sprites of the techs. It can hold songs and sound effects too, WAV files
 played in place of the game's own, and texts: the dialogue, the names, and the words of the menus, the fights and the overworld.
 
 | | |
@@ -103,12 +103,12 @@ played in place of the game's own, and texts: the dialogue, the names, and the w
 
 The pack in the picture is only an example: a script ([`tools/release/example_pack.py`](tools/release/example_pack.py))
 smooths the game's own figures. No pack comes with the project. To use one, put its folder in `packs/`, in the game's
-folder, and pick it in F1, *Video*, *Pack*. To draw one, *Export the party's art* and *Export the scenery* on the same
+folder, and pick it in F1, *Video*, *Pack*. To draw one, *Export the party's art*, *Export the scenery* and *Export the techs' art* on the same
 tab write the game's pictures from your own copy, *Export the songs* its music, *Export the sound effects* its effects and *Export the texts* its words: copy that folder and work on the
 copy. The exported files are the game's own, so share only what you made.
 
-What a pack does not have shows the game's art; so do the overworld, the special sequences, and a fight's spell effects,
-shadows, numbers and cursors. The guide, with the commands that export any figure or place and check a pack, is
+What a pack does not have shows the game's art; so do the overworld, the special sequences, and a fight's shadows,
+numbers, cursors and effects that are no sprites (backgrounds, beams, circles of light). The guide, with the commands that export any figure or place and check a pack, is
 [docs/ART_PACKS.md](docs/ART_PACKS.md).
 
 ### The options

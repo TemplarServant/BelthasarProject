@@ -22,6 +22,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - A pack can hold the game's other words too: the names of items, techs, enemies and places, their descriptions, the messages of a
   fight and every word of the menus, 1,217 in nine files, accents included. What does not fit its place is cut, and `--pack-check`
   says so. Nothing but the picture changes.
+- A pack can hold the sprites of the techs, the items and the attacks too: 240 sheets, drawn in the effect's own colours. *Export the
+  techs' art*, in the options, writes the game's own to start from, with a list of who uses each. Their backgrounds, beams and circles
+  of light stay the game's.
 
 ### Audio
 - With *The music keeps its voices* on, the music could lose a few notes when the game asked again for the song already playing.

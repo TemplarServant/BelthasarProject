@@ -35767,6 +35767,175 @@
       ]
     },
     {
+      "name": "art-pack-techs-land-pixel-by-pixel",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/artpack_check.py",
+        "tech:0,2",
+        "tech:4,7",
+        "tech:2,6@16:9",
+        "tech:0,0~96",
+        "tech:1,7"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/artpack_check.py",
+        "tools/port_ab.py",
+        "tools/battle_ab.py",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "artpack-check: tech:0,2 unedited ok: 301 pictures, 0 differ; tiles of a known sheet 5084, of none 0; sprites from the pack 1271, left 0; on 36550 pixels",
+        "artpack-check: tech:0,2 noise ok: 40 pictures, 0 differ, 8 other than the game's; tiles of a known sheet 5084, of none 0; sprites from the pack 1271, left 0; on 161095 pixels",
+        "artpack-check: tech:4,7 unedited ok: 301 pictures, 0 differ; tiles of a known sheet 16384, of none 0; sprites from the pack 4096, left 0; on 159976 pixels",
+        "artpack-check: tech:4,7 noise ok: 40 pictures, 0 differ, 12 other than the game's; tiles of a known sheet 16384, of none 0; sprites from the pack 4096, left 0; on 196342 pixels",
+        "artpack-check: tech:2,6@16:9 unedited ok: 301 pictures, 0 differ; tiles of a known sheet 13844, of none 0; sprites from the pack 3461, left 0; on 230458 pixels",
+        "artpack-check: tech:2,6@16:9 noise ok: 40 pictures, 0 differ, 12 other than the game's; tiles of a known sheet 13844, of none 0; sprites from the pack 3461, left 0; on 466255 pixels",
+        "artpack-check: tech:0,0~96 unedited ok: 301 pictures, 0 differ; tiles of a known sheet 2240, of none 0; sprites from the pack 560, left 0; on 5784 pixels, 4181760 between frames",
+        "artpack-check: tech:1,7 unedited ok: 301 pictures, 0 differ; tiles of a known sheet 7260, of none 0; sprites from the pack 1815, left 0; on 118325 pixels",
+        "artpack-check: tech:1,7 noise ok: 40 pictures, 0 differ, 19 other than the game's; tiles of a known sheet 7260, of none 0; sprites from the pack 1815, left 0; on 302262 pixels"
+      ],
+      "pin": [
+        "^artpack-check: "
+      ],
+      "timeout_s": 900,
+      "note_pass": "a pack's sheets land on the sprites of the techs",
+      "notes": "2027-01-01 (a MOD). One member uses one tech on Gato, with a pack of the sheets its entry of the exported tech/list.txt names: unedited at 4x the pictures are those with no pack, and noise at 2x is the four of the reference picture (CT_HDART_REF=pack), one of its pixels each. Lightning, Mega Bomb, Cyclone and Life 2 are drawn from the entries of the OAM; Frog Squash from a program's cloud, which has no owner of its own. What this does not hold: edited art between two frames, and the sheets of the techs it does not run. By hand, the 56 single techs and five combos gave no picture other than the game's with an unedited pack.",
+      "mutations": [
+        {
+          "file": "src/app/battle_hd.c",
+          "find": "col = e->hflip ? last - cx : cx",
+          "replace": "col = cx",
+          "why": "A turned sprite's quarters are looked for where they are drawn."
+        },
+        {
+          "file": "src/app/battle_hd.c",
+          "find": "row = e->vflip ? last - cy : cy",
+          "replace": "row = cy",
+          "why": "...and upside down."
+        },
+        {
+          "file": "src/app/battle_hd.c",
+          "find": "(e->hflip ? S - 1 - x : x)",
+          "replace": "x",
+          "why": "Each quarter of a turned sprite is turned."
+        },
+        {
+          "file": "src/app/battle_hd.c",
+          "find": "(e->vflip ? S - 1 - y : y)",
+          "replace": "y",
+          "why": "...and upside down."
+        },
+        {
+          "file": "src/app/battle_hd.c",
+          "find": "(((t >> 4) + row) & 15) << 4",
+          "replace": "((t >> 4) & 15) << 4",
+          "why": "The lower half of a 16x16 sprite is the next row of tiles."
+        },
+        {
+          "file": "src/render/fight_obj_vram.c",
+          "find": "  *place = at / 16;",
+          "replace": "  *place = (at / 16 + 1) & 31;",
+          "why": "A tile's place in its sheet is its place in the slot."
+        },
+        {
+          "file": "src/app/field_fill.c",
+          "find": "  if (!boot) fightCloudOwner(F);",
+          "replace": "",
+          "why": "With no owner a cloud keeps the game's art: 0 sprites from the pack."
+        },
+        {
+          "file": "src/mods/arttech.c",
+          "find": "a[0] + k : a[1] + k - 4",
+          "replace": "a[0] + k : a[0] + k",
+          "why": "The list names the two sheets of the record's second number."
+        }
+      ]
+    },
+    {
+      "name": "art-pack-tech-files",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/artpack_check.py",
+        "techfiles"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "tools/artpack_check.py",
+        "tools/port_ab.py"
+      ],
+      "expect": [
+        "artpack-check: techs: all: art pack: <pack>/a: 240 sheets of the techs' sprites (0-255) written; exit 0",
+        "artpack-check: techs: with no dump: art pack: <pack>/b: 240 sheets of the techs' sprites (0-255) written; exit 0; the same 242 files: yes",
+        "artpack-check: techs: the list: 239 sheets, 587 users; the sheets and the users say the same: yes",
+        "artpack-check: techs: as exported: art pack: <pack>/a: 4x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>/a: effects: 240 sheets good, 0 refused; exit 0",
+        "artpack-check: techs: over a pack: art pack: <pack>/a: 1 sheets of the techs' sprites (0-255) written, 239 already there left as they are; exit 0; what was there stays: yes",
+        "artpack-check: techs: another scale: art pack: <pack>/a is a pack at 4x: export at that scale, or to another folder; exit 1",
+        "artpack-check: techs: refused: art pack: <pack>/c: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>/c: effects: 5 sheets good, 5 refused | art pack: <pack>/c/tech/obj/000.png refused: 128x32, and the sheet is 128x16 at 1x | art pack: <pack>/c/tech/obj/001.png refused: it is not indexed: the colours are the effect's, so the picture gives their numbers alone | art pack: <pack>/c/tech/obj/002.png refused: it has a colour number past 15 | art pack: <pack>/c/tech/obj/003.png refused: it has part-transparent pixels, which an effect's sheet cannot | art pack: <pack>/c/tech/obj/004.png refused: not a PNG; exit 1",
+        "artpack-check: techs: names the game never looks for: art pack: <pack>/c: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>/c: effects: 5 sheets good, 0 refused | art pack: 4 of tech/ the game never looks for (a sheet of sprites is obj/, three digits and .png: tech/list.txt has them all). The first: tech/sprites; exit 1",
+        "artpack-check: techs: songs, and no pack.ini: art pack: <pack>/c: it has no pack.ini; exit 1",
+        "artpack-check: techs: --art-export-tech <pack> 0-1,3: exit 2",
+        "artpack-check: techs: --art-export-tech <pack> 5-2: exit 2",
+        "artpack-check: techs: --art-export-tech <pack> 4 5: exit 2",
+        "artpack-check: techs: --art-export-tech <pack> Crono: exit 2",
+        "artpack-check: techs: --art-export-tech <pack> 1 2 3: exit 2"
+      ],
+      "pin": [
+        "^artpack-check: "
+      ],
+      "timeout_s": 120,
+      "notes": "2027-01-01 (a MOD). `--art-export-tech` writes the sheets of sprites the techs, the items and the attacks load and tech/list.txt, the same with no dump of the cartridge, and leaves what is there; `--pack-check` says what is wrong with a file. The list against the cartridge's tables was read by a program apart, 2027-01-01: no difference in 587 entries.",
+      "mutations": [
+        {
+          "file": "src/mods/arttech.c",
+          "find": "    if (ctArtPathIs(path, 0)) { ++*kept; continue; }       // (it may be someone's work)\n",
+          "replace": "",
+          "why": "An export leaves what is there."
+        },
+        {
+          "file": "src/mods/arttech.c",
+          "find": "    if (!used[s] || !CtFxSheetPixels(0, s, px)) continue;",
+          "replace": "    if (!CtFxSheetPixels(0, s, px)) continue;",
+          "why": "A sheet nothing loads is not written."
+        },
+        {
+          "file": "src/mods/arttech.c",
+          "find": "    if (v > most) return",
+          "replace": "    if (0) return",
+          "why": "A number past 15 is no colour of a tile."
+        },
+        {
+          "file": "src/mods/arttech.c",
+          "find": "    if (a != 255) return",
+          "replace": "    if (0) return",
+          "why": "A sheet has no part transparency."
+        },
+        {
+          "file": "src/mods/arttech.c",
+          "find": "!s_check.used[id] || ",
+          "replace": "",
+          "why": "The check names a sheet nothing loads."
+        },
+        {
+          "file": "src/mods/arttech.c",
+          "find": "way * (long)(ROM_ENEMY_ATK_ANIM_B - ROM_ENEMY_ATK_ANIM_A)",
+          "replace": "0",
+          "why": "An enemy's second attack has its own record."
+        },
+        {
+          "file": "src/app/field_modes.c",
+          "find": "return bad || songs || scenery || techs;",
+          "replace": "return bad || songs || scenery;",
+          "why": "A pack with a bad sheet fails the check."
+        }
+      ]
+    },
+    {
       "name": "field-hd-art-between-frames",
       "argv": [
         "python",
@@ -36196,7 +36365,7 @@
         "artpack-check: another palette: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
         "artpack-check: the same, nothing said of transparency: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
         "artpack-check: another palette, nothing said of transparency: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
-        "artpack-check: no pictures: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: no picture in it: they go in field/<sheet>/<frame>.png and map/<sheet>.png; exit 1",
+        "artpack-check: no pictures: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: no picture in it: they go in field/<sheet>/<frame>.png, map/<sheet>.png and tech/obj/<sheet>.png; exit 1",
         "artpack-check: something else in a picture's place: art pack: cannot write <pack>/field/009/000.png; exit 1",
         "artpack-check: pack.ini not a file: art pack: <pack>: it has no pack.ini; exit 1",
         "artpack-check: --art-export <pack> 0-1,3: exit 2",

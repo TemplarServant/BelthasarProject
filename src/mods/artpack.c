@@ -443,7 +443,7 @@ int CtArtCheck(const char* folder) {
   const int none = s_pack.scale && !s_pack.good && !s_pack.refused && !s_check.odd && !s_check.none && !CtMapArtIn(folder) && !CtTechArtIn(folder) && !folderHas(folder, "music");
   const int bad = s_pack.scale ? s_pack.refused + s_check.odd + s_check.none + none : s_pack.why ? -1 : 0;
   if (s_pack.scale) printf("art pack: %s: %dx art, %d pictures good (%d in colours of their own), %d refused\n", folder, s_pack.scale, s_pack.good, s_pack.own, s_pack.refused);
-  if (none) printf("art pack: no picture in it: they go in field/<sheet>/<frame>.png and map/<sheet>.png\n");
+  if (none) printf("art pack: no picture in it: they go in field/<sheet>/<frame>.png, map/<sheet>.png and tech/obj/<sheet>.png\n");
   if (s_check.odd) printf("art pack: %d the game never looks for (a sheet's folder is three digits, a picture three digits and .png). The first: %s\n", s_check.odd, s_check.oddOne);
   if (s_check.hidden) printf("art pack: %d good ones with paint where the figure has no piece, which never shows. The first: %s\n", s_check.hidden, s_check.hiddenOne);
   packDrop(); CtAssetsClose(&a);

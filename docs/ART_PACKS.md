@@ -3,7 +3,8 @@
 A pack is a folder of pictures, songs, sound effects and words that Belthasar shows and plays in place of the game's own. It is a mod: with no pack chosen
 nothing of it runs, and the game itself does not change with one. Today a pack can hold the **figures of the field**
 (the party, the townspeople, the enemies walking about), the **combatants of a fight**, which are the same figures, and the
-**scenery** both stand in, at up to four times the original resolution. The figures may have as many colours as you like. It can hold
+**scenery** both stand in, and the **sprites of the techs** (the sparks, flames and blades of techs, items and attacks), at up to four times
+the original resolution. The figures may have as many colours as you like. It can hold
 **songs**, **sound effects**, the **dialogue** and the **words** of the menus, the fights and the maps too ("The songs", "The sound effects",
 "The dialogue" and "The other words" below), with pictures or without.
 
@@ -21,8 +22,9 @@ in steps of the enlarged picture's pixels.
 
 What the pack does not have shows the game's art. So does a figure the port cannot draw from a pack yet: one that the scene
 tints with the colour math (past the original view, every one in such a scene), one under a caption in a tinted scene, and in a
-fight a defeated enemy while it dissolves and a figure under two lights at once. A fight's spell effects, shadows, numbers
-and cursors are the game's own. A figure is always drawn whole from one or the other.
+fight a defeated enemy while it dissolves and a figure under two lights at once. A fight's shadows, numbers and cursors are the
+game's own, and of its effects all that is not a sprite: backgrounds, beams, circles of light ("The sprites of the techs" below).
+A figure is always drawn whole from one or the other.
 
 The scenery is replaced a tile at a time: a pack may hold a floor and leave the walls. It is drawn in the widescreen, in the
 lines above and below, between two frames and in fights. The game's art stays
@@ -39,7 +41,7 @@ Which part of a figure the scenery hides follows the shapes of the game's own ti
 
 *F1, Video, Export the party's art* writes `packs/original`: the field pictures of the seven characters from your own copy
 of the game, enlarged four times. *Export the scenery*, beside it, adds the tiles of every place and of the fights to the same
-folder: 202 pictures with their texts, 30 MB ("The scenery" below). Copy that folder under another name and draw on the copy.
+folder: 202 pictures with their texts, 30 MB ("The scenery" below). *Export the techs' art* adds the 240 sheets of the techs' sprites, 5 MB. Copy that folder under another name and draw on the copy.
 
 From a command line any figure can be exported, at any scale:
 
@@ -47,6 +49,7 @@ From a command line any figure can be exported, at any scale:
 Belthasar --art-export <folder> [<sheet>[-<sheet>]] [<scale 1-4>]     (default: 0-6, at 4)
 Belthasar --art-check <folder>                                        (reads every picture; names the ones refused, and why)
 Belthasar --art-export-map <folder> location|sheet <n>[-<n>] [<scale 1-4>] [row <0-7>]     (the scenery: "The scenery" below)
+Belthasar --art-export-tech <folder> [<sheet>[-<sheet>]] [<scale 1-4>]     (the sprites of the techs; default: all, at 4)
 ```
 
 An export writes the frames the figure has. Before 2026-12-24 it wrote more for most of them: after Crono's `247.png`, Marle's
@@ -66,6 +69,7 @@ packs/<name>/pack.ini                       scale=4
 packs/<name>/field/<sheet>/<frame>.png      e.g. field/000/012.png        (a figure)
 packs/<name>/map/<sheet>.png                e.g. map/109.png              (the scenery)
 packs/<name>/map/<sheet>.row<row>.png       e.g. map/109.row3.png         (the same in colours of your own)
+packs/<name>/tech/obj/<sheet>.png           e.g. tech/obj/218.png         (the sprites of the techs)
 ```
 
 - `<sheet>` is the figure: 0 Crono, 1 Marle, 2 Lucca, 3 Robo, 4 Frog, 5 Ayla, 6 Magus, then the others up to 511. The
@@ -136,6 +140,29 @@ painted. `... sheet 109 row 3` exports the sheet that way, every tile in row 3 a
   `row7`. A row that has none takes the picture of the lowest row that is there.
 - With a picture of this kind the sheet's `109.png` is not read.
 - A pixel less than half opaque is clear, any other solid: the scenery has no soft edges.
+
+### The sprites of the techs
+
+What a tech, an item, a weapon or an enemy's attack throws about is built from sheets of 32 tiles of 8x8 pixels, two rows of 16. A picture
+of `tech/obj/` is one such sheet: 128x16 pixels times the pack's scale.
+
+- **Which sheet is whose**: `tech/list.txt`, written beside them, has every sheet with the techs, items, weapons and attacks that
+  load it, and every one of those with its six sheets. Loading a sheet is not using it all: many load four and draw a few tiles.
+- **A sheet is shared.** What you draw in it shows in everything that loads it. 44 of the 240 have
+  one user, the others several; look at the list before you begin.
+- **The colours are the effect's.** Keep the file indexed: the game reads only the *number* of each pixel, 0 to 15, and the effect
+  gives it a colour, which often changes as it runs. The same sheet may be a yellow fire in one tech and a blue one in another.
+  The file has the colours of the first that loads it, to see what you are doing, and grey for a number that one does not set;
+  changing them changes nothing. Number 0 is clear, and no pixel is part transparent. Another kind of PNG is refused, by name and reason.
+- **Draw inside the tiles.** The game places the tiles one by one, turned and mirrored, large pieces being two rows of two. A shape
+  cannot grow past the tiles the effect shows, and two tiles side by side in the sheet are not always side by side on the screen.
+- **What stays the game's**: how the pieces move, for how long, and their colours; the backgrounds of the effects; beams, circles and
+  flashes, which are light and no drawing; the numbers, the hand, the shadows, the signs of a status; a piece while the enemy it covers
+  dissolves, and where two lights cross it. In the widescreen, what flies past the original view. After a saved moment is loaded in the
+  middle of a tech, the tiles that were already there.
+- A sheet no tech, item or attack loads (16 of the 256) is not exported, and `--art-check` names a file that has its number.
+
+Between two frames the new art moves with its piece, as the game's does.
 
 A refused picture is named with its reason under *Pack* in the options, and by `--art-check` (`--pack-check` is the same command), which also names the
 files the game never looks for (a folder `0` in place of `000`, a file `12.png`) and the pictures of frames the figure does
@@ -294,7 +321,9 @@ figures of a frame take them and `src/mods/hdraster.c` draws those on the enlarg
 [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), "P6, step by step". The scenery's part is `src/mods/artmap.c` (the files) and `src/mods/maphd.c`,
 `src/app/field_maphd.c` (the drawing): beside the frame the map is composed again at the pack's scale, by the steps the frame
 took, once with the pack's art and once with the game's; where the finished frame still shows the second, the enlarged
-picture takes the first. `tools/artmap_check.py` is its check. The songs: `src/mods/soundpack.c` reads the files, and `src/sound/keep_music.c` puts
+picture takes the first. `tools/artmap_check.py` is its check. The sprites of the techs are `src/mods/arttech.c` (the files and the list): a fight's
+picture of the sprites' memory (`src/render/fight_obj_vram.c`) remembers which sheet each tile came from, and `src/app/battle_hd.c` takes the same tile of
+the pack's. The songs: `src/mods/soundpack.c` reads the files, and `src/sound/keep_music.c` puts
 them in place of the second sound machine, which plays the game's song beside the one the game talks to (`tools/song_pack_check.py`,
 `ct.exe --keepmusic files`); `src/audio/song_takes.c` plays the game's own alone and finds the loop, `src/mods/songs_export.c` writes them
 (`ct.exe --keepmusic songfiles`) and `src/mods/sounds_where.c` the lists of where each is used. The effects are read there too and take the place of the first machine's voices that play them,
@@ -303,4 +332,4 @@ game has laid it out and before it is drawn (`tools/text_pack_check.py`). The ot
 copy of a menu that is about to be drawn; `src/mods/fightwords.c` does it in the picture's copies of a fight's strip and message, and `src/mods/mapwords.c` in the overworld's
 sprites. The accents of the small font are made by `src/render/marks8.c` (`tools/word_pack_check.py`). `tools/artpack_check.py` is the check of the figures:
 a pack of the game's own art has to give the plain game's picture, saved in either way; a pack of random pixels has to land
-each of them in its place; colours of their own, clear parts and changed palettes are held to the rules above.
+each of them in its place, in a tech's sprites too; colours of their own, clear parts and changed palettes are held to the rules above.
