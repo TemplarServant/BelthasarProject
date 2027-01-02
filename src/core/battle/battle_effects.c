@@ -65,7 +65,7 @@ void battleFxStageCfg(CtBattleHost* h) {
 }
 // CD/1368 with X = sheet: 32 OBJ tiles into $7E:2D00..$30FF from the words at CF:A000 + X*64, each naming a pool tile
 // at D0:0000 (planes by CF:E000 / CD:1300, flips by bits 15-14). disasm/notes/battle_fx_sprites.md sec. 2.
-static void battleFxObjSheetBuild(CtBattleHost* h, int X) {
+void battleFxObjSheetBuild(CtBattleHost* h, int X) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom) return;
   #define OSW(a) ((long)((a) + 1) < rl ? (CtRomByte(rom, 0x400000L, (long)((a))) | (CtRomByte(rom, 0x400000L, (long)((a) + 1)) << 8)) : 0)

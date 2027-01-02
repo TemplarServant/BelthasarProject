@@ -23,6 +23,7 @@
 #include "motion.h"      // internal scale and frames between (mods)
 #include "fieldnative.h" // frames between, drawn from the map layers and sprites
 #include "fightwords.h"  // a pack's words in a fight, a mod
+#include "arttech.h"     // ...and its effects
 #ifdef CT_DATAFREE
 #endif
 #include "tables/ow_gullmap.h" // ROM tile -> captured gull atlas slot
@@ -335,6 +336,18 @@ static void fightBootFigures(CtFightFigures* to) {
   to->under = fp->n;
 }
 
+// An art pack's effects, a mod: a program's cloud has no owner, and other art is shown on what has one alone. All of it is one
+// that stands at one place, so that between two frames it stands still as it did. (The table full: it keeps the game's art.)
+static void fightCloudOwner(CtFightFigures* F) {
+  enum { CLOUD = 0x32000 };                                // (fight_figures.c's owners: 0x30000 the combatants', 0x31000 the numbers')
+  const uint8_t* const cls = CtBattlePieceClasses(); int own = -1;
+  if (!CtTechArtHas(0)) return;
+  for (int i = F->under; i < F->pieces.n; i++) {
+    if (cls[i] != CT_BPCLS_CLOUD) continue;
+    if (own < 0) own = CtFightFiguresOwner(F, CLOUD, 0, 0);
+    F->pieces.e[i].owner = own;
+  }
+}
 // The fight's figures as a list. Their tiles and colours are taken from the OAM the NMI shipped: it is published beside the list (the
 // entries, the OBJ VRAM image's names, the shipped CGRAM's OBJ rows) and each piece points at its entry there
 // (field_bpieces_oam.c; battle_oam_build.md sec. 8). A check, CT_BATTLE_PIECESCMP (battle_pieces_cmp.h): the pieces as they were
@@ -360,6 +373,7 @@ static void fightFiguresFill(FieldMain* fm, int boot, int objOff) {
     }
   }
   fieldPieceIdCheck(&F->pieces, F->hasObjs ? &F->objs : NULL, &fm->assets, fm->frameNo);
+  if (!boot) fightCloudOwner(F);
   if (objOff) F->pieces.n = F->under = 0;
 }
 // The fight's part. Its page again: the one its lines were read from (fieldFightLinesFill) is older than the colours the

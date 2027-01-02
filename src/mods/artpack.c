@@ -3,6 +3,7 @@
 #include "artpack.h"
 #include "artfile.h"
 #include "artmap.h"
+#include "arttech.h"
 #include "assets.h"
 #include "png.h"
 #include "settings.h"
@@ -41,7 +42,7 @@ static int folderPackScale(const char* folder, const char** why) {
   if (!ctArtPathIs(folder, 1)) return 0;
   snprintf(path, sizeof path, "%s/pack.ini", folder);
   FILE* f = ctArtOpen(path);
-  const int noPictures = (folderHas(folder, "music") || folderHas(folder, "sfx") || folderHas(folder, "texts")) && !folderHas(folder, "field") && !folderHas(folder, "map");
+  const int noPictures = (folderHas(folder, "music") || folderHas(folder, "sfx") || folderHas(folder, "texts")) && !folderHas(folder, "field") && !folderHas(folder, "map") && !folderHas(folder, "tech");
   *why = noPictures ? NULL : "it has no pack.ini";
   if (!f) return 0;
   ini[fread(ini, 1, sizeof ini - 1, f)] = 0;
@@ -439,10 +440,10 @@ int CtArtCheck(const char* folder) {
     for (int f = 0; f < 256; f++) if (has[f]) { const CtArt* art = CtArtFrame(s, f, blob, len); if (art) checkPaint(s, f, art, blob, len); }
     sheetDrop(s);                                          // (a whole pack at 4x in full colour is gigabytes)
   }
-  const int none = s_pack.scale && !s_pack.good && !s_pack.refused && !s_check.odd && !s_check.none && !CtMapArtIn(folder) && !folderHas(folder, "music");
+  const int none = s_pack.scale && !s_pack.good && !s_pack.refused && !s_check.odd && !s_check.none && !CtMapArtIn(folder) && !CtTechArtIn(folder) && !folderHas(folder, "music");
   const int bad = s_pack.scale ? s_pack.refused + s_check.odd + s_check.none + none : s_pack.why ? -1 : 0;
   if (s_pack.scale) printf("art pack: %s: %dx art, %d pictures good (%d in colours of their own), %d refused\n", folder, s_pack.scale, s_pack.good, s_pack.own, s_pack.refused);
-  if (none) printf("art pack: no picture in it: they go in field/<sheet>/<frame>.png and map/<sheet>.png\n");
+  if (none) printf("art pack: no picture in it: they go in field/<sheet>/<frame>.png, map/<sheet>.png, tech/obj/<sheet>.png and tech/bg/<sheet>.png\n");
   if (s_check.odd) printf("art pack: %d the game never looks for (a sheet's folder is three digits, a picture three digits and .png). The first: %s\n", s_check.odd, s_check.oddOne);
   if (s_check.hidden) printf("art pack: %d good ones with paint where the figure has no piece, which never shows. The first: %s\n", s_check.hidden, s_check.hiddenOne);
   packDrop(); CtAssetsClose(&a);

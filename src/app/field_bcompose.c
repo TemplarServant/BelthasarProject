@@ -542,7 +542,7 @@ static void fightCombatants(const FightPaint* p) {
   // (THE LINE LIMITS: the entries' list, plot's note)
   if (fm->fight.phase && g_fw == CAMW) CtFramePiecesLimits(&figs->pieces);
   if (fm->figs.hd) {
-    const BattleHdArena ar = { s_arena, s_cov, s_level, &P->host, p->fx, fm->view.raise, s_raiseTop,
+    const BattleHdArena ar = { s_arena, s_cov, s_level, &P->host, p->fx, &g_frame.fight, p->fx ? fieldMapHdEffectArt(fm) : NULL, fm->view.raise, s_raiseTop,
                                p->wide, p->wideW, p->wideX, g_bwW && g_bwX != g_bwXc, g_bwBand };
     battleHdFrame(fm->figs.hd, &figs->pieces, figs->under, bFo, &fm->assets, &ar);
   }
@@ -608,6 +608,7 @@ static void fightFront(const FightPaint* p) {
     long nm = CtBattleFxObjMath(fb, CAMW, CAMH, s_objPal, &P->host);   // and CGADSUB bit 4 on OBJ palettes 4-7
     if (nm && getenv("CT_BATTLE_OBJMATHTRACE")) fprintf(stderr, "battleobjmath f%d %ld px\n", P->host.frames, nm);
   }
+  if (p->fx && p->mot && fm->mot->map) fieldMapHdSprites(fm, s_fxFront, scenery, fb, s_objPal, s_objPrio, s_cov);
   g_bObjPalMask = NULL; g_bObjPalCur = -1;
 }
 
@@ -636,6 +637,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   // numbers) is drawn over the arena raised by view.raise, as the SNES has it, and the whole is lowered back before the
   // screen-fixed boxes: the fight moves with its arena, as the field's objects do.
   if (fm->view.raise) { memcpy(s_raiseTop, fb, bRow * (size_t)fm->view.raise); memmove(fb, fb + bRow * (size_t)fm->view.raise, bRow * (size_t)(CAMH - fm->view.raise)); }
+  fieldMapHdEffect(&P->host, g_frame.fight.fx && !fm->fight.defeatHold);   // (an art pack's, a mod)
   fightMosaic(p);
   fightLayerAlone(p);
   fightEffect(p);

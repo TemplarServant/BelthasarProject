@@ -107,6 +107,18 @@ static void battleObjDissolveLevels(const uint8_t* mem, int cmb, int levels, int
     }
   }
 }
+// The sheet each of the effect's six slots holds (words $0C00-$17FF, $0200 each) and its words as they went up: whose tile a
+// name is, for the art packs (a mod). Nothing of the game reads it.
+enum { FX_SLOTS = 6, FX_SLOT_WORDS = 0x200, FX_FIRST_WORD = 0x0C00 };
+static struct { int sheet; uint16_t w[FX_SLOT_WORDS]; } s_fxSlot[FX_SLOTS];
+static void fxSlotsClear(void) { for (int i = 0; i < FX_SLOTS; i++) s_fxSlot[i].sheet = -1; }
+int CtBattleObjSheetOf(int name, int* place) {
+  const int w = name * 16 - FX_FIRST_WORD, slot = w / FX_SLOT_WORDS, at = w % FX_SLOT_WORDS;
+  if (w < 0 || slot >= FX_SLOTS || !g_bObjVramOn) return CT_OBJ_NO_EFFECT;
+  if (s_fxSlot[slot].sheet < 0 || memcmp(s_fxSlot[slot].w + at, g_bObjVram + FX_FIRST_WORD + w, 16 * sizeof(uint16_t))) return CT_OBJ_UNKNOWN;
+  *place = at / 16;
+  return s_fxSlot[slot].sheet;
+}
 int16_t g_bObjPoseUp[11];                           // the pose whose tiles the image holds, per combatant (an enemy's); -1: the fight's
                                                            //  opening one, whose tiles the field had left there
 static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
@@ -139,6 +151,11 @@ static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
       int a = cmb + k;
       if (a < 0 || a >= 0x1800) continue;
       g_bObjVram[a] = (uint16_t)(mem[0x2D00 + 2 * k] | (mem[0x2D01 + 2 * k] << 8)); g_bObjVramDirty[a] = 1;
+    }
+    const int slot = (cmb - FX_FIRST_WORD) / FX_SLOT_WORDS;       // (CD/1331: the loader's cursor still names the sheet)
+    if (cmb >= FX_FIRST_WORD && slot < FX_SLOTS) {
+      s_fxSlot[slot].sheet = mem[BR_FX_SHEET_CURSOR];
+      memcpy(s_fxSlot[slot].w, g_bObjVram + FX_FIRST_WORD + slot * FX_SLOT_WORDS, sizeof s_fxSlot[slot].w);
     }
     return;
   }
@@ -219,6 +236,7 @@ void battleObjVramEnter(void) {                            // C0/0918's save: th
   g_ctBattleObjUploadHook = battleObjUpload;
   memcpy(g_bObjVram, g_fieldVram, sizeof g_bObjVram); memset(g_bObjVramDirty, 0, sizeof g_bObjVramDirty);
   for (int c = 0; c < 11; c++) { g_bObjBlankGen[c] = ~0u; g_bObjPoseUp[c] = -1; }
+  fxSlotsClear();
   g_bObjVramOn = !off && g_fieldVramReal;
 }
 const uint16_t* CtBattleObjVramImage(void) { return g_bObjVramOn ? g_bObjVram : NULL; }   // (the pieces check)
@@ -226,4 +244,5 @@ void battleObjVramLeave(void) {                            // the return: those 
   if (!g_bObjVramOn) return;
   for (int k = 0; k < 0x1800; k++) if (g_bObjVramDirty[k]) { g_fieldVram[k] = g_bObjVram[k]; fieldLowKnown(k, 1, 1); }
   g_bObjVramOn = 0;
+  fxSlotsClear();
 }

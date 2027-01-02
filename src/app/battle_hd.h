@@ -13,6 +13,7 @@ typedef struct BattleHdArena {
   const uint8_t* level;                    // the OBJ priority a sprite needs to show over it (field_bcompose.c)
   const CtBattleHost* host;
   int fx;                                  // the effect layer ran: its marks are this frame's
+  const CtFrameFight* lines; const CtBattleFxArt* art;   // ...its lines, and its background in the pack's art (NULL: the game's)
   int raise; const uint8_t* top;           // the picture is lowered by as many lines once it is drawn, and those above it
   const uint8_t* wide; int w, x, holds;    // the widescreen's arena, finished; its width; the view's place in it (NULL: none) ...
   const uint8_t* band;                     // ...and the lines whose view it does not take (`holds`: the camera stopped)

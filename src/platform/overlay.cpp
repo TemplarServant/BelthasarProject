@@ -5,6 +5,7 @@
 #include "widext.h"
 #include "artmap.h"
 #include "artpack.h"
+#include "arttech.h"
 #include "soundpack.h"
 #include "textpack.h"
 #include "touchpad.h"
@@ -174,9 +175,9 @@ static void artPackRows(CtSettings* s) {
   }
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("A mod: pictures, songs, sound effects and words from a folder in \"packs\", next to ct_settings.ini, in place of the game's own.\n"
-                      "The characters and the scenery, in the field and in fights, at up to 4x the original resolution. What the\n"
-                      "pack does not have stays as it is. Pick a pack again to read files you have changed. The internal resolution\n"
-                      "is at least the pack's. A song or an effect of the pack plays where the game plays the one of its number;\n"
+                      "The characters and the scenery, in the field and in fights, and the techs' sprites and backgrounds,\n"
+                      "at up to 4x the original resolution. What the pack does not have stays as it is. Pick a pack again to read files you have\n"
+                      "changed. The internal resolution is at least the pack's. A song or an effect of the pack plays where the game plays the one of its number;\n"
                       "the fades and the pauses stay the game's. With effects of its own, the pack also keeps the music whole\n"
                       "while they play. Its words stand in the dialogue, the menus, the fights and the maps, typed in the time the\n"
                       "game's take. Nothing else in the game changes.");
@@ -185,6 +186,8 @@ static void artPackRows(CtSettings* s) {
     char st[400]; CtArtPackStatus(st, sizeof st);
     if (st[0]) ImGui::TextWrapped("%s", st);
     CtMapArtStatus(st, sizeof st);
+    if (st[0]) ImGui::TextWrapped("%s", st);
+    CtTechArtStatus(st, sizeof st);
     if (st[0]) ImGui::TextWrapped("%s", st);
     CtSoundPackStatus(st, sizeof st);
     if (st[0]) ImGui::TextWrapped("%s", st);
@@ -205,6 +208,15 @@ static void artPackRows(CtSettings* s) {
     ImGui::SetTooltip("For artists: the tiles of every place and of the fights from your own copy of the game, at 4x, written to\n"
                       "\"packs/original\" too: 202 pictures, with texts that say where each is used (30 MB). The game stops for\n"
                       "a moment meanwhile. A file that is there already is left as it is.");
+  if (ImGui::Button("Export the techs' art")) {
+    int had = 0; const int obj = CtTechArtExport("packs/original", 0, 0, 255, 0, &kept), bg = obj < 0 ? -1 : CtTechArtExport("packs/original", 1, 0, 127, 0, &had);
+    made = bg < 0 ? -1 : obj + bg; kept += had;
+  }
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("For artists: the sprites and the backgrounds of the techs, the items and the attacks from your own copy of the\n"
+                      "game, at 4x, written to \"packs/original/tech\": 349 pictures, with a list of what uses each. A file that is\n"
+                      "there already is left as it is.");
+  ImGui::SameLine();
   if (ImGui::Button("Export the sound effects")) { CtSoundsWhere("packs/original"); made = CtEffectsExport("packs/original", &kept); }
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("For sound artists: every effect from your own copy of the game as a WAV file, written to\n"

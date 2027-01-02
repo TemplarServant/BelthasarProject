@@ -260,15 +260,15 @@ No pack holds the scripts; in code, make `battleAscArm` start another script, or
 
 ### Where are the sprites a tech throws about, such as sparks and projectiles?
 
-A pack cannot replace a tech's own art yet; in code, change which sheets and frames `battleFxStageCfg` picks for the tech.
+A pack replaces their pictures (`tech/obj/`, with a list of which tech uses which, [ART_PACKS.md](ART_PACKS.md)). Which sheets a tech has is code: `battleFxStageCfg`.
 
 - The values: [`ROM_PC_TEC_ANIM_CFG`](../src/core/battle/battle_rom.h), [`ROM_D1_ANIM_WORD_TBL`](../src/core/battle/battle_internal.h), [`ROM_CD_ANIM_WORD_TBL3`](../src/core/battle/battle_internal.h)
 - Decided by: [`battleFxStageCfg`](../src/core/battle/battle_effects.c), [`battleFxObjService`](../src/core/battle/battle_script_anim.c)
-- Shown or played by: [`battleFxObjRender`](../src/render/fight_sprites_fx.c), [`battleFxCloudRender`](../src/render/fight_sprites_fx.c)
+- Shown or played by: [`battleFxObjRender`](../src/render/fight_sprites_fx.c), [`battleFxCloudRender`](../src/render/fight_sprites_fx.c), [`CtTechArt`](../src/mods/arttech.c)
 
 ### What runs a tech's big background effect, with its beams, circles and light?
 
-In code only: change the program `battleFxArmSlots` starts, or an instruction in `battleFleeProgOp` (they are named in `src/core/battle/fx_ops.h`).
+A pack replaces the pictures a background is built from (`tech/bg/`, [ART_PACKS.md](ART_PACKS.md)). What it does with them is code: change the program `battleFxArmSlots` starts, or an instruction in `battleFleeProgOp` (they are named in `src/core/battle/fx_ops.h`).
 
 - The values: [`ROM_FX_PROGRAM_TBL`](../src/core/battle/battle_internal.h), [`ROM_FX_PROGRAM_PTR`](../src/core/battle/battle_internal.h)
 - Decided by: [`battleFxArmSlots`](../src/core/battle/battle_effects.c), [`battleFleeProgSlotRun`](../src/core/battle/battle_exit.c), [`battleFleeProgOp`](../src/core/battle/battle_fx_ops.c)

@@ -12,6 +12,7 @@
 #include "battle.h"      // the battle module (the op 0xD8 handoff)
 #include "artpack.h"     // art packs (a mod)
 #include "artmap.h"      // ...their scenery
+#include "arttech.h"     // ...the techs' sprites
 #include "soundpack.h"   // ...their songs
 #include "textpack.h"    // ...their dialogue
 #include "tables/ow_gullmap.h" // ROM tile -> captured gull atlas slot
@@ -446,8 +447,8 @@ int fieldModeTechTest(int argc, char** argv, int i) {
   return 0;
 }
 
-// The --art-export, --art-export-map and --art-check modes: an art pack written from the game's own art, and a pack's pictures
-// read (artpack.h, artmap.h).
+// The --art-export, --art-export-map, --art-export-tech and --art-check modes: an art pack written from the game's own art, and a pack's
+// pictures read (artpack.h, artmap.h, arttech.h).
 // -1: neither is asked for. They need no tables and no assets of the game's, so main() looks for them first; --assets <file>
 // may stand anywhere (the macOS app adds it at the end).
 static int artNumber(const char* s, const char** end) {    // up to four digits; -1: none
@@ -478,10 +479,11 @@ static int songsWrite(const char* folder, int from, int to) {   // the --songs-e
   return made < 0;
 }
 int fieldModeArt(int argc, char** argv) {
-  int at = 0, check = 0, map = 0, effects = 0, texts = 0, music = 0, where = 0;
+  int at = 0, check = 0, map = 0, tech = 0, effects = 0, texts = 0, music = 0, where = 0;
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--assets") && i + 1 < argc) CtArtData(argv[++i]);
     else if (!at && !strcmp(argv[i], "--art-export-map")) at = i, map = 1;
+    else if (!at && !strcmp(argv[i], "--art-export-tech")) at = i, tech = 1;
     else if (!at && !strcmp(argv[i], "--effects-export")) at = i, effects = 1;
     else if (!at && !strcmp(argv[i], "--texts-export")) at = i, texts = 1;
     else if (!at && !strcmp(argv[i], "--songs-export")) at = i, music = 1;
@@ -491,7 +493,9 @@ int fieldModeArt(int argc, char** argv) {
   if (!at) return -1;
   int n = 0; const char* arg[7], * end = "";
   for (int i = at + 1; i < argc && n < 7 && strncmp(argv[i], "--", 2); i++) arg[n++] = argv[i];
-  int lo = 0, hi = 6, scale = 0, row = -1;
+  const int bg = tech && n > 1 && !strncmp(arg[1], "bg/", 3);     // (bg/<sheet>: of the effects' backgrounds)
+  if (bg) arg[1] += 3;
+  int lo = 0, hi = tech ? 255 : 6, scale = 0, row = -1;
   if (map && n > 4 && !strcmp(arg[n - 2], "row") && arg[n - 1][0] >= '0' && arg[n - 1][0] < '8' && !arg[n - 1][1]) row = arg[n - 1][0] - '0', n -= 2;
   int ok = n > 0 && n <= (check ? 1 : map ? 4 : 3) && arg[0][0], first = 1;
   const int byLocation = map && n > 1 && !strcmp(arg[1], "location");
@@ -518,19 +522,26 @@ int fieldModeArt(int argc, char** argv) {
   if (!ok) {
     printf("art pack: --art-export <folder> [<sheet>[-<sheet>]] [<scale 1-4>], or --pack-check <folder>,\n"
            "art pack: or --art-export-map <folder> location|sheet <n>[-<n>] [<scale 1-4>] [row <0-7>] (the scenery),\n"
+           "art pack: or --art-export-tech <folder> [[bg/]<sheet>[-<sheet>]] [<scale 1-4>] (the techs' sprites, 0-255, and with bg/ their backgrounds, 0-127),\n"
            "art pack: or --effects-export <folder> (the sound effects), or --texts-export <folder> (the dialogue, the words of the menus, the fights and the maps),\n"
            "art pack: or --songs-export <folder> [<song>[-<song>]] (the songs, 0-82), or --sounds-where <folder> (where the game plays each)\n");
     return 2;
   }
   if (check) {
     const int bad = CtArtCheck(arg[0]), songs = bad < 0 ? 0 : CtSoundPackCheck(arg[0]) + CtTextPackCheck(arg[0]);
-    return bad < 0 || (CtMapArtIn(arg[0]) && CtMapArtCheck(arg[0])) || bad || songs;
+    const int scenery = bad >= 0 && CtMapArtIn(arg[0]) && CtMapArtCheck(arg[0]), techs = bad >= 0 && CtTechArtIn(arg[0]) && CtTechArtCheck(arg[0]);
+    return bad || songs || scenery || techs;
   }
-  int kept; const int made = map ? CtMapArtExport(arg[0], byLocation, lo, hi, scale, row, &kept) : CtArtExport(arg[0], lo, hi, scale, &kept);
+  int kept; const int made = map ? CtMapArtExport(arg[0], byLocation, lo, hi, scale, row, &kept) : tech ? CtTechArtExport(arg[0], bg, lo, hi, scale, &kept) : CtArtExport(arg[0], lo, hi, scale, &kept);
   if (made >= 0 && map) printf("art pack: %s: %d sheets of the scenery (%s %d-%d) written", arg[0], made, arg[1], lo, hi);
+  else if (made >= 0 && tech) printf("art pack: %s: %d sheets of the techs' %s (%d-%d) written", arg[0], made, bg ? "backgrounds" : "sprites", lo, hi);
   else if (made >= 0) printf("art pack: %s: %d pictures of the sheets %d-%d written", arg[0], made, lo, hi);
   if (made >= 0) printf(kept ? ", %d already there left as they are\n" : "\n", kept);
-  return made < 0;
+  if (made < 0 || !tech || n > 1) return made < 0;
+  const int more = CtTechArtExport(arg[0], 1, 0, 127, 0, &kept);   // (no sheet named: both kinds)
+  if (more >= 0) printf("art pack: %s: %d sheets of the techs' backgrounds (0-127) written", arg[0], more);
+  if (more >= 0) printf(kept ? ", %d already there left as they are\n" : "\n", kept);
+  return more < 0;
 }
 
 // The --equiptest mode.

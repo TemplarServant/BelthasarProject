@@ -243,6 +243,7 @@ set(CT_SRC_RENDER_HOST
   src/render/fight_obj_vram.c
   src/render/fight_pose_checks.c
   src/render/fight_sprites_fx.c
+  src/render/fx_sheets.c
   src/render/host_text.c
   src/render/map_layers.c
   src/render/map_verify.c
@@ -269,6 +270,7 @@ set(CT_SRC_MODS_HOST
   src/mods/artfile.c
   src/mods/artmap.c
   src/mods/artpack.c
+  src/mods/arttech.c
   src/mods/fieldnative.c
   src/mods/hdraster.c
   src/mods/maphd.c

@@ -1466,6 +1466,17 @@ words longer than their places. The verdict never moves: `same` differs in 0 pic
 pack's drawing, its places or the words the tool makes up change, after a look at the pictures (`--look`). `files` plays nothing: the export is the same
 with no dump, and `--pack-check` names one fault of each kind. The four of the quick tier take about 25 seconds alone, the full ones a minute and a half each at most.
 
+### art-pack-techs-land-pixel-by-pixel / art-pack-tech-backgrounds-land-pixel-by-pixel / art-pack-tech-whole-lands-pixel-by-pixel / art-pack-tech-files
+
+A pack's sheets for the sprites of the techs (`tools/artpack_check.py`). The first plays five fights from the recipe `gato_wait`, one member and one
+tech each, with the sheets the exported list names for it: unedited, the pictures are the plain game's; random pixels land one by one where the
+game's would. The verdicts never move, nor do "of none 0" and "left 0"; the sprites and the pixels counted move with the fight itself. The second
+does the same with the sheets of the tech's background, over four techs and once between two frames; its reference finds the point of a turned tile by another road than
+the drawing does, so that a fault of one shows. The third has
+both halves and the party's figures in one pack: every sprite takes the light of the pack's background, not of the game's. The fourth
+plays nothing: the export is the same with no dump, its two halves agree, an export over a pack leaves what is there, and `--pack-check`
+names one fault of each kind. About forty seconds, a minute, two minutes and two seconds.
+
 ### sounds-list-names-every-use
 
 The two `where.txt` (`tools/song_pack_check.py where`) against a second walk, in Python over the ROM: the same songs and effects at the same

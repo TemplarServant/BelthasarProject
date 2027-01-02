@@ -646,6 +646,7 @@ void frameStagePicture(FieldMain* fm) {
   if (g_frame.screen.blankFrom < CAMH) {                // the field's V-IRQ force blank (fieldBlankFill)
     memset(fm->fb + (size_t)g_frame.screen.blankFrom * CAMW * 3, 0, (size_t)(CAMH - g_frame.screen.blankFrom) * CAMW * 3);
     for (int y = g_frame.screen.blankFrom; y < CAMH; y++) CtMotFixRow(fm->mot, y);
+    fieldMapHdBlank(fm, g_frame.screen.blankFrom);
   }
   if (g_frame.screen.halt)                                         // C0/2E1E: no layer on, `$2100` = 0F, `$4200` = 81 (no V-IRQ: 224 lines)
     for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) {
