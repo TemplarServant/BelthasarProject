@@ -211,7 +211,7 @@ int runSongLoad(const char* romPath, const char* songSpec, const char* statePath
     printf("songload: [%d/%d] song $%02X rc=%d  firstFree=%d lastOcc=%d%s\n",
            q + 1, nseq, seq[q], rc, firstFree, lastOcc,
            (firstFree == lastOcc + 1) ? "" : "   <-- FRAGMENTED (needs $C7:025A)");
-    { long ub = 0, blk = 0, spc = 0, stl = 0, mv = 0, un = CtAudioLastLoadUnits(&ub, &blk, &spc, &stl, &mv);
+    { long ub = 0, blk = 0, spc = 0, stl = 0, mv = 0, un = CtAudioLastLoadUnits(a, &ub, &blk, &spc, &stl, &mv);
       printf("songload: song $%02X transfer -> %ld token round-trips ($C7:09DA), %ld streamed bytes, %ld command blocks, %ld SPC cycles stepped (%.2f frames at 17038/frame), of which %ld settle; defrag moved %ld bytes\n", seq[q], un, ub, blk, spc, (double)spc / 17038.0, stl, mv); }
     { int fr = 0, el = 0; long pl = 0; long long mc = CtAudioLastPostRaster(a, &fr, &el, &pl);
       printf("  clock: %lld master cycles = %.2f frames; %d NMIs crossed, returned on line %d; %ld polls of $2140\n",

@@ -257,7 +257,7 @@ set(CT_SRC_RENDER_HOST
   src/render/world_pic.c)
 # src/audio, src/sound: The sound machine in C (disasm/notes/audio_spc_driver.md).
 set(CT_SRC_AUDIO
-  src/audio/audio.c
+  src/audio/audio.c src/audio/c7_clock.c
   src/audio/effect_takes.c src/audio/song_takes.c
   src/sound/coro.c
   src/sound/driver.c
@@ -369,7 +369,8 @@ endif()
 # What ct.exe and the game share, and the game: Belthasar, the Android app (android/CMakeLists.cmake), the Switch's.
 set(CT_SHARED_SRC ${CT_SRC_CORE} ${CT_SRC_ROOM} ${CT_SRC_BATTLE} ${CT_SRC_MENU} ${CT_SRC_WORLD} ${CT_SRC_STAGES}
                   ${CT_SRC_ASSETS} ${CT_SRC_RENDER} ${CT_SRC_AUDIO} ${CT_SRC_MODS})
-set(CT_FIELD_SRC ${CT_SRC_APP} ${CT_SRC_PLATFORM} ${CT_SRC_RENDER_HOST} ${CT_SRC_MODS_HOST} ${CT_SHARED_SRC})
+# src/verify/apu_tape.c needs nothing of the emulator: every build of the game can be graded on the cartridge's clock.
+set(CT_FIELD_SRC ${CT_SRC_APP} src/verify/apu_tape.c ${CT_SRC_PLATFORM} ${CT_SRC_RENDER_HOST} ${CT_SRC_MODS_HOST} ${CT_SHARED_SRC})
 if(CT_REFERENCE)
   list(APPEND CT_FIELD_SRC ${CT_SRC_RULE} ${CT_SRC_RULE_HOST} ${SNES_SRC})
 else()

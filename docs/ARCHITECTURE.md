@@ -307,7 +307,9 @@ out knows where its bytes lie, so that a part of the state can move to storage o
 
 | File | Role |
 |---|---|
-| `audio.c` | The sound system: the bank `$C7` driver upload, the song loader, the command channel, and pricing of each transfer on SPC time. It drives the sound machine in C (`sound/`); `CT_AUDIO_SPC=ref` runs the vendored SPC700/DSP instead, in a program that has it. |
+| `audio.c` | The sound system: the bank `$C7` driver upload, the song loader and the command channel. It drives the sound machine in C (`sound/`); `CT_AUDIO_SPC=ref` runs the vendored SPC700/DSP instead, in a program that has it. |
+| `c7_clock.c` | The time a call to the driver's code takes: the CPU's side by the instruction, the beam and what it steals, the sound processor level with both at every access to its ports. |
+| `audio_inside.h` | The sound's own state (`struct CtAudio`), for the files that are the sound. |
 | `effect_takes.c` | Each of the game's sound effects played alone, from its first sample to its last, for who writes them out. |
 | `song_takes.c` | One of the game's songs played alone, to its end or to where it goes round, for who writes them out. |
 | `sound/*.c` | The sound processor in C: `driver.c` (the SPC700 program, routine by routine), `machine.c` (its clock, timers, ports and S-DSP), `mixer.c` (the S-DSP, sample-exact against `snes/dsp.c`), `timing.c` (the cost table's asset), `coro.c`; `keep_music.c`, a mod: the song on a machine of its own, so that a sound effect takes no voice from it; `reference.h`, the vendored core behind it where the program has one. |
@@ -436,6 +438,7 @@ out knows where its bytes lie, so that a part of the state can move to storage o
 | `ct_lake_state.c` | The `CTLS` savestate container (magic, length, CRC-32) around LakeSnes's state stream. |
 | `ct_vm_bridge.c` | The WRAM bridge of the lockstep oracle differential (`--vmdiff`) out of `ct_vm.c`: the scene <-> 128 KB image sync, the write mask (`gWm*`) and its byte compare. What the game itself takes from an image is `src/core/room/ct_vm_seed.c`'s. |
 | `field_lockstep.c`, `field_mapbuild_test.c` | The oracle inside Belthasar (`CT_FIELDLOCK`: one oracle frame per engine frame, the `CT_PROJECT` comparisons, the verdict), a seed state's VRAM and sound processor, and `--mapbuildtest`. |
+| `apu_tape.c` | The cartridge's clock (`CT_APUTAPE`, `playthrough.py cmp --clock`): every store the cartridge's CPU made to the sound's ports, played back on its own cycle. It hangs on the sound by a table of hooks the game leaves empty, and needs nothing of the emulator: every build of the game has it. |
 | `sound_reference.c`, `lockstep.c`, `timing_build.c`, `mixer_dsp.c` | The vendored SPC700/DSP behind `src/sound/reference.h`: run, compared with the sound machine cycle by cycle, timed for its cost table, and its mixer's state as the native one's. |
 | `sound_fuzz.c`, `keep_check.c`, `mixer_replay.c` | `ct.exe`'s sound checks: the driver's fuzz, the kept music's, the mixer's replays. |
 | `seq_xlat.c`, `seq_ppu.c` | `ct.exe`'s references: a `src/xlat/*.c` program run over the vendored 65816, DMA and PPU (`--xlatcmp`), and a stage's picture on the vendored PPU (`--seqppucmp`). |

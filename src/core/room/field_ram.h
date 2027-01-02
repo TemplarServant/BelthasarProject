@@ -155,6 +155,7 @@ enum {
   FR_BG2_WAVE_ON              = 0x1DFD,   // non-zero gives HDMA channel 2, BG2's scroll, to the window wave in FD/C2C1's builders (C34E / C4D7), as $1DF9 (MR_FIELD_WINDOW_WAVE_ON) does BG3's: 11 by the warp circle's entry 0C (C0/2675), 0 at its end (C0/26FC)
   FR_CIRCLE_WARP_FRAMES       = 0x1DFF,   // the warp circle's frames left in its current stretch (C0/21E1's entry 0C, C0/264F): 20 / 14 / 20 / 14 (C0/2685, C0/26B7, C0/26CE, C0/26E1), `DEC $1DFF / BNE` a frame (C0/2691, C0/26C7, C0/26DA, C0/26F1)
   FR_SOUND_DRIVER_READY       = 0x1E05,   // the sound driver's ready latch and the loader's song id: E0 at the boot (C7/0139) and at a load's end (C7/0614), the song id (bit 7 clear) while it loads (C7/01B1); C7/0157 `LDA $05 / BPL` drops every command while bit 7 is clear
+  FR_SOUND_SCRATCH_0A         = 0x1E0A,   // the song loader zeroes it (C7/0328); nothing of bank $C7 reads it
   FR_SOUND_DRIVER_MODE        = 0x1E10,   // the sound driver's mode, 0 field / non-zero battle (the sample set and the ARAM $2F00 table it selects): C0/1BBF stores FF before the battle song, the driver normalises it to 1 (C7/04C2-04D0); C0/1C11 and C0/1C90 store 0 on the way back
   FR_SOUND_MODE_LOADED        = 0x1E11,   // the mode (0 / 1) whose effect set stands in ARAM $2F00: a song's load (C7/04CA) and command 70 (C7/08ED) compare the wanted mode with it and store it (C7/04D0, C7/08F3)
   FR_SOUND_RESIDENT_INSTR     = 0x1E20,   // [2 * slot] the instruments resident in ARAM, 16 words, 0 a free slot: C7/01FA finds a song's instrument here, C7/022F frees one the song does not use, C7/029F-02A4 moves one down, C7/0349 adds one, command 71 replaces one (C7/08DE)
@@ -166,6 +167,7 @@ enum {
   FR_SOUND_EFFECT_SET_STALE   = 0x1EF3,   // non-zero: the sound effects' set in ARAM $2F00 is to be uploaded again: +1 when the mode changes (C7/04D2) and when a sequence of $0F00 bytes or more, sent to ARAM $2000, runs into it (C7/0540); C7/04D4 tests it, the upload clears it (C7/0991, C7/09D3)
   FR_SOUND_ARAM_NEXT_FREE     = 0x1EF6,   // the next free ARAM address (word): the arena base at the boot (C7/0108-0114), the end of the last resident instrument after a load (C7/0361-0365 `$1EF6 = $1E60,X`)
   FR_SOUND_ARAM_BASE          = 0x1EF8,   // the instrument arena's base in ARAM (word), dest + size of the boot's block 2 = $4901: set at the boot (C7/0108-0114 STA $F8), never rewritten
+  FR_SOUND_BOOT_WORD          = 0x1EFA,   // $C700, set once at the boot (C7/011E-0126); nothing of bank $C7 reads it
   FR_SOUND_FIRST_INSTR_SLOT   = 0x1EFC,   // 2 * the resident slot of the song's first instrument, FFFE when the search ends without one (C7/04B1-04BE); command 71 puts its instrument in that slot (C7/079F, C7/08DA)
   FR_SOUND_SONG_INSTR         = 0x1F00,   // [2 * k] the song's instruments, 16 words, 0 ends the list: C7/01EA copies rom[C7:0E11 + 32 * song], or C7/0308 after a refused command 07; the sample directory (C7/0385) and the parameter blocks (C7/0436, C7/0484) walk it
   FR_SOUND_INSTR_TO_LOAD      = 0x1F20,   // [2 * k] those of them not resident yet, 16 words, 0 ends the list (C7/0203, C7/030B): C7/0344 loads them

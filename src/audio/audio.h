@@ -56,6 +56,7 @@ int      CtAudioPost(CtAudio* a, uint8_t p0, uint8_t p1, uint8_t p2, uint8_t p3)
 int      CtAudioService(CtAudio* a, uint8_t* mem7E);
 void CtAudioHashOn(void);          // CT_STATEHASH (field_load.c): hash every sample given out
 uint64_t CtAudioHash(void);
+void CtAudioPlayTape(CtAudio* a); // CT_APUTAPE: a check's replay of the cartridge's stores (verify/apu_tape.c)
 extern int g_ctAudioTraceFrame;   // the host's frame number, stamped on CT_SNDPOSTS's lines
 // The loader clock (audio.c, song_load_freeze.md sec. 6): every CtAudioService re-runs the JSL's master
 // cycles (the listing's instruction costs, the SPC caught up before each port access, the frame's
@@ -127,7 +128,7 @@ int CtAudioEchoBase(const CtAudio* a, int songId);   // ESA page = $F1 - EDL*8; 
 // or refused the defragmenter's command $07), -1 on a structural refusal.
 // CtAudioLastLoadUnits: the last load's cost in the ROM's transfer unit, one $C7:09DA token handshake
 // per 3 streamed bytes or per block head.
-long CtAudioLastLoadUnits(long* bytes, long* blocks, long* spcCycles, long* settleCycles, long* movedBytes);
+long CtAudioLastLoadUnits(const CtAudio* a, long* bytes, long* blocks, long* spcCycles, long* settleCycles, long* movedBytes);
 int CtAudioLoadSong(CtAudio* a, uint8_t* mem7E, int songId, uint8_t cmd);
 
 // ---- Diagnostics ----

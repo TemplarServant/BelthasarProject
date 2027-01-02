@@ -40,7 +40,7 @@ SAME nor DIFFERENT, `playthrough: <leg> NOT FINISHED -- <why>`, and counts as no
 after n seconds of wall clock.
 
 `cmp ... --clock` (or PT_CLOCK=1) grades the port ON THE CARTRIDGE'S CLOCK: the leg's SPC stores are read off the cartridge
-(oracle_tape) and the port makes each on the same SPC cycle (CT_APUTAPE, src/audio/audio.c). A song upload's last line and a
+(oracle_tape) and the port makes each on the same SPC cycle (CT_APUTAPE, src/verify/apu_tape.c). A song upload's last line and a
 fight's exit release follow the SPC driver's tick lattice, which follows C7's pace to a few hundred cycles -- timing the
 game does not reproduce (CLAUDE.md, the 2026-11-07 decision); on the tape they are the cartridge's, so what still differs
 is behaviour. The plain `cmp` stays the port's own clock.
@@ -1204,7 +1204,7 @@ def load_tapes(start, pad, otl):
 # --------------------------------------------------------------------------------------------------------------- the port
 def oracle_tape(start, pad, out):
     """The cartridge's clock for a leg (cmp --clock): every store its CPU makes to $2140-$2143, `port value apuc` a line,
-    in order -- the port's CT_APUTAPE (src/audio/audio.c). Read off `--peek` PEEK_APUTRACE; nothing of the oracle changes."""
+    in order -- the port's CT_APUTAPE (src/verify/apu_tape.c). Read off `--peek` PEEK_APUTRACE; nothing of the oracle changes."""
     frames = sum(n for _, n in pad)
     ck = _cart_key('tape', start, pad)
     if ck and os.path.exists(ck):

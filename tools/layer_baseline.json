@@ -179,7 +179,7 @@
   "artmap.c": 6,
   "artpack.c": 3,
   "arttech.c": 9,
-  "audio.c": 4,
+  "audio.c": 1,
   "battle.c": 5,
   "battle.h": 1,
   "battle_action.c": 9,
@@ -295,7 +295,6 @@
  },
  "raw": {
   "artmap.c": 2,
-  "audio.c": 4,
   "battle.c": 13,
   "battle.h": 44,
   "battle_action.c": 4,

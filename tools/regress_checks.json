@@ -25959,7 +25959,7 @@
           "why": "THE RULE's infinitely fast CPU (ct_vm.c CtSceneTick, the resume arm's `!vmRuleIfast()` gate on sndPostResumeFreeze): the tick's tail after the JSL is free CPU and never overruns the NMI, so `EA 18` costs only its own 38 frames. With the real-time CPU's tail rule back (return line 223 + SND_TAIL_LINES 61 >= 225) the port loses one more tick than the rule's oracle after the upload and the lockstep diverges."
         },
         {
-          "file": "src/audio/audio.c",
+          "file": "src/audio/c7_clock.h",
           "find": "#define RA 6",
           "replace": "#define RA 8   // MUT: SlowROM",
           "why": "the boot writes $420D = 1 (C2/0026): at 8 cycles a ROM byte the unit costs ~6% more and the load returns a frame late"
@@ -78321,8 +78321,8 @@
       "mutations": [
         {
           "file": "src/audio/audio.c",
-          "find": "const int tailPriced = 1;",
-          "replace": "const int tailPriced = 0;",
+          "find": "  ldRun(a, I_SEP + I_LDA_DP + 2 * I_SEP + 3",
+          "replace": "  if (!a->tape) ldRun(a, I_SEP + I_LDA_DP + 2 * I_SEP + 3",
           "why": "the tape leaves C7/0192's teardown free: the fight boot a frame early"
         }
       ],

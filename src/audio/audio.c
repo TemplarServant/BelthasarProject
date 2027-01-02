@@ -9,11 +9,8 @@
 #include <string.h>
 
 #include "rom_tables.h"
-#include "audio.h"
+#include "audio_inside.h"
 #include "assets.h"
-#include "sound/keep_music.h"
-#include "sound/machine.h"
-#include "sound/reference.h"
 #include "sound/timing.h"
 #include "field_ram.h"
 #include "battle_ram.h"
@@ -22,12 +19,6 @@
 #define C7_BASE      0x70000
 #define C7_SRC_TABLE 0x0010     // 6 words: block source pointers, bank $C7
 #define C7_DST_TABLE 0x001C     // 6 words: block ARAM destinations, one per block (sec. 2)
-#define C7_NBLOCKS   6          // loop terminator CPX #$000C at $C7:00C0
-
-// APU cycles per NTSC frame (snes/snes.c apuCyclesPerMaster): 32040*32 a second. The DSP emits a sample
-// every 32 cycles, which gives dsp.c's 534 samples a frame.
-#define APU_CYCLES_PER_SEC   (32040.0 * 32.0)
-#define APU_CYCLES_PER_FRAME (APU_CYCLES_PER_SEC / 60.0)
 
 // The unclocked handshake (the IPL upload, --audiotest; the clocked JSL uses the loader clock below) has two
 // numbers. The step (ctStepCycles) is the poll granularity while spinning; the IPL upload's result does not
@@ -38,82 +29,6 @@
 // SPIN_LIMIT bounds every spin, so a protocol mismatch gives silence instead of a hang.
 #define SPIN_LIMIT  200000
 
-// ---- The HDMA the loader clock's raster runs (snes/dma.c dma_initHdma / dma_doHdma) ----
-// Where the host names the program (CtAudioSetRuleHdma), the HDMA a clocked JSL meets is priced line by line
-// from the channels and their tables in the host's WRAM instead of a per-engine mean. Program 1 is the field's,
-// set up by FD/C1EE. The cost rules and the LD_HDMA_SYNC measurement: disasm/notes/song_load_freeze.md,
-// "The loader clock's HDMA, from the channels".
-typedef struct {
-  uint8_t enabled, terminated, doTransfer, repCount, indirect, len;
-  uint16_t tableAdr;
-  uint8_t bank;             // the table's bank ($43x4): $7F for the field's program, the stage's own for program 2
-} LdHdmaCh;
-typedef struct {
-  int prog;                 // 0: the per-engine mean (LD_BG); 1: the field's channels (FD/C1EE); 2: a $C3 stage's own
-                            //    (CtAudioSetRuleHdmaStage: `$420C`, and each channel's $43x0 and $43x2-$43x4 as its code set them)
-  uint8_t stEn, stDmap[8], stBank[8]; uint16_t stAdr[8];
-  const uint8_t* wram;      // the host's 128 KB image ($7E at 0, $7F at 0x10000)
-  int on;                   // $420C as the channels see it now: 1 = `$0128`'s channels, 0 = none
-  int nmiOn;                // 1: an NMI taken inside C7 writes `$0128` (D1/F4E6's absolute STA $420C, DB = 0)
-  int cutLine;              // the V-IRQ that writes $420C = 0 (D1/FEB5, line 211); -1 none
-  LdHdmaCh ch[8];
-  long long dbgFrame;       // CT_AUDIO_LDFRAMES: this frame's HDMA cycles
-} LdHdma;
-
-#define CT_AUD_FIFO (1 << 16)   // CtAudio.fifo, in samples (stereo pairs) -- 122 frames, more than the longest load (55.8)
-struct CtAudio {
-  const uint8_t* rom;                // retained for the song directory below (the IPL upload also
-  long  romLen;                      //   reads it; both read, neither writes)
-  SndRef* ref;                       // its reference (sound/reference.h), or NULL: the program has none
-  SndMachine* mach;                  // the sound machine in C (sound/machine.h): the game's (CT_AUDIO_SPC=machine)
-  int spc;                           // SPC_REF / SPC_MACHINE / SPC_BOTH (the lockstep: both, the game hears the reference)
-  SndKeep* keep;                     // the mod "the music keeps its voices" (sound/keep_music.h): running beside `mach`, or NULL
-  int keepVoices;                    //   ...asked for; it runs for a pack's songs too (CtAudioSetSongs):
-  const CtSongFiles* songs; int songsTurn, songsSet;   //   the files, which pack's they are, and `keep` has them
-  SndKeepSong songAt; int songAtKnown;   //   where they were in a `keep` that lost its step or came from a state
-  int16_t outLast[3 * 2];            // the frame before's last samples (CtAudioSamples, with a pack's songs)
-  int machPending;                   // the machine takes over at the vendored core's next $0299 (a seeded or loaded state)
-  int   ready;
-  double cycleCarry;                 // fractional APU cycles across frames; a clocked JSL's SPC time is DEBITED here
-  int evenFrame;                     // the PPU's field this frame of SPC stands for (ppu.c evenFrame: an odd frame is short)
-  int engineMode;                    // 0 field, 1 battle: the background block the loader clock charges
-  int postLine;                      // raster line a JSL $C7:0004 begins on (default 12: the runner's early queue)
-  int lastFrames, lastEndLine;       // the last clocked JSL: NMIs crossed, the line it returned on
-  long long lastCode;                // ...and C7's own wall time, from its first instruction (the rule's wait to the post excluded)
-  long lastPolls; long long lastMaster;   // ...its $2140 polls and master cycles
-  int mutedFrame;                    // CtAudioFrame skipped this frame: a clocked JSL already ran its SPC time
-  long rulePostAt, ruleNmiWait;      // the rule (CtAudioSetRulePost): where the CPU posts, master cycles past the vblank,
-                                     //   and how long a later NMI's handler waits before the poll goes on
-  long lastRuleStart;                // the last rule JSL's start, master cycles past the vblank (traces)
-  int ruleNmiOff;                    // the rule: the caller runs with the NMI disabled (CtAudioSetRuleNmiOff) -- the listing's clock
-  int ruleOff;                       // the rule does not apply to this instance (CtAudioSetRuleOff): its SPC is not the cartridge's
-  int instant;                       // the mod (CtAudioSetInstant): a JSL's SPC time is not owed to the next frames, its output not played
-  int ruleIrqLine;                   // the rule: the V-IRQ line whose handler waits for its H-blank (CtAudioSetRuleIrq; -1 none)
-  LdHdma hdma;                       // the HDMA the loader clock walks (CtAudioSetRuleHdma); kept across the JSLs of a chain
-  long hdmaOver;                     // the mean's HDMA plus this a frame (CtAudioSetRuleHdmaOver)
-  // The output is the DSP's own stream, in order. snes/dsp.c keeps only its last 0x400 samples, and a clocked
-  // `JSL $C7:0004` can run ~56 frames of SPC inside one host frame, so every sample is moved into this FIFO as it is
-  // emitted (apuRun) and each output frame is the next 534 of them (song_load_freeze.md sec. 6).
-  int16_t fifo[CT_AUD_FIFO * 2];
-  unsigned fifoHead, fifoLen;        // head = the oldest sample
-  unsigned seam;                     // instant uploads: samples left of the cut sound's 50 ms under the new one (instantJsl)
-  long fifoDropped;                  // samples lost to a full FIFO or to more than 0x400 emitted between two takes
-  uint16_t src[C7_NBLOCKS];          // as read from $C7:0010
-  uint16_t dst[C7_NBLOCKS];          // as read from $C7:001C
-  uint16_t size[C7_NBLOCKS];         // each block's leading size word
-  const uint8_t* blk[C7_NBLOCKS];    // each block's bytes (after the size word): the ROM's or the container's
-  const CtAssets* snd;               // the asset container the sound's data comes from, or NULL (the ROM)
-  int ninst;                         // the instruments the sample table holds
-};
-
-// ---- The sound processor ----
-// The game's is the sound machine in C (sound/machine.h: the boot ROM, the driver, the timers, the ports and the
-// native S-DSP, timed by the listing's cycles). The vendored core (snes/apu.c, spc.c, dsp.c) is the reference:
-// CT_AUDIO_SPC=ref runs it instead, CT_AUDIO_SPC=lockstep runs both and compares them (verify/lockstep.h; the game
-// hears the reference). Belthasar defaults to the machine (CT_AUDIO_SPC_DEFAULT, CMakeLists.txt), the tools to the
-// reference. A run seeded from an oracle state or a reference savestate starts on the vendored core and hands over
-// at its next pass over the driver's main loop ($0299).
-enum { SPC_REF = 0, SPC_MACHINE = 1, SPC_BOTH = 2 };
 #ifndef CT_AUDIO_SPC_DEFAULT
 #define CT_AUDIO_SPC_DEFAULT SPC_REF
 #endif
@@ -126,20 +41,11 @@ static int spcModeWanted(void) {
   }
   return m;
 }
-static int machineRuns(const CtAudio* a) { return a->spc == SPC_MACHINE && !a->machPending; }
-static unsigned long long spcCycles(const CtAudio* a) { return machineRuns(a) ? (unsigned long long)SndMachineCycles(a->mach) : SndRefCycles(a->ref); }
-static void W(CtAudio* a, int k, uint8_t v) {
-  if (a->keep) SndKeepPort(a->keep, k, v);
-  if (!machineRuns(a)) SndRefPortWrite(a->ref, k, v);
-  if (a->spc != SPC_REF) SndMachinePortWrite(a->mach, k, v);
-}
-static uint8_t R(CtAudio* a, int k) { return machineRuns(a) ? SndMachinePortRead(a->mach, k) : SndRefPortOut(a->ref, k); }
 static int ctStepCycles(void) {   // the unclocked poll step (above); CT_AUDIO_QUANTUM overrides it
   static int n = -1;
   if (n < 0) { const char* e = getenv("CT_AUDIO_QUANTUM"); n = e ? atoi(e) : 16; }
   return n;
 }
-static long g_sndSpcCycles;   // SPC700 cycles stepped inside the current CtAudioLoadSong (the upload's own clock)
 static long g_sndSettleCycles;   // ...of which the post-echo settle (the 65816's inter-unit time, handed to the SPC)
 static long g_sndMovedBytes;     // bytes the defragmenter (command $07) had the SPC move: priced by the SPC's memmove
 #define CT_SEAM 1602   // 50 ms
@@ -162,10 +68,9 @@ static void machineSink(void* c, const int16_t* lr, int n) { fifoPut((CtAudio*)c
 static void refSink(void* c, const int16_t* lr, int n) { if (lr) fifoPut((CtAudio*)c, lr, n); else ((CtAudio*)c)->fifoDropped += n; }
 static long long g_apuTotal;   // CT_AUDIO_SPCCLOCK: every SPC cycle this CtAudio ran, printed per CtAudioFrame
 static void keepStop(CtAudio* a) { SndKeepFree(a->keep); a->keep = NULL; a->songsSet = 0; }   // (the machine's own sound again)
-static int tapeRoom(CtAudio* a, int cycles);   // (the cartridge's clock, below: the SPC never passes a store not yet made)
-static int apuRun(CtAudio* a, int cycles) {
+int apuRun(CtAudio* a, int cycles) {
   int ran;
-  cycles = tapeRoom(a, cycles);
+  if (a->tape) cycles = a->tape->room(a, cycles);
   if (cycles <= 0) return 0;
   if (a->spc == SPC_MACHINE) {
     ran = 0;
@@ -190,485 +95,7 @@ static int apuRun(CtAudio* a, int cycles) {
   return ran;
 }
 static void audReset(CtAudio* a) { a->fifoHead = a->fifoLen = a->seam = 0; if (a->ref) SndRefForget(a->ref); }
-static void step(CtAudio* a)                { int c = ctStepCycles(); g_sndSpcCycles += c; apuRun(a, c); }
-
-// ---- The loader clock (disasm/notes/song_load_freeze.md sec. 6) ----
-// `JSL $C7:0004` is synchronous: it returns only after the SPC has echoed the last unit, with the field's main loop
-// parked throughout. This clock re-runs the JSL's time:
-//   * the 65816 side is counted from the listing at LakeSnes's access costs (FastROM: C2/0026 writes $420D = 1);
-//     a port write lands at the end of the STA's B-bus cycle and a poll reads at the end of the CMP's;
-//   * the SPC is caught up before every port access (snes_catchupApu, whole-opcode overshoot carried), so the polls
-//     a handshake takes are run, not modelled;
-//   * the frame's background is stolen time at its raster position: DRAM refresh at hPos 536, HDMA at hPos 1104 on
-//     lines 0-224, the NMI + IRQ handlers at line 225. The last two are per engine mode (LD_BG), measured on the
-//     oracle; that is the one part not derived instruction by instruction.
-// Out: the master cycles, the NMIs crossed (frames the field loses) and the return line.
-#define LD_MASTER_PER_LINE 1364
-#define LD_LINES_PER_FRAME 262
-#define LD_APU_PER_MASTER  (APU_CYCLES_PER_SEC / (1364.0 * 262.0 * 60.0))   // = snes.c apuCyclesPerMaster
-// access costs (snes_getAccessTime): a ROM byte, a WRAM byte, a B-bus register, an internal cycle
-#define RA 6
-#define WA 8
-#define BA 6
-#define IA 6
-// instruction costs, M=8 X=16, DP=$1E00 (no direct-page penalty), code in bank $C7
-#define I_LDA_DPIY_ROM (RA + RA + 3 * WA + RA)   // LDA [dp],Y with the data in ROM         42
-#define I_STA_BB       (3 * RA + BA)              // STA $21xx                              24
-#define I_CMP_BB       (3 * RA + BA)              // CMP $21xx                              24
-#define I_LDA_BB       (3 * RA + BA)              // LDA $21xx                              24
-#define I_IMPL         (RA + IA)                  // INY DEX INC A CLC TYA TYX TAX ASL      12
-#define I_XBA          (RA + 2 * IA)              //                                        18
-#define I_BR_NT        (2 * RA)                   // branch not taken                       12
-#define I_BR_T         (2 * RA + IA)              // branch taken                           18
-#define I_LDA_DP       (2 * RA + WA)              // LDA/STA/STZ dp, M=8                    20
-#define I_LDA_DP16     (2 * RA + 2 * WA)          // ...M=16 / X=16                         28
-#define I_LDA_DPX      (2 * RA + IA + WA)         // LDA/STA/STZ dp,X, M=8                  26
-#define I_LDA_DPX16    (2 * RA + IA + 2 * WA)     // ...M=16                                34
-#define I_INC_DP       (2 * RA + WA + IA + WA)    // INC dp, M=8                            34
-#define I_IMM8         (2 * RA)                   // LDA/AND/CMP #imm8                      12
-#define I_IMM16        (3 * RA)                   // LDX/LDY/CPX #imm16                     18
-#define I_ABSY_W16     (3 * RA + 2 * WA)          // LDA/STA abs,Y in WRAM, M=16            34
-#define I_ABSX_W8      (3 * RA + WA)              // LDA abs,X in WRAM, M=8                 26
-#define I_ABSX_W8_X16  (3 * RA + IA + WA)         // ...with X=16 (the index's extra cycle) 32
-#define I_ABSX_W16_X16 (3 * RA + IA + 2 * WA)     // LDA/CMP abs,X|Y in WRAM, M=16 X=16     40
-#define I_LONGX_ROM8   (4 * RA + RA)              // LDA long,X from ROM, M=8                30
-#define I_LONGX_ROM16  (4 * RA + 2 * RA)          // LDA/ADC long,X from ROM, M=16           36
-#define I_STA_DPI16    (2 * RA + 2 * WA + 2 * WA) // STA ($12), M=16                        44
-#define I_INC_DP16     (2 * RA + 2 * WA + IA + 2 * WA) // INC dp, M=16                      50
-#define I_PHX16        (RA + IA + 2 * WA)         // PHX, X=16                              28
-#define I_PLX16        (RA + 2 * IA + 2 * WA)     // PLX, X=16                              34
-#define I_JSR          (3 * RA + IA + 2 * WA)     //                                        40
-#define I_RTS          (RA + 2 * IA + 2 * WA + IA) //                                       40
-#define I_PHP          (RA + IA + WA)             //                                        20
-#define I_PLP          (RA + 2 * IA + WA)         //                                        26
-#define I_SEP          (2 * RA + IA)              // SEP / REP                              18
-typedef struct {
-  int active;                 // a clocked CtAudioService is running
-  long long clk, lastClk;     // master cycles since the JSL, and the clock at the last APU catch-up
-  int hPos, vPos;             // raster position, LakeSnes coordinates (hPos 0..1363, vPos 0..261)
-  int nmis;                   // frame boundaries crossed (NMIs taken while the main loop was parked)
-  long stolen;                // background cycles queued at the raster: the CPU sits them out
-  double owed, hdmaFrac;      // APU cycles owed (snes->apuCatchupCycles); HDMA per-line fraction carry
-  long long ran;              // APU cycles the catch-ups ran (an opcode's overshoot included): what the stretch debits
-  int mode;                   // 0 = field, 1 = battle: which background block the raster inserts
-  long long budget;           // runaway guard: a broken handshake must not spin the raster forever
-  long polls;                 // $2140 polls taken across the run (a measurement aid)
-  int ifast;                  // the rule (CtAudioRuleOn, NMI on): the CPU's work is free, only its waits cost (below)
-  long nmiWait;               // ...master cycles the NMI handler itself waits from the vblank (its pad latch, a line wait)
-  int irqLine;                // ...the V-IRQ whose handler waits for that line's H-blank (-1: none armed), and
-  int irqPending, irqWaiting; //    the wait met at the raster / being walked (the refresh inside it costs it nothing)
-  LdHdma* hd;                 // the HDMA program the raster walks (CtAudioSetRuleHdma), or NULL: LD_BG's mean
-  double hdmaOverLine;        // ...plus this a visible line (CtAudioSetRuleHdmaOver: a room's program over the mean's)
-  long long dbgCpu, dbgCpuAll, dbgBg[4], clk0, cpu0;   // traces: CPU cycles; refresh, hdma, -, the IRQ's wait; clk0/cpu0 where C7 began
-} LdClock;
-static LdClock ld;
-// ---- The rule: the infinitely fast CPU (CLAUDE.md; disasm/notes/oracle_logical_frames.md sec. 7) ----
-// With the NMI on, the beam, the timers and the APU advance only while the CPU waits, except inside bank C7 (the
-// driver's side of the APU protocol), which runs at its real instruction cost: the transfer is only correct at the
-// CPU's real speed. So this clock is the listing's for everything C7 does, and the rule changes the rest:
-//   * the JSL starts where the CPU's last wait left the beam: the pad latch's auto-joypad wait (C2/84F7, 4224 master
-//     cycles from vblank), or in the battle's action frames CD/09AA's line wait;
-//   * an NMI met inside the JSL costs only its own waits (`nmiWait`); so does the field's V-IRQ wait for line 211's
-//     H-blank (ldIrqWait, where the host arms one: CtAudioSetRuleIrq);
-//   * NMI-off work (engine mode 2: a location's load, the reset, the title's setup) keeps the listing's clock.
-// The caller says where in the frame the CPU stands (CtAudioSetRulePost); the SPC's progress into the frame's slice is
-// the floor, so a second post of the same frame starts where the first returned.
-#define LD_PAD_WAIT 4224L     // the auto-joypad read the pad latch's C2/84F7 waits out (snes/snes.c `autoJoyTimer = 4224`)
-static int g_audRule = -1;
-int CtAudioRuleOn(void) {
-  if (g_audRule < 0) { const char* h = getenv("CT_ORACLE_NMION_HOLD"), *f = getenv("CT_ORACLE_IFAST");
-                       g_audRule = (!(h && *h == '0') && !(f && *f == '0')); }
-  return g_audRule;
-}
-static long ldHist[65];              // CT_AUDIO_LDTRACE=1: polls per token handshake, 0..63 and 64+
-static int ldTrace(void) { static int n = -1; if (n < 0) { const char* e = getenv("CT_AUDIO_LDTRACE"); n = (e && *e) ? 1 : 0; } return n; }
-static const struct { long nmiBlock; double hdmaLine; } LD_BG[3] = {
-  { 12097,        14310.0 / 225.0 },   // field: NMI+IRQ, no DMA; six HDMA channels
-  { 27600 + 5434, 17904.0 / 225.0 },   // battle: NMI+IRQ + its DMA (4-frame mean); eight channels
-  { 0,            0.0 },               // reset: FD:C000 wrote $4200 = 0 and $420C = 0, so no NMI and no HDMA
-};
-static CtAudio* g_ldA;               // CT_AUDIO_LDFRAMES: the CtAudio the rule's clock runs (set by ldStartRule)
-
-// ---- the field's channels (LdHdma prog 1): FD/C1EE's program, read from its own immediates ----
-// snes_syncCycles' two alignments of one HDMA run: a mean measured on the rule's oracle (song_load_freeze.md, "The loader
-// clock's HDMA, from the channels"). The phase behind it is the CPU-timing class, which the port does not model.
-#define LD_HDMA_SYNC 8
-static const uint8_t LD_HDMA_LEN[8] = { 1, 2, 2, 4, 4, 4, 2, 4 };   // snes/dma.c transferLength
-static uint8_t ldRomFD(const CtAudio* a, unsigned off) {             // a byte of bank $FD
-  long p = ROM_BANK_FD + (long)off;
-  return (a && a->rom && p < a->romLen) ? a->rom[p] : 0;
-}
-// FD/C1EE's program as the clock needs it: channel i's DMAP, and its table in set A or set B -- the container's
-// (CT_ASSET_SND_MISC 1) or the immediates read from the ROM.
-static uint8_t ldFdDmap(const CtAudio* a, int i) {
-  uint32_t n = 0; const uint8_t* m = a && a->snd ? CtAssetGet(a->snd, CT_ASSET_SND_MISC, 1, &n) : NULL;
-  if (m && n >= 40) return m[i];
-  return ldRomFD(a, 0xC1F8 + 4 * (unsigned)i);
-}
-static uint16_t ldFdTable(const CtAudio* a, int setB, int i) {
-  uint32_t n = 0; const uint8_t* m = a && a->snd ? CtAssetGet(a->snd, CT_ASSET_SND_MISC, 1, &n) : NULL;
-  if (m && n >= 40) { const uint8_t* t = m + 8 + (setB ? 16 : 0) + 2 * i; return (uint16_t)(t[0] | (t[1] << 8)); }
-  unsigned at = setB ? 0xC298 + 5 * (unsigned)i : 0xC26E + 5 * (unsigned)i;   // FD/C26D / C297 `LDX #tbl / STX $x2`
-  return (uint16_t)(ldRomFD(a, at) | (ldRomFD(a, at + 1) << 8));
-}
-// A table byte, by the channel's bank: the host's WRAM image ($7E / $7F). A table anywhere else reads 0 -- no stage has one.
-static uint8_t ldHdTbl(const LdHdma* hd, const LdHdmaCh* c, unsigned adr) {
-  if (!hd->wram) return 0;
-  if (c->bank == 0x7F) return hd->wram[0x10000 + (adr & 0xFFFF)];
-  if (c->bank == 0x7E) return hd->wram[adr & 0xFFFF];
-  return 0;
-}
-// Line 0, h 16 (snes.c: `vPos == 0` -> hdmaInitRequested): FD/C1EE's channels at the set `$0153 & 0F` names, `$0128`'s
-// enabled -- each loads its line count and, indirect, its address. 0 when none is enabled (dma_initHdma returns).
-static long ldHdmaInit(LdHdma* hd, const CtAudio* a) {
-  long cost = 0; int any = 0;
-  uint8_t mask = hd->on ? (hd->prog == 2 ? hd->stEn : hd->wram ? hd->wram[FR_HDMAEN_SHADOW] : 0) : 0;
-  int setB = hd->wram ? (hd->wram[FR_HDMA_BUILD_FLAGS] & 0x0F) != 0 : 0;       // FD/C264 LDA $0153 / AND #0F / BEQ ->C26D (set A)
-  for (int i = 0; i < 8; i++) {
-    LdHdmaCh* c = &hd->ch[i];
-    c->enabled = (mask >> i) & 1; c->terminated = 0; c->doTransfer = 0;
-    if (!c->enabled) continue;
-    any = 1;
-    uint8_t dmap = hd->prog == 2 ? hd->stDmap[i] : ldFdDmap(a, i);  // FD/C1F7 LDA #44 / STA $00 .. FD/C213 LDA #40 / STA $70
-    c->tableAdr = hd->prog == 2 ? hd->stAdr[i] : ldFdTable(a, setB, i);   // FD/C26D / C297 `LDX #tbl / STX $x2`, eight of each
-    c->bank = hd->prog == 2 ? hd->stBank[i] : 0x7F;                 // (the table bank: FD/C242 LDA #7F / STA $x4)
-    c->indirect = (dmap & 0x40) != 0; c->len = LD_HDMA_LEN[dmap & 7];
-    cost += 8;                                                      // the count byte
-    c->repCount = ldHdTbl(hd, c, c->tableAdr++);
-    if (c->repCount == 0) c->terminated = 1;
-    if (c->indirect) { cost += 16; c->tableAdr += 2; }              // the indirect address, two bytes
-    c->doTransfer = 1;
-  }
-  return any ? 8 + cost + LD_HDMA_SYNC : 0;                         // + the run's own overhead
-}
-// h 1104 of a visible line (hdmaRunRequested): the transfers, then each live channel's count and its next entry.
-static long ldHdmaLine(LdHdma* hd) {
-  int any = 0, lastActive = 0;
-  for (int i = 0; i < 8; i++) if (hd->ch[i].enabled) { any = 1; if (!hd->ch[i].terminated) lastActive = i; }
-  if (!any) return 0;
-  long cost = 8 + LD_HDMA_SYNC;
-  { static double x = -2, fr = 0; if (x == -2) { const char* e = getenv("CT_AUDIO_HDMASYNC"); x = (e && *e) ? atof(e) : -1; }
-    if (x >= 0) { fr += x; long w = (long)fr; fr -= (double)w; cost += w - LD_HDMA_SYNC; } }   // (measurement: a mean, not the run's own)
-  for (int i = 0; i < 8; i++) {
-    LdHdmaCh* c = &hd->ch[i];
-    if (!c->enabled || c->terminated || !c->doTransfer) continue;
-    cost += 8L * c->len;
-    if (!c->indirect) c->tableAdr = (uint16_t)(c->tableAdr + c->len);
-  }
-  for (int i = 0; i < 8; i++) {
-    LdHdmaCh* c = &hd->ch[i];
-    if (!c->enabled || c->terminated) continue;
-    c->repCount--; c->doTransfer = (c->repCount & 0x80) != 0;
-    cost += 8;
-    uint8_t next = ldHdTbl(hd, c, c->tableAdr);
-    if ((c->repCount & 0x7F) == 0) {
-      c->repCount = next; c->tableAdr++;
-      if (c->indirect) {
-        if (c->repCount == 0 && i == lastActive) { cost += 8; c->tableAdr += 1; }   // only the high byte
-        else { cost += 16; c->tableAdr += 2; }
-      }
-      if (c->repCount == 0) c->terminated = 1;
-      c->doTransfer = 1;
-    }
-  }
-  return cost;
-}
-static void ldCatch(CtAudio* a);
-static int g_tapeState;              // CT_APUTAPE, the cartridge's clock (a harness mode, below): 0 untried, 1 on, 2 off
-static int g_tapePoll;               // ...inside a poll of the SPC's ports: the one thing the CPU's time is charged for there
-static int g_tapeAnyVal;            // a store whose VALUE the port does not share with the cartridge (the cold boot's driver
-                                    //   bytes the container zeroes): the tape is matched by its port and place
-static int g_tapeBehind;             // ...the last store came late: the code is priced until the port waits again
-static int g_tapeWatch;              // CT_APUTAPE_WATCH=1: the tape is only read against -- the port keeps its own clock
-static int32_t g_tapeLast;           // ...the last store's lead
-static long g_tapeOwed;              // ...the code run free since the last store (tapeOwedRun)
-static void ldWalk(long cycles) {        // wall time passes: the raster walks and queues the background it meets
-  while (cycles > 0) {
-    int next = (ld.hPos < 16) ? 16 : (ld.hPos < 536) ? 536 : (ld.hPos < 1104) ? 1104 : LD_MASTER_PER_LINE;
-    long stepc = next - ld.hPos; if (stepc > cycles) stepc = cycles;
-    ld.clk += stepc; ld.hPos += (int)stepc; cycles -= stepc;
-    if (ld.hPos == 16) {                                                  // line 0: the HDMA init (the program's)
-      if (ld.hd && ld.vPos == 0) { long h = ldHdmaInit(ld.hd, g_ldA); ld.stolen += h; ld.dbgBg[1] += h; } }
-    else if (ld.hPos == 536) { if (!ld.irqWaiting) { ld.stolen += 40; ld.dbgBg[0] += 40; } }     // DRAM refresh (a wait does not feel it)
-    else if (ld.hPos == 1104) {                                           // HDMA run, visible lines only
-      if (ld.vPos <= 224 && ld.hd) { long h = ldHdmaLine(ld.hd); ld.stolen += h; ld.dbgBg[1] += h;
-        { static int hl = -1; if (hl < 0) { const char* e = getenv("CT_AUDIO_HDMALINES"); hl = (e && *e) ? 1 : 0; }   // (debug)
-          if (hl) fprintf(stderr, "hdmaline nmi%d v=%d cost=%ld on=%d\n", ld.nmis, ld.vPos, h, ld.hd->on); } }
-      else if (ld.vPos <= 224) { ld.hdmaFrac += LD_BG[ld.mode].hdmaLine + ld.hdmaOverLine; long h = (long)ld.hdmaFrac; ld.hdmaFrac -= (double)h; ld.stolen += h; ld.dbgBg[1] += h; } }
-    else if (ld.hPos == LD_MASTER_PER_LINE) { ld.hPos = 0; ld.vPos++;
-      if (ld.vPos == LD_LINES_PER_FRAME) ld.vPos = 0;
-      if (ld.ifast && ld.vPos == ld.irqLine) ld.irqPending = 1;          // the rule: the V-IRQ (its wait, ldRun below)
-      if (ld.hd && ld.vPos == ld.hd->cutLine) {                        // ...whose `STA $420C` = 0 (D1/FEB5) ends the HDMA
-        ld.hd->on = 0; for (int i = 0; i < 8; i++) ld.hd->ch[i].enabled = 0; }
-      if (ld.hd && ld.vPos == 225 && ld.hd->nmiOn) ld.hd->on = 1;      // the NMI, taken inside C7: `$0128` to $420C
-      if (ld.vPos == 225) { ld.nmis++;                                    // vblank: the NMI is taken
-        { static int lf = -1; if (lf < 0) { const char* e = getenv("CT_AUDIO_LDFRAMES"); lf = (e && *e) ? 1 : 0; }
-          if (lf && g_ldA) { ldCatch(g_ldA); const uint8_t* r = CtAudioAram(g_ldA);
-            fprintf(stderr, "ldframe nmi%d $83=%02X $97=%02X%02X clk=%lld cpu=%lld refresh=%lld hdma=%lld irq=%lld polls=%ld\n", ld.nmis, r[0x83], r[0x98], r[0x97], ld.clk, ld.dbgCpu, ld.dbgBg[0], ld.dbgBg[1], ld.dbgBg[3], ld.polls);
-            ld.dbgCpu = 0; ld.dbgBg[0] = ld.dbgBg[1] = ld.dbgBg[3] = 0; } }
-        if (ld.ifast) ld.stolen += ld.nmiWait;                          //   (the rule: its work free, its waits the beam's)
-        else ld.stolen += LD_BG[ld.mode].nmiBlock; } }
-  }
-}
-// The rule's V-IRQ (ld.irqLine, CtAudioSetRuleIrq): the field's C0/ECCC, VTIME = 211 (C0/0B44), re-armed by every field
-// NMI (C0/EA70), takes the CPU out of C7 at line 211 and waits for that line's H-blank (C0/ECEB `LDA $4212 / BIT #40 /
-// BEQ`, H-blank = h >= 1096). Its work around the wait is free, so C7 resumes at the H-blank
-// (oracle_logical_frames.md sec. 7).
-static void ldIrqWait(void) {
-  ld.irqPending = 0;
-  if (ld.vPos != ld.irqLine || ld.hPos >= 1096) return;
-  ld.irqWaiting = 1; ld.dbgBg[3] += 1096 - ld.hPos; ldWalk(1096 - ld.hPos); ld.irqWaiting = 0;
-}
-static void ldRun(long cycles) {         // the loader's CPU spends `cycles` -- after sitting out whatever the raster queued
-  if (!ld.active || cycles <= 0 || ld.clk > ld.budget) return;
-  // (The tape: code is free -- each store waits for its cycle -- and only a poll costs. Not while the port is BEHIND the
-  // tape: a late store is made at once, and with free code the next unit would follow at the SPC's echo with none of the
-  // protocol's settle -- the driver echoes a token before it reads ports 2-3, CLAUDE.md "EXCEPT THE CPU's SIDE OF THE APU
-  // PROTOCOL" -- and the upload's bytes went wrong: leg 55's `10 3D`, three frames behind, left a song whose marker never
-  // moved and the script's op 0xEE waited for ever. Behind, the code costs what it costs --
-  // ...and no more than it costs: the background it meets (refresh, HDMA, the IRQ's wait) is dropped, so the port's
-  // time from an echo to the next store is never longer than the cartridge's and a store a few cycles late is won
-  // back, where the port's mean background kept the rest of an upload behind (leg 43's `14 3E`: 4 cycles late at store
-  // 45,592, 50 by the end, the driver's loop 10 cycles off against timer 0 from there).)
-  if (g_tapeState == 1 && !g_tapePoll && !g_tapeWatch) {
-    if (g_tapeBehind) { ldWalk(cycles); ld.stolen = 0; ld.irqPending = 0; }
-    else g_tapeOwed += cycles;                             // (held by the next store's cycle; with none left, tapeOwedRun's)
-    return;
-  }
-  if (g_tapePoll && g_tapeOwed > 0) g_tapeOwed = g_tapeOwed > cycles ? g_tapeOwed - cycles : 0;   // (code before a poll: the SPC answered meanwhile)
-  while (cycles > 0) {
-    if (ld.stolen > 0) { long b = ld.stolen; ld.stolen = 0; ldWalk(b); continue; }   // the background runs first (it may queue more)
-    if (ld.irqPending) { ldIrqWait(); continue; }
-    int next = (ld.hPos < 536) ? 536 : (ld.hPos < 1104) ? 1104 : LD_MASTER_PER_LINE;
-    long chunk = next - ld.hPos; if (chunk > cycles) chunk = cycles;
-    ld.dbgCpu += chunk; ld.dbgCpuAll += chunk; ldWalk(chunk); cycles -= chunk;
-  }
-  if (ld.stolen > 0) { long b = ld.stolen; ld.stolen = 0; ldWalk(b); }   // an event met at the chunk's end
-  if (ld.irqPending) ldIrqWait();                                         // (the rule only: irqPending is never set off it)
-}
-static void ldCatch(CtAudio* a) {        // snes_catchupApu: run the SPC up to the CPU's clock before a port access
-  if (!ld.active) return;
-  ld.owed += (double)(ld.clk - ld.lastClk) * LD_APU_PER_MASTER; ld.lastClk = ld.clk;
-  int n = (int)ld.owed;
-  if (n > 0) { int ran = apuRun(a, n); ld.owed -= (double)ran; ld.ran += ran; g_sndSpcCycles += ran; }
-}
-// ---- The cartridge's clock (a HARNESS mode, CT_APUTAPE=<file>; never the game's) ----
-// The tape is every store the cartridge's CPU made to $2140-$2143 over a run, in order, with the SPC's cycle count at
-// the store (`ct.exe --peek` PEEK_APUTRACE, cut to `port value apuc` lines by tools/playthrough.py). With it the port's
-// clocked JSLs make each store on the cartridge's SPC cycle. The CPU's own code costs nothing there (ldRun returns): the
-// cartridge's CPU time between two stores is what the tape already holds, and pricing it again only made the port late
-// by its own error -- a hundred SPC cycles a store through an upload, which the SPC's echo keeps to the upload's end
-// and which moved the fade's tick lattice (leg 20's first exit let go two frames early). What costs is a POLL of the
-// SPC's ports (g_tapePoll: the token's C7/09E0, the counted C7/0635 / C7/0A71 -- they must time out where the
-// cartridge's do --, the spins): the SPC's answer is the one thing the tape does not hold. Each store then waits for
-// its cycle; one the port's clock reaches late is made at once (the SPC held at its cycle, tapeRoom below) and counted
-// (`aputape: .. late` at the exit). The SPC so gets the cartridge's inputs at the cartridge's times and stays on its
-// tick lattice, which the port's own C7 pricing cannot hold to the cycle (battle_exit_fade_poll.md: the timing class
-// the game does not reproduce). A store the tape does not have next (another port or value) ends the mode with a
-// report: the two sides no longer send the same commands.
-typedef struct { uint8_t port, val; uint32_t apuc; } ApuTapeE;
-static ApuTapeE* g_tape; static long g_tapeN, g_tapePos, g_tapeLate, g_tapeLateMax, g_tapeLateSum;
-static long g_tapeResendCart, g_tapeResendPort; static int g_tapeDup; extern int g_ctAudioTraceFrame;
-static long long g_tapeWaited, g_tapeCredited;   // CT_APUTAPE_TRACE: master cycles waited / credited inside the JSL
-// A JSL that begins before the cartridge's did waits for its first store. That wait is the tape's alignment, not the
-// JSL's own time: the vblanks it crosses stall nobody (a host parked for them would leave its NMI's counters running on
-// -- a fight's menu pass a frame out of phase) and its cycles are not the JSL's cost.
-static int g_tapeJslStored, g_tapeAlignNmis; static long g_tapeAlignMaster;
-// The SPC never runs past a store the port has not made yet. Whatever asks it to run -- a frame's slice, a load's
-// advance, the clock inside a JSL -- stops at the next store's cycle on the tape, so each store reaches the driver on the
-// cartridge's cycle to the opcode, however late the port's own clock is with it: a load's song posted a frame of SPC
-// late (leg 63's world exit, `10 45` 13,056 cycles behind) ran its whole upload behind and left the driver's loop on
-// another phase against timer 0 -- the fade lattice a tick off 14,000 frames later. What the SPC is short of is owed by
-// the slices after the store (cycleCarry). Not inside a poll: there the CPU waits for the SPC's answer, and an SPC
-// stopped a few cycles short of it (leg 54's `10 16`, the echo due 160 cycles before the next store) never gave it --
-// the counted poll resent the command. And the hold is two frames of SPC at most before any one store (TAPE_HOLD_MAX):
-// a port whose game is a frame or more late with a command has a real difference, and an SPC stood still for it
-// answered the scripts' own polls with a stale driver (leg 54: another sound chosen at the leg's head, then another
-// game).
-#define TAPE_SHORT 16             // ...and stops that far short of it (an opcode's overshoot); the store runs the rest
-#define TAPE_HOLD_MAX 34400L      // two frames of SPC: a store later than that is the port's game off, not its place
-                                  // (a not-walked load's posts come up to a frame and a line late: leg 54's 0E2, 17,354)
-static int g_tapeAtStore;
-static int tapeRoom(CtAudio* a, int cycles) {
-  if (g_tapeState != 1 || g_tapeWatch || g_tapePos >= g_tapeN || !a) return cycles;
-  uint32_t cur = CtAudioApuCycles(a);
-  if (g_tapePoll) return cycles;                          // the CPU is waiting for the SPC's answer: it runs
-  int32_t room = (int32_t)(g_tape[g_tapePos].apuc - cur) - (g_tapeAtStore ? 0 : TAPE_SHORT);
-  if (room >= cycles) return cycles;
-  if (room < 0) room = 0;
-  if (cycles - room > TAPE_HOLD_MAX) return cycles;       // (what is asked is all the SPC is short of: the clock's debt, a slice + its carry)
-  return room;
-}
-static void tapeReport(void) {
-  if (g_tapeN) fprintf(stderr, "aputape: %ld of %ld store(s) made, %ld late (max %ld, mean %.1f APU cycles), a counted poll's resend on one "
-                       "side only: the cartridge %ld, the port %ld%s\n", g_tapePos, g_tapeN,
-                       g_tapeLate, g_tapeLateMax, g_tapeLate ? (double)g_tapeLateSum / g_tapeLate : 0.0, g_tapeResendCart, g_tapeResendPort,
-                       g_tapeState == 2 ? " -- OFF after a mismatch" : "");
-}
-// The four stores before `pos` are one command's ($2143, $2142, $2141, $2140).
-static int tapeCmdBefore(long pos) {
-  return pos >= 4 && g_tape[pos - 4].port == 3 && g_tape[pos - 3].port == 2 && g_tape[pos - 2].port == 1 && g_tape[pos - 1].port == 0;
-}
-static int tapeOn(void) {
-  if (g_tapeState == 0) {
-    const char* f = getenv("CT_APUTAPE"); g_tapeState = 2;
-    FILE* fp = (f && *f) ? fopen(f, "r") : NULL;
-    if (fp) {
-      long cap = 1 << 16; g_tape = (ApuTapeE*)malloc((size_t)cap * sizeof *g_tape);
-      unsigned pk, pv; unsigned long long pc;
-      while (g_tape && fscanf(fp, "%u %x %llu", &pk, &pv, &pc) == 3) {
-        if (g_tapeN == cap) { cap *= 2; g_tape = (ApuTapeE*)realloc(g_tape, (size_t)cap * sizeof *g_tape); if (!g_tape) break; }
-        g_tape[g_tapeN].port = (uint8_t)pk; g_tape[g_tapeN].val = (uint8_t)pv; g_tape[g_tapeN].apuc = (uint32_t)pc; g_tapeN++;
-      }
-      fclose(fp);
-      if (g_tape && g_tapeN) { g_tapeState = 1; atexit(tapeReport); g_tapeWatch = getenv("CT_APUTAPE_WATCH") ? 1 : 0; }
-      fprintf(stderr, "aputape: %ld store(s) from %s\n", g_tapeN, f);
-    }
-  }
-  return g_tapeState == 1;
-}
-static void tapeHold(CtAudio* a, int k, uint8_t v) {       // the SPC is level with the CPU (ldCatch) and the store is next
-  if (g_tapePos >= g_tapeN) return;
-  const ApuTapeE* e = &g_tape[g_tapePos];
-  // A counted poll (C7/0635's and C7/0A71's 0x400) that times out sends the command again, and whether it does hangs on
-  // where the SPC's driver stood when the store came -- its tick lattice, to the cycle. One side's resend is not another
-  // command: the port's own (the command before, again) is made and not counted, the cartridge's (the same four stores
-  // 0x400 polls after the first, ~3,340 APU cycles) is stepped over.
-  if (g_tapeDup > 0) {
-    const ApuTapeE* q = &g_tape[g_tapePos - g_tapeDup];
-    if (q->port == k && q->val == v) { g_tapeDup--; return; }
-    g_tapeDup = 0;
-  }
-  if ((e->port != k || e->val != v) && k == 3 && tapeCmdBefore(g_tapePos) && g_tape[g_tapePos - 4].val == v) {
-    g_tapeDup = 3; g_tapeResendPort++; return;
-  }
-  // (...and the port's resend may show `j` stores in: a command whose first bytes are the next one's too -- `81 60 FF
-  // FF` before `82 00 FF FF`, leg 54's 0E2 load -- matched them. The tape goes back to that command's head.)
-  if ((e->port != k || e->val != v) && k < 3) {
-    int j = 3 - k; long P = g_tapePos - j;
-    if (P >= 4 && tapeCmdBefore(P) && g_tape[P - 4 + j].port == k && g_tape[P - 4 + j].val == v) {
-      int head = 1;
-      for (int t = 0; t < j; t++) if (g_tape[P + t].port != g_tape[P - 4 + t].port || g_tape[P + t].val != g_tape[P - 4 + t].val) head = 0;
-      if (head) { g_tapePos = P; g_tapeDup = 3 - j; g_tapeResendPort++; return; }
-    }
-  }
-  // (The port may be `j` stores into its next command when the cartridge's resend shows: a command that begins with
-  // the same bytes -- $7E:377E's `F2 00 00 0D` again and again before `F2 01 00 0D`, leg 95 -- matched them.)
-  // (...or at its first store of something that is no four-store command at all: the upload's `$2140 = 11` after a
-  // song command the cartridge sent twice -- j = 0.)
-  for (int pass = 0, j = 3 - k; (e->port != k || e->val != v) && pass < 64; pass++) {
-    if (!(g_tapePos - j >= 4 && g_tapePos - j + 8 < g_tapeN)) { if (j) { j = 0; continue; } break; }
-    const ApuTapeE* g = &g_tape[g_tapePos - j];
-    if (!(tapeCmdBefore(g_tapePos - j) &&
-          g[0].port == 3 && g[0].val == g[-4].val && g[1].port == 2 && g[1].val == g[-3].val &&
-          g[2].port == 1 && g[2].val == g[-2].val && g[3].port == 0 && g[3].val == g[-1].val &&
-          (uint32_t)(g[0].apuc - g[-1].apuc) < 4000u)) { if (j) { j = 0; continue; } break; }
-    int head = 1;                                           // (...and what follows the resend begins with them too)
-    for (int t = 0; t < j; t++) if (g[4 + t].port != g[t].port || g[4 + t].val != g[t].val) head = 0;
-    if (!head) { if (j) { j = 0; continue; } break; }
-    g_tapePos += 4; g_tapeResendCart++; e = &g_tape[g_tapePos];
-  }
-  if (e->port != k || (e->val != v && !g_tapeAnyVal)) {
-    fprintf(stderr, "aputape: MISMATCH at store %ld of %ld: the cartridge's $214%d = %02X, the port's $214%d = %02X -- the tape is off from here\n",
-            g_tapePos, g_tapeN, e->port, e->val, k, v);
-    g_tapeState = 2; return;
-  }
-  g_tapePos++;
-  if (!ld.active) return;                                   // a store outside a clocked JSL (CtAudioPortWrite): in order only
-  if (g_tapeWatch) {                                        // (watch: the lead of each JSL's first store, nothing moved)
-    uint32_t wc = CtAudioApuCycles(a);
-    if (!g_tapeJslStored) fprintf(stderr, "aputape: f%d watch $214%d = %02X lead %d APU\n", g_ctAudioTraceFrame, k, v, (int32_t)(e->apuc - wc));
-    g_tapeJslStored = 1; g_tapeLast = (int32_t)(e->apuc - wc); return;
-  }
-  uint32_t cur = CtAudioApuCycles(a);
-  int32_t d = (int32_t)(e->apuc - cur);
-  { static int t1 = -1; if (t1 < 0) t1 = getenv("CT_APUTAPE_TRACE") ? 1 : 0;
-    if (t1 && !g_tapeJslStored) fprintf(stderr, "aputape: f%d first store $214%d = %02X lead %d APU (line %d h %d)\n", g_ctAudioTraceFrame, k, v, d,
-                                        ld.active ? ld.vPos : -1, ld.active ? ld.hPos : -1); }
-  { static int tt = -1; if (tt < 0) tt = getenv("CT_APUTAPE_TRACE") ? 1 : 0;      // CT_APUTAPE_TRACE=1: a command's lead / lag
-    if (tt && k == 0 && (d > 4000 || d < -4000))
-      fprintf(stderr, "aputape: f%d store %ld $2140 = %02X %s by %d APU cycles (line %d)\n", g_ctAudioTraceFrame, g_tapePos - 1, v,
-              d > 0 ? "EARLY" : "late", d > 0 ? d : -d, ld.active ? ld.vPos : -1); }
-  // The clock's own place is the SPC's less what the SPC ran past it (`ld.owed` < 0: an instruction's overshoot, which
-  // ldCatch carries). The wait and the credit are measured from the clock, so the SPC's time and the clock's stay one:
-  // a wait that ran the SPC to the tape's cycle and dropped the overshoot let the SPC lead the clock by a few cycles a
-  // store -- two frames over a sound set's upload, and the fight after it found its first command "two frames early".
-  double lead = (double)d - ld.owed;                        // APU cycles from the clock to the tape's cycle
-  if (lead < 1.0 && d > 0) {                                // the clock is there and the SPC was held short of it (tapeRoom)
-    g_tapeAtStore = 1; int ran = apuRun(a, d); g_tapeAtStore = 0; ld.owed -= (double)ran; ld.ran += ran; g_sndSpcCycles += ran;
-  }
-  if (lead >= 1.0) {                                        // early: the CPU waits (nothing is stolen from a wait)
-    long w = (long)(lead / LD_APU_PER_MASTER + 0.5);
-    int n0 = ld.nmis;
-    ldWalk(w); ld.stolen = 0; ld.irqPending = 0; g_tapeWaited += w;
-    g_tapeAtStore = 1; ldCatch(a); g_tapeAtStore = 0;
-    if (!g_tapeJslStored) { g_tapeAlignNmis += ld.nmis - n0; g_tapeAlignMaster += w; }
-    g_tapeBehind = 0;
-  } else if (lead <= -1.0) {                                // late: made at once, and the lateness is the CPU's to win back
-    { long late = (long)(-lead); g_tapeLate++; g_tapeLateSum += late; if (late > g_tapeLateMax) g_tapeLateMax = late; }   // (by the clock)
-    g_tapeCredited += (long)(-lead / LD_APU_PER_MASTER);    // (nothing to win back: the SPC's echo was late)
-    g_tapeBehind = 1;
-  } else g_tapeBehind = 0;
-  g_tapeJslStored = 1; g_tapeOwed = 0;
-}
-// The code after a JSL's last store, at its exit: no store follows, so the tape holds none of its time, and it is C7's own --
-// real under the rule. Free, a song whose last echo came just short of a vblank returned before it where the cartridge's RTL is
-// past it (route leg 89's `10 48`: line 224 for the cartridge's 229; song_load_freeze.md sec. 12).
-static void tapeOwedRun(void) {
-  long c = g_tapeOwed; g_tapeOwed = 0;
-  if (c > 0 && g_tapeState == 1 && !g_tapeWatch) { g_tapePoll++; ldRun(c); g_tapePoll--; }
-}
-static void    Wc(CtAudio* a, int k, uint8_t v) {   // snes_cpuWrite -> writeBBus $2140+k
-  ldCatch(a);
-  if (tapeOn()) tapeHold(a, k, v);
-  W(a, k, v);
-  // CT_AUDIO_PORTTRACE=1: every CPU store to the ports with the SPC's cycle count and its PC -- the port's side of the
-  // oracle's PEEK_APUTRACE (`aputrace fN CPU $2140 = ..  apuc=..`), to set the two processors' interleaving side by side
-  { static int pt = -1; if (pt < 0) pt = getenv("CT_AUDIO_PORTTRACE") ? 1 : 0;
-    if (pt) fprintf(stderr, "porttrace CPU $214%d = %02X apuc=%llu out=%02X%02X%02X%02X v=%d h=%d\n", k, v,
-                              spcCycles(a),
-                              R(a, 0), R(a, 1), R(a, 2), R(a, 3), ld.active ? ld.vPos : -1, ld.active ? ld.hPos : -1); }
-}
-static uint8_t Rc(CtAudio* a, int k)            { ldCatch(a); return R(a, k); }   // snes_cpuRead  -> readBBus
-static void ldStart(int mode, int vPos) {
-  memset(&ld, 0, sizeof ld); g_tapeOwed = 0; ld.active = 1; ld.mode = (mode >= 0 && mode <= 2) ? mode : 0;
-  ld.vPos = (vPos >= 0 && vPos < LD_LINES_PER_FRAME) ? vPos : 12; ld.budget = 400LL * LD_MASTER_PER_LINE * LD_LINES_PER_FRAME;
-}
-// The rule's start (NMI on): the clock's origin is the SPC's progress into this frame's slice (master cycles past the
-// vblank), and the beam stands there; if the caller's `postAt` (the NMI's own waits) is later, the SPC first runs up to
-// it. Returns 1 when the rule's clock was set up.
-static int ldStartRule(CtAudio* a) {
-  if (!CtAudioRuleOn() || a->ruleOff || a->engineMode == 2 || a->ruleNmiOff) return 0;
-  long spcPos = a->cycleCarry < 0 ? (long)(-a->cycleCarry / LD_APU_PER_MASTER) : 0;   // master cycles past the vblank
-  long frame = (long)LD_MASTER_PER_LINE * LD_LINES_PER_FRAME;
-  memset(&ld, 0, sizeof ld); g_tapeOwed = 0; ld.active = 1; ld.mode = a->engineMode; ld.ifast = 1; ld.nmiWait = a->ruleNmiWait; g_ldA = a;
-  ld.irqLine = a->ruleIrqLine;
-  ld.hd = a->hdma.prog ? &a->hdma : NULL;
-  ld.hdmaOverLine = (double)a->hdmaOver / 225.0;
-  ld.budget = 400LL * frame;
-  long at = spcPos % frame;                                          // a post past an earlier one's frames counts its own
-  long pos = 225L * LD_MASTER_PER_LINE + at;                         // the vblank's line 225, h 0, + the offset
-  pos %= frame; ld.vPos = (int)(pos / LD_MASTER_PER_LINE); ld.hPos = (int)(pos % LD_MASTER_PER_LINE);
-  // The NMI's waits: the beam walks to postAt (the pad latch's line 228, the battle NMI's line-64 cut), postAt - at of
-  // wall time. The CPU is waiting, so the refresh and HDMA it meets steal nothing from code (stolen is dropped).
-  if (a->rulePostAt > at && a->rulePostAt < frame) { ldWalk(a->rulePostAt - at); ld.stolen = 0; ld.irqPending = 0; }
-  a->lastRuleStart = at > a->rulePostAt ? at : a->rulePostAt;
-  ld.clk0 = ld.clk; ld.cpu0 = ld.dbgCpuAll;
-  return 1;
-}
-// the $400-poll loops the ROM uses outside the token (C7/0A6E, C7/0603, C7/062F): CMP $2140, BEQ, DEX, BNE
-static int ldPoll400Body(CtAudio* a, uint8_t want);
-static int ldPoll400(CtAudio* a, uint8_t want) {
-  int r; g_tapePoll++; r = ldPoll400Body(a, want); g_tapePoll--; return r;
-}
-static int ldPoll400Body(CtAudio* a, uint8_t want) {
-  for (int px = 0; px < 0x400; px++) { ldRun(I_CMP_BB); if (Rc(a, 0) == want) {
-      { static int pt = -1; if (pt < 0) pt = getenv("CT_AUDIO_PORTTRACE") ? 1 : 0;
-        if (pt) fprintf(stderr, "porttrace ECHO %02X seen apuc=%llu after %d polls\n", want,
-                                  spcCycles(a), px); }
-      ldRun(I_BR_T); return 1; } ldRun(I_BR_NT + I_IMPL + I_BR_T); ld.polls++; }
-  return 0;
-}
+static void step(CtAudio* a)                { int c = ctStepCycles(); a->loadSpc += c; apuRun(a, c); }
 
 // Spin the APU until out-port `k` echoes `want`. Returns 0 on timeout.
 static int waitEcho(CtAudio* a, int k, uint8_t want) {
@@ -1015,67 +442,67 @@ static int sndSettle(void) {
   return n;
 }
 static uint8_t sndTok(CtAudio* a, uint8_t t) {
-  if (!ld.active) {                                   // unclocked caller: the poll-quantum + settle model
+  if (!a->c7.active) {                                   // unclocked caller: the poll-quantum + settle model
     W(a, 0, t);
     for (long i = 0; i < SPIN_LIMIT; i++) { if (R(a, 0) == t) break; step(a); }
     int st = sndSettle();
-    if (st > 0) { apuRun(a, st); g_sndSpcCycles += st; g_sndSettleCycles += st; }
+    if (st > 0) { apuRun(a, st); a->loadSpc += st; g_sndSettleCycles += st; }
     return (uint8_t)((t + 1) & 0x7F);
   }
   // C7/09DA, instruction by instruction (the caller has paid up to and including its JSR):
-  ldRun(I_PHP + I_SEP);                               // 09DA PHP / 09DB SEP #20
-  ldRun(I_STA_BB); Wc(a, 0, t);                       // 09DD STA $2140 -- the write lands at the end of its B-bus cycle
-  long guard = 0x200000; long p0 = ld.polls;
-  g_tapePoll++;
+  ldRun(a, I_PHP + I_SEP);                               // 09DA PHP / 09DB SEP #20
+  ldRun(a, I_STA_BB); Wc(a, 0, t);                       // 09DD STA $2140 -- the write lands at the end of its B-bus cycle
+  long guard = 0x200000; long p0 = a->c7.polls;
+  a->c7.waiting++;
   for (;;) {
-    ldRun(I_CMP_BB); if (Rc(a, 0) == t) break;        // 09E0 CMP $2140 -- the read at the end of its B-bus cycle
-    ldRun(I_BR_T); ld.polls++;                        // 09E3 BNE taken
+    ldRun(a, I_CMP_BB); if (Rc(a, 0) == t) break;        // 09E0 CMP $2140 -- the read at the end of its B-bus cycle
+    ldRun(a, I_BR_T); a->c7.polls++;                        // 09E3 BNE taken
     if (--guard == 0) break;                          // a dead driver: leave, do not spin the raster forever
   }
-  g_tapePoll--;
-  { long k = ld.polls - p0; ldHist[k > 64 ? 64 : k]++; }
-  ldRun(I_BR_NT + I_IMPL + I_IMM8 + I_PLP + I_RTS);   // 09E3 not taken / 09E5 INC A / 09E6 AND #7F / 09E8 PLP / 09E9 RTS
+  a->c7.waiting--;
+  { long k = a->c7.polls - p0; a->c7.hist[k > 64 ? 64 : k]++; }
+  ldRun(a, I_BR_NT + I_IMPL + I_IMM8 + I_PLP + I_RTS);   // 09E3 not taken / 09E5 INC A / 09E6 AND #7F / 09E8 PLP / 09E9 RTS
   return (uint8_t)((t + 1) & 0x7F);
 }
 // Load counters. The ROM's transfer unit is one $C7:09DA token handshake: a 3-byte streaming unit (C7/06CD-06F3) or a
 // block head's acknowledgement. The CPU stays inside `JSL $C7:0004` for the whole upload, so the freeze is roughly
 // units x the per-unit round trip (disasm/notes/anim_family_delegation.md sec. 4).
 static long g_sndUnits, g_sndBytes, g_sndBlocks;
-long CtAudioLastLoadUnits(long* bytes, long* blocks, long* spcCycles, long* settleCycles, long* movedBytes) {
-  if (bytes) *bytes = g_sndBytes; if (blocks) *blocks = g_sndBlocks; if (spcCycles) *spcCycles = g_sndSpcCycles;
+long CtAudioLastLoadUnits(const CtAudio* a, long* bytes, long* blocks, long* spcCycles, long* settleCycles, long* movedBytes) {
+  if (bytes) *bytes = g_sndBytes; if (blocks) *blocks = g_sndBlocks; if (spcCycles) *spcCycles = a->loadSpc;
   if (settleCycles) *settleCycles = g_sndSettleCycles; if (movedBytes) *movedBytes = g_sndMovedBytes;
   return g_sndUnits;
 }
 static int sndLoadTrace(void) { static int n = -1; if (n < 0) { const char* e = getenv("CT_AUDIO_LOADTRACE"); n = (e && *e) ? 1 : 0; } return n; }
 // CT_AUDIO_LOADTRACE: a mark at a block's head: master cycles since C7 began, the CPU's share, the taken polls and the
 // handshakes so far (compare with the cartridge's --cputrace at the same head PC).
-static void sndMark(const char* what, unsigned dst) {
-  if (sndLoadTrace() && ld.active)
-    fprintf(stderr, "[loadmark] %s $%04X clk=%lld cpu=%lld polls=%ld units=%ld\n", what, dst, ld.clk - ld.clk0, ld.dbgCpuAll - ld.cpu0, ld.polls, g_sndUnits);
+static void sndMark(const CtAudio* a, const char* what, unsigned dst) {
+  if (sndLoadTrace() && a->c7.active)
+    fprintf(stderr, "[loadmark] %s $%04X clk=%lld cpu=%lld polls=%ld units=%ld\n", what, dst, a->c7.clk - a->c7.clk0, a->c7.dbgCpuAll - a->c7.cpu0, a->c7.polls, g_sndUnits);
 }
 // C7/09EA: the resync a block head takes when the driver did not echo its command. It writes the current token again
 // (`LDA $84 / STA $2140`, not the next one), waits for its echo and restarts the token at $E0.
 static void sndResync(CtAudio* a, uint8_t* m) {
   uint8_t t = M8(m, FR_SOUND_TOKEN);
-  if (!ld.active) { sndTok(a, t); SM8(m, FR_SOUND_TOKEN, 0xE0); return; }   // (the unclocked callers' poll-quantum model)
-  ldRun(I_PHP + I_SEP + I_LDA_DP + I_STA_BB); Wc(a, 0, t);          // 09EA PHP / SEP #20 / LDA $84 / STA $2140
-  g_tapePoll++;
+  if (!a->c7.active) { sndTok(a, t); SM8(m, FR_SOUND_TOKEN, 0xE0); return; }   // (the unclocked callers' poll-quantum model)
+  ldRun(a, I_PHP + I_SEP + I_LDA_DP + I_STA_BB); Wc(a, 0, t);          // 09EA PHP / SEP #20 / LDA $84 / STA $2140
+  a->c7.waiting++;
   for (long guard = 0x200000; guard > 0; guard--) {                 // 09F2 CMP $2140 / 09F5 BNE
-    ldRun(I_CMP_BB); if (Rc(a, 0) == t) break;
-    ldRun(I_BR_T); ld.polls++;
+    ldRun(a, I_CMP_BB); if (Rc(a, 0) == t) break;
+    ldRun(a, I_BR_T); a->c7.polls++;
   }
-  g_tapePoll--;
-  ldRun(I_BR_NT + I_IMM8 + I_LDA_DP + I_PLP + I_RTS);               // 09F7 LDA #E0 / STA $84 / PLP / RTS
+  a->c7.waiting--;
+  ldRun(a, I_BR_NT + I_IMM8 + I_LDA_DP + I_PLP + I_RTS);               // 09F7 LDA #E0 / STA $84 / PLP / RTS
   SM8(m, FR_SOUND_TOKEN, 0xE0);
 }
 // Every block head's ack: `LDA $84 / JSR C7/09DA / STA $84 / LDA #cmd / CMP $2141 / BEQ`. 1 = the driver echoed the
 // command; 0 = BEQ fell through into `JSR C7/09EA` and the head's `BRA` back to its own start.
 static int sndHeadAck(CtAudio* a, uint8_t* m, uint8_t cmd) {
-  ldRun(I_LDA_DP + I_JSR);
+  ldRun(a, I_LDA_DP + I_JSR);
   SM8(m, FR_SOUND_TOKEN, sndTok(a, M8(m, FR_SOUND_TOKEN))); g_sndUnits++;
-  ldRun(I_LDA_DP + I_IMM8 + I_CMP_BB);
-  if (Rc(a, 1) == cmd) { ldRun(I_BR_T); return 1; }
-  ldRun(I_BR_NT + I_JSR); sndResync(a, m); ldRun(I_BR_T);
+  ldRun(a, I_LDA_DP + I_IMM8 + I_CMP_BB);
+  if (Rc(a, 1) == cmd) { ldRun(a, I_BR_T); return 1; }
+  ldRun(a, I_BR_NT + I_JSR); sndResync(a, m); ldRun(a, I_BR_T);
   return 0;
 }
 // The heads the loader writes inline (C7/03C8 $1E80, 040D $1F40, 045B $1FC0, 04DB $2000, 059A $F120): `pre` cycles of the
@@ -1083,12 +510,12 @@ static int sndHeadAck(CtAudio* a, uint8_t* m, uint8_t cmd) {
 // ack, without the sample head's C7/0656 bookkeeping.
 static void sndHeadLit(CtAudio* a, uint8_t* m, unsigned dst, uint8_t cmd, long pre) {
   g_sndBlocks++;
-  if (sndLoadTrace()) fprintf(stderr, "[loadtrace] block cmd=%02X dst=$%04X (units so far %ld) clock %.2f f\n", cmd, dst, g_sndUnits, (double)ld.clk / 357368.0);
-  sndMark("open", dst);
+  if (sndLoadTrace()) fprintf(stderr, "[loadtrace] block cmd=%02X dst=$%04X (units so far %ld) clock %.2f f\n", cmd, dst, g_sndUnits, (double)a->c7.clk / 357368.0);
+  sndMark(a, "open", dst);
   for (int attempt = 0; attempt < 8; attempt++) {
-    ldRun(pre + I_IMM8 + I_STA_BB); Wc(a, 3, (uint8_t)(dst >> 8));
-    ldRun(I_IMM8 + I_STA_BB);       Wc(a, 2, (uint8_t)(dst & 0xFF));
-    ldRun(I_IMM8 + I_STA_BB);       Wc(a, 1, cmd);
+    ldRun(a, pre + I_IMM8 + I_STA_BB); Wc(a, 3, (uint8_t)(dst >> 8));
+    ldRun(a, I_IMM8 + I_STA_BB);       Wc(a, 2, (uint8_t)(dst & 0xFF));
+    ldRun(a, I_IMM8 + I_STA_BB);       Wc(a, 1, cmd);
     if (sndHeadAck(a, m, cmd)) return;
   }
 }
@@ -1096,17 +523,17 @@ static void sndHeadLit(CtAudio* a, uint8_t* m, unsigned dst, uint8_t cmd, long p
 // destination from $1E60, and the ack; a miss goes back to 0656 (after the PHP).
 static void sndCmdBlk(CtAudio* a, uint8_t* m, unsigned dst, uint8_t cmd) {
   g_sndBlocks++;
-  if (sndLoadTrace()) fprintf(stderr, "[loadtrace] block cmd=%02X dst=$%04X (units so far %ld) clock %.2f f\n", cmd, dst, g_sndUnits, (double)ld.clk / 357368.0);
-  sndMark("open", dst);
-  ldRun(I_PHP);                                                     // 0655 PHP
+  if (sndLoadTrace()) fprintf(stderr, "[loadtrace] block cmd=%02X dst=$%04X (units so far %ld) clock %.2f f\n", cmd, dst, g_sndUnits, (double)a->c7.clk / 357368.0);
+  sndMark(a, "open", dst);
+  ldRun(a, I_PHP);                                                     // 0655 PHP
   for (int attempt = 0; attempt < 8; attempt++) {
     // 0656-067E: REP / LDX $1C / LDA $20,X / DEC A / STA $82 / ASL / CLC / ADC $82 / TAX / SEP, the pointer (LDA $C70AEA,X /
     // STA $12, three bytes), LDY $12 / STZ $12 / STZ $13 / LDX $1C: 448 cycles, as --cputrace counts them
-    ldRun(I_SEP + I_LDA_DP16 + I_LDA_DPX16 + I_IMPL + I_LDA_DP16 + 2 * I_IMPL + I_LDA_DP16 + I_IMPL + I_SEP
+    ldRun(a, I_SEP + I_LDA_DP16 + I_LDA_DPX16 + I_IMPL + I_LDA_DP16 + 2 * I_IMPL + I_LDA_DP16 + I_IMPL + I_SEP
           + 3 * (I_LONGX_ROM8 + I_LDA_DP) + I_LDA_DP16 + 2 * I_LDA_DP + I_LDA_DP16);
-    ldRun(I_LDA_DPX + I_STA_BB); Wc(a, 2, (uint8_t)(dst & 0xFF));   // 0680 LDA $60,X / 0682 STA $2142
-    ldRun(I_LDA_DPX + I_STA_BB); Wc(a, 3, (uint8_t)(dst >> 8));     // 0685 LDA $61,X / 0687 STA $2143
-    ldRun(I_IMM8 + I_STA_BB); Wc(a, 1, cmd);                        // 068A LDA #03  / 068C STA $2141
+    ldRun(a, I_LDA_DPX + I_STA_BB); Wc(a, 2, (uint8_t)(dst & 0xFF));   // 0680 LDA $60,X / 0682 STA $2142
+    ldRun(a, I_LDA_DPX + I_STA_BB); Wc(a, 3, (uint8_t)(dst >> 8));     // 0685 LDA $61,X / 0687 STA $2143
+    ldRun(a, I_IMM8 + I_STA_BB); Wc(a, 1, cmd);                        // 068A LDA #03  / 068C STA $2141
     if (sndHeadAck(a, m, cmd)) return;                              // 068F-069B; 069D JSR C7/09EA / 06A0 BRA ->0656
   }
 }
@@ -1134,7 +561,7 @@ static void sndStream(CtAudio* a, uint8_t* m, const uint8_t* src, int n, int kin
     head += I_LDA_DP16 + I_IMM16 + (n >= 0x0F00 ? I_BR_NT + I_INC_DP : I_BR_T)
             + I_SEP + 2 * I_IMPL + I_LDA_DP16 + I_SEP + (slow ? I_BR_NT : I_BR_T);
   if (kind == SND_SEQ && n >= 0x0F00) SM8(m, FR_SOUND_EFFECT_SET_STALE, M8(m, FR_SOUND_EFFECT_SET_STALE) + 1);   // 0540 INC $F3
-  ldRun(head);
+  ldRun(a, head);
   int units = 0;
   if (kind == SND_SAMPLE) { uint16_t x = (uint16_t)n; do { units++; x = (uint16_t)(x - 3); } while (x != 0); }
   else { int16_t x = (int16_t)n; do { units++; x = (int16_t)(x - 3); } while (x >= 0); }
@@ -1142,15 +569,15 @@ static void sndStream(CtAudio* a, uint8_t* m, const uint8_t* src, int n, int kin
                               kind == SND_SAMPLE ? "sample 06CD/06F9 BNE" : "sequence 054C/0578 BPL", slow ? "bank-crossing" : "fast");
   for (int u = 0; u < units; u++) {
     for (int k = 0; k < 3; k++) {                                   // LDA [$12],Y / STA $214x / INY (+ BNE, INC $14 at a wrap)
-      ldRun(I_LDA_DPIY_ROM + I_STA_BB); Wc(a, 1 + k, src[k]);
+      ldRun(a, I_LDA_DPIY_ROM + I_STA_BB); Wc(a, 1 + k, src[k]);
       y = (y + 1) & 0xFFFF;
-      ldRun(I_IMPL + (!slow ? 0 : y ? I_BR_T : I_BR_NT + I_INC_DP)); }
-    ldRun(I_LDA_DP + I_JSR);                                        // LDA $84 / JSR C7/09DA
+      ldRun(a, I_IMPL + (!slow ? 0 : y ? I_BR_T : I_BR_NT + I_INC_DP)); }
+    ldRun(a, I_LDA_DP + I_JSR);                                        // LDA $84 / JSR C7/09DA
     SM8(m, FR_SOUND_TOKEN, sndTok(a, M8(m, FR_SOUND_TOKEN)));
-    ldRun(I_LDA_DP + 3 * I_IMPL + (u + 1 < units ? I_BR_T : I_BR_NT));   // STA $84 / DEX DEX DEX / BNE|BPL
+    ldRun(a, I_LDA_DP + 3 * I_IMPL + (u + 1 < units ? I_BR_T : I_BR_NT));   // STA $84 / DEX DEX DEX / BNE|BPL
     src += 3; g_sndUnits++; g_sndBytes += 3;
   }
-  ldRun((slow ? I_BR_T : 0) + I_IMM8 + I_LDA_DP + (kind == SND_SAMPLE ? I_PLP + I_RTS : 0));   // (06F7|0576 BRA) LDA #E0 / STA $84 (/ PLP / RTS)
+  ldRun(a, (slow ? I_BR_T : 0) + I_IMM8 + I_LDA_DP + (kind == SND_SAMPLE ? I_PLP + I_RTS : 0));   // (06F7|0576 BRA) LDA #E0 / STA $84 (/ PLP / RTS)
   SM8(m, FR_SOUND_TOKEN, 0xE0);
 }
 // C7/059A-05FF -- the song's 36-byte block -> ARAM $F120: Y = song x 36 (REP / LDA $05 / AND / STA $82 / ASL / CLC / ADC /
@@ -1160,26 +587,26 @@ static void sndPercBlock(CtAudio* a, uint8_t* m, const uint8_t* src) {
   sndHeadLit(a, m, 0xF120, 0x03, I_SEP + I_LDA_DP16 + I_IMM16 + I_LDA_DP16 + 2 * I_IMPL + I_LDA_DP16 + 2 * I_IMPL + I_LDA_DP16
                                  + 2 * I_IMPL + I_LDA_DP16 + I_IMPL + I_SEP + 3 * (I_IMM8 + I_LDA_DP));
   if (sndLoadTrace()) fprintf(stderr, "[loadtrace] stream 36 bytes -> 12 units ($F120 05E3 DEX/BNE)\n");
-  ldRun(I_IMM16);                                                   // 05E0 LDX #000C
+  ldRun(a, I_IMM16);                                                   // 05E0 LDX #000C
   for (int u = 0; u < 12; u++) {
-    for (int k = 0; k < 3; k++) { ldRun(I_LDA_DPIY_ROM + I_STA_BB); Wc(a, 1 + k, src[k]); ldRun(I_IMPL); }
-    ldRun(I_LDA_DP + I_JSR);
+    for (int k = 0; k < 3; k++) { ldRun(a, I_LDA_DPIY_ROM + I_STA_BB); Wc(a, 1 + k, src[k]); ldRun(a, I_IMPL); }
+    ldRun(a, I_LDA_DP + I_JSR);
     SM8(m, FR_SOUND_TOKEN, sndTok(a, M8(m, FR_SOUND_TOKEN)));
-    ldRun(I_LDA_DP + I_IMPL + (u + 1 < 12 ? I_BR_T : I_BR_NT));    // STA $84 / DEX / BNE
+    ldRun(a, I_LDA_DP + I_IMPL + (u + 1 < 12 ? I_BR_T : I_BR_NT));    // STA $84 / DEX / BNE
     src += 3; g_sndUnits++; g_sndBytes += 3;
   }
-  ldRun(I_SEP);                                                     // 05FF SEP #20
+  ldRun(a, I_SEP);                                                     // 05FF SEP #20
 }
 // `CMP $2140 / B?? ->itself`: poll out-port `k` until (read == want) is `untilEqual`. The ROM's loops are
 // unbounded; this one stops at SPIN_LIMIT. Clocked, each poll is charged; unclocked, the SPC is stepped.
 static int sndSpin(CtAudio* a, int k, uint8_t want, int untilEqual) {
-  g_tapePoll++;
+  a->c7.waiting++;
   for (long i = 0; i < SPIN_LIMIT; i++) {
-    ldRun(I_CMP_BB);
-    if ((Rc(a, k) == want) == (untilEqual != 0)) { ldRun(I_BR_NT); g_tapePoll--; return 1; }
-    ldRun(I_BR_T); if (ld.active) ld.polls++; else step(a);
+    ldRun(a, I_CMP_BB);
+    if ((Rc(a, k) == want) == (untilEqual != 0)) { ldRun(a, I_BR_NT); a->c7.waiting--; return 1; }
+    ldRun(a, I_BR_T); if (a->c7.active) a->c7.polls++; else step(a);
   }
-  g_tapePoll--;
+  a->c7.waiting--;
   return 0;
 }
 // $C7:0922: the $2F00 SFX-set upload, with two callers: the song loader's mode swap (C7/04D8 `JSR C7/0922`, when $1E10
@@ -1195,35 +622,35 @@ static int sndSpin(CtAudio* a, int k, uint8_t want, int untilEqual) {
 static void sndSfxSet(CtAudio* a, uint8_t* m) {
   uint8_t cmd = (M8(m, BR_SOUND_CMD) == 0x70) ? 0x05 : 0x03;
   g_sndBlocks++;
-  sndMark("swap", 0x2F00);
+  sndMark(a, "swap", 0x2F00);
   for (int attempt = 0; attempt < 8; attempt++) {
-    ldRun(I_SEP + I_IMM8 + I_STA_BB); Wc(a, 3, 0x2F);                       // 0922 SEP / LDA #2F / STA $2143
-    ldRun(I_IMM8 + I_STA_BB); Wc(a, 2, 0x00);                               // 0929 LDA #00 / STA $2142
-    ldRun(I_LDA_DP + I_IMM8 + (cmd == 0x05 ? I_BR_NT + I_IMM8 + I_BR_T : I_BR_T + I_IMM8));   // 092E LDA $00 / CMP #70 / BNE / LDA #05 / BRA | LDA #03
-    ldRun(I_STA_BB); Wc(a, 1, cmd);                                         // 093A STA $2141
-    ldRun(I_LDA_DP + I_LDA_DP + I_JSR);                                     // 093D STA $86 / LDA $84 / JSR C7/09DA
+    ldRun(a, I_SEP + I_IMM8 + I_STA_BB); Wc(a, 3, 0x2F);                       // 0922 SEP / LDA #2F / STA $2143
+    ldRun(a, I_IMM8 + I_STA_BB); Wc(a, 2, 0x00);                               // 0929 LDA #00 / STA $2142
+    ldRun(a, I_LDA_DP + I_IMM8 + (cmd == 0x05 ? I_BR_NT + I_IMM8 + I_BR_T : I_BR_T + I_IMM8));   // 092E LDA $00 / CMP #70 / BNE / LDA #05 / BRA | LDA #03
+    ldRun(a, I_STA_BB); Wc(a, 1, cmd);                                         // 093A STA $2141
+    ldRun(a, I_LDA_DP + I_LDA_DP + I_JSR);                                     // 093D STA $86 / LDA $84 / JSR C7/09DA
     SM8(m, FR_SOUND_TOKEN, sndTok(a, M8(m, FR_SOUND_TOKEN))); g_sndUnits++;
-    ldRun(I_LDA_DP + I_LDA_DP + I_CMP_BB);                                  // 0944 STA $84 / LDA $86 / CMP $2141
-    if (Rc(a, 1) == cmd) { ldRun(I_BR_T); break; }                          // 094B BEQ ->0952
-    ldRun(I_BR_NT + I_JSR + I_PHP + I_SEP + I_LDA_DP + I_STA_BB);           // 094D JSR C7/09EA: PHP / SEP / LDA $84 / STA $2140
+    ldRun(a, I_LDA_DP + I_LDA_DP + I_CMP_BB);                                  // 0944 STA $84 / LDA $86 / CMP $2141
+    if (Rc(a, 1) == cmd) { ldRun(a, I_BR_T); break; }                          // 094B BEQ ->0952
+    ldRun(a, I_BR_NT + I_JSR + I_PHP + I_SEP + I_LDA_DP + I_STA_BB);           // 094D JSR C7/09EA: PHP / SEP / LDA $84 / STA $2140
     Wc(a, 0, M8(m, FR_SOUND_TOKEN));
     sndSpin(a, 0, M8(m, FR_SOUND_TOKEN), 1);                                // 09F2 CMP $2140 / BNE
-    ldRun(I_IMM8 + I_LDA_DP + I_PLP + I_RTS + I_BR_T);                      // 09F7 LDA #E0 / STA $84 / PLP / RTS, 0950 BRA ->0922
+    ldRun(a, I_IMM8 + I_LDA_DP + I_PLP + I_RTS + I_BR_T);                      // 09F7 LDA #E0 / STA $84 / PLP / RTS, 0950 BRA ->0922
     SM8(m, FR_SOUND_TOKEN, 0xE0);
   }
   int setB = M8(m, FR_SOUND_DRIVER_MODE) != 0;
   unsigned x = 0; const uint8_t* sfx = sndSfxData(a, setB, &x);
-  ldRun(I_LDA_DP + (setB ? I_BR_T : I_BR_NT) + 2 * (5 * RA + I_LDA_DP) + 3 * (I_IMM8 + I_LDA_DP) + I_LDA_DP16 + I_IMM16);   // 0952-0970
+  ldRun(a, I_LDA_DP + (setB ? I_BR_T : I_BR_NT) + 2 * (5 * RA + I_LDA_DP) + 3 * (I_IMM8 + I_LDA_DP) + I_LDA_DP16 + I_IMM16);   // 0952-0970
   const uint8_t* p = sfx;
   do {
-    for (int k = 0; k < 3; k++) { ldRun(I_LDA_DPIY_ROM + I_STA_BB); Wc(a, 1 + k, p[k]); ldRun(I_IMPL); }   // LDA [$12],Y / STA $214x / INY
-    ldRun(I_LDA_DP + I_JSR);                                                // LDA $84 / JSR C7/09DA
+    for (int k = 0; k < 3; k++) { ldRun(a, I_LDA_DPIY_ROM + I_STA_BB); Wc(a, 1 + k, p[k]); ldRun(a, I_IMPL); }   // LDA [$12],Y / STA $214x / INY
+    ldRun(a, I_LDA_DP + I_JSR);                                                // LDA $84 / JSR C7/09DA
     SM8(m, FR_SOUND_TOKEN, sndTok(a, M8(m, FR_SOUND_TOKEN)));
     x = (x - 3) & 0xFFFF;
-    ldRun(I_LDA_DP + 3 * I_IMPL + (x ? I_BR_T : I_BR_NT));                  // STA $84 / DEX DEX DEX / BNE
+    ldRun(a, I_LDA_DP + 3 * I_IMPL + (x ? I_BR_T : I_BR_NT));                  // STA $84 / DEX DEX DEX / BNE
     p += 3; g_sndUnits++; g_sndBytes += 3;
   } while (x);
-  ldRun(I_LDA_DP + I_IMM8 + I_LDA_DP + I_RTS);                              // 0991 STZ $F3 / LDA #E0 / STA $84 / RTS
+  ldRun(a, I_LDA_DP + I_IMM8 + I_LDA_DP + I_RTS);                              // 0991 STZ $F3 / LDA #E0 / STA $84 / RTS
   SM8(m, FR_SOUND_EFFECT_SET_STALE, 0); SM8(m, FR_SOUND_TOKEN, 0xE0);
 }
 // $C7:08E3: command $70, the driver mode without a song. $1E01 non-zero = battle (set B), zero = field.
@@ -1241,21 +668,21 @@ static void sndSfxSet(CtAudio* a, uint8_t* m) {
 // attract's demo battle.
 static int sndMode70(CtAudio* a, uint8_t* m) {
   int mode = M8(m, BR_SOUND_CMD + 1) ? 1 : 0;
-  ldRun(I_SEP + I_LDA_DP + I_IMPL + 2 * I_IMM8 + I_IMPL + I_LDA_DP);        // 08E3-08ED
-  if (mode == (int)M8(m, FR_SOUND_MODE_LOADED)) { ldRun(I_BR_T + 3 * RA); return 0; }   // 08EF BEQ ->091F JMP
-  ldRun(I_BR_NT + 2 * I_LDA_DP);                                            // 08F1 STA $10 / STA $11
+  ldRun(a, I_SEP + I_LDA_DP + I_IMPL + 2 * I_IMM8 + I_IMPL + I_LDA_DP);        // 08E3-08ED
+  if (mode == (int)M8(m, FR_SOUND_MODE_LOADED)) { ldRun(a, I_BR_T + 3 * RA); return 0; }   // 08EF BEQ ->091F JMP
+  ldRun(a, I_BR_NT + 2 * I_LDA_DP);                                            // 08F1 STA $10 / STA $11
   SM8(m, FR_SOUND_DRIVER_MODE, (unsigned)mode); SM8(m, FR_SOUND_MODE_LOADED, (unsigned)mode);
-  ldRun(I_IMM8 + I_STA_BB); Wc(a, 0, 0xFE);                                 // 08F5 LDA #FE / STA $2140
+  ldRun(a, I_IMM8 + I_STA_BB); Wc(a, 0, 0xFE);                                 // 08F5 LDA #FE / STA $2140
   sndSpin(a, 0, 0xFE, 1);                                                   // 08FA CMP $2140 / BNE
-  ldRun(I_IMPL + I_IMM8 + I_LDA_DP + I_JSR);                                // 08FF INC A / AND #7F / STA $84 / JSR
+  ldRun(a, I_IMPL + I_IMM8 + I_LDA_DP + I_JSR);                                // 08FF INC A / AND #7F / STA $84 / JSR
   SM8(m, FR_SOUND_TOKEN, 0x7F);
   sndSfxSet(a, m);
-  ldRun(I_IMM8 + I_IMM16 + I_STA_BB); Wc(a, 1, 0xE0);                       // 0907 LDA #E0 / LDX #0400 / STA $2141
-  ldRun(I_STA_BB); Wc(a, 0, 0xE0);                                          // 090F STA $2140
-  if (ld.active) ldPoll400(a, 0xE0);                                        // 0912 CMP $2140 / BEQ / DEX / BNE
+  ldRun(a, I_IMM8 + I_IMM16 + I_STA_BB); Wc(a, 1, 0xE0);                       // 0907 LDA #E0 / LDX #0400 / STA $2141
+  ldRun(a, I_STA_BB); Wc(a, 0, 0xE0);                                          // 090F STA $2140
+  if (a->c7.active) ldPoll400(a, 0xE0);                                        // 0912 CMP $2140 / BEQ / DEX / BNE
   else for (long c = 0; c < 0x400L * 16; c += ctStepCycles()) { if (R(a, 0) == 0xE0) break; step(a); }
   sndSpin(a, 0, 0xE0, 0);                                                   // 091A CMP $2140 / BEQ ->091A
-  ldRun(3 * RA);                                                            // 091F JMP C7/0192
+  ldRun(a, 3 * RA);                                                            // 091F JMP C7/0192
   return 1;
 }
 // $C7:025A: the ARAM defragmenter, driver command $07 (audio_song_loader_verify.md sec. 2.1).
@@ -1267,25 +694,25 @@ static int sndMode70(CtAudio* a, uint8_t* m) {
 // Returns 1 if the heap was compacted, 0 if the driver refused and the rebuild ran.
 enum { TMP_SOUND_DEFRAG_CHECKED = 0x1E0C };   // the loader's scratch $0C: here non-zero once the driver's answer to command 07 has been looked at (C7/0264, 0290-0294)
 static int sndDefrag(CtAudio* a, uint8_t* m) {
-  ldRun(I_SEP + I_IMM8 + I_STA_BB); Wc(a, 1, 0x07);     // 025A SEP #20 / 025C LDA #07 / 025E STA $2141
-  ldRun(I_IMM16 + I_LDA_DP16 + I_SEP);                  // 0261 LDY #0000 / 0264 STY $0C / 0266 REP #20
+  ldRun(a, I_SEP + I_IMM8 + I_STA_BB); Wc(a, 1, 0x07);     // 025A SEP #20 / 025C LDA #07 / 025E STA $2141
+  ldRun(a, I_IMM16 + I_LDA_DP16 + I_SEP);                  // 0261 LDY #0000 / 0264 STY $0C / 0266 REP #20
   SM16(m, TMP_SOUND_DEFRAG_CHECKED, 0);                 // 0264 STY $0C (16-bit STY, Y = 0)
   for (int y = 0; y < 0x20; y += 2) {                   // 02DB INY / INY / CPY #0020 / BNE ->0266
-    ldRun(I_ABSY_W16 + I_BR_NT + 2 * I_IMPL + I_IMM16 + I_BR_T);   // 0268 LDA $1E20,Y / 026B BNE / (02DB INY INY CPY BNE)
+    ldRun(a, I_ABSY_W16 + I_BR_NT + 2 * I_IMPL + I_IMM16 + I_BR_T);   // 0268 LDA $1E20,Y / 026B BNE / (02DB INY INY CPY BNE)
     if (M16(m, FR_SOUND_RESIDENT_INSTR + y)) continue;   // 0268 / 026B BNE -- destination occupied
     int x = y;                                          // 026D TYX: search upward from here
     while (x < 0x20 && !M16(m, FR_SOUND_RESIDENT_INSTR + x)) x += 2;   // 0270-0279
     if (x >= 0x20) break;                               // 027B BRL ->0320 -- nothing left to move
     unsigned srcEnd = M16(m, FR_SOUND_INSTR_ARAM_START + x);   // 027E LDA $60,X (DP = $1E00)
-    ldRun(2 * I_IMPL + I_LDA_DPX16 + I_BR_NT + I_LDA_DPX16 + I_SEP + I_STA_BB); Wc(a, 2, (uint8_t)srcEnd);   // 026D TYX / 0270-0279 / 027E LDA $60,X / 0280 SEP / 0282 STA $2142
-    ldRun(I_XBA + I_STA_BB); Wc(a, 3, (uint8_t)(srcEnd >> 8));                       // 0285 XBA / 0286 STA $2143
-    ldRun(I_LDA_DP + I_JSR);                                                         // 0289 LDA $84 / 028B JSR
+    ldRun(a, 2 * I_IMPL + I_LDA_DPX16 + I_BR_NT + I_LDA_DPX16 + I_SEP + I_STA_BB); Wc(a, 2, (uint8_t)srcEnd);   // 026D TYX / 0270-0279 / 027E LDA $60,X / 0280 SEP / 0282 STA $2142
+    ldRun(a, I_XBA + I_STA_BB); Wc(a, 3, (uint8_t)(srcEnd >> 8));                       // 0285 XBA / 0286 STA $2143
+    ldRun(a, I_LDA_DP + I_JSR);                                                         // 0289 LDA $84 / 028B JSR
     SM8(m, FR_SOUND_TOKEN, sndTok(a, M8(m, FR_SOUND_TOKEN)));   // 0289-028E
-    ldRun(I_LDA_DP + I_LDA_DP + I_BR_T);                                             // 028E STA $84 / 0290 LDA $0C / 0292 BNE
+    ldRun(a, I_LDA_DP + I_LDA_DP + I_BR_T);                                             // 028E STA $84 / 0290 LDA $0C / 0292 BNE
     g_sndUnits++;
     if (!M8(m, TMP_SOUND_DEFRAG_CHECKED)) {             // 0290 LDA $0C / 0292 BNE ->029D
       SM8(m, TMP_SOUND_DEFRAG_CHECKED, (uint8_t)(M8(m, TMP_SOUND_DEFRAG_CHECKED) + 1));   // 0294 INC $0C (8-bit)
-      ldRun(-I_BR_T + I_BR_NT + I_INC_DP + I_IMM8 + I_CMP_BB);   // (0292 not taken) 0294 INC $0C / 0296 LDA #07 / 0298 CMP $2141
+      ldRun(a, -I_BR_T + I_BR_NT + I_INC_DP + I_IMM8 + I_CMP_BB);   // (0292 not taken) 0294 INC $0C / 0296 LDA #07 / 0298 CMP $2141
       if (Rc(a, 1) != 0x07) {                           // 0296 LDA #07 / 0298 CMP $2141 / BNE
         // 02E4: the driver refused command $07. Close the transfer with a zero word, then rebuild
         // the tables from the song's own set in ROM. The handshake's result is not stored back to
@@ -1316,21 +743,21 @@ static int sndDefrag(CtAudio* a, uint8_t* m) {
     unsigned base = M16(m, FR_SOUND_INSTR_ARAM_START + y);   // 02A6 LDA $1E60,Y: the destination base
     SM16(m, FR_SOUND_RESIDENT_INSTR + y, M16(m, FR_SOUND_RESIDENT_INSTR + x));   // 029F / 02A1: move the id down
     SM16(m, FR_SOUND_RESIDENT_INSTR + x, 0);            // 02A4 STZ $20,X: free the source
-    ldRun(I_SEP + I_LDA_DPX16 + I_ABSY_W16 + I_LDA_DPX16 + I_ABSY_W16 + I_SEP + I_STA_BB); Wc(a, 2, (uint8_t)base);   // 029D REP / 029F LDA $20,X / 02A1 STA / 02A4 STZ / 02A6 LDA $1E60,Y / 02A9 SEP / 02AB STA $2142
-    ldRun(I_XBA + I_STA_BB); Wc(a, 3, (uint8_t)(base >> 8));                         // 02AE XBA / 02AF STA $2143
+    ldRun(a, I_SEP + I_LDA_DPX16 + I_ABSY_W16 + I_LDA_DPX16 + I_ABSY_W16 + I_SEP + I_STA_BB); Wc(a, 2, (uint8_t)base);   // 029D REP / 029F LDA $20,X / 02A1 STA / 02A4 STZ / 02A6 LDA $1E60,Y / 02A9 SEP / 02AB STA $2142
+    ldRun(a, I_XBA + I_STA_BB); Wc(a, 3, (uint8_t)(base >> 8));                         // 02AE XBA / 02AF STA $2143
     SM16(m, FR_SOUND_INSTR_ARAM_START + 2 + y, base + M16(m, FR_SOUND_RESIDENT_LENGTH + x));   // 02B5 CLC / ADC $40,X / 02B8 STA $1E62,Y
-    ldRun(I_XBA + I_SEP + I_IMPL + I_LDA_DPX16 + I_ABSY_W16 + I_SEP + I_LDA_DP + I_JSR);   // 02B2 XBA / REP / CLC / ADC $40,X / STA $1E62,Y / SEP / LDA $84 / JSR
+    ldRun(a, I_XBA + I_SEP + I_IMPL + I_LDA_DPX16 + I_ABSY_W16 + I_SEP + I_LDA_DP + I_JSR);   // 02B2 XBA / REP / CLC / ADC $40,X / STA $1E62,Y / SEP / LDA $84 / JSR
     SM8(m, FR_SOUND_TOKEN, sndTok(a, M8(m, FR_SOUND_TOKEN)));   // 02BD-02C2
     g_sndUnits++;
     unsigned lenx = M16(m, FR_SOUND_RESIDENT_LENGTH + x);   // 02C6 LDA $40,X
-    if (sndLoadTrace()) fprintf(stderr, "[loadtrace] defrag move %u bytes, clock %.2f f\n", M16(m, FR_SOUND_RESIDENT_LENGTH + x), (double)ld.clk / 357368.0);
+    if (sndLoadTrace()) fprintf(stderr, "[loadtrace] defrag move %u bytes, clock %.2f f\n", M16(m, FR_SOUND_RESIDENT_LENGTH + x), (double)a->c7.clk / 357368.0);
     g_sndMovedBytes += (long)lenx;
     SM16(m, FR_SOUND_RESIDENT_LENGTH + y, lenx);        // 02C8 STA $1E40,Y
-    ldRun(I_LDA_DP + I_SEP + I_LDA_DPX16 + I_ABSY_W16 + I_SEP + I_STA_BB); Wc(a, 2, (uint8_t)lenx);   // 02C2 STA $84 / REP / 02C6 LDA $40,X / 02C8 STA $1E40,Y / SEP / 02CD STA $2142
-    ldRun(I_XBA + I_STA_BB); Wc(a, 3, (uint8_t)(lenx >> 8));                         // XBA / 02D1 STA $2143
-    ldRun(I_LDA_DP + I_JSR);                                                         // 02D4 LDA $84 / JSR
+    ldRun(a, I_LDA_DP + I_SEP + I_LDA_DPX16 + I_ABSY_W16 + I_SEP + I_STA_BB); Wc(a, 2, (uint8_t)lenx);   // 02C2 STA $84 / REP / 02C6 LDA $40,X / 02C8 STA $1E40,Y / SEP / 02CD STA $2142
+    ldRun(a, I_XBA + I_STA_BB); Wc(a, 3, (uint8_t)(lenx >> 8));                         // XBA / 02D1 STA $2143
+    ldRun(a, I_LDA_DP + I_JSR);                                                         // 02D4 LDA $84 / JSR
     SM8(m, FR_SOUND_TOKEN, sndTok(a, M8(m, FR_SOUND_TOKEN)));   // 02D4-02D9
-    ldRun(I_LDA_DP);                                                                 // 02D9 STA $84
+    ldRun(a, I_LDA_DP);                                                                 // 02D9 STA $84
     g_sndUnits++;
   }
   SM8(m, FR_SOUND_TOKEN, 0xE0);                         // 0320 SEP #20 / LDA #E0 / STA $84
@@ -1340,16 +767,16 @@ static int sndDefrag(CtAudio* a, uint8_t* m) {
 // $2141 then $2142, with $2143 untouched.
 static void sndStream2(CtAudio* a, uint8_t* m, const uint8_t* src, int n) {
   if (sndLoadTrace()) fprintf(stderr, "[loadtrace] stream2 %d bytes -> %d units\n", n, (n + 1) / 2);
-  ldRun(I_IMM16);                                                   // 03EC LDX #0000
+  ldRun(a, I_IMM16);                                                   // 03EC LDX #0000
   for (int x = 0; x < n; x += 2) {
-    ldRun(I_ABSX_W8_X16 + I_STA_BB); Wc(a, 1, src[x]);             // 03EF LDA $1F80,X / 03F2 STA $2141
-    ldRun(I_ABSX_W8_X16 + I_STA_BB); Wc(a, 2, src[x + 1]);         // 03F5 LDA $1F81,X / 03F8 STA $2142
-    ldRun(I_LDA_DP + I_JSR);                                        // 03FB LDA $84 / 03FD JSR C7/09DA
+    ldRun(a, I_ABSX_W8_X16 + I_STA_BB); Wc(a, 1, src[x]);             // 03EF LDA $1F80,X / 03F2 STA $2141
+    ldRun(a, I_ABSX_W8_X16 + I_STA_BB); Wc(a, 2, src[x + 1]);         // 03F5 LDA $1F81,X / 03F8 STA $2142
+    ldRun(a, I_LDA_DP + I_JSR);                                        // 03FB LDA $84 / 03FD JSR C7/09DA
     SM8(m, FR_SOUND_TOKEN, sndTok(a, M8(m, FR_SOUND_TOKEN)));
-    ldRun(I_LDA_DP + 2 * I_IMPL + I_IMM16 + (x + 2 < n ? I_BR_T : I_BR_NT));   // 0400 STA $84 / INX INX / CPX #0040 / BNE
+    ldRun(a, I_LDA_DP + 2 * I_IMPL + I_IMM16 + (x + 2 < n ? I_BR_T : I_BR_NT));   // 0400 STA $84 / INX INX / CPX #0040 / BNE
     g_sndUnits++; g_sndBytes += 2;
   }
-  ldRun(I_IMM8 + I_LDA_DP);                                         // 0409 LDA #E0 / STA $84
+  ldRun(a, I_IMM8 + I_LDA_DP);                                         // 0409 LDA #E0 / STA $84
   SM8(m, FR_SOUND_TOKEN, 0xE0);
 }
 // C7/0431-0459 / C7/047F-04A7: a 16-slot parameter block: `LDY #0000`, then per slot REP / LDA $1F00,Y / DEC A / ASL A /
@@ -1357,43 +784,43 @@ static void sndStream2(CtAudio* a, uint8_t* m, const uint8_t* src, int n) {
 // STA $84. (`src` = the 16 words those reads produce, the caller's.)
 static void sndParamStream(CtAudio* a, uint8_t* m, const uint8_t* src) {
   if (sndLoadTrace()) fprintf(stderr, "[loadtrace] param 32 bytes -> 16 units\n");
-  ldRun(I_IMM16);                                                   // LDY #0000
+  ldRun(a, I_IMM16);                                                   // LDY #0000
   for (int k = 0; k < 16; k++) {
-    ldRun(I_SEP + I_ABSX_W16_X16 + 3 * I_IMPL + I_LONGX_ROM16 + I_SEP + I_STA_BB); Wc(a, 1, src[k * 2]);
-    ldRun(I_XBA + I_STA_BB); Wc(a, 2, src[k * 2 + 1]);
-    ldRun(I_LDA_DP + I_JSR);
+    ldRun(a, I_SEP + I_ABSX_W16_X16 + 3 * I_IMPL + I_LONGX_ROM16 + I_SEP + I_STA_BB); Wc(a, 1, src[k * 2]);
+    ldRun(a, I_XBA + I_STA_BB); Wc(a, 2, src[k * 2 + 1]);
+    ldRun(a, I_LDA_DP + I_JSR);
     SM8(m, FR_SOUND_TOKEN, sndTok(a, M8(m, FR_SOUND_TOKEN)));
-    ldRun(I_LDA_DP + 2 * I_IMPL + I_IMM16 + (k < 15 ? I_BR_T : I_BR_NT));   // STA $84 / INY INY / CPY #0020 / BNE
+    ldRun(a, I_LDA_DP + 2 * I_IMPL + I_IMM16 + (k < 15 ? I_BR_T : I_BR_NT));   // STA $84 / INY INY / CPY #0020 / BNE
     g_sndUnits++; g_sndBytes += 2;
   }
-  ldRun(I_IMM8 + I_LDA_DP);                                         // LDA #E0 / STA $84
+  ldRun(a, I_IMM8 + I_LDA_DP);                                         // LDA #E0 / STA $84
   SM8(m, FR_SOUND_TOKEN, 0xE0);
 }
 // $C7:0A12: the echo-buffer cull. From slot 0 up, the first resident whose end high byte has reached the new ESA page is
 // evicted, and everything from there to slot $1F is cleared. On the clock: `LDA $63,X / BEQ ->0A37` (an empty slot ends
 // the walk), `CMP $F2 / BCS ->0A29`, `INX INX / CPX #0020 / BNE`; then `STA $20,X / STA $40,X / STA $62,X / INX /
 // CPX #0020 / BNE` zeroes the three tables byte by byte.
-static void sndCull(uint8_t* m) {
+static void sndCull(CtAudio* a, uint8_t* m) {
   unsigned esa = M8(m, FR_SOUND_ECHO_START_PAGE);
-  ldRun(I_PHP + I_SEP + I_IMM16);                                     // 0A12 PHP / SEP #20 / LDX #0000
+  ldRun(a, I_PHP + I_SEP + I_IMM16);                                     // 0A12 PHP / SEP #20 / LDX #0000
   for (int s = 0; s < 16; s++) {
     unsigned end = M8(m, FR_SOUND_INSTR_ARAM_START + 3 + s * 2);      // $1E60[s+1] high byte = this sample's end
-    ldRun(I_LDA_DPX);                                                 // 0A18 LDA $63,X
-    if (!end) { ldRun(I_BR_T + I_PLP + I_RTS); return; }              // 0A1A BEQ ->0A37 / PLP / RTS
-    ldRun(I_BR_NT + I_LDA_DP);                                        // 0A1C CMP $F2
+    ldRun(a, I_LDA_DPX);                                                 // 0A18 LDA $63,X
+    if (!end) { ldRun(a, I_BR_T + I_PLP + I_RTS); return; }              // 0A1A BEQ ->0A37 / PLP / RTS
+    ldRun(a, I_BR_NT + I_LDA_DP);                                        // 0A1C CMP $F2
     if (end >= esa) {
-      ldRun(I_BR_T + I_IMM8);                                         // 0A1E BCS ->0A29 / LDA #00
-      for (int x = s * 2; x < 0x20; x++) ldRun(3 * I_LDA_DPX + I_IMPL + I_IMM16 + (x < 0x1F ? I_BR_T : I_BR_NT));
+      ldRun(a, I_BR_T + I_IMM8);                                         // 0A1E BCS ->0A29 / LDA #00
+      for (int x = s * 2; x < 0x20; x++) ldRun(a, 3 * I_LDA_DPX + I_IMPL + I_IMM16 + (x < 0x1F ? I_BR_T : I_BR_NT));
       for (int k = s; k < 16; k++) {
         SM16(m, FR_SOUND_RESIDENT_INSTR + k * 2, 0); SM16(m, FR_SOUND_RESIDENT_LENGTH + k * 2, 0);
         SM16(m, FR_SOUND_INSTR_ARAM_START + 2 + k * 2, 0);
       }
-      ldRun(I_PLP + I_RTS);                                           // 0A37 PLP / RTS
+      ldRun(a, I_PLP + I_RTS);                                           // 0A37 PLP / RTS
       return;
     }
-    ldRun(I_BR_NT + 2 * I_IMPL + I_IMM16 + (s < 15 ? I_BR_T : I_BR_NT));   // 0A20 INX INX / CPX #0020 / BNE
+    ldRun(a, I_BR_NT + 2 * I_IMPL + I_IMM16 + (s < 15 ? I_BR_T : I_BR_NT));   // 0A20 INX INX / CPX #0020 / BNE
   }
-  ldRun(I_BR_T + I_PLP + I_RTS);                                      // 0A27 BRA ->0A37
+  ldRun(a, I_BR_T + I_PLP + I_RTS);                                      // 0A27 BRA ->0A37
 }
 
 // The loader proper. `cmd` is the mailbox command ($10/$11/$14/$15); `m` is the engine's $7E page.
@@ -1401,57 +828,57 @@ static void sndCull(uint8_t* m) {
 // unported boundary, -1 on a structural refusal. Blocking, as in the ROM.
 int CtAudioLoadSong(CtAudio* a, uint8_t* m, int songId, uint8_t cmd) {
   if (!a || !a->ready || !m || (!a->rom && !a->snd)) return -1;   // m == NULL is a real case: the overworld has no VM
-  g_sndUnits = g_sndBytes = g_sndBlocks = 0; g_sndSpcCycles = 0; g_sndSettleCycles = 0; g_sndMovedBytes = 0;
+  g_sndUnits = g_sndBytes = g_sndBlocks = 0; a->loadSpc = 0; g_sndSettleCycles = 0; g_sndMovedBytes = 0;
   int nsong = CtAudioSongCount(a);
   if (songId < 0 || songId >= nsong) return -1;                 // $C7:01A5 CMP $C70AE9 / BCS -> drop
   // The ROM's loader reads its inputs from the mailbox (the id at C7/01A3 and C7/0A64 `LDA $01`, the command at C7/0737
   // and C7/0A69 `LDA $00`), so they are staged there for callers that did not post the page (the driver fuzz).
   SM8(m, BR_SOUND_CMD, cmd); SM8(m, BR_SOUND_CMD + 1, (unsigned)songId);
-  ldRun(I_SEP + I_LDA_DP + 30 + I_BR_NT + I_JSR);              // $01A1-$01AB: SEP, LDA $01, CMP $C70AE9, BCS, JSR C7/0734
+  ldRun(a, I_SEP + I_LDA_DP + 30 + I_BR_NT + I_JSR);              // $01A1-$01AB: SEP, LDA $01, CMP $C70AE9, BCS, JSR C7/0734
 
   // ---- $C7:0734: bit 2 for cmd >= $14, else the song-exception scan ----
   // The scan runs even though rom[$C7:0AD8] starts with $FF on this ROM (the list ends at once).
   { int walked = 0, hit = cmd >= 0x14 ? 1 : sndExceptionWalk(a, songId, &walked);
-    ldRun(I_PHP + I_SEP + I_LDA_DP + I_IMM8);                   // 0734 PHP / SEP #20 / LDA $00 / CMP #14
-    if (cmd >= 0x14) ldRun(I_BR_T);                             // 073B BCS ->074D
-    else ldRun(I_BR_NT + I_IMM16 + walked * (30 + I_BR_NT + I_LDA_DP + I_BR_NT + I_IMPL + I_BR_T)   // 073D LDX; per entry LDA long,X / BMI / CMP $01 / BEQ / INX / BRA
+    ldRun(a, I_PHP + I_SEP + I_LDA_DP + I_IMM8);                   // 0734 PHP / SEP #20 / LDA $00 / CMP #14
+    if (cmd >= 0x14) ldRun(a, I_BR_T);                             // 073B BCS ->074D
+    else ldRun(a, I_BR_NT + I_IMM16 + walked * (30 + I_BR_NT + I_LDA_DP + I_BR_NT + I_IMPL + I_BR_T)   // 073D LDX; per entry LDA long,X / BMI / CMP $01 / BEQ / INX / BRA
                + 30 + (hit ? I_BR_NT + I_LDA_DP + I_BR_T : I_BR_T));   // the entry that stops it: the match (BEQ) or the end (BMI)
-    if (hit) { ldRun(I_IMM8 + 2 * I_LDA_DP); SM8(m, BR_SOUND_CMD, M8(m, BR_SOUND_CMD) | 4); }   // 074D LDA #04 / ORA $00 / STA $00
-    ldRun(I_PLP + I_RTS); }                                     // 0753 PLP / RTS
+    if (hit) { ldRun(a, I_IMM8 + 2 * I_LDA_DP); SM8(m, BR_SOUND_CMD, M8(m, BR_SOUND_CMD) | 4); }   // 074D LDA #04 / ORA $00 / STA $00
+    ldRun(a, I_PLP + I_RTS); }                                     // 0753 PLP / RTS
 
   // ---- $C7:0A39: the record, the echo-delay switch, the port block, the token seed, the abort ----
   int edl = 0, scalar = 0;
   CtAudioSongRecord(a, songId, &edl, &scalar);
   SM8(m, BR_SOUND_CMD + 2, scalar);
   SM8(m, BR_SOUND_CMD + 3, edl);
-  ldRun(I_JSR + I_PHP + I_SEP + I_LDA_DP16 + I_IMM16 + 2 * I_IMPL + I_SEP + 2 * (30 + I_LDA_DP) + I_IMM8);   // 01AE JSR C7/0A39: 0A39-0A51, the record's 12
-  ldRun(I_LDA_DP);                                              // $0A53 CMP $F0
+  ldRun(a, I_JSR + I_PHP + I_SEP + I_LDA_DP16 + I_IMM16 + 2 * I_IMPL + I_SEP + 2 * (30 + I_LDA_DP) + I_IMM8);   // 01AE JSR C7/0A39: 0A39-0A51, the record's 12
+  ldRun(a, I_LDA_DP);                                              // $0A53 CMP $F0
   if (edl != (int)M8(m, FR_SOUND_ECHO_DELAY)) {                 // $0A53 CMP $F0, before the port block
-    ldRun(I_BR_NT + I_JSR + I_PHP + I_SEP + I_LDA_DP + 3 * I_IMPL + I_IMM8 + 3 * I_IMPL + I_LDA_DP + I_JSR);   // 0A55 BEQ / JSR C7/09FD: 09FD-0A0D, the ESA page
+    ldRun(a, I_BR_NT + I_JSR + I_PHP + I_SEP + I_LDA_DP + 3 * I_IMPL + I_IMM8 + 3 * I_IMPL + I_LDA_DP + I_JSR);   // 0A55 BEQ / JSR C7/09FD: 09FD-0A0D, the ESA page
     SM8(m, FR_SOUND_ECHO_DELAY, edl);
     SM8(m, FR_SOUND_ECHO_START_PAGE, (0xF1 - edl * 8) & 0xFF);   // ESA page; buffer = [ESA*$100,$F100)
-    sndCull(m);                                                 // $0A0D JSR C7/0A12, the cull's slot walk
-    ldRun(I_PLP + I_RTS);                                       // 0A10 PLP / RTS
-  } else ldRun(I_BR_T);                                         // 0A55 BEQ ->0A5A
+    sndCull(a, m);                                                 // $0A0D JSR C7/0A12, the cull's slot walk
+    ldRun(a, I_PLP + I_RTS);                                       // 0A10 PLP / RTS
+  } else ldRun(a, I_BR_T);                                         // 0A55 BEQ ->0A5A
   for (int attempt = 0; ; attempt++) {                          // $0A5A, resent unboundedly on timeout
-    ldRun(I_LDA_DP + I_STA_BB); Wc(a, 3, M8(m, BR_SOUND_CMD + 3));   // 0A5A LDA $03 / 0A5C STA $2143
-    ldRun(I_LDA_DP + I_STA_BB); Wc(a, 2, M8(m, BR_SOUND_CMD + 2));   // 0A5F / 0A61
-    ldRun(I_LDA_DP + I_STA_BB); Wc(a, 1, M8(m, BR_SOUND_CMD + 1));   // 0A64 / 0A66
-    ldRun(I_LDA_DP + I_STA_BB); Wc(a, 0, M8(m, BR_SOUND_CMD));   // 0A69 LDA $00 / 0A6B STA $2140
-    ldRun(I_IMM16);                                             // 0A6E LDX #0400
+    ldRun(a, I_LDA_DP + I_STA_BB); Wc(a, 3, M8(m, BR_SOUND_CMD + 3));   // 0A5A LDA $03 / 0A5C STA $2143
+    ldRun(a, I_LDA_DP + I_STA_BB); Wc(a, 2, M8(m, BR_SOUND_CMD + 2));   // 0A5F / 0A61
+    ldRun(a, I_LDA_DP + I_STA_BB); Wc(a, 1, M8(m, BR_SOUND_CMD + 1));   // 0A64 / 0A66
+    ldRun(a, I_LDA_DP + I_STA_BB); Wc(a, 0, M8(m, BR_SOUND_CMD));   // 0A69 LDA $00 / 0A6B STA $2140
+    ldRun(a, I_IMM16);                                             // 0A6E LDX #0400
     int ok = 0;
-    if (ld.active) ok = ldPoll400(a, M8(m, BR_SOUND_CMD));      // 0A71 CMP $2140 / BEQ / DEX / BNE
+    if (a->c7.active) ok = ldPoll400(a, M8(m, BR_SOUND_CMD));      // 0A71 CMP $2140 / BEQ / DEX / BNE
     else for (long c = 0; c < 0x400L * 16; c += ctStepCycles()) { if (R(a, 0) == M8(m, BR_SOUND_CMD)) { ok = 1; break; } step(a); }   // 0x400 polls x 16 cycles, as a cycle budget
-    if (ok || attempt > (ld.active ? 255 : 16)) break;          // the ROM's loop is unbounded; the clocked one allows ~16 frames
-    ldRun(I_BR_T);                                              // 0A79 BRA ->0A5A
+    if (ok || attempt > (a->c7.active ? 255 : 16)) break;          // the ROM's loop is unbounded; the clocked one allows ~16 frames
+    ldRun(a, I_BR_T);                                              // 0A79 BRA ->0A5A
   }
-  ldRun(I_IMPL + I_IMM8 + I_LDA_DP + I_LDA_BB);                 // 0A7B INC A / AND #7F / STA $84 / 0A80 LDA $2141 (then BPL)
+  ldRun(a, I_IMPL + I_IMM8 + I_LDA_DP + I_LDA_BB);                 // 0A7B INC A / AND #7F / STA $84 / 0A80 LDA $2141 (then BPL)
   SM8(m, FR_SOUND_TOKEN, (uint8_t)((M8(m, BR_SOUND_CMD) + 1) & 0x7F));   // $0A7B the token seed
   if (Rc(a, 1) & 0x80) {                                        // $0A80 the driver refused the song
     uint8_t t = M8(m, FR_SOUND_TOKEN);
-    if (ld.active) {                                            // C7/0A85-0A8E: `DEC A / CMP $2140 / BEQ` waits while the old
-      ldRun(I_BR_NT + I_LDA_DP + I_STA_BB); Wc(a, 0, t);        //   echo stands (until the driver's timer routine writes its
-      ldRun(I_IMPL);                                            //   port 0, SPC $02DD), on the clock; unclocked callers step the SPC
+    if (a->c7.active) {                                            // C7/0A85-0A8E: `DEC A / CMP $2140 / BEQ` waits while the old
+      ldRun(a, I_BR_NT + I_LDA_DP + I_STA_BB); Wc(a, 0, t);        //   echo stands (until the driver's timer routine writes its
+      ldRun(a, I_IMPL);                                            //   port 0, SPC $02DD), on the clock; unclocked callers step the SPC
       sndSpin(a, 0, (uint8_t)(t - 1), 0);
     } else {
       W(a, 0, t);
@@ -1460,48 +887,48 @@ int CtAudioLoadSong(CtAudio* a, uint8_t* m, int songId, uint8_t cmd) {
     SM8(m, BR_SOUND_CMD, 0);                                    // $1E05 is not set on this path
     return 0;
   }
-  ldRun(I_BR_T + I_PLP + I_RTS + 2 * I_LDA_DP);                 // 0A83 BPL ->0A96 / PLP / RTS; 01B1 LDA $01 / STA $05
+  ldRun(a, I_BR_T + I_PLP + I_RTS + 2 * I_LDA_DP);                 // 0A83 BPL ->0A96 / PLP / RTS; 01B1 LDA $01 / STA $05
   SM8(m, FR_SOUND_DRIVER_READY, (unsigned)songId);              // $01B3: busy, and the id register
 
   // ---- $C7:01B5-$0375: the instrument-set diff ----
   // Charged instruction by instruction as the port walks the same tables (the loops have the ROM's shape). The resident
   // search dominates: up to 16 x 16 compares at 88 cycles each (song_load_freeze.md sec. 6).
-  ldRun(I_SEP + I_IMM16 + 16 * (40 + 40 + 2 * I_IMPL + I_BR_T) - I_BR_T + I_BR_NT);   // 01B5-01C2: zero $1F00/$1F20 (STZ abs,X x2, DEX DEX, BNE) x16
+  ldRun(a, I_SEP + I_IMM16 + 16 * (40 + 40 + 2 * I_IMPL + I_BR_T) - I_BR_T + I_BR_NT);   // 01B5-01C2: zero $1F00/$1F20 (STZ abs,X x2, DEX DEX, BNE) x16
   for (int k = 0; k < 16; k++) { SM16(m, FR_SOUND_SONG_INSTR + k * 2, 0); SM16(m, FR_SOUND_INSTR_TO_LOAD + k * 2, 0); }
   int lastOcc = -1;
   for (int s = 0; s < 16; s++) if (M16(m, FR_SOUND_RESIDENT_INSTR + s * 2)) lastOcc = s;
-  ldRun(I_IMM16 + (lastOcc >= 0 ? (15 - lastOcc) * 88 + 34 + I_BR_T : 16 * 88 - I_BR_T + I_BR_NT)   // 01C4-01CE: the topmost resident, from slot 15 down (LDA abs,Y / BNE / DEY DEY / BNE)
+  ldRun(a, I_IMM16 + (lastOcc >= 0 ? (15 - lastOcc) * 88 + 34 + I_BR_T : 16 * 88 - I_BR_T + I_BR_NT)   // 01C4-01CE: the topmost resident, from slot 15 down (LDA abs,Y / BNE / DEY DEY / BNE)
         + I_LDA_DP16 + 2 * (I_IMM16 + I_LDA_DP16) + I_LDA_DP16 + 18 + 3 * I_IMPL + I_IMPL + 18 + I_LDA_DP16);   // 01D0-01E8: STY $0C, the two staging pointers, the set's end index
   const uint8_t* set = CtAudioInstrSet(a, songId);
   int nset = 0, ntl = 0;
   for (int k = 0; k < 16 && set; k++) {
     unsigned id = (unsigned)(set[k * 2] | (set[k * 2 + 1] << 8));
-    ldRun(30 + I_BR_NT);                                        // 01EA LDA $C70E11,X / 01EE BEQ
-    if (!id) { ldRun(I_BR_T - I_BR_NT); break; }                // the list is zero-terminated
+    ldRun(a, 30 + I_BR_NT);                                        // 01EA LDA $C70E11,X / 01EE BEQ
+    if (!id) { ldRun(a, I_BR_T - I_BR_NT); break; }                // the list is zero-terminated
     SM16(m, FR_SOUND_SONG_INSTR + nset * 2, id); nset++;
-    ldRun(44 + 2 * 50 + I_LDA_DP16 + I_BR_NT);                  // 01F0 STA ($12) / INC $12 x2 / 01F6 LDY $0C / 01F8 BEQ
+    ldRun(a, 44 + 2 * 50 + I_LDA_DP16 + I_BR_NT);                  // 01F0 STA ($12) / INC $12 x2 / 01F6 LDY $0C / 01F8 BEQ
     int resident = 0;
-    for (int s = lastOcc; s >= 0; s--) { ldRun(34); if (M16(m, FR_SOUND_RESIDENT_INSTR + s * 2) == id) { resident = 1; ldRun(I_BR_T); break; } ldRun(I_BR_NT + 2 * I_IMPL + (s ? I_BR_T : I_BR_NT)); }   // 01FA CMP $1E1E,Y / BEQ / DEY DEY / BNE
-    if (!resident) { SM16(m, FR_SOUND_INSTR_TO_LOAD + ntl * 2, id); ntl++; ldRun(44 + 2 * 50); }   // only missing ones are loaded: 0203 STA ($14) / INC $14 x2
-    ldRun(2 * I_IMPL + I_LDA_DP16 + I_BR_T);                    // 0209 INX INX / CPX $0E / BNE ->01EA
+    for (int s = lastOcc; s >= 0; s--) { ldRun(a, 34); if (M16(m, FR_SOUND_RESIDENT_INSTR + s * 2) == id) { resident = 1; ldRun(a, I_BR_T); break; } ldRun(a, I_BR_NT + 2 * I_IMPL + (s ? I_BR_T : I_BR_NT)); }   // 01FA CMP $1E1E,Y / BEQ / DEY DEY / BNE
+    if (!resident) { SM16(m, FR_SOUND_INSTR_TO_LOAD + ntl * 2, id); ntl++; ldRun(a, 44 + 2 * 50); }   // only missing ones are loaded: 0203 STA ($14) / INC $14 x2
+    ldRun(a, 2 * I_IMPL + I_LDA_DP16 + I_BR_T);                    // 0209 INX INX / CPX $0E / BNE ->01EA
   }
-  ldRun(34 + (ntl ? I_BR_T + I_SEP + I_IMM16 : I_BR_NT + 18));  // 020F LDA $1F20 / BNE ->0217 (else JMP C7/037B)
+  ldRun(a, 34 + (ntl ? I_BR_T + I_SEP + I_IMM16 : I_BR_NT + 18));  // 020F LDA $1F20 / BNE ->0217 (else JMP C7/037B)
   if (ntl) {
     for (int s = 0; s < 16; s++) {                              // evict anything the song does not use
       unsigned id = M16(m, FR_SOUND_RESIDENT_INSTR + s * 2);
-      ldRun(I_LDA_DPX16 + I_BR_NT);                             // 021C LDA $20,X / 021E BEQ
-      if (!id) { ldRun(I_BR_T - I_BR_NT); break; }
-      int used = 0; ldRun(I_IMM16);                             // 0220 LDY #0000
-      for (int k = 0; k < 16; k++) { ldRun(34); if (M16(m, FR_SOUND_SONG_INSTR + k * 2) == id) { used = 1; ldRun(I_BR_T); break; } ldRun(I_BR_NT + 2 * I_IMPL + I_IMM16 + (k < 15 ? I_BR_T : I_BR_NT)); }   // 0223 CMP $1F00,Y / BEQ / INY INY / CPY / BNE (the ROM walks all 16 slots)
-      if (!used) { SM16(m, FR_SOUND_RESIDENT_INSTR + s * 2, 0); ldRun(I_LDA_DPX16); }   // 022F STZ $20,X: the id only; $1E40 keeps its length (the append or 0367 rewrites it)
-      ldRun(2 * I_IMPL + I_IMM16 + (s < 15 ? I_BR_T : I_BR_NT));   // 0231 INX INX / CPX #0020 / BNE
+      ldRun(a, I_LDA_DPX16 + I_BR_NT);                             // 021C LDA $20,X / 021E BEQ
+      if (!id) { ldRun(a, I_BR_T - I_BR_NT); break; }
+      int used = 0; ldRun(a, I_IMM16);                             // 0220 LDY #0000
+      for (int k = 0; k < 16; k++) { ldRun(a, 34); if (M16(m, FR_SOUND_SONG_INSTR + k * 2) == id) { used = 1; ldRun(a, I_BR_T); break; } ldRun(a, I_BR_NT + 2 * I_IMPL + I_IMM16 + (k < 15 ? I_BR_T : I_BR_NT)); }   // 0223 CMP $1F00,Y / BEQ / INY INY / CPY / BNE (the ROM walks all 16 slots)
+      if (!used) { SM16(m, FR_SOUND_RESIDENT_INSTR + s * 2, 0); ldRun(a, I_LDA_DPX16); }   // 022F STZ $20,X: the id only; $1E40 keeps its length (the append or 0367 rewrites it)
+      ldRun(a, 2 * I_IMPL + I_IMM16 + (s < 15 ? I_BR_T : I_BR_NT));   // 0231 INX INX / CPX #0020 / BNE
     }
     int firstFree = 0;
     while (firstFree < 16 && M16(m, FR_SOUND_RESIDENT_INSTR + firstFree * 2)) firstFree++;
-    ldRun(I_IMM16 + firstFree * (I_LDA_DPX16 + I_BR_NT + 2 * I_IMPL + I_IMM16 + I_BR_T) + (firstFree < 16 ? I_LDA_DPX16 + I_BR_T : 0) + I_LDA_DP16);   // 0238-0246: the first free slot, STX $0C
+    ldRun(a, I_IMM16 + firstFree * (I_LDA_DPX16 + I_BR_NT + 2 * I_IMPL + I_IMM16 + I_BR_T) + (firstFree < 16 ? I_LDA_DPX16 + I_BR_T : 0) + I_LDA_DP16);   // 0238-0246: the first free slot, STX $0C
     int lastOcc2 = -1;
     for (int s = 0; s < 16; s++) if (M16(m, FR_SOUND_RESIDENT_INSTR + s * 2)) lastOcc2 = s;
-    ldRun(I_IMM16 + (lastOcc2 >= 0 ? (15 - lastOcc2) * 88 + I_LDA_DPX16 + I_BR_T : 16 * 88 - I_BR_T + I_BR_NT) + I_LDA_DP16 + I_BR_NT);   // 0248-0255: the topmost resident from slot 15 down, CPX $0C / BNE
+    ldRun(a, I_IMM16 + (lastOcc2 >= 0 ? (15 - lastOcc2) * 88 + I_LDA_DPX16 + I_BR_T : 16 * 88 - I_BR_T + I_BR_NT) + I_LDA_DP16 + I_BR_NT);   // 0248-0255: the topmost resident from slot 15 down, CPX $0C / BNE
     if (firstFree != lastOcc2 + 1) {
       // $C7:0250: a hole below a live entry. The ROM compacts the heap through driver command $07
       // before appending; two songs in a row are enough to reach this (load $10 then $01).
@@ -1516,24 +943,24 @@ int CtAudioLoadSong(CtAudio* a, uint8_t* m, int songId, uint8_t cmd) {
       // The compaction moved every live entry down, so the append cursor is found again.
       firstFree = 0;
       while (firstFree < 16 && M16(m, FR_SOUND_RESIDENT_INSTR + firstFree * 2)) firstFree++;
-    } else ldRun(18);                                           // 0257 JMP C7/0326
+    } else ldRun(a, 18);                                           // 0257 JMP C7/0326
     // $C7:0326-$033F: the append prologue: SEP / STZ $0A / LDX #0000, the first slot whose low byte is 0 (`LDA $20,X` with
     // M=8 / BEQ / INX INX / CPX #0020 / BNE); none -> 0338 `LDA #00 / STA $1F,X / DEX / BNE` clears $1E20-$1E3F and X = 0.
-    SM8(m, 0x1E0A, 0);
+    SM8(m, FR_SOUND_SCRATCH_0A, 0);
     firstFree = 0;
     while (firstFree < 16 && M8(m, FR_SOUND_RESIDENT_INSTR + firstFree * 2)) firstFree++;
-    ldRun(I_SEP + I_LDA_DP + I_IMM16 + firstFree * (I_LDA_DPX + I_BR_NT + 2 * I_IMPL + I_IMM16 + I_BR_T));
-    if (firstFree < 16) ldRun(I_LDA_DPX + I_BR_T);
-    else { ldRun(I_BR_NT - I_BR_T + I_IMM8 + 0x20 * (I_LDA_DPX + I_IMPL + I_BR_T) - I_BR_T + I_BR_NT);
+    ldRun(a, I_SEP + I_LDA_DP + I_IMM16 + firstFree * (I_LDA_DPX + I_BR_NT + 2 * I_IMPL + I_IMM16 + I_BR_T));
+    if (firstFree < 16) ldRun(a, I_LDA_DPX + I_BR_T);
+    else { ldRun(a, I_BR_NT - I_BR_T + I_IMM8 + 0x20 * (I_LDA_DPX + I_IMPL + I_BR_T) - I_BR_T + I_BR_NT);
            for (int x = 0x20; x > 0; x--) SM8(m, FR_SOUND_RESIDENT_INSTR - 1 + x, 0);
            firstFree = 0; }
-    ldRun(I_IMM16);                                             // 033F LDY #0000
+    ldRun(a, I_IMM16);                                             // 033F LDY #0000
     int k = 0;
     for (; k < ntl; k++) {                                      // $C7:0342 append
       unsigned id = M16(m, FR_SOUND_INSTR_TO_LOAD + k * 2);
       int len = 0;
       const uint8_t* blk = CtAudioSampleBlock(a, (int)id, &len);
-      ldRun(I_SEP + I_ABSX_W16_X16 + I_BR_NT + I_LDA_DPX16 + 2 * I_LDA_DP16 + I_JSR);   // 0342 REP / LDA $1F20,Y / BEQ / STA $20,X / STX $1C / STY $1E / JSR C7/0655
+      ldRun(a, I_SEP + I_ABSX_W16_X16 + I_BR_NT + I_LDA_DPX16 + 2 * I_LDA_DP16 + I_JSR);   // 0342 REP / LDA $1F20,Y / BEQ / STA $20,X / STX $1C / STY $1E / JSR C7/0655
       if (!blk || firstFree >= 16) break;
       unsigned base = M16(m, FR_SOUND_INSTR_ARAM_START + firstFree * 2);
       SM16(m, FR_SOUND_RESIDENT_INSTR + firstFree * 2, id);
@@ -1542,16 +969,16 @@ int CtAudioLoadSong(CtAudio* a, uint8_t* m, int songId, uint8_t cmd) {
       sndCmdBlk(a, m, base, 0x03);
       sndStream(a, m, blk, len, SND_SAMPLE);
       firstFree++;
-      ldRun(2 * I_LDA_DP16 + 4 * I_IMPL + I_IMM16 + (k < 15 ? I_BR_T : I_BR_NT));   // 0352 LDX $1C / LDY $1E / INY INY INX INX / CPY #0020 / BNE ->0342
+      ldRun(a, 2 * I_LDA_DP16 + 4 * I_IMPL + I_IMM16 + (k < 15 ? I_BR_T : I_BR_NT));   // 0352 LDX $1C / LDY $1E / INY INY INX INX / CPY #0020 / BNE ->0342
     }
     if (k < 16) {                                               // 0342 REP / LDA $1F20,Y / BEQ ->0361: the list's zero entry
-      ldRun(I_SEP + I_ABSX_W16_X16 + I_BR_T + I_SEP + I_LDA_DPX16 + I_LDA_DP16);   // 0361 REP / LDA $60,X / STA $F6
+      ldRun(a, I_SEP + I_ABSX_W16_X16 + I_BR_T + I_SEP + I_LDA_DPX16 + I_LDA_DP16);   // 0361 REP / LDA $60,X / STA $F6
       for (int x = firstFree * 2; x < 0x20; x += 2) {           // 0367 LDA #0000 / STA $62,X / STA $40,X / INX INX / CPX #0020 / BNE
         SM16(m, FR_SOUND_INSTR_ARAM_START + 2 + x, 0); SM16(m, FR_SOUND_RESIDENT_LENGTH + x, 0);
-        ldRun(I_IMM16 + 2 * I_LDA_DPX16 + 2 * I_IMPL + I_IMM16 + (x + 2 < 0x20 ? I_BR_T : I_BR_NT));
+        ldRun(a, I_IMM16 + 2 * I_LDA_DPX16 + 2 * I_IMPL + I_IMM16 + (x + 2 < 0x20 ? I_BR_T : I_BR_NT));
       }
-    } else ldRun(I_BR_T);                                       // 035F BRA ->0375 (all sixteen loaded)
-    ldRun(I_SEP + I_IMM8 + I_LDA_DP);                           // 0375 SEP / LDA #E0 / STA $84
+    } else ldRun(a, I_BR_T);                                       // 035F BRA ->0375 (all sixteen loaded)
+    ldRun(a, I_SEP + I_IMM8 + I_LDA_DP);                           // 0375 SEP / LDA #E0 / STA $84
     SM16(m, FR_SOUND_ARAM_NEXT_FREE, M16(m, FR_SOUND_INSTR_ARAM_START + firstFree * 2));   // the heap high-water mark
   }
 
@@ -1560,31 +987,31 @@ int CtAudioLoadSong(CtAudio* a, uint8_t* m, int songId, uint8_t cmd) {
   // build), the resident search `LDY #0000 / CMP $1E20,Y / BEQ / INY INY / CPY #0040 / BNE` (32 words: the ids and the
   // lengths after them); found -> 039E the slot's start `$1E60,Y` and start + the loop offset `$C70BA4 + (id-1)*2`; not
   // found -> 0399 two zeros; both `STA ($12)` with the pointer stepped 4.
-  ldRun(I_SEP + I_IMM16 + I_LDA_DP16 + I_IMM16);
+  ldRun(a, I_SEP + I_IMM16 + I_LDA_DP16 + I_IMM16);
   { unsigned ptr = FR_SOUND_SAMPLE_DIR_STAGE;
     for (int x = 0; x < 0x20; x += 2) {
       unsigned id = M16(m, FR_SOUND_SONG_INSTR + x);
-      ldRun(I_ABSX_W16_X16);                                    // 0385 LDA $1F00,X
-      if (!id) { ldRun(I_BR_T); break; }                        // 0388 BEQ ->03C8
-      ldRun(I_BR_NT + I_IMM16);                                 // 038A LDY #0000
+      ldRun(a, I_ABSX_W16_X16);                                    // 0385 LDA $1F00,X
+      if (!id) { ldRun(a, I_BR_T); break; }                        // 0388 BEQ ->03C8
+      ldRun(a, I_BR_NT + I_IMM16);                                 // 038A LDY #0000
       int y = 0, found = 0;
       for (; y < 0x40; y += 2) {
-        ldRun(I_ABSX_W16_X16);                                  // 038D CMP $1E20,Y
-        if (M16(m, FR_SOUND_RESIDENT_INSTR + y) == id) { found = 1; ldRun(I_BR_T); break; }
-        ldRun(I_BR_NT + 2 * I_IMPL + I_IMM16 + (y + 2 < 0x40 ? I_BR_T : I_BR_NT));
+        ldRun(a, I_ABSX_W16_X16);                                  // 038D CMP $1E20,Y
+        if (M16(m, FR_SOUND_RESIDENT_INSTR + y) == id) { found = 1; ldRun(a, I_BR_T); break; }
+        ldRun(a, I_BR_NT + 2 * I_IMPL + I_IMM16 + (y + 2 < 0x40 ? I_BR_T : I_BR_NT));
       }
       if (found) {
         unsigned base = M16(m, FR_SOUND_INSTR_ARAM_START + y);
         unsigned loop = sndInstrWord(a, id, 0);
         SM16(m, ptr, base); SM16(m, ptr + 2, (base + loop) & 0xFFFF);
-        ldRun(I_PHX16 + 3 * I_IMPL + I_ABSX_W16_X16 + I_STA_DPI16 + 2 * I_INC_DP16 + I_IMPL + I_LONGX_ROM16 + I_STA_DPI16
+        ldRun(a, I_PHX16 + 3 * I_IMPL + I_ABSX_W16_X16 + I_STA_DPI16 + 2 * I_INC_DP16 + I_IMPL + I_LONGX_ROM16 + I_STA_DPI16
               + I_PLX16 + I_BR_T);                              // 039E PHX / DEC / ASL / TAX / LDA $1E60,Y / STA ($12) / INC $12 x2 / CLC / ADC / STA ($12) / PLX / BRA
       } else {
         SM16(m, ptr, 0); SM16(m, ptr + 2, 0);
-        ldRun(I_IMM16 + I_BR_T + 2 * I_STA_DPI16 + 2 * I_INC_DP16);   // 0399 LDA #0000 / BRA / 03B5 STA ($12) / INC $12 x2 / STA ($12)
+        ldRun(a, I_IMM16 + I_BR_T + 2 * I_STA_DPI16 + 2 * I_INC_DP16);   // 0399 LDA #0000 / BRA / 03B5 STA ($12) / INC $12 x2 / STA ($12)
       }
       ptr += 4;
-      ldRun(2 * I_INC_DP16 + 2 * I_IMPL + I_IMM16 + (x + 2 < 0x20 ? I_BR_T : I_BR_NT));   // 03BD INC $12 x2 / INX INX / CPX #0020 / BNE
+      ldRun(a, 2 * I_INC_DP16 + 2 * I_IMPL + I_IMM16 + (x + 2 < 0x20 ? I_BR_T : I_BR_NT));   // 03BD INC $12 x2 / INX INX / CPX #0020 / BNE
     }
   }
   sndHeadLit(a, m, 0x1E80, 0x02, I_SEP); sndStream2(a, m, m + FR_SOUND_SAMPLE_DIR_STAGE, 0x40);   // 03C8 SEP / the head / 03EC the stream
@@ -1611,19 +1038,19 @@ int CtAudioLoadSong(CtAudio* a, uint8_t* m, int songId, uint8_t cmd) {
   // ---- $C7:04A9-04BE: the first instrument's slot, doubled -> $FC ----
   // `LDA $1F00 / BNE` (M=8: the low byte; zero -> JMP C7/04C0), `LDX #0020`, `CMP $1E,X / BEQ / DEX DEX / BNE` from slot 15
   // down on the low bytes, then `DEX DEX / STX $FC`: the slot x 2, or $FFFE when nothing matched (X ran out at 0).
-  ldRun(I_ABSX_W8);                                             // 04A9 LDA $1F00 (abs, M=8: 26)
-  if (!M8(m, FR_SOUND_SONG_INSTR)) ldRun(I_BR_NT + 18);         // 04AE JMP C7/04C0
+  ldRun(a, I_ABSX_W8);                                             // 04A9 LDA $1F00 (abs, M=8: 26)
+  if (!M8(m, FR_SOUND_SONG_INSTR)) ldRun(a, I_BR_NT + 18);         // 04AE JMP C7/04C0
   else {
-    ldRun(I_BR_T + I_IMM16);                                    // 04AC BNE / 04B1 LDX #0020
+    ldRun(a, I_BR_T + I_IMM16);                                    // 04AC BNE / 04B1 LDX #0020
     int x = 0x20;
     for (;;) {
-      ldRun(I_LDA_DPX);                                         // 04B4 CMP $1E,X
-      if (M8(m, FR_SOUND_RESIDENT_INSTR - 2 + x) == M8(m, FR_SOUND_SONG_INSTR)) { ldRun(I_BR_T); break; }
-      x -= 2; ldRun(I_BR_NT + 2 * I_IMPL + (x ? I_BR_T : I_BR_NT));
+      ldRun(a, I_LDA_DPX);                                         // 04B4 CMP $1E,X
+      if (M8(m, FR_SOUND_RESIDENT_INSTR - 2 + x) == M8(m, FR_SOUND_SONG_INSTR)) { ldRun(a, I_BR_T); break; }
+      x -= 2; ldRun(a, I_BR_NT + 2 * I_IMPL + (x ? I_BR_T : I_BR_NT));
       if (!x) break;
     }
     x = (x - 2) & 0xFFFF;
-    ldRun(2 * I_IMPL + I_LDA_DP16);                             // 04BC DEX DEX / STX $FC
+    ldRun(a, 2 * I_IMPL + I_LDA_DP16);                             // 04BC DEX DEX / STX $FC
     SM16(m, FR_SOUND_FIRST_INSTR_SLOT, (unsigned)x);
   }
 
@@ -1631,13 +1058,13 @@ int CtAudioLoadSong(CtAudio* a, uint8_t* m, int songId, uint8_t cmd) {
   // SEP / LDA $10 / CLC / ADC #FF / LDA #00 / ROL (A = $10 != 0) / CMP $11 / BEQ ->04D4 | STA $10 / STA $11 / INC $F3;
   // 04D4 LDA $F3 / BEQ ->04DB | JSR C7/0922.
   { int mode = M8(m, FR_SOUND_DRIVER_MODE) ? 1 : 0;
-    ldRun(I_SEP + I_LDA_DP + 3 * I_IMPL + I_IMM8 + I_LDA_DP);
+    ldRun(a, I_SEP + I_LDA_DP + 3 * I_IMPL + I_IMM8 + I_LDA_DP);
     if (mode != (int)M8(m, FR_SOUND_MODE_LOADED)) { SM8(m, FR_SOUND_DRIVER_MODE, (unsigned)mode); SM8(m, FR_SOUND_MODE_LOADED, (unsigned)mode);
-                                      SM8(m, FR_SOUND_EFFECT_SET_STALE, M8(m, FR_SOUND_EFFECT_SET_STALE) + 1); ldRun(I_BR_NT + 2 * I_LDA_DP + I_INC_DP); }
-    else ldRun(I_BR_T);
-    ldRun(I_LDA_DP);
-    if (M8(m, FR_SOUND_EFFECT_SET_STALE)) { ldRun(I_BR_NT + I_JSR); sndSfxSet(a, m); }   // 04D8 JSR C7/0922 (it clears $F3 itself, 0991)
-    else ldRun(I_BR_T); }
+                                      SM8(m, FR_SOUND_EFFECT_SET_STALE, M8(m, FR_SOUND_EFFECT_SET_STALE) + 1); ldRun(a, I_BR_NT + 2 * I_LDA_DP + I_INC_DP); }
+    else ldRun(a, I_BR_T);
+    ldRun(a, I_LDA_DP);
+    if (M8(m, FR_SOUND_EFFECT_SET_STALE)) { ldRun(a, I_BR_NT + I_JSR); sndSfxSet(a, m); }   // 04D8 JSR C7/0922 (it clears $F3 itself, 0991)
+    else ldRun(a, I_BR_T); }
 
   // ---- $C7:04DB: the sequence -> ARAM $2000 ----
   // The head (04DB SEP, the literal $2000 / 03), then 04FF-0525: REP / LDA $05 / AND #00FF / STA $82 / ASL / CLC / ADC $82
@@ -1645,7 +1072,7 @@ int CtAudioLoadSong(CtAudio* a, uint8_t* m, int songId, uint8_t cmd) {
   // and the BPL loop in sndStream.
   { int n = 0; const uint8_t* seq = CtAudioSeqBlock(a, songId, &n);
     if (seq) { sndHeadLit(a, m, 0x2000, 0x03, I_SEP);
-               ldRun(I_SEP + I_LDA_DP16 + I_IMM16 + I_LDA_DP16 + 2 * I_IMPL + I_LDA_DP16 + I_IMPL + I_SEP
+               ldRun(a, I_SEP + I_LDA_DP16 + I_IMM16 + I_LDA_DP16 + 2 * I_IMPL + I_LDA_DP16 + I_IMPL + I_SEP
                      + 3 * (I_LONGX_ROM8 + I_LDA_DP) + I_LDA_DP16 + 2 * I_LDA_DP);
                sndStream(a, m, seq, n, SND_SEQ); } }
 
@@ -1654,15 +1081,15 @@ int CtAudioLoadSong(CtAudio* a, uint8_t* m, int songId, uint8_t cmd) {
     if (perc) sndPercBlock(a, m, perc); }
 
   // ---- $C7:0601: GO. Without this final $E0 the driver never starts playing. ----
-  sndMark("go", 0);
-  if (sndLoadTrace()) fprintf(stderr, "[loadtrace] GO, clock %.2f f (clk %lld, polls %ld, units %ld, cpu %lld)\n", (double)ld.clk / 357368.0, ld.clk, ld.polls, g_sndUnits, ld.dbgCpuAll);
-  ldRun(I_IMM8 + I_IMM16 + I_STA_BB); Wc(a, 1, 0xE0);           // 0601 LDA #E0 / 0603 LDX #0400 / 0606 STA $2141
-  ldRun(I_STA_BB); Wc(a, 0, 0xE0);                              // 0609 STA $2140
-  if (ld.active) ldPoll400(a, 0xE0);                            // 060C CMP $2140 / BEQ / DEX / BNE
+  sndMark(a, "go", 0);
+  if (sndLoadTrace()) fprintf(stderr, "[loadtrace] GO, clock %.2f f (clk %lld, polls %ld, units %ld, cpu %lld)\n", (double)a->c7.clk / 357368.0, a->c7.clk, a->c7.polls, g_sndUnits, a->c7.dbgCpuAll);
+  ldRun(a, I_IMM8 + I_IMM16 + I_STA_BB); Wc(a, 1, 0xE0);           // 0601 LDA #E0 / 0603 LDX #0400 / 0606 STA $2141
+  ldRun(a, I_STA_BB); Wc(a, 0, 0xE0);                              // 0609 STA $2140
+  if (a->c7.active) ldPoll400(a, 0xE0);                            // 060C CMP $2140 / BEQ / DEX / BNE
   else for (long c = 0; c < 0x400L * 16; c += ctStepCycles()) { if (R(a, 0) == 0xE0) break; step(a); }
-  ldRun(I_LDA_DP + I_JSR);                                      // 0614 STA $05 / 0616 JSR C7/0A12
+  ldRun(a, I_LDA_DP + I_JSR);                                      // 0614 STA $05 / 0616 JSR C7/0A12
   SM8(m, FR_SOUND_DRIVER_READY, 0xE0);                          // $0614: ready again
-  sndCull(m);                                                   // $0616: the cull's slot walk, priced as it walks
+  sndCull(a, m);                                                   // $0616: the cull's slot walk, priced as it walks
   SM8(m, BR_SOUND_CMD, 0);                                      // $0192
   return 1;
 }
@@ -1676,73 +1103,73 @@ int CtAudioLoadSong(CtAudio* a, uint8_t* m, int songId, uint8_t cmd) {
 int CtAudioColdBoot(CtAudio* a, long long* master, int* frames) {
   if (master) *master = 0; if (frames) *frames = 0;
   if (!a || (!a->rom && !a->snd)) return 0;
-  ldStart(2, 0);
-  g_tapePoll++;                                        // (the reset's upload is priced whole: it is on no tape)
-  ldRun(I_PHP + 28 + I_PHP + 2 * I_SEP + 3 * 28 + I_SEP + I_IMM8 + I_PHP + 26 + I_IMM16 + 28 + 34 + I_IMM16);  // 0038-004D prologue
+  ldStart(a, 2, 0);
+  a->c7.waiting++;                                        // (the reset's upload is priced whole: it is on no tape)
+  ldRun(a, I_PHP + 28 + I_PHP + 2 * I_SEP + 3 * 28 + I_SEP + I_IMM8 + I_PHP + 26 + I_IMM16 + 28 + 34 + I_IMM16);  // 0038-004D prologue
   int ok = 0;
   for (long i = 0; i < SPIN_LIMIT; i++) {
-    ldRun(I_IMM8); Wc(a, 1, 0xF0);                                   // 0050 LDA #F0 / 0052 STA $2141
-    ldRun(I_STA_BB + I_IMM8); Wc(a, 0, 0xFF);                         // 0055 LDA #FF / 0057 STA $2140
-    ldRun(I_STA_BB);
-    ldRun(3 * RA + 2 * BA);                                           // 005A CPX $2140 (16-bit: ports 0 and 1)
-    if (Rc(a, 0) == 0xAA && Rc(a, 1) == 0xBB) { ldRun(I_BR_NT); ok = 1; break; }
-    ldRun(I_BR_T);                                                    // 005D BNE ->0050
+    ldRun(a, I_IMM8); Wc(a, 1, 0xF0);                                   // 0050 LDA #F0 / 0052 STA $2141
+    ldRun(a, I_STA_BB + I_IMM8); Wc(a, 0, 0xFF);                         // 0055 LDA #FF / 0057 STA $2140
+    ldRun(a, I_STA_BB);
+    ldRun(a, 3 * RA + 2 * BA);                                           // 005A CPX $2140 (16-bit: ports 0 and 1)
+    if (Rc(a, 0) == 0xAA && Rc(a, 1) == 0xBB) { ldRun(a, I_BR_NT); ok = 1; break; }
+    ldRun(a, I_BR_T);                                                    // 005D BNE ->0050
   }
-  if (!ok) { ld.active = 0; return 0; }
+  if (!ok) { a->c7.active = 0; return 0; }
   uint8_t idx = 0;
-  ldRun(I_IMM16 + 30); Wc(a, 2, (uint8_t)(a->dst[0] & 0xFF));         // 005F LDX #0 / 0062 LDA $C7001C / STA $2142
-  ldRun(I_STA_BB + 30); Wc(a, 3, (uint8_t)(a->dst[0] >> 8));          // 0069 LDA $C7001D / STA $2143
-  ldRun(I_STA_BB + I_IMM8); Wc(a, 1, 0xCC);                           // 0070 LDA #CC / STA $2141
-  ldRun(I_STA_BB); Wc(a, 0, 0xCC);                                    // 0075 STA $2140
-  ldRun(I_STA_BB);
-  for (;;) { ldRun(I_CMP_BB); if (Rc(a, 0) == 0xCC) { ldRun(I_BR_NT); break; } ldRun(I_BR_T); ld.polls++; }   // 0078
+  ldRun(a, I_IMM16 + 30); Wc(a, 2, (uint8_t)(a->dst[0] & 0xFF));         // 005F LDX #0 / 0062 LDA $C7001C / STA $2142
+  ldRun(a, I_STA_BB + 30); Wc(a, 3, (uint8_t)(a->dst[0] >> 8));          // 0069 LDA $C7001D / STA $2143
+  ldRun(a, I_STA_BB + I_IMM8); Wc(a, 1, 0xCC);                           // 0070 LDA #CC / STA $2141
+  ldRun(a, I_STA_BB); Wc(a, 0, 0xCC);                                    // 0075 STA $2140
+  ldRun(a, I_STA_BB);
+  for (;;) { ldRun(a, I_CMP_BB); if (Rc(a, 0) == 0xCC) { ldRun(a, I_BR_NT); break; } ldRun(a, I_BR_T); a->c7.polls++; }   // 0078
   for (int b = 0; b < C7_NBLOCKS; b++) {
     const uint8_t* src = a->blk[b];
     // 007D LDA #00 / XBA / LDA $C70010,X / STA $12 / LDA $C70011,X / STA $13 / LDA #C7 / STA $14 / LDY #0 /
     // LDA [$12],Y / CLC / ADC #02 / STA $0C / INY / LDA [$12],Y / ADC #00 / STA $0D / INY
-    ldRun(I_IMM8 + I_XBA + 30 + I_LDA_DP + 30 + I_LDA_DP + I_IMM8 + I_LDA_DP + I_IMM16 + I_LDA_DPIY_ROM + I_IMPL +
+    ldRun(a, I_IMM8 + I_XBA + 30 + I_LDA_DP + 30 + I_LDA_DP + I_IMM8 + I_LDA_DP + I_IMM16 + I_LDA_DPIY_ROM + I_IMPL +
           I_IMM8 + I_LDA_DP + I_IMPL + I_LDA_DPIY_ROM + I_IMM8 + I_LDA_DP + I_IMPL);
     idx = 0;
     for (uint16_t y = 0; y < a->size[b]; y++) {
-      g_tapeAnyVal = (b == 0 && a->src[0] == 0);                      // (the container's block 0: its code zeroed)
-      ldRun(I_LDA_DPIY_ROM); Wc(a, 1, src[y]); g_tapeAnyVal = 0;     // 00A2 LDA [$12],Y / STA $2141
-      ldRun(I_STA_BB + I_XBA); Wc(a, 0, idx);                         // 00A7 XBA / STA $2140
-      ldRun(I_STA_BB);
-      for (;;) { ldRun(I_CMP_BB); if (Rc(a, 0) == idx) { ldRun(I_BR_NT); break; } ldRun(I_BR_T); ld.polls++; }   // 00AB
+      a->c7.unlike = b == 0 && a->src[0] == 0;                           // (the container's block 0: its code zeroed)
+      ldRun(a, I_LDA_DPIY_ROM); Wc(a, 1, src[y]); a->c7.unlike = 0;     // 00A2 LDA [$12],Y / STA $2141
+      ldRun(a, I_STA_BB + I_XBA); Wc(a, 0, idx);                         // 00A7 XBA / STA $2140
+      ldRun(a, I_STA_BB);
+      for (;;) { ldRun(a, I_CMP_BB); if (Rc(a, 0) == idx) { ldRun(a, I_BR_NT); break; } ldRun(a, I_BR_T); a->c7.polls++; }   // 00AB
       idx++;
-      ldRun(I_IMPL + I_XBA + I_IMPL + 2 * RA + 2 * WA + (y + 1 < a->size[b] ? I_BR_T : I_BR_NT));   // 00B0 INC/XBA/INY/CPY $0C/BNE
+      ldRun(a, I_IMPL + I_XBA + I_IMPL + 2 * RA + 2 * WA + (y + 1 < a->size[b] ? I_BR_T : I_BR_NT));   // 00B0 INC/XBA/INY/CPY $0C/BNE
     }
     idx = (uint8_t)(idx + 3);                                         // 00B7 XBA / INC A x3 / BNE / INC A
-    ldRun(I_XBA + 3 * I_IMPL + (idx ? I_BR_T : I_BR_NT + I_IMPL));
+    ldRun(a, I_XBA + 3 * I_IMPL + (idx ? I_BR_T : I_BR_NT + I_IMPL));
     if (idx == 0) idx = 1;
-    ldRun(2 * I_IMPL + I_IMM16 + (b == C7_NBLOCKS - 1 ? I_BR_T : I_BR_NT));   // 00BE INX INX / CPX #000C / BEQ
+    ldRun(a, 2 * I_IMPL + I_IMM16 + (b == C7_NBLOCKS - 1 ? I_BR_T : I_BR_NT));   // 00BE INX INX / CPX #000C / BEQ
     if (b == C7_NBLOCKS - 1) break;
-    ldRun(I_XBA + 30); Wc(a, 2, (uint8_t)(a->dst[b + 1] & 0xFF));     // 00C5 XBA / LDA $C7001C,X / STA $2142
-    ldRun(I_STA_BB + 30); Wc(a, 3, (uint8_t)(a->dst[b + 1] >> 8));    // 00CD / 00D1
-    ldRun(I_STA_BB + I_XBA); Wc(a, 1, idx);                           // 00D4 XBA / STA $2141
-    ldRun(I_STA_BB); Wc(a, 0, idx);                                   // 00D8 STA $2140
-    ldRun(I_STA_BB);
-    for (;;) { ldRun(I_CMP_BB); if (Rc(a, 0) == idx) { ldRun(I_BR_NT); break; } ldRun(I_BR_T); ld.polls++; }   // 00DB
-    ldRun(I_BR_T);                                                    // 00E0 BRA ->007D
+    ldRun(a, I_XBA + 30); Wc(a, 2, (uint8_t)(a->dst[b + 1] & 0xFF));     // 00C5 XBA / LDA $C7001C,X / STA $2142
+    ldRun(a, I_STA_BB + 30); Wc(a, 3, (uint8_t)(a->dst[b + 1] >> 8));    // 00CD / 00D1
+    ldRun(a, I_STA_BB + I_XBA); Wc(a, 1, idx);                           // 00D4 XBA / STA $2141
+    ldRun(a, I_STA_BB); Wc(a, 0, idx);                                   // 00D8 STA $2140
+    ldRun(a, I_STA_BB);
+    for (;;) { ldRun(a, I_CMP_BB); if (Rc(a, 0) == idx) { ldRun(a, I_BR_NT); break; } ldRun(a, I_BR_T); a->c7.polls++; }   // 00DB
+    ldRun(a, I_BR_T);                                                    // 00E0 BRA ->007D
   }
-  ldRun(I_XBA + I_IMM8); Wc(a, 3, (uint8_t)(a->dst[0] >> 8));          // 00E2 XBA / LDA #02 / STA $2143
-  ldRun(I_STA_BB + I_IMM8); Wc(a, 2, (uint8_t)(a->dst[0] & 0xFF));     // 00E8 LDA #00 / STA $2142
-  ldRun(I_STA_BB + I_IMM8); Wc(a, 1, 0x00);                           // 00ED LDA #00 / STA $2141
-  ldRun(I_STA_BB + I_XBA); Wc(a, 0, idx);                             // 00F2 XBA / STA $2140
-  ldRun(I_STA_BB);
-  for (;;) { ldRun(I_CMP_BB); if (Rc(a, 0) == idx) { ldRun(I_BR_NT); break; } ldRun(I_BR_T); ld.polls++; }   // 00F6
-  ldRun(I_XBA); Wc(a, 0, 0x00);                                       // 00FB XBA / STA $2140
-  ldRun(I_STA_BB + I_IMM16);                                          // 00FF LDX #0100
-  ldRun(0x100L * (3 * RA + IA + WA + I_IMPL) + 0xFFL * I_BR_T + I_BR_NT);   // 0102 STA $1DFF,X / DEX / BNE, 256 times
-  ldRun(I_SEP + 5 * RA + I_IMPL + 3 * RA + 3 * I_LDA_DP16);           // 0108 REP / LDA $C740B4 / CLC / ADC #4700 / STA x3
-  ldRun(I_IMM16 + 0x800L * I_IMPL + 0x7FFL * I_BR_T + I_BR_NT);       // 0118 LDX #0800 / DEX / BNE: the delay loop
-  ldRun(I_SEP + 2 * (I_IMM8 + I_LDA_DP) + I_IMM8 + I_LDA_DP + 3 * I_IMPL + I_IMM8 + I_IMPL + I_IMPL + I_IMM8 +
+  ldRun(a, I_XBA + I_IMM8); Wc(a, 3, (uint8_t)(a->dst[0] >> 8));          // 00E2 XBA / LDA #02 / STA $2143
+  ldRun(a, I_STA_BB + I_IMM8); Wc(a, 2, (uint8_t)(a->dst[0] & 0xFF));     // 00E8 LDA #00 / STA $2142
+  ldRun(a, I_STA_BB + I_IMM8); Wc(a, 1, 0x00);                           // 00ED LDA #00 / STA $2141
+  ldRun(a, I_STA_BB + I_XBA); Wc(a, 0, idx);                             // 00F2 XBA / STA $2140
+  ldRun(a, I_STA_BB);
+  for (;;) { ldRun(a, I_CMP_BB); if (Rc(a, 0) == idx) { ldRun(a, I_BR_NT); break; } ldRun(a, I_BR_T); a->c7.polls++; }   // 00F6
+  ldRun(a, I_XBA); Wc(a, 0, 0x00);                                       // 00FB XBA / STA $2140
+  ldRun(a, I_STA_BB + I_IMM16);                                          // 00FF LDX #0100
+  ldRun(a, 0x100L * (3 * RA + IA + WA + I_IMPL) + 0xFFL * I_BR_T + I_BR_NT);   // 0102 STA $1DFF,X / DEX / BNE, 256 times
+  ldRun(a, I_SEP + 5 * RA + I_IMPL + 3 * RA + 3 * I_LDA_DP16);           // 0108 REP / LDA $C740B4 / CLC / ADC #4700 / STA x3
+  ldRun(a, I_IMM16 + 0x800L * I_IMPL + 0x7FFL * I_BR_T + I_BR_NT);       // 0118 LDX #0800 / DEX / BNE: the delay loop
+  ldRun(a, I_SEP + 2 * (I_IMM8 + I_LDA_DP) + I_IMM8 + I_LDA_DP + 3 * I_IMPL + I_IMM8 + I_IMPL + I_IMPL + I_IMM8 +
         I_LDA_DP + I_LDA_DP + I_IMM8 + I_LDA_DP + 18);                // 011E-013D ... JMP C7/0192
-  ldRun(296);                                                         // $0192-$01A0: the epilogue and the RTL
+  ldRun(a, 296);                                                         // $0192-$01A0: the epilogue and the RTL
   ldCatch(a);
-  a->lastMaster = ld.clk; a->lastCode = ld.clk - ld.clk0; a->lastFrames = ld.nmis; a->lastEndLine = ld.vPos; a->lastPolls = ld.polls;
-  ld.active = 0;
-  a->cycleCarry -= (double)ld.ran;                                    // the SPC time it already ran
+  a->lastMaster = a->c7.clk; a->lastCode = a->c7.clk - a->c7.clk0; a->lastFrames = a->c7.nmis; a->lastEndLine = a->c7.vPos; a->lastPolls = a->c7.polls;
+  a->c7.active = 0;
+  a->cycleCarry -= (double)a->c7.ran;                                    // the SPC time it already ran
   a->ready = 1;
   if (master) *master = a->lastMaster; if (frames) *frames = a->lastFrames;
   return 1;
@@ -1969,18 +1396,18 @@ int CtAudioPost(CtAudio* a, uint8_t p0, uint8_t p1, uint8_t p2, uint8_t p3) {
   if (!a || !a->ready) return 0;
   // $C7:061C, in the ROM's order: high port first, $2140 last ($2140 is
   // the one the driver polls, so it is written after its operands).
-  if (!ld.active) { W(a, 3, p3); W(a, 2, p2); W(a, 1, p1); W(a, 0, p0); return 1; }
+  if (!a->c7.active) { W(a, 3, p3); W(a, 2, p2); W(a, 1, p1); W(a, 0, p0); return 1; }
   // Clocked: C7/061C's loop: the four stores, up to $400 polls for the echo of $2140, and again while
   // $1E00 is non-zero. Bounded here; the ROM's is not.
   for (int tries = 0; tries < 64; tries++) {
-    ldRun(I_SEP + I_LDA_DP + I_STA_BB); Wc(a, 3, p3);         // 061C SEP #20 / 061E LDA $03 / 0620 STA $2143
-    ldRun(I_LDA_DP + I_STA_BB); Wc(a, 2, p2);                 // 0623 / 0625
-    ldRun(I_LDA_DP + I_STA_BB); Wc(a, 1, p1);                 // 0628 / 062A
-    ldRun(I_LDA_DP + I_IMM16 + I_STA_BB); Wc(a, 0, p0);       // 062D LDA $00 / 062F LDX #0400 / 0632 STA $2140
+    ldRun(a, I_SEP + I_LDA_DP + I_STA_BB); Wc(a, 3, p3);         // 061C SEP #20 / 061E LDA $03 / 0620 STA $2143
+    ldRun(a, I_LDA_DP + I_STA_BB); Wc(a, 2, p2);                 // 0623 / 0625
+    ldRun(a, I_LDA_DP + I_STA_BB); Wc(a, 1, p1);                 // 0628 / 062A
+    ldRun(a, I_LDA_DP + I_IMM16 + I_STA_BB); Wc(a, 0, p0);       // 062D LDA $00 / 062F LDX #0400 / 0632 STA $2140
     if (ldPoll400(a, p0)) break;                              // 0635 CMP $2140 / 0638 BEQ ->0643
-    ldRun(I_LDA_DP + I_BR_NT + I_BR_T);                       // 063D LDA $00 / 063F BEQ / 0641 BRA ->061C
+    ldRun(a, I_LDA_DP + I_BR_NT + I_BR_T);                       // 063D LDA $00 / 063F BEQ / 0641 BRA ->061C
   }
-  ldRun(80);                                                  // 0643 CMP #FC ... the short tail
+  ldRun(a, 80);                                                  // 0643 CMP #FC ... the short tail
   return 1;
 }
 
@@ -1993,9 +1420,9 @@ int g_ctAudioTraceFrame = 0;
 // one, so the cut is not heard as a click. Where the old song had ended there is nothing to add.
 // Returns 1 when that applied.
 static int instantJsl(CtAudio* a, unsigned fifoAt) {
-  if (!a->instant || ld.nmis <= 0) return 0;
+  if (!a->instant || a->c7.nmis <= 0) return 0;
   if (a->fifoLen > fifoAt) { a->seam = a->fifoLen - fifoAt < CT_SEAM ? a->fifoLen - fifoAt : CT_SEAM; a->fifoLen = fifoAt; }
-  a->cycleCarry -= (double)ld.clk0 * LD_APU_PER_MASTER;
+  a->cycleCarry -= (double)a->c7.clk0 * LD_APU_PER_MASTER;
   return 1;
 }
 // ...but command $70 changes the effects' set under a song that goes on (the demo's fights: C0/1BDF, C0/1C89): dropping
@@ -2101,7 +1528,7 @@ int CtAudioService(CtAudio* a, uint8_t* mem7E) {
     if (pt && (mem7E[FR_SOUND_DRIVER_READY] & 0x80) && mem7E[BR_SOUND_CMD]) fprintf(stderr, "porttrace JSL cmd=%02X %02X mode=%d rule=%d off=%d nmioff=%d\n", mem7E[BR_SOUND_CMD], mem7E[BR_SOUND_CMD + 1],
                                                     a->engineMode, CtAudioRuleOn(), a->ruleOff, a->ruleNmiOff); }
   if (!ldStartRule(a))                                 // (the rule: from where the SPC and the CPU's last wait stand)
-    ldStart(a->engineMode, a->postLine);               // the JSL begins: the clock runs until the RTL
+    ldStart(a, a->engineMode, a->postLine);               // the JSL begins: the clock runs until the RTL
   fifoAt = a->fifoLen;                                 // (the output up to the post: the instant mod keeps it)
   uint8_t cmd = mem7E[BR_SOUND_CMD];
   // The dispatch's cost, by the command's path (disasm/notes/patches/c7_dispatch_preamble_listing.diff): the JSL 54 (the
@@ -2110,7 +1537,7 @@ int CtAudioService(CtAudio* a, uint8_t* mem7E) {
   // `BMI ->017A` (>= $80: `JMP C7/061C`) / `CMP #10 / BCC ->0192` / `CMP #18 / BCS ->0176` / C7/0169-0173 the $0AD9 table
   // (AND ASL XBA LDA PHA XBA PHA PLX `JMP ($0AD9,X)`) | C7/0176 `CMP #30 / BCS / JMP 061C` | 017D `CMP #40 / BCS / JMP
   // 071D` | 0184 `CMP #70 / BNE / JMP 08E3` | 018B `CMP #71 / BNE / JMP 0755`.
-  ldRun((ld.ifast ? 0 : 54) + 18 + 362 + sndDispatchCost(mem7E[FR_SOUND_DRIVER_READY] & 0x80, cmd));
+  ldRun(a, (a->c7.ifast ? 0 : 54) + 18 + 362 + sndDispatchCost(mem7E[FR_SOUND_DRIVER_READY] & 0x80, cmd));
   // $30-$3F, C7/071D: `REP #20 / AND #000F / ASL / ASL / TAX / LDA $C70A9A,X / STA $02 / LDA $C70A98,X / STA $00 /
   // JMP $0155` -- the four mailbox bytes come from the 16 x 4 table at C7:0A98 and the dispatch runs again from its
   // `SEP #20` (C7/0155). (Every entry of this ROM's table is `10 nn FF FF`: song nn, audio_commands.md sec. 3.)
@@ -2118,7 +1545,7 @@ int CtAudioService(CtAudio* a, uint8_t* mem7E) {
     const uint8_t* t = a->rom + ROM_SND_COMMAND_MACROS + (cmd & 0x0F) * 4;
     mem7E[BR_SOUND_CMD] = t[0]; mem7E[BR_SOUND_CMD + 1] = t[1]; mem7E[BR_SOUND_CMD + 2] = t[2]; mem7E[BR_SOUND_CMD + 3] = t[3];
     cmd = mem7E[BR_SOUND_CMD];
-    ldRun(I_SEP + I_IMM16 + 2 * I_IMPL + I_IMPL + I_LONGX_ROM16 + I_LDA_DP16 + I_LONGX_ROM16 + I_LDA_DP16 + 18
+    ldRun(a, I_SEP + I_IMM16 + 2 * I_IMPL + I_IMPL + I_LONGX_ROM16 + I_LDA_DP16 + I_LONGX_ROM16 + I_LDA_DP16 + 18
           + I_SEP + sndDispatchCost(1, cmd));
   }
   const int holds = (mem7E[FR_SOUND_DRIVER_READY] & 0x80) && instantHolds(a, cmd);
@@ -2148,46 +1575,33 @@ int CtAudioService(CtAudio* a, uint8_t* mem7E) {
   else if (cmd == 0x71)        rc = -1;                // $018B -> $C7:0755: not ported
   else                         rc = 0;                 // falls to $0192
   mem7E[BR_SOUND_CMD] = 0x00;                          // $C7:0192: STZ $1E00 on every exit
-  // (The tape's clock prices it as well: no store follows the common exit, so the tape holds none of its time, and it
-  // is C7's own -- real under the rule. Free, a JSL whose last poll ended just short of a vblank returned before it where
-  // the cartridge's RTL is past it: leg 121's `70 01` at f24339, its driver's answer at line 225 h 1 and the RTL at h 400
-  // on the cartridge, 110 master cycles BEFORE the vblank on the tape's clock -- the fight's stager a frame early.)
-  tapeOwedRun();                                       // (...and so is what ran since the last store)
-  { const int tailPriced = 1;                          // (the tape's mode: priced as a poll's time is)
-    g_tapePoll += tailPriced;
-    ldRun(I_SEP + I_LDA_DP + 2 * I_SEP + 3 * I_PLX16 + I_PLP + I_PLX16 + I_PLP + 42);   // $0192 SEP / STZ $00 / REP / REP / PLY PLX PLA (16) / PLP / PLD / PLB / RTL = 304
-    g_tapePoll -= tailPriced; }
+  // (The exit's own code is real time whatever the clock: a call whose last poll ended just short of a vblank returns past it.)
+  if (a->tape) a->tape->last(a);
+  a->c7.waiting++;
+  ldRun(a, I_SEP + I_LDA_DP + 2 * I_SEP + 3 * I_PLX16 + I_PLP + I_PLX16 + I_PLP + 42);   // $0192 SEP / STZ $00 / REP / REP / PLY PLX PLA (16) / PLP / PLD / PLB / RTL = 304
+  a->c7.waiting--;
   ldCatch(a);                                          // the SPC is level with the CPU at the RTL
   if (holds) instantHold(a, 0);
   if (a->spc == SPC_BOTH) SndRefCompareRam(a->ref);
-  a->lastMaster = ld.clk; a->lastCode = ld.clk - ld.clk0; a->lastFrames = ld.nmis; a->lastEndLine = ld.vPos; a->lastPolls = ld.polls;
-  if (ldTrace() && ld.polls) { fprintf(stderr, "[ldtrace] polls per token:"); for (int k = 0; k <= 64; k++) if (ldHist[k]) fprintf(stderr, " %d:%ld", k, ldHist[k]);
-    fprintf(stderr, "  | %lld master, %d NMIs, line %d\n", ld.clk, ld.nmis, ld.vPos); memset(ldHist, 0, sizeof ldHist); }
+  a->lastMaster = a->c7.clk; a->lastCode = a->c7.clk - a->c7.clk0; a->lastFrames = a->c7.nmis; a->lastEndLine = a->c7.vPos; a->lastPolls = a->c7.polls;
+  if (ldTrace() && a->c7.polls) { fprintf(stderr, "[ldtrace] polls per token:"); for (int k = 0; k <= 64; k++) if (a->c7.hist[k]) fprintf(stderr, " %d:%ld", k, a->c7.hist[k]);
+    fprintf(stderr, "  | %lld master, %d NMIs, line %d\n", a->c7.clk, a->c7.nmis, a->c7.vPos); }
   // CT_AUDIO_RULETRACE=1: every JSL under the rule's clock: the command, where it began, the SPC time it took and the
   // frame boundaries it crossed (the oracle's side: PEEK_APUTRACE=<from>:<to> with PEEK_WRITEWATCH=1E00:4).
-  if (ld.ifast && getenv("CT_AUDIO_RULETRACE"))
+  if (a->c7.ifast && getenv("CT_AUDIO_RULETRACE"))
     fprintf(stderr, "[ruleaudio] cmd=%02X %02X %02X %02X from %ld master past the vblank (asked %ld): %lld master, %d NMI(s) "
                     "crossed, returns on line %d h %d, %ld polls\n", cmd, mem7E[BR_SOUND_CMD + 1], mem7E[BR_SOUND_CMD + 2], mem7E[BR_SOUND_CMD + 3], a->lastRuleStart, a->rulePostAt,
-            ld.clk, ld.nmis, ld.vPos, ld.hPos, ld.polls);
-  if (tapeOn() && getenv("CT_APUTAPE_TRACE") && ld.nmis > 0)
-    fprintf(stderr, "aputape: f%d JSL cmd=%02X clk %lld master (%d NMIs), SPC ran %ld APU = %.0f master; waited %lld, credited %lld\n", g_ctAudioTraceFrame, cmd,
-            ld.clk - ld.clk0, ld.nmis, (long)ld.ran, (double)ld.ran / LD_APU_PER_MASTER, g_tapeWaited, g_tapeCredited);
-  g_tapeWaited = g_tapeCredited = 0;
-  if (g_tapeAlignNmis || g_tapeAlignMaster) {                      // (the tape's alignment wait: not the JSL's)
-    a->lastFrames -= g_tapeAlignNmis; if (a->lastFrames < 0) a->lastFrames = 0;
-    a->lastCode -= g_tapeAlignMaster; if (a->lastCode < 0) a->lastCode = 0; }
+            a->c7.clk, a->c7.nmis, a->c7.vPos, a->c7.hPos, a->c7.polls);
+  if (a->tape) a->tape->over(a, cmd);
   // CT_COSTBIAS=snd:<n> (a measurement switch, ROADMAP D6): a transfer that cost frames costs n more.
   { const char* e = getenv("CT_COSTBIAS"); int d = 0;
     if (e && a->lastFrames > 0 && sscanf(e, "snd:%d", &d) == 1 && d) { int was = a->lastFrames; a->lastFrames += d; if (a->lastFrames < 1) a->lastFrames = 1;
              printf("costbias: snd f%d %d -> %d\n", g_ctAudioTraceFrame, was, a->lastFrames); } }
-  if (g_tapeWatch && g_tapeJslStored && ld.nmis > 0)
-    fprintf(stderr, "aputape: f%d watch JSL cmd=%02X ends with lead %d APU (%d NMIs)\n", g_ctAudioTraceFrame, cmd, g_tapeLast, ld.nmis);
-  g_tapeJslStored = 0; g_tapeAlignNmis = 0; g_tapeAlignMaster = 0;
-  ld.active = 0; ld.ifast = 0;
+  a->c7.active = 0; a->c7.ifast = 0;
   // The caller freezes for lastFrames; debit the SPC time this JSL ran from CtAudioFrame's budget so
   // the SPC is not advanced twice, here and once per frozen frame.
-  if (holds) a->cycleCarry -= (double)ld.ran - (double)(SndMachineHeld(a->mach) - held0);
-  else if (!instantJsl(a, fifoAt)) a->cycleCarry -= (double)ld.ran;
+  if (holds) a->cycleCarry -= (double)a->c7.ran - (double)(SndMachineHeld(a->mach) - held0);
+  else if (!instantJsl(a, fifoAt)) a->cycleCarry -= (double)a->c7.ran;
   return rc;
 }
 // $7E:5AAA `LDA $2143 / AND #$0F / BEQ ->5AAA`: the title setup's wait, after the song load's JSL has
@@ -2198,19 +1612,19 @@ int CtAudioWaitReplyNibble(CtAudio* a, int* frames) {
   if (frames) *frames = 0;
   if (!a || !a->ready) return 0;
   unsigned fifoAt = a->fifoLen;
-  ldStart(a->engineMode, a->postLine);
+  ldStart(a, a->engineMode, a->postLine);
   int got = 0;
-  g_tapePoll++;
+  a->c7.waiting++;
   for (long i = 0; i < SPIN_LIMIT; i++) {
-    ldRun(I_LDA_BB + I_IMM8);                          // 5AAA LDA $2143 / 5AAD AND #$0F
-    if (Rc(a, 3) & 0x0F) { ldRun(I_BR_NT); got = 1; break; }
-    ldRun(I_BR_T);                                     // 5AAF BEQ ->5AAA
+    ldRun(a, I_LDA_BB + I_IMM8);                          // 5AAA LDA $2143 / 5AAD AND #$0F
+    if (Rc(a, 3) & 0x0F) { ldRun(a, I_BR_NT); got = 1; break; }
+    ldRun(a, I_BR_T);                                     // 5AAF BEQ ->5AAA
   }
-  g_tapePoll--;
+  a->c7.waiting--;
   ldCatch(a);
-  a->lastMaster = ld.clk; a->lastCode = ld.clk - ld.clk0; a->lastFrames = ld.nmis; a->lastEndLine = ld.vPos; a->lastPolls = ld.polls;
-  ld.active = 0;
-  if (!instantJsl(a, fifoAt)) a->cycleCarry -= (double)ld.ran;        // the SPC time this spin already ran
+  a->lastMaster = a->c7.clk; a->lastCode = a->c7.clk - a->c7.clk0; a->lastFrames = a->c7.nmis; a->lastEndLine = a->c7.vPos; a->lastPolls = a->c7.polls;
+  a->c7.active = 0;
+  if (!instantJsl(a, fifoAt)) a->cycleCarry -= (double)a->c7.ran;        // the SPC time this spin already ran
   if (frames) *frames = a->lastFrames;
   return got;
 }
@@ -2291,49 +1705,6 @@ int CtAudioLoadState(CtAudio* a, const char* path) {
   return ok;
 }
 void CtAudioSetEngineMode(CtAudio* a, int mode) { if (a) a->engineMode = (mode >= 0 && mode <= 2) ? mode : 0; }   // 2 = the loader's quiet background
-void CtAudioSetPostLine(CtAudio* a, int vPos)   { if (a) a->postLine = vPos; }
-void CtAudioSetRulePost(CtAudio* a, long postAt, long nmiWait) { if (a) { a->rulePostAt = postAt; a->ruleNmiWait = nmiWait; } }
-void CtAudioSetRuleNmiOff(CtAudio* a, int off) { if (a) a->ruleNmiOff = off ? 1 : 0; }
-void CtAudioSetRuleOff(CtAudio* a, int off) { if (a) a->ruleOff = off ? 1 : 0; }
-void CtAudioSetRuleHdma(CtAudio* a, const uint8_t* wram128, int prog, int on, int nmiOn, int cutLine) {
-  if (!a) return;
-  memset(&a->hdma, 0, sizeof a->hdma);
-  a->hdma.prog = wram128 ? prog : 0; a->hdma.wram = wram128; a->hdma.on = on; a->hdma.nmiOn = nmiOn;
-  a->hdma.cutLine = (cutLine >= 0 && cutLine < LD_LINES_PER_FRAME) ? cutLine : -1;
-}
-// The field's mean HDMA (LD_BG[0]: 14,310 master a frame) is the six-channel program's -- 12,664 by the channels' rules
-// (ldHdmaInit / ldHdmaLine less their alignments) and the alignments' mean. A room with other channels live spends its
-// own figure: the mean plus what its program costs over that one, a frame (leg 84's Gate room: 21,300 on the cartridge).
-#define LD_FIELD_PROGRAM 12664L
-long CtAudioFieldHdmaOver(const CtAudio* a, const uint8_t* wram128) {
-  if (!a || !wram128) return 0;
-  LdHdma h; memset(&h, 0, sizeof h); h.prog = 1; h.wram = wram128; h.on = 1; h.cutLine = -1;
-  long c = ldHdmaInit(&h, a), det = c ? c - LD_HDMA_SYNC : 0;
-  for (int v = 0; v < 225; v++) { c = ldHdmaLine(&h); if (c) det += c - LD_HDMA_SYNC; }
-  return det ? det - LD_FIELD_PROGRAM : 0;               // (no channel enabled: the mean stands, as it did)
-}
-void CtAudioSetRuleHdmaOver(CtAudio* a, long over) { if (a) a->hdmaOver = over; }
-void CtAudioSetRuleHdmaStage(CtAudio* a, const uint8_t* wram128, uint8_t hdmaen, const uint8_t dmap[8],
-                              const uint16_t adr[8], const uint8_t bank[8]) {
-  if (!a) return;
-  memset(&a->hdma, 0, sizeof a->hdma);
-  if (!wram128) return;
-  a->hdma.prog = 2; a->hdma.wram = wram128; a->hdma.on = 1; a->hdma.cutLine = -1;
-  a->hdma.stEn = hdmaen;
-  for (int i = 0; i < 8; i++) { a->hdma.stDmap[i] = dmap[i]; a->hdma.stAdr[i] = adr[i]; a->hdma.stBank[i] = bank[i]; }
-}
-void CtAudioSetRuleIrq(CtAudio* a, int line) { if (a) a->ruleIrqLine = (line >= 0 && line < LD_LINES_PER_FRAME) ? line : -1; }
-long CtAudioRulePadWait(void) { return LD_PAD_WAIT; }
-// The master cycles from the start of vblank (line 225, h 0) to line `line` (h 0) of the next picture: where a NMI's
-// raster wait CD/3B82 for that line releases the CPU (the rule's post position after a battle NMI's line wait).
-long CtAudioRuleLineAt(int line) { return (long)(LD_LINES_PER_FRAME - 225 + line) * LD_MASTER_PER_LINE; }
-long long CtAudioLastPostCode(const CtAudio* a) { return a ? a->lastCode : 0; }
-long long CtAudioLastPostRaster(const CtAudio* a, int* frames, int* endLine, long* polls) {
-  if (!a) return 0;
-  if (frames) *frames = a->lastFrames; if (endLine) *endLine = a->lastEndLine; if (polls) *polls = a->lastPolls;
-  return a->lastMaster;
-}
-
 void CtAudioSeedMailboxPage(const CtAudio* a, uint8_t* mem7E) {
   if (!a || !mem7E) return;
   uint8_t* m = mem7E;
@@ -2343,8 +1714,8 @@ void CtAudioSeedMailboxPage(const CtAudio* a, uint8_t* mem7E) {
   m[FR_SOUND_INSTR_ARAM_START] = (uint8_t)(endB2 & 0xFF); m[FR_SOUND_INSTR_ARAM_START + 1] = (uint8_t)(endB2 >> 8);
   m[FR_SOUND_ARAM_NEXT_FREE] = (uint8_t)(endB2 & 0xFF); m[FR_SOUND_ARAM_NEXT_FREE + 1] = (uint8_t)(endB2 >> 8);
   m[FR_SOUND_ARAM_BASE] = (uint8_t)(endB2 & 0xFF); m[FR_SOUND_ARAM_BASE + 1] = (uint8_t)(endB2 >> 8);
-  m[0x1EFA] = 0x00; m[0x1EFB] = 0xC7;                  // consumers not derived (sec. 8 gap 3)
-  m[FR_SOUND_ECHO_DELAY] = 0x05; m[0x1EF1] = 0x00;
+  SM16(m, FR_SOUND_BOOT_WORD, 0xC700);                 // (who reads it is not known: sec. 8 gap 3)
+  SM16(m, FR_SOUND_ECHO_DELAY, 5);
   m[FR_SOUND_ECHO_START_PAGE] = (uint8_t)(0xF1 - m[FR_SOUND_ECHO_DELAY] * 8);   // ESA page = $F1 - EDL*8 (0xC9 for EDL 5)
   m[FR_SOUND_DRIVER_READY] = 0xE0;                                    // bit7 = the driver-present latch
   m[BR_SOUND_CMD] = 0x00;
@@ -2353,7 +1724,7 @@ void CtAudioSeedMailboxPage(const CtAudio* a, uint8_t* mem7E) {
 const uint8_t* CtAudioAram(const CtAudio* a) { return !a ? NULL : machineRuns(a) ? a->mach->d.m : SndRefRam(a->ref); }
 struct Apu* CtAudioApu(CtAudio* a) { return a && a->ref ? SndRefApu(a->ref) : NULL; }
 struct SndMachine* CtAudioMachine(CtAudio* a) { return a ? a->mach : NULL; }
-void CtAudioPortWrite(CtAudio* a, int k, uint8_t v) { if (a) { if (tapeOn()) tapeHold(a, k & 3, v); W(a, k & 3, v); } }
+void CtAudioPortWrite(CtAudio* a, int k, uint8_t v) { if (a) { if (a->tape) a->tape->store(a, k & 3, v); W(a, k & 3, v); } }
 int CtAudioRunCycles(CtAudio* a, int cycles) { return a ? apuRun(a, cycles) : 0; }
 // CtAudioFrameOrigin: the frame grid starts `master` cycles before this point, so the next slices run that much less
 // SPC (none is run here).

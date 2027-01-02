@@ -578,6 +578,7 @@ void fieldAudioOpen(FieldMain* fm) {
       // them -- the ROM is then not read for the sound; CT_AUDIO_FROM_ROM=1 takes them from the ROM (the comparison)
       fm->sound.spc = fm->powerOn ? CtAudioInitPowerOn(arom, arl, getenv("CT_AUDIO_FROM_ROM") ? NULL : &fm->assets)
                       : CtAudioInitWith(arom, arl, getenv("CT_AUDIO_FROM_ROM") ? NULL : &fm->assets);
+      if (getenv("CT_APUTAPE")) CtAudioPlayTape(fm->sound.spc);
       if (fm->sound.spc && fm->sound.ruleSeeded) fieldSeedStateSound(fm->sound.spc);   // (the rule: the image's own SPC)
       if (fm->sound.spc && CtAudioRuleOn() && !g_ruleAudio) CtAudioSetRuleOff(fm->sound.spc, 1);   // (the rule: not this SPC)
       // --loadstate with the snapshot's SPC beside it (`<state>.apu`, written by F5): the restored WRAM already holds the
