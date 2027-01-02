@@ -8,7 +8,10 @@
 #include "battle_oam_check.h"
 #include "fight_list.h"
 #include "objslot.h"
+#include "bank7f_ram.h"
+#include "menu_ram.h"     // MR_FIELD_BLOCK, for FIELD_COPY
 #include "field_ram.h"
+#include "field_vm.h"
 #include "battle_core_priv.h"
 void CtHdmaTableBuild(uint8_t* wram128);   // ct_vm.c: `JSL FD/C2C1`, the field's HDMA table builder
 
@@ -190,30 +193,34 @@ void battleNmiHead(CtBattleHost* h) {
 // field's layer scroll"): D1/E7E3 `JSL CD/0C89` -> `BRL C0/2C41` on C0/0918's copy of the field's $0920-$1DFF at
 // $7F:2000; $7F:3415 bit 1 = BG2 drifts, bit 2 = BG3, each axis a 4.4 speed onto the 16-bit position and the battle's
 // scroll word $2C74/$2C76 (BG2) or $2C78/$2C7A (BG3). Only BG2's X has the `BEQ` that skips a zero fraction (2C70).
-static void battleFieldScrollAxis(uint8_t* f, uint8_t* s, int acc, int pos, int out) {
-  uint8_t a = f[acc];
-  int p = f[pos] | (f[pos + 1] << 8);
+#define DRIFT_SPEED(bg, axis) FIELD_COPY(FV_LAYER_OWN_SPEED + 2 * ((bg) - 1) + (axis))      // bg 1 = BG2, 2 = BG3; axis 0 = X, 1 = Y
+#define DRIFT_FRAC(bg, axis)  FIELD_COPY(FR_SCROLL_FRAC + 2 * (bg) + (axis))
+static void battleFieldScrollAxis(uint8_t* s, int bg, int axis) {
+  const int acc = DRIFT_FRAC(bg, axis), word = 4 * bg + 2 * axis, pos = FIELD_COPY(BR_FIELD_SCROLL_COUNTERS + word), out = BR_BATTLE_SCROLL + word;
+  uint8_t a = s[acc];
+  int p = s[pos] | (s[pos + 1] << 8);
   if (!(a & 0x80)) p = (p + (a >> 4)) & 0xFFFF;                              // 2C74 LSR x4 / ADC
   else p = (p - ((uint8_t)((a ^ 0xFF) + 1) >> 4)) & 0xFFFF;                  // 2C8C EOR #FF / INC / LSR x4 / SBC
-  f[pos] = (uint8_t)p; f[pos + 1] = (uint8_t)(p >> 8);                       // 2C81 / 2C9F
+  s[pos] = (uint8_t)p; s[pos + 1] = (uint8_t)(p >> 8);                       // 2C81 / 2C9F
   s[out] = (uint8_t)p; s[out + 1] = (uint8_t)(p >> 8);                       // 2C84 / 2CA2 STA $7E2C74
-  f[acc] = !(a & 0x0F) ? 0 : (a & 0x80) ? (uint8_t)(a | 0xF0) : (uint8_t)(a & 0x0F);   // 2CA8-2CBA
+  s[acc] = !(a & 0x0F) ? 0 : (a & 0x80) ? (uint8_t)(a | 0xF0) : (uint8_t)(a & 0x0F);   // 2CA8-2CBA
 }
 static void battleFieldScrollTick(uint8_t* s) {
-  uint8_t* f = s + 0x10000;                                        // bank $7F (the flat image's upper half)
-  if (f[0x3415] & 0x02) {                                          // 2C4F LDA $3415 / BIT #02
-    f[0x341D] = (uint8_t)(f[0x3417] + f[0x341D]);                  // 2C59-2C60
-    f[0x341E] = (uint8_t)(f[0x3418] + f[0x341E]);                  // 2C63-2C6A
-    if (f[0x341D]) battleFieldScrollAxis(f, s, 0x341D, 0x346B, 0x2C74);   // 2C6D LDA / BEQ ->2CBD
-    battleFieldScrollAxis(f, s, 0x341E, 0x346D, 0x2C76);           // 2CBD
+  if (s[FIELD_COPY(FR_LAYER_MAP_BUILT)] & 0x02) {                                      // 2C4F LDA $3415 / BIT #02
+    s[DRIFT_FRAC(1, 0)] = (uint8_t)(s[DRIFT_SPEED(1, 0)] + s[DRIFT_FRAC(1, 0)]);       // 2C59-2C60
+    s[DRIFT_FRAC(1, 1)] = (uint8_t)(s[DRIFT_SPEED(1, 1)] + s[DRIFT_FRAC(1, 1)]);       // 2C63-2C6A
+    if (s[DRIFT_FRAC(1, 0)]) battleFieldScrollAxis(s, 1, 0);                           // 2C6D LDA / BEQ ->2CBD
+    battleFieldScrollAxis(s, 1, 1);                                                    // 2CBD
   }
-  if (f[0x3415] & 0x04) {                                          // 2D0B LDA $3415 / BIT #04
-    f[0x341F] = (uint8_t)(f[0x3419] + f[0x341F]);                  // 2D15-2D1C
-    f[0x3420] = (uint8_t)(f[0x341A] + f[0x3420]);                  // 2D1F-2D26
-    battleFieldScrollAxis(f, s, 0x341F, 0x346F, 0x2C78);           // 2D29
-    battleFieldScrollAxis(f, s, 0x3420, 0x3471, 0x2C7A);           // 2D77
+  if (s[FIELD_COPY(FR_LAYER_MAP_BUILT)] & 0x04) {                                      // 2D0B LDA $3415 / BIT #04
+    s[DRIFT_FRAC(2, 0)] = (uint8_t)(s[DRIFT_SPEED(2, 0)] + s[DRIFT_FRAC(2, 0)]);       // 2D15-2D1C
+    s[DRIFT_FRAC(2, 1)] = (uint8_t)(s[DRIFT_SPEED(2, 1)] + s[DRIFT_FRAC(2, 1)]);       // 2D1F-2D26
+    battleFieldScrollAxis(s, 2, 0);                                                    // 2D29
+    battleFieldScrollAxis(s, 2, 1);                                                    // 2D77
   }
 }
+#undef DRIFT_SPEED
+#undef DRIFT_FRAC
 // The two frames before the fight's NMI (disasm/notes/battle_boot.md, "The fight's NMI starts on the third tick"):
 // tick 1 is the field's C0/1895-18A4 (the drift, FD/C2C1, FD/E39C under the field's NMI), tick 2 is C1/0000's first
 // frame (D1/F1B0 installs the fight's NMI and IRQ, zeroes $7C, drifts once; the NMI is still the field's). D1/E77C runs

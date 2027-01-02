@@ -355,7 +355,7 @@ void CtBattleLinesFill(CtFrameFight* o, const uint8_t* mem, const uint8_t* words
                                            || battleFxSubArena(TM, TS, TMW, TSW, cgwsel, cgadsub, ws)
                                            || battleFxSubMore(TM, TS, TMW, TSW, cgwsel, cgadsub, ws));
     CtFrameFightRegs* R = &o->regs[line]; o->own[line] = (uint8_t)ok;
-    o->hud[line] = from[2] == 0xC02B || from[2] == 0xC02F || from[3] == 0xC02B || from[3] == 0xC02F;
+    o->hud[line] = from[2] == BR_BAND_LAYERS || from[2] == BR_BAND_RAMP_REC || from[3] == BR_BAND_LAYERS || from[3] == BR_BAND_RAMP_REC;
     R->TM = TM; R->TS = TS; R->TMW = TMW; R->TSW = TSW; R->cgwsel = cgwsel; R->cgadsub = cgadsub;
     R->fixR = fixR; R->fixG = fixG; R->fixB = fixB; R->hs3 = hs3; R->vs3 = vs3; memcpy(R->reg, reg, sizeof R->reg);
     btFxSidesTake(R, tail ? 0 : rec[2], btFxRecLine(rec[2]));

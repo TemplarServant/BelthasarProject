@@ -42,11 +42,11 @@ void battleHudSeedName7E(uint8_t* s7, int id, const char* nm) {
 static int ctBattleHudBand(const uint8_t* mem, int* top, int* lines) {
   int acc = 0;
   int y0 = CT_BHUD_Y0 + (battleWindowsBottom(mem) ? 0 : (CT_BHUD_Y0_TOP - CT_BHUD_Y0));
-  for (int a = 0xC867; a + 2 < 0xC867 + 0x1E; a += 3) {           // the 0x1E bytes CE/EE6E's MVN copies
+  for (int a = BR_HDMA_TABLES; a + 2 < BR_HDMA_TABLES + 3 * 10; a += 3) {           // the 0x1E bytes CE/EE6E's MVN copies
     int c = mem[a];
     if (!c) break;                                                  // the table's end
     int n = (c & 0x80) ? ((c & 0x7F) ? (c & 0x7F) : 0x80) : c;      // bit 7 = repeat mode; the count is bits 0..6
-    if ((mem[a + 1] | (mem[a + 2] << 8)) == 0xBE9B && acc < y0 + CT_BHUD_H && acc + n > y0) {
+    if ((mem[a + 1] | (mem[a + 2] << 8)) == BR_BAND_MAP_BASES && acc < y0 + CT_BHUD_H && acc + n > y0) {
       *top = acc; *lines = n; return 1;
     }
     acc += n;
@@ -117,12 +117,12 @@ static void battleHudRenderStrip(uint8_t* fb, const uint8_t* mem, const uint8_t*
   // 2. BG3, the text rows of the same tilemap (CF/E338's upload). Per strip line the HDMA's BG3 scroll record, 4 bytes
   //    from $BEAB (top strip) or $BF6B (bottom), picks the line; only words with the priority bit (13) show, the others
   //    lie under BG1's opaque window ($2105 bit 3). disasm/notes/battle_hud_render.md.
-  int tbl = bottom ? 0xBF6B : 0xBEAB, last = -1;
+  int tbl = bottom ? BR_BAND_BOTTOM_TEXT_SCROLL_REC : BR_BAND_TOP_TEXT_SCROLL_REC, last = -1;
   uint8_t own[16]; const uint8_t* accent = NULL;                          // (a pack's letter with its accent: marks8.h)
   for (int ry = 0; ry < CT_BHUD_H; ry++) {
     int y = CT_BHUD_Y0 + g_bhudStripDy + ry;
     if (y < 0 || y >= CAMH) continue;
-    int rec = tbl + ry * 4;
+    int rec = BR_SCROLL_X(tbl, ry);
     int hofs = (mem[rec] | (mem[rec + 1] << 8)) & 0x3FF, vofs = (mem[rec + 2] | (mem[rec + 3] << 8)) & 0x3FF;
     int line = (y + 1 + vofs) & 0xFF, row = line >> 3, fine = line & 7;
     if (row * 0x40 + 0x40 > CT_BSTRIP_TEXT_SIZE) continue;               // (the image holds rows 0..8)
@@ -242,13 +242,13 @@ static void battleMsgWindowDraw(uint8_t* fb, const uint8_t* mem, const uint8_t* 
   long romLen = 0; const uint8_t* rom = CtBattleRom(&romLen);
   const uint8_t* frame = CtRomPtr(rom, romLen, ROM_WINDOW_TILES + (long)(mem[BR_CONFIG_CURSOR_MEMORY] & 7) * 0x280, 0x280);   // the Window Color's tiles
   int below = (top == CT_BRESULT_Y_BOTTOM);
-  int r1 = below ? 0xCA02 : 0xCA06, r3 = below ? 0xCA0E : 0xCA12;
+  int r1 = below ? BR_MSG_BELOW_BG1_SCROLL : BR_MSG_ABOVE_BG1_SCROLL, r3 = below ? BR_MSG_BELOW_TEXT_SCROLL : BR_MSG_ABOVE_TEXT_SCROLL;
   int h1 = (mem[r1] | (mem[r1 + 1] << 8)) & 0x3FF, v1 = (mem[r1 + 2] | (mem[r1 + 3] << 8)) & 0x3FF;
   int h3 = (mem[r3] | (mem[r3 + 1] << 8)) & 0x3FF, v3 = (mem[r3 + 2] | (mem[r3 + 3] << 8)) & 0x3FF;
   uint8_t fix[3] = { 0, 0, 0 };
   for (int r = 0; r < CT_BRESULT_H; r++) {
     int y = top + r;
-    const uint8_t* rec = mem + 0xC0EF + 4 * r;
+    const uint8_t* rec = mem + BR_MSG_WINDOW_RAMP_REC + 4 * r;
     uint8_t op = rec[1], cd = rec[2];
     if (cd & 0x20) fix[0] = cd & 0x1F;
     if (cd & 0x40) fix[1] = cd & 0x1F;
@@ -296,11 +296,11 @@ static void battleMsgWindowDraw(uint8_t* fb, const uint8_t* mem, const uint8_t* 
 static int ctBattleMsgBand(const uint8_t* mem, int* top) {
   int acc = 0;
   int y0 = CT_BHUD_Y0 + (battleWindowsBottom(mem) ? 0 : (CT_BHUD_Y0_TOP - CT_BHUD_Y0));
-  for (int a = 0xC867; a + 2 < 0xC867 + 0x1E; a += 3) {
+  for (int a = BR_HDMA_TABLES; a + 2 < BR_HDMA_TABLES + 3 * 10; a += 3) {
     int c = mem[a];
     if (!c) break;
     int n = (c & 0x80) ? ((c & 0x7F) ? (c & 0x7F) : 0x80) : c;
-    if ((mem[a + 1] | (mem[a + 2] << 8)) == 0xBE9B && !(acc < y0 + CT_BHUD_H && acc + n > y0)) { *top = acc; return n; }
+    if ((mem[a + 1] | (mem[a + 2] << 8)) == BR_BAND_MAP_BASES && !(acc < y0 + CT_BHUD_H && acc + n > y0)) { *top = acc; return n; }
     acc += n;
   }
   return 0;

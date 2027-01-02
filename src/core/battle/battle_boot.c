@@ -164,17 +164,22 @@ static void battleBootHdmaInit(CtBattleHost* h) {
   // objslot pass: below. battle_boot.md.
   { uint8_t* m = h->mem;
     #define W16(a, v) do { m[(a)] = (uint8_t)(v); m[(a) + 1] = (uint8_t)((v) >> 8); } while (0)
-    W16(0xBE9B, 0x7878); W16(0xBE9D, 0x7878);
+    for (int k = 0; k < 4; k++) m[BR_BAND_MAP_BASES + k] = 0x78;
     m[BR_WINDOW_REG_STAGE + 2] = 0; m[BR_WINDOW_REG_STAGE + 3] = 0; m[BR_WINDOW_REG_STAGE + 4] = 0;
-    W16(0xBE9F, 0); W16(0xBEA3, 0); W16(0xBEA7, 0); W16(0xBEAB, 0);
-    W16(0xCA02, 0); W16(0xCA06, 0); W16(0xCA0A, 0); W16(0xCA0E, 0); W16(0xCA12, 0);
-    for (int a = 0xC151; a <= 0xC15F; a += 2) W16(a, 0xFF00);
+    #define REC_X(at, x) W16(BR_SCROLL_X(at, 0), x)
+    #define REC_Y(at, y) W16(BR_SCROLL_Y(at, 0), y)
+    REC_X(BR_BAND_TOP_BG1_SCROLL, 0); REC_X(BR_BAND_BOTTOM_BG1_SCROLL, 0); REC_X(BR_BAND_BG2_SCROLL, 0); REC_X(BR_BAND_TOP_TEXT_SCROLL_REC, 0);
+    REC_X(BR_MSG_BELOW_BG1_SCROLL, 0); REC_X(BR_MSG_ABOVE_BG1_SCROLL, 0); REC_X(BR_MSG_BG2_SCROLL, 0); REC_X(BR_MSG_BELOW_TEXT_SCROLL, 0); REC_X(BR_MSG_ABOVE_TEXT_SCROLL, 0);
+    for (int a = BR_WINDOW_TOP; a < BR_WINDOW_TOP + 4 * 4; a += 2) W16(a, 0xFF00);   // four window records, each closed
     m[BR_WINDOW_REG_STAGE] = 0; m[BR_WINDOW_REG_STAGE + 1] = 0;
     if (m[BR_BATTLE_FLAGS_3] & 1) m[BR_FX_PPU_MASK] = 0xFD;
     m[BR_BAND_BGMODE] = 0x09; m[BR_BAND_BGMODE + 1] = 0x00;
-    W16(0xBEA1, 0x0077); W16(0xBEA9, 0x0077); W16(0xBEA5, 0xFFDF); W16(0xCA04, 0xFF27);
-    W16(0xCA08, 0x00D7); W16(0xCA0C, 0x00D7); W16(0xCA10, 0x000D); W16(0xCA14, 0x00BD);
-    W16(0xC02B, 0x0505); W16(0xC02D, 0x0505);
+    REC_Y(BR_BAND_TOP_BG1_SCROLL, 0x0077); REC_Y(BR_BAND_BG2_SCROLL, 0x0077); REC_Y(BR_BAND_BOTTOM_BG1_SCROLL, 0xFFDF);
+    REC_Y(BR_MSG_BELOW_BG1_SCROLL, 0xFF27); REC_Y(BR_MSG_ABOVE_BG1_SCROLL, 0x00D7); REC_Y(BR_MSG_BG2_SCROLL, 0x00D7);
+    REC_Y(BR_MSG_BELOW_TEXT_SCROLL, 0x000D); REC_Y(BR_MSG_ABOVE_TEXT_SCROLL, 0x00BD);
+    #undef REC_X
+    #undef REC_Y
+    for (int k = 0; k < 4; k++) m[BR_BAND_LAYERS + k] = 0x05;
     // The per-line scroll buffers HDMA channels 1-3 read: C0/06CE-0712 copies the six scroll counters $1D87..$1D91 to
     // $2C70..$2C7B (and to $2C5A-$2C65); CD/0CC2-0CF0 fills the arena lines' $BC89/$BC8B, $BD09/$BD0B, $BD89/$BD8B
     // from them; D1/F388-F3C2 the HUD band's BG3 lines ($BEAB/$BEAD, $BF6B/$BF6D). CD/0CA1-0CBF: channel 0's map bases
@@ -186,8 +191,9 @@ static void battleBootHdmaInit(CtBattleHost* h) {
       for (int k = 0; k < 4; k++) { m[BR_ARENA_BG1_SCROLL_REC + X + k] = m[BR_BATTLE_SCROLL + k]; m[BR_ARENA_BG2_SCROLL_REC + X + k] = m[BR_BATTLE_SCROLL + 4 + k]; m[BR_ARENA_BG3_SCROLL_REC + X + k] = m[BR_BATTLE_SCROLL + 8 + k]; }
     memcpy(gArenaFillWords, m + BR_BATTLE_SCROLL, sizeof gArenaFillWords); gArenaFillMem = m;   // (the staging is the records' first fill)
     { int n53 = 0x13, v = 0xFFFC;
-      for (int X = 0; X < 0xC0; X += 4) {
-        W16(0xBEAB + X, 0); W16(0xBF6B + X, 0); W16(0xBEAD + X, v); W16(0xBF6D + X, (v - 0x98) & 0xFFFF);
+      for (int line = 0; line < 48; line++) {
+        W16(BR_SCROLL_X(BR_BAND_TOP_TEXT_SCROLL_REC, line), 0); W16(BR_SCROLL_X(BR_BAND_BOTTOM_TEXT_SCROLL_REC, line), 0);
+        W16(BR_SCROLL_Y(BR_BAND_TOP_TEXT_SCROLL_REC, line), v); W16(BR_SCROLL_Y(BR_BAND_BOTTOM_TEXT_SCROLL_REC, line), (v - 0x98) & 0xFFFF);
         if (--n53 == 0) { v = (v + 4) & 0xFFFF; n53 = 0x0C; }
       } }
     #undef W16

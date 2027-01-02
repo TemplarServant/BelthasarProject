@@ -731,7 +731,15 @@ enum {
   BR_PPU_HDMA_CGWSEL          = 0xBE95,   // the committed CGWSEL, then +1 CGADSUB, +2 COLDATA, +3 SETINI: the record HDMA channel 5 feeds the arena's lines from; D1/E7BB-E7C4 copies PPU_STAGE_CGWSEL's four here every NMI
   BR_BGMODE                   = 0xBE99,   // the BGMODE shadow, fed to $2105 by HDMA with MOSAIC after it (CE:EEF8's table); the boot copies $2C6E (CD/0D11), an effect load sets 49 (CD/0F96), program op B0 sets it (CD/20EF)
   BR_MOSAIC                   = 0xBE9A,   // the MOSAIC value, fed to $2106 by HDMA (CD/0A91-0A9B); program op 90 steps its nibbles (CD/2EF7); the boot copies $2C6F (CD/0D02)
+  BR_BAND_MAP_BASES           = 0xBE9B,   // [layer] the map base each of the four layers takes on the lines of the HUD strip and the message window: 78, the one map both are drawn in (D1/F2C3)
+  BR_BAND_TOP_BG1_SCROLL      = 0xBE9F,   // the scroll record of BG1, the windows' frames, on the HUD strip's lines with the strip at the top: 0, 77 (D1/F353)
+  BR_BAND_BOTTOM_BG1_SCROLL   = 0xBEA3,   // the same with the strip at the bottom: 0, FFDF (D1/F35C)
+  BR_BAND_BG2_SCROLL          = 0xBEA7,   // the scroll record of BG2 on the strip's lines, the strip at either place (D1/F356); the band does not show BG2
+  BR_BAND_TOP_TEXT_SCROLL_REC = 0xBEAB,   // [BR_SCROLL_X / _Y(, line)] the scroll records of BG3, the text, one for each of the strip's 48 lines with the strip at the top: Y is -4 and grows by 4 after line 19 and after every 12 more, so each 12 lines skip 4 of the map (D1/F388)
+  BR_BAND_BOTTOM_TEXT_SCROLL_REC = 0xBF6B,   // the same 48 with the strip at the bottom, 98 (152 lines) less in Y (D1/F388)
+  BR_BAND_LAYERS              = 0xC02B,   // the layers shown on the strip's and the message window's lines: TM, TS, TMW, TSW, each 05, the frames BG1 and the text BG3 (D1/F37D)
   BR_BAND_RAMP_REC            = 0xC02F,   // [4 * record] the HUD band's per-line colour records, HDMA channel 5's four-byte units CGWSEL CGADSUB COLDATA SETINI, 72 of them $C02F..$C14E: D1/F83D clears the block and builds 24 one-line records CGADSUB 01 / COLDATA hi(E8AB - 55k), 24 with 81 / hi(E055 + 55k), 12 + 12 more from $C0EF / $C11F with steps of AA, and the two ends' COLDATA E0
+  BR_MSG_WINDOW_RAMP_REC      = 0xC0EF,   // [4 * line] the message window's 24 colour records, laid out as BAND_RAMP_REC, whose 48 records for the strip end here
   BR_BAND_BGMODE              = 0xC14F,   // the HUD band's own BGMODE shadow, then +1 its MOSAIC: the HDMA table CE:EEF8 builds points the band's lines here and the arena's at BGMODE / MOSAIC; 09 and 00 at the boot (D1/F345-F34D)
   BR_WINDOW_TOP               = 0xC151,   // [0..3] the committed top window record W1 left / right, W2 left / right: the NMI copies WINDOW_TOP_STAGE here (CD/08E1-08EA); FF00 FF00 at the boot (D1/F31F-F32B)
   BR_WINDOW_TOP_STAGE         = 0xC155,   // [0..3] the staged top window record W1 left / right, W2 left / right: the NMI commits it to $C151..$C154 (CD/08E1-08EA); ops 94 / 98 set it FF00 / 00FF / FFFF (CD/2F94, CD/309F-30AD); FF00 at the boot (D1/F31F)
@@ -747,6 +755,11 @@ enum {
   BR_HDMA_WINDOW_TABLE_EVEN   = 0xC9A2,   // the windows' table on the frames NMI_FRAME_COUNT is even, over FX_LINE_BUFFER_B (CD/0AEE)
   BR_HDMA_WINDOW_TABLE_ODD    = 0xC9CF,   // the windows' table on the odd frames, over FX_LINE_BUFFER_A (CD/0AEE)
   BR_FX_LAYOUT_ROW            = 0xC9FC,   // [0..5] the effect's layout row D1:A233[6 * fx] (CD/11B8): +0 the blocks left & 3F (CD/1097, DEC CD/11AF), bit 6 the sheet base's bit 8 (CD/0F7A); +1 the sheet base (CD/0F75); +2 the layout's index (word, D1:A575; INC CD/11A9); +5 the rows a block (CD/109F)
+  BR_MSG_BELOW_BG1_SCROLL     = 0xCA02,   // the scroll record of BG1, the message window's frame, with the window at the bottom of the picture: 0, FF27 (D1/F362)
+  BR_MSG_ABOVE_BG1_SCROLL     = 0xCA06,   // the same with the window at the top: 0, D7
+  BR_MSG_BG2_SCROLL           = 0xCA0A,   // the scroll record of BG2 on the message window's lines, at either place: 0, D7; the window does not show BG2
+  BR_MSG_BELOW_TEXT_SCROLL    = 0xCA0E,   // the scroll record of BG3, the message's text, with the window at the bottom: 0, 0D
+  BR_MSG_ABOVE_TEXT_SCROLL    = 0xCA12,   // the same with the window at the top: 0, BD
   BR_FX_BLOCK_UPLOAD_QUADRANT = 0xCA16,   // the BG3 quadrant the next block upload goes to: CD/0607 takes VRAM CD:05FF[2 * it] ($7C00 $7C10 $7E00 $7E10) and clears it (CD/060F-0614); program op B7 sets it (CD/1F4D)
   BR_FX_BLOCK_UPLOAD_REQ      = 0xCA17,   // an effect program's BG3 tile-block request is pending: the NMI uploads the block at $CA18 (CD/0607) and clears it (CD/060C); INC by ops 00-7E (CD/168C)
   BR_FX_BLOCK_UPLOAD_SRC      = 0xCA18,   // the requested block's address in $7E (word): D000 + ((op + FX_PROG_BLOCK_OFFSET) << 9) by ops 00-7E (CD/1674-1680); the NMI's upload CD/0607 reads it
