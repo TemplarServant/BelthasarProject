@@ -105,8 +105,8 @@ void fieldRingMenuOpen(int exch, int loader, int mb) {
   fieldRingSpan(0x6000, 0x77FF, 1);                             // C2/940D
   if (menuFontC2) {                                             // C2/968D's C2:FC77
     for (int k = 0; k < 0x700; k++) {
-      g_fieldVram[0x7100 + k] = (uint16_t)(menuFontC2[0x200 + 2 * k] | (menuFontC2[0x201 + 2 * k] << 8));
-      g_ringKnown[0x1100 + k] = 1;
+      g_fieldVram[0x7100 + k] = (uint16_t)(menuFontC2[0x20 * 16 + 2 * k] | (menuFontC2[0x20 * 16 + 1 + 2 * k] << 8));
+      g_ringKnown[RING_WORD(0x7100) + k] = 1;
     }
   } else fieldRingSpan(0x7100, 0x77FF, 0);
   fieldRingSpan(0x7000, 0x70FF, 0);                             // FC77's $4E00-$4FFF, then C2/D156's D198

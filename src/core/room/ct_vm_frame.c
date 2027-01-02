@@ -73,7 +73,7 @@ void tbMachineTick(CtScene* sc) {
       setRam8(m, MR_FIELD_TEXTBOX_SIDE, (uint8_t)pos);
       setRam8(m, MR_FIELD_TEXTBOX_HEIGHT, 0);
       setRam8(m, FR_TEXTBOX_LINE, 0);                         // 1FEE STZ $31
-      w8(m, 0x7E0133, 0);                                     // 1FF0 STZ $33
+      setRam8(m, FR_TEXTBOX_UNREAD_33, 0);                    // 1FF0 STZ $33
       setRam8(m, FR_TEXTBOX_UPLOAD_REQ, 0);                   // 1FF2 STZ $36: no upload while the window opens
       // $0215 is seeded with the window (04), so a box does not inherit the previous box's 00 ("the string
       // is finished") during its ramp, which would arm a multi-page decision's cursor on the first page.

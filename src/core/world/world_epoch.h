@@ -54,6 +54,7 @@ void owScrollWord(uint8_t* ram, int bg, int vert, int step);
 int owBg3Drift(CtWorldCam* c, uint8_t* ram, uint16_t cls, uint8_t* B);
 void owBg3WaveTick(CtWorldCam* c, const uint8_t* ram, uint8_t* wr);
 void owDispatchScratch(uint8_t* ram, int bg, int step);
+enum { OW_QUARTER_TURN = 0x100 };   // owSine's steps in a quarter of a turn
 int owSine(int i);
 void owStepH(CtWorldStream* st, uint8_t* ram, int bg, int step);
 void owStepV(CtWorldStream* st, uint8_t* ram, int bg, int step);

@@ -85,7 +85,7 @@ void fieldSpriteOrder(FieldMain* fm) {
     // field_obj_priority_pair.md.
     const uint8_t* w7o = CtSceneMem7E(fm->f.vm);
     uint32_t ol = 0; const uint8_t* ob = pl ? CtAssetGet(&fm->assets, CT_ASSET_SPRITE, (uint32_t)sp, &ol) : NULL;
-    if (pl && ((w7o[FV_OBJ_PRIO + i * 2] >> 4) & 3) < 2 && ((w7o[FV_OBJ_PRIO + 1 + i * 2] >> 4) & 3) < 2
+    if (pl && ((w7o[FV_OBJ_PRIO + i * 2] >> 4) & 3) < 2 && ((w7o[FV_OBJ_PRIO_BOTTOM + i * 2] >> 4) & 3) < 2
         && !(ob && ol > 0 && (ob[0] & 3) == 3)) {    // placed only -- a
       if (dbg.stenDbg) fprintf(stderr, "[sten] obj%d spr=%d at(%d,%d) prio=%02X layer=%d\n", i, sp, ax, ay, pv, fieldPrioLayer(pv));
       fm->figs.order[fm->figs.count] = i; fm->figs.y[fm->figs.count] = ay; fm->figs.layer[fm->figs.count] = fieldPrioLayer(pv); fm->figs.occluder[fm->figs.count] = 1; fm->figs.count++; fm->figs.occluders++;
@@ -218,21 +218,21 @@ void fieldLeadAnimFrame(FieldMain* fm) {
   // writes an NPC's. pose.play still runs: its `done` is the lead's anime-once completion. $FF = CAD9's "no frame yet".
   if (CtSceneFrameLegsOn() && fm->f.vm) {
     const uint8_t* m7 = CtSceneMem7E(fm->f.vm);
-    if (m7[0x0F01 + fm->pObj * 2] != 0xFF) af = m7[0x0F01 + fm->pObj * 2];
+    if (m7[FV_OBJ_FRAME + fm->pObj * 2] != 0xFF) af = m7[FV_OBJ_FRAME + fm->pObj * 2];
   }
   // The lead's $0F01 after a battle. Only the drain changes $0F01,X afterwards (C0/CBDC commits a frame when the
   // lookup differs, C0/CC04 `CMP $0F01,X / BNE`), and the battle's epilogue writes it directly (C0/08CB, the
   // fight's last pose; seeded at the ack) with the anim timer zeroed (C0/08FA STZ $1601). So that pose stays until
   // the drain commits another frame, or the lead's own anim moves (the player-controlled walk, whose state pose.play owns).
   if (fm->pose.hold) {
-    int dr = fm->f.vm ? CtSceneMem7E(fm->f.vm)[0x0F01 + fm->pObj * 2] : fm->pose.shown;
+    int dr = fm->f.vm ? CtSceneMem7E(fm->f.vm)[FV_OBJ_FRAME + fm->pObj * 2] : fm->pose.shown;
     if (fm->pose.holdFrame < 0) fm->pose.holdFrame = af;
     if (dr != fm->pose.shown || af != fm->pose.holdFrame) fm->pose.hold = 0;
     else af = fm->pose.shown;
   }
   fm->pose.last = af;                                     // the selftest's player-anim signature
   if (done && fm->f.vm) CtSceneAnimFinished(fm->f.vm, fm->pObj);
-  if (fm->f.vm && !fm->pose.hold) CtSceneMem7E(fm->f.vm)[0x0F01 + fm->pObj * 2] = (uint8_t)af;   // the lead's $0F01,X mirror (see actor loop)
+  if (fm->f.vm && !fm->pose.hold) CtSceneMem7E(fm->f.vm)[FV_OBJ_FRAME + fm->pObj * 2] = (uint8_t)af;   // the lead's $0F01,X mirror (see actor loop)
   if (dbg.pdbg)
     fprintf(stderr, "[p f%d] scr=%d am=%d ai=%d agen=%d pfa=%d af=%d ctlLocked=%d nSten=%d\n", fm->frameNo,
             fm->f.vm ? CtSceneActorScripted(fm->f.vm, fm->pObj) : -1, am, ai, agen, pfa, af, fm->turn.locked, fm->figs.occluders);
@@ -249,7 +249,7 @@ void fieldSpriteOwnersFill(FieldMain* fm) {
     if (dbg.pdbg || dbg.drawDbg) {
       // The pair $0C00 / $0C01,X (top, bottom), as the object's template took it (obj_anim.c CtAnimShownPrio): a pair the mover
       // changed since is on the screen only from the next template. field_obj_priority_pair.md.
-      uint8_t p0 = w7[FV_OBJ_PRIO + o * 2], p1 = w7[FV_OBJ_PRIO + 1 + o * 2];
+      uint8_t p0 = w7[FV_OBJ_PRIO + o * 2], p1 = w7[FV_OBJ_PRIO_BOTTOM + o * 2];
       CtAnimShownPrio(o, &p0, &p1);
       const int tf = ((p0 >> 4) & 3) == 3, bf = ((p1 >> 4) & 3) == 3;
       if (lead) { if (dbg.pdbg) fprintf(stderr, "  player pos(%d,%d) footY=%d foottile=(%d,%d) tf=%d bf=%d\n",
@@ -411,7 +411,7 @@ void fieldBattleNmiFrame(FieldMain* fm) {
       for (int i = 0; i < bn / 2; i++) {
         int a = (vw + i) & 0x7FFF;
         g_fieldVram[a] = (uint16_t)(bb[2 * i] | (bb[2 * i + 1] << 8));
-        if (a >= 0x6000 && a < 0x7800) g_ringKnown[a - 0x6000] = 1;
+        if (a >= 0x6000 && a < 0x7800) g_ringKnown[RING_WORD(a)] = 1;
       }
       fieldLowKnown(vw, bn / 2, 1);
       if (vw >= 0x6000) fm->view.bgDirty = 1; else fm->view.bgDirty |= CtFieldSceneTileDma(fm->f.sd, vw, bb, bn);
@@ -424,7 +424,7 @@ void fieldBattleNmiFrame(FieldMain* fm) {
   if (!dbg.noAnim) {
     { static int tr = -1; if (tr < 0) tr = getenv("CT_TILEANIMTRACE") ? 1 : 0;
       if (tr && fm->fight.host.frames <= 3) printf("tileanim battle f%d tick %d $0153=%02X $7C=%02X ifast=%d\n", fm->frameNo, fm->fight.host.frames,
-                                             CtSceneMem7E(fm->f.vm)[0x0153], CtSceneMem7E(fm->f.vm)[0x007C], fieldRuleIfast()); }
+                                             CtSceneMem7E(fm->f.vm)[FR_HDMA_BUILD_FLAGS], CtSceneMem7E(fm->f.vm)[BR_NMI_FRAME_COUNT], fieldRuleIfast()); }
     // ...and the frame the fight is called in (the module's tick 0: op D8 ran in this frame's VM pass) is the field's
     // whole: its C0/00C7 flip, its NMI and its IRQ. The step's tiles are DMA'd on line 211 and are on the screen in the
     // next frame (battle_picture_lags.md): the DMAs of the frame before reach the scene now, this frame's are held

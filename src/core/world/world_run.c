@@ -11,6 +11,8 @@
 #include "world_ram.h"
 #include "menu_ram.h"
 #include "battle_ram.h"
+#include "bank7f_ram.h"
+#include "ct_owobj.h"
 
 static const struct { uint16_t at, len; } kStash[6] = {
   { 0x0000, 0x00F0 }, { 0x0700, 0x1700 }, { 0xB000, 0x0508 }, { 0x4000, 0x3000 }, { 0x7200, 0x0C00 }, { 0x7E00, 0x0800 } };
@@ -63,7 +65,7 @@ void worldNmiPalette(World* w, int frameNo) {
   if (wr[0x4C] & 0x02) {
     static int pt = -1; if (pt < 0) { const char* e = getenv("CT_OWPALTRACE"); pt = (e && *e) ? 1 : 0; }
     for (int r = 0; pt && r < 16; r++) {          // CT_OWPALTRACE: each CGRAM row the upload changes
-      const uint8_t* S = wr + 0x0920 + r * 32;
+      const uint8_t* S = wr + WR_CGRAM_SHADOW + r * 32;
       int ch = 0;
       for (int c = 0; c < 16; c++) ch |= w->cgw[r * 16 + c] != (uint16_t)(S[c * 2] | (S[c * 2 + 1] << 8));
       if (!ch) continue;
@@ -143,7 +145,7 @@ void worldScreensPass(CtWorldRun* r, World* w, CtAssets* a, int haveWorld, uint8
     // C2/265E-266C: with `$7F01F4 & 0A` or `$7F01F5 & 02` (the Epoch's trip: $7F01F5 bit 1 is set by the time the gauge
     // returns on another era) the ROM branches to C2/2681 -- no C2/2C93, no C2:2EC4 fade-in, no 0x11 NMIs, no
     // `$027C = 1`: only `LDA #03 / TSB $4C` and the NMI back on, the trip's `$027C = 7` kept for the Epoch's state 6.
-    r->gaugeTrip = (wr[0x101F4] & 0x0A) || (wr[0x101F5] & 0x02);
+    r->gaugeTrip = (wr[B7_IMAGE(B7_WORLD_FLAGS_4)] & 0x0A) || (wr[B7_IMAGE(B7_WORLD_FLAGS_5)] & 0x02);
     if (haveWorld && !r->gaugeTrip) { worldReloadMenuScratch(a, w); worldReloadVram(a, w); }
     const long cyc = WORLD_STASH_CYCLES + (r->gaugeTrip ? 0 : owRebuildCycles(haveWorld ? w->world : 0) + owBlackOmenCyc(w));
     r->gaugePh = WORLD_SCREEN_CLOSES; r->gaugeT = screenLoad(r->gaugeTrip ? "gauge-trip" : "gauge-back", w, haveWorld, frameNo, cyc, &r->gaugeEarly);
@@ -160,7 +162,7 @@ void worldScreensPass(CtWorldRun* r, World* w, CtAssets* a, int haveWorld, uint8
     // C2/631F up to its NMI on. Priced as the ROM's: the MVNs' 0x10F0 bytes at 46 master cycles, C2/27DE's seven
     // decompressions (owMapLzCycles) and the rest of C2/631F as measured (ow_world_map.md).
     wr[0x4A] = 0;
-    memcpy(owMapStash, wr, 0xF0); memcpy(owMapStash + 0xF0, wr + 0x0B30, 0x1000);
+    memcpy(owMapStash, wr, 0xF0); memcpy(owMapStash + 0xF0, wr + OWOBJ_BASE, 0x1000);
     CtWorldMapEnter(wr, w->vram);
     long rl0 = 0; const uint8_t* rom0 = CtBattleRom(&rl0);
     long cyc = (long)sizeof owMapStash * 46 + owMapLzCycles(rom0, (size_t)rl0, haveWorld ? w->world : 0) + CT_OW_631F_REST;
@@ -172,7 +174,7 @@ void worldScreensPass(CtWorldRun* r, World* w, CtAssets* a, int haveWorld, uint8
     // C2/63CA `$1E = 09`, `$2101 = 60`, NMI and HDMA off; C2/25D2-25F3: the two blocks back, C2/03EF, C2/2C93 (the world
     // rebuilt); C2:2ED0 the way back, `$1B58` -> `INC $1B59`, `TSB $4C #03`, the NMI on. Priced: the MVNs, owRebuildCycles.
     wr[0x1E] = 0x09; wr[0x4A] = 0;
-    memcpy(wr, owMapStash, 0xF0); memcpy(wr + 0x0B30, owMapStash + 0xF0, 0x1000);
+    memcpy(wr, owMapStash, 0xF0); memcpy(wr + OWOBJ_BASE, owMapStash + 0xF0, 0x1000);
     worldUploadQueueEmpty(wr);
     if (haveWorld) { worldReloadMenuScratch(a, w); worldReloadVram(a, w); }
     CtWorldSpawnVm(wr, 0xC2, 0x2ED0);
@@ -190,13 +192,13 @@ int worldExitTake(CtWorldRun* r, uint8_t* wr, int fading, int* entrance) {
   // State 3's eighteenth NMI has run: C2/246C-24D2 make the location change (op $05's stores, without its $027C
   // request) and fall into state 2's code.
   *entrance = 0;
-  if (r->exitWait > 0 && --r->exitWait == 0) { CtWorldLocationStores(wr, wr + 0x7E00 + r->exitOff + 2); *entrance = 1; }
+  if (r->exitWait > 0 && --r->exitWait == 0) { CtWorldLocationStores(wr, wr + WR_ENTRANCE_REC + r->exitOff + 2); *entrance = 1; }
   if ((wr[MR_WORLD_LOOP_STATE] != 2 && !*entrance) || fading) return -1;
   // C2/24E0 JSR C2/26F0 (state 2, every exit into a location, op $05's and an entrance's alike): `LDX #1BA7 /
   // LDY #01F0 / LDA #000F / MVN $7F,$00`, the world's flag block back to the story page, the reverse of the
   // load's C2/26D6. The world's scripts write the block, not the page (the ferry's crossing clears its
   // direction bit at $1BA7, C2:12FC), and only this copy takes it to $7F:01F0.
-  memcpy(wr + 0x101F0, wr + 0x1BA7, 16);
+  memcpy(wr + B7_IMAGE(B7_WORLD_FLAGS), wr + WR_STORY_FLAGS, 16);
   return wr[MR_FIELD_LOCATION] | (wr[MR_FIELD_LOCATION + 1] << 8);
 }
 

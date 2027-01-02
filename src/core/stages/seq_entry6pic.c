@@ -26,6 +26,7 @@ static void dest89ED(uint8_t* w) { ww(w, WR_LZ_DEST_PTR + 1, 0x7F00); ww(w, WR_L
 // `$4E` = $84F6; $E0 bytes of $FF - sin / 2 (C0:F900 by 3) at $7E:E260 through WMDATA; $E0..FF at $E000, $00, FF..E1 at $E030; packet
 // $72 to VRAM $4400, $7B to $5000, $75 read through WMDATA as the backdrop map's attributes at $6000 (7 rows of 32: tiles $90 +
 // $10 a row, 16 up and 16 back), six tiles patched at $6056 / $6076; then $7F:0200, $800 bytes, from the product ($2134, B -> A).
+enum { TMP_HALF_SINE = 0x00F0, TMP_NEXT_TILE = 0x00F0, TMP_VALUES_LEFT = 0x00F4 };   // (the setup's own)
 static void setup7A68(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   ww(w, SR_SCALE_LAST_END, 0x0A00);
   ww(w, WR_CIRCLE_LINES_PTR, SR_E6_CIRCLE_LINES); w[WR_CIRCLE_LINES_PTR + 2] = 0x7E;
@@ -33,10 +34,10 @@ static void setup7A68(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   uint8_t a = 0;
   for (unsigned k = 0; k < 0xE0; k++) {                               // 7A98 .. 7AAC
     uint8_t s = io ? CtRomByte(io->rom, io->romLen, 0xF900 + 3 * k) : 0;
-    a = (uint8_t)(s >> 1); w[0x00F0] = a;
+    a = (uint8_t)(s >> 1); w[TMP_HALF_SINE] = a;
     w[SR_E6_TURN_DISTANCES + k] = (uint8_t)(0xFF - a);
   }
-  w[0x00F4] = 0;                                                      // (7AAA DEC $F4 to 0)
+  w[TMP_VALUES_LEFT] = 0;                                                      // (7AAA DEC $F4 to 0)
   a = 0xE0;
   for (unsigned k = 0; k < 0x20; k++) { w[SR_E6_COLDATA_UP + k] = a; a++; }   // 7AB6
   for (unsigned k = 0; k < 0x20; k++) { w[SR_E6_COLDATA_DOWN + k] = a; a--; }   // 7AC6
@@ -55,7 +56,7 @@ static void setup7A68(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
     for (int k = 0; k < 0x10; k++) { f0--; sp->p.vram[sp->vaddr & 0x7FFF] = (uint16_t)(f0 | (w[wm++ & 0x1FFFF] << 8)); sp->vaddr++; }
     f0 = (uint8_t)(f0 + 0x10);
   }
-  w[0x00F0] = f0;
+  w[TMP_NEXT_TILE] = f0;
   sp->vmain = 0x00;                                                   // 7B53: six low bytes
   static const uint16_t at[2] = { 0x6056, 0x6076 }; static const uint8_t v0[2] = { 0xB7, 0xC7 };
   for (int k = 0; k < 2; k++) for (int i = 0; i < 3; i++) { unsigned v = at[k] + (unsigned)i; sp->p.vram[v & 0x7FFF] = (uint16_t)((sp->p.vram[v & 0x7FFF] & 0xFF00) | (uint8_t)(v0[k] + i)); }
@@ -78,7 +79,7 @@ void CtEntry6PicSetupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   w[WR_LZ_DEST_PTR + 2] = 0x7E; ww(w, WR_LZ_DEST_PTR, 0x2020);
   CtSeqPicUnpack(w, io, 0x6C);                                        // 7942: the palette page
   for (unsigned i = 0; i < 0x40; i++) w[BR_CGRAM_BASE + 0x140 + i] = w[BR_CGRAM_BASE + 0xA0 + i];  // 794B MVN $7E,$7E
-  ww(w, 0x00F0, 0x0020);
+  ww(w, SR_COPY_SIZE, 0x0020);
   CtSeqPicCopy36AA(w, io, 0x6F, 0x2180);                              // 795D
   ww(w, BR_CGRAM_BASE, 0x6F69);                                       // 7966
   for (unsigned i = 0; i < 0x200; i++) w[BR_CGRAM_LIVE + i] = w[BR_CGRAM_BASE + i];   // 796F $38AF
@@ -170,6 +171,9 @@ static unsigned sbc16(Cpu6* k, unsigned a, unsigned v) { int s = (int)(a & 0xFFF
 // time over). The carry threaded as the 8-bit routine's (seq_entry4.c rng02DD).
 // Note: its operands are absolute, in the caller's data bank: under $7E (a task that did `PHK / PLB`, as $8079) `$2137`,
 // `$213C`, `$213D` are WRAM's bytes $7E:2137.., not the PPU's -- the beam, the latch and OAM untouched.
+enum {   // bytes of the colour page $2000-$21FF that have the addresses of the beam's counters
+  SEED_BYTES_2137 = 0x2137, SEED_BYTES_213C = 0x213C, SEED_BYTES_213D = 0x213D
+};
 static unsigned rngW(Cpu6* k, unsigned adr, int word) { return word ? rw(k->w, adr) : k->w[adr & 0x1FFFF]; }
 static void rng16(Cpu6* k) {
   uint8_t* w = k->w; unsigned a = k->a;
@@ -177,13 +181,13 @@ static void rng16(Cpu6* k) {
   a = adc16(k, a, rw(w, FR_C3_SEED)); ww(w, FR_C3_SEED, a);           // ADC $0386 / STA $0386
   a = k->x & 0xFFFF;                                                  // TXA
   a = adc16(k, a, rw(w, FR_C3_SEED)); a = adc16(k, a, rw(w, SR_FRAME_COUNT));
-  { unsigned v = k->dbr7e ? rngW(k, 0x2137, 1) : (0x21 | ((unsigned)CtSeqPicReg(&k->sp->p, 0x38) << 8)); k->c = a >= v; }   // CMP $2137
-  a = adc16(k, a, k->dbr7e ? rngW(k, 0x213C, 1) : w[FV_WIPE_STEP]);   // ADC $213C
-  a = sbc16(k, a, k->dbr7e ? rngW(k, 0x213D, 1) : (unsigned)CtSeqPicReg(&k->sp->p, 0x3E) << 8);   // SBC $213D
-  a = adc16(k, a, rw(w, FR_C3_SEED)); a = adc16(k, a, rw(w, 0x00F0));
-  a ^= rw(w, 0x00F2);
-  a = adc16(k, a, rw(w, 0x00F4));
-  a = sbc16(k, a, k->dbr7e ? rngW(k, 0x213D, 1) : (unsigned)CtSeqPicReg(&k->sp->p, 0x3E) << 8);   // SBC $213D
+  { unsigned v = k->dbr7e ? rngW(k, SEED_BYTES_2137, 1) : (0x21 | ((unsigned)CtSeqPicReg(&k->sp->p, 0x38) << 8)); k->c = a >= v; }   // CMP $2137
+  a = adc16(k, a, k->dbr7e ? rngW(k, SEED_BYTES_213C, 1) : w[FV_WIPE_STEP]);   // ADC $213C
+  a = sbc16(k, a, k->dbr7e ? rngW(k, SEED_BYTES_213D, 1) : (unsigned)CtSeqPicReg(&k->sp->p, 0x3E) << 8);   // SBC $213D
+  a = adc16(k, a, rw(w, FR_C3_SEED)); a = adc16(k, a, rw(w, FR_SEED_TERM_F0));
+  a ^= rw(w, FR_SEED_TERM_F2);
+  a = adc16(k, a, rw(w, FR_SEED_TERM_F4));
+  a = sbc16(k, a, k->dbr7e ? rngW(k, SEED_BYTES_213D, 1) : (unsigned)CtSeqPicReg(&k->sp->p, 0x3E) << 8);   // SBC $213D
   ww(w, FR_C3_SEED, a); k->a = a;
 }
 unsigned CtSeqRng02DD16(CtSeqStagePic* sp, uint8_t* w, unsigned a, int* c, unsigned x) {
@@ -200,14 +204,14 @@ static uint8_t rng8w(Cpu6* k, uint8_t a) {
   a = (uint8_t)k->x;                                                  // TXA
   t = a + w[FR_C3_SEED] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF;
   t = a + w[SR_FRAME_COUNT] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF;
-  k->c = a >= w[0x2137];                                              // CMP $2137 (WRAM)
-  t = a + w[0x213C] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF;
-  { int s = (int)a - w[0x213D] - (1 - k->c); k->c = s >= 0; a = (uint8_t)s; }
+  k->c = a >= w[SEED_BYTES_2137];                                              // CMP $2137 (WRAM)
+  t = a + w[SEED_BYTES_213C] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF;
+  { int s = (int)a - w[SEED_BYTES_213D] - (1 - k->c); k->c = s >= 0; a = (uint8_t)s; }
   t = a + w[FR_C3_SEED] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF;
-  t = a + w[0x00F0] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF;
-  a ^= w[0x00F2];
-  t = a + w[0x00F4] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF;
-  { int s = (int)a - w[0x213D] - (1 - k->c); k->c = s >= 0; a = (uint8_t)s; }
+  t = a + w[FR_SEED_TERM_F0] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF;
+  a ^= w[FR_SEED_TERM_F2];
+  t = a + w[FR_SEED_TERM_F4] + (unsigned)k->c; a = (uint8_t)t; k->c = t > 0xFF;
+  { int s = (int)a - w[SEED_BYTES_213D] - (1 - k->c); k->c = s >= 0; a = (uint8_t)s; }
   w[FR_C3_SEED] = a;
   return a;
 }
@@ -392,11 +396,12 @@ static void task7FCB(Cpu6* k) {
   }
 }
 // $7E:80D3 -- a draw & 6 picks one of four tile / attr words at $80E1 (X = it), into `$F0`.
+enum { TMP_LIGHTNING_WORD = 0x00F0, TMP_LIGHTNING_X = 0x00F0 };   // (the word picked; then how far along the pair of sprites stands)
 static void pick80D3(Cpu6* k) {
   uint8_t* w = k->w;
   rng16(k);
   unsigned a = k->a & 0x0006; k->x = a;
-  a = rw(w, SR_OVL_ENTRY6_LIGHTNING_WORDS + a); ww(w, 0x00F0, a); k->a = a;
+  a = rw(w, SR_OVL_ENTRY6_LIGHTNING_WORDS + a); ww(w, TMP_LIGHTNING_WORD, a); k->a = a;
 }
 // $7E:80A6 (8-bit A) -- two sprites of the lightning through WMDATA: an 8-bit draw & $18 picks four bytes at a time from $80E9
 // (X), the third + `$F0` (x); called twice ($F0 = $38, then $C0), the four sprites go to $7E:8112 on.
@@ -408,7 +413,7 @@ static unsigned spark80A6(Cpu6* k, unsigned wm) {
     unsigned x = k->x;
     w[wm++ & 0x1FFFF] = w[SR_OVL_ENTRY6_LIGHTNING_SPRITES + x];
     w[wm++ & 0x1FFFF] = w[SR_OVL_ENTRY6_LIGHTNING_SPRITES + 1 + x];
-    { unsigned t = (unsigned)w[SR_OVL_ENTRY6_LIGHTNING_SPRITES + 2 + x] + w[0x00F0]; k->c = t > 0xFF; w[wm++ & 0x1FFFF] = (uint8_t)t; }   // CLC / ADC $F0
+    { unsigned t = (unsigned)w[SR_OVL_ENTRY6_LIGHTNING_SPRITES + 2 + x] + w[TMP_LIGHTNING_X]; k->c = t > 0xFF; w[wm++ & 0x1FFFF] = (uint8_t)t; }   // CLC / ADC $F0
     w[wm++ & 0x1FFFF] = w[SR_OVL_ENTRY6_LIGHTNING_SPRITES + 3 + x];
     k->x = (x + 4) & 0xFFFF; k->a = (k->a & 0xFF00) | w[SR_OVL_ENTRY6_LIGHTNING_SPRITES + 3 + x];
   }
@@ -423,8 +428,8 @@ static void task8079(Cpu6* k) {
   pick80D3(k); ww(w, SR_OVL_ENTRY6_LIGHTNING_LIST + 5, k->a);
   unsigned wm = SR_OVL_ENTRY6_LIGHTNING_LIST + 9;                     // 8089 $2181 = $8112, $2183 = $7E
   k->a = 0x0000; k->a = 0x007E;                                       // LDA #0000 / SEP / LDA #7E
-  w[0x00F0] = 0x38; k->a = 0x0038; wm = spark80A6(k, wm);
-  w[0x00F0] = 0xC0; k->a = (k->a & 0xFF00) | 0xC0; spark80A6(k, wm);
+  w[TMP_LIGHTNING_X] = 0x38; k->a = 0x0038; wm = spark80A6(k, wm);
+  w[TMP_LIGHTNING_X] = 0xC0; k->a = (k->a & 0xFF00) | 0xC0; spark80A6(k, wm);
 }
 // $7E:835B (the data bank $7E) -- the explosion's frames: `$4C` counts the current one's frames down; at 0 the pointer `$4E` steps 3
 // through the table at $84F8 (a count byte, then the list's address; a 0 count starts it again from $84F6, two bytes before it)

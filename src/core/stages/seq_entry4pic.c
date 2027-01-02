@@ -51,7 +51,7 @@ void CtEntry4PicSetupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
     for (unsigned i = 0; i < 0x40; i++) w[0x10000 | ((y + 0x40 + i) & 0xFFFF)] = 0;
     x += 0x40; y += 0x80;
   }
-  ww(w, 0x00F0, 0);                                                   // (37EB DEC $F0, 16-bit, to 0)
+  ww(w, SR_LOOP_COUNT, 0);                                                   // (37EB DEC $F0, 16-bit, to 0)
   sp->vmain = 0x00;                                                   // 5451 TDC / STA $2115
   CtSeqStagePicDma(sp, w, 0x00, 0x18, 0x12200, 0x0380);               // 545D: $380 bytes of the map, VRAM's low bytes
   CtSeqStagePicDma(sp, w, 0x08, 0x18, 0x0350B, 0x3C80);               // 5473 $7E:90A7: the rest from one byte ($7E:350B)

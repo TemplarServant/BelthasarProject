@@ -78,29 +78,30 @@ static void entry7Sparkles(uint8_t* w, const CtRaceIo* io) {
 // $7E:6439 -- the WRAM palette fade (D = $0300): every 16 frames (`LDA $08 / AND #0F`; $6422 makes it #1F), while $0366
 // counts down, each of the $0364 colours at ($0362) steps one unit per component toward the one at ($0360). The scratch
 // $03F0 / $03F2 / $03FE is the routine's own.
+enum { TMP_FADE_GOAL = 0x03F0, TMP_FADE_COLOUR = 0x03F2, TMP_FADE_COLOURS_LEFT = 0x03FE };   // (the component it goes to; the colour being put together)
 void CtSeqPalFade6439(uint8_t* w) {
   if (w[SR_FRAME_COUNT] & w[SR_OVL_PALFADE_PERIOD_OPERAND]) return;                                  // 643B LDA $08 / AND #0F (the operand at $643E)
   if (!w[SR_PALFADE_STEPS_LEFT]) return;                              // 6445 LDA $66 / BEQ
   w[SR_PALFADE_STEPS_LEFT]--;                                         // 6449 DEC $66
   unsigned x = rd(w, SR_PALFADE_SOURCE), y = rd(w, SR_PALFADE_DEST);   // 644F LDX $60 / LDY $62
-  wr(w, 0x03FE, rd(w, SR_PALFADE_COLOURS));                           // 6453 LDA $64 / STA $FE
+  wr(w, TMP_FADE_COLOURS_LEFT, rd(w, SR_PALFADE_COLOURS));                           // 6453 LDA $64 / STA $FE
   do {
     unsigned s = rd(w, x), d = rd(w, y);                              // (B = K = 7E: PHK / PLB)
     unsigned t = s & 0x001F, c = d & 0x001F;                          // 6457-6465
-    wr(w, 0x03F0, t);
+    wr(w, TMP_FADE_GOAL, t);
     if (c != t) c = ((int)c - (int)t) > 0 ? c - 1 : c + 1;            // 6467 BEQ / BPL DEC / INC
-    wr(w, 0x03F2, c);
+    wr(w, TMP_FADE_COLOUR, c);
     t = s & 0x03E0; unsigned g = d & 0x03E0;                          // 6471-647C
-    wr(w, 0x03F0, t);
+    wr(w, TMP_FADE_GOAL, t);
     if (g != t) g = ((int)g - (int)t) > 0 ? g - 0x20 : g + 0x20;      // 6481-648C
-    wr(w, 0x03F2, g | rd(w, 0x03F2));                                 // 648F ORA $F2 / STA $F2
+    wr(w, TMP_FADE_COLOUR, g | rd(w, TMP_FADE_COLOUR));                                 // 648F ORA $F2 / STA $F2
     t = s & 0x7C00; unsigned b = d & 0x7C00;                          // 6493-649E
-    wr(w, 0x03F0, t);
+    wr(w, TMP_FADE_GOAL, t);
     if (b != t) b = ((int)b - (int)t) > 0 ? b - 0x0400 : b + 0x0400;  // 64A3-64AE
-    wr(w, y, b | rd(w, 0x03F2));                                      // 64B1 ORA $F2 / STA $0000,Y
+    wr(w, y, b | rd(w, TMP_FADE_COLOUR));                                      // 64B1 ORA $F2 / STA $0000,Y
     x = (x + 2) & 0xFFFF; y = (y + 2) & 0xFFFF;                       // 64B6-64B9
-    wr(w, 0x03FE, rd(w, 0x03FE) - 1);                                 // 64BA DEC $FE / BNE
-  } while (rd(w, 0x03FE));
+    wr(w, TMP_FADE_COLOURS_LEFT, rd(w, TMP_FADE_COLOURS_LEFT) - 1);                                 // 64BA DEC $FE / BNE
+  } while (rd(w, TMP_FADE_COLOURS_LEFT));
 }
 
 // $7E:63D5 -- the end, waiting for the pad (M = 16): `LDA $02 / BEQ`; then `81 40` through $377E (LDA #0081 / STA $1E00,
@@ -148,7 +149,7 @@ static unsigned entry7Task(uint8_t* w, unsigned slot, unsigned t, const CtRaceIo
     case 0x3749: CtSeqScript(w, SR_PAGE_A_REG, io, entry7Call); return t;
     case 0x3754: CtSeqScript(w, SR_PAGE_B_REG, io, entry7Call); return t;
     case 0x347A: case 0x3495: case 0x34E3: return CtSeqTaskFade(w, slot, t, io);
-    case 0x37FA: wr(w, 0x00F0, 0x4242); entry7Objslot(w, io); return t;   // `LDX $4202` reads the open bus ($42), as entry 3
+    case 0x37FA: wr(w, SR_OPEN_BUS_WORD, 0x4242); entry7Objslot(w, io); return t;   // `LDX $4202` reads the open bus ($42), as entry 3
     case 0x65DD: entry7Sparkles(w, io); return t;
     case 0x6439: CtSeqPalFade6439(w); return t;
     case 0x63D5: case 0x63F5: return entry7End(w, t, io);

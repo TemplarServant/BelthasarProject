@@ -13,6 +13,7 @@
 #include "field_vm.h"
 #include "menu_ram.h"
 #include "bank7f_ram.h"
+#include "state_word.h"
 #include "lead_collide.h"
 
 // A byte of the ROM's tables (as the host's FR).
@@ -74,7 +75,7 @@ int fieldChestPrebumpWram(uint8_t* s, const uint8_t* glb, int loc, int cw, int c
   CtTreasure rec[CT_TREAS_MAX];
   int n = fieldTreasureList(loc, rec, CT_TREAS_MAX), bumped = 0;
   int mask = s[FR_MAP_MASK_X] | (s[FR_MAP_MASK_Y] << 8);                                           // A777 AND $1E (16-bit)
-  for (int row = 0; row < 0x40; row++) memset(s + 0x70C0 + row * 0x100, 0x80, 0x40);  // A712-A73A
+  for (int row = 0; row < 0x40; row++) memset(s + FR_TREASURE_PLANE + row * 0x100, 0x80, 0x40);  // A712-A73A
   for (int i = 0; i < n; i++) s[FR_TREASURE_PLANE + (rec[i].tile & mask)] = (uint8_t)i;          // A771-A77E STA $7E70C0,X
   for (int i = 0; i < n; i++) {
     int x = rec[i].tile & mask;
@@ -227,7 +228,7 @@ int fieldTreasureProbe(uint8_t* s7, uint8_t* glb, int loc, double px, double py,
       s7[FR_CHEST_REQUEST_TILE + 1] = (uint8_t)(tile >> 8);                       //   bumps it and C0/2758 closes the box when it leaves the camera
       if (pay & 0x8000) {                                      // 1E5C BMI ->1E7B: GOLD
         value = (pay << 1) & 0xFFFF;
-        s7[0x0200] = (uint8_t)value; s7[0x0201] = (uint8_t)(value >> 8);   // 1E7C STA $0200
+        ctWordSet(s7, BR_MSG_ARGS, value);   // 1E7C STA $0200
         fieldAddGold(s7, value);                               // 1E82 LDA #04 / JSL C1/8003
         result = 1;
       } else if (pay & 0x4000) {                               // 1E5E BIT #4000 / 1E63 SEP / RTS:
@@ -241,7 +242,7 @@ int fieldTreasureProbe(uint8_t* s7, uint8_t* glb, int loc, double px, double py,
     }
     s7[FR_TEXTBOX_STRING_ID] = (uint8_t)result;                              // 1F0E STA $2A
     s7[FR_TEXTBOX_SPEAKER_OBJ] = s7[FV_PARTY_LEAD];                                   // 1F10 LDA $97 / STA $2E: the lead is the speaker
-    s7[0x0132] = 0;                                            // 1F14 STZ $32
+    s7[FR_TEXTBOX_UNREAD_32] = 0;                              // 1F14 STZ $32
     s7[MR_FIELD_TEXTBOX_STATE] = 1;                                            // 1F16 LDA #01 / STA $29 (box busy)
     s7[FR_TEXTBOX_POS_REQ] = 0;                                            // 1F1A STZ $30: auto position
     g_chestUp = 1;                                             // the host's own latch: cleared when the ramp ends

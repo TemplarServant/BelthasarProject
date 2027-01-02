@@ -56,11 +56,12 @@ void CtEntry5PicSetupB(CtSeqStagePic* sp, uint8_t* w) {
 // $7E:7668-76A0 (after 7662 `JSR $5872`, the logic's): |$F4|^2 + |$F6|^2 by the multiplier (M7A the byte, M7B the same byte --
 // signed, as the PPU reads it), then $34FB: `STZ $F0`, and `SBC $F0 / BCC / SBC $F0 / BCC / INC $F0` round and round on the
 // carry the sum left -- the root, in `$F0`; its low byte is the radius `$5D,X`.
+enum { TMP_ROOT = 0x00F0, TMP_MIRRORED_TILE = 0x00F0 };   // (the word of the routine at hand: the square root as it grows; the tile being turned over)
 void CtEntry5PicRadius(CtSeqStagePic* sp, uint8_t* w, unsigned x) {
-  uint8_t a = w[0x00F4];                                              // 766A LDA $F4 / BPL / EOR #FF / INC A
+  uint8_t a = w[SR_E5_ORIGIN_DY];                                         // 766A LDA $F4 / BPL / EOR #FF / INC A
   if (a & 0x80) a = (uint8_t)((a ^ 0xFF) + 1);
   unsigned y = (unsigned)mpy(sp, a, a) & 0xFFFF;                      // 7671 STA $211B / STZ $211B / STA $211C x2 / LDY $2134
-  a = w[0x00F6];                                                      // 7680
+  a = w[SR_E5_ORIGIN_DX];                                                // 7680
   if (a & 0x80) a = (uint8_t)((a ^ 0xFF) + 1);
   unsigned s = y + ((unsigned)mpy(sp, a, a) & 0xFFFF);                // 7693 REP #21 / TYA / ADC $2134
   int c = s > 0xFFFF; s &= 0xFFFF;
@@ -72,7 +73,7 @@ void CtEntry5PicRadius(CtSeqStagePic* sp, uint8_t* w, unsigned x) {
     if (!c) break;
     f0 = (f0 + 1) & 0xFFFF;                                           // 3505 INC $F0
   }
-  ww(w, 0x00F0, f0);
+  ww(w, TMP_ROOT, f0);
   w[(0x5D + x) & 0xFFFF] = (uint8_t)f0;                               // 769C LDA $F0 / SEP #20 / STA $5D,X
 }
 
@@ -112,7 +113,7 @@ void CtEntry5PicTiles(uint8_t* w, unsigned x, const CtRaceIo* io) {
     int flip = (v >> 14) & 1;                                         // 6EA4 ASL A / ASL A / BCS
     unsigned c = (v >> 11) & 1;                                       //   ... ASL A x3: the carry into the ADC
     unsigned src = (((v << 5) & 0xFFFF) + base + c) & 0xFFFF;         // 6EAB / 6EB9 ADC #imm
-    if (flip) ww(w, 0x00F0, y);                                       // 6EBF STY $F0
+    if (flip) ww(w, TMP_MIRRORED_TILE, y);                                       // 6EBF STY $F0
     for (unsigned i = 0; i < 0x20; i++) {
       uint8_t b = romb(io, sbank | ((src + i) & 0xFFFF));
       if (flip) b = romb(io, ROM_BIT_REVERSE + b);                         // 6ECD LDA $00xx,Y / TAX / LDA $C0FD00,X / STA $80
@@ -138,7 +139,7 @@ void CtEntry5PicOam(uint8_t* w, unsigned x, const CtRaceIo* io) {
   unsigned o = rw(w, SR_OAM_CURSOR);                                  // 702F LDX $11
   for (unsigned k = 0; k < 4; k++) ww(w, WR_OAM_SHADOW + 2 + ((o + k * 4) & 0xFFFF), (word + k * 2) & 0xFFFF);   // 7034-7046
   unsigned yi = 0;
-  w[0x00F0] = 4;                                                      // 704B LDA #04 / STA $F0
+  w[SR_LOOP_COUNT] = 4;                                                      // 704B LDA #04 / STA $F0
   do {
     unsigned a = (romb(io, lbank | ((list + yi) & 0xFFFF)) + rw(w, SR_SPRITE_ORIGIN_X)) & 0xFFFF; yi++;   // 704F LDA [$1B],Y / AND #00FF / ADC $15
     ww(w, WR_OAM_SHADOW + (o & 0xFFFF), a);                           // 7064 STA $0700,X (705A-7061: both branches store A)
@@ -151,7 +152,7 @@ void CtEntry5PicOam(uint8_t* w, unsigned x, const CtRaceIo* io) {
     w[WR_OAM_SHADOW + 1 + (o & 0xFFFF)] = (uint8_t)(romb(io, lbank | ((list + yi) & 0xFFFF)) + w[SR_SPRITE_ORIGIN_Y]); yi++;   // 7071-7077
     o = (o + 4) & 0xFFFF;                                             // 707A INX x4
     if (!(o & 0x0F)) ww(w, SR_OAM_HIGH_PTR, hp + 1);                  // 707E TXA / AND #0F / BNE / INC $13
-  } while (--w[0x00F0]);                                              // 7089 DEC $F0 / BNE
+  } while (--w[SR_LOOP_COUNT]);                                              // 7089 DEC $F0 / BNE
   ww(w, SR_OAM_CURSOR, o);                                            // 708F STX $11
 }
 
@@ -187,8 +188,8 @@ static void task73C6(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   }
   ww(w, SR_E5_WARP_COL_DX, v[0]); ww(w, SR_E5_WARP_ROW_DY, v[0]);     // 73F6
   ww(w, SR_E5_WARP_ROW_DX, v[1]); ww(w, SR_E5_WARP_COL_DY, ((v[1] ^ 0xFFFF) + 1) & 0xFFFF);   // 742A-7430
-  ww(w, 0x002B, rw(w, SR_PAGE_A_REG + 2 * 1)); ww(w, SR_E5_WARP_CENTER_X, rw(w, SR_PAGE_A_REG + 2 * 1));   // 7432
-  ww(w, 0x002D, rw(w, SR_PAGE_A_REG + 2 * 2)); ww(w, SR_E5_WARP_CENTER_Y, rw(w, SR_PAGE_A_REG + 2 * 2));   // 7439
+  ww(w, SR_E5_WARP_CENTER_X_KEPT, rw(w, SR_PAGE_A_REG + 2 * 1)); ww(w, SR_E5_WARP_CENTER_X, rw(w, SR_PAGE_A_REG + 2 * 1));   // 7432
+  ww(w, SR_E5_WARP_CENTER_Y_KEPT, rw(w, SR_PAGE_A_REG + 2 * 2)); ww(w, SR_E5_WARP_CENTER_Y, rw(w, SR_PAGE_A_REG + 2 * 2));   // 7439
 }
 
 // $7E:73AA (16-bit; the carry clear) -- BG3's wave: the table $7E:F500 moves up a line (the MVN: $1BF bytes from $F502), the

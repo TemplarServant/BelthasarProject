@@ -34,7 +34,9 @@ enum {
   SR_E5_WARP_CENTER_Y         = 0x0029,   // entry 5: the warp's centre down, page A's r2 (743E); the pass's first row comes from it (7477-748B)
   SR_SCALE_COL_STEP           = 0x0029,   // the scaler C3/0307's source step an out pixel (word, 8.8; 0354 `ADC $29`), its callers' SCALE_ROW_STEP x 2
   SR_SCALE_ROWS_END           = 0x002B,   // the scaler C3/0307's source offset the rows stop at (word; 0317 `CMP $2B`)
+  SR_E5_WARP_CENTER_X_KEPT    = 0x002B,   // entries 3 and 5: the centre across once more, stored beside WARP_CENTER_X (73C6, 7432); the warp's pass does not read it
   SR_SCALE_OUT_ROW            = 0x002D,   // the scaler C3/0307's out pointer for a row that repeats the last one (word; 0339 `LDA $2D`, the copy from 20 bytes before); where the frame ended, for SCALE_LAST_END (032D)
+  SR_E5_WARP_CENTER_Y_KEPT    = 0x002D,   // ...and the centre down (7439)
   SR_E5_WARP_ROW_Y            = 0x002F,   // entry 5's warp pass: the room map's row (8.8) at the screen row's start, + ROW_DY a row (749B-74A0)
   SR_SCALE_OUT                = 0x002F,   // the scaler C3/0307's out pointer for a scaled row (word; 03BB `LDY $2F`), + 4 every eight pixels
   SR_E5_WARP_ROW_X            = 0x0031,   // entry 5's warp pass: the room map's column, doubled (8.8), at the screen row's start, + 2 x ROW_DX a row (74A4-74A9)
@@ -45,6 +47,7 @@ enum {
   SR_E5_WARP_Y                = 0x0039,   // entry 5's warp pass: the room map's row (8.8) of the word being read (74AD-74B2); its high byte x 40 through $4202
   SR_E5_WARP_READY            = 0x003B,   // entry 5: non-zero once a warp pass has ended (74DA `INC $3B`): the vblank hook $783C sends WARP_MAP and clears it (783C, 7865)
   SR_E3_BG3_HOFS              = 0x003D,   // entry 3: BG3's scroll H (word), + page B's r0 a frame (69F4-69FB); the hook $66DD sends it
+  SR_E3_BG3_HOFS_HI           = 0x003E,   // ...its high byte
   SR_E3_BG2_VOFS_BELOW        = 0x003F,   // entry 3: BG2's scroll V from line 70 down (word), page B's r2 >> 2 (69FE-6A03): the HDMA table $687A points at it (`46 $350B / 01 $003F`)
   SR_E3_COLUMN_OFFSETS        = 0x0043,   // [2 * column] entry 3: the water's offset-per-tile row (69D2, 69EA STA $0043,X): the hook $66DD sends it to VRAM $7000
   SR_E5_WINDOW1_DRAWN         = 0x003D,   // entry 5: window 1's radius as its table $7E:F000 was last drawn: page B's r6 (7325 `LDA $0B0C / CMP $3D`); the setup's 1 is the first `differs` (7141)
@@ -52,6 +55,7 @@ enum {
   SR_E5_TILES_VRAM            = 0x0041,   // entry 5: the VRAM word address the record's new tiles go to, `$56,X` of the record whose frame changed (773C), FFFF none (7724): the vblank hook $7868 sends RECORD_TILES there
   SR_E6_DIVE_PASS             = 0x0044,   // entry 6: the dive's pass counter (word; 8042 `LDA $0044 / INC A`): an odd pass builds the upper half of the per-line matrix, an even one the lower
   SR_RACE_STORY               = 0x0044,   // the race: non-zero on the story's call `FF 09` (word; 3B48 `LDA $0384 / AND #0F / BEQ / INC $44`), 0 on `FF 00` and the demo's: the pad turns the camera (4339), the HUD's panel and the minimap change
+  SR_STAR_DIVISOR             = 0x0044,   // the star field: the star in hand's depth + 80, what its x and y are divided by (57C7)
   SR_E7_SPARKLES_RETIRE       = 0x0044,   // entry 7: non-zero retires the sparkles (word; the script's 6353 `F1 0044 01`, before the text comes): one drawn anew then stands at y = E0, below the picture (65B8 `LDA #E0 / LDY $0044 / BNE`)
   SR_E6_SPLIT_LINE            = 0x0046,   // entry 6: the line where mode 7 ends and mode 1 begins (word): 00A8 + a draw & SHAKE_MASK a frame (7F8E); the HDMA tables' third counts are it less A7 (7F62-7F6D), and the Epoch stands on it (7F93, 7FA6)
   SR_E5_MOSAIC_PERIOD         = 0x0049,   // entry 5: the frames between two mosaic steps, the reload of $4A (7199 `LDA $49 / STA $4A`)
@@ -74,9 +78,15 @@ enum {
   SR_RACE_PAD_LANE_DOWN       = 0x00B6,   // the race: the d-pad bit that takes the first bike to a lower `$4E` (word), for where the camera looks: $4319,X (4376); 4A55 `BIT $B6`
   SR_RACE_PAD_LANE_UP         = 0x00B8,   // the race: the d-pad bit that takes the first bike to a higher `$4E` (word), for where the camera looks: $4329,X (437D); 4A2F `BIT $B8`
   SR_DMA_DMAP                 = 0x00F0,   // the VRAM DMA helpers' DMAP: $7E:38E7 (source $0303-$0305, size $0306) and $7E:38C3 (source $F4, size $F8); COPY_SIZE for $7E:36AA, a scratch elsewhere
+  SR_DMA_DMAP_HI              = 0x00F1,   // the byte after it, cleared where a routine takes $F0 as a word
+  SR_CALL_TARGET              = 0x00F0,   // the routine of the overlay a script's CALL names, on its way to $7E:37F3 (C3/0C51)
+  SR_OPEN_BUS_WORD            = 0x00F0,   // what the colour records' service $7E:37FA leaves: it loads a register that cannot be read (`LDX $4202`), so the word is always 4242; the stages' random bytes add it in
+  SR_LOOP_COUNT               = 0x00F0,   // the loops of the overlay's builders count down here, and end with 0 in it (64 map rows $37CA, a record's four sprites $701E)
   SR_COPY_SIZE                = 0x00F0,   // the raw copy $7E:36AA's size (word, on the caller's D page): 36B9 `LDA $F0 / DEC A` before C3/099C or C3/09A0's `MVN`
   SR_DMA_BBAD                 = 0x00F2,   // the VRAM DMA helpers' BBAD (18 / 19 = $2118 / $2119), with DMA_DMAP; a scratch everywhere else
   SR_DMA_SOURCE               = 0x00F4,   // the VRAM DMA helper $7E:38C3's source, a long pointer (+2 the bank); a scratch everywhere else
+  SR_E5_ORIGIN_DY             = 0x00F4,   // entry 5's records: how far the figure stands below the middle of the room (word; 765F), what its angle and radius are made from
+  SR_E5_ORIGIN_DX             = 0x00F6,   // ...and to the right of it
   SR_DMA_SIZE                 = 0x00F8,   // the VRAM DMA helper $7E:38C3's size (word); a scratch everywhere else
   SR_STACK_SAVED              = 0x00FE,   // the stack pointer while the nibble unpacker $7E:350E reads its source by PLA (3516 `STX $00FE`, 3536 `LDX $00FE / TXS`)
   SR_MIRROR_ROW_START         = 0x0200,   // the mirrored row copy $7E:3ED3's start (word), an offset in the caller's data bank, $7F in both callers (the race's 3B84 `MVN $7F,$7F` leaves it so until 3C08 `PLB`, the ending's 87EC): 3EDB `ADC $0200` on the row's address, then 32 bytes read downwards from there
@@ -121,6 +131,7 @@ enum {
   SR_RACE_FRAME_COLUMNS       = 0x1400,   // [14 * bike] a bike's frame request, 14 bytes the main thread copies to $1F-$2C for the scaler C3/0307 (51D9 / 51EA `LDX #1400` / `#140E`, 51F4 `LDY #001F / LDA #000D / MVN`): this word -> $1F, the frame's columns of 16 pixels (4 / 3)
   SR_END_WORLD_HOFS           = 0x1400,   // the ending: the turning world's scroll H (word), page A's r1 + ORBIT_X (9B25-9B2B); the next frame's hook $9DBC copies it to LOW_HOFS (9DF5)
   SR_E5_WARP_MAP              = 0x1400,   // entry 5: the warp's tilemap, written by the pass (74CD `STA $0000,Y` from Y = 1400), sent to VRAM $6000 by the vblank hook $783C
+  SR_E3_FILL_ROWS             = 0x1400,   // entry 3: 0x280 bytes of the word 0100, made by the multiplier (671F-6772) above the rows kept of the room's BG1 at $1680
   SR_RACE_FRAME_STATE         = 0x1402,   // [14 * bike] the request's state (word): 1 = asked for (the main thread takes it, 51D4 / 51E5), 2 = its tiles ready (51DF / 51F0), 0 once the bike's sprite task has raised the hook $5221's flag for it (4FAD, 5054)
   SR_END_WORLD_VOFS           = 0x1402,   // the ending: the turning world's scroll V (word), page A's r2 + ORBIT_Y (9B35-9B3B); copied to LOW_VOFS (9DFB)
   SR_RACE_FRAME_SOURCE        = 0x1404,   // [14 * bike] the request's -> $23: the frame's address in the bikes' sheets in bank $7F, from $528B (5024) / $51B1 (50A4)
@@ -148,6 +159,7 @@ enum {
   SR_RACE_BG2_HOFS            = 0x1430,   // the race's BG2 H scroll, -> $210F by the hook $43F2 (440A): the sky's H / 4 (4498)
   SR_RACE_BG3_HOFS            = 0x1434,   // the race's BG3 H scroll, -> $2111 (4416): the sky's H / 2 (4494; after the finish / 4 + / 8, 44CA)
   SR_RACE_BG3_VOFS            = 0x1436,   // the race's BG3 V scroll, -> $2112 (4422): the sky's V - 2 (4482)
+  SR_RACE_SKY_HOFS_ADDED      = 0x143E,   // what the sky's scroll across gets on top of the camera's once the race is over (word; 449C); nothing in the port stores it, what sets it is not derived
   SR_RACE_ROAD_TURN_X         = 0x1440,   // the road's H offset for the camera's turn: minus sin(page A's r5) ($3465 negates the table's first half) * r2, bits 8-23 (4460-4470)
   SR_RACE_ROAD_TURN_Y         = 0x1442,   // the road's V offset for the camera's turn: minus cos(page A's r5) * r2, bits 8-23 (444D-445D)
   SR_RACE_BIKE2_UNPLACED      = 0x1444,   // non-zero: the second bike is no longer turned nor projected (4DA5 / 4E7D `LDA $1444 / BNE`): the finish's 474F `INC $1444`, once that bike is hidden (`$88`); the setup clears it (462F)
@@ -257,6 +269,8 @@ enum {
   SR_E6_COLDATA_DOWN          = 0xE030,   // [line] entry 6: 20 COLDATA values, 00 then FF falling to E1, built by the setup (7AC6), for the same tables
   SR_E6_CIRCLE_LINES          = 0xE060,   // [2 * line] entry 6: the window's circle as C3/0077 draws it, left and right a line, centred on its own radius (7A6D)
   SR_E6_WINDOW_LINES          = 0xE0E0,   // [2 * line] entry 6: the circle moved to page B's r1: CIRCLE_LINES' left + r1, right FF (8006-8016); the window HDMA table $7C5C reads it
+  SR_E3_BG1_LINES             = 0xF000,   // [4 * pair] entry 3: BG1's scroll across a line, 224 words: every other line page B's r0, the lines between 0, changing places each frame (6A23)
+  SR_E3_BG1_LINES_ODD         = 0xF002,   // [4 * pair] ...the odd lines
   SR_RACE_TILE_UPLOAD         = 0xE100,   // 64 bytes the race's hook $44FE sends to VRAM $5180 every vblank (5277 `LDX #E100`); cleared by the setup (3E42-3E52)
   SR_E6_TURN_DISTANCES        = 0xE260,   // [line] entry 6: a distance a line for the matrix after the turn, FF - half the table C0:F900 by 3, built by the setup (7A8B-7AAC), read through WMDATA by $801F
   SR_M7AB_LINES               = 0xF100,   // [4 * line] the per-line mode-7 matrix's M7A and M7B (a word each), which the HDMA table $355F gives $211B / $211C (`F0 $F100`, ..): built by $7E:357B (361C, 362A; Y 4 a line)

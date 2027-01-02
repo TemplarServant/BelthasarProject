@@ -48,19 +48,19 @@ static uint8_t seed(const WipeBus* b, uint8_t a, int c, uint16_t x, uint8_t db) 
   uint32_t D = (uint32_t)db << 16;
   if (seedTraceOn() && !g_quiet)
     fprintf(stderr, "seedtrace call A=%02X X=%04X C=%d B=%02X $0386=%02X $0351=%02X $0008=%02X $00F0=%02X $00F2=%02X $00F4=%02X\n",
-            a, x, c, db, rd(b, D | FR_C3_SEED), b->w[FV_WIPE_STEP], rd(b, D | 0x0008), rd(b, D | 0x00F0), rd(b, D | 0x00F2), rd(b, D | 0x00F4));
+            a, x, c, db, rd(b, D | FR_C3_SEED), b->w[FV_WIPE_STEP], rd(b, D | FR_SEED_TERM_08), rd(b, D | FR_SEED_TERM_F0), rd(b, D | FR_SEED_TERM_F2), rd(b, D | FR_SEED_TERM_F4));
   int nc = a >> 7; a = (uint8_t)((a << 1) | c); c = nc;                 // ROL A
   a = adc8(a, rd(b, D | FR_C3_SEED), &c); wr(b, D | FR_C3_SEED, a);     // ADC $0386 / STA $0386
   a = (uint8_t)x;                                                      // TXA (M = 8: X's low byte)
   a = adc8(a, rd(b, D | FR_C3_SEED), &c);                              // ADC $0386
-  a = adc8(a, rd(b, D | 0x0008), &c);                                  // ADC $0008
+  a = adc8(a, rd(b, D | FR_SEED_TERM_08), &c);                                  // ADC $0008
   c = a >= 0x21;                                                       // CMP $2137: the open bus, the operand's $21
   a = adc8(a, b->w[FV_WIPE_STEP], &c);                                       // ADC $213C: the virtual beam, $0351
   a = sbc8(a, 0x00, &c);                                               // SBC $213D: the virtual beam, 00
   a = adc8(a, rd(b, D | FR_C3_SEED), &c);                              // ADC $0386
-  a = adc8(a, rd(b, D | 0x00F0), &c);                                  // ADC $00F0
-  a ^= rd(b, D | 0x00F2);                                              // EOR $00F2
-  a = adc8(a, rd(b, D | 0x00F4), &c);                                  // ADC $00F4
+  a = adc8(a, rd(b, D | FR_SEED_TERM_F0), &c);                                  // ADC $00F0
+  a ^= rd(b, D | FR_SEED_TERM_F2);                                              // EOR $00F2
+  a = adc8(a, rd(b, D | FR_SEED_TERM_F4), &c);                                  // ADC $00F4
   a = sbc8(a, 0x00, &c);                                               // SBC $213D: 00
   wr(b, D | FR_C3_SEED, a);                                            // STA $0386
   return a;

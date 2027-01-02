@@ -23,7 +23,7 @@ void fieldVramSink(int word, const uint8_t* src, int bytes) {
   for (int i = 0; i < bytes / 2; i++) {
     int a = (word + i) & 0x7FFF;
     g_fieldVram[a] = (uint16_t)(src[2 * i] | (src[2 * i + 1] << 8));
-    if (a >= 0x6000 && a < 0x7800) g_ringKnown[a - 0x6000] = (uint8_t)(g_ctVramMapDma != 2);   // (2: a column's leftover words)
+    if (a >= 0x6000 && a < 0x7800) g_ringKnown[RING_WORD(a)] = (uint8_t)(g_ctVramMapDma != 2);   // (2: a column's leftover words)
   }
   fieldLowKnown(word, bytes / 2, 1);
   const uint8_t* s = CtWramSys(fieldWram());

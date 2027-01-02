@@ -264,7 +264,7 @@ void presentShot(const uint8_t* fb, int w, int h, int frameNo, int loc, const ch
     const uint8_t* wr = CtWramSys(fieldWram());
     snprintf(path, sizeof path, "%s_f%d.pal", pre, frameNo);
     FILE* pf = fopen(path, "wb");
-    if (pf) { if (wr) fwrite(wr + 0x0920, 1, 512, pf); fclose(pf); }
+    if (pf) { if (wr) fwrite(wr + WR_CGRAM_SHADOW, 1, 512, pf); fclose(pf); }
   }
   printf("shots: f%d loc=%03X %s\n", frameNo, loc, mode);
 }

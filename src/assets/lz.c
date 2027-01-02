@@ -18,6 +18,15 @@
 // table when one covers it (CT_ASSET_TABLE, romview.h), else from the ROM.
 #define RB(o) CtRomByte(rom, (long)romLen, (long)(o))
 
+// Where a location's map lies in the 128 KB (src/core/room/field_ram.h and bank7f_ram.h name the same places; this layer may
+// not read them, and src/core/room/ct_vm_wram.c does not compile if the two differ).
+enum {
+  LZ_MAP_IMAGE = CT_LZ_MAP_IMAGE, LZ_MAP_END = 0x10000,   // the map as its packet unpacks, up to the bank's end
+  LZ_BG1_CELLS = CT_LZ_BG1_CELLS, LZ_BG2_CELLS = CT_LZ_BG2_CELLS, LZ_BG3_CELLS = CT_LZ_BG3_CELLS,   // [row * 256 + column] the three layers
+  LZ_PROP0 = CT_LZ_PROP0, LZ_PROP1 = CT_LZ_PROP1, LZ_PROP2 = CT_LZ_PROP2,   // [row * 256 + column] the three bytes of what a cell does
+  LZ_BG3_TILESET = CT_LZ_BG3_TILESET, LZ_MEMORY_END = 0x20000
+};
+
 #define LZ_NO_CAP ((size_t)-1)
 
 static int lz_copy_bytes(const uint8_t* data, size_t dataLen, uint8_t* out, size_t outCap,
@@ -420,7 +429,7 @@ long ct_map_load_cycles_w(const uint8_t* rom, size_t romLen, int loc, const uint
     int row = 0, col = 0, done = 0;
     k += 282;
     while (!done) {
-#define MB(i) ((size_t)(i) < len ? (int)m[(i)] : (int)wram[(0xB500u + (unsigned)(i)) & 0x1FFFFu])
+#define MB(i) ((size_t)(i) < len ? (int)m[(i)] : (int)wram[((unsigned)LZ_MAP_IMAGE + (unsigned)(i)) & 0x1FFFFu])
       if (!wram && (p >= len || ((m[p] & 0x80) ? p + 4 : p + 3) > len)) { k = -1; goto out; }   /* a literal 3 bytes, a run 4 */
       if (p > 0x20000) { k = -1; goto out; }               /* (a guard: the port's address wraps long before) */
       int b = MB(p);
@@ -838,7 +847,7 @@ size_t ct_lz_load_bg3_chars(const uint8_t* rom, size_t romLen, int loc, uint8_t*
   if (REC + 14 > romLen || RB(REC + 2) == 0xFF) return 0;                    // 6DD5 `CMP #FF / BEQ ->6E22`
   size_t pe = ROM_TILE_PACKET_PTRS + (size_t)RB(REC + 2) * 3;
   if (pe + 3 > romLen) return 0;
-  return ct_lz_decompress_bounded(rom, romLen, wram + 0x15080, 0x20000 - 0x15080,
+  return ct_lz_decompress_bounded(rom, romLen, wram + LZ_BG3_TILESET, LZ_MEMORY_END - LZ_BG3_TILESET,
                                   ct_lz_hirom_offset((unsigned)RB(pe) | ((unsigned)RB(pe + 1) << 8) | ((unsigned)RB(pe + 2) << 16)));
 }
 
@@ -938,8 +947,8 @@ int ct_lz_map_to_wram(const uint8_t* rom, size_t romLen, int loc, uint8_t* s7e) 
   // return from fight 1): C3:07BB writes $CE0F / $CA1E / $CE14 = 01 / 80 / 80 from the image (0x2775 bytes, to $DC74), and
   // fight 2 starts its strip counter $CE14 (CD/0650, the message line's half by bit 0) from that 80; the port kept the last
   // fight's count, the name typed a glyph off (43 px).
-  { size_t k = n < (size_t)(0x10000 - 0xB500) ? n : (size_t)(0x10000 - 0xB500); memcpy(s7e + 0xB500, img, k);
-    if (g_ctLzMapImageHook) g_ctLzMapImageHook(0xB500, 0xB500 + (int)k); }
+  { size_t k = n < (size_t)(LZ_MAP_END - LZ_MAP_IMAGE) ? n : (size_t)(LZ_MAP_END - LZ_MAP_IMAGE); memcpy(s7e + LZ_MAP_IMAGE, img, k);
+    if (g_ctLzMapImageHook) g_ctLzMapImageHook(LZ_MAP_IMAGE, LZ_MAP_IMAGE + (int)k); }
   unsigned b0 = img[0], b1 = img[1];
   int wA = ((b0 & 3) + 1) * 16, hA = ((b0 & 0x0C) + 4) * 4;                 /* A3D9-A3F0 */
   int wB = (b0 & 0x30) + 0x10, hB = ((b0 & 0xC0) >> 2) + 0x10;              /* A3F5-A408 */
@@ -951,10 +960,10 @@ int ct_lz_map_to_wram(const uint8_t* rom, size_t romLen, int loc, uint8_t* s7e) 
   // (149 14A 151 162 164 17A 182 185 1BF, all in the property plane), and loc 1BF's such cells (row 31, columns 49-63) are
   // inside the room's bounds. The cells they give are not vouched for. The load's price reads on the same way
   // (ct_map_load_cycles_w). battle_forest_return.md.
-#define MAPB() (p < n ? img[p++] : s7e[(0xB500u + (unsigned)p++) & 0x1FFFFu])
-  for (int r = 0; r < hA; r++) for (int c = 0; c < wA; c++) { s7e[0x3000 + r * 256 + c] = MAPB(); LZV(0x3000 + r * 256 + c); }
-  for (int r = 0; r < hB; r++) for (int c = 0; c < wB; c++) { s7e[0x3040 + r * 256 + c] = MAPB(); LZV(0x3040 + r * 256 + c); }
-  if (hasC) for (int r = 0; r < hC; r++) for (int c = 0; c < wC; c++) { s7e[0x3080 + r * 256 + c] = MAPB(); LZV(0x3080 + r * 256 + c); }
+#define MAPB() (p < n ? img[p++] : s7e[((unsigned)LZ_MAP_IMAGE + (unsigned)p++) & 0x1FFFFu])
+  for (int r = 0; r < hA; r++) for (int c = 0; c < wA; c++) { s7e[LZ_BG1_CELLS + r * 256 + c] = MAPB(); LZV(LZ_BG1_CELLS + r * 256 + c); }
+  for (int r = 0; r < hB; r++) for (int c = 0; c < wB; c++) { s7e[LZ_BG2_CELLS + r * 256 + c] = MAPB(); LZV(LZ_BG2_CELLS + r * 256 + c); }
+  if (hasC) for (int r = 0; r < hC; r++) for (int c = 0; c < wC; c++) { s7e[LZ_BG3_CELLS + r * 256 + c] = MAPB(); LZV(LZ_BG3_CELLS + r * 256 + c); }
   { int r = 0, c = 0, left = 0; uint8_t q1 = 0, q2 = 0, q3 = 0;
     while (r < hA) {
       if (left == 0) {
@@ -962,8 +971,8 @@ int ct_lz_map_to_wram(const uint8_t* rom, size_t romLen, int loc, uint8_t* s7e) 
         if (v & 0x80) { q1 = (uint8_t)(v & 0x7F); q2 = MAPB(); q3 = MAPB(); int cnt = MAPB(); left = cnt ? cnt : 256; }
         else          { q1 = v; q2 = MAPB(); q3 = MAPB(); left = 1; }
       }
-      s7e[0x30C0 + r * 256 + c] = q1; s7e[0x7000 + r * 256 + c] = q2; s7e[0x7040 + r * 256 + c] = q3;
-      LZV(0x30C0 + r * 256 + c); LZV(0x7000 + r * 256 + c); LZV(0x7040 + r * 256 + c);
+      s7e[LZ_PROP0 + r * 256 + c] = q1; s7e[LZ_PROP1 + r * 256 + c] = q2; s7e[LZ_PROP2 + r * 256 + c] = q3;
+      LZV(LZ_PROP0 + r * 256 + c); LZV(LZ_PROP1 + r * 256 + c); LZV(LZ_PROP2 + r * 256 + c);
       left--;
       if (++c >= wA) { c = 0; r++; }
     } }

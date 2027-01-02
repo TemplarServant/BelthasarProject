@@ -20,4 +20,5 @@ void fieldCharsKnown(int known);                  // both character ranges, $100
 extern int g_bg3Plane;                                 // 1 while the compose draws BG3 from the VRAM image
 // ---- shared with field_caption.c ----
 extern uint8_t g_ringKnown[0x1800];      // the VRAM words the field's image knows
+#define RING_WORD(vram) ((vram) - 0x6000)   // ...a word's place in it, by its VRAM address
 #endif

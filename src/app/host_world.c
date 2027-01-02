@@ -28,6 +28,7 @@
 #include "world_ram.h"
 #include "menu_ram.h"
 #include "battle_ram.h"
+#include "state_word.h"
 #include "game_frame.h"
 #include "mapwords.h"   // a pack's words on the overworld, a mod
 
@@ -104,7 +105,7 @@ static void owGhosts(World* w) {
   }
 }
 void owLatchShow(World* w) {
-  memcpy(w->oamShow, w->wram + 0x0700, sizeof w->oamShow);
+  memcpy(w->oamShow, w->wram + WR_OAM_SHADOW, sizeof w->oamShow);
   const CtFrameWorldFigs* fg = CtWorldOamFigs();
   memcpy(w->figShow.e, fg->e, (size_t)fg->n * sizeof fg->e[0]); w->figShow.n = w->figShow.list = fg->n;
   const CtWorldPiece* p; int n = CtWorldOamWide(&p);
@@ -179,6 +180,7 @@ static inline CtWorldShow owPicCam(const World* w) { return w->haveShow ? w->cam
 #define OW_OBSEL_MAP 0x63
 // The frame's sprite part (frame.h) for the world: the OAM the raster shows (w->oamShow) decoded with OBSEL `obsel` (the
 // sizes and the two name tables' VRAM words), and the 512 OBJ tiles those name tables hold, as colour indexes.
+enum { OAM_HIGH_TABLE = 0x200 };   // after the 128 sprites' four bytes, two bits a sprite: its x's ninth bit and its size
 static void owObjsDecode(CtFrameObjs* fo, const World* w, uint8_t obsel, const CtFramePalette* fp) {
   static const int kSizes[8][2] = { { 8, 16 }, { 8, 32 }, { 8, 64 }, { 16, 32 }, { 16, 64 }, { 32, 64 }, { 16, 32 }, { 16, 32 } };
   const int* sizes = kSizes[(obsel >> 5) & 7];                 // ppu.c spriteSizes
@@ -187,7 +189,7 @@ static void owObjsDecode(CtFrameObjs* fo, const World* w, uint8_t obsel, const C
   for (int r = 0; r < 8; r++) memcpy(fo->pal[r], fp->rgb[0x80 + r * 16], 16 * 3);   // (the OBJ rows, CGRAM $80-$FF)
   for (int i = 0; i < 128; i++) {
     CtFrameObj* q = &fo->e[i];
-    int hi = (o[0x200 + (i >> 2)] >> ((i & 3) * 2)) & 3, x = o[i * 4] | ((hi & 1) << 8);
+    int hi = (o[OAM_HIGH_TABLE + (i >> 2)] >> ((i & 3) * 2)) & 3, x = o[i * 4] | ((hi & 1) << 8);
     uint16_t word = (uint16_t)(o[i * 4 + 2] | (o[i * 4 + 3] << 8));
     q->x = (int16_t)(x > 255 ? x - 512 : x); q->y = o[i * 4 + 1]; q->size = (uint8_t)sizes[(hi >> 1) & 1];
     q->tile = (uint16_t)(word & 0x1FF); q->hflip = (word & 0x4000) != 0; q->vflip = (word & 0x8000) != 0;
@@ -267,8 +269,8 @@ int owWin1Line(const uint8_t* wram, int en, int wh0, int wh1, int line, int* l, 
   uint8_t dm, bb; uint16_t tb;                                     // (channel 2 may be another effect's: C2/7C97's BG2VOFS)
   if (!(en & 0x04) || (CtWorldHdmaGet(2, &dm, &bb, &tb) && bb != 0x27)) { *l = wh0; *r = wh1; return 1; }   // off: the pushed edges
   int i = line - 1; if (i < 0) i = 0; if (i > 223) i = 223;
-  unsigned p = (i < 112) ? (unsigned)(wram[WR_HDMA_TABLE2 + 1] | (wram[WR_HDMA_TABLE2 + 2] << 8)) + (unsigned)i
-                         : (unsigned)(wram[WR_HDMA_TABLE2 + 4] | (wram[WR_HDMA_TABLE2 + 5] << 8)) + (unsigned)(i - 112);
+  unsigned p = (i < 112) ? ctWord(wram, WR_HDMA_TABLE2 + 1) + (unsigned)i
+                         : ctWord(wram, WR_HDMA_TABLE2 + 4) + (unsigned)(i - 112);
   *l = wh0; *r = wram[p & 0xFFFF];
   return 1;
 }
@@ -458,7 +460,7 @@ void owExitSoundPosts(uint8_t* m) {
   if (g_ruleAudio && g_fieldAudio) CtAudioSetRulePost(g_fieldAudio, OW_EXIT_POST_AT, CtAudioRulePadWait());
   g_owExitWall = 2178L + OW_EXIT_POST_GAP + (OW_EXIT_SPC_LEAD - 716L - 3060L);
   for (int k = 0; k < 2; k++) {
-    m[0x1E00] = cmd[k]; m[0x1E01] = 0x00; m[0x1E02] = 0xFF; fieldSoundFlush(m);   // C2/24E3 / 24F4
+    m[BR_SOUND_CMD] = cmd[k]; m[BR_SOUND_CMD + 1] = 0x00; m[BR_SOUND_CMD + 2] = 0xFF; fieldSoundFlush(m);   // C2/24E3 / 24F4
     if (g_fieldAudio) g_owExitWall += (long)CtAudioLastPostCode(g_fieldAudio);
     if (!k && g_ruleAudio && g_fieldAudio) CtAudioAdvance(g_fieldAudio, OW_EXIT_POST_GAP);   // C2/24F4-2501, the JSL
   }
@@ -498,6 +500,6 @@ void owDirtyHook(void) {
   const char* dz = getenv("CT_OWDIRTY");
   if (!dz || *dz == '0') return;
   uint8_t* s7 = CtWramSys(fieldWram());
-  if (s7) memset(s7 + 0x5E2D, 0xA5, 0x63AD - 0x5E2D);
+  if (s7) memset(s7 + BR_COMBATANT_BLOCK, 0xA5, 11 * 0x80);   // (three members and eight enemies)
 }
 

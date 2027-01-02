@@ -215,9 +215,9 @@ void frameTextLines(FieldMain* fm) {
     if (nameIdRaw >= 0 && fm->args.selftest && dbg.nameAs && *dbg.nameAs) {
       uint8_t* n7 = CtSceneMem7E(fm->f.vm);
       int id = nameIdRaw & 0x3F;
-      { uint8_t keep[14]; memcpy(keep, n7 + 0x0D38, sizeof keep);   // the shell's open, C2/8139 -> C2/9875: the bag
+      { uint8_t keep[14]; memcpy(keep, n7 + MR_HP_BAR_SCALE, sizeof keep);   // the shell's open, C2/8139 -> C2/9875: the bag
         CtMenuOpenSheets(n7);                                       // cleanup and the seven sheets' derived blocks
-        memcpy(n7 + 0x0D38, keep, sizeof keep); }                   // ($0D38 lies in the block the RTL puts back)
+        memcpy(n7 + MR_HP_BAR_SCALE, keep, sizeof keep); }                   // ($0D38 lies in the block the RTL puts back)
       n7[MR_NAMING_DONE] |= (uint8_t)id;                       // C2/E1ED
       if (!n7[MR_NAMING_DONE]) {                               // C2/E24C with the row CT_ATBSEL names
         int row = (dbg.atbSel && *dbg.atbSel && atoi(dbg.atbSel)) ? 1 : 0;
@@ -354,7 +354,7 @@ void frameLead(FieldMain* fm) {
   // control loop, so a lead running its own event function ignores input. field_sprite_prio_and_player_gate.md.
   fm->turn.leadBusy = fm->f.vm && CtSceneActorScripted(fm->f.vm, fm->pObj);
   fm->turn.locked = fm->f.vm && (!CtSceneExplore(fm->f.vm) || fm->turn.leadBusy);
-  if (fm->f.vm) CtSceneLeadHostLive(fm->f.vm, !CtSceneExplore(fm->f.vm) || CtSceneMem7E(fm->f.vm)[0x0162] != 0);   // (the B0's 9E84, ct_vm.c)
+  if (fm->f.vm) CtSceneLeadHostLive(fm->f.vm, !CtSceneExplore(fm->f.vm) || CtSceneMem7E(fm->f.vm)[FR_DECISION_STATE] != 0);   // (the B0's 9E84, ct_vm.c)
   // Camera d-pad (C0/88EE): read on the camera flag (explore $011F, not a choice/naming box), not
   // turn.leadBusy, so the camera pans during a knockdown while the lead's own event fn holds it; the lead's
   // movement below stays gated on !turn.locked.
@@ -418,8 +418,8 @@ void frameLead(FieldMain* fm) {
       // (px, py) is the lead's word / 16 (fieldPlayerCollide's note on C0/8AB5), and a script can leave it mid-pixel
       // (loc 00C's wake-up vectors `92 80 38 / 92 40 4A` end on 39F8/08A6), so read the words, not CtSceneActor's pixel.
       const uint8_t* lw = CtSceneMem7E(fm->f.vm);
-      fm->lead.px = (lw[0x1800 + fm->pObj * 2] | (lw[0x1801 + fm->pObj * 2] << 8)) / 16.0;
-      fm->lead.py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; fm->lead.facing = fa;
+      fm->lead.px = (lw[MR_FIELD_OBJ_X + fm->pObj * 2] | (lw[FV_OBJ_TILE_X + fm->pObj * 2] << 8)) / 16.0;
+      fm->lead.py = (lw[MR_FIELD_OBJ_Y + fm->pObj * 2] | (lw[FV_OBJ_TILE_Y + fm->pObj * 2] << 8)) / 16.0; fm->lead.facing = fa;
       // The plane is not re-derived here. A scripted move (op 0x96 -> C0/A810, op 0xD9's programs) never
       // writes $0155 (only the step commit C0/9D5A and the load, C0/0C4C / C0/9DFE, do), so the lead leaves a
       // cutscene on the plane it entered it with. disasm/notes/field_plane_0155.md.
@@ -532,8 +532,8 @@ void frameTick(FieldMain* fm) {
   // and the host's copy follows them.
   if (fm->f.vm && !fm->fight.phase && CtSceneLeadStepDropped(fm->f.vm)) {
     const uint8_t* lw = CtSceneMem7E(fm->f.vm);
-    fm->lead.px = (lw[0x1800 + fm->pObj * 2] | (lw[0x1801 + fm->pObj * 2] << 8)) / 16.0;
-    fm->lead.py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0;
+    fm->lead.px = (lw[MR_FIELD_OBJ_X + fm->pObj * 2] | (lw[FV_OBJ_TILE_X + fm->pObj * 2] << 8)) / 16.0;
+    fm->lead.py = (lw[MR_FIELD_OBJ_Y + fm->pObj * 2] | (lw[FV_OBJ_TILE_Y + fm->pObj * 2] << 8)) / 16.0;
   }
   // The scripted lead is drawn where this frame's C0/A810 put him. The follow above read the VM before its tick (the
   // previous frame's commit), and the lead is drawn from px/py, while every other object's sprite is built after A810
@@ -542,8 +542,8 @@ void frameTick(FieldMain* fm) {
   if (!fm->fight.phase && fm->f.vm && fm->turn.locked && CtSceneActorCount(fm->f.vm) > 1) {
     int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, fm->pObj, &pl, &sp, &ax, &ay, &fa);
     if (pl) { const uint8_t* lw = CtSceneMem7E(fm->f.vm);       // the word / 16, as the follow above
-              fm->lead.px = (lw[0x1800 + fm->pObj * 2] | (lw[0x1801 + fm->pObj * 2] << 8)) / 16.0;
-              fm->lead.py = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0; fm->lead.facing = fa; }
+              fm->lead.px = (lw[MR_FIELD_OBJ_X + fm->pObj * 2] | (lw[FV_OBJ_TILE_X + fm->pObj * 2] << 8)) / 16.0;
+              fm->lead.py = (lw[MR_FIELD_OBJ_Y + fm->pObj * 2] | (lw[FV_OBJ_TILE_Y + fm->pObj * 2] << 8)) / 16.0; fm->lead.facing = fa; }
   }
   // The typewriter, C0/2126 (textbox.md): one iteration per frame in state 6 (C0/2018), the first on the frame the open
   // ramp (2045) or a page ramp (1FC5) completes. A break costs its own iteration (the next one's head, 215B, steps
@@ -617,7 +617,7 @@ void frameTileCopies(FieldMain* fm) {
   if (fm->f.vm && fm->f.sd) {                              // scripted map tile copies (0xE4/0xE5)
     int dirty = 0;
     const uint8_t* pg = CtSceneMem7E(fm->f.vm);        // the field page: under a fight, the copy C0/0918 left at $7F:2000
-    if (fm->fight.phase && g_battleObjSaved) pg = pg + 0x12000 - 0x0920;
+    if (fm->fight.phase && g_battleObjSaved) pg = pg + FIELD_COPY(0);
     if (fieldPicStream(fm->f.sd, pg)) dirty = 1;       // the camera tick's edges, then the VM pass's copies
     if (fieldTileCopyDrain(&fm->f, pg, fm->frameNo, 1)) dirty = 1;
     if (dirty) {

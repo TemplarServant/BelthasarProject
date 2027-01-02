@@ -5,12 +5,15 @@
 // absolutes $0231-$023A are the same bytes. Long pointers read through the HiROM bus (rd).
 #include "vwf.h"
 #include "romview.h"
+#include "battle_ram.h"
+#include "menu_ram.h"
+#include "bank7f_ram.h"
 #include <stdio.h>
 
 // w7f: bank $7F kept apart from the image (NULL: the image carries it at 0x10000), its first w7fLen bytes.
 typedef struct { uint8_t* w; const uint8_t* rom; long romLen; int bad; uint8_t* w7f; long w7fLen; } Vwf;
 
-#define DP(o) v->w[0x0200 + (o)]
+#define DP(o) v->w[MR_VWF_PAGE + (o)]
 
 static uint8_t rd(Vwf* v, uint32_t a) {
   uint8_t b = (uint8_t)(a >> 16); uint16_t o = (uint16_t)a;
@@ -295,11 +298,11 @@ static int run(Vwf* v) {
       case 0x1A:                                                       // 5B3B: $7E:2C23
         dpPutW(v, 0x37, 0x2C23); DP(0x39) = 0x7E; DP(0x3A) = countTo(v, 0x00, 5); DP(0x30) = 1; st = 1; break;
       case 0x1B: case 0x1C: case 0x1D:                                 // 5B70: the party's slot a - 1B ($7E:2980)
-        nameAt(v, (rd(v, 0x7E2980u + (a - 0x1B)) << 1) & 0xFF); st = 1; break;
+        nameAt(v, (rd(v, 0x7E0000u + BR_PARTY_CHAR_ID + (a - 0x1B)) << 1) & 0xFF); st = 1; break;
       case 0x1E:                                                       // 5B56: C2:6146, five glyphs
         dpPutW(v, 0x37, 0x6146); DP(0x39) = 0xC2; DP(0x3A) = 5; DP(0x30) = 1; st = 1; break;
       case 0x1F:                                                       // 5B9B: CC:0B5F + $7F:0200 x 0B
-        dpPutW(v, 0x37, rd(v, 0x7F0200u) * 0x0B + 0x0B5E + 1); DP(0x39) = 0xCC;
+        dpPutW(v, 0x37, rd(v, 0x7F0000u + B7_TEXT_ARGS) * 0x0B + 0x0B5E + 1); DP(0x39) = 0xCC;
         DP(0x3A) = countTo(v, 0xEF, 0x0A); DP(0x30) = 1; st = 1; break;
       case 0x20:                                                       // 5BD6: $7E:2C4D
         dpPutW(v, 0x37, 0x2C4D); DP(0x39) = 0x7E; DP(0x30) = 1; DP(0x3A) = countTo(v, 0x00, 5); st = 1; break;

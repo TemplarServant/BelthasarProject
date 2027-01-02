@@ -250,7 +250,7 @@ void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
       int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
       if (sp < 0 || !CtSceneActorInRoom(fm->f.vm, o)) continue;   // (latched or not: the ROM's latch ends near the 256
       if (o != fm->pObj || !pl) {                        //  view, and these lines go past it at the corners and below)
-        int cls = w7[0x1100 + o * 2], vis = w7[0x1A81 + o * 2];
+        int cls = w7[FV_OBJ_STATE + o * 2], vis = w7[FV_OBJ_VISIBLE + o * 2];
         if (cls == 7 || cls == 8 || (cls & 0x80) || !vis || (vis & 0x80)) continue;
       } else if (CtSceneActorCount(fm->f.vm) > 1 && CtSceneActorHidden(fm->f.vm, o)) continue;
       const int sx = ax - cx, sy = ay - by;
@@ -266,13 +266,13 @@ void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
       int af = fieldWideObjFrame(o);                   // (beside the view too: the frame the sides show)
       const int own = !pl || af >= 0;                  // (outside the ROM's window its palette row is not its own: the
                                                        //  colours the sides draw it in, fieldWideObjRow)
-      if (af < 0 && pl) af = o == fm->pObj ? (w7[0x0F01 + o * 2] != 0xFF ? w7[0x0F01 + o * 2] : 0) : fm->figs.pose[o];
+      if (af < 0 && pl) af = o == fm->pObj ? (w7[FV_OBJ_FRAME + o * 2] != 0xFF ? w7[FV_OBJ_FRAME + o * 2] : 0) : fm->figs.pose[o];
       if (af < 0) {                                    // (outside the ROM's window: picture only)
         af = fieldFarObjFrame(fm, &fm->figs.tallPlay[o], o, sp, CtSceneActorMoving(fm->f.vm, o), fa, 0);
       } else memset(&fm->figs.tallPlay[o], 0, sizeof fm->figs.tallPlay[o]);
-      const int tp = (w7[0x0C00 + o * 2] >> 4) & 3, bp = (w7[0x0C01 + o * 2] >> 4) & 3;
+      const int tp = (w7[FV_OBJ_PRIO + o * 2] >> 4) & 3, bp = (w7[FV_OBJ_PRIO_BOTTOM + o * 2] >> 4) & 3;
       g_tallObjs[side].e[g_tallObjs[side].n++] = (CtFrameSheetObj){ (int16_t)o, (int16_t)sp, (int16_t)af, (int16_t)ax, (int16_t)ay,
-                                                                  (uint8_t)tp, (uint8_t)bp, (int8_t)(own ? -1 : (w7[0x0F81 + o * 2] >> 1) & 7) };
+                                                                  (uint8_t)tp, (uint8_t)bp, (int8_t)(own ? -1 : (w7[FV_OBJ_PALETTE + o * 2] >> 1) & 7) };
     }
   }
 }

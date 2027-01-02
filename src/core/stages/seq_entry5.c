@@ -91,12 +91,15 @@ static unsigned e4w(const CtRaceIo* io, unsigned a) { return e4b(io, a) | ((unsi
 // $7E:5872 -- the angle of (X, Y) (16-bit): `$F0` / `$F2` = their signs (STZ / INC, 16-bit), the quotient (|Y| & FF) << 8 over
 // (|X| - 1) (`TXA / DEC A / ... / STA $4206` 8-bit: the divisor is |X| - 1), found in the table $7E:58F8 (`CMP $58F8,Y / BCC`,
 // Y from 2 by 2 to 80, then `DEY / DEY`), turned by the quadrant. |X| = 0 or 1: 0100 with Y negative, else 0300.
+enum {                                                                // (words the next routine writes over)
+  TMP_ANGLE_X_NEGATIVE = 0x00F0, TMP_ANGLE_Y_NEGATIVE = 0x00F2
+};
 static unsigned entry5Angle(uint8_t* w, unsigned x, unsigned y) {
   x &= 0xFFFF; y &= 0xFFFF;
   unsigned f0 = 0, f2 = 0;
   if (x & 0x8000) { x = ((x ^ 0xFFFF) + 1) & 0xFFFF; f0 = 1; }        // 5876-587E
   if (y & 0x8000) { y = ((y ^ 0xFFFF) + 1) & 0xFFFF; f2 = 1; }        // 5882-588A
-  wr(w, 0x00F0, f0); wr(w, 0x00F2, f2);
+  wr(w, TMP_ANGLE_X_NEGATIVE, f0); wr(w, TMP_ANGLE_Y_NEGATIVE, f2);
   unsigned num = (y & 0x00FF) << 8;                                   // 588C AND #00FF / XBA / STA $4204
   unsigned d = (x - 1) & 0xFFFF;                                      // 5894 TXA / DEC A
   if ((d & 0x8000) || d == 0) return f2 ? 0x0100 : 0x0300;            // 5896 BMI / BNE -> 589A
@@ -127,7 +130,7 @@ static void entry5Records(uint8_t* w, const CtRaceIo* io) {
     w[0x54 + x] = (uint8_t)((w[R[k].pos] << 4) | w[R[k].pos + 2]);                // 7524-7530
     w[0x55 + x] = (uint8_t)((w[R[k].pos + 1] << 4) | w[R[k].pos + 3]);            // 7532-753E
     unsigned f4 = (w[0x55 + x] - 0x70) & 0xFFFF, f6 = (w[0x54 + x] - 0x80) & 0xFFFF;   // $7649: 764A-765F
-    wr(w, 0x00F4, f4); wr(w, 0x00F6, f6);
+    wr(w, SR_E5_ORIGIN_DY, f4); wr(w, SR_E5_ORIGIN_DX, f6);
     wr(w, 0x5B + x, entry5Angle(w, f6, f4));                                      // 7662 JSR $5872 / STA $5B,X
     if (io && io->pic) CtEntry5PicRadius(io->pic, w, x);                          // 7668-76A0: the radius `$5D,X`
   }
@@ -146,14 +149,22 @@ static void entry5Facing(uint8_t* w, const CtRaceIo* io) {
 
 // $7E:77E7 (X = the record, data bank $E4): `$F6` = E4:2600[c], `$F2` = `$5E` x 4, `$63` = `$F4` = `$F2` + E4:2800[c], `$FA` =
 // (E4:2602[c] - `$F6`) / 2, `$F8` = `$FA` / 2, `$60` = `$F6` + the facing's share (0, `$F8`, `$FA`, `$FA` + `$F8`) + `$F2`.
+enum {                                                                // (the routines' own words)
+  TMP_TRIPLED_CHAR     = 0x00F0,   // the character whose number the sprites' builder multiplies by three ($74EB)
+  TMP_ANIM_SET_OFFSET  = 0x00F2,   // where the animation's four bytes begin in the character's lists
+  TMP_ANIM_TIMES       = 0x00F4,   // the address of its times in bank E4
+  TMP_ANIM_STEPS       = 0x00F6,   // the address of the character's steps there
+  TMP_ANIM_ONE_FACING  = 0x00F8,   // what one facing's steps take, a quarter of them
+  TMP_ANIM_TWO_FACINGS = 0x00FA
+};
 static void entry5Anim77E7(uint8_t* w, unsigned x, const CtRaceIo* io) {
   unsigned y = (rd(w, 0x52 + x) & 0xFF) << 1;                         // 77E9-77EF
-  unsigned f6 = e4w(io, 0x2600 + y); wr(w, 0x00F6, f6);               // 77F0-77F3
-  unsigned f2 = ((rd(w, 0x5E + x) & 0xFF) << 2) & 0xFFFF; wr(w, 0x00F2, f2);   // 77F5-77FC
+  unsigned f6 = e4w(io, 0x2600 + y); wr(w, TMP_ANIM_STEPS, f6);       // 77F0-77F3
+  unsigned f2 = ((rd(w, 0x5E + x) & 0xFF) << 2) & 0xFFFF; wr(w, TMP_ANIM_SET_OFFSET, f2);   // 77F5-77FC
   unsigned f4 = (f2 + e4w(io, 0x2800 + y)) & 0xFFFF;                  // 77FE CLC / ADC $2800,Y
-  wr(w, 0x63 + x, f4); wr(w, 0x00F4, f4);                             // 7802 / 7804
-  unsigned fa = ((e4w(io, 0x2602 + y) - f6) & 0xFFFF) >> 1; wr(w, 0x00FA, fa);   // 7806-780D
-  unsigned f8 = fa >> 1; wr(w, 0x00F8, f8);                           // 780F-7810
+  wr(w, 0x63 + x, f4); wr(w, TMP_ANIM_TIMES, f4);                       // 7802 / 7804
+  unsigned fa = ((e4w(io, 0x2602 + y) - f6) & 0xFFFF) >> 1; wr(w, TMP_ANIM_TWO_FACINGS, fa);   // 7806-780D
+  unsigned f8 = fa >> 1; wr(w, TMP_ANIM_ONE_FACING, f8);                           // 780F-7810
   unsigned a = f6, face = w[0x65 + x];                                // 7812-7818
   if (face == 3) a += fa + f8; else if (face == 2) a += fa; else if (face == 1) a += f8;   // 781A-7832
   wr(w, 0x60 + x, (a + f2) & 0xFFFF);                                 // 7834 CLC / ADC $F2 / STA $60,X
@@ -199,8 +210,8 @@ static void entry5Party(uint8_t* w, const CtRaceIo* io) {
   }
   for (unsigned x = 0; x != 0x58; x += 0x16) {                        // 775F-7771
     if (io && io->pic) CtEntry5PicOam(w, x, io);                      // 7762 JSR $7787: its four sprites ($701E)
-    wr(w, 0x00F0, rd(w, 0x52 + x) & 0xFF);                            // $7787 -> $74EB: `STA $F0` (16-bit)
-    w[0x00F0] = 0;                                                    //   -> $701E: `LDA #04 / STA $F0` .. `DEC $F0` to 0
+    wr(w, TMP_TRIPLED_CHAR, rd(w, 0x52 + x) & 0xFF);                            // $7787 -> $74EB: `STA $F0` (16-bit)
+    w[SR_LOOP_COUNT] = 0;                                                    //   -> $701E: `LDA #04 / STA $F0` .. `DEC $F0` to 0
     entry5Anim(w, x, io);                                             // 7765 JSR $77AE
   }
 }

@@ -24,6 +24,7 @@
 #include "room_loop.h"
 #include "room_pause.h"
 #include "timing_rule.h"   // CT_LOAD_FRAME_CYCLES
+#include "state_word.h"   // ctWord
 // Which bake the scene handle's last CtFieldSceneBake was (scene.c): a count every successful bake of every handle
 // moves on (0 = none yet), so a borrowed pointer into the bake's planes (frame.h CtFrameMap) can say which bake it is
 // from. Declared here, not in scene.h: scene.h is in the oracle's source closure (tools/playthrough.py), and a port-only
@@ -310,7 +311,7 @@ extern FieldSaveBlock mSave;
       /* `JML $C0:0000`) is `LDA #80 / STA $2100`, and C0/005D's first call (C0/0B4E) writes INIDISP */ \
       /* $80 again, so nothing is on screen until the destination fades itself in. */ \
       fm->fade.level = 0; \
-      int rl = w[0x0100] | (w[0x0101] << 8), rtx = w[0x0102], rty = w[0x0103], rb = w[0x0104]; \
+      int rl = ctWord(w, MR_FIELD_LOCATION), rtx = w[MR_FIELD_LEAD_TILE_X], rty = w[MR_FIELD_LEAD_TILE_Y], rb = w[MR_FIELD_LEAD_FACING]; \
       if (fm->reset.loadedSlot >= 0) { fm->newGame = 0; fm->pan.done = 1; } /* a loaded game is not */ \
       else if (fm->menu.ldrDone)      { fm->newGame = 1; } /* the new-game cinematic; a wiped one is */ \
       if (!((rl - 0x1F0) & 0x8000)) { /* C0/0069 `CPX #01F0 / BMI` -> the overworld */ \

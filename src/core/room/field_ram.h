@@ -28,8 +28,11 @@ enum {
   FR_HDMAEN_SHADOW            = 0x0128,   // the HDMAEN shadow: the NMI's `STA $420C` (D1/F4E6 inside C7; the field NMI); C0/0BD0 `STA $28` at the load, the window effects TSB / TRB their channel (#20 channel 5 C0/2214, #80 C0/2302, #40 channel 6)
   FR_TEXTBOX_STRING_ID        = 0x012A,   // the textbox request's string index: the text ops' operand (C0/3618 `LDA $7F2001,X / STA $2A`), the treasure message's result (C0/1F0E STA $2A); C0/20F2 hands it to C2/0003 as the index into the string table
   FR_TEXTBOX_SPEAKER_OBJ      = 0x012E,   // the textbox request's speaker object: the op stores its object ($6D -> $2E), the treasure request the lead (C0/1F10 `LDA $97 / STA $2E`); C0/1FCD places an auto box by its screen half
+  FR_TEXTBOX_SPEAKER_OBJ_HI   = 0x012F,   // its high byte: the window's placing takes the speaker as a word (C0/1FDD `LDX $2E`), so the load clears it (C0/0BD8)
   FR_TEXTBOX_POS_REQ          = 0x0130,   // the textbox's position request: 0 auto (by the speaker's screen half), 1 top, 2 bottom -- the op's immediate (STZ $30 / LDA #0n), read by the window's creation C0/1FCD into $0126; C0/1F1A STZ $30
   FR_TEXTBOX_LINE             = 0x0131,   // the textbox's line cursor 0..3: C0/215B-2166 steps it at a line break (3 wraps to 0 = a page), C0/21CB `LDA $31 / CMP #03` decides page-vs-line, the NMI's upload C0/6ECB targets VRAM $5800 + $31 * $200
+  FR_TEXTBOX_UNREAD_32        = 0x0132,   // cleared with every request for a text box (C0/3598, 369D, 1F14) and every line (C0/2168); what it was for is not known: no code of the game reads it
+  FR_TEXTBOX_UNREAD_33        = 0x0133,   // cleared as the text box's window opens (C0/1FF0); what it was for is not known: no code of the game reads it
   FR_TEXTBOX_WAIT             = 0x0134,   // the textbox's wait word (16-bit): FFFF = wait for the A press (C0/21C2 / 21D3 `LDX #FFFF / STX $34` beside $29 = 7), which the A handler spends (C0/1AB4-1ABD `INX / STX $34`); any other non-zero value is the auto-advance countdown ($0216 * 15, C0/21A8) state 7 decrements (C0/20A5-20AE); 0 = advance
   FR_TEXTBOX_UPLOAD_REQ       = 0x0136,   // non-zero: the field NMI uploads the textbox's line buffer $7E:F000 to VRAM (C0/EB79 `LDA $36 / BEQ` skip, C0/6ECB); bit 7 (C0/21D8's 81) -> `STZ $36` first, a one-shot; the typewriter sets 1 (C0/21A3), C0/212B STZ
   FR_WINDOW_FX_STATE          = 0x0139,   // the window effect's state, 0 none: C0/21E1 `LDA $39 / BEQ / DEC / ASL / TAX / JSR ($21EE,X)` -- 1 / 2 the iris opening / closing (ops FF 90 / 91, C0/220E / 2269), 3 the wipe (FF 92-95, C0/22D8), 4 / 5 the colour circle (FF 97 / 98)
@@ -66,6 +69,10 @@ enum {
   FR_TEXT_NUMBER_HEX          = 0x02A1,   // the text engine's switch for its number codes: non-zero draws them in hex (C2/5CC0's arm) instead of decimal; zeroed by the treasure's box (C0/1F20 `STZ $02A1`) and by the battle's post CD/025E
   FR_SEQUENCE_ENTRY           = 0x0384,   // the byte the sequence engine was called with: C3/0000 (C3/0038) `STA $0384`; low 5 bits the entry, bit 5 keeps the song (30E9 `LDA $0384 / BIT #20`), bit 7 the short clear; the stages rewrite it ($0384 = 07 / 0)
   FR_C3_SEED                  = 0x0386,   // the running byte of bank C3's seed routine C3/02DD: `ROL / ADC $0386 / STA $0386 / ... / STA $0386 / RTL` (the window wipe's walks, the sequences); the common init does not clear it
+  FR_SEED_TERM_08             = 0x0008,   // four low bytes the seed adds in only because they change: whatever the running mode keeps there, in the bank its caller works in
+  FR_SEED_TERM_F0             = 0x00F0,   // ...in a room, the pad's new presses
+  FR_SEED_TERM_F2             = 0x00F2,   // ...in a room, the pad's held buttons
+  FR_SEED_TERM_F4             = 0x00F4,   // ...in a room, the pad's presses with the auto-repeat
   FR_SEQUENCE_SONG            = 0x038A,   // the song the sequence wants: the sequence NMI's C3/09A4 posts command 10 with $1E01 = $038A when it differs from $0389; the common init zeroes it unless $0384 bit 5 (30E9 `STZ $038A`)
   FR_SEQUENCE_FADE_PERIOD     = 0x038E,   // the sequence's brightness period, the reload of the fade timer: 4 from the common init ($7E:3063 `LDA #04 / STA $038E / STA $038F`), 1 by the tasks' setups
   FR_SEQUENCE_FADE_TIMER      = 0x038F,   // the sequence's fade timer: the fade task `DEC $038F`, reloads it from $038E and steps the brightness $038D ($7E:347A)

@@ -3,6 +3,8 @@
 #include "artmap.h"
 #include "artfile.h"
 #include "artpack.h"
+#include "bank7f_ram.h"
+#include "field_ram.h"
 #include "assets.h"
 #include "lz.h"
 #include "png.h"
@@ -222,9 +224,9 @@ static void seenLocation(Seen* t, const CtAssets* a, int loc, uint8_t* wram) {
     memset(wram, 0, 0x20000);
     CtTileAnimLoad(wram, wram, 0, loc);                    // (its records; the reads are the container's)
     for (int k = 0; k < 12; k++) {
-      const uint8_t* r = wram + 0x05B0 + k * 5; const int vram = r[2] | r[3] << 8;
+      const uint8_t* r = wram + FR_TILEANIM_REC + k * 5; const int vram = r[2] | r[3] << 8;
       for (int s = 0; s < 8 && !(vram & 0x8000) && r[4] == 0x7F; s++) {
-        const uint8_t* src = wram + 0x10400 + k * 0x20 + 0x10 + s * 2;
+        const uint8_t* src = wram + B7_IMAGE(B7_TILEANIM_STEPS) + k * 0x20 + 0x10 + s * 2;
         CtTileIds ids = *m.ids;
         CtTileIdsDma(&ids, vram, 0x80, src[0] | src[1] << 8);
         for (int j = 0; j < 4; j++) {

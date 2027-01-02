@@ -18,6 +18,10 @@ static inline void ct16Set(CtLe16* w, int v) { w->lo = (uint8_t)v; w->hi = (uint
 static inline int  ct24(const CtLe24* w) { return w->lo | w->mid << 8 | w->hi << 16; }
 static inline void ct24Set(CtLe24* w, int v) { w->lo = (uint8_t)v; w->mid = (uint8_t)(v >> 8); w->hi = (uint8_t)(v >> 16); }
 
+// A lone number of two bytes, by the name of its first one: ctWord(mem, MR_FIELD_LOCATION).
+static inline int  ctWord(const uint8_t* mem, int at) { return ct16((const CtLe16*)(mem + at)); }
+static inline void ctWordSet(uint8_t* mem, int at, int v) { ct16Set((CtLe16*)(mem + at), v); }
+
 // A field's place in its record: a layout that moved it does not compile.
 #define CT_VIEW_AT(view, field, at) typedef char view##_##field##_at[offsetof(view, field) == (at) ? 1 : -1]
 #define CT_VIEW_SIZE(view, size)    typedef char view##_size[sizeof(view) == (size) ? 1 : -1]

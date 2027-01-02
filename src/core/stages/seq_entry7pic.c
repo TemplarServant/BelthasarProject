@@ -43,7 +43,7 @@ void CtEntry7PicSetupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   sp->vaddr = 0x5000; CtSeqPicDma38E7(sp, w);
   sp->vaddr = 0x7000;
   CtSeqPicUnpack(w, io, 0xB1); CtSeqPicDma38E7(sp, w);                // 628C
-  w[WR_LZ_DEST_PTR + 2] = 0; w[0x00F1] = 0;                                       // 629C
+  w[WR_LZ_DEST_PTR + 2] = 0; w[SR_DMA_DMAP_HI] = 0;                                       // 629C
   ww(w, WR_LZ_DEST_PTR, BR_CGRAM_BASE + 0x20); CtSeqPicUnpack(w, io, 0x54);   // 62A1: the palettes, into WRAM
   ww(w, WR_LZ_DEST_PTR, SR_E7_PALETTE_1); CtSeqPicUnpack(w, io, 0x57);
   ww(w, WR_LZ_DEST_PTR, SR_E7_PALETTE_2); CtSeqPicUnpack(w, io, 0x5A);

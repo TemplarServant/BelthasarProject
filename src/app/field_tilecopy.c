@@ -126,7 +126,7 @@ void fieldMapFromWram(Field* f, const uint8_t* sw, const char* tag) {
   fieldRingForget();                                     // (...and the tilemaps this WRAM's console held are not the image's)
   fieldMapVouchForget();                                 // (a snapshot's WRAM: the --loadwram seed vouches for its own below)
   int md = CtFieldSceneMapFromWram(f->sd, sw), td = fieldTileAnimSeedShown(f->sd, sw);
-  memcpy(g_fieldCgram, sw + 0x2200, sizeof g_fieldCgram);   // (a seed's CGRAM is not in the image: its page)
+  memcpy(g_fieldCgram, sw + BR_CGRAM_LIVE, sizeof g_fieldCgram);   // (a seed's CGRAM is not in the image: its page)
   fieldFramePaletteFill(&g_frame.palette, g_fieldCgram);     // (...and the frame's palette part with it)
   if (f->vm) fieldObjsShip(f->vm);                          // (...nor its OAM: its mirror)
   int cd = CtFieldSceneSetCgram(f->sd, g_fieldCgram);

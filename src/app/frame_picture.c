@@ -249,7 +249,7 @@ void frameScreenSetup(FieldMain* fm) {
     const uint8_t* cw = CtSceneMem7E(fm->f.vm);
     static uint8_t cgBefore[sizeof g_fieldCgram];          // (what the NMI that ended the frame before shipped)
     memcpy(cgBefore, g_fieldCgram, sizeof cgBefore);
-    if (!(fm->irq.nmi && CtFieldNmiTilemapArm(cw[FR_NMI_TILEMAP_JOB]))) memcpy(g_fieldCgram, cw + 0x2200, sizeof g_fieldCgram);
+    if (!(fm->irq.nmi && CtFieldNmiTilemapArm(cw[FR_NMI_TILEMAP_JOB]))) memcpy(g_fieldCgram, cw + BR_CGRAM_LIVE, sizeof g_fieldCgram);
     else if (getenv("CT_XFERTRACE")) printf("nmi: f%d $46=%02X tilemap -- no CGRAM\n", fm->frameNo, cw[FR_NMI_TILEMAP_JOB]);
     fieldFramePaletteFill(&g_frame.palette, g_fieldCgram);   // (the frame's palette part: CGRAM as this NMI left it)
     // ...and the frames of a fight's entry before the module's own NMI is installed (battle_nmi.c battleFightNmiOn) end in
@@ -270,10 +270,10 @@ void frameScreenSetup(FieldMain* fm) {
   // there only inside FD/C124 (the load's C0/28A1), so a later write of the shadows alone is not on the screen.
   // field_hdma_tables.md.
   if (fm->irq.nmi && fm->f.sd && fm->f.vm)
-    fm->view.bgDirty |= CtFieldSceneSetScreenLive(fm->f.sd, CtVmHdmaAhead(CtSceneMem7E(fm->f.vm), 0x1520), CtVmHdmaAhead(CtSceneMem7E(fm->f.vm), 0x1521));
+    fm->view.bgDirty |= CtFieldSceneSetScreenLive(fm->f.sd, CtVmHdmaAhead(CtSceneMem7E(fm->f.vm), B7_FIELD_HDMA_TM), CtVmHdmaAhead(CtSceneMem7E(fm->f.vm), B7_FIELD_HDMA_TS));
   // The caption plane (fieldVramSink): op 0xE5's style 4 rebuilds BG3 from the map and this NMI uploads it to $1D80
   // (C0/EB2F `CMP #04` -> C0/7F62), so BG3's tilemap is the map's again; while the plane holds, the bake leaves BG3 out.
-  if (fm->irq.nmi && fm->f.vm && CtSceneMem7E(fm->f.vm)[0x0146] == 4) g_bg3Plane = 0;
+  if (fm->irq.nmi && fm->f.vm && CtSceneMem7E(fm->f.vm)[FR_NMI_TILEMAP_JOB] == 4) g_bg3Plane = 0;
   // ...and the caption's clears and lines the tick left in $46 (C0/EB46-EB77): the NMI that shows this picture uploads
   // them first. The flag stays for the tick's own NMI, which sends the same bytes again. field_caption_plane.md sec. 10.
   if (fm->irq.nmi && fm->f.vm) { uint8_t* nm = CtSceneMem7E(fm->f.vm); const uint8_t job = nm[FR_NMI_TILEMAP_JOB]; CtVmCaptionNmi(nm); nm[FR_NMI_TILEMAP_JOB] = job; }
@@ -291,7 +291,7 @@ void frameView(FieldMain* fm) {
   // $1D0A-$1D10 are the battle's from the entry to C0/0905 -- $1D0C-$1D16 its feet X ($1D0E/$1D0F, the camera's Y word,
   // are combatants 2 and 3) -- and the arena's scroll is the field camera the fight began on.
   if (fm->f.vm) { const uint8_t* cp = CtSceneMem7E(fm->f.vm);
-    if (fm->fight.phase && g_battleObjSaved && cp) CtSceneCameraPxOf(cp + 0x12000 - 0x0920, &fm->view.camX, &fm->view.camY);
+    if (fm->fight.phase && g_battleObjSaved && cp) CtSceneCameraPxOf(cp + FIELD_COPY(0), &fm->view.camX, &fm->view.camY);
     else CtSceneCameraPx(fm->f.vm, &fm->view.camX, &fm->view.camY); }
   fm->view.romCamX = fm->view.camX; fm->view.romCamY = fm->view.camY;        // (the ROM's camera, whole: the frames between's rate, CtMotEngine)
   // (No clamp to the canvas: the location record's scroll mask may run past the map -- loc 1B0's says 64 rows on a
@@ -303,8 +303,8 @@ void frameView(FieldMain* fm) {
   if (fm->f.vm && !fm->fight.phase) { const uint8_t* cp = CtSceneMem7E(fm->f.vm);
     if (cp && !(cp[FR_HDMA_BUILD_FLAGS] & 0x80)) {
       unsigned t = (cp[FR_HDMA_BUILD_FLAGS] & 0x01) ? 4 : 0;
-      int hx = cp[0x11508 + t] | (cp[0x11509 + t] << 8), hy = cp[0x1150A + t] | (cp[0x1150B + t] << 8);
-      int lx = cp[BR_FIELD_SCROLL_COUNTERS] | (cp[BR_FIELD_SCROLL_COUNTERS + 1] << 8), ly = cp[BR_FIELD_SCROLL_COUNTERS + 2] | (cp[BR_FIELD_SCROLL_COUNTERS + 3] << 8);
+      int hx = cp[B7_IMAGE(B7_FIELD_HDMA_BG1_SCROLL) + t] | (cp[B7_IMAGE(B7_FIELD_HDMA_BG1_SCROLL) + 1 + t] << 8), hy = cp[B7_IMAGE(B7_FIELD_HDMA_BG1_SCROLL_Y) + t] | (cp[B7_IMAGE(B7_FIELD_HDMA_BG1_SCROLL_Y) + 1 + t] << 8);
+      int lx = ctWord(cp, BR_FIELD_SCROLL_COUNTERS), ly = ctWord(cp, BR_FIELD_SCROLL_COUNTERS + 2);
       fm->view.sprDX = (int16_t)(lx - hx); fm->view.sprDY = (int16_t)(ly - hy);
       fm->view.camX -= fm->view.sprDX; fm->view.camY -= fm->view.sprDY;
     } }
@@ -330,7 +330,7 @@ void frameView(FieldMain* fm) {
     if (cs) fprintf(stderr, "CAMINFO f%d $1D0A=%04X $1D0E=%04X $1D93=%02X $1D96=%02X $1D87=%04X $1D89=%04X $1D8B=%04X $1D8D=%04X "
                             "$1D8F=%04X $1D91=%04X $1D35=%02X $1D36=%02X\n", fm->frameNo,
                     cs[FR_CAM_LEFT] | (cs[FR_CAM_LEFT + 1] << 8), cs[FR_CAM_TOP] | (cs[FR_CAM_TOP + 1] << 8), cs[FR_CAM_PHASE_X], cs[FR_CAM_PHASE_Y],
-                    cs[BR_FIELD_SCROLL_COUNTERS] | (cs[BR_FIELD_SCROLL_COUNTERS + 1] << 8), cs[BR_FIELD_SCROLL_COUNTERS + 2] | (cs[BR_FIELD_SCROLL_COUNTERS + 3] << 8), cs[BR_FIELD_SCROLL_COUNTERS + 4] | (cs[BR_FIELD_SCROLL_COUNTERS + 5] << 8),
+                    ctWord(cs, BR_FIELD_SCROLL_COUNTERS), ctWord(cs, BR_FIELD_SCROLL_COUNTERS + 2), cs[BR_FIELD_SCROLL_COUNTERS + 4] | (cs[BR_FIELD_SCROLL_COUNTERS + 5] << 8),
                     cs[BR_FIELD_SCROLL_COUNTERS + 6] | (cs[BR_FIELD_SCROLL_COUNTERS + 7] << 8), cs[BR_FIELD_SCROLL_COUNTERS + 8] | (cs[BR_FIELD_SCROLL_COUNTERS + 9] << 8), cs[BR_FIELD_SCROLL_COUNTERS + 0xA] | (cs[BR_FIELD_SCROLL_COUNTERS + 0xB] << 8),
                     cs[FR_LAYER_MAP_BUILT], cs[FR_LAYER_DETACHED]);
   }
@@ -348,7 +348,7 @@ void frameMapBake(FieldMain* fm) {
   //  or in a fight the arena's, as wide as the host's)
   g_wideStill = 0; g_wideBg = 0;
   const uint8_t* pg = fm->f.sd && fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;   // (the field's page; in a fight the one it saved)
-  if (pg && fm->fight.phase && g_battleObjSaved) pg = pg + 0x12000 - 0x0920;
+  if (pg && fm->fight.phase && g_battleObjSaved) pg = pg + FIELD_COPY(0);
   if (pg && hostWideW() > CAMW) {
     g_wideBg = (pg[FR_LAYER_MAP_BUILT] | pg[FR_LAYER_DETACHED]) & 0x06;
     if (!fm->fight.phase) g_wideBg &= ~fieldHiddenBg(&fm->f, g_wideBg, fieldWideStillBits(pg));   // (one the room covers everywhere: no sky)
@@ -385,7 +385,7 @@ void frameMapBake(FieldMain* fm) {
 static void framePictureBegin(FieldMain* fm) {
   fm->mot = &g_motBuf[g_motIdx];           // the picture's owners, recorded as it is drawn (motion.h)
   CtMotBegin(fm->mot, fm->view.w); g_mot = fm->mot; g_motOwn = CT_MOT_FIXED; g_motViewX = fm->view.x;
-  fm->mot->scene = CtWramSys(fieldWram())[0x100] | (CtWramSys(fieldWram())[0x101] << 8);
+  fm->mot->scene = CtWramSys(fieldWram())[MR_FIELD_LOCATION] | (CtWramSys(fieldWram())[MR_FIELD_LOCATION + 1] << 8);
   fm->mot->camX = fm->view.camX; fm->mot->camY = fm->view.camY;
   if (fm->f.vm && !fm->fight.phase) CtMotEngine(fm->mot, CtSceneMem7E(fm->f.vm), fm->view.romCamX, fm->view.romCamY);   // (the engine's fractions)
   memset(fm->fb, 0, (size_t)g_fw * CAMH * 3);
@@ -514,7 +514,7 @@ static void frameRoomDraw(FieldMain* fm) {
     for (int y = 0; y < fm->view.ch; y++) if (g_frame.windows.bgL[y] <= g_frame.windows.bgR[y]) { if (t < 0) t = y; b = y;
       if (g_frame.windows.bgR[y] - g_frame.windows.bgL[y] > wr - wl) { wl = g_frame.windows.bgL[y]; wr = g_frame.windows.bgR[y]; } }
     fprintf(stderr, "[iris f%d] window rows %d..%d widest %d..%d $0139=%02X $013C=%02X occl cut=%d win=%d drawn=%d\n",
-            fm->frameNo, t, b, wl, wr, CtSceneMem7E(fm->f.vm)[0x0139], CtSceneMem7E(fm->f.vm)[0x013C], fm->probe.occlCut, fm->probe.occlWin, fm->probe.occlDrawn);
+            fm->frameNo, t, b, wl, wr, CtSceneMem7E(fm->f.vm)[FR_WINDOW_FX_STATE], CtSceneMem7E(fm->f.vm)[FR_IRIS_RADIUS], fm->probe.occlCut, fm->probe.occlWin, fm->probe.occlDrawn);
   }
   fieldOverSprites(fm, map, NULL);
   g_bObjPalMask = fm->view.colKeepMask;
@@ -674,6 +674,6 @@ void frameStagePicture(FieldMain* fm) {
     fieldSeqFrame(fm, &fm->f, fm->fb);   // the sequence stage's frame (moved out of main() unchanged, D8)
   }
 
-  presentShot(fm->fb, CAMW, CAMH, fm->frameNo, (CtWramSys(fieldWram())[0x100] | (CtWramSys(fieldWram())[0x101] << 8)), "field");
+  presentShot(fm->fb, CAMW, CAMH, fm->frameNo, (CtWramSys(fieldWram())[MR_FIELD_LOCATION] | (CtWramSys(fieldWram())[MR_FIELD_LOCATION + 1] << 8)), "field");
   if (stageHasPicture(fm)) fm->mot->valid = 0;   // a stage's own picture replaced the field's
 }

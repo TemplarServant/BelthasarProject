@@ -144,7 +144,7 @@ void fieldMenuOpenInput(FieldMain* fm) {
              " battle=%d -> %s\n",
              fm->frameNo, fm->world.on, fm->f.vm ? CtSceneOffMainLoop(fm->f.vm) : -1, fm->f.vm ? CtSceneSequence(fm->f.vm) : -1,
              fm->f.vm ? CtSceneLoader(fm->f.vm) : -1, fm->f.vm ? CtSceneNaming(fm->f.vm) : -1, fm->f.vm ? CtSceneExplore(fm->f.vm) : -1,
-             fm->s7[FR_DECISION_STATE], fm->s7[0x110], fm->fade.phase, fm->fight.phase,
+             fm->s7[FR_DECISION_STATE], fm->s7[FR_MENU_REFUSED], fm->fade.phase, fm->fight.phase,
              (!fm->fight.phase && (xFire || fm->world.on) && !fm->gameOver && fm->menuFb && modGate && !fm->fade.phase && !fm->next.kind) ? "OPEN" : "refused");
     if (fm->menu.phase == MENU_PHASE_NONE && !fm->fight.phase && (xFire || fm->world.on) && !fm->gameOver && fm->menuFb && modGate
         && !fm->fade.phase && !fm->next.kind) {                           // engine transfer boundary (see above)
@@ -204,7 +204,7 @@ void fieldTextboxOpenFrame(FieldMain* fm) {
       fm->text.pageFollowed = 0; fm->text.bufPos = -1; fm->text.bufN = 0;
       for (int k = 0; k < 4; k++) { fm->text.slotPos[k] = -1; fm->text.slotN[k] = 0; }   // the open ramp blanks all four (1FB4/1FC0)
       if (fm->f.vm && fm->text.str) { const uint8_t* sx = CtSceneMem7E(fm->f.vm);
-        if (sx && sx[0x0129] == 7) {                 // a seed taken while the box waits: its VRAM holds the whole window
+        if (sx && sx[MR_FIELD_TEXTBOX_STATE] == 7) {                 // a seed taken while the box waits: its VRAM holds the whole window
           int pos = fm->text.choice ? fm->text.pageStart[0] : 0;
           for (int k = 0; k < 4 && pos <= fm->text.len; k++) {
             int e = pos, nv = 0;
@@ -434,14 +434,14 @@ void fieldWideLatchFrame(FieldMain* fm) {
       if (pl && !held && !own) { memset(&fm->figs.sidePlay[o], 0, sizeof fm->figs.sidePlay[o]); continue; }   // latched: the ROM's, in the list below
       if (!own && !CtSceneActorInRoom(fm->f.vm, o)) continue;   // (no place yet: it stands at the map's (0, 0))
       const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
-      int cls = w7[FV_OBJ_STATE + o * 2], vis = w7[0x1A81 + o * 2];
+      int cls = w7[FV_OBJ_STATE + o * 2], vis = w7[FV_OBJ_VISIBLE + o * 2];
       if (!own && (cls == 7 || cls == 8 || (cls & 0x80) || !vis || (vis & 0x80))) continue;
       // The window's own band is the ROM's, by its latch (C0/B127 latches by tiles, a frame after the crossing): an
       // object the sides drew last frame stays theirs until the ROM latches it, and an unlatched one whose sprite cannot
       // reach the 256 view (24 px either side of its foot) is the sides' whatever the band says.
       if (sx > fm->view.x - 24 && sx < fm->view.x + CAMW + 24 && !shown && !own) continue;
       if (sx < -48 || sx >= fm->view.w + 48 || sy < -16 || sy >= CAMH + 64) continue;
-      const int tp = (w7[FV_OBJ_PRIO + o * 2] >> 4) & 3, bp = (w7[FV_OBJ_PRIO + 1 + o * 2] >> 4) & 3;   // each half's OBJ priority
+      const int tp = (w7[FV_OBJ_PRIO + o * 2] >> 4) & 3, bp = (w7[FV_OBJ_PRIO_BOTTOM + o * 2] >> 4) & 3;   // each half's OBJ priority
       const int romAf = own && own->whole && pl ? fm->figs.pose[o] : -1;   // (in the ROM's place: the frame it has there)
       const int af = romAf >= 0 ? romAf : fieldFarObjFrame(fm, &fm->figs.sidePlay[o], o, sp, own ? own->moving : CtSceneActorMoving(fm->f.vm, o), fa,
                                                           fm->figs.pose[o] < 0 ? 0 : fm->figs.pose[o]);
@@ -614,7 +614,7 @@ void fieldResumeEnd(FieldMain* fm) {
 // main()'s frame loop: the door machine C0/0D3E ($0117 bit 4 / $015B). Moved out unchanged (D8).
 void fieldDoorFrame(FieldMain* fm) {
   if (fm->f.vm && fm->f.sd && roomHasFrame(fm) && !fm->fade.inLoad && CtSceneShop(fm->f.vm) < 0 &&
-      fm->turn.head && !(CtSceneMem7E(fm->f.vm)[0x0117] & 0x80)) {
+      fm->turn.head && !(CtSceneMem7E(fm->f.vm)[FR_TRANSFER_REQ] & 0x80)) {
     fieldDoorService(fieldWram(), fm->frameNo, dbg.trigDbg != NULL);
   }
 }
@@ -767,7 +767,7 @@ void fieldFadeFrame(FieldMain* fm) {
           const int arrZ = fieldArrivalTileMode(&fm->f.C, fm->lead.px, fm->lead.py, fm->f.vm);   // C0/9DC3: $1D34, $0155 and the PCs' pairs from the
                                                           //   arrival tile (else a ladder's climb flag walks through the door)
           fm->load.tile = ct_load_9dc3_cycles(g_collRam[FR_PROBE_CELL_PROP0], g_collRam[FR_PROBE_CELL_PLANE], g_collRam[FR_LEAD_VEL_REQ_Y]);   // ...and its arm's cost
-          if (fm->f.vm) fm->lead.plane = CtSceneMem7E(fm->f.vm)[0x0155] & 3;  // pz mirrors the byte C0/9DC3 just stored
+          if (fm->f.vm) fm->lead.plane = CtSceneMem7E(fm->f.vm)[FR_LEAD_PLANE] & 3;  // pz mirrors the byte C0/9DC3 just stored
           else if (arrZ >= 0) fm->lead.plane = arrZ & 3;              // (no scene VM: the value C0/9DFE stores)
           // The lead starts where its fn0 last wrote $1800/$1880: C0/42B8's arrival, or a later `8B`/`8D` in the same fn0
           // (ct_vm_objload.c pcLeadInitArm, which leaves the arrival's write to the host). The plane and $1D34 above stay the
@@ -933,7 +933,7 @@ void fieldSequenceFrame(FieldMain* fm) {
     // $7E:2200 -- 64 KB + 512 bytes, the cartridge --peek's .vram / .oam layout (tools/entry3_stage_cmp.py).
     const char* vp = getenv("CT_STAGE_HANDOFF_VRAM");
     if (vp && *vp) { FILE* vf = fopen(vp, "wb");
-      if (vf) { fwrite(g_fieldVram, 2, 0x8000, vf); fwrite(w + 0x2200, 1, 0x200, vf); fclose(vf);
+      if (vf) { fwrite(g_fieldVram, 2, 0x8000, vf); fwrite(w + BR_CGRAM_LIVE, 1, 0x200, vf); fclose(vf);
                 printf("stage-handoff: vram+cgram of loc %03X -> %s\n", fm->scene, vp); } } }
   // The race: `FF 00` / `FF 09` (entries 0 and 9 are one routine, $7E:3B48) and the attract's `FF 60` ($0384 bit 6).
   // seq_race.c runs the whole stage over the host's WRAM and ends in the teardown's reboot into the staged location;
@@ -1139,7 +1139,7 @@ void fieldSequenceFrame(FieldMain* fm) {
     CtTitleIntroInput(&titleIntro, CtJoypadPort(fm->pad.serial));   // $4218 raw, as C3/0A8E puts it in $0002: any button
     if (titleIntro.exitFlag && !w[0x10000 + 0x60]) {    // 7E:5BB5 LDA #01 / STA $7F0060
       w[0x10000 + 0x60] = 1;
-      printf("sequence: START -> $7F0060=1, reboot into loc %03X\n", w[MR_FIELD_LOCATION] | (w[MR_FIELD_LOCATION + 1] << 8));
+      printf("sequence: START -> $7F0060=1, reboot into loc %03X\n", ctWord(w, MR_FIELD_LOCATION));
     }
     // (The fade's end, $34C2 setting $7E:0000, is taken in its own frame, below with the native stages'.)
     if (!titleIntro.done && titleIntro.bri == fm->stage.bri0) fm->stage.fadeAt = titleIntro.frame;
@@ -1264,7 +1264,7 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
 
 // The end of a menu's frame: its picture out, the frame count on, the headless run's stop.
 static void fieldMenuFrameEnd(FieldMain* fm) {
-    presentShot(fm->fb, CAMW, CAMH, fm->frameNo, (CtWramSys(fieldWram())[0x100] | (CtWramSys(fieldWram())[0x101] << 8)), "menu");
+    presentShot(fm->fb, CAMW, CAMH, fm->frameNo, (CtWramSys(fieldWram())[MR_FIELD_LOCATION] | (CtWramSys(fieldWram())[MR_FIELD_LOCATION + 1] << 8)), "menu");
     hostPresentMot(fm->pr, fm->fb, CAMW, 0);
     framePace(fm);
     frameClose(fm);

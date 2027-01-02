@@ -8,6 +8,8 @@
 #include <string.h>
 #include "seq_wram.h"      // CT_SEQ_W16_PUT: the WRAM word helper
 #include "seq_ram.h"
+#include "battle_ram.h"
+#include "world_ram.h"
 
 static void ww(uint8_t* w, unsigned a, unsigned v) { CT_SEQ_W16_PUT(w, a, v); }
 static void reg(CtSeqStagePic* sp, uint8_t r, uint8_t v) { CtSeqPicWrite(&sp->p, r, v, 0); }
@@ -18,19 +20,19 @@ static void packet(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io, unsigned v
 }
 
 static void setupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
-  ww(w, 0x0304, 0x0000);                                              // 8EC5: bank $7E
-  ww(w, 0x00F0, 0x0020); CtSeqPicCopy36AA(w, io, 0xA8, 0x2020);       // 8ECB
-  ww(w, 0x0304, 0x7F00); ww(w, 0x0303, 0x0200);                       // 8ED9 $89ED: $7F:0200
+  ww(w, WR_LZ_DEST_PTR_HI, 0x0000);                                              // 8EC5: bank $7E
+  ww(w, SR_COPY_SIZE, 0x0020); CtSeqPicCopy36AA(w, io, 0xA8, 0x2020);       // 8ECB
+  ww(w, WR_LZ_DEST_PTR_HI, 0x7F00); ww(w, WR_LZ_DEST_PTR, 0x0200);                       // 8ED9 $89ED: $7F:0200
   w[SR_DMA_DMAP] = 0x01; w[SR_DMA_BBAD] = 0x18; sp->vmain = 0x80;     // 8EDC .. 8EE8
   packet(sp, w, io, 0x6000, 0xD5);                                    // 8EEB
   packet(sp, w, io, 0x4600, 0x33);                                    // 8EFB: the stars' tiles
   sp->vaddr = 0x4000; CtSeqPicUnpack(w, io, 0xAE);                    // 8F0B
-  ww(w, 0x0306, 0x0200); CtSeqPicDma38E7(sp, w);                      // 8F17 LDX #0200 / STX $0306: its first $200 bytes
+  ww(w, BR_LZ_OUTPUT_LENGTH, 0x0200); CtSeqPicDma38E7(sp, w);                      // 8F17 LDX #0200 / STX $0306: its first $200 bytes
   packet(sp, w, io, 0x5000, 0x8D);                                    // 8F21: the letters
-  ww(w, 0x0304, 0x0000);                                              // 8F31
-  ww(w, 0x00F0, 0x0020); CtSeqPicCopy36AA(w, io, 0x39, 0x2120);       // 8F37: the stars' palette
-  ww(w, 0x2000, 0x0000); ww(w, 0x2002, 0x77BD); ww(w, 0x2004, 0x4631); ww(w, 0x2006, 0x1CE7);   // 8F45 $8CB2
-  memmove(w + 0x2200, w + 0x2000, 0x200);                             // 8F48 $38AF
+  ww(w, WR_LZ_DEST_PTR_HI, 0x0000);                                              // 8F31
+  ww(w, SR_COPY_SIZE, 0x0020); CtSeqPicCopy36AA(w, io, 0x39, 0x2120);       // 8F37: the stars' palette
+  ww(w, BR_CGRAM_BASE, 0x0000); ww(w, BR_CGRAM_BASE + 2 * 1, 0x77BD); ww(w, BR_CGRAM_BASE + 2 * 2, 0x4631); ww(w, BR_CGRAM_BASE + 2 * 3, 0x1CE7);   // 8F45 $8CB2
+  memmove(w + BR_CGRAM_LIVE, w + BR_CGRAM_BASE, 0x200);                             // 8F48 $38AF
   sp->vaddr = 0x4800; sp->vmain = 0x00;                               // 8F4B: the text's map, blank: the low bytes the byte at
   CtSeqStagePicDma(sp, w, 0x08, 0x18, 0x350B, 0x0400);                //   $7E:350B ($90A7) ...
   sp->vaddr = 0x4800; sp->vmain = 0x80;                               // 8F5A

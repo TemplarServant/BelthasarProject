@@ -79,8 +79,8 @@ void ctWipeFrame(CtScene* sc) {
 
 // C3/0077 (`JSL C3/0008`, A = the argument; DP = $0300: $0350 / $0352 centre, $0354 radius, $0356/$0358 the table):
 // a midpoint circle, ported per instruction with the carry (several ADC/SBC have no CLC/SEC). field_iris_window.md.
-static uint16_t irisD16(Mem* m, int o) { return (uint16_t)r16(m, 0x7E0300u + (uint32_t)o); }
-static void irisW16(Mem* m, int o, uint16_t v) { w16(m, 0x7E0300u + (uint32_t)o, v); }
+static uint16_t irisD16(Mem* m, int o) { return (uint16_t)r16(m, WRAM_AT(FV_C3_DIRECT_PAGE) + (uint32_t)o); }
+static void irisW16(Mem* m, int o, uint16_t v) { w16(m, WRAM_AT(FV_C3_DIRECT_PAGE) + (uint32_t)o, v); }
 static void irisMvn(Mem* m, uint32_t bank, uint16_t src, uint16_t dst, uint16_t cnt) {   // MVN: A+1 bytes, ascending
   for (uint32_t k = 0; k <= cnt; k++)
     w8(m, bank | (uint16_t)(dst + k), r8(m, bank | (uint16_t)(src + k)));
@@ -314,10 +314,10 @@ void ctFixedCircleFrame(CtScene* sc) {
 // C3/0EFA (`JSL C3/0011`, DP $0300): rasterizes the quad ($60..$67) edge by edge through C3/1025 into the (left,
 // right) pairs of the table [$50]. The loops keep the carry (C3/1076 / 109F); checked by ct.exe --sweeppoly.
 // field_quad_window.md.
-static uint16_t polyD16(Mem* m, int o) { return (uint16_t)r16(m, 0x7E0300u + (uint32_t)o); }
-static void polyW16(Mem* m, int o, uint16_t v) { w16(m, 0x7E0300u + (uint32_t)o, v); }
-static uint8_t polyD8(Mem* m, int o) { return (uint8_t)r8(m, 0x7E0300u + (uint32_t)o); }
-static void polyW8(Mem* m, int o, uint8_t v) { w8(m, 0x7E0300u + (uint32_t)o, v); }
+static uint16_t polyD16(Mem* m, int o) { return (uint16_t)r16(m, WRAM_AT(FV_C3_DIRECT_PAGE) + (uint32_t)o); }
+static void polyW16(Mem* m, int o, uint16_t v) { w16(m, WRAM_AT(FV_C3_DIRECT_PAGE) + (uint32_t)o, v); }
+static uint8_t polyD8(Mem* m, int o) { return (uint8_t)r8(m, WRAM_AT(FV_C3_DIRECT_PAGE) + (uint32_t)o); }
+static void polyW8(Mem* m, int o, uint8_t v) { w8(m, WRAM_AT(FV_C3_DIRECT_PAGE) + (uint32_t)o, v); }
 static uint32_t polyLong(Mem* m, uint16_t y) {                              // [$50],Y / DB=$52:$0000,Y
   return (((uint32_t)polyD8(m, 0x52) << 16) | polyD16(m, 0x50)) + y;
 }

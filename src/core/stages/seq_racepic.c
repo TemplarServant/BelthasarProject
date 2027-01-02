@@ -529,7 +529,7 @@ static void hook449C(uint8_t* w) {
   unsigned a = rw(w, SR_PAGE_A_REG + 0x02); k->c = (int)(a & 1); a >>= 1;   // 44A5 LDA $0A02 / LSR A
   a = kadc(k, a, rw(w, 0xF0)); a = kadc(k, a, 0x0088);
   a = kneg(a); ww(w, 0xF0, a);
-  k->c = 0; a = kadc(k, a, rw(w, 0x143E)); ww(w, SR_RACE_SKY_HOFS, a);
+  k->c = 0; a = kadc(k, a, rw(w, SR_RACE_SKY_HOFS_ADDED)); ww(w, SR_RACE_SKY_HOFS, a);
   ww(w, SR_RACE_BG2_HOFS, a >> 2);
   a = rw(w, SR_RACE_SKY_HOFS) >> 1; k->c = (int)(a & 1); a >>= 1; ww(w, 0xF0, a);   // 44C0 LSR / LSR / STA $F0
   k->c = (int)(a & 1); a >>= 1;                                       // 44C7 LSR A

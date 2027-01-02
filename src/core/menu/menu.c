@@ -371,7 +371,7 @@ int CtMenuSaveCanOpen(const uint8_t* mem, const uint8_t* glb) {
   int loc = mem[MR_FIELD_LOCATION] | (mem[MR_FIELD_LOCATION + 1] << 8);            // C2/98A1 LDA $0100 (the location word)
   int savePt = glb ? (glb[B7_MENU_RULES] & 0x80) : 0;           // C2/98AC $7F01CE bit15 = byte $01CF bit7
   int d34 = (loc >= 0x01F0) ? 0x00 : (savePt ? 0x00 : 0xFF);
-  int v = d34 | mem[WR_EPOCH_FLAGS] | mem[0x0299] | mem[WR_DACTYL_FLAGS]; // C2/CEDC LDA $0D34 / ORA / ORA / ORA
+  int v = d34 | mem[WR_EPOCH_FLAGS] | mem[WR_RECORD_0299] | mem[WR_DACTYL_FLAGS]; // C2/CEDC LDA $0D34 / ORA / ORA / ORA
   return (v & 0x40) == 0;                                // C2/CEE8 AND #$40 / BEQ -> open
 }
 

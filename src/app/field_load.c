@@ -46,6 +46,7 @@ static const struct { uint32_t off; const char* tag; int cleared; } kWramLifePro
 // load (C0/1B5F) and the Akao driver owns the rest, so a sentinel there dies for other reasons; field-worldtest-audio
 // covers the mailbox.
 #define CT_WRAMLIFE_SENTINEL 0xA5
+#define WRAMLIFE_SHEET_END (BR_CHAR_SHEET + 8 * 0x50 - 1)   // the last byte of the eighth sheet
 static int g_wramLifeLoads = 0;
 
 int g_arrivalFromSpawn = 0;   // a cold start: fieldLoad seeds $0102/$0103 from the spawn it computes (see there)
@@ -246,7 +247,7 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
     // would show memBoot's new-game default 00,80,80).
     printf("wramlife: carries -> party=%02X,%02X,%02X config2990=%02X sheet=%s\n",
            w[BR_PARTY_CHAR_ID], w[BR_PARTY_CHAR_ID + 1], w[BR_PARTY_CHAR_ID + 2], w[BR_CONFIG_ATB],
-           w[0x287F] == CT_WRAMLIFE_SENTINEL ? "ALIVE" : "dead");
+           w[WRAMLIFE_SHEET_END] == CT_WRAMLIFE_SENTINEL ? "ALIVE" : "dead");
   }
   // default spawn: a walkable tile near the scroll-mask centre
   int cx = f->C.cw / 2, cy = f->C.ch / 2;
@@ -311,9 +312,9 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
   if (f->vm) {
     uint8_t* s7 = CtSceneMem7E(f->vm);
     if (!g_sheetSeeded) {                                      // first load this session: seed the new-game base
-      memcpy(s7 + 0x2600, ctCharBase, sizeof ctCharBase);
+      memcpy(s7 + BR_CHAR_SHEET, ctCharBase, sizeof ctCharBase);
       for (int c = 0; c < 7; c++) {                            // C2/99B2: C2/9137 -> C2/916E, the derived block
-        uint8_t* sh = s7 + 0x2600 + c * 0x50, d[11];
+        uint8_t* sh = s7 + BR_CHAR_SHEET + c * 0x50, d[11];
         CtMenuRecalcDerived(sh, d);
         memcpy(sh + 0x36, d, 11);                              // +36..3C stats, +3D ATK, +3E DEF, +3F/+40 max HP
       }
@@ -365,7 +366,7 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
     for (int i = 0; i < (int)(sizeof kWramLifeProbe / sizeof kWramLifeProbe[0]); i++)
       w[kWramLifeProbe[i].off] = CT_WRAMLIFE_SENTINEL;
     w[BR_CONFIG_ATB] = 0x40;                    // the ATB-mode bit the selector sets (C2/E24C TSB #$40)
-    w[0x287F] = CT_WRAMLIFE_SENTINEL;    // char 7's last sheet byte -- inert for a 1-2 char party
+    w[WRAMLIFE_SHEET_END] = CT_WRAMLIFE_SENTINEL;    // char 7's last sheet byte -- inert for a 1-2 char party
     g_wramLifeLoads++;
   }
   return 1;
