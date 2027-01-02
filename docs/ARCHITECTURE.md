@@ -313,6 +313,7 @@ says beside the name what it does and where the cartridge keeps it.
 | `mapwords.c` | Mods: a pack's names of places on the overworld and the label of its map, in the picture's copy of the sprites. |
 | `artmap.c` | Mods: the art packs' part for the scenery: a sheet a graphics packet, read, checked and exported, with the lists of the locations and palette rows that use each ([ART_PACKS.md](ART_PACKS.md)). |
 | `arttech.c` | Mods: the art packs' part for the techs: the sheets of sprites their effects load and those of their backgrounds, read, checked and exported, with the list of the techs, items, weapons and attacks that load each ([ART_PACKS.md](ART_PACKS.md)). |
+| `packzip.c` | Mods: a pack installed from a .zip, for the options and `--pack-install`: the archive read and judged whole before a file is written, and a bad one undone. |
 | `maphd.c` | Mods: the scenery of an art pack on the enlarged picture, where the frame still shows the map; the layers' rows for the frames between. |
 | `png.c` | The art packs' pictures: PNG files read, those of up to 16 colours written, with no library. |
 | `fieldnative.c` | Mods: the field's frames between drawn natively from the map's layers and the sprites' own pixels. |
@@ -325,7 +326,7 @@ says beside the name what it does and where the cartridge keeps it.
 |---|---|
 | `launcher.c`, `launcher_ui.cpp`, `launcher_ui_stub.c` | The player's first start: the ROM screen that runs the setup (Windows and Linux). |
 | `macos_paths.m`, `macos_window.m`, `macos_menu.m` | macOS only (`macos.h`): the bundle's data folder and writable Application Support paths, the window's aspect constraint, the app menu's Settings item (it opens the F1 overlay). |
-| `android.c`, `touchpad.c` | The Android host, the on-screen gamepad. |
+| `android.c`, `touchpad.c` | The Android host, with what its file screen asks of the game (the files' checks, a pack's .zip); the on-screen gamepad. |
 | `nx.c`, `crash_report_nx.c` | The Switch host, and its stand-in for `crash_report.c` ([SWITCH.md](SWITCH.md)). |
 | `player_files.c` | Which of the player's files the Android app runs on, and why not: asked by its start and by its file screen. |
 | `settings.c` | `ct_settings.ini`: the player's options. Headless runs never read it. |

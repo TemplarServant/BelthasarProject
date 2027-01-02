@@ -20,6 +20,7 @@ sdmc:/switch/BelthasarNX/
   ct_assets.dat       made by the desktop Belthasar from your dump (required)
   ct_wide.dat         the Steam margins (optional, the widescreen mod)
   ct_sram.srm         a battery save, the desktop's or an emulator's 8 KB .srm (optional)
+  packs/              packs, as folders or .zip files (optional, the mod of the options' Pack)
 ```
 
 The game also writes `ct_settings.ini` and `latest.log` there. A missing, damaged or other-version `ct_assets.dat` is
@@ -27,6 +28,12 @@ refused with a text screen that says which and waits for **+**.
 
 Start it from the homebrew menu opened **from a game held with R** (title takeover), not from the album: the album's
 applet mode has less memory. `latest.log` says which mode it ran in.
+
+## Packs
+
+A pack ([ART_PACKS.md](ART_PACKS.md)) goes into `packs` as a folder, `packs/<name>/pack.ini`, or as the .zip it came in. Click the right stick,
+tab *Video*: *Unpack <file>* makes the folder of a .zip and puts the pack on, and *Pack* chooses among those there. The game stops while a large one
+is unpacked. A pack must not carry the game's own recordings, pictures or texts. (Not tried on a console yet.)
 
 ## Controls
 

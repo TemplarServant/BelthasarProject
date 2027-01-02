@@ -8,7 +8,8 @@ file that holds it. `tools/modding_check.py` (check `modding-guide-names-the-cod
 There are three ways to change the game, the easiest first.
 
 1. **A pack**: a folder of pictures, songs, sound effects and words, with no programming ([ART_PACKS.md](ART_PACKS.md)). F1, *Video* has the buttons
-   that export the game's own pictures, songs, sound effects and texts to start from.
+   that export the game's own pictures, songs, sound effects and texts to start from. To pass it on, make a .zip of its folder, with nothing of the
+   game's own in it: no recording, picture or text ([Sharing a pack](ART_PACKS.md#sharing-a-pack)).
 2. **An option**: F1 in the game, or `ct_settings.ini`.
 3. **The code**: what this page is mostly for. [INFRA.md](INFRA.md) says how to build it, [ARCHITECTURE.md](ARCHITECTURE.md) what each file is.
 

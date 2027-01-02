@@ -6,6 +6,7 @@
 #include "artmap.h"
 #include "artpack.h"
 #include "arttech.h"
+#include "packzip.h"
 #include "soundpack.h"
 #include "textpack.h"
 #include "touchpad.h"
@@ -158,13 +159,42 @@ static void bindCell(int btn, int slot, const char* label) {
 
 static int g_songsAsked;              // the songs' export was started: its line is shown
 
+// A button for each .zip in packs/ (packzip.h): it becomes a pack, which is put on. 1 = one did.
+static int packZipRows(CtSettings* s, int again) {
+  enum { SHOWN = 64, ROWS = 8 };                           // (past ROWS they scroll in a box of their own)
+  static char zips[SHOWN][CT_ZIP_NAME]; static char said[300]; static int n = -1;
+  int done = 0;
+  if (n < 0 || again) n = CtPackZips(zips, SHOWN);
+  const bool box = n > ROWS;
+  if (box) ImGui::BeginChild("zips", ImVec2(0, ImGui::GetFrameHeightWithSpacing() * (ROWS + 0.5f)), ImGuiChildFlags_Borders);
+  for (int i = 0; i < n && i < SHOWN && !done; i++) {
+    char label[CT_ZIP_NAME + 16], path[CT_ZIP_NAME + 16], name[CT_ART_NAME], say[240];
+    snprintf(label, sizeof label, "Unpack %s", zips[i]);
+    if (ImGui::Button(label)) {
+      snprintf(path, sizeof path, "packs/%s", zips[i]);
+      done = CtPackInstall(path, zips[i], "packs", name, say, sizeof say) == CT_PACK_INSTALLED;
+      if (done) { snprintf(s->artPack, sizeof s->artPack, "%s", name); CtArtPackAgain(); n = -1; }
+      snprintf(said, sizeof said, done ? "Unpacked and put on: %s." : "Not unpacked: %s.", say);
+    }
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Makes a folder in \"packs\" of the pack in this file, and puts it on. Only a pack's own files are taken out.\n"
+                        "The game stops for some seconds meanwhile. A pack of that name which is there already stays as it is:\n"
+                        "to have a newer one in its place, delete or rename its folder first.\n"
+                        "The .zip is not needed afterwards.");
+  }
+  if (box) ImGui::EndChild();
+  if (n > SHOWN) ImGui::TextWrapped("And %d more .zip files in packs: move some of these away to see them.", n - SHOWN);
+  if (said[0]) ImGui::TextWrapped("%s", said);
+  return done;
+}
+
 // The art packs (artpack.h): the one shown, what became of its pictures, and the game's own art written out as a pack.
 static void artPackRows(CtSettings* s) {
   static char names[64][CT_ART_NAME]; static int n = -1;
-  static char wrote[96], note[320];
+  static char wrote[96], note[320]; static int zips = 1;      // (`zips`: packs/ is to be looked through for them)
   if (n < 0) n = CtArtPackList(names, 64, note, sizeof note);
   if (ImGui::BeginCombo("Pack", s->artPack[0] ? s->artPack : "None (the game's own)")) {
-    if (ImGui::IsWindowAppearing()) n = CtArtPackList(names, 64, note, sizeof note);
+    if (ImGui::IsWindowAppearing()) { n = CtArtPackList(names, 64, note, sizeof note); zips = 1; }
     if (ImGui::Selectable("None (the game's own)", !s->artPack[0])) s->artPack[0] = 0;
     for (int i = 0; i < n; i++)
       if (ImGui::Selectable(names[i], !strcmp(s->artPack, names[i]))) {   // (the one that is on too: its files are read again)
@@ -196,6 +226,8 @@ static void artPackRows(CtSettings* s) {
   }
   if (note[0]) ImGui::TextWrapped("%s", note);
   ImGui::PopStyleColor();
+  if (packZipRows(s, zips)) n = -1;
+  zips = 0;
   int kept = 0, made = -2;                                   // (-2: no button pressed)
   if (ImGui::Button("Export the party's art")) made = CtArtExport("packs/original", 0, 6, 0, &kept);
   if (ImGui::IsItemHovered())

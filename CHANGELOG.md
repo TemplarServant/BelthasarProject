@@ -25,6 +25,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - A pack can hold the art of the techs, the items and the attacks too: 240 sheets of their sprites and 109 of their backgrounds, drawn in
   the effect's own colours. *Export the techs' art*, in the options, writes the game's own to start from, with a list of who uses each.
   Beams and circles of light stay the game's.
+- A pack can be installed from a .zip: put the file in `packs` and press *Unpack* under *Pack* in the options, or use `--pack-install`.
+  On Android, choose the .zip in the app's file screen (press and hold the icon, *Choose files*); if the pack is there already it asks before replacing it.
+  A damaged or foreign .zip is refused with the reason, and leaves nothing. To put a newer version of a pack in place, delete or rename its folder first.
 
 ### Audio
 - With *The music keeps its voices* on, the music could lose a few notes when the game asked again for the song already playing.

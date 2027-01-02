@@ -30,6 +30,15 @@ static void defaultEnv(const char* key, NSString* path) {
     if (!getenv(key)) setenv(key, path.fileSystemRepresentation, 1);
 }
 
+// An argument that is a file or a folder of the player's own: where it is from is the folder the command was given in.
+static BOOL isPath(char** argv, int i) {
+    static const char* const ONE[] = { "--art-export", "--art-export-map", "--art-export-tech", "--art-check", "--pack-check",
+        "--effects-export", "--texts-export", "--songs-export", "--sounds-where", "--pack-install" };
+    if (i > 2 && !strcmp(argv[i - 2], "--pack-install")) return YES;   // (its second one)
+    for (size_t k = 0; i > 1 && k < sizeof ONE / sizeof ONE[0]; k++) if (!strcmp(argv[i - 1], ONE[k])) return YES;
+    return NO;
+}
+
 int CtMacConfigure(int* outArgc, char*** outArgv) {
     int argc = *outArgc;
     char** argv = *outArgv;
@@ -114,7 +123,7 @@ int CtMacConfigure(int* outArgc, char*** outArgv) {
             if (!strcmp(argv[i], "--assets")) assetsGiven = YES;
             args[count++] = argv[i];
             // (an art pack's folder: seen from here it would be one inside the game data)
-            if (i > 1 && (!strcmp(argv[i - 1], "--art-export") || !strcmp(argv[i - 1], "--art-export-map") || !strcmp(argv[i - 1], "--art-export-tech") || !strcmp(argv[i - 1], "--art-check")) && argv[i][0] && argv[i][0] != '/') {
+            if (isPath(argv, i) && argv[i][0] && argv[i][0] != '/') {
                 args[count - 1] = strdup([from stringByAppendingPathComponent:@(argv[i])].fileSystemRepresentation);
                 if (!args[count - 1]) { free(args); return 1; }
             }

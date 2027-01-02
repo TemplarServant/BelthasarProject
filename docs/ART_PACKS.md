@@ -12,6 +12,11 @@ the original resolution. The figures may have as many colours as you like. It ca
 
 1. Put the pack's folder in a folder named `packs`, next to your `ct_settings.ini` (on Windows and Linux the game's data is
    there too; on a Mac it is `~/Library/Application Support/BelthasarProject`): `packs/<name>/pack.ini`.
+   A pack that came as a .zip may stay one: put the file in `packs` and, in the game, press F1, tab *Video*, *Unpack <file>*. Its folder is
+   made and the pack put on; only a pack's own files are taken out. A pack of that name which is there already stays as it is: to have a newer one in its place,
+   delete or rename its folder first
+   (`Belthasar --pack-install <file.zip> <folder of packs>` does the same without the game). On Android choose the .zip in the app's file
+   screen ([ANDROID.md](ANDROID.md#packs)); on the Switch `packs` is beside `Belthasar.nro` ([SWITCH.md](SWITCH.md#packs)).
 2. In the game, press F1, tab *Video*, *Pack*, and choose it. A folder that is not listed is named below the list, with the
    reason (most often a folder inside the folder, from the way it was unpacked).
 
@@ -189,6 +194,21 @@ not have.
 The exported pictures are the game's own art: they are for your work, not for passing on. A pack to share holds pictures
 you drew.
 
+### Sharing a pack
+
+Make a plain .zip of the pack's folder, the folder included: its name is the pack's. The game unpacks it by itself, and says why if it cannot.
+
+- **A pack must not carry the game's own recordings, pictures or texts**, nor anyone else's you have no right to share. What the exports write is
+  the game's: take out of the folder every file you did not change, and the lists (`list.txt`, `where.txt`) too.
+- Only a pack's files are taken out: `pack.ini`; PNG in `field`, `map` and `tech`; WAV in `music` and `sfx`; the texts; and, beside `pack.ini`, notes of
+  yours (.txt, .md). Anything else in the archive is left out. Capitals in
+  their names and folders become small letters, but for the notes'.
+- One pack an archive, with none of its files beside its folder, packed the usual way, with no password, under 2 GB and no file over 128 MB. Names
+  have to be fit for Windows too: none with `< > : " | ? *`, ending in a dot or a space, or called `CON`, `NUL` and the like. (In the name of the
+  pack's own folder the game puts `_` for such a letter.)
+- Letters with accents are best kept out of names. Some programs, Windows' own `tar` among them, write them in a way that does not say which letters
+  they are: the pack is installed with `_` in their place in its name, and a note named so is left out.
+
 ## The songs
 
 ```
@@ -349,6 +369,6 @@ them in place of the second sound machine, which plays the game's song beside th
 which go on unheard; `src/audio/effect_takes.c` plays the game's own one by one and `src/mods/effects_export.c` writes them (`ct.exe --keepmusic effectfiles`). The dialogue: `src/mods/textpack.c` changes the words of the box after the
 game has laid it out and before it is drawn (`tools/text_pack_check.py`). The other words: `src/mods/wordpack.c` has the game's lists of them and changes the
 copy of a menu that is about to be drawn; `src/mods/fightwords.c` does it in the picture's copies of a fight's strip and message, and `src/mods/mapwords.c` in the overworld's
-sprites. The accents of the small font are made by `src/render/marks8.c` (`tools/word_pack_check.py`). `tools/artpack_check.py` is the check of the figures:
+sprites. A .zip is read by `src/mods/packzip.c` (`tools/pack_zip_check.py`). The accents of the small font are made by `src/render/marks8.c` (`tools/word_pack_check.py`). `tools/artpack_check.py` is the check of the figures:
 a pack of the game's own art has to give the plain game's picture, saved in either way; a pack of random pixels has to land
 each of them in its place, in a tech's sprites and its background too; colours of their own, clear parts and changed palettes are held to the rules above.

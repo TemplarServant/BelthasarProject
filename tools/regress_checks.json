@@ -240,6 +240,8 @@
         "android-process: the app opened in a process on its way out waits for a new one, before it looks at any file: yes",
         "android-process: the icon's shortcut opens the file screen with the data in place, in a task that is not the game's: yes",
         "android-process: with the game open it asks before the game is closed: yes",
+        "android-process: picked files are copied and unpacked off the screen's thread, one piece of work at a time: yes",
+        "android-process: a pack that is there is replaced only if the player says so, and comes back if the new one is not installed: yes",
         "android-process: OK"
       ],
       "tier": "quick",
@@ -292,6 +294,30 @@
           "find": "(problem() == null && !asked())",
           "replace": "problem() == null",
           "why": "the shortcut starts the game when the data is good, which is when it is needed"
+        },
+        {
+          "file": "android/app/src/main/java/org/belthasar/ct/SetupActivity.java",
+          "find": "        WORKER.execute(() -> {\n            String said;",
+          "replace": "        new Handler().post(() -> {\n            String said;",
+          "why": "a large pack is unpacked on the screen's thread: Android offers to close the app"
+        },
+        {
+          "file": "android/app/src/main/java/org/belthasar/ct/SetupActivity.java",
+          "find": "            if (packIs(tmp.getAbsolutePath())) {",
+          "replace": "            if (fileName(tmp.getAbsolutePath(), new String[1]) == null && packIs(tmp.getAbsolutePath())) {",
+          "why": "a pack of 8192 bytes replaces the player's save"
+        },
+        {
+          "file": "android/app/src/main/java/org/belthasar/ct/SetupActivity.java",
+          "find": "(old.renameTo(now) ? \"The one",
+          "replace": "(now.exists() ? \"The one",
+          "why": "a bad .zip chosen over a pack loses the one that was there"
+        },
+        {
+          "file": "android/app/src/main/java/org/belthasar/ct/SetupActivity.java",
+          "find": "        if (!busy()) tidy(this);\n",
+          "replace": "",
+          "why": "a pack moved aside by a Replace that was stopped never comes back"
         }
       ]
     },
@@ -305,7 +331,7 @@
       "expect": [
         "player-files: a folder: 12 of 12 answers right",
         "player-files: a picked file: 12 of 12 answers right",
-        "player-files: ct_wide.dat version 4; the screen asks 3 questions of the library",
+        "player-files: ct_wide.dat version 4; the screen asks 5 questions of the library",
         "player-files: OK"
       ],
       "tier": "quick",
@@ -36565,7 +36591,7 @@
       "mutations": [
         {
           "file": "src/mods/png.c",
-          "find": " || rd32be(p + l) != crc32of(0, id, l + 4)) { why",
+          "find": " || rd32be(p + l) != ctCrc32(0, id, l + 4)) { why",
           "replace": ") { why",
           "why": "A chunk whose checksum does not match is damaged."
         },
@@ -63054,6 +63080,201 @@
           "find": "w += TAG[t2].wide;",
           "replace": "w += 0;",
           "why": "names are measured as nothing"
+        }
+      ]
+    },
+    {
+      "name": "pack-zip-installed-whole-or-not-at-all",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/pack_zip_check.py"
+      ],
+      "env": {},
+      "inputs": [
+        "tools/pack_zip_check.py"
+      ],
+      "expect": [
+        "pack-zip: good: 27 archives, 27 come out as their source, byte for byte",
+        "pack-zip: good: pack: installed as packs/p: 13 files, and 8 others in the archive left out",
+        "pack-zip: good: after a try that was stopped: as its source",
+        "pack-zip: good: ... with a file that is not its own: not installed: a folder of an earlier try is in the way: delete the one in packs that starts with .new-, the file stays",
+        "pack-zip: bad: a path up: not installed: p/field/../../../x.png: its path leads out of the pack",
+        "pack-zip: bad: a path up at its start: not installed: ../pack.ini: its path leads out of the pack",
+        "pack-zip: bad: a path up in a file left out: not installed: ../../x.exe: its path leads out of the pack",
+        "pack-zip: bad: a path from the top: not installed: /p/pack.ini: its path leads out of the pack",
+        "pack-zip: bad: a part that is none: not installed: p/field//x.png: its path leads out of the pack",
+        "pack-zip: bad: a path up with backslashes: not installed: p/field/../../../x.png: its path leads out of the pack",
+        "pack-zip: bad: a stream: not installed: p/field/a.txt:b.png: its name has a letter Windows refuses",
+        "pack-zip: bad: a zero byte: not installed: p/field/a: its name has a zero byte, or is none",
+        "pack-zip: bad: a device: not installed: p/field/CON.png: Windows keeps its name for a device",
+        "pack-zip: bad: a device by number: not installed: p/music/com1.x/a.wav: Windows keeps its name for a device",
+        "pack-zip: bad: a dot at an end: not installed: p/field/a./b.png: its name ends in a dot or a space",
+        "pack-zip: bad: a name over 240 bytes: not installed: p/field/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: its path is over 240 bytes",
+        "pack-zip: bad: a folder that is a device: not installed: the pack's name does not fit: none that starts with a dot, has ## or a space at an end, or is a device's",
+        "pack-zip: bad: a file twice: not installed: p/field/000/001.png: it is in the archive twice",
+        "pack-zip: bad: a file that is a folder too: not installed: p/field/000/001.png/x.png: its folder cannot be made",
+        "pack-zip: bad: a size too small: not installed: p/field/000/001.png: it is damaged, or not of the size it says",
+        "pack-zip: bad: a size too large: not installed: p/field/000/001.png: it is damaged, or not of the size it says",
+        "pack-zip: bad: a false checksum: not installed: p/field/000/001.png: it is damaged: its checksum is another",
+        "pack-zip: bad: a changed byte: not installed: p/field/000/001.png: it is damaged: its checksum is another",
+        "pack-zip: bad: two sizes: not installed: p/field/000/001.png: its sizes do not agree",
+        "pack-zip: bad: a file over 128 MB: not installed: p/field/000/001.png: it is over 128 MB",
+        "pack-zip: bad: over 2 GB in all: not installed: p/field/015.png: the pack is over 2 GB",
+        "pack-zip: bad: a place past the end: not installed: p/field/000/001.png: it is not where the directory says",
+        "pack-zip: bad: a place that is none: not installed: p/field/000/001.png: it is not where the directory says",
+        "pack-zip: bad: cut in half: not installed: it is not a .zip, or it is cut short",
+        "pack-zip: bad: cut at its end: not installed: it is not a .zip, or it is cut short",
+        "pack-zip: bad: a directory too long: not installed: its directory does not fit the file",
+        "pack-zip: bad: more entries than it has: not installed: its directory does not fit the file",
+        "pack-zip: bad: encrypted: not installed: p/field/000/001.png: it is encrypted",
+        "pack-zip: bad: another way of packing: not installed: p/pack.ini: it is packed in a way the game does not read: make a plain .zip",
+        "pack-zip: bad: zip64: not installed: it is a zip64 archive: make it again with less in it, as a plain .zip",
+        "pack-zip: bad: zip64 by its second end: not installed: it is a zip64 archive: make it again with less in it, as a plain .zip",
+        "pack-zip: bad: one of several parts: not installed: it is one part of a split archive",
+        "pack-zip: bad: two packs: not installed: it holds more than one pack, or files of one outside its folder",
+        "pack-zip: bad: a song beside the pack: not installed: it holds more than one pack, or files of one outside its folder",
+        "pack-zip: bad: two folders of songs: not installed: it holds more than one pack, or files of one outside its folder",
+        "pack-zip: bad: pictures with no pack.ini: not installed: it has no pack.ini",
+        "pack-zip: bad: a pack.ini with no scale: not installed: its pack.ini has no line scale=1, 2, 3 or 4",
+        "pack-zip: bad: no pack: not installed: it holds no pack: no pack.ini, no .wav in music or sfx, and no .txt in texts",
+        "pack-zip: bad: a folder with nothing of a pack: not installed: it holds no pack: no pack.ini, no .wav in music or sfx, and no .txt in texts",
+        "pack-zip: bad: no file: not installed: it holds no pack: no pack.ini, no .wav in music or sfx, and no .txt in texts",
+        "pack-zip: bad: not a .zip: not installed: it is not a .zip, or it is cut short",
+        "pack-zip: bad: nothing: not installed: it is not a .zip, or it is cut short",
+        "pack-zip: bad: a name the menu cannot show: not installed: the pack's name does not fit: none that starts with a dot, has ## or a space at an end, or is a device's",
+        "pack-zip: bad: a name of 70 bytes: not installed: the pack's name is none, or over 63 bytes: give its folder in the archive another",
+        "pack-zip: bad: 45 archives, 45 refused with nothing left behind",
+        "pack-zip: bad: a name that is taken: not installed: a pack named p is there already, and stays as it is: to have this one in its place, delete or rename that folder first, as it was",
+        "pack-zip: noise: 500 damaged archives, 0 handled wrongly",
+        "pack-zip: paths: 10 modes take a folder, a Mac makes that of 10 of them absolute",
+        "pack-zip: paths: ... and the second of --pack-install: yes"
+      ],
+      "pin": [
+        "^pack-zip: (?!noise: \\()"
+      ],
+      "timeout_s": 60,
+      "notes": "A pack out of a .zip by --pack-install, on archives the check makes: 27 good ones come out as their source byte for byte (names of an old code page, ./ before each, capitals, a pack called Music among them), 45 wrong ones are refused with their reason and leave nothing, a name that is taken stays as it was, and 500 with changed bytes never crash it, write outside or leave a part. Needs no ROM and no data, so the CI runs it. 2027-01-02.",
+      "mutations": [
+        {
+          "file": "src/mods/packzip.c",
+          "find": "if (kept == 2) spellSmall(rest);",
+          "replace": "",
+          "why": "a folder or an ending in capitals stays so, and Linux, Android and the Switch never find the file"
+        },
+        {
+          "file": "src/mods/packzip.c",
+          "find": " || !utf8(rest)) return 0;",
+          "replace": ") return 0;",
+          "why": "a note with a name of an old code page is written out, or refuses the pack"
+        },
+        {
+          "file": "src/mods/packzip.c",
+          "find": " || (old && (unsigned char)*c > 0x7F)",
+          "replace": "",
+          "why": "a pack's folder keeps letters that are no UTF-8"
+        },
+        {
+          "file": "src/mods/packzip.c",
+          "find": "if (n != 1 || *p != '.') {",
+          "replace": "if (1) {",
+          "why": "the names Windows' tar writes (./pack.ini) are no pack's"
+        },
+        {
+          "file": "src/mods/packzip.c",
+          "find": "strchr(s, '/') ? '_' : '/'",
+          "replace": "strchr(s, '/') ? '/' : '/'",
+          "why": "half of a Japanese letter is taken for a folder"
+        },
+        {
+          "file": "src/mods/packzip.c",
+          "find": " || (past <= ini->len && !memcmp(name, ini->name, past))",
+          "replace": "",
+          "why": "a folder Music around a pack is taken for the pack's songs"
+        },
+        {
+          "file": "src/mods/packzip.c",
+          "find": "(next[m] && kindOf(next, m) >= PICTURES_N)",
+          "replace": "0",
+          "why": "a pack of words named texts comes out one folder too deep"
+        },
+        {
+          "file": "src/mods/packzip.c",
+          "find": "if (sound.deep <= root->deep) rootSeen(",
+          "replace": "if (0) rootSeen(",
+          "why": "a song beside the pack's folder is dropped and nothing said"
+        },
+        {
+          "file": "src/mods/packzip.c",
+          "find": " || (n == 2 && p[0] == '.' && p[1] == '.')",
+          "replace": "",
+          "why": "a path up is not refused (what is left still keeps it out: a part that starts with a dot is no pack's)"
+        },
+        {
+          "file": "src/mods/packzip.c",
+          "find": "if (!why && ctCrc32(0, out, e->size) != e->crc)",
+          "replace": "if (0)",
+          "why": "a damaged file is installed"
+        },
+        {
+          "file": "src/mods/packzip.c",
+          "find": "else if (!taken && (why = unpacked(&z, tmp, to))) undo(&z, tmp);",
+          "replace": "else if (!taken) why = unpacked(&z, tmp, to);",
+          "why": "a refused archive leaves its first files behind"
+        },
+        {
+          "file": "src/mods/packzip.c",
+          "find": "e->link = mode != 0 && mode != 8;",
+          "replace": "e->link = 0;",
+          "why": "a link is written out as a file"
+        },
+        {
+          "file": "src/mods/packzip.c",
+          "find": "if (e->size > FILE_MAX || ",
+          "replace": "if (",
+          "why": "a file says it has any size, and that much memory is asked for"
+        },
+        {
+          "file": "src/mods/packzip.c",
+          "find": "if (!taken && (ctArtPathIs(tmp, 1) || ctArtPathIs(tmp, 0)))",
+          "replace": "if (0)",
+          "why": "a file of someone's in the folder of an earlier try becomes part of the pack"
+        },
+        {
+          "file": "src/mods/packzip.c",
+          "find": "two = 1;",
+          "replace": "two = 0;",
+          "why": "an archive of two packs gives the first"
+        },
+        {
+          "file": "src/mods/packzip.c",
+          "find": "return \"Windows keeps its name for a device\";",
+          "replace": "return NULL;",
+          "why": "a device's name is opened"
+        },
+        {
+          "file": "src/mods/packzip.c",
+          "find": "else if (rd16(p + 4) || rd16(p + 6) || rd16(p + 8) != rd16(p + 10))",
+          "replace": "else if (0)",
+          "why": "one part of a split archive is taken for a whole one"
+        },
+        {
+          "file": "src/mods/png.c",
+          "find": "  return s.len == cap;",
+          "replace": "  return 1;",
+          "why": "a file shorter than it says passes the inflate"
+        },
+        {
+          "file": "src/platform/macos_paths.m",
+          "find": "\"--effects-export\", ",
+          "replace": "",
+          "why": "a Mac writes the exported effects beside the player's data"
+        },
+        {
+          "file": "src/platform/macos_paths.m",
+          "find": "    if (i > 2 && !strcmp(argv[i - 2], \"--pack-install\")) return YES;",
+          "replace": "",
+          "why": "a Mac installs the pack beside the player's data"
         }
       ]
     },

@@ -1,5 +1,6 @@
 // android.c - see android.h. Built only for Android (CMakeLists.txt's ANDROID branch).
 #include "android.h"
+#include "packzip.h"
 #include "player_files.h"
 #include "SDL.h"
 #include "SDL_system.h"
@@ -48,6 +49,42 @@ JNIEXPORT jstring JNICALL Java_org_belthasar_ct_SetupActivity_fileName(JNIEnv* e
   (*env)->ReleaseStringUTFChars(env, path, p);
   if (!name) (*env)->SetObjectArrayElement(env, whyOut, 0, (*env)->NewStringUTF(env, why));
   return answer(env, name);
+}
+
+// A picked .zip is a pack, installed in the folder `packs`. Names and words cross as bytes: JNI's own strings are not UTF-8.
+JNIEXPORT jboolean JNICALL Java_org_belthasar_ct_SetupActivity_packIs(JNIEnv* env, jclass cls, jstring path) {
+  (void)cls;
+  const char* p = (*env)->GetStringUTFChars(env, path, NULL);
+  if (!p) return JNI_FALSE;
+  const int is = CtPackZipIs(p);
+  (*env)->ReleaseStringUTFChars(env, path, p);
+  return is ? JNI_TRUE : JNI_FALSE;
+}
+static void bytesOut(JNIEnv* env, jobjectArray out, int i, const char* text) {
+  const jsize n = (jsize)strlen(text);
+  jbyteArray b = (*env)->NewByteArray(env, n);
+  if (!b) return;                                  // (out of memory: Java throws as this returns)
+  (*env)->SetByteArrayRegion(env, b, 0, n, (const jbyte*)text);
+  (*env)->SetObjectArrayElement(env, out, i, b);
+  (*env)->DeleteLocalRef(env, b);
+}
+JNIEXPORT jint JNICALL Java_org_belthasar_ct_SetupActivity_packInstall(JNIEnv* env, jclass cls, jstring path, jbyteArray said,
+                                                                       jstring packs, jobjectArray out) {
+  (void)cls;
+  char saidName[512] = "", name[CT_ART_NAME] = "", say[300] = "";
+  jsize n = (*env)->GetArrayLength(env, said);
+  if (n >= (jsize)sizeof saidName) n = sizeof saidName - 1;
+  (*env)->GetByteArrayRegion(env, said, 0, n, (jbyte*)saidName);
+  int r = CT_PACK_REFUSED;
+  const char* p = (*env)->GetStringUTFChars(env, path, NULL);
+  const char* to = p ? (*env)->GetStringUTFChars(env, packs, NULL) : NULL;
+  if (to) r = CtPackInstall(p, saidName, to, name, say, sizeof say);
+  if (to) (*env)->ReleaseStringUTFChars(env, packs, to);
+  if (p) (*env)->ReleaseStringUTFChars(env, path, p);
+  if (!to) return r;
+  bytesOut(env, out, 0, name);
+  if (!(*env)->ExceptionCheck(env)) bytesOut(env, out, 1, say);
+  return r;
 }
 
 static void defaultEnv(const char* key, const char* dir, const char* name) {

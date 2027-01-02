@@ -2,6 +2,7 @@
 #include "rom_tables.h"
 #include "artpack.h"
 #include "artfile.h"
+#include "packzip.h"
 #include "artmap.h"
 #include "arttech.h"
 #include "assets.h"
@@ -64,6 +65,8 @@ static void listAdd(void* to, const char* name) {
   char path[ART_PATH]; const char* why = "its name does not fit the options (63 bytes at most, no ##, no space at an end)";
   (void)to;
   if (name[0] == '.') return;
+  snprintf(path, sizeof path, "packs/%.255s", name);
+  if (CtPackZipNamed(name) && ctArtPathIs(path, 0)) return;    // (the menu has a button for it)
   if (nameFits(name)) { snprintf(path, sizeof path, "packs/%s", name); folderPackScale(path, &why); }
   if (!why && s_list.n == s_list.max) why = "the list is full";
   if (!why) { snprintf(s_list.names[s_list.n++], CT_ART_NAME, "%s", name); return; }
@@ -452,6 +455,8 @@ int CtArtCheck(const char* folder) {
 
 // ---- For the map's part (artfile.h) ----
 int ctArtIni(const char* folder, int scale) { return packIni(folder, scale); }
+int ctArtScaleWhy(const char* folder, const char** why) { return folderPackScale(folder, why); }
+int ctArtNameFits(const char* name) { return nameFits(name); }
 int ctArtScaleOf(const char* folder) { const char* why; return folderPackScale(folder, &why); }
 const char* ctArtFolder(void) { return s_pack.folder; }
 const char* ctArtDataFile(void) { return s_data; }

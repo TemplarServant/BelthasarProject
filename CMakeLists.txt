@@ -275,6 +275,7 @@ set(CT_SRC_MODS_HOST
   src/mods/hdraster.c
   src/mods/maphd.c
   src/mods/motion.c
+  src/mods/packzip.c
   src/mods/png.c
   src/mods/effects_export.c src/mods/songs_export.c src/mods/sounds_where.c src/mods/wavfile.c
   src/mods/soundpack.c

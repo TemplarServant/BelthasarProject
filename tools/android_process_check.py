@@ -3,6 +3,8 @@
 The game's C statics are the process's, so a second SDL_main in one process posts its sound into the player the first one
 freed (docs/ANDROID.md, "One game a process"). What keeps that from happening is in Java and in the manifest, which this
 suite cannot run: this check reads the source for each piece. The behaviour itself was measured in an emulator.
+
+The file screen installs packs too (docs/ANDROID.md, "Packs"), and the same is true of how it treats a player's own.
 """
 import os
 import re
@@ -49,6 +51,8 @@ def main():
                  'touchscreen keyboard keyboardHidden navigation'.split())
     create = body(setup, 'void onCreate')
     configure = body(native, 'int CtAndroidConfigure')
+    work, keep, replace, tidy = (body(setup, h) for h in ('void work(', 'String keep(', 'String replace(', 'void tidy('))
+    picked, pack = body(setup, 'void onActivityResult'), body(native, 'SetupActivity_packInstall')
     asks = [
         ('the process ends once the game has: main returned, then the activity gone',
          in_order(body(game, 'void onDestroy'), 'super.onDestroy()', 'endProcess()')
@@ -73,6 +77,20 @@ def main():
         ('a phone turned, split, or given another font or density keeps the game: %d changes' % len(needed), needed <= kept),
         ('a quit sent during the load is kept: the event queue comes before all else',
          configure.lstrip().startswith('SDL_InitSubSystem(SDL_INIT_EVENTS);')),
+        ("picked files are copied and unpacked off the screen's thread, one piece of work at a time",
+         in_order(picked, 'busy()', 'return', 'work(', 'keep(') and in_order(work, 'WORKER.execute', 'job.run(')
+         and in_order(body(setup, 'void show()'), 'work(', 'replace(') and 'newSingleThreadExecutor()' in setup
+         and len(re.findall(r'(?<!String )\b(?:keep|replace)\(', setup)) == 2),
+        ('a .zip is known for a pack before its length is taken for a save\'s', 0 < keep.find('packIs(') < keep.find('fileName(')),
+        ('a pack that is there is replaced only if the player says so, and comes back if the new one is not installed',
+         'replace' not in keep and in_order(body(setup, 'void show()'), 'setPositiveButton("Replace"', 'setNegativeButton("Cancel"')
+         and in_order(replace, 'now.renameTo(old)', 'return', 'packInstall(', 'PACK_INSTALLED', 'remove(old)', 'old.renameTo(now)')),
+        ('what a stopped copy or installation left is put right when the app is opened, and never under one that is going on',
+         in_order(create, 'if (!busy()) tidy(this)', 'startGame()') and in_order(tidy, '.renameTo(', 'PICKED', 'WORKER.execute')
+         and re.search(r'finally\s*{\s*if \(!asked\) tmp\.delete\(\);', keep) is not None),
+        ("a pack's name crosses to the game's code in UTF-8 bytes, never as JNI's own string",
+         'native int packInstall(String path, byte[] said, String packs, byte[][] out)' in setup
+         and 'GetByteArrayRegion' in pack and 'NewStringUTF' not in pack),
     ]
     bad = 0
     for what, ok in asks:

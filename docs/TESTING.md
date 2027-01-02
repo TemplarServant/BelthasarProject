@@ -1466,6 +1466,19 @@ words longer than their places. The verdict never moves: `same` differs in 0 pic
 pack's drawing, its places or the words the tool makes up change, after a look at the pictures (`--look`). `files` plays nothing: the export is the same
 with no dump, and `--pack-check` names one fault of each kind. The four of the quick tier take about 25 seconds alone, the full ones a minute and a half each at most.
 
+### pack-zip-installed-whole-or-not-at-all
+
+A pack out of a .zip (`src/mods/packzip.c`, `tools/pack_zip_check.py`), on archives made by the check: no ROM and no data, so the CI runs it. Good
+ones must come out as what went in, whatever the names look like (an old code page's letters, `./` before each, capitals, a pack called Music), wrong ones be refused with their reason and leave nothing, and archives with changed bytes never crash it,
+write outside its folder or leave a part. After a change to the installer or to the inflate of `src/mods/png.c`, run it once over a
+program built with gcc's `-fsanitize=address,undefined`, whose `main` hands its arguments to `CtPackInstall` and prints the two lines
+`--pack-install` does (`--exe <program> --seeds 5000`, eleven seconds). About four seconds.
+
+On Android the same code is called from the app's file screen, whose Java the suite only reads (`android-one-game-a-process`). After a change to
+`SetupActivity.java`, in an emulator with archives of your own: a good .zip, a bad one and `ct_assets.dat` picked together; a pack that is there,
+with *Cancel*, with *Replace*, and with *Replace* and a damaged .zip (the old one stays); a .zip of exactly 8192 bytes (a pack, not a save); one of some
+hundred MB, turning the screen and leaving the app meanwhile; and `am force-stop` while that one replaces itself (the old one is back at the next start).
+
 ### art-pack-techs-land-pixel-by-pixel / art-pack-tech-backgrounds-land-pixel-by-pixel / art-pack-tech-whole-lands-pixel-by-pixel / art-pack-tech-files
 
 A pack's sheets for the sprites of the techs (`tools/artpack_check.py`). The first plays five fights from the recipe `gato_wait`, one member and one
