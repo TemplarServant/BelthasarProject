@@ -230,17 +230,17 @@ packs/<name>/music/<song>.ogg          e.g. music/069.ogg            (the same a
 - **A WAV file** of 8, 16, 24 or 32 bits, or 32-bit float; mono or stereo; 8,000 to 192,000 Hz. Any sound editor saves one.
   The sound is mixed at 32,040 Hz, the console's own rate, so nothing above 16 kHz is heard.
 - **Or an OGG file**, about a tenth of the size: OGG Vorbis (not Opus, which may also be called .ogg), mono or stereo, at the same rates, under 512 MB,
-  one song a file. MP3 and FLAC are not read, and the sound effects are WAV only. One song has one file: with a WAV and an OGG of the same number
+  one song a file (a cover picture in it does no harm). MP3 and FLAC are not read, and the sound effects are WAV only. One song has one file: with a WAV and an OGG of the same number
   the first one found plays and the other is refused.
 - **The loop.** The whole file repeats, unless it has loop points of its own (a `smpl` chunk, which most editors write as "loop" or
   "sampler loop"): then it plays from the start to the loop's end and goes back to the loop's start. Use `.once.wav` for the
   short tunes that end (a fight won, a night at the inn): such a file never repeats.
 - **The loop of an OGG** is in its tags (comments), whole numbers of samples at the file's own rate: `LOOPSTART`, where the song goes back to, with
   `LOOPLENGTH`, how many it repeats, or `LOOPEND`, **the sample after the last one played** (`LOOPSTART` + `LOOPLENGTH`; a WAV's loop end is the last one
-  itself). `LOOPSTART` alone repeats to the song's end, and with none of them the whole file repeats. Tags that do not agree, or do not fit the song, are
-  refused. An editor of tags writes them; so does `ffmpeg -i mine.wav -c:a libvorbis -q:a 6 -metadata LOOPSTART=441000 -metadata LOOPLENGTH=2646000 069.ogg`.
+  itself). `LOOPSTART` alone repeats to the song's end, and with none of them, or all of them 0, the whole file repeats. Tags that do not agree, do not fit the song, or
+  leave `LOOPSTART` out are refused. They count from the first sample of the file there is: after cutting its beginning off, set them again. An editor of tags writes them; so does `ffmpeg -i mine.wav -c:a libvorbis -q:a 6 -metadata LOOPSTART=441000 -metadata LOOPLENGTH=2646000 069.ogg`.
 - **A file that cannot be played** is refused, and the game's own song plays: the options say how many and the first one's reason, and `--pack-check`
-  (below) names them all.
+  (below) names them all. An OGG with a damaged part anywhere is one of them, and the reason says at which second; one that only ends early plays.
 - **The loudness** is the file's own. When the game fades its music, lowers it, pauses it or goes back to mono, the song does the same.
 - After a fight the song goes on from where the fight cut it, as the game's does.
 - The sound effects no longer take two of the music's voices while one of the pack's songs plays.

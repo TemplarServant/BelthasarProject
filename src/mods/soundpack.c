@@ -87,8 +87,10 @@ static const char* oggHead(FILE* f, Wav* w, int once) {   // the same of an OGG 
   if ((why = CtOggOpen(f, &w->ogg, &h))) return why;
   w->frames = w->loopTo = h.frames; w->rate = h.rate; w->channels = h.channels;
   if (w->frames < LOOP_MIN) return "it is shorter than a tenth of a second";
-  if (once || !h.loop) return NULL;
-  if (h.loop < 0 || h.to - h.from < LOOP_MIN) return "its loop does not fit it, or is shorter than a tenth of a second";
+  if (once) return NULL;
+  if (h.loopBad) return h.loopBad;
+  if (!h.loop) return NULL;
+  if (h.to - h.from < LOOP_MIN) return "its loop is shorter than a tenth of a second";
   w->loopFrom = h.from; w->loopTo = h.to;              // (the tags' end is the frame after the last one played)
   return NULL;
 }
@@ -176,13 +178,17 @@ static FILE* songFile(const char* folder, const char* name) {
   return ctArtOpen(path);
 }
 static int isOgg(const char* name) { const size_t n = strlen(name); return n > 4 && name[n - 4] == '.' && (name[n - 3] | 32) == 'o'; }
-static const char* songHead(FILE* f, const char* name, Wav* w, int once) { return isOgg(name) ? oggHead(f, w, once) : wavHead(f, w, 0); }
+static const char* songHead(FILE* f, const char* name, Wav* w, int once, float head[TAPS * 2], float tail[TAPS * 2]) {   // NULL, or why; `w->ogg` is the caller's to close. What plays and what is counted as good are the same: the frames a loop needs are read for both
+  const char* why = isOgg(name) ? oggHead(f, w, once) : wavHead(f, w, 0);
+  return why ? why : framesRead(f, w, w->loopFrom, TAPS, head) && framesRead(f, w, w->loopTo - TAPS, TAPS, tail) ? NULL : "it cannot be read";
+}
 static int songOpen(int song) {
   songClose();
   if (song < 0 || song >= SONGS || !s_snd.song[song].name[0]) return 0;
   s_snd.f = songFile(s_snd.folder, s_snd.song[song].name); s_snd.once = s_snd.song[song].once;
-  if (s_snd.f && !songHead(s_snd.f, s_snd.song[song].name, &s_snd.w, s_snd.once) && (s_snd.once || (framesRead(s_snd.f, &s_snd.w, s_snd.w.loopFrom, TAPS, s_snd.head) && framesRead(s_snd.f, &s_snd.w, s_snd.w.loopTo - TAPS, TAPS, s_snd.tail)))) { kernelMake(&s_snd.kernel, s_snd.w.rate); return 1; }
+  if (s_snd.f && !songHead(s_snd.f, s_snd.song[song].name, &s_snd.w, s_snd.once, s_snd.head, s_snd.tail)) { kernelMake(&s_snd.kernel, s_snd.w.rate); return 1; }
   songClose();
+  fprintf(stderr, "sound pack: music/%s cannot be read any more: the game's own plays\n", s_snd.song[song].name);
   return 0;
 }
 
@@ -281,7 +287,8 @@ static void songSeen(void* to, const char* name) {         // an entry of music/
   if (s_snd.song[id].name[0]) { songRefused(name, "the song has another file"); return; }
   FILE* f = songFile(s_snd.folder, name);
   w.ogg = NULL;
-  const char* why = f ? songHead(f, name, &w, once) : "it cannot be opened";
+  static float head[TAPS * 2], tail[TAPS * 2];
+  const char* why = f ? songHead(f, name, &w, once, head, tail) : "it cannot be opened";
   CtOggClose(w.ogg);
   if (f) fclose(f);
   if (why) { songRefused(name, why); return; }

@@ -62993,19 +62993,19 @@
       ],
       "expect": [
         "ogg-song: decoder: as it was read; seen by oggfile.c; none of its faulty functions called",
-        "ogg-song: files: sound pack: music/007.ogg refused: its loop does not fit it, or is shorter than a tenth of a second",
-        "ogg-song: files: sound pack: music/008.ogg refused: its loop does not fit it, or is shorter than a tenth of a second",
-        "ogg-song: files: sound pack: music/009.ogg refused: its loop does not fit it, or is shorter than a tenth of a second",
-        "ogg-song: files: sound pack: music/010.ogg refused: its loop does not fit it, or is shorter than a tenth of a second",
-        "ogg-song: files: sound pack: music/011.ogg refused: its loop does not fit it, or is shorter than a tenth of a second",
-        "ogg-song: files: sound pack: music/012.ogg refused: its loop does not fit it, or is shorter than a tenth of a second",
-        "ogg-song: files: sound pack: music/013.ogg refused: its loop does not fit it, or is shorter than a tenth of a second",
+        "ogg-song: files: sound pack: music/007.ogg refused: its loop does not fit it",
+        "ogg-song: files: sound pack: music/008.ogg refused: its loop's tags do not agree",
+        "ogg-song: files: sound pack: music/009.ogg refused: its loop's tags are not whole numbers",
+        "ogg-song: files: sound pack: music/010.ogg refused: its loop has no LOOPSTART",
+        "ogg-song: files: sound pack: music/011.ogg refused: its loop's tags do not agree",
+        "ogg-song: files: sound pack: music/012.ogg refused: its loop's tags are not whole numbers",
+        "ogg-song: files: sound pack: music/013.ogg refused: its loop is shorter than a tenth of a second",
         "ogg-song: files: sound pack: music/014.ogg refused: it is shorter than a tenth of a second",
         "ogg-song: files: sound pack: music/017.ogg refused: not an OGG Vorbis file",
         "ogg-song: files: sound pack: music/018.ogg refused: not an OGG Vorbis file",
         "ogg-song: files: sound pack: music/019.ogg refused: not an OGG Vorbis file",
         "ogg-song: files: sound pack: music/020.ogg refused: not an OGG Vorbis file",
-        "ogg-song: files: sound pack: music/021.ogg refused: not an OGG Vorbis file",
+        "ogg-song: files: sound pack: music/021.ogg refused: a damaged OGG",
         "ogg-song: files: sound pack: music/022.ogg refused: a damaged OGG",
         "ogg-song: files: sound pack: music/023.ogg refused: its rate is not between 8 and 192 kHz",
         "ogg-song: files: sound pack: music/025.ogg refused: a damaged OGG",
@@ -63013,12 +63013,14 @@
         "ogg-song: files: sound pack: music/027.ogg refused: a damaged OGG, or not enough memory",
         "ogg-song: files: sound pack: music/028.ogg refused: it holds more than one stream: save the song alone",
         "ogg-song: files: sound pack: music/029.ogg refused: it holds more than one stream: save the song alone",
-        "ogg-song: files: sound pack: music/030.ogg refused: a damaged OGG",
-        "ogg-song: files: sound pack: music/031.ogg refused: a damaged OGG",
-        "ogg-song: files: sound pack: music/032.ogg refused: a damaged OGG",
+        "ogg-song: files: sound pack: music/030.ogg refused: it holds more than one stream: save the song alone",
         "ogg-song: files: sound pack: music/033.mp3 refused: songs are WAV or OGG files: save it as one",
+        "ogg-song: files: sound pack: music/037.ogg refused: it is damaged at 0.3 seconds: save it again",
+        "ogg-song: files: sound pack: music/039.ogg refused: its loop's tags are not whole numbers",
+        "ogg-song: files: sound pack: music/040.ogg refused: its loop has no LOOPSTART",
+        "ogg-song: files: sound pack: music/042.ogg refused: its loop does not fit it",
         "ogg-song: files: sound pack: music/35.ogg refused: the game never looks for it: a song's file is three digits and .wav or .ogg, or .once.wav, .once.ogg",
-        "ogg-song: files: sound pack: pack: 10 songs and 0 effects good, 26 refused",
+        "ogg-song: files: sound pack: pack: 16 songs and 0 effects good, 28 refused",
         "ogg-song: files: sound pack: sfx/field/000.ogg refused: effects are WAV files: save it as one",
         "ogg-song: files: sound pack: song 000: 0.6 seconds, 44100 Hz, loops whole",
         "ogg-song: files: sound pack: song 001: 0.6 seconds, 44100 Hz, its own loop",
@@ -63030,6 +63032,12 @@
         "ogg-song: files: sound pack: song 015: 0.4 seconds, 44100 Hz, loops whole",
         "ogg-song: files: sound pack: song 016: 0.6 seconds, 44100 Hz, loops whole",
         "ogg-song: files: sound pack: song 024: 0.2 seconds, 44100 Hz, loops whole",
+        "ogg-song: files: sound pack: song 031: 0.6 seconds, 44100 Hz, loops whole",
+        "ogg-song: files: sound pack: song 032: 0.6 seconds, 44100 Hz, loops whole",
+        "ogg-song: files: sound pack: song 038: 0.6 seconds, 44100 Hz, its own loop",
+        "ogg-song: files: sound pack: song 041: 0.6 seconds, 44100 Hz, loops whole",
+        "ogg-song: files: sound pack: song 043: 0.6 seconds, 44100 Hz, loops whole",
+        "ogg-song: files: sound pack: song 044: 0.6 seconds, 44100 Hz, loops whole",
         "ogg-song: files: exit 1",
         "ogg-song: noise: 498 of 498 damaged files played or refused"
       ],
@@ -63037,19 +63045,25 @@
         "^ogg-song: "
       ],
       "timeout_s": 120,
-      "notes": "A pack's OGG songs by --pack-check, files the check makes: loops in the tags, said in every way, and the ones refused with their reason, among them some no encoder writes (a codebook too large for the sound program's stack, half a gigabyte of codebooks, 20,000 streams in a row); 498 with bytes changed at random are played or refused and never crash the program; the vendored decoder is the one that was read, and none of its functions with known faults is called. Needs no ROM and no data. 2027-01-02.",
+      "notes": "A pack's OGG songs by --pack-check, files the check makes: loops in the tags, said in every way, and the ones refused each with its own reason, one with a damaged byte in its middle and where it is among them, and some no encoder writes (a codebook too large for the sound program's stack, half a gigabyte of codebooks, 20,000 streams in a row); a cover picture in a stream of its own is passed over; 498 with bytes changed at random are played or refused and never crash the program; the vendored decoder is the one that was read, and no function of its upper half, vorbisfile, is called: three kinds of them have known faults. Needs no ROM and no data. 2027-01-02.",
       "mutations": [
         {
           "file": "src/mods/oggfile.c",
-          "find": "  if (!booksFit(vi)) return \"a damaged OGG\";\n",
+          "find": "!booksFit(&o->vi) || ",
           "replace": "",
           "why": "a codebook of any size is taken: its table is made on the stack"
         },
         {
           "file": "src/mods/oggfile.c",
-          "find": "  if ((why = oneStream(v, size))) return why;\n",
-          "replace": "",
-          "why": "the decoder calls itself once for each of 20,000 streams: the stack ends"
+          "find": "if (begun || (vorbis && ours) ||",
+          "replace": "if ((vorbis && ours && !begun) ||",
+          "why": "a second song behind the first is passed over unsaid"
+        },
+        {
+          "file": "src/mods/oggfile.c",
+          "find": "      if (!vorbis) continue;\n",
+          "replace": "      if (!vorbis) return MANY;\n",
+          "why": "a song with a cover picture in a stream of its own is refused"
         },
         {
           "file": "src/mods/oggfile.c",
@@ -63059,15 +63073,21 @@
         },
         {
           "file": "src/mods/oggfile.c",
-          "find": "(!CtOggRead(o, h->frames - 32, 32, end) || !CtOggRead(o, 0, 32, end))",
-          "replace": "!CtOggRead(o, 0, 32, end)",
-          "why": "a song that says more than it has is taken"
+          "find": "if (k < 0 && !over) {",
+          "replace": "if (0) {",
+          "why": "a song with a damaged page is taken, and ends there"
         },
         {
           "file": "src/mods/oggfile.c",
-          "find": "if (ov_pcm_seek(&o->v, at) ||",
-          "replace": "if (ov_pcm_seek_lap(&o->v, at) ||",
-          "why": "a function with a known fault (CVE-2026-137079) is called"
+          "find": "text[n - 1] == ' ' || !text[n - 1]",
+          "replace": "0",
+          "why": "a space or a zero behind a tag's number makes it no number"
+        },
+        {
+          "file": "src/mods/oggfile.c",
+          "find": "  ogg_sync_reset(&o->oy); ogg_stream_reset(&o->os);",
+          "replace": "  (void)ov_pcm_seek_lap; ogg_sync_reset(&o->oy); ogg_stream_reset(&o->os);",
+          "why": "a function with a known fault (CVE-2026-137079) is named"
         },
         {
           "file": "src/mods/soundpack.c",
@@ -63091,21 +63111,51 @@
         "tools/ogg_song_check.py"
       ],
       "expect": [
-        "ogg-song: seek: short: 17216 frames, 44100 Hz, 2 channels, loop 1 from 2624 to 11624; 2000 places, 0 differ",
-        "ogg-song: seek: a page a packet: 426432 frames, 44100 Hz, 2 channels, loop 1 from 2624 to 11624; 2000 places, 0 differ",
-        "ogg-song: seek: long: 5592256 frames, 44100 Hz, 2 channels, loop 1 from 2624 to 11624; 2000 places, 0 differ"
+        "ogg-song: seek: short: of 17216, 17216 frames, 44100 Hz, 2 channels, loop 1 from 2624 to 11624; 2000 places, 0 differ",
+        "ogg-song: seek: a page a packet: of 426432, 426432 frames, 44100 Hz, 2 channels, loop 1 from 2624 to 11624; 2000 places, 0 differ",
+        "ogg-song: seek: long: of 5592256, 5592256 frames, 44100 Hz, 2 channels, loop 1 from 2624 to 11624; 2000 places, 0 differ",
+        "ogg-song: seek: packets over pages: of 422848, 422848 frames, 44100 Hz, 2 channels, loop 1 from 2624 to 11624; 2000 places, 0 differ",
+        "ogg-song: seek: small pages: of 97856, 97856 frames, 44100 Hz, 2 channels, loop 1 from 2624 to 11624; 2000 places, 0 differ",
+        "ogg-song: seek: cut, its start before 0: of 422464, 422464 frames, 44100 Hz, 2 channels, loop 1 from 2624 to 11624; 2000 places, 0 differ",
+        "ogg-song: seek: cut, its start above 0: of 429248, 429248 frames, 44100 Hz, 2 channels, loop 1 from 2624 to 11624; 2000 places, 0 differ",
+        "ogg-song: seek: its places rounded: of 415808, 415808 frames, 44100 Hz, 2 channels, loop 1 from 2624 to 11624; 2000 places, 0 differ",
+        "ogg-song: seek: its first page says 100 less: of 446144, 446044 frames, 44100 Hz, 2 channels, loop 1 from 2624 to 11624; 2000 places, 0 differ"
       ],
       "pin": [
         "^ogg-song: "
       ],
       "timeout_s": 120,
-      "notes": "ct.exe --keepmusic oggread: three OGG songs made by the check (17 thousand to 5.6 million frames, pages of one packet and of 40, long and short blocks) read from end to end, then from 2,000 places each, a quarter of them near the ends and the loop's: the same samples, and zeros past the end. 2027-01-02.",
+      "notes": "ct.exe --keepmusic oggread: nine OGG songs made by the check (17 thousand to 5.6 million frames, pages of one packet and of 40, packets that go on from page to page, long and short blocks) read from end to end, then from 2,000 places each, a quarter of them near the ends and the loop's: the same samples, and zeros past the end. In three the pages say their place wrong, as after `ffmpeg -ss ... -c copy` or a way through a .webm: every frame is there all the same. One is cut 100 frames at its start by its first page, as the format lets a program do. 2027-01-02.",
       "mutations": [
         {
           "file": "src/mods/oggfile.c",
-          "find": "if (has && o->at != at) {",
-          "replace": "if (has && o->at < at) {",
-          "why": "going back does not seek: the sound goes on from where it was"
+          "find": "if (was == from) o->pos = was;",
+          "replace": "if (was != NOWHERE) o->pos = from;",
+          "why": "going elsewhere does not seek: the sound goes on from where it was"
+        },
+        {
+          "file": "src/mods/oggfile.c",
+          "find": "if (last) at += (last + n) / 4;\n    last = n;\n    if (at",
+          "replace": "if (last) at += n / 2;\n    last = n;\n    if (at",
+          "why": "between a long block and a short one a seek counts wrong"
+        },
+        {
+          "file": "src/mods/oggfile.c",
+          "find": "if (!open) { open = 1; from = o->pageAt; rest = goesOn; }",
+          "replace": "if (!open) { open = 1; from = o->pageAt; rest = 0; }",
+          "why": "a page that begins in the middle of a packet is taken for one that begins with it"
+        },
+        {
+          "file": "src/mods/oggfile.c",
+          "find": "op->granulepos = -1; op->e_o_s = 0; ",
+          "replace": "",
+          "why": "the decoder cuts frames away by what the pages say"
+        },
+        {
+          "file": "src/mods/oggfile.c",
+          "find": "o->skip = (uint32_t)(at - gran);",
+          "replace": "(void)0;",
+          "why": "what the first page says is not the song's is played"
         }
       ]
     },

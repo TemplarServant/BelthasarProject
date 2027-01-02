@@ -3,13 +3,14 @@
 
     python tools/ogg_song_check.py [decoder|files|noise|seek|game]
 
-`decoder`: the vendored decoder is the one that was read (its SHA-256), one file of ours sees it, and none calls the functions of
-libvorbis 1.3.7 that have known faults and no mended release: ov_time_tell, ov_crosslap and every ov_..._lap.
+`decoder`: the vendored decoder is the one that was read (its SHA-256), one file of ours sees it, and none calls its upper half, vorbisfile
+(ov_...): ov_time_tell, ov_crosslap and every ov_..._lap have known faults in libvorbis 1.3.7 and no mended release.
 `files`: OGG files a pack may hold, each made here and looked at by `Belthasar --pack-check`: loops said in every way, and the ones refused
 with their reason, among them files no encoder writes: a codebook too large for the sound program's stack, a thousand streams in a row.
 `noise`: 498 files with bytes changed at random, their pages' checksums made right again so that the change reaches the decoder: each is
 played or refused, and the program ends by itself.
-`seek`: `ct.exe --keepmusic oggread`: a place read after a seek is the place read from the beginning, sample for sample.
+`seek`: `ct.exe --keepmusic oggread`: a place read after a seek is the place read from the beginning, sample for sample, and the song has all
+its frames; also where the pages say their place wrong, as in a file cut or put into another container without encoding it again.
 `game`: the field with an OGG tone in place of its song (as song_pack_check.py's `game`): its pitch, its loudness and what is beside it,
 through the loop; the pictures and the game's own sound machine are those of a run without the pack.
 
@@ -35,7 +36,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(ROOT, 'build', 'Belthasar.exe')
 DUMMY = dict(SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy')
 DECODER = 'e18ce0aaf7c63ca6a05e412a3e9a3b5ccf0c739aad5570d23986b419cbf0b8cf'     # minivorbis.h of edubart/minivorbis 4e40a167
-FORBIDDEN = re.compile(r'\b(ov_time_tell|ov_crosslap|_ov_getlap|_ov_\w*_lap|ov_\w*_lap|ANALYSIS|TRAIN_\w+)\b')
+FORBIDDEN = re.compile(r'\b(_?ov_\w+|ANALYSIS|TRAIN_\w+)\b')
 RATE, HZ, FRAMES = 32040, 23 * 44100 / 1024, 500                                 # the sound processor's; the first tone's; the game run's
 TONE = """
 eNq9V3lcU8f2n0SFsBgjIARFDJiUJIIaFmsoaAiLJOyBKKAokoAsVoQAFSsCGhAihi0gRKQECRKKuIJCteJCQFkEUWNrrSICIm0VrU+tSt/cBK32fX6//vE+
@@ -111,8 +112,9 @@ def page(packets, gran, serial, no, flags):
     return bytes(b)
 
 
-def stream(head, tags, setup, audio, serial=7, each=16):
-    """`audio`: (packet, frames it brings) pairs; `tags`: the comments."""
+def stream(head, tags, setup, audio, serial=7, each=16, says=lambda at: at, pieces=0):
+    """`audio`: (packet, frames it brings) pairs; `tags`: the comments; `says`: what a page says for its true place; `pieces`: pages of
+    so many pieces of 255 bytes, the packets made longer, instead of `each` packets, so that a packet goes on from one page to the next."""
     said = b'\3vorbis' + struct.pack('<I', 4) + b'ours' + struct.pack('<I', len(tags)) + b''.join(struct.pack('<I', len(t)) + t for t in tags) + b'\1'
     out, at, no = [page([head], 0, serial, 0, 2)], 0, 2
     if len(said) + len(setup) < 60000:
@@ -126,10 +128,24 @@ def stream(head, tags, setup, audio, serial=7, each=16):
             rest, no = rest[65025:], no + 1
         out.append(page([rest, setup], 0, serial, no - 1, 1))
         no += 1
+    if pieces:
+        cut, went = [], False                                  # (the pieces, whether one ends a packet, the place then)
+        for k, (p, n) in enumerate(audio):
+            p, at = p.ljust(400 + k % 2 * 110, b'\0'), at + n         # (longer, with zeros, which are no sound: a piece is as long as two packets)
+            cut += [(p[i:i + 255], i + 255 > len(p), at) for i in range(0, len(p) + 1, 255)]
+        for i in range(0, len(cut), pieces):
+            some = cut[i:i + pieces]
+            ends = [a for _, end, a in some if end]
+            b = bytearray(b'OggS\0' + struct.pack('<BqIIIB', went | (4 if i + pieces >= len(cut) else 0), ends[-1] if ends else -1, serial, no, 0, len(some)) +
+                          bytes(len(x) for x, _, _ in some) + b''.join(x for x, _, _ in some))
+            b[22:26] = struct.pack('<I', crc(b))
+            out.append(bytes(b))
+            went, no = not some[-1][1], no + 1
+        return b''.join(out)
     for i in range(0, len(audio), each):
         part = audio[i:i + each]
         at += sum(n for _, n in part)
-        out.append(page([p for p, _ in part], at, serial, no, 4 if i + each >= len(audio) else 0))
+        out.append(page([p for p, _ in part], says(at), serial, no, 4 if i + each >= len(audio) else 0))
         no += 1
     return b''.join(out)
 
@@ -228,6 +244,9 @@ def files():
         os.makedirs(os.path.join(pack, 'sfx', 'field'))
         ab, p = 'aaaaaaaaaaaacbbbbbbbbbbbb', tone()
         n = lambda plan: START + sum({'a': 1024, 'b': 1024, 'c': 3200, 'd': 3072}[k] for k in plan)   # c: 1024 + 576 + 8 x 128 + 576
+        plain = song(ab)
+        hurt = bytearray(song(ab, each=3))
+        hurt[-1500] ^= 1
         for name, data in {
                 '000.ogg': song(ab),
                 '001.OGG': song(ab, ['LOOPSTART=4672', 'LOOPLENGTH=8192']),
@@ -262,6 +281,14 @@ def files():
                 '030.ogg': page([p[0]], 0, 9, 0, 2) + song(ab),
                 '031.ogg': song(ab) + b'\0' * 30000000,                                # its last page is looked for from the end back
                 '032.ogg': song(ab).replace(struct.pack('<q', n(ab)), struct.pack('<q', n(ab) + 500000)),
+                '037.ogg': bytes(hurt),                                                # one byte of its sound
+                '038.ogg': song(ab, ['LOOPSTART= 4672 ', 'LOOPLENGTH=8192\0']),
+                '039.ogg': song(ab, ['LOOPSTART=4672.0', 'LOOPLENGTH=8192']),
+                '040.ogg': song(ab, ['LOOPEND=12864']),
+                '041.ogg': song(ab, ['LOOPSTART=0', 'LOOPLENGTH=0']),                 # no loop, as some programs say it
+                '042.ogg': song(ab, ['LOOPSTART=12864', 'LOOPEND=4672']),
+                '043.ogg': page([b'\x80theora'], 0, 9, 0, 2) + plain[:58] + page([b'\x81theora', b'\x82theora'], 0, 9, 1, 0) + page([b'\0' * 9000], 64, 9, 2, 4) + plain[58:],   # a cover, as ffmpeg writes it
+                '044.ogg': song(ab) + b'TAG' + b' ' * 125,
                 '033.mp3': b'ID3', '034.ogx': b'OggS', '35.ogg': song(ab), '036.once.wave': b''}.items():
             if name == '032.ogg':                                                     # (it says more than it has; the page's checksum made right)
                 at = data.rindex(b'OggS')
@@ -328,19 +355,25 @@ def damaged(rnd, data):
 
 def seek():
     rnd, rc = random.Random(5), 0
+    long = {'a': 1024, 'b': 1024, 'c': 3200, 'd': 3072}
     with tempfile.TemporaryDirectory() as d:
-        for name, blocks, each in (('short', 12, 16), ('a page a packet', 300, 1), ('long', 4000, 40)):
+        for name, blocks, how in (('short', 12, {}), ('a page a packet', 300, dict(each=1)), ('long', 4000, dict(each=40)),
+                                  ('packets over pages', 300, dict(pieces=7)), ('small pages', 60, dict(pieces=1)),
+                                  ('cut, its start before 0', 300, dict(says=lambda at: max(at - 4810, 0))),
+                                  ('cut, its start above 0', 300, dict(says=lambda at: at + 321930)),
+                                  ('its places rounded', 300, dict(says=lambda at: round(round(at / 44.1) * 44.1) + at // 90000)),
+                                  ('its first page says 100 less', 300, dict(each=2, says=lambda at: at - 100))):
             one = 1                                          # (the tones and the clicks in no order: no place is like another)
             plan = ''
             while len(plan) < blocks:
                 plan += rnd.choice('ab' if one else 'b') * rnd.randrange(1, 9) + rnd.choice('cd')
             start = START + 1024 * 2
-            put(os.path.join(d, 's.ogg'), song(plan, ['LOOPSTART=%d' % start, 'LOOPLENGTH=9000'], each=each))
+            put(os.path.join(d, 's.ogg'), song(plan, ['LOOPSTART=%d' % start, 'LOOPLENGTH=9000'], **how))
             r = subprocess.run([os.path.join(ROOT, 'build', 'ct.exe'), '--keepmusic', 'oggread', os.path.join(d, 's.ogg')], cwd=ROOT,
                                env=dict(os.environ, CT_AUDIO_SPC='machine'), capture_output=True, text=True, timeout=120)
             for line in (r.stdout + r.stderr).splitlines():
                 if line.startswith('oggread: '):
-                    print('ogg-song: seek: %s: %s' % (name, line[9:]))
+                    print('ogg-song: seek: %s: of %d, %s' % (name, START + sum(long[k] for k in plan), line[9:]))
             rc |= r.returncode
     return rc
 
