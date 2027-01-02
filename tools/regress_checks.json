@@ -335,6 +335,7 @@
         "player-files: OK"
       ],
       "tier": "quick",
+      "exclusive": true,
       "timeout_s": 300,
       "mutations": [
         {
@@ -14658,6 +14659,58 @@
           "find": "(const CtCharSheet*)(mem + BR_CHAR_SHEET + character * (int)sizeof(CtCharSheet))",
           "replace": "(const CtCharSheet*)(mem + BR_CHAR_SHEET + character * 0x40)   /* MUT */",
           "why": "the sheets lie 40 bytes apart, not 50"
+        }
+      ]
+    },
+    {
+      "name": "state-file-refuses-every-cut-and-turned-bit",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "-m",
+        "unittest",
+        "tests.test_state_file"
+      ],
+      "inputs": [
+        "tests/test_state_file.py",
+        "tests/state_file_test.c",
+        "src/core/state/state_file.h"
+      ],
+      "expect": [
+        "state-file: a file of 165 bytes: 165 cuts and 1320 turned bits refused; 100000 files with changed bytes read, 17034 of them whole",
+        "state-file: 18550 checks, 0 failed"
+      ],
+      "pin": [
+        "^state-file: "
+      ],
+      "exclusive": true,
+      "timeout_s": 120,
+      "note_pass": "a saved moment's container gives back what was written, skips what it does not know, and refuses a file that was cut or changed",
+      "notes": "2027-01-02 (docs/DECOUPLING_PLAN.md, a new F5 format): src/core/state/state_file.c, not used by the game yet, with made-up files and no game data: the round trip, a column and a part of a later program, a missing column, wider and narrower members, every cut length and every turned bit of a small file, 100000 files with changed bytes under a right sum. On Linux and macOS the program is built with the address and undefined-behaviour sanitizers.",
+      "mutations": [
+        {
+          "file": "src/core/state/state_file.c",
+          "find": "if (memcmp(end, \"END \", 4) || rd(end + 4, 4) != ctCrc32(0, file, n - TAIL)) return CT_STATE_DAMAGED;",
+          "replace": "/* MUT */",
+          "why": "the sum is not looked at: a turned bit gets in"
+        },
+        {
+          "file": "src/core/state/state_file.c",
+          "find": "return (int64_t)((v ^ top) - top);",
+          "replace": "return (int64_t)v;   /* MUT */",
+          "why": "a signed member of another width loses its sign"
+        },
+        {
+          "file": "src/core/state/state_file.c",
+          "find": "if (v < f[k].lo || v > f[k].hi) { *bad = f[k].name; return CT_STATE_DAMAGED; }",
+          "replace": "/* MUT */",
+          "why": "a value outside its range is let in"
+        },
+        {
+          "file": "src/core/state/state_file.c",
+          "find": "memberSet((uint8_t*)obj + memberAt(&f[k], i), &f[k], f[k].dflt);",
+          "replace": "{ }   /* MUT */",
+          "why": "a column an older file lacks leaves its member as it was"
         }
       ]
     },

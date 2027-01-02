@@ -258,8 +258,9 @@
       ]
     },
     "save": {
-      "what": "battery saves: writing, reading, repairing, going on from them",
+      "what": "battery saves: writing, reading, repairing, going on from them; the files of F5",
       "names": [
+        "(^|-)(f5|snapshot|state-file|state-roundtrip)(-|$)",
         "save|sram|jackie|new-game-plus|continue"
       ],
       "argv": [
@@ -267,7 +268,7 @@
         "--loadsram|CT_SRAM"
       ],
       "files": [
-        "src/([a-z]+/)*(save|menu_save|menu_load)"
+        "src/([a-z]+/)*(save|menu_save|menu_load|state_file|ct_vm_state|field_snapshot)"
       ],
       "also": [
         "button-map-on-the-field-vs-rule-cartridge",

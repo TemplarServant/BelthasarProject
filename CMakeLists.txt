@@ -47,7 +47,9 @@ set(CT_SRC_CORE
   src/core/game_frame.c
   src/core/load_clock.c
   src/core/timing_rule.c
-  src/core/vwf.c)
+  src/core/vwf.c
+  src/core/state/crc32.c
+  src/core/state/state_file.c)
 # src/core/room: A room: the script machine, the movement, the collision.
 set(CT_SRC_ROOM
   src/core/room/collision.c
@@ -499,6 +501,17 @@ target_include_directories(ct_player_files PRIVATE ${CT_INC})
 target_compile_definitions(ct_player_files PRIVATE CT_DATAFREE)
 if(MSVC)
   target_compile_definitions(ct_player_files PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+
+# The container of a saved moment, attacked with made-up files (tests/test_state_file.py); with the compiler's own watch over
+# memory where it has one. Any program may be cross-built here, so only a desktop's takes the watch.
+add_executable(ct_state_file EXCLUDE_FROM_ALL tests/state_file_test.c src/core/state/state_file.c src/core/state/crc32.c)
+target_include_directories(ct_state_file PRIVATE ${CT_INC})
+if(MSVC)
+  target_compile_definitions(ct_state_file PRIVATE _CRT_SECURE_NO_WARNINGS)
+elseif(NOT CMAKE_CROSSCOMPILING)
+  target_compile_options(ct_state_file PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
+  target_link_options(ct_state_file PRIVATE -fsanitize=address,undefined)
 endif()
 
 # Interactive SDL2 viewer for the C scene engine. Built only when SDL2 is present

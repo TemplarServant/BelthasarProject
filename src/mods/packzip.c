@@ -2,6 +2,7 @@
 // end record, the directory it names, and each file's own header. Nothing is believed before it is checked.
 #include "packzip.h"
 #include "artfile.h"
+#include "crc32.h"
 #include "png.h"
 #include <stdint.h>
 #include <stdio.h>
