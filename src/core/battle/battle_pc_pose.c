@@ -142,20 +142,20 @@ void CtBattlePcLadderWipe(CtBattleHost* h) {
   // The WRAM the same routine clears (CC/F06B): $5D80..$5E0C (`LDX #8C / STZ $5D80,X`), the eleven roles $A014,X to FF,
   // $A3D4,X / $A4A4,X / $A4AF,X / $A0DC,X to 0 (below; the painter's numbers are host state, h->popups), and
   // `STZ $9876`. battle_action_state_leak.md.
-  memset(h->mem + 0x5D80, 0, 0x8D);                                 // CC/F06B-F073
-  memset(h->mem + 0xA240, 0, 0x40);                                 // CC/F074-F07B: the effect objects' points and offsets
-  memset(h->mem + 0xA124, 0, 0x84);                                 // CC/F07D-F084 (the blink counters $A17C/$A187 among them)
-  memset(h->mem + 0xA1A8, 0, 0x40);                                 // CC/F09D-F0A4: the effect objects' animation state
+  memset(h->mem + BR_ASC_STORE, 0, 0x8D);                                 // CC/F06B-F073
+  memset(h->mem + BR_FX_OBJ_X, 0, 0x40);                                 // CC/F074-F07B: the effect objects' points and offsets
+  memset(h->mem + BR_ANIM_PLAY_MODE, 0, 0x84);                                 // CC/F07D-F084 (the blink counters $A17C/$A187 among them)
+  memset(h->mem + BR_FX_OBJ_ANIM_MODE, 0, 0x40);                                 // CC/F09D-F0A4: the effect objects' animation state
   memset(h->mem + BR_MOVER_LIVE, 0, 0x72);                          // CC/F0A6-F0AD `STZ $A337,X`: the movers' $A337-$A3A8
-  memset(h->mem + 0xA3B9, 0, 8);                                    // CC/F0AF-F0B5: the palette cycles
-  memset(h->mem + 0xA3DF, 0, 0x58);                                 // CC/F0C4-F0CB: the before/after matrix
-  memset(h->mem + 0xA437, 0xFF, 8);                                 // CC/F0CD-F0D6: no object follows anything
+  memset(h->mem + BR_PALCYCLE_LIVE, 0, 8);                                    // CC/F0AF-F0B5: the palette cycles
+  memset(h->mem + BR_FX_OBJ_ORDER, 0, 0x58);                                 // CC/F0C4-F0CB: the before/after matrix
+  memset(h->mem + BR_FX_OBJ_LINK, 0xFF, 8);                                 // CC/F0CD-F0D6: no object follows anything
   for (int k = 0; k < 11; k++) { h->ascHopY[k] = 0; h->mem[BR_DRAW_OFFSET_X + k] = 0; h->mem[BR_DRAW_OFFSET_Y + k] = 0; }   // CC/F091 / F094
-  memset(h->mem + 0xA0DC, 0, 11);                                   // CC/F097: the digit rows' second-curve flags (C1/5BA1's)
+  memset(h->mem + BR_POPUP_ALT_CURVE, 0, 11);                                   // CC/F097: the digit rows' second-curve flags (C1/5BA1's)
   memset(h->mem + BR_POPUP_ROW_ON, 0, 11);                          // CC/F08E: the digit rows (C1/5CBA's)
   h->mem[BR_SHOWDAMAGE_STATE] = 0; h->mem[BR_POPUP_ANIM_RUNNING] = 0;                           // CC/F0E3 / CC/F0FB
   h->mem[BR_MENU_PASS_PHASE] = 0;                                               // CC/F0E6: the rebuild counter restarts
-  memset(h->mem + 0xA4E8, 0, 6);                                    // CC/F0B8 `STZ $A4E8,X` x4, CC/F0BE-F0C1 $A4EC $A4ED
+  memset(h->mem + BR_ASC_POINT_BINDING, 0, 6);                                    // CC/F0B8 `STZ $A4E8,X` x4, CC/F0BE-F0C1 $A4EC $A4ED
   for (int k = 0; k < 11; k++) h->mem[BR_ACTION_ROLES + k] = 0xFF;           // CC/F086-F09B
   h->mem[BR_ACTION_SCRIPT_ENDED] = 0;                                               // CC/F0E9
 }
@@ -175,11 +175,11 @@ int CtBattlePcFacing(const uint8_t* mem, const CtBattleHost* h, int seat) {
   int lx[11], ly[11];
   for (int c = 0; c < 11; c++) { lx[c] = 0; ly[c] = 0; }
   for (int s2 = 0; s2 < 3; s2++) {
-    const uint8_t* r = mem + 0x29B0 + s2 * 5;
+    const uint8_t* r = mem + BR_PC_STAGE_REC + s2 * 5;
     lx[s2] = 16 * r[0] + r[2]; ly[s2] = 16 * r[1] + r[3];
   }
   for (int slot = 0; slot < 8; slot++) {
-    const uint8_t* r = mem + 0x29BF + slot * 12;
+    const uint8_t* r = mem + BR_ENEMY_STAGE_REC + slot * 12;
     if (r[6] != 0) continue;
     lx[3 + slot] = 16 * r[0] + r[2]; ly[3 + slot] = 16 * r[1] + r[3];
   }

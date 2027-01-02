@@ -764,7 +764,7 @@ all the sanctioned bake→engine improvement, NOT a wiring regression.
 Dossiers `disasm/notes/battle_death_dissolve_gate.md` + `battle_entry_camera.md`. Five
 GATO-fight fnv canaries above (`field-battlehud-gato`, `-lowhp-blink-white/-grey`,
 `-victory-settle/-hold`) were RE-PINNED in this round: `src/app/field.c` replaced the baked
-absolute Crono/Marle stance anchors with a COMPUTED anchor (`battlePcAnchorDelta`, the same
+absolute Crono/Marle stance anchors with a COMPUTED anchor (`battlePcAnchorDelta`, gone since: a member draws at his live foot; the same
 `16·rel+fine+extent` law already used for the enemies), and `src/core/room/ct_vm.c`'s op-0xD9
 (MOVEPARTY) handler now keeps each PC's WRAM position mirror (`$1800/$1880`) genuinely live
 during a scripted walk (previously only the interactively-controlled lead got this, so a

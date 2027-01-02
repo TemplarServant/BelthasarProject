@@ -197,7 +197,7 @@ static void battleTechPass(uint8_t* s, const uint8_t* rom, uint8_t m7f) {
     int k = s[BR_ACTION_LOOP_COUNT];
     if (s[BR_ROSTER_ID + k] != 0xFF) {
       tpWs(s, BR_LEARNED_TECH_CURSOR, (k << 3) & 0xFF);           // F224-F22B (8-bit ASLs, STX)
-      tpWs(s, 0xB1F4, k);                                         // F231 REP / STA $B1F4
+      tpWs(s, BR_ATTACKER_BLOCK_OFS, k);                                         // F231 REP / STA $B1F4
       tpWs(s, 0x00, (k << 7) & 0xFFFF);                           // F236 XBA / LSR / STA $00
       if (!(s[BR_COMBATANT_BLOCK + 2 + tpW(s, 0x00)] & 0x10)) {
         s[BR_TECHPASS_CHAR_ID] = s[BR_COMBATANT_BLOCK + tpW(s, 0x00)];                     // F245-F248

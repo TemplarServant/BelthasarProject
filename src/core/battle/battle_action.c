@@ -177,7 +177,7 @@ void battleMoveInit(CtBattleHost* h) {
       BT_PCTIMER(h, i) = 1 + i; BT_PCIDX(h, i) = 0; BT_PCPUB(h, i) = 0xFF; BT_PCWINLAST(h, i) = 0;
       BT_PCDEFER(h, i) = 0;
     }
-    { const uint8_t* r = s + 0x29BF + i * 12;                     // $9907 boot publish = $A4DC = record +4
+    { const uint8_t* r = s + BR_ENEMY_STAGE_REC + i * 12;                     // $9907 boot publish = $A4DC = record +4
       BT_IDLEPUB(h, i) = 0xFF; gGatherGen[3 + i]++; }                //   CC/E366 FF; C1/34A7 publishes `$A4DC` = record +4 (CC/EA9E)
     BT_ENFACING(h, i) = 0;     // raw $96DE = zeroed at battle boot (CF:FB9A); only the aim sites stamp it
     h->mvFacing[i] = 1;   // $96DE default 1 = down/front, faces the party (battle_facing_engine.md sec. 2.6)
@@ -210,7 +210,7 @@ void battleMoveInit(CtBattleHost* h) {
   battleMsgWindowImage(s);
   for (int cmb = 0; cmb < 11; cmb++) { BT_MVEXTENT(h, cmb) = 8; BT_MVEXTENTY(h, cmb) = 8; BT_LIVEX(h, cmb) = 0; BT_LIVEY(h, cmb) = 0; }
   for (int seat = 0; seat < 3; seat++) {                           // PCs: $29B0 + 5*seat -> foot
-    const uint8_t* r = s + 0x29B0 + seat * 5;
+    const uint8_t* r = s + BR_PC_STAGE_REC + seat * 5;
     if (!battlePresent(s, seat)) {                                 // CC/E941-E95D stage an absent seat's foot too (8-bit):
       BT_LIVEX(h, seat) = (uint8_t)((r[0] << 4) + r[2]);            //   nothing moves it again, and program op AF (CD/20F3)
       BT_LIVEY(h, seat) = (uint8_t)((r[1] << 4) + r[3]);            //   reads it
@@ -228,7 +228,7 @@ void battleMoveInit(CtBattleHost* h) {
     int cmb = slot + 3;
     // CC/EA5B-EA67: `LDA $29C5,X / BPL` -- the record's id high byte is the only gate: a slot hidden at the start ($29C6
     // bit 7, an enemy that appears later) is loaded like the others, and its id word lands in $9853 for C1/4497.
-    const uint8_t* r = s + 0x29BF + slot * 12;
+    const uint8_t* r = s + BR_ENEMY_STAGE_REC + slot * 12;
     if (r[6] & 0x80) continue;                                     // an empty slot (id FFFF)
     BT_LIVEX(h, cmb) = 16 * r[0] + r[2]; BT_LIVEY(h, cmb) = 16 * r[1] + r[3];
     BT_MIRX(h, cmb) = BT_LIVEX(h, cmb); BT_MIRY(h, cmb) = BT_LIVEY(h, cmb);
@@ -1212,7 +1212,7 @@ static void battleActCloseTail(CtBattleHost* h, int rel) {
       // objects' modes and timers go a frame BEFORE CC/F06B's wipe (C1/4116's wait is between) -- an object whose
       // animation still had a cell is not drawn on that last frame. battle_fx_sprites.md (Frog's 24: C1:40F8 at f1179,
       // CC:F07A at f1180).
-      else if (rel == e2) { s[BR_PAL_ROTATE_ON] = 0; memset(s + 0xA1A8, 0, 0x28); }
+      else if (rel == e2) { s[BR_PAL_ROTATE_ON] = 0; memset(s + BR_FX_OBJ_ANIM_MODE, 0, 0x28); }
       else if (rel == e2 + 1) { battleCloseRebase40FB(h);         // C1/40FB-4114, then
                                 CtBattlePcLadderWipe(h);          // C1/4119 JSL CC/F06B: the roles to FF, $5D80.. zeroed
                                 // ...and C1/411D-4131, the status loop, on the same frame -- before C1/4138's walk of

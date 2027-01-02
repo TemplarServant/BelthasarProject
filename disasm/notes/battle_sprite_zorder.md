@@ -209,7 +209,8 @@ Comment blocks that stood in `src/render/battle_draw.c`, verbatim; the code keep
   bit 6, the afterimages (FE912).
   ```
 
-* **`g_bFieldOam`: the boot shows the field OAM**
+* **The boot shows the field OAM** (`fightBootFigures` in src/app/field_fill.c draws its entries since; the recorder's own
+  `g_bFieldOam` and `battleFieldOamOrder` are gone, 2027-01-02)
 
   ```
   Until the fight's first compose is on the screen the OAM is the FIELD's. The boot's NMI uploads no OAM (`$7E` = 0,

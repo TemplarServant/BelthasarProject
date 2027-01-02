@@ -494,7 +494,7 @@ static int battleIterAfterSweep(CtBattleHost* h) {
       if (snd != 0xFF) battleSfxPost(h, 0x18, (uint8_t)snd, 0x80); }
     s[BR_MSG_ID] = 0x08; s[BR_MSG_DWELL_ON] = 0; s[FR_TEXT_NUMBER_HEX] = 0; s[MR_VWF_MODE] = 0;  // CD/025E-0272
     s[BR_MSG_DEST_PTR] = 0x00; s[BR_MSG_DEST_PTR + 1] = 0xB4; s[BR_MSG_DEST_PTR + 2] = 0x7E;           // CD/0267-026F
-    memset(s + 0xB400, 0, 0x400);                                   // CD/0275 JSR CD/0239
+    memset(s + BR_MSG_STRIP, 0, 0x400);                                   // CD/0275 JSR CD/0239
     battleMsgVwfBegin(h);                                           // CD/0278 JSL C2/0003
     battleMsgVwfRun(h, 0x40);                                       // CD/027C -> CD/027F: `STA $0213 / JSL C2/0009`
     h->fleeStage = 1; h->fleeT = 0;
@@ -594,7 +594,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest) {
   // C0/0409, the tail of the field's staging C0/039B (C0/038F, in C0/024C): `LDX #2000 / LDY #2200 / LDA #01FF / MVN
   // $7E,$7E` -- the whole base page onto the live page, in the iteration that ends at C0/18A4 (tick 1 here), before its
   // C0/00DE steps the colour records. battle_boot.md.
-  if (h->frames == 1) memcpy(h->mem + 0x2200, h->mem + 0x2000, 0x200);   // (THE STAGING'S PAGE)
+  if (h->frames == 1) memcpy(h->mem + BR_CGRAM_LIVE, h->mem + BR_CGRAM_BASE, 0x200);   // (THE STAGING'S PAGE)
   // The NMI's pad: C2/84D2's decoded held word of the auto-read, then CD/0340's edge latch into $EE/$EF (battlePadLatch).
   static int masha = -1, script = -1, absMode = -1;
   if (masha  < 0) { const char* m = getenv("CT_BATTLE_MASHA");  masha  = (m && *m) ? 1 : 0; }
@@ -617,11 +617,11 @@ static int battleTickBody(CtBattleHost* h, int endRequest) {
   // $A5C1 + object = $A5CD + cmb, after CF/E84A took the sort key from `$1D17,Y`, the foot the movers left this frame).
   // Ops 27/28 write them from the script, so the list sees a write one frame later, while it sorts the feet of its own
   // frame: fight_figures.c battleObjOrder draws the live feet and these flags.
-  if (!h->composeHeld) memcpy(h->frontCmp, h->mem + 0xA5CD, sizeof h->frontCmp);
+  if (!h->composeHeld) memcpy(h->frontCmp, h->mem + BR_FRONT_ENTRY, sizeof h->frontCmp);
   // ...and the presence bytes it gates each combatant on (CF/E845 `LDA $96E9,Y / BEQ`, Y = $0C + cmb: $96F5 + cmb): a
   // combatant the main loop makes present is in the list of the next frame's compose and on the picture after its
   // upload. battle_picture_lags.md.
-  if (!h->composeHeld) memcpy(h->presCmp, h->mem + 0x96F5, sizeof h->presCmp);
+  if (!h->composeHeld) memcpy(h->presCmp, h->mem + BR_PRESENT, sizeof h->presCmp);
   if (!h->composeHeld) { const uint8_t* m = h->mem;                // ...and the effect objects' cells (CF/EDB8-EEEB)
     for (int o = 0; o < 8; o++) {
       h->fxObjCmp[o].on = (uint8_t)(m[BR_FX_OBJ_SHOWN + o] && m[BR_FX_OBJ_DWELL + o]);   // CF/EDDF `LDA $A1D8,X` + CF/EF13 `LDA $A1B0,X`
@@ -632,7 +632,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest) {
       h->fxObjCmp[o].x = (int16_t)(((m[BR_FX_OBJ_X + 2 * o] | (m[BR_FX_OBJ_X + 1 + 2 * o] << 8)) + h->fxObjCmp[o].ox) & 0xFFFF);
       h->fxObjCmp[o].y = (int16_t)(((m[BR_FX_OBJ_Y + 2 * o] | (m[BR_FX_OBJ_Y + 1 + 2 * o] << 8)) + h->fxObjCmp[o].oy) & 0xFFFF);
     }
-    memcpy(h->fxObjMatCmp, m + 0xA3DF, sizeof h->fxObjMatCmp);
+    memcpy(h->fxObjMatCmp, m + BR_FX_OBJ_ORDER, sizeof h->fxObjMatCmp);
     h->fxObjGateCmp = (uint8_t)(((!m[BR_SHOWDAMAGE_STATE] && (m[BR_ACTION_ACTIVE] || m[BR_OUTCOME_STAGED])) ? 1 : 0)      // CF/EDB8-EDCA
                               | ((m[BR_ACTION_ACTIVE] && !m[BR_SHOWDAMAGE_STATE]) ? 2 : 0)); }                  // CF/EDF7-EDFF
   battleHudBandFrame(h);                                       // CD/08F5 + CD/08F8, every frame
@@ -891,10 +891,10 @@ static int battleTickMain(CtBattleHost* h, int fxTd, int wasFrozen) {
       s[BR_MENU_PASS_REQ] = 0; s[BR_GROUP_UPLOAD_REQ] = 0;
       // ...at C1/40B6, before this frame's tracks: it reads the feet of the tracks' entry (gPassFeet).
       uint8_t now[22]; int pre = gPassFeetHost == h && gPassFeetFrame == h->frames;
-      if (pre) { memcpy(now, s + 0x1D0C, 11); memcpy(now + 11, s + 0x1D23, 11);
-                 memcpy(s + 0x1D0C, gPassFeet, 11); memcpy(s + 0x1D23, gPassFeet + 11, 11); }
+      if (pre) { memcpy(now, s + BR_FOOT_X, 11); memcpy(now + 11, s + BR_FOOT_Y, 11);
+                 memcpy(s + BR_FOOT_X, gPassFeet, 11); memcpy(s + BR_FOOT_Y, gPassFeet + 11, 11); }
       battleMenuPass(h, 0, "frozen");
-      if (pre) { memcpy(s + 0x1D0C, now, 11); memcpy(s + 0x1D23, now + 11, 11); }
+      if (pre) { memcpy(s + BR_FOOT_X, now, 11); memcpy(s + BR_FOOT_Y, now + 11, 11); }
     }
     battleTypeStepAfterPass(h);                                  // 11110 `JSL CD0009`: the step, after the pass
     battleScriptSfxFlush(h);                                     // ...and the script goes on: its sound ops (above)
@@ -970,7 +970,7 @@ static int battleTickMain(CtBattleHost* h, int fxTd, int wasFrozen) {
   // combatant stops because its flag is 0 (C1/B2BB, by the dead-flag sweep C1/8130 JSR C1/B223 on every iteration).
   // Before it, C1/812C JSL FD/ACFD: the delta slots $B328..$B3AB := 0 at every iteration, so what a status handler
   // stages below (C1/EBF8) is all C1/EC7F finds. battle_loop.md.
-  memset(s + 0xB328, 0, 0x84);
+  memset(s + BR_DELTA_SLOT_VALUE, 0, 0x84);
   // (A fallen PC with a lifeline is revived inside this sweep: its action and message run first, and the iteration goes
   //  on from here when they are done: battleLifelineMsgTick's last frame jumps back to iterAfterSweep.)
   if (battleDeadFlagSweep(h, 0, LL_CONT_ITER)) return 0;

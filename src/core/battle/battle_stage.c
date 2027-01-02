@@ -121,7 +121,7 @@ static void battleStageEnemyNames(CtBattleHost* h) {
   uint8_t* s = h->mem;
   int ids[3] = { -1, -1, -1 }, cnt[3] = { 0, 0, 0 };
   for (int slot = 0; slot < 8; slot++) {
-    const uint8_t* rec = s + 0x29BF + slot * 12;
+    const uint8_t* rec = s + BR_ENEMY_STAGE_REC + slot * 12;
     if (rec[6] & 0x80) continue;                       // CC/ECC0 `LDA $96F8,X / BEQ`  -- slot empty
     if (rec[7] & 0x80) continue;                       // CC/ECC5 `LDA $9FFA,X / BMI`  -- slot hidden
     int id = rec[5], k = 0;
@@ -135,7 +135,7 @@ static void battleStageEnemyNames(CtBattleHost* h) {
     s[BR_ENEMY_TYPE_ID + 1 + k * 2] = (uint8_t)(ids[k] < 0 ? 0xFF : 0x00);        //   high byte 0xFF = unused (CC/ED09)
     s[BR_ENEMY_TYPE_COUNT + k] = (uint8_t)cnt[k];                                // per-type count (CC/ECF4-ED00)
     if (ids[k] < 0) continue;                                       // CC/ED0C BMI: no row written
-    uint8_t* dst = s + 0xACBC + k * 24;                             // CC/ED53: dest = $ACBC + $80*12,
+    uint8_t* dst = s + BR_ENEMY_NAMES + k * 24;                             // CC/ED53: dest = $ACBC + $80*12,
     memset(dst, 0xFF, 24);                                          //   $80 = k*2 -> 24-byte stride
     if (gRom && gRomLen >= (long)(ROM_ENEMY_NAMES + 256 * 11))
       CtRomCopy(dst, gRom, gRomLen, ROM_ENEMY_NAMES + (long)ids[k] * 11, 11);   // CC/ED20-ED47 + the ED60 copy
@@ -157,21 +157,21 @@ void stageAll(CtBattleHost* h) {
   // $29AC*2]. battle_boot.md, "Source notes".
   if (s[BR_BATTLE_FLAGS] & 0x20 && gRom && gRomLen >= ROM_AI_ACTION_LEN) {
     s[0xAF1D] = 0; s[BR_PC_COUNT] = 3;                                         // FD/B33F-B344
-    CtRomCopy(s + 0x2600, gRom, gRomLen, ROM_BANK_CC, 0x230);                           // FD/B347-B354
+    CtRomCopy(s + BR_CHAR_SHEET, gRom, gRomLen, ROM_BANK_CC, 0x230);                           // FD/B347-B354
     for (int x = 0; x < 0x200; x++) s[BR_INVENTORY_ID + x] = (uint8_t)x;           // FD/B356-B360
     int ti = s[BR_DEMO_BATTLE_INDEX] * 2;                                               // FD/B2EC-B2F3
     long src = 0x3D0000L | (CtRomByte(gRom, 0x400000L, (long)(ROM_DEMO_HPMP_PTRS + ti)) | (CtRomByte(gRom, 0x400000L, (long)(ROM_DEMO_HPMP_PTRS + ti + 1)) << 8));
     for (int y = 0; y < 0x280 && src + 8 <= gRomLen; y += 0x50, src += 8) {
       s[BR_CHAR_SHEET + 11 + y] = 0x23; s[BR_CHAR_SHEET + 14 + y] = 0x23; s[BR_CHAR_SHEET + 12 + y] = 0x80;   // FD/B2FD-B307
-      CtRomCopy(s + 0x2603 + y, gRom, gRomLen, src, 8);                              // FD/B30C-B32B (four LE words)
+      CtRomCopy(s + BR_CHAR_SHEET + y + 3, gRom, gRomLen, src, 8);                              // FD/B30C-B32B (four LE words)
     }
   }
   // (0b) The command-block / confirm-FIFO state a battle starts from. CF/FB94 zero-fills the battle page
   // ($2D00..$ACEB), FD/A989 a second span, then FD/B7E1-B7E7 `STA $93F3 / $93FA / $9401` (A = FF: each
   // seat's command record +5) and CC/E30F-E318 `STA $99D4..$99D7` (A = FF: the confirm FIFO empty).
   // Note: only these bytes are written here; the engine keeps state of its own in the page CF/FB94 clears.
-  memset(s + 0x93EE, 0, 21);                                               // CF/FB94 (this span)
-  memset(s + 0x9708, 0, 0x16); memset(s + 0xA003, 0, 11);                  // CF/FB94: the offsets and the flag the enemy
+  memset(s + BR_CMD_RECORD, 0, 21);                                               // CF/FB94 (this span)
+  memset(s + BR_CURSOR_OFFSET_X, 0, 0x16); memset(s + BR_POPUP_AT_CURSOR_OFFSET, 0, 11);                  // CF/FB94: the offsets and the flag the enemy
                                                                            //   loader's CC/EB95-EBBE set (PEEK_POKE'd 55 at
                                                                            //   $A00A: 00 by CF/FB9A, then CC/EBA0's INC)
   s[BR_CMD_RECORD + 5] = s[BR_CMD_RECORD + 12] = s[BR_CMD_RECORD + 19] = 0xFF;                                // FD/B7E1-B7E7
@@ -195,7 +195,7 @@ void stageAll(CtBattleHost* h) {
   // FD/A982: `TDC / LDX #AD89 / STA $0000,X / INX / CPX #B3F5 / BCC` -- the whole AI / command page,
   // $AD89..$B3F4, zeroed at staging. Note: stale bytes here matter, e.g. $AF15 bit 6 marks a slot hidden to
   // the alive test (C1/8158).
-  memset(s + 0xAD89, 0, 0xB3F5 - 0xAD89);                                  // FD/A982-A98F
+  memset(s + BR_STAGE_AMOUNT, 0, 0xB3F5 - BR_STAGE_AMOUNT);                                  // FD/A982-A98F
   // The span includes $AE91..$AE9B, the action-command bytes CC/F156 turns into the script's roles ($AE97/$AE98 stay 00
   // for an item). Then the ground shadow's attribute bytes: CF/FBAE -> $A5E3, CC/E37D `LDA #02 / STA $9F46`.
   // battle_boot.md, "Source notes".
@@ -223,7 +223,7 @@ void stageAll(CtBattleHost* h) {
   // (ii) enemy ids from the staged slot records $29BF+12k (FD/B2A9-B2D8: +5 = id, +6 bit 7 = empty,
   // +7 bit 7 = hidden -> not alive and $AF15 |= 0x80).
   for (int slot = 0; slot < 8; slot++) {
-    const uint8_t* rec = s + 0x29BF + slot * 12;
+    const uint8_t* rec = s + BR_ENEMY_STAGE_REC + slot * 12;
     if (rec[6] & 0x80) { s[BR_ENEMY_ALIVE_ID + slot] = 0xFF; s[BR_ENEMY_ID + slot] = 0xFF; continue; }
     s[BR_ENEMY_ALIVE_ID + slot] = rec[5];
     s[BR_ENEMY_ID + slot] = rec[5];
@@ -237,7 +237,7 @@ void stageAll(CtBattleHost* h) {
   for (int seat = 0; seat < 3; seat++) {
     uint8_t id = s[BR_ROSTER_ID + seat];
     if (id == 0xFF || id >= 8) continue;
-    memcpy(s + kPcBlock[seat], s + 0x2600 + (size_t)id * 0x50, 0x50);
+    memcpy(s + kPcBlock[seat], s + BR_CHAR_SHEET + (size_t)id * 0x50, 0x50);
     copied[seat] = 1;
   }
   // C1/FB06-FB33: the seats again, `$AEFF,X = $AF0A,X = FF`, then the party's id only where `$A09B,X` is clear (the
@@ -290,7 +290,7 @@ void stageAll(CtBattleHost* h) {
   // at 3DAF18 leaves the record blank), +2/+3 = #80 / #01 (3DAF5F/3DAF64). +4 (the 3DAF4D LSR loop) is not derived and
   // not written. battle_sfx_ops_inputs.md sec. 1.3.
   for (int seat = 0; seat < 3; seat++) {
-    uint8_t* rec = s + 0x1C48 + (size_t)seat * 5;                // stride 5 (3DAF6C `ADC #0005`)
+    uint8_t* rec = s + BR_PC_WEAPON + (size_t)seat * 5;                // stride 5 (3DAF6C `ADC #0005`)
     uint8_t w = s[kPcBlock[seat] + 0x29];                        // 3DAF13 `LDA $0029,X`
     rec[0] = w;                                                   // 3DAF2E `STA $001C48,X`
     if (w) { rec[2] = 0x80; rec[3] = 0x01; }                     // 3DAF5F / 3DAF64 (skipped by 3DAF18 BEQ)
@@ -327,7 +327,7 @@ void stageAll(CtBattleHost* h) {
   // (v) C1/EA9D zeroes the status region at combat reset: +0x1E is cleared here (stale bits would read as live sleep at
   // C1/8660 and C1/DCAD). +0x1F is left to the source and +0x22..+0x26 stay as staged in (iv). battle_status_pipeline.md
   // sec. 2/9 and "Source notes".
-  for (int seat = 0; seat < 3; seat++) s[(0x5E2Du + (unsigned)seat * 0x80u) + 0x1E] = 0;
+  for (int seat = 0; seat < 3; seat++) s[BR_COMBATANT_BLOCK + seat * 0x80 + 0x1E] = 0;
   for (int slot = 0; slot < 8; slot++) s[ENEMY_BLOCK(slot) + 0x1E] = 0;   // all eight blocks (iv)
   // (vi) the strip's enemy-name list, built once here (CC/ECB2, above).
   battleStageEnemyNames(h);

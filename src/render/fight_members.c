@@ -41,17 +41,6 @@ void battleStatusIconRender(CtFramePieces* fp, const uint8_t* mem, const CtBattl
   g_recPal = keepPal;
 }
 
-// Song flinch (battle_gato_polish.md item 3): the gate only (rel 42-236, selector $9877 == 0x10, an enemy action).
-// The live pose engine draws the flinch (CD/61F0[0x10] = CD/9EDA arms the victim's window); this returns -1 (the
-// idle stance).
-static int battleSongFlinchPose(const uint8_t* mem, const CtBattleHost* h, int who) {
-  if (!mem || !h || !h->actActive || h->actAttacker < 3) return -1;   // an enemy action must be live
-  if (mem[BR_ANIM_SELECTOR] != 0x10) return -1;                                 // the SONG tech selector only (C1/469A)
-  int rel = h->frames - h->actStart;
-  if (rel < 42 || rel > 236) return -1;                              // outside the effect window (co-timed with the spotlight)
-  (void)who;
-  return -1;
-}
 // Per-charId idle stance E3 assembly index, selected by the staged facing (battle_facing_engine.md sec. 3): the ROM
 // idle window (ptrA[cid] + facing*stride + 0x0C), slot win[0] for Crono and win[1] for the others. ROM absent -> the
 // baked instances; -1 = an un-baked PC (Robo/Ayla/Magus, in ROM-free runs only).
@@ -69,8 +58,6 @@ int pcStanceIdx(int charId, int facing) {
 }
 void battleStanceRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHost* h) {
   if (!mem) return;
-  int gatoDead  = (mem[BR_ENEMY_ALIVE_ID + 3] == 0xFF);              // enemy slot3 alive-list (FF = removed on death)
-  int combatLive = h && CtBattleRenderClock(h) >= CT_BATTLE_COMBAT_LIVE_F;
   int flashPal = h ? h->fxFlashPal : -1;   // the flashing combatant's own stance palette number (-1 = none)
   // The PC stances come from the pose engine (battle_anim_engine.md sec. B.3; battle_3pc_lucca_frog.md sec. 2/4), for
   // each present seat < 3, dispatched on charId: pal = 5 + seat (an OBJ palette slot whose live CGRAM row holds the
@@ -113,8 +100,6 @@ void battleStanceRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHos
           } } } }
     const uint16_t* palw = (h && (h->fxScriptFlashMask & (1 << seat))) ? battleFlashPalFor(h, seat)   // a script's op 69
                          : (flashPal == pal) ? battleFlashPalFor(h, -1) : livePal;   // P3 hurt-flash swap (op 69's 0)
-    // The song's target PC's flinch (battleSongFlinchPose; the pose engine draws it), else the settled stance.
-    int flinch = battleSongFlinchPose(mem, h, seat);
     // ---- Status -> pose + icon (disasm/notes/battle_status_render.md) ----
     // The ROM's per-combatant status scan C1/2F97 emits a pose class ($A440) that shifts the pose window by cls*4, and an
     // icon state ($A441,X). Class 3 (no status) is the normal case, window offset 0x0C, and stays on the pinned stance
@@ -135,11 +120,10 @@ void battleStanceRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHos
     // the idle stepper re-publishes (C1/2E89), a PC tech's caster and co-actor poses alike.
     // (a pose the ladder published on its last pass is not in VRAM yet: battle_pc_pose.c CtBattlePcTileHeld; the cells stand
     // where the published record puts them, ctAnimengPcBlitOn)
-    const int tileHeld = (h && h->mvInited && !(h->ascOn && h->ascPmPose[seat] >= 0) && flinch < 0) ? CtBattlePcTileHeld(seat) : -1;
+    const int tileHeld = (h && h->mvInited && !(h->ascOn && h->ascPmPose[seat] >= 0)) ? CtBattlePcTileHeld(seat) : -1;
     if (ladderPose >= 0) poseIdx = ladderPose;             // the ladder wins: it only publishes while
                                                            //   the seat is celebrating or fallen
     else if (h && h->ascOn && h->ascPmPose[seat] >= 0) poseIdx = h->ascPmPose[seat];
-    else if (flinch >= 0) poseIdx = flinch;
     // The published pose, $9907,X (pcPub for the live host; the seed's byte for a synthetic render): what the ROM's OAM
     // stager reads every frame, whoever wrote it last (the boot's first publish C1/34A7, the entrance ladder C1/36F6,
     // the idle-tick walk battlePcWalk, a status window, the fallen one-shot). FF = never published (an empty seat).
@@ -174,10 +158,10 @@ void battleStanceRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHos
                     footX + pos[0], footY + pos[1], footX + pos[2], footY + pos[3],
                     footX + pos[4], footY + pos[5], footX + pos[6], footY + pos[7]);
           // which publisher the pose came from -- the hand-off arbiter's view, so a moved pin can be attributed
-          fprintf(stderr, "pcowner f%d seat%d %s ladder=%d asc=%d flinch=%d pub=%02X\n", h->frames, seat,
-                  ladderPose >= 0 ? "ladder" : (h->ascOn && h->ascPmPose[seat] >= 0) ? "asc" : flinch >= 0 ? "flinch"
+          fprintf(stderr, "pcowner f%d seat%d %s ladder=%d asc=%d pub=%02X\n", h->frames, seat,
+                  ladderPose >= 0 ? "ladder" : (h->ascOn && h->ascPmPose[seat] >= 0) ? "asc"
                   : (h->mvInited ? BT_PCPUB(h, seat) != 0xFF : mem[BR_PUBLISHED_POSE + seat] != 0xFF) ? "pub" : "stance",
-                  ladderPose, h->ascOn ? h->ascPmPose[seat] : -1, flinch, BT_PCPUB(h, seat) & 0xFF);
+                  ladderPose, h->ascOn ? h->ascPmPose[seat] : -1, BT_PCPUB(h, seat) & 0xFF);
         } } }
     BPCLS_CALL(CT_BPCLS_ICON, battleStatusIconRender(fp, mem, h, seat, footX, footY));     // after the pose: lower OAM index = on top
   }

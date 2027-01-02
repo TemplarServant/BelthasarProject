@@ -55,7 +55,7 @@ typedef struct BtAi {
   const uint8_t* c1dd;        // --sweepaieval phase 5: what the stubbed C1/C1DD leaves ($AF23, $AD8D, $AD8E[0..A])
 } BtAi;
 
-#define AIFAIL()   do { s[0xAF24] = 1; return; } while (0)
+#define AIFAIL()   do { s[BR_AI_COMMIT_STATE] = 1; return; } while (0)
 
 #define AICOMMIT() do { aiCommit(c); if (c->stopped) return; } while (0)
 

@@ -218,7 +218,7 @@ void battleQueueRemove(uint8_t* s, int seat) {
 void battleNav(CtBattleHost* h, int seat, int upE, int dnE, int upH, int dnH) {
   uint8_t* s = h->mem;
   if (seat < 0 || seat >= 3) return;
-  uint8_t* c = s + 0x95DC + seat;                       // C1/1250 / C1/1264: `$95DC,X` with X = $95D5, the chooser's own
+  uint8_t* c = s + BR_CMD_CURSOR + seat;                       // C1/1250 / C1/1264: `$95DC,X` with X = $95D5, the chooser's own
   int edge = dnE ? 1 : (upE ? -1 : 0), held = dnH ? 1 : (upH ? -1 : 0);
   if (edge)      { *c = (uint8_t)(((*c + edge) % 3 + 3) % 3); h->navDir = edge; h->navRepeat = CT_BATTLE_NAV_DELAY; }
   else if (held && held == h->navDir) {

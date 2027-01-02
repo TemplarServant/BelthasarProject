@@ -24,7 +24,7 @@ int CtBattleFxOpMem(uint8_t* mem, int X, int op, const uint8_t* b) {
 // slot, $40-$42 = the pointer at the first operand, carry = 1 (CD/16A8's `ASL A`).
 // Op 88 01 / 88 02 (CD/29DA -> D1/FC38 / D1/FC96): one window's pair of the drawn buffer emptied, `FF 00` on lines 0-223.
 static void battleFxWinPairOff(uint8_t* s, int pair) {
-  long b = ((s[0x7C] & 1) ? 0xC4E1 : 0xC161) + pair * 2;
+  long b = ((s[BR_NMI_FRAME_COUNT] & 1) ? BR_FX_LINE_BUFFER_B : BR_FX_LINE_BUFFER_A) + pair * 2;
   for (long x = 0; x < 0x380; x += 4) { s[b + x] = 0xFF; s[b + x + 1] = 0x00; }
   btFxSidesDrop(s, pair, 0);
 }
@@ -32,7 +32,7 @@ static void battleFxWinPairOff(uint8_t* s, int pair) {
 // drawn set to `00 FF` on lines 0-223 (window 1 covering the whole line). No PC action's program reaches it; ct
 // --sweepfxops grades it against the ROM routine on seeded WRAM.
 static void battleFxWinPairFull(uint8_t* s) {
-  long b = (s[0x7C] & 1) ? 0xC4E1 : 0xC161;
+  long b = (s[BR_NMI_FRAME_COUNT] & 1) ? BR_FX_LINE_BUFFER_B : BR_FX_LINE_BUFFER_A;
   for (long x = 0; x < 0x380; x += 4) { s[b + x] = 0x00; s[b + x + 1] = 0xFF; }
   btFxSidesForget(s, 0);
 }
@@ -90,7 +90,7 @@ static void battleFxOpC4(CtBattleHost* h, int X, int b) {
   uint8_t* s = h->mem; const uint8_t* rom = CtBattleRom(NULL);
   if (!rom) return;
   s[0x4D] = 0x80; s[0x4E] = 0x87;                                  // CD/1C7B-1C81
-  if (!(s[0x7C] & 3)) s[BR_FX_WOBBLE_STEP]++;                                 // CD/1C83-1C89
+  if (!(s[BR_NMI_FRAME_COUNT] & 3)) s[BR_FX_WOBBLE_STEP]++;                                 // CD/1C83-1C89
   int c = s[BR_FX_WOBBLE_STEP];                                               // CD/1C8C-1C96
   s[0x49] = s[0x4A] = s[0x4C] = (uint8_t)c; s[0x4B] = (uint8_t)(c << 1);
   if (b == 0) {                                                    // CD/1C98 LDA [$40] / BNE
@@ -98,7 +98,7 @@ static void battleFxOpC4(CtBattleHost* h, int X, int b) {
     s[0x49] = CtRomByte(rom, 0x400000L, (long)(t)); s[0x4A] = CtRomByte(rom, 0x400000L, (long)(t + 1)); s[0x4B] = CtRomByte(rom, 0x400000L, (long)(t + 2)); s[0x4C] = CtRomByte(rom, 0x400000L, (long)(t + 3));
   }
   battleFxWobbleBody(s, rom, X, s[0x49], s[0x4A], s[0x4B], s[0x4C], 0x80, 0x87);   // CD/1CA1 JSR CD/1CD5
-  if (s[0x7C] & 1) {                                               // CD/1CA4-1CBB
+  if (s[BR_NMI_FRAME_COUNT] & 1) {                                               // CD/1CA4-1CBB
     s[BR_FX_PROG_ANCHOR_Y + X] = (uint8_t)(0 - s[BR_FX_PROG_ANCHOR_Y + X]);
     s[BR_FX_PROG_ANCHOR_X + X] = (uint8_t)(0 - s[BR_FX_PROG_ANCHOR_X + X]);
   }
@@ -157,7 +157,7 @@ static void battleFxOpD7(CtBattleHost* h, int X, int b) {
   if (b & 0x80) {                                                  // CD/19E7 BMI -> CD/1A14
     int a = b, c = 1;
     for (int i = 0; i < 6; i++) {                                  // CD/1A14-1A4F
-      int t = a + s[0x7C] + c; c = t >> 8;                         // CD/0B16 ADC $7C
+      int t = a + s[BR_NMI_FRAME_COUNT] + c; c = t >> 8;                         // CD/0B16 ADC $7C
       a = CtRomByte(rom, 0x400000L, (long)((uint32_t)ROM_FIELD_RNG_TBL + (t & 0xFF))) & 0x1F;                 // CD/0B19 LDA $C0FE00,X / AND #1F
       s[0xCA7A + X + i] = (uint8_t)a;
     }
@@ -406,10 +406,10 @@ static int battleFxOpsMisc(CtBattleHost* h, int X, int op, int* pp) {
       // a step). `$CD3A += [$40]`, the radius 60 - $CD3A; angles from $7C * 2 (x) and $7C * 4 (y), CE:F48E[angle] *
       // radius >> 8. battle_fx_program_census.md, source notes.
       int r = 0;
-      s[0x47] = (uint8_t)(s[0x7C] << 1); s[0x48] = 0;              // D1/EFE3-EFE7 LDA $7C / ASL A / TAX / STX $47
-      s[0x45] = (uint8_t)(s[0x7C] << 2); s[0x46] = 0;              // D1/EFE9-EFEB ASL A / TAX / STX $45
-      s[0xCD3A] = (uint8_t)(s[0xCD3A] + MB(0));                    // D1/EFED-EFF3 CLC / ADC [$40]
-      r = (0x60 - s[0xCD3A]) & 0xFF; s[0x4B] = s[0x4D] = (uint8_t)r;   // D1/EFF6-EFFE
+      s[0x47] = (uint8_t)(s[BR_NMI_FRAME_COUNT] << 1); s[0x48] = 0;              // D1/EFE3-EFE7 LDA $7C / ASL A / TAX / STX $47
+      s[0x45] = (uint8_t)(s[BR_NMI_FRAME_COUNT] << 2); s[0x46] = 0;              // D1/EFE9-EFEB ASL A / TAX / STX $45
+      s[BR_FX_LINES_STEP] = (uint8_t)(s[BR_FX_LINES_STEP] + MB(0));                    // D1/EFED-EFF3 CLC / ADC [$40]
+      r = (0x60 - s[BR_FX_LINES_STEP]) & 0xFF; s[0x4B] = s[0x4D] = (uint8_t)r;   // D1/EFF6-EFFE
       unsigned cx = (unsigned)(s[BR_FX_PROG_ANCHOR_X] | (s[BR_FX_PROG_ANCHOR_X + 1] << 8)) + (unsigned)(s[BR_FX_PROG_OFFSET_X] | (s[BR_FX_PROG_OFFSET_X + 1] << 8));   // D1/F002-F009
       unsigned cy = (unsigned)(s[BR_FX_PROG_ANCHOR_Y] | (s[BR_FX_PROG_ANCHOR_Y + 1] << 8)) + (unsigned)(s[BR_FX_PROG_OFFSET_Y] | (s[BR_FX_PROG_OFFSET_Y + 1] << 8));   // D1/F00B-F012
       s[0x4F] = (uint8_t)cx; s[0x50] = (uint8_t)(cx >> 8); s[0x51] = (uint8_t)cy; s[0x52] = (uint8_t)(cy >> 8);
@@ -419,7 +419,7 @@ static int battleFxOpsMisc(CtBattleHost* h, int X, int op, int* pp) {
           int hi = ((unsigned)CtRomByte(rom, 0x400000L, (long)(ROM_FX_TRIG_TBL + ang)) * (unsigned)r) >> 8;   // STA $4202 / $4203 / LDA $4217
           if (ang & 0x80) hi = (-hi) & 0xFF;                       // EOR #FF / INC A
           unsigned v = (unsigned)((hi & 0x80) ? (0xFF00 | hi) : hi) + (k ? cy : cx);   // BPL / ORA #FF00 / ADC $4F|$51
-          long o = 0xC15D + (long)y + (k ? 2 : 0);                 // STA $C15D,Y / $C161,Y (x), $C15F,Y / $C163,Y (y)
+          long o = BR_FX_LINE_ABOVE_A + (long)y + (k ? 2 : 0);                 // STA $C15D,Y / $C161,Y (x), $C15F,Y / $C163,Y (y)
           s[o] = s[o + 4] = (uint8_t)v; s[o + 1] = s[o + 5] = (uint8_t)(v >> 8);
         }
         s[0x45]++; s[0x47]++;                                      // D1/F069 INC $45 / INC $47
@@ -435,7 +435,7 @@ static int battleFxOpsMisc(CtBattleHost* h, int X, int op, int* pp) {
       unsigned x = (unsigned)((0x6A - c) & 0xFF) << 2, end = (unsigned)((c + 0x6A) & 0xFF) << 2;   // D1/FB84-FB9E
       s[0x45] = (uint8_t)end; s[0x46] = (uint8_t)(end >> 8);
       btFxSidesForget(s, 0);
-      long base = (s[0x7C] & 1) ? 0xC4E1 : 0xC161;                 // D1/FBA4-FBA9
+      long base = (s[BR_NMI_FRAME_COUNT] & 1) ? BR_FX_LINE_BUFFER_B : BR_FX_LINE_BUFFER_A;                 // D1/FBA4-FBA9
       while (x != end) {                                           // D1/FBA0 CPX $45 / BEQ, D1/FBB4 / FBC6 CPX $45 / BNE
         s[(base + (long)x) & 0x1FFFF] = s[0x49]; s[(base + (long)x + 1) & 0x1FFFF] = s[0x4A];
         x = (x + 4) & 0xFFFF;
@@ -465,10 +465,10 @@ static int battleFxOpsMisc(CtBattleHost* h, int X, int op, int* pp) {
       // the slot's anchor $CA5A,X := -$45, $CA5C,X := -$47 (16-bit): BG3 around (b0, b1) shaken by up to b2. `$40 += 2`.
       int b0 = MB(0), b1 = MB(1), b2 = MB(2);
       s[0x49] = (uint8_t)b2;                                       // D1/F47C-F481
-      int t = b2 + s[0x7C] + 1;                                    // D1/F483 -> F474
+      int t = b2 + s[BR_NMI_FRAME_COUNT] + 1;                                    // D1/F483 -> F474
       int a = (CtRomByte(rom, 0x400000L, (long)(ROM_FIELD_RNG_TBL + (t & 0xFF))) & b2) + b0;        // D1/F486-F489
       s[0x45] = (uint8_t)a;
-      t = (a & 0xFF) + s[0x7C] + (a >> 8);                         // D1/F490 -> F474, the carry of F489
+      t = (a & 0xFF) + s[BR_NMI_FRAME_COUNT] + (a >> 8);                         // D1/F490 -> F474, the carry of F489
       int a2 = ((CtRomByte(rom, 0x400000L, (long)(ROM_FIELD_RNG_TBL + (t & 0xFF))) & b2) + b1) & 0xFF;   // D1/F493-F496
       s[0x47] = (uint8_t)a2;
       unsigned ax = (0x10000u - s[0x45]) & 0xFFFF, ay = (0x10000u - (unsigned)a2) & 0xFFFF;   // D1/F49C-F4B3
@@ -480,22 +480,22 @@ static int battleFxOpsMisc(CtBattleHost* h, int X, int op, int* pp) {
       // CD/1850 -> D1/EDCD: the window around point 0, growing a pixel a call. b == 0: W1 = $5DA0 -+ $CD3A on lines
       // 0..211 (`INC $CD3A` while < 8); b != 0: lines $5DA1 -+ $CD3B get W2 = full width (`INC $CD3B` while < 9).
       // battle_fx_program_census.md, source notes.
-      long odd = s[0x7C] & 1;
+      long odd = s[BR_NMI_FRAME_COUNT] & 1;
       btFxSidesForget(s, MB(0) != 0);
       if (MB(0) == 0) {
-        int l = s[BR_ASC_BOUND_POINT] - s[0xCD3A], r = s[BR_ASC_BOUND_POINT] + s[0xCD3A];  // D1/EDD1-EDE8
+        int l = s[BR_ASC_BOUND_POINT] - s[BR_FX_LINES_STEP], r = s[BR_ASC_BOUND_POINT] + s[BR_FX_LINES_STEP];  // D1/EDD1-EDE8
         if (l < 0) l = 0;
         if (r > 0xFF) r = 0xFF;
         s[0x45] = (uint8_t)l; s[0x46] = (uint8_t)r;
-        if (s[0xCD3A] < 8) s[0xCD3A]++;                            // D1/EDEA-EDF1
-        long base = odd ? 0xC4E1 : 0xC161;                         // D1/EDFF-EE2D
+        if (s[BR_FX_LINES_STEP] < 8) s[BR_FX_LINES_STEP]++;                            // D1/EDEA-EDF1
+        long base = odd ? BR_FX_LINE_BUFFER_B : BR_FX_LINE_BUFFER_A;                         // D1/EDFF-EE2D
         for (int k = 0; k < 4; k++)
           for (int x = 0; x < 0xD4; x += 4) { s[base + k * 0xD4 + x] = (uint8_t)l; s[base + k * 0xD4 + x + 1] = (uint8_t)r; }
       } else {
-        int l = s[BR_ASC_BOUND_POINT + 1] - s[0xCD3B], r = s[BR_ASC_BOUND_POINT + 1] + s[0xCD3B];  // D1/EE33-EE4E
+        int l = s[BR_ASC_BOUND_POINT + 1] - s[BR_FX_LINES_STEP_2], r = s[BR_ASC_BOUND_POINT + 1] + s[BR_FX_LINES_STEP_2];  // D1/EE33-EE4E
         if (l < 0) l = 0;
         if (r > 0xFF || r >= 0xD4) r = 0xD4;
-        if (s[0xCD3B] < 9) s[0xCD3B]++;                            // D1/EE50-EE57
+        if (s[BR_FX_LINES_STEP_2] < 9) s[BR_FX_LINES_STEP_2]++;                            // D1/EE50-EE57
         unsigned x = (unsigned)l << 2, end = (unsigned)r << 2;     // D1/EE5A-EE6A
         s[0x45] = (uint8_t)end; s[0x46] = (uint8_t)(end >> 8);
         long base = odd ? 0xC4E3 : 0xC163;
@@ -509,7 +509,7 @@ static int battleFxOpsMisc(CtBattleHost* h, int X, int op, int* pp) {
       // CD/1805 -> D1/EBFF: the swaying beam. The sway is CE:F48E[$7C] * 28 >> 8, negated when $7C >= 80; quad n = b's
       // corners: top (sway + B0, 0) and (sway + D0, 0), bottom ($5DA0 - 10, $5DA1) and ($5DA0 + 10, $5DA1), then
       // `JSL D1/F9AF` with X = n: rasterized as window n.
-      int n = MB(0), c = s[0x7C];
+      int n = MB(0), c = s[BR_NMI_FRAME_COUNT];
       int v = (CtRomByte(rom, 0x400000L, (long)(ROM_FX_TRIG_TBL + c)) * 0x28) >> 8;              // D1/EBFF-EC16 / EC1C-EC29 ($4202 = 28, $4203 = sine)
       if (c & 0x80) v = (-v) & 0xFF;                               // D1/EC2D-EC2F
       int a = (v + 0xB0) & 0xFF;                                   // D1/EC30-EC33
@@ -529,7 +529,7 @@ static int battleFxOpsMisc(CtBattleHost* h, int X, int op, int* pp) {
 // rotated one vertex. Op 80 12 (CD/2B12): bound point 0's y clamped to 31..D4.
 static void battleFxOp80Tri(uint8_t* s, int sub) {
   if (sub == FXOP_MISC_CLEAR_LINE_TABLE) {
-    memset(s + 0xC15D, 0, 0x380);                                  // CD/2CDC-2CED
+    memset(s + BR_FX_LINE_ABOVE_A, 0, 0x380);                                  // CD/2CDC-2CED
     s[BR_FX_LINE_WAVE_PHASE] = 0;                                                 // CD/2CF1
   } else if (sub == FXOP_MISC_TRIANGLE_ROTATE) {
     uint8_t x2 = s[BR_FX3D_TRI_X + 8], y2 = s[BR_FX3D_TRI_Y + 8];                        // CD/2CB3-2CBA
@@ -567,6 +567,10 @@ static void battleFxOpB8(CtBattleHost* h, int o) {
   uint8_t v[6] = { s[BR_FX3D_TRI_X + o], s[BR_FX3D_TRI_Y + o], s[BR_FX3D_TRI_X + 4 + o], s[BR_FX3D_TRI_Y + 4 + o], s[BR_FX3D_TRI_X + 8 + o], s[BR_FX3D_TRI_Y + 8 + o] };   // CD/392B-3947
   battleFxTriRasterV(h, v, 1);                                     // CD/394D JSR CD/3952
 }
+// A scroll word, byte `at` of its record, on the two lines of a pass: buffer A's records, from the line above its first.
+#define TWO_LINES(at, w) do { \
+    s[BR_FX_LINE_ABOVE_A + (at)] = s[BR_FX_LINE_BUFFER_A + (at)] = (uint8_t)(w); \
+    s[BR_FX_LINE_ABOVE_A + 1 + (at)] = s[BR_FX_LINE_BUFFER_A + 1 + (at)] = (uint8_t)((w) >> 8); } while (0)
 // Program op B3 b (CD/1FC8): a per-line scroll table in buffer A's records ($C15D.. / $C161.., 106 passes of two
 // lines), two sines of CE:F48E from $7C around slot 0's anchor y; the operand is read and lost. HDMA channel 3
 // ($2111/$2112) reads it under preset 87 0A. battle_fx_program_census.md, source notes.
@@ -575,18 +579,18 @@ static void battleFxOpB3(CtBattleHost* h) {
   if (!rom) return;
   unsigned b49 = ((unsigned)(s[BR_FX_PROG_ANCHOR_Y] | (s[BR_FX_PROG_ANCHOR_Y + 1] << 8)) + (unsigned)(s[BR_FX_PROG_OFFSET_Y] | (s[BR_FX_PROG_OFFSET_Y + 1] << 8))) & 0xFFFF;   // CD/1FCC-1FD5
   s[0x49] = (uint8_t)b49; s[0x4A] = (uint8_t)(b49 >> 8);
-  int a45 = s[0x7C], a47 = (s[0x7C] << 2) & 0xFF;                  // CD/1FDA-1FE2
+  int a45 = s[BR_NMI_FRAME_COUNT], a47 = (s[BR_NMI_FRAME_COUNT] << 2) & 0xFF;                  // CD/1FDA-1FE2
   s[0x46] = 0; s[0x48] = 0;                                        // (the 16-bit STX $45 / STX $47)
   for (unsigned y = 0; y != 0x350; y += 8) {                       // CD/1FE6-2048
     int a = (CtRomByte(rom, 0x400000L, (long)(ROM_FX_TRIG_TBL + a47)) * 0x32) >> 8;              // CD/1FEB-1FFC / 2015-2026
     if (a47 & 0x80) a = (0 - a) & 0xFF;                            // CD/2000-2002
     unsigned w = (a & 0x80) ? (0xFF00u | (unsigned)a) : (unsigned)a;   // CD/204B-2052 / 2081-2083
-    s[0xC15D + y] = s[BR_FX_LINE_BUFFER_A + y] = (uint8_t)w; s[0xC15E + y] = s[BR_FX_LINE_BUFFER_A + 1 + y] = (uint8_t)(w >> 8);
+    TWO_LINES(y, w);      // X
     int c = (CtRomByte(rom, 0x400000L, (long)(ROM_FX_TRIG_TBL + a45)) * 0x0F) >> 8;              // CD/205B-206A / 208B-209A
     if (a45 & 0x80) c = (0 - c) & 0xFF;                            // CD/2008-200E
     int d = (c + 0x20) & 0xFF;                                     // CD/20B1-20B2
     w = (((d & 0x80) ? (0xFF00u | (unsigned)d) : (unsigned)d) + b49) & 0xFFFF;   // CD/20B6-20BB / 20C6-20C8
-    s[0xC15F + y] = s[BR_FX_LINE_BUFFER_A + 2 + y] = (uint8_t)w; s[0xC160 + y] = s[BR_FX_LINE_BUFFER_A + 3 + y] = (uint8_t)(w >> 8);
+    TWO_LINES(2 + y, w);  // Y
     a45 = (a45 + 1) & 0xFF; a47 = (a47 + 1) & 0xFF;                // CD/2036-2038
   }
   s[0x45] = (uint8_t)a45; s[0x47] = (uint8_t)a47;
@@ -655,7 +659,7 @@ void battleBgSwapFrame(CtBattleHost* h) {
   }
   if (gBgSwap.step < gBgSwap.nstep) {                              // the next chunk: `INC $CA26`, a frame
     int k = gBgSwap.st[gBgSwap.step].pkt;
-    if (gBgSwap.st[gBgSwap.step].off == 0) memcpy(s + 0xD000, gBgSwapPkt[k], k < 4 ? 0x1000 : 0x800);   // C3/0002 -> $7E:D000
+    if (gBgSwap.st[gBgSwap.step].off == 0) memcpy(s + BR_FX_PAGES, gBgSwapPkt[k], k < 4 ? 0x1000 : 0x800);   // C3/0002 -> $7E:D000
     s[BR_SHEET_UPLOAD_BUSY] = 1; s[BR_VRAM_POST_REQ] = 1; gBgSwap.step++;
     return;
   }
@@ -669,10 +673,10 @@ void battleLastFormNmi(uint8_t* s) {
   if (!(s[BR_BATTLE_FLAGS_3] & 1) || !rom) return;
   #define RB1(o) CtRomByte(rom, 0x400000L, (long)(o))
   #define RW1(o) (RB1(o) | (RB1((o) + 1) << 8))
-  if (s[0xCDC8]) memset(s + 0xCD47, 0, 0x80);                      // CE/E193-E19F
-  else { int o = ((s[0xCDC7] >> 2) & 0x1F) * 4; s[0xCDC7]++;       // CE/E1A6-E1BF
-    for (int k = 0; k < 0x80; k++) s[0xCD47 + k] = RB1(ROM_LASTFORM_TABLE_0EE08E + o + k); }
-  if (s[0x7C] & s[BR_LASTFORM_FRAME_MASK]) return;                                 // CD/097E-0983
+  if (s[BR_LASTFORM_BG2_STILL]) memset(s + BR_LASTFORM_BG2_SCROLL_REC, 0, 0x80);                      // CE/E193-E19F
+  else { int o = ((s[BR_LASTFORM_BG2_STEP] >> 2) & 0x1F) * 4; s[BR_LASTFORM_BG2_STEP]++;       // CE/E1A6-E1BF
+    for (int k = 0; k < 0x80; k++) s[BR_LASTFORM_BG2_SCROLL_REC + k] = RB1(ROM_LASTFORM_TABLE_0EE08E + o + k); }
+  if (s[BR_NMI_FRAME_COUNT] & s[BR_LASTFORM_FRAME_MASK]) return;                                 // CD/097E-0983
   if (s[BR_FX_PROGRAM_RUNNING] | s[BR_OBJSLOT_REC + 0x84] | s[BR_OBJSLOT_REC + 0x78] | s[BR_OBJSLOT_REC + 0x6C] | s[BR_OBJSLOT_REC + 0x60]) return;   // D1/EA4B-EA5C
   if (!s[BR_LASTFORM_FADE_ON]) {                                                // D1/EB4C
     unsigned step = (unsigned)(s[BR_ENEMY_BLOCK + 5] | (s[BR_ENEMY_BLOCK + 6] << 8)) >> 3, v = step, hp = (unsigned)(s[BR_ENEMY_BLOCK + 3] | (s[BR_ENEMY_BLOCK + 4] << 8));
@@ -701,11 +705,11 @@ void battleLastFormNmi(uint8_t* s) {
     if ((hi & 0x7C) != tb) s[BR_LASTFORM_FADE_COLOURS + 1 + y] = (uint8_t)((hi & 0x7C) > tb ? hi - 4 : hi + 4);
   }
   if (--s[BR_LASTFORM_FADE_STEPS] == 0) s[BR_LASTFORM_FADE_ON] = 0;                             // D1/EAFE-EB03
-  memcpy(s + 0xCDE8, s + 0xCDCC, 0x1C);                            // D1/EB06-EB15
+  memcpy(s + BR_LASTFORM_FADE_COLOURS_AGAIN, s + BR_LASTFORM_FADE_COLOURS, 0x1C);                            // D1/EB06-EB15
   for (int k = 0; k < 3; k++) {                                    // D1/EB1A-EB48
     int v = RB1(ROM_LASTFORM_COLOUR_ROTATE + k * 14 + s[BR_LASTFORM_ROW_PHASE]);
     int a = s[BR_FX_OP_F6_RELEASE] ? v : (0x0E - v) & 0xFF;
-    for (int i = 0; i < 0x1C; i++) s[BR_CGRAM_BASE + 0xA2 + k * 0x20 + i] = s[BR_CGRAM_LIVE + 0xA2 + k * 0x20 + i] = s[(0xCDCC + a * 2 + i) & 0xFFFF];
+    for (int i = 0; i < 0x1C; i++) s[BR_CGRAM_BASE + 0xA2 + k * 0x20 + i] = s[BR_CGRAM_LIVE + 0xA2 + k * 0x20 + i] = s[(BR_LASTFORM_FADE_COLOURS + a * 2 + i) & 0xFFFF];
   }
   #undef RB1
   #undef RW1
@@ -740,7 +744,7 @@ int CtBattleFxProgOpMem(uint8_t* mem, int X, int opAddr) {
 // records of the buffer the display is not reading, 64 lines. Every add is `ADC` with no CLC: the carry runs on from
 // one add to the next, from 0 (CD/2A4C's `ASL`). battle_fx_program_census.md, source notes.
 static void battleFxWaveAdd(uint8_t* s) {
-  int odd = s[0x7C] & 1;
+  int odd = s[BR_NMI_FRAME_COUNT] & 1;
   unsigned b0 = odd ? 0xC5A1u : 0xC221u, b1 = odd ? 0xC6A1u : 0xC321u, w2 = odd ? 0x40u : 0x20u;
   int c = 0;
   for (unsigned y = 0, x = 0; y < 0x100; y += 4, x++) {
@@ -759,11 +763,11 @@ static void battleFxWaveAdd(uint8_t* s) {
 static void battleFxScrollSines(uint8_t* s, int op, int arg) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   int i47, i45;
-  if (op == FXOP_SCROLL_SINES_BY_VISIT) { i47 = ((s[0xCD3B] + 0xA8) << 1) & 0xFF; i45 = (i47 << 1) & 0xFF; s[0xCD3B]++; }
-  else if (op == FXOP_SCROLL_SINES_BY_FRAME) { i47 = (s[0x7C] << 1) & 0xFF; i45 = (i47 << 1) & 0xFF; }
-  else { i45 = (s[0x7C] << 2) & 0xFF; i47 = (s[0x7C] << 1) & 0xFF; }
-  s[0xCD3A] = (uint8_t)(s[0xCD3A] + arg);
-  int a4b = (0x60 - s[0xCD3A]) & 0xFF, a4d = op == FXOP_SCROLL_SINES_LINE_BASE ? a4b >> 1 : a4b;
+  if (op == FXOP_SCROLL_SINES_BY_VISIT) { i47 = ((s[BR_FX_LINES_STEP_2] + 0xA8) << 1) & 0xFF; i45 = (i47 << 1) & 0xFF; s[BR_FX_LINES_STEP_2]++; }
+  else if (op == FXOP_SCROLL_SINES_BY_FRAME) { i47 = (s[BR_NMI_FRAME_COUNT] << 1) & 0xFF; i45 = (i47 << 1) & 0xFF; }
+  else { i45 = (s[BR_NMI_FRAME_COUNT] << 2) & 0xFF; i47 = (s[BR_NMI_FRAME_COUNT] << 1) & 0xFF; }
+  s[BR_FX_LINES_STEP] = (uint8_t)(s[BR_FX_LINES_STEP] + arg);
+  int a4b = (0x60 - s[BR_FX_LINES_STEP]) & 0xFF, a4d = op == FXOP_SCROLL_SINES_LINE_BASE ? a4b >> 1 : a4b;
   int b4f = ((s[BR_FX_PROG_ANCHOR_X] | (s[BR_FX_PROG_ANCHOR_X + 1] << 8)) + (s[BR_FX_PROG_OFFSET_X] | (s[BR_FX_PROG_OFFSET_X + 1] << 8))) & 0xFFFF;
   int b51 = ((s[BR_FX_PROG_ANCHOR_Y] | (s[BR_FX_PROG_ANCHOR_Y + 1] << 8)) + (s[BR_FX_PROG_OFFSET_Y] | (s[BR_FX_PROG_OFFSET_Y + 1] << 8))) & 0xFFFF;
   for (int y = 0; y < 0x350; y += 8) {                             // D1/EF63: a line's sign-extended store
@@ -771,11 +775,11 @@ static void battleFxScrollSines(uint8_t* s, int op, int arg) {
     if (i47 & 0x80) v = (-v) & 0xFF;
     int base = op == FXOP_SCROLL_SINES_LINE_BASE ? (s[BR_FX_LINE_BASE + y] | (s[BR_FX_LINE_BASE + 1 + y] << 8)) : b4f;
     int w = ((v & 0x80 ? v | 0xFF00 : v) + base) & 0xFFFF;
-    s[0xC15D + y] = s[BR_FX_LINE_BUFFER_A + y] = (uint8_t)w; s[0xC15E + y] = s[BR_FX_LINE_BUFFER_A + 1 + y] = (uint8_t)(w >> 8);
+    TWO_LINES(y, w);      // X
     v = (CtRomByte(rom, 0x400000L, (long)((int)ROM_FX_TRIG_TBL + i45)) * a4d) >> 8;
     if (i45 & 0x80) v = (-v) & 0xFF;
     w = ((v & 0x80 ? v | 0xFF00 : v) + b51) & 0xFFFF;
-    s[0xC15F + y] = s[BR_FX_LINE_BUFFER_A + 2 + y] = (uint8_t)w; s[0xC160 + y] = s[BR_FX_LINE_BUFFER_A + 3 + y] = (uint8_t)(w >> 8);
+    TWO_LINES(2 + y, w);  // Y
     i45 = (i45 + 1) & 0xFF; i47 = (i47 + 1) & 0xFF;
   }
 }
@@ -788,7 +792,7 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
     case FXOP_MISC:                                                // CD/2A4A `LDA [$40] / ASL / TAX / JMP ($2A51,X)`
       if (PB(0) == FXOP_MISC_LINE_BASES_DRIFT) {                   // CD/2AC6: three lines picked by C0:FE00[$CD3B++] (CD/2AAF,
         for (int k = 0; k < 3; k++) {                              //   `INC $E850,X`, X = the byte * 4, a word), then every
-          int x = CtRomByte(rom, 0x400000L, (long)(ROM_FIELD_RNG_TBL + s[0xCD3B])) << 2; s[0xCD3B]++;   // picked line's $E500,X -= 0010
+          int x = CtRomByte(rom, 0x400000L, (long)(ROM_FIELD_RNG_TBL + s[BR_FX_LINES_STEP_2])) << 2; s[BR_FX_LINES_STEP_2]++;   // picked line's $E500,X -= 0010
           int w = ((s[BR_FX_LINE_PICKS + x] | (s[BR_FX_LINE_PICKS + 1 + x] << 8)) + 1) & 0xFFFF; s[BR_FX_LINE_PICKS + x] = (uint8_t)w; s[BR_FX_LINE_PICKS + 1 + x] = (uint8_t)(w >> 8);
         }
         for (int x = 0; x < 0x350; x += 4)
@@ -798,7 +802,7 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
         break; }
       if (PB(0) == FXOP_MISC_WHITEN_BG_AND_SPRITES) {              // CD/2A9C `JSL D1E899`: the words $2040-$20FF, $2120-$217F
         for (int x = 0; x < 0xC0; x += 2) { s[BR_CGRAM_BASE + 0x40 + x] = s[BR_CGRAM_LIVE + 0x40 + x] = 0xFF; s[BR_CGRAM_BASE + 0x41 + x] = s[BR_CGRAM_LIVE + 0x41 + x] = 0x7F; }   // and
-        for (int x = 0; x < 0x60; x += 2) { s[BR_CGRAM_BASE + 0x120 + x] = s[BR_CGRAM_LIVE + 0x120 + x] = 0xFF; s[0x2121 + x] = s[BR_CGRAM_LIVE + 0x121 + x] = 0x7F; }   // their
+        for (int x = 0; x < 0x60; x += 2) { s[BR_CGRAM_BASE + 0x120 + x] = s[BR_CGRAM_LIVE + 0x120 + x] = 0xFF; s[BR_CGRAM_BASE + 0x121 + x] = s[BR_CGRAM_LIVE + 0x121 + x] = 0x7F; }   // their
         break; }                                                   //   live copies := 7FFF
       if (PB(0) == FXOP_MISC_WHITEN_SPRITES) {                     // CD/2A97 `JSL D1E8C1`: $21A0-$21FF and $23A0.. := 7FFF
         for (int x = 0; x < 0x60; x += 2) { s[BR_CGRAM_BASE + 0x1A0 + x] = s[BR_CGRAM_LIVE + 0x1A0 + x] = 0xFF; s[BR_CGRAM_BASE + 0x1A1 + x] = s[BR_CGRAM_LIVE + 0x1A1 + x] = 0x7F; }
@@ -808,10 +812,10 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
         for (int x = 0; x < 0x24; x++) s[BR_OBJSLOT_REC + x] = s[BR_OBJSLOT_REC + 0x24 + x];   // the records $0544.. back to $0520.., dst + 30, mode 30
         s[BR_OBJSLOT_REC + 1] = (uint8_t)(s[BR_OBJSLOT_REC + 1] + 0x30); s[BR_OBJSLOT_REC + 0xD] = (uint8_t)(s[BR_OBJSLOT_REC + 0xD] + 0x30); s[BR_OBJSLOT_REC + 0x19] = (uint8_t)(s[BR_OBJSLOT_REC + 0x19] + 0x30);
         s[BR_OBJSLOT_REC] = s[BR_OBJSLOT_REC + 0xC] = s[BR_OBJSLOT_REC + 0x18] = s[BR_OBJSLOT_MODE_SAVED] = s[BR_OBJSLOT_MODE_SAVED + 1] = s[BR_OBJSLOT_MODE_SAVED + 2] = 0x30;
-        s[BR_OBJSLOT_MODE_SAVED + 3] = s[BR_OBJSLOT_MODE_SAVED + 4] = s[BR_OBJSLOT_MODE_SAVED + 5] = 0; s[0xCDC8] = 0; s[BR_EFFECT_LOCK_LATCH]++;
+        s[BR_OBJSLOT_MODE_SAVED + 3] = s[BR_OBJSLOT_MODE_SAVED + 4] = s[BR_OBJSLOT_MODE_SAVED + 5] = 0; s[BR_LASTFORM_BG2_STILL] = 0; s[BR_EFFECT_LOCK_LATCH]++;
         break; }
       if (PB(0) == FXOP_MISC_BG_ROWS_LOAD) {                       // CD/2AAA `JSL D1E984`: `INC $CDC8 / INC $CE0F`, D0:FD00's 0x60
-        s[0xCDC8]++; s[BR_VRAM_POST_WIDE]++;                                  //   bytes to $2040 / $2240, the records $0520.. to $0544.. with
+        s[BR_LASTFORM_BG2_STILL]++; s[BR_VRAM_POST_WIDE]++;                                  //   bytes to $2040 / $2240, the records $0520.. to $0544.. with
         for (int x = 0; x < 0x60; x++) s[BR_CGRAM_BASE + 0x40 + x] = s[BR_CGRAM_LIVE + 0x40 + x] = CtRomByte(rom, 0x400000L, (long)(ROM_BG_COLOURS_10FD00 + x));   // dst - 30,
         for (int x = 0; x < 0x24; x++) s[BR_OBJSLOT_REC + 0x24 + x] = s[BR_OBJSLOT_REC + x];   // +4 := 0100, mode 30
         s[BR_OBJSLOT_REC + 0x25] = (uint8_t)(s[BR_OBJSLOT_REC + 0x25] - 0x30); s[BR_OBJSLOT_REC + 0x31] = (uint8_t)(s[BR_OBJSLOT_REC + 0x31] - 0x30); s[BR_OBJSLOT_REC + 0x3D] = (uint8_t)(s[BR_OBJSLOT_REC + 0x3D] - 0x30);
@@ -820,8 +824,8 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
         s[BR_EFFECT_LOCK_LATCH]++;
         break; }
       if (PB(0) == FXOP_MISC_RELEASE) { s[BR_FX_OP_F6_RELEASE]++; break; }      // CD/2AA1 `INC $CE10`
-      if (PB(0) == FXOP_MISC_LINE_BASES_CLEAR) { memset(s + 0xE500, 0, 0x6A0); break; }  // CD/2AEF: `STZ $E500,X / STZ $E502,X` to $06A0
-      if (PB(0) == FXOP_MISC_SCROLL_SINES_RESET) { s[0xCD3A] = 0x60; s[0xCD3B] = 0; s[0x7C] = 0x40; s[0x7D] = 0; break; }  // CD/2B05 `LDX #0060 / STX $CD3A / LDX #0040 / STX $7C`
+      if (PB(0) == FXOP_MISC_LINE_BASES_CLEAR) { memset(s + BR_FX_LINE_BASE, 0, 0x6A0); break; }  // CD/2AEF: `STZ $E500,X / STZ $E502,X` to $06A0
+      if (PB(0) == FXOP_MISC_SCROLL_SINES_RESET) { s[BR_FX_LINES_STEP] = 0x60; s[BR_FX_LINES_STEP_2] = 0; s[BR_NMI_FRAME_COUNT] = 0x40; s[BR_NMI_FRAME_COUNT + 1] = 0; break; }  // CD/2B05 `LDX #0060 / STX $CD3A / LDX #0040 / STX $7C`
       if (PB(0) == FXOP_MISC_HIDE_ENEMIES) { for (int k = 0; k < 8; k++) s[BR_HIDDEN + 3 + k]++; break; }  // CD/2A8B: the hide flags
       if (PB(0) == FXOP_MISC_DEAD_PRIORITY_ZERO) { if (s[BR_DEATH_COMBATANT] < 11) s[BR_OBJ_PRIORITY + s[BR_DEATH_COMBATANT]] = 0; break; }   // CD/2B5C `LDX $CD00 / STZ $99B5,X`
       if (PB(0) == FXOP_MISC_ARENA_PALETTE_RANGE) {                // CD/2B27: the arena's records cut to its range --
@@ -884,7 +888,7 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
       }
       if (PB(0) == FXOP_MISC_SPRITE_CLOUD) {                       // CD/2BFC: the slot's sprite cloud, staged at $0710
         // Two descending MVPs inside $7E first: the trail's history slides down by $40 bytes, oldest first.
-        for (int k = 0; k <= 0x1AF; k++) s[0x08FF - k] = s[0x08BF - k];
+        for (int k = 0; k <= 0x1AF; k++) s[BR_OAM_MIRROR + 128 * 4 - 1 - k] = s[BR_OAM_MIRROR + 112 * 4 - 1 - k];
         for (int k = 0; k <= 0x01A; k++) s[BR_OAM_HIGH_TABLE + 0x1F - k] = s[BR_OAM_HIGH_TABLE + 0x1B - k];
         // 2C16: the slot's point ($CA5A,X + $CA5E,X, $CA5C,X + $CA60,X), then sixteen 4-byte records from the template at
         // $7E:4500 with that point added, into $0710; a Y off the screen becomes F0 (2C49 / 2C57), attributes | 30.
@@ -1151,9 +1155,9 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
     case FXOP_LINE_WAIT_OFF: s[BR_FX_LINE_WAIT_OFF] = PB(0); break;             // CD/1907 `LDA [$40] / STA $CD2E`
     case FXOP_SCROLL_SINES_LINE_BASE: case FXOP_SCROLL_SINES_BY_VISIT: battleFxScrollSines(s, op, PB(0)); break;  // CD/1855 `JSL D1EEC4`, CD/184B `JSL D1EFD0`
     case FXOP_SCROLL_RAMP: {                                       // CD/185A `JSL D1EEA5`: `C0 - $CD3A`, times 4 = Y; words
-      int y = ((0xC0 - s[0xCD3A]) & 0xFF) << 2, v = 0;             //   0, 1, 2.. into $C15F,Y downwards (Y -= 4 to 0), then
-      for (; y >= 0; y -= 4, v++) { s[0xC15F + y] = (uint8_t)v; s[0xC160 + y] = (uint8_t)(v >> 8); }   // `INC $CD3A` (16-bit)
-      int w = ((s[0xCD3A] | (s[0xCD3B] << 8)) + 1) & 0xFFFF; s[0xCD3A] = (uint8_t)w; s[0xCD3B] = (uint8_t)(w >> 8);
+      int y = ((0xC0 - s[BR_FX_LINES_STEP]) & 0xFF) << 2, v = 0;             //   0, 1, 2.. into $C15F,Y downwards (Y -= 4 to 0), then
+      for (; y >= 0; y -= 4, v++) { s[BR_SCROLL_Y(BR_FX_LINE_ABOVE_A, 0) + y] = (uint8_t)v; s[BR_SCROLL_Y(BR_FX_LINE_ABOVE_A, 0) + y + 1] = (uint8_t)(v >> 8); }   // `INC $CD3A` (16-bit)
+      int w = ((s[BR_FX_LINES_STEP] | (s[BR_FX_LINES_STEP_2] << 8)) + 1) & 0xFFFF; s[BR_FX_LINES_STEP] = (uint8_t)w; s[BR_FX_LINES_STEP_2] = (uint8_t)(w >> 8);
       break; }
     case FXOP_LASTFORM_STAGE: s[BR_LASTFORM_STAGE_FORCE] = PB(0); break;            // CD/17DF `LDA [$40] / STA $CE0E`: the last form's stage
     case FXOP_LAYER_MASK: s[BR_FX_PPU_MASK] = PB(0); break;                // CD/17FF `LDA [$40] / STA $CD46`
