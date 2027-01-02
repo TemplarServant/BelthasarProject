@@ -1466,6 +1466,14 @@ words longer than their places. The verdict never moves: `same` differs in 0 pic
 pack's drawing, its places or the words the tool makes up change, after a look at the pictures (`--look`). `files` plays nothing: the export is the same
 with no dump, and `--pack-check` names one fault of each kind. The four of the quick tier take about 25 seconds alone, the full ones a minute and a half each at most.
 
+### pack-zip-installed-whole-or-not-at-all
+
+A pack out of a .zip (`src/mods/packzip.c`, `tools/pack_zip_check.py`), on archives made by the check: no ROM and no data, so the CI runs it. Good
+ones must come out as what went in, wrong ones be refused with their reason and leave nothing, and archives with changed bytes never crash it,
+write outside its folder or leave a part. After a change to the installer or to the inflate of `src/mods/png.c`, run it once over a
+program built with gcc's `-fsanitize=address,undefined`, whose `main` hands its arguments to `CtPackInstall` and prints the two lines
+`--pack-install` does (`--exe <program> --seeds 5000`, eleven seconds). About four seconds.
+
 ### art-pack-techs-land-pixel-by-pixel / art-pack-tech-backgrounds-land-pixel-by-pixel / art-pack-tech-whole-lands-pixel-by-pixel / art-pack-tech-files
 
 A pack's sheets for the sprites of the techs (`tools/artpack_check.py`). The first plays five fights from the recipe `gato_wait`, one member and one

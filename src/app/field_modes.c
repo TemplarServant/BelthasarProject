@@ -15,6 +15,8 @@
 #include "arttech.h"     // ...the techs' sprites
 #include "soundpack.h"   // ...their songs
 #include "textpack.h"    // ...their dialogue
+#include "packzip.h"     // ...one out of a .zip
+#include "artfile.h"
 #include "tables/ow_gullmap.h" // ROM tile -> captured gull atlas slot
 #include "menu.h"
 #include "menu_cost.h"         // the menu open's NMI-off stretch, priced
@@ -478,8 +480,18 @@ static int songsWrite(const char* folder, int from, int to) {   // the --songs-e
   printf("sound pack: %s: %s\n", folder, line);
   return made < 0;
 }
+// The --pack-install mode: a pack out of a .zip (packzip.h). Both folders are said: where the player's packs/ is differs by system.
+static int packInstall(int n, const char* const* arg) {
+  char zip[CT_ART_PATH], packs[CT_ART_PATH], name[CT_ART_NAME], say[400];
+  if (n != 2 || !arg[0][0] || !arg[1][0]) { printf("pack: --pack-install <file.zip> <folder of packs>\n"); return 2; }
+  ctArtSaid(arg[0], zip); ctArtSaid(arg[1], packs);
+  const int r = CtPackInstall(zip, zip, packs, name, say, sizeof say);
+  if (r == CT_PACK_INSTALLED) printf("pack: installed as %s/%s: %s\n", packs, name, say);
+  else printf("pack: not installed: %s\n", say);
+  return r != CT_PACK_INSTALLED;
+}
 int fieldModeArt(int argc, char** argv) {
-  int at = 0, check = 0, map = 0, tech = 0, effects = 0, texts = 0, music = 0, where = 0;
+  int at = 0, check = 0, map = 0, tech = 0, effects = 0, texts = 0, music = 0, where = 0, install = 0;
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--assets") && i + 1 < argc) CtArtData(argv[++i]);
     else if (!at && !strcmp(argv[i], "--art-export-map")) at = i, map = 1;
@@ -488,11 +500,13 @@ int fieldModeArt(int argc, char** argv) {
     else if (!at && !strcmp(argv[i], "--texts-export")) at = i, texts = 1;
     else if (!at && !strcmp(argv[i], "--songs-export")) at = i, music = 1;
     else if (!at && !strcmp(argv[i], "--sounds-where")) at = i, where = 1;
+    else if (!at && !strcmp(argv[i], "--pack-install")) at = i, install = 1;
     else if (!at && (!strcmp(argv[i], "--art-export") || !strcmp(argv[i], "--art-check") || !strcmp(argv[i], "--pack-check"))) { at = i; check = !!strstr(argv[i], "-check"); }
   }
   if (!at) return -1;
   int n = 0; const char* arg[7], * end = "";
   for (int i = at + 1; i < argc && n < 7 && strncmp(argv[i], "--", 2); i++) arg[n++] = argv[i];
+  if (install) return packInstall(n, arg);
   const int bg = tech && n > 1 && !strncmp(arg[1], "bg/", 3);     // (bg/<sheet>: of the effects' backgrounds)
   if (bg) arg[1] += 3;
   int lo = 0, hi = tech ? 255 : 6, scale = 0, row = -1;
@@ -524,7 +538,8 @@ int fieldModeArt(int argc, char** argv) {
            "art pack: or --art-export-map <folder> location|sheet <n>[-<n>] [<scale 1-4>] [row <0-7>] (the scenery),\n"
            "art pack: or --art-export-tech <folder> [[bg/]<sheet>[-<sheet>]] [<scale 1-4>] (the techs' sprites, 0-255, and with bg/ their backgrounds, 0-127),\n"
            "art pack: or --effects-export <folder> (the sound effects), or --texts-export <folder> (the dialogue, the words of the menus, the fights and the maps),\n"
-           "art pack: or --songs-export <folder> [<song>[-<song>]] (the songs, 0-82), or --sounds-where <folder> (where the game plays each)\n");
+           "art pack: or --songs-export <folder> [<song>[-<song>]] (the songs, 0-82), or --sounds-where <folder> (where the game plays each),\n"
+           "art pack: or --pack-install <file.zip> <folder of packs> (a pack out of a .zip)\n");
     return 2;
   }
   if (check) {

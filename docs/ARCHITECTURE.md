@@ -313,6 +313,7 @@ says beside the name what it does and where the cartridge keeps it.
 | `mapwords.c` | Mods: a pack's names of places on the overworld and the label of its map, in the picture's copy of the sprites. |
 | `artmap.c` | Mods: the art packs' part for the scenery: a sheet a graphics packet, read, checked and exported, with the lists of the locations and palette rows that use each ([ART_PACKS.md](ART_PACKS.md)). |
 | `arttech.c` | Mods: the art packs' part for the techs: the sheets of sprites their effects load and those of their backgrounds, read, checked and exported, with the list of the techs, items, weapons and attacks that load each ([ART_PACKS.md](ART_PACKS.md)). |
+| `packzip.c` | Mods: a pack installed from a .zip, for the options and `--pack-install`: the archive read and judged whole before a file is written, and a bad one undone. |
 | `maphd.c` | Mods: the scenery of an art pack on the enlarged picture, where the frame still shows the map; the layers' rows for the frames between. |
 | `png.c` | The art packs' pictures: PNG files read, those of up to 16 colours written, with no library. |
 | `fieldnative.c` | Mods: the field's frames between drawn natively from the map's layers and the sprites' own pixels. |

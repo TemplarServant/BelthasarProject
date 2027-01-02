@@ -9,9 +9,11 @@ enum { PNG_MORE = 1 << 20 };                               // what a file may ha
 
 static uint32_t rd32be(const uint8_t* p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 static void wr32be(uint8_t* p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
-static uint32_t crc32of(uint32_t c, const uint8_t* p, size_t n) {
+uint32_t ctCrc32(uint32_t c, const uint8_t* p, size_t n) {
+  static uint32_t t[256];                                  // (t[255] is none of a made table's zeros: the last one written says it is made)
+  for (uint32_t i = 0, v; !t[255] && i < 256; t[i++] = v) { v = i; for (int b = 0; b < 8; b++) v = v >> 1 ^ (v & 1 ? 0xEDB88320u : 0); }
   c = ~c;
-  for (size_t i = 0; i < n; i++) { c ^= p[i]; for (int b = 0; b < 8; b++) c = c >> 1 ^ (c & 1 ? 0xEDB88320u : 0); }
+  for (size_t i = 0; i < n; i++) c = c >> 8 ^ t[(c ^ p[i]) & 255];
   return ~c;
 }
 
@@ -115,10 +117,8 @@ static int infFixed(Inflate* s) {
   }
   return infCodes(s, &lit, &dst);
 }
-// A zlib stream that inflates to exactly `cap` bytes.
-static int zlibInflate(const uint8_t* in, size_t n, uint8_t* out, size_t cap) {
-  if (n < 2 || (in[0] & 0x0F) != 8 || (in[1] & 0x20) || (in[0] << 8 | in[1]) % 31) return 0;
-  Inflate s = { in, n, 2, 0, 0, out, cap, 0 };
+int ctInflate(const uint8_t* in, size_t n, uint8_t* out, size_t cap) {
+  Inflate s = { in, n, 0, 0, 0, out, cap, 0 };
   for (int last = 0; !last;) {
     last = infBits(&s, 1);
     const int type = infBits(&s, 2);
@@ -126,6 +126,9 @@ static int zlibInflate(const uint8_t* in, size_t n, uint8_t* out, size_t cap) {
     if (!(type == 0 ? infStored(&s) : type == 1 ? infFixed(&s) : infDynamic(&s))) return 0;
   }
   return s.len == cap;
+}
+static int zlibInflate(const uint8_t* in, size_t n, uint8_t* out, size_t cap) {   // ...behind a zlib stream's two bytes
+  return n >= 2 && (in[0] & 0x0F) == 8 && !(in[1] & 0x20) && !((in[0] << 8 | in[1]) % 31) && ctInflate(in + 2, n - 2, out, cap);
 }
 
 // ---- The picture ----
@@ -194,7 +197,7 @@ static const char* pngDecode(const uint8_t* d, size_t n, int w, int h, CtPng* o,
   for (size_t at = 8; !why && !end;) {
     if (n - at < 12) { why = DAMAGED; break; }
     const size_t l = rd32be(d + at); const uint8_t* id = d + at + 4, * p = id + 4;
-    if (l > n - at - 12 || rd32be(p + l) != crc32of(0, id, l + 4)) { why = DAMAGED; break; }
+    if (l > n - at - 12 || rd32be(p + l) != ctCrc32(0, id, l + 4)) { why = DAMAGED; break; }
     at += l + 12;
     if (!q.depth) {                                        // IHDR is the first
       if (memcmp(id, "IHDR", 4) || l != 13) { why = DAMAGED; break; }
@@ -247,7 +250,7 @@ const char* CtPngRead(FILE* f, int w, int h, CtPng* out, int got[2]) {
 static int pngChunk(FILE* f, const char* id, const uint8_t* p, size_t n) {
   uint8_t b[8], c[4];
   wr32be(b, (uint32_t)n); memcpy(b + 4, id, 4);
-  wr32be(c, crc32of(crc32of(0, b + 4, 4), p, n));
+  wr32be(c, ctCrc32(ctCrc32(0, b + 4, 4), p, n));
   return fwrite(b, 1, 8, f) == 8 && fwrite(p, 1, n, f) == n && fwrite(c, 1, 4, f) == 4;
 }
 // `row`: the bytes a row takes in the file, its filter among them; `depth`: 8 a pixel a byte, 4 two.

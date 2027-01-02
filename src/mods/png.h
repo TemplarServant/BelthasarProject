@@ -20,4 +20,8 @@ void CtPngFree(CtPng* p);
 int CtPngWriteMany(FILE* f, int w, int h, const uint8_t* px, const uint8_t* rgb, int colours, int clear);
 // Writes `px` (indexes 0-15) with the palette `rgb` (16 RGB); index 0 is transparent. 1 = written.
 int CtPngWrite(FILE* f, int w, int h, const uint8_t* px, const uint8_t rgb[48]);
+// For the .zip files too (packzip.c): the deflate stream `in`, which must come out at exactly `cap` bytes (1 = it did); the CRC
+// of zip and PNG, going on from `c` (0 at the start).
+int ctInflate(const uint8_t* in, size_t n, uint8_t* out, size_t cap);
+uint32_t ctCrc32(uint32_t c, const uint8_t* p, size_t n);
 #endif

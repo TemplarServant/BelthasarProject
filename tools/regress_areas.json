@@ -242,7 +242,7 @@
         "CT_(WIDE|MOT|HD|NATIVE|TALL)"
       ],
       "files": [
-        "src/([a-z]+/)*(motion|artpack|artmap|arttech|fx_sheets|hdraster|settings|field_(tall|wide|hd|maphd)|battle_hd|tile_ids|fieldnative|overlay|art/|png)"
+        "src/([a-z]+/)*(motion|artpack|artmap|arttech|fx_sheets|hdraster|settings|field_(tall|wide|hd|maphd)|battle_hd|tile_ids|fieldnative|overlay|art/|png|packzip)"
       ],
       "also": [
         "android-file-screen-asks-the-starts-checks",
