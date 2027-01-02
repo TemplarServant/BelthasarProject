@@ -63450,6 +63450,7 @@
       ],
       "env": {},
       "inputs": [
+        "ct_assets.dat",
         "tools/ogg_song_check.py"
       ],
       "expect": [

@@ -26,7 +26,7 @@ class Verdict(unittest.TestCase):
     def setUp(self):
         self.tree = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tree)
-        for d in ("src", "snes"):
+        for d in ("src", "snes", "vorbis"):
             os.makedirs(os.path.join(self.tree, d))
         self.write("part.h", "struct S { int kept; };\n")
 
