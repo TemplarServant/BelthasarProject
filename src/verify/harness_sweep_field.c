@@ -18,6 +18,7 @@
 #include "battle_ram.h"
 #include "menu_ram.h"
 #include "field_vm.h"
+#include "room_runner.h"
 
 // NPC collision: CtCollisionActorMovable against the ROM's C0/5B95 by micro-execution. 5B95's actor-box
 // handlers are not reached in live play (the $1C80 & 2 gate is off in the traces), so a synthetic two-actor
@@ -980,7 +981,7 @@ int runSweepOp02(const char* romPath) {
 // $0154 bit 7 is seeded set: C0/7170 and C0/734C, the OBJ palette allocator's assign and release that A88D
 // calls on its two edges, both open `LDA $54 / BMI ->exit`, so the oracle runs the whole routine with
 // nothing to do in the palette (ported in ct_vm.c, disasm/notes/objpal_allocator.md).
-int runSweepA88d(const char* romPath) {
+static int runSweepA88d(const char* romPath) {
   int len = 0;
   uint8_t* rom = CtReadFile(romPath, &len);
   if (!rom) { printf("FAIL: cannot read ROM '%s'\n", romPath); return 2; }
@@ -1075,7 +1076,7 @@ int runSweepA88d(const char* romPath) {
 // --sweepstep: ctObjStep, one frame of an object's movement, against the original's own code from C0/A819 (the choice by
 // mode and the three ways to step) to where it goes on with the object. The whole 128 KB is compared but for the stack and
 // the scratch $01D9 C0/AA31 puts a speed in. The grid crosses each edge of a tile and both wraps of the map, up and down.
-int runSweepStep(const char* romPath) {
+static int runSweepStep(const char* romPath) {
   int len = 0;
   uint8_t* rom = CtReadFile(romPath, &len);
   if (!rom) { printf("FAIL: cannot read ROM '%s'\n", romPath); return 2; }
@@ -1133,6 +1134,63 @@ int runSweepStep(const char* romPath) {
   printf("  the grid: %d moved, %d of them in a jump, %d held at a tile's edge\n", moved, jumped, held);
   CtOracleDestroy(s); free(rom);
   return bad || lost || !moved || !jumped || !held;
+}
+
+// --sweepqueue: ctRoomQueueBuild, who runs in a frame and in which order, against the original's C0/59D9 on made-up rooms: any
+// number of objects, waits, pauses, removed ones and leads. The original's list is followed from $0174 through $1080,X; the
+// rest of the 128 KB is compared but for the list itself, its loop's end $01BD and the stack.
+static int runSweepQueue(const char* romPath) {
+  enum { CASES = 20000 };
+  int len = 0;
+  uint8_t* rom = CtReadFile(romPath, &len);
+  if (!rom) { printf("FAIL: cannot read ROM '%s'\n", romPath); return 2; }
+  Snes* s = CtOracleCreate(rom, len, NULL);
+  if (!s) { printf("FAIL: oracle load failed\n"); free(rom); return 3; }
+  for (int f = 0; f < 2; f++) CtOracleRunFrame(s);
+  static uint8_t work[0x20000];
+  static const uint8_t WAIT[4] = { 0, 1, 2, 0x81 }, PERIOD[4] = { 1, 4, 0x7F, 0x84 }, MODE[8] = { 0, 1, 2, 3, 7, 8, 0x80, 0x83 };
+  uint32_t roll = 1;
+  int bad = 0, lost = 0, ran = 0, inFront = 0, paused = 0;
+  for (int c = 0; c < CASES; c++) {
+    uint8_t* r = s->ram;
+    r[FV_SCRIPT_IMAGE] = (uint8_t)(1 + c % CT_ROOM_OBJECTS);
+    for (int x = 0; x < 2 * CT_ROOM_OBJECTS; x += 2) {
+      roll = roll * 1103515245u + 12345u;
+      r[FV_OBJ_SCHED_COUNTDOWN + x] = WAIT[roll >> 16 & 3]; r[FV_OBJ_SCHED_PERIOD + x] = PERIOD[roll >> 18 & 3];
+      r[FV_OBJ_STATE + x] = MODE[roll >> 20 & 7]; r[FV_OBJ_RUN_QUEUE_NEXT + x] = 0x80;
+    }
+    r[FV_RUN_QUEUE_HEAD] = r[FV_RUN_QUEUE_TAIL] = 0x80;
+    r[0x01FE] = 0xFD; r[0x01FF] = 0xFF;
+    memcpy(work, r, sizeof work);
+    uint8_t order[CT_ROOM_OBJECTS];
+    const int count = ctRoomQueueBuild(work, work[FV_SCRIPT_IMAGE], order);
+    Cpu* p = s->cpu;
+    p->e = false; p->mf = true; p->xf = true; p->d = false; p->i = true; p->c = false;
+    p->dp = 0x0100; p->db = 0x00; p->a = 0; p->x = 0; p->y = 0; p->sp = 0x01FD;
+    p->waiting = p->stopped = p->nmiWanted = p->irqWanted = p->intWanted = p->resetWanted = false;
+    p->k = 0xC0; p->pc = 0x59D9;
+    if (CtOracleRunToPC(s, 0xC0, 0xFFFE, 200000) < 0) { lost++; continue; }
+    int same = 1, n = 0;
+    for (int x = r[FV_RUN_QUEUE_HEAD]; !(x & 0x80) && n < CT_ROOM_OBJECTS; x = r[FV_OBJ_RUN_QUEUE_NEXT + x], n++)
+      if (n >= count || order[n] != x / 2) same = 0;
+    if (n != count) same = 0;
+    ran += n;
+    for (int i = 0; i < n; i++) inFront += i > 0 && r[FV_OBJ_STATE + 2 * order[i]] == 0;
+    for (int x = 0; x < 2 * r[FV_SCRIPT_IMAGE]; x += 2) paused += r[FV_OBJ_SCHED_PERIOD + x] >> 7;
+    for (int x = 0; x < 2 * CT_ROOM_OBJECTS; x += 2) work[FV_OBJ_RUN_QUEUE_NEXT + x] = r[FV_OBJ_RUN_QUEUE_NEXT + x];
+    work[FV_RUN_QUEUE_HEAD] = r[FV_RUN_QUEUE_HEAD]; work[FV_RUN_QUEUE_TAIL] = r[FV_RUN_QUEUE_TAIL];
+    work[0x01BD] = r[0x01BD]; memcpy(work + 0x01E8, r + 0x01E8, 0x18);
+    if (memcmp(work, r, sizeof work)) same = 0;
+    if (!same && bad++ < 10) printf("  sweepqueue MISMATCH room %d of %d objects: %d run, the original's %d\n", c, r[FV_SCRIPT_IMAGE], count, n);
+  }
+  printf("sweepqueue: ctRoomQueueBuild vs micro-executed C0/59D9 -> %d/%d rooms the same (%d mismatch, %d lost)\n", CASES - bad - lost, CASES, bad, lost);
+  printf("  the rooms: %d objects ran, %d leads behind another lead, %d were paused\n", ran, inFront, paused);
+  CtOracleDestroy(s); free(rom);
+  return bad || lost;
+}
+
+int runSweepRoom(const char* romPath, int which) {
+  return which == CT_SWEEP_QUEUE ? runSweepQueue(romPath) : which == CT_SWEEP_STEP ? runSweepStep(romPath) : runSweepA88d(romPath);
 }
 
 // --sweepsolid: C0/5B95, the object-solid test, micro-executed and graded in three phases. Real data

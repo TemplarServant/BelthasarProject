@@ -1458,6 +1458,7 @@ One check pins each.
 | Flag | ROM routine | C function graded | Check |
 |---|---|---|---|
 | `--sheetcheck` | The enemy-sheet decompressor and pointer chain, end to end (disasm/notes/battle_sheet_decomp.md): each listed enemy's gfx id resolved and decompressed by `lz.c`, its source, size and FNV printed; GATO's sheet diffed against the baked fixture | `lz.c` and the chain | `battle-enemy-sheet-decomp` |
+| `--sweepqueue` | `C0/59D9`, who runs in a frame and in which order, on 20,000 made-up rooms; the whole 128 KB compared but for the original's own list | `ctRoomQueueBuild` | `sweepqueue-who-runs-and-when` |
 | `--sweepstep` | `C0/A819` to the window test: an object's step by mode, the plain add `C0/AAFD`, the step held at a tile's edge `C0/AA07` and the jump `C0/AAC7`; the whole 128 KB compared | `ctObjStep` | `sweepstep-one-mover` |
 | `--sweepa88d` | `C0/A88D`, the object activation gate: the carry, `$01C3-$01C6`, the latch `$0F00,X` | `CtObjActiveGate` | `sweepa88d-activation-gate` |
 | `--sweepaba2` | `C0/ABA2`, the field heading builder, over the four staged bytes `$01F0-$01F3`; the whole 128 KB compared | `CtMoveDirAngle` | `sweepaba2-heading-builder` |

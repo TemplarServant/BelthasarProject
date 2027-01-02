@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include "snes.h"
+#include "room_runner.h"
 
 // Load a LakeSnes savestate (CTLS-wrapped or a raw handleState stream) into a fresh oracle; NULL on failure. The ROM
 // it read is returned in *romOut for the caller to free. Defined in main.c.
@@ -18,8 +19,8 @@ int ctWramOff(uint32_t addr);
 // signed (speed * |F800[..]|) >> 8 with the sign of the table value (the velocity handler's math). Defined in main.c.
 int ctSignedMulShift(int sp, int t);
 
-// The scheduler gate for object idx (its comment in main.c says what it reads). Defined in main.c.
-int ctSchedQualifies(const uint8_t* cram, int idx);
+// Who runs this frame, a flag per object (harness_portrun.c).
+void ctRunsThisFrame(uint8_t* cram, uint8_t runs[CT_ROOM_OBJECTS]);
 
 // The ROM the modes read when no --rom is given. Defined in main.c.
 extern const char* DEFAULT_ROM;

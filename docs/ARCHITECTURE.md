@@ -128,6 +128,7 @@ out knows where its bytes lie, so that a part of the state can move to storage o
 | `ct_vm_mover.c` | The live VM's side of the move ops: `moveOp` runs `move.c`'s `CtVmMoverFamily` and refreshes the C mirrors; the facing byte and the call ops' scratch. |
 | `ct_vm_frame.c` | The frame's services around `CtSceneTick` out of `ct_vm.c`: the box machine C0/1F87, the `$0117` bit 5 copy service (C0/1770-188B), C0/21E1's entry 0C (the warp circle's wait), obj0's slot-1 frame and the exit commit. |
 | `move.c` | How a room's objects move: the step from a heading and a speed, the walls, the snap to a target. `move.h` is what the rest calls; `move_priv.h` what the files cut from it share (the rows below). |
+| `room_runner.c` | Who runs in a frame and in which order, on the 128 KB alone. |
 | `vm_runner.c` | The script's runner: the table of its ops, a visit, the lead and the followers inside it. |
 | `vm_ops_flow.c` | The script's ops that decide what runs next: calls, jumps, tests, waits, the scheduler. |
 | `vm_ops_vars.c` | The script's ops on values: the variables, the work RAM, the items, the random number, the last choice. |

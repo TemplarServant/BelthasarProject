@@ -102,6 +102,7 @@ set(CT_SRC_ROOM
   src/core/room/vm_ops_screen.c
   src/core/room/vm_ops_sound.c
   src/core/room/vm_ops_vars.c
+  src/core/room/room_runner.c
   src/core/room/vm_runner.c
   src/core/room/vram_image.c
   src/core/room/window_map.c
