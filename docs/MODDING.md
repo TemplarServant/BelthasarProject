@@ -540,7 +540,7 @@ A pack can redraw the layer's tiles (`packs/<name>/map/<sheet>.png`). Its speed 
 
 ### Which song plays in a room?
 
-With no code, `packs/<name>/music/<song>.wav` (or <song>.once.wav, played once) replaces a song everywhere it plays; to give one room another song, change what `fieldLocationSong` returns for it; the room's script can still play another over it (`FOP_PLAY_SONG`), and while the story holds a song (`B7_SONG_HELD`) the room's own is not played.
+With no code, `packs/<name>/music/<song>.wav` or .ogg (or <song>.once.wav, played once) replaces a song everywhere it plays; to give one room another song, change what `fieldLocationSong` returns for it; the room's script can still play another over it (`FOP_PLAY_SONG`), and while the story holds a song (`B7_SONG_HELD`) the room's own is not played.
 
 - The values: [`ROM_LOCATION_RECS`](../src/assets/rom_tables.h), [`FOP_PLAY_SONG`](../src/core/room/field_ops.h), [`MR_FIELD_SONG_ID`](../src/core/menu/menu_ram.h)
 - Decided by: [`fieldLocationSong`](../src/core/room/room_map.c), [`CtVmSoundFamily`](../src/core/room/vm_ops_sound.c)
@@ -1064,7 +1064,7 @@ Put a sheet at `packs/<name>/map/<sheet>.png` (the game's colours) or `packs/<na
 
 ### How do I replace a song or a sound effect, those of spells and menus included?
 
-WAV files at `packs/<name>/music/<song>.wav` (or <song>.once.wav), `packs/<name>/sfx/field/<effect>.wav` and `packs/<name>/sfx/battle/<effect>.wav`; a pack holds the effects' sounds only, not the pictures of spells.
+WAV files at `packs/<name>/music/<song>.wav` (or <song>.once.wav; a song may be an .ogg), `packs/<name>/sfx/field/<effect>.wav` and `packs/<name>/sfx/battle/<effect>.wav`; a pack holds the effects' sounds only, not the pictures of spells.
 
 - The values: [`s_snd`](../src/mods/soundpack.c)
 - Decided by: [`CtSoundPackSongs`](../src/mods/soundpack.c), [`songOpen`](../src/mods/soundpack.c), [`effectOpen`](../src/mods/soundpack.c)

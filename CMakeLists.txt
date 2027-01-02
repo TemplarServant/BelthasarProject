@@ -275,6 +275,7 @@ set(CT_SRC_MODS_HOST
   src/mods/hdraster.c
   src/mods/maphd.c
   src/mods/motion.c
+  src/mods/oggfile.c
   src/mods/packzip.c
   src/mods/png.c
   src/mods/effects_export.c src/mods/songs_export.c src/mods/sounds_where.c src/mods/wavfile.c
@@ -446,7 +447,7 @@ add_executable(ct
   # the sound machine's checks: --mixreplay, --mixfuzz, CT_AUDIO_SPC=lockstep
   src/verify/sound_fuzz.c src/verify/keep_check.c src/verify/mixer_replay.c
   # --keepmusic effectfiles: a pack's effects
-  src/mods/artfile.c src/mods/effects_export.c src/mods/songs_export.c src/mods/soundpack.c src/mods/wavfile.c
+  src/mods/artfile.c src/mods/effects_export.c src/mods/oggfile.c src/mods/songs_export.c src/mods/soundpack.c src/mods/wavfile.c
   # the ROM's programs translated, the references of --xlatcmp and --hdmafuzz
   src/xlat/seq_c3.c src/xlat/wipe_c3.c src/xlat/hdma_fd.c src/xlat/owwin_c6.c src/xlat/gwarp_fd.c
 )

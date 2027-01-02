@@ -19,7 +19,7 @@ typedef struct {
 typedef struct { FILE* f; long len; uint8_t* dir; uint32_t dirAt, dirLen; Entry* e; int n, kept; const char* bad; } Zip;   // `bad`: the file a refusal is about
 
 // What a pack has, and where: the folders src/mods reads, with the endings it reads there and the notes an export leaves. A
-// new kind of pack adds a row. (music/: an .ogg goes in, and the songs' reader says what it makes of it.)
+// new kind of pack adds a row.
 static const struct { const char* folder; const char* ends[3]; } KINDS[] = {
   { "field", { ".png" } }, { "map", { ".png", ".txt" } }, { "tech", { ".png", ".txt" } },
   { "music", { ".wav", ".ogg", ".txt" } }, { "sfx", { ".wav", ".txt" } }, { "texts", { ".txt" } } };
@@ -177,7 +177,7 @@ static const char* rootFind(const Zip* z, Root* root) {
     rootSeen(&ini, name, (size_t)(last - name), deep);
   }
   for (int i = 0; i < z->n; i++) if (!dotted(z->e[i].name)) soundSeen(&sound, &ini, z->e[i].name, &pictures);
-  if (ini.deep == NOWHERE && sound.deep == NOWHERE) return pictures ? "it has no pack.ini" : "it holds no pack: no pack.ini, no .wav in music or sfx, and no .txt in texts";
+  if (ini.deep == NOWHERE && sound.deep == NOWHERE) return pictures ? "it has no pack.ini" : "it holds no pack: no pack.ini, no sound in music or sfx, and no .txt in texts";
   *root = ini.deep < NOWHERE ? ini : sound;
   if (sound.deep <= root->deep) rootSeen(root, sound.name, sound.len, root->deep);   // (sounds beside the pack.ini's folder, or above it)
   return root->two || (sound.two && sound.deep <= root->deep) ? "it holds more than one pack, or files of one outside its folder" : NULL;

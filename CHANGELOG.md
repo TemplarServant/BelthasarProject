@@ -15,6 +15,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   a fight from where it cut them. The options' *Art pack* is now called *Pack* and says the number of the song playing. The guide is
   docs/ART_PACKS.md. *Export the songs*, in the options, writes the game's own 82 to start from, with their loops (1.3 GB), and a list of
   where each song and each effect plays.
+- A pack's songs may be OGG files too, a tenth of the size of a WAV, with their loop in the tags LOOPSTART and LOOPLENGTH, or LOOPEND.
 - A pack can hold sound effects too: a WAV file for each of the game's 379, outside the fights and in them. *Export the sound effects*, in
   the options, writes the game's own to start from, with a list.
 - A pack can hold the dialogue: text files shown in the game's boxes in place of its words, with accented letters, in the time the

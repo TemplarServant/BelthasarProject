@@ -2,10 +2,11 @@
 //
 //   packs/<name>/music/<song>.wav         the song's number, three decimal digits; loops whole, or as its `smpl` chunk says
 //   packs/<name>/music/<song>.once.wav    the same, played once
+//   packs/<name>/music/<song>.ogg         ...or .once.ogg: OGG Vorbis; its loop in the tags LOOPSTART and LOOPLENGTH, or LOOPEND (oggfile.h)
 //   packs/<name>/sfx/field/<effect>.wav   the effect's number, three decimal digits, outside the fights; sfx/battle: in them. Played
 //                                         once; its `smpl` chunk's loop goes round while the game's effect lasts
 //
-// A WAV of 8, 16, 24 or 32 bits or of 32-bit floats, one or two channels, 8 to 192 kHz, read from the disk as it plays.
+// A WAV of 8, 16, 24 or 32 bits or of 32-bit floats; either one or two channels, 8 to 192 kHz, a song read from the disk as it plays.
 #ifndef CT_SOUNDPACK_H
 #define CT_SOUNDPACK_H
 #include <stddef.h>

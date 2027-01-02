@@ -129,6 +129,7 @@ Write in the release's record which systems ran it, on which files. A system it 
         ct_mapedits.dat          the owner's painted world-map cells (tools/map_editor.py; the scene adjustments mod)
 
     Belthasar-<version>-android.apk  the app (data-free; arm64-v8a and x86_64), signed with the release key
+    CREDITS.md                       beside the APK, and beside a .nro: the notices a library's licence wants with every copy (the OGG Vorbis decoder's)
 
 On Linux the Python is the player's `python3` unless `--python DIR` names one to bundle. macOS keeps its own start
 (src/platform/macos_paths.m, a folder chooser) and is not packaged by this script yet.

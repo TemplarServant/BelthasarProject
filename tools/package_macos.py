@@ -200,6 +200,7 @@ def main():
     licenses.mkdir(exist_ok=True)
     shutil.copy2(ROOT / "LICENSE", licenses / "BelthasarProject.txt")
     shutil.copy2(ROOT / "snes" / "LICENSE.LakeSnes.txt", licenses / "LakeSnes.txt")
+    shutil.copy2(ROOT / "vorbis" / "LICENSE.txt", licenses / "OggVorbis.txt")
     imgui_license = ROOT / "third_party" / "imgui" / "LICENSE.txt"
     if imgui_license.is_file():
         shutil.copy2(imgui_license, licenses / "DearImGui.txt")

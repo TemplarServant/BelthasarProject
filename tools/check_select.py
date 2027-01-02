@@ -8,7 +8,7 @@
 
 A check is selected when the change can alter what it runs. The rule, by the changed file (docs/TESTING.md):
 
-  * C (.c/.h under src/, snes/, tests/): each changed line is placed in the top-level item that holds it, in the old
+  * C (.c/.h under src/, snes/, vorbis/, tests/): each changed line is placed in the top-level item that holds it, in the old
     version for a removed line and in the new one for an added line (a hunk whose code is the same once comments and
     blanks are dropped changes nothing):
       - inside a function F                  -> the checks that executed F in that file;
@@ -314,9 +314,9 @@ class MacroIndex:
 
 
 def _c_files(rev):
-    """(path, text) of every C file under src/, snes/, tests/ at rev (None = the working tree)."""
+    """(path, text) of every C file under src/, snes/, vorbis/, tests/ at rev (None = the working tree)."""
     if rev is None:
-        for top in ("src", "snes", "tests"):
+        for top in ("src", "snes", "vorbis", "tests"):
             for dp, _d, fns in os.walk(os.path.join(ROOT, top)):
                 for f in fns:
                     if f.endswith(C_EXT):
@@ -324,7 +324,7 @@ def _c_files(rev):
                         with open(full, encoding="utf-8", errors="replace") as fh:
                             yield os.path.relpath(full, ROOT).replace(os.sep, "/"), fh.read()
         return
-    paths = [p for p in git("ls-tree", "-r", "--name-only", rev, "--", "src", "snes", "tests").splitlines()
+    paths = [p for p in git("ls-tree", "-r", "--name-only", rev, "--", "src", "snes", "vorbis", "tests").splitlines()
              if p.endswith(C_EXT)]
     p = subprocess.run(["git", "cat-file", "--batch"], cwd=ROOT, input="".join("%s:%s\n" % (rev, q) for q in paths).encode(),
                        capture_output=True)
@@ -578,11 +578,11 @@ def file_effects(path, status, base, head, added=()):
     """The effects of one changed file (see the module's doc); added = the paths the same change adds."""
     if path.startswith(NOTHING_PREFIX) or path.endswith(NOTHING_EXT):
         return set()
-    if path.endswith(C_EXT) and path.split("/")[0] in ("src", "snes", "tests") and status == "A":
+    if path.endswith(C_EXT) and path.split("/")[0] in ("src", "snes", "vorbis", "tests") and status == "A":
         return new_c_file_effects(path, tree_files(head))
     if path == "CMakeLists.txt" and status == "M" and added and cmake_only_adds(show(base, path), show(head, path), added):
         return set()
-    if path.endswith(C_EXT) and path.split("/")[0] in ("src", "snes", "tests"):
+    if path.endswith(C_EXT) and path.split("/")[0] in ("src", "snes", "vorbis", "tests"):
         old = show(base, path) if status != "A" else ""
         new = show(head, path) if status != "D" else ""
         diff = git(*(["diff", "-U0", "--no-color", base] + ([head] if head else []) + ["--", path]))
@@ -861,7 +861,7 @@ def selftest():
 def text_effects(path, old, new):
     """file_effects for an edit held in memory (old -> new text of path)."""
     import difflib
-    if path.endswith(C_EXT) and path.split("/")[0] in ("src", "snes", "tests"):
+    if path.endswith(C_EXT) and path.split("/")[0] in ("src", "snes", "vorbis", "tests"):
         diff = "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), "a", "b", n=0))
         eff = c_effects(path, old, new, diff)
         if eff and path in oracle_sources():

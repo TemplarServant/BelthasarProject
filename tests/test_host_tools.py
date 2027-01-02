@@ -114,6 +114,7 @@ class PackagingChecks(unittest.TestCase):
                 "CFBundleShortVersionString": "0.0.0", "CFBundleVersion": "1"}),
             "LICENSE": b"synthetic license",
             "snes/LICENSE.LakeSnes.txt": b"synthetic license",
+            "vorbis/LICENSE.txt": b"synthetic license",
         }
         for name, content in files.items():
             path = self.root / name

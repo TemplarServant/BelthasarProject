@@ -56,7 +56,7 @@ def main():
     base = args[0] if args else 'origin/main'
     git = lambda *a: subprocess.run(['git'] + list(a), cwd=ROOT, capture_output=True, text=True).stdout
     changed, was = [], {}                       # was: a moved file's path in the base
-    for line in git('diff', '--name-status', '-M', base, '--', 'src', 'snes').splitlines():
+    for line in git('diff', '--name-status', '-M', base, '--', 'src', 'snes', 'vorbis').splitlines():
         part = line.split('\t')
         changed.append(part[-1])
         if part[0][0] == 'R':
@@ -74,7 +74,7 @@ def main():
     tmp = tempfile.mkdtemp(prefix='objid_')
     try:
         old = os.path.join(tmp, 'old'); os.makedirs(old)
-        ar = subprocess.run(['git', 'archive', base, 'src', 'snes'], cwd=ROOT, capture_output=True)
+        ar = subprocess.run(['git', 'archive', base, 'src', 'snes'] + (['vorbis'] if git('ls-tree', base, 'vorbis') else []), cwd=ROOT, capture_output=True)
         if ar.returncode != 0:
             sys.exit('obj-identity: git archive %s failed: %s' % (base, ar.stderr.decode(errors='replace').strip()))
         subprocess.run(['tar', '-x', '-C', old], input=ar.stdout, check=True)

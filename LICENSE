@@ -29,5 +29,6 @@ Square Enix (originally Square Co., Ltd., 1995). The software only works with a
 copy of the game that you own and dump yourself; see docs/ROM.md.
 
 Third-party components keep their own licenses: snes/ (LakeSnes, MIT, see
-snes/LICENSE.LakeSnes.txt) and the libraries fetched by tools/get_*.ps1
+snes/LICENSE.LakeSnes.txt), vorbis/ (libogg and libvorbis, BSD-3-Clause, see
+vorbis/LICENSE.txt) and the libraries fetched by tools/get_*.ps1
 (SDL2: zlib; Dear ImGui: MIT; Vulkan-Headers: Apache-2.0 / MIT). See CREDITS.md.

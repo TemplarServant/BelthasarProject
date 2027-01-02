@@ -29,6 +29,8 @@
 //   ct.exe --keepmusic effecttone <effect> <hz>       that effect of the pack CT_ART_PACK names, a tone that loops, read for 3 seconds at
 //       the game's speed and at one and a half of it: its loudness, its pitch and what is beside it. Then in the place of the game's, which
 //       ends at once: the file ends its round and is over
+//   ct.exe --keepmusic oggread <file>                an OGG song (mods/oggfile.h) read from end to end, then from 2,000 places, near its ends
+//       and its loop's as well: the same samples, and zeros past its end
 //   ct.exe --keepmusic play <id> <frames> <0|1>       nothing compared: to time the mod from outside
 // (CT_AUDIO_SPC=machine: the mod runs beside the sound machine in C only.)
 #include <math.h>
@@ -39,6 +41,7 @@
 #include "audio.h"
 #include "sound/keep_music.h"
 #include "artfile.h"
+#include "oggfile.h"
 #include "soundpack.h"
 
 typedef struct Side { CtAudio* a; uint8_t* wram; int16_t* pcm; long n, cap; uint64_t from; } Side;
@@ -874,6 +877,27 @@ static int checkSongFiles(const uint8_t* rom, long romLen, const char* list) {
 }
 
 // The song with the cursor's sound every 20 frames, for a clock outside (`time`): off, then on; the difference is the mod's.
+static int checkOggRead(const char* path) {
+  enum { SOME = 8192, PLACES = 2000 }; static float one[SOME * 2]; CtOgg* o = NULL; CtOggHead h; int differ = 0, bad = 0;
+  FILE* f = ctArtOpen(path);
+  const char* why = f ? CtOggOpen(f, &o, &h) : "it cannot be opened";
+  if (why) { printf("oggread: refused: %s\n", why); if (f) fclose(f); return 1; }
+  float* all = (float*)calloc((size_t)h.frames + SOME, 2 * sizeof(float));
+  for (uint32_t at = 0; all && at < h.frames; at += SOME) bad |= !CtOggRead(o, at, SOME, all + (size_t)at * 2);
+  g_rs = 1;
+  for (int i = 0; all && !bad && i < PLACES; i++) {
+    const uint32_t ends[4] = { 0, h.frames, h.from, h.to }, n = (uint32_t)rn(1200) + 1;
+    uint32_t at = i % 2 ? (uint32_t)rn((int)h.frames) : ends[i / 2 % 4] + (uint32_t)rn(3000) - 1500;
+    if (at > h.frames) at = (uint32_t)i % h.frames;
+    if (!CtOggRead(o, at, n, one)) bad = 1;
+    else if (memcmp(one, all + (size_t)at * 2, (size_t)n * 2 * sizeof(float))) { if (!differ++) printf("oggread: %u frames from %u differ\n", (unsigned)n, (unsigned)at); }
+  }
+  if (bad || !all) printf("oggread: IT CANNOT BE READ\n");
+  printf("oggread: %u frames, %u Hz, %d channels, loop %d from %u to %u; %d places, %d differ\n", (unsigned)h.frames, (unsigned)h.rate, h.channels, h.loop,
+         (unsigned)h.from, (unsigned)h.to, (int)PLACES, bad || !all ? -1 : differ);
+  free(all); CtOggClose(o); fclose(f);
+  return bad || differ;
+}
 static int playFor(const uint8_t* rom, long romLen, int id, int frames, int on) {
   Side s;
   if (!sideOpen(&s, rom, romLen)) { printf("keepmusic: FAIL (no sound machine: CT_AUDIO_SPC=machine)\n"); return 3; }
@@ -899,7 +923,8 @@ int CtKeepMusicCheck(const uint8_t* rom, long romLen, int argc, char** argv) {
   if (!strcmp(what, "effecttone") && argc >= 3) return checkEffectTone(rom, romLen, atoi(argv[1]) & 255, atof(argv[2]));
   if (!strcmp(what, "effectfiles")) return checkEffectFiles(rom, romLen, argc, argv);
   if (!strcmp(what, "songfiles") && argc >= 2) return checkSongFiles(rom, romLen, argv[1]);
+  if (!strcmp(what, "oggread") && argc >= 2) return checkOggRead(argv[1]);
   if (!strcmp(what, "play") && argc >= 4) return playFor(rom, romLen, (int)strtol(argv[1], NULL, 16), atoi(argv[2]), atoi(argv[3]));
-  fprintf(stderr, "usage: ct.exe --keepmusic song <id> <frames> <from> <fxfrom> [seed=] [save=] [change=] | effects | over <id> <frames> [seed=] [save=] | instant <id> <id2> <frames> [seed=] [save=] | sets <id> <frames> [save=] | seam <id> <id2> <frames> | state | files [save=] | effectfiles [save=] | effecttone <effect> <hz> [save=] | songfiles <id>[,<id>] | play <id> <frames> <0|1>\n");
+  fprintf(stderr, "usage: ct.exe --keepmusic song <id> <frames> <from> <fxfrom> [seed=] [save=] [change=] | effects | over <id> <frames> [seed=] [save=] | instant <id> <id2> <frames> [seed=] [save=] | sets <id> <frames> [save=] | seam <id> <id2> <frames> | state | files [save=] | effectfiles [save=] | effecttone <effect> <hz> [save=] | songfiles <id>[,<id>] | oggread <file> | play <id> <frames> <0|1>\n");
   return 2;
 }

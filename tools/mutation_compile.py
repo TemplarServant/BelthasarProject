@@ -5,7 +5,7 @@ someone runs it.
     python tools/mutation_compile.py [NAME ...] [--jobs N]
 
 Applies each mutation of tools/regress_checks.json that edits a .c / .h file (the edits resolved as `regress.py
---mutate` does) to a copy of src/ and snes/ in a temporary folder, and runs the compiler's syntax check over the file it
+--mutate` does) to a copy of src/, snes/ and vorbis/ in a temporary folder, and runs the compiler's syntax check over the file it
 edits -- for a header, or a .c that is part of another, over every source that includes it -- wherever the fault is part
 of what the compiler reads: where the preprocessor's output is another with it. A source that includes the header and
 never uses the macro proves nothing. Nothing is built and no check runs. A call to a function that does not exist is an error too: the link would refuse it. NAME limits it to those
@@ -138,7 +138,7 @@ def main():
         labs = queue.Queue()
         for i in range(jobs):
             lab = os.path.join(tmp, str(i))
-            for d in ('src', 'snes'):
+            for d in ('src', 'snes', 'vorbis'):
                 shutil.copytree(os.path.join(ROOT, d), os.path.join(lab, d))
             labs.put(lab)
         first = os.path.join(tmp, '0')

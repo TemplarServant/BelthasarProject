@@ -128,7 +128,7 @@ adb pull /sdcard/Android/data/org.belthasar.ct/files/ct_sram.srm
    with them, may be picked at once.
 2. Start the game, press **Back**, tab *Video*, *Pack*, and choose it.
 
-The app needs no permission for it. The pack goes to `packs/<name>` in the data folder; a .zip that is damaged, or is no pack, leaves nothing and the
+For a phone, songs as OGG files ([ART_PACKS.md](ART_PACKS.md#the-songs)) make a pack a tenth of the size. The app needs no permission for it. The pack goes to `packs/<name>` in the data folder; a .zip that is damaged, or is no pack, leaves nothing and the
 screen says why. If there is a pack of that name the screen asks: *Replace*, or *Cancel*. A replaced one is only deleted once the new
 one is in place: if that fails, or the app is ended in the middle, the old one comes back (the next time the app is opened, at the latest).
 A large pack takes some seconds and needs the room for the .zip, the new pack and the old one together. A .zip pushed by hand into
