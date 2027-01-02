@@ -14715,6 +14715,197 @@
       ]
     },
     {
+      "name": "save-f5-files-of-1-0-go-on-as-they-did",
+      "argv": [
+        "python",
+        "tools/release10.py",
+        "check",
+        "walk",
+        "wait",
+        "twice",
+        "party_walk",
+        "shove",
+        "pause",
+        "talk",
+        "song",
+        "after_fight",
+        "gather"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/release10.py",
+        "tools/fixtures/release10.json",
+        "saves/release10/walk.state",
+        "saves/release10/wait.state",
+        "saves/release10/twice.state",
+        "saves/release10/party_walk.state",
+        "saves/release10/shove.state",
+        "saves/release10/pause.state",
+        "saves/release10/talk.state",
+        "saves/release10/song.state",
+        "saves/release10/after_fight.state",
+        "saves/release10/gather.state"
+      ],
+      "expect": [
+        "release10: walk             start: as 1.0.0; F9: as 1.0.0, as if never left (60 frames)",
+        "release10: wait             start: as 1.0.0; F9: as 1.0.0, as if never left (60 frames)",
+        "release10: twice            start: as 1.0.0; F9: as 1.0.0, as if never left (60 frames)",
+        "release10: party_walk       start: as 1.0.0; F9: as 1.0.0, as if never left (60 frames)",
+        "release10: shove            start: as 1.0.0; F9: as 1.0.0, not as if never left (60 frames)",
+        "release10: pause            start: as 1.0.0; F9: as 1.0.0, as if never left (60 frames)",
+        "release10: talk             start: as 1.0.0; F9: as 1.0.0, as if never left (150 frames)",
+        "release10: song             start: as 1.0.0; F9: as 1.0.0, as if never left (60 frames)",
+        "release10: after_fight      start: as 1.0.0; F9: as 1.0.0, as if never left (60 frames)",
+        "release10: gather           start: as 1.0.0; F9: as 1.0.0, as if never left (90 frames)"
+      ],
+      "pin": [
+        "^release10: "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "note_pass": "ten F5 files written by 1.0.0 open and go on with its picture, memory, tiles and sound, frame by frame",
+      "notes": "2027-01-02 (docs/DECOUPLING_PLAN.md). The files are made by the tag v1.0.0 itself (tools/release10.py make; python tools/release10.py build first, about 13 minutes) and never by another program. Opened as --loadstate does and by F9 five frames into a fresh start. `shove` is not as if never left: 1.0.0 keeps the tile a figure is pushed to in its own copy of the room's script, which the file does not hold; a build that mends that says so here and the line is pinned again.",
+      "mutations": [
+        {
+          "file": "src/core/room/ct_vm_state.c",
+          "find": "  if (sc->mem) memcpy(sc->mem, img, sizeof(Mem));",
+          "replace": "  if (sc->mem) memcpy(sc->mem, img, 0x1F800);   /* MUT */",
+          "why": "the end of the memory image is left as it was"
+        },
+        {
+          "file": "src/core/room/ct_vm_state.c",
+          "find": "  sc->raw = raw; sc->body = body;\n",
+          "replace": "  sc->raw = raw; sc->body = body;\n  for (int i = 0; i < sc->nobj; i++) memset(sc->st[i].ret, 0, sizeof sc->st[i].ret);   /* MUT */\n",
+          "why": "the places the interrupted functions go back to are lost"
+        },
+        {
+          "file": "src/sound/machine.c",
+          "find": "    memcpy(m->newest, r->newest, sizeof m->newest); m->newestPos = r->newestPos;\n    startProgram(m, SND_ENTRY_LOOP, r->cycles, 0x0299);",
+          "replace": "    memcpy(m->newest, r->newest, sizeof m->newest); m->newestPos = r->newestPos;\n    startProgram(m, SND_ENTRY_LOOP, 0, 0x0299);   /* MUT */",
+          "why": "the sound goes on from another moment"
+        }
+      ]
+    },
+    {
+      "name": "save-f5-files-of-1-0-without-sound-or-tiles",
+      "argv": [
+        "python",
+        "tools/release10.py",
+        "check",
+        "walk_no_sound",
+        "walk_no_tiles"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/release10.py",
+        "tools/fixtures/release10.json",
+        "saves/release10/walk_no_sound.state",
+        "saves/release10/walk_no_tiles.state"
+      ],
+      "expect": [
+        "release10: walk_no_sound    start: as 1.0.0; F9: as 1.0.0, as if never left (60 frames)",
+        "release10: walk_no_tiles    start: as 1.0.0; F9: as 1.0.0, as if never left (60 frames)"
+      ],
+      "pin": [
+        "^release10: "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "note_pass": "an F5 file without its sound, or without its video memory, opens as it did in 1.0.0",
+      "notes": "See save-f5-files-of-1-0-go-on-as-they-did. Without the .apu the room's song starts afresh (--loadstate) or goes on (F9); without the tiles at the file's end the room's own stay.",
+      "mutations": [
+        {
+          "file": "src/app/field_setup.c",
+          "find": "song starts from a cold driver\\n\", stateApu); stateApu[0] = 0; }",
+          "replace": "song starts from a cold driver\\n\", stateApu); }   /* MUT */",
+          "why": "a file without its sound: the room's song is not started"
+        },
+        {
+          "file": "src/app/field_snapshot.c",
+          "find": "fread(hdr, 1, 8, f) == 8 && !memcmp(hdr, \"VRAM\", 4)\n      && (hdr[4] | (hdr[5] << 8) | (hdr[6] << 16) | ((uint32_t)hdr[7] << 24)) == sizeof vb && fread",
+          "replace": "fread(hdr, 1, 8, f) == 8 /* MUT */ && fread",
+          "why": "the end of a file without tiles is taken for tiles"
+        }
+      ]
+    },
+    {
+      "name": "save-f5-files-of-1-0-made-in-a-fight-or-a-menu",
+      "argv": [
+        "python",
+        "tools/release10.py",
+        "check",
+        "fight",
+        "menu"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/release10.py",
+        "tools/fixtures/release10.json",
+        "saves/release10/fight.state",
+        "saves/release10/menu.state"
+      ],
+      "expect": [
+        "release10: fight            start: as 1.0.0; F9: as 1.0.0, not as if never left (60 frames)",
+        "release10: menu             start: as 1.0.0; F9: as 1.0.0, not as if never left (60 frames)"
+      ],
+      "pin": [
+        "^release10: "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "note_pass": "F5 files made in a fight and in the menu still open as 1.0.0 opened them",
+      "notes": "See save-f5-files-of-1-0-go-on-as-they-did. These hold a room behind a screen the file says nothing about, and the room that comes out is not right in 1.0.0 either. The new format (docs/DECOUPLING_PLAN.md) is to refuse them with a sentence: this check is then pinned on the refusal.",
+      "mutations": [
+        {
+          "file": "src/core/room/ct_vm_state.c",
+          "find": "  if (sc->mem) memcpy(sc->mem, img, sizeof(Mem));",
+          "replace": "  if (sc->mem) memcpy(sc->mem, img, 0x1F800);   /* MUT */",
+          "why": "the end of the memory image is left as it was"
+        }
+      ]
+    },
+    {
+      "name": "save-battery-of-1-0-loads",
+      "argv": [
+        "python",
+        "tools/release10.py",
+        "check",
+        "battery"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/release10.py",
+        "tools/fixtures/release10.json",
+        "saves/release10/battery.srm"
+      ],
+      "expect": [
+        "release10: battery          Load screen: as 1.0.0 (400 frames)"
+      ],
+      "pin": [
+        "^release10: "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "note_pass": "a battery save written by 1.0.0 is listed by the Load screen and its world map opens, each frame as 1.0.0's",
+      "notes": "See save-f5-files-of-1-0-go-on-as-they-did. A late save (made from a public one) written with the menu on the world map (loc 1F0), then chosen from power-on: the Load screen, the fade and the world map.",
+      "mutations": [
+        {
+          "file": "src/core/menu/menu_save.c",
+          "find": "    memcpy(wram + dst, sram + base + off, CT_SAVE_RECS[i].len);\n    off += CT_SAVE_RECS[i].len;\n    wram[MR_MVN_THUNK + 1]",
+          "replace": "    if (i < 7) memcpy(wram + dst, sram + base + off, CT_SAVE_RECS[i].len);   /* MUT */\n    off += CT_SAVE_RECS[i].len;\n    wram[MR_MVN_THUNK + 1]",
+          "why": "the last part of a save is not read"
+        }
+      ]
+    },
+    {
       "name": "layer-check-ratchet",
       "tier": "quick",
       "argv": [
@@ -66233,7 +66424,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 913 check(s) read 317 state file(s): 252 made by recipes, 65 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 917 check(s) read 332 state file(s): 267 made by recipes, 65 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"

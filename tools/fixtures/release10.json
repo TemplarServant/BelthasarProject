@@ -1,0 +1,260 @@
+{
+  "doc": "Files players made with 1.0.0: an F5 file for each kind of moment its format keeps, one made in a fight and one in the menu, two that lack a part, and a battery save. Made by 1.0.0 itself (tools/release10.py), with what 1.0.0 does from each: a later version must go on the same way. Never make them with another program.",
+  "fixtures": [
+    {
+      "path": "saves/release10/walk.state",
+      "kind": "release10",
+      "from": "saves/battle_re/party3_field.lakewram",
+      "start": [
+        "--scene",
+        "130",
+        "--loadwram",
+        "saves/battle_re/party3_field.lakewram"
+      ],
+      "pad": "l:60",
+      "at": 60,
+      "then": "l:30,n:10,l:20",
+      "frames": 60,
+      "is": [
+        "a room",
+        "three characters"
+      ],
+      "doc": "Crono, Lucca and Frog walk left through the Cathedral's hall (loc 082), turn and walk on."
+    },
+    {
+      "path": "saves/release10/wait.state",
+      "kind": "release10",
+      "start": [
+        "--scene",
+        "113"
+      ],
+      "at": 330,
+      "frames": 60,
+      "is": [
+        "a room",
+        "a call that waits"
+      ],
+      "doc": "Two scripts wait for functions they called (ops 04 / 07, loc 071)."
+    },
+    {
+      "path": "saves/release10/twice.state",
+      "kind": "release10",
+      "start": [
+        "--boot"
+      ],
+      "at": 3700,
+      "frames": 60,
+      "is": [
+        "a room",
+        "a call that waits",
+        "interrupted twice"
+      ],
+      "doc": "The demo's room 0AD: figures whose function was interrupted by one that was interrupted itself."
+    },
+    {
+      "path": "saves/release10/party_walk.state",
+      "kind": "release10",
+      "from": "saves/battle_re/party3_field.lakewram",
+      "start": [
+        "--scene",
+        "130",
+        "--loadwram",
+        "saves/battle_re/party3_field.lakewram"
+      ],
+      "pad": "l:150",
+      "at": 240,
+      "then": "n:60",
+      "frames": 60,
+      "is": [
+        "a room",
+        "the party walks to its tiles"
+      ],
+      "doc": "The party takes its places before a fight (op D9, loc 082)."
+    },
+    {
+      "path": "saves/release10/shove.state",
+      "kind": "release10",
+      "start": [
+        "--scene",
+        "165",
+        "--at",
+        "88",
+        "319"
+      ],
+      "pad": "n:130,r:11",
+      "at": 141,
+      "then": "r:49,n:11",
+      "frames": 60,
+      "is": [
+        "a room",
+        "a figure is shoved"
+      ],
+      "doc": "Crono pushes a figure out of his way (loc 0A5). 1.0.0 loses the tile it is pushed to: started afresh from the file it goes somewhere else."
+    },
+    {
+      "path": "saves/release10/pause.state",
+      "kind": "release10",
+      "start": [
+        "--scene",
+        "81"
+      ],
+      "at": 200,
+      "frames": 60,
+      "is": [
+        "a room",
+        "a paused script"
+      ],
+      "doc": "Figures whose scripts another one has paused (op 0B, loc 051)."
+    },
+    {
+      "path": "saves/release10/talk.state",
+      "kind": "release10",
+      "start": [
+        "--scene",
+        "144",
+        "--at",
+        "952",
+        "199"
+      ],
+      "pad": "n:130,u:20,a:1,n:69",
+      "at": 220,
+      "then": "n:30,a:1,n:119",
+      "frames": 150,
+      "is": [
+        "a room",
+        "a talk with an idle figure"
+      ],
+      "doc": "A talk begun with A on a figure that had nothing to do (loc 090), played on past the box's end, until the figure is idle again."
+    },
+    {
+      "path": "saves/release10/song.state",
+      "kind": "release10",
+      "start": [
+        "--scene",
+        "70"
+      ],
+      "at": 200,
+      "f9": 40,
+      "frames": 60,
+      "is": [
+        "loading",
+        "a song on its way"
+      ],
+      "doc": "The room's song is on its way to the sound processor (loc 046); F5 writes only the numbered file here. F9 waits for a song to arrive, so it is pressed after that."
+    },
+    {
+      "path": "saves/release10/after_fight.state",
+      "kind": "release10",
+      "from": "saves/battle_re/party3_field.lakewram",
+      "start": [
+        "--scene",
+        "130",
+        "--loadwram",
+        "saves/battle_re/party3_field.lakewram"
+      ],
+      "pad": "l:150,n:2250",
+      "at": 2400,
+      "env": {
+        "CT_BATTLE_MASHA": "1"
+      },
+      "then": "r:30,n:30",
+      "frames": 60,
+      "is": [
+        "a room"
+      ],
+      "doc": "The same hall after its fight is won, then a walk to the right."
+    },
+    {
+      "path": "saves/release10/gather.state",
+      "kind": "release10",
+      "from": "saves/battle_re/party3_field.lakewram",
+      "start": [
+        "--scene",
+        "130",
+        "--loadwram",
+        "saves/battle_re/party3_field.lakewram"
+      ],
+      "pad": "l:150",
+      "at": 2180,
+      "env": {
+        "CT_BATTLE_MASHA": "1"
+      },
+      "then": "n:90",
+      "frames": 90,
+      "is": [
+        "a room",
+        "the party gathers after a fight"
+      ],
+      "doc": "The fight is over and the other two walk back to Crono."
+    },
+    {
+      "path": "saves/release10/fight.state",
+      "kind": "release10",
+      "from": "saves/battle_re/party3_field.lakewram",
+      "start": [
+        "--scene",
+        "130",
+        "--loadwram",
+        "saves/battle_re/party3_field.lakewram"
+      ],
+      "pad": "l:150",
+      "at": 800,
+      "env": {
+        "CT_BATTLE_MASHA": "1"
+      },
+      "then": "n:60",
+      "frames": 60,
+      "is": [
+        "fight"
+      ],
+      "doc": "Made in a fight: 1.0.0 opens it and the room is not right. To be refused with a sentence by the new format."
+    },
+    {
+      "path": "saves/release10/menu.state",
+      "kind": "release10",
+      "start": [
+        "--scene",
+        "8",
+        "--play",
+        "w:100;m:1;w:900"
+      ],
+      "at": 180,
+      "frames": 60,
+      "is": [
+        "menu"
+      ],
+      "doc": "Made in the menu: 1.0.0 opens it. To be refused with a sentence by the new format."
+    },
+    {
+      "path": "saves/release10/walk_no_sound.state",
+      "kind": "release10",
+      "from": "saves/release10/walk.state",
+      "without": "sound",
+      "then": "l:30,n:10,l:20",
+      "frames": 60,
+      "doc": "walk.state without its .apu beside it."
+    },
+    {
+      "path": "saves/release10/walk_no_tiles.state",
+      "kind": "release10",
+      "from": "saves/release10/walk.state",
+      "without": "tiles",
+      "then": "l:30,n:10,l:20",
+      "frames": 60,
+      "doc": "walk.state without the video memory at its end, as older versions wrote it."
+    },
+    {
+      "path": "saves/release10/battery.srm",
+      "kind": "release10",
+      "from": "saves/public/fantasyanime/ctsave13-side_quests2.srm",
+      "start": [
+        "--boot",
+        "--play",
+        "w:198;s:1;w:203;a:1;w:500;d:8;w:90;m:1;w:90;l:1;w:20;a:1;w:40;a:1;w:20;a:1;w:400"
+      ],
+      "at": 1385,
+      "frames": 400,
+      "doc": "A battery save written by the menu's save screen on the world map of 1000 A.D. (loc 1F0), late in the story: a public save opened by 1.0.0 and saved over."
+    }
+  ]
+}

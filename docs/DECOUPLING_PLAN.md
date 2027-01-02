@@ -435,7 +435,7 @@ collision, chests, the room's load, a fight's entry and exit).
 | 12 | `battle.c`, `move.c`, `battleAscOp`, `CtSceneTick` in parts | the sweeps, the A/B |
 | 13 | `docs/MODDING.md` (done, check `modding-guide-names-the-code`): a question a line, to the data, the rule and the drawer, held by a check | the check |
 
-**Done so far (2027-01-01).** Step 1, but for the 1.0 state and save (the lengths and the shared variables: `tools/size_check.py`); step 2; step 3: 998 includes and 35 functions out,
+**Done so far (2027-01-01).** Step 1, with the 1.0 states and save since 2027-01-02 (`tools/release10.py`) (the lengths and the shared variables: `tools/size_check.py`); step 2; step 3: 998 includes and 35 functions out,
 every header compiles by itself (`tools/header_check.py`), the stages' screen (`seq_screen.c`) apart from its drawer. The stages' own files
 hand over registers and memories, not pixels, so they are the game's: the rule crossings went from 22 to 6, none of them in the core.
 Step 4: 398 files in folders, the same compiled code file by file; the layer is the folder; one list a folder in `CMakeLists.txt`, which `ct.exe`

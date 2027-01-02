@@ -266,6 +266,9 @@ first missing expectation and the actual nearby output lines.
   file from none of the three, and on a private entry no check reads: the private list only shrinks. The catalogue, with sha256 pins and each file's
   provenance, is **`tools/regress_inputs.json`**; [TESTING_OVERVIEW.md](TESTING_OVERVIEW.md) counts the checks by
   class (ROM only, recipe fixtures, private captures).
+- The files of 1.0.0 (`saves/release10/`: F5 files of each kind of moment, a battery save) are made by 1.0.0 itself and by no other
+  program: `python tools/release10.py build` once (the tag v1.0.0 in a folder of its own, about 13 minutes), then
+  `tools/fixtures.py make all` makes them with the rest. Without it `make all` says so and the four `save-...-of-1-0-...` checks SKIP.
 - Built binaries `build/ct.exe`, `build/Belthasar.exe` (via `tools\build.bat` /
   `python tools/build.py`).
 
