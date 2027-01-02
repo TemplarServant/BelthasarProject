@@ -132,7 +132,7 @@ against.
 
 | Style | Where | Example |
 |---|---|---|
-| **Two copies of one truth** | the live field VM, `struct CtScene` (`src/core/room/ct_vm_priv.h`) | `fx[]/fy[]` (a `double` built from the 12.4 position, `ct_vm.c:591,616,1719`) next to the WRAM position. `mode[]` mirrors `$1100,X`, `b00[]` mirrors `$7F0B00,X`, `coll[]/collMap[]` mirror `$1C80,X`, `c1C81[]`, `mspd[]` (`$1A00`), `cycles[]` (`$1A01`). F11's work keeps finding bugs where the two copies disagree. (Gone since 2026-12-22: `mspd`, `coll/collMap`, `c1C81`, `cycles`, `b00` and the step's velocity; left: `fx/fy` and `mode`.) |
+| **Two copies of one truth** | the live field VM, `struct CtScene` (`src/core/room/ct_vm_priv.h`) | `st[]`, an object's place in its script, its level and its saved places, next to `$1180,X`, `$1C00,X` and `$7F0580`; `raw` / `body`, the script, next to `$7F:2000`; about 20 members of `CtVmActor` and `CtScene` that repeat a byte (`facing`, `dead`, `px16`, `bright`, `playerObj`, the text box). `tools/vm_shared_census.py` counts the uses of the first two and the places that write an object's IP, and none may rise. (Gone by 2026-12-25: the positions `fx/fy`, `mode`, `mspd`, `coll/collMap`, `c1C81`, `cycles`, `b00` and the step's velocity.) |
 | **Named offsets into the image** | the battle (`src/core/battle/battle_ram.h`, `BR_*`) | `BR_READY_QUEUE = 0xA6D9`. About 1,400 named uses, but still about 340 raw `mem[0x....]` in `src/battle*.c`. |
 | **Raw offsets** | everywhere else | About 16,000 hex indexes in brackets in `src/*.c`, most of them WRAM, in 99 files. The most: `move.c` 1,123, `battle.c` 757, `battle_effects.c` 698, `world.c` 551. |
 

@@ -81,6 +81,7 @@ void fieldDebugLogCapture(int n, const char* what, int frameNo, const uint8_t* w
 // shown>`, hashes all: two builds whose lines are equal played the same game (tools/legs_ab.py).
 int g_stateHashOn;
 static uint64_t s_hashPicture;
+static uint8_t* s_hashSkip;              // [flat offset] 1 = a byte of CT_STATEHASH_SKIP; NULL = none
 static uint64_t hash64(uint64_t h, const void* p, size_t n) {
   const uint8_t* b = (const uint8_t*)p; uint64_t v;
   for (; n >= 8; n -= 8, b += 8) { memcpy(&v, b, 8); h = (h ^ v) * 0x9E3779B97F4A7C15u; h ^= h >> 29; }
@@ -88,12 +89,53 @@ static uint64_t hash64(uint64_t h, const void* p, size_t n) {
   return h;
 }
 void fieldStateHashPicture(const uint8_t* fb, size_t n) { if (g_stateHashOn) s_hashPicture = hash64(n, fb, n); }
+// CT_STATEHASH_SKIP=<first>[-<last>][/<step>][,...]: WRAM bytes the hash does not see, for a change that is meant to move them
+// (1C00-1C7F/2 = every second byte of the row). Hex, $7E at 0 and $7F at 10000, or with the bank (7F0580). The file's first
+// line then says how many bytes are out, so that a build without this switch is told apart. A list that does not read stops the run.
+static void stateHashSkipRead(FILE* f) {
+  const char* e = getenv("CT_STATEHASH_SKIP"); int n = 0;
+  if (!e || !*e) return;
+  s_hashSkip = (uint8_t*)calloc(1, 0x20000);
+  for (;;) {
+    char* end; long a = strtol(e, &end, 16), b = a, step = 1; int ok = s_hashSkip && end != e;
+    if (ok && *end == '-') { e = end + 1; b = strtol(e, &end, 16); ok = end != e; }
+    if (ok && *end == '/') { e = end + 1; step = strtol(e, &end, 16); ok = end != e; }
+    if (a >= 0x7E0000) a -= 0x7E0000;
+    if (b >= 0x7E0000) b -= 0x7E0000;
+    if (!ok || a < 0 || b < a || b > 0x1FFFF || step < 1 || (*end && *end != ',')) {
+      fprintf(stderr, "CT_STATEHASH_SKIP does not read at \"%s\"\n", e); exit(2);
+    }
+    for (long k = a; k <= b; k += step) { n += !s_hashSkip[k]; s_hashSkip[k] = 1; }
+    if (!*end) break;
+    e = end + 1;
+  }
+  fprintf(f, "skip %d\n", n);
+}
+static uint64_t stateHashWram(const uint8_t* w) {
+  static uint8_t seen[0x20000];
+  if (!w) return 0;
+  if (!s_hashSkip) return hash64(1, w, 0x20000);
+  for (int k = 0; k < 0x20000; k++) seen[k] = s_hashSkip[k] ? 0 : w[k];
+  return hash64(1, seen, 0x20000);
+}
+// CT_STATEHASH_IMAGE=<frame>,<path>: the 128 KB of that frame as its line saw them, whole (tools/legs_ab.py --where).
+static void stateHashImage(int frameNo, const uint8_t* w) {
+  const char* e = getenv("CT_STATEHASH_IMAGE"); const char* path = e ? strchr(e, ',') : NULL;
+  if (!path || !w || atoi(e) != frameNo) return;
+  FILE* f = fopen(path + 1, "wb");
+  if (f) { fwrite(w, 1, 0x20000, f); fclose(f); }
+}
 void fieldStateHash(int frameNo) {
   static FILE* f = (FILE*)1;
-  if (f == (FILE*)1) { const char* e = getenv("CT_STATEHASH"); f = e && *e ? fopen(e, "w") : NULL; g_stateHashOn = f != NULL; if (f) CtAudioHashOn(); }
+  if (f == (FILE*)1) {
+    const char* e = getenv("CT_STATEHASH");
+    f = e && *e ? fopen(e, "w") : NULL; g_stateHashOn = f != NULL;
+    if (f) { CtAudioHashOn(); stateHashSkipRead(f); }
+  }
   if (!f) return;
   const uint8_t* w = CtWramSys(fieldWram());
-  fprintf(f, "f%d %016llx %016llx %016llx %016llx\n", frameNo, (unsigned long long)(w ? hash64(1, w, 0x20000) : 0),
+  stateHashImage(frameNo, w);
+  fprintf(f, "f%d %016llx %016llx %016llx %016llx\n", frameNo, (unsigned long long)stateHashWram(w),
           (unsigned long long)hash64(hash64(2, g_fieldVram, sizeof g_fieldVram), g_fieldCgram, sizeof g_fieldCgram),
           (unsigned long long)CtAudioHash(), (unsigned long long)s_hashPicture);
 }
