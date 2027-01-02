@@ -53,6 +53,8 @@
 #include "field_ram.h"
 #include "battle_ram.h"
 #include "menu_ram.h"
+#include "bank7f_ram.h"
+#include "world_ram.h"
 
 // ---- C0/1B53: the location song (disasm/notes/audio_commands.md sec. 7) ----
 // The loader chain is C0/00F4 = 092B -> 1B53 (the song) -> 0960, so the song is committed before the scene script
@@ -110,17 +112,17 @@ int g_loadSpcBaseOn = 0, g_loadSpcBaseF = 0;
 uint8_t* fieldColdInit(CtAudio* audio, const char* why, int frameNo, long* cyc, long* wall) {
   uint8_t* cw = CtWramSys(fieldWram());
   CtDrawListClear();                                       // ($0E00-$0EFF, the field's list page, goes with the clears below)
-  memset(cw + 0x0000, 0, 0x0500); memset(cw + 0x0700, 0, 0xE900); memset(cw + 0x15080, 0, 0x5080);
+  memset(cw, 0, 0x0500); memset(cw + WR_OAM_SHADOW, 0, 0xE900); memset(cw + B7_IMAGE(B7_BG3_TILESET), 0, 0x5080);
   // The DMA's own time (dma.c dma_doDma: a transfer's 8-cycle overhead, 8 per channel, 8 per byte).
   *cyc = 8L * (0x0500 + 0xE900 + 0x5080) + 3L * 16 + RESET_SRAM_SCAN;
   if (audio) { long long um = 0; int uf = 0;
     if (CtAudioColdBoot(audio, &um, &uf)) *wall = (long)um;
     CtAudioSeedMailboxPage(audio, cw);
     printf("reset: C0/0053 JSL C7:0000 re-uploaded the driver on the running SPC: %lld master cycles, %d frame(s)\n", um, uf); }
-  cw[0x10061] = (uint8_t)CtMenuSaveBootScan(fieldSram(), CT_SRAM_BYTES, cw, ctCharBase, (long)sizeof ctCharBase);
+  cw[B7_IMAGE(B7_SAVE_SCAN)] = (uint8_t)CtMenuSaveBootScan(fieldSram(), CT_SRAM_BYTES, cw, ctCharBase, (long)sizeof ctCharBase);
   printf("reset: %s -> C0/000E cold init at f%d%s: WRAM cleared, $7F0061=%d, reboot into loc %03X\n",
          why, frameNo, strcmp(why, "CF/E702 JML C0:FF00") ? "" : " ($BB00 reached 0)",
-         cw[0x10061], cw[MR_FIELD_LOCATION] | (cw[MR_FIELD_LOCATION + 1] << 8));
+         cw[B7_IMAGE(B7_SAVE_SCAN)], cw[MR_FIELD_LOCATION] | (cw[MR_FIELD_LOCATION + 1] << 8));
   return cw;
 }
 // The wall cycles a load's sound JSLs took, from what the sink reports for them (CtSceneLoadSongPrice /
@@ -207,22 +209,22 @@ void stageOpenSpcLead(CtAudio* audio, int seqId) {
 // attract's second race posts its curtain sound in that NMI; at the opening it would sound 45 frames early.)
 uint8_t g_raceDeferred[8][4]; int g_raceDeferredN;
 void raceSndPost(void* c) {
-  if (g_ctRaceOpenNmi) { if (g_raceDeferredN < 8) memcpy(g_raceDeferred[g_raceDeferredN++], (uint8_t*)c + 0x1E00, 4);
-                        ((uint8_t*)c)[0x1E00] = 0; return; }   // ($C7:0192's STZ $00, as the JSL's own exit: the host's catch-all must not send it)
+  if (g_ctRaceOpenNmi) { if (g_raceDeferredN < 8) memcpy(g_raceDeferred[g_raceDeferredN++], (uint8_t*)c + BR_SOUND_CMD, 4);
+                        ((uint8_t*)c)[BR_SOUND_CMD] = 0; return; }   // ($C7:0192's STZ $00, as the JSL's own exit: the host's catch-all must not send it)
   fieldSoundFlush((uint8_t*)c);
   if (g_raceOpening && g_fieldAudio) g_raceOpenPostMaster += CtAudioLastPostRaster(g_fieldAudio, NULL, NULL, NULL);
 }
 void raceSndSfx(void* c, uint8_t a, uint8_t b, uint8_t d) {
   (void)a; (void)b; (void)d;
-  if (g_ctRaceOpenNmi) { if (g_raceDeferredN < 8) memcpy(g_raceDeferred[g_raceDeferredN++], (uint8_t*)c + 0x1E00, 4);
-                        ((uint8_t*)c)[0x1E00] = 0; return; }   // ($C7:0192's STZ $00, as the JSL's own exit: the host's catch-all must not send it)
+  if (g_ctRaceOpenNmi) { if (g_raceDeferredN < 8) memcpy(g_raceDeferred[g_raceDeferredN++], (uint8_t*)c + BR_SOUND_CMD, 4);
+                        ((uint8_t*)c)[BR_SOUND_CMD] = 0; return; }   // ($C7:0192's STZ $00, as the JSL's own exit: the host's catch-all must not send it)
   fieldSoundFlush((uint8_t*)c);
 }
 void raceSndDeferredFlush(uint8_t* w) {          // (the hold's end: the setup's last NMI's posts, in order)
   if (!g_raceDeferredN || !w) return;
-  uint8_t keep[4]; memcpy(keep, w + 0x1E00, 4);
-  for (int i = 0; i < g_raceDeferredN; i++) { memcpy(w + 0x1E00, g_raceDeferred[i], 4); fieldSoundFlush(w); }
-  memcpy(w + 0x1E00, keep, 4); g_raceDeferredN = 0;
+  uint8_t keep[4]; memcpy(keep, w + BR_SOUND_CMD, 4);
+  for (int i = 0; i < g_raceDeferredN; i++) { memcpy(w + BR_SOUND_CMD, g_raceDeferred[i], 4); fieldSoundFlush(w); }
+  memcpy(w + BR_SOUND_CMD, keep, 4); g_raceDeferredN = 0;
 }
 void raceSndApu(void* c, uint8_t pitch) {
   (void)c;

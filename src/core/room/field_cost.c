@@ -16,6 +16,9 @@
 #include "field_ram.h"
 #include "menu_ram.h"
 
+// The upload queue's cursor in the walk's own copy of the memory. The game keeps it at FV_ANIM_UPLOAD_CURSOR; here it only
+// has to step by two an entry, and no cost depends on where it stands.
+enum { WALK_UPLOAD_CURSOR = 0x0079 };
 #define BR_T  18      // a conditional branch taken (FastROM: opcode + operand + one idle)
 #define BR_NT 12      //   ... not taken
 
@@ -401,9 +404,9 @@ static long cad9(Walk* c, int x) {
       sb(c, B7_IMAGE(B7_OBJ_PIECES_STAGED) + t + 8 * i, sg); sb(c, B7_IMAGE(B7_OBJ_PIECES_STAGED) + 1 + t + 8 * i, (sg & 0x80) ? 0xFF : 0); sb(c, B7_IMAGE(B7_OBJ_PIECES_STAGED) + 2 + t + 8 * i, v);
     }
     sb(c, MR_FIELD_OBJ_STAGED_PASSES + x, b8(c, MR_FIELD_OBJ_STAGED_PASSES + x) + 1);
-    int q = b8(c, 0x0079);                                 // C0/D37E-D3AC: the upload queue's entry, two $200-byte rows
+    int q = b8(c, WALK_UPLOAD_CURSOR);                                 // C0/D37E-D3AC: the upload queue's entry, two $200-byte rows
     sw(c, FR_OBJ_UPLOAD_LEN_A + q, 0x0200); sw(c, FR_OBJ_UPLOAD_LEN_B + q, 0x0200);
-    sb(c, FR_OBJ_UPLOAD_USED + q, b8(c, FR_OBJ_UPLOAD_USED + q) + 1); sb(c, FR_OBJ_UPLOAD_USED + 2 + q, 0); sb(c, 0x0079, q + 2);
+    sb(c, FR_OBJ_UPLOAD_USED + q, b8(c, FR_OBJ_UPLOAD_USED + q) + 1); sb(c, FR_OBJ_UPLOAD_USED + 2 + q, 0); sb(c, WALK_UPLOAD_CURSOR, q + 2);
     return k;
   }
   int d3 = (frame * 0x28 + w16(c, FV_OBJ_ASM_ADDR + x)) & 0xFFFF;
@@ -426,9 +429,9 @@ static long cad9(Walk* c, int x) {
   }
   k += 144;                                                // CDBF
   sb(c, MR_FIELD_OBJ_STAGED_PASSES + x, b8(c, MR_FIELD_OBJ_STAGED_PASSES + x) + 1);
-  int q = b8(c, 0x0079);                                   // C0/CCAC-CCB4: the upload queue's entry, two $100-byte rows
+  int q = b8(c, WALK_UPLOAD_CURSOR);                                   // C0/CCAC-CCB4: the upload queue's entry, two $100-byte rows
   sw(c, FR_OBJ_UPLOAD_LEN_A + q, 0x0100); sw(c, FR_OBJ_UPLOAD_LEN_B + q, 0x0100);
-  sb(c, FR_OBJ_UPLOAD_USED + q, b8(c, FR_OBJ_UPLOAD_USED + q) + 1); sb(c, FR_OBJ_UPLOAD_USED + 2 + q, 0); sb(c, 0x0079, q + 2);
+  sb(c, FR_OBJ_UPLOAD_USED + q, b8(c, FR_OBJ_UPLOAD_USED + q) + 1); sb(c, FR_OBJ_UPLOAD_USED + 2 + q, 0); sb(c, WALK_UPLOAD_CURSOR, q + 2);
   return k;
 }
 
@@ -471,7 +474,7 @@ static long b0e6(Walk* c) {
         k += 52 + b127(c, x, &vis);                        // B0E6_TEST
         if (!vis) k += 18;                                 // B0E6_HIDDEN
         else {
-          sb(c, 0x0079, 0);                                // C0/B107 `STZ $79`
+          sb(c, WALK_UPLOAD_CURSOR, 0);                                // C0/B107 `STZ $79`
           long ka = ab45(c, x), kb = a9cd(c, x), kd = cad9(c, x), ke = b1b2(c), kf = ea42(c, x);
           if (getenv("CT_PASSCOST_DEBUG"))
             printf("passcost: obj %d class %d: ab45 %ld a9cd %ld cad9 %ld b1b2 %ld ea42 %ld\n", x / 2, b8(c, FV_OBJ_CLASS + x) & 3,

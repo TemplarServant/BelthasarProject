@@ -12,6 +12,7 @@
 enum {
   B7_STORYLINE                = 0x0000,   // the story's step, a byte: op 0x5A stores it (C0/6A12), op 0x18 branches while it is below its operand (C0/6448), op 0x55 reads it into a variable (C0/699A)
   B7_CHESTS_TAKEN             = 0x0001,   // [chest number >> 3] a bit a chest, set once it is opened (the bits' masks C0:FF20): the location's load draws those lids open (C0/A7BC-A7E1)
+  B7_SAVE_SCAN                = 0x0061,   // what the start found in the battery memory: 0 no save in it, 1 a new game was begun since, 2 a save that holds (C2/8D8A; boot_loader.md)
   B7_ATTRACT_STEP             = 0x0062,   // the attract's step counter in the story page: 0 = back to the title for loc 1B1; cleared by C6/E2AF (a button in an overworld scene) and by the battery scan's wipe (C2/95D2)
   B7_EQUIP_STOLEN             = 0x00B4,   // [char id] 1: the character's equipment is taken (the Blackbird's script, scene 173 @044A); a weapon put on clears it (C2/9D11), the fight's boot stages it a seat (CF/FBCC, BR_EQUIP_STOLEN)
   B7_STOLEN_FLAGS             = 0x00BA,   // the Blackbird: bit 0 the party's things were taken (scene 173's script sets it, scene 179's clears it: it is still set after the equipment is back; C2/9881, CF/FBB8, FF/F820), bit 1 the bag is back (scenes 176 and 179; C2/988D, CF/FBD6)
@@ -33,20 +34,28 @@ enum {
   B7_LOAD_CLEARED             = 0x0580,   // a location's load clears bank $7F from here to B7_LOAD_CLEARED_END (C0/58CA): the objects' pages of the event programs, the party's velocity ring and the field's HDMA tables
   B7_FIELD_HDMA_TABLES        = 0x0F80,   // [$57 * channel] the field's eight HDMA tables, set A; set B's lie $2B8 further (FD/C2C1's two mode tables FD:C2DF / C2E5, programmed by FD/C1EE)
   B7_FIELD_HDMA_BGSC          = 0x14F0,   // the field HDMA channel 0's record: BG1SC .. BG4SC ($2107-$210A), FD/C129-C14C
+  B7_FIELD_HDMA_BG2SC         = 0x14F1,   // ...its second byte: where BG2's map lies
+  B7_FIELD_HDMA_BG3SC         = 0x14F2,   // ...its third: where BG3's map lies
   B7_FIELD_HDMA_BOX_BGSC      = 0x14F4,   // channel 0's record on the text box's lines (FD/C151-C164): 1C, BG2's map | 1, 1C, 00
   B7_FIELD_HDMA_BOX_BG1_TOP   = 0x14F8,   // channel 1's record on the lines of a text box at the top: BG1's scroll X, Y (0, 0037; FD/C16A-C173)
   B7_FIELD_HDMA_BOX_BG3_TOP   = 0x14FC,   // channel 3's record on those lines: BG3's scroll X, Y (0, FFF1; FD/C176-C17F)
   B7_FIELD_HDMA_BOX_BG1_BOTTOM = 0x1500,   // channel 1's record on the lines of a text box at the bottom (0, FFBC; FD/C182-C18B)
   B7_FIELD_HDMA_BOX_BG3_BOTTOM = 0x1504,   // channel 3's record on those lines (0, FF76; FD/C18E-C197)
   B7_FIELD_HDMA_BG1_SCROLL    = 0x1508,   // [4 * set] channel 1's record: BG1's scroll X, Y (words), written every pass: from $1D87 (FD/C5A7, FD/C6F7), or from the fight's copy with bit 7 of $53 (FD/C403)
+  B7_FIELD_HDMA_BG1_SCROLL_Y  = 0x150A,   // [4 * set] ...the Y word of it
   B7_FIELD_HDMA_BG2_SCROLL    = 0x1510,   // [4 * set] channel 2's record: BG2's scroll X, Y
   B7_FIELD_HDMA_BG3_SCROLL    = 0x1518,   // [4 * set] channel 3's record: BG3's scroll X, Y; the field's tail does not write it while a layer has the wave, the fight's does (FD/C41B)
   B7_FIELD_HDMA_TM            = 0x1520,   // the field HDMA table's TM byte, +1 its TS (channel 4, $212C: `64 $1520 70 $1520`; C0/25B6, C0/266B); the last death's CD/0079 writes PPU_STAGE_TM without BG1 there
+  B7_FIELD_HDMA_TS            = 0x1521,   // ...the layers on the sub screen
+  B7_FIELD_HDMA_TMW           = 0x1522,   // ...the layers the windows cut on the main screen
+  B7_FIELD_HDMA_TSW           = 0x1523,   // ...and on the sub screen
   B7_FIELD_HDMA_BOX_TM        = 0x1524,   // channel 4's record on the box's text lines: TM, TS, TMW, TSW (05 00 00 00, FD/C1C5-C1D2)
   B7_FIELD_HDMA_BOX_EDGE_TM   = 0x1528,   // channel 4's record on the box's top and bottom lines (01 00 00 00, FD/C1D7-C1E4)
   B7_FIELD_HDMA_MATH          = 0x152C,   // [2 * set] channel 6's record: CGADSUB, COLDATA, written every pass: $0BE0 (FD/C6E7), or the fight's copy of it with bit 7 of $53 (FD/C42E), and $0121
+  B7_FIELD_HDMA_COLDATA       = 0x152D,   // [2 * set] ...the fixed colour of it
   B7_FIELD_HDMA_BOX_END_MATH  = 0x1530,   // [2 * set] channel 6's one line under the box: CGADSUB, then COLDATA (E0, FD/C1A7-C1AA; the CGADSUB from $0BE0 every pass)
   B7_FIELD_HDMA_BOX_WINDOW    = 0x1534,   // [2 * set] channel 5's record on the box's lines: window 1's left 00, right FF (FD/C19A-C1A0)
+  B7_FIELD_HDMA_BOX_WINDOW_B  = 0x1536,   // ...the one of set B
   B7_FIELD_HDMA_GRADIENT      = 0x1538,   // [2 * line] the box's colour-math gradient, set A: CGADSUB, COLDATA a line (FD/D52D)
   B7_FIELD_HDMA_GRADIENT_B    = 0x1600,   // the gradient's copy for set B (FD/D5C3 MVN of $1538-$1637)
   B7_FIELD_HDMA_WINDOW        = 0x17C8,   // [2 * line] set A's lines for channel 5: window 1's left and right ($2126 / $2127); channel 7's list takes a byte a line from the same place, or from E0 bytes further (FD/C439, FD/C477)
@@ -72,6 +81,7 @@ enum {
   B7_OBJ_PIECES_LIVE          = 0x4BC0,   // [$1700,X + 8 * piece] the object's OAM records: X and Y on the screen, tile, attribute at +0, +1, +6, +7 (C0/B798 builds them, C0/B36E copies them to the OAM mirror)
   B7_OBJ_HIGH_PAIR_A          = 0x4F00,   // [2 * obj] the high OAM bytes of the object's first two groups of four pieces (C0/B7D4, read by C0/B341 / B3FB); the third and fourth at B7_OBJ_HIGH_PAIR_C (C0/B4D4), the last two at B7_OBJ_HIGH_PAIR_E (C0/B5CB)
   B7_OBJ_HIGH_PAIR_E          = 0x4F80,   // [2 * obj] B7_OBJ_HIGH_PAIR_A's fifth and sixth bytes
+  B7_BG3_TILESET              = 0x5080,   // the location's BG3 tileset as its packet unpacks, on its way to VRAM (C0/6DCF); the start clears the bank from here on (C0/2DF1)
   B7_GW_HDMA_M7AB             = 0x6000,   // the gate warp's HDMA table of channel 1 (M7A / M7B, indirect): `F0 p F0 p 00` (FD/EE01-EE87)
   B7_GW_HDMA_M7CD             = 0x6007,   // the gate warp's HDMA table of channel 2 (M7C / M7D): `F0 p F0 p 00`
   B7_GW_HDMA_CENTER           = 0x600E,   // the gate warp's HDMA table of channel 3 (M7X / M7Y): `70 p 70 p 00`

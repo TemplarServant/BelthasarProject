@@ -409,8 +409,8 @@ void frameMenuRequests(FieldMain* fm) {
     const int partyNew = CtJoypadNewWord(fm->s7, CtJoypadPort(fm->pad.serial)) & CT_PAD_PARTY;   // ($F6, as the latch below makes it)
     if (partyNew && roomHasFrame(fm) && !fm->gameOver && fm->menuFb && fm->f.vm && !fm->fade.phase && !fm->next.kind
         && fm->s7[MR_FIELD_TEXTBOX_SIDE] == 0                                 // C0/1985 `LDA $26 / BEQ ->198E` (else the flip)
-        && fm->glb[0x0000] >= 0x49                             // C0/198E-1995
-        && CtSceneExplore(fm->f.vm) && fm->s7[FR_DECISION_STATE] == 0 && fm->s7[0x110] == 0   // C0/1998-19A5
+        && fm->glb[B7_STORYLINE] >= 0x49                             // C0/198E-1995
+        && CtSceneExplore(fm->f.vm) && fm->s7[FR_DECISION_STATE] == 0 && fm->s7[FR_MENU_REFUSED] == 0   // C0/1998-19A5
         && !CtSceneOffMainLoop(fm->f.vm)) {                    // C0/18D9 runs only inside C0/0097's loop
       fm->menu.phase = MENU_PHASE_OPENING; fm->menu.t = fieldMenuFadeT0(fm->args.menuTest ? NULL : fm->f.vm, fm->world.on); fm->menu.screen = 0x07; fm->menu.exchOn = 1; fm->menu.exch68 = 0;
       if (!fm->reset.hold && fm->stage.open <= 0 && fm->gate.phase != 3 && !fm->fade.entryFrame)

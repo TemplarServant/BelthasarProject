@@ -124,10 +124,10 @@ void fieldBattleFrame(FieldMain* fm) {
       fieldBattleFinish(fm->f.vm, &fm->fight.host, &fm->gameOver);   // ack + C0/0283 dispatch AT THIS SITE (same frame),
       fm->fight.phase = 0;                                 //   so the parked op-0xD8 sees $0118 next tick
       { const uint8_t* lw = CtSceneMem7E(fm->f.vm); int lo = fm->pObj * 2;   // the lead's words C0/08A1 just stored
-        if (lw && fm->pObj >= 0) { fm->lead.px = (lw[0x1800 + lo] | (lw[0x1801 + lo] << 8)) / 16.0;
-                               fm->lead.py = (lw[0x1880 + lo] | (lw[0x1881 + lo] << 8)) / 16.0; } }
+        if (lw && fm->pObj >= 0) { fm->lead.px = (lw[MR_FIELD_OBJ_X + lo] | (lw[FV_OBJ_TILE_X + lo] << 8)) / 16.0;
+                               fm->lead.py = (lw[MR_FIELD_OBJ_Y + lo] | (lw[FV_OBJ_TILE_Y + lo] << 8)) / 16.0; } }
       { const uint8_t* bs = CtSceneMem7E(fm->f.vm);        // C0/08CB handed the lead the fight's last pose ($0F01,Y)
-        if (bs) { fm->pose.shown = bs[0x0F01 + (bs[FV_PARTY_LEAD] & 0x7E)]; fm->pose.hold = 1; fm->pose.holdFrame = -1; fm->pose.play.delay = 0; } }   //   and C0/08FA STZ $1601,Y
+        if (bs) { fm->pose.shown = bs[FV_OBJ_FRAME + (bs[FV_PARTY_LEAD] & 0x7E)]; fm->pose.hold = 1; fm->pose.holdFrame = -1; fm->pose.play.delay = 0; } }   //   and C0/08FA STZ $1601,Y
       // C0/0304-038C: under the rule its legs run on the chain's waits (the hold below, battleReturnWait 1..4);
       // the ack's frame takes C0/A33B. The old clock runs the tail at once.
       battleObjVramLeave();                                // the fight's OBJ uploads stay in the field's VRAM
@@ -255,7 +255,7 @@ void fieldPictureFrame(FieldMain* fm) {
   int rb[3] = { 0x6000, 0x6800, 0x7000 }, rs[6] = { 0, 0, 0, 0, 0, 0 };
   if (ringOn) {
     const uint8_t* pg = CtSceneMem7E(fm->f.vm);
-    if (fm->fight.phase && g_battleObjSaved) pg = pg + 0x12000 - 0x0920;
+    if (fm->fight.phase && g_battleObjSaved) pg = pg + FIELD_COPY(0);
     for (int L = 0; L < 3; L++) {
       rb[L] = pg[FR_TILEMAP_VRAM_ADDR + L * 2] | (pg[FR_TILEMAP_VRAM_ADDR + 1 + L * 2] << 8);
       rs[L * 2] = (int16_t)(pg[BR_FIELD_SCROLL_COUNTERS + L * 4] | (pg[BR_FIELD_SCROLL_COUNTERS + 1 + L * 4] << 8)) - fm->view.sprDX;
@@ -323,7 +323,7 @@ void fieldBattleDriftFrame(FieldMain* fm) {
   // Under a battle the field's page is the copy C0/0918 left at $7F:2000, which C0/2C41 drifts every frame (the
   // arena's BG2 is the field's -- 0AD's starfield behind Flea); the live $0920-$1DFF is the battle's own.
   const uint8_t* pg = CtSceneMem7E(fm->f.vm);
-  if (fm->fight.phase && g_battleObjSaved) pg = pg + 0x12000 - 0x0920;
+  if (fm->fight.phase && g_battleObjSaved) pg = pg + FIELD_COPY(0);
   int o2x, o2y, o3x, o3y; CtSceneLayerOffsetsOf(fm->f.vm, pg, &o2x, &o2y, &o3x, &o3y);
   // ...and the picture's counters are the ones the fight's scroll records were filled from (CD/06B4), a step behind
   // the live ones: the drift runs after the fill in the same NMI (battle_effects.c CtBattleArenaFillWords).
@@ -365,8 +365,8 @@ void fieldBattleDriftFrame(FieldMain* fm) {
       // live against `$7F:150A` = 0010 shown; the port's BG3 sat on the live camera, a line off the crop (12512 px).
       if (!(rw[FR_HDMA_BUILD_FLAGS] & 0x80)) {
         unsigned t = (rw[FR_HDMA_BUILD_FLAGS] & 0x01) ? 4 : 0;
-        cxp -= (int16_t)((pg[BR_FIELD_SCROLL_COUNTERS] | (pg[BR_FIELD_SCROLL_COUNTERS + 1] << 8)) - (rw[0x11508 + t] | (rw[0x11509 + t] << 8)));
-        cyp -= (int16_t)((pg[BR_FIELD_SCROLL_COUNTERS + 2] | (pg[BR_FIELD_SCROLL_COUNTERS + 3] << 8)) - (rw[0x1150A + t] | (rw[0x1150B + t] << 8)));
+        cxp -= (int16_t)(ctWord(pg, BR_FIELD_SCROLL_COUNTERS) - (rw[B7_IMAGE(B7_FIELD_HDMA_BG1_SCROLL) + t] | (rw[B7_IMAGE(B7_FIELD_HDMA_BG1_SCROLL) + 1 + t] << 8)));
+        cyp -= (int16_t)(ctWord(pg, BR_FIELD_SCROLL_COUNTERS + 2) - (rw[B7_IMAGE(B7_FIELD_HDMA_BG1_SCROLL_Y) + t] | (rw[B7_IMAGE(B7_FIELD_HDMA_BG1_SCROLL_Y) + 1 + t] << 8)));
       }
       o3x = (int16_t)h0 - cxp; o3y = (int16_t)v0 - cyp;   // (the camera in the canvas's pixels, as the counters' offsets had it)
       g_bg3RowOn = 1; g_bg3RowY0 = cyp;
@@ -386,7 +386,7 @@ void fieldBattleDriftFrame(FieldMain* fm) {
   // scroll (scene.c CtFieldSceneSetBg2Lines): picture row r shows the table's line r, the tilemap's line VOFS + 1 + r.
   // NOT DRAWN: the same table over a tilemap 64 rows tall (BG2SC bit 1), a limit of the drawer. field_hdma_tables.md.
   { static int16_t l2h[CAMH], l2v[CAMH]; int lines = 0;
-    const int bg2sc = fm->fight.phase ? 0x01 : CtVmHdmaAhead(pg, 0x14F1);   // (ct_vm.c: BG2SC as this picture's lines read it; a fight's `pg` is its own page: no $7F there)
+    const int bg2sc = fm->fight.phase ? 0x01 : CtVmHdmaAhead(pg, B7_FIELD_HDMA_BG2SC);   // (ct_vm.c: BG2SC as this picture's lines read it; a fight's `pg` is its own page: no $7F there)
     if (!fm->fight.phase && (pg[FR_HDMAEN_SHADOW] & 0x04)) {
       static HdmaHeld ch2[CAMH];
       fieldHdmaWalk(pg + 0x10000, (pg[FR_HDMA_BUILD_FLAGS] & 0x0F) ? 0x12E6 : 0x102E, 4, ch2, CAMH);
@@ -551,7 +551,7 @@ void fieldGateWarpFrame(FieldMain* fm) {
           fm->gate.phase = 3; fm->gate.nativeState = 0; fm->gate.openFrame = fm->frameNo;
         }
       }
-      if (!fm->gate.native && gw) memcpy(gw + 0x10000 + 0x74B3, gw + 0x10000, 0x200);   // FD/EAA6, inside DB97's setup
+      if (!fm->gate.native && gw) memcpy(gw + B7_IMAGE(B7_GW_STORY_SAVE), gw + B7_IMAGE(B7_STORYLINE), 0x200);   // FD/EAA6, inside DB97's setup
     }
   } else if (fm->gate.phase == 3) {                  // the native warp: its exit (`JML $C0:0000`) is taken in its own frame,
     fm->fade.level = 0;                              //   after the picture (below, with the native stages' END)
@@ -561,7 +561,7 @@ void fieldGateWarpFrame(FieldMain* fm) {
     int c = fm->gate.counter - fm->gate.setup;                 // < 0 = still in FD/DB97; >= 0 = the counter $051B
     if (c >= 0 && gw) { gw[FR_GWARP_NMI_COUNT] = (uint8_t)c; gw[FR_GWARP_NMI_COUNT + 1] = (uint8_t)(c >> 8); }   // (flow only: black)
     if (c >= fm->gate.loop) {                        // FD/EAC8 blank, FD/EAB7 restore, JML $C0:0000
-      if (gw) memcpy(gw + 0x10000, gw + 0x10000 + 0x74B3, 0x200);
+      if (gw) memcpy(gw + B7_IMAGE(B7_STORYLINE), gw + B7_IMAGE(B7_GW_STORY_SAVE), 0x200);
       CtSceneGateWarpDone(fm->f.vm); fm->gate.phase = 0; fm->reset.reboot = 1; fm->gate.leaves = 1;
       printf("gatewarp: op-0xFF %02X ran %d frames -> JML C0:0000\n", fm->gate.op, fm->gate.counter);
     }
@@ -684,7 +684,7 @@ void fieldDebugSaveKeys(FieldMain* fm) {
       CtSceneActor(fm->f.vm, CtScenePlayerObj(fm->f.vm), &pl, &sp, &ax, &ay, &fa);   //  this block runs
                                                                 //  ahead of the field path's pObj)
       fm->lead.px = ax; fm->lead.py = ay; fm->lead.facing = fa;
-      fm->lead.plane = CtSceneMem7E(fm->f.vm)[0x0155] & 3;               // the snapshot's own $0155, not the tile's `zb & 3`
+      fm->lead.plane = CtSceneMem7E(fm->f.vm)[FR_LEAD_PLANE] & 3;               // the snapshot's own $0155, not the tile's `zb & 3`
       fprintf(stderr, "[debug] F9: loaded ct_debug.state (VM only) -> (%d,%d)\n", ax, ay);
     } else fieldF9None();
   }
@@ -724,7 +724,7 @@ void fieldSelftestEnd(FieldMain* fm, const CtFrameWindows* fw) {
     for (int y = 0; fw->bgOn && y < CAMH; y++) if (fw->bgL[y] <= fw->bgR[y]) { if (t < 0) t = y; b = y;
       if (fw->bgR[y] - fw->bgL[y] > wr - wl) { wl = fw->bgL[y]; wr = fw->bgR[y]; } }
     printf("selftest: iris on=%d state=%d $013A-$013D=%02X %02X %02X %02X rows %d..%d widest %d..%d\n", fw->bgOn,
-           iw ? iw[FR_WINDOW_FX_STATE] : -1, iw ? iw[FR_IRIS_CENTER_X] : 0, iw ? iw[FR_IRIS_CENTER_Y] : 0, iw ? iw[0x013C] : 0, iw ? iw[FR_IRIS_TARGET_RADIUS] : 0, t, b, wl, wr);
+           iw ? iw[FR_WINDOW_FX_STATE] : -1, iw ? iw[FR_IRIS_CENTER_X] : 0, iw ? iw[FR_IRIS_CENTER_Y] : 0, iw ? iw[FR_IRIS_RADIUS] : 0, iw ? iw[FR_IRIS_TARGET_RADIUS] : 0, t, b, wl, wr);
   }
   // `textbox=` reports what is on screen, so a dismissed box still parking the VM through its close
   // ramp (CtSceneAdvance) reads 0 here, the same adjustment the render path makes.
@@ -737,7 +737,7 @@ void fieldSelftestEnd(FieldMain* fm, const CtFrameWindows* fw) {
   // fallback without a scene).
   int tf0, bf0; footPrio(&fm->f.C, (int)fm->lead.px, (int)fm->lead.py, &tf0, &bf0);
   if (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) { const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
-    tf0 = (w7[FV_OBJ_PRIO + fm->pObj * 2] & 0x30) == 0x30; bf0 = (w7[FV_OBJ_PRIO + 1 + fm->pObj * 2] & 0x30) == 0x30; }
+    tf0 = (w7[FV_OBJ_PRIO + fm->pObj * 2] & 0x30) == 0x30; bf0 = (w7[FV_OBJ_PRIO_BOTTOM + fm->pObj * 2] & 0x30) == 0x30; }
   // CT_SOLIDLIVE: is the object-solid path still reached? --sweepsolid grades the decision;
   // this pins that the engine gets there at all (see the liveness note in ct_vm.c).
   if (fm->f.vm && getenv("CT_SOLIDLIVE")) { int g = 0, d = 0, n = CtSceneSolidLive(&g, &d);
@@ -749,7 +749,7 @@ void fieldSelftestEnd(FieldMain* fm, const CtFrameWindows* fw) {
   // The lead's anim state at capture: the tile-mode side-channel $1D34 that C0/9E84's first arm
   // reads (bit 2 = ladder, C0/9BDD), the $1680 mode it chose, and the assembly frame that reached
   // the compositor, so the ladder climb ($1D34=04 -> mode $1B -> frames 68-6B) is gradable headlessly.
-  { int po_ = fm->f.vm ? CtScenePlayerObj(fm->f.vm) : -1; int f16 = (po_ >= 0) ? CtSceneMem7E(fm->f.vm)[0x1600 + po_ * 2] : -1;
+  { int po_ = fm->f.vm ? CtScenePlayerObj(fm->f.vm) : -1; int f16 = (po_ >= 0) ? CtSceneMem7E(fm->f.vm)[FV_OBJ_FACING + po_ * 2] : -1;
     printf("selftest: playeranim $1D34=%02X mode=%02X af=%d lead$1600=%02X\n", g_collRam[FV_LEAD_SHAPE], fm->pose.mode, fm->pose.last, f16 & 0xFF); }
     // The party, read back: each follower's position/facing and the velocity ring's head + cursors
     // ($01AB/$01AC/$01AD), which a whole-frame hash names neither of (party_follower_ring.md; op 0xDA's
@@ -773,7 +773,7 @@ void fieldSelftestEnd(FieldMain* fm, const CtFrameWindows* fw) {
     int nobj = atoi(getenv("CT_OBJDUMP")); if (nobj <= 0 || nobj > 64) nobj = 8;
     printf("objs:");
     for (int k = 0; k < nobj; k++)
-      printf(" %d=f%d(%d,%d)", k, s7[FV_OBJ_FACING + k * 2], s7[0x1801 + k * 2], s7[0x1881 + k * 2]);
+      printf(" %d=f%d(%d,%d)", k, s7[FV_OBJ_FACING + k * 2], s7[FV_OBJ_TILE_X + k * 2], s7[FV_OBJ_TILE_Y + k * 2]);
     printf("  slots=%02X/%02X/%02X\n", s7[FV_PARTY_LEAD], s7[FV_PARTY_MEMBER2], s7[FV_PARTY_MEMBER3]);
   }
   costSig("end", fm->frameNo, 0);                    // (CT_COSTSIG: the run's last state, for a drive with no load)
@@ -794,7 +794,7 @@ void fieldSelftestEnd(FieldMain* fm, const CtFrameWindows* fw) {
            s7[MR_RESERVE_CHAR_ID], s7[MR_RESERVE_CHAR_ID + 1], s7[MR_RESERVE_CHAR_ID + 2], s7[MR_RESERVE_CHAR_ID + 3], s7[MR_RESERVE_CHAR_ID + 4], s7[MR_RESERVE_CHAR_ID + 5]);
     for (int q = 0; q < 3; q++) {
       int pid = s7[BR_PARTY_CHAR_ID + q]; if (pid & 0x80) continue;
-      const uint8_t* sh = s7 + 0x2600 + (size_t)(pid & 7) * 0x50;
+      const uint8_t* sh = s7 + BR_CHAR_SHEET + (size_t)(pid & 7) * 0x50;
       printf(" %d:%d/%d,%d/%d", pid & 7, sh[3] | (sh[4] << 8), sh[0x3F] | (sh[0x40] << 8),
              sh[7] | (sh[8] << 8), sh[9] | (sh[10] << 8));
     }

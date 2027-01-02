@@ -41,6 +41,7 @@
 #include "battle_ram.h"
 #include "menu_ram.h"
 #include "world_ram.h"
+#include "field_vm.h"
 #include "title_figs.h"
 #include "obj_limits.h"
 
@@ -330,7 +331,7 @@ int fieldModeWipeCall(int argc, char** argv, int i) {
   { const char* rp = getenv("CT_ROM"); if (!rp) rp = CT_ROM_FILE; if (!CtBattleRom(0)) CtBattleLoadRom(rp); }
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   int r = CtWipeRoutine(rom, rl, wr, CT_WIPE_FIELD_X, CT_WIPE_FIELD_DB);
-  printf("wipecall: -> r=%d $0351=%02X $0386=%02X\n", r, wr[0x0351], wr[FR_C3_SEED]);
+  printf("wipecall: -> r=%d $0351=%02X $0386=%02X\n", r, wr[FV_WIPE_STEP], wr[FR_C3_SEED]);
   FILE* of = fopen(op, "wb"); if (of) { fwrite(wr, 1, sizeof wr, of); fclose(of); }
   return r ? 1 : 0;
 }
@@ -348,7 +349,7 @@ int fieldModeOwWinCall(int argc, char** argv, int i) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   int r = CtOwWindowObject(rom, rl, wr, tg);
   printf("owwincall: $%06X -> r=%d $0351=%02X $0386=%02X $8A25=%02X%02X $8A27=%02X%02X\n", tg, r,
-         wr[0x0351], wr[FR_C3_SEED], wr[WR_HDMA_TABLE2_PTRS + 1], wr[WR_HDMA_TABLE2_PTRS], wr[WR_HDMA_TABLE2_PTRS + 3], wr[WR_HDMA_TABLE2_PTRS + 2]);
+         wr[FV_WIPE_STEP], wr[FR_C3_SEED], wr[WR_HDMA_TABLE2_PTRS + 1], wr[WR_HDMA_TABLE2_PTRS], wr[WR_HDMA_TABLE2_PTRS + 3], wr[WR_HDMA_TABLE2_PTRS + 2]);
   FILE* of = fopen(op, "wb"); if (of) { fwrite(wr, 1, sizeof wr, of); fclose(of); }
   return r ? 1 : 0;
 }
@@ -574,7 +575,7 @@ int fieldModeEquipTest(int argc, char** argv, int i) {
     if (rd < 0x10000) { printf("equiptest: FAIL (cannot read %s)\n", wp); free(w); return 2; }
     files++;
     for (int cid = 0; cid < 7; cid++) {
-      const uint8_t* sh = w + 0x2600 + (size_t)cid * 0x50;
+      const uint8_t* sh = w + BR_CHAR_SHEET + (size_t)cid * 0x50;
       // Only sheets the game has actually initialised: a level of 0 means the character has never
       // existed in this capture, and its derived block is whatever the RAM happened to hold.
       if (!sh[0x12]) continue;

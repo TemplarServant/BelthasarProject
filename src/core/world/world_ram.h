@@ -53,6 +53,7 @@ enum {
   WR_EPOCH_X                  = 0x0290,   // the Epoch's map X in pixels (word): its step writes it (C2/4675), the boarding box C2:3254 and the Omen's test C2:4946 sit on it
   WR_EPOCH_Y                  = 0x0292,   // the Epoch's map Y in pixels (word), with EPOCH_X (C2/4675; riding, the lead's place is $0290 / $0292, C2/346D)
   WR_EPOCH_FLAGS              = 0x0294,   // the Epoch's record byte: bits 0-1 members aboard (C2/3AB1 INC, C2/34C8 DEC), 2 the time-gauge script's flag, 3 over the Black Omen (C2/4A0A), 4 in the time gauge (the BG3 animators and the banner skip), 5 wings, 6 riding, 7 present (C2/30EF)
+  WR_RECORD_0299              = 0x0299,   // a third record byte of the same shape between those two: saving is refused while its bit 6 is set, as in the Epoch or on a Dactyl (C2/CEDC); nothing found stores it
   WR_DACTYL_X                 = 0x029A,   // the Dactyl's map X in pixels (word): its step writes it (C2/4FCA), the boarding box is tested on it (C2/3168), the lead rides at it (C2/347B)
   WR_DACTYL_Y                 = 0x029C,   // ...and its map Y (word; C2/4FD0, C2/316D, C2/3481)
   WR_DACTYL_FLAGS             = 0x029E,   // vehicle B's record byte (the Dactyls, loc 1F3): bits 0-1 members aboard (C2/34E8 DEC), 5 landing, 6 riding (C2/500D TRB), 7 present (C2/3159)
@@ -97,6 +98,8 @@ enum {
   WR_PARTY_ID_COPY_SEAT2      = 0x1BA5,   // the third byte of the overworld's own copy of the party ids $1BA3..$1BA5 = $7E2980..$2982 (C2/786F, `STA $7E1BA5` C2/7883); the attract's walkers' scripts read $1BA4/$1BA5 to pick a member's route. NOTE for the merge: it is ($1BA3's name) + 2 -- $1BA3/$1BA4 are in range 1
   WR_STORYLINE                = 0x1BA6,   // the overworld's copy of the storyline byte $7F:0000 (C2/26E8 `LDA $7F0000 / STA $1BA6` at the world load): D2 spawns the story's boarding (C2/311F CMP #D2), D3 the first flight (C2/4461), < 36 hides world 2's era label (C2/6982), >= CC picks the gauge's era table C2:6CA5 (C2/745A)
   WR_STORY_FLAGS              = 0x1BA7,   // [i] the overworld's 16-byte copy of the story flags $7F:01F0..01FF at $1BA7..$1BB6: MVN in at the world load (C2/26D6-26E5), back out by C2/26F0; the world scripts test them (ops 26/27), C2/1694 holds BG3's scroll on +0 bit 4 / +3 bit 5 / +8 bit 1
+  WR_STORY_01F1               = 0x1BA8,   // ...its copy of story byte $7F:01F1: bit 7 Fiona's forest stands again (scene 09E), which changes what colours 1000 A.D. loads
+  WR_STORY_01F3               = 0x1BAA,   // ...of story byte $7F:01F3
   WR_GAUGE_ERA                = 0x1BB7,   // the time gauge's era 0..6 the needle rests on: the controller's +22 stored at its boot (C2/6B58) and at each turn's end (C2/6C7C); a marker is drawn only while its own +22 equals it (C2/7183, C2/71B0)
   WR_GAUGE_VERTEX             = 0x1BB8,   // [2 * vertex] the gauge needle's three turned vertices $1BB8..$1BBD, x then y a vertex: written through $2181 = 1BB8 by C2/6D3A-6DB1, read by the edge build (C2/6DC2 `LDA $1BB8,X`, C2/6DD2 the first again to close the triangle)
   WR_GAUGE_EDGE_ACTIVE        = 0x1BC4,   // [2 * edge] the needle's edge is on the line being rasterized: STZ at the edge's build (C2/6E27), INC on the line its top is reached (C2/6ECF), STZ when its lines run out (C2/6EFE); read C2/6EE1

@@ -85,6 +85,7 @@
 #include "battle_ram.h"
 #include "battle_fxwide.h"
 #include "menu_ram.h"
+#include "bank7f_ram.h"
 #include "treasure.h"
 #include "game_frame.h"
 
@@ -302,14 +303,14 @@ void fieldAnimTickFrame(FieldMain* fm) {
     // every tick ($FF = "no frame yet"); the host ticker (animTickActor, a model of C0/C98A/CA0F) is the fallback without
     // the ROM image. Class 3 ($1201,X & 3 = 3) never goes through the drain: it shows frame 0, which C0/E12A staged when
     // op 0x83 loaded it (C0/47DC), also under the $FF the latch C0/A88D writes later (A902). anim_drain_cad9.md.
-    if (CtSceneFrameLegsOn() && i != fm->pObj && (CtSceneMem7E(fm->f.vm)[0x1201 + i * 2] & 3) == 3) { fm->figs.pose[i] = 0; continue; }
+    if (CtSceneFrameLegsOn() && i != fm->pObj && (CtSceneMem7E(fm->f.vm)[FV_OBJ_CLASS + i * 2] & 3) == 3) { fm->figs.pose[i] = 0; continue; }
     // THE DRAW GATE: the draw pass draws an object on C0/B701's carry alone (C0/B309 `JSR C0/B701 / BCC -> draw / RTS`).
     // After the tick's draw pass (obj_draw.c CtAnimDrawPass) `$1B00,X` bit 7 is "on the screen": the latch C0/A88D zeroes the
     // counter (A8FD) and every drawing arm leaves bit 7 set. `$0F01,X` is the drain's own byte: the host writes nothing
     // there. anim_drain_cad9.md.
-    if (CtSceneFrameLegsOn() && i != fm->pObj && !(CtSceneMem7E(fm->f.vm)[0x1B00 + i * 2] & 0x80)) { fm->figs.pose[i] = -1; continue; }   // (THE DRAW GATE)
+    if (CtSceneFrameLegsOn() && i != fm->pObj && !(CtSceneMem7E(fm->f.vm)[MR_FIELD_OBJ_STAGED_PASSES + i * 2] & 0x80)) { fm->figs.pose[i] = -1; continue; }   // (THE DRAW GATE)
     if (CtSceneFrameLegsOn() && i != fm->pObj) {
-      uint8_t f01 = CtSceneMem7E(fm->f.vm)[0x0F01 + i * 2];
+      uint8_t f01 = CtSceneMem7E(fm->f.vm)[FV_OBJ_FRAME + i * 2];
       if (f01 == 0xFF && CtAnimShownFrame(i) != 0xFF) { fm->figs.pose[i] = CtAnimShownFrame(i); continue; }   // the template on the screen
       if (f01 != 0xFF) {
         // A sprite staged over several drain visits shows its new frame when the LAST one writes the template and
@@ -317,9 +318,9 @@ void fieldAnimTickFrame(FieldMain* fm) {
         // finishes in pass 2 (C0/D30D); class 2 commits in p0 and finishes in p2 (`$1B00,X` 1, 2 on the way). Until
         // then the picture is the template's frame (obj_anim.c CtAnimShownFrame). `$1780,X` = 3 is class 1's one-visit arm.
         const uint8_t* am7 = CtSceneMem7E(fm->f.vm);
-        int acls = am7[0x1201 + i * 2] & 3, apass = am7[0x1B00 + i * 2] & 0x7F;
+        int acls = am7[FV_OBJ_CLASS + i * 2] & 3, apass = am7[MR_FIELD_OBJ_STAGED_PASSES + i * 2] & 0x7F;
         uint8_t ashown = CtAnimShownFrame(i);
-        if (ashown != 0xFF && am7[0x1780 + i * 2] != 3 &&
+        if (ashown != 0xFF && am7[FV_OBJ_ANIM_PLAY + i * 2] != 3 &&
             ((acls == 1 && apass == 1) || (acls == 2 && (apass == 1 || apass == 2)))) f01 = ashown;   // (THE TEMPLATE'S FRAME)
         fm->figs.pose[i] = f01; continue;
       }
@@ -334,7 +335,7 @@ void fieldAnimTickFrame(FieldMain* fm) {
     // $0F01,X mirror: the ROM's render pipeline writes each object's current OAM assembly frame
     // to $0F01,X every frame; the battle staging (C0/0557 +4 'prio') reads it. Maintain it in the
     // $7E image so the consumer reads the live pose as the ROM does.
-    if (i != fm->pObj && !CtSceneFrameLegsOn()) CtSceneMem7E(fm->f.vm)[0x0F01 + i * 2] = (uint8_t)fm->figs.pose[i];   // (NOT UNDER THE LEGS)
+    if (i != fm->pObj && !CtSceneFrameLegsOn()) CtSceneMem7E(fm->f.vm)[FV_OBJ_FRAME + i * 2] = (uint8_t)fm->figs.pose[i];   // (NOT UNDER THE LEGS)
   }
 }
 
@@ -345,7 +346,7 @@ void fieldFrameLegsFrame(FieldMain* fm) {
     int dkey[64], ok = 1, pos = 0;
     for (int i = 0; i < 64; i++) dkey[i] = 1;          // 1 = not in the list (every list key is <= 0)
     for (int Y = 0x7E; Y >= 0 && ok; Y -= 2)           // B2A5 LDY #007E ... B2C0 DEY / DEY / BPL
-      for (int o = m7[0x0E00 + Y], g = 0; !(o & 0x80); o = m7[0x0E81 + o]) {   // B2A8 / B2B4 LDA $0E81,X
+      for (int o = m7[FV_DRAW_BUCKET_HEAD + Y], g = 0; !(o & 0x80); o = m7[FV_OBJ_DRAW_NEXT + o]) {   // B2A8 / B2B4 LDA $0E81,X
         if ((o & 1) || o / 2 >= 64 || dkey[o / 2] != 1 || ++g > 64) { ok = 0; break; }
         dkey[o / 2] = -(pos++);                        // walked first = front = drawn last
       }
@@ -360,8 +361,8 @@ void fieldFrameLegsFrame(FieldMain* fm) {
         if (o < 0 || o >= 64 || dkey[o] == 1) {
           if (dbg.drawListDbg)
             fprintf(stderr, "[drawlist] f%d loc=%03X obj%d (lead %d) is not in $0E00's list: not drawn ($0E01=%02X $0F00=%02X $1100=%02X)\n",
-                    fm->frameNo, m7[MR_FIELD_LOCATION] | (m7[MR_FIELD_LOCATION + 1] << 8), o, fm->pObj, o >= 0 && o < 64 ? m7[0x0E01 + o * 2] : 0,
-                    o >= 0 && o < 64 ? m7[0x0F00 + o * 2] : 0, o >= 0 && o < 64 ? m7[FV_OBJ_STATE + o * 2] : 0);
+                    fm->frameNo, m7[MR_FIELD_LOCATION] | (m7[MR_FIELD_LOCATION + 1] << 8), o, fm->pObj, o >= 0 && o < 64 ? m7[FV_OBJ_DRAW_UNLINKED + o * 2] : 0,
+                    o >= 0 && o < 64 ? m7[FV_OBJ_ACTIVE + o * 2] : 0, o >= 0 && o < 64 ? m7[FV_OBJ_STATE + o * 2] : 0);
           if (fm->figs.occluder[k]) fm->figs.occluders--;
           continue;
         }
@@ -610,8 +611,8 @@ void fieldLoaderFrame(FieldMain* fm) {
       // C2/832F; the shell never opens.
       uint8_t* w = CtWramSys(fieldWram());
       { int ly = w[FV_PARTY_LEAD] | (w[FV_PARTY_LEAD + 1] << 8);         // C0/0CED JSR C0/011B first, as on every C8 arm: the lead's
-        if (ly & 0x80) { w[MR_FIELD_LEAD_TILE_X] = w[(0x1801 + ly) & 0xFFFF]; w[MR_FIELD_LEAD_TILE_Y] = w[(0x1881 + ly) & 0xFFFF];   // tile and
-                         w[MR_FIELD_LEAD_FACING] = w[(0x1600 + ly) & 0xFFFF]; }                                     // facing,
+        if (ly & 0x80) { w[MR_FIELD_LEAD_TILE_X] = w[(FV_OBJ_TILE_X + ly) & 0xFFFF]; w[MR_FIELD_LEAD_TILE_Y] = w[(FV_OBJ_TILE_Y + ly) & 0xFFFF];   // tile and
+                         w[MR_FIELD_LEAD_FACING] = w[(FV_OBJ_FACING + ly) & 0xFFFF]; }                                     // facing,
         else { w[MR_FIELD_LEAD_TILE_X] = (uint8_t)((int)fm->lead.px >> 4); w[MR_FIELD_LEAD_TILE_Y] = (uint8_t)((int)fm->lead.py >> 4); w[MR_FIELD_LEAD_FACING] = (uint8_t)fm->lead.facing; } }
       CtMenuNewGameWipe(w, ctCharBase, (long)sizeof ctCharBase);
       w[0x10000 + 0x61] = 1;
@@ -631,16 +632,16 @@ void fieldBg3PlaneFill(FieldMain* fm) {
     int mt = 0, st = 0, me = 0;
     CtFieldSceneScreenLayers(fm->f.sd, &mt, &st, &me);
     const uint8_t* s7p = CtSceneMem7E(fm->f.vm);
-    mt = CtVmHdmaAhead(s7p, 0x1520); st = CtVmHdmaAhead(s7p, 0x1521);   // TM / TS as channel 4 ships them (FD/C1AD), not the map's flags
+    mt = CtVmHdmaAhead(s7p, B7_FIELD_HDMA_TM); st = CtVmHdmaAhead(s7p, B7_FIELD_HDMA_TS);   // TM / TS as channel 4 ships them (FD/C1AD), not the map's flags
     if (mt & 0x04) {
       int o2x, o2y, o3x, o3y; CtSceneLayerOffsets(fm->f.vm, &o2x, &o2y, &o3x, &o3y);
       CtFrameCaption* cap = &g_frame.caption;
       cap->on = 1; cap->hofs = fm->view.camX + o3x; cap->vofs = fm->view.camY + o3y;            // (camy already carries the +1 line)
-      cap->bg3sc = (uint8_t)CtVmHdmaAhead(s7p, 0x14F2);                                 // BG3SC as channel 0 ships it (FD/C13F)
+      cap->bg3sc = (uint8_t)CtVmHdmaAhead(s7p, B7_FIELD_HDMA_BG3SC);                                 // BG3SC as channel 0 ships it (FD/C13F)
       fm->mot->bg3X = cap->hofs; fm->mot->bg3Y = cap->vofs;
       if (getenv("CT_CAPTIONTRACE"))
         printf("caption: f%d plane BG3SC %02X TM %02X scroll (%d,%d) cam (%d,%d) word@7000+0E*32+0B %04X cgram13 %02X%02X\n",
-               fm->frameNo, s7p[0x114F2], mt, cap->hofs, cap->vofs, fm->view.camX, fm->view.camY, g_fieldVram[0x7000 + 0x0E * 32 + 0x0B],
+               fm->frameNo, s7p[B7_IMAGE(B7_FIELD_HDMA_BG3SC)], mt, cap->hofs, cap->vofs, fm->view.camX, fm->view.camY, g_fieldVram[0x7000 + 0x0E * 32 + 0x0B],
                g_frame.palette.cgram[13] >> 8, g_frame.palette.cgram[13] & 0xFF);
       static int mathSaid = 0;
       const uint8_t* wr = CtWramSys(fieldWram());                              // (under a colour window it is: fieldColWindowApply)

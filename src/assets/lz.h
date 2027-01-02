@@ -6,6 +6,16 @@
 #include <stdint.h>
 #include <stddef.h>
 
+// Where the loads below lay a location's map, offsets in the 128 KB ($7E:0000 at 0).
+#define CT_LZ_MAP_IMAGE    0xB500
+#define CT_LZ_BG1_CELLS    0x3000
+#define CT_LZ_BG2_CELLS    0x3040
+#define CT_LZ_BG3_CELLS    0x3080
+#define CT_LZ_PROP0        0x30C0
+#define CT_LZ_PROP1        0x7000
+#define CT_LZ_PROP2        0x7040
+#define CT_LZ_BG3_TILESET  0x15080
+
 // Decompress the block whose 2-byte little-endian size header is at file offset
 // `start` in `data`. Writes the decompressed stream to `out` and returns its
 // length in bytes. `out` must be large enough for the decompressed data.
