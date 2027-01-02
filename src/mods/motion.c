@@ -637,7 +637,8 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
   if (glide) arenaDraw(cur, w, k, layers, depth, out);
   if (hd) {
     MotPut to = { out, depth, W, H, cur->bright, sx, sy };
-    // (a replaced figure's, and the ROM's sprites that move with it: a fight's sparks over a combatant are its own, in front)
-    for (int e = hd->n - 1; e >= 0; e--) if (hd->s[e].hd || CtHdTakes(hd, hd->s[e].tag)) CtHdEach(hd, &hd->s[e], k, motPut, &to);
+    // (a replaced figure's, and the ROM's sprites that move with it: a fight's sparks over a combatant are its own, in front; and the sprites
+    // on a figure's box under an effect in the pack's art, whose points the frame without the figures has not)
+    for (int e = hd->n - 1; e >= 0; e--) if (hd->s[e].hd || CtHdTakes(hd, hd->s[e].tag) || (hd->s[e].lit && hd->s[e].tag >= CT_MOT_SPR)) CtHdEach(hd, &hd->s[e], k, motPut, &to);
   }
 }

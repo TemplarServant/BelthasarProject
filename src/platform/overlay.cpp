@@ -175,8 +175,8 @@ static void artPackRows(CtSettings* s) {
   }
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("A mod: pictures, songs, sound effects and words from a folder in \"packs\", next to ct_settings.ini, in place of the game's own.\n"
-                      "The characters and the scenery, in the field and in fights, and the techs' sprites, at up to 4x the original\n"
-                      "resolution. What the pack does not have stays as it is. Pick a pack again to read files you have\n"
+                      "The characters and the scenery, in the field and in fights, and the techs' sprites and backgrounds,\n"
+                      "at up to 4x the original resolution. What the pack does not have stays as it is. Pick a pack again to read files you have\n"
                       "changed. The internal resolution is at least the pack's. A song or an effect of the pack plays where the game plays the one of its number;\n"
                       "the fades and the pauses stay the game's. With effects of its own, the pack also keeps the music whole\n"
                       "while they play. Its words stand in the dialogue, the menus, the fights and the maps, typed in the time the\n"

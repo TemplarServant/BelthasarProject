@@ -542,7 +542,7 @@ static void fightCombatants(const FightPaint* p) {
   // (THE LINE LIMITS: the entries' list, plot's note)
   if (fm->fight.phase && g_fw == CAMW) CtFramePiecesLimits(&figs->pieces);
   if (fm->figs.hd) {
-    const BattleHdArena ar = { s_arena, s_cov, s_level, &P->host, p->fx, fm->view.raise, s_raiseTop,
+    const BattleHdArena ar = { s_arena, s_cov, s_level, &P->host, p->fx, &g_frame.fight, p->fx ? fieldMapHdEffectArt(fm) : NULL, fm->view.raise, s_raiseTop,
                                p->wide, p->wideW, p->wideX, g_bwW && g_bwX != g_bwXc, g_bwBand };
     battleHdFrame(fm->figs.hd, &figs->pieces, figs->under, bFo, &fm->assets, &ar);
   }

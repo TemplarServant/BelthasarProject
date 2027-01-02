@@ -24,8 +24,9 @@
 
 // The unit's own pixels / the ones it leaves clear / none / the art pack's.
 typedef enum { CT_HD_SAME = 1, CT_HD_INVERTED, CT_HD_CLEAR, CT_HD_PACK } CtHdSource;
-// CtHdSprite.vis: the pixel does not show; it shows; a map layer wins it, and shows instead; it shows mixed with the sub screen.
-enum { CT_HDV_NONE, CT_HDV_SHOWS, CT_HDV_HOLE, CT_HDV_MIXED };
+// CtHdSprite.vis: the pixel does not show; it shows; a map layer wins it, and shows instead; it shows mixed with the sub screen; each of its
+// points has its own (CtHdFrame.points).
+enum { CT_HDV_NONE, CT_HDV_SHOWS, CT_HDV_HOLE, CT_HDV_MIXED, CT_HDV_POINTS };
 // CtHdFrame.cover, bits 0-2: BG1 / BG2's priority tiles; BG3's; what covers every sprite (a caption, the backdrop where a
 // window took BG3 off). A sprite shows over it from that priority up. Bit 3: priority tiles lie under BG3's there too.
 enum { CT_HDC_FG = 3, CT_HDC_BG3 = 4, CT_HDC_TOP = 5, CT_HDC_LEVEL = 7, CT_HDC_FG_UNDER = 8 };
@@ -45,12 +46,16 @@ typedef struct CtHdSprite {
   int16_t x, y;                            // where its first pixel is on the picture
   uint8_t prio, hd;                        // its OBJ priority; it is a replaced figure's
   uint8_t tag;                             // its owner in the picture's record (motion.h)
+  uint8_t lit;                             // (CtHdWithout: points of one of its pixels in a replaced figure's box differ)
   uint8_t palOf;                           // its OBJ palette, 0-7 (0xFF: the sheet's own colours)
   const uint8_t* pal;                      // ...its colours
   CtHdPiece piece;                         // a replaced figure's art
   uint8_t px[256];                         // the ROM's pixels as they stand on the screen (a test source's: its art)
   uint8_t vis[256], low[256];              // (low: motion.h, CtMotFrame.spx's)
 } CtHdSprite;
+// A sprite's pixel under a fight's effect in the pack's art: the number of each of the art's points there (two bits, row k and column i at
+// 2 * (k * 4 + i)), and by that number what it shows as and its math.
+typedef struct CtHdPoints { uint32_t num; uint8_t vis[4]; CtFrameMix mix[4]; } CtHdPoints;
 enum { CT_HD_PIXELS = CT_MOT_W * CT_MOT_H };
 typedef struct CtHdFrame {
   CtHdSource source;
@@ -68,6 +73,7 @@ typedef struct CtHdFrame {
   const struct CtMapHdPic* map;            // the scenery's other art on the same picture (maphd.h), or NULL
   CtHdMix mix;
   CtFrameMix (*math)[256];                 // a fight: the math per sprite and pixel instead, where vis is CT_HDV_MIXED (NULL: `mix`)
+  const CtHdPoints (*points)[256]; int pointsN;   // ...per sprite and pixel, where vis is CT_HDV_POINTS: pointsN each way
   uint8_t own[CT_HD_PIXELS], world[CT_HD_PIXELS];   // what each pixel of `under` moves with (motion.h)
   uint8_t of[CT_MOT_MAXSPR];               // by draw index: the sprite is a replaced figure's
   int mixed;                               // art is mixed into the main screen's pixels
@@ -89,6 +95,8 @@ int CtHdOpaque(const CtHdSprite* s, int i);                // does its art draw 
 // The replaced figures over the frame's enlarged picture `out` (RGB, k times its size), at its brightness (0-15). `own`, `world`:
 // what each of its pixels moves with (CtMotFrame.own, .world). A pixel an overlay owns stays.
 void CtHdDraw(CtHdFrame* h, const uint8_t* own, const uint8_t* world, int bright, int k, uint8_t* out);
+// Which pixels it draws again with every sprite on them, if no overlay owns them: `in`, W x H, column 0 and row 0 of it at (x, y) of the picture. 0: none.
+int CtHdBoxes(const CtHdFrame* h, uint8_t* in, int W, int H, int x, int y);
 // The extra lines' part of `h`, made where it is asked for the first time (NULL: no memory).
 CtHdFrame* CtHdExtra(CtHdFrame* h, int below);
 

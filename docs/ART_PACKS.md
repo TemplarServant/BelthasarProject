@@ -154,7 +154,8 @@ of `tech/obj/` is one such sheet: 128x16 pixels times the pack's scale.
 - **The colours are the effect's.** Keep the file indexed: the game reads only the *number* of each pixel, 0 to 15, and the effect
   gives it a colour, which often changes as it runs. The same sheet may be a yellow fire in one tech and a blue one in another.
   The file has the colours of the first that loads it, to see what you are doing, and grey for a number that one does not set;
-  changing them changes nothing. Number 0 is clear, and no pixel is part transparent. Another kind of PNG is refused, by name and reason.
+  changing them changes nothing. **Beware of an editor that renumbers**: saving with the palette "optimised", reduced or sorted keeps the picture as you see it and gives its
+  pixels other numbers, so the game shows other colours. Turn that off; `--art-check` tells of sheets that look so. Number 0 is clear, and no pixel is part transparent. Another kind of PNG is refused, by name and reason.
 - **Draw inside the tiles.** The game places the tiles one by one, turned and mirrored, large pieces being two rows of two. A shape
   cannot grow past the tiles the effect shows, and two tiles side by side in the sheet are not always side by side on the screen.
 - **What stays the game's**: how the pieces move, for how long, and their colours; beams, circles and

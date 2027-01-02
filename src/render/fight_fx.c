@@ -511,26 +511,36 @@ int CtBattleFxViewLine(CtBattleFxLine* c, const CtFrameFight* F, const CtBattleH
   const CtFrameFightRegs* R = F->fx && line < CT_FIGHT_LINES ? btFxViewRegs(F, line) : NULL;
   return R && btFxLineOf(c, h, 256, 0, 0, line, R, 0);
 }
-int CtBattleFxSpritePoints(const CtBattleFxLine* c, int x, int cov, const uint8_t sprite[3], int prio, int pal, uint8_t* rgb) {
-  int step, row; const uint8_t* const p = btFxArtRow(c, x, &step, &row); uint8_t of[4][3], got[4] = { 0 };
-  if (!p) return 0;
-  for (int i = 0; i < c->art->n; i++, rgb += 3) {
-    const int v = p[i * step] & 3;
-    if (!got[v]) {
-      CtBattleFxAct a; CtFrameMix m; const int at = c->line * 256 + x;
-      got[v] = 1; memcpy(of[v], sprite, 3);
-      btFxAct(c, x, btFxLayerAt(cov), v, &a);
-      const uint8_t* const e = a.mark == 4 || a.mark == 5 ? gBattleFxAlone[a.mark - 4] : NULL;
-      if (a.mark == 1) got[v] = 2;                 // (BG3's own, on the arena: `rgb` has it)
-      else if (a.mark > 1 && fxMarkMix(a.mark, a.math, e ? e + (size_t)at * 4 : NULL, (cov & 3) != 0, pal != 0xFF || a.mark == 2, prio, &m)) ctFrameMixApply(&m, of[v], of[v]);
-      else if (pal != 0xFF && (!a.mark || a.mark > 5) && fxObjMix(c->h, &gBattleFxRow[c->line], x, x, v ? 4 * row + v : 0, c->line, pal, &m)) {
-        ctFrameMixApply(&m, of[v], of[v]);
-        if (!((of[v][0] ^ sprite[0]) >> 3 | (of[v][1] ^ sprite[1]) >> 3 | (of[v][2] ^ sprite[2]) >> 3)) memcpy(of[v], sprite, 3);
-      }
-    }
-    if (got[v] == 1) memcpy(rgb, of[v], 3);
+int CtBattleFxPointOf(CtBattleFxLine* c, int x, int cov, CtBattleFxPoint* o) {
+  const int n = c->art->n; int step, row = 0;
+  o->num = 0; o->used = 0;
+  for (c->artRow = 0; c->artRow < n; c->artRow++) {
+    const uint8_t* const p = btFxArtRow(c, x, &step, &row);
+    if (!p) return 0;
+    for (int i = 0; i < n; i++) { const int v = p[i * step] & 3; o->num |= (uint32_t)v << 2 * (c->artRow * 4 + i); o->used |= (uint8_t)(1 << v); }
   }
+  o->row = (uint8_t)row;
+  for (int v = 0; v < 4; v++) if (o->used >> v & 1) btFxAct(c, x, btFxLayerAt(cov), v, &o->act[v]);
   return 1;
+}
+int CtBattleFxPointMix(const CtBattleFxPoint* q, int v, int x, int y, int prio, int pal, const uint8_t* cov, const CtBattleHost* h, CtFrameMix* out) {
+  const CtBattleFxAct* const a = &q->act[v]; const int at = y * 256 + x;
+  if (a->mark == 1) return -1;
+  const uint8_t* const e = a->mark == 4 || a->mark == 5 ? gBattleFxAlone[a->mark - 4] : NULL;
+  if (a->mark && fxMarkMix(a->mark, a->math, e ? e + (size_t)at * 4 : NULL, (cov[at] & 3) != 0, pal != 0xFF || a->mark == 2, prio, out)) return 1;
+  return pal != 0xFF && (!a->mark || a->mark > 5) && fxObjMix(h, &gBattleFxRow[y], x, x, v ? 4 * q->row + v : 0, y, pal, out) ? 2 : 0;
+}
+void CtBattleFxSpritePoints(const CtBattleFxPoint* q, int n, int x, int y, const uint8_t* cov, const CtBattleHost* h, const uint8_t sprite[3], int prio, int pal, uint8_t* rgb, size_t stride) {
+  uint8_t of[4][3], own[4] = { 0 };
+  for (int v = 0; v < 4; v++) {
+    CtFrameMix m; const int mixed = q->used >> v & 1 ? CtBattleFxPointMix(q, v, x, y, prio, pal, cov, h, &m) : -1;
+    if (mixed < 0) { own[v] = 1; continue; }       // (BG3's own, on the arena: `rgb` has it)
+    memcpy(of[v], sprite, 3);
+    if (mixed) ctFrameMixApply(&m, of[v], of[v]);
+    if (mixed == 2 && !((of[v][0] ^ sprite[0]) >> 3 | (of[v][1] ^ sprite[1]) >> 3 | (of[v][2] ^ sprite[2]) >> 3)) memcpy(of[v], sprite, 3);
+  }
+  for (int k = 0; k < n; k++, rgb += stride)
+    for (int i = 0; i < n; i++) { const int v = q->num >> 2 * (k * 4 + i) & 3; if (!own[v]) memcpy(rgb + i * 3, of[v], 3); }
 }
 int CtBattleFxBothLine(CtBattleFxLine* view, CtBattleFxLine* sides, int W, const CtFrameFight* F, const CtBattleHost* h, int x0, int line) {
   if (line < 0 || line >= CT_FIGHT_LINES) return CtBattleFxBandLine(sides, W, F, h, x0, line) ? 2 : 0;

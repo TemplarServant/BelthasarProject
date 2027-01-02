@@ -35,6 +35,7 @@
 #include "arttech.h"
 #include "fx_sheets.h"
 #include "hdraster.h"
+#include "battle_fxmix.h"
 #include "game_frame.h"
 
 static CtMapHd s_hd[2];                       // (this frame's and the last one's, as g_motBuf)
@@ -75,6 +76,7 @@ void fieldMapHdEffect(const CtBattleHost* h, int fx) {
   const int probe = s_fxArt && hd->ref;
   CtBattleFxArtRef(probe ? s_fxArt : NULL, probe ? hd->phaseX % s_bg.n : 0, probe ? hd->phaseY % s_bg.n : 0);
 }
+const CtBattleFxArt* fieldMapHdEffectArt(const FieldMain* fm) { return fm->mot->map || (fm->figs.hd && fm->figs.hd->ref) ? s_fxArt : NULL; }
 // The effect on a line of the picture, at row k of the pack's points from the i-th on (k < 0: the game's own art). `has`: takes the columns with art.
 static void fxDo(CtBattleFxLine* fx, uint8_t* rgb, const uint8_t* cov, int n, int i, int k, uint8_t* has) {
   fx->art = s_fxArt; fx->artOn = s_fxArt && k >= 0; fx->artI = i; fx->artRow = k; fx->artAt = s_fxArt ? has : NULL;
@@ -346,6 +348,8 @@ void fieldMapHdSprites(FieldMain* fm, const uint8_t* bare, const uint8_t* before
   CtMapHd* const h = fm->mot->map; int y; long on = 0;
   if (!h || !h->part[0].w || !s_fxArt) return;
   CtMapHdPic* const p = &h->part[0]; const int n = p->n, x0 = p->w > CAMW ? g_bwX : 0, up = fm->view.raise;
+  static uint8_t again[CAMW * CAMH];               // (CtHdDraw's: what it leaves is the screen's, the hand on a figure)
+  const int boxes = fm->figs.hd && CtHdBoxes(fm->figs.hd, again, CAMW, CAMH, x0, up);
   #pragma omp parallel for schedule(dynamic, 8) reduction(+: on)
   for (y = 0; y < CAMH - up; y++) {
     const uint8_t* const pal = objPal + (size_t)y * CAMW; const size_t row = (size_t)y * CAMW * 3; CtBattleFxLine c;
@@ -354,9 +358,11 @@ void fieldMapHdSprites(FieldMain* fm, const uint8_t* bare, const uint8_t* before
     for (int x = 0; x < CAMW; x++) {
       const size_t i = (size_t)y * CAMW + x, at = (size_t)(y + up) * p->w, q = at + x0 + x;
       if (pal[x] == 0xFF && !memcmp(bare + i * 3, before + i * 3, 3)) continue;   // (one with no palette of its own is told by its colour)
-      for (c.artRow = 0; c.artRow < n; c.artRow++)
-        if (!CtBattleFxSpritePoints(&c, x, cov[i], before + i * 3, objPrio[i] & 3, pal[x], p->hi + ((at * n + (size_t)c.artRow * p->w) + x0 + x) * n * 3)) break;
-      if (c.artRow) { p->has[q] = 2; memcpy(p->lo + q * 3, fb + i * 3, 3); on++; }
+      if (boxes && again[i] && !(fm->mot->own[i] == CT_MOT_FIXED && !fm->mot->world[i])) continue;
+      CtBattleFxPoint pt;
+      if (!CtBattleFxPointOf(&c, x, cov[i], &pt)) continue;
+      CtBattleFxSpritePoints(&pt, n, x, y, cov, &g_fightPic.host, before + i * 3, objPrio[i] & 3, pal[x], p->hi + (at * n + x0 + x) * n * 3, (size_t)p->w * n * 3);
+      p->has[q] = 2; memcpy(p->lo + q * 3, fb + i * 3, 3); on++;
     }
   }
   s_onSpr += on;

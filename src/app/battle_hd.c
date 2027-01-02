@@ -4,6 +4,9 @@
 // field serves here. The figure is replaced whole, or keeps the ROM's art: every cell has to show the unit its ids name (a corpse
 // that dissolves does not), and the math it stands under has to be one step (CtBattleFxSpriteMix).
 //
+// Under an effect whose background the pack has (arttech.h) a pixel has several points, and each sprite on it its math at each of them
+// (hdraster.h CtHdPoints).
+//
 // An effect's sprites have no figure: what a pack replaces there is the sheets their tiles come from (arttech.h), tile by tile.
 #include "battle_hd.h"
 #include "battle_pieces.h"
@@ -29,35 +32,78 @@ static int pieceShowsAt(const CtFramePieces* fp, int i, int under) {
     if (fp->e[k].kind == CT_PIECE_STAMP) return fp->e[k].prio;
   return fp->e[i].prio < 0 ? 2 : fp->e[i].prio;
 }
-// The sprite's colour math on its pixel i at (x, y) of the view, into `m`: 0 none, 1, or 2: two steps, which one cannot say.
-static int pieceMix(const BattleHdArena* ar, const CtHdSprite* s, int prio, int x, int y, CtFrameMix* m) {
-  const int p = y * CAMW + x, shows = s->prio >= ar->level[p] && !s_front[p];
+// The effect's points in the pack's art on each pixel the sprites touch (used 0: the game's art there), and then each sprite's.
+static CtBattleFxPoint* s_pt; static CtHdPoints (*s_points)[256];
+static int pointsMake(const BattleHdArena* ar, const CtFramePiece* res, int n) {
+  static uint8_t touched[CAMW * CAMH]; int y;
+  if (!ar->art) return 0;
+  if (!s_pt) s_pt = (CtBattleFxPoint*)malloc(CAMW * CAMH * sizeof *s_pt);
+  if (!s_points) s_points = (CtHdPoints (*)[256])malloc(CT_HD_SPRITES * sizeof *s_points);
+  if (!s_pt || !s_points) return 0;
+  memset(touched, 0, sizeof touched);
+  for (int j = 0; j < n; j++) {
+    const CtFramePiece* const q = &res[j];
+    for (int r = 0; r < q->size; r++) for (int c = 0; c < q->size; c++)
+      if ((unsigned)(q->x + c) < CAMW && (unsigned)(q->y + r) < CAMH) touched[(q->y + r) * CAMW + q->x + c] = 1;
+  }
+  #pragma omp parallel for schedule(dynamic, 8)
+  for (y = 0; y < CAMH; y++) {
+    CtBattleFxLine c; const int on = memchr(touched + y * CAMW, 1, CAMW) && CtBattleFxViewLine(&c, ar->lines, ar->host, y);
+    c.art = ar->art;
+    for (int x = 0; x < CAMW; x++) {
+      const int p = y * CAMW + x;
+      if (!on || !touched[p] || !CtBattleFxPointOf(&c, x, ar->cov[p], &s_pt[p])) s_pt[p].used = 0;
+    }
+  }
+  return 1;
+}
+// The effect's math on a sprite's pixel at (x, y) of the view: at a point of number v of `pt`, or (NULL) in the game's art. -1: it stands in front.
+static int fxMix(const BattleHdArena* ar, const CtBattleFxPoint* pt, int v, int x, int y, int prio, int pal, CtFrameMix* m) {
+  if (pt) return CtBattleFxPointMix(pt, v, x, y, prio, pal, ar->cov, ar->host, m);
+  return s_front[y * CAMW + x] ? -1 : CtBattleFxSpriteMix(x, y, prio, pal, ar->cov, ar->host, m);
+}
+// The sprite's colour math there into `m`: 0 none, 1, or 2: two steps, which one cannot say; -1: the effect stands in front of it.
+static int pieceMix(const BattleHdArena* ar, const CtHdSprite* s, int prio, int x, int y, const CtBattleFxPoint* pt, int v, CtFrameMix* m) {
+  const int p = y * CAMW + x, over = s->prio >= ar->level[p];
   if (prio >= 0 && g_objSubOn && prio < g_objSubMask[p] && prio >= g_objSubTop[p]) {   // the sub screen's (picture_shared.c plot)
-    CtFrameMix again;
-    if (!shows && !g_objSubBoth) return 0;
+    CtFrameMix again; const int fx = ar->fx ? fxMix(ar, pt, v, x, y, prio, 0, &again) : 0;
+    if (!g_objSubBoth && (!over || fx < 0)) return fx < 0 ? -1 : 0;
     const uint8_t* c = g_objSubRgb + p * 3;
     *m = (CtFrameMix){ (int8_t)(g_objSubSub ? -1 : 1), { (int8_t)(c[0] >> 3), (int8_t)(c[1] >> 3), (int8_t)(c[2] >> 3) }, (uint8_t)(g_objSubHalf != 0) };
-    return 1 + (ar->fx && !s_front[p] && CtBattleFxSpriteMix(x, y, prio, 0, ar->cov, ar->host, &again));
+    return fx < 0 ? -1 : 1 + (fx > 0);
   }
-  return ar->fx && shows && s->palOf != 0xFF ? CtBattleFxSpriteMix(x, y, prio < 0 ? 3 : prio, s->palOf, ar->cov, ar->host, m) : 0;
+  if (!ar->fx) return 0;
+  const int fx = fxMix(ar, pt, v, x, y, prio < 0 ? 3 : prio, s->palOf, m);
+  return fx < 0 ? -1 : over && s->palOf != 0xFF ? fx : 0;
 }
 // Where the sprite's pixels show were each of them opaque, and their math. 0: one of them has two steps.
-static int pieceMask(const BattleHdArena* ar, CtHdSprite* s, CtFrameMix math[256], int prio, int size) {
+static int pieceMask(const BattleHdArena* ar, CtHdSprite* s, CtFrameMix math[256], CtHdPoints* points, int prio, int size) {
   int one = 1;
   for (int i = 0; i < 256; i++) {
     const int c = i & 15, r = i >> 4, x = s->x + c, y = s->y + r;
     s->vis[i] = CT_HDV_NONE;
     if (r >= size || c >= size || (unsigned)x >= CAMW || (unsigned)y >= CAMH) continue;
     if (g_bCellKeep && !((g_bCellKeep[r] >> (c >> 3)) & 1)) continue;   // a sliver the line's limit dropped
-    const int k = pieceMix(ar, s, prio, x, y, &math[i]);
-    s->vis[i] = k ? CT_HDV_MIXED : CT_HDV_SHOWS;
-    one &= k < 2;
+    const CtBattleFxPoint* const pt = points ? &s_pt[y * CAMW + x] : NULL;
+    if (!pt || !pt->used) {
+      const int k = pieceMix(ar, s, prio, x, y, NULL, 0, &math[i]);
+      s->vis[i] = k > 0 ? CT_HDV_MIXED : CT_HDV_SHOWS;     // (in front of it: CtHdFrame.cover)
+      one &= k < 2;
+      continue;
+    }
+    CtHdPoints* const q = &points[i];
+    s->vis[i] = CT_HDV_POINTS; q->num = pt->num;
+    for (int v = 0; v < 4; v++) {
+      const int k = pt->used >> v & 1 ? pieceMix(ar, s, prio, x, y, pt, v, &q->mix[v]) : -1;
+      q->vis[v] = k < 0 ? CT_HDV_NONE : k ? CT_HDV_MIXED : CT_HDV_SHOWS;
+      one &= k < 2;
+    }
   }
   return one;
 }
 
 // The arena with no sprite, as the picture shows it, with what stands in front and what each pixel moves with.
-static void hdArena(CtHdFrame* h, const BattleHdArena* ar, const uint8_t* bare, int lowest) {
+static void hdArena(CtHdFrame* h, const BattleHdArena* ar, const uint8_t* bare, int lowest, int points) {
   const size_t row = (size_t)h->w * 3;
   if (ar->wide) memcpy(h->under, ar->wide, row * CAMH);
   memset(h->cover, 0, (size_t)h->w * CAMH); memset(h->own, CT_MOT_BG1, (size_t)h->w * CAMH); memset(h->world, 0, (size_t)h->w * CAMH);
@@ -67,7 +113,7 @@ static void hdArena(CtHdFrame* h, const BattleHdArena* ar, const uint8_t* bare, 
     memcpy(h->under + (size_t)at * 3, from < 0 ? ar->top + y * CAMW * 3 : bare + from * CAMW * 3, CAMW * 3);
     for (int x = 0; from >= 0 && x < CAMW; x++) {
       const int p = from * CAMW + x, level = s_front[p] ? CT_HDC_TOP : ar->level[p];
-      h->cover[at + x] = (uint8_t)level;
+      h->cover[at + x] = (uint8_t)(points && s_pt[p].used ? ar->level[p] : level);   // (each point says whether the effect is in front)
       if (level == CT_HDC_TOP) h->own[at + x] = CT_MOT_CAPF; else if (level > lowest) h->own[at + x] = CT_MOT_BG1F;
     }
   }
@@ -164,15 +210,17 @@ void battleHdFrame(CtHdFrame* h, CtFramePieces* fp, int under, const CtFrameObjs
   memcpy(bare, ar->rgb, sizeof bare); memset(s_front, 0, sizeof s_front);
   if (ar->fx) CtBattleFxNoSprites(bare, ar->cov, s_front);
   g_bCellSeq = 0;                                          // (the drawing's own walk, CtFramePiecesDraw: the slivers it drops)
+  for (int j = n - 1; j >= 0; j--) CtFramePieceResolve(&res[j], &fp->e[at[j]], fo);
+  const int points = pointsMake(ar, res, n);
+  h->points = points ? s_points : NULL; h->pointsN = points ? ar->art->n : 0;
   for (int j = n - 1; j >= 0; j--) {
     CtHdSprite* s = &h->s[j]; CtFramePiece* q = &res[j]; const CtFramePiece* p = &fp->e[at[j]];
-    CtFramePieceResolve(q, p, fo);
     s->x = q->x; s->y = q->y; s->hd = 0; s->tag = (uint8_t)q->owner; s->palOf = q->pal < 0 ? 0xFF : (uint8_t)q->pal;
     s->pal = p->src == CT_PIECE_SRC_OBJS && fo ? fo->pal[q->pal] : p->rgb[0];
     s->prio = (uint8_t)pieceShowsAt(fp, at[j], under); if (s->prio < lowest) lowest = s->prio;
     for (int i = 0; i < 256; i++) s->px[i] = (i >> 4) < q->size && (i & 15) < q->size ? q->px[i >> 4][i & 15] : 0;
     battleObjCellBegin(p->x, p->y, p->size);
-    one[j] = (uint8_t)pieceMask(ar, s, s_math[j], q->prio, q->size);
+    one[j] = (uint8_t)pieceMask(ar, s, s_math[j], points ? s_points[j] : NULL, q->prio, q->size);
     battleObjCellEnd();
   }
   g_bCellSeq = 0;
@@ -199,6 +247,6 @@ void battleHdFrame(CtHdFrame* h, CtFramePieces* fp, int under, const CtFrameObjs
   h->framesOn += h->on;
   if (!h->on || h->ref) return;
   h->live = 1;
-  hdArena(h, ar, bare, lowest);
+  hdArena(h, ar, bare, lowest, points);
   for (int j = 0; j < n; j++) { h->s[j].x = (int16_t)(h->s[j].x + ar->x); h->s[j].y = (int16_t)(h->s[j].y + ar->raise); }
 }

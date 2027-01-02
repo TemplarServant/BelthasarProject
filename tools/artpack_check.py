@@ -34,7 +34,8 @@ moving figure finer than the 256x224 one its `noise` is held to.)
 sheets of sprites it loads, found by the list the export writes (tech/list.txt): `unedited` at 4x and, on the game's own frames, `noise`
 at 2x, held to the same two truths as a figure. It says how many sprites took the pack's art and how many tiles had no known sheet.
 `techbg:<member>,<k>`, or `techbg:x<id>` for a combination (hexadecimal): the same with the eight sheets its background loads and no others, which the picture's own reference draws windows, scroll and colour
-math and all: over the sprites and under them, `@16:9` past the view too.
+math and all: over the sprites and under them, `@16:9` past the view too. `techall:`, written as `techbg:`: the sprites, the background and the
+party's figures in one pack, each of them over and under the others' art.
 `refusals`: files a pack may hold by mistake (damaged, another size, ...), each named with its reason by
 build/Belthasar.exe --art-check, the rest of the pack still good. Then the folder itself: files whose names the game never
 looks for, paint where the figure has no piece, a pack.ini as Windows' Notepad may save it and one that is no file, an
@@ -321,6 +322,16 @@ def tech_files():
         os.makedirs(os.path.join(c, 'tech', 'sprites'))
         open(os.path.join(c, 'tech', 'obj', 'notes.txt'), 'w').write('mine')
         say('names the game never looks for', port('--pack-check', c))
+        mixed = os.path.join(tmp, 'd')                        # (as an editor that sorts the palette leaves it: the colours the same, the numbers not)
+        export(mixed, '0-2', 1, '--art-export-tech')
+        export(mixed, 'bg/0', 1, '--art-export-tech')
+
+        def turned(path, n, w, h, px, pal):
+            last = 3 if os.path.basename(os.path.dirname(path)) == 'bg' else 15
+            if n != 1:
+                places(path, w, h, bytes(v and last + 1 - v for v in px), pal[:3] + b''.join(pal[v * 3:v * 3 + 3] for v in range(last, 0, -1)), rng)
+        repaint(mixed, turned)
+        say('the numbers reordered', port('--pack-check', mixed))
         os.remove(os.path.join(c, 'pack.ini'))
         os.makedirs(os.path.join(c, 'music'))
         say('songs, and no pack.ini', port('--pack-check', c))
@@ -430,24 +441,35 @@ def run(case, root):
 TECH_LAST, TECH_FIRST = 1500, 700                              # the fight's pictures, and the first with the tech
 
 
-def tech_pack(root, number, name, scale, draw, under):
-    """A pack of the sheets of sprites the tech loads (`under`: of its background), as the export's list has them, each drawn again by draw(px, palette, rng)."""
+def tech_pack(root, number, name, scale, draw, parts):
+    """A pack of the sheets the tech loads, as the export's list has them, each picture drawn again by draw(path, px, rng). `parts`: `obj` its sprites'
+    sheets, `bg` its background's, `field` the party's figures."""
     told, folder = os.path.join(root, 'told'), os.path.join(root, name)
     if not os.path.isdir(told):
         export(told, '0', 1, '--art-export-tech')
     first = re.search(r'^TECHS$.*?^%03d [^:\n]*: (\d+) \d+ \d+ \d+, (\d+) \d+(?: \+ bg ([\d ]+))?$' % number, open(os.path.join(told, 'tech', 'list.txt')).read(), re.M | re.S)
     # (a background: the eight from the first it has tiles of, for a pack may hold those whose tiles the effect loads and leaves clear)
-    for which in ['bg/%d-%d' % (int(first.group(3)[:3]), int(first.group(3)[:3]) + 7)] if under else ['%d-%d' % (int(a), int(a) + n - 1) for a, n in zip(first.groups(), (4, 2))]:
+    for which in ['bg/%d-%d' % (int(first.group(3)[:3]), int(first.group(3)[:3]) + 7)] * ('bg' in parts) + [
+            '%d-%d' % (int(a), int(a) + n - 1) for a, n in zip(first.groups(), (4, 2))] * ('obj' in parts):
         export(folder, which, scale, '--art-export-tech')
+    if 'field' in parts:
+        export(folder, '0-6', scale)
     rng, art = random.Random(5), random.Random(7)
-    repaint(folder, lambda path, sheet, w, h, px, pal: places(path, w, h, draw(px, art), pal, rng))
+    repaint(folder, lambda path, sheet, w, h, px, pal: places(path, w, h, draw(path, px, art), pal, rng))
     return folder
+
+
+def tech_noise(path, px, art):
+    kind = os.path.basename(os.path.dirname(path))
+    some = (0, 0, 1, 2, 3) if kind == 'bg' else (0, 0, 0, 0, 0, 0, 0, *range(1, 16))
+    new = [art.choice(some) for _ in px]
+    return bytes(new if kind in ('bg', 'obj') else (v if v < 13 or max(px) > 12 else v - 12 for v in new))   # (a figure's: as noise, above)
 
 
 def tech(case, root):
     import battle_ab                                          # (the fight's pokes and its buttons; numpy)
     from ctlib import lake
-    under, which = case.startswith('techbg:'), case.split(':')[1]
+    parts, which = {'tech': ('obj',), 'techbg': ('bg',), 'techall': ('obj', 'bg', 'field')}[case.split(':')[0]], case.split(':')[1]
     both = int(which[1:], 16) if which[0] == 'x' else 0
     who, k = (0, 0) if both else map(int, which.split(','))
     last = TECH_LAST + 400 * bool(both)
@@ -470,10 +492,15 @@ def tech(case, root):
                                        os.path.join(tmp, 'fight.lakewram'), walk='a:8')
 
     def told(pack, pictures, bad, log, more=''):
-        if under:
+        good = [told_of(part, pack, pictures, bad, log, more) for part in ('bg', 'obj') if part in parts]
+        return all(good)
+
+    def told_of(part, pack, pictures, bad, log, more):
+        if part == 'bg':
             tiles = re.search(r"^fightfx: the backgrounds' tiles: of a known sheet (\d+), of none (\d+) \| pixels of sprites under them (\d+)$", log, re.M)
             art = re.search(r'^artmap: frames (\d+) \| pixels with art (\d+)', log, re.M)
-            ok = pictures and not bad and tiles and art and int(tiles.group(1)) and not int(tiles.group(2)) and int(art.group(2)) + int(tiles.group(3)) and 'begins at field f220' in log and 'refused' not in log
+            # (the third count is of those no figure of the pack's is near: the others are drawn with it)
+            ok = pictures and not bad and tiles and art and int(tiles.group(1)) and not int(tiles.group(2)) and (int(art.group(2)) + int(tiles.group(3)) or 'field' in parts) and 'begins at field f220' in log and 'refused' not in log
             print('artpack-check: %s%s %s %s: %d pictures, %d differ%s%s; tiles of a known sheet %s, of none %s; %s pixels of sprites under them; on %s frames, %s pixels' % (
                 case, AT[0], pack, 'ok' if ok else 'FAILS', pictures, len(bad), ': ' + ', '.join(bad[:6]) if bad else '', more,
                 *(tiles.groups() if tiles else '???'), *(art.groups() if art else '??')))
@@ -481,15 +508,18 @@ def tech(case, root):
         m = re.search(r'^hdart: effects: tiles of a known sheet (\d+), of none (\d+); pieces drawn from the pack (\d+), left as they are (\d+)$', log, re.M)
         px = re.search(r'^hdart: pixels art (\d+).*?(?:between frames (\d+))?$', log, re.M)
         dots = [int(v or 0) for v in px.groups()] if px else [0, 0]
+        if 'field' in parts and not m:                        # (Luminaire: a background and the party, and no sprite of a sheet)
+            ok = pictures and not bad and dots[bool(ENV)]
+            print('artpack-check: %s%s %s %s: no sprites of its own; the party on %d pixels' % (case, AT[0], pack, 'ok' if ok else 'FAILS', dots[0]))
+            return ok
         ok = pictures and not bad and m and int(m.group(3)) and not int(m.group(2)) and dots[bool(ENV)] and 'begins at field f220' in log and 'refused' not in log
         print('artpack-check: %s%s %s %s: %d pictures, %d differ%s%s; tiles of a known sheet %s, of none %s; sprites from the pack %s, left %s; on %d pixels%s' % (
             case, AT[0], pack, 'ok' if ok else 'FAILS', pictures, len(bad), ': ' + ', '.join(bad[:6]) if bad else '', more, *(m.groups() if m else '????'), dots[0],
             ', %d between frames' % dots[1] if ENV else ''))
         return ok
-    runs = {'plain': go('plain', 4, []), 'own': go('own', 1, ['CT_ART_PACK=' + tech_pack(tmp, number, 'unedited', 4, lambda px, art: px, under)])}
+    runs = {'plain': go('plain', 4, []), 'own': go('own', 1, ['CT_ART_PACK=' + tech_pack(tmp, number, 'unedited', 4, lambda path, px, art: px, parts)])}
     if not ENV:
-        some = (0, 0, 1, 2, 3) if under else (0, 0, 0, 0, 0, 0, 0, *range(1, 16))
-        two = ['CT_ART_PACK=' + tech_pack(tmp, number, 'noise', 2, lambda px, art: bytes(art.choice(some) for _ in px), under)]
+        two = ['CT_ART_PACK=' + tech_pack(tmp, number, 'noise', 2, tech_noise, parts)]
         runs.update({'noise': go('two', 1, two, at), 'bare': go('bare', 2, [], at)})
         runs.update({p: go('ref%d' % p, 1, two + ['CT_HDART_REF=pack', 'CT_HDART_PHASE=%d,%d' % (p & 1, p >> 1)], at) for p in range(4)})
     for _, proc in runs.values():
@@ -637,7 +667,7 @@ def one(case, root):
     INI[:] = ['video.widescreen=' + wide] if wide else []
     ENV[:] = ['CT_UPSHOTS_T=' + at] + (['CT_NATIVE_OFF=1'] if moved else []) if at else []
     AT[:] = [('~' + at + (moved or '') if at else '') + ('@' + wide if wide else '')]
-    if case.startswith(('tech:', 'techbg:')):
+    if case.startswith(('tech:', 'techbg:', 'techall:')):
         return tech(case, root)
     if case.startswith(('painted:', 'tinted:')):
         what, scene, frames, sheet = case.split(':')

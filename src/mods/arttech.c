@@ -16,7 +16,7 @@
 
 static const char* const KIND[2] = { "obj", "bg" };
 typedef struct { int asked; uint8_t* px; } Sheet;          // (px: the colour numbers; NULL once asked: none, or refused)
-static struct { int turn, picked, has[2], scale, good, refused; char first[160]; Sheet sheet[2][CT_FX_OBJ_SHEETS]; } s_tech = { .turn = -1 };
+static struct { int turn, picked, has[2], scale, good, refused; char first[160]; int moved; char movedOne[16]; Sheet sheet[2][CT_FX_OBJ_SHEETS]; } s_tech = { .turn = -1 };
 
 static int sheets(int bg) { return bg ? CT_FX_BG_SHEETS : CT_FX_OBJ_SHEETS; }
 static void techDrop(void) {
@@ -47,6 +47,7 @@ static const char* sheetNumbers(const CtPng* png, int bg, size_t n, uint8_t* px)
   }
   return NULL;
 }
+static int renumbered(const CtPng* png, int bg, int id, size_t n);
 static void sheetRead(const char* folder, int bg, int id) {
   Sheet* const s = &s_tech.sheet[bg][id]; char path[CT_ART_PATH], why[160]; int got[2] = { 0, 0 }; CtPng png;
   s->asked = 1;
@@ -58,6 +59,7 @@ static void sheetRead(const char* folder, int bg, int id) {
   fclose(f);
   if (!bad) {
     if (!(s->px = (uint8_t*)malloc(n))) bad = "no memory"; else bad = sheetNumbers(&png, bg, n, s->px);
+    if (!bad && renumbered(&png, bg, id, n) && !s_tech.moved++) snprintf(s_tech.movedOne, sizeof s_tech.movedOne, "%s/%03d.png", KIND[bg], id);
     CtPngFree(&png);
   }
   if (!bad) { s_tech.good++; return; }
@@ -332,10 +334,23 @@ int CtTechArtExport(const char* folder, int bg, int lo, int hi, int scale, int* 
 }
 
 // ---- The check ----
-static struct { int odd; char oddOne[96]; int bg; uint8_t there[2][SHEETS], used[2][SHEETS]; } s_check;   // (bg: the kind being read)
+static struct { int odd; char oddOne[96]; int bg, colours; uint8_t there[2][SHEETS], used[2][SHEETS]; } s_check;   // (bg: the kind being read; colours: a sheet's are looked at)
 static int isPng(const char* s) {
   const size_t n = strlen(s);
   return n >= 4 && s[n - 4] == '.' && (s[n - 3] | 32) == 'p' && (s[n - 2] | 32) == 'n' && (s[n - 1] | 32) == 'g';
+}
+// Has a number of the picture the colour the export gives another one? An editor that reorders or reduces a palette leaves it so: the picture looks the
+// same and its numbers are other ones. A hint, for the colours are anybody's to change. (Asked by the check alone: the game has no use for them.)
+static int renumbered(const CtPng* png, int bg, int id, size_t n) {
+  uint8_t rgb[48];
+  if (!s_check.colours) return 0;
+  if (bg) bgColours(id, rgb); else sheetColours(id, rgb);
+  for (size_t i = 0; i < n; i++) {
+    const int v = png->index[i]; const uint8_t* const c = png->rgba + i * 4;
+    if (!v || !c[3] || !memcmp(c, rgb + v * 3, 3)) continue;
+    for (int w = 1; w < (bg ? 4 : 16); w++) if (!memcmp(c, rgb + w * 3, 3)) return 1;
+  }
+  return 0;
 }
 static void checkOdd(const char* in, const char* name) { if (!s_check.odd++) snprintf(s_check.oddOne, sizeof s_check.oddOne, "%s%.60s", in, name); }
 static void checkTop(void* to, const char* s) {            // an entry of tech/ (a text, or a file the artist keeps there for himself, passes)
@@ -359,14 +374,17 @@ int CtTechArtCheck(const char* folder) {
   memset(&s_check, 0, sizeof s_check);
   if (!CtBattleUseEmptyRom()) { CtMapArtDataDone(&a); return -1; }
   for (int b = 0; b < 2; b++) usedKnow(b, s_check.used[b]);
-  CtMapArtDataDone(&a);
   snprintf(path, sizeof path, "%.1000s/tech", folder); ctArtFolderEach(path, checkTop, (void*)folder);
   for (int b = 0; b < 2; b++) { s_check.bg = b; snprintf(path, sizeof path, "%.1000s/tech/%s", folder, KIND[b]); ctArtFolderEach(path, checkSheet, (void*)folder); }
   techOpen(folder, scale);
+  s_check.colours = 1;
   for (int b = 0; b < 2; b++) for (int i = 0; i < SHEETS; i++) if (s_check.there[b][i]) sheetRead(folder, b, i);
+  s_check.colours = 0;
+  CtMapArtDataDone(&a);
   const int bad = s_tech.refused + s_check.odd;
   printf("art pack: %s: effects: %d sheets good, %d refused\n", folder, s_tech.good, s_tech.refused);
   if (s_check.odd) printf("art pack: %d of tech/ the game never looks for (a sheet is obj/ or bg/, three digits and .png: tech/list.txt has them all). The first: %s\n", s_check.odd, s_check.oddOne);
+  if (s_tech.moved) printf("art pack: %d sheets have the exported colours under other numbers, as an editor that reorders or reduces a palette leaves them. The game reads the numbers alone, so they may show in other colours. The first: tech/%s\n", s_tech.moved, s_tech.movedOne);
   techDrop(); s_tech.turn = -1;
   return bad;
 }

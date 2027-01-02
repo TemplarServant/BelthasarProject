@@ -944,12 +944,9 @@ typedef struct CtBattleFxLine {
   uint8_t have[4][CT_BATTLE_FX_W]; CtBattleFxAct act[4][CT_BATTLE_FX_W];
 } CtBattleFxLine;
 void CtBattleFxArtRef(const CtBattleFxArt* art, int i, int j);   // the probe: the game's own pictures with that point of the art's (NULL: off)
-// ...the view's own line `line` (0: nobody's), and a sprite's pixel on it at column x: of the colour `sprite` as it was drawn, OBJ priority `prio` and
-// palette `pal` (0xFF: none of its own), over an arena pixel of layers `cov`. `rgb`: what the line makes of the
-// arena there at the n points of the art's row (c->artRow), and then what it shows with the sprite. 0: no art there.
+// ...the view's own line `line` (0: nobody's), asked about the sprites on it, in the pack's art (battle_fxmix.h).
 int CtBattleFxOnSprites(const CtFrameFight* F);   // (1: BG3 may be on the sprites alone, and on nothing of the arena)
 int CtBattleFxViewLine(CtBattleFxLine* c, const CtFrameFight* F, const CtBattleHost* h, int line);
-int CtBattleFxSpritePoints(const CtBattleFxLine* c, int x, int cov, const uint8_t sprite[3], int prio, int pal, uint8_t* rgb);
 // ...the line of a picture the view stands in at x0, for what shows both: the view's part under the view's registers, and the sides' under theirs.
 // Returns which of the two have anything (1 `view`, 2 `sides`).
 int CtBattleFxBothLine(CtBattleFxLine* view, CtBattleFxLine* sides, int W, const CtFrameFight* F, const CtBattleHost* h, int x0, int line);

@@ -108,7 +108,7 @@ tab write the game's pictures from your own copy, *Export the songs* its music, 
 copy. The exported files are the game's own, so share only what you made.
 
 What a pack does not have shows the game's art; so do the overworld, the special sequences, and a fight's shadows,
-numbers, cursors and effects that are no sprites (backgrounds, beams, circles of light). The guide, with the commands that export any figure or place and check a pack, is
+numbers, cursors and the effects that are light and no drawing (beams, circles, flashes). The guide, with the commands that export any figure or place and check a pack, is
 [docs/ART_PACKS.md](docs/ART_PACKS.md).
 
 ### The options

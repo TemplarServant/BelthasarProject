@@ -35595,7 +35595,7 @@
       "mutations": [
         {
           "file": "src/app/battle_hd.c",
-          "find": "h->cover[at + x] = (uint8_t)level;",
+          "find": "h->cover[at + x] = (uint8_t)(points && s_pt[p].used ? ar->level[p] : level);",
           "replace": "h->cover[at + x] = 0;",
           "why": "the art stands over the arena's foreground"
         },
@@ -35917,14 +35917,14 @@
         },
         {
           "file": "src/render/fight_fx.c",
-          "find": "if (a.mark == 1) got[v] = 2; ",
-          "replace": "if (a.mark == 1) btFxActDo(&a, of[v]); ",
+          "find": "  if (a->mark == 1) return -1;\n",
+          "replace": "",
           "why": "A background before the sprites is mixed with the arena, not with them."
         },
         {
           "file": "src/render/fight_fx.c",
-          "find": "v ? 4 * row + v : 0, c->line",
-          "replace": "-1, c->line",
+          "find": "v ? 4 * q->row + v : 0, y",
+          "replace": "-1, y",
           "why": "A sprite under the background takes the colour of the art's point."
         },
         {
@@ -35944,6 +35944,81 @@
           "find": "  if (p->fx && p->mot && fm->mot->map) fieldMapHdSprites(fm, s_fxFront, scenery, fb, s_objPal, s_objPrio, s_cov);\n",
           "replace": "",
           "why": "The sprites under a background have its art over them."
+        }
+      ]
+    },
+    {
+      "name": "art-pack-tech-whole-lands-pixel-by-pixel",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/artpack_check.py",
+        "techall:4,5",
+        "techall:0,2@16:9",
+        "techall:4,7",
+        "techall:4,7~96"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/artpack_check.py",
+        "tools/port_ab.py",
+        "tools/battle_ab.py",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "artpack-check: techall:4,5 unedited ok: 301 pictures, 0 differ; tiles of a known sheet 605, of none 0; 52335 pixels of sprites under them; on 96 frames, 957440 pixels",
+        "artpack-check: techall:4,5 unedited ok: 301 pictures, 0 differ; tiles of a known sheet 3336, of none 0; sprites from the pack 834, left 0; on 564312 pixels",
+        "artpack-check: techall:4,5 noise ok: 40 pictures, 0 differ, 40 other than the game's; tiles of a known sheet 605, of none 0; 52519 pixels of sprites under them; on 96 frames, 991232 pixels",
+        "artpack-check: techall:4,5 noise ok: 40 pictures, 0 differ, 40 other than the game's; tiles of a known sheet 3336, of none 0; sprites from the pack 834, left 0; on 1609138 pixels",
+        "artpack-check: techall:0,2@16:9 unedited ok: 301 pictures, 0 differ; tiles of a known sheet 487, of none 0; 25728 pixels of sprites under them; on 76 frames, 209344 pixels",
+        "artpack-check: techall:0,2@16:9 unedited ok: 301 pictures, 0 differ; tiles of a known sheet 5084, of none 0; sprites from the pack 1271, left 0; on 619010 pixels",
+        "artpack-check: techall:0,2@16:9 noise ok: 40 pictures, 0 differ, 40 other than the game's; tiles of a known sheet 487, of none 0; 33319 pixels of sprites under them; on 76 frames, 287488 pixels",
+        "artpack-check: techall:0,2@16:9 noise ok: 40 pictures, 0 differ, 40 other than the game's; tiles of a known sheet 5084, of none 0; sprites from the pack 1271, left 0; on 1644837 pixels",
+        "artpack-check: techall:4,7 unedited ok: 301 pictures, 0 differ; tiles of a known sheet 521, of none 0; 162461 pixels of sprites under them; on 255 frames, 3359554 pixels",
+        "artpack-check: techall:4,7 unedited ok: 301 pictures, 0 differ; tiles of a known sheet 16384, of none 0; sprites from the pack 4096, left 0; on 684920 pixels",
+        "artpack-check: techall:4,7 noise ok: 40 pictures, 0 differ, 40 other than the game's; tiles of a known sheet 521, of none 0; 184717 pixels of sprites under them; on 255 frames, 3995800 pixels",
+        "artpack-check: techall:4,7 noise ok: 40 pictures, 0 differ, 40 other than the game's; tiles of a known sheet 16384, of none 0; sprites from the pack 4096, left 0; on 1769070 pixels",
+        "artpack-check: techall:4,7~96 unedited ok: 301 pictures, 0 differ; tiles of a known sheet 521, of none 0; 162461 pixels of sprites under them; on 255 frames, 3359554 pixels",
+        "artpack-check: techall:4,7~96 unedited ok: 301 pictures, 0 differ; tiles of a known sheet 16384, of none 0; sprites from the pack 4096, left 0; on 546782 pixels, 3032000 between frames"
+      ],
+      "pin": [
+        "^artpack-check: "
+      ],
+      "timeout_s": 900,
+      "note_pass": "a tech's sprites and the party take the light of the pack's background",
+      "notes": "2027-01-02 (a MOD). As the two checks above with both halves of a tech and the party's figures in one pack, so that every sprite drawn again on the enlarged picture -- the pack's and the game's behind it -- takes the math of the pack's background, point by point (hdraster.h CtHdPoints). Until this day they took the game's: each half alone gave no wrong picture, and both together did in every tech tried. Water 2 lights and covers the sprites, Lightning is mixed with them, and Frog Squash stands in front. By hand that day also Luminaire, Fire 2, Ice 2, seven more techs and combinations, in 16:9 and between frames: no picture other than the reference's. What this does not hold: edited art between two frames.",
+      "mutations": [
+        {
+          "file": "src/app/battle_hd.c",
+          "find": "  if (!ar->art) return 0;\n",
+          "replace": "  if (!ar->art || ar) return 0;\n",
+          "why": "A sprite takes the light of the pack's background, not the game's."
+        },
+        {
+          "file": "src/app/battle_hd.c",
+          "find": "(points && s_pt[p].used ? ar->level[p] : level)",
+          "replace": "level",
+          "why": "Where the game's background stands in front the pack's may be clear."
+        },
+        {
+          "file": "src/app/field_maphd.c",
+          "find": "      if (boxes && again[i] && ",
+          "replace": "      if (0 && ",
+          "why": "Behind a figure is the arena, not the game's figure."
+        },
+        {
+          "file": "src/mods/hdraster.c",
+          "find": "CtMapHdPoint(y, h->pointsN, k) * 4 + CtMapHdPoint(x, h->pointsN, k)",
+          "replace": "CtMapHdPoint(x, h->pointsN, k) * 4 + CtMapHdPoint(y, h->pointsN, k)",
+          "why": "A point's row and column are its own."
+        },
+        {
+          "file": "src/mods/hdraster.c",
+          "find": "      if (s->vis[i] == CT_HDV_POINTS) { kind[p]",
+          "replace": "      if (0) { kind[p]",
+          "why": "The game's sprites beside a figure have their points too."
         }
       ]
     },
@@ -35970,6 +36045,7 @@
         "artpack-check: techs: another scale: art pack: <pack>/a is a pack at 4x: export at that scale, or to another folder; exit 1",
         "artpack-check: techs: refused: art pack: <pack>/c: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>/c: effects: 9 sheets good, 6 refused | art pack: <pack>/c/tech/obj/000.png refused: 128x32, and the sheet is 128x16 at 1x | art pack: <pack>/c/tech/obj/001.png refused: it is not indexed: the colours are the effect's, so the picture gives their numbers alone | art pack: <pack>/c/tech/obj/002.png refused: it has a colour number past 15 | art pack: <pack>/c/tech/obj/003.png refused: it has part-transparent pixels, which an effect's sheet cannot | art pack: <pack>/c/tech/obj/004.png refused: not a PNG | art pack: <pack>/c/tech/bg/000.png refused: it has a colour number past 3; exit 1",
         "artpack-check: techs: names the game never looks for: art pack: <pack>/c: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>/c: effects: 9 sheets good, 0 refused | art pack: 6 of tech/ the game never looks for (a sheet is obj/ or bg/, three digits and .png: tech/list.txt has them all). The first: tech/sprites; exit 1",
+        "artpack-check: techs: the numbers reordered: art pack: <pack>/d: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>/d: effects: 4 sheets good, 0 refused | art pack: 3 sheets have the exported colours under other numbers, as an editor that reorders or reduces a palette leaves them. The game reads the numbers alone, so they may show in other colours. The first: tech/obj/000.png; exit 0",
         "artpack-check: techs: songs, and no pack.ini: art pack: <pack>/c: it has no pack.ini; exit 1",
         "artpack-check: techs: --art-export-tech <pack> 0-1,3: exit 2",
         "artpack-check: techs: --art-export-tech <pack> 5-2: exit 2",
@@ -36032,6 +36108,12 @@
           "find": "const int most = bg ? 3 : 15;",
           "replace": "const int most = 15;",
           "why": "A background's tile has four numbers."
+        },
+        {
+          "file": "src/mods/arttech.c",
+          "find": "if (!memcmp(c, rgb + w * 3, 3)) return 1;",
+          "replace": "if (!memcmp(c, rgb + w * 3, 3)) return 0;",
+          "why": "The check tells of a palette an editor has sorted."
         }
       ]
     },
@@ -65555,7 +65637,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 912 check(s) read 317 state file(s): 252 made by recipes, 65 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 913 check(s) read 317 state file(s): 252 made by recipes, 65 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
