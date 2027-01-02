@@ -299,31 +299,26 @@ int CtVmMoveSnap30B3(uint8_t* r, int idx) {
   return 1;                                              // 3152 / 313E SEC
 }
 
-// ---- C0/A88D: the object activation gate ----
-// A predicate recomputed on each call (both arms of C0/A810's dispatch: A82D, A873); the latch $0F00,X is a pure
-// function of it. The rising-edge one-shot A8EA-A904 and the falling-edge tails A924-A93C are separate mechanisms.
-// `ct.exe --sweepa88d` checks it. frame_wiring.md.
-int CtObjActiveGate(uint8_t* r, int idx) {
-  int act = 1;
-  if (r[FV_OBJ_STATE + idx] & 0x80) act = 0;                   // A88F LDA $1100,X / A892 BMI ->A910
-  else {
-    int vis = r[FV_OBJ_VISIBLE + idx];                           // A894 -- the byte op 0x90/0x91 writes
-    if (vis == 0 || (vis & 0x80)) act = 0;               // A897 BEQ ->A910 / A899 BMI ->A910
-    else {
-      // A89B-A8C9, the camera window. Each edge saturates: the ROM reloads a literal 0 or $FF instead of wrapping.
-      int c3 = r[FR_CAM_LEFT] - 4; if (c3 < 0)    c3 = 0x00;  // A89F SBC #04 / A8A1 BCS / A8A3 LDA #00
-      int c4 = r[FR_CAM_RIGHT] + 4; if (c4 > 0xFF) c4 = 0xFF;  // A8AB ADC #04 / A8AD BCC / A8AF LDA #FF
-      int c5 = r[FR_CAM_TOP] - 2; if (c5 < 0)    c5 = 0x00;  // A8B7 SBC #02 / A8B9 BCS / A8BB LDA #00
-      int c6 = r[FR_CAM_BOTTOM] + 5; if (c6 > 0xFF) c6 = 0xFF;  // A8C3 ADC #05 / A8C5 BCC / A8C7 LDA #FF
-      r[TMP_ACTIVE_LEFT] = (uint8_t)c3; r[TMP_ACTIVE_RIGHT] = (uint8_t)c4;   // A8A5 / A8B1
-      r[TMP_ACTIVE_TOP] = (uint8_t)c5; r[TMP_ACTIVE_BOTTOM] = (uint8_t)c6;   // A8BD / A8C9
-      // The compares use the tile coordinate doubled by an 8-bit ASL: bit 7 of $1801/$1881 is lost.
-      int tx = (r[MR_FIELD_OBJ_X + 1 + idx] << 1) & 0xFF;            // A8CD LDA $1801,X / A8D0 ASL A
-      int ty = (r[MR_FIELD_OBJ_Y + 1 + idx] << 1) & 0xFF;            // A8D9 LDA $1881,X / A8DC ASL A
-      if (tx < c3 || tx >= c4) act = 0;                  // A8D1 CMP $C3 BCC / A8D5 CMP $C4 BCS
-      else if (ty < c5 || ty >= c6) act = 0;             // A8DD CMP $C5 BCC / A8E1 CMP $C6 BCS
-    }
+// A byte that stops at its ends instead of wrapping.
+static int clampByte(int v) { return v < 0 ? 0 : v > 0xFF ? 0xFF : v; }
+// C0/A88D's test: whether object x takes part in the frame. It must be alive and shown, and its tile inside the camera's view
+// with a margin: 4 to the sides, 2 above and 5 below, in cells of 8 pixels (a tile is two). `keepWindow` leaves the
+// window's edges where the original keeps them. The caller acts on the change from the frame before (vmTickActivate).
+int ctObjInWindow(uint8_t* r, int x, int keepWindow) {
+  const int shown = r[FV_OBJ_VISIBLE + x];
+  if ((r[FV_OBJ_STATE + x] & 0x80) || shown == 0 || (shown & 0x80)) return 0;
+  const int left = clampByte(r[FR_CAM_LEFT] - 4), right = clampByte(r[FR_CAM_RIGHT] + 4);
+  const int top = clampByte(r[FR_CAM_TOP] - 2), bottom = clampByte(r[FR_CAM_BOTTOM] + 5);
+  if (keepWindow) {
+    r[TMP_ACTIVE_LEFT] = (uint8_t)left; r[TMP_ACTIVE_RIGHT] = (uint8_t)right;
+    r[TMP_ACTIVE_TOP] = (uint8_t)top; r[TMP_ACTIVE_BOTTOM] = (uint8_t)bottom;
   }
-  r[FV_OBJ_ACTIVE + idx] = (uint8_t)(act ? 0x80 : 0x00);        // A8F2 STA / A915 STZ -- see the note above
-  return act;                                            // A90E SEC (active) / A940 CLC (inactive)
+  const int col = (r[MR_FIELD_OBJ_X + 1 + x] << 1) & 0xFF, row = (r[MR_FIELD_OBJ_Y + 1 + x] << 1) & 0xFF;   // (the doubling drops bit 7)
+  return col >= left && col < right && row >= top && row < bottom;
+}
+// The same with the answer kept in $0F00,X: the checks' form, for a frame that does nothing else on the change.
+int CtObjActiveGate(uint8_t* r, int idx) {
+  const int act = ctObjInWindow(r, idx, 1);
+  r[FV_OBJ_ACTIVE + idx] = act ? 0x80 : 0x00;
+  return act;
 }

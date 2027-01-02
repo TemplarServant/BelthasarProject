@@ -10080,8 +10080,8 @@
       "mutations": [
         {
           "file": "src/core/room/ct_vm_tick.c",
-          "find": "        live = (tx >= c3 && tx < c4 && ty >= c5 && ty < c6);    // A8D1-A8E3: BCC/BCS out",
-          "replace": "        live = (tx >= c3 && tx < c4 && ty >= c5 && ty < c6);    // A8D1-A8E3: BCC/BCS out\n        if (sc->actors[o].colorGated && ram8(m, FR_IRIS_RADIUS) == 0) live = 0;   /* MUT */",
+          "find": "      const int live = ctObjInWindow(m->s, o * 2, legsOn());",
+          "replace": "      const int live = ctObjInWindow(m->s, o * 2, legsOn()) && !(sc->actors[o].colorGated && ram8(m, FR_IRIS_RADIUS) == 0);   /* MUT */",
           "why": "The retired heuristic: 'an object whose script carries an 88 8x palette blob is the Telepod vortex, drawn only while the iris is open'. C0/A88D and C0/B127 gate the draw list on $1100 bit7 / $1A81 in 1..7F / the camera window and nothing else; Manoria's four flame objects carry `88 82` in a prio-7 loop (the BLUE of the flame), so the term hid them for the whole cutscene -- defect #15 'the nun does not catch fire'."
         },
         {
@@ -14221,9 +14221,9 @@
       "note_pass": "the C0/A810 activation latch matches the oracle's $0F00 on every touched object across a 130-frame walk (zero 'act' divergences)",
       "mutations": [
         {
-          "file": "src/core/room/ct_vm_tick.c",
-          "find": "    int c3 = m->s[FR_CAM_LEFT] - 4; if (c3 < 0) c3 = 0;              // A89F + A8A3 clamp",
-          "replace": "    int c3 = m->s[FR_CAM_LEFT] - 6; if (c3 < 0) c3 = 0;              /* MUT: left margin one tile wider */",
+          "file": "src/core/room/move.c",
+          "find": "  const int left = clampByte(r[FR_CAM_LEFT] - 4), right = clampByte(r[FR_CAM_RIGHT] + 4);",
+          "replace": "  const int left = clampByte(r[FR_CAM_LEFT] - 6), right = clampByte(r[FR_CAM_RIGHT] + 4);   /* MUT: left margin one tile wider */",
           "why": "C0/A89F sets the activation window's left edge $C3 = $1D0A - 4 (tile*2 units, i.e. two tiles past the camera); a margin of 6 activates an object entering from the left one tile of scroll earlier than the ROM's $0F00 latch"
         }
       ]
@@ -15701,42 +15701,42 @@
       "tier": "quick",
       "timeout_s": 180,
       "note_pass": "CtObjActiveGate is byte-exact against a micro-executed C0/A88D over 29040 combinations, both verdicts produced",
-      "notes": "Sixth of the micro-execution sweep family. Grades C0/A88D, the OBJECT ACTIVATION GATE -- and the headline fact is that A88D is a RECOMPUTED PREDICATE, not a stored flag. Both arms of C0/A810 reach it (A82D for state >= 3, A873 for state < 3) and both do `BCC` to skip C0/C98A, C0/A98A, C0/AB45 and C0/A9CD; only state 7 (-> C0/A947) and state 8 bypass it. THE PREDICATE: state bit7 clear, $1A81,X in 1..$7F (the byte op 0x90/0x91 writes), and the object's $1801/$1881 -- DOUBLED by an EIGHT-bit ASL, so bit 7 falls off -- inside the camera window $C3 = sat($1D0A-4), $C4 = sat($1D0C+4), $C5 = sat($1D0E-2), $C6 = sat($1D10+5). The two axes do NOT share a margin. THE LATCH IS A PURE FUNCTION OF THE PREDICATE, no hysteresis: A8E5's `BMI ->A90E` only skips the one-shot SETUP for an already-active object and A913's `BPL ->A934` only skips the STZ for an already-inactive one, so $0F00,X ends at $80 or $00 either way. WHAT IS COMPARED and what is not: the CARRY (the routine's whole product), $01C3-$01C6 and the latch. The port stops at the predicate, so the rising-edge one-shot (A8EA-A904), the four sub-calls and the falling-edge tails (A924-A932, A934-A93C) are excluded and NAMED. $0154 BIT 7 IS SEEDED SET, which is the difference between a sweep and a sweep that averts its eyes: C0/7170 and C0/734C -- the OBJ palette assign/release A88D calls on its two edges -- BOTH open `LDA $54 / BMI ->exit`, so the bit makes them inert BY THE ROM'S OWN GATE while the oracle still executes the whole routine. The palette half is ported in ct_vm.c (disasm/notes/objpal_allocator.md). $01C5 IS COMPARED ONLY ON THE INACTIVE VERDICT, for a real ROM reason rather than convenience: C0/A9CD, the list link called on the ACTIVATE edge, reuses $C5 as scratch (`A9F2 STY $C5` ... `A9FD LDY $C5`) and does not restore the byte. The 24704 inactive cases still grade the $1D0E-2 clamp fully. Found by the first sweep run at 8637/8640 -- three mismatches, all on activations. ⭐ THE SEED GRID ITSELF WAS CAUGHT BLIND, and this is the reason the acceptance pass exists. Relaxing the exclusive bound (`>= c4` to `> c4`) left the score at a PERFECT 8640/8640, because a doubled position is always EVEN and no seed ever landed exactly on an edge -- so the BCS-vs-BCC boundary was ungraded. Positions $0F/$1E/$2C/$33/$42 were added to hit tx == c3, ty == c5, tx == c4 and ty == c6 exactly, and one camera row's $1D10 was made ODD so that c6 is EVEN and reachable at all. The mutation then goes red at 28880/29040. ACCEPTANCE-VERIFIED, twelve mutations, each reverted ALONE and each confirmed red: the $1100 bit7 reject 24200; the $1A81 == 0 reject 24200; the $1A81 bit7 reject 24200; -4 -> -0 on the left edge 21296; -2 -> -4 on the top edge 24768; +5 -> +4 on the bottom 23232; a wrapping instead of saturating left edge 25168 and right edge 25168; an untruncated ASL 28288; an undoubled position 27824; inclusive bounds 28880; and writing the window bytes before the flag rejects 9680. NOTE THE DUPLICATION, deliberately not collapsed: ct_vm.c carries an equivalent predicate for the live VM (graded by vm-activation-pass-0F00). The two cannot share code today because that one reads position from sc->fx[] FLOATS rather than $1801/$1881 -- the same split already pinned by vmdiff-withpos-bedslide. Collapsing them is blocked on that, not on appetite.",
+      "notes": "Sixth of the micro-execution sweep family. Grades C0/A88D, the OBJECT ACTIVATION GATE -- and the headline fact is that A88D is a RECOMPUTED PREDICATE, not a stored flag. Both arms of C0/A810 reach it (A82D for state >= 3, A873 for state < 3) and both do `BCC` to skip C0/C98A, C0/A98A, C0/AB45 and C0/A9CD; only state 7 (-> C0/A947) and state 8 bypass it. THE PREDICATE: state bit7 clear, $1A81,X in 1..$7F (the byte op 0x90/0x91 writes), and the object's $1801/$1881 -- DOUBLED by an EIGHT-bit ASL, so bit 7 falls off -- inside the camera window $C3 = sat($1D0A-4), $C4 = sat($1D0C+4), $C5 = sat($1D0E-2), $C6 = sat($1D10+5). The two axes do NOT share a margin. THE LATCH IS A PURE FUNCTION OF THE PREDICATE, no hysteresis: A8E5's `BMI ->A90E` only skips the one-shot SETUP for an already-active object and A913's `BPL ->A934` only skips the STZ for an already-inactive one, so $0F00,X ends at $80 or $00 either way. WHAT IS COMPARED and what is not: the CARRY (the routine's whole product), $01C3-$01C6 and the latch. The port stops at the predicate, so the rising-edge one-shot (A8EA-A904), the four sub-calls and the falling-edge tails (A924-A932, A934-A93C) are excluded and NAMED. $0154 BIT 7 IS SEEDED SET, which is the difference between a sweep and a sweep that averts its eyes: C0/7170 and C0/734C -- the OBJ palette assign/release A88D calls on its two edges -- BOTH open `LDA $54 / BMI ->exit`, so the bit makes them inert BY THE ROM'S OWN GATE while the oracle still executes the whole routine. The palette half is ported in ct_vm.c (disasm/notes/objpal_allocator.md). $01C5 IS COMPARED ONLY ON THE INACTIVE VERDICT, for a real ROM reason rather than convenience: C0/A9CD, the list link called on the ACTIVATE edge, reuses $C5 as scratch (`A9F2 STY $C5` ... `A9FD LDY $C5`) and does not restore the byte. The 24704 inactive cases still grade the $1D0E-2 clamp fully. Found by the first sweep run at 8637/8640 -- three mismatches, all on activations. ⭐ THE SEED GRID ITSELF WAS CAUGHT BLIND, and this is the reason the acceptance pass exists. Relaxing the exclusive bound (`>= c4` to `> c4`) left the score at a PERFECT 8640/8640, because a doubled position is always EVEN and no seed ever landed exactly on an edge -- so the BCS-vs-BCC boundary was ungraded. Positions $0F/$1E/$2C/$33/$42 were added to hit tx == c3, ty == c5, tx == c4 and ty == c6 exactly, and one camera row's $1D10 was made ODD so that c6 is EVEN and reachable at all. The mutation then goes red at 28880/29040. ACCEPTANCE-VERIFIED, twelve mutations, each reverted ALONE and each confirmed red: the $1100 bit7 reject 24200; the $1A81 == 0 reject 24200; the $1A81 bit7 reject 24200; -4 -> -0 on the left edge 21296; -2 -> -4 on the top edge 24768; +5 -> +4 on the bottom 23232; a wrapping instead of saturating left edge 25168 and right edge 25168; an untruncated ASL 28288; an undoubled position 27824; inclusive bounds 28880; and writing the window bytes before the flag rejects 9680. NOTE THE DUPLICATION, deliberately not collapsed: ct_vm.c carries an equivalent predicate for the live VM (graded by vm-activation-pass-0F00). The two cannot share code today because that one reads position from sc->fx[] FLOATS rather than $1801/$1881 -- the same split already pinned by vmdiff-withpos-bedslide. Collapsing them is blocked on that, not on appetite. 2027-01-02: the test is ctObjInWindow, which the game's own pass (ct_vm_tick.c vmTickActivate) calls too; before, the pass had a copy of its own.",
       "mutations": [
         {
           "file": "src/core/room/move.c",
-          "find": "    if (vis == 0 || (vis & 0x80)) act = 0;               // A897 BEQ ->A910 / A899 BMI ->A910",
-          "replace": "    if ((vis & 0x80)) act = 0;               // A897 BEQ ->A910 / A899 BMI ->A910",
+          "find": "  if ((r[FV_OBJ_STATE + x] & 0x80) || shown == 0 || (shown & 0x80)) return 0;",
+          "replace": "  if ((r[FV_OBJ_STATE + x] & 0x80) || (shown & 0x80)) return 0;",
           "why": "A897 is `BEQ ->A910` and A899 `BMI ->A910` -- TWO tests on $1A81,X, the byte op 0x90/0x91 writes. Zero means never shown and bit7 means hidden; dropping the zero test activates an object that has never been placed."
         },
         {
           "file": "src/core/room/move.c",
-          "find": "      int c4 = r[FR_CAM_RIGHT] + 4; if (c4 > 0xFF) c4 = 0xFF;  // A8AB ADC #04 / A8AD BCC / A8AF LDA #FF",
-          "replace": "      int c4 = r[FR_CAM_RIGHT] + 2; if (c4 > 0xFF) c4 = 0xFF;  // A8AB ADC #04 / A8AD BCC / A8AF LDA #FF",
+          "find": "  const int left = clampByte(r[FR_CAM_LEFT] - 4), right = clampByte(r[FR_CAM_RIGHT] + 4);",
+          "replace": "  const int left = clampByte(r[FR_CAM_LEFT] - 4), right = clampByte(r[FR_CAM_RIGHT] + 2);",
           "why": "the camera window's right margin is FOUR tiles (A8AB `ADC #04`) while the top is two and the bottom five -- the four edges carry different literals and are not interchangeable."
         },
         {
           "file": "src/core/room/move.c",
-          "find": "      int c5 = r[FR_CAM_TOP] - 2; if (c5 < 0)    c5 = 0x00;  // A8B7 SBC #02 / A8B9 BCS / A8BB LDA #00",
-          "replace": "      int c5 = r[FR_CAM_TOP] - 2; c5 &= 0xFF;  // A8B7 SBC #02 / A8B9 BCS / A8BB LDA #00",
+          "find": "  const int top = clampByte(r[FR_CAM_TOP] - 2), bottom = clampByte(r[FR_CAM_BOTTOM] + 5);",
+          "replace": "  const int top = (r[FR_CAM_TOP] - 2) & 0xFF, bottom = clampByte(r[FR_CAM_BOTTOM] + 5);",
           "why": "each edge SATURATES: A8B7's `SBC #02 / BCS` re-loads a literal 0 rather than letting the byte wrap. Wrapping turns a camera near the top of the map into a window that excludes everything."
         },
         {
           "file": "src/core/room/move.c",
-          "find": "      int tx = (r[MR_FIELD_OBJ_X + 1 + idx] << 1) & 0xFF;            // A8CD LDA $1801,X / A8D0 ASL A",
-          "replace": "      int tx = (r[MR_FIELD_OBJ_X + 1 + idx] << 1);            // A8CD LDA $1801,X / A8D0 ASL A",
+          "find": "  const int col = (r[MR_FIELD_OBJ_X + 1 + x] << 1) & 0xFF,",
+          "replace": "  const int col = (r[MR_FIELD_OBJ_X + 1 + x] << 1),",
           "why": "A8D0's `ASL A` is EIGHT-BIT: bit7 of $1801,X falls off the top rather than widening the value. Keeping it makes far-right objects compare as larger than any window edge."
         },
         {
           "file": "src/core/room/move.c",
-          "find": "      if (tx < c3 || tx >= c4) act = 0;                  // A8D1 CMP $C3 BCC / A8D5 CMP $C4 BCS",
-          "replace": "      if (tx < c3 || tx > c4) act = 0;                  // A8D1 CMP $C3 BCC / A8D5 CMP $C4 BCS",
+          "find": "  return col >= left && col < right && row >= top && row < bottom;",
+          "replace": "  return col >= left && col <= right && row >= top && row < bottom;",
           "why": "A8D5 is `CMP $C4 / BCS` -- an object exactly ON the right edge is OUT. One boundary pixel, on every object, every frame."
         },
         {
           "file": "src/core/room/move.c",
-          "find": "  r[FV_OBJ_ACTIVE + idx] = (uint8_t)(act ? 0x80 : 0x00);        // A8F2 STA / A915 STZ -- see the note above",
-          "replace": "  r[FV_OBJ_ACTIVE + idx] = (uint8_t)(act ? 0x01 : 0x00);        // A8F2 STA / A915 STZ -- see the note above",
+          "find": "  r[FV_OBJ_ACTIVE + idx] = act ? 0x80 : 0x00;",
+          "replace": "  r[FV_OBJ_ACTIVE + idx] = act ? 0x01 : 0x00;",
           "why": "A8F2 stores $80, not 1: $0F00,X is read as a SIGN elsewhere in the engine, so the flag has to carry bit7."
         }
       ]

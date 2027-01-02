@@ -369,29 +369,11 @@ static void vmTickMove(CtScene* sc) {
 static void vmTickActivate(CtScene* sc) {
   {
     Mem* m = sc->mem;
-    int c3 = m->s[FR_CAM_LEFT] - 4; if (c3 < 0) c3 = 0;              // A89F + A8A3 clamp
-    int c4 = m->s[FR_CAM_RIGHT] + 4; if (c4 > 0xFF) c4 = 0xFF;        // A8AB + A8AF clamp
-    int c5 = m->s[FR_CAM_TOP] - 2; if (c5 < 0) c5 = 0;              // A8B7 + A8BB clamp
-    int c6 = m->s[FR_CAM_BOTTOM] + 5; if (c6 > 0xFF) c6 = 0xFF;        // A8C3 + A8C7 clamp
     for (int o = 0; o < sc->nobj; o++) {
       uint32_t X = WRAM_AT((uint32_t)o * 2);
       int cls = r8(m, X + FV_OBJ_STATE);
       if (cls == 7 || cls == 8) continue;                       // A824/A828: this pass never writes them
-      int vis = r8(m, X + FV_OBJ_VISIBLE);
-      int live = !(cls & 0x80) && vis != 0 && !(vis & 0x80);
-      // A89B-A8C9 store the four window edges into the direct page ($C3-$C6, D = $0100), 8-bit each, for every
-      // object that clears the two gates (A88F and A894 branch to A910 before the stores). C0/B788's emit
-      // overwrites $C3/$C5 as words, so the frame ends on the last emit's values; with the legs off no emit
-      // runs, so these are written only with the legs on.
-      if (live && legsOn()) {                                   // == cleared both gates (see `live` above)
-        setRam8(m, TMP_ACTIVE_LEFT, (uint8_t)c3); setRam8(m, TMP_ACTIVE_RIGHT, (uint8_t)c4);   // A8A5 / A8B1
-        setRam8(m, TMP_ACTIVE_TOP, (uint8_t)c5); setRam8(m, TMP_ACTIVE_BOTTOM, (uint8_t)c6);   // A8BD / A8C9
-      }
-      if (live) {
-        int tx = (r8(m, X + MR_FIELD_OBJ_X + 1) << 1) & 0xFF;   // A8D0: LDA $1801,X / ASL A (8-bit): the tile
-        int ty = (r8(m, X + MR_FIELD_OBJ_Y + 1) << 1) & 0xFF;   // A8DC: LDA $1881,X / ASL A    byte
-        live = (tx >= c3 && tx < c4 && ty >= c5 && ty < c6);    // A8D1-A8E3: BCC/BCS out
-      }
+      const int live = ctObjInWindow(m->s, o * 2, legsOn());   // (no edges without the frame legs: the draw writes over them)
       // Palette edges. C0/A88D has two exits, chosen by reading this latch before overwriting it: A8E5
       // `LDA $0F00,X / BMI ->A90E` skips assign when already active, so assign is the rising edge (A905, the
       // only caller of C0/7170 here); A910 `LDA $0F00,X / BPL ->A934` skips release when already inactive, so
@@ -444,6 +426,7 @@ static void vmTickActivate(CtScene* sc) {
         if (R[FV_OBJ_ANIM_OP_STATE + idx] != 0) R[FV_OBJ_ANIM_OP_STATE + idx] = 0x02;
       }
     }
+    if (gWm && legsOn()) for (int e = TMP_ACTIVE_LEFT; e <= TMP_ACTIVE_BOTTOM; e++) setRam8(m, e, m->s[e]);   // (--vmdiff's write mask: the window's edges are ours)
   }
 }
 
