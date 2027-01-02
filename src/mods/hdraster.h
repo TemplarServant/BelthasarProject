@@ -73,6 +73,8 @@ typedef struct CtHdFrame {
   int mixed;                               // art is mixed into the main screen's pixels
   uint8_t plain[CT_HD_PIXELS * 3], plainOwn[CT_HD_PIXELS], plainWorld[CT_HD_PIXELS]; int plainK;   // CtHdWithout's
   uint8_t tryFb[CT_HD_PIXELS * 3], tryFront[CT_HD_PIXELS], tryAll[CT_HD_PIXELS];   // (fieldHdMask's scratch picture)
+  long effects, effectsPlain, tiles[2];    // ...of a fight's effects: the pieces drawn from the pack, those kept for their math or for want
+                                           //  of an owner; the tiles met whose sheet is known, and those of none
   long frames, framesOn, figures, sides, lines, refused[CT_HDR_N], px[7], dots;   // the census (sides, lines: figures the sides
                                            //  and the extra lines draw; dots: CtHdEach's)
 } CtHdFrame;

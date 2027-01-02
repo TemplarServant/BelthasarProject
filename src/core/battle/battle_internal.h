@@ -98,6 +98,7 @@ int battleActLoadWait(CtBattleHost* h);
 int battleActPreroll(CtBattleHost* h);
 int battleFleeProgTraceOn(void);
 void battleFxSheetBuild(CtBattleHost* h, int X);
+void battleFxObjSheetBuild(CtBattleHost* h, int X);
 
 // ---- shared with battle_move.c ----
 // ---- Sound wire (battle_sfx_ops.md sec. 4). Module-scoped like ct_vm.c's VM sink: battle.c stages the

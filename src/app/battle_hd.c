@@ -3,13 +3,19 @@
 // A combatant's cells are the field's: its sheet, its frames, its units (frame.h CtFramePiece.sheet), so a pack drawn for the
 // field serves here. The figure is replaced whole, or keeps the ROM's art: every cell has to show the unit its ids name (a corpse
 // that dissolves does not), and the math it stands under has to be one step (CtBattleFxSpriteMix).
+//
+// An effect's sprites have no figure: what a pack replaces there is the sheets their tiles come from (arttech.h), tile by tile.
 #include "battle_hd.h"
 #include "battle_pieces.h"
+#include "arttech.h"
+#include "fight_figures.h"
+#include "fight_list.h"
 #include "audio.h"
 #include "field_canvas.h"
 #include "ct_vm.h"
 #include "field_window.h"
 #include "sheet.h"
+#include <stdlib.h>
 #include <string.h>
 
 enum { PRIO_ABOVE = 4 };                   // over the arena's priority tiles, whatever its OBJ priority; under BG3's front ones
@@ -67,11 +73,80 @@ static void hdArena(CtHdFrame* h, const BattleHdArena* ar, const uint8_t* bare, 
   }
 }
 
+// ---- The effects' sprites ----
+// The sheet of the 8x8 quarter (cx, cy), as it stands on the screen, of an entry, and its tile's place there (CtBattleObjSheetOf).
+static int quarterSheet(const CtFrameObj* e, int cx, int cy, int* place) {
+  const int last = e->size / 8 - 1, col = e->hflip ? last - cx : cx, row = e->vflip ? last - cy : cy, t = e->tile;
+  return CtBattleObjSheetOf((t & 0x100) | (((t >> 4) + row) & 15) << 4 | ((t + col) & 15), place);   // (battle_pieces.c pieceIdx)
+}
+// Has the pack art for some of the piece's tiles? A figure's piece is the figure's, whatever its tiles.
+static int effectHas(CtHdFrame* h, const CtFramePiece* p, const CtFrameObjs* fo) {
+  int has = 0, place;
+  if (p->sheet >= 0 || p->src != CT_PIECE_SRC_OBJS) return 0;
+  const CtFrameObj* e = &fo->e[p->obj];
+  for (int q = 0; q < (e->size == 16 ? 4 : 1); q++) {
+    const int sheet = quarterSheet(e, q & 1, q >> 1, &place);
+    if (sheet == CT_OBJ_NO_EFFECT) continue;
+    h->tiles[sheet < 0]++;
+    has |= sheet >= 0 && CtTechArt(0, sheet) != NULL;
+  }
+  return has;
+}
+// The sprite's art: the pack's tiles as the entry turns them, and the game's pixels, enlarged, where it has none. A piece has
+// its place in the scratch by its entry.
+static int effectArt(CtHdSprite* s, const CtFramePiece* p, const CtFrameObjs* fo) {
+  enum { MOST = 16 * 4 };                                  // (a piece at 4x)
+  static uint8_t* scratch, all[256];                       // (`all`: a piece draws every pixel of its art)
+  const CtFrameObj* e = &fo->e[p->obj]; const int n = CtArtPackScale(), S = 8 * n, W = 2 * S;
+  if (!scratch && !(scratch = (uint8_t*)malloc(128 * MOST * MOST))) return 0;
+  uint8_t* const to = scratch + p->obj * MOST * MOST;
+  memset(all, 1, sizeof all); memset(to, 0, (size_t)W * W);
+  for (int q = 0; q < (e->size == 16 ? 4 : 1); q++) {
+    int place = 0; const int cx = q & 1, cy = q >> 1, sheet = quarterSheet(e, cx, cy, &place);
+    const uint8_t* const art = sheet < 0 ? NULL : CtTechArt(0, sheet);
+    for (int y = 0; y < S; y++)
+      for (int x = 0; x < S; x++) {
+        const int ax = place % 16 * S + (e->hflip ? S - 1 - x : x), ay = place / 16 * S + (e->vflip ? S - 1 - y : y);
+        to[(cy * S + y) * W + cx * S + x] = art ? art[ay * 16 * S + ax] : s->px[(cy * 8 + y / n) * 16 + cx * 8 + x / n];
+      }
+  }
+  s->piece = (CtHdPiece){ to, W, n, all, NULL, NULL, { 0 } };
+  return 1;
+}
+// The sprite j takes its art; in a reference run its piece of the list does.
+static void hdTake(CtHdFrame* h, int j, CtFramePiece* p, const CtFramePiece* res) {
+  CtHdSprite* const s = &h->s[j];
+  h->on = 1;
+  CtHdTake(h, s, j);
+  if (s->tag >= CT_MOT_SPR) h->of[s->tag - CT_MOT_SPR] = 1;
+  if (!h->ref) return;
+  *p = *res;
+  for (int i = 0; i < 256; i++) p->px[i >> 4][i & 15] = s->px[i];
+}
+// The effects' sprites the pack has art for (`has`), in runs: an effect object's pieces, laid one after the other. One with a
+// pixel under two steps of math leaves its whole run to the game's art, as a figure's does. `one`: those with none.
+static void effectsTake(CtHdFrame* h, CtFramePieces* fp, const CtFrameObjs* fo, const CtFramePiece* res, const int16_t* at, const uint8_t* has, const uint8_t* one) {
+  const CtFightKey* const key = CtBattlePieceKeys();
+  for (int j0 = h->n - 1, j1; j0 >= 0; j0 = j1) {
+    const CtFightKey k = key[at[j0]]; int ok = 1;
+    for (j1 = j0; j1 >= 0 && res[j1].sheet < 0 && key[at[j1]].cmb == k.cmb && key[at[j1]].slot == k.slot; j1--)
+      ok &= !has[j1] || (one[j1] && h->s[j1].tag >= CT_MOT_SPR);
+    if (j1 == j0) { j1--; continue; }
+    for (int j = j0; j > j1; j--) {
+      if (!has[j]) continue;
+      if (!ok || !effectArt(&h->s[j], &fp->e[at[j]], fo)) { h->effectsPlain++; continue; }
+      h->effects++;
+      hdTake(h, j, &fp->e[at[j]], &res[j]);
+    }
+  }
+}
+
 void battleHdFrame(CtHdFrame* h, CtFramePieces* fp, int under, const CtFrameObjs* fo, CtAssets* a, const BattleHdArena* ar) {
   static CtFramePiece res[CT_HD_SPRITES];
   static uint8_t bare[CAMW * CAMH * 3];
   static int16_t at[CT_HD_SPRITES];        // sprite j's piece
-  static uint8_t one[CT_HD_SPRITES];
+  static uint8_t one[CT_HD_SPRITES], fx[CT_HD_SPRITES];   // (fx: an effect's sprite, with art in the pack)
+  const int effects = h->source == CT_HD_PACK && fo && CtTechArtHas(0);
   int n = 0, any = 0, lowest = 3;
   h->mixed = h->plainK = 0; h->w = ar->wide ? ar->w : CAMW; h->frames++; h->on = h->live = 0;
   h->mix = (CtHdMix){ NULL, 1, 0, 0 }; h->math = s_math;
@@ -81,6 +156,7 @@ void battleHdFrame(CtHdFrame* h, CtFramePieces* fp, int under, const CtFrameObjs
     if (fp->e[i].kind != CT_PIECE_OBJ) continue;
     if (n == CT_HD_SPRITES) return;
     any |= fp->e[i].sheet >= 0 && CtHdHasSheet(h, fp->e[i].sheet);
+    any |= fx[n] = (uint8_t)(effects && effectHas(h, &fp->e[i], fo));
     at[n++] = (int16_t)i;
   }
   h->n = n;
@@ -116,15 +192,10 @@ void battleHdFrame(CtHdFrame* h, CtFramePieces* fp, int under, const CtFrameObjs
     }
     if (!seen) continue;
     if (why) { h->refused[why]++; continue; }
-    h->figures++; h->on = 1;
-    for (int j = j0; j > j1; j--) {
-      CtHdTake(h, &h->s[j], j);
-      if (h->s[j].tag >= CT_MOT_SPR) h->of[h->s[j].tag - CT_MOT_SPR] = 1;
-      if (!h->ref) continue;
-      CtFramePiece* p = &fp->e[at[j]]; *p = res[j];
-      for (int i = 0; i < 256; i++) p->px[i >> 4][i & 15] = h->s[j].px[i];
-    }
+    h->figures++;
+    for (int j = j0; j > j1; j--) hdTake(h, j, &fp->e[at[j]], &res[j]);
   }
+  if (effects) effectsTake(h, fp, fo, res, at, fx, one);
   h->framesOn += h->on;
   if (!h->on || h->ref) return;
   h->live = 1;

@@ -13,6 +13,8 @@ static void hdReport(void) {
   CtHdFrame* const h = s_hd;
   for (int b = 0; b < 2; b++) for (int i = 0; h->extra[b] && i < 7; i++) h->px[i] += h->extra[b]->px[i];
   if (h->lines) printf("hdart: figures in the extra lines %ld\n", h->lines);
+  if (h->tiles[0] + h->tiles[1])
+    printf("hdart: effects: tiles of a known sheet %ld, of none %ld; pieces drawn from the pack %ld, left as they are %ld\n", h->tiles[0], h->tiles[1], h->effects, h->effectsPlain);
   printf("hdart: frames %ld, with a replaced figure %ld | figures %ld, the sides' %ld | kept the ROM's art: no sheet %ld, other pixels %ld, colour math %ld, no art %ld, the frame %ld\n",
          h->frames, h->framesOn, h->figures, h->sides, h->refused[CT_HDR_SHEET], h->refused[CT_HDR_PIXELS], h->refused[CT_HDR_MATH],
          h->refused[CT_HDR_ART], h->refused[CT_HDR_FRAME]);
@@ -248,7 +250,7 @@ void CtHdEach(CtHdFrame* h, const CtHdSprite* s, int k, void (*put)(void* to, co
         if (s->hd) d.alpha = hdSample(s, i, k, y, x, rgb); else if (s->px[i]) { d.alpha = 255; memcpy(rgb, s->pal + s->px[i] * 3, 3); }
         if (!d.alpha) continue;
         if (d.hole) d.rgb = hdUnder(h, k, p, y, x);
-        else if (s->prio == 3) d.own |= CT_MOT_FRONT;
+        else if (s->prio >= 3) d.own |= CT_MOT_FRONT;      // (a fight's cloud stands over all of it: battle_hd.c)
         if (vis == CT_HDV_MIXED) { hdMix(h, s, i, p, rgb, mixed); d.rgb = mixed; }
         put(to, &d); h->dots++;
       }

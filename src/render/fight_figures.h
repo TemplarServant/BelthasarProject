@@ -26,5 +26,9 @@ typedef struct CtFightFiguresFrom {
   int priorities;                // the pieces carry their OBJ priorities (a picture with an arena; not the checks' bare shots)
 } CtFightFiguresFrom;
 void CtFightFiguresMake(CtFightFigures* to, const CtFightFiguresFrom* from);
+// The effect sheet whose tile the OBJ name `name` shows, and its place there, 0-31 (fight_obj_vram.c). A name outside the
+// effect's slots (0C0-17F), or a tile that is not the one a sheet put there: one of the two below.
+enum { CT_OBJ_NO_EFFECT = -1, CT_OBJ_UNKNOWN = -2 };
+int  CtBattleObjSheetOf(int name, int* place);
 int  CtFightFiguresOwner(CtFightFigures* to, int key, int x, int y);   // a new owner's number for a piece
 #endif
