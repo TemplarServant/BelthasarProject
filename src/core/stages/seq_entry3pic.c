@@ -20,7 +20,7 @@ static void ww(uint8_t* w, unsigned a, unsigned v) { CT_SEQ_W16_PUT(w, a, v); }
 // no step), VMAIN $80 and $580 bytes from $2139 / $213A into $7E:1680 -- the field's BG1 rows; BG12NBA = $11.
 void CtEntry3PicSetupA(CtSeqStagePic* sp, uint8_t* w) {
   CtSeqPicWrite(&sp->p, 0x1B, 0x00, 0); CtSeqPicWrite(&sp->p, 0x1B, 0x01, 0); CtSeqPicWrite(&sp->p, 0x1C, 0x01, 0);
-  { long m = CtSeqPicMpy(sp); for (unsigned i = 0; i < 0x280; i++) w[0x1400 + i] = (uint8_t)(m >> (8 * (i & 1))); }   // DMAP 81: $2134 / $2135 in turn
+  { long m = CtSeqPicMpy(sp); for (unsigned i = 0; i < 0x280; i++) w[SR_E3_FILL_ROWS + i] = (uint8_t)(m >> (8 * (i & 1))); }   // DMAP 81: $2134 / $2135 in turn
   sp->vaddr = 0x6140;                                                 // 674A STX $2116 (the read buffer loaded)
   sp->vmain = 0x80;                                                   // 6768 STA $2115
   CtSeqStagePicVramReadWords(sp, w, 0x1680, 0x580);                   // 6753-676D DMAP 81, BBAD 39
@@ -31,7 +31,7 @@ void CtEntry3PicSetupA(CtSeqStagePic* sp, uint8_t* w) {
 // TS 12, CGWSEL 02, CGADSUB 01, TMW 1F, WH2 / WH3 = 08 / F8, WOBJSEL... $2129 = FF.
 void CtEntry3PicSetupB(CtSeqStagePic* sp, uint8_t* w, uint8_t operand) {
   sp->vaddr = 0x0000; sp->vmain = 0x80;
-  CtSeqStagePicDma(sp, w, 0x01, 0x18, 0x1400, 0x800);
+  CtSeqStagePicDma(sp, w, 0x01, 0x18, SR_E3_FILL_ROWS, 0x800);
   CtSeqPicHdma36CC(sp, w, 0x685E);
   CtSeqPicWrite(&sp->p, 0x23, (operand & 0x40) ? 0xFF : 0x33, 0);
   CtSeqPicWrite(&sp->p, 0x05, 0x02, 0);
@@ -47,7 +47,7 @@ void CtEntry3PicSetupB(CtSeqStagePic* sp, uint8_t* w, uint8_t operand) {
 static void hook66DD(CtSeqStagePic* sp, uint8_t* w) {
   sp->vaddr = 0x7000; sp->vmain = 0x80;
   CtSeqStagePicDma(sp, w, 0x01, 0x18, 0x0043, 0x80);
-  CtSeqPicWrite(&sp->p, 0x11, w[0x003D], 0); CtSeqPicWrite(&sp->p, 0x11, w[0x003E], 0);
+  CtSeqPicWrite(&sp->p, 0x11, w[SR_E3_BG3_HOFS], 0); CtSeqPicWrite(&sp->p, 0x11, w[SR_E3_BG3_HOFS_HI], 0);
   CtSeqPicWrite(&sp->p, 0x0E, w[SR_PAGE_B_REG + 2], 0); CtSeqPicWrite(&sp->p, 0x0E, w[SR_PAGE_B_REG + 3], 0);
 }
 unsigned CtEntry3PicHook(CtSeqStagePic* sp, uint8_t* w, unsigned hook) {
@@ -68,19 +68,20 @@ static unsigned mul73C6(CtSeqStagePic* sp, const uint8_t* w, unsigned v) {
   unsigned p = ((unsigned)CtSeqPicMpy(sp) & 0xFFFF) >> 3;             // 73E9 LDA $2134 / LSR x3
   return neg ? ((p ^ 0xFFFF) + 1) & 0xFFFF : p;
 }
+enum { QUARTER_TURN = 0x100 };   // the sine's table has 0x400 steps a turn
 static void task73C6(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
-  unsigned c = mul73C6(sp, w, CtSeqSine(io, rw(w, 0x0A0A) + 0x100));
+  unsigned c = mul73C6(sp, w, CtSeqSine(io, rw(w, SR_PAGE_A_REG + 2 * 5) + QUARTER_TURN));
   ww(w, 0x1F, c); ww(w, 0x25, c);
-  unsigned s = mul73C6(sp, w, CtSeqSine(io, rw(w, 0x0A0A)));
+  unsigned s = mul73C6(sp, w, CtSeqSine(io, rw(w, SR_PAGE_A_REG + 2 * 5)));
   ww(w, 0x21, s); ww(w, 0x23, ((s ^ 0xFFFF) + 1) & 0xFFFF);
-  ww(w, 0x2B, rw(w, 0x0A02)); ww(w, 0x27, rw(w, 0x0A02));
-  ww(w, 0x2D, rw(w, 0x0A04)); ww(w, 0x29, rw(w, 0x0A04));
+  ww(w, SR_E5_WARP_CENTER_X_KEPT, rw(w, SR_PAGE_A_REG + 2 * 1)); ww(w, SR_E5_WARP_CENTER_X, rw(w, SR_PAGE_A_REG + 2 * 1));
+  ww(w, SR_E5_WARP_CENTER_Y_KEPT, rw(w, SR_PAGE_A_REG + 2 * 2)); ww(w, SR_E5_WARP_CENTER_Y, rw(w, SR_PAGE_A_REG + 2 * 2));
 }
 // $7E:6A23 -- BG1's per-line H-scroll table at $7E:F000 ($1C0 bytes, HDMA channel 1's): page B's r0 and 0 in turn, the order
 // swapped every frame (`$08` bit 0).
 static void task6A23(uint8_t* w) {
-  unsigned r0 = rw(w, 0x0B00), odd = w[0x08] & 1;
-  for (unsigned x = 0; x < 0x1C0; x += 4) { ww(w, 0xF000 + x, odd ? r0 : 0); ww(w, 0xF002 + x, odd ? 0 : r0); }
+  unsigned r0 = rw(w, SR_PAGE_B_REG), odd = w[0x08] & 1;
+  for (unsigned x = 0; x < 0x1C0; x += 4) { ww(w, SR_E3_BG1_LINES + x, odd ? r0 : 0); ww(w, SR_E3_BG1_LINES_ODD + x, odd ? 0 : r0); }
 }
 int CtEntry3PicTask(CtSeqStagePic* sp, uint8_t* w, unsigned t, const CtRaceIo* io) {
   switch (t) {

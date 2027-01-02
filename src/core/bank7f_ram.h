@@ -14,10 +14,15 @@ enum {
   B7_CHESTS_TAKEN             = 0x0001,   // [chest number >> 3] a bit a chest, set once it is opened (the bits' masks C0:FF20): the location's load draws those lids open (C0/A7BC-A7E1)
   B7_SAVE_SCAN                = 0x0061,   // what the start found in the battery memory: 0 no save in it, 1 a new game was begun since, 2 a save that holds (C2/8D8A; boot_loader.md)
   B7_ATTRACT_STEP             = 0x0062,   // the attract's step counter in the story page: 0 = back to the title for loc 1B1; cleared by C6/E2AF (a button in an overworld scene) and by the battery scan's wipe (C2/95D2)
+  B7_LAVOS_DAY                = 0x00AA,   // bit 0 the party has seen the Day of Lavos: world 1F7's script sets it (C2/7B44), and without it 1F7 plays again; its other bits are scenes 1B0, 1D2 and 1D3's
   B7_EQUIP_STOLEN             = 0x00B4,   // [char id] 1: the character's equipment is taken (the Blackbird's script, scene 173 @044A); a weapon put on clears it (C2/9D11), the fight's boot stages it a seat (CF/FBCC, BR_EQUIP_STOLEN)
   B7_STOLEN_FLAGS             = 0x00BA,   // the Blackbird: bit 0 the party's things were taken (scene 173's script sets it, scene 179's clears it: it is still set after the equipment is back; C2/9881, CF/FBB8, FF/F820), bit 1 the bag is back (scenes 176 and 179; C2/988D, CF/FBD6)
+  B7_EPOCH_STORY              = 0x00CC,   // the Epoch's own story: bit 0 set as its trip ends at the dome of 2300 A.D. (C2/476B's arm, scenes 1B0 and 1D8), bits 1 and 2 by its cabin, scene 1DD
+  B7_EPOCH_ARRIVAL            = 0x00CD,   // how the party comes to the Epoch's cabin: 0 or 1 from the trip (C2/476B's arms, C6/EE31), and scenes 1B0, 1D0, 1D8, 1D9 and 1DD choose what to play by it
   B7_LAVOS_APPROACH           = 0x00CE,   // how the party comes to Lavos: a world's script stores it (C2/7C48), scenes 06B, 1D3 and 1DC test it
   B7_OMEN_STORY_STEP          = 0x00DA,   // the step of the Black Omen's story after Queen Zeal: stored by world 1F6's script (C2/7C4F), tested by scenes 06B and 1D3
+  B7_FIONA_FOREST             = 0x00F7,   // Fiona's forest: bit 1 the sapling is hers to plant (scene 1A8 sets it; scenes 09E and 191 and the world test it, C2/7BC4); its other bits are other scenes'
+  B7_STORY_019A               = 0x019A,   // bit 3 set by a world's script (C2/7B4F) and tested by scene 031, bits 0-2 and 7 scenes 086, 087 and 028; what it tells is not derived
   B7_SHOP_PRICE_FACTOR        = 0x01CD,   // (word) what the shops multiply a price by, in 256ths (C2/DBA2 `LDA $7F01CD`)
   B7_NEW_GAME_PLUS            = 0x01CF,   // bit 4: this game began as a New Game + (FF/FBBB `STA $7F01CF`, the whole byte); the scripts' `16 CF 10 86` reads it. Bits 6 and 7 are the menu's
   B7_MENU_RULES               = 0x01CF,   // the menus' bits of the byte: bit 7 the lead stands on a save point (C2/98AC `LDA $7F01CE / BMI`), bit 6 the party exchange leaves the song alone (C2/CB8E)
@@ -26,6 +31,9 @@ enum {
   B7_BATTLE_OUTCOME           = 0x01EC,   // the fight's outcome for the field: 0 a victory (C1/817A) or an escape (C1/81F8), 1 a defeat (C1/813F); the field's return reads it (C0/072E, C0/0289), the music's too (C0/1BF2), and the exit's last-form branch (CD/03F9)
   B7_SONG_HELD                = 0x01ED,   // non-zero: the song in $7E:29AE goes on across a location or a world -- the field's load (C0/1B53) and the overworld's loader, zoning object and play-song op keep it (C2/2F0F, C2/2FAE, C2/18F3); set by C6/E63F, cleared by C6/E645
   B7_BATTLE_KILLED_SLOTS      = 0x01EE,   // bit k: enemy slot k's death was on record at the fight's end (FD/AAB0-AACE from DEATH_LATCHED), the list the field keeps
+  B7_WORLD_FLAGS              = 0x01F0,   // the story's sixteen bytes the worlds work on: a world's load copies them to $7E:1BA7 (WR_STORY_FLAGS) and its way out copies them back
+  B7_WORLD_FLAGS_4            = 0x01F4,   // ...its fifth byte: bit 1 or 3 set (scenes 1D9, 1B0 and 1D8), the world is not rebuilt as the time gauge closes, for the Epoch is going elsewhere (C2/265E)
+  B7_WORLD_FLAGS_5            = 0x01F5,   // ...its sixth: bit 1 the same, set by the dome of 2300 A.D. (scene 0F3) and by the time gauge's trip; bit 0 cleared by a world's script (C6/EE38)
   B7_TEXT_ARGS                = 0x0200,   // [0..] the text engine's arguments in bank $7F: the item id a treasure's message names (C0/1E69), a battle message's (C1/BC28)
   B7_SEQ_PACKET               = 0x0200,   // a sequence's packet as it unpacks, on its way to VRAM (the setups' `$0303 = 0200` with bank $7F: 53F7, 624D)
   B7_HDMA_WINDOW_PARITY       = 0x0351,   // bit 0 picks the table HDMA channel 7's records point at (`LDA $0351` with DB = $7F, FD/C439 and FD/C477); not the wipe's step $7E:0351
@@ -95,7 +103,17 @@ enum {
   B7_GW_HDMA_WINDOW           = 0x74AC,   // the gate warp's HDMA table of channel 5 (WH0 / WH1): `F0 p F0 p 00`
   B7_GW_STORY_SAVE            = 0x74B3,   // the story page $7F:0000-01FF while the gate warp uses it as scratch (FD/EAA6), put back at the end
   B7_WORLD_COLOURS            = 0x8C00,   // [2 * colour] the overworld's 256 colours as unpacked, copied to the CGRAM shadow $7E:0920 (C2/2D2E; the time gauge's C2/73F5)
+  B7_WORLD_OBJ_COLOURS        = 0x8D00,   // [2 * colour] ...the second half of them, the sprites' 128
+  B7_WORLD_MEMBER_COLOURS     = 0x8D80,   // [32 * seat] ...the three members' rows in it, each his first eight colours from B7_WORLD_CHAR_COLOURS (C2/28ED)
+  B7_WORLD_CHAR_COLOURS       = 0x8E00,   // [32 * char id] every character's colours as unpacked (C2/2882)
   B7_WORLD_UNPACK             = 0x9000,   // where the overworld's tile and map packets are unpacked before they go to VRAM (C2/2768-27DE and C2/2CC4-2D0D; the time gauge's C2/7389, C2/7361)
+  B7_WORLD_CHAR_STRIPS_A      = 0xAC00,   // [64 * char id] in the walk sheets unpacked there, each character's two strips of two tiles apart from his sheet
+  B7_WORLD_CHAR_STRIPS_B      = 0xAE00,   // [64 * char id] ...the second
+  B7_WORLD_MEMBER_TILES       = 0xB000,   // [0x400 * seat] the three members' walk tiles picked out of the sheets (C2/2BBC), sent to VRAM together
+  B7_WORLD_MEMBER_STRIPS_A    = 0xBC00,   // [64 * seat] ...their strips (C2/2BCF)
+  B7_WORLD_MEMBER_STRIPS_B    = 0xBE00,   // [64 * seat]
+  B7_WORLD_STAGED_RANDOM      = 0xE000,   // the port's own, when it runs with no game data but the world's packet: the random bytes of C0:FE00 ...
+  B7_WORLD_STAGED_LAUNCH      = 0xE100,   // ...and the birds' launch speeds of C6:F640
   B7_SEQ_TILES_LEFT           = 0xFFFE,   // the tiles left of the list entry 4's setup sends (word; 54FC `STX $FFFE`, 551E `DEC $FFFE`)
 };
 

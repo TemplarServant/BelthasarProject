@@ -107,7 +107,7 @@ static unsigned entry3Task(uint8_t* w, unsigned slot, unsigned t, const CtRaceIo
     case 0x3749: CtSeqScript(w, 0x0A00, io, NULL); return t;
     case 0x3754: CtSeqScript(w, SR_PAGE_B_REG, io, NULL); return t;
     case 0x347A: case 0x3495: case 0x34E3: return CtSeqTaskFade(w, slot, t, io);
-    case 0x37FA: wr(w, 0x00F0, 0x4242); entry3Objslot(w, io); return t;   // (the setup's 682B calls FD/FFF7 itself)
+    case 0x37FA: wr(w, SR_OPEN_BUS_WORD, 0x4242); entry3Objslot(w, io); return t;   // (the setup's 682B calls FD/FFF7 itself)
     case 0x69AF: entry3Water(w, io); return t;
     case 0x6A51: case 0x6A74: case 0x6A97: return entry3Chain(w, t, io);
     case 0x424D: case 0x4283: return CtSeqTaskAbort(w, t, io);        // the attract's button (seq_race.c)

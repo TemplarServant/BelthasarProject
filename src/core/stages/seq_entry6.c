@@ -42,21 +42,22 @@ static void entry6Objslot(uint8_t* w, const CtRaceIo* io, unsigned dp) {
 // $7E:32E2 -- the divide (M = 16, D = 0): $F0 = A, $F8 = $F2 - 1, $F4 = 0; eight steps that shift $F0's top into A (`ROL $F0 /
 // ROL A`) and eight that shift zeros (`ASL A`), each `SBC $F8 / BCS / ADC $F2 / CLC` and the carry into the quotient `ROL
 // $F4`. Returns A (what is left); $F4 holds the quotient.
+enum { TMP_DIV_NUMBER = 0x00F0, TMP_DIV_BY = 0x00F2, TMP_DIV_ANSWER = 0x00F4, TMP_DIV_BY_LESS_1 = 0x00F8 };   // (its words)
 static unsigned entry6Div(uint8_t* w, unsigned a) {
-  wr(w, 0x00F0, a);                                                   // 32E2 STA $F0
-  wr(w, 0x00F8, rd(w, 0x00F2) - 1);                                   // 32E4 LDA $F2 / DEC A / STA $F8
-  a = 0; wr(w, 0x00F4, 0);                                            // 32E9 LDA #0000 / STA $F4
+  wr(w, TMP_DIV_NUMBER, a);                                                   // 32E2 STA $F0
+  wr(w, TMP_DIV_BY_LESS_1, rd(w, TMP_DIV_BY) - 1);                                   // 32E4 LDA $F2 / DEC A / STA $F8
+  a = 0; wr(w, TMP_DIV_ANSWER, 0);                                            // 32E9 LDA #0000 / STA $F4
   int c = 0;                                                          // (the entry carry goes into $F0's bit 0 only)
   for (int k = 0; k < 16; k++) {
     if (k < 8) {
-      unsigned f0 = rd(w, 0x00F0), nc = f0 >> 15;                      // ROL $F0
-      wr(w, 0x00F0, ((f0 << 1) | (unsigned)c) & 0xFFFF); c = (int)nc;
+      unsigned f0 = rd(w, TMP_DIV_NUMBER), nc = f0 >> 15;                      // ROL $F0
+      wr(w, TMP_DIV_NUMBER, ((f0 << 1) | (unsigned)c) & 0xFFFF); c = (int)nc;
       nc = a >> 15; a = ((a << 1) | (unsigned)c) & 0xFFFF; c = (int)nc;   // ROL A
     } else { c = (int)(a >> 15); a = (a << 1) & 0xFFFF; }              // ASL A
-    unsigned d = rd(w, 0x00F8), t = a - d - (unsigned)(1 - c);         // SBC $F8
+    unsigned d = rd(w, TMP_DIV_BY_LESS_1), t = a - d - (unsigned)(1 - c);         // SBC $F8
     c = (a + 0x10000u - d - (unsigned)(1 - c)) > 0xFFFF; a = t & 0xFFFF;
-    if (!c) { a = (a + rd(w, 0x00F2)) & 0xFFFF; c = 0; }               // BCS / ADC $F2 (C clear: no carry in) / CLC
-    wr(w, 0x00F4, ((rd(w, 0x00F4) << 1) | (unsigned)c) & 0xFFFF);     // ROL $F4 (the carry out of $F4 is dropped)
+    if (!c) { a = (a + rd(w, TMP_DIV_BY)) & 0xFFFF; c = 0; }               // BCS / ADC $F2 (C clear: no carry in) / CLC
+    wr(w, TMP_DIV_ANSWER, ((rd(w, TMP_DIV_ANSWER) << 1) | (unsigned)c) & 0xFFFF);     // ROL $F4 (the carry out of $F4 is dropped)
   }
   return a;
 }
@@ -65,9 +66,9 @@ static unsigned entry6Div(uint8_t* w, unsigned a) {
 // 3 + the SBC's carry`, `$15 = $0B02 + 4 + that ADC's carry`; the Epoch's sprite (`$82B0` = 09, or 05 from $0027 >= 80, then
 // C3/0D5E: the picture's).
 static void entry6Epoch8205(uint8_t* w, const CtRaceIo* io) {
-  wr(w, 0x00F2, rd(w, SR_PAGE_B_REG)); wr(w, SR_SCALE_ROW_STEP, rd(w, SR_PAGE_B_REG));   // 8205-820A
+  wr(w, TMP_DIV_BY, rd(w, SR_PAGE_B_REG)); wr(w, SR_SCALE_ROW_STEP, rd(w, SR_PAGE_B_REG));   // 8205-820A
   entry6Div(w, 0x0400);                                               // 820D LDA #0400 / JSR $32E2
-  unsigned b4 = rd(w, SR_PAGE_B_REG + 2 * 2), f4 = rd(w, 0x00F4);
+  unsigned b4 = rd(w, SR_PAGE_B_REG + 2 * 2), f4 = rd(w, TMP_DIV_ANSWER);
   int c = b4 >= f4;                                                   // 8213 LDA $0B04 / SEC / SBC $F4
   wr(w, SR_SPRITE_ORIGIN_Y, b4 - f4);
   unsigned t = f4 + 3 + (unsigned)c;                                  // 821B LDA $F4 / ADC #0003 / STA $0B38

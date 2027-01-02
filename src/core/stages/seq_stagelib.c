@@ -10,6 +10,7 @@
 #include "seq_wram.h"   // CT_SEQ_W16 / CT_SEQ_W16_PUT: the WRAM word helpers
 #include "seq_ram.h"
 #include "field_ram.h"
+#include "field_vm.h"
 #include "world_ram.h"
 
 static unsigned rd(const uint8_t* w, unsigned a) { return CT_SEQ_W16(w, a); }
@@ -28,12 +29,12 @@ uint8_t CtSeqRng02DD8(uint8_t* w, uint8_t a, int* c, unsigned x) {
   t = a + w[FR_C3_SEED] + *c; a = (uint8_t)t; *c = t > 0xFF;              // 02E5 ADC $0386
   t = a + w[SR_FRAME_COUNT] + *c; a = (uint8_t)t; *c = t > 0xFF;              // 02E8 ADC $0008
   *c = a >= 0x21;                                                     // 02EB CMP $2137
-  t = a + w[0x0351] + *c; a = (uint8_t)t; *c = t > 0xFF;              // 02EE ADC $213C
+  t = a + w[FV_WIPE_STEP] + *c; a = (uint8_t)t; *c = t > 0xFF;              // 02EE ADC $213C
   if (!*c) { *c = a != 0; a--; }                                      // 02F1 SBC $213D (00)
   t = a + w[FR_C3_SEED] + *c; a = (uint8_t)t; *c = t > 0xFF;              // 02F4 ADC $0386
-  t = a + w[0x00F0] + *c; a = (uint8_t)t; *c = t > 0xFF;              // 02F7 ADC $00F0
-  a ^= w[0x00F2];                                                     // 02FA EOR $00F2
-  t = a + w[0x00F4] + *c; a = (uint8_t)t; *c = t > 0xFF;              // 02FD ADC $00F4
+  t = a + w[FR_SEED_TERM_F0] + *c; a = (uint8_t)t; *c = t > 0xFF;              // 02F7 ADC $00F0
+  a ^= w[FR_SEED_TERM_F2];                                                     // 02FA EOR $00F2
+  t = a + w[FR_SEED_TERM_F4] + *c; a = (uint8_t)t; *c = t > 0xFF;              // 02FD ADC $00F4
   if (!*c) { *c = a != 0; a--; }                                      // 0300 SBC $213D (00)
   w[FR_C3_SEED] = a;                                                      // 0303 STA $0386
   return a;
@@ -47,7 +48,7 @@ void CtSeqStars5777(uint8_t* w, uint8_t a, int c) {
     a = CtSeqRng02DD8(w, a, &c, x); w[SR_STAR_X + x] = a;                      // 577A JSR $3443 / STA $0C00,X
     a = CtSeqRng02DD8(w, a, &c, x); w[SR_STAR_Y + x] = a;                      // 5780 JSR $3443 / STA $0C01,X
     a = CtSeqRng02DD8(w, a, &c, x); a &= 0x7F; w[SR_STAR_DEPTH + x] = a;           // 5786 JSR $3443 / AND #7F / STA $0E00,X
-    wr(w, 0x00F2, x);                                                 // 578E STX $00F2
+    wr(w, FR_SEED_TERM_F2, x);                                                 // 578E STX $00F2
     c = 0;                                                            // 5795 CPX #0200 (X < 200)
   }
 }
@@ -74,7 +75,7 @@ static uint8_t starAxis(uint8_t v, uint8_t depth, unsigned centre, int* c) {
 // (< 68) -- 02 once the call $5640 has made the `BMI` at $582E a `BRA` (`$582E = 0080`). The carry runs through the whole loop
 // as the ROM threads it; X and the carry are the caller's (entry 4's task: its slot, clear -- the dispatcher's `CPX #0020`).
 void CtSeqStars579B(uint8_t* w, unsigned slot, int c) {
-  unsigned y = rd(w, 0x0011);                                         // 579D LDY $11
+  unsigned y = rd(w, SR_OAM_CURSOR);                                         // 579D LDY $11
   for (unsigned guard = 0; guard < 0x4000; guard++) {
     uint8_t a = w[SR_PAGE_B_REG];                                            // 579F LDA $0B00
     unsigned t = a + w[SR_STAR_DEPTH + y] + c;                               // 57A4 / 57AD ADC $0E00,Y
@@ -91,7 +92,7 @@ void CtSeqStars579B(uint8_t* w, unsigned slot, int c) {
     }                                                                 // 57BF PLA
     a &= 0x7F; w[SR_STAR_DEPTH + y] = a;                                     // 57C0 AND #7F / STA $0E00,Y
     t = a + 0x80 + c; uint8_t depth = (uint8_t)t; c = t > 0xFF;       // 57C5 ADC #80
-    w[0x0044] = depth;                                                // 57C7 STA $44
+    w[SR_STAR_DIVISOR] = depth;                                                // 57C7 STA $44
     t = w[SR_PAGE_B_REG + 2] + w[SR_STAR_X + y] + c; w[SR_STAR_X + y] = (uint8_t)t; c = t > 0xFF;   // 57C9 LDA $0B02 / ADC $0C00,Y
     t = w[SR_PAGE_B_REG + 4] + w[SR_STAR_Y + y] + c; w[SR_STAR_Y + y] = (uint8_t)t; c = t > 0xFF;   // 57D2 LDA $0B04 / ADC $0C01,Y
     w[WR_OAM_SHADOW + 2 + y] = (uint8_t)(0x60 + ((depth >> 3) & 0x0F));          // 57F0 LDA $44 / LSR x3 / AND #0F / ADC #60

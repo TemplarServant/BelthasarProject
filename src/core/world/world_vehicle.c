@@ -206,7 +206,7 @@ void obSignNorm(uint8_t* B) {                // C2/1759: a negative int word -> 
 // once on stderr and skipped. disasm/notes/ow_objvm.md, ow_object_natives.md.
 static uint8_t obRnd(uint8_t* ram) {               // C2/2336
   // (`LDA $C0FE00,X` reads the ROM: the WRAM copy at $7F:E000 is the harness's staging, which C2/27DE's packets overwrite)
-  uint8_t v = (g_owRom || CtRomViewHas(0xFE00)) ? owRB(0xFE00 + ram[WR_RNG_TABLE_CURSOR]) : ram[0x1E000 + ram[WR_RNG_TABLE_CURSOR]];
+  uint8_t v = (g_owRom || CtRomViewHas(0xFE00)) ? owRB(0xFE00 + ram[WR_RNG_TABLE_CURSOR]) : ram[B7_IMAGE(B7_WORLD_STAGED_RANDOM) + ram[WR_RNG_TABLE_CURSOR]];
   ram[WR_RNG_TABLE_CURSOR]++;
   return v;
 }
@@ -274,12 +274,12 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr) {
   }
   if (addr == 0x7BC4) {
     // C2/7BC4 -- `STZ $00 / LDA $7F00F7 / BIT #02 / BEQ / INC $00 / RTS`: a story bit into $00 for the script's next test.
-    ram[0x00] = (ram[0x100F7] & 0x02) ? 1 : 0;
+    ram[0x00] = (ram[B7_IMAGE(B7_FIONA_FOREST)] & 0x02) ? 1 : 0;
     return;
   }
   if (addr == 0x7B44) {
     // C2/7B44 -- `LDA $7F00AA / ORA #01 / STA $7F00AA / RTS`: a story bit (1F7, the Day of Lavos: `34 44 7B`).
-    ram[0x100AA] |= 0x01;
+    ram[B7_IMAGE(B7_LAVOS_DAY)] |= 0x01;
     return;
   }
   if (CtWorldMapNative(ram, addr)) return;
@@ -306,7 +306,7 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr) {
   }
   if (addr == 0x7B4F) {
     // C2/7B4F -- `LDA $7F019A / ORA #08 / STA $7F019A / RTS`: its sibling, the same shape on another story byte.
-    ram[0x1019A] |= 0x08;
+    ram[B7_IMAGE(B7_STORY_019A)] |= 0x08;
     return;
   }
   if (addr == 0x7B5A) {
@@ -346,7 +346,7 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr) {
     int i = (obRnd(ram) & 0x0F) * 8;
     // (C2/75A6-75BB `LDA $C6F640,X` .. read the ROM; the $7F:E100 copy is the harness's staging, as obRnd's)
     if (g_owRom || CtRomViewHas(ROM_WORLD_LAUNCH_VELOCITIES)) { for (int k = 0; k < 8; k++) B[OWOBJ_VELXF + k] = owRB(ROM_WORLD_LAUNCH_VELOCITIES + i + k); }
-    else { const uint8_t* t = ram + 0x1E100 + i;
+    else { const uint8_t* t = ram + B7_IMAGE(B7_WORLD_STAGED_LAUNCH) + i;
       memcpy(B + OWOBJ_VELXF, t, 8); }                    // velXfrac/velXint/velYfrac/velYint
   } else if (addr == 0x79E0) {
     // C2/79E0: a random nudge right, 0..48 px -- it spreads the attract 1F7's earth fragments (`34 E0 79`) across the

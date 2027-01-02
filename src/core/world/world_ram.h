@@ -42,6 +42,7 @@ enum {
   WR_RETURN_TILE_Y            = 0x0108,   // the return row: ($E9 + 10) & 7F, stored 8-bit over the column's high byte (C2/111D-1128, mirrored to $04FF)
   WR_RETURN_FACING            = 0x0109,   // the return facing: C2:2509[$0104 & 3] = 01 00 03 02, the arrival facing ^ 1 (C2/1151-115B); the field's commit stores the lead's facing ^ 1 there (C0/0CAD)
   WR_BG3_WAVE_PHASE           = 0x01E2,   // the BG3 wave C2/7759's phase (word): `LDA $0022,X` with X left at $01C0 by the loop, stepped by 4 a visit (C2/77C7-77D0); the byte pair is the field's $E2 / $E3 (D = $0100, a scratch and the sheet id), so its seed is whatever the field left
+  WR_LOOP_STATE_HI            = 0x027D,   // the byte after the loop's state (MR_WORLD_LOOP_STATE), cleared with it as a world loads (C2/2C20); no code found reads it
   WR_LEAD_MODULE              = 0x027E,   // the lead's module, C2/3404's table C2:342D: 0 on foot, 1 nothing, 2 riding the Epoch, 3 riding vehicle B, 4 boarding, 5 stepping out; moved by the boarding manager C2/309E; the music object wants 0 (C2/2FE7)
   WR_LEAD_MODULE_SEEN         = 0x027F,   // LEAD_MODULE as the boarding manager last saw it (C2/30B2 STA $027F); the lead (C2/340E) and the followers (C2/3AF1) zero their phase when the two differ
   WR_EVENT_MODE               = 0x0280,   // the members' handler row, C2/3449 `$0280 * 8 + phase * 2` on C2:345D: 0 the walk, 1 an event cell's script runs (C2/3349 sets 1, the scanner C2/3264 puts 0 back once the script sets $1B43); the boarding manager runs only at 0 (C2/30AB)
@@ -64,8 +65,11 @@ enum {
   WR_DACTYL_MATE_Y            = 0x02A8,   // [4 * k] ...and their map Y (word; C2/5616, 5624, read at C2/54D0, 54E2, 55B3, 55BB)
   WR_TRIP_LOCATION            = 0x02AF,   // the time gauge's answer to the Epoch (word): 0 as it opens (C2/43F9, C2/45DD), FFFF for no trip (C2/6BF2), else the location to go to (C2/6BCC), which the Epoch rewrites twice: 01F7 becomes the cockpit's, 01D8 or with wings 01B0 (C2/4799-47B1), and 01F2 without wings the Keeper's Dome's 00F3 (C2/47C5-47D4); 01D9, the End of Time, stays as answered (C2/4782)
   WR_IDLE_COUNTER             = 0x02B1,   // [slot] the members' no-input counters $02B1-$02B3: the lead's idle arm INCs slot 0 (C2/35BD), at F0 the fidget pose and FE parked (C2/35C7-35D5), every press zeroes it (C2/3697); a follower's walk arm `STZ $02B1,X` (C2/418B); C2/2C3B-2C41 zeroes the three
+  WR_IDLE_COUNTER_MATE1       = 0x02B2,   // ...the first follower's (C2/3C97)
+  WR_IDLE_COUNTER_MATE2       = 0x02B3,   // ...the second's (C2/3CB7)
   WR_LZ_SRC_PTR               = 0x0300,   // the decompressor C3/0002's source, a long pointer to the packet ($0300 the address, $0302 the bank; C3/0563-057B): the picture loaders fill it from C6:<table>[x], the time gauge's C2/71F9 from C2:7220[i]
   WR_LZ_DEST_PTR              = 0x0303,   // the decompressor C3/0002's destination, a long pointer ($0303 the address -> WMADD C3/056D, $0305 the bank C3/0582)
+  WR_LZ_DEST_PTR_HI           = 0x0304,   // (word) ...its high byte and its bank together, as the stages set the bank first (C3 overlay, `STX $0304` then `STX $0303`)
   WR_CIRCLE_X                 = 0x0350,   // the circle builder C3/0008's centre X (word, D = $0300: C3/00D3 `ADC $50`); the callers C2/793D, C2/799F and C6/E4E2 store it. (The field's wipe keeps its mode here, FV_WIPE_MODE)
   WR_CIRCLE_Y                 = 0x0352,   // the circle builder's centre line (word: C3/00BA `LDA $52 / ASL A / ADC $56`)
   WR_CIRCLE_RADIUS            = 0x0354,   // the circle builder's radius (word): 0 draws none (C3/009E `LDA $54 / BNE`)
@@ -74,9 +78,11 @@ enum {
   WR_RETURN_CELL_COPY         = 0x04FE,   // the second copy of the return cell $0107 / $0108: the column ($E5 + 10, wrapped at C0) stored 16-bit, then +1 overwritten by the row (C2/1100, C2/2470-24D2)
   WR_OAM_SHADOW               = 0x0700,   // [4 * entry] the OAM shadow's low table $0700-$08FF, 128 four-byte entries, byte 0 the X: the draw-list drain C2/0CEA / C2/0D08 fills it (0DD0 STA $0700,X); +1 the Y, +2 / +3 the tile word | palette / priority
   WR_CGRAM_SHADOW             = 0x0920,   // [2 * colour] the overworld's CGRAM shadow $0920-$0B1F, a word a colour: loaded from $7F:8C00 (C2/2D2D), written a row at a time by the palette classes (C2/1DD4: WMADD = $0920 + row * 32), DMAed by the NMI on $4C bit 1 (C2/01A6); the field uses $0920 for other things
+  WR_CGRAM_SHADOW_LAST_ROW    = 0x0B00,   // [2 * colour] ...its sixteenth row, the last sprite palette: the same colours from C6:F620 in every world (C2/2D2D)
   WR_PAL_ROW_OBJECTS          = 0x0B20,   // [row] the palette objects alive on a CGRAM row, $0B20-$0B2F: INC by class $1DD4's state 0 (C2/1DEB `INC $0B20,X`) and the fade's start, DEC at their end (C2/1E2F, C2/1EB5); cleared by C2/1DB5
   WR_BG3_ANIM_COUNT           = 0x0D12,   // world 0's BG3 ocean animator's counter, +2 of its object block $0D10 (C2/75CE-75FC): every fourth visit BG3 moves
   WR_RNG_TABLE_CURSOR         = 0x1B30,   // the overworld RNG's 8-bit cursor into the ROM table C0:FE00: C2/2336 `LDX $1B30 / LDA $C0FE00,X / INC $1B30`; C6/E694 and C6/E101 take two bytes and store it back two on; `STZ $1B30 / STZ $1B31` at the world's init (C2/232D)
+  WR_RNG_TABLE_CURSOR_HI      = 0x1B31,   // the byte after it, cleared with it (C2/2332); the cursor is read as one byte
   WR_ENTRANCE_REC_OFFSET      = 0x1B32,   // the entrance under the lead (word): the byte offset of its 7-byte record in $7E:7E00, FFFF for none -- the scanner C2/32CD's result, FFFF at the world load (C2/2C44) and while $0282 bit 1 is clear (C2/32A6); A enters only when it is not negative (C2/35E5 `LDA $1B32 / BMI`)
   WR_EVENT_CELL_REC_OFFSET    = 0x1B34,   // the event cell under the lead (word): the byte offset of its 3-byte record in $7E:8300, FFFF for none (C2/32CD; C2/626E `LDX $1B34 / LDA $7E8302,X`; FFFF at the world load C2/2C44)
   WR_TRANSITION_CELL_REC_OFFSET = 0x1B36,   // the transition cell under the lead (word): the byte offset of its 3-byte record in $7E:8180, FFFF for none (C2/32CD; C2/6286 `LDX $1B36`)
@@ -84,9 +90,11 @@ enum {
   WR_EVENT_CELL_REC_COUNT     = 0x1B39,   // the number of event-cell records (3 bytes each at $7E:8300) the scanner walks into $1B34 (C2/3264)
   WR_TRANSITION_CELL_REC_COUNT = 0x1B3A,   // the number of transition-cell records (3 bytes each at $7E:8180) the scanner walks into $1B36 (C2/3264)
   WR_EVENT_MEMBER_SCRIPT      = 0x1B3B,   // [2 * place in the party] the script an event gives each member, an address in $7F (word), 0 for none yet: the lead takes the first (C2/3776), a follower its own (C2/3DA5 `LDA $1B3B,Y`), and an event's start zeroes the three (C2/2434, C2/33B8)
+  WR_EVENT_SPARE_SCRIPT       = 0x1B41,   // the script op 08 gives to member 7, who is nobody (C2/11C6); no code found reads it
   WR_EVENT_SCRIPT_DONE        = 0x1B43,   // set by an event cell's script when it ends: the scanner's state 1 waits for it, then $0280 = 0 and the three latches FFFF (C2/32B7-32C8); STZ when an event starts on an entrance's cell (C2/3400)
   WR_CELL_KINDS               = 0x1B44,   // what the scanner found under the lead: bit 0 an entrance, 1 a transition cell, 2 an event cell (C2/3350-3373 `STA $1B44`); STZ at a boarding (C2/3142, C2/3196)
   WR_EVENT_SCRIPT_PTR         = 0x1B45,   // the event cell's script address in $7F (word): $7E:8480[2 * the record's script index] (C2/626E), spawned by `LDA #7F / LDX $1B45 / JSR C2/04D9` (C2/33AD)
+  WR_TRANSITION_CELL_ARG      = 0x1B47,   // the transition cell's own byte, its record's third (C2/6286)
   WR_WORLD_MAP_CLOSING        = 0x1B48,   // the world map's leave flag, a script cell: 0 from the open's script C2:6A0A (`10 48 1B`), 1 from B's script C2:69FF (`11 48 1B`); the markers ($67FA / $683B) end once it is set
   WR_PLACE_NAME_ID            = 0x1B58,   // the place name the banner shows, 0 none: the entrance record's +2 (C2/6263 `LDA $7E7E02,X / STA $1B58`), 4C aboard the Epoch (C2/4A0A); STZ by the scan (C2/334B), the world load (C2/2C32); the banner C2/5628 renders string $1B58 of C6:F400 and hides when it is 0
   WR_PLACE_NAME_REDRAW        = 0x1B59,   // non-zero: the banner draws its name again -- C2/56F9 goes back to state 1, `STZ $1B59` and clears the strip $7E:8621; INC with a name up at a menu's return (C2/256E `LDA $1B58 / BEQ / INC $1B59`) and the world map's (C2/25F6-2617)
@@ -154,6 +162,7 @@ enum {
   WR_DRAW_LIST_HEAD           = 0xB500,   // the draw list's head, previous and next, itself when the list is empty (C2/0C54): C2/0B98 sorts an object in, C2/0CEF walks it into the OAM shadow
   WR_DRAW_FREE_HEAD           = 0xB504,   // the free nodes' head, previous and next (C2/0C5E); C2/0B5C takes its first
   WR_PALETTE_FRAMES           = 0xC000,   // the colours the palette objects take their rows from: a world's animation packet C6:FEA0[+0B] (C2/2930), the gauge's own 256 colours (C2/73E2)
+  WR_OBJ_ANIM_SHEET           = 0xC800,   // the tiles the objects' animations are uploaded from, the same packet in every world (C2/27BC)
   WR_VRAM_STAGING             = 0xF000,   // [i] the overworld's VRAM staging buffer $7E:F000 (the pointer $E0 starts on it): the camera's column / row ring (+0x40 a column, +0x80 a row, back to F000 every NMI), the world map's cell rows (C2/645C, four rows at a time to VRAM $0040's high bytes) and its mode-7 map, cleared by `STA $7EF000` + MVN x 3FE and filled 12 x 16 (C2/65B2-)
 };
 

@@ -111,7 +111,7 @@ int CtSeqScript(uint8_t* w, unsigned page, const CtRaceIo* io, CtSeqCall call) {
         pgw16(r, page, 0x20, ip + 2); continue;
       case 0x0: {                                                        // 0C51 CALL: $7E:00F0 = the target, JSL $7E:37F3
         unsigned tgt = rd(r, ip);
-        wr(r, 0x00F0, tgt);
+        wr(r, SR_CALL_TARGET, tgt);
         if (!call || call(w, page, tgt, io) < 0) { fprintf(stderr, "seqscript: call $%04X is not ported\n", tgt); return -1; }
         pgw16(r, page, 0x20, pg16(r, page, 0x20) + 2);                   // 0BB1 INC $20 / 0BB5 INC $20
         continue;
@@ -334,8 +334,8 @@ void CtSeqCurtain01E4(uint8_t* w, unsigned x, const CtRaceIo* io) {
   w[FV_WIPE_RNG_PTR + 2] = 0xC0; w[FV_WIPE_RNG_PTR + 1] = 0xFE;       // 0242-0248
   { static int st = -1; if (st < 0) st = getenv("CT_XLAT_SEEDTRACE") ? 1 : 0;   // the seed's inputs, as seq_xlat.c traces them
     if (st) fprintf(stderr, "seedtrace stage f0 v=0 h=0 A=00FE X=%04X C=%d D=0300 B=00 $0386=%02X $0351=%02X $0008=%02X "
-                    "$00F0=%02X $00F2=%02X $00F4=%02X bus=21\n", x & 0xFFFF, c, w[FR_C3_SEED], w[FV_WIPE_STEP], w[SR_FRAME_COUNT], w[0x00F0],
-                    w[0x00F2], w[0x00F4]); }
+                    "$00F0=%02X $00F2=%02X $00F4=%02X bus=21\n", x & 0xFFFF, c, w[FR_C3_SEED], w[FV_WIPE_STEP], w[SR_FRAME_COUNT], w[FR_SEED_TERM_F0],
+                    w[FR_SEED_TERM_F2], w[FR_SEED_TERM_F4]); }
   w[FV_WIPE_RNG_PTR] = CtSeqRng02DD8(w, 0xFE, &c, x);                 // 024A JSL C3/02DD / STA $55
   unsigned base = (unsigned)(w[FV_WIPE_TABLE_PTR] | (w[FV_WIPE_TABLE_PTR + 1] << 8));
   x = (base + 0x01C0) & 0xFFFF;                                       // 0252 LDA $52 / CLC / ADC #01C0 / TAX
