@@ -186,10 +186,10 @@ static void task73C6(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
     if (neg) p = ((p ^ 0xFFFF) + 1) & 0xFFFF;                         // PLP / BPL / EOR #FFFF / INC A
     v[k] = p;
   }
-  ww(w, SR_E5_WARP_COL_DX, v[0]); ww(w, SR_E5_WARP_ROW_DY, v[0]);     // 73F6
-  ww(w, SR_E5_WARP_ROW_DX, v[1]); ww(w, SR_E5_WARP_COL_DY, ((v[1] ^ 0xFFFF) + 1) & 0xFFFF);   // 742A-7430
-  ww(w, SR_E5_WARP_CENTER_X_KEPT, rw(w, SR_PAGE_A_REG + 2 * 1)); ww(w, SR_E5_WARP_CENTER_X, rw(w, SR_PAGE_A_REG + 2 * 1));   // 7432
-  ww(w, SR_E5_WARP_CENTER_Y_KEPT, rw(w, SR_PAGE_A_REG + 2 * 2)); ww(w, SR_E5_WARP_CENTER_Y, rw(w, SR_PAGE_A_REG + 2 * 2));   // 7439
+  ww(w, SR_WARP_COL_DX, v[0]); ww(w, SR_WARP_ROW_DY, v[0]);     // 73F6
+  ww(w, SR_WARP_ROW_DX, v[1]); ww(w, SR_WARP_COL_DY, ((v[1] ^ 0xFFFF) + 1) & 0xFFFF);   // 742A-7430
+  ww(w, SR_WARP_CENTER_X_KEPT, rw(w, SR_PAGE_A_REG + 2 * 1)); ww(w, SR_WARP_CENTER_X, rw(w, SR_PAGE_A_REG + 2 * 1));   // 7432
+  ww(w, SR_WARP_CENTER_Y_KEPT, rw(w, SR_PAGE_A_REG + 2 * 2)); ww(w, SR_WARP_CENTER_Y, rw(w, SR_PAGE_A_REG + 2 * 2));   // 7439
 }
 
 // $7E:73AA (16-bit; the carry clear) -- BG3's wave: the table $7E:F500 moves up a line (the MVN: $1BF bytes from $F502), the
@@ -269,17 +269,17 @@ void CtEntry5PicIrq(CtSeqStagePic* sp) {
 // A word: `$0C00 + ((hi($37) + hi($39) x $40 + C) & 07FE)` -- the multiply $4202 x $4203 --; no `CLC` in either loop, so every
 // `ADC` takes the carry of the one before it (the first row's from the last `ASL` of the origin).
 void CtEntry5PicRender(uint8_t* w) {
-  unsigned s1F = rw(w, SR_E5_WARP_COL_DX), s21 = rw(w, SR_E5_WARP_ROW_DX), s23 = rw(w, SR_E5_WARP_COL_DY), s25 = rw(w, SR_E5_WARP_ROW_DY);
+  unsigned s1F = rw(w, SR_WARP_COL_DX), s21 = rw(w, SR_WARP_ROW_DX), s23 = rw(w, SR_WARP_COL_DY), s25 = rw(w, SR_WARP_ROW_DY);
   unsigned i74BB = (s1F << 1) & 0xFFFF, i74A7 = (s21 << 1) & 0xFFFF, i749E = s25, i74B0 = s23;
   ww(w, SR_E5_WARP_ROWS_LEFT, 0x001B);                                // 7441
   ww(w, SR_OVL_E5_WARP_COL_DX2, i74BB); ww(w, SR_OVL_E5_WARP_ROW_DX2, i74A7); ww(w, SR_OVL_E5_WARP_ROW_DY, i749E); ww(w, SR_OVL_E5_WARP_COL_DY, i74B0);   // 7446-745C
   unsigned a, c;
-  a = (rw(w, SR_E5_WARP_CENTER_X) << 4) & 0xFFFF;                     // 7460 LDA $27 / ASL x4
+  a = (rw(w, SR_WARP_CENTER_X) << 4) & 0xFFFF;                     // 7460 LDA $27 / ASL x4
   a = a + s1F + 1; a &= 0xFFFF;                                       // 7466 SEC / ADC $1F
   a = (a - s23) & 0xFFFF;                                             // 7469 SEC / SBC $23
   a = (a << 5) & 0xFFFF;                                              // 746C ASL x5
   unsigned r31 = ((a ^ 0xFFFF) + 1) & 0xFFFF;                         // 7471 EOR #FFFF / INC A / STA $31
-  a = (rw(w, SR_E5_WARP_CENTER_Y) << 4) & 0xFFFF;                     // 7477 LDA $29 / ASL x4
+  a = (rw(w, SR_WARP_CENTER_Y) << 4) & 0xFFFF;                     // 7477 LDA $29 / ASL x4
   a = (a + s23) & 0xFFFF;                                             // 747D CLC / ADC $23
   a = (a + s1F + 1) & 0xFFFF;                                         // 7480 SEC / ADC $1F
   c = (a >> 12) & 1;                                                  // 7483 ASL x4: the last shift's carry

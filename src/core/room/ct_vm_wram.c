@@ -30,7 +30,8 @@ void memBoot(Mem* m) {
   memset(m, 0, sizeof *m);
   // Not derived: port seeds for $0104/$1BA7/$1BA8/$1BAA. The load never writes $0104/$1BA8/$1BAA ($1BA7 is
   // cleared by the init runner's 16-bit `58F0 STZ $1B80,X`), so these belong to cold init or to nothing.
-  // $1BAB is not seeded: it is zero on the oracle (wram_load_census.md).
+  // $1BAB is not seeded: it is zero on the oracle (wram_load_census.md). The three $1BAx bytes set no story flag: they are
+  // the worlds' copies, which every world's load writes over from the story itself (world_load.c).
   m->s[MR_FIELD_LEAD_FACING] |= 192; m->s[WR_STORY_FLAGS] |= 14; m->s[WR_STORY_01F3] |= 4; m->s[WR_STORY_01F1] |= 16;
   // New-game party: Crono only; the other active slots and the six reserve slots empty (0x80). Cold init,
   // because the location load never writes $2980-$2988; the Form screen's roster builder (C2/CD2B) reads them.

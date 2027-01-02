@@ -48,7 +48,7 @@ void CtSeqStars5777(uint8_t* w, uint8_t a, int c) {
     a = CtSeqRng02DD8(w, a, &c, x); w[SR_STAR_X + x] = a;                      // 577A JSR $3443 / STA $0C00,X
     a = CtSeqRng02DD8(w, a, &c, x); w[SR_STAR_Y + x] = a;                      // 5780 JSR $3443 / STA $0C01,X
     a = CtSeqRng02DD8(w, a, &c, x); a &= 0x7F; w[SR_STAR_DEPTH + x] = a;           // 5786 JSR $3443 / AND #7F / STA $0E00,X
-    wr(w, FR_SEED_TERM_F2, x);                                                 // 578E STX $00F2
+    wr(w, FR_SEED_TERM_F2, x);                                                 // 578E STX $00F2: the next star's draws read it
     c = 0;                                                            // 5795 CPX #0200 (X < 200)
   }
 }

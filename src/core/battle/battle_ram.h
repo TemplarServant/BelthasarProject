@@ -44,7 +44,6 @@ enum {
   BR_FIELD_IDLE_COUNTER       = 0x0158,   // the field's idle counter (word), counted by the field's frame wait C0/EC60: ($0158 + 1) & 83FF (C0/EC62-EC69); the fight's entry passes through that wait once (C0/18A4), the idle chain C0/A1E9 compares it with 02FF
   BR_FIELD_PARTY_OBJ          = 0x0197,   // [2 * seat] the field's party object slots $0197 / $0199 / $019B: the object's index x 2, bit 7 none (C0/394E scans them, C0/0871); the battle's draw maps each PC to its field object by them
   BR_FIELD_ENEMY_SLOT_OBJ     = 0x01A3,   // [slot] the staging's slot -> object back-map $01A3..$01AA: the field object (index x 2) staged into enemy slot k, FF-filled first (C0/0557 `$01A3 + slot = objIdx * 2`); the return reads it (battle_forest_return.md)
-  BR_MSG_ARGS                 = 0x0200,   // [0..] the message's arguments, read by the text builder's argument cursor: the results lines' numbers (FD/AD26..), a name's id (C1/B379, C1/1A1C)
   BR_MSG_ID                   = 0x020C,   // the message's index in the pointer table at MSG_TABLE_PTR (CD/025E)
   BR_MSG_TABLE_PTR            = 0x020D,   // the long pointer to the strings' pointer table: CE:EF11 (CD/01B6), CC:CBC9 (CD/0298), CC:3A09 (CD/0322)
   BR_MSG_DEST_PTR             = 0x0210,   // the long pointer to the buffer the text engine composes the message's glyphs into: 7E:B400 (CD/0267 LDX #B400 / STX $0210, LDA #7E / STA $0212)

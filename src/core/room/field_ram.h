@@ -66,13 +66,14 @@ enum {
   FR_BATTLE_SONG_ID           = 0x01FA,   // the battle song's id: the battle enter C0/1BC4 `LDA $FA / STA $1E01` (command 14); seeded 45 at boot (C0/0C58 `LDA #45 / STA $FA`)
   FR_LOCATION_RECORD          = 0x01FE,   // location * 14 (word): the offset of its record at $F6:0000, set by the load (C0/095B `STA $FE`); C0/A33D and C0/7477 read the record through it
   FR_TEXT_PAUSE_COUNT         = 0x0216,   // the operand of the string's pause code 03, left beside the code in $0215: C2/5945 `LDA [$31] / STA $16` (D = $0200); C0/21A8 waits it x 15 in $0134, 0 no pause (C0/2154), and C0/2096 closes the box on 0, types on otherwise
+  FR_TEXT_ARGS                = 0x0200,   // [0..] the text engine's arguments, which a string's number and name codes read in turn: a chest's gold (C0/1E7C), a fight's message's (the results' numbers FD/AD26.., a name's id C1/B379, C1/1A1C); the ones in bank $7F are B7_TEXT_ARGS
   FR_TEXT_NUMBER_HEX          = 0x02A1,   // the text engine's switch for its number codes: non-zero draws them in hex (C2/5CC0's arm) instead of decimal; zeroed by the treasure's box (C0/1F20 `STZ $02A1`) and by the battle's post CD/025E
   FR_SEQUENCE_ENTRY           = 0x0384,   // the byte the sequence engine was called with: C3/0000 (C3/0038) `STA $0384`; low 5 bits the entry, bit 5 keeps the song (30E9 `LDA $0384 / BIT #20`), bit 7 the short clear; the stages rewrite it ($0384 = 07 / 0)
   FR_C3_SEED                  = 0x0386,   // the running byte of bank C3's seed routine C3/02DD: `ROL / ADC $0386 / STA $0386 / ... / STA $0386 / RTL` (the window wipe's walks, the sequences); the common init does not clear it
-  FR_SEED_TERM_08             = 0x0008,   // four low bytes the seed adds in only because they change: whatever the running mode keeps there, in the bank its caller works in
-  FR_SEED_TERM_F0             = 0x00F0,   // ...in a room, the pad's new presses
-  FR_SEED_TERM_F2             = 0x00F2,   // ...in a room, the pad's held buttons
-  FR_SEED_TERM_F4             = 0x00F4,   // ...in a room, the pad's presses with the auto-repeat
+  FR_SEED_TERM_08             = 0x0008,   // four low bytes C3/02DD adds into the seed, whatever the running mode keeps there, in the bank its caller works in: in a stage, its frame count
+  FR_SEED_TERM_F0             = 0x00F0,   // ...in a room the pad's new presses (MR_PAD_NEW), in a stage what its last copy or loop left
+  FR_SEED_TERM_F2             = 0x00F2,   // ...in a room the pad's held buttons (MR_PAD_HELD), in a stage the same leavings; the stars' setup puts each star's index here for the next one's draws
+  FR_SEED_TERM_F4             = 0x00F4,   // ...in a room the pad's presses with the auto-repeat (MR_PAD_NAV), in a stage the same leavings
   FR_SEQUENCE_SONG            = 0x038A,   // the song the sequence wants: the sequence NMI's C3/09A4 posts command 10 with $1E01 = $038A when it differs from $0389; the common init zeroes it unless $0384 bit 5 (30E9 `STZ $038A`)
   FR_SEQUENCE_FADE_PERIOD     = 0x038E,   // the sequence's brightness period, the reload of the fade timer: 4 from the common init ($7E:3063 `LDA #04 / STA $038E / STA $038F`), 1 by the tasks' setups
   FR_SEQUENCE_FADE_TIMER      = 0x038F,   // the sequence's fade timer: the fade task `DEC $038F`, reloads it from $038E and steps the brightness $038D ($7E:347A)

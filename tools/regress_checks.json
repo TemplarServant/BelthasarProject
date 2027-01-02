@@ -6296,8 +6296,8 @@
       "mutations": [
         {
           "file": "src/core/battle/battle_victory.c",
-          "find": "    case 0: case 2: s[BR_MSG_ARGS] = (uint8_t)val; s[BR_MSG_ARGS + 1] = (uint8_t)(val >> 8); s[BR_MSG_ARGS + 2] = 0; break;",
-          "replace": "    case 0: case 2: s[BR_MSG_ARGS] = (uint8_t)val; s[BR_MSG_ARGS + 1] = 0; s[BR_MSG_ARGS + 2] = 0; break;   /* MUT: the number's low byte only */",
+          "find": "    case 0: case 2: s[FR_TEXT_ARGS] = (uint8_t)val; s[FR_TEXT_ARGS + 1] = (uint8_t)(val >> 8); s[FR_TEXT_ARGS + 2] = 0; break;",
+          "replace": "    case 0: case 2: s[FR_TEXT_ARGS] = (uint8_t)val; s[FR_TEXT_ARGS + 1] = 0; s[FR_TEXT_ARGS + 2] = 0; break;   /* MUT: the number's low byte only */",
           "why": "FD/AD26 `STX $0200 / STZ $0202`: the experience is a 16-bit word (468 = $01D4) the template's code 0F reads as three bytes. One byte prints 212"
         },
         {

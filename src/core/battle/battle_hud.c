@@ -967,10 +967,10 @@ void battleMenuPassTail(CtBattleHost* h, const CtBattleOamEntry* b1115) {
     if (t >= 3 && t < 11) {
       long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
       int tb = battleBlock(t), id = s[tb + 0];
-      s[BR_MSG_ARGS] = (uint8_t)id;
+      s[FR_TEXT_ARGS] = (uint8_t)id;
       uint8_t key = (rom && rl > ROM_ENEMY_NO_NAME_BOX + id && CtRomByte(rom, 0x400000L, (long)(ROM_ENEMY_NO_NAME_BOX + id))) ? 0xFF : (uint8_t)t;
       if (s[BR_SCOPE_WEARERS] && s[BR_HP_READABLE_BY_COMBATANT + t]) {
-        for (int i = 0; i < 4; i++) s[BR_MSG_ARGS + 1 + i] = s[tb + 3 + i];   // C1/1A1C: $5E30-33,X
+        for (int i = 0; i < 4; i++) s[FR_TEXT_ARGS + 1 + i] = s[tb + 3 + i];   // C1/1A1C: $5E30-33,X
         battleTargetMsgPost(h, key, 0x0B);
       } else battleTargetMsgPost(h, key, 0x0C);
     }

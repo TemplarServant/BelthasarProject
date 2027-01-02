@@ -148,7 +148,7 @@ enum {
   FV_CAPTION_ROW              = 0x0BE4,   // the caption line's BG3 row: op 0x2F's second operand (C0/3F1C-3F20); C0/27F9 `LDA $0BE4 / AND #003F / ASL x5` into the VRAM word, INC a line (C0/27E7, 281C)
   FV_CAPTION_VRAM_ADDR        = 0x0BE5,   // word: the caption line's VRAM word address (row * 32 + column + $7000, C0/280B STA $0BE5): the NMI's C0/EC77 `$2116 = $0BE5` uploads $7E:D800 there
   FV_CAPTION_UPLOAD_LEN       = 0x0BE7,   // word: the caption upload's byte count, from the column to the row's end ($40 - 2 * column, C0/280E-2817 STA $0BE7): the DMA's DAS in C0/EC97
-  FV_OBJ_PRIO           = 0x0C00,   // [2 * obj] how the object stands to the layers, bits 4-5 its OBJ priority: the figure\'s top half
+  FV_OBJ_PRIO           = 0x0C00,   // [2 * obj] how the object stands to the layers, bits 4-5 its OBJ priority: the figure's top half
   FV_OBJ_PRIO_BOTTOM    = 0x0C01,   // [2 * obj] ...and its bottom half
   FV_OBJ_TILE_BASE            = 0x0D00,   // [2 * obj] word: the object's OBJ tile base from its slot, ((slot & FE) << 4) | ((slot & 1) << 3) (C0/6FEB / 7036, op 0x83's C0/47C6, the PC loader's C0/42CC): the upload's VRAM address ($0D00,X & $1FF) << 4 (C0/CC7C), the template's tile ($0D00,Y & FF) + e*2 (C0/CD2E); low byte == $68 picks class 2's staging arm
   FV_OBJ_ARENA_BASE           = 0x0D80,   // [2 * obj] word: the object's tile-staging arena base in bank $7F, $3800 + slot * $200 (C0/E95E-E96C STA $0D80,X; $3800 by C0/E140): the blit's destination (C0/CC1B) and the upload's pair-A source (C0/CC94)

@@ -71,11 +71,11 @@ static unsigned mul73C6(CtSeqStagePic* sp, const uint8_t* w, unsigned v) {
 enum { QUARTER_TURN = 0x100 };   // the sine's table has 0x400 steps a turn
 static void task73C6(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   unsigned c = mul73C6(sp, w, CtSeqSine(io, rw(w, SR_PAGE_A_REG + 2 * 5) + QUARTER_TURN));
-  ww(w, 0x1F, c); ww(w, 0x25, c);
+  ww(w, SR_WARP_COL_DX, c); ww(w, SR_WARP_ROW_DY, c);
   unsigned s = mul73C6(sp, w, CtSeqSine(io, rw(w, SR_PAGE_A_REG + 2 * 5)));
-  ww(w, 0x21, s); ww(w, 0x23, ((s ^ 0xFFFF) + 1) & 0xFFFF);
-  ww(w, SR_E5_WARP_CENTER_X_KEPT, rw(w, SR_PAGE_A_REG + 2 * 1)); ww(w, SR_E5_WARP_CENTER_X, rw(w, SR_PAGE_A_REG + 2 * 1));
-  ww(w, SR_E5_WARP_CENTER_Y_KEPT, rw(w, SR_PAGE_A_REG + 2 * 2)); ww(w, SR_E5_WARP_CENTER_Y, rw(w, SR_PAGE_A_REG + 2 * 2));
+  ww(w, SR_WARP_ROW_DX, s); ww(w, SR_WARP_COL_DY, ((s ^ 0xFFFF) + 1) & 0xFFFF);
+  ww(w, SR_WARP_CENTER_X_KEPT, rw(w, SR_PAGE_A_REG + 2 * 1)); ww(w, SR_WARP_CENTER_X, rw(w, SR_PAGE_A_REG + 2 * 1));
+  ww(w, SR_WARP_CENTER_Y_KEPT, rw(w, SR_PAGE_A_REG + 2 * 2)); ww(w, SR_WARP_CENTER_Y, rw(w, SR_PAGE_A_REG + 2 * 2));
 }
 // $7E:6A23 -- BG1's per-line H-scroll table at $7E:F000 ($1C0 bytes, HDMA channel 1's): page B's r0 and 0 in turn, the order
 // swapped every frame (`$08` bit 0).

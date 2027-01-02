@@ -20,23 +20,23 @@ enum {
   SR_SPRITE_ORIGIN_Y          = 0x0017,   // the sprite builders' origin Y (word): the y every sprite of a list is offset by -- $701E 7071-7077 (the list's dy + $17), $A03D A067 `ADC $17`, $3B19 `CLC / ADC $17`; stored by the callers (6615 the sparkle's y, 8213 `$0B04 - $F4`, 8857 the planet); the credits' OAM pen ($6C71)
   SR_E5_FRAME_LIST_PTR        = 0x001B,   // entry 5's party records: the address half of the long pointer `[$1B]` to the frame's list in bank E4 -- the tile words (6E47 `STA $1B`, 6EA0 `INC $1B` x 2 a word) or, past them, the sprites' offsets ($701E: + 0020); its bank is FRAME_LIST_BANK
   SR_E5_FRAME_LIST_BANK       = 0x001D,   // entry 5's party records: the bank byte of the long pointer `[$1B]` to the frame's tile list in bank E4 -- 6E57 / 7029 `LDA $E42302,X / STA $1D` (16-bit at 7029), read by 6E9E `LDA [$1B]` and 704F `LDA [$1B],Y`
-  SR_E5_WARP_COL_DX           = 0x001F,   // entry 5's warp matrix (word, 8.8): the room map's column step a screen column = cos(page A's r5) x r0 (73F6); the pass patches twice it into 74BA (7446-7449)
+  SR_WARP_COL_DX              = 0x001F,   // entries 3's and 5's warp matrix (word, 8.8): the room map's column step a screen column = cos(page A's r5) x r0 (73F6); the pass patches twice it into 74BA (7446-7449)
   SR_SCALE_GROUPS             = 0x001F,   // the scaler C3/0307's width: the 16-pixel groups of an out row (word; 034F `LDA $1F / STA $35`)
-  SR_E5_WARP_ROW_DX           = 0x0021,   // entry 5's warp matrix (word, 8.8): the room map's column step a screen row = sin(page A's r5) x r0 (742A); the pass patches twice it into 74A6 (744D-7450)
+  SR_WARP_ROW_DX              = 0x0021,   // entries 3's and 5's warp matrix (word, 8.8): the room map's column step a screen row = sin(page A's r5) x r0 (742A); the pass patches twice it into 74A6 (744D-7450)
   SR_E6_EPOCH_READY           = 0x0021,   // entry 6: non-zero while the Epoch's scaled frame waits for the vblank (word): the main thread's $8278 makes one only when it is 0 (8278 `LDA $21 / BNE`) and sets 1 (82AA); the hook $824A sends it and clears it
   SR_END_SHIP_READY           = 0x0021,   // the ending: non-zero while the ship's scaled picture waits for the vblank (word): the main thread's $8930 makes one only when it is 0 (8930) and raises it (89BD); the hook $89C0 sends it to VRAM $5800 and clears it
-  SR_E5_WARP_COL_DY           = 0x0023,   // entry 5's warp matrix (word, 8.8): the room map's row step a screen column = -ROW_DX (7430); patched into 74AF (745A-745C)
+  SR_WARP_COL_DY              = 0x0023,   // entries 3's and 5's warp matrix (word, 8.8): the room map's row step a screen column = -ROW_DX (7430); patched into 74AF (745A-745C)
   SR_SCALE_SOURCE             = 0x0023,   // the scaler C3/0307's source, a byte a pixel (word, in the caller's data bank $7F; 0333 `ADC $23`)
-  SR_E5_WARP_ROW_DY           = 0x0025,   // entry 5's warp matrix (word, 8.8): the room map's row step a screen row = COL_DX (73F8); patched into 749D (7454-7456)
+  SR_WARP_ROW_DY              = 0x0025,   // entries 3's and 5's warp matrix (word, 8.8): the room map's row step a screen row = COL_DX (73F8); patched into 749D (7454-7456)
   SR_SCALE_ROWS               = 0x0025,   // the scaler C3/0307's rows, one more than it makes at most (word; 0309 `DEC $25 / BEQ` before each)
-  SR_E5_WARP_CENTER_X         = 0x0027,   // entry 5: the warp's centre across, page A's r1 (7437); the pass's first column comes from it (7460-7475)
+  SR_WARP_CENTER_X            = 0x0027,   // entries 3 and 5: the warp's centre across, page A's r1 (73C6, 7437); entry 5's pass's first column comes from it (7460-7475)
   SR_SCALE_ROW_STEP           = 0x0027,   // the scaler C3/0307's source step an out row (word, 8.8 halved; 030F `ADC $27`): the size, 0080 = 1:1; entry 6's is page B's r0 (820A)
-  SR_E5_WARP_CENTER_Y         = 0x0029,   // entry 5: the warp's centre down, page A's r2 (743E); the pass's first row comes from it (7477-748B)
+  SR_WARP_CENTER_Y            = 0x0029,   // entries 3 and 5: the warp's centre down, page A's r2 (743E); entry 5's pass's first row comes from it (7477-748B)
   SR_SCALE_COL_STEP           = 0x0029,   // the scaler C3/0307's source step an out pixel (word, 8.8; 0354 `ADC $29`), its callers' SCALE_ROW_STEP x 2
   SR_SCALE_ROWS_END           = 0x002B,   // the scaler C3/0307's source offset the rows stop at (word; 0317 `CMP $2B`)
-  SR_E5_WARP_CENTER_X_KEPT    = 0x002B,   // entries 3 and 5: the centre across once more, stored beside WARP_CENTER_X (73C6, 7432); the warp's pass does not read it
+  SR_WARP_CENTER_X_KEPT       = 0x002B,   // entries 3 and 5: the centre across once more, stored beside WARP_CENTER_X (73C6, 7432); nothing here reads it again
   SR_SCALE_OUT_ROW            = 0x002D,   // the scaler C3/0307's out pointer for a row that repeats the last one (word; 0339 `LDA $2D`, the copy from 20 bytes before); where the frame ended, for SCALE_LAST_END (032D)
-  SR_E5_WARP_CENTER_Y_KEPT    = 0x002D,   // ...and the centre down (7439)
+  SR_WARP_CENTER_Y_KEPT       = 0x002D,   // ...and the centre down (7439)
   SR_E5_WARP_ROW_Y            = 0x002F,   // entry 5's warp pass: the room map's row (8.8) at the screen row's start, + ROW_DY a row (749B-74A0)
   SR_SCALE_OUT                = 0x002F,   // the scaler C3/0307's out pointer for a scaled row (word; 03BB `LDY $2F`), + 4 every eight pixels
   SR_E5_WARP_ROW_X            = 0x0031,   // entry 5's warp pass: the room map's column, doubled (8.8), at the screen row's start, + 2 x ROW_DX a row (74A4-74A9)

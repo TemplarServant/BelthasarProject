@@ -228,7 +228,7 @@ int fieldTreasureProbe(uint8_t* s7, uint8_t* glb, int loc, double px, double py,
       s7[FR_CHEST_REQUEST_TILE + 1] = (uint8_t)(tile >> 8);                       //   bumps it and C0/2758 closes the box when it leaves the camera
       if (pay & 0x8000) {                                      // 1E5C BMI ->1E7B: GOLD
         value = (pay << 1) & 0xFFFF;
-        ctWordSet(s7, BR_MSG_ARGS, value);   // 1E7C STA $0200
+        ctWordSet(s7, FR_TEXT_ARGS, value);   // 1E7C STA $0200
         fieldAddGold(s7, value);                               // 1E82 LDA #04 / JSL C1/8003
         result = 1;
       } else if (pay & 0x4000) {                               // 1E5E BIT #4000 / 1E63 SEP / RTS:
