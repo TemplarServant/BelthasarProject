@@ -18,6 +18,7 @@
 #define CT_BATTLE_H
 
 #include <stdint.h>
+#include "battle_ram.h"
 #include "sound_port.h"
 #include "frame.h"
 
@@ -95,64 +96,64 @@ typedef struct { int active, value, centerX, restY, age, kind, romKind, rise; } 
 // The combatants' OBJ palette bytes, in WRAM as the ROM keeps them: $993C,X the live attribute (0x08 = flashing
 // white; ops C9 / 69 / 6A and CF/FE57 rewrite it) and $9888,X the default the boot stores beside it (CC/E6F8, CC/EAAB
 // `STA $9888,Y / STA $993C,Y`).
-#define BT_OBJPAL(h, k)    ((h)->mem[0x993C + (k)])
-#define BT_OBJPALDEF(h, k) ((h)->mem[0x9888 + (k)])
+#define BT_OBJPAL(h, k)    ((h)->mem[BR_OBJ_PALETTE + (k)])
+#define BT_OBJPALDEF(h, k) ((h)->mem[BR_OBJ_PALETTE_DEFAULT + (k)])
 
 // The enemies' mode / facing / idle-pose state, in WRAM at the ROM's addresses (S4 of docs/SHADOW_PROPOSAL.md:
 // one place per variable, so the routine-level shadow sees what the live battle runs).
-#define BT_MVMODE(h, i)       ((h)->mem[0x974A + (i)])       // $974A,X: the move mode (0 none / 1 approach / 6 return)
-#define BT_MVREQ(h, i)        ((h)->mem[0x5E0D + (i)])       // $5E0D,X: the requested mode; only C1/3364 commits it
-#define BT_ENFACING(h, i)     ((h)->mem[0x96DE + (i)])       // $96DE,X: the enemy's facing (zeroed at boot, CF:FB9A)
-#define BT_ENFACINGPUB(h, i)  ((h)->mem[0x96E9 + (i)])       // $96E9,X: the facing the sprite was last built with (C1/336A)
-#define BT_ENARRIVE(h, i)     ((h)->mem[0x9829 + (i)])       // $9829+slot: the mode-1 arrival latch
-#define BT_IDLETIMER(h, i)    ((h)->mem[0x9694 + (i)])       // $9694,X: the dwell timer (C1/3409 DEC)
-#define BT_IDLECUR(h, i)      ((h)->mem[0x969C + (i)])       // $969C,X: the window cursor 0..3
-#define BT_IDLEPUB(h, i)      ((h)->mem[0x990A + (i)])       // $9907+3+slot: the published pose (C1/1C66; FF = empty)
-#define BT_IDLEDEFER(h, i)    ((h)->mem[0x9925 + (i)])       // $9925+slot: the visit-me-first flags (C1/344C)
-#define BT_IDLEPOSE(h, i, k)  ((h)->mem[0x97D9 + 8 * (i) + (k)])   // $97D9+8*slot: the window poses (C1/33DF)
-#define BT_IDLEDWELL(h, i, k) ((h)->mem[0x9799 + 8 * (i) + (k)])   // $9799+8*slot: the window dwells (C1/33F4)
-#define BT_SCHEDA4(h)         ((h)->mem[0x00A4])             // $A4: the 0..3 group counter (CF/E477 / CF/E47F)
+#define BT_MVMODE(h, i)       ((h)->mem[BR_ENEMY_MOVE_MODE + (i)])       // $974A,X: the move mode (0 none / 1 approach / 6 return)
+#define BT_MVREQ(h, i)        ((h)->mem[BR_ENEMY_MOVE_REQ + (i)])       // $5E0D,X: the requested mode; only C1/3364 commits it
+#define BT_ENFACING(h, i)     ((h)->mem[BR_ENEMY_FACING + (i)])       // $96DE,X: the enemy's facing (zeroed at boot, CF:FB9A)
+#define BT_ENFACINGPUB(h, i)  ((h)->mem[BR_ENEMY_FACING_PUBLISHED + (i)])       // $96E9,X: the facing the sprite was last built with (C1/336A)
+#define BT_ENARRIVE(h, i)     ((h)->mem[BR_ENEMY_ARRIVED + (i)])       // $9829+slot: the mode-1 arrival latch
+#define BT_IDLETIMER(h, i)    ((h)->mem[BR_ENEMY_DWELL_TIMER + (i)])       // $9694,X: the dwell timer (C1/3409 DEC)
+#define BT_IDLECUR(h, i)      ((h)->mem[BR_ENEMY_WINDOW_CURSOR + (i)])       // $969C,X: the window cursor 0..3
+#define BT_IDLEPUB(h, i)      ((h)->mem[BR_ENEMY_PUBLISHED_POSE + (i)])       // $9907+3+slot: the published pose (C1/1C66; FF = empty)
+#define BT_IDLEDEFER(h, i)    ((h)->mem[BR_ENEMY_VISIT_DEFERRED + (i)])       // $9925+slot: the visit-me-first flags (C1/344C)
+#define BT_IDLEPOSE(h, i, k)  ((h)->mem[BR_ENEMY_IDLE_POSE + 8 * (i) + (k)])   // $97D9+8*slot: the window poses (C1/33DF)
+#define BT_IDLEDWELL(h, i, k) ((h)->mem[BR_ENEMY_IDLE_DWELL + 8 * (i) + (k)])   // $9799+8*slot: the window dwells (C1/33F4)
+#define BT_SCHEDA4(h)         ((h)->mem[BR_SCHED_GROUP])             // $A4: the 0..3 group counter (CF/E477 / CF/E47F)
 
 // The PCs' idle-walk state, in WRAM too (S4): the dwell timer, the window entry, the published pose (FF = none
 // yet, as the ROM's own $9907 reads), the last window, the defer flags, the facing and the re-aim latch.
-#define BT_PCTIMER(h, i)    ((h)->mem[0x9689 + (i)])   // $9689,X: the PC dwell timer (C1/2E20 DEC)
-#define BT_PCIDX(h, i)      ((h)->mem[0x968C + (i)])   // $968C,X: the window entry (C1/2EA9 INC before the read)
-#define BT_PCPUB(h, i)      ((h)->mem[0x9907 + (i)])   // $9907,X: the pose the walk last published (C1/1C66; FF none)
-#define BT_PCWINLAST(h, i)  ((h)->mem[0xA103 + (i)])   // $A103,X: the last window published (C1/2EFC)
-#define BT_PCDEFER(h, i)    ((h)->mem[0x9922 + (i)])   // $9922,X: the visit-me-first flags (C1/2E18)
-#define BT_PCFACING(h, i)   ((h)->mem[0x96DB + (i)])   // $96DB,X: the PC's facing (read & 3)
-#define BT_PCAIMLATCH(h)    ((h)->mem[0xA098])         // $A098: the round-robin re-aim latch (C1/2F22)
+#define BT_PCTIMER(h, i)    ((h)->mem[BR_PC_DWELL_TIMER + (i)])   // $9689,X: the PC dwell timer (C1/2E20 DEC)
+#define BT_PCIDX(h, i)      ((h)->mem[BR_PC_WINDOW_CURSOR + (i)])   // $968C,X: the window entry (C1/2EA9 INC before the read)
+#define BT_PCPUB(h, i)      ((h)->mem[BR_PUBLISHED_POSE + (i)])   // $9907,X: the pose the walk last published (C1/1C66; FF none)
+#define BT_PCWINLAST(h, i)  ((h)->mem[BR_PC_POSE_CLASS_SHOWN + (i)])   // $A103,X: the last window published (C1/2EFC)
+#define BT_PCDEFER(h, i)    ((h)->mem[BR_POSE_VISIT_DEFERRED + (i)])   // $9922,X: the visit-me-first flags (C1/2E18)
+#define BT_PCFACING(h, i)   ((h)->mem[BR_COMBATANT_FACING + (i)])   // $96DB,X: the PC's facing (read & 3)
+#define BT_PCAIMLATCH(h)    ((h)->mem[BR_PC_REAIM_LATCH])         // $A098: the round-robin re-aim latch (C1/2F22)
 
 // The combatants' live feet, in WRAM (S4): $1D0C,c / $1D23,c, the bytes every mover, the OAM compose and the
 // walks read.
-#define BT_LIVEX(h, c)      ((h)->mem[0x1D0C + (c)])   // $1D0C,c: the live foot X
-#define BT_LIVEY(h, c)      ((h)->mem[0x1D23 + (c)])   // $1D23,c: the live foot Y
+#define BT_LIVEX(h, c)      ((h)->mem[BR_FOOT_X + (c)])   // $1D0C,c: the live foot X
+#define BT_LIVEY(h, c)      ((h)->mem[BR_FOOT_Y + (c)])   // $1D23,c: the live foot Y
 
 // The C1/283D mirror of the feet, in WRAM (S4): $A039,c / $A050,c, what the body box rows, C1/28B0's test and the
 // position machine C1/2986 read.
-#define BT_MIRX(h, c)       ((h)->mem[0xA039 + (c)])   // $A039,c: the mirror's foot X
-#define BT_MIRY(h, c)       ((h)->mem[0xA050 + (c)])   // $A050,c: the mirror's foot Y
+#define BT_MIRX(h, c)       ((h)->mem[BR_POS_MIRROR_X + (c)])   // $A039,c: the mirror's foot X
+#define BT_MIRY(h, c)       ((h)->mem[BR_POS_MIRROR_Y + (c)])   // $A050,c: the mirror's foot Y
 
 // The enemies' mover state, in WRAM (S4) at the ROM's addresses, X = the enemy slot (the extents: the combatant).
-#define BT_MVTARGET(h, i)                ((h)->mem[0x9752 + (i)])   // $9752,X: the move-target combatant (FF = none)
-#define BT_MVANGLE(h, i)                 ((h)->mem[0x9786 + (i)])   // $9786,X: the segment bearing (0x100 = a full turn)
-#define BT_MVBASEX(h, i)                 ((h)->mem[0x98AF + (i)])   // $98AF,X: the segment's base X
-#define BT_MVBASEY(h, i)                 ((h)->mem[0x98B7 + (i)])   // $98B7,X: the segment's base Y
-#define BT_MVPHASE(h, i)                 ((h)->mem[0x9737 + (i)])   // $9737,X: the 8-phase mover counter
-#define BT_MVACTIVE(h, i)                ((h)->mem[0x98A7 + (i)])   // $98A7,X: a segment mid-advance (CF/F98F runs it)
-#define BT_MVWALKING(h, i)               ((h)->mem[0x9791 + (i)])   // $9791,X: the stored-bearing latch
-#define BT_MVREFX(h, i)                  ((h)->mem[0xA5E4 + (i)])   // $A5E4,X: the return's reference X
-#define BT_MVREFY(h, i)                  ((h)->mem[0xA5EC + (i)])   // $A5EC,X: the return's reference Y
-#define BT_MVSAVEMODE(h, i)              ((h)->mem[0x5E1D + (i)])   // $5E1D,X: the requested mode saved at the settle (C1/3B48)
-#define BT_MVRECX(h, i)                  ((h)->mem[0x9831 + (i)])   // $9831,X: the victim's foot X at the settle
-#define BT_MVRECY(h, i)                  ((h)->mem[0x9839 + (i)])   // $9839,X: the victim's foot Y at the settle
-#define BT_MVSEGCAD(h, i)                ((h)->mem[0x9819 + (i)])   // $9819,X: the mover's per-slot frame counter (CF/F984 DEC)
-#define BT_MVMODERELOAD(h, i)            ((h)->mem[0x989F + (i)])   // $989F,X: the mode machine's cadence reload (CC/EBF4)
-#define BT_MVSEGPERIOD(h, i)             ((h)->mem[0x9742 + (i)])   // $9742,X: the mover counter's reload (E4/F609 >> 4)
-#define BT_MVPHASESTEP(h, i)             ((h)->mem[0x98C2 + (i)])   // $98C2,X: the phase increment per wrap (E4/F609 & 7)
-#define BT_MVMODECAD(h, i)               ((h)->mem[0x9897 + (i)])   // $9897,X: the mode machine's cadence counter (C1/3727 DEC)
-#define BT_MVEXTENTY(h, c)               ((h)->mem[0x9729 + (c)])   // $9729,c: the box's Y half-extent, per combatant (E4/F608 for an enemy)
-#define BT_MVEXTENT(h, c)                ((h)->mem[0x971E + (c)])   // $971E,c: the box's X half-extent, per combatant (E4/F607 for an enemy)
+#define BT_MVTARGET(h, i)                ((h)->mem[BR_ENEMY_MOVE_TARGET + (i)])   // $9752,X: the move-target combatant (FF = none)
+#define BT_MVANGLE(h, i)                 ((h)->mem[BR_ENEMY_MOVE_BEARING + (i)])   // $9786,X: the segment bearing (0x100 = a full turn)
+#define BT_MVBASEX(h, i)                 ((h)->mem[BR_ENEMY_SEGMENT_BASE_X + (i)])   // $98AF,X: the segment's base X
+#define BT_MVBASEY(h, i)                 ((h)->mem[BR_ENEMY_SEGMENT_BASE_Y + (i)])   // $98B7,X: the segment's base Y
+#define BT_MVPHASE(h, i)                 ((h)->mem[BR_ENEMY_SEGMENT_PHASE + (i)])   // $9737,X: the 8-phase mover counter
+#define BT_MVACTIVE(h, i)                ((h)->mem[BR_ENEMY_SEGMENT_LIVE + (i)])   // $98A7,X: a segment mid-advance (CF/F98F runs it)
+#define BT_MVWALKING(h, i)               ((h)->mem[BR_ENEMY_BEARING_LATCH + (i)])   // $9791,X: the stored-bearing latch
+#define BT_MVREFX(h, i)                  ((h)->mem[BR_ENEMY_MOVE_REF_X + (i)])   // $A5E4,X: the return's reference X
+#define BT_MVREFY(h, i)                  ((h)->mem[BR_ENEMY_MOVE_REF_Y + (i)])   // $A5EC,X: the return's reference Y
+#define BT_MVSAVEMODE(h, i)              ((h)->mem[BR_ENEMY_MOVE_REQ_SAVED + (i)])   // $5E1D,X: the requested mode saved at the settle (C1/3B48)
+#define BT_MVRECX(h, i)                  ((h)->mem[BR_ENEMY_SETTLE_VICTIM_X + (i)])   // $9831,X: the victim's foot X at the settle
+#define BT_MVRECY(h, i)                  ((h)->mem[BR_ENEMY_SETTLE_VICTIM_Y + (i)])   // $9839,X: the victim's foot Y at the settle
+#define BT_MVSEGCAD(h, i)                ((h)->mem[BR_ENEMY_SEGMENT_COUNT + (i)])   // $9819,X: the mover's per-slot frame counter (CF/F984 DEC)
+#define BT_MVMODERELOAD(h, i)            ((h)->mem[BR_ENEMY_MODE_PASS_PERIOD + (i)])   // $989F,X: the mode machine's cadence reload (CC/EBF4)
+#define BT_MVSEGPERIOD(h, i)             ((h)->mem[BR_ENEMY_SEGMENT_PERIOD + (i)])   // $9742,X: the mover counter's reload (E4/F609 >> 4)
+#define BT_MVPHASESTEP(h, i)             ((h)->mem[BR_ENEMY_SEGMENT_STEP + (i)])   // $98C2,X: the phase increment per wrap (E4/F609 & 7)
+#define BT_MVMODECAD(h, i)               ((h)->mem[BR_ENEMY_MODE_PASS_COUNT + (i)])   // $9897,X: the mode machine's cadence counter (C1/3727 DEC)
+#define BT_MVEXTENTY(h, c)               ((h)->mem[BR_BOX_HALF_EXTENT_Y + (c)])   // $9729,c: the box's Y half-extent, per combatant (E4/F608 for an enemy)
+#define BT_MVEXTENT(h, c)                ((h)->mem[BR_BOX_HALF_EXTENT_X + (c)])   // $971E,c: the box's X half-extent, per combatant (E4/F607 for an enemy)
 
 typedef struct CtBattleHost {
   uint8_t* mem;              // the engine's $7E image (64KB): staged interface in, battle blocks out

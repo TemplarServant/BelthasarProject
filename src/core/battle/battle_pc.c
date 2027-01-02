@@ -25,7 +25,7 @@
 // stamped and a PC walks through an ally's cell. The action loop rebuilds it every frame (C1/40C4, before the script
 // C1/4BBE), and the physical verdict just before its anim choice (C1/4336 -> C1/49FF): both floods C1/4A71 start here.
 void battleGridF110(const uint8_t* s, uint8_t* g) {
-  memcpy(g, s + 0x7BFD, 256);                                       // CF110-CF11E MVN $7BFD -> $7CFD
+  memcpy(g, s + BR_ARENA_GRID, 256);                                       // CF110-CF11E MVN $7BFD -> $7CFD
   int y0 = (s[BR_BATTLE_FLAGS] & 0x04) ? 3 : 0;                              // CF121-CF12C
   for (int y = y0; y < y0 + 11; y++)                                // CF12E-CF153, $82 = 0B
     if (s[BR_PRESENT + y]) g[(s[BR_FOOT_Y + y] & 0xF0) | (s[BR_FOOT_X + y] >> 4)] = 0x40;
@@ -167,7 +167,7 @@ void battlePcAtkArm(CtBattleHost* h) {
   int hx = BT_LIVEX(h, 0), hy = BT_LIVEY(h, 0);                     // live foot at arm (knock displacement included)
   int vx = BT_LIVEX(h, h->actTarget), vy = BT_LIVEY(h, h->actTarget);  // victim foot
   h->pcAtkStartX = hx; h->pcAtkStartY = hy;
-  { const uint8_t* r = h->mem + 0x29B0;                           // the $99AF/$99B2 staged home (seat 0):
+  { const uint8_t* r = h->mem + BR_PC_STAGE_REC;                           // the $99AF/$99B2 staged home (seat 0):
     h->pcAtkHomeX = 16 * r[0] + r[2]; h->pcAtkHomeY = 16 * r[1] + r[3]; }  // = the staging record foot
   h->pcAtkArrX = hx; h->pcAtkArrY = hy;
   if (h->actCrit) {

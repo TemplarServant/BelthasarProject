@@ -11,7 +11,7 @@ static void battlePopupOrigin(const CtBattleHost* h, int tgt, int* cx, int* ry) 
     // Enemy target: the number centres on the enemy's sprite (battle_stance.md addendum 8: the formation foot =
     // 16*rel + fine from the staged slot record $29BF + 12*slot): centerX = footX, restY = footY - 15. slot = tgt - 3.
     int slot = tgt - 3;
-    const uint8_t* r = (slot >= 0 && slot < 8) ? (s + 0x29BF + slot * 12) : NULL;
+    const uint8_t* r = (slot >= 0 && slot < 8) ? (s + BR_ENEMY_STAGE_REC + slot * 12) : NULL;
     // The live position (battle_enemy_move_target.md sec. A), so a hit on a walking enemy centres where it is; at rest
     // mvLiveX/Y is the foot, and battleMoveInit has always run by the time a popup can spawn.
     if (r && r[6] == 0 && h->mvInited) { *cx = BT_LIVEX(h, tgt); *ry = BT_LIVEY(h, tgt) - 15; }
@@ -22,7 +22,7 @@ static void battlePopupOrigin(const CtBattleHost* h, int tgt, int* cx, int* ry) 
     // then its live position once the movers run: C1/5B4D-5B6E takes the origin from `LDA $1D0C,Y / STA $94 /
     // LDA $1D23,Y / STA $95` for every combatant alike, so a pushed PC's number rises where it now stands. (The ROM
     // also adds $9708/$9713 when $A003,Y is set; this does not.)
-    const uint8_t* r = (tgt >= 0 && tgt < 3) ? (s + 0x29B0 + tgt * 5) : NULL;
+    const uint8_t* r = (tgt >= 0 && tgt < 3) ? (s + BR_PC_STAGE_REC + tgt * 5) : NULL;
     if (r && h->mvInited) { *cx = BT_LIVEX(h, tgt); *ry = BT_LIVEY(h, tgt) - 15; }
     else if (r) { *cx = 16 * r[0] + r[2]; *ry = 16 * r[1] + r[3] - 15; }
     else        { *cx = CT_FX_CRONO_CX;   *ry = CT_FX_CRONO_RY; }   // invalid seat (never hit in practice) -> fallback

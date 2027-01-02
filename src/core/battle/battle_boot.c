@@ -25,7 +25,7 @@ static void battleLoaderPointers(uint8_t* s) {
     s[BR_POSE_STRIDE_LO + y] = (uint8_t)st; s[BR_POSE_STRIDE_HI + y] = (uint8_t)(st >> 8);
   }
   for (int i = 0; i < 8; i++) {                                   // CEA5B-EC26
-    const uint8_t* r = s + 0x29BF + CtRomByte(gRom, 0x400000L, (long)(ROM_ENEMY_SLOT_X12 + i));
+    const uint8_t* r = s + BR_ENEMY_STAGE_REC + CtRomByte(gRom, 0x400000L, (long)(ROM_ENEMY_SLOT_X12 + i));
     if (r[6] & 0x80) continue;                                    // CEA62 LDA $29C5,X / BPL
     int y3 = i * 3;
     s[BR_SHEET_PTR + 11 + y3] = r[11]; s[BR_SHEET_PTR + 9 + y3] = r[9]; s[BR_SHEET_PTR + 10 + y3] = r[10];   // CEAC4-EACF
@@ -72,7 +72,7 @@ static void battleBootWipe(CtBattleHost* h) {
     }
     fprintf(stderr, " (%d ranges)" CT_BATTLE_NL, n);
   }
-  memset(s + 0x2D01, 0, 0x7FEC);                                   // $2D01..$ACEC, as CF/FB92
+  memset(s + BR_FX_SHEET_BUFFER + 1, 0, 0x7FEC);                                   // $2D01..$ACEC, as CF/FB92
 }
 // CD/0CF6-0D27: the arena's persistent PPU-setting shadows, restaged from the $2C58.. pairs the field handed over -- run by
 // the boot and by the effect teardown CD/0453 (battleFxTeardown), which puts back what an effect load (CD/0EFD-0F9C) and
@@ -119,8 +119,8 @@ void battleBootPalettes(CtBattleHost* h) {
   if (gRom && gRomLen > ROM_FXPAL3_TBL) {
     uint8_t* s = h->mem;
     for (int t = 0; t < 16; t++) {
-      for (int k = 0; k < 16; k++) s[FR_BATTLE_OBJ_SHEET_MIRROR + 512 + t * 32 + k] = CtRomByte(gRom, 0x400000L, (long)(ROM_POPUP_GLYPHS + t * 16 + k));
-      memset(s + 0x2F00 + t * 32 + 16, 0, 16);
+      for (int k = 0; k < 16; k++) s[BR_POPUP_GLYPH_TILES + t * 32 + k] = CtRomByte(gRom, 0x400000L, (long)(ROM_POPUP_GLYPHS + t * 16 + k));
+      memset(s + BR_POPUP_GLYPH_TILES + t * 32 + 16, 0, 16);
     }
     for (int x = 0; x < 0x800; x++) s[FR_BATTLE_OBJ_SHEET_MIRROR + 1024 + x] = CtRomByte(gRom, 0x400000L, (long)(ROM_STATUS_ICON_SHEET + x));
   }
@@ -184,7 +184,7 @@ static void battleBootHdmaInit(CtBattleHost* h) {
     if (m[BR_BATTLE_FLAGS_3] & 1) m[BR_BGSC_SHADOW + 1] &= 0xFE;
     for (int X = 0; X < 0x80; X += 4)
       for (int k = 0; k < 4; k++) { m[BR_ARENA_BG1_SCROLL_REC + X + k] = m[BR_BATTLE_SCROLL + k]; m[BR_ARENA_BG2_SCROLL_REC + X + k] = m[BR_BATTLE_SCROLL + 4 + k]; m[BR_ARENA_BG3_SCROLL_REC + X + k] = m[BR_BATTLE_SCROLL + 8 + k]; }
-    memcpy(gArenaFillWords, m + 0x2C70, sizeof gArenaFillWords); gArenaFillMem = m;   // (the staging is the records' first fill)
+    memcpy(gArenaFillWords, m + BR_BATTLE_SCROLL, sizeof gArenaFillWords); gArenaFillMem = m;   // (the staging is the records' first fill)
     { int n53 = 0x13, v = 0xFFFC;
       for (int X = 0; X < 0xC0; X += 4) {
         W16(0xBEAB + X, 0); W16(0xBF6B + X, 0); W16(0xBEAD + X, v); W16(0xBF6D + X, (v - 0x98) & 0xFFFF);
@@ -192,7 +192,7 @@ static void battleBootHdmaInit(CtBattleHost* h) {
       } }
     #undef W16
     memset(h->fxBg3Map, 0, sizeof h->fxBg3Map); memset(h->fxBg3Chr, 0, sizeof h->fxBg3Chr);
-    memset(h->fxWinSel, 0, sizeof h->fxWinSel); h->fxWinTbl = 0xC9A2; gBattleTailHdma = 0; }
+    memset(h->fxWinSel, 0, sizeof h->fxWinSel); h->fxWinTbl = BR_HDMA_WINDOW_TABLE_EVEN; gBattleTailHdma = 0; }
   // ...and the same routine's HDMA staging: D1/F1DF `$CCA1 / $CA21 / $CA22 := $EC & 01` (the band layout), D1/F1F1
   // `STZ $CA17`, D1/F3C4 both window buffers `$C161,X / $C4E1,X := 00FF` (X < $380), D1/F3D8 `STZ $BB05,X` (X < $180),
   // D1/F3E2 `$CCEE,X := $2030,X` (X < $10: CGRAM words 24-31), D1/F3F4 `LDA #08 / JSL CE:EE6E`, the boot preset.
@@ -209,12 +209,12 @@ static void battleBootHdmaInit(CtBattleHost* h) {
     // the window buffers' parity count from here). The band's and the NMI's own bytes of the run ($7E $7F $CA25
     // $CE0A..$CE19) are not taken: the port's band keeps its own staging. battle_boot.md.
     m[BR_FX_BLOCK_UPLOAD_QUADRANT] = 0; m[BR_HUD_SIDE_KEY_LATCH] = 0; m[BR_SFX_STAGED] = 0; m[BR_SHAKE_X_ON] = 0; m[BR_FX_FREEZE_REQ] = 0; m[BR_FX_OAM_CLEAR_OFF] = 0; m[BR_SHAKE_Y_ON] = 0; m[BR_SHAKE_LAYER_MASK] = 0;
-    memset(m + 0xCCA4, 0, 12);
+    memset(m + BR_SHAKE_OFFSET, 0, 12);
     m[BR_FX_LINE_WAIT_OFF] = 0; m[BR_PAL_RECORD_COMMIT] = 0; m[BR_FX_TEARDOWN_SHORT] = 0; m[BR_ARENA_KIND] = m[BR_ARENA_CGRAM_FIRST] = 0; m[0xCD0A] = m[0xCD0B] = 0;
-    memset(m + 0xBB01, 0, 4);
+    memset(m + BR_BG1_EXTRA_SCROLL, 0, 4);
     m[BR_FX_SHEETS_LOADED] = 0; m[BR_SHEET_UPLOAD_BUSY] = 0; m[BR_NAME_BOX_UP] = m[BR_NAME_BOX_UP + 1] = 0; m[BR_BOOT_NMI_STEPS_ON] = 0; m[BR_SCROLL_REFILL_MODE] = 0; m[BR_NMI_FRAME_COUNT] = m[BR_NMI_FRAME_COUNT + 1] = 0;   // D1/F242-F256
                                                                    // ($CA92, D1/F250: CD/06B4's variant)
-    m[BR_BG_SWAP_REQ] = m[BR_BG_SWAP_ID] = 0; m[0xCDC7] = m[0xCDC8] = 0; m[BR_FX_REC_TIMEOUT] = 0; m[BR_BG_SWAP_BUSY] = 0;
+    m[BR_BG_SWAP_REQ] = m[BR_BG_SWAP_ID] = 0; m[BR_LASTFORM_BG2_STEP] = m[BR_LASTFORM_BG2_STILL] = 0; m[BR_FX_REC_TIMEOUT] = 0; m[BR_BG_SWAP_BUSY] = 0;
     m[BR_LASTFORM_FADE_ON] = m[BR_LASTFORM_STAGE_TARGET] = m[BR_LASTFORM_FADE_STEPS] = 0; m[BR_LASTFORM_STAGE_FORCE] = 0; m[BR_FX_OP_F6_RELEASE] = 0; m[BR_LASTFORM_STAGE] = 0x08;   // D1/F262-F271 (X = 0), D1/F27A-F27F `LDA #08 / STA $CE0C`
     { long rl2 = 0; const uint8_t* rom2 = CtBattleRom(&rl2); int y = 0;       // D1/F2D5 JSR D1/EA01: `$CDC9` = the first of
       if (rom2) { int w0 = CtRomByte(rom2, 0x400000L, ROM_LASTFORM_COLOURS) | (CtRomByte(rom2, 0x400000L, 0x10FBE3L) << 8);   // the 14
@@ -228,8 +228,8 @@ static void battleBootHdmaInit(CtBattleHost* h) {
       for (int x = 0; x < 0x60; x += 0x0C) if (m[BR_OBJSLOT_REC + 1 + x] & 0x80) m[BR_OBJSLOT_REC + x] = 0;
     for (int x = 0; x < 0x380; x += 2) { m[BR_FX_LINE_BUFFER_A + x] = 0xFF; m[BR_FX_LINE_BUFFER_A + 1 + x] = 0x00; m[BR_FX_LINE_BUFFER_B + x] = 0xFF; m[BR_FX_LINE_BUFFER_B + 1 + x] = 0x00; }
     battleFxSidesForgetAll();
-    memset(m + 0xBB05, 0, 0x180);
-    memcpy(m + 0xCCEE, m + 0x2030, 0x10);
+    memset(m + BR_COLRAMP_REC, 0, 0x180);
+    memcpy(m + BR_CGRAM_24_31_SAVED, m + BR_CGRAM_BASE + 24 * 2, 0x10);
     battleHdmaPreset(m, 8);
     battleHudBandRamps(m); }                                       // D1/F3FA JSL D1/F83D
 }
@@ -401,7 +401,7 @@ static void battleBootObjPalettes(CtBattleHost* h) {
   // CC/EA6A `LDA $80 / ADC #03 / TAY` (slot = i+3), CC/EAAB `LDA $29C7,X / ASL A / STA $9888,Y / STA $993C,Y`.
   { const uint8_t* bm = h->mem;
     for (int i = 0; i < 8; i++) {
-      const uint8_t* r = bm + 0x29BF + i * 12;                    // the staged slot record (same table as :616)
+      const uint8_t* r = bm + BR_ENEMY_STAGE_REC + i * 12;                    // the staged slot record (same table as :616)
       int absent = (r[6] & 0x80) != 0;                            // $29C5,X bit7 -> CC/EA66 BMI, slot skipped
       BT_OBJPALDEF(h, 3 + i) = absent ? 0xFF : (uint8_t)(r[8] << 1); // $29C7,X (= rec+8) ASL A
       BT_OBJPAL(h, 3 + i)    = absent ? 0x00 : BT_OBJPALDEF(h, 3 + i);  // $9888 FF / $993C 00 on an absent slot
@@ -521,7 +521,7 @@ static void battleBootFirstPublish(CtBattleHost* h) {
     s[BR_BOOT_POSE + seat] = s[BR_PC_STAGE_REC + 4 + seat * 5];                        // CC/E965-E968 (through the $96A4 copy)
   }
   for (int slot = 0; slot < 8; slot++) {
-    const uint8_t* r = s + 0x29BF + slot * 12;
+    const uint8_t* r = s + BR_ENEMY_STAGE_REC + slot * 12;
     if (r[6] & 0x80) continue;
     s[BR_BOOT_POSE + 3 + slot] = r[4];                                    // CC/EA9E-EAA1
   }
@@ -572,9 +572,9 @@ void CtBattleBegin(CtBattleHost* h) {
   battleBootQueueAndConfig(h);
   battleMoveInit(h);   // battle_enemy_move_target.md sec. A.2: stage the live positions ($1D0C/$1D23 = the staged
                        //   foot) + box extents; clear the mover (no walk pending). Render reads the live pos.
-  memcpy(h->frontCmp, s + 0xA5CD, sizeof h->frontCmp);   // the draw list's flags as the loaders left them (CC/EB86's
+  memcpy(h->frontCmp, s + BR_FRONT_ENTRY, sizeof h->frontCmp);   // the draw list's flags as the loaders left them (CC/EB86's
                                                          //   airborne 80s), until the first compose snapshot
-  memcpy(h->presCmp, s + 0x96F5, sizeof h->presCmp);     // (and the presence bytes, the same)
+  memcpy(h->presCmp, s + BR_PRESENT, sizeof h->presCmp);     // (and the presence bytes, the same)
   battleBootFirstPublish(h);
   // The boot's FF stores the strip reads (CC/E30B-E376, A = FF): `$9920` (CC/E31E) and `$9919..$991F` (CC/E36F-E376) --
   // the item list's top and row last drawn, so its first open draws the arrows and the hand (C1/18B0).

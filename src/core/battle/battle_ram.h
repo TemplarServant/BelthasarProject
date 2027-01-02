@@ -4,6 +4,12 @@
 #ifndef CT_BATTLE_RAM_H
 #define CT_BATTLE_RAM_H
 
+// A scroll record is two words, X then Y. `at` is the first record, k counts them: the layer (BG1, BG2, BG3) in
+// BATTLE_SCROLL, SHAKE_OFFSET and FIELD_SCROLL_COUNTERS, the line or the group of lines in the *_SCROLL_REC tables.
+#define BR_SCROLL_X(at, k) ((at) + 4 * (k))
+#define BR_SCROLL_Y(at, k) ((at) + 4 * (k) + 2)
+#define BR_HDMA_TABLE(k) (BR_HDMA_TABLES + 0x2D * (k))
+
 enum {
   BR_PARTY_ALL_DEAD           = 0x0024,   // the main thread's all-PCs-dead latch: 1 when the dead-flag sweep finds no seat alive (C1/B274-B276), STZ at the roster's build (FD/B280), a revive (C1/B291) and C1/B38E; non-zero takes the defeat (C1/8133) and skips the AI's evaluation (C1/8822); the NMI borrows $00-$2A as scratch and puts it back (D1/E7A9, D1/E885)
   BR_MAIN_LOOP_ITERATION      = 0x0027,   // the main loop's iteration counter: C1/8121 INC $0027 at each pass's head; the cursor pass C1/82A2 and the handlers C1/8313 run on its odd values only; inside the NMI $00-$2A is scratch, saved and put back (D1/E7A9, D1/E885)
@@ -16,6 +22,7 @@ enum {
   BR_FRAME_WAIT_PENDING       = 0x009E,   // a main-thread frame wait is pending: INC by the waits (C1/007E, CF/FCFB), which spin while it is set (C1/0080 `JSL CD/0036 / LDA $9E / BNE`, CF/FCFD); the frame service clears it at its end (CF/E77B STZ); STZ at the boot (CF/FB7D)
   BR_STRIP_TEXT_POST_REQ      = 0x00A0,   // non-zero: the NMI uploads the posted strip text (slot 0's record $9EEA.., 0x180 bytes to VRAM $7820) and clears it (CF/E334, STZ CF/E37D); 80 from the posts CF/FD02 / FD36 / FD6A; STZ at the boot (CF/FB7D)
   BR_QUEUE_SEAT_ARG           = 0x00A1,   // the seat the ready-queue routines act on: the enqueue C1/1B19 (`LDA $A1 / TAX`, pushes it into PENDING_LIST C1/1B32) and the removal C1/1BAA (C1/1BAC, the dequeue C1/1C10); set by the scanner (C1/8569 from $14, FD/A922), the teardowns (C1/3589 STZ, C1/3591 / C1/3599 INC; C1/B7F3-B805); the frame service saves and restores it (CF/E6D6 PHA, CF/E77D PLA / STA)
+  BR_SEAT_BLOCK_OFS           = 0x00A2,   // the seat's block offset (word) while the strip's HP digits are built: CC:F8ED[2 * seat] (C1/034E)
   BR_SCHED_GROUP              = 0x00A4,   // the group counter 0..3: the NMI's upload steps it, wrapping at 4 (CF/E477); the walk dispatch reads it (C1/2DA2)
   BR_MUL8X16_FACTOR8          = 0x00A5,   // the 8 x 16 multiply C1/00A7's 8-bit factor (C1/00AB LDA $A5 -> $4202): the pose (C1/1C7D), a facing (C1/3399, C1/35F3, C1/4293)
   BR_MUL8X16_FACTOR16         = 0x00A7,   // the 8 x 16 multiply C1/00A7's 16-bit factor, low byte then high (C1/00B2 LDA $A7, C1/00BA LDA $A8 -> $4203): the cell-assembly stride CC:F40A[2 * type] (C1/1C6E-1C78), the pose stride POSE_STRIDE_LO / _HI (C1/339B-33A3, C1/35F8)
@@ -51,6 +58,7 @@ enum {
   BR_FX_CLOUD_OAM_X           = 0x0710,   // [4 * k] the effect program's sprite cloud, sixteen 4-byte OAM records staged at $0710 (OAM entry 4 on), byte 0 the X: the slot's point + the template $4500 + 4k (op 80 09, CD/2C16-2C6F); +1 FX_CLOUD_OAM_Y, +2 the tile $4502 + 4k, +3 the attribute $4503 + 4k | 30
   BR_FX_CLOUD_OAM_Y           = 0x0711,   // [4 * k] the Y of the effect program's sprite cloud, sixteen 4-byte OAM records staged at $0710 (OAM entry 4 on): the slot's point + the template $4501 + 4k, F0 when off the screen (op 80 09, CD/2C16-2C57)
   BR_OAM_HIGH_TABLE           = 0x0900,   // [entry / 4] the OAM mirror's high table $0900-$091F, 2 bits an entry (X bit 8, size): the compose ORs CF/EB60-EB7C's masks in; byte 0 = entries 0-3 (AA four large sprites, |= 55 hidden C1/1AFE, FF at the victory's teardown CF/FCC7-FCC9)
+  BR_FX_CLOUD_OAM_HIGH        = 0x0901,   // the OAM high table's bytes of the sprite cloud FX_CLOUD_OAM_X: entries 4 on, four entries a byte
   BR_FX_LINE_WAVE             = 0x0A00,   // [4 * record] the effect's per-line wave table $0A00-$0AFF: 64 four-byte records whose first word, sign-extended, the scroll refill adds to the H scroll of the FX_LINE_WAVE_LAYER layers (CD/083B-0885, CD/07C0); op 8F builds 32 or 64 (CD/253B), op E7 fills the halves $0A00 / $0A80 with +- FX_SPLIT_SHIFT (CD/18A5-18BC); 80 0C a byte wave over the same $0A00..$0AFF (CD/2B69)
   BR_STRIP_FRAME              = 0x0B40,   // [i] the HUD strip's frame tilemap, 0x180 bytes, uploaded to VRAM $7A00 on STRIP_UPLOAD_REQ (CF/E37F): the default D1:5800 (C1/1C3A), the item list's D1:5BD0 (C1/1306-1313)
   BR_STRIP_TEXT               = 0x0CC0,   // [2 * cell] the HUD strip's text image, the command level: rows 1..6 of the BG3 text map, 0x40 bytes a row, a tile then its attribute a cell (2900 blank); C1/0299 rebuilds its 0xC0 cells, CF/FD13 posts its 0x180 bytes to VRAM $7820; the boot clears $4C0 bytes from it, through the item list's $0E80 (CC/E4DC)
@@ -109,6 +117,8 @@ enum {
   BR_CHAR_TECH_MEMORY_ID      = 0x2C7F,   // [4 * char id] the tech the character's remembered Tech cursor was on ($A0D8,seat = TECH_CURSOR_REC's id at the confirm C1/1650), kept between fights with $2C7C-7E (CF/FC9B saves); the boot drops the cursor / scroll memory when TECH_LIST no longer holds it there (CE/E90E)
   BR_ITEM_SCROLL_KEPT         = 0x2C98,   // the item list's scroll kept between fights: CF/FCA9 saves ITEM_SCROLL when LIST_CURSOR_MEMORY, the boot gives it back (CE/E922)
   BR_ITEM_CURSOR_KEPT         = 0x2C99,   // the item list's cursor row kept between fights: CF/FCAF saves ITEM_CURSOR when LIST_CURSOR_MEMORY, the boot gives it back (CE/E922-E930)
+  BR_FX_SHEET_BUFFER          = 0x2D00,   // an effect's tiles on their way to video memory, $400 bytes a sheet (CD/3ED2, CD/0FDA), and the packet its frames' tables are unpacked to (C1/486A); the boot builds the fight's common sprite tiles here (FR_BATTLE_OBJ_SHEET_MIRROR)
+  BR_POPUP_GLYPH_TILES        = 0x2F00,   // [32 * tile] the digits' sixteen tiles in the common sprite sheet the boot builds at $2D00 (CC/EE8C-EECB)
   BR_FX_FRAME_TABLE           = 0x4500,   // [CC:F7C0[2 * frame] + 4 * cell] the effect's frame table, 4-byte cells (X, Y, tile, attributes) built by C1/4949 from the frame stream: +0 the cell's X, CC:F820[column] (C1/4949); frame f sits at f * C0; op 80 09 adds a slot's point to its first sixteen cells (CD/2C16), the object draw reads it (CF/EF21)
   BR_FX_ONECELL_TABLE         = 0x5D00,   // [8 * i] the sixteen one-cell effect frames, 8 bytes apart (X, Y, tile, attributes), filled by C1/48B3: +0 the X, 0; an object whose record's byte 3 has bit 7 draws from here instead of FX_FRAME_TABLE
   BR_ASC_STORE                = 0x5D80,   // [i] the animation script's store file $5D80-$5DBF.., wiped per action by CC/F06B: ops 34 / 37 INC / DEC (C1/5931, C1/5956), op 41 copies (C1/59E4)
@@ -138,6 +148,7 @@ enum {
   BR_ENEMY_BLOCK              = 0x5FAD,   // [0x80 * slot] an enemy slot's battle block (= COMBATANT_BLOCK + 3 * 0x80, FD:A811): +0 the enemy id (FD/B43C-B45D), +3 its HP
   BR_ARENA_GRID               = 0x7BFD,   // [(y & 0xF0) | (x >> 4)] the arena's 16x16 collision grid, a byte per 16 px tile: C0 the border, bit 6 solid ($2B23 bit 7 >> 1), bit 7 from $2A23 (CC/E45E-E4B8); the walk probe C1/6B78 stops on C0; CC/F110 copies it to $7CFD
   BR_MSG_WINDOW_ROWS          = 0x7FFD,   // [2 * cell] the message window's tilemap rows, 0x300 bytes, made once at the boot (CC/E4FC-E563): twelve rows, for the map at VRAM $7800
+  BR_STRIP_TEXT_ROW0          = 0x81BD,   // [2 * cell] the HUD strip's text row 0, 0x40 bytes the boot sends to VRAM $7800 once (CC/E0AF); rows 1 on are STRIP_TEXT
   BR_POPUP_OAM                = 0x922D,   // [16 * combatant + 4 * digit] the damage numbers' staged OAM entries, four 4-byte entries (X, Y, tile, attributes) a combatant, $922D-$92DC: ShowDamage fills them (C1/5C9A `STA $922D,X`, C1/5C9F $922E, C1/5CA4 $9230), F0 at its first visit (C1/5AE0); the compose copies a row to the mirror $0700 (CF/EEC3-EED8)
   BR_POPUP_OAM_HIGH           = 0x92DD,   // [combatant] the damage number's OAM high-table byte for its row of four entries: ShowDamage stores $84 & 3F (C1/5CB5 `STA $92DD,Y`), 0 at its first visit (C1/5AF1); the compose copies it to the high table $0900,Y (CF/EEB0-EEB3)
   BR_CMD_RECORD               = 0x93EE,   // [7 * seat] a seat's command record; byte 0: 80 pending, 40 confirmed (C1/8562, C1/16EB)
@@ -232,6 +243,7 @@ enum {
   BR_ANIM_PALETTE_TBL         = 0x9882,   // the action's effect palette records in bank CD (word; anim op 60 C1/5D1D, the cycle CC/F214)
   BR_ANIM_SET_IDX             = 0x9884,   // the action config's byte +5: the animation set's index (-> ANIM_SET_PTR, C1/4524)
   BR_ANIM_SET_PTR             = 0x9885,   // the action's animation set in bank CE (word; C1/48EC `$A280 = $9885`)
+  BR_OBJ_PALETTE_DEFAULT      = 0x9888,   // [combatant] the sprite palette the boot gives the combatant, which a flash puts back into OBJ_PALETTE (CC/EAAF, C1/5EA0); FF an empty enemy slot
   BR_ENEMY_TEMPLATE_PAL       = 0x988B,   // [slot] an enemy's OAM template attribute less 20: CC/EDF4 `LDA $988B,X / ADC #20` into the attribute bytes of its template groups at $11B0 (CC/EDFC-EE78); its one writer is the boot's fill (CC/E354)
   BR_RANGE_THRESHOLD          = 0x9893,   // the range test's threshold (word), a squared distance: the entry stubs C1/2AE3..2B3F load it (0640 = 40^2 C1/2AE3, 0010 C1/2B13, 0100 C1/2B1F, 0900 C1/2B2B), C1/2BA5 compares the sum with it -> RANGE_VERDICT
   BR_ENEMY_MODE_PASS_COUNT    = 0x9897,   // [slot] the mode machine's pass countdown: C1/3724 DECs it while the mode is not 0, at 0 reloads from ENEMY_MODE_PASS_PERIOD and runs the handler pass (C1/373B); the period + the slot at the boot (CC/EBFD)
@@ -245,11 +257,13 @@ enum {
   BR_ENEMY_TYPE_COUNT         = 0x98CC,   // [type 0..2] the enemies staged of each distinct id in ENEMY_TYPE_ID (CC/ECF4-ED00 from $80 / $82 / $84); the name rows' builder skips a 0 (C1/04E5)
   BR_ENEMY_TYPE_ID            = 0x98FF,   // [2 * type] the fight's distinct enemy ids, three words, FFFF unused: the loader appends each ENEMY_ID_WORD not listed yet (CC/ECCE-ECDF); x 11 into CC:6500 for the names (CC/ED10)
   BR_PUBLISHED_POSE           = 0x9907,   // [combatant] the pose published for the combatant's cells, FF none (C1/1C66)
+  BR_ENEMY_PUBLISHED_POSE     = 0x990A,   // [slot] the enemies' part of PUBLISHED_POSE: the pose the enemy's sprite was last asked for, FF none
   BR_POSE_PUBLISH_COUNT       = 0x9912,   // the poses published this pass, the walk's upload budget (C1/1F75 INC, C1/2D9F STZ)
   BR_CMD_CURSOR_SAVED         = 0x9916,   // [seat] the seat's remembered command row (C1/1B37 into $95DC at the enqueue, C1/16A8 back at the confirm)
   BR_ITEM_ROW_DRAWN           = 0x991F,   // the item list's row as last drawn, FF = redraw the hand (C1/1905-193B)
   BR_ITEM_SCROLL_DRAWN        = 0x9920,   // the item list's scroll as last drawn, FF = redraw the arrows (C1/18B2, C1/1915)
   BR_POSE_VISIT_DEFERRED      = 0x9922,   // [combatant] the walk deferred this combatant's visit (INC C1/2E18 a seat while POSE_PUBLISH_COUNT is 1, C1/344C an enemy, = $9925 + slot): its group visits a flagged member first; the pose builder clears it (C1/1C5A STZ)
+  BR_ENEMY_VISIT_DEFERRED     = 0x9925,   // [slot] the enemies' part of POSE_VISIT_DEFERRED: the walk passed this slot over and visits it first next time (C1/344C)
   BR_GROUP_MEMBERS            = 0x992D,   // [0..2] the walk group's three members in visit order, bit 7 = skip: built by the group's arm (C1/3252 seats, C1/32A5 3-5, C1/32FC 6, 7, FF), read through GROUP_MEMBER_CURSOR (C1/3341)
   BR_ATTACK_IN_MELEE_RANGE    = 0x9930,   // the physical attack's melee verdict: 1 at C1/49FF, STZ when the range test C1/2AE3 (40 px) says beyond (C1/4A29); C1/4394 picks the animation table on it
   BR_MENU_PASS_PHASE          = 0x9931,   // the phase counter behind MENU_PASS_REQ (CC/F0E6)
@@ -351,6 +365,7 @@ enum {
   BR_MAGUS_IN_PARTY           = 0xA117,   // INC when character 6 (Magus) is seated (CC/E60F-E612); 0 lets the Comb label through without the MAGUS_SEAT test (C1/07A2)
   BR_SEAT_TILES_UPLOAD_COUNT  = 0xA118,   // the NMI's countdown to the seats' tile upload (CF/E510-E585: at 0 the seats' tile buffers go up); 2 at the action's close (C1/41AF)
   BR_PC_DOOMED                = 0xA119,   // [seat] the action's damage takes the seat's HP to 0 (C1/41BE, stores C1/4204); read by the status scan (C1/2FBF, C1/2FF1)
+  BR_ANIM_PLAY_MODE           = 0xA124,   // [combatant] how the combatant's animation plays: 0 it has ended, 1 once (C1/4D5F, C1/4E41); the first of the animation player's twelve columns of eleven bytes, cleared together at an action's start (CC/F07D)
   BR_ASC_BLINK_COUNT          = 0xA17C,   // [combatant] op 6C's blink countdown: DEC a visit (C1/5F3E), at 0 reloads the operand and flips ASC_BLINK_ON (C1/5F43, C1/5F74)
   BR_ASC_BLINK_ON             = 0xA187,   // [combatant] op 6C's blink phase, EOR #01 at each reload (C1/5F4A, C1/5F7B): 1 runs op 69's flash body (C1/5DDC), 0 restores
   BR_AFTERIMAGE_ON            = 0xA192,   // [combatant] the afterimage trail is on: 3 by op A4, 0 by op A5 (C1/696E-6970); the recorder CF/ED18 and the draw CF/E92C ($A186 + cmb + 0C) run on it
@@ -702,6 +717,7 @@ enum {
   BR_FX_SHAPE_HALF_CHORD      = 0xB800,   // [row] the shape op 8B's half-chord table: the circle's half-width per row out from the centre, built by CD/31AA (`STA $B800,Y` CD/31C8) and read by the shape fills (CD/3212.., `CMP $B7FF,Y` skips a repeated row)
   BR_FX_SHAPE_ROWS            = 0xB900,   // [2 * row] the shape op's row table, a left / right edge pair a row ([cx - h, cx + h] clamped 0..FF): the upper half from $B9FE down to $B900 (X = FE down by two; CD/3218.. STA $B900,X / CD/3229.. STA $B901,X), the lower half streamed from the centre $BA00 up; the placers copy rows around $BA00 into the window lines (CD/3616); CD/1F8B fills it flat
   BR_INIDISP                  = 0xBB00,   // the battle's INIDISP shadow: the NMI writes it to $2100 (CD/0922, CD/0AC4; halved CD/0912); 0F at the boot (CD/0D24); the demo abort walks it down a step a frame (CF/E6F4); the exit hands it on in $45 (CD/0423)
+  BR_BG1_EXTRA_SCROLL         = 0xBB01,   // X and Y (words) the scroll refill adds to BG1's place beside the shake (CD/06D0, CD/06DD); only the boot writes them, 0 (D1/F23C)
   BR_COLRAMP_REC              = 0xBB05,   // [4 * record] the per-line colour ramp's records, HDMA channel 5's four-byte units CGWSEL CGADSUB COLDATA SETINI, $BB05..$BC84 = three 0x20-record blocks B / G / R (CD/2D51-2DCA builds; the channel's table points lines at $BB05 / $BBE5)
   BR_COLRAMP_COLDATA          = 0xBB07,   // [4 * record] the per-line colour ramp's COLDATA byte: byte 2 of HDMA channel 5's four-byte records $BB05..$BC84 (CGWSEL CGADSUB COLDATA SETINI); three 0x20-record blocks B / G / R (| 80 $BB07, | 40 $BB87, | 20 $BC07; CD/2D51-2DCA), E0 by 80 10 (CD/2B45), rotated by 80 01 (CD/2D1F)
   BR_DEMO_EXIT_MARK           = 0xBB80,   // 80 when the demo battle's button exit has faded out, just before the reset (CF/E6FD-E702 JML C0/FF00); never read
@@ -719,13 +735,17 @@ enum {
   BR_BAND_BGMODE              = 0xC14F,   // the HUD band's own BGMODE shadow, then +1 its MOSAIC: the HDMA table CE:EEF8 builds points the band's lines here and the arena's at BGMODE / MOSAIC; 09 and 00 at the boot (D1/F345-F34D)
   BR_WINDOW_TOP               = 0xC151,   // [0..3] the committed top window record W1 left / right, W2 left / right: the NMI copies WINDOW_TOP_STAGE here (CD/08E1-08EA); FF00 FF00 at the boot (D1/F31F-F32B)
   BR_WINDOW_TOP_STAGE         = 0xC155,   // [0..3] the staged top window record W1 left / right, W2 left / right: the NMI commits it to $C151..$C154 (CD/08E1-08EA); ops 94 / 98 set it FF00 / 00FF / FFFF (CD/2F94, CD/309F-30AD); FF00 at the boot (D1/F31F)
+  BR_FX_LINE_ABOVE_A          = 0xC15D,   // the record of the line above buffer A's first: what writes each of its values on two lines starts here (CD/1FE6, D1/EF63)
   BR_FX_LINE_BUFFER_A         = 0xC161,   // [4 * line] the per-line double buffer A, 4 bytes a line, shown while $7C is odd (B = $C4E1): the windows' W1L W1R W2L W2R for HDMA channel 7 (CD/0AEE, CD/38B6), or BG3's H / V scroll words under preset 87 0A (CD/1FC8); FF 00 pairs at the boot
   BR_FX_LINE_BUFFER_B         = 0xC4E1,   // [4 * line] the per-line double buffer B, 4 bytes a line, shown while $7C is even (A = $C161; the writers fill the one not shown): FF 00 pairs at the boot (D1/F3C4 STA $C161,X / STA $C4E1,X, X < $380)
   BR_WINDOW_REG_STAGE         = 0xC861,   // [0..4] the staged window registers W12SEL, W34SEL, WOBJSEL, WBGLOG, WOBJLOG: the NMI writes the five to $2123 $2124 $2125 $212A $212B (CD/08B8-08D7); ops 94 CD/2FA7, 95, 96, 98, 99 set them; STZ at the boot (D1/F331)
   BR_COLDATA_REQ              = 0xC866,   // the COLDATA value the program keeps: op 9C sets it or steps its 5-bit field, saturating (CD/303B-307A); the NMI copies it into the staged $BE93 (CD/08DB); E0 at the boot (CD/0D1F)
+  BR_HDMA_TABLES              = 0xC867,   // [BR_HDMA_TABLE(k)] the nine tables that say which record each screen line takes, three bytes an entry (lines, record address), copied from a preset by CE/EE6E: map bases, BG1, BG2, BG3 scroll, layers, colour math, mode, and the windows' two
   BR_HDMA_ENTRY1_LINES        = 0xC86A,   // [0x2D * table] the line count of entry 1 (three bytes an entry) of the nine HDMA tables $C867 + $2D k: the HUD band's step takes a line from it and from entry 3's ($C870) and gives two to entry 2's ($C86D) -- CD/053E DEC opening, CD/0579 INC closing
   BR_HDMA_TBL_BAND_LINES      = 0xC86D,   // [0x2D * table] the line count of entry 2, the strip band, in each of the nine HDMA band tables at $C867 (stride $2D): += 2 an open step (CD/0541), -= 2 a close step (CD/0577)
   BR_HDMA_TBL_GAP_BELOW_LINES = 0xC870,   // [0x2D * table] the line count of entry 3, the gap below the band, in each of the nine HDMA band tables at $C867 (stride $2D): DEC an open step (CD/054A), INC a close step (CD/0577)
+  BR_HDMA_WINDOW_TABLE_EVEN   = 0xC9A2,   // the windows' table on the frames NMI_FRAME_COUNT is even, over FX_LINE_BUFFER_B (CD/0AEE)
+  BR_HDMA_WINDOW_TABLE_ODD    = 0xC9CF,   // the windows' table on the odd frames, over FX_LINE_BUFFER_A (CD/0AEE)
   BR_FX_LAYOUT_ROW            = 0xC9FC,   // [0..5] the effect's layout row D1:A233[6 * fx] (CD/11B8): +0 the blocks left & 3F (CD/1097, DEC CD/11AF), bit 6 the sheet base's bit 8 (CD/0F7A); +1 the sheet base (CD/0F75); +2 the layout's index (word, D1:A575; INC CD/11A9); +5 the rows a block (CD/109F)
   BR_FX_BLOCK_UPLOAD_QUADRANT = 0xCA16,   // the BG3 quadrant the next block upload goes to: CD/0607 takes VRAM CD:05FF[2 * it] ($7C00 $7C10 $7E00 $7E10) and clears it (CD/060F-0614); program op B7 sets it (CD/1F4D)
   BR_FX_BLOCK_UPLOAD_REQ      = 0xCA17,   // an effect program's BG3 tile-block request is pending: the NMI uploads the block at $CA18 (CD/0607) and clears it (CD/060C); INC by ops 00-7E (CD/168C)
@@ -840,14 +860,20 @@ enum {
   BR_FX_SPLIT_SHIFT           = 0xCD37,   // op E7's split amount: += the operand, kept on FF, STZ first on another negative (CD/1888-1896); the upper records take it, the lower its negative (CD/1899..)
   BR_FX_BAND_HALF_HEIGHT      = 0xCD38,   // op E8's horizontal band, its half-height: += the operand (D1/FB72), the lines 6A - it .. 6A + it - 1 get the window; STZ at the effect load (CD/0EF2)
   BR_FX_BAND_LEFT             = 0xCD39,   // op E8's band, its W1 left edge (the right is its complement, D1/FB7B-FB82); op E9 adds its operand (D1/FB68)
+  BR_FX_LINES_STEP            = 0xCD3A,   // how far a line effect has gone, kept between its frames: the line waves' amplitude is 60 - it (D1/EFED, D1/EEC4), the ramp's first line C0 - it (D1/EEA5), the opening window's half-width (D1/EDEA)
+  BR_FX_LINES_STEP_2          = 0xCD3B,   // the second such count: the opening window's half-height (D1/EE50), the wave's place for op F3 (D1/EFD0), the next random line for 80 16 (CD/2AAF)
   BR_FX_REC_TIMEOUT           = 0xCD3C,   // op EF's timeout: INC a visit and at the wrap the objslot records 8-11 go off (CD/1834); STZ at the effect load (CD/0EE4) and the boot (D1/F25C)
   BR_BG_SWAP_RUNNING_ID       = 0xCD42,   // the era background the swap D1/ECF3 is loading, its A (STA D1/ECF6): the packets' row D1:ECDB[4 * it], the palette D1:ECCF[2 * it] (D1/ED69, D1/ED8A)
   BR_BG_SWAP_BUSY             = 0xCD43,   // the era background swap D1/ECF3 runs (INC at its head, STZ D1/EDC9): the main thread serves no other request meanwhile (CD/04CC)
   BR_BG_SWAP_REQ              = 0xCD44,   // a program asks for an era background: op F2 INC (CD/180F), served by the main thread's CD/04C7 (`JSL D1ECF3`, STZ CD/04D8); op F1 branches back while set (CD/1813)
   BR_BG_SWAP_ID               = 0xCD45,   // the era background asked for, op F2's operand (CD/180C); CD/04D1 hands it to D1/ECF3
   BR_FX_PPU_MASK              = 0xCD46,   // the AND mask program ops 93 / 9B / 9D / A0 apply to their CGADSUB / TM / TSW operand: FF (D1/F2A9), FD with $2A21 bit 0; op F5 sets it (CD/17FF)
+  BR_LASTFORM_BG2_SCROLL_REC  = 0xCD47,   // [4 * record] the last form's own BG2 scroll records, 32 of them, which the preset gives BG2 in place of ARENA_BG2_SCROLL_REC (CE/EE9E): from CE:E08E a frame (CE/E18E)
+  BR_LASTFORM_BG2_STEP        = 0xCDC7,   // the frame count that picks the records' place in CE:E08E, a step every four frames (CE/E1A6)
+  BR_LASTFORM_BG2_STILL       = 0xCDC8,   // non-zero: the last form's BG2 records are 0, its background stands still (CE/E18E; 80 18 sets it, D1/E984)
   BR_LASTFORM_ROW_PHASE       = 0xCDC9,   // the 14-step cycle the last form's three palette rows rotate by: DEC a frame while $0524 is 0, 0D after 0 (CD/0AE3-0AEA, every fight); indexes D1:EA21 / EA2F / EA3D (D1/EB1A)
   BR_LASTFORM_FADE_COLOURS    = 0xCDCC,   // [2 * colour] the last form's 14 colours in fade (words): D0:FBE2[D1:E9EF[stage * 2]..] at a fade's start (D1/EB4C), each stepped a component toward the target stage's (D1/EA65); copied behind itself at $CDE8 for the rows' rotation (D1/EB06)
+  BR_LASTFORM_FADE_COLOURS_AGAIN = 0xCDE8,   // the 14 colours of LASTFORM_FADE_COLOURS once more behind themselves, so a row rotated by up to 13 reads on past the end (D1/EB06)
   BR_LASTFORM_FADE_ON         = 0xCE0A,   // the last form's palette fade runs: INC when the stage wanted differs (D1/EB83), STZ when FADE_STEPS runs out (D1/EB03); the exit waits on it (CD/0DEB)
   BR_LASTFORM_STAGE_TARGET    = 0xCE0B,   // the last form's palette stage being faded to: 1-8 from its HP ($5FB0 against $5FB2 / 8) or STAGE_FORCE & 7F (D1/EB4C); D0:FBE2[D1:E9EF[2 * it]] (D1/EA65)
   BR_LASTFORM_STAGE           = 0xCE0C,   // the last form's palette stage on show, 08 at the boot (D1/F27A): steps one toward the HP's stage per fade, or jumps when forced (D1/EB4C)

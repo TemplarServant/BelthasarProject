@@ -59,8 +59,8 @@ void battleFxRaster(CtBattleHost* h, int n) {
   int s09 = battleFxSlope(px[3], px[1], (py[3] - py[1]) & 0xFF);   //           edge 1-3
   static const int16_t none = 0;
   (void)none;
-  long port = (long)(CtRomByte(rom, 0x400000L, (long)(ROM_FX_WINPORT_TBL + (((s[0x7C] & 1) * 2 + (n & 1)) * 2)))
-                   | (CtRomByte(rom, 0x400000L, (long)(ROM_FX_WINPORT_TBL + (((s[0x7C] & 1) * 2 + (n & 1)) * 2) + 1)) << 8)) + py[0] * 4;   // CD/38B6
+  long port = (long)(CtRomByte(rom, 0x400000L, (long)(ROM_FX_WINPORT_TBL + (((s[BR_NMI_FRAME_COUNT] & 1) * 2 + (n & 1)) * 2)))
+                   | (CtRomByte(rom, 0x400000L, (long)(ROM_FX_WINPORT_TBL + (((s[BR_NMI_FRAME_COUNT] & 1) * 2 + (n & 1)) * 2) + 1)) << 8)) + py[0] * 4;   // CD/38B6
   int cnt[3], sa[3], sb[3], X, Y;
   if (mode == 0) {
     cnt[0] = (py[2] - py[1]) & 0xFF; sa[0] = s03; sb[0] = s09; cnt[1] = cnt[2] = 0;   // D1/FA32-FA54
@@ -90,7 +90,7 @@ void battleFxRaster(CtBattleHost* h, int n) {
   // $47 := ($7C & 1) * 2 (16-bit); the section counters then take them and count them down to 0. The flat top
   // (D1/FA38) uses $45 only, the other two modes (D1/FA74-FA84, FAF4-FB04) all three.
   s[0x45] = s[0x46] = 0;
-  if (mode == 0) { s[0x47] = (uint8_t)((s[0x7C] & 1) * 2); s[0x48] = 0; }
+  if (mode == 0) { s[0x47] = (uint8_t)((s[BR_NMI_FRAME_COUNT] & 1) * 2); s[0x48] = 0; }
   else s[0x47] = s[0x48] = s[0x49] = s[0x4A] = 0;
   btFxPolySides(s, n & 1, cx, cy, 4, 0);
 }
@@ -142,7 +142,7 @@ void CtBattleFxLineMem(uint8_t* mem, int n, int k) {
 }
 // Program op 88 00 (CD/29DA -> D1/FBD2[0] = D1/FCF4): the buffer being drawn is emptied, every line `FF 00` (W?L > W?R).
 void battleFxWinClear(uint8_t* s) {
-  long b = (s[0x7C] & 1) ? 0xC4E1 : 0xC161;
+  long b = (s[BR_NMI_FRAME_COUNT] & 1) ? BR_FX_LINE_BUFFER_B : BR_FX_LINE_BUFFER_A;
   for (long x = 0; x < 0x380; x += 2) { s[b + x] = 0xFF; s[b + x + 1] = 0x00; }
   btFxSidesDrop(s, 0, 0); btFxSidesDrop(s, 1, 0);
 }
@@ -150,11 +150,11 @@ void battleFxWinClear(uint8_t* s) {
 // screen into the one being drawn, so a frame that rasterizes only the other window keeps this one.
 void battleFxWinCarry(uint8_t* s, int k) {
   battleFxGoOnCarried(k & 1);
-  const int drawn = s[0x7C] & 1, w = k & 1;
+  const int drawn = s[BR_NMI_FRAME_COUNT] & 1, w = k & 1;
   BtFxBelow* to = &gFxBelow[drawn][w]; const BtFxBelow* was = &gFxBelow[!drawn][w];
   const int from = was->n && was->from < BT_FX_CARRIED ? was->from : BT_FX_CARRIED;
   static const uint16_t segA[8] = { 0xC161, 0xC1CD, 0xC239, 0xC2A5, 0xC311, 0xC37D, 0xC3E9, 0xC455 };
-  int odd = s[0x7C] & 1;
+  int odd = s[BR_NMI_FRAME_COUNT] & 1;
   for (int g = 0; g < 8; g++)
     for (int X = (k * 2) & 0xFF; X != (((k * 2) & 0xFF) + 0x6C); X += 4) {
       long a = segA[g] + X, b = a + 0x380;
@@ -216,7 +216,7 @@ static void battleFxShapeSide(const uint8_t* s, long word, int x) {
 static int battleFxShapeCopy(uint8_t* s, int y, int e, int x) {   // CD/3640 JSL CE/E7C8 -> CE/E7CC JMP ($004B)
   int d = (e - y) & 0xFFFF;                                        // D3616-361D `STY $45 / LDA $4B / SEC / SBC $45`
   if ((d & 1) || d > 512) return 1;
-  long base = (s[0x7C] & 1) ? 0xC4E1 : 0xC161;                     // D362D-3632 / D3636-3651
+  long base = (s[BR_NMI_FRAME_COUNT] & 1) ? BR_FX_LINE_BUFFER_B : BR_FX_LINE_BUFFER_A;                     // D362D-3632 / D3636-3651
   long src = (0xB900 + y) & 0xFFFF, dst = (base + x) & 0xFFFF;     // `TYA / CLC / ADC #B900 / TAY`: 16-bit registers (the
                                                                    //   pairs' `$2k,Y` / `$4k,X` then carry into bank $7F)
   for (int k = d / 2 - 1; k >= 0; k--) {                           // CE/E7C7 - 6(k+1): `LDA $2k,Y / STA $4k,X`
@@ -227,7 +227,7 @@ static int battleFxShapeCopy(uint8_t* s, int y, int e, int x) {   // CD/3640 JSL
 }
 // The rows [row, end) of the shape's table the bottom trim leaves out, `lines` lines each, from line `line` on.
 static void battleFxShapeBelow(const uint8_t* s, int w, int line, int row, int end, int lines) {
-  BtFxBelow* t = &gFxBelow[s[0x7C] & 1][w];
+  BtFxBelow* t = &gFxBelow[s[BR_NMI_FRAME_COUNT] & 1][w];
   t->n = 0;
   if (line < 1 || line > BT_FX_LINES || row <= 0) return;
   t->from = line; t->last = (uint16_t)battleFxShapeGet16(s, BR_FX_SHAPE_ROWS + 2L * (row - 1));
@@ -301,7 +301,7 @@ int battleFxShapeDraw(CtBattleHost* h, int k) {
   y = (y - 1) & 0xFF;
   int h47 = (s[BR_FX_SHAPE_HALF_CHORD + y] - 1) & 0xFF;                            // D323B-3240 / D32DE-32E3 / D3378-337D
   do {                                                             // D3242-326E / D32E5-3332 / D337F-33B0
-    if (s[BR_FX_SHAPE_HALF_CHORD + y] != s[0xB7FF + y]) {
+    if (s[BR_FX_SHAPE_HALF_CHORD + y] != s[BR_FX_SHAPE_HALF_CHORD + y - 1]) {
       int hw = wide ? ((h47 << 1) & 0xFF) : h47;
       SHAPE_ROW(hw);
     }
@@ -312,7 +312,7 @@ int battleFxShapeDraw(CtBattleHost* h, int k) {
   // top, clipped at line 0 and at line DE. r and cy are the whole bytes $CAA4,k / $CAA8,k (bit 7 of the radius stays).
   int R = s[BR_FX_SHAPE_RADIUS + k], cy = s[BR_FX_SHAPE_CENTRE_Y + k];
   int w2 = (k & 1) * 2;                                            // `LDA $CAAA / AND #0001 / ASL A`: window k&1's pair
-  long buf = (s[0x7C] & 1) ? 0xC4E1 : 0xC161;
+  long buf = (s[BR_NMI_FRAME_COUNT] & 1) ? BR_FX_LINE_BUFFER_B : BR_FX_LINE_BUFFER_A;
   unsigned a49u, a4Bu, a4Fu, a45u, A;
   if (shape == 0 || shape == 4) {                                  // CD/35A5: the whole circle, rows 80-r .. 80+r
     a49u = (0x80 - R) & 0xFFFF; a4Bu = (0x80 + R) & 0xFFFF;        // D35B7-35C5
@@ -341,7 +341,7 @@ int battleFxShapeDraw(CtBattleHost* h, int k) {
     if (shape == 1) return 0;                                      // D35A1 RTS
     // CD/34F1 (shape 2): lines 0 .. cy-1 take the equator row, the word at $BA00. A do-while to X = cy*4 + w2 (with
     // cy = 0 the 16-bit X goes all the way round, as the ROM's does).
-    int end = ((cy << 2) + w2) & 0xFFFF, X2 = w2, w = battleFxShapeGet16(s, 0xBA00);   // D34F1-3502, D350B / D351B
+    int end = ((cy << 2) + w2) & 0xFFFF, X2 = w2, w = battleFxShapeGet16(s, BR_FX_SHAPE_ROWS + 2 * 0x80);   // D34F1-3502, D350B / D351B
     do { battleFxShapePut16(s, buf + X2, w); battleFxShapeSide(s, BR_FX_SHAPE_ROWS + 0x100, X2); X2 = (X2 + 4) & 0xFFFF; } while (X2 != end);   // D350E-3517 / D351E-3527
     return 0;
   }
@@ -358,7 +358,7 @@ int battleFxShapeDraw(CtBattleHost* h, int k) {
   battleFxShapeAbove(s, k & 1, (int)a4Fu, (int)a49u, 0x80 - R, 2);
   do {                                                             // D344D-3460 / D3464-3477 (a do-while: Y = $4B at the
                                                                    //   start runs the 16-bit Y all the way round, as the ROM)
-    int w = battleFxShapeGet16(s, 0xB900 + (long)Y);
+    int w = battleFxShapeGet16(s, BR_FX_SHAPE_ROWS + (long)Y);
     battleFxShapePut16(s, buf + X, w); battleFxShapePut16(s, buf + 4 + X, w);
     battleFxShapeSide(s, BR_FX_SHAPE_ROWS + (long)Y, X); battleFxShapeSide(s, BR_FX_SHAPE_ROWS + (long)Y, X + 4);
     Y = (Y + 2) & 0xFFFF; X = (X + 8) & 0xFFFF;
@@ -401,7 +401,7 @@ uint32_t battleFxOp8F(CtBattleHost* h, const uint8_t* rom, uint32_t p) {
   uint8_t* s = h->mem;
   int b0 = FXPB(0), amp = FXPB(1), b2 = FXPB(2), mask = b0 & 0x1F;
   int big = (b2 & 0x80) != 0;
-  if (!(s[0x7C] & mask)) s[BR_FX_LINE_WAVE_PHASE] = (uint8_t)(s[BR_FX_LINE_WAVE_PHASE] + (big ? (b2 & 0x7F) : b2));
+  if (!(s[BR_NMI_FRAME_COUNT] & mask)) s[BR_FX_LINE_WAVE_PHASE] = (uint8_t)(s[BR_FX_LINE_WAVE_PHASE] + (big ? (b2 & 0x7F) : b2));
   int x = s[BR_FX_LINE_WAVE_PHASE];
   for (int y = 0; y < (big ? 0x100 : 0x80); y += 4) {
     int v = (CtRomByte(rom, 0x400000L, (long)(ROM_FX_TRIG_TBL) + (long)(x)) * amp) >> 8;                                  // $4217
@@ -453,7 +453,7 @@ static void battleFxHalfPlaneSides(const uint8_t* s, int w, int x4f, int y51) {
 // the segment ($CA9B,$CA9C)-($CA9D,$CA9E) the angle $CAA3 faces, into the buffer being drawn. `a & 2` picks W2.
 // Step by step: battle_fx_program_census.md, "The half-plane (op 97, CD/30BE -> CE/EA7E)".
 static void battleFxHalfPlane(uint8_t* s, int a, int x4f, int y51) {
-  long base = (s[0x7C] & 1) ? 0xC4E1 : 0xC161;
+  long base = (s[BR_NMI_FRAME_COUNT] & 1) ? BR_FX_LINE_BUFFER_B : BR_FX_LINE_BUFFER_A;
   #define HP(o, v) do { long a_ = base + (long)(o); if (a_ >= 0 && a_ < 0x10000) s[a_] = (uint8_t)(v); } while (0)
   #define HR(o) (((base + (long)(o)) >= 0 && (base + (long)(o)) < 0x10000) ? s[base + (long)(o)] : 0)
   int ang = s[BR_FX_LINE_ANGLE], v45 = a & 0xFF, sel = a & 2;
@@ -684,11 +684,11 @@ void battleFxTriRasterV(CtBattleHost* h, uint8_t v[6], int wedge) {
     X = Y = v[0] << 8;                                             // CD/3743-3749 / 376A-3770 / 37F1-37F7
   }
   #undef TSW
-  int sel = ((s[0x7C] & 1) * 2 + (s[BR_FX_WINDOW_PAIR] & 1)) * 2;             // CD/38BD-38D0 (CD/3B15-3B28)
+  int sel = ((s[BR_NMI_FRAME_COUNT] & 1) * 2 + (s[BR_FX_WINDOW_PAIR] & 1)) * 2;             // CD/38BD-38D0 (CD/3B15-3B28)
   long port = (long)(CtRomByte(rom, 0x400000L, (long)(ROM_FX_WINPORT_TBL + sel)) | (CtRomByte(rom, 0x400000L, (long)(ROM_FX_WINPORT_TBL + sel + 1)) << 8));   // CD/38D1 (CD/3B29)
   // CD/38B6 works in the direct page above the NMI's saved $00-$2A, so these outlive the op: `STA $45` = the top line
   // * 4 (B = 0) and `LDA $7C / AND #0001 / ASL / STA $47`.
-  s[0x47] = (uint8_t)((s[0x7C] & 1) * 2); s[0x48] = 0;             // CD/38C3 (CD/3B1B) STA $47, 16-bit
+  s[0x47] = (uint8_t)((s[BR_NMI_FRAME_COUNT] & 1) * 2); s[0x48] = 0;             // CD/38C3 (CD/3B1B) STA $47, 16-bit
   if (!wedge) {
     s[0x45] = (uint8_t)(v[1] * 4); s[0x46] = (uint8_t)((v[1] * 4) >> 8);   // CD/38B9-38BB `ASL / ASL / STA $45`
     port += v[1] * 4;                                              // CD/38D5 ADC $45

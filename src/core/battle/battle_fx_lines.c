@@ -20,10 +20,10 @@ int gBattleFxCutLine[BT_LINE_CUTS], gBattleFxCutN = 0;
 // A preset is on the screen a frame after its install: D1/FE4C is the V-IRQ's, at the bottom of the picture
 // (battleIrqFrame). battlePresetKeepOld saves the nine tables and the `$CA22` the install replaced;
 // CtBattlePictureTables puts them in the picture's own copy of the page. battle_picture_lags.md, source notes.
-static uint8_t gPresetOld[0xC9ED - 0xC867], gPresetOldSide;
+static uint8_t gPresetOld[8 * 0x2D + 0x1E], gPresetOldSide;
 static const CtBattleHost* gPresetOldH; static int gPresetOldF = -1;
 void battlePresetKeepOld(CtBattleHost* h) {
-  memcpy(gPresetOld, h->mem + 0xC867, sizeof gPresetOld); gPresetOldSide = h->mem[BR_HUD_SIDE_INSTALLED];
+  memcpy(gPresetOld, h->mem + BR_HDMA_TABLES, sizeof gPresetOld); gPresetOldSide = h->mem[BR_HUD_SIDE_INSTALLED];
   gPresetOldH = h; gPresetOldF = h->frames;
 }
 void CtBattlePictureTables(const CtBattleHost* h, uint8_t* page) {
@@ -31,7 +31,7 @@ void CtBattlePictureTables(const CtBattleHost* h, uint8_t* page) {
   if (!h || !h->mem || gPresetOldH != h || gPresetOldF != h->frames || gBattleTailHdma) return;
   for (int k = 0; k <= gBattleFxCutN; k++) {                       // the page, then each line cut's copy of it
     uint8_t* m = k ? gBattleLineCutRam[k - 1] : page;
-    memcpy(m + 0xC867, gPresetOld, sizeof gPresetOld); m[BR_HUD_SIDE_INSTALLED] = gPresetOldSide;
+    memcpy(m + BR_HDMA_TABLES, gPresetOld, sizeof gPresetOld); m[BR_HUD_SIDE_INSTALLED] = gPresetOldSide;
   }
 }
 // The fixed colour carries over. COLDATA ($2132) is written only through channel 3's HDMA tables (no CPU store in the
@@ -238,7 +238,7 @@ void CtBattleLinesFill(CtFrameFight* o, const uint8_t* mem, const uint8_t* words
   const int H = CT_FIGHT_LINES;
   o->on = mem != NULL; o->fx = mem && h && h->mvInited; o->mosaics = 0; o->edgeOn[0] = o->edgeOn[1] = 0;
   if (!mem) return;
-  static const uint16_t tblFight[BT_CHANNELS] = { 0xC867, 0xC8EE, 0xC91B, 0xC948, 0xC975, 0, 0xC894, 0xC8C1 };
+  static const uint16_t tblFight[BT_CHANNELS] = { BR_HDMA_TABLE(0), BR_HDMA_TABLE(3), BR_HDMA_TABLE(4), BR_HDMA_TABLE(5), BR_HDMA_TABLE(6), 0, BR_HDMA_TABLE(1), BR_HDMA_TABLE(2) };
   static const int unitFight[BT_CHANNELS] = { 4, 4, 4, 4, 2, 4, 4, 4 };
   // The exit tail (gBattleTailHdma): the FIELD's program, FD/C1EE's channels over the table set `$0153 & 0F` names (FD/C264-C2BD:
   // $7F:0F80 or $7F:1238, a channel every $57 bytes) -- 0 the map bases, 1 / 2 / 3 the layers' scrolls, 4 TM / TS and their

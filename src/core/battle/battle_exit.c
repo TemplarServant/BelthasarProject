@@ -52,7 +52,7 @@ void battleModuleTail(CtBattleHost* h, int path) {
     for (int seat = 0; seat < 3; seat++) {
       uint8_t id = s[BR_PARTY_CHAR_ID + seat];
       if (id == 0xFF || id >= 8) continue;                        // C1/B446 BEQ on 0xFF
-      memcpy(s + 0x2600 + (size_t)id * 0x50, s + 0x5E2D + (size_t)seat * 0x80, 0x50);
+      memcpy(s + BR_CHAR_SHEET + (size_t)id * 0x50, s + BR_COMBATANT_BLOCK + (size_t)seat * 0x80, 0x50);
     }
   }
   if (path == 0 || path == 3) {
@@ -60,10 +60,10 @@ void battleModuleTail(CtBattleHost* h, int path) {
     // item ($93EF + seat*7 bit 6) gets it back: the bit cleared and the count (+3) of the $1580 record holding the id
     // ($93F4 + seat*7) incremented. The consume happened at the confirm, so an item still queued was never used.
     for (int seat = 0; seat < 3; seat++) {
-      uint8_t* q = s + 0x93EF + seat * 7;
-      if (!(q[0] & 0x40)) continue;                               // 1B6DF BIT #40
-      q[0] &= 0xBF;                                               // 1B6E3-1B6E5
-      uint8_t iid = q[5];                                         // $93F4,X
+      uint8_t* q = s + BR_CMD_RECORD + seat * 7;
+      if (!(q[1] & 0x40)) continue;                               // 1B6DF BIT #40
+      q[1] &= 0xBF;                                               // 1B6E3-1B6E5
+      uint8_t iid = q[6];                                         // $93F4,X
       for (int rec = 0; rec < 0x100; rec++)                       // 1B6F0-1B702: the 256 records (a `< 8` lost a refund past the eighth)
         if (s[BR_ITEM_STAGE + rec * 5] == iid) { s[BR_ITEM_STAGE + 3 + rec * 5]++; break; }   // 1B704-1B708
       if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "battle-itemrefund seat%d item%02X (C1/B6D1)\n", seat, iid);
@@ -187,7 +187,7 @@ void battleDemoEnd(CtBattleHost* h) {
   s[BR_CMD_PENDING + h->demoSeat] = 0; s[BR_CMD_RECORD + h->demoSeat * 7] = 0;                    // C1/85D1-85D5
   for (int slot = 0; slot < 8; slot++)                                             // C1/B3D2-B3F6
     if (s[BR_ENEMY_ID + slot] != 0xFF && !(s[BR_ENEMY_HIDDEN_FLAGS + slot] & 0x80)) {
-      uint8_t* f = s + 0x29C6 + slot * 12;
+      uint8_t* f = s + BR_ENEMY_STAGE_CLASS + slot * 12;
       *f = (uint8_t)((*f & 0x40) | 0x40);
     }
   h->demoPass = 0; h->endReason = 4; h->exitDemo = 1;
