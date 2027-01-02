@@ -449,7 +449,8 @@ def tech_pack(root, number, name, scale, draw, parts):
         export(told, '0', 1, '--art-export-tech')
     first = re.search(r'^TECHS$.*?^%03d [^:\n]*: (\d+) \d+ \d+ \d+, (\d+) \d+(?: \+ bg ([\d ]+))?$' % number, open(os.path.join(told, 'tech', 'list.txt')).read(), re.M | re.S)
     # (a background: the eight from the first it has tiles of, for a pack may hold those whose tiles the effect loads and leaves clear)
-    for which in ['bg/%d-%d' % (int(first.group(3)[:3]), int(first.group(3)[:3]) + 7)] * ('bg' in parts) + [
+    back = first.group(3) and int(first.group(3)[:3])               # (None: a tech with no background)
+    for which in (['bg/%d-%d' % (back, back + 7)] if 'bg' in parts and back is not None else []) + [
             '%d-%d' % (int(a), int(a) + n - 1) for a, n in zip(first.groups(), (4, 2))] * ('obj' in parts):
         export(folder, which, scale, '--art-export-tech')
     if 'field' in parts:
