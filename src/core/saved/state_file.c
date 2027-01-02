@@ -117,11 +117,22 @@ static void memberSet(uint8_t* m, const CtStateField* f, int64_t v) {
   }
 }
 static size_t memberAt(const CtStateField* f, uint32_t i) { return f->at + i / f->each * f->stride + (size_t)(i % f->each) * f->width; }
+static int hasColumn(const uint8_t* at, const uint8_t* end, unsigned tag) {   // among the columns from `at` to `end`
+  while (end - at >= COLUMN_HEAD) {
+    if (rd(at, 2) == tag) return 1;
+    const uint64_t bytes = rd(at + 2, 2) * rd(at + 4, 4);
+    at += COLUMN_HEAD;
+    if (bytes > (uint64_t)(end - at)) return 0;
+    at += bytes;
+  }
+  return 0;
+}
 
 void CtStateFieldsPut(CtStateOut* o, const CtStateField* f, int n, const void* obj) {
   if (!o->part) o->failed = 1;
   for (; n--; f++) {
     const uint32_t count = f->rows * f->each;
+    if (!o->failed && hasColumn(o->b + o->part + PART_HEAD, o->b + o->n, f->tag)) { o->failed = 1; o->bad = f->name; }
     number(o, f->tag, 2); number(o, f->width, 2); number(o, count, 4);
     uint8_t* to = room(o, (size_t)count * f->width);
     for (uint32_t i = 0; to && i < count; i++, to += f->width) {
@@ -136,12 +147,14 @@ CtStateResult CtStateFieldsGet(const CtStatePart* p, const CtStateField* f, int 
   for (int k = 0; k < n; k++)
     for (uint32_t i = 0; i < f[k].rows * f[k].each; i++) memberSet((uint8_t*)obj + memberAt(&f[k], i), &f[k], f[k].dflt);
   for (const uint8_t* at = p->data, *end = at + p->bytes; at != end; ) {
+    const uint8_t* const column = at;
     if (end - at < COLUMN_HEAD) return CT_STATE_DAMAGED;
     const unsigned tag = (unsigned)rd(at, 2); const int width = (int)rd(at + 2, 2); const uint32_t count = (uint32_t)rd(at + 4, 4);
     at += COLUMN_HEAD;
     if ((width != 1 && width != 2 && width != 4 && width != 8) || count > (size_t)(end - at) / (size_t)width) return CT_STATE_DAMAGED;
     for (int k = 0; k < n; k++) {
       if (f[k].tag != tag) continue;
+      if (hasColumn(p->data, column, tag)) { *bad = f[k].name; return CT_STATE_DAMAGED; }
       for (uint32_t i = 0; i < count && i < f[k].rows * f[k].each; i++) {
         const uint64_t u = rd(at + (size_t)i * (size_t)width, width);
         const int64_t v = f[k].lo < 0 ? asSigned(u, width) : (int64_t)u;

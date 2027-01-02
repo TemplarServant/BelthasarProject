@@ -10,8 +10,9 @@
 // file from a damaged one. Versions 1-6 (programs up to 1.0) were a struct written raw and have only the first eight.
 //
 // A part may be a list of columns: u16 tag, u8 width (1, 2, 4, 8), u8 0, u32 count, the values. One table of CtStateField both
-// writes and reads it. A tag names one thing for good and is never used again; a column that is missing leaves its members at
-// their default, an unknown one is skipped, and a member may grow or shrink without a word, for the file says its own width.
+// writes and reads it. A tag names one thing for good, is never used again and stands once in a part; a column that is missing
+// leaves its members at their default, an unknown one is skipped, and a member may grow or shrink without a word, for the file
+// says its own width. Only whole numbers are columns: a real number is saved in whole units (a place in sixteenths of a pixel).
 #ifndef CT_STATE_FILE_H
 #define CT_STATE_FILE_H
 #include <stdint.h>
@@ -35,7 +36,7 @@ typedef struct CtStateOut {
   size_t part;                                             // where the open part begins; 0 = none is open
   uint32_t parts;
   int lent, failed;
-  const char* bad;                                         // the field whose value is outside its own range, if that is why
+  const char* bad;                                         // the field whose value is outside its own range or whose tag stands twice, if that is why
 } CtStateOut;
 void CtStateBegin(CtStateOut* o, uint8_t* lent, size_t cap);   // into `lent`, which is then all there is; NULL: into memory that grows
 void CtStatePartOpen(CtStateOut* o, uint32_t id, unsigned version, unsigned flags);
@@ -62,13 +63,14 @@ typedef struct CtStateField {
 } CtStateField;
 #define CT_STATE_COUNT(a) ((uint32_t)(sizeof(a) / sizeof((a)[0])))
 #define CT_STATE_OF(Type, member) (((const Type*)0)->member)
+#define CT_STATE_WIDTH(value) (sizeof(value) + 0 * sizeof((value) % 2))   // its bytes; `%` is there so that only a whole number compiles
 // a member; an array of numbers; one member of every row of an array of structs
 #define CT_STATE_ONE(tag, Type, member, dflt, lo, hi) \
-  { tag, sizeof CT_STATE_OF(Type, member), 1, 1, offsetof(Type, member), 0, dflt, lo, hi, #member }
+  { tag, CT_STATE_WIDTH(CT_STATE_OF(Type, member)), 1, 1, offsetof(Type, member), 0, dflt, lo, hi, #member }
 #define CT_STATE_ARRAY(tag, Type, member, dflt, lo, hi) \
-  { tag, sizeof CT_STATE_OF(Type, member)[0], 1, CT_STATE_COUNT(CT_STATE_OF(Type, member)), offsetof(Type, member), 0, dflt, lo, hi, #member }
+  { tag, CT_STATE_WIDTH(CT_STATE_OF(Type, member)[0]), 1, CT_STATE_COUNT(CT_STATE_OF(Type, member)), offsetof(Type, member), 0, dflt, lo, hi, #member }
 #define CT_STATE_ROWS(tag, Type, array, member, dflt, lo, hi) \
-  { tag, sizeof CT_STATE_OF(Type, array)[0].member, CT_STATE_COUNT(CT_STATE_OF(Type, array)), 1, \
+  { tag, CT_STATE_WIDTH(CT_STATE_OF(Type, array)[0].member), CT_STATE_COUNT(CT_STATE_OF(Type, array)), 1, \
     offsetof(Type, array[0].member), sizeof CT_STATE_OF(Type, array)[0], dflt, lo, hi, #array "." #member }
 
 void CtStateFieldsPut(CtStateOut* o, const CtStateField* f, int n, const void* obj);   // into the open part

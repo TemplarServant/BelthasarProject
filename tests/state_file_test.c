@@ -8,11 +8,11 @@
 #include <string.h>
 
 typedef struct Row { int32_t x; uint8_t on; int16_t step; } Row;
-typedef struct Room { int32_t count; uint8_t table[5]; double at; Row row[3]; int64_t far; int32_t later; } Room;
+typedef struct Room { int32_t count; uint8_t table[5]; uint32_t at; Row row[3]; int64_t far; int32_t later; } Room;
 enum { X_MAX = 1000 };
 #define FIELDS(Xwidth) \
   { 1, 4, 1, 1, offsetof(Room, count), 0, 3, 0, 64, "count" }, CT_STATE_ARRAY(2, Room, table, 9, 0, 255), \
-  CT_STATE_ONE(3, Room, at, 0, INT64_MIN, INT64_MAX), CT_STATE_ROWS(4, Room, row, x, -1, -X_MAX, X_MAX), \
+  CT_STATE_ONE(3, Room, at, 0, 0, UINT32_MAX), CT_STATE_ROWS(4, Room, row, x, -1, -X_MAX, X_MAX), \
   CT_STATE_ROWS(5, Room, row, on, 1, 0, 1), CT_STATE_ROWS(6, Room, row, step, 0, INT16_MIN, INT16_MAX), \
   CT_STATE_ONE(7, Room, far, 0, INT64_MIN, INT64_MAX)
 static const CtStateField FIELD[] = { FIELDS(4), CT_STATE_ONE(8, Room, later, 77, -5, 77) };
@@ -27,7 +27,7 @@ static uint32_t roll(uint32_t n) { s_seed ^= s_seed << 13; s_seed ^= s_seed >> 1
 
 static Room made(void) {
   Room r; memset(&r, 0, sizeof r);
-  r.count = 64; r.at = -0.1; r.far = INT64_MIN + 5; r.later = -5;
+  r.count = 64; r.at = 4000000000u; r.far = INT64_MIN + 5; r.later = -5;
   for (int i = 0; i < 5; i++) r.table[i] = (uint8_t)(250 + i);
   for (int i = 0; i < 3; i++) { r.row[i].x = i * 700 - X_MAX; r.row[i].on = (uint8_t)(i & 1); r.row[i].step = (int16_t)(-300 * i); }
   return r;
@@ -120,6 +120,11 @@ static void badWriting(void) {
   CtStateBegin(&o, NULL, 0); CtStatePartOpen(&o, ROOM.id, 1, 0); CtStateFieldsPut(&o, FIELD, N, &a); CtStatePartClose(&o);
   check(!CtStateEnd(&o) && o.bad && !strcmp(o.bad, "row.x"), "a value out of its range is not written, and is named");
   CtStateFree(&o);
+  a = made();
+  CtStateBegin(&o, NULL, 0); CtStatePartOpen(&o, ROOM.id, 1, 0);
+  CtStateFieldsPut(&o, FIELD, N, &a); CtStateFieldsPut(&o, FIELD + 1, 1, &a); CtStatePartClose(&o);
+  check(!CtStateEnd(&o) && o.bad && !strcmp(o.bad, "table"), "the same tag twice is not written, and is named");
+  CtStateFree(&o);
   CtStateBegin(&o, lent, sizeof lent); CtStatePartOpen(&o, NOTE.id, 1, 0); CtStateBytes(&o, &a, sizeof a); CtStatePartClose(&o);
   check(!CtStateEnd(&o), "lent memory that is too small");
   CtStateBegin(&o, NULL, 0); CtStatePartOpen(&o, NOTE.id, 1, 0);
@@ -131,6 +136,13 @@ static void badWriting(void) {
   CtStateBegin(&o, NULL, 0);
   for (int i = 0; i < 2; i++) { CtStatePartOpen(&o, NOTE.id, 1, 0); CtStatePartClose(&o); }
   CtStateDoc d; CtStateEnd(&o); check(CtStateParse(&d, o.b, o.n) == CT_STATE_DAMAGED, "the same part twice"); CtStateFree(&o);
+
+  o = written(&a, N, 0, 1); CtStateParse(&d, o.b, o.n);    // the last column, one number of four bytes, given the first one's tag
+  uint8_t* last = o.b + (CtStateFind(&d, ROOM)->data - o.b) + CtStateFind(&d, ROOM)->bytes - 12;
+  check(last[0] == 8 && last[2] == 4, "the last column"); last[0] = 1; sealed(o.b, o.n);
+  const char* bad = NULL; Room b; CtStateParse(&d, o.b, o.n);
+  check(CtStateFieldsGet(CtStateFind(&d, ROOM), FIELD, N, &b, &bad) == CT_STATE_DAMAGED && bad && !strcmp(bad, "count"), "the same tag twice is not read");
+  CtStateFree(&o);
 }
 static void damage(void) {
   const Room a = made(); Room b; int cuts = 0, bits = 0, whole = 0; enum { RANDOM = 100000 };

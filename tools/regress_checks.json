@@ -14677,8 +14677,8 @@
         "src/core/saved/state_file.h"
       ],
       "expect": [
-        "state-file: a file of 165 bytes: 165 cuts and 1320 turned bits refused; 100000 files with changed bytes read, 17034 of them whole",
-        "state-file: 18550 checks, 0 failed"
+        "state-file: a file of 161 bytes: 161 cuts and 1288 turned bits refused; 100000 files with changed bytes read, 16124 of them whole",
+        "state-file: 17608 checks, 0 failed"
       ],
       "pin": [
         "^state-file: "
@@ -14711,6 +14711,18 @@
           "find": "memberSet((uint8_t*)obj + memberAt(&f[k], i), &f[k], f[k].dflt);",
           "replace": "{ }   /* MUT */",
           "why": "a column an older file lacks leaves its member as it was"
+        },
+        {
+          "file": "src/core/saved/state_file.c",
+          "find": "if (!o->failed && hasColumn(",
+          "replace": "if (0 && hasColumn(",
+          "why": "a table that says a tag twice is written"
+        },
+        {
+          "file": "src/core/saved/state_file.c",
+          "find": "if (hasColumn(p->data, column, tag)) {",
+          "replace": "if (0) {   /* MUT */",
+          "why": "a tag that stands twice is read, the last one winning"
         }
       ]
     },
