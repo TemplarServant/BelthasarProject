@@ -23,6 +23,14 @@
 // $AC / $AD) advance on the gap and copy an entry's velocity; the facing arm is C0/9ED1 / 9F20 / 9F6F. Open question
 // (sec. 6): the push's `leadStepped` term stands in for part of what makes $1D32|$1D33 nonzero under a script.
 void CtSceneHostLeadB0(CtScene* sc, int ran) { (void)sc; g_leadTk = ran ? 1 : -1; }
+// A follower's step, on the ticket his op 0xB0 armed, and the walk mark the picture asks for.
+static void followerStep(CtScene* sc, int o) {
+  uint8_t* w = sc->mem->s;
+  ctObjStep(w, o * 2);
+  sc->actors[o].x = (int)vmPosX(sc, o); sc->actors[o].y = (int)vmPosY(sc, o);
+  sc->folMoving[o] = w[FV_OBJ_VEL_X + o * 2] || w[FV_OBJ_VEL_Y + o * 2];
+  sc->hasTask[o] = sc->folMoving[o];
+}
 void CtSceneUpdateFollowers(CtScene* sc) {
   int lead = sc->playerObj;
   if (lead < 0 || lead >= sc->nobj || !sc->actors[lead].hasPos) return;
@@ -102,14 +110,10 @@ void CtSceneUpdateFollowers(CtScene* sc) {
     int member = folOrder[oi];
     int o = folObj[member];
     if (o < 0) continue;
-    if (g_folInl[o]) {                                  // A26B / A2CE ran in its own op 0xB0 (CtVmPlayerCtlFamily): C0/AAFD only
+    if (g_folInl[o]) {                                  // his own op 0xB0 chose the speed (CtVmPlayerCtlFamily): the step alone is left
       sc->folRoamPrev[o] = 1;
-      if (g_ranB0[o] && !CT_FOL_ON_B0(o)) { sc->folMoving[o] = 0; continue; }   // called off later in the pass
-      int ivx = (int8_t)w[FV_OBJ_VEL_X + o * 2], ivy = (int8_t)w[FV_OBJ_VEL_Y + o * 2];
-      vmPosSetX(sc, o, vmPosX(sc, o) + ivx / 16.0); vmPosSetY(sc, o, vmPosY(sc, o) + ivy / 16.0);
-      sc->actors[o].x = (int)vmPosX(sc, o); sc->actors[o].y = (int)vmPosY(sc, o);
-      sc->folMoving[o] = (ivx || ivy);
-      sc->hasTask[o] = sc->folMoving[o];
+      if (g_ranB0[o] && !CT_FOL_ON_B0(o)) sc->folMoving[o] = 0;   // called off later in the pass
+      else followerStep(sc, o);
       continue;
     }
     if (daHd >= 0) {                                    // the runner's order: below the DA's object -> before the reset
@@ -133,21 +137,14 @@ void CtSceneUpdateFollowers(CtScene* sc) {
     // grades). Here for a host that runs the trail without the follower's visit (--followtest).
     int adv = 0, gap = 0;
     int c = CtVmFollowerStep(w, gRomImg, (int)gRomImgLen, member, o * 2, &adv, &gap);
-    int advanced = adv;
-    int fslot = w[member == 1 ? FV_PARTY_MEMBER2 : FV_PARTY_MEMBER3];
-    int vx = (int8_t)w[FV_OBJ_VEL_X + fslot], vy = (int8_t)w[FV_OBJ_VEL_Y + fslot];
     ctAnimSyncActor(&sc->actors[o], w, o * 2);          // the C mirrors follow the bytes the arm wrote
     sc->actors[o].facing = w[FV_OBJ_FACING + o * 2] & 3;
-    // C0/AAFD, the ordinary mover integrate: `$1800,X += sign-extend($1900,X)` in 12.4; adding sixteenths to the
-    // double keeps the subpixel fraction.
     if (ranThenCalled) { sc->folMoving[o] = 0; continue; }   // the call's STZ $1A01: nothing for A810 (above)
-    vmPosSetX(sc, o, vmPosX(sc, o) + vx / 16.0); vmPosSetY(sc, o, vmPosY(sc, o) + vy / 16.0);
-    sc->actors[o].x = (int)vmPosX(sc, o); sc->actors[o].y = (int)vmPosY(sc, o);
-    sc->folMoving[o] = (vx || vy);
-    sc->hasTask[o] = sc->folMoving[o];                  // drive the walk cycle
+    w[FV_OBJ_STEP_TICKET + o * 2]++;                    // no visit of his armed this step
+    followerStep(sc, o);
     if (getenv("CT_FOLDBG"))
       fprintf(stderr, "[fol] f%d obj%d m%d cur=%02X head=%02X gap=%02X adv=%d v=(%02X,%02X) pre=(%02X,%02X) shape=%02X 1600=%02X 1680=%02X 1681=%02X 1601=%02X 0138=%02X\n",
-              gVmTick, o, member, c, w[FV_RING_HEAD], gap, advanced, vx & 0xFF, vy & 0xFF,
+              gVmTick, o, member, c, w[FV_RING_HEAD], gap, adv, w[FV_OBJ_VEL_X + o * 2], w[FV_OBJ_VEL_Y + o * 2],
               r8(sc->mem, (int)WRAM_AT(FV_RING_PREADJ_X) + c), r8(sc->mem, (int)WRAM_AT(FV_RING_PREADJ_Y) + c), r8(sc->mem, (int)WRAM_AT(FV_RING_SHAPE) + c),
               w[FV_OBJ_FACING + o * 2], w[FV_OBJ_ANIM_MODE + o * 2], w[FV_OBJ_ANIM_PHASE + o * 2], w[FV_OBJ_ANIM_TIMER + o * 2], w[FV_CAMERA_ALIGN_BUSY]);
   }

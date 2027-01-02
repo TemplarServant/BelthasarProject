@@ -11,6 +11,7 @@ int runSweepIris(const char* romPath);
 int runSweepPoly(const char* romPath);
 int runSweepOp02(const char* romPath);
 int runSweepA88d(const char* romPath);
+int runSweepStep(const char* romPath);
 int runSweepSolid(const char* romPath);
 int runSweepTouch(const char* romPath);
 int runSweepDoorList(const char* romPath);

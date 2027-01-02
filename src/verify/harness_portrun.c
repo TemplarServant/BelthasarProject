@@ -197,7 +197,7 @@ int runCheckStep(const char* romPath) {
 
 int ctSchedQualifies(const uint8_t* cram, int idx);   // (harness_util.h)
 // --porttick: the stateful movement tick. The port owns a 0xA0 actor's movement state from a step issue
-// through arrival: each frame it runs CtActorMoveStep (yield / re-issue) and the AAFD integration over its
+// through arrival: each frame it runs CtActorMoveStep (yield / re-issue) and ctObjStep over its
 // own state, with the inputs it does not own (script IP, target, speed, tilemap) taken from the oracle.
 // Ownership starts on a real step issue (the oracle reloaded the counter) and ends on arrival, an opcode
 // change or any divergence.
@@ -224,19 +224,7 @@ int runPortTick(const char* romPath) {
     for (int idx = 0; idx < 0x80; idx += 2) if (own[idx]) {  // C tick: step-issue then integration (AAFD)
       // The ROM reaches the op handler only when C0/59D9 qualifies the actor.
       if (ctSchedQualifies(cram, idx) && CtActorMoveStep(cram, rom, idx)) arrived[idx] = 1;
-      // C0/A81E-A82A, the four-arm dispatch: `st < 3` -> AAFD; `st == 8` -> skipped; `st == 7` -> C0/A947,
-      // which touches $0F00 but not the position, so skipping the integrate is its behaviour here;
-      // everything else (3..6, st >= 9 and the bit-7 states) reaches AA07.
-      int st = cram[FV_OBJ_STATE + idx];
-      if (st == 8 || st == 7) { /* A822 / A826: no position change */ }
-      else if (st >= 3) CtActorIntegrate(cram, idx);       // A82A JSR C0/AA07, with the tile clamp
-      else if (cram[FV_OBJ_STEP_TICKET + idx]) {                       // A870 JSR C0/AAFD, the plain add
-        cram[FV_OBJ_STEP_TICKET + idx]--;
-        int x = (cram[MR_FIELD_OBJ_X + idx] | (cram[MR_FIELD_OBJ_X + 1 + idx] << 8)) + (int8_t)cram[FV_OBJ_VEL_X + idx];
-        cram[MR_FIELD_OBJ_X + idx] = (uint8_t)x; cram[MR_FIELD_OBJ_X + 1 + idx] = (uint8_t)(x >> 8);
-        int y = (cram[MR_FIELD_OBJ_Y + idx] | (cram[MR_FIELD_OBJ_Y + 1 + idx] << 8)) + (int8_t)cram[FV_OBJ_VEL_Y + idx];
-        cram[MR_FIELD_OBJ_Y + idx] = (uint8_t)y; cram[MR_FIELD_OBJ_Y + 1 + idx] = (uint8_t)(y >> 8);
-      }
+      ctObjStep(cram, idx);                                 // ...then the step
     }
     s->input1->currentState = dirs[(f / 12) % 4];
     CtOracleRunFrame(s);
@@ -465,19 +453,8 @@ int runPortRun(const char* romPath) {
         g_ctVmTraceIdx = (pd >= 0 && f >= g_prHook.lo && f <= g_prHook.hi) ? pd : -1;
         g_ctVmTraceFrame = f; }
       if (sched) trap[idx] = CtFieldRunner(cram, rom, len, idx);
-      // C0/A81E-A82A: `st < 3` -> AAFD, `st == 8` skipped, `st == 7` -> C0/A947 (no position change),
-      // everything else -> AA07, including st >= 9 and the bit-7 states.
-      int st = cram[FV_OBJ_STATE + idx];
-      if (st == 8 || st == 7) {                             // A822 / A826
-      } else if (st >= 3) {
-        CtActorIntegrate(cram, idx);                        // C0/AA07 (the tile-boundary pause)
-      } else if (cram[FV_OBJ_STEP_TICKET + idx]) {                      // C0/AAFD simple integrate (state < 3)
-        cram[FV_OBJ_STEP_TICKET + idx]--;
-        int x = (cram[MR_FIELD_OBJ_X + idx] | (cram[MR_FIELD_OBJ_X + 1 + idx] << 8)) + (int8_t)cram[FV_OBJ_VEL_X + idx];
-        cram[MR_FIELD_OBJ_X + idx] = (uint8_t)x; cram[MR_FIELD_OBJ_X + 1 + idx] = (uint8_t)(x >> 8);
-        int y = (cram[MR_FIELD_OBJ_Y + idx] | (cram[MR_FIELD_OBJ_Y + 1 + idx] << 8)) + (int8_t)cram[FV_OBJ_VEL_Y + idx];
-        cram[MR_FIELD_OBJ_Y + idx] = (uint8_t)y; cram[MR_FIELD_OBJ_Y + 1 + idx] = (uint8_t)(y >> 8);
-      }
+      ctObjStep(cram, idx);
+      const int st = cram[FV_OBJ_STATE + idx];
       // C0/A82D / C0/A873 `JSR C0/A88D / BCC`: C0/C98A (and A98A, AB45, A9CD) run only on a set carry, and
       // A88D's carry is `$0F00,X & $80` (A8E5's latch read; graded by vm-activation-pass-0F00). Both arms of
       // A810 reach A88D; states 7 and 8 never do (A824 skips 8, A826 sends 7 to C0/A947, whose BRA lands

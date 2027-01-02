@@ -350,63 +350,16 @@ static void vmTickTriggers(CtScene* sc) {
   }
 }
 
-// The movers' step: every object whose ticket stands moves by its velocity.
+// The movers' step: every object whose ticket stands moves by its speed. An object no script has placed stays out, and a
+// PC whose op 0xB0 ran this pass is moved with the party's trail.
 static void vmTickMove(CtScene* sc) {
-  for (int n = 0; n < sc->nobj; n++) {               // run_tasks: integrate movement (ROM C0/AA07)
-    const uint8_t* ob = sc->mem->s + n * 2;
-    int tk = ob[FV_OBJ_STEP_TICKET];                 // AA11 / AB06 LDA $1A01,X / BEQ
-    // (a PC whose op 0xB0 armed the ticket this pass takes his step in C: the countdown below)
-    int go = tk && !(n < 64 && g_ranB0[n] && ob[FV_OBJ_STATE] < 3) && (sc->actors[n].hasPos || (n < 64 && gUnplMover[n]));
+  uint8_t* r = sc->mem->s;
+  for (int n = 0; n < sc->nobj; n++) {
+    const int x = n * 2, placed = sc->actors[n].hasPos || (n < 64 && gUnplMover[n]);
+    const int inTrail = n < 64 && g_ranB0[n] && r[FV_OBJ_STATE + x] < 3;
+    const int go = r[FV_OBJ_STEP_TICKET + x] && placed && !inTrail;
     CtVmMoveTrace(sc, n, 0xFF, 0, go ? "INTEG" : "skip");
-    if (go) {
-      double nfx = vmPosX(sc, n) + (int8_t)ob[FV_OBJ_VEL_X] / 16.0, nfy = vmPosY(sc, n) + (int8_t)ob[FV_OBJ_VEL_Y] / 16.0;
-      // The tile the step would move into, as the BYTE the ROM's clamp carries into (vmTileByte): AA7E-AAC3 add the
-      // velocity to the position's low byte and a carry or borrow holds the axis. field_tick.md.
-      int ntx = vmTileByte(nfx), nty = vmTileByte(nfy);
-      // Per-frame dispatch C0/A819 on the move mode $1100,X: < 3 -> C0/AAFD (plain add, never reads $7F0B00); 3..6 ->
-      // C0/AA07 (the $7F0B00 clamp/free lifecycle); 8 (A822) skipped; 7 (A826) -> C0/A947 only. No per-frame map test:
-      // that is C0/ACFD's, once per op-move visit. frame_wiring.md.
-      int st = vmMode(sc, n);
-      if (st == 8) continue;                           // A822
-      if (st == 7) continue;                           // A826 -> A86B: handled by the pass above,
-                                                       //   which runs whether or not there is a ticket
-      { uint32_t X2 = (uint32_t)n * 2;
-        if (ram8(sc->mem, FV_OBJ_ARC_ARMED + X2)) {
-          // C0/AAC7: both integrators open with `LDA $1B80,X / BEQ` (AA09 in AA07, AAFF in AAFD) and take this arm when
-          // it is set (op 0x7A's jump). The ticket counts down, X += the 16-bit $1900, the 8-bit $1980 takes $1B81 with
-          // its carry into $1981 (the gravity), and Y += the 16-bit $1980. Done on the bytes.
-          int wx = ram16(sc->mem, MR_FIELD_OBJ_X + X2), wy = ram16(sc->mem, MR_FIELD_OBJ_Y + X2);
-          vmTicketSet(sc->mem, n, tk - 1);                                             // AACD DEC A / STA $1A01,X
-          wx = (wx + ram16(sc->mem, FV_OBJ_VEL_X + X2)) & 0xFFFF;                      // AAD1-AADA (16-bit)
-          int yf = ram8(sc->mem, FV_OBJ_VEL_Y + X2) + ram8(sc->mem, FV_OBJ_ARC_GRAVITY + X2);   // AADF-AAE3
-          if (yf > 0xFF) setRam8(sc->mem, FV_OBJ_VEL_Y + 1 + X2, ram8(sc->mem, FV_OBJ_VEL_Y + 1 + X2) + 1);   // AAE6 BCC / AAE8 INC $1981,X
-          setRam8(sc->mem, FV_OBJ_VEL_Y + X2, yf & 0xFF);                              // AAEB
-          wy = (wy + ram16(sc->mem, FV_OBJ_VEL_Y + X2)) & 0xFFFF;                      // AAEE-AAF7 (16-bit)
-          setRam16(sc->mem, MR_FIELD_OBJ_X + X2, wx); setRam16(sc->mem, MR_FIELD_OBJ_Y + X2, wy);
-          continue;
-        } }
-      if (st < 3) {                                    // C0/AAFD smooth add: advance both axes unconditionally
-        vmPosSetX(sc, n, nfx); vmPosSetY(sc, n, nfy);
-        vmTicketSet(sc->mem, n, tk - 1);               // AB0C DEC A / AB0D STA $1A01,X
-        continue;
-      }
-      // C0/AA07 lifecycle (AA1B-AA27, as move.c): the latch $7F0B00,X.
-      int b = (int8_t)ob[FV_OBJ_STEP_FREE], clamp;
-      if (b == 0) clamp = 1;                           // AA1F: == 0 -> per-axis tile-edge clamp this frame
-      else { if (b > 0) setRam8(sc->mem, FV_OBJ_STEP_FREE + (uint32_t)n * 2, 0); clamp = 0; }   // AA23: > 0 -> clear to 0, free; < 0 -> leave, free
-      if (clamp) {                                     // the clamp is per axis (aa07Axis X then Y):
-        int xc = (ntx != vmTileByte(vmPosX(sc, n)));       // a crossing axis is held and kills the ticket
-        int yc = (nty != vmTileByte(vmPosY(sc, n)));       // ($1A01 := 0); the non-crossing axis still advances
-        if (xc || yc) {                                // this same frame
-          if (!xc) vmPosSetX(sc, n, nfx);                     // X did not cross -> advance X
-          if (!yc) vmPosSetY(sc, n, nfy);                     // Y did not cross -> advance Y
-          vmTicketSet(sc->mem, n, 0);                  // either crossing zeroes the ticket (1-tile pause):
-          continue;                                    //   AA90 / AAA0 / AAB5 / AAC3 STZ $1A01,X
-        }
-      }
-      vmPosSetX(sc, n, nfx); vmPosSetY(sc, n, nfy);                // free (mode >= 3, b != 0) or no crossing: advance both
-      vmTicketSet(sc->mem, n, tk - 1);                 // AA17 DEC A / AA18 STA $1A01,X
-    }
+    if (go) ctObjStep(r, x);
   }
 }
 
@@ -586,10 +539,8 @@ void CtSceneTick(CtScene* sc) {
   g_leadFromOk = 0;
   vmTickTriggers(sc);
   vmTickMove(sc);
-  // C0/AB06 (AAFD's arm for a PC, $1100,X < 3; AAC7 the same under $1B80): `LDA $1A01,X / BEQ / DEC A / STA $1A01,X`
-  // consumes the ticket the PC's op 0xB0 armed this pass (C0/3040 / 3030 / 3020, CtVmPlayerCtlFamily). This runner keeps
-  // the PCs' step in C (g_leadTk, g_folInl and the party trail above), so the mover loop above leaves them out and the
-  // byte is counted down here, once.
+  // The lead's place was stepped by the host and committed above (vmLeadStepAtA810), so only his ticket is counted here (C0/AB06);
+  // a follower's went with his step.
   for (int n = 0; n < sc->nobj && n < 64; n++) {
     uint32_t X2 = (uint32_t)n * 2;
     if (!g_ranB0[n] || sc->mem->s[FV_OBJ_STATE + X2] >= 3) continue;

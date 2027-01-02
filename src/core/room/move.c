@@ -103,46 +103,40 @@ void CtBuildVelocityPriority(uint8_t* r, const uint8_t* rom, int idx) {
   r[FV_OBJ_VEL_Y + idx] = r[TMP_VEL_Y];                         // ADF2/ADF4       |  AF1F/AF21
 }
 
-// C0/AA07, one axis of the clamp path (AA29 normal / AA7E clamp): adds the signed 8-bit velocity to the position.
-// On a tile crossing, normal crosses (tile +/-1); clamp stops the counter ($1A01 = 0) and stays, the one-frame
-// pause before crossing. lo/hi = the position byte addresses.
-static void aa07Axis(uint8_t* r, int idx, int lo, int hi, int vel8, int clamp) {
-  int vel = (int8_t)vel8;
-  if (vel < 0) {
-    int v = r[lo] - ((-vel) & 0xFF);                       // SEC; SBC #|vel|
-    if (v < 0) { if (clamp) r[FV_OBJ_STEP_TICKET + idx] = 0; else { r[lo] = (uint8_t)v; r[hi]--; } }  // borrow -> cross
-    else r[lo] = (uint8_t)v;
-  } else {
-    int v = r[lo] + vel;                                   // CLC; ADC #vel
-    if (v > 0xFF) { if (clamp) r[FV_OBJ_STEP_TICKET + idx] = 0; else { r[lo] = (uint8_t)v; r[hi]++; } }  // carry -> cross
-    else r[lo] = (uint8_t)v;
-  }
+// A signed amount added to one of an object's words.
+static void addToWord(uint8_t* r, int at, int by) { const int v = (r[at] | (r[at + 1] << 8)) + by; PUT16(r, at, v); }
+static int wordAt(const uint8_t* r, int at) { return r[at] | (r[at + 1] << 8); }
+// One axis of a scripted step. A step held at the tile's edge stays where it is and ends the walk there.
+static void stepAxis(uint8_t* r, int x, int at, int speed, int holdAtEdge) {
+  const int to = wordAt(r, at + x) + (int8_t)speed;
+  if (holdAtEdge && ((to >> 8) & 0xFF) != r[at + 1 + x]) r[FV_OBJ_STEP_TICKET + x] = 0;
+  else PUT16(r, at + x, to);
 }
 
-// C0/AA07: position integration for states 3..6 (the A82A branch; AAFD is the simple add for state < 3).
-// $1B80,X != 0 -> AAC7, a 16-bit add with the $1B81 Y sub-pixel accumulator; == 0 -> AA11, the per-axis
-// integrate with the $7F0B00,X tile clamp, which makes the one-frame pause at each tile boundary.
-void CtActorIntegrate(uint8_t* r, int idx) {
-  if (r[FV_OBJ_ARC_ARMED + idx] != 0) {                              // AA07 -> AAC7 simple add
-    if (r[FV_OBJ_STEP_TICKET + idx] == 0) return;
-    r[FV_OBJ_STEP_TICKET + idx]--;
-    int x = ((r[MR_FIELD_OBJ_X + idx] | (r[MR_FIELD_OBJ_X + 1 + idx] << 8)) + (r[FV_OBJ_VEL_X + idx] | (r[FV_OBJ_VEL_X + 1 + idx] << 8))) & 0xFFFF;
-    r[MR_FIELD_OBJ_X + idx] = (uint8_t)x; r[MR_FIELD_OBJ_X + 1 + idx] = (uint8_t)(x >> 8);
-    int yf = r[FV_OBJ_VEL_Y + idx] + r[FV_OBJ_ARC_GRAVITY + idx];            // $1980 += $1B81 (sub-pixel), carry -> $1981
-    if (yf > 0xFF) r[FV_OBJ_VEL_Y + 1 + idx] = (uint8_t)(r[FV_OBJ_VEL_Y + 1 + idx] + 1);
-    r[FV_OBJ_VEL_Y + idx] = (uint8_t)yf;
-    int y = ((r[MR_FIELD_OBJ_Y + idx] | (r[MR_FIELD_OBJ_Y + 1 + idx] << 8)) + (r[FV_OBJ_VEL_Y + idx] | (r[FV_OBJ_VEL_Y + 1 + idx] << 8))) & 0xFFFF;
-    r[MR_FIELD_OBJ_Y + idx] = (uint8_t)y; r[MR_FIELD_OBJ_Y + 1 + idx] = (uint8_t)(y >> 8);
-    return;
+// One frame of object x's movement (x = the object * 2), the only place one moves by its speed. Positions are in sixteenths
+// of a pixel, 256 to a tile; the ticket is how many frames of the walk are left. C0/A819 chooses by the move mode:
+//  - a jump (op 0x7A) in any mode: the speeds are words and gravity joins the one down (C0/AAC7);
+//  - the party, modes 0-2: the speed is added (C0/AAFD);
+//  - everyone else: the same, but a step into another tile is taken only on the walk's first frame (C0/AA07);
+//  - modes 7 and 8 stand.
+void ctObjStep(uint8_t* r, int x) {
+  const int mode = r[FV_OBJ_STATE + x], ticket = r[FV_OBJ_STEP_TICKET + x];
+  if (!ticket || mode == 7 || mode == 8) return;
+  r[FV_OBJ_STEP_TICKET + x] = (uint8_t)(ticket - 1);
+  const int right = r[FV_OBJ_VEL_X + x], down = r[FV_OBJ_VEL_Y + x];
+  if (r[FV_OBJ_ARC_ARMED + x]) {
+    addToWord(r, MR_FIELD_OBJ_X + x, wordAt(r, FV_OBJ_VEL_X + x));
+    addToWord(r, FV_OBJ_VEL_Y + x, r[FV_OBJ_ARC_GRAVITY + x]);
+    addToWord(r, MR_FIELD_OBJ_Y + x, wordAt(r, FV_OBJ_VEL_Y + x));
+  } else if (mode < 3) {
+    addToWord(r, MR_FIELD_OBJ_X + x, (int8_t)right);
+    addToWord(r, MR_FIELD_OBJ_Y + x, (int8_t)down);
+  } else {
+    const int freeStep = r[FV_OBJ_STEP_FREE + x];        // 0 = held at the edge; 1-7F = free once; 80-FF = always free
+    if (freeStep && !(freeStep & 0x80)) r[FV_OBJ_STEP_FREE + x] = 0;
+    stepAxis(r, x, MR_FIELD_OBJ_X, right, !freeStep);
+    stepAxis(r, x, MR_FIELD_OBJ_Y, down, !freeStep);
   }
-  if (r[FV_OBJ_STEP_TICKET + idx] == 0) return;                        // AA11
-  r[FV_OBJ_STEP_TICKET + idx] = (uint8_t)(r[FV_OBJ_STEP_TICKET + idx] - 1);        // AA17 DEC counter
-  int b00 = r[FV_OBJ_STEP_FREE + idx];                              // $7F0B00,X (move-duration mirror)
-  int clamp;
-  if (b00 == 0) clamp = 1;                                 // AA1F: ==0 -> clamp path
-  else { if (!(b00 & 0x80)) r[FV_OBJ_STEP_FREE + idx] = 0; clamp = 0; }  // AA23: >0 -> zero it; <0 -> leave; both normal
-  aa07Axis(r, idx, 0x1800 + idx, 0x1801 + idx, r[FV_OBJ_VEL_X + idx], clamp);   // X
-  aa07Axis(r, idx, 0x1880 + idx, 0x1881 + idx, r[FV_OBJ_VEL_Y + idx], clamp);   // Y
 }
 
 // C0/305D: the arrival snap, from C0/515F when the move reached its target tile and $1C81,X bit 0 is set: zero the

@@ -18,10 +18,9 @@ int CtActorMoveStep(uint8_t* ram, const uint8_t* rom, int idx);
 // toward the tile's X centre and Y bottom, arming $1A01 = 1. Returns 1 = SEC (still snapping), 0 = CLC (in place).
 int ctSweepSnapCall(uint8_t* ram, int idx);
 
-// C0/AA07, the position integration for states 3..6 (the move loop's A82A branch). For $1B80 == 0 it applies the
-// $7F0B00,X tile clamp: a move that would cross a tile boundary on a non-first step frame stops the counter and
-// pauses one frame. Writes $1800/$1880 and $1A01 (and $1980/$1981 on the $1B80 != 0 path).
-void CtActorIntegrate(uint8_t* ram, int idx);
+// One frame of object x's movement (x = the object * 2): its place, its ticket, and under a jump its speed down. The game,
+// the party's trail and the checks all move an object through this; `ct.exe --sweepstep` compares it with the original.
+void ctObjStep(uint8_t* ram, int x);
 
 // C0/9E84: the PC's facing selector, called from the head of C0/9E29. Indexes a 64-entry word table at $C0:9FF7 from
 // the velocity deltas ($1D2C/$1D2D) and dispatches to 16 handlers: 8 cardinal (set the facing) and 8 diagonal (keep

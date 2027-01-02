@@ -1072,6 +1072,69 @@ int runSweepA88d(const char* romPath) {
   return bad ? 1 : 0;
 }
 
+// --sweepstep: ctObjStep, one frame of an object's movement, against the original's own code from C0/A819 (the choice by
+// mode and the three ways to step) to where it goes on with the object. The whole 128 KB is compared but for the stack and
+// the scratch $01D9 C0/AA31 puts a speed in. The grid crosses each edge of a tile and both wraps of the map, up and down.
+int runSweepStep(const char* romPath) {
+  int len = 0;
+  uint8_t* rom = CtReadFile(romPath, &len);
+  if (!rom) { printf("FAIL: cannot read ROM '%s'\n", romPath); return 2; }
+  Snes* s = CtOracleCreate(rom, len, NULL);
+  if (!s) { printf("FAIL: oracle load failed\n"); free(rom); return 3; }
+  for (int f = 0; f < 2; f++) CtOracleRunFrame(s);
+  static uint8_t work[0x20000];
+  static const uint8_t MODE[8] = { 0, 1, 2, 3, 6, 7, 8, 0x80 }, TICKET[3] = { 0, 1, 0x1C }, FREE[3] = { 0, 4, 0x80 }, GRAVITY[3] = { 0, 4, 0xF0 };
+  static const uint16_t PLACE[8] = { 0x0000, 0x000F, 0x0880, 0x08F0, 0x08FF, 0x0900, 0xFFF0, 0x7FFF };
+  static const uint16_t SPEED[7] = { 0x0000, 0x0010, 0xFFF0, 0x007F, 0xFF80, 0xFEFF, 0x0101 };   // (the high byte counts in a jump only)
+  const int x = 0x0A;
+  int calls = 0, bad = 0, lost = 0, moved = 0, held = 0, jumped = 0;
+  for (unsigned c = 0; c < 8u * 3 * 3 * 2 * 8 * 8 * 7 * 7; c++) {
+    unsigned k = c;
+    uint8_t* r = s->ram;
+    const int mode = MODE[k % 8]; k /= 8;
+    const int ticket = TICKET[k % 3]; k /= 3;
+    const int third = k % 3; k /= 3;
+    const int jump = k % 2; k /= 2;
+    const int from = PLACE[k % 8]; k /= 8;
+    const int fromY = PLACE[k % 8]; k /= 8;
+    const int right = SPEED[k % 7]; k /= 7;
+    const int down = SPEED[k % 7];
+    r[FR_CURRENT_OBJECT] = (uint8_t)x;
+    r[FV_OBJ_STATE + x] = (uint8_t)mode; r[FV_OBJ_STEP_TICKET + x] = (uint8_t)ticket; r[FV_OBJ_STEP_FREE + x] = FREE[third];
+    r[FV_OBJ_ARC_ARMED + x] = (uint8_t)jump; r[FV_OBJ_ARC_GRAVITY + x] = GRAVITY[third];
+    r[MR_FIELD_OBJ_X + x] = (uint8_t)from; r[MR_FIELD_OBJ_X + 1 + x] = (uint8_t)(from >> 8);
+    r[MR_FIELD_OBJ_Y + x] = (uint8_t)fromY; r[MR_FIELD_OBJ_Y + 1 + x] = (uint8_t)(fromY >> 8);
+    r[FV_OBJ_VEL_X + x] = (uint8_t)right; r[FV_OBJ_VEL_X + 1 + x] = (uint8_t)(right >> 8);
+    r[FV_OBJ_VEL_Y + x] = (uint8_t)down; r[FV_OBJ_VEL_Y + 1 + x] = (uint8_t)(down >> 8);
+    r[0x01FE] = 0xFD; r[0x01FF] = 0xFF;
+    memcpy(work, r, sizeof work);
+    ctObjStep(work, x);
+    Cpu* p = s->cpu;
+    p->e = false; p->mf = true; p->xf = true; p->d = false; p->i = true; p->c = false;
+    p->dp = 0x0100; p->db = 0x00; p->a = 0; p->x = (uint16_t)x; p->y = 0; p->sp = 0x01FD;
+    p->waiting = p->stopped = p->nmiWanted = p->irqWanted = p->intWanted = p->resetWanted = false;
+    p->k = 0xC0; p->pc = 0xA819;
+    int steps = 0;                                          // (A82D / A873 the window test, A83E the next object, A86B mode 7)
+    while (p->pc != 0xA82D && p->pc != 0xA873 && p->pc != 0xA83E && p->pc != 0xA86B && steps < 400) { CtOracleStep(s); steps++; }
+    if (steps >= 400) { lost++; continue; }
+    calls++;
+    if (r[MR_FIELD_OBJ_X + x] != (uint8_t)from || r[MR_FIELD_OBJ_Y + x] != (uint8_t)fromY) { moved++; jumped += jump; }
+    if (ticket > 1 && !r[FV_OBJ_STEP_TICKET + x]) held++;
+    work[0x01D9] = r[0x01D9]; memcpy(work + 0x01E8, r + 0x01E8, 0x18);
+    if (!memcmp(work, r, sizeof work)) continue;
+    for (int i = 0; i < 0x20000; i++) {
+      if (work[i] == r[i]) continue;
+      if (bad++ < 10) printf("  sweepstep MISMATCH $%05X: C=%02X RO=%02X   mode=%02X ticket=%02X third=%d jump=%d at=(%04X,%04X) speed=(%04X,%04X)\n",
+                             i, work[i], r[i], mode, ticket, third, jump, from, fromY, right, down);
+      break;
+    }
+  }
+  printf("sweepstep: ctObjStep vs micro-executed C0/A819 -> %d/%d the same in 128 KB (%d mismatch, %d lost)\n", calls - bad, calls, bad, lost);
+  printf("  the grid: %d moved, %d of them in a jump, %d held at a tile's edge\n", moved, jumped, held);
+  CtOracleDestroy(s); free(rom);
+  return bad || lost || !moved || !jumped || !held;
+}
+
 // --sweepsolid: C0/5B95, the object-solid test, micro-executed and graded in three phases. Real data
 // cannot reach line 5BC3 (the candidate's $0F00): with 5B99 (the mover's own $0F00) ported, an activated
 // mover is on camera and so is everything near it, so the inputs are driven (as in --sweepowregion).

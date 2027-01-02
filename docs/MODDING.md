@@ -471,7 +471,7 @@ A pack can reword the answers in `packs/<name>/texts/<table>.txt`, each on its o
 In code only: each one's place and steps are instructions of the room's script, so change the script's bytes in code, or these functions for how every object moves.
 
 - The values: [`FOP_PLACE_AT_TILE`](../src/core/room/field_ops.h), [`FOP_WALK_TO_TILE`](../src/core/room/field_ops.h), [`FOP_SET_SPEED`](../src/core/room/field_ops.h), [`FV_OBJ_SPEED`](../src/core/room/field_vm.h)
-- Decided by: [`CtVmMoverFamily`](../src/core/room/vm_ops_move.c), [`CtVmPlaceFamily`](../src/core/room/vm_ops_move.c), [`CtActorIntegrate`](../src/core/room/move.c)
+- Decided by: [`CtVmMoverFamily`](../src/core/room/vm_ops_move.c), [`CtVmPlaceFamily`](../src/core/room/vm_ops_move.c), [`ctObjStep`](../src/core/room/move.c)
 - Shown or played by: [`CtAnimDrawPass`](../src/core/room/obj_draw.c), [`fieldOamDraw`](../src/app/field_sprite.c)
 
 ### Which sprite does a character or an object use, and how do I redraw it?
