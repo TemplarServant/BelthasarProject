@@ -24,7 +24,7 @@ import subprocess
 
 AREAS = "tools/regress_areas.json"
 CHECKS = "tools/regress_checks.json"
-CODE = ("src", "snes", "tools", "assets", "tests", "android")     # where a new file is part of the tree (a saved output is not)
+CODE = ("src", "snes", "vorbis", "tools", "assets", "tests", "android")     # where a new file is part of the tree (a saved output is not)
 TREE = re.compile(r"^regress: tree (\S+)", re.M)
 SUMMARY = re.compile(r"^regress: \d+ pass, \d+ fail, \d+ skip in ", re.M)
 ROW = re.compile(r"^(PASS|FAIL|SKIP|ERROR) +(\S+) +\d+\.\d+s(?:  (.*))?$", re.M)       # the table at the end

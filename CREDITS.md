@@ -14,7 +14,42 @@ or endorsed by Square Enix or Nintendo.
 | Component | Where | Used for | License |
 |---|---|---|---|
 | [LakeSnes](https://github.com/elzo-d/LakeSnes) by angelo_wf (elzo-d) and contributors | `snes/` | The SNES core inside the *oracle* (`ct.exe`) that runs your ROM to grade the port; its SPC700/DSP are the reference the port's own sound machine was built and graded against (`CT_AUDIO_SPC=ref`) | MIT ([snes/LICENSE.LakeSnes.txt](snes/LICENSE.LakeSnes.txt)) |
+| [minivorbis](https://github.com/edubart/minivorbis) by Eduardo Bart, commit `4e40a167726effb0ae9d3065452a9ee2bb80a84f`: libogg 1.3.4 and libvorbis 1.3.7 by the [Xiph.Org Foundation](https://xiph.org/) in one header, unmodified (SHA-256 `e18ce0aaf7c63ca6a05e412a3e9a3b5ccf0c739aad5570d23986b419cbf0b8cf`) | `vorbis/` | Reads a pack's OGG songs (`src/mods/oggfile.c`), in every build of the game | BSD-3-Clause ([vorbis/LICENSE.txt](vorbis/LICENSE.txt), and below) |
 | [Gradle](https://gradle.org/)'s wrapper (the jar is SDL2 2.32.10's `android-project` copy, byte for byte) | `android/gradle/wrapper/`, `android/gradlew`, `android/gradlew.bat` | Builds the Android app; the CI checks the jar is the known one | Apache-2.0 |
+
+The notice of the OGG Vorbis decoder, which goes with every copy of the game:
+
+```
+Copyright (c) 2002-2020 Xiph.org Foundation
+Copyright (c) 2020 Eduardo Bart (https://github.com/edubart)
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+- Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+- Neither the name of the Xiph.org Foundation nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE FOUNDATION
+OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
 
 ## Libraries fetched at build time (not in the repository)
 

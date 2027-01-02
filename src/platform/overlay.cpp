@@ -267,7 +267,8 @@ static void artPackRows(CtSettings* s) {
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("For musicians: the game's 82 songs from your own copy of the game as WAV files with their loops, written to\n"
                       "\"packs/original/music\" with a list of where each plays. It takes some minutes and 1.3 GB. This menu stays open meanwhile: closing it stops\n"
-                      "the export, and the next one goes on from there. A file that is there already is left as it is.");
+                      "the export, and the next one goes on from there. A file that is there already is left as it is. A pack's own songs may be\n"
+                      "OGG files too, a tenth of the size.");
   if (g_songsAsked) { char st[128]; CtSongsExportSay(st, sizeof st); ImGui::SameLine(); ImGui::TextDisabled("%s", st); }
   if (made != -2) {
     if (made < 0) snprintf(wrote, sizeof wrote, "The files could not be written.");

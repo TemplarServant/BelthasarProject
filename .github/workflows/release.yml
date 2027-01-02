@@ -122,7 +122,9 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: python tools/release/package.py --android --out "$RUNNER_TEMP/release" --version "$VERSION" --no-scan
+        run: |
+          python tools/release/package.py --android --out "$RUNNER_TEMP/release" --version "$VERSION" --no-scan
+          cp CREDITS.md "$RUNNER_TEMP/release/"   # the decoder's notice goes with the app, which has no place for it
       - name: The APK is signed with the release key
         run: |
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
@@ -133,6 +135,7 @@ jobs:
           name: package-Android
           path: |
             ${{ runner.temp }}/release/*.apk
+            ${{ runner.temp }}/release/CREDITS.md
             ${{ runner.temp }}/release/apk-signer.txt
           if-no-files-found: error
 

@@ -93,7 +93,7 @@ own Steam copy: no Steam data is in this repository or a release, only these pic
 ### Art packs
 
 A pack is a folder of PNG pictures shown in place of the game's own art, at up to four times the original resolution:
-the characters and enemies, on the field and in fights, the scenery they stand in, and the sprites and backgrounds of the techs. It can hold songs and sound effects too, WAV files
+the characters and enemies, on the field and in fights, the scenery they stand in, and the sprites and backgrounds of the techs. It can hold songs (WAV or OGG) and sound effects (WAV) too,
 played in place of the game's own, and texts: the dialogue, the names, and the words of the menus, the fights and the overworld.
 
 | | |
@@ -339,7 +339,7 @@ If you would like to support the work on BelthasarProject, you can do it on Ko-f
 ## Credits and license
 
 The code, tools and documentation written for BelthasarProject are under the [MIT License](LICENSE). The vendored
-LakeSnes core in `snes/` keeps its own MIT license, the Gradle wrapper in `android/` its Apache-2.0, and the libraries fetched at build time (SDL2, Dear ImGui,
+LakeSnes core in `snes/` keeps its own MIT license, the OGG Vorbis decoder in `vorbis/` its BSD one, the Gradle wrapper in `android/` its Apache-2.0, and the libraries fetched at build time (SDL2, Dear ImGui,
 Vulkan-Headers) keep theirs. [CREDITS.md](CREDITS.md) names everyone whose work this builds on: LakeSnes, zelda3,
 CTViewer, ChronoRET, Temporal Flux's LZ work, ctrando, the Data Crystal and Chrono Compendium communities, and others.
 

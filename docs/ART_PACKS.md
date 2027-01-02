@@ -200,7 +200,7 @@ Make a plain .zip of the pack's folder, the folder included: its name is the pac
 
 - **A pack must not carry the game's own recordings, pictures or texts**, nor anyone else's you have no right to share. What the exports write is
   the game's: take out of the folder every file you did not change, and the lists (`list.txt`, `where.txt`) too.
-- Only a pack's files are taken out: `pack.ini`; PNG in `field`, `map` and `tech`; WAV in `music` and `sfx`; the texts; and, beside `pack.ini`, notes of
+- Only a pack's files are taken out: `pack.ini`; PNG in `field`, `map` and `tech`; WAV in `music` and `sfx`, and OGG in `music`; the texts; and, beside `pack.ini`, notes of
   yours (.txt, .md). Anything else in the archive is left out. Capitals in
   their names and folders become small letters, but for the notes'.
 - One pack an archive, with none of its files beside its folder, packed the usual way, with no password, under 2 GB and no file over 128 MB. Names
@@ -214,6 +214,7 @@ Make a plain .zip of the pack's folder, the folder included: its name is the pac
 ```
 packs/<name>/music/<song>.wav          e.g. music/069.wav            (plays round and round)
 packs/<name>/music/<song>.once.wav     e.g. music/058.once.wav       (plays once)
+packs/<name>/music/<song>.ogg          e.g. music/069.ogg            (the same as an OGG; and <song>.once.ogg)
 ```
 
 - **To start**: F1, tab *Video*, *Export the songs* writes the game's own, 82 of them, to `packs/original/music`, each where a pack's
@@ -226,11 +227,20 @@ packs/<name>/music/<song>.once.wav     e.g. music/058.once.wav       (plays once
   (Alone: `Belthasar --sounds-where <folder>`.)
 - `<song>` is the song's number, 000 to 082, three digits. To find it by ear, choose any pack and play until you hear the song: the options
   say under *Pack* which number is playing, and whether it is the pack's or the game's own.
-- **A WAV file** of 8, 16, 24 or 32 bits, or 32-bit float; mono or stereo; 8,000 to 192,000 Hz. Any sound editor saves one. OGG,
-  MP3 and FLAC are not read yet. The sound is mixed at 32,040 Hz, the console's own rate, so nothing above 16 kHz is heard.
+- **A WAV file** of 8, 16, 24 or 32 bits, or 32-bit float; mono or stereo; 8,000 to 192,000 Hz. Any sound editor saves one.
+  The sound is mixed at 32,040 Hz, the console's own rate, so nothing above 16 kHz is heard.
+- **Or an OGG file**, about a tenth of the size: OGG Vorbis (not Opus, which may also be called .ogg), mono or stereo, at the same rates, under 512 MB,
+  one song a file. MP3 and FLAC are not read, and the sound effects are WAV only. One song has one file: with a WAV and an OGG of the same number
+  the first one found plays and the other is refused.
 - **The loop.** The whole file repeats, unless it has loop points of its own (a `smpl` chunk, which most editors write as "loop" or
   "sampler loop"): then it plays from the start to the loop's end and goes back to the loop's start. Use `.once.wav` for the
   short tunes that end (a fight won, a night at the inn): such a file never repeats.
+- **The loop of an OGG** is in its tags (comments), whole numbers of samples at the file's own rate: `LOOPSTART`, where the song goes back to, with
+  `LOOPLENGTH`, how many it repeats, or `LOOPEND`, **the sample after the last one played** (`LOOPSTART` + `LOOPLENGTH`; a WAV's loop end is the last one
+  itself). `LOOPSTART` alone repeats to the song's end, and with none of them the whole file repeats. Tags that do not agree, or do not fit the song, are
+  refused. An editor of tags writes them; so does `ffmpeg -i mine.wav -c:a libvorbis -q:a 6 -metadata LOOPSTART=441000 -metadata LOOPLENGTH=2646000 069.ogg`.
+- **A file that cannot be played** is refused, and the game's own song plays: the options say how many and the first one's reason, and `--pack-check`
+  (below) names them all.
 - **The loudness** is the file's own. When the game fades its music, lowers it, pauses it or goes back to mono, the song does the same.
 - After a fight the song goes on from where the fight cut it, as the game's does.
 - The sound effects no longer take two of the music's voices while one of the pack's songs plays.
@@ -362,7 +372,8 @@ took, once with the pack's art and once with the game's; where the finished fram
 picture takes the first. `tools/artmap_check.py` is its check. The sprites of the techs are `src/mods/arttech.c` (the files and the list): a fight's
 picture of the sprites' memory (`src/render/fight_obj_vram.c`) remembers which sheet each tile came from, and `src/app/battle_hd.c` takes the same tile of
 the pack's. Their backgrounds are drawn with the scenery, by `src/app/field_maphd.c`: `src/render/fx_sheets.c` says which sheet each tile of the effect came
-from, and `src/render/fight_fx.c` does a line of it with the pack's numbers in place of the game's. The songs: `src/mods/soundpack.c` reads the files, and `src/sound/keep_music.c` puts
+from, and `src/render/fight_fx.c` does a line of it with the pack's numbers in place of the game's. The songs: `src/mods/soundpack.c` reads the files (an OGG by `src/mods/oggfile.c`, which guards xiph.org's decoder from a damaged one:
+`tools/ogg_song_check.py`), and `src/sound/keep_music.c` puts
 them in place of the second sound machine, which plays the game's song beside the one the game talks to (`tools/song_pack_check.py`,
 `ct.exe --keepmusic files`); `src/audio/song_takes.c` plays the game's own alone and finds the loop, `src/mods/songs_export.c` writes them
 (`ct.exe --keepmusic songfiles`) and `src/mods/sounds_where.c` the lists of where each is used. The effects are read there too and take the place of the first machine's voices that play them,

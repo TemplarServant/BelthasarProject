@@ -63,14 +63,14 @@ def main():
     git = lambda *x: subprocess.run(['git'] + list(x), cwd=ROOT, capture_output=True, text=True).stdout
     skip = src_tree.GENERATED + ('tables',)
     take = lambda l: sorted(f for f in l if f.endswith('.c') and f.startswith('src/') and f.split('/')[1] not in skip)
-    changed = [l.split('\t') for l in git('diff', '--name-status', '--no-renames', base, '--', 'src', 'snes').splitlines()]
+    changed = [l.split('\t') for l in git('diff', '--name-status', '--no-renames', base, '--', 'src', 'snes', 'vorbis').splitlines()]
     header = any(p[-1].endswith('.h') for p in changed)
     olds = take(git('ls-tree', '-r', '--name-only', base, 'src').split()) if header else take(p[1] for p in changed if p[0] != 'A')
     news = take(git('ls-files', 'src').split()) if header else take(p[1] for p in changed if p[0] != 'D')
     news = [f for f in news if os.path.exists(os.path.join(ROOT, f))]
     flags = sdl_flags(); tmp = tempfile.mkdtemp(prefix='moved_')
     try:
-        ar = subprocess.run(['git', 'archive', base, 'src', 'snes'], cwd=ROOT, capture_output=True)
+        ar = subprocess.run(['git', 'archive', base, 'src', 'snes'] + (['vorbis'] if git('ls-tree', base, 'vorbis') else []), cwd=ROOT, capture_output=True)
         if ar.returncode: sys.exit('moved-same: git archive %s failed' % base)
         subprocess.run(['tar', '-x', '-C', tmp], input=ar.stdout, check=True)
         with ThreadPoolExecutor(max_workers=jobs) as ex:

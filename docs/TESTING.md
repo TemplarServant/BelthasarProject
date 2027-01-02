@@ -1457,6 +1457,17 @@ not compared there: the game's tremolos do not stand where they stood a pass bef
 if the loop is looked for differently. All 82: `CT_AUDIO_SPC=machine CT_ART_PACK=<folder> ct.exe --keepmusic songfiles 1,2,...`, two minutes in
 eight runs.
 
+### ogg-songs-are-read-or-refused / ogg-song-a-seek-lands-on-its-sample / ogg-song-tone-in-the-game
+
+A pack's OGG songs (`src/mods/oggfile.c`, `tools/ogg_song_check.py`), on files the check puts together from a tone of ours. The first needs no ROM
+and no data: every way a loop can be said, every reason a file is refused for, files with bytes changed at random, and the decoder itself: its bytes, and that
+nothing calls `ov_time_tell`, `ov_crosslap` or an `ov_..._lap` (CVE-2026-137078, CVE-2026-137079: no mended release). The second: a place read after a seek is
+the place read from the start, sample for sample. The third is the game, which decodes on the sound program's own stack. Every line is verdict.
+
+After a change to `oggfile.c`, or another decoder, run damaged files once under gcc's `-fsanitize=address,undefined`: a `main` that opens each file, reads it from
+end to end and from thirty places, over some ten thousand files of the check's `damaged()`. On 2027-01-02: 80,000, no memory error; what is left are shifts
+and sums of the decoder past an int's end. The stack, measured then: 14 KB for an encoder's files up to quality 10, 198 KB for the largest codebooks taken, of 1 MB.
+
 ### word-pack-save-and-refused-exchange-screens / word-pack-words-in-the-menus / word-pack-words-in-more-menus / word-pack-words-in-the-shop / word-pack-words-in-the-treasure-boxes / word-pack-words-in-a-fight / word-pack-words-at-a-fights-end / word-pack-names-on-the-world-map / word-pack-files-exported-and-refused
 
 A pack's words in the menus, the fights and on the maps (`tools/word_pack_check.py`), a check a group of its 27 drives: public saves, and the

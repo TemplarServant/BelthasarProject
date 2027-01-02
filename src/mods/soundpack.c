@@ -1,6 +1,7 @@
-// soundpack.c - a pack's songs and effects: WAV files heard in place of the game's own. See soundpack.h, song_files.h.
+// soundpack.c - a pack's songs and effects: WAV files, and OGG songs (oggfile.c), heard in place of the game's own. See soundpack.h, song_files.h.
 #include "soundpack.h"
 #include "artfile.h"
+#include "oggfile.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,6 +17,7 @@ typedef struct Wav {
   uint32_t data, frames, rate;           // where its samples are, how many, how many a second
   uint32_t loopFrom, loopTo;             // the loop, in frames (the whole file where it says none)
   int channels, bytes, real;             // bytes a sample; 32-bit floats
+  CtOgg* ogg;                            // an OGG song's decoder: its samples come from there
 } Wav;
 typedef struct Song { char name[24]; int once; } Song;   // the file ("" none)
 typedef struct Kernel { float k[PHASES + 1][TAPS]; int half; uint32_t rate; } Kernel;
@@ -79,7 +81,19 @@ static const char* wavHead(FILE* f, Wav* w, int effect) {   // NULL, or why it c
   }
   return NULL;
 }
+static const char* oggHead(FILE* f, Wav* w, int once) {   // the same of an OGG song; `w->ogg` is the caller's to close
+  CtOggHead h; const char* why;
+  memset(w, 0, sizeof *w);
+  if ((why = CtOggOpen(f, &w->ogg, &h))) return why;
+  w->frames = w->loopTo = h.frames; w->rate = h.rate; w->channels = h.channels;
+  if (w->frames < LOOP_MIN) return "it is shorter than a tenth of a second";
+  if (once || !h.loop) return NULL;
+  if (h.loop < 0 || h.to - h.from < LOOP_MIN) return "its loop does not fit it, or is shorter than a tenth of a second";
+  w->loopFrom = h.from; w->loopTo = h.to;              // (the tags' end is the frame after the last one played)
+  return NULL;
+}
 static int framesRead(FILE* f, const Wav* w, uint32_t at, uint32_t n, float* out) {   // n frames from `at` (WINDOW at most), past the end zeros; 0 = the file cannot be read
+  if (w->ogg) return CtOggRead(w->ogg, at, n, out);
   static uint8_t raw[WINDOW * 8]; const int size = w->channels * w->bytes;
   const uint32_t has = at >= w->frames ? 0 : w->frames - at < n ? w->frames - at : n;
   memset(out, 0, (size_t)n * 2 * sizeof *out);
@@ -134,9 +148,11 @@ static int songAt(uint32_t pos, int16_t lr[2]) {
     } else if (at < 0) continue;
     else {
       if (at < s_snd.winAt || at >= (int64_t)s_snd.winAt + s_snd.winN) {
-        const uint32_t from = at > taps ? (uint32_t)at - (uint32_t)taps : 0;
+        const uint32_t from = at > taps ? (uint32_t)at - (uint32_t)taps : 0, last = s_snd.winAt + s_snd.winN;
+        const uint32_t kept = from >= s_snd.winAt && from < last ? last - from : 0;   // what the two windows share is moved: an OGG goes on where it was
+        memmove(s_snd.win, s_snd.win + (WINDOW - kept) * 2, (size_t)kept * 2 * sizeof(float));
         s_snd.winN = 0;
-        if (!framesRead(s_snd.f, w, from, WINDOW, s_snd.win)) { fprintf(stderr, "sound pack: a song cannot be read any more: the game's own plays\n"); return 0; }
+        if (!framesRead(s_snd.f, w, from + kept, WINDOW - kept, s_snd.win + kept * 2)) { fprintf(stderr, "sound pack: a song cannot be read any more: the game's own plays\n"); return 0; }
         s_snd.winAt = from; s_snd.winN = WINDOW;
       }
       x = s_snd.win + (at - s_snd.winAt) * 2;
@@ -153,17 +169,19 @@ static uint32_t songPassEnd(uint32_t pos) {
   return out < CT_SONG_NEVER ? (uint32_t)out : CT_SONG_NEVER;
 }
 static int songOnce(void) { return s_snd.once; }
-static void songClose(void) { if (s_snd.f) fclose(s_snd.f); s_snd.f = NULL; s_snd.winN = 0; }
+static void songClose(void) { CtOggClose(s_snd.w.ogg); s_snd.w.ogg = NULL; if (s_snd.f) fclose(s_snd.f); s_snd.f = NULL; s_snd.winN = 0; }
 static FILE* songFile(const char* folder, const char* name) {
   char path[CT_ART_PATH + 40];
   snprintf(path, sizeof path, "%s/music/%s", folder, name);
   return ctArtOpen(path);
 }
+static int isOgg(const char* name) { const size_t n = strlen(name); return n > 4 && name[n - 4] == '.' && (name[n - 3] | 32) == 'o'; }
+static const char* songHead(FILE* f, const char* name, Wav* w, int once) { return isOgg(name) ? oggHead(f, w, once) : wavHead(f, w, 0); }
 static int songOpen(int song) {
   songClose();
   if (song < 0 || song >= SONGS || !s_snd.song[song].name[0]) return 0;
   s_snd.f = songFile(s_snd.folder, s_snd.song[song].name); s_snd.once = s_snd.song[song].once;
-  if (s_snd.f && !wavHead(s_snd.f, &s_snd.w, 0) && (s_snd.once || (framesRead(s_snd.f, &s_snd.w, s_snd.w.loopFrom, TAPS, s_snd.head) && framesRead(s_snd.f, &s_snd.w, s_snd.w.loopTo - TAPS, TAPS, s_snd.tail)))) { kernelMake(&s_snd.kernel, s_snd.w.rate); return 1; }
+  if (s_snd.f && !songHead(s_snd.f, s_snd.song[song].name, &s_snd.w, s_snd.once) && (s_snd.once || (framesRead(s_snd.f, &s_snd.w, s_snd.w.loopFrom, TAPS, s_snd.head) && framesRead(s_snd.f, &s_snd.w, s_snd.w.loopTo - TAPS, TAPS, s_snd.tail)))) { kernelMake(&s_snd.kernel, s_snd.w.rate); return 1; }
   songClose();
   return 0;
 }
@@ -225,11 +243,12 @@ static void refused(const char* in, const char* name, const char* why) {
   fprintf(stderr, "sound pack: %s/%.60s refused: %s\n", in, name, why);
   if (!s_snd.refused++) snprintf(s_snd.first, sizeof s_snd.first, "%s/%.60s: %s", in, name, why);
 }
-static int isSound(const char* in, const char* name) {     // a WAV's name; another kind of sound is refused, any other file passes
+static int isSound(const char* in, const char* name, int song) {   // a WAV's name, or a song's OGG; another kind of sound is refused, any other file passes
   if (name[0] == '.') return 0;
   const char* dot = strrchr(name, '.'), * e = dot ? dot + 1 : "";
   const int ogg = (e[0] | 32) == 'o' && (e[1] | 32) == 'g' && (e[2] | 32) == 'g', mp3 = (e[0] | 32) == 'm' && (e[1] | 32) == 'p' && e[2] == '3';
-  if (ogg || mp3 || ((e[0] | 32) == 'f' && (e[1] | 32) == 'l')) refused(in, name, "songs and effects are WAV files: save it as one");
+  if (song && ogg && !e[3]) return 1;
+  if (ogg || mp3 || ((e[0] | 32) == 'f' && (e[1] | 32) == 'l')) refused(in, name, song ? "songs are WAV or OGG files: save it as one" : "effects are WAV files: save it as one");
   return (e[0] | 32) == 'w' && (e[1] | 32) == 'a' && (e[2] | 32) == 'v' && !e[3];
 }
 static int soundId(const char* name, char low[24]) {       // the three digits it starts with, or -1; its letters small
@@ -241,7 +260,7 @@ static int soundId(const char* name, char low[24]) {       // the three digits i
 }
 static void effectSeen(void* to, const char* name) {       // an entry of sfx/field or sfx/battle: <effect>.wav
   const int set = *(const int*)to; const char* in = effectFolder(set); char low[24]; Wav w;
-  if (!isSound(in, name)) return;
+  if (!isSound(in, name, 0)) return;
   const int id = soundId(name, low);
   if (id < 0 || strcmp(low + 3, ".wav")) { s_snd.odd++; refused(in, name, "the game never looks for it: an effect's file is three digits and .wav"); return; }
   if (id >= EFFECTS) { refused(in, name, "the game has effects 000 to 255"); return; }
@@ -252,16 +271,18 @@ static void effectSeen(void* to, const char* name) {       // an entry of sfx/fi
   s_snd.effect[set][id] = 1; s_snd.effects++;
 }
 static void songRefused(const char* name, const char* why) { refused("music", name, why); }
-static void songSeen(void* to, const char* name) {         // an entry of music/: <song>.wav or <song>.once.wav
+static void songSeen(void* to, const char* name) {         // an entry of music/: <song>.wav, .ogg, or .once before either
   Wav w; char low[24];
   (void)to;
-  if (!isSound("music", name)) return;
-  const int id = soundId(name, low), once = id >= 0 && !strcmp(low + 3, ".once.wav");
-  if (id < 0 || (!once && strcmp(low + 3, ".wav"))) { s_snd.odd++; songRefused(name, "the game never looks for it: a song's file is three digits and .wav, or .once.wav"); return; }
+  if (!isSound("music", name, 1)) return;
+  const int id = soundId(name, low), once = id >= 0 && !strncmp(low + 3, ".once.", 6);
+  if (id < 0 || low[3] != '.' || strlen(low) != (once ? 12 : 7)) { s_snd.odd++; songRefused(name, "the game never looks for it: a song's file is three digits and .wav or .ogg, or .once.wav, .once.ogg"); return; }
   if (id >= SONGS) { songRefused(name, "the game has songs 000 to 082"); return; }
   if (s_snd.song[id].name[0]) { songRefused(name, "the song has another file"); return; }
   FILE* f = songFile(s_snd.folder, name);
-  const char* why = f ? wavHead(f, &w, 0) : "it cannot be opened";
+  w.ogg = NULL;
+  const char* why = f ? songHead(f, name, &w, once) : "it cannot be opened";
+  CtOggClose(w.ogg);
   if (f) fclose(f);
   if (why) { songRefused(name, why); return; }
   snprintf(s_snd.song[id].name, sizeof s_snd.song[id].name, "%s", name); s_snd.song[id].once = once;

@@ -45,9 +45,13 @@ jobs:
       - name: Configure
         run: cmake -B build-switch -G Ninja -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/Switch.cmake -DCMAKE_BUILD_TYPE=Release
       - name: Build
-        run: cmake --build build-switch
+        run: |
+          cmake --build build-switch
+          cp CREDITS.md build-switch/   # the decoder's notice goes with the .nro
       - uses: actions/upload-artifact@v4
         with:
           name: Belthasar-switch
-          path: build-switch/Belthasar.nro
+          path: |
+            build-switch/Belthasar.nro
+            build-switch/CREDITS.md
           if-no-files-found: error
