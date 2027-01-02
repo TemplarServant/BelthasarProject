@@ -256,7 +256,7 @@ says beside the name what it does and where the cartridge keeps it.
 
 | File | Role |
 |---|---|
-| `fight_fx.c` | An effect's layer over the arena: BG3 through the two windows and the colour math, from the lines `battle_fx_lines.c` hands over. |
+| `fight_fx.c` | An effect's layer over the arena: BG3 through the two windows and the colour math, from the lines `battle_fx_lines.c` hands over; in a pack's art too (a mod). |
 | `menu_draw.c` | What every menu screen is drawn with: the windows, the text and numbers, the icons, the party's panels and figures. |
 | `scene.c` | Field-scene rendering: one load path (ROM or `ct_assets.dat`) feeding one compose path (layers, priorities, colour math). |
 | `oam.c` | Field sprite assembly into OAM (`C0/B276` onward), checked byte for byte against the oracle. |
@@ -312,7 +312,7 @@ says beside the name what it does and where the cartridge keeps it.
 | `fightwords.c` | Mods: a pack's words in a fight, in the picture's copies of the strip and of the message window. |
 | `mapwords.c` | Mods: a pack's names of places on the overworld and the label of its map, in the picture's copy of the sprites. |
 | `artmap.c` | Mods: the art packs' part for the scenery: a sheet a graphics packet, read, checked and exported, with the lists of the locations and palette rows that use each ([ART_PACKS.md](ART_PACKS.md)). |
-| `arttech.c` | Mods: the art packs' part for the techs: the sheets of sprites their effects load, read, checked and exported, with the list of the techs, items, weapons and attacks that load each ([ART_PACKS.md](ART_PACKS.md)). |
+| `arttech.c` | Mods: the art packs' part for the techs: the sheets of sprites their effects load and those of their backgrounds, read, checked and exported, with the list of the techs, items, weapons and attacks that load each ([ART_PACKS.md](ART_PACKS.md)). |
 | `maphd.c` | Mods: the scenery of an art pack on the enlarged picture, where the frame still shows the map; the layers' rows for the frames between. |
 | `png.c` | The art packs' pictures: PNG files read, those of up to 16 colours written, with no library. |
 | `fieldnative.c` | Mods: the field's frames between drawn natively from the map's layers and the sprites' own pixels. |
@@ -385,7 +385,7 @@ says beside the name what it does and where the cartridge keeps it.
 | `field_bpieces_oam.c`, `field_bpieces_cmp.c` | The fight's sprite pieces take their tiles and colours from the OAM the NMI shipped; the second is a check, not the picture. |
 | `battle_hd.c` | Which of a fight's figures and of its effects' sprites take other art on the enlarged picture, and where they show. |
 | `field_hd.c` | Which of the field's figures take other art on the enlarged picture (every piece has to show what its ids name), those of the widescreen's sides and of the display's extra lines included, and where each sprite shows. The drawing is `hdraster.c`'s. |
-| `field_maphd.c` | The frame's map composed again at an art pack's scale, by the frame's own steps: the field, a fight's arena, the extra lines (a mod). |
+| `field_maphd.c` | The frame's map composed again at an art pack's scale, by the frame's own steps: the field, a fight's arena, the background of the effect over it, the extra lines (a mod). |
 | `host_clock.c` | What of the cartridge's timing this run keeps: whether the sound processor stands for the console's, whether its time costs frames, the free sync and instant uploads options. |
 | `host_world.c` | The overworld in the Belthasar program: the frame's parts its picture is drawn from and its sound calls. The overworld engine itself is `world.c`, its load `world_load.c`; `host_world.h` is what `field.c` calls, `field_host.h` what the host's parts use of `field.c`. |
 

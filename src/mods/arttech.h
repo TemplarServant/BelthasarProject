@@ -2,7 +2,7 @@
 // figures' (artpack.h) and the scenery's (artmap.h).
 //
 //   packs/<name>/tech/obj/<sheet>.png     an effect's sprite sheet, 000-255: 32 tiles of 8x8, 16 a row
-//   packs/<name>/tech/bg/<sheet>.png      32 tiles of an effect's background, 000-127 (read here, not drawn yet)
+//   packs/<name>/tech/bg/<sheet>.png      32 tiles of an effect's background, 000-127
 //   packs/<name>/tech/list.txt            written by the export, never read
 //
 // A picture is the sheet at the pack's scale: 128 x 16 of the game's pixels. It is indexed, 0-15 (the background's 0-3), 0
@@ -25,10 +25,10 @@ int CtTechArtHas(int bg);
 const uint8_t* CtTechArt(int bg, int id);
 void CtTechArtStatus(char* out, size_t n);        // "" = the pack has no effects
 int CtTechArtIn(const char* folder);              // the folder holds effects
-// The game's own sheets of sprites lo..hi (0-255), enlarged, written to `folder` as a pack's, with tech/list.txt: which techs, items,
-// weapons and enemies load each. Those nothing loads are left out. `scale`, `kept` and what is returned: as artpack.h CtArtExport.
-int CtTechArtExport(const char* folder, int lo, int hi, int scale, int* kept);
-// Every sheet of sprites of a pack read, the refused ones named, and the files the game never looks for. Returns how many of both, -1: no data
+// The game's own sheets lo..hi, of sprites (0-255) or of the backgrounds (`bg`: 0-127), enlarged, written to `folder` as a pack's, with
+// tech/list.txt: which techs, items, weapons and enemies use each. Those nothing uses are left out. `scale`, `kept` and what is returned: as artpack.h CtArtExport.
+int CtTechArtExport(const char* folder, int bg, int lo, int hi, int scale, int* kept);
+// Every sheet of a pack read, the refused ones named, and the files the game never looks for. Returns how many of both, -1: no data
 // file, or no pack.
 int CtTechArtCheck(const char* folder);
 #ifdef __cplusplus

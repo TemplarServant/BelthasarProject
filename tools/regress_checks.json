@@ -35856,6 +35856,98 @@
       ]
     },
     {
+      "name": "art-pack-tech-backgrounds-land-pixel-by-pixel",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/artpack_check.py",
+        "techbg:4,7",
+        "techbg:0,2@16:9",
+        "techbg:1,4",
+        "techbg:3,4",
+        "techbg:x6D",
+        "techbg:4,7~96"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/artpack_check.py",
+        "tools/port_ab.py",
+        "tools/battle_ab.py",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "artpack-check: techbg:4,7 unedited ok: 301 pictures, 0 differ; tiles of a known sheet 521, of none 0; 415267 pixels of sprites under them; on 255 frames, 3359554 pixels",
+        "artpack-check: techbg:4,7 noise ok: 40 pictures, 0 differ, 13 other than the game's; tiles of a known sheet 521, of none 0; 471275 pixels of sprites under them; on 255 frames, 3995800 pixels",
+        "artpack-check: techbg:0,2@16:9 unedited ok: 301 pictures, 0 differ; tiles of a known sheet 487, of none 0; 50322 pixels of sprites under them; on 76 frames, 209344 pixels",
+        "artpack-check: techbg:0,2@16:9 noise ok: 40 pictures, 0 differ, 4 other than the game's; tiles of a known sheet 487, of none 0; 66493 pixels of sprites under them; on 76 frames, 287488 pixels",
+        "artpack-check: techbg:1,4 unedited ok: 301 pictures, 0 differ; tiles of a known sheet 1385, of none 0; 458863 pixels of sprites under them; on 209 frames, 1993777 pixels",
+        "artpack-check: techbg:1,4 noise ok: 40 pictures, 0 differ, 10 other than the game's; tiles of a known sheet 1385, of none 0; 458863 pixels of sprites under them; on 209 frames, 1993777 pixels",
+        "artpack-check: techbg:3,4 unedited ok: 301 pictures, 0 differ; tiles of a known sheet 617, of none 0; 280523 pixels of sprites under them; on 129 frames, 0 pixels",
+        "artpack-check: techbg:3,4 noise ok: 40 pictures, 0 differ, 6 other than the game's; tiles of a known sheet 617, of none 0; 280523 pixels of sprites under them; on 129 frames, 0 pixels",
+        "artpack-check: techbg:x6D unedited ok: 381 pictures, 0 differ; tiles of a known sheet 463, of none 0; 17728 pixels of sprites under them; on 63 frames, 46128 pixels",
+        "artpack-check: techbg:x6D noise ok: 60 pictures, 0 differ, 3 other than the game's; tiles of a known sheet 463, of none 0; 40329 pixels of sprites under them; on 63 frames, 95328 pixels",
+        "artpack-check: techbg:4,7~96 unedited ok: 301 pictures, 0 differ; tiles of a known sheet 521, of none 0; 415267 pixels of sprites under them; on 255 frames, 3359554 pixels"
+      ],
+      "pin": [
+        "^artpack-check: "
+      ],
+      "timeout_s": 900,
+      "note_pass": "a pack's sheets land on the backgrounds of the techs",
+      "notes": "2027-01-01 (a MOD). As art-pack-techs-land-pixel-by-pixel, with a pack of the eight sheets of the tech's background alone (tech/bg): unedited at 4x the pictures are those with no pack; noise at 2x is the four of the reference, which the effect's own line drawer makes with one point of the art a pixel and reads how a tile lies off its neighbour. Frog Squash stands before the sprites, has turned tiles, and loads a sheet whose last tiles the effect leaves clear; Lightning and Haste are mixed with the arena, Heal Beam with the sprites alone, and the combination 6D goes over the sprites mixed with the arena. What this does not hold: edited art between two frames, and the techs it does not run.",
+      "mutations": [
+        {
+          "file": "src/render/fight_fx.c",
+          "find": "!= ((e.word & 0x4000) != 0), up",
+          "replace": ", up",
+          "why": "The points of a turned tile are turned."
+        },
+        {
+          "file": "src/render/fight_fx.c",
+          "find": "(c->ly != c->line) != ((e.word & 0x8000) != 0)",
+          "replace": "c->ly != c->line",
+          "why": "...and upside down."
+        },
+        {
+          "file": "src/render/fight_fx.c",
+          "find": "(up ? n - 1 - c->artRow : c->artRow)",
+          "replace": "0",
+          "why": "Each row of points has its own."
+        },
+        {
+          "file": "src/render/fight_fx.c",
+          "find": "if (a.mark == 1) got[v] = 2; ",
+          "replace": "if (a.mark == 1) btFxActDo(&a, of[v]); ",
+          "why": "A background before the sprites is mixed with the arena, not with them."
+        },
+        {
+          "file": "src/render/fight_fx.c",
+          "find": "v ? 4 * row + v : 0, c->line",
+          "replace": "-1, c->line",
+          "why": "A sprite under the background takes the colour of the art's point."
+        },
+        {
+          "file": "src/app/field_maphd.c",
+          "find": "(size_t)(t >> 4 & 1) * S *",
+          "replace": "(size_t)0 * S *",
+          "why": "A sheet has two rows of tiles."
+        },
+        {
+          "file": "src/render/fx_sheets.c",
+          "find": "return t == CELL_CLEAR || t == CELL_CLEAR + 1; }",
+          "replace": "return 0; }",
+          "why": "The cells the effect leaves clear take no art."
+        },
+        {
+          "file": "src/app/field_bcompose.c",
+          "find": "  if (p->fx && p->mot && fm->mot->map) fieldMapHdSprites(fm, s_fxFront, scenery, fb, s_objPal, s_objPrio, s_cov);\n",
+          "replace": "",
+          "why": "The sprites under a background have its art over them."
+        }
+      ]
+    },
+    {
       "name": "art-pack-tech-files",
       "tier": "quick",
       "argv": [
@@ -35870,26 +35962,28 @@
         "tools/port_ab.py"
       ],
       "expect": [
-        "artpack-check: techs: all: art pack: <pack>/a: 240 sheets of the techs' sprites (0-255) written; exit 0",
-        "artpack-check: techs: with no dump: art pack: <pack>/b: 240 sheets of the techs' sprites (0-255) written; exit 0; the same 242 files: yes",
-        "artpack-check: techs: the list: 239 sheets, 587 users; the sheets and the users say the same: yes",
-        "artpack-check: techs: as exported: art pack: <pack>/a: 4x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>/a: effects: 240 sheets good, 0 refused; exit 0",
-        "artpack-check: techs: over a pack: art pack: <pack>/a: 1 sheets of the techs' sprites (0-255) written, 239 already there left as they are; exit 0; what was there stays: yes",
+        "artpack-check: techs: all: art pack: <pack>/a: 240 sheets of the techs' sprites (0-255) written | art pack: <pack>/a: 109 sheets of the techs' backgrounds (0-127) written; exit 0",
+        "artpack-check: techs: with no dump: art pack: <pack>/b: 240 sheets of the techs' sprites (0-255) written | art pack: <pack>/b: 109 sheets of the techs' backgrounds (0-127) written; exit 0; the same 351 files: yes",
+        "artpack-check: techs: the list: 348 sheets, 587 users, 1 of a boss's fall; the sheets and the users say the same: yes",
+        "artpack-check: techs: as exported: art pack: <pack>/a: 4x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>/a: effects: 349 sheets good, 0 refused; exit 0",
+        "artpack-check: techs: over a pack: art pack: <pack>/a: 1 sheets of the techs' sprites (0-255) written, 239 already there left as they are | art pack: <pack>/a: 0 sheets of the techs' backgrounds (0-127) written, 109 already there left as they are; exit 0; what was there stays: yes",
         "artpack-check: techs: another scale: art pack: <pack>/a is a pack at 4x: export at that scale, or to another folder; exit 1",
-        "artpack-check: techs: refused: art pack: <pack>/c: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>/c: effects: 5 sheets good, 5 refused | art pack: <pack>/c/tech/obj/000.png refused: 128x32, and the sheet is 128x16 at 1x | art pack: <pack>/c/tech/obj/001.png refused: it is not indexed: the colours are the effect's, so the picture gives their numbers alone | art pack: <pack>/c/tech/obj/002.png refused: it has a colour number past 15 | art pack: <pack>/c/tech/obj/003.png refused: it has part-transparent pixels, which an effect's sheet cannot | art pack: <pack>/c/tech/obj/004.png refused: not a PNG; exit 1",
-        "artpack-check: techs: names the game never looks for: art pack: <pack>/c: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>/c: effects: 5 sheets good, 0 refused | art pack: 4 of tech/ the game never looks for (a sheet of sprites is obj/, three digits and .png: tech/list.txt has them all). The first: tech/sprites; exit 1",
+        "artpack-check: techs: refused: art pack: <pack>/c: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>/c: effects: 9 sheets good, 6 refused | art pack: <pack>/c/tech/obj/000.png refused: 128x32, and the sheet is 128x16 at 1x | art pack: <pack>/c/tech/obj/001.png refused: it is not indexed: the colours are the effect's, so the picture gives their numbers alone | art pack: <pack>/c/tech/obj/002.png refused: it has a colour number past 15 | art pack: <pack>/c/tech/obj/003.png refused: it has part-transparent pixels, which an effect's sheet cannot | art pack: <pack>/c/tech/obj/004.png refused: not a PNG | art pack: <pack>/c/tech/bg/000.png refused: it has a colour number past 3; exit 1",
+        "artpack-check: techs: names the game never looks for: art pack: <pack>/c: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>/c: effects: 9 sheets good, 0 refused | art pack: 6 of tech/ the game never looks for (a sheet is obj/ or bg/, three digits and .png: tech/list.txt has them all). The first: tech/sprites; exit 1",
         "artpack-check: techs: songs, and no pack.ini: art pack: <pack>/c: it has no pack.ini; exit 1",
         "artpack-check: techs: --art-export-tech <pack> 0-1,3: exit 2",
         "artpack-check: techs: --art-export-tech <pack> 5-2: exit 2",
         "artpack-check: techs: --art-export-tech <pack> 4 5: exit 2",
         "artpack-check: techs: --art-export-tech <pack> Crono: exit 2",
-        "artpack-check: techs: --art-export-tech <pack> 1 2 3: exit 2"
+        "artpack-check: techs: --art-export-tech <pack> 1 2 3: exit 2",
+        "artpack-check: techs: --art-export-tech <pack> bg/5-2: exit 2",
+        "artpack-check: techs: --art-export-tech <pack> bg/: exit 2"
       ],
       "pin": [
         "^artpack-check: "
       ],
       "timeout_s": 120,
-      "notes": "2027-01-01 (a MOD). `--art-export-tech` writes the sheets of sprites the techs, the items and the attacks load and tech/list.txt, the same with no dump of the cartridge, and leaves what is there; `--pack-check` says what is wrong with a file. The list against the cartridge's tables was read by a program apart, 2027-01-01: no difference in 587 entries.",
+      "notes": "2027-01-01 (a MOD). `--art-export-tech` writes the sheets of sprites the techs, the items and the attacks load, those of their backgrounds and tech/list.txt, the same with no dump of the cartridge, and leaves what is there; `--pack-check` says what is wrong with a file. The list against the cartridge's tables was read by a program apart, 2027-01-01: no difference in 587 entries (their sprites; a background's sheets are those its blocks of cells have tiles of).",
       "mutations": [
         {
           "file": "src/mods/arttech.c",
@@ -35899,8 +35993,8 @@
         },
         {
           "file": "src/mods/arttech.c",
-          "find": "    if (!used[s] || !CtFxSheetPixels(0, s, px)) continue;",
-          "replace": "    if (!CtFxSheetPixels(0, s, px)) continue;",
+          "find": "    if (!used[s] || !CtFxSheetPixels(bg, s, px)) continue;",
+          "replace": "    if (!CtFxSheetPixels(bg, s, px)) continue;",
           "why": "A sheet nothing loads is not written."
         },
         {
@@ -35917,7 +36011,7 @@
         },
         {
           "file": "src/mods/arttech.c",
-          "find": "!s_check.used[id] || ",
+          "find": "!s_check.used[bg][id] || ",
           "replace": "",
           "why": "The check names a sheet nothing loads."
         },
@@ -35932,6 +36026,12 @@
           "find": "return bad || songs || scenery || techs;",
           "replace": "return bad || songs || scenery;",
           "why": "A pack with a bad sheet fails the check."
+        },
+        {
+          "file": "src/mods/arttech.c",
+          "find": "const int most = bg ? 3 : 15;",
+          "replace": "const int most = 15;",
+          "why": "A background's tile has four numbers."
         }
       ]
     },
@@ -35989,7 +36089,7 @@
         },
         {
           "file": "src/mods/hdraster.c",
-          "find": "        else if (s->prio == 3) d.own |= CT_MOT_FRONT;\n",
+          "find": "        else if (s->prio >= 3) d.own |= CT_MOT_FRONT;",
           "replace": "",
           "why": "A priority-3 figure stands in front of the foreground between the frames too."
         },
@@ -36365,7 +36465,7 @@
         "artpack-check: another palette: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
         "artpack-check: the same, nothing said of transparency: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
         "artpack-check: another palette, nothing said of transparency: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
-        "artpack-check: no pictures: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: no picture in it: they go in field/<sheet>/<frame>.png, map/<sheet>.png and tech/obj/<sheet>.png; exit 1",
+        "artpack-check: no pictures: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: no picture in it: they go in field/<sheet>/<frame>.png, map/<sheet>.png, tech/obj/<sheet>.png and tech/bg/<sheet>.png; exit 1",
         "artpack-check: something else in a picture's place: art pack: cannot write <pack>/field/009/000.png; exit 1",
         "artpack-check: pack.ini not a file: art pack: <pack>: it has no pack.ini; exit 1",
         "artpack-check: --art-export <pack> 0-1,3: exit 2",
@@ -36463,7 +36563,7 @@
         },
         {
           "file": "src/mods/artpack.c",
-          "find": "&& !s_check.odd && !s_check.none && !CtMapArtIn(folder) && !folderHas(folder, \"music\");",
+          "find": "&& !s_check.odd && !s_check.none && !CtMapArtIn(folder) && !CtTechArtIn(folder) && !folderHas(folder, \"music\");",
           "replace": "&& 0;",
           "why": "A pack with no picture where the game looks is said to have none."
         }
@@ -65455,7 +65555,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 911 check(s) read 317 state file(s): 252 made by recipes, 65 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 912 check(s) read 317 state file(s): 252 made by recipes, 65 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -80060,8 +80160,8 @@
         },
         {
           "file": "src/app/field_maphd.c",
-          "find": "    CtBattleFxLine fxl;\n",
-          "replace": "    static CtBattleFxLine fxl;   /* MUT: shared by the cores */\n",
+          "find": "    CtBattleFxLine fxl[2]; ",
+          "replace": "    static CtBattleFxLine fxl[2];   /* MUT: shared by the cores */ ",
           "why": "With an art pack, an arena's line takes the effect of a line on another core."
         },
         {
@@ -80402,7 +80502,7 @@
         },
         {
           "file": "src/app/field_maphd.c",
-          "find": "      if (lit) CtBattleFxLineDo(&fxl, to, to4, m);",
+          "find": "      for (int i = 0; i < 2; i++) if (lit >> i & 1) fxDo(&fxl[i], to, to4, m, 0, own ? k : -1, k ? NULL : has);",
           "replace": "",
           "why": "A fight's effect layer is composed over the arena's art."
         },
@@ -80450,7 +80550,7 @@
         },
         {
           "file": "src/app/field_maphd.c",
-          "find": "        if (lit) CtBattleFxLineDo(&fx, hi, hiCov, n);",
+          "find": "        if (lit) fxDo(&fx, hi, hiCov, n, 0, k, k ? NULL : has);",
           "replace": "",
           "why": "The fight's effects on the lines above and below."
         },

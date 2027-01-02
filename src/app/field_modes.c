@@ -493,6 +493,8 @@ int fieldModeArt(int argc, char** argv) {
   if (!at) return -1;
   int n = 0; const char* arg[7], * end = "";
   for (int i = at + 1; i < argc && n < 7 && strncmp(argv[i], "--", 2); i++) arg[n++] = argv[i];
+  const int bg = tech && n > 1 && !strncmp(arg[1], "bg/", 3);     // (bg/<sheet>: of the effects' backgrounds)
+  if (bg) arg[1] += 3;
   int lo = 0, hi = tech ? 255 : 6, scale = 0, row = -1;
   if (map && n > 4 && !strcmp(arg[n - 2], "row") && arg[n - 1][0] >= '0' && arg[n - 1][0] < '8' && !arg[n - 1][1]) row = arg[n - 1][0] - '0', n -= 2;
   int ok = n > 0 && n <= (check ? 1 : map ? 4 : 3) && arg[0][0], first = 1;
@@ -520,7 +522,7 @@ int fieldModeArt(int argc, char** argv) {
   if (!ok) {
     printf("art pack: --art-export <folder> [<sheet>[-<sheet>]] [<scale 1-4>], or --pack-check <folder>,\n"
            "art pack: or --art-export-map <folder> location|sheet <n>[-<n>] [<scale 1-4>] [row <0-7>] (the scenery),\n"
-           "art pack: or --art-export-tech <folder> [<sheet>[-<sheet>]] [<scale 1-4>] (the sprites of the techs, 0-255),\n"
+           "art pack: or --art-export-tech <folder> [[bg/]<sheet>[-<sheet>]] [<scale 1-4>] (the techs' sprites, 0-255, and with bg/ their backgrounds, 0-127),\n"
            "art pack: or --effects-export <folder> (the sound effects), or --texts-export <folder> (the dialogue, the words of the menus, the fights and the maps),\n"
            "art pack: or --songs-export <folder> [<song>[-<song>]] (the songs, 0-82), or --sounds-where <folder> (where the game plays each)\n");
     return 2;
@@ -530,12 +532,16 @@ int fieldModeArt(int argc, char** argv) {
     const int scenery = bad >= 0 && CtMapArtIn(arg[0]) && CtMapArtCheck(arg[0]), techs = bad >= 0 && CtTechArtIn(arg[0]) && CtTechArtCheck(arg[0]);
     return bad || songs || scenery || techs;
   }
-  int kept; const int made = map ? CtMapArtExport(arg[0], byLocation, lo, hi, scale, row, &kept) : tech ? CtTechArtExport(arg[0], lo, hi, scale, &kept) : CtArtExport(arg[0], lo, hi, scale, &kept);
+  int kept; const int made = map ? CtMapArtExport(arg[0], byLocation, lo, hi, scale, row, &kept) : tech ? CtTechArtExport(arg[0], bg, lo, hi, scale, &kept) : CtArtExport(arg[0], lo, hi, scale, &kept);
   if (made >= 0 && map) printf("art pack: %s: %d sheets of the scenery (%s %d-%d) written", arg[0], made, arg[1], lo, hi);
-  else if (made >= 0 && tech) printf("art pack: %s: %d sheets of the techs' sprites (%d-%d) written", arg[0], made, lo, hi);
+  else if (made >= 0 && tech) printf("art pack: %s: %d sheets of the techs' %s (%d-%d) written", arg[0], made, bg ? "backgrounds" : "sprites", lo, hi);
   else if (made >= 0) printf("art pack: %s: %d pictures of the sheets %d-%d written", arg[0], made, lo, hi);
   if (made >= 0) printf(kept ? ", %d already there left as they are\n" : "\n", kept);
-  return made < 0;
+  if (made < 0 || !tech || n > 1) return made < 0;
+  const int more = CtTechArtExport(arg[0], 1, 0, 127, 0, &kept);   // (no sheet named: both kinds)
+  if (more >= 0) printf("art pack: %s: %d sheets of the techs' backgrounds (0-127) written", arg[0], more);
+  if (more >= 0) printf(kept ? ", %d already there left as they are\n" : "\n", kept);
+  return more < 0;
 }
 
 // The --equiptest mode.

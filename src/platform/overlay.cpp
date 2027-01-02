@@ -208,11 +208,14 @@ static void artPackRows(CtSettings* s) {
     ImGui::SetTooltip("For artists: the tiles of every place and of the fights from your own copy of the game, at 4x, written to\n"
                       "\"packs/original\" too: 202 pictures, with texts that say where each is used (30 MB). The game stops for\n"
                       "a moment meanwhile. A file that is there already is left as it is.");
-  if (ImGui::Button("Export the techs' art")) made = CtTechArtExport("packs/original", 0, 255, 0, &kept);
+  if (ImGui::Button("Export the techs' art")) {
+    int had = 0; const int obj = CtTechArtExport("packs/original", 0, 0, 255, 0, &kept), bg = obj < 0 ? -1 : CtTechArtExport("packs/original", 1, 0, 127, 0, &had);
+    made = bg < 0 ? -1 : obj + bg; kept += had;
+  }
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("For artists: the sprites of the techs, the items and the attacks from your own copy of the game, at 4x, written\n"
-                      "to \"packs/original/tech\": 240 pictures, with a list of what uses each. A file that is there already is left\n"
-                      "as it is.");
+    ImGui::SetTooltip("For artists: the sprites and the backgrounds of the techs, the items and the attacks from your own copy of the\n"
+                      "game, at 4x, written to \"packs/original/tech\": 349 pictures, with a list of what uses each. A file that is\n"
+                      "there already is left as it is.");
   ImGui::SameLine();
   if (ImGui::Button("Export the sound effects")) { CtSoundsWhere("packs/original"); made = CtEffectsExport("packs/original", &kept); }
   if (ImGui::IsItemHovered())

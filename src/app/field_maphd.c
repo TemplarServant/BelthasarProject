@@ -4,6 +4,9 @@
 // (map_layers.h CtMapRowAt), window 1 on them, the colour window's math -- a line of its own handed to the frame's own pass
 // (field_window.c), as the extra lines do --, past the room's edge what goes on there, and in a fight its effect layer. Then
 // once more with the game's art, which is what the finished frame is compared with (maphd.h `lo`).
+//
+// A fight's effect may itself be in the pack's art (arttech.h, the backgrounds): its tiles then have their points too, and a
+// line with them is composed this way whether the scenery under it has art or not.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,24 +32,61 @@
 #include "field_maphd.h"
 #include "field_fight.h"
 #include "artmap.h"
+#include "arttech.h"
+#include "fx_sheets.h"
 #include "hdraster.h"
 #include "game_frame.h"
 
 static CtMapHd s_hd[2];                       // (this frame's and the last one's, as g_motBuf)
 static long s_frames, s_art, s_same, s_other, s_over;   // the census: pixels with art; shown; another colour there; a sprite's
 static long s_fxFrames, s_fxPts;                 // ...a fight's effects over it: the frames, the points of the art they changed
+static long s_onSpr;                             // ...the sprites' pixels drawn again under such art
+static long s_tiles[2];                          // ...of the effects' own tiles with something in them, as they came: of a known sheet, of none
 static void report(void) {
   printf("artmap: frames %ld | pixels with art %ld: the map as drawn %ld, another picture's %ld, not the map's %ld\n",
          s_frames, s_art, s_same, s_other, s_over);
   if (s_fxFrames) printf("fightfx: frames %ld with an effect over a pack's scenery | its points the effect changed %ld\n", s_fxFrames, s_fxPts);
+  if (s_tiles[0] + s_tiles[1]) printf("fightfx: the backgrounds' tiles: of a known sheet %ld, of none %ld | pixels of sprites under them %ld\n", s_tiles[0], s_tiles[1], s_onSpr);
 }
 static int counting(void) { static int on = -1; if (on < 0) on = getenv("CT_ART_PACK") != NULL; return on; }
+
+// The pack's sheets on the tiles of the effect in the fight, read before a picture's first line (its lines go to every core).
+static CtBattleFxArt s_bg; static int s_bgOn;
+static void fxArtMake(const CtBattleHost* h) {
+  static int tiles = -1, pack = -1; int16_t sheet[256]; const int now = CtFxBgTiles(h, sheet), turn = CtArtPackSync(), fresh = now != tiles;
+  if (!fresh && turn == pack) return;
+  tiles = now; pack = turn; s_bgOn = 0;
+  const int S = 8 * (s_bg.n = CtArtPackScale());
+  for (int t = 0; t < 256; t++) {
+    const uint8_t* const px = sheet[t] < 0 ? NULL : CtTechArt(1, sheet[t]); int any = 0;
+    for (int b = 0; b < 16; b++) any |= h->fxBg3Chr[t * 16 + b];
+    if (fresh && any && counting()) s_tiles[sheet[t] < 0]++;
+    const uint8_t* const at = px ? px + (size_t)(t >> 4 & 1) * S * CT_FXART_ROW * s_bg.n + (t & 15) * S : NULL;
+    for (int y = 0; at && !any && y < S; y++) for (int x = 0; x < S; x++) any |= at[(size_t)y * CT_FXART_ROW * s_bg.n + x];
+    s_bg.tile[t] = any ? at : NULL;                       // (clear in both: nothing to draw)
+    s_bgOn |= s_bg.tile[t] != NULL;
+  }
+}
+static const CtBattleFxArt* s_fxArt;                       // this picture's, or NULL
+void fieldMapHdEffect(const CtBattleHost* h, int fx) {
+  const CtHdFrame* const hd = fx ? CtHdGet() : NULL;
+  s_fxArt = NULL;
+  if (hd && hd->source == CT_HD_PACK && CtTechArtHas(1)) { fxArtMake(h); if (s_bgOn) s_fxArt = &s_bg; }
+  const int probe = s_fxArt && hd->ref;
+  CtBattleFxArtRef(probe ? s_fxArt : NULL, probe ? hd->phaseX % s_bg.n : 0, probe ? hd->phaseY % s_bg.n : 0);
+}
+// The effect on a line of the picture, at row k of the pack's points from the i-th on (k < 0: the game's own art). `has`: takes the columns with art.
+static void fxDo(CtBattleFxLine* fx, uint8_t* rgb, const uint8_t* cov, int n, int i, int k, uint8_t* has) {
+  fx->art = s_fxArt; fx->artOn = s_fxArt && k >= 0; fx->artI = i; fx->artRow = k; fx->artAt = s_fxArt ? has : NULL;
+  CtBattleFxLineDo(fx, rgb, cov, n);
+}
 
 typedef struct Job {
   const CtFrameMap* map; const CtMapLayers* m; const CtFrameWindows* fw;   // (fw NULL: a fight, no window of the field's)
   const FieldMain* fm; const CtMapHdLine* line;
   const CtMapHdInks* inks;                // (NULL: point by point)
   int w, extra, fx;                       // (extra: 1 the lines above, 2 below; fx: a fight's effects on them)
+  int scenery;                            // (0: the pack has none for this map, and only the effect may have art)
 } Job;
 typedef struct RowBuf { uint8_t rgb[CT_MOT_W * 3], pre[CT_MOT_W * 3], sub[CT_MOT_W * 3], cov[CT_MOT_W], subCov[CT_MOT_W], a[CT_MOT_W], b[CT_MOT_W],
                         prio[CT_MOT_W], mot[CT_MOT_W]; } RowBuf;
@@ -188,35 +228,42 @@ static void drawField(const Job* j, CtMapHdPic* p) {
     edgeOf(j, &j->line[r], &e);
     CtBattleFxLine fx;                                         // (field_tall.c fieldTallRows)
     const int lit = j->fx && CtBattleFxBandLine(&fx, p->w, &g_frame.fight, &g_fightPic.host, g_bwX, (j->extra == 2 ? CAMH + r : r - p->rows) - j->fm->view.raise);
+    if (!j->scenery && !(lit && s_fxArt)) continue;            // (nothing of the pack's can be on it)
     if (fast) {
       const CtMapSub game = { 1, 0, 0, gameArt };
       for (int k = 0; k < n && (!k || any); k++) {
         const CtMapSub s = { n, 0, k, CtMapArtTile };
         uint8_t* const hi = p->hi + (size_t)(r * n + k) * p->w * n * 3, hiCov[CT_MOT_W * 4];
         drawLineHd(j, &s, r, &e, hi, lit ? hiCov : NULL, art);
-        if (lit) CtBattleFxLineDo(&fx, hi, hiCov, n);
-        if (!k) for (int x = 0; x < p->w; x++) any |= has[x] = art[x] == 1;
+        if (!k) for (int x = 0; x < p->w; x++) has[x] = art[x] == 1;
+        if (lit) fxDo(&fx, hi, hiCov, n, 0, k, k ? NULL : has);
+        any = any || memchr(has, 1, (size_t)p->w);
       }
-      if (any) { drawLineHd(j, &game, r, &e, lo, cov, art); if (lit) CtBattleFxLineDo(&fx, lo, cov, 1); }
+      if (any) { drawLineHd(j, &game, r, &e, lo, cov, art); if (lit) fxDo(&fx, lo, cov, 1, 0, -1, NULL); }
       continue;
     }
     for (int k = 0; k < n; k++)
       for (int i = 0; i < n; i++) {
         const CtMapSub s = { n, i, k, CtMapArtTile };
-        drawLine(j, &s, r, &e, rgb, cov, art); if (lit) CtBattleFxLineDo(&fx, rgb, cov, 1);
-        if (!i && !k) { for (int x = 0; x < p->w; x++) any |= has[x] = art[x] == 1; if (!any) { k = n; break; } }
+        drawLine(j, &s, r, &e, rgb, cov, art);
+        if (!i && !k) for (int x = 0; x < p->w; x++) has[x] = art[x] == 1;
+        if (lit) fxDo(&fx, rgb, cov, 1, i, k, i || k ? NULL : has);
+        if (!i && !k && !(any = memchr(has, 1, (size_t)p->w) != NULL)) { k = n; break; }
         put(p, r, i, k, rgb);
       }
-    if (any) { memset(art, 0, sizeof art); drawLine(j, NULL, r, &e, rgb, cov, art); if (lit) CtBattleFxLineDo(&fx, rgb, cov, 1); memcpy(lo, rgb, (size_t)p->w * 3); }
+    if (any) { memset(art, 0, sizeof art); drawLine(j, NULL, r, &e, rgb, cov, art); if (lit) fxDo(&fx, rgb, cov, 1, 0, -1, NULL); memcpy(lo, rgb, (size_t)p->w * 3); }
   }
 }
 
-static CtMapHd* begin(const CtFrameMap* map, CtMapHd* h) {
+static int s_scenery;                                      // the scale the frame's own map has art at (0: none)
+static CtMapHd* begin(const CtFrameMap* map, CtMapHd* h, int fx) {   // (fx: the effect over it may have art)
   static int init; if (!init) { init = 1; if (getenv("CT_ART_PACK")) atexit(report); }
   for (int i = 0; i < 3; i++) h->part[i].w = 0;
   if (!map->cells) return NULL;
   h->m = *map->cells;
-  h->n = CtHdGet() && CtHdGet()->ref ? 0 : CtMapArtFor(&h->m);
+  const int ref = CtHdGet() && CtHdGet()->ref;
+  s_scenery = ref ? 0 : CtMapArtFor(&h->m);
+  h->n = s_scenery ? s_scenery : fx && s_fxArt && !ref ? s_fxArt->n : 0;
   return h->n ? h : NULL;
 }
 static void census(const CtMapHdPic* p, const uint8_t* fb, const uint8_t* own) {
@@ -230,13 +277,13 @@ static void census(const CtMapHdPic* p, const uint8_t* fb, const uint8_t* own) {
 }
 
 void fieldMapHdFrame(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw) {
-  CtMapHd* const h = begin(map, &s_hd[g_motIdx]);
+  CtMapHd* const h = begin(map, &s_hd[g_motIdx], 0);
   const int w = fm->mot->w;
   if (!h || fm->view.arenaShift || w != map->cw || !CtMapHdRoom(&h->part[0], w, map->ch, h->n)) return;
   CtMapHdLine line[CAMH];
   for (int y = 0; y < map->ch; y++) line[y] = (CtMapHdLine){ map->camX + map->lineD[y][0], map->camY + y + map->lineD[y][1], y };
   CtMapHdInks inks;
-  const Job j = { map, &h->m, fw, fm, line, CtMapHdInksMake(&h->m, &inks) ? &inks : NULL, w, 0, 0 };
+  const Job j = { map, &h->m, fw, fm, line, CtMapHdInksMake(&h->m, &inks) ? &inks : NULL, w, 0, 0, 1 };
   const int lay = g_bgWinLayOn; g_bgWinLayOn = 0;              // (each line's layers are its own already)
   drawField(&j, &h->part[0]);
   g_bgWinLayOn = lay;
@@ -245,20 +292,21 @@ void fieldMapHdFrame(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows*
 }
 
 void fieldMapHdFight(FieldMain* fm, const CtFrameMap* map, int w, int x0, const int16_t* rowD, int step, int mosaic) {
-  CtMapHd* const h = begin(map, &s_hd[g_motIdx]);
+  CtMapHd* const h = begin(map, &s_hd[g_motIdx], 1);
   if (!h || mosaic || w > CT_MOT_W || !CtMapHdRoom(&h->part[0], w, CAMH, h->n)) return;
   CtMapHdPic* const p = &h->part[0]; const int up = fm->view.raise, n = h->n;   // (the effects stand on the SNES's lines, `up` higher)
   CtMapHdLine line[CAMH]; CtMapHdInks inks; int y, art = 0;
   for (y = 0; y < CAMH; y++) line[y] = (CtMapHdLine){ fm->view.camX - x0 + rowD[y * step], fm->view.camY + y + rowD[y * step + 1], y };
-  const Job j = { map, &h->m, NULL, fm, line, CtMapHdInksMake(&h->m, &inks) ? &inks : NULL, w, 0, 0 };
+  const Job j = { map, &h->m, NULL, fm, line, CtMapHdInksMake(&h->m, &inks) ? &inks : NULL, w, 0, 0, s_scenery };
   const int fx = map->cov && g_frame.fight.fx;
   const int count = fx && counting(); int points = 0;
   #pragma omp parallel for schedule(dynamic, 8) reduction(|: art) reduction(+: points)
   for (y = 0; y < CAMH; y++) {
     uint8_t* const has = p->has + (size_t)y * w; Edge e; int any = 0;
     edgeOf(&j, &line[y], &e);
-    CtBattleFxLine fxl;
-    const int lit = fx && CtBattleFxBandLine(&fxl, w, &g_frame.fight, &g_fightPic.host, x0, y - up);
+    CtBattleFxLine fxl[2];                                     // (the view's own columns, and the sides')
+    const int lit = fx ? CtBattleFxBothLine(&fxl[0], &fxl[1], w, &g_frame.fight, &g_fightPic.host, x0, y - up) : 0;
+    if (!j.scenery && !(lit && s_fxArt)) continue;
     for (int k = 0; k <= n && (!k || any); k++) {              // (the last: the game's art, one point)
       const int own = k < n, m = own ? n : 1; const CtMapSub s = { m, 0, own ? k : 0, own ? CtMapArtTile : gameArt };
       uint8_t* const to = own ? p->hi + (size_t)(y * n + k) * w * n * 3 : p->lo + (size_t)y * w * 3;
@@ -269,15 +317,16 @@ void fieldMapHdFight(FieldMain* fm, const CtFrameMap* map, int w, int x0, const 
         uint8_t rgb[CT_MOT_W * 3], c[CT_MOT_W]; const CtMapSub one = { m, i, s.j, s.tile };
         drawLine(&j, &one, y, &e, rgb, c, a); for (int x = 0; x < w; x++) { memcpy(to + (x * m + i) * 3, rgb + x * 3, 3); to4[x * m + i] = c[x]; }
       }
-      if (!k) { for (int x = 0; x < w; x++) any |= has[x] = a[x] == 1; if (!any) break; }
+      if (!k) { for (int x = 0; x < w; x++) any |= has[x] = a[x] == 1; if (!any && !(lit && s_fxArt)) break; }
       uint8_t was[CT_MOT_W * 4 * 3]; const int look = count && lit && own; const size_t row = (size_t)w * m;
       if (look) memcpy(was, to, row * 3);
-      if (lit) CtBattleFxLineDo(&fxl, to, to4, m);
+      for (int i = 0; i < 2; i++) if (lit >> i & 1) fxDo(&fxl[i], to, to4, m, 0, own ? k : -1, k ? NULL : has);
+      if (!k && !any && !(any = memchr(has, 1, (size_t)w) != NULL)) break;
       if (look) for (size_t x = 0; x < row; x++) points += memcmp(was + x * 3, to + x * 3, 3) != 0;
     }
     art |= any;
   }
-  if (!art) return;
+  if (!art && !(s_fxArt && CtBattleFxOnSprites(&g_frame.fight))) return;
   if (points) { s_fxFrames++; s_fxPts += points; }
   census(p, w > CAMW ? g_bwFb : fm->fb, w > CAMW ? NULL : fm->mot->own);
   fm->mot->map = h;
@@ -290,8 +339,32 @@ void fieldMapHdFront(FieldMain* fm, const uint8_t* before, const uint8_t* fb, co
   for (int y = 0; y + fm->view.raise < CAMH; y++)
     for (int x = 0; x < CAMW; x++) {
       const size_t i = (size_t)y * CAMW + x, q = (size_t)(y + fm->view.raise) * p->w + x0 + x;
-      if (p->has[q] && objPal[i] == 0xFF && memcmp(before + i * 3, fb + i * 3, 3)) p->has[q] = 2;
+      if (p->has[q] && objPal[i] == 0xFF && (memcmp(before + i * 3, fb + i * 3, 3) || (s_fxArt && CtBattleFxInFront(x, y)))) p->has[q] = 2;
     }
+}
+void fieldMapHdSprites(FieldMain* fm, const uint8_t* bare, const uint8_t* before, const uint8_t* fb, const uint8_t* objPal, const uint8_t* objPrio, const uint8_t* cov) {
+  CtMapHd* const h = fm->mot->map; int y; long on = 0;
+  if (!h || !h->part[0].w || !s_fxArt) return;
+  CtMapHdPic* const p = &h->part[0]; const int n = p->n, x0 = p->w > CAMW ? g_bwX : 0, up = fm->view.raise;
+  #pragma omp parallel for schedule(dynamic, 8) reduction(+: on)
+  for (y = 0; y < CAMH - up; y++) {
+    const uint8_t* const pal = objPal + (size_t)y * CAMW; const size_t row = (size_t)y * CAMW * 3; CtBattleFxLine c;
+    if (!memcmp(bare + row, before + row, (size_t)CAMW * 3) || !CtBattleFxViewLine(&c, &g_frame.fight, &g_fightPic.host, y)) continue;
+    c.art = s_fxArt;
+    for (int x = 0; x < CAMW; x++) {
+      const size_t i = (size_t)y * CAMW + x, at = (size_t)(y + up) * p->w, q = at + x0 + x;
+      if (pal[x] == 0xFF && !memcmp(bare + i * 3, before + i * 3, 3)) continue;   // (one with no palette of its own is told by its colour)
+      for (c.artRow = 0; c.artRow < n; c.artRow++)
+        if (!CtBattleFxSpritePoints(&c, x, cov[i], before + i * 3, objPrio[i] & 3, pal[x], p->hi + ((at * n + (size_t)c.artRow * p->w) + x0 + x) * n * 3)) break;
+      if (c.artRow) { p->has[q] = 2; memcpy(p->lo + q * 3, fb + i * 3, 3); on++; }
+    }
+  }
+  s_onSpr += on;
+}
+
+void fieldMapHdBlank(FieldMain* fm, int from) {
+  CtMapHd* const h = fm->mot->map;
+  if (h && h->part[0].w) memset(h->part[0].has + (size_t)from * h->part[0].w, 0, (size_t)(CAMH - from) * h->part[0].w);
 }
 
 void fieldMapHdExtra(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, int side, int w, int rows, int x, int y) {
@@ -300,7 +373,7 @@ void fieldMapHdExtra(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows*
   CtMapHdLine line[CAMH];
   for (int r = 0; r < rows; r++) line[r] = (CtMapHdLine){ x, y + r, side ? CAMH - 1 : 0 };
   CtMapHdInks inks;
-  const Job j = { map, &h->m, fm->fight.phase ? NULL : fw, fm, line, CtMapHdInksMake(&h->m, &inks) ? &inks : NULL, w, 1 + side, fm->fight.phase && map->cov && w == g_bwW };
+  const Job j = { map, &h->m, fm->fight.phase ? NULL : fw, fm, line, CtMapHdInksMake(&h->m, &inks) ? &inks : NULL, w, 1 + side, fm->fight.phase && map->cov && w == g_bwW, s_scenery };
   const int lay = g_bgWinLayOn; g_bgWinLayOn = 0;
   drawField(&j, &h->part[1 + side]);
   g_bgWinLayOn = lay;

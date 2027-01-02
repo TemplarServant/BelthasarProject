@@ -928,13 +928,31 @@ void CtBattleFxLayerComposeWide(uint8_t* fb, int W, int H, const uint8_t* cov, c
 // with its arena layer in `cov`: what the line does to a column is worked out once for all of them. A line takes nothing of
 // another's, on any core.
 enum { CT_BATTLE_FX_W = 544 };                     // (motion.h CT_MOT_W, the widest picture)
-typedef struct CtBattleFxAct { int8_t mul; uint8_t keep, mark, off; int16_t add[3]; uint32_t math; } CtBattleFxAct;
+typedef struct CtBattleFxAct { int8_t mul; uint8_t keep, mark, off; int16_t add[3]; uint8_t art; uint32_t math; } CtBattleFxAct;   // (art: CtBattleFxArt's)
+// BG3's tiles in an art pack's drawing (a mod: field_maphd.c): each one's colour numbers, 0-3, n x n points to a pixel, CT_FXART_ROW * n a row;
+// NULL: the game's tile. The windows, the scroll, the palette and the math stay the line's.
+enum { CT_FXART_ROW = 128 };
+typedef struct CtBattleFxArt { const uint8_t* tile[256]; int n; } CtBattleFxArt;
 typedef struct CtBattleFxLine {
   const CtBattleHost* h; const CtFrameFightRegs* R;
   int W, x0, wide, line, subRest, subObj, subArena, subMore, arenaWin, oneWin, ly, once, marks;
   int pic, whole, top, page0, row;   // BG3 a picture of the screen (battle_fxpic.h)
+  const CtBattleFxArt* art;          // (whoever asked for the line sets these, before each CtBattleFxLineDo)
+  int artOn, artI, artRow;           // the points drawn are the art's: the first of a pixel's, and their row (0: the game's picture)
+  int part;                          // which columns are drawn: 0 all, 1 the view's 256, 2 the others
+  uint8_t* artAt;                    // takes a 1 at the columns whose tile has art (NULL: nobody asks)
   uint8_t have[4][CT_BATTLE_FX_W]; CtBattleFxAct act[4][CT_BATTLE_FX_W];
 } CtBattleFxLine;
+void CtBattleFxArtRef(const CtBattleFxArt* art, int i, int j);   // the probe: the game's own pictures with that point of the art's (NULL: off)
+// ...the view's own line `line` (0: nobody's), and a sprite's pixel on it at column x: of the colour `sprite` as it was drawn, OBJ priority `prio` and
+// palette `pal` (0xFF: none of its own), over an arena pixel of layers `cov`. `rgb`: what the line makes of the
+// arena there at the n points of the art's row (c->artRow), and then what it shows with the sprite. 0: no art there.
+int CtBattleFxOnSprites(const CtFrameFight* F);   // (1: BG3 may be on the sprites alone, and on nothing of the arena)
+int CtBattleFxViewLine(CtBattleFxLine* c, const CtFrameFight* F, const CtBattleHost* h, int line);
+int CtBattleFxSpritePoints(const CtBattleFxLine* c, int x, int cov, const uint8_t sprite[3], int prio, int pal, uint8_t* rgb);
+// ...the line of a picture the view stands in at x0, for what shows both: the view's part under the view's registers, and the sides' under theirs.
+// Returns which of the two have anything (1 `view`, 2 `sides`).
+int CtBattleFxBothLine(CtBattleFxLine* view, CtBattleFxLine* sides, int W, const CtFrameFight* F, const CtBattleHost* h, int x0, int line);
 int CtBattleFxWideLine(CtBattleFxLine* c, int W, const CtFrameFight* F, const CtBattleHost* h, int x0, int line);
 void CtBattleFxLineDo(CtBattleFxLine* c, uint8_t* rgb, const uint8_t* cov, int n);
 // ...the arena's line `line`, on the screen or past it (< 0 above, >= 224 below; a mod: field_tall.c fieldTallRows, and a held
@@ -943,6 +961,7 @@ int CtBattleFxBandLine(CtBattleFxLine* c, int W, const CtFrameFight* F, const Ct
 // ...and after the sprites: BG3's front pixels come back from `atCompose` (the fb as the compositor left it), and those
 // whose colour math adds the sub screen (the main screen less BG3) are finished against the pixel now under them, those
 // whose sub screen is the sprites alone against the sprite drawn there (`objPal` != FF; NULL = none) or the fixed colour.
+int CtBattleFxInFront(int x, int y);          // BG3 stands in front of the sprites at this pixel (the last compose)
 extern uint8_t gBattleFxArenaOff[256 * 256];   // 1 = BG1 and BG2 are windowed off the main screen at this pixel (the last compose)
 void CtBattleFxFrontApply(uint8_t* fb, int W, int H, const uint8_t* atCompose, const uint8_t* cov, const uint8_t* objPal);
 void CtBattleFxLayerAlone(int layer, const uint8_t* rgbf);   // BG1's / BG2's own picture under the view (NULL: none)

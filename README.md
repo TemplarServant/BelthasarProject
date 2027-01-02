@@ -93,7 +93,7 @@ own Steam copy: no Steam data is in this repository or a release, only these pic
 ### Art packs
 
 A pack is a folder of PNG pictures shown in place of the game's own art, at up to four times the original resolution:
-the characters and enemies, on the field and in fights, the scenery they stand in, and the sprites of the techs. It can hold songs and sound effects too, WAV files
+the characters and enemies, on the field and in fights, the scenery they stand in, and the sprites and backgrounds of the techs. It can hold songs and sound effects too, WAV files
 played in place of the game's own, and texts: the dialogue, the names, and the words of the menus, the fights and the overworld.
 
 | | |

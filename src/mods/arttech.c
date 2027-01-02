@@ -102,6 +102,12 @@ static const struct { const char* title, * one; int first, count, name, ways, si
 static const int USE_NAMES[KINDS] = { CT_LIST_TECHS, CT_LIST_ITEMS, CT_LIST_ITEMS, CT_LIST_ENEMIES, CT_LIST_ENEMIES };
 static struct { uint8_t tech[256][32], blow[2][32]; } s_by;  // the enemies (a bit each) whose script starts a tech, or one of its two attacks
 
+// A kind with a record of seven bytes ends it with a background program (0xFF: none), whose layout row names the sheets of its background. Four
+// more run as a boss falls (CD/0E05, CD/0D77).
+enum { PROGRAM = 6, BG_LOADED = 8, NO_PROGRAM = 0xFF };
+static const uint8_t ENDS[] = { 0x38, 0x40, 0x84, 0x87 };
+static struct { uint8_t known, ok, drawn[BG_LOADED]; int first, palette; } s_prog[256];
+
 static int dataByte(long at) { return CtRomViewHas(at) ? CtRomByte(NULL, 0, at) : -1; }
 static long dataWord(long at) { const int lo = dataByte(at), hi = dataByte(at + 1); return lo < 0 || hi < 0 ? -1 : lo | hi << 8; }
 // The sheets entry i loads in one of its ways, and where its records of colours begin in bank CD; 0: the row is empty, or not in the data.
@@ -114,6 +120,25 @@ static int useOf(int kind, int i, int way, uint8_t sheet[LOADED], long* pal) {
   for (int k = 0; k < LOADED; k++) sheet[k] = (uint8_t)(k < 4 ? a[0] + k : a[1] + k - 4);
   *pal = dataWord(USE[kind].pal + a[3] * 2);
   return 1;
+}
+static int programKnow(int p) {                            // 1: it has a background
+  if (p < 0 || p == NO_PROGRAM) return 0;
+  if (!s_prog[p].known) { s_prog[p].known = 1; s_prog[p].ok = (uint8_t)CtFxBgProgram(p, &s_prog[p].first, s_prog[p].drawn, &s_prog[p].palette); }
+  return s_prog[p].ok;
+}
+// The background program of entry i, or -1.
+static int programOf(int kind, int i) {
+  uint8_t s[LOADED]; long pal;
+  const int p = USE[kind].size > PROGRAM && useOf(kind, i, 0, s, &pal) ? dataByte(USE[kind].at + i * 7L + PROGRAM) : -1;
+  return programKnow(p) ? p : -1;
+}
+static int programDraws(int p, int sheet) {
+  const int k = p < 0 ? -1 : sheet - s_prog[p].first;
+  return k >= 0 && k < BG_LOADED && s_prog[p].drawn[k];
+}
+static int endDraws(int sheet) {
+  for (size_t e = 0; e < sizeof ENDS; e++) if (programKnow(ENDS[e]) && programDraws(ENDS[e], sheet)) return ENDS[e];
+  return -1;
 }
 // The enemies' scripts (CC/8B08; battle_ai.c): two blocks of sections, each with conditions of four bytes up to FE, then actions.
 static void scriptsRead(void) {
@@ -138,10 +163,14 @@ static void scriptsRead(void) {
   }
 }
 static int byHas(const uint8_t by[32], int e) { return by[e >> 3] >> (e & 7) & 1; }
-static void usedKnow(uint8_t used[SHEETS]) {
+static void usedKnow(int bg, uint8_t used[SHEETS]) {       // (of a background: those its picture has tiles of)
   uint8_t s[LOADED]; long pal;
   memset(used, 0, SHEETS);
-  for (int kind = 0; kind < KINDS; kind++)
+  for (int i = 0; bg && i < CT_FX_BG_SHEETS; i++) {
+    used[i] = endDraws(i) >= 0;
+    for (int kind = 0; kind < KINDS; kind++) for (int e = USE[kind].first; !used[i] && e < USE[kind].count; e++) used[i] = (uint8_t)programDraws(programOf(kind, e), i);
+  }
+  for (int kind = 0; !bg && kind < KINDS; kind++)
     for (int i = USE[kind].first; i < USE[kind].count; i++)
       for (int w = 0; w < USE[kind].ways; w++)
         if (useOf(kind, i, w, s, &pal)) for (int k = 0; k < LOADED; k++) used[s[k]] = 1;
@@ -173,6 +202,18 @@ static void sheetColours(int sheet, uint8_t rgb[48]) {
   for (int c = 0; c < 16; c++) {
     const long v = !c ? 0 : got[c] >= 0 ? got[c] : got[c + 16];
     for (int z = 0; z < 3; z++) { const int b = (int)(v >> (z * 5)) & 31; rgb[c * 3 + z] = (uint8_t)(v < 0 ? c * 17 : b << 3 | b >> 2); }
+  }
+}
+// A background's three colours: the first user's own (D1:6002).
+static void bgColours(int sheet, uint8_t rgb[48]) {
+  int p = -1;
+  for (int kind = 0; kind < KINDS && p < 0; kind++)
+    for (int i = USE[kind].first; i < USE[kind].count && p < 0; i++) { p = programOf(kind, i); if (!programDraws(p, sheet)) p = -1; }
+  if (p < 0) p = endDraws(sheet);
+  memset(rgb, 0, 48);
+  for (int c = 1; c < 4; c++) {
+    const long v = p < 0 || s_prog[p].palette == 0xFF ? -1 : dataWord(ROM_FX_PAL_TBL + s_prog[p].palette * 8L + (c - 1) * 2);
+    for (int z = 0; z < 3; z++) { const int b = (int)(v >> (z * 5)) & 31; rgb[c * 3 + z] = (uint8_t)(v < 0 ? c * 85 : b << 3 | b >> 2); }
   }
 }
 
@@ -216,6 +257,19 @@ static void sheetOut(FILE* f, int sheet) {                 // who loads it, a li
   }
   if (!all) fputs("    no use found\n", f);
 }
+static void bgOut(FILE* f, int sheet) {                    // ...of a background's
+  fprintf(f, "bg/%03d\n", sheet);
+  for (int kind = 0; kind < KINDS; kind++) {
+    int n = 0;
+    for (int i = USE[kind].first; i < USE[kind].count; i++) {
+      if (!programDraws(programOf(kind, i), sheet)) continue;
+      if (n++) fputs(", ", f); else fprintf(f, "    %s: ", USE[kind].one);
+      entryOut(f, kind, i);
+    }
+    if (n) fputc('\n', f);
+  }
+  if (endDraws(sheet) >= 0) fputs("    the fall of a boss\n", f);
+}
 static void kindOut(FILE* f, int kind) {                   // what each of its entries loads
   fprintf(f, "\n%s\n", USE[kind].title);
   for (int i = USE[kind].first; i < USE[kind].count; i++) {
@@ -225,11 +279,13 @@ static void kindOut(FILE* f, int kind) {                   // what each of its e
       if (!n++) { entryOut(f, kind, i); if (kind == ENEMY_TECHS) byOut(f, s_by.tech[i]); fputs(":", f); memcpy(was, s, LOADED); } else fputs(";", f);
       fprintf(f, " %s%03d %03d %03d %03d, %03d %03d", USE[kind].way[w], s[0], s[1], s[2], s[3], s[4], s[5]);
     }
+    const int p = n ? programOf(kind, i) : -1;
+    for (int k = 0, m = 0; p >= 0 && k < BG_LOADED; k++) if (s_prog[p].drawn[k]) { if (!m++) fputs(" + bg", f); fprintf(f, " %03d", s_prog[p].first + k); }
     if (n) fputc('\n', f);
   }
 }
-static int writeList(const char* folder, const uint8_t used[SHEETS]) {
-  char path[CT_ART_PATH];
+static int writeList(const char* folder) {
+  char path[CT_ART_PATH]; uint8_t used[SHEETS];
   snprintf(path, sizeof path, "%.1000s/tech/list.txt", folder);
   if (ctArtPathIs(path, 0)) return 1;
   FILE* f = ctArtNew(path);
@@ -237,34 +293,38 @@ static int writeList(const char* folder, const uint8_t used[SHEETS]) {
   fputs("The sheets of sprites the techs, the items and the attacks of the fights load: four in a row, then two. A sheet serves all that load it, and\n"
         "what you draw in it is shown in all of them. Loading it is not using all its tiles: many load four and draw a few. A tech's number is its\n"
         "entry in texts/techs.txt, an item's or a weapon's in texts/items.txt, an enemy's in texts/enemies.txt. The game does not read this file.\n\nSHEETS\n", f);
+  usedKnow(0, used);
   for (int s = 0; s < SHEETS; s++) if (used[s]) sheetOut(f, s);
+  fputs("\nBACKGROUNDS\nThe sheets of bg/, each with what has tiles of it in its picture. An entry below has them after \"+ bg\".\n\n", f);
+  usedKnow(1, used);
+  for (int s = 0; s < SHEETS; s++) if (used[s]) bgOut(f, s);
   for (int kind = 0; kind < KINDS; kind++) kindOut(f, kind);
   return fileDone(f, !ferror(f), path);
 }
-static int writeSheet(const char* path, int sheet, int scale, const uint8_t* px) {
+static int writeSheet(const char* path, int bg, int sheet, int scale, const uint8_t* px) {
   const int w = CT_FX_SHEET_W * scale, h = CT_FX_SHEET_H * scale; uint8_t rgb[48], * big = (uint8_t*)malloc((size_t)w * h);
   if (!big) return 0;
-  sheetColours(sheet, rgb);
+  if (bg) bgColours(sheet, rgb); else sheetColours(sheet, rgb);
   for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) big[(size_t)y * w + x] = px[y / scale * CT_FX_SHEET_W + x / scale];
   FILE* f = ctArtNew(path);
   const int ok = fileDone(f, f && CtPngWrite(f, w, h, big, rgb), path);
   free(big);
   return ok;
 }
-int CtTechArtExport(const char* folder, int lo, int hi, int scale, int* kept) {
+int CtTechArtExport(const char* folder, int bg, int lo, int hi, int scale, int* kept) {
   static uint8_t px[CT_FX_SHEET_W * CT_FX_SHEET_H]; uint8_t used[SHEETS]; char path[CT_ART_PATH]; int n = 0; CtAssets a;
   *kept = 0;
   if (!CtMapArtData(&a)) return -1;
   int ok = CtBattleUseEmptyRom() && (scale = ctArtIni(folder, scale)) != 0;
-  usedKnow(used); scriptsRead();
-  snprintf(path, sizeof path, "%.1000s/tech/obj", folder);
+  usedKnow(bg, used); scriptsRead();
+  snprintf(path, sizeof path, "%.1000s/tech/%s", folder, KIND[bg]);
   if (ok && !(ok = ctArtFolderMake(path))) fprintf(stderr, "art pack: cannot write %s\n", path);
-  if (ok && !(ok = writeList(folder, used))) fprintf(stderr, "art pack: cannot write %.1000s/tech/list.txt\n", folder);
+  if (ok && !(ok = writeList(folder))) fprintf(stderr, "art pack: cannot write %.1000s/tech/list.txt\n", folder);
   for (int s = lo; ok && s <= hi && s < SHEETS; s++) {
-    if (!used[s] || !CtFxSheetPixels(0, s, px)) continue;
-    snprintf(path, sizeof path, "%.1000s/tech/obj/%03d.png", folder, s);
+    if (!used[s] || !CtFxSheetPixels(bg, s, px)) continue;
+    snprintf(path, sizeof path, "%.1000s/tech/%s/%03d.png", folder, KIND[bg], s);
     if (ctArtPathIs(path, 0)) { ++*kept; continue; }       // (it may be someone's work)
-    if (!(ok = writeSheet(path, s, scale, px))) fprintf(stderr, "art pack: cannot write %s\n", path);
+    if (!(ok = writeSheet(path, bg, s, scale, px))) fprintf(stderr, "art pack: cannot write %s\n", path);
     n += ok;
   }
   CtMapArtDataDone(&a);
@@ -272,7 +332,7 @@ int CtTechArtExport(const char* folder, int lo, int hi, int scale, int* kept) {
 }
 
 // ---- The check ----
-static struct { int odd; char oddOne[96]; uint8_t there[SHEETS], used[SHEETS]; } s_check;
+static struct { int odd; char oddOne[96]; int bg; uint8_t there[2][SHEETS], used[2][SHEETS]; } s_check;   // (bg: the kind being read)
 static int isPng(const char* s) {
   const size_t n = strlen(s);
   return n >= 4 && s[n - 4] == '.' && (s[n - 3] | 32) == 'p' && (s[n - 2] | 32) == 'n' && (s[n - 1] | 32) == 'g';
@@ -284,27 +344,29 @@ static void checkTop(void* to, const char* s) {            // an entry of tech/ 
   snprintf(path, sizeof path, "%.900s/tech/%.120s", (const char*)to, s);
   if (ctArtPathIs(path, 1) ? strcmp(s, KIND[0]) && strcmp(s, KIND[1]) : isPng(s)) checkOdd("tech/", s);
 }
-static void checkSheet(void* to, const char* s) {          // an entry of tech/obj/
-  int id = 0; char path[CT_ART_PATH];
+static void checkSheet(void* to, const char* s) {          // an entry of tech/obj/ or tech/bg/
+  int id = 0; const int bg = s_check.bg; char path[CT_ART_PATH], in[16];
   if (s[0] == '.' || !isPng(s)) return;
   for (int i = 0; i < 3; i++) id = s[i] < '0' || s[i] > '9' ? -100000 : id * 10 + s[i] - '0';
-  snprintf(path, sizeof path, "%.1000s/tech/obj/%03d.png", (const char*)to, id < 0 ? 0 : id);
-  if (id < 0 || id >= SHEETS || strlen(s) != 7 || !s_check.used[id] || !ctArtPathIs(path, 0)) checkOdd("tech/obj/", s);
-  else s_check.there[id] = 1;
+  snprintf(path, sizeof path, "%.1000s/tech/%s/%03d.png", (const char*)to, KIND[bg], id < 0 ? 0 : id);
+  snprintf(in, sizeof in, "tech/%s/", KIND[bg]);
+  if (id < 0 || id >= SHEETS || strlen(s) != 7 || !s_check.used[bg][id] || !ctArtPathIs(path, 0)) checkOdd(in, s);
+  else s_check.there[bg][id] = 1;
 }
 int CtTechArtCheck(const char* folder) {
   char path[CT_ART_PATH]; CtAssets a; const int scale = ctArtScaleOf(folder);
   if (!scale || !CtMapArtData(&a)) return -1;
   memset(&s_check, 0, sizeof s_check);
-  usedKnow(s_check.used);
+  if (!CtBattleUseEmptyRom()) { CtMapArtDataDone(&a); return -1; }
+  for (int b = 0; b < 2; b++) usedKnow(b, s_check.used[b]);
   CtMapArtDataDone(&a);
   snprintf(path, sizeof path, "%.1000s/tech", folder); ctArtFolderEach(path, checkTop, (void*)folder);
-  snprintf(path, sizeof path, "%.1000s/tech/obj", folder); ctArtFolderEach(path, checkSheet, (void*)folder);
+  for (int b = 0; b < 2; b++) { s_check.bg = b; snprintf(path, sizeof path, "%.1000s/tech/%s", folder, KIND[b]); ctArtFolderEach(path, checkSheet, (void*)folder); }
   techOpen(folder, scale);
-  for (int i = 0; i < SHEETS; i++) if (s_check.there[i]) sheetRead(folder, 0, i);
+  for (int b = 0; b < 2; b++) for (int i = 0; i < SHEETS; i++) if (s_check.there[b][i]) sheetRead(folder, b, i);
   const int bad = s_tech.refused + s_check.odd;
   printf("art pack: %s: effects: %d sheets good, %d refused\n", folder, s_tech.good, s_tech.refused);
-  if (s_check.odd) printf("art pack: %d of tech/ the game never looks for (a sheet of sprites is obj/, three digits and .png: tech/list.txt has them all). The first: %s\n", s_check.odd, s_check.oddOne);
+  if (s_check.odd) printf("art pack: %d of tech/ the game never looks for (a sheet is obj/ or bg/, three digits and .png: tech/list.txt has them all). The first: %s\n", s_check.odd, s_check.oddOne);
   techDrop(); s_tech.turn = -1;
   return bad;
 }

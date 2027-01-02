@@ -268,7 +268,7 @@ A pack replaces their pictures (`tech/obj/`, with a list of which tech uses whic
 
 ### What runs a tech's big background effect, with its beams, circles and light?
 
-In code only: change the program `battleFxArmSlots` starts, or an instruction in `battleFleeProgOp` (they are named in `src/core/battle/fx_ops.h`).
+A pack replaces the pictures a background is built from (`tech/bg/`, [ART_PACKS.md](ART_PACKS.md)). What it does with them is code: change the program `battleFxArmSlots` starts, or an instruction in `battleFleeProgOp` (they are named in `src/core/battle/fx_ops.h`).
 
 - The values: [`ROM_FX_PROGRAM_TBL`](../src/core/battle/battle_internal.h), [`ROM_FX_PROGRAM_PTR`](../src/core/battle/battle_internal.h)
 - Decided by: [`battleFxArmSlots`](../src/core/battle/battle_effects.c), [`battleFleeProgSlotRun`](../src/core/battle/battle_exit.c), [`battleFleeProgOp`](../src/core/battle/battle_fx_ops.c)
