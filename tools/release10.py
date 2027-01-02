@@ -265,6 +265,7 @@ def verdict(road, want, got, stayed):
 
 
 def check_one(prog, e, known):
+    """(its line, the bytes that differ, whether this build does as 1.0.0 did or better)."""
     path = os.path.join(ROOT, e['path'])
     js, mem = answer_of(path)
     with open(js, encoding='utf-8') as f:
@@ -274,15 +275,16 @@ def check_one(prog, e, known):
     try:
         got = opened(prog, path, a['then'], a['frames'], a['f9'])
     except RuntimeError as why:
-        return '%s (1.0.0 opened it)' % str(why).strip(), []
-    words, named = [], []
+        return '%s (1.0.0 opened it)' % str(why).strip(), [], False
+    words, named, good = [], [], True
     for k, (road, want) in enumerate(a['roads'].items()):
         v = verdict(road, want, got[road][0], a['stayed'])
         words.append('%s: %s' % (road, v))
         if 'DIFFERENT' in v:
+            good = False
             old, new = m[k * 0x20000:(k + 1) * 0x20000], got[road][1]
             named += ['%s $%05X %02X -> %02X %s' % (road, i, old[i], new[i], ' '.join(known.get(i, ()))) for i in range(0x20000) if old[i] != new[i]][:12]
-    return '%s (%d frames)' % ('; '.join(words), a['frames']), named
+    return '%s (%d frames)' % ('; '.join(words), a['frames']), named, good
 
 
 def check(todo, exe):
@@ -292,11 +294,11 @@ def check(todo, exe):
     if lack:
         raise SystemExit('release10: not made here: %s (python tools/release10.py make)' % ', '.join(lack))
     with cf.ThreadPoolExecutor(4) as ex:
-        for e, (line, named) in zip(todo, ex.map(lambda e: check_one(prog, e, known), todo)):
+        for e, (line, named, good) in zip(todo, ex.map(lambda e: check_one(prog, e, known), todo)):
             print('release10: %-16s %s' % (name_of(e), line))
             for n in named:
                 print('    ' + n)
-            bad += 'DIFFERENT' in line or 'not opened' in line
+            bad += not good
     return 1 if bad else 0
 
 

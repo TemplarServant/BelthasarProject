@@ -16,7 +16,8 @@ function this cannot read (`unread`) whose text changed. No compiler, no game. I
     views-same: <n> declaration(s): <s> the same, <d> differ
 
 and exits 1 when something differs, is unread, or is gone without being a one-line function of its file (those are read
-where they were called). src/tables is compared as text. --list names the functions the views changed; --show prints one's two readings.
+where they were called). A variable of a file's own level is compared in its file, or where it went; src/tables as text.
+--list names the functions the views changed; --show prints one's two readings.
 
 tests/test_views_same.py holds what it must not let through: a wrong offset, swapped halves, a lost mask, a moved line.
 
@@ -488,6 +489,40 @@ def show(lines, pad='  '):
     return out
 
 
+def variables(tree, f, toks):
+    """{name: its declaration in one way} of the variables a declaration makes; None when it makes none this reads."""
+    names = tree.own[f]
+    try:
+        made = Parser(expand(toks, names) + [('op', ';')], names).declaration()
+        said = Reader(names, {}).lines(made)
+    except Unread:
+        return None
+    return None if not made or any('extern' in s[1] for s in made) else {s[3]: line for s, line in zip(made, said)}
+
+
+def held(tree):
+    """{(file, name): its declarations} of every variable of a file's own level."""
+    out = {}
+    for f in tree.pieces:
+        for p in tree.pieces[f]:
+            if p[0] == 'data' and not f.startswith(VIEWS):
+                for name, line in (variables(tree, f, p[1]) or {}).items():
+                    out.setdefault((f, name), []).append(line)
+    return out
+
+
+def moved_variables(x, y):
+    """What is left of two held() without what is the same: in its own file, or gone from one file and new in another."""
+    x, y = ({k: v for k, v in a.items() if b.get(k) != v} for a, b in ((x, y), (y, x)))
+    gone, new = [k for k in x if k not in y], [k for k in y if k not in x]
+    for k in gone:
+        to = next((q for q in new if q[1] == k[1] and y[q] == x[k]), None)
+        if to:
+            new.remove(to)
+            del x[k], y[to]
+    return [{(f, line) for (f, _), lines in d.items() for line in lines} for d in (x, y)]
+
+
 def declared(tree, f, toks):
     """A declaration in one way; its text when it is none this reads (a prototype, a struct)."""
     names = tree.own[f]
@@ -549,10 +584,14 @@ def compare(old, new, show_fn=None):
             n['new'] += 1
             out.append('  new %s: %s' % (name, f))
     data = lambda t: {(f if k == 'if' else '', x) for f in t.pieces if not f.startswith(VIEWS) for k, *r in t.pieces[f] if k in ('data', 'if')
-                      for x in [declared(t, f, r[0]) if k == 'data' else r[0]]} | {(f, x) for f, x in t.raw.items()}
+                      if k == 'if' or variables(t, f, r[0]) is None for x in [declared(t, f, r[0]) if k == 'data' else r[0]]} | {(f, x) for f, x in t.raw.items()}
     x, y = data(a), data(b)
-    n['decls'], n['decls_same'], n['decls_differ'] = len(x | y), len(x & y), len(x ^ y)
-    for s, d in (('-', x - y), ('+', y - x)):
+    hx, hy = held(a), held(b)
+    less, more = moved_variables(hx, hy)
+    n['decls_differ'] = len(x ^ y) + len(less) + len(more)
+    n['decls_same'] = len(x & y) + sum(map(len, hx.values())) - len(less)
+    n['decls'] = n['decls_same'] + n['decls_differ']
+    for s, d in (('-', (x - y) | less), ('+', (y - x) | more)):
         out += ['  DECLARATION %s %s %s' % (s, f, t[:200]) for f, t in sorted(d)]
     return n, out, viewed
 

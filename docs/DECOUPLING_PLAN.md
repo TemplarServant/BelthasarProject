@@ -96,7 +96,8 @@
 > the ROM only zeroes there: `$01E4`, `$0132`, and the pairs `$0183`, `$0187` and `$018B`.
 > **The state by name (2027-01-02).** The count above does not see a byte named by its neighbour (`BR_HP_CUR + 1`), nor the
 > low page and a record's fields by number (`sheet[0x29]`). `layer_check.py` counts both now, a file at a time, down only:
-> 4,140 and 2,758 that day, 4,113 and 2,712 once the names below were in. What takes them away is a view (`src/core/state/`): a struct over the bytes, reached through one function,
+> 4,140 and 2,758 that day, 4,113 and 2,712 once the names below were in.
+> A neighbour in the second bank (`B7_IMAGE(B7_X) + 1`) has a count of its own since the wave's review, 54. What takes them away is a view (`src/core/state/`): a struct over the bytes, reached through one function,
 > so that the storage behind it can move. The character's sheet is the first, used by the equipment and the tech screens.
 > `tools/views_same.py <base>` proves such a step: the same bytes, function by function, from the sources.
 > **The names again (2027-01-02, V2, V3, A1, A2).** Raw offsets 822 -> 77. The room, the host, the menus, the data, the sound, the worlds

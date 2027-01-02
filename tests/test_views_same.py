@@ -120,6 +120,24 @@ class ViewsSame(unittest.TestCase):
         unknown = "#define MANY(...) g(__VA_ARGS__%s)\n"
         self.assertEqual(judge("MANY(c);", "MANY(c);", None, unknown % "", unknown % " + 1")[0], "differ")
 
+    def test_a_file_has_its_own_variables(self):
+        on, tab = "static int s_on = %d;\n", "static const uint8_t T[2] = { %d, 3 };\n"
+        use = "int %s(void) { return 0; }\n"
+
+        def judged(before, after):
+            trees = [dict(HEADS, **RAM, **{"src/%s.c" % f: t + use % f for f, t in zip("abc", files)}) for files in (before, after)]
+            return "differ" if views_same.compare(*trees)[0]["decls_differ"] else "same"
+        for before, after in [((on % 0, on % 1), (on % 1, on % 0)),                                   # two files swap what theirs starts with
+                              ((on % 0, on % 1, on % 1), (on % 0, on % 0, on % 1)),                   # one takes what another has
+                              ((tab % 1, tab % 2), (tab % 2, tab % 1)),
+                              ((on % 0, ""), ("", on % 1)),                                           # one that moves and changes
+                              ((on % 0, on % 0), (on % 0, ""))]:                                      # one of two lost
+            self.assertEqual(judged(before, after), "differ")
+        for before, after in [((on % 0, on % 1), (on % 0, on % 1)), ((on % 0, tab % 1), (tab % 1, on % 0)),
+                              ((on % 0 + tab % 1, ""), (tab % 1 + on % 0, "")),
+                              (("extern int g;\n", "extern int g;\n"), ("", "extern int g;\n"))]:    # a second naming of another file's
+            self.assertEqual(judged(before, after), "same")
+
     def test_what_cannot_be_read_is_said(self):
         self.assertEqual(judge("asm { nop } *out = m[1];", "asm { nop } *out = m[1];")[0], "same")
         self.assertEqual(judge("asm { nop } *out = m[1];", "asm { nop } *out = m[2];")[0], "differ")

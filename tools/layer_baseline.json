@@ -1,4 +1,17 @@
 {
+ "bank": {
+  "ct_vm_frame.c": 2,
+  "ct_vm_window.c": 1,
+  "field_cost.c": 6,
+  "field_frameloop.c": 2,
+  "field_scene.c": 1,
+  "field_state.c": 5,
+  "frame_picture.c": 2,
+  "room_map.c": 17,
+  "seq_entry4pic.c": 1,
+  "seq_gwarp.c": 16,
+  "world_map.c": 1
+ },
  "beside": {
   "audio.c": 32,
   "battle.c": 23,

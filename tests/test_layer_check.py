@@ -111,23 +111,27 @@ class RawOffsetForms(unittest.TestCase):
 def hidden(line):
     src = "static void f(uint8_t* s, const uint8_t* sh, const uint8_t* rom, int i) {\n" + line + "\n}\n"
     found = layer_check.hidden_offsets(src, {"mem"})
-    return found["beside"], found["low"]
+    return found["beside"], found["bank"], found["low"]
 
 
 class HiddenOffsets(unittest.TestCase):
     def test_hidden(self):
         for line, want in [
-            ("s[BR_HP_CUR + 1] = 0;", (1, 0)),
-            ("s[BR_CHAR_SHEET + 0x29 + i * 0x50] = 0;", (1, 0)),
-            ("s[BR_HP_CUR + 2 * i] = 0;", (0, 0)),              # a stride
-            ("s[BR_HP_CUR + i] = CT_WIDE + 1;", (0, 0)),        # a constant's sum, no byte
-            ("s[0x7C] = s[i + 1];", (0, 2)),
-            ("i = sh[0x29] + h->mem[0x1B];", (0, 2)),
-            ("i = sh[2] + sh[i];", (0, 0)),                     # an answer's or an operand's byte
-            ("i = rom[0x29];", (0, 0)),                         # the cartridge
-            ("s[0x1D2A] = 0;", (0, 0)),                         # a raw offset: counted there
-            ("s[2 * i] = 0;", (0, 0)),
-            ("i = s[FIELD_COPY(FR_CAMERA)];", (0, 0)),
+            ("s[BR_HP_CUR + 1] = 0;", (1, 0, 0)),
+            ("s[BR_CHAR_SHEET + 0x29 + i * 0x50] = 0;", (1, 0, 0)),
+            ("s[BR_HP_CUR + 2 * i] = 0;", (0, 0, 0)),              # a stride
+            ("s[BR_HP_CUR + i] = CT_WIDE + 1;", (0, 0, 0)),        # a constant's sum, no byte
+            ("s[0x7C] = s[i + 1];", (0, 0, 2)),
+            ("i = sh[0x29] + h->mem[0x1B];", (0, 0, 2)),
+            ("i = sh[2] + sh[i];", (0, 0, 0)),                     # an answer's or an operand's byte
+            ("i = rom[0x29];", (0, 0, 0)),                         # the cartridge
+            ("s[0x1D2A] = 0;", (0, 0, 0)),                         # a raw offset: counted there
+            ("s[2 * i] = 0;", (0, 0, 0)),
+            ("i = s[FIELD_COPY(FR_CAMERA)];", (0, 0, 0)),
+            ("i = s[B7_IMAGE(B7_HDMA_TM) + 1];", (0, 1, 0)),     # the second bank's
+            ("i = s[B7_IMAGE(B7_HDMA_TM) + 0xE0 + i] + s[FIELD_COPY(FR_CAMERA) + 1];", (0, 2, 0)),
+            ("i = s[B7_IMAGE(B7_HDMA_TM) + 2 * i];", (0, 0, 0)),
+            ("i = ram8(s, BR_HP_CUR) + 1;", (0, 0, 0)),         # a value and one
         ]:
             with self.subTest(line=line):
                 self.assertEqual(hidden(line), want)
