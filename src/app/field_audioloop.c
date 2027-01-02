@@ -211,7 +211,7 @@ void fieldAudioFrame(FieldMain* fm, Field* fq) {
     if (probeAt >= 0 && fm->frameNo == probeAt) {
       uint8_t pin[4], pout[4]; CtAudioPorts(fm->sound.spc, pin, pout);
       printf("audioprobe: f%d scene=%d inWorld=%d vm=%d song$29AE=%02X ports in=%02X %02X %02X %02X out=%02X %02X %02X %02X voices=%d aramfnv=%08X\n",
-             fm->frameNo, fm->scene, fm->world.on, fq->vm ? 1 : 0, fq->vm ? CtSceneMem7E(fq->vm)[0x29AE] : 0xFF, pin[0], pin[1], pin[2], pin[3],
+             fm->frameNo, fm->scene, fm->world.on, fq->vm ? 1 : 0, fq->vm ? CtSceneMem7E(fq->vm)[MR_FIELD_SONG_ID] : 0xFF, pin[0], pin[1], pin[2], pin[3],
              pout[0], pout[1], pout[2], pout[3], CtAudioVoicesSounding(fm->sound.spc), CtAudioAramFnv(fm->sound.spc));
       { const char* ap = getenv("CT_AUDIO_PROBE_ARAM");      // ...and the 64 KB ARAM itself, beside an oracle APU
         if (ap && *ap && CtAudioAram(fm->sound.spc)) { FILE* fo = fopen(ap, "wb");

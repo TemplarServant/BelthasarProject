@@ -432,10 +432,10 @@ int battleMsg01B3Frame(CtBattleHost* h, int* tp, int* closep, int aHeld) {
 // (CE:EF11[9] = "<name> got up!"; D1:EE99[9] = FF, no sound).
 static void battleLifelineMsgPost(CtBattleHost* h) {
   uint8_t* s = h->mem;
-  s[BR_MSG_ARGS] = s[BR_STAGED_ID + s[BR_FORMULA_TARGET]];                               // B379-B381
+  s[FR_TEXT_ARGS] = s[BR_STAGED_ID + s[BR_FORMULA_TARGET]];                               // B379-B381
   battleMsg01B3Post(h, 0x09);
   h->llMsgT = 0; h->llMsgClose = -1;
-  if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "lifeline f%d msg-post id=09 char=%02X (CD/0021)\n", h->frames, s[BR_MSG_ARGS]);
+  if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "lifeline f%d msg-post id=09 char=%02X (CD/0021)\n", h->frames, s[FR_TEXT_ARGS]);
 }
 // The sweep goes on after the revive (C1/B38A JSL FD/ACEE, STZ $24, RTS into C1/B237 for the next Y); when it ends,
 // control returns to its caller: 1 = the iteration's C1/8133 on, 2 = the ATB handler's tail after an action (C1/8629 ->

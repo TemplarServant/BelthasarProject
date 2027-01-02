@@ -106,6 +106,7 @@ static void brrDecode(CtMixer* m, CtMixerVoice* v) {
 }
 
 // ---- the Gaussian interpolation over the four samples around the position ----
+enum { GAUSS_STEPS = 256 };   // the steps between two samples; the table holds the curve's rising half, two samples wide
 static int16_t interpolate(const CtMixerVoice* v) {
   int pos = (v->pitchCounter >> 12) + v->ringPos;
   int frac = (v->pitchCounter >> 4) & 0xff;
@@ -113,9 +114,9 @@ static int16_t interpolate(const CtMixerVoice* v) {
   int16_t s2 = v->ring[(pos + 2) % 12];
   int16_t s1 = v->ring[(pos + 1) % 12];
   int16_t s0 = v->ring[pos % 12];
-  int out = (ctMixGauss[0xff - frac] * s0) >> 11;
-  out += (ctMixGauss[0x1ff - frac] * s1) >> 11;
-  out += (ctMixGauss[0x100 + frac] * s2) >> 11;
+  int out = (ctMixGauss[GAUSS_STEPS - 1 - frac] * s0) >> 11;
+  out += (ctMixGauss[2 * GAUSS_STEPS - 1 - frac] * s1) >> 11;
+  out += (ctMixGauss[GAUSS_STEPS + frac] * s2) >> 11;
   out = wrap16(out) + ((ctMixGauss[frac] * s3) >> 11);
   return clamp16(out) & ~1;
 }

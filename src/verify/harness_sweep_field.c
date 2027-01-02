@@ -18,6 +18,7 @@
 #include "battle_ram.h"
 #include "menu_ram.h"
 #include "field_vm.h"
+#include "room_runner.h"
 
 // NPC collision: CtCollisionActorMovable against the ROM's C0/5B95 by micro-execution. 5B95's actor-box
 // handlers are not reached in live play (the $1C80 & 2 gate is off in the traces), so a synthetic two-actor
@@ -980,7 +981,7 @@ int runSweepOp02(const char* romPath) {
 // $0154 bit 7 is seeded set: C0/7170 and C0/734C, the OBJ palette allocator's assign and release that A88D
 // calls on its two edges, both open `LDA $54 / BMI ->exit`, so the oracle runs the whole routine with
 // nothing to do in the palette (ported in ct_vm.c, disasm/notes/objpal_allocator.md).
-int runSweepA88d(const char* romPath) {
+static int runSweepA88d(const char* romPath) {
   int len = 0;
   uint8_t* rom = CtReadFile(romPath, &len);
   if (!rom) { printf("FAIL: cannot read ROM '%s'\n", romPath); return 2; }
@@ -1070,6 +1071,126 @@ int runSweepA88d(const char* romPath) {
     printf("  sweepa88d WARNING: only one verdict was ever produced -- the seed grid is degenerate\n");
   CtOracleDestroy(s); free(rom);
   return bad ? 1 : 0;
+}
+
+// --sweepstep: ctObjStep, one frame of an object's movement, against the original's own code from C0/A819 (the choice by
+// mode and the three ways to step) to where it goes on with the object. The whole 128 KB is compared but for the stack and
+// the scratch $01D9 C0/AA31 puts a speed in. The grid crosses each edge of a tile and both wraps of the map, up and down.
+static int runSweepStep(const char* romPath) {
+  int len = 0;
+  uint8_t* rom = CtReadFile(romPath, &len);
+  if (!rom) { printf("FAIL: cannot read ROM '%s'\n", romPath); return 2; }
+  Snes* s = CtOracleCreate(rom, len, NULL);
+  if (!s) { printf("FAIL: oracle load failed\n"); free(rom); return 3; }
+  for (int f = 0; f < 2; f++) CtOracleRunFrame(s);
+  static uint8_t work[0x20000];
+  static const uint8_t MODE[8] = { 0, 1, 2, 3, 6, 7, 8, 0x80 }, TICKET[3] = { 0, 1, 0x1C }, FREE[3] = { 0, 4, 0x80 }, GRAVITY[3] = { 0, 4, 0xF0 };
+  static const uint16_t PLACE[8] = { 0x0000, 0x000F, 0x0880, 0x08F0, 0x08FF, 0x0900, 0xFFF0, 0x7FFF };
+  static const uint16_t SPEED[7] = { 0x0000, 0x0010, 0xFFF0, 0x007F, 0xFF80, 0xFEFF, 0x0101 };   // (the high byte counts in a jump only)
+  const int x = 0x0A;
+  int calls = 0, bad = 0, lost = 0, moved = 0, held = 0, jumped = 0;
+  for (unsigned c = 0; c < 8u * 3 * 3 * 2 * 8 * 8 * 7 * 7; c++) {
+    unsigned k = c;
+    uint8_t* r = s->ram;
+    const int mode = MODE[k % 8]; k /= 8;
+    const int ticket = TICKET[k % 3]; k /= 3;
+    const int third = k % 3; k /= 3;
+    const int jump = k % 2; k /= 2;
+    const int from = PLACE[k % 8]; k /= 8;
+    const int fromY = PLACE[k % 8]; k /= 8;
+    const int right = SPEED[k % 7]; k /= 7;
+    const int down = SPEED[k % 7];
+    r[FR_CURRENT_OBJECT] = (uint8_t)x;
+    r[FV_OBJ_STATE + x] = (uint8_t)mode; r[FV_OBJ_STEP_TICKET + x] = (uint8_t)ticket; r[FV_OBJ_STEP_FREE + x] = FREE[third];
+    r[FV_OBJ_ARC_ARMED + x] = (uint8_t)jump; r[FV_OBJ_ARC_GRAVITY + x] = GRAVITY[third];
+    r[MR_FIELD_OBJ_X + x] = (uint8_t)from; r[MR_FIELD_OBJ_X + 1 + x] = (uint8_t)(from >> 8);
+    r[MR_FIELD_OBJ_Y + x] = (uint8_t)fromY; r[MR_FIELD_OBJ_Y + 1 + x] = (uint8_t)(fromY >> 8);
+    r[FV_OBJ_VEL_X + x] = (uint8_t)right; r[FV_OBJ_VEL_X + 1 + x] = (uint8_t)(right >> 8);
+    r[FV_OBJ_VEL_Y + x] = (uint8_t)down; r[FV_OBJ_VEL_Y + 1 + x] = (uint8_t)(down >> 8);
+    r[0x01FE] = 0xFD; r[0x01FF] = 0xFF;
+    memcpy(work, r, sizeof work);
+    ctObjStep(work, x);
+    Cpu* p = s->cpu;
+    p->e = false; p->mf = true; p->xf = true; p->d = false; p->i = true; p->c = false;
+    p->dp = 0x0100; p->db = 0x00; p->a = 0; p->x = (uint16_t)x; p->y = 0; p->sp = 0x01FD;
+    p->waiting = p->stopped = p->nmiWanted = p->irqWanted = p->intWanted = p->resetWanted = false;
+    p->k = 0xC0; p->pc = 0xA819;
+    int steps = 0;                                          // (A82D / A873 the window test, A83E the next object, A86B mode 7)
+    while (p->pc != 0xA82D && p->pc != 0xA873 && p->pc != 0xA83E && p->pc != 0xA86B && steps < 400) { CtOracleStep(s); steps++; }
+    if (steps >= 400) { lost++; continue; }
+    calls++;
+    if (r[MR_FIELD_OBJ_X + x] != (uint8_t)from || r[MR_FIELD_OBJ_Y + x] != (uint8_t)fromY) { moved++; jumped += jump; }
+    if (ticket > 1 && !r[FV_OBJ_STEP_TICKET + x]) held++;
+    work[0x01D9] = r[0x01D9]; memcpy(work + 0x01E8, r + 0x01E8, 0x18);
+    if (!memcmp(work, r, sizeof work)) continue;
+    for (int i = 0; i < 0x20000; i++) {
+      if (work[i] == r[i]) continue;
+      if (bad++ < 10) printf("  sweepstep MISMATCH $%05X: C=%02X RO=%02X   mode=%02X ticket=%02X third=%d jump=%d at=(%04X,%04X) speed=(%04X,%04X)\n",
+                             i, work[i], r[i], mode, ticket, third, jump, from, fromY, right, down);
+      break;
+    }
+  }
+  printf("sweepstep: ctObjStep vs micro-executed C0/A819 -> %d/%d the same in 128 KB (%d mismatch, %d lost)\n", calls - bad, calls, bad, lost);
+  printf("  the grid: %d moved, %d of them in a jump, %d held at a tile's edge\n", moved, jumped, held);
+  CtOracleDestroy(s); free(rom);
+  return bad || lost || !moved || !jumped || !held;
+}
+
+// --sweepqueue: ctRoomQueueBuild, who runs in a frame and in which order, against the original's C0/59D9 on made-up rooms: any
+// number of objects, waits, pauses, removed ones and leads. The original's list is followed from $0174 through $1080,X; the
+// rest of the 128 KB is compared but for the list itself, its loop's end $01BD and the stack.
+static int runSweepQueue(const char* romPath) {
+  enum { CASES = 20000 };
+  int len = 0;
+  uint8_t* rom = CtReadFile(romPath, &len);
+  if (!rom) { printf("FAIL: cannot read ROM '%s'\n", romPath); return 2; }
+  Snes* s = CtOracleCreate(rom, len, NULL);
+  if (!s) { printf("FAIL: oracle load failed\n"); free(rom); return 3; }
+  for (int f = 0; f < 2; f++) CtOracleRunFrame(s);
+  static uint8_t work[0x20000];
+  static const uint8_t WAIT[4] = { 0, 1, 2, 0x81 }, PERIOD[4] = { 1, 4, 0x7F, 0x84 }, MODE[8] = { 0, 1, 2, 3, 7, 8, 0x80, 0x83 };
+  uint32_t roll = 1;
+  int bad = 0, lost = 0, ran = 0, inFront = 0, paused = 0;
+  for (int c = 0; c < CASES; c++) {
+    uint8_t* r = s->ram;
+    r[FV_SCRIPT_IMAGE] = (uint8_t)(1 + c % CT_ROOM_OBJECTS);
+    for (int x = 0; x < 2 * CT_ROOM_OBJECTS; x += 2) {
+      roll = roll * 1103515245u + 12345u;
+      r[FV_OBJ_SCHED_COUNTDOWN + x] = WAIT[roll >> 16 & 3]; r[FV_OBJ_SCHED_PERIOD + x] = PERIOD[roll >> 18 & 3];
+      r[FV_OBJ_STATE + x] = MODE[roll >> 20 & 7]; r[FV_OBJ_RUN_QUEUE_NEXT + x] = 0x80;
+    }
+    r[FV_RUN_QUEUE_HEAD] = r[FV_RUN_QUEUE_TAIL] = 0x80;
+    r[0x01FE] = 0xFD; r[0x01FF] = 0xFF;
+    memcpy(work, r, sizeof work);
+    uint8_t order[CT_ROOM_OBJECTS];
+    const int count = ctRoomQueueBuild(work, work[FV_SCRIPT_IMAGE], order);
+    Cpu* p = s->cpu;
+    p->e = false; p->mf = true; p->xf = true; p->d = false; p->i = true; p->c = false;
+    p->dp = 0x0100; p->db = 0x00; p->a = 0; p->x = 0; p->y = 0; p->sp = 0x01FD;
+    p->waiting = p->stopped = p->nmiWanted = p->irqWanted = p->intWanted = p->resetWanted = false;
+    p->k = 0xC0; p->pc = 0x59D9;
+    if (CtOracleRunToPC(s, 0xC0, 0xFFFE, 200000) < 0) { lost++; continue; }
+    int same = 1, n = 0;
+    for (int x = r[FV_RUN_QUEUE_HEAD]; !(x & 0x80) && n < CT_ROOM_OBJECTS; x = r[FV_OBJ_RUN_QUEUE_NEXT + x], n++)
+      if (n >= count || order[n] != x / 2) same = 0;
+    if (n != count) same = 0;
+    ran += n;
+    for (int i = 0; i < n; i++) inFront += i > 0 && r[FV_OBJ_STATE + 2 * order[i]] == 0;
+    for (int x = 0; x < 2 * r[FV_SCRIPT_IMAGE]; x += 2) paused += r[FV_OBJ_SCHED_PERIOD + x] >> 7;
+    for (int x = 0; x < 2 * CT_ROOM_OBJECTS; x += 2) work[FV_OBJ_RUN_QUEUE_NEXT + x] = r[FV_OBJ_RUN_QUEUE_NEXT + x];
+    work[FV_RUN_QUEUE_HEAD] = r[FV_RUN_QUEUE_HEAD]; work[FV_RUN_QUEUE_TAIL] = r[FV_RUN_QUEUE_TAIL];
+    work[0x01BD] = r[0x01BD]; memcpy(work + 0x01E8, r + 0x01E8, 0x18);
+    if (memcmp(work, r, sizeof work)) same = 0;
+    if (!same && bad++ < 10) printf("  sweepqueue MISMATCH room %d of %d objects: %d run, the original's %d\n", c, r[FV_SCRIPT_IMAGE], count, n);
+  }
+  printf("sweepqueue: ctRoomQueueBuild vs micro-executed C0/59D9 -> %d/%d rooms the same (%d mismatch, %d lost)\n", CASES - bad - lost, CASES, bad, lost);
+  printf("  the rooms: %d objects ran, %d leads behind another lead, %d were paused\n", ran, inFront, paused);
+  CtOracleDestroy(s); free(rom);
+  return bad || lost;
+}
+
+int runSweepRoom(const char* romPath, int which) {
+  return which == CT_SWEEP_QUEUE ? runSweepQueue(romPath) : which == CT_SWEEP_STEP ? runSweepStep(romPath) : runSweepA88d(romPath);
 }
 
 // --sweepsolid: C0/5B95, the object-solid test, micro-executed and graded in three phases. Real data

@@ -374,6 +374,7 @@ void CtRaceTask416D(uint8_t* w) {
 //         which way for the camera's quarter (the tables are the overlay's own words)
 //   4380  every second frame (`$0008` bit 0): X (bit 6) raises `$0A00/$0A04/$0A0C` while `$0A00 < $7F`; else A (bit 7)
 //         lowers them while `$0A00 >= $60` -- the camera's height, which nothing in the race reads
+enum { TMP_TURN_RIGHT = 0x0AF0, TMP_TURN_LEFT = 0x0AF2 };   // (what R and L held turn the camera by this frame)
 void CtRaceTask4339(uint8_t* w) {
   R rr = { w, 0, 0 }, *r = &rr;
   if (rd(r, SR_RACE_STORY)) {
@@ -384,10 +385,10 @@ void CtRaceTask4339(uint8_t* w) {
     { unsigned x = rd(r, SR_RACE_CAMERA_L);                           // 43D5
       if (pad & 0x0020) { x++; if (!(x < 0x000C)) x = 0x000C; } else if (x) x--;
       wr(r, SR_RACE_CAMERA_L, x); }
-    unsigned a = lsr(r, rd(r, SR_RACE_CAMERA_R)); a = lsr(r, a); wr(r, 0x0AF0, a);   // 434B LDA $3A / LSR / LSR / STA $F0
-    a = lsr(r, rd(r, SR_RACE_CAMERA_L)); a = lsr(r, a); wr(r, 0x0AF2, a);
-    r->c = 0; a = adc(r, rd(r, SR_PAGE_A_REG + 2 * 5), rd(r, 0x0AF0));   // 4357 LDA $0A / CLC / ADC $F0
-    r->c = 1; a = sbc(r, a, rd(r, 0x0AF2));                            //      SEC / SBC $F2
+    unsigned a = lsr(r, rd(r, SR_RACE_CAMERA_R)); a = lsr(r, a); wr(r, TMP_TURN_RIGHT, a);   // 434B LDA $3A / LSR / LSR / STA $F0
+    a = lsr(r, rd(r, SR_RACE_CAMERA_L)); a = lsr(r, a); wr(r, TMP_TURN_LEFT, a);
+    r->c = 0; a = adc(r, rd(r, SR_PAGE_A_REG + 2 * 5), rd(r, TMP_TURN_RIGHT));   // 4357 LDA $0A / CLC / ADC $F0
+    r->c = 1; a = sbc(r, a, rd(r, TMP_TURN_LEFT));                            //      SEC / SBC $F2
     wr(r, SR_PAGE_A_REG + 2 * 5, a);
   }
   { r->c = 0; unsigned a = adc(r, rd(r, SR_PAGE_A_REG + 2 * 5), 0x0040);   // 4361

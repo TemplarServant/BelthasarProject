@@ -1,6 +1,7 @@
 // obj_draw.c - the objects' draw list and their pieces' way to the OAM.
 #include "draw_list.h"   // whose each OAM entry is, recorded at the copy
 #include "bank7f_ram.h"
+#include "state_word.h"
 #include "field_vm.h"   // the field's work-RAM bytes by name (P1)
 #include "battle_ram.h"
 #include "field_ram.h"
@@ -178,12 +179,11 @@ int gCtDrawClsMask;   // bitmask of the sprite classes that reached the draw lis
 int CtAnimDrawPass(uint8_t* r, int* unresolved) {
   int drawn = 0, unres = 0; gCtDrawSkipped = 0; gCtDrawClsMask = 0;
   r[FV_OAM_HIGH_CURSOR_GROUP_C] = 0x01; r[FV_OAM_HIGH_CURSOR_GROUP_C + 1] = 0x09;                      // B271 LDX #0901 / B274 STX $89
-  // ($83 / $84, $87 / $88 and $8B / $8C keep their numbers: the ROM proves no single meaning for them.)
-  r[0x018B] = 0x00; r[0x018C] = 0x00;                      // B276 / B279
+  ctWordSet(r, FV_OAM_HIGH_UNREAD_GROUP_C, 0);             // B276 / B279
   r[FV_OAM_HIGH_CURSOR_MAIN] = 0x07; r[FV_OAM_HIGH_CURSOR_MAIN + 1] = 0x09;                      // B27B LDX #0907 / B27E STX $81
-  r[0x0183] = 0x00; r[0x0184] = 0x00;                      // B280 / B283
+  ctWordSet(r, FV_OAM_HIGH_UNREAD_MAIN, 0);                // B280 / B283
   r[FV_OAM_HIGH_CURSOR_GROUP_B] = 0x1A; r[FV_OAM_HIGH_CURSOR_GROUP_B + 1] = 0x09;                      // B285 LDX #091A / B288 STX $85
-  r[0x0187] = 0x00; r[0x0188] = 0x00;                      // B28A / B28D
+  ctWordSet(r, FV_OAM_HIGH_UNREAD_GROUP_B, 0);             // B28A / B28D
   r[TMP_OAM_CURSOR_GROUP_C] = 0x10; r[TMP_OAM_CURSOR_GROUP_C + 1] = 0x07;   // B28F LDX #0710 / B292 STX $DF
   r[TMP_OAM_CURSOR_MAIN] = 0x70; r[TMP_OAM_CURSOR_MAIN + 1] = 0x07;   // B294 LDX #0770 / B297 STX $DB
   r[FR_CURRENT_OBJECT + 1] = 0x00;                                        // B299 LDA #00 / B29E STA $6E ($2183 is a PPU reg)

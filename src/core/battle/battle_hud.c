@@ -22,7 +22,7 @@ void battleHdmaPreset(uint8_t* s, int idx) {
   if (!rom || (long)(ROM_HDMA_PRESET_OFS + idx * 2 + 1) >= rl) return;
   #define CEW(a) (CtRomByte(rom, 0x400000L, (long)(a)) | (CtRomByte(rom, 0x400000L, (long)((a) + 1)) << 8))
   int x2 = CEW(ROM_HDMA_PRESET_OFS + (idx & 0xFF) * 2);                                   // CE/EE73
-  static const uint16_t dst[9] = { 0xC867, 0xC894, 0xC8C1, 0xC8EE, 0xC91B, 0xC948, 0xC975, 0xC9A2, 0xC9CF };
+  static const uint16_t dst[9] = { BR_HDMA_TABLE(0), BR_HDMA_TABLE(1), BR_HDMA_TABLE(2), BR_HDMA_TABLE(3), BR_HDMA_TABLE(4), BR_HDMA_TABLE(5), BR_HDMA_TABLE(6), BR_HDMA_TABLE(7), BR_HDMA_TABLE(8) };
   long src[9];
   src[0] = ROM_HDMA_PRESET_BANDS; src[1] = ROM_HDMA_PRESET_BANDS + 2; src[2] = (s[BR_BATTLE_FLAGS_3] & 1) ? ROM_HDMA_PRESET_BAND2_ALT : 0x0EF592;   // CE/EE96-EEA8
   for (int k = 3; k < 9; k++) src[k] = 0x0EF594 + (k - 3) * 2;
@@ -119,7 +119,7 @@ void battleHudBandFrame(CtBattleHost* h) {
 void battleIrqFrame(CtBattleHost* h) {
   if (!h || !h->mem || !battleFightNmiOn(h)) return;                    // (D1's NMI is what arms it)
   uint8_t* m = h->mem;
-  if (m[0x7C] & 1) return;                                              // D1/FEC4-FEC8
+  if (m[BR_NMI_FRAME_COUNT] & 1) return;                                              // D1/FEC4-FEC8
   if (m[BR_HUD_SIDE_WANTED] == m[BR_HUD_SIDE_INSTALLED] && !m[BR_TILEMAP_UPLOAD_REQ]) return;                     // D1/FE4C-FE52, D1/FE59-FE5C
   battlePresetKeepOld(h);                                               // (this frame's picture is above the IRQ's line)
   m[BR_HUD_SIDE_INSTALLED] = m[BR_HUD_SIDE_WANTED];                                                // D1/FE54 (the changed side; as it was on the `$CA24` arm)
@@ -511,12 +511,13 @@ static void bsBlankZeros(uint8_t* s) {                               // C1/104E:
   if (BS_R(s, BR_DIGIT_HUNDREDS) == 0x73) BS_W(s, BR_DIGIT_HUNDREDS, 0xFF);
   if (BS_R(s, BR_DIGIT_TENS) == 0x73 && BS_R(s, BR_DIGIT_HUNDREDS) == 0xFF) BS_W(s, BR_DIGIT_TENS, 0xFF);
 }
-static void bsSetNumber(uint8_t* s, unsigned v) { BS_W(s, BR_DIGIT_VALUE, v); BS_W(s, BR_DIGIT_VALUE + 1, v >> 8); }
+static void bsSetWord(uint8_t* s, int at, unsigned v) { BS_W(s, at, v); BS_W(s, at + 1, v >> 8); }
+static void bsSetNumber(uint8_t* s, unsigned v) { bsSetWord(s, BR_DIGIT_VALUE, v); }
 // C1/034E-037B / C1/05FB-0628: `$A2 := CC/F8ED[seat*2]` (the seat's block), `$9499 := curHP`, and the grey `$A10F`: 1 for
 // a fallen seat, and while the blink `$A110` (16-bit) is up for one at or under maxHP / 8 (`LSR` x3, `CMP` / `BEQ` / `BCC`).
 static int bsSeatHp(uint8_t* s, int seat) {
   int blk = bsRom16(ROM_COMBATANT_X128 + ((seat << 1) & 0xFFFF));
-  BS_W(s, 0x00A2, blk); BS_W(s, 0x00A3, blk >> 8);
+  bsSetWord(s, BR_SEAT_BLOCK_OFS, (unsigned)blk);
   BS_W(s, BR_HP_GREY, 0);
   unsigned hp = BS_R16(s, BR_CUR_HP + blk);
   bsSetNumber(s, hp);
@@ -966,10 +967,10 @@ void battleMenuPassTail(CtBattleHost* h, const CtBattleOamEntry* b1115) {
     if (t >= 3 && t < 11) {
       long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
       int tb = battleBlock(t), id = s[tb + 0];
-      s[BR_MSG_ARGS] = (uint8_t)id;
+      s[FR_TEXT_ARGS] = (uint8_t)id;
       uint8_t key = (rom && rl > ROM_ENEMY_NO_NAME_BOX + id && CtRomByte(rom, 0x400000L, (long)(ROM_ENEMY_NO_NAME_BOX + id))) ? 0xFF : (uint8_t)t;
       if (s[BR_SCOPE_WEARERS] && s[BR_HP_READABLE_BY_COMBATANT + t]) {
-        for (int i = 0; i < 4; i++) s[BR_MSG_ARGS + 1 + i] = s[tb + 3 + i];   // C1/1A1C: $5E30-33,X
+        for (int i = 0; i < 4; i++) s[FR_TEXT_ARGS + 1 + i] = s[tb + 3 + i];   // C1/1A1C: $5E30-33,X
         battleTargetMsgPost(h, key, 0x0B);
       } else battleTargetMsgPost(h, key, 0x0C);
     }

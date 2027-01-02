@@ -4,6 +4,7 @@
 #include "bank7f_ram.h"
 #include "battle_ram.h"
 #include "ct_vm.h"                         // CtNameText
+#include "field_ram.h"
 #include "host_text.h"
 #include "menu_ram.h"
 #include "rom_tables.h"
@@ -110,7 +111,7 @@ typedef struct Words { int n; char code[WORDS], text[WORDS][LINE]; } Words;   //
 // The words in braces of the game's own line `own`, and whether the pack names one of them otherwise. Each takes its argument where the
 // text engine's cursor is ($0200 on: C2/5953, 5985, 59C8, 5A26, 5A8E); an item's number is $7F:0200 (C2/5B9B).
 static int argued(const char* own, const uint8_t* mem, int item, Words* w) {
-  int at = BR_MSG_ARGS, renamed = 0;
+  int at = FR_TEXT_ARGS, renamed = 0;
   for (w->n = 0; *own && w->n < WORDS; own++) {
     if (*own != 1) continue;
     const int c = (uint8_t)*++own, list = c == CT_TAG_TECH ? CT_LIST_TECHS : c == CT_TAG_ENEMY ? CT_LIST_ENEMIES : CT_LIST_ITEMS;

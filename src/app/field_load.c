@@ -46,6 +46,7 @@ static const struct { uint32_t off; const char* tag; int cleared; } kWramLifePro
 // load (C0/1B5F) and the Akao driver owns the rest, so a sentinel there dies for other reasons; field-worldtest-audio
 // covers the mailbox.
 #define CT_WRAMLIFE_SENTINEL 0xA5
+#define WRAMLIFE_SHEET_END (BR_CHAR_SHEET + 8 * 0x50 - 1)   // the last byte of the eighth sheet
 static int g_wramLifeLoads = 0;
 
 int g_arrivalFromSpawn = 0;   // a cold start: fieldLoad seeds $0102/$0103 from the spawn it computes (see there)
@@ -81,6 +82,7 @@ void fieldDebugLogCapture(int n, const char* what, int frameNo, const uint8_t* w
 // shown>`, hashes all: two builds whose lines are equal played the same game (tools/legs_ab.py).
 int g_stateHashOn;
 static uint64_t s_hashPicture;
+static uint8_t* s_hashSkip;              // [flat offset] 1 = a byte of CT_STATEHASH_SKIP; NULL = none
 static uint64_t hash64(uint64_t h, const void* p, size_t n) {
   const uint8_t* b = (const uint8_t*)p; uint64_t v;
   for (; n >= 8; n -= 8, b += 8) { memcpy(&v, b, 8); h = (h ^ v) * 0x9E3779B97F4A7C15u; h ^= h >> 29; }
@@ -88,12 +90,53 @@ static uint64_t hash64(uint64_t h, const void* p, size_t n) {
   return h;
 }
 void fieldStateHashPicture(const uint8_t* fb, size_t n) { if (g_stateHashOn) s_hashPicture = hash64(n, fb, n); }
+// CT_STATEHASH_SKIP=<first>[-<last>][/<step>][,...]: WRAM bytes the hash does not see, for a change that is meant to move them
+// (1C00-1C7F/2 = every second byte of the row). Hex, $7E at 0 and $7F at 10000, or with the bank (7F0580). The file's first
+// line then says how many bytes are out, so that a build without this switch is told apart. A list that does not read stops the run.
+static void stateHashSkipRead(FILE* f) {
+  const char* e = getenv("CT_STATEHASH_SKIP"); int n = 0;
+  if (!e || !*e) return;
+  s_hashSkip = (uint8_t*)calloc(1, 0x20000);
+  for (;;) {
+    char* end; long a = strtol(e, &end, 16), b = a, step = 1; int ok = s_hashSkip && end != e;
+    if (ok && *end == '-') { e = end + 1; b = strtol(e, &end, 16); ok = end != e; }
+    if (ok && *end == '/') { e = end + 1; step = strtol(e, &end, 16); ok = end != e; }
+    if (a >= 0x7E0000) a -= 0x7E0000;
+    if (b >= 0x7E0000) b -= 0x7E0000;
+    if (!ok || a < 0 || b < a || b > 0x1FFFF || step < 1 || (*end && *end != ',')) {
+      fprintf(stderr, "CT_STATEHASH_SKIP does not read at \"%s\"\n", e); exit(2);
+    }
+    for (long k = a; k <= b; k += step) { n += !s_hashSkip[k]; s_hashSkip[k] = 1; }
+    if (!*end) break;
+    e = end + 1;
+  }
+  fprintf(f, "skip %d\n", n);
+}
+static uint64_t stateHashWram(const uint8_t* w) {
+  static uint8_t seen[0x20000];
+  if (!w) return 0;
+  if (!s_hashSkip) return hash64(1, w, 0x20000);
+  for (int k = 0; k < 0x20000; k++) seen[k] = s_hashSkip[k] ? 0 : w[k];
+  return hash64(1, seen, 0x20000);
+}
+// CT_STATEHASH_IMAGE=<frame>,<path>: the 128 KB of that frame as its line saw them, whole (tools/legs_ab.py --where).
+static void stateHashImage(int frameNo, const uint8_t* w) {
+  const char* e = getenv("CT_STATEHASH_IMAGE"); const char* path = e ? strchr(e, ',') : NULL;
+  if (!path || !w || atoi(e) != frameNo) return;
+  FILE* f = fopen(path + 1, "wb");
+  if (f) { fwrite(w, 1, 0x20000, f); fclose(f); }
+}
 void fieldStateHash(int frameNo) {
   static FILE* f = (FILE*)1;
-  if (f == (FILE*)1) { const char* e = getenv("CT_STATEHASH"); f = e && *e ? fopen(e, "w") : NULL; g_stateHashOn = f != NULL; if (f) CtAudioHashOn(); }
+  if (f == (FILE*)1) {
+    const char* e = getenv("CT_STATEHASH");
+    f = e && *e ? fopen(e, "w") : NULL; g_stateHashOn = f != NULL;
+    if (f) { CtAudioHashOn(); stateHashSkipRead(f); }
+  }
   if (!f) return;
   const uint8_t* w = CtWramSys(fieldWram());
-  fprintf(f, "f%d %016llx %016llx %016llx %016llx\n", frameNo, (unsigned long long)(w ? hash64(1, w, 0x20000) : 0),
+  stateHashImage(frameNo, w);
+  fprintf(f, "f%d %016llx %016llx %016llx %016llx\n", frameNo, (unsigned long long)stateHashWram(w),
           (unsigned long long)hash64(hash64(2, g_fieldVram, sizeof g_fieldVram), g_fieldCgram, sizeof g_fieldCgram),
           (unsigned long long)CtAudioHash(), (unsigned long long)s_hashPicture);
 }
@@ -204,7 +247,7 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
     // would show memBoot's new-game default 00,80,80).
     printf("wramlife: carries -> party=%02X,%02X,%02X config2990=%02X sheet=%s\n",
            w[BR_PARTY_CHAR_ID], w[BR_PARTY_CHAR_ID + 1], w[BR_PARTY_CHAR_ID + 2], w[BR_CONFIG_ATB],
-           w[0x287F] == CT_WRAMLIFE_SENTINEL ? "ALIVE" : "dead");
+           w[WRAMLIFE_SHEET_END] == CT_WRAMLIFE_SENTINEL ? "ALIVE" : "dead");
   }
   // default spawn: a walkable tile near the scroll-mask centre
   int cx = f->C.cw / 2, cy = f->C.ch / 2;
@@ -269,9 +312,9 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
   if (f->vm) {
     uint8_t* s7 = CtSceneMem7E(f->vm);
     if (!g_sheetSeeded) {                                      // first load this session: seed the new-game base
-      memcpy(s7 + 0x2600, ctCharBase, sizeof ctCharBase);
+      memcpy(s7 + BR_CHAR_SHEET, ctCharBase, sizeof ctCharBase);
       for (int c = 0; c < 7; c++) {                            // C2/99B2: C2/9137 -> C2/916E, the derived block
-        uint8_t* sh = s7 + 0x2600 + c * 0x50, d[11];
+        uint8_t* sh = s7 + BR_CHAR_SHEET + c * 0x50, d[11];
         CtMenuRecalcDerived(sh, d);
         memcpy(sh + 0x36, d, 11);                              // +36..3C stats, +3D ATK, +3E DEF, +3F/+40 max HP
       }
@@ -323,7 +366,7 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
     for (int i = 0; i < (int)(sizeof kWramLifeProbe / sizeof kWramLifeProbe[0]); i++)
       w[kWramLifeProbe[i].off] = CT_WRAMLIFE_SENTINEL;
     w[BR_CONFIG_ATB] = 0x40;                    // the ATB-mode bit the selector sets (C2/E24C TSB #$40)
-    w[0x287F] = CT_WRAMLIFE_SENTINEL;    // char 7's last sheet byte -- inert for a 1-2 char party
+    w[WRAMLIFE_SHEET_END] = CT_WRAMLIFE_SENTINEL;    // char 7's last sheet byte -- inert for a 1-2 char party
     g_wramLifeLoads++;
   }
   return 1;

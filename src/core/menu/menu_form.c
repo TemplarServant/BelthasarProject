@@ -86,7 +86,7 @@ void CtMenuExchWaveInit(uint8_t* m, const uint8_t* rom, long romLen) {
   CtRomCopy(m + MR_CGRAM_SHADOW + 2 * 24, rom, romLen, ROM_EXCHANGE_WAVE_COLOURS, 16);                          // 3FF6D8-3FF6E1
   CtRomCopy(m + MR_HDMA_CH2_TABLE, rom, romLen, ROM_EXCHANGE_TM_HDMA, 8);                           // 3FF6E4-3FF6ED
   m[MR_FORM_WAVE_PHASE] = 0; m[MR_FORM_WAVE_TICK] = 0;                                    // 2CEA8 STZ $0F10 (16-bit)
-  CtRomCopy(m + 0x0F12, rom, romLen, ROM_EXCHANGE_HDMA_SEED, 12);                          // 2CEB4-2CEBD MVN $7E,$FF
+  CtRomCopy(m + MR_FORM_WAVE_RECORDS, rom, romLen, ROM_EXCHANGE_HDMA_SEED, 12);                          // 2CEB4-2CEBD MVN $7E,$FF
 }
 // The prompt's text (C2/C9E5): string 4, or 5 when $0D7C is set, of the table $FF:CF3B, drawn by C2/F905 through the
 // VWF (C2/57DF / C2/5823) into the strip $7E:5E00 and laid by C2/FBB4 at BG1 (6, 21) and (6, 23). The prompt's figure:

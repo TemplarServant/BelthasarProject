@@ -17,6 +17,12 @@
 #include "ct_vm_wram.h"
 #include "bank7f_ram.h"
 #include "world_ram.h"
+#include "lz.h"
+
+// The map's places as the load that unpacks it has them (lz.h): the same as the room reads them by.
+typedef char lzMapPlaces[CT_LZ_MAP_IMAGE == FR_MAP_IMAGE && CT_LZ_BG1_CELLS == FR_MAP_BG1_CELLS && CT_LZ_BG2_CELLS == FR_MAP_BG2_CELLS
+  && CT_LZ_BG3_CELLS == FR_MAP_BG3_CELLS && CT_LZ_PROP0 == FR_TILE_PROP0 && CT_LZ_PROP1 == FR_TILE_PROP1
+  && CT_LZ_PROP2 == FR_TILE_PROP2 && CT_LZ_BG3_TILESET == B7_IMAGE(B7_BG3_TILESET) ? 1 : -1];
 
 // Cold init, the port's C0/000E (reset; in the ROM also the in-game load-game path, wram_lifetime.md sec. 3,
 // not ported). The only place the WRAM is zeroed; a location change must not come through here.
@@ -24,8 +30,9 @@ void memBoot(Mem* m) {
   memset(m, 0, sizeof *m);
   // Not derived: port seeds for $0104/$1BA7/$1BA8/$1BAA. The load never writes $0104/$1BA8/$1BAA ($1BA7 is
   // cleared by the init runner's 16-bit `58F0 STZ $1B80,X`), so these belong to cold init or to nothing.
-  // $1BAB is not seeded: it is zero on the oracle (wram_load_census.md).
-  m->s[MR_FIELD_LEAD_FACING] |= 192; m->s[0x1BA7] |= 14; m->s[0x1BAA] |= 4; m->s[0x1BA8] |= 16;
+  // $1BAB is not seeded: it is zero on the oracle (wram_load_census.md). The three $1BAx bytes set no story flag: they are
+  // the worlds' copies, which every world's load writes over from the story itself (world_load.c).
+  m->s[MR_FIELD_LEAD_FACING] |= 192; m->s[WR_STORY_FLAGS] |= 14; m->s[WR_STORY_01F3] |= 4; m->s[WR_STORY_01F1] |= 16;
   // New-game party: Crono only; the other active slots and the six reserve slots empty (0x80). Cold init,
   // because the location load never writes $2980-$2988; the Form screen's roster builder (C2/CD2B) reads them.
   m->s[BR_PARTY_CHAR_ID] = 0x00; m->s[BR_PARTY_CHAR_ID + 1] = 0x80; m->s[BR_PARTY_CHAR_ID + 2] = 0x80;
@@ -54,7 +61,7 @@ static void memLoadInit0B86(Mem* m) {
   s[FV_RUNNER_OP_BUDGET] = 0x05;                                  // 0BCA LDA #05 / 0BCC STA $68
   s[FR_HDMAEN_SHADOW] = 0x5F;                                  // 0BCE LDA #5F / 0BD0 STA $28
   s[FR_HDMA_BUILD_FLAGS] = 0; s[MR_FIELD_TEXTBOX_SIDE] = 0; s[MR_FIELD_TEXTBOX_STATE] = 0;       // 0BD2 / 0BD4 / 0BD6
-  s[0x012F] = 0; s[FV_STRING_TABLE_PTR + 2] = 0; s[FR_TEXTBOX_POS_REQ] = 0;       // 0BD8 / 0BDA / 0BDC
+  s[FR_TEXTBOX_SPEAKER_OBJ_HI] = 0; s[FV_STRING_TABLE_PTR + 2] = 0; s[FR_TEXTBOX_POS_REQ] = 0;       // 0BD8 / 0BDA / 0BDC
   s[FV_TILE_COPY_PLANE_MASK] = 0; s[FV_TILE_COPY_STYLE] = 0; s[FR_NMI_TILEMAP_JOB] = 0;       // 0BDE / 0BE0 / 0BE2
   s[FR_IRQ_MAP_JOBS] = 0; s[FV_JOINER_ANIMATES_FIRST] = 0; s[FR_NO_BG3_TILESET] = 0;       // 0BE4 / 0BE6 / 0BE8
   s[FR_DECISION_STATE] = 0;                                     // 0BEA STZ $62   <- the d-pad gate

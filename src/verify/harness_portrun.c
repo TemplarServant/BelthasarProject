@@ -195,9 +195,8 @@ int runCheckStep(const char* romPath) {
   return (badVel || badPrio || badCnt) ? 1 : 0;
 }
 
-int ctSchedQualifies(const uint8_t* cram, int idx);   // (harness_util.h)
 // --porttick: the stateful movement tick. The port owns a 0xA0 actor's movement state from a step issue
-// through arrival: each frame it runs CtActorMoveStep (yield / re-issue) and the AAFD integration over its
+// through arrival: each frame it runs CtActorMoveStep (yield / re-issue) and ctObjStep over its
 // own state, with the inputs it does not own (script IP, target, speed, tilemap) taken from the oracle.
 // Ownership starts on a real step issue (the oracle reloaded the counter) and ends on arrival, an opcode
 // change or any divergence.
@@ -221,22 +220,10 @@ int runPortTick(const char* romPath) {
     memcpy(cram, s->ram, 0x20000);                          // stub un-owned <- oracle (post-(f-1))
     for (int idx = 0; idx < 0x80; idx += 2) if (own[idx]) for (int k = 0; k < 9; k++) cram[OFF[k] + idx] = sav[idx][k];
     int arrived[0x80]; for (int i = 0; i < 0x80; i++) arrived[i] = 0;
-    for (int idx = 0; idx < 0x80; idx += 2) if (own[idx]) {  // C tick: step-issue then integration (AAFD)
-      // The ROM reaches the op handler only when C0/59D9 qualifies the actor.
-      if (ctSchedQualifies(cram, idx) && CtActorMoveStep(cram, rom, idx)) arrived[idx] = 1;
-      // C0/A81E-A82A, the four-arm dispatch: `st < 3` -> AAFD; `st == 8` -> skipped; `st == 7` -> C0/A947,
-      // which touches $0F00 but not the position, so skipping the integrate is its behaviour here;
-      // everything else (3..6, st >= 9 and the bit-7 states) reaches AA07.
-      int st = cram[FV_OBJ_STATE + idx];
-      if (st == 8 || st == 7) { /* A822 / A826: no position change */ }
-      else if (st >= 3) CtActorIntegrate(cram, idx);       // A82A JSR C0/AA07, with the tile clamp
-      else if (cram[FV_OBJ_STEP_TICKET + idx]) {                       // A870 JSR C0/AAFD, the plain add
-        cram[FV_OBJ_STEP_TICKET + idx]--;
-        int x = (cram[MR_FIELD_OBJ_X + idx] | (cram[MR_FIELD_OBJ_X + 1 + idx] << 8)) + (int8_t)cram[FV_OBJ_VEL_X + idx];
-        cram[MR_FIELD_OBJ_X + idx] = (uint8_t)x; cram[MR_FIELD_OBJ_X + 1 + idx] = (uint8_t)(x >> 8);
-        int y = (cram[MR_FIELD_OBJ_Y + idx] | (cram[MR_FIELD_OBJ_Y + 1 + idx] << 8)) + (int8_t)cram[FV_OBJ_VEL_Y + idx];
-        cram[MR_FIELD_OBJ_Y + idx] = (uint8_t)y; cram[MR_FIELD_OBJ_Y + 1 + idx] = (uint8_t)(y >> 8);
-      }
+    uint8_t runs[CT_ROOM_OBJECTS]; ctRunsThisFrame(cram, runs);
+    for (int idx = 0; idx < 0x80; idx += 2) if (own[idx]) {  // C tick: step-issue then the step
+      if (runs[idx / 2] && CtActorMoveStep(cram, rom, idx)) arrived[idx] = 1;
+      ctObjStep(cram, idx);                                 // ...then the step
     }
     s->input1->currentState = dirs[(f / 12) % 4];
     CtOracleRunFrame(s);
@@ -274,34 +261,12 @@ int runPortTick(const char* romPath) {
   return (chk > 0 && ok == chk) ? 0 : 1;
 }
 
-// C0/59D9's qualify condition, the scheduler gate. DP = $1000 throughout that routine, so its `$00,X` /
-// `$01,X` are $1000,X / $1001,X:
-//   59EE  $1000,X bit7 set      -> paused, skip
-//   59F2  $1001,X == 0          -> qualifies
-//   59F6  --$1001,X == 0        -> qualifies (the countdown lands this frame)
-//   5A04  $1100,X == 0          -> a different arm (5A31), not this one
-//   5A06  $1100,X bit7 set      -> skip
-//   5A08  X == $0175            -> skip
-//   5A0F  $1080,X bit7 clear    -> skip
-// The harness does not perform 59F4's `DEC $01,X`: $1001 is re-fed from the oracle every frame, so the
-// value read here is the one before this frame's decrement and `<= 1` means "already 0, or reaches 0 now".
-// $0175 ($80, a "none" sentinel) and $1080,X ($80 on every object) are inert on the captured states but
-// modelled, so a state that clears $1080 is still handled.
-int ctSchedQualifies(const uint8_t* cram, int idx) {
-  if (cram[FV_OBJ_SCHED_PERIOD + idx] & 0x80) return 0;                                   // 59EE
-  if (cram[FV_OBJ_SCHED_COUNTDOWN + idx] > 1) return 0;                                      // 59F2 / 59F6
-  int st = cram[FV_OBJ_STATE + idx];
-  if (st & 0x80) return 0;                                                   // 5A06
-  // One queue with two insertion ends: C0/5A46 pops a single list (`5A66 LDA $74 / BMI ->5A90` for empty,
-  // `5A6D CMP $75` for the last element), so $0174 is its head and $0175 its tail. A state-0 object (5A04
-  // `BEQ ->5A31`) does not skip: it inserts at the head (5A3B `STA $80,X` / 5A3D `STX $0174`), while 5A11
-  // appends at the tail, as C0/C98A's $0176/$0177 pair does (CtAnimTimerTick). The head arm has no $1080
-  // precondition and reloads the cadence (`LDA $00,X / STA $01,X`). $1080,X is the link field: bit 7 set
-  // means "not in the list", the draw list's convention for $0E01.
-  if (st == 0) return idx != cram[FV_RUN_QUEUE_HEAD];                                   // 5A31 / 5A34
-  if (idx == cram[FV_RUN_QUEUE_TAIL]) return 0;                                         // 5A08
-  if (!(cram[FV_OBJ_RUN_QUEUE_NEXT + idx] & 0x80)) return 0;                                // 5A0F
-  return 1;
+// Who runs this frame, a flag per object, by the game's own queue (ctRoomQueueBuild). It counts the waits of `cram` down, which
+// these modes take from the oracle again before every frame.
+void ctRunsThisFrame(uint8_t* cram, uint8_t runs[CT_ROOM_OBJECTS]) {
+  uint8_t order[CT_ROOM_OBJECTS];
+  memset(runs, 0, CT_ROOM_OBJECTS);
+  for (int i = 0, n = ctRoomQueueBuild(cram, cram[FV_SCRIPT_IMAGE], order); i < n; i++) runs[order[i]] = 1;
 }
 
 // --portrun's writer probe. PORTRUN_HOOKW=<hex WRAM addr> [PORTRUN_HOOKF=<lo>-<hi>] reports, per opcode,
@@ -454,30 +419,17 @@ int runPortRun(const char* romPath) {
     // index at or past the count is never visited (no integrate, no A88D, no C98A) and its $0F00 keeps its
     // last value.
     int nobj2 = (cram[FV_SCRIPT_IMAGE] * 2) & 0xFF;            // A810 LDA $7F2000 / ASL A / STA $BD
+    uint8_t runs[CT_ROOM_OBJECTS]; ctRunsThisFrame(cram, runs);
     for (int idx = 0; idx < 0x80 && idx < nobj2; idx += 2) if (own[idx]) {  // pass A: the runner (if scheduled), then pass B: integration
-      // the scheduler (rebuild C0/59D9) skips an actor while its delay $1001 > 0 (it DECs it each
-      // frame, qualifying only as it reaches 0); + the $1000 bit7 / $1100 state gates.
-      int sched = ctSchedQualifies(cram, idx);            // C0/59D9's qualify condition, in full
       // PORTRUN_PDISP=<hex obj idx> prints the port's dispatch sequence, to read against the oracle's DISP
       // lines: two visits in one frame and one over-long visit leave the same end-of-frame IP.
       { static int pd = -2;
         if (pd == -2) { const char* e = getenv("PORTRUN_PDISP"); pd = e ? (int)strtol(e, NULL, 16) : -1; }
         g_ctVmTraceIdx = (pd >= 0 && f >= g_prHook.lo && f <= g_prHook.hi) ? pd : -1;
         g_ctVmTraceFrame = f; }
-      if (sched) trap[idx] = CtFieldRunner(cram, rom, len, idx);
-      // C0/A81E-A82A: `st < 3` -> AAFD, `st == 8` skipped, `st == 7` -> C0/A947 (no position change),
-      // everything else -> AA07, including st >= 9 and the bit-7 states.
-      int st = cram[FV_OBJ_STATE + idx];
-      if (st == 8 || st == 7) {                             // A822 / A826
-      } else if (st >= 3) {
-        CtActorIntegrate(cram, idx);                        // C0/AA07 (the tile-boundary pause)
-      } else if (cram[FV_OBJ_STEP_TICKET + idx]) {                      // C0/AAFD simple integrate (state < 3)
-        cram[FV_OBJ_STEP_TICKET + idx]--;
-        int x = (cram[MR_FIELD_OBJ_X + idx] | (cram[MR_FIELD_OBJ_X + 1 + idx] << 8)) + (int8_t)cram[FV_OBJ_VEL_X + idx];
-        cram[MR_FIELD_OBJ_X + idx] = (uint8_t)x; cram[MR_FIELD_OBJ_X + 1 + idx] = (uint8_t)(x >> 8);
-        int y = (cram[MR_FIELD_OBJ_Y + idx] | (cram[MR_FIELD_OBJ_Y + 1 + idx] << 8)) + (int8_t)cram[FV_OBJ_VEL_Y + idx];
-        cram[MR_FIELD_OBJ_Y + idx] = (uint8_t)y; cram[MR_FIELD_OBJ_Y + 1 + idx] = (uint8_t)(y >> 8);
-      }
+      if (runs[idx / 2]) trap[idx] = CtFieldRunner(cram, rom, len, idx);
+      ctObjStep(cram, idx);
+      const int st = cram[FV_OBJ_STATE + idx];
       // C0/A82D / C0/A873 `JSR C0/A88D / BCC`: C0/C98A (and A98A, AB45, A9CD) run only on a set carry, and
       // A88D's carry is `$0F00,X & $80` (A8E5's latch read; graded by vm-activation-pass-0F00). Both arms of
       // A810 reach A88D; states 7 and 8 never do (A824 skips 8, A826 sends 7 to C0/A947, whose BRA lands

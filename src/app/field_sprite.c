@@ -553,7 +553,7 @@ void fieldDumpObjRow(CtScene* vm, int o, int frame) {
           s[FV_OBJ_GFX_BANK + X], s[FV_OBJ_CLASS + X],
           s[FV_OBJ_GFX_ADDR + X], s[FV_OBJ_GFX_ADDR + 1 + X], s[FV_OBJ_ASM_BANK + X], s[FV_OBJ_ASM_ADDR + X], s[FV_OBJ_ASM_ADDR + 1 + X],
           s[FV_OBJ_PAL_OFFSET + X], s[FV_OBJ_PAL_OFFSET + 1 + X], s[FV_OBJ_ANIM_FACING_STRIDE + X], s[FV_OBJ_ANIM_FACING_STRIDE + 1 + X], s[FV_OBJ_ANIM_SEQ_BASE + X], s[FV_OBJ_ANIM_SEQ_BASE + 1 + X],
-          s[FV_OBJ_ANIM_DUR_BASE + X], s[FV_OBJ_ANIM_DUR_BASE + 1 + X], s[FV_OBJ_TILE_BASE + X], s[FV_OBJ_PRIO + X], s[FV_OBJ_PRIO + 1 + X],
+          s[FV_OBJ_ANIM_DUR_BASE + X], s[FV_OBJ_ANIM_DUR_BASE + 1 + X], s[FV_OBJ_TILE_BASE + X], s[FV_OBJ_PRIO + X], s[FV_OBJ_PRIO_BOTTOM + X],
           s[FV_OBJ_COLLISION_FLAGS + X], s[FV_OBJ_VISIBLE + X], s[FV_OBJ_SOLID + X],
           // ...and the three the location load's per-object fill owns (C0/571A-58AA, CtObjSceneDefaults):
           // $1000 = the scheduler period, whose bit 7 is the op-0x0B pause the activate guard C0/5AD1

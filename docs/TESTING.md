@@ -42,6 +42,9 @@ every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don
 
 - A change that must not change the game (a move, a split, a new interface) runs `tools/legs_ab.py` against a build the route was graded on,
   in place of the route: every frame of every leg the same in memory, sound and picture says more than the route's grades. `--few` while working.
+- Work in several lanes is joined before it is graded whole. Each lane proves its own slices; the join runs once: `--quick`, `legs_ab.py` on
+  every leg and `port_ab.py` with and without `--mods` against the program of the join before, both compilers, `oracle_same.py --write`, and
+  `mutation_compile.py` (a planted fault may use a name another lane removed). The joined program is kept: it is the next join's A.
 - The parts run beside each other; the longest starts first. Nothing is graded twice on one tree.
 - A check over 60 seconds is `full`, never `quick`.
 - The route's own run grades every field picture its legs show (`cmp --pictures`; 143 checks name it in `route_run`): a new
@@ -266,6 +269,9 @@ first missing expectation and the actual nearby output lines.
   file from none of the three, and on a private entry no check reads: the private list only shrinks. The catalogue, with sha256 pins and each file's
   provenance, is **`tools/regress_inputs.json`**; [TESTING_OVERVIEW.md](TESTING_OVERVIEW.md) counts the checks by
   class (ROM only, recipe fixtures, private captures).
+- The files of 1.0.0 (`saves/release10/`: F5 files of each kind of moment, a battery save) are made by 1.0.0 itself and by no other
+  program: `python tools/release10.py build` once (the tag v1.0.0 in a folder of its own, about 13 minutes), then
+  `tools/fixtures.py make all` makes them with the rest. Without it `make all` says so and the four `save-...-of-1-0-...` checks SKIP.
 - Built binaries `build/ct.exe`, `build/Belthasar.exe` (via `tools\build.bat` /
   `python tools/build.py`).
 
@@ -761,7 +767,7 @@ all the sanctioned bake→engine improvement, NOT a wiring regression.
 Dossiers `disasm/notes/battle_death_dissolve_gate.md` + `battle_entry_camera.md`. Five
 GATO-fight fnv canaries above (`field-battlehud-gato`, `-lowhp-blink-white/-grey`,
 `-victory-settle/-hold`) were RE-PINNED in this round: `src/app/field.c` replaced the baked
-absolute Crono/Marle stance anchors with a COMPUTED anchor (`battlePcAnchorDelta`, the same
+absolute Crono/Marle stance anchors with a COMPUTED anchor (`battlePcAnchorDelta`, gone since: a member draws at his live foot; the same
 `16·rel+fine+extent` law already used for the enemies), and `src/core/room/ct_vm.c`'s op-0xD9
 (MOVEPARTY) handler now keeps each PC's WRAM position mirror (`$1800/$1880`) genuinely live
 during a scripted walk (previously only the interactively-controlled lead got this, so a

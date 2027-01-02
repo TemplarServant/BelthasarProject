@@ -103,46 +103,40 @@ void CtBuildVelocityPriority(uint8_t* r, const uint8_t* rom, int idx) {
   r[FV_OBJ_VEL_Y + idx] = r[TMP_VEL_Y];                         // ADF2/ADF4       |  AF1F/AF21
 }
 
-// C0/AA07, one axis of the clamp path (AA29 normal / AA7E clamp): adds the signed 8-bit velocity to the position.
-// On a tile crossing, normal crosses (tile +/-1); clamp stops the counter ($1A01 = 0) and stays, the one-frame
-// pause before crossing. lo/hi = the position byte addresses.
-static void aa07Axis(uint8_t* r, int idx, int lo, int hi, int vel8, int clamp) {
-  int vel = (int8_t)vel8;
-  if (vel < 0) {
-    int v = r[lo] - ((-vel) & 0xFF);                       // SEC; SBC #|vel|
-    if (v < 0) { if (clamp) r[FV_OBJ_STEP_TICKET + idx] = 0; else { r[lo] = (uint8_t)v; r[hi]--; } }  // borrow -> cross
-    else r[lo] = (uint8_t)v;
-  } else {
-    int v = r[lo] + vel;                                   // CLC; ADC #vel
-    if (v > 0xFF) { if (clamp) r[FV_OBJ_STEP_TICKET + idx] = 0; else { r[lo] = (uint8_t)v; r[hi]++; } }  // carry -> cross
-    else r[lo] = (uint8_t)v;
-  }
+// A signed amount added to one of an object's words.
+static void addToWord(uint8_t* r, int at, int by) { const int v = (r[at] | (r[at + 1] << 8)) + by; PUT16(r, at, v); }
+static int wordAt(const uint8_t* r, int at) { return r[at] | (r[at + 1] << 8); }
+// One axis of a scripted step. A step held at the tile's edge stays where it is and ends the walk there.
+static void stepAxis(uint8_t* r, int x, int at, int speed, int holdAtEdge) {
+  const int to = wordAt(r, at + x) + (int8_t)speed;
+  if (holdAtEdge && ((to >> 8) & 0xFF) != r[at + 1 + x]) r[FV_OBJ_STEP_TICKET + x] = 0;
+  else PUT16(r, at + x, to);
 }
 
-// C0/AA07: position integration for states 3..6 (the A82A branch; AAFD is the simple add for state < 3).
-// $1B80,X != 0 -> AAC7, a 16-bit add with the $1B81 Y sub-pixel accumulator; == 0 -> AA11, the per-axis
-// integrate with the $7F0B00,X tile clamp, which makes the one-frame pause at each tile boundary.
-void CtActorIntegrate(uint8_t* r, int idx) {
-  if (r[FV_OBJ_ARC_ARMED + idx] != 0) {                              // AA07 -> AAC7 simple add
-    if (r[FV_OBJ_STEP_TICKET + idx] == 0) return;
-    r[FV_OBJ_STEP_TICKET + idx]--;
-    int x = ((r[MR_FIELD_OBJ_X + idx] | (r[MR_FIELD_OBJ_X + 1 + idx] << 8)) + (r[FV_OBJ_VEL_X + idx] | (r[FV_OBJ_VEL_X + 1 + idx] << 8))) & 0xFFFF;
-    r[MR_FIELD_OBJ_X + idx] = (uint8_t)x; r[MR_FIELD_OBJ_X + 1 + idx] = (uint8_t)(x >> 8);
-    int yf = r[FV_OBJ_VEL_Y + idx] + r[FV_OBJ_ARC_GRAVITY + idx];            // $1980 += $1B81 (sub-pixel), carry -> $1981
-    if (yf > 0xFF) r[FV_OBJ_VEL_Y + 1 + idx] = (uint8_t)(r[FV_OBJ_VEL_Y + 1 + idx] + 1);
-    r[FV_OBJ_VEL_Y + idx] = (uint8_t)yf;
-    int y = ((r[MR_FIELD_OBJ_Y + idx] | (r[MR_FIELD_OBJ_Y + 1 + idx] << 8)) + (r[FV_OBJ_VEL_Y + idx] | (r[FV_OBJ_VEL_Y + 1 + idx] << 8))) & 0xFFFF;
-    r[MR_FIELD_OBJ_Y + idx] = (uint8_t)y; r[MR_FIELD_OBJ_Y + 1 + idx] = (uint8_t)(y >> 8);
-    return;
+// One frame of object x's movement (x = the object * 2), the only place one moves by its speed. Positions are in sixteenths
+// of a pixel, 256 to a tile; the ticket is how many frames of the walk are left. C0/A819 chooses by the move mode:
+//  - a jump (op 0x7A) in any mode: the speeds are words and gravity joins the one down (C0/AAC7);
+//  - the party, modes 0-2: the speed is added (C0/AAFD);
+//  - everyone else: the same, but a step into another tile is taken only on the walk's first frame (C0/AA07);
+//  - modes 7 and 8 stand.
+void ctObjStep(uint8_t* r, int x) {
+  const int mode = r[FV_OBJ_STATE + x], ticket = r[FV_OBJ_STEP_TICKET + x];
+  if (!ticket || mode == 7 || mode == 8) return;
+  r[FV_OBJ_STEP_TICKET + x] = (uint8_t)(ticket - 1);
+  const int right = r[FV_OBJ_VEL_X + x], down = r[FV_OBJ_VEL_Y + x];
+  if (r[FV_OBJ_ARC_ARMED + x]) {
+    addToWord(r, MR_FIELD_OBJ_X + x, wordAt(r, FV_OBJ_VEL_X + x));
+    addToWord(r, FV_OBJ_VEL_Y + x, r[FV_OBJ_ARC_GRAVITY + x]);
+    addToWord(r, MR_FIELD_OBJ_Y + x, wordAt(r, FV_OBJ_VEL_Y + x));
+  } else if (mode < 3) {
+    addToWord(r, MR_FIELD_OBJ_X + x, (int8_t)right);
+    addToWord(r, MR_FIELD_OBJ_Y + x, (int8_t)down);
+  } else {
+    const int freeStep = r[FV_OBJ_STEP_FREE + x];        // 0 = held at the edge; 1-7F = free once; 80-FF = always free
+    if (freeStep && !(freeStep & 0x80)) r[FV_OBJ_STEP_FREE + x] = 0;
+    stepAxis(r, x, MR_FIELD_OBJ_X, right, !freeStep);
+    stepAxis(r, x, MR_FIELD_OBJ_Y, down, !freeStep);
   }
-  if (r[FV_OBJ_STEP_TICKET + idx] == 0) return;                        // AA11
-  r[FV_OBJ_STEP_TICKET + idx] = (uint8_t)(r[FV_OBJ_STEP_TICKET + idx] - 1);        // AA17 DEC counter
-  int b00 = r[FV_OBJ_STEP_FREE + idx];                              // $7F0B00,X (move-duration mirror)
-  int clamp;
-  if (b00 == 0) clamp = 1;                                 // AA1F: ==0 -> clamp path
-  else { if (!(b00 & 0x80)) r[FV_OBJ_STEP_FREE + idx] = 0; clamp = 0; }  // AA23: >0 -> zero it; <0 -> leave; both normal
-  aa07Axis(r, idx, 0x1800 + idx, 0x1801 + idx, r[FV_OBJ_VEL_X + idx], clamp);   // X
-  aa07Axis(r, idx, 0x1880 + idx, 0x1881 + idx, r[FV_OBJ_VEL_Y + idx], clamp);   // Y
 }
 
 // C0/305D: the arrival snap, from C0/515F when the move reached its target tile and $1C81,X bit 0 is set: zero the
@@ -305,31 +299,26 @@ int CtVmMoveSnap30B3(uint8_t* r, int idx) {
   return 1;                                              // 3152 / 313E SEC
 }
 
-// ---- C0/A88D: the object activation gate ----
-// A predicate recomputed on each call (both arms of C0/A810's dispatch: A82D, A873); the latch $0F00,X is a pure
-// function of it. The rising-edge one-shot A8EA-A904 and the falling-edge tails A924-A93C are separate mechanisms.
-// `ct.exe --sweepa88d` checks it. frame_wiring.md.
-int CtObjActiveGate(uint8_t* r, int idx) {
-  int act = 1;
-  if (r[FV_OBJ_STATE + idx] & 0x80) act = 0;                   // A88F LDA $1100,X / A892 BMI ->A910
-  else {
-    int vis = r[FV_OBJ_VISIBLE + idx];                           // A894 -- the byte op 0x90/0x91 writes
-    if (vis == 0 || (vis & 0x80)) act = 0;               // A897 BEQ ->A910 / A899 BMI ->A910
-    else {
-      // A89B-A8C9, the camera window. Each edge saturates: the ROM reloads a literal 0 or $FF instead of wrapping.
-      int c3 = r[FR_CAM_LEFT] - 4; if (c3 < 0)    c3 = 0x00;  // A89F SBC #04 / A8A1 BCS / A8A3 LDA #00
-      int c4 = r[FR_CAM_RIGHT] + 4; if (c4 > 0xFF) c4 = 0xFF;  // A8AB ADC #04 / A8AD BCC / A8AF LDA #FF
-      int c5 = r[FR_CAM_TOP] - 2; if (c5 < 0)    c5 = 0x00;  // A8B7 SBC #02 / A8B9 BCS / A8BB LDA #00
-      int c6 = r[FR_CAM_BOTTOM] + 5; if (c6 > 0xFF) c6 = 0xFF;  // A8C3 ADC #05 / A8C5 BCC / A8C7 LDA #FF
-      r[TMP_ACTIVE_LEFT] = (uint8_t)c3; r[TMP_ACTIVE_RIGHT] = (uint8_t)c4;   // A8A5 / A8B1
-      r[TMP_ACTIVE_TOP] = (uint8_t)c5; r[TMP_ACTIVE_BOTTOM] = (uint8_t)c6;   // A8BD / A8C9
-      // The compares use the tile coordinate doubled by an 8-bit ASL: bit 7 of $1801/$1881 is lost.
-      int tx = (r[MR_FIELD_OBJ_X + 1 + idx] << 1) & 0xFF;            // A8CD LDA $1801,X / A8D0 ASL A
-      int ty = (r[MR_FIELD_OBJ_Y + 1 + idx] << 1) & 0xFF;            // A8D9 LDA $1881,X / A8DC ASL A
-      if (tx < c3 || tx >= c4) act = 0;                  // A8D1 CMP $C3 BCC / A8D5 CMP $C4 BCS
-      else if (ty < c5 || ty >= c6) act = 0;             // A8DD CMP $C5 BCC / A8E1 CMP $C6 BCS
-    }
+// A byte that stops at its ends instead of wrapping.
+static int clampByte(int v) { return v < 0 ? 0 : v > 0xFF ? 0xFF : v; }
+// C0/A88D's test: whether object x takes part in the frame. It must be alive and shown, and its tile inside the camera's view
+// with a margin: 4 to the sides, 2 above and 5 below, in cells of 8 pixels (a tile is two). `keepWindow` leaves the
+// window's edges where the original keeps them. The caller acts on the change from the frame before (vmTickActivate).
+int ctObjInWindow(uint8_t* r, int x, int keepWindow) {
+  const int shown = r[FV_OBJ_VISIBLE + x];
+  if ((r[FV_OBJ_STATE + x] & 0x80) || shown == 0 || (shown & 0x80)) return 0;
+  const int left = clampByte(r[FR_CAM_LEFT] - 4), right = clampByte(r[FR_CAM_RIGHT] + 4);
+  const int top = clampByte(r[FR_CAM_TOP] - 2), bottom = clampByte(r[FR_CAM_BOTTOM] + 5);
+  if (keepWindow) {
+    r[TMP_ACTIVE_LEFT] = (uint8_t)left; r[TMP_ACTIVE_RIGHT] = (uint8_t)right;
+    r[TMP_ACTIVE_TOP] = (uint8_t)top; r[TMP_ACTIVE_BOTTOM] = (uint8_t)bottom;
   }
-  r[FV_OBJ_ACTIVE + idx] = (uint8_t)(act ? 0x80 : 0x00);        // A8F2 STA / A915 STZ -- see the note above
-  return act;                                            // A90E SEC (active) / A940 CLC (inactive)
+  const int col = (r[MR_FIELD_OBJ_X + 1 + x] << 1) & 0xFF, row = (r[MR_FIELD_OBJ_Y + 1 + x] << 1) & 0xFF;   // (the doubling drops bit 7)
+  return col >= left && col < right && row >= top && row < bottom;
+}
+// The same with the answer kept in $0F00,X: the checks' form, for a frame that does nothing else on the change.
+int CtObjActiveGate(uint8_t* r, int idx) {
+  const int act = ctObjInWindow(r, idx, 1);
+  r[FV_OBJ_ACTIVE + idx] = act ? 0x80 : 0x00;
+  return act;
 }

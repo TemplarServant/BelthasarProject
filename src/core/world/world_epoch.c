@@ -390,14 +390,14 @@ int obEpoch(uint8_t* ram, uint8_t* B) {
     } else if (y) {                                                    // 476B: the trip, script C2:4AAD
       B[2] = 7; B[OWOBJ_WAIT] = 0; B[0x09] = 0xC2; obPutW(B + OWOBJ_PC, 0x4AAD);
       if (y == 0x01D9) {
-        obPutW(ram + MR_FIELD_LEAD_TILE_X, 0x0807); ram[MR_FIELD_LEAD_FACING] = 0x01; ram[0x100CD] = 0;
+        obPutW(ram + MR_FIELD_LEAD_TILE_X, 0x0807); ram[MR_FIELD_LEAD_FACING] = 0x01; ram[B7_IMAGE(B7_EPOCH_ARRIVAL)] = 0;
       } else if (y == 0x01F7) {                                        // 1999 A.D.: the cockpit, without wings or with them
         int w = (ram[WR_EPOCH_FLAGS] & 0x20) != 0;
         obPutW(ram + WR_TRIP_LOCATION, w ? 0x01B0 : 0x01D8); obPutW(ram + MR_FIELD_LEAD_TILE_X, w ? 0x1807 : 0x0807);
-        ram[MR_FIELD_LEAD_FACING] = 0x01; ram[0x100CD] = 0;
+        ram[MR_FIELD_LEAD_FACING] = 0x01; ram[B7_IMAGE(B7_EPOCH_ARRIVAL)] = 0;
       } else if (y == 0x01F2 && !(ram[WR_EPOCH_FLAGS] & 0x20)) {
         obPutW(ram + WR_TRIP_LOCATION, 0x00F3); obPutW(ram + MR_FIELD_LEAD_TILE_X, 0x0C08);
-        ram[MR_FIELD_LEAD_FACING] = 0x01; ram[0x100CD] = 0; ram[0x100CC] |= 0x01;
+        ram[MR_FIELD_LEAD_FACING] = 0x01; ram[B7_IMAGE(B7_EPOCH_ARRIVAL)] = 0; ram[B7_IMAGE(B7_EPOCH_STORY)] |= 0x01;
       } else {                                                         // 47F3: from where it is (16-bit stores, overlapping)
         obPutW(ram + MR_FIELD_LEAD_TILE_X, (uint16_t)(obW(B + OWOBJ_XPOS) >> 3));
         obPutW(ram + MR_FIELD_LEAD_TILE_Y, (uint16_t)(obW(B + OWOBJ_YPOS) >> 3));

@@ -2,6 +2,7 @@
 #include "load_clock.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include "load_lengths.h"
 #include "lz.h"
 #include "timing_rule.h"
 
@@ -98,6 +99,7 @@ long loadClockAfter(const CtLoadClock* c, long objects) {
 void loadClockAddPost(CtLoadClock* c, long master) {
   c->work += cpuOfMaster(master);
   const int h = ct_nmi_wait_frames(c->work) - 1;
+  loadLengthSound(cpuOfMaster(master), h - c->workHold);
   c->hold += h - c->workHold; c->workHold = h;
 }
 

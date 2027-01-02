@@ -40,7 +40,7 @@ SAME nor DIFFERENT, `playthrough: <leg> NOT FINISHED -- <why>`, and counts as no
 after n seconds of wall clock.
 
 `cmp ... --clock` (or PT_CLOCK=1) grades the port ON THE CARTRIDGE'S CLOCK: the leg's SPC stores are read off the cartridge
-(oracle_tape) and the port makes each on the same SPC cycle (CT_APUTAPE, src/audio/audio.c). A song upload's last line and a
+(oracle_tape) and the port makes each on the same SPC cycle (CT_APUTAPE, src/verify/apu_tape.c). A song upload's last line and a
 fight's exit release follow the SPC driver's tick lattice, which follows C7's pace to a few hundred cycles -- timing the
 game does not reproduce (CLAUDE.md, the 2026-11-07 decision); on the tape they are the cartridge's, so what still differs
 is behaviour. The plain `cmp` stays the port's own clock.
@@ -479,7 +479,9 @@ PICTURE_ONLY = {'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04': 'src4:901be8bed
 #   port's own; the oracle uses none of it. Proof: the ct_oracle.exe of the two sources, _exe_sha equal (e072f08c...).
 #   2026-12-31: main.c copies the work RAM without boot.c's stub, and includes nothing used are gone; the emulation is the
 #   same. Proof: ten legs played again from their own starts (field, fights, world map, race, Black Omen), the same bytes.
-SAME_PROGRAM = {'src4:15a6c8d2f8c417dceb07d274af291958f025638d': 'src4:78265f8f3f9686046cfbd04f73c8aa429cfe394c',
+SAME_PROGRAM = {'src4:f858d1fe0cb732cbffb71148baa229e34618cc8d': 'src4:63571a3dad5c4e6a169f0463949d5ae8e2a6899f',
+                'src4:674cb314e12dc0f85b073de63030816773c1809e': 'src4:63571a3dad5c4e6a169f0463949d5ae8e2a6899f',
+                'src4:15a6c8d2f8c417dceb07d274af291958f025638d': 'src4:78265f8f3f9686046cfbd04f73c8aa429cfe394c',
                 'src4:0dc0e1a1f5d4383f0558b47af9e7e46b0a43d5d6': 'src4:78265f8f3f9686046cfbd04f73c8aa429cfe394c',
                 'src4:7c530faa108ce323264da5784064e98b0dc7466d': 'src4:78265f8f3f9686046cfbd04f73c8aa429cfe394c',
                 'src4:78265f8f3f9686046cfbd04f73c8aa429cfe394c': 'src4:0a81da30a630401e9a73c7ca27b223922387419b',
@@ -1203,7 +1205,7 @@ def load_tapes(start, pad, otl):
 # --------------------------------------------------------------------------------------------------------------- the port
 def oracle_tape(start, pad, out):
     """The cartridge's clock for a leg (cmp --clock): every store its CPU makes to $2140-$2143, `port value apuc` a line,
-    in order -- the port's CT_APUTAPE (src/audio/audio.c). Read off `--peek` PEEK_APUTRACE; nothing of the oracle changes."""
+    in order -- the port's CT_APUTAPE (src/verify/apu_tape.c). Read off `--peek` PEEK_APUTRACE; nothing of the oracle changes."""
     frames = sum(n for _, n in pad)
     ck = _cart_key('tape', start, pad)
     if ck and os.path.exists(ck):

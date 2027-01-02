@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include "motion.h"
 #include "vram_image.h"
+#include "battle_ram.h"
 
 // The SNES picture the compositors draw: 256 x 224.
 #define CAMW 256
@@ -21,7 +22,7 @@
 // The battle windows' side is the layout installed now, $CA22 (1 = the strip at the bottom): D1/F1DF latches the boot's
 // `$EC = ($2989 & 2) >> 1` into it, and the NMI's Y toggle CD/092F-0972 flips $CA21, which D1/FE4C copies into $CA22 as
 // it installs the other preset (CE/EE6E): the picture follows the tables, not the battle's flags byte.
-static inline int battleWindowsBottom(const uint8_t* mem) { return mem[0xCA22] & 1; }
+static inline int battleWindowsBottom(const uint8_t* mem) { return mem[BR_HUD_SIDE_INSTALLED] & 1; }
 
 // One pixel of the picture being composed (its width is the compositor's: 256, or wider under the widescreen mod). It
 // honours the OBJ line limits of the cell opened by battleObjCellBegin, mixes a battle sprite's pixel with the sub screen

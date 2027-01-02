@@ -267,7 +267,7 @@ static void mOrgEmit(uint8_t* mem, int* present, int* cnt, int* py, int gstart, 
 }
 void CtMenuItemOrganize(uint8_t* mem) {
   if (!mem) return;
-  int present[0x100] = { 0 }, cnt[0x100] = { 0 };
+  int present[256] = { 0 }, cnt[256] = { 0 };
   for (int i = 0; i < 0xF2; i++) {                                    // accumulate (C2/AB87): merge stacks, cap 99
     int id = mem[BR_INVENTORY_ID + i]; if (!id) continue;
     present[id] = 1; cnt[id] += mem[BR_INVENTORY_COUNT + i]; if (cnt[id] > 99) cnt[id] = 99;

@@ -6,6 +6,7 @@
 #include "rom_tables.h"
 #include "battle_ram.h"
 #include "bank7f_ram.h"
+#include "field_ram.h"
 #include "romview.h"
 #include "battle.h"
 #include "battle_module.h"
@@ -197,7 +198,7 @@ static void battleTechPass(uint8_t* s, const uint8_t* rom, uint8_t m7f) {
     int k = s[BR_ACTION_LOOP_COUNT];
     if (s[BR_ROSTER_ID + k] != 0xFF) {
       tpWs(s, BR_LEARNED_TECH_CURSOR, (k << 3) & 0xFF);           // F224-F22B (8-bit ASLs, STX)
-      tpWs(s, 0xB1F4, k);                                         // F231 REP / STA $B1F4
+      tpWs(s, BR_ATTACKER_BLOCK_OFS, k);                                         // F231 REP / STA $B1F4
       tpWs(s, 0x00, (k << 7) & 0xFFFF);                           // F236 XBA / LSR / STA $00
       if (!(s[BR_COMBATANT_BLOCK + 2 + tpW(s, 0x00)] & 0x10)) {
         s[BR_TECHPASS_CHAR_ID] = s[BR_COMBATANT_BLOCK + tpW(s, 0x00)];                     // F245-F248
@@ -395,11 +396,11 @@ static void battleResultLinePost(CtBattleHost* h, int line) {
   if (line < 0 || line >= h->resultN) return;
   int kind = h->resultKind[line]; unsigned val = (unsigned)h->resultVal[line];
   switch (kind) {
-    case 0: case 2: s[BR_MSG_ARGS] = (uint8_t)val; s[BR_MSG_ARGS + 1] = (uint8_t)(val >> 8); s[BR_MSG_ARGS + 2] = 0; break;
-    case 1: s[BR_MSG_ARGS] = (uint8_t)val; s[BR_MSG_ARGS + 1] = (uint8_t)(val >> 8); s[BR_MSG_ARGS + 2] = (uint8_t)(val >> 16); break;
+    case 0: case 2: s[FR_TEXT_ARGS] = (uint8_t)val; s[FR_TEXT_ARGS + 1] = (uint8_t)(val >> 8); s[FR_TEXT_ARGS + 2] = 0; break;
+    case 1: s[FR_TEXT_ARGS] = (uint8_t)val; s[FR_TEXT_ARGS + 1] = (uint8_t)(val >> 8); s[FR_TEXT_ARGS + 2] = (uint8_t)(val >> 16); break;
     case 3: g_btMsg7F[B7_TEXT_ARGS] = (uint8_t)val; break;
-    case 5: s[BR_MSG_ARGS] = (uint8_t)(val >> 8); s[BR_MSG_ARGS + 1] = (uint8_t)val; break;
-    case 4: case 6: case 7: s[BR_MSG_ARGS] = (uint8_t)val; break;
+    case 5: s[FR_TEXT_ARGS] = (uint8_t)(val >> 8); s[FR_TEXT_ARGS + 1] = (uint8_t)val; break;
+    case 4: case 6: case 7: s[FR_TEXT_ARGS] = (uint8_t)val; break;
     default: return;
   }
   s[BR_MSG_TABLE_PTR] = 0x11; s[BR_MSG_TABLE_PTR + 1] = 0xEF; s[BR_MSG_TABLE_PTR + 2] = 0xCE;          // CD/01B6-01BE

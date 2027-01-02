@@ -10,7 +10,8 @@ int runSweepAnim(const char* romPath);
 int runSweepIris(const char* romPath);
 int runSweepPoly(const char* romPath);
 int runSweepOp02(const char* romPath);
-int runSweepA88d(const char* romPath);
+enum { CT_SWEEP_WINDOW = 1, CT_SWEEP_STEP, CT_SWEEP_QUEUE };   // who takes part in a frame, an object's step, who runs and when
+int runSweepRoom(const char* romPath, int which);
 int runSweepSolid(const char* romPath);
 int runSweepTouch(const char* romPath);
 int runSweepDoorList(const char* romPath);

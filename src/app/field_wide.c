@@ -12,6 +12,7 @@
 #include "scene.h"
 #include "ct_vm.h"
 #include "field_ram.h"
+#include "menu_ram.h"
 #include "field_vm.h"     // ct_vm.c / scene.c calls kept out of the oracle's headers
 #include "settings.h"    // player options (ct_settings.ini)
 #include "field_wide_crowd.h"
@@ -97,7 +98,7 @@ int fieldWideBg2Dy(void) {
   static const struct { uint16_t loc; int8_t dy; } kSky[] = { { 0x0A5, 5 } };
   if (!g_hostInteractive || hostWideW() <= CAMW || !CtSettingsGet()->sceneAdjust) return 0;
   const uint8_t* s = CtWramSys(fieldWram());
-  const int loc = s[0x100] | (s[0x101] << 8);
+  const int loc = ctWord(s, MR_FIELD_LOCATION);
   for (size_t i = 0; i < sizeof kSky / sizeof kSky[0]; i++) if (kSky[i].loc == loc) return kSky[i].dy;
   return 0;
 }

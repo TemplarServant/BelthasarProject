@@ -12,6 +12,7 @@
 #ifdef __APPLE__
 #endif
 #include "scene.h"
+#include "load_lengths.h"
 #include "lz.h"          // ct_lz_load_cost: the ROM's cost of a location load
 #include "ct_vm.h"
 #include "field_vm.h"     // ct_vm.c / scene.c calls kept out of the oracle's headers
@@ -219,6 +220,8 @@ void fieldMenuOpenFrame(FieldMain* fm) {
 void fieldPendingFrame(FieldMain* fm) {
   long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
   CtLoadPrice price = { 0, 0, 0 };
+  const char* kind = fm->world.on ? "world" : fm->load.powerOn ? "power-on" : fm->load.resetCpu ? "reset" : "room";   // (the list's)
+  const long ops = CtSceneLoadOpCycles(NULL), objects = g_ctLzSpriteCycles;
   const long owExitW = g_owExitWall; g_owExitWall = 0;   // the world's exit before this load (C2/246D -> C0/0B5D)
   // C0/1B8B's song JSL, inside a room's load: its whole-frame boundaries and the lines around them
   const int sp = (!fm->world.on && fm->f.vm) ? CtSceneLoadSongPrice() : -1;
@@ -238,7 +241,11 @@ void fieldPendingFrame(FieldMain* fm) {
   { const uint8_t* lw = CtWramSys(fieldWram());   // 284B `BNE ->2866`, read once, here
     fm->fade.rampSkip = (lw && lw[MR_FIELD_LOAD_RAMP_SKIP]) ? 1 : 0; }
   if (hostSyncFree()) fm->load.hold = 0;            // (the free mode: the load's black is the CPU's, not the game's)
-  fm->load.hold = costBiased("load", fm->frameNo, fm->load.hold, 0);   // (CT_COSTBIAS: measurement only)
+  { const long omen = fm->world.on ? owBlackOmenCyc(&fm->world.data) : 0, sound = cpuOfMaster(price.wall);
+    fm->load.hold = loadLengthBegin(kind, fm->world.on ? (fm->world.have ? fm->world.data.world : 0) : fm->scene, fm->frameNo, fm->load.hold,
+                                    fm->world.on ? &fm->world.run.entryEarly : NULL);
+    if (fm->world.on) loadLengthWork(price.cpu - omen - cpuOfMaster(owExitW), omen, 0, cpuOfMaster(owExitW));
+    else loadLengthWork(price.cpu - objects, objects - ops, ops, sound); }
   if (fm->load.hold > 0) { fm->fade.phase = FADE_LOAD; fm->fade.level = 0; }
   else if (fm->world.on) { fm->fade.phase = FADE_NONE; fm->fade.level = 15; }  // the world lights itself (its fade object), see above
   else { fm->fade.phase = FADE_IN; fm->fade.level = 0; fm->fade.entryFrame = 1; fm->fade.ramp = 1; }
@@ -353,7 +360,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // and the measured remainder CT_OW_RETURN_REST (derived like CT_OW_LOAD_REST); then C2/2566's fade-in
       // object.
       const long cyc = worldReturnCycles(fm->world.have ? fm->world.data.world : 0);
-      fm->menu.reloadW = cpuFramesBegun(cyc);
+      fm->menu.reloadW = loadLength("world-again", fm->world.have ? fm->world.data.world : 0, fm->frameNo, cpuFramesBegun(cyc), NULL, cyc);
       fm->menu.reloadT = 0; fm->menu.phase = MENU_PHASE_RELOAD; fm->menu.t = 0;
       if (getenv("CT_MENUSHELL")) printf("menushell: f%d RTL world, return %ld cycles = %d frame(s)\n",
                                          fm->frameNo, cyc, fm->menu.reloadW);

@@ -35,8 +35,8 @@ endif()
 
 # THE FOLDERS OF src/ THAT INCLUDES SEARCH (docs/ARCHITECTURE.md "The folders"): a header is included by its bare name; the ones of
 # src/sound, src/tables and src/art by their path from src/.
-set(CT_INC src src/core src/core/room src/core/battle src/core/menu src/core/world src/core/stages src/assets src/render src/audio
-           src/mods src/platform src/app src/verify)
+set(CT_INC src src/core src/core/state src/core/saved src/core/room src/core/battle src/core/menu src/core/world src/core/stages
+           src/assets src/render src/audio src/mods src/platform src/app src/verify)
 
 # THE SOURCES, a list a folder of src/ (docs/ARCHITECTURE.md "The folders"): a new file goes into its folder's list, and
 # every program that plays takes it from there. Plain lists, not OBJECT libraries: each target's own defines (CT_DATAFREE,
@@ -46,8 +46,11 @@ set(CT_SRC_CORE
   src/core/plain_post.c
   src/core/game_frame.c
   src/core/load_clock.c
+  src/core/load_lengths.c
   src/core/timing_rule.c
-  src/core/vwf.c)
+  src/core/vwf.c
+  src/core/saved/crc32.c
+  src/core/saved/state_file.c)
 # src/core/room: A room: the script machine, the movement, the collision.
 set(CT_SRC_ROOM
   src/core/room/collision.c
@@ -100,6 +103,7 @@ set(CT_SRC_ROOM
   src/core/room/vm_ops_screen.c
   src/core/room/vm_ops_sound.c
   src/core/room/vm_ops_vars.c
+  src/core/room/room_runner.c
   src/core/room/vm_runner.c
   src/core/room/vram_image.c
   src/core/room/window_map.c
@@ -253,7 +257,7 @@ set(CT_SRC_RENDER_HOST
   src/render/world_pic.c)
 # src/audio, src/sound: The sound machine in C (disasm/notes/audio_spc_driver.md).
 set(CT_SRC_AUDIO
-  src/audio/audio.c
+  src/audio/audio.c src/audio/c7_clock.c
   src/audio/effect_takes.c src/audio/song_takes.c
   src/sound/coro.c
   src/sound/driver.c
@@ -365,7 +369,8 @@ endif()
 # What ct.exe and the game share, and the game: Belthasar, the Android app (android/CMakeLists.cmake), the Switch's.
 set(CT_SHARED_SRC ${CT_SRC_CORE} ${CT_SRC_ROOM} ${CT_SRC_BATTLE} ${CT_SRC_MENU} ${CT_SRC_WORLD} ${CT_SRC_STAGES}
                   ${CT_SRC_ASSETS} ${CT_SRC_RENDER} ${CT_SRC_AUDIO} ${CT_SRC_MODS})
-set(CT_FIELD_SRC ${CT_SRC_APP} ${CT_SRC_PLATFORM} ${CT_SRC_RENDER_HOST} ${CT_SRC_MODS_HOST} ${CT_SHARED_SRC})
+# src/verify/apu_tape.c needs nothing of the emulator: every build of the game can be graded on the cartridge's clock.
+set(CT_FIELD_SRC ${CT_SRC_APP} src/verify/apu_tape.c ${CT_SRC_PLATFORM} ${CT_SRC_RENDER_HOST} ${CT_SRC_MODS_HOST} ${CT_SHARED_SRC})
 if(CT_REFERENCE)
   list(APPEND CT_FIELD_SRC ${CT_SRC_RULE} ${CT_SRC_RULE_HOST} ${SNES_SRC})
 else()
@@ -499,6 +504,17 @@ target_include_directories(ct_player_files PRIVATE ${CT_INC})
 target_compile_definitions(ct_player_files PRIVATE CT_DATAFREE)
 if(MSVC)
   target_compile_definitions(ct_player_files PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+
+# The container of a saved moment, attacked with made-up files (tests/test_state_file.py); with the compiler's own watch over
+# memory where it has one. Any program may be cross-built here, so only a desktop's takes the watch.
+add_executable(ct_state_file EXCLUDE_FROM_ALL tests/state_file_test.c src/core/saved/state_file.c src/core/saved/crc32.c)
+target_include_directories(ct_state_file PRIVATE ${CT_INC})
+if(MSVC)
+  target_compile_definitions(ct_state_file PRIVATE _CRT_SECURE_NO_WARNINGS)
+elseif(NOT CMAKE_CROSSCOMPILING)
+  target_compile_options(ct_state_file PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
+  target_link_options(ct_state_file PRIVATE -fsanitize=address,undefined)
 endif()
 
 # Interactive SDL2 viewer for the C scene engine. Built only when SDL2 is present

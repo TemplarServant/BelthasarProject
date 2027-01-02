@@ -7,28 +7,6 @@
 #include "battle_pieces_cmp.h"   // (the pieces check: the classes and the VRAM image it reads)
 #include "fight_figures_priv.h"
 
-// ---- Computed formation anchor (battle_stance.md ADDENDUM 8, A8.1/A8.3) ----
-// footScreen = (16*relX + fineX, 16*relY + fineY) from the staged record $29BF + 12*slot (+0 relX, +1 relY, +2 fineX,
-// +3 fineY, +6 == 0 valid); anchor = footScreen + extent[sprite]. Returns the delta from the `baked` anchor (0 when
-// the record reproduces the bake or is invalid).
-static void battleEnemyAnchorDelta(const uint8_t* mem, int slot, int extX, int extY,
-                                   int bakedX, int bakedY, int* dx, int* dy) {
-  const uint8_t* r = mem + 0x29BF + slot * 12;
-  if (r[6] != 0) { *dx = 0; *dy = 0; return; }        // +6 != 0 -> record invalid -> no shift (baked fallback)
-  *dx = (16 * r[0] + r[2] + extX) - bakedX;
-  *dy = (16 * r[1] + r[3] + extY) - bakedY;
-}
-// Absolute computed anchor (min-corner) of enemy `slot` from its staged record + id-keyed extent (used to home
-// Marle's impact ring on the target). Returns 0 (no anchor) for an invalid slot.
-static int battleEnemyComputedAnchor(const uint8_t* mem, int slot, int* ax, int* ay) {
-  if (slot < 0 || slot >= 8) return 0;
-  const uint8_t* r = mem + 0x29BF + slot * 12;
-  if (r[6] != 0) return 0;
-  int gato = (r[5] == 0x92);
-  *ax = 16 * r[0] + r[2] + (gato ? CT_EXT_GATO_X : CT_EXT_HETAKE_X);
-  *ay = 16 * r[1] + r[3] + (gato ? CT_EXT_GATO_Y : CT_EXT_HETAKE_Y);
-  return 1;
-}
 // Live-position delta (battle_enemy_move_target.md sec. A/D.1): when an enemy walks, its live foot $1D0C+cmb /
 // $1D23+cmb drifts from the staged foot (16*rel+fine), and the render shifts the whole cluster by the difference (0 at
 // rest). The compose (CF/EAF2) places the cells at the live foot: a live host keeps it in mvLiveX/Y, the
@@ -44,23 +22,6 @@ void battleEnemyLiveDelta(const uint8_t* mem, const CtBattleHost* h, int slot, i
   *dx = lx - (16 * r[0] + r[2]);                        // live foot - staged foot (0 while idle at home)
   *dy = ly - (16 * r[1] + r[3]);
 }
-// battle_entry_camera.md D.2: the same computed-anchor law applies to the PCs. `$29B0+5*seat` carries each PC's own
-// tile (ct_vm.c op 0xD9, D.3: the WRAM position-mirror sync and the per-frame arrival check). The extent is the GATO
-// sword-stance assembly's min-corner offset from the foot (dossier B.2), the one stance the engine ships.
-// Not ported: a non-GATO PC pose (the stance bake).
-#define CT_EXT_CRONO_X (-25)
-#define CT_EXT_CRONO_Y (-36)
-#define CT_EXT_MARLE_X (-12)
-#define CT_EXT_MARLE_Y (-48)
-// Returns the render delta = computed anchor - baked reference anchor for PC `seat` (0 = Crono, 1 = Marle), as
-// battleEnemyAnchorDelta does.
-static void battlePcAnchorDelta(const uint8_t* mem, int seat, int extX, int extY,
-                                int bakedX, int bakedY, int* dx, int* dy) {
-  const uint8_t* r = mem + 0x29B0 + seat * 5;         // +0 relX +1 relY +2 fineX +3 fineY +4 prio (no validity
-  *dx = (16 * r[0] + r[2] + extX) - bakedX;           // byte -- a PC seat is always staged when it's rendered)
-  *dy = (16 * r[1] + r[3] + extY) - bakedY;
-}
-
 // The hurt flash's pal4 white swap for the enemy layers (battle_actionfx.md P3): h->flashTarget is the struck
 // combatant while h->fxFlashPal >= 0; a tech's whole hit set pulses through fxScriptFlashMask
 // (battle_tech_cyclone_fx.md).
@@ -70,11 +31,6 @@ static int battleEnemyFlashing(const CtBattleHost* h, int idx) {
   return h->fxFlashPal >= 0 && h->flashTarget == idx;
 }
 
-// GATO is singing: an enemy action is live with the song tech selector $9877==0x10 (same gate the
-// spotlight uses; battleGatoRender only draws GATO, so "an enemy sings" == GATO sings in the GATO fight).
-static int battleGatoSinging(const uint8_t* mem, const CtBattleHost* h) {
-  return h && h->actActive && h->actAttacker >= 3 && mem[BR_ANIM_SELECTOR] == 0x10;
-}
 // ---- GATO's pose gather for the self-check (battle_anim_engine.md sec. B.1) ----
 // The fight draws GATO through the general enemy path (battleEnemyGenRender: the ROM's E3 records, CtBattleEnemyCells,
 // and his sheet decompressed from $DF:0000). The self-check gathers his poses the same way -- the ROM's gather

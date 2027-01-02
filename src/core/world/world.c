@@ -1283,7 +1283,7 @@ void folDecidePath(uint8_t* ram, uint8_t* B) {                  // C2/3FBC
 }
 static void folIdle(uint8_t* ram, uint8_t* B) {                        // C2/3C8C
   int s2 = (B[0x24] == 2);                                             // 3C90 LDA $0024,Y / CMP #02
-  uint16_t ctr = s2 ? 0x02B3 : 0x02B2;
+  uint16_t ctr = s2 ? WR_IDLE_COUNTER_MATE2 : WR_IDLE_COUNTER_MATE1;
   uint8_t c = (uint8_t)(ram[ctr] + 1); ram[ctr] = c;                   // 3C97 INC $02B2 / 3CB7 INC $02B3
   if (c < 0xF0) folStand(ram, B);                                      // 3C9F BCC -> 3CB1 JSR C2/416C
   else { if (c != 0xFF) leadInstall(B, s2 ? 0xA4 : 0xA3); ram[ctr] = 0xFE; }   // 3CA5 LDA #A3 / 3CC5 #A4; 3CAA #FE
@@ -1654,9 +1654,9 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
     }
     // $C6:EE31 `LDA $00 / STA $7F00CD / RTL` (M = 8): the byte the script staged in $00 into $7F:00CD. The Epoch's trip
     // from the 2300 A.D. dome (world 1F2) stores 01 here as it hands over to loc 0F3 (cartridge, leg 109 f11617).
-    case 0xC6EE31: ram[0x100CD] = ram[0x00]; break;
+    case 0xC6EE31: ram[B7_IMAGE(B7_EPOCH_ARRIVAL)] = ram[0x00]; break;
     // $C6:EE38 `LDA $7F01F5 / AND #FE / STA $7F01F5 / RTL`.
-    case 0xC6EE38: ram[0x101F5] &= (uint8_t)~0x01; break;
+    case 0xC6EE38: ram[B7_IMAGE(B7_WORLD_FLAGS_5)] &= (uint8_t)~0x01; break;
     default: {
       static unsigned said[32]; static int nsaid = 0;              // (named once per target)
       int seen = 0;
@@ -1835,7 +1835,7 @@ int obRun(uint8_t* ram, uint8_t* B) {
       }
       case 0x08: {                                  // register a sub-script ptr by area id
         uint16_t ptr = (uint16_t)(op[1] | (op[2] << 8));
-        if (op[3] == 7) obPutW(ram + 0x1B41, ptr);
+        if (op[3] == 7) obPutW(ram + WR_EVENT_SPARE_SCRIPT, ptr);
         else if (op[3] == ram[BR_PARTY_CHAR_ID]) obPutW(ram + WR_EVENT_MEMBER_SCRIPT, ptr);
         else if (op[3] == ram[BR_PARTY_CHAR_ID + 1]) obPutW(ram + WR_EVENT_MEMBER_SCRIPT + 2, ptr);
         else if (op[3] == ram[BR_PARTY_CHAR_ID + 2]) obPutW(ram + WR_EVENT_MEMBER_SCRIPT + 4, ptr);

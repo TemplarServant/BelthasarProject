@@ -86,9 +86,31 @@ says beside the name what it does and where the cartridge keeps it.
 | `boot.c` | The reset path: native-mode entry and the boot register init. |
 | `game_frame.c` | The frame (`game_frame.h` `CtFrame`, `g_frame`): all a picture of the game shows, as data, filled once a frame and read by the drawers and the mods. Its parts are `frame.h`'s. |
 | `plain_post.c` | A sound command the game posts and has served at once: the hook the program with a sound machine sets. |
-| `timing_rule.c` | Which parts of the timing rule are on: its measurement switches, read once; cycles to frames, on the CPU's clock and the beam's; `CT_COSTBIAS`. |
+| `timing_rule.c` | Which parts of the timing rule are on: its measurement switches, read once; cycles to frames, on the CPU's clock and the beam's. |
 | `load_clock.c` | The black frames the load of a room or of the world map takes: the work priced, with the sound driver's time of the posts inside it. |
+| `load_lengths.c` | The list of a run's loads and the black frames of each, written out and played back: a measurement (`tools/load_frames_table.py`), nothing of the game's. |
 | `vwf.c` | Bank `$C2`'s proportional-text engine (`C2/57DF`, `C2/5823`). |
+
+### `src/core/state`: the game's state by name
+
+A view is a struct of bytes over the game's 128 KB (`state_word.h` says how one is written). Only the function that hands a view
+out knows where its bytes lie, so that a part of the state can move to storage of its own without touching who reads it.
+
+| File | Role |
+|---|---|
+| `state_word.h` | The numbers of two and three bytes, and the compile-time check of a field's place. |
+| `party.h` | The characters: a character's sheet (`CtCharSheet`, `ctSheet` / `ctSheetC`). |
+
+What has no view yet is read by its name in the 128 KB, a header a mode: `field_ram.h` and `field_vm.h` (a room), `battle_ram.h` (a fight),
+`world_ram.h`, `seq_ram.h` (the stages), `menu_ram.h`, and `bank7f_ram.h` for the second 64 KB, where the story's flags are. The modes share the
+low page, so one byte has a name in several of them: the name to use is that of the mode that runs the line.
+
+### `src/core/saved`: a saved moment
+
+| File | Role |
+|---|---|
+| `state_file.c` | The container of a saved moment: named parts, columns by tag, one sum over the whole; a file that was cut or changed is refused, a part or column of a later program skipped. Not used by F5 yet. |
+| `crc32.c` | The sum of zip and PNG files and of a saved moment. |
 
 ### `src/core/room`: a room
 
@@ -111,6 +133,7 @@ says beside the name what it does and where the cartridge keeps it.
 | `ct_vm_mover.c` | The live VM's side of the move ops: `moveOp` runs `move.c`'s `CtVmMoverFamily` and refreshes the C mirrors; the facing byte and the call ops' scratch. |
 | `ct_vm_frame.c` | The frame's services around `CtSceneTick` out of `ct_vm.c`: the box machine C0/1F87, the `$0117` bit 5 copy service (C0/1770-188B), C0/21E1's entry 0C (the warp circle's wait), obj0's slot-1 frame and the exit commit. |
 | `move.c` | How a room's objects move: the step from a heading and a speed, the walls, the snap to a target. `move.h` is what the rest calls; `move_priv.h` what the files cut from it share (the rows below). |
+| `room_runner.c` | Who runs in a frame and in which order, on the 128 KB alone. |
 | `vm_runner.c` | The script's runner: the table of its ops, a visit, the lead and the followers inside it. |
 | `vm_ops_flow.c` | The script's ops that decide what runs next: calls, jumps, tests, waits, the scheduler. |
 | `vm_ops_vars.c` | The script's ops on values: the variables, the work RAM, the items, the random number, the last choice. |
@@ -288,7 +311,9 @@ says beside the name what it does and where the cartridge keeps it.
 
 | File | Role |
 |---|---|
-| `audio.c` | The sound system: the bank `$C7` driver upload, the song loader, the command channel, and pricing of each transfer on SPC time. It drives the sound machine in C (`sound/`); `CT_AUDIO_SPC=ref` runs the vendored SPC700/DSP instead, in a program that has it. |
+| `audio.c` | The sound system: the bank `$C7` driver upload, the song loader and the command channel. It drives the sound machine in C (`sound/`); `CT_AUDIO_SPC=ref` runs the vendored SPC700/DSP instead, in a program that has it. |
+| `c7_clock.c` | The time a call to the driver's code takes: the CPU's side by the instruction, the beam and what it steals, the sound processor level with both at every access to its ports. |
+| `audio_inside.h` | The sound's own state (`struct CtAudio`), for the files that are the sound. |
 | `effect_takes.c` | Each of the game's sound effects played alone, from its first sample to its last, for who writes them out. |
 | `song_takes.c` | One of the game's songs played alone, to its end or to where it goes round, for who writes them out. |
 | `sound/*.c` | The sound processor in C: `driver.c` (the SPC700 program, routine by routine), `machine.c` (its clock, timers, ports and S-DSP), `mixer.c` (the S-DSP, sample-exact against `snes/dsp.c`), `timing.c` (the cost table's asset), `coro.c`; `keep_music.c`, a mod: the song on a machine of its own, so that a sound effect takes no voice from it; `reference.h`, the vendored core behind it where the program has one. |
@@ -417,6 +442,7 @@ says beside the name what it does and where the cartridge keeps it.
 | `ct_lake_state.c` | The `CTLS` savestate container (magic, length, CRC-32) around LakeSnes's state stream. |
 | `ct_vm_bridge.c` | The WRAM bridge of the lockstep oracle differential (`--vmdiff`) out of `ct_vm.c`: the scene <-> 128 KB image sync, the write mask (`gWm*`) and its byte compare. What the game itself takes from an image is `src/core/room/ct_vm_seed.c`'s. |
 | `field_lockstep.c`, `field_mapbuild_test.c` | The oracle inside Belthasar (`CT_FIELDLOCK`: one oracle frame per engine frame, the `CT_PROJECT` comparisons, the verdict), a seed state's VRAM and sound processor, and `--mapbuildtest`. |
+| `apu_tape.c` | The cartridge's clock (`CT_APUTAPE`, `playthrough.py cmp --clock`): every store the cartridge's CPU made to the sound's ports, played back on its own cycle. It hangs on the sound by a table of hooks the game leaves empty, and needs nothing of the emulator: every build of the game has it. |
 | `sound_reference.c`, `lockstep.c`, `timing_build.c`, `mixer_dsp.c` | The vendored SPC700/DSP behind `src/sound/reference.h`: run, compared with the sound machine cycle by cycle, timed for its cost table, and its mixer's state as the native one's. |
 | `sound_fuzz.c`, `keep_check.c`, `mixer_replay.c` | `ct.exe`'s sound checks: the driver's fuzz, the kept music's, the mixer's replays. |
 | `seq_xlat.c`, `seq_ppu.c` | `ct.exe`'s references: a `src/xlat/*.c` program run over the vendored 65816, DMA and PPU (`--xlatcmp`), and a stage's picture on the vendored PPU (`--seqppucmp`). |

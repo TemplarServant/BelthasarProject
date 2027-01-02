@@ -77,8 +77,11 @@ enum {
   FV_ANIM_QUEUE_TAIL          = 0x0177,   // the anim FIFO's tail: the enqueue C0/C9A6-C9C6 appends (`CPX $77`, `STA $77`), the drain's last-element test C0/CAA8 (head == tail); 80 at the load (C0/58D5)
   FV_ANIM_UPLOAD_CURSOR       = 0x0179,   // the anim upload queue's cursor, by 2 into the seven tables $0940-$09A0: the drain's C0/CA80 `STZ $79`, the object pass's C0/B107 `STZ $79`, the append C0/CC78-CCB4 (`INX / INX / STX $79`)
   FV_OAM_HIGH_CURSOR_MAIN     = 0x0181,   // the draw pass's write pointer (word) into the OAM high table for the main sprite group: C0/B27B `LDX #0907 / STX $81`, C0/B341-B34C `LDX $0181 / STA $0000,X / INX / STX $0181`
+  FV_OAM_HIGH_UNREAD_MAIN     = 0x0183,   // (word) zeroed beside that pointer as the pass starts (C0/B283), as the next two are (B28D, B279): nothing reads them back
   FV_OAM_HIGH_CURSOR_GROUP_B  = 0x0185,   // the draw pass's OAM high-table write pointer (word) for group B: C0/B285 `LDX #091A / STX $85`, C0/B397-B3A2 `LDX $0185 / STA $0000,X / INX / STX $0185`
+  FV_OAM_HIGH_UNREAD_GROUP_B  = 0x0187,   // (word) zeroed beside it (C0/B28D), never read back
   FV_OAM_HIGH_CURSOR_GROUP_C  = 0x0189,   // the draw pass's OAM high-table write pointer (word) for group C: C0/B271 `LDX #0901 / STX $89`, C0/B3BB-B3C6 `LDX $0189 / STA $0000,X / INX / STX $0189`
+  FV_OAM_HIGH_UNREAD_GROUP_C  = 0x018B,   // (word) zeroed beside it (C0/B279), never read back
   FV_PC_OBJECT                = 0x018D,   // [char id] the object (index x 2) that holds each playable character, by character id 0..6; bit 7 = none here: op 80's chain `LDA $6D / STA $8D + id` (C0/4226-4268) and its seven one-byte siblings (C0/41E4..4214), the join reads it (C0/3933); the load fills 80 (C0/0C26-0C32)
   FV_JOINER_ANIMATES_FIRST    = 0x0178,   // a character that joins has its new pose drawn ahead of the queue: op 0xD3 asks (C0/392F-3931, 1), its slot's load arms it (C0/432E-4336, C0/43E1-43E9, 2, its anim timer 0), the anim queue takes it once (C0/C9E2-C9EA)
   FV_PARTY_LEAD         = 0x0197,   // $97: the lead's object index
@@ -145,7 +148,8 @@ enum {
   FV_CAPTION_ROW              = 0x0BE4,   // the caption line's BG3 row: op 0x2F's second operand (C0/3F1C-3F20); C0/27F9 `LDA $0BE4 / AND #003F / ASL x5` into the VRAM word, INC a line (C0/27E7, 281C)
   FV_CAPTION_VRAM_ADDR        = 0x0BE5,   // word: the caption line's VRAM word address (row * 32 + column + $7000, C0/280B STA $0BE5): the NMI's C0/EC77 `$2116 = $0BE5` uploads $7E:D800 there
   FV_CAPTION_UPLOAD_LEN       = 0x0BE7,   // word: the caption upload's byte count, from the column to the row's end ($40 - 2 * column, C0/280E-2817 STA $0BE7): the DMA's DAS in C0/EC97
-  FV_OBJ_PRIO           = 0x0C00,   // the priority pair, +1 the second byte
+  FV_OBJ_PRIO           = 0x0C00,   // [2 * obj] how the object stands to the layers, bits 4-5 its OBJ priority: the figure's top half
+  FV_OBJ_PRIO_BOTTOM    = 0x0C01,   // [2 * obj] ...and its bottom half
   FV_OBJ_TILE_BASE            = 0x0D00,   // [2 * obj] word: the object's OBJ tile base from its slot, ((slot & FE) << 4) | ((slot & 1) << 3) (C0/6FEB / 7036, op 0x83's C0/47C6, the PC loader's C0/42CC): the upload's VRAM address ($0D00,X & $1FF) << 4 (C0/CC7C), the template's tile ($0D00,Y & FF) + e*2 (C0/CD2E); low byte == $68 picks class 2's staging arm
   FV_OBJ_ARENA_BASE           = 0x0D80,   // [2 * obj] word: the object's tile-staging arena base in bank $7F, $3800 + slot * $200 (C0/E95E-E96C STA $0D80,X; $3800 by C0/E140): the blit's destination (C0/CC1B) and the upload's pair-A source (C0/CC94)
   FV_DRAW_BUCKET_HEAD         = 0x0E00,   // [bucket] the draw list's bucket heads, one per even bucket 0..$7E (bucket = ($0A80,X >> 1) & FE): the first object index, 80 = empty; C0/B204 fills the page with 80, C0/A9DD-AA00 link at the head, the draw pass walks from $7E down (C0/B2A8 LDA $0E00,Y)
@@ -184,6 +188,8 @@ enum {
   FV_OBJ_ANIM_ONCE_ID         = 0x1781,   // [2 * obj] the once-anim's id, the modifier modes >= 2 read (C0/CA13 LDA $1781,X, CB8D): op 0xAB's arm stores it (C0/2EE0) and parks while the same id runs (2EA7 CMP $1781,X)
   FV_OBJ_VEL_X          = 0x1900,   // the velocity C0/A810's integrate adds (12.4); Y at FV_OBJ_VEL_Y
   FV_OBJ_VEL_Y          = 0x1980,
+  FV_OBJ_TILE_X               = 0x1801,   // [2 * obj] the column of 16-pixel cells the object stands in: the high byte of its X (MR_FIELD_OBJ_X)
+  FV_OBJ_TILE_Y               = 0x1881,   // [2 * obj] ...and the row: the high byte of its Y (MR_FIELD_OBJ_Y)
   FV_OBJ_SPEED                = 0x1A00,   // [2 * obj] the object's move speed: op 0x89's operand (C0/4B51 STA $1A00,X), op 0x8A's from $7F:0200 (C0/4B6D); 10 at the load (C0/57FE); the velocity builders multiply by it (C0/AC71, AD05 -> $4202)
   FV_OBJ_STEP_TICKET    = 0x1A01,   // C0/3040 / 3030 / 3020 arm it; C0/AB06 tests it
   FV_OBJ_LEG_ARMED            = 0x1A80,   // [2 * obj] non-zero while a scripted move leg (ops 0x92 / 0x98 / 0x99, 0x7A) is in flight: armed by the op (C0/4E1B), cleared when its ticket is spent (C0/4D15, 5359, 53B8) and by every invoke (C0/6031, 6196, 60FA, 31A4 STZ $1A80,X)

@@ -39,8 +39,7 @@ int CtVmTextFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
     r[FV_OBJ_TEXTBOX_LATCH + idx] = 0x01;                            // 3586/3588
     r[FR_TEXTBOX_STRING_ID] = script[(ip + 1) & 0xFFFF];              // 358C-358E operand / 3592 STA $2A
     r[FR_TEXTBOX_SPEAKER_OBJ] = (uint8_t)idx;                           // 3594/3596 LDA $6D -- 8-bit, so the low byte only
-    // ($32 keeps its number: the ROM proves no single meaning for it.)
-    r[0x0132] = 0x00;                                   // 3598 STZ $32
+    r[FR_TEXTBOX_UNREAD_32] = 0x00;                     // 3598 STZ $32
     r[MR_FIELD_TEXTBOX_STATE] = 0x01;                                   // 359A/359C STA $29 -- the in-flight latch
     r[FR_TEXTBOX_POS_REQ] = (uint8_t)pos;                           // 359E STZ $30 (0xBB) | 35E3/362A LDA #imm / STA $30
     // 35A0 LDA #20 / 35A2 TRB $54 clears bit 5 of $0154 and leaves the other bits.
@@ -78,8 +77,7 @@ int CtVmTextFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   r[FR_DECISION_FIRST_LINE] = (uint8_t)((o2 >> 2) & 0x03);               // 368D LDA $D9 / LSR / LSR / 3691 / 3693
   r[FR_DECISION_STATE] = 0x01;                                      // 3695 / 3697 -- the pair of 3669's 0
   r[FR_TEXTBOX_SPEAKER_OBJ] = (uint8_t)idx;                              // 3699 LDA $6D -- 8-bit, low byte only
-  // ($32 keeps its number: the ROM proves no single meaning for it.)
-  r[0x0132] = 0x00;                                      // 369D STZ $32
+  r[FR_TEXTBOX_UNREAD_32] = 0x00;                        // 369D STZ $32
   r[MR_FIELD_TEXTBOX_STATE] = 0x01;                                      // 369F / 36A1 -- arms arm B next frame
   // 36A5 TRB $54 clears bit 5 (ops 0x2A/0x2B/0x32 set bits of the same byte with TSB).
   r[FR_SCRIPT_REQUEST_FLAGS] = (uint8_t)(r[FR_SCRIPT_REQUEST_FLAGS] & (uint8_t)~0x20);

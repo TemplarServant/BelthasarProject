@@ -7,6 +7,7 @@
 #include "player.h"
 #include "battle.h"           // CtBattleRom
 #include "plain_post.h"
+#include "load_lengths.h"
 #include "timing_rule.h"
 #include "menu_cost.h"
 #include "menu_sfx.h"
@@ -46,7 +47,8 @@ void menuOpenTimes(const CtMenuInput* in) {
     int mode = ms->exchOn ? 5 : ms->loaderOn ? 0 : ms->nameOn ? 3 : ms->shopOn ? 2 : ms->savePtOn ? 6 : 1;
     long st = ct_menu_open_stretch(rom, rl, wr, in->sram, mode, caller);
     ms->shellS0 = st > 0 ? (int)(st / CT_FRAME_CPU_CYCLES) : 16;
-    ms->shellS0 = costBiased("menu", in->frameNo, ms->shellS0, 1);   // (CT_COSTBIAS: measurement only)
+    int saves = 0; for (int k = 0; in->sram && k < 3; k++) saves += ct_menu_slot_verdict(in->sram, k) == 0;
+    ms->shellS0 = loadLength("menu", mode << 4 | saves, in->frameNo, ms->shellS0, NULL, st);
     if (getenv("CT_MENUSHELL")) printf("menushell: f%d C, NMI-off stretch %ld cycles = %.3f frames -> S0 = C+%d\n",
                                        in->frameNo, st, st / (double)CT_FRAME_CPU_CYCLES, ms->shellS0); }
   ms->shellP = ms->shellS0 + (ms->shopOn ? 4 : ((ms->opt == 2 || ms->opt == 3) ? 1 : 2));

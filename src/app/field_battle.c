@@ -73,7 +73,7 @@ static int battleShotAtCb(void* ctx0) {
       fieldFightPageFill(c->h, CtSceneMem7E(c->vm));
       const uint8_t* smem = g_fightPic.page; const CtBattleHost* const ph = &g_fightPic.host;
       static CtFightFigures figs;
-      CtFightFiguresMake(&figs, &(CtFightFiguresFrom){ smem, ph, smem, ph, NULL, CT_FIG_MENU, 0, 0 });
+      CtFightFiguresMake(&figs, &(CtFightFiguresFrom){ smem, ph, smem, ph, CT_FIG_MENU, 0, 0 });
       CtFramePiecesDraw(&figs.pieces, NULL, 0, figs.pieces.n, buf);
       // CT_BATTLESHOT_HUD: also composite the HUD strip (as the main compose), for the per-PC command-box queue gating
       // (ADDENDUM 3 sec. C) and the target-select layout. Opt-in, so the combatant-only shots stay HUD-free.

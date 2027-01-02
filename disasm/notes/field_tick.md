@@ -194,7 +194,7 @@ The whole field NPC movement subsystem is ported to C and validated stateful vs 
 - `CtActorMoveStep` (0xA0 step-issue) — `--checkstep` velocity/priority/counter **13/13 byte-exact**.
 - the runner `CtFieldRunner` (C0/5A93 + dispatch + opcodes 0xA0/0xA6/0xB1/0xB2) + the move-family
   (`ctMoveToActor` for 0x94/0x95 and the perpetual wrappers 0xB5/0xB6) + the scheduler qualify
-  predicate (skip while `$1001 > 0`, the `$1000`/`$1100` gates) + `CtActorIntegrate` (the state-3..6
+  predicate (skip while `$1001 > 0`, the `$1000`/`$1100` gates) + `ctObjStep` (`CtActorIntegrate` until 2027-01-02; the state-3..6
   integration) — `--portrun` **1592/1592 = 100% byte-exact** owned-actor-frames.
 
 ### RESOLVED: the former 0.4% tile-crossing residual — it was the integration routine.
@@ -207,7 +207,7 @@ at C0/5184): on a step's FIRST integrate frame `$7F0B00 > 0` -> zero it and cros
 on later frames `$7F0B00 == 0` -> a move that would cross a tile instead `STZ $1A01` (stop the counter)
 and does NOT cross (AA7E) — the 1-frame pause; the crossing then happens on the next step's first frame.
 (`$1B80 != 0` actors take the `AAC7` simple 16-bit-add path with a `$1B81` sub-pixel accumulator instead.)
-Ported as `src/core/room/move.c:CtActorIntegrate`; `--portrun` dispatches state-3..6 actors to it -> 1592/1592.
+Ported as `src/core/room/move.c:ctObjStep`, which took in the plain add and the jump on 2027-01-02; `--portrun` dispatches state-3..6 actors to it -> 1592/1592.
 Found via `--tracenpc` (per-frame chain) + `--watchnpcpos` (per-opcode pos-write watch).
 Players/focus actors (`$99`/`$97`) are excluded from the runner (they move via C0/A846/A858, the
 input-driven distinguished-actor pass — now byte-exact via `--playerframe` 270/270).

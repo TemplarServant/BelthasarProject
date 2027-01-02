@@ -13,6 +13,7 @@
 #include "field_window.h"
 #include "field_ram.h"
 #include "menu_ram.h"
+#include "bank7f_ram.h"
 #include "world_ram.h"
 #include "game_frame.h"
 
@@ -185,7 +186,7 @@ static void fieldWin1Fill(const uint8_t* w128) {
   t->lines = 0x64 + 0x70;                                              // mode 0: E4, F0
   const int side = w128[MR_FIELD_TEXTBOX_SIDE], n = w128[MR_FIELD_TEXTBOX_HEIGHT];
   if (n && (side == 1 || side == 2)) {
-    const uint8_t* b = w128 + ((w128[FR_HDMA_BUILD_FLAGS] & 0x01) ? 0x11536 : 0x11534);
+    const uint8_t* b = w128 + ((w128[FR_HDMA_BUILD_FLAGS] & 0x01) ? B7_IMAGE(B7_FIELD_HDMA_BOX_WINDOW_B) : B7_IMAGE(B7_FIELD_HDMA_BOX_WINDOW));
     t->boxTop = side == 1 ? 0x07 + 0x29 - n : 0x64 + 0x1D + 0x29 - n + 1; t->boxLines = 2 * n;
     // (the runs' sum: n leaves it. But mode 2's last run is (29-n-1)|80, and with the box fully open, n = 28, that is 80: one word
     //  held for 128 lines, the buffer's line 211.)
@@ -198,7 +199,7 @@ void fieldBgWindowRows(const uint8_t* w128) {
   if (w128) { circleCheck(w128); quadCheck(w128); }
   g_frame.windows.bgOn = 0;
   if (!w128) return;
-  uint8_t w12 = w128[FR_W12SEL_SHADOW], tmw = (uint8_t)CtVmHdmaAhead(w128, 0x1522);   // (ct_vm.c: TMW as this picture's lines read it)
+  uint8_t w12 = w128[FR_W12SEL_SHADOW], tmw = (uint8_t)CtVmHdmaAhead(w128, B7_FIELD_HDMA_TMW);   // (ct_vm.c: TMW as this picture's lines read it)
   if (!(w128[FR_HDMAEN_SHADOW] & 0x20) || !(w12 & 0x22) || !(tmw & 0x03)) return;
   if ((w12 & 0x33) != 0x22) {
     static int said = 0;
@@ -216,8 +217,8 @@ uint8_t g_bg3WinM[FIELD_WMAX * CAMH];
 void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch, int hold) {
   g_frame.windows.bg3On = 0;
   if (!w128 || g_frame.windows.bgOn) return;
-  const uint8_t w34 = w128[FR_W34SEL_SHADOW], tmw = (uint8_t)CtVmHdmaAhead(w128, 0x1522), tsw = (uint8_t)CtVmHdmaAhead(w128, 0x1523);
-  const uint8_t ts = (uint8_t)CtVmHdmaAhead(w128, 0x1521);
+  const uint8_t w34 = w128[FR_W34SEL_SHADOW], tmw = (uint8_t)CtVmHdmaAhead(w128, B7_FIELD_HDMA_TMW), tsw = (uint8_t)CtVmHdmaAhead(w128, B7_FIELD_HDMA_TSW);
+  const uint8_t ts = (uint8_t)CtVmHdmaAhead(w128, B7_FIELD_HDMA_TS);
   if (!(w128[FR_HDMAEN_SHADOW] & 0x20) || !(w34 & 0x02) || !(tmw & 0x04)) return;   // channel 5 off, BG3 not in window 1, or TMW keeps it
   if ((w34 & 0x08) || ((ts & 0x04) && !(tsw & 0x04))) {                   // (window 2 too, or BG3 kept on the sub screen)
     static int said = 0;
@@ -238,7 +239,7 @@ void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch, int hold) {
   g_frame.windows.bg3On = 1;
 }
 int fieldBg3WindowBare(const CtFrameWindows* fw, const uint8_t* w128) {
-  return fw->bg3On && fw->map && !(CtVmHdmaAhead(w128, 0x1520) & 0x10) && !(fw->colMath & 0x20);
+  return fw->bg3On && fw->map && !(CtVmHdmaAhead(w128, B7_FIELD_HDMA_TM) & 0x10) && !(fw->colMath & 0x20);
 }
 
 // ---- The colour window: window 1 as the colour math's window (C0/2409, ct_vm.c ctLineStep) ----
@@ -277,17 +278,17 @@ uint8_t fieldShippedMath(const uint8_t* w128, uint8_t* fix) {
   }
   if (!(w128[FR_HDMAEN_SHADOW] & 0x40)) return w128[FR_CGADSUB_SHADOW];                // HDMAEN's shadow: channel 6 off
   int b = (w128[FR_HDMA_BUILD_FLAGS] & 0x0F) ? 2 : 0;
-  uint8_t v = w128[0x1152D + b];
+  uint8_t v = w128[B7_IMAGE(B7_FIELD_HDMA_COLDATA) + b];
   if (v & 0x20) fix[0] = v & 0x1F;
   if (v & 0x40) fix[1] = v & 0x1F;
   if (v & 0x80) fix[2] = v & 0x1F;
-  return w128[0x1152C + b];
+  return w128[B7_IMAGE(B7_FIELD_HDMA_MATH) + b];
 }
 uint8_t g_capUnder[FIELD_WMAX * CAMH * 3];   // the picture under the caption plane's letters (fieldColWindowApply)
 void fieldColWindowRows(const uint8_t* w128) {
   g_frame.windows.colOn = 0; g_frame.windows.colObjMath = 0; g_frame.windows.colFixMap = 0; g_frame.windows.colObjOnSub = 0;
   if (!w128) return;
-  const uint8_t tm = (uint8_t)CtVmHdmaAhead(w128, 0x1520), ts = (uint8_t)CtVmHdmaAhead(w128, 0x1521);   // (channel 4's, live)
+  const uint8_t tm = (uint8_t)CtVmHdmaAhead(w128, B7_FIELD_HDMA_TM), ts = (uint8_t)CtVmHdmaAhead(w128, B7_FIELD_HDMA_TS);   // (channel 4's, live)
   g_frame.windows.colObjOnSub = (ts & 0x10) && !(ts & ~tm & 0x0F);
   g_frame.windows.colObjMain = (tm & 0x10) != 0; g_frame.windows.colObjSub = (ts & 0x10) != 0;
   uint8_t wobj = w128[FR_WOBJSEL_SHADOW], cgw = w128[FR_CGWSEL_SHADOW];
@@ -304,7 +305,7 @@ void fieldColWindowRows(const uint8_t* w128) {
   if ((wobj & 0xF0) != 0x20 || (cgw & 0xF0) != 0x10) {
     static int said = 0;
     if (!said) { said = 1; fprintf(stderr, "colwindow: WOBJSEL=%02X CGWSEL=%02X TS=%02X -- not the drawn set (window 1, math "
-                                           "inside, no clip), not drawn\n", wobj, cgw, w128[0x11521]); }
+                                           "inside, no clip), not drawn\n", wobj, cgw, w128[B7_IMAGE(B7_FIELD_HDMA_TS)]); }
     return;
   }
   fieldCh5Rows(w128, g_frame.windows.colL, g_frame.windows.colR, 1);   // (the quad's C3/0EFA buffer and C0/232A's circle alike: channel 5's table)

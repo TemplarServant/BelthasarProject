@@ -358,7 +358,7 @@ static int startGame(FieldMain* fm, int argc, char** argv) {
   { int z = fieldArrivalTileMode(&fm->f.C, fm->lead.px, fm->lead.py, fm->f.vm);     // C0/9DC3: the arrival tile's $1D34, $0155, the PCs' pairs
     // pz mirrors $0155 (disasm/notes/field_plane_0155.md): C0/9DC3 just stored the arrival tile's plane, or 1 for a
     // plane-0 tile. A scene with no VM has no $0155 to mirror: the value C0/9DFE would have stored, the same rule.
-    if (fm->f.vm) fm->lead.plane = CtSceneMem7E(fm->f.vm)[0x0155] & 3;
+    if (fm->f.vm) fm->lead.plane = CtSceneMem7E(fm->f.vm)[FR_LEAD_PLANE] & 3;
     else if (z >= 0) fm->lead.plane = z & 3; }
   fieldSeedFromLoadWram(fm);                      // --loadwram: the VM + player from a lake state's WRAM (D8)
   fieldSeedFromBattleWram(fm);                    // --battletest: the VM + player from the raw capture (D8)

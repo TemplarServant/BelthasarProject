@@ -248,7 +248,7 @@ int main(int argc, char** argv) {
   if (m.doSweepIris) return CT_NOT_ORACLE(runSweepIris(m.romPath));
   if (m.doSweepPoly) return CT_NOT_ORACLE(runSweepPoly(m.romPath));
   if (m.doSweepOp02) return CT_NOT_ORACLE(runSweepOp02(m.romPath));
-  if (m.doSweepA88d) return CT_NOT_ORACLE(runSweepA88d(m.romPath));
+  if (m.sweepRoom) return CT_NOT_ORACLE(runSweepRoom(m.romPath, m.sweepRoom));
   if (m.doSweepTouch) return CT_NOT_ORACLE(runSweepTouch(m.romPath));
   if (m.doSweepAct == 2) return CT_NOT_ORACLE(runSweepDoorList(m.romPath));
   if (m.doSweepAct) return CT_NOT_ORACLE(runSweepAct(m.romPath));

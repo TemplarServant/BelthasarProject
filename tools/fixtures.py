@@ -28,6 +28,9 @@ memory, so they cannot ship; tools/fixtures/<domain>.json says how each one is m
                       from the WRAM above (--loadwram), saved at frame <frames> (default 1) by CT_SAVESTATE_AT, after
                       the optional <walkscript>. A CTFS image is sizeof(CtScene)'s: after a struct change `make` sees
                       the size its header names is not the build's (Belthasar --statesize) and remakes it
+            release10 a file a player's 1.0.0 wrote (an F5 file or a battery save), with what 1.0.0 does from it: made by
+                      the tag v1.0.0 itself (tools/release10.py, which reads the entry's other keys) and by no other
+                      program, so it is never stale; --force leaves it. Without a built 1.0.0 `make` says so and goes on
 `make` writes a fixture only when it is missing, unless --force: private fixtures stay in place until a
 check has been moved onto its recipe-made twin (docs/ROADMAP.md 1.1). It builds the recipes the fixtures need side by
 side (tools/recipes.py make_many: a recipe starts once the ones it depends on are built), then the fixtures' own runs,
@@ -172,9 +175,30 @@ def main():
         fx = [e for e in fx if e['path'] in a.paths]
     if a.cmd == 'list':
         for e in fx:
-            print('%-52s %-9s %-26s %s' % (e['path'], e['kind'], e['recipe'] + (' +pad' if e.get('pad') else ''),
+            print('%-52s %-9s %-26s %s' % (e['path'], e['kind'], e.get('recipe', '1.0.0') + (' +pad' if e.get('pad') else ''),
                                           'present' if os.path.exists(os.path.join(ROOT, e['path'])) else 'missing'))
         return 0
+    old = [e for e in fx if e['kind'] == 'release10']      # (made last: some start from another fixture)
+    fx = [e for e in fx if e['kind'] != 'release10']
+    made = make(fx, a) if fx else 0
+    return made or (make_release10(old) if old and a.cmd == 'make' else 0)
+
+
+def make_release10(fx):
+    import release10
+    todo = [e for e in fx if release10.missing(e)]
+    for e in fx:
+        if e not in todo:
+            print('fixture %s: present (kept)' % e['path'])
+    if todo:
+        try:
+            release10.make(todo)
+        except SystemExit as why:
+            print('fixtures: %d file(s) of 1.0.0 not made -- %s' % (len(todo), why))
+    return 0
+
+
+def make(fx, a):
     todo = []
     for e in fx:
         if a.cmd == 'make' and os.path.exists(os.path.join(ROOT, e['path'])) and not a.force:

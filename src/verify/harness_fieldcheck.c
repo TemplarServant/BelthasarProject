@@ -660,14 +660,13 @@ int runPlayerFrame(const char* romPath) {
     cram[FR_PLAYER_CONTROL] = pg11F; cram[FR_DECISION_STATE] = pg162; cram[FV_CAMERA_ALIGN_BUSY] = pg138;   // start-of-frame gates (881E timing)
     pg11F = r[FR_PLAYER_CONTROL]; pg162 = r[FR_DECISION_STATE]; pg138 = r[FV_CAMERA_ALIGN_BUSY];            // this frame becomes "prev" for the next
     CtPlayerControl(cram);                            // C0/881E: -> velocity $1D32/$1D33
-    // C0/3002 (ops 0xAF/0xB0) is an event-VM handler: it runs only when C0/59D9 qualifies the object and the
+    // C0/3002 (ops 0xAF/0xB0) is an event-VM handler: it runs only when the queue C0/59D9 takes the object and the
     // script IP sits on that opcode. The op arms $1A01 itself, so the integrate below is ticket-gated like C0/AAFD.
-    if (ctSchedQualifies(cram, idx)) CtFieldRunner(cram, rom, len, idx);
-    if (cram[FV_OBJ_STEP_TICKET + idx]) {
-      cram[FV_OBJ_STEP_TICKET + idx]--;
-      px = (px + (int8_t)cram[FV_OBJ_VEL_X + idx]) & 0xFFFF;
-      py = (py + (int8_t)cram[FV_OBJ_VEL_Y + idx]) & 0xFFFF;
-    }
+    uint8_t runs[CT_ROOM_OBJECTS]; ctRunsThisFrame(cram, runs);
+    if (runs[idx / 2]) CtFieldRunner(cram, rom, len, idx);
+    ctObjStep(cram, idx);
+    px = cram[MR_FIELD_OBJ_X + idx] | (cram[MR_FIELD_OBJ_X + 1 + idx] << 8);
+    py = cram[MR_FIELD_OBJ_Y + idx] | (cram[MR_FIELD_OBJ_Y + 1 + idx] << 8);
     ownVX = cram[FV_OBJ_VEL_X + idx]; ownVY = cram[FV_OBJ_VEL_Y + idx]; ownTick = cram[FV_OBJ_STEP_TICKET + idx];
     int opx = r[MR_FIELD_OBJ_X + idx] | (r[MR_FIELD_OBJ_X + 1 + idx] << 8), opy = r[MR_FIELD_OBJ_Y + idx] | (r[MR_FIELD_OBJ_Y + 1 + idx] << 8);
     if (px == opx && py == opy) okPos++;

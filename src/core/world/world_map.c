@@ -51,7 +51,7 @@ static void owMapCell(uint8_t* ram) {
 static unsigned owDiv16x8(unsigned a, unsigned b) { return b ? (a & 0xFFFF) / b : 0xFFFF; }
 static void owMapMatrix(uint8_t* ram, uint8_t* B) {
   obPutW(ram + 0x10, 0);
-  int s = owSine(obW(B + 0x22)), c = owSine((int)obW(B + 0x22) + 0x100);
+  int s = owSine(obW(B + 0x22)), c = owSine((int)obW(B + 0x22) + OW_QUARTER_TURN);
   if (s < 0) { s = -s; ram[0x10]++; }
   obPutW(ram + 0x0A, (uint16_t)((s << 3) & 0xFFFF));
   if (c < 0) { c = -c; ram[0x11]++; }
@@ -207,7 +207,7 @@ void CtWorldMapCellsWhole(uint8_t* ram) {
 // (its step a line pair from C6:EB23), +$2A / +$2C the point looked at and +$30 how far below it the centre stands.
 void CtWorldMapTurn(uint8_t* ram) {
   uint8_t* B = ram + obW(ram + 0x4E);
-  int co = owSine((int)obW(B + 0x22) + 0x100), si = owSine((int)obW(B + 0x22));   // C2/225A, C2/225E
+  int co = owSine((int)obW(B + 0x22) + OW_QUARTER_TURN), si = owSine((int)obW(B + 0x22));   // C2/225A, C2/225E
   const int coNeg = co < 0, siNeg = si < 0;
   const unsigned zoom = B[0x24], zc = zoom * (unsigned)(coNeg ? -co : co), zs = zoom * (unsigned)(siNeg ? -si : si);
   obPutW(ram + 0x08, (uint16_t)zc); obPutW(ram + 0x0A, (uint16_t)zs);
@@ -349,7 +349,7 @@ static void owGaugeNeedle(uint8_t* ram, uint8_t* B) {
   obPutW(ram + 0x16, (uint16_t)buf);
   ram[0x00] = 0x84; ram[0x01] = 0x70;
   unsigned ang = obW(B + 0x18);
-  obPutW(ram + 0x08, (uint16_t)owSine((int)ang + 0x100));             // 6D10 JSL C2/225A
+  obPutW(ram + 0x08, (uint16_t)owSine((int)ang + OW_QUARTER_TURN));             // 6D10 JSL C2/225A
   obPutW(ram + 0x0A, (uint16_t)owSine((int)ang));                     // 6D17 JSL C2/225E
   ram[buf] = 0x01; ram[buf + 1] = 0x00; ram[buf + 2] = 0x00;           // 6D1E-6D25: line 0 empty (WH0 01 > WH1 00)
   for (unsigned i = 0; i < 0x9E; i++) ram[buf + 0x92 + i] = ram[buf + 0x90 + i];   // 6D27 MVN: line 72's pair onward
@@ -514,8 +514,8 @@ static int obGaugeSwirl(uint8_t* ram, uint8_t* B) {
     unsigned t = obW(B + 0x18);
     obPutW(ram + 0x08, (uint16_t)t);
     for (unsigned i = 0; i < 0xE0; i++) {
-      obPutW(ram + WR_HDMA_LINES2_A + 2 * i, (uint16_t)owSine((int)t + 0x100));
-      obPutW(ram + WR_HDMA_LINES3_A + 2 * i, (uint16_t)owSine((int)t + 0x80));
+      obPutW(ram + WR_HDMA_LINES2_A + 2 * i, (uint16_t)owSine((int)t + OW_QUARTER_TURN));
+      obPutW(ram + WR_HDMA_LINES3_A + 2 * i, (uint16_t)owSine((int)t + OW_QUARTER_TURN / 2));
       t = (t + 4) & 0xFFFF;
     }
     obPutW(ram + 0x10, WR_HDMA_LINES2_A + 2 * 0xE0); obPutW(ram + 0x13, WR_HDMA_LINES3_A + 2 * 0xE0);
@@ -537,8 +537,8 @@ static int obGaugeSwirl(uint8_t* ram, uint8_t* B) {
   }
   obPutW(ram + 0x10, (uint16_t)ad); obPutW(ram + 0x13, (uint16_t)bc);
   unsigned t = obW(B + 0x18);
-  obPutW(ram + ad + 0x1BE, (uint16_t)owSine((int)t + 0x100));
-  obPutW(ram + bc + 0x1BE, (uint16_t)owSine((int)t + 0x80));
+  obPutW(ram + ad + 2 * (0xE0 - 1), (uint16_t)owSine((int)t + OW_QUARTER_TURN));
+  obPutW(ram + bc + 2 * (0xE0 - 1), (uint16_t)owSine((int)t + OW_QUARTER_TURN / 2));
   obPutW(B + 0x18, (uint16_t)(t + 4));
   return 0;
 }
@@ -887,7 +887,7 @@ static void owScanAct(uint8_t* ram, uint8_t* B) {
   if (f == 1 || f == 3) { B[2] = 1; owScanName(ram); return; }         // 338F: an entrance -- its name for the banner
   if (f == 2) {                                                        // 339A: a transition cell -- C2/6286, module 4
     B[2] = 1;
-    ram[0x1B47] = ram[(WR_TRANSITION_CELL_REC + 3 + obW(ram + WR_TRANSITION_CELL_REC_OFFSET)) & 0xFFFF];
+    ram[WR_TRANSITION_CELL_ARG] = ram[(WR_TRANSITION_CELL_REC + 3 + obW(ram + WR_TRANSITION_CELL_REC_OFFSET)) & 0xFFFF];
     ram[MR_WORLD_LOOP_STATE] = 0x04;
     { static int said = 0; if (!said) { said = 1; fprintf(stderr, "owscan: UNDERIVED a transition cell: `$027C = 4` (C2/250D) is not ported\n"); } }
     return;
@@ -1099,6 +1099,7 @@ void CtWorldStreamFrame(CtWorldStream* st, uint8_t* ram, int dx, int dy) {
   CtWorldStreamNmi(st);
   CtWorldStreamApply(st, ram, dx, dy);
 }
+enum { SCREEN_WORDS = 32 * 32 };   // a tilemap is two screens side by side, the second one's words after the first's
 void CtWorldStreamNmi(CtWorldStream* st) {
   // The NMI at the start of this frame flushes last frame's queue (the staging is untouched in
   // between; the $E0 reset comes after the flush).
@@ -1112,7 +1113,7 @@ void CtWorldStreamNmi(CtWorldStream* st) {
       for (int j = 0; j < 32; j++) {
         st->tilemap[bg][a + j] =
             (uint16_t)(st->staging[so + j * 2] | (st->staging[so + j * 2 + 1] << 8));
-        st->tilemap[bg][a + 0x400 + j] =
+        st->tilemap[bg][a + SCREEN_WORDS + j] =
             (uint16_t)(st->staging[so + 0x40 + j * 2] | (st->staging[so + 0x40 + j * 2 + 1] << 8));
       }
     }

@@ -7,6 +7,9 @@ driver's listing to know how many frames a transfer parks its caller (`audio.c`,
 simpler model could replace. This note is the measurement the roadmap asks for first. **Nothing in the game was
 changed**: the switch below is unset in every game and every check.
 
+(2027-01-02: the switch keeps the class `snd` alone; the loads, the menus and the stages are moved by a list of lengths, and the measure was
+repeated over the whole route: load_frames_table.md. On the attract a room one frame longer changes nothing, as below; two frames do.)
+
 ## 1. The method
 
 `CT_COSTBIAS=<class>:<n>[,...]` (classes `load`, `reload`, `menu`, `stage`, `snd`) adds n frames to every stretch of

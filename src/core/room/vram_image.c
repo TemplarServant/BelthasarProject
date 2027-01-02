@@ -22,14 +22,14 @@ void fieldRingForget(void) { memset(g_ringKnown, 0, sizeof g_ringKnown); }
 // C2/838E, drained by C2/8663 from the menu's NMI), whose buffers the port does not keep: those words are not known
 // after a menu. The census of records and callers: disasm/notes/field_bg_tilemap.md.
 void fieldRingSpan(int lo, int hi, int known) {          // words [lo, hi]: 0000 known, or not known
-  for (int a = lo; a <= hi; a++) { g_fieldVram[a] = 0; g_ringKnown[a - 0x6000] = (uint8_t)known; }
+  for (int a = lo; a <= hi; a++) { g_fieldVram[a] = 0; g_ringKnown[RING_WORD(a)] = (uint8_t)known; }
 }
 
 // C2/CE8A `LDX #CE96 / JSR C2/8385` right after C2/CE86's FF/F677: VRAM $7000-$72FF <- $7E:B000, $600 bytes.
 void fieldRingMenuExchChars(const uint8_t* s7, int ok) {
   for (int k = 0; k < 0x300; k++) {
     g_fieldVram[0x7000 + k] = ok ? (uint16_t)(s7[MR_FORM_WAVE_CHR + 2 * k] | (s7[MR_FORM_WAVE_CHR + 1 + 2 * k] << 8)) : 0;
-    g_ringKnown[0x1000 + k] = (uint8_t)(ok != 0);
+    g_ringKnown[RING_WORD(0x7000) + k] = (uint8_t)(ok != 0);
   }
 }
 
@@ -40,7 +40,7 @@ void fieldRingForgetRect(const uint8_t* pg, int x0, int y0, int x1, int y1) {
       for (int k = 0; k < 4; k++) {
         int col = (pg[FR_TILEMAP_ORIGIN] + x * 2 + (k & 1) - pg[FR_CAM_LEFT]) & 63, row = (pg[FR_TILEMAP_ORIGIN + 1] + y * 2 + k / 2 - pg[FR_CAM_TOP]) & 31;
         int a = base + ((col & 32) ? 0x400 : 0) + row * 32 + (col & 31);
-        if (a >= 0x6000 && a < 0x7800) g_ringKnown[a - 0x6000] = 0;
+        if (a >= 0x6000 && a < 0x7800) g_ringKnown[RING_WORD(a)] = 0;
       }
 }
 

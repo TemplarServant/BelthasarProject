@@ -18,10 +18,9 @@ int CtActorMoveStep(uint8_t* ram, const uint8_t* rom, int idx);
 // toward the tile's X centre and Y bottom, arming $1A01 = 1. Returns 1 = SEC (still snapping), 0 = CLC (in place).
 int ctSweepSnapCall(uint8_t* ram, int idx);
 
-// C0/AA07, the position integration for states 3..6 (the move loop's A82A branch). For $1B80 == 0 it applies the
-// $7F0B00,X tile clamp: a move that would cross a tile boundary on a non-first step frame stops the counter and
-// pauses one frame. Writes $1800/$1880 and $1A01 (and $1980/$1981 on the $1B80 != 0 path).
-void CtActorIntegrate(uint8_t* ram, int idx);
+// One frame of object x's movement (x = the object * 2): its place, its ticket, and under a jump its speed down. The game,
+// the party's trail and the checks all move an object through this; `ct.exe --sweepstep` compares it with the original.
+void ctObjStep(uint8_t* ram, int x);
 
 // C0/9E84: the PC's facing selector, called from the head of C0/9E29. Indexes a 64-entry word table at $C0:9FF7 from
 // the velocity deltas ($1D2C/$1D2D) and dispatches to 16 handlers: 8 cardinal (set the facing) and 8 diagonal (keep
@@ -37,11 +36,10 @@ void CtPlayerAnimSelect(uint8_t* ram, const uint8_t* rom, int romLen, int idx);
 void CtAnimDispatch9FF7(uint8_t* ram, const uint8_t* rom, int romLen, int y, int ix);
 void CtAnimModeSet(uint8_t* ram, int y, int k);
 
-// C0/A88D: the object activation gate, a predicate recomputed on each call: state bit 7 clear, $1A81,X in 1..$7F,
-// and $1801/$1881 (doubled, 8-bit) inside the camera window ($1D0A-4, $1D0C+4, $1D0E-2, $1D10+5, each saturating).
-// Writes the window to $01C3-$01C6 and the latch to $0F00,X and returns the carry that gates C0/C98A, A98A, AB45 and
-// A9CD in both arms of C0/A810. Not included: the rising-edge one-shot, its sub-calls and the falling-edge tails
-// (see move.c). `ct.exe --sweepa88d` checks it.
+// C0/A88D: whether object x (the object * 2) takes part in the frame: alive, shown, and near enough to the camera's view.
+// keepWindow: the window's edges are stored too ($01C3-$01C6). `ct.exe --sweepa88d` checks it.
+int ctObjInWindow(uint8_t* ram, int x, int keepWindow);
+// The same, with the answer kept in $0F00,X.
 int CtObjActiveGate(uint8_t* ram, int idx);
 
 // C0/3154: the player's touch redirect, reached from op 0xB0's state-0 tail when C0/5B8D finds an object index in

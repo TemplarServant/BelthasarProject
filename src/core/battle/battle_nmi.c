@@ -1,13 +1,17 @@
 // battle_nmi.c - a fight's interrupt: the uploads, the effects' palettes and loads, the OAM as shipped, the strip.
 #include "timing_rule.h"
 #include "battle_ram.h"
+#include "state_word.h"
 #include "romview.h"
 #include <stdlib.h>
 #include <string.h>
 #include "battle_oam_check.h"
 #include "fight_list.h"
 #include "objslot.h"
+#include "bank7f_ram.h"
+#include "menu_ram.h"     // MR_FIELD_BLOCK, for FIELD_COPY
 #include "field_ram.h"
+#include "field_vm.h"
 #include "battle_core_priv.h"
 void CtHdmaTableBuild(uint8_t* wram128);   // ct_vm.c: `JSL FD/C2C1`, the field's HDMA table builder
 
@@ -131,7 +135,7 @@ static void battleMsgStripUpload(CtBattleHost* h) {
   s[BR_MSG_STRIP_HALF_PARITY]++;                                                     // CD/0650
   int odd = s[BR_MSG_STRIP_HALF_PARITY] & 1;
   uint8_t* v = h->msgStripVram + (odd ? 0 : 0x200);
-  if (s[BR_MSG_WINDOW_PRESET] == 0x10) memcpy(v, s + (odd ? 0xB400 : 0xB600), 0x200);   // CD/0694-06AF
+  if (s[BR_MSG_WINDOW_PRESET] == 0x10) memcpy(v, s + BR_MSG_STRIP + (odd ? 0 : 0x200), 0x200);   // CD/0694-06AF
   else memset(v, 0, 0x200);                                        // CD/065A-0693
   h->msgStripLive = 1;
 }
@@ -154,12 +158,12 @@ void battleNmiHead(CtBattleHost* h) {
   for (int k = 0; k < 5; k++) h->fxWinSel[k] = s[BR_WINDOW_REG_STAGE + k];      // CD/08B8-08D7
   s[BR_PPU_STAGE_CGWSEL + 2] = s[BR_COLDATA_REQ];                                           // CD/08DB
   s[BR_WINDOW_TOP] = s[BR_WINDOW_TOP_STAGE]; s[BR_WINDOW_TOP + 1] = s[BR_WINDOW_TOP_STAGE + 1]; s[BR_WINDOW_TOP + 2] = s[BR_WINDOW_TOP_STAGE + 2]; s[BR_WINDOW_TOP + 3] = s[BR_WINDOW_TOP_STAGE + 3];   // CD/08E1-08EA
-  h->fxWinTbl = (s[0x7C] & 1) ? 0xC9CF : 0xC9A2;                   // CD/0AEE
-  memcpy(h->fxCgram, s + 0x2200, sizeof h->fxCgram);             // CD/08B4 JSL C1/0009 -> CF/E3C0: the whole live page to CGRAM
+  h->fxWinTbl = (s[BR_NMI_FRAME_COUNT] & 1) ? BR_HDMA_WINDOW_TABLE_ODD : BR_HDMA_WINDOW_TABLE_EVEN;                   // CD/0AEE
+  memcpy(h->fxCgram, s + BR_CGRAM_LIVE, sizeof h->fxCgram);             // CD/08B4 JSL C1/0009 -> CF/E3C0: the whole live page to CGRAM
   // (The afterimage's trailShown is published by its compose step, battle_script_anim.c battleTrailCompose.)
   // The OAM DMA ships $7E:0700/0900 as the frame left them. The compose (CF/E8AF, vPos 13) rewrites entry 4 on with the
   // combatants every frame, so entries 4-19 hold a program's sprite cloud only when CD/2BFC ran after it (vPos 155).
-  memcpy(h->fxOamCloud, s + 0x0710, sizeof h->fxOamCloud);
+  memcpy(h->fxOamCloud, s + BR_FX_CLOUD_OAM_X, sizeof h->fxOamCloud);
   memcpy(h->objPalShown, h->objPalCmp, sizeof h->objPalShown);    // the combatants' attributes the compose wrote
   h->shadowAttrShown = h->shadowAttrCmp;                          // ...and the shadows'
   battleOamUpload(h);                                             // ...and the mirror they are in: CF/E300-E330
@@ -176,7 +180,7 @@ void battleNmiHead(CtBattleHost* h) {
   memcpy(h->fxObjShown, h->fxObjCmp, sizeof h->fxObjShown);       // ...and the effect objects' cells
   memcpy(h->fxObjMatShown, h->fxObjMatCmp, sizeof h->fxObjMatShown);
   h->fxObjGateShown = h->fxObjGateCmp;
-  memcpy(h->fxOamCloudHi, s + 0x0901, sizeof h->fxOamCloudHi);
+  memcpy(h->fxOamCloudHi, s + BR_FX_CLOUD_OAM_HIGH, sizeof h->fxOamCloudHi);
   h->fxOamCloudOn = h->fxCloudRan; h->fxCloudRan = 0;
   memcpy(h->brkOamShown, h->brkOam, sizeof h->brkOamShown);       // entries 0-3 as the main loop last wrote them
   h->brkOnShown = h->brkOn;
@@ -189,30 +193,34 @@ void battleNmiHead(CtBattleHost* h) {
 // field's layer scroll"): D1/E7E3 `JSL CD/0C89` -> `BRL C0/2C41` on C0/0918's copy of the field's $0920-$1DFF at
 // $7F:2000; $7F:3415 bit 1 = BG2 drifts, bit 2 = BG3, each axis a 4.4 speed onto the 16-bit position and the battle's
 // scroll word $2C74/$2C76 (BG2) or $2C78/$2C7A (BG3). Only BG2's X has the `BEQ` that skips a zero fraction (2C70).
-static void battleFieldScrollAxis(uint8_t* f, uint8_t* s, int acc, int pos, int out) {
-  uint8_t a = f[acc];
-  int p = f[pos] | (f[pos + 1] << 8);
+#define DRIFT_SPEED(bg, axis) FIELD_COPY(FV_LAYER_OWN_SPEED + 2 * ((bg) - 1) + (axis))      // bg 1 = BG2, 2 = BG3; axis 0 = X, 1 = Y
+#define DRIFT_FRAC(bg, axis)  FIELD_COPY(FR_SCROLL_FRAC + 2 * (bg) + (axis))
+static void battleFieldScrollAxis(uint8_t* s, int bg, int axis) {
+  const int acc = DRIFT_FRAC(bg, axis), word = 4 * bg + 2 * axis, pos = FIELD_COPY(BR_FIELD_SCROLL_COUNTERS + word), out = BR_BATTLE_SCROLL + word;
+  uint8_t a = s[acc];
+  int p = s[pos] | (s[pos + 1] << 8);
   if (!(a & 0x80)) p = (p + (a >> 4)) & 0xFFFF;                              // 2C74 LSR x4 / ADC
   else p = (p - ((uint8_t)((a ^ 0xFF) + 1) >> 4)) & 0xFFFF;                  // 2C8C EOR #FF / INC / LSR x4 / SBC
-  f[pos] = (uint8_t)p; f[pos + 1] = (uint8_t)(p >> 8);                       // 2C81 / 2C9F
+  s[pos] = (uint8_t)p; s[pos + 1] = (uint8_t)(p >> 8);                       // 2C81 / 2C9F
   s[out] = (uint8_t)p; s[out + 1] = (uint8_t)(p >> 8);                       // 2C84 / 2CA2 STA $7E2C74
-  f[acc] = !(a & 0x0F) ? 0 : (a & 0x80) ? (uint8_t)(a | 0xF0) : (uint8_t)(a & 0x0F);   // 2CA8-2CBA
+  s[acc] = !(a & 0x0F) ? 0 : (a & 0x80) ? (uint8_t)(a | 0xF0) : (uint8_t)(a & 0x0F);   // 2CA8-2CBA
 }
 static void battleFieldScrollTick(uint8_t* s) {
-  uint8_t* f = s + 0x10000;                                        // bank $7F (the flat image's upper half)
-  if (f[0x3415] & 0x02) {                                          // 2C4F LDA $3415 / BIT #02
-    f[0x341D] = (uint8_t)(f[0x3417] + f[0x341D]);                  // 2C59-2C60
-    f[0x341E] = (uint8_t)(f[0x3418] + f[0x341E]);                  // 2C63-2C6A
-    if (f[0x341D]) battleFieldScrollAxis(f, s, 0x341D, 0x346B, 0x2C74);   // 2C6D LDA / BEQ ->2CBD
-    battleFieldScrollAxis(f, s, 0x341E, 0x346D, 0x2C76);           // 2CBD
+  if (s[FIELD_COPY(FR_LAYER_MAP_BUILT)] & 0x02) {                                      // 2C4F LDA $3415 / BIT #02
+    s[DRIFT_FRAC(1, 0)] = (uint8_t)(s[DRIFT_SPEED(1, 0)] + s[DRIFT_FRAC(1, 0)]);       // 2C59-2C60
+    s[DRIFT_FRAC(1, 1)] = (uint8_t)(s[DRIFT_SPEED(1, 1)] + s[DRIFT_FRAC(1, 1)]);       // 2C63-2C6A
+    if (s[DRIFT_FRAC(1, 0)]) battleFieldScrollAxis(s, 1, 0);                           // 2C6D LDA / BEQ ->2CBD
+    battleFieldScrollAxis(s, 1, 1);                                                    // 2CBD
   }
-  if (f[0x3415] & 0x04) {                                          // 2D0B LDA $3415 / BIT #04
-    f[0x341F] = (uint8_t)(f[0x3419] + f[0x341F]);                  // 2D15-2D1C
-    f[0x3420] = (uint8_t)(f[0x341A] + f[0x3420]);                  // 2D1F-2D26
-    battleFieldScrollAxis(f, s, 0x341F, 0x346F, 0x2C78);           // 2D29
-    battleFieldScrollAxis(f, s, 0x3420, 0x3471, 0x2C7A);           // 2D77
+  if (s[FIELD_COPY(FR_LAYER_MAP_BUILT)] & 0x04) {                                      // 2D0B LDA $3415 / BIT #04
+    s[DRIFT_FRAC(2, 0)] = (uint8_t)(s[DRIFT_SPEED(2, 0)] + s[DRIFT_FRAC(2, 0)]);       // 2D15-2D1C
+    s[DRIFT_FRAC(2, 1)] = (uint8_t)(s[DRIFT_SPEED(2, 1)] + s[DRIFT_FRAC(2, 1)]);       // 2D1F-2D26
+    battleFieldScrollAxis(s, 2, 0);                                                    // 2D29
+    battleFieldScrollAxis(s, 2, 1);                                                    // 2D77
   }
 }
+#undef DRIFT_SPEED
+#undef DRIFT_FRAC
 // The two frames before the fight's NMI (disasm/notes/battle_boot.md, "The fight's NMI starts on the third tick"):
 // tick 1 is the field's C0/1895-18A4 (the drift, FD/C2C1, FD/E39C under the field's NMI), tick 2 is C1/0000's first
 // frame (D1/F1B0 installs the fight's NMI and IRQ, zeroes $7C, drifts once; the NMI is still the field's). D1/E77C runs
@@ -246,8 +254,7 @@ void battleNmiTail(CtBattleHost* h) {
   if (h->frames >= battleBootBandArm(h)) CtMenuClockTick(s);
   if (s[BR_PAUSED]) return;                                           // D1/E7DE
   battleFieldScrollTick(s);                                        // D1/E7E3 JSL CD/0C89 -> C0/0002 -> C0/2C41
-  int v = ((s[0x7C] | (s[0x7D] << 8)) + 1) & 0xFFFF;               // D1/E7E7 `LDX $7C / INX / STX $7C`
-  s[0x7C] = (uint8_t)v; s[0x7D] = (uint8_t)(v >> 8);
+  CtLe16* count = (CtLe16*)(s + BR_NMI_FRAME_COUNT); ct16Set(count, ct16(count) + 1);               // D1/E7E7 `LDX $7C / INX / STX $7C`
 }
 // A frame of the module's exit tail (disasm/notes/battle_boot.md, "The exit tail's NMI (D1/F4C0)"): CD/043E
 // `JSL C0/000B` and CD/0444 run inside the battle, so its main loop sits in the SPC handshake while its NMI keeps
@@ -259,7 +266,7 @@ void CtBattleTailFrame(CtBattleHost* h, int db0) {
   // the fight's NMI service. CD/09CE's stores are absolute and D1/F4C0 never sets DB, so they reach the PPU only when
   // the interrupted code runs with DB = 0 (inside C7, `db0`); under CD/0428-0436's fade poll and CD/044A's wait DB is
   // $7E and they land in WRAM. battle_exit_fade_poll.md.
-  if (db0) memcpy(h->fxCgram, h->mem + 0x2200, sizeof h->fxCgram);   // the page $7E:2200 x 0200 to CGRAM 00
+  if (db0) memcpy(h->fxCgram, h->mem + BR_CGRAM_LIVE, sizeof h->fxCgram);   // the page $7E:2200 x 0200 to CGRAM 00
   else {
     static const uint8_t ch7[8] = { 0x02, 0x22, 0x00, 0x22, 0x7E, 0x00, 0x02, 0x00 };   // CD/09CE's channel-7 setup
     h->mem[0x2121] = 0x00; memcpy(h->mem + 0x4370, ch7, 8); h->mem[0x420B] = 0x80;
@@ -275,7 +282,7 @@ void CtBattleTailFrame(CtBattleHost* h, int db0) {
   // D1/F4F5-F545: the six scroll registers take `$2C70..$2C7B` themselves -- no records any more -- with long stores,
   // BEFORE D1/F549's drift: the picture shows the counters as the last NMI left them (CtBattleArenaFillWords: these
   // words). battle_picture_lags.md.
-  memcpy(gArenaFillWords, h->mem + 0x2C70, sizeof gArenaFillWords); gArenaFillMem = h->mem;
+  memcpy(gArenaFillWords, h->mem + BR_BATTLE_SCROLL, sizeof gArenaFillWords); gArenaFillMem = h->mem;
   battleFieldScrollTick(h->mem);                                   // D1/F549 JSL CD/0C89 -> C0/0002 -> C0/2C41
   battleObjSlotFrame(h);                                           // D1/F54D JSL FD/FFF7 -> FD/E39C
 }
@@ -489,10 +496,10 @@ static uint8_t gOamGateHid[11];
 // live byte put the flash's palette a frame early on the OAM (f481 attribute 38 for the cartridge's 3A).
 static uint8_t gOamPal[11];
 void battleOamPrioBefore(const CtBattleHost* h) {
-  memcpy(gOamPrio, h->mem + 0x99B5, sizeof gOamPrio); gOamPrioOwner = h; gOamPrioF = h->frames;
+  memcpy(gOamPrio, h->mem + BR_OBJ_PRIORITY, sizeof gOamPrio); gOamPrioOwner = h; gOamPrioF = h->frames;
   memcpy(gOamPal, h->mem + BR_OBJ_PALETTE, sizeof gOamPal);
   gOamGateA013 = h->mem[BR_ACTION_ACTIVE]; gOamGateA0FE = h->mem[BR_OUTCOME_STAGED];
-  memcpy(gOamGateHid, h->mem + 0x9FF7, sizeof gOamGateHid);
+  memcpy(gOamGateHid, h->mem + BR_HIDDEN, sizeof gOamGateHid);
 }
 // The effect objects' and the number rows' bytes the compose reads (CF/EDB8-EDF6, CF/EE9F, CF/EEEB) whose writers are the
 // main loop's, after the compose in the cartridge's frame: the objects' animation service CC/F278 (C1/40B9: the dwell
@@ -550,12 +557,12 @@ const CtBattleHost* gOamPreOwner;
 void battleOamPosesBefore(const CtBattleHost* h) {
   if (gOamPreOwner == h && gOamPreF == h->frames) return;          // (the frame's first caller: the state its main thread found)
   gOamPreOwner = h;
-  memcpy(gOamPrePub, h->mem + 0x9907, sizeof gOamPrePub);          // $9907.. the published poses, $9922.. their deferrals
+  memcpy(gOamPrePub, h->mem + BR_PUBLISHED_POSE, sizeof gOamPrePub);          // $9907.. the published poses, $9922.. their deferrals
   memcpy(gOamPreCellOfs, h->mem + BR_CELL_OFFSET, sizeof gOamPreCellOfs);   // ...and the cell offsets C1/1F6E wrote with them
   gOamPreAscOn = h->ascOn; for (int c = 0; c < 11; c++) gOamPreAscPose[c] = h->ascPmPose[c];
   for (int c = 0; c < 11; c++) gOamPreShadow[c] = (uint8_t)h->ascShadow[c];
   memcpy(gOamPrePopups, h->popups, sizeof gOamPrePopups);
-  memcpy(gOamPreX, h->mem + 0x1D0C, 11); memcpy(gOamPreY, h->mem + 0x1D23, 11); gOamPosScript = 0; gOamFxPosScript = 0;
+  memcpy(gOamPreX, h->mem + BR_FOOT_X, 11); memcpy(gOamPreY, h->mem + BR_FOOT_Y, 11); gOamPosScript = 0; gOamFxPosScript = 0;
   gOamHopScript = 0;                                               // (its pre-step values: taken at the op)
   for (int c = 0; c < 3; c++) gOamPreLadder[c] = h->pcLadderPose[c];   // (the ladder's own copy of what it published)
   gOamPreF = h->frames;
@@ -690,7 +697,7 @@ void battleStripNmiUpload(CtBattleHost* h) {
     s[BR_STRIP_TEXT_POST_REQ] = 0;                                                 // CF/E37D
   }
   if (s[BR_STRIP_UPLOAD_REQ]) {                                                 // CF/E37F
-    memcpy(h->stripVram + CT_BSTRIP_FRAME_OFS, s + 0x0B40, 0x180);
+    memcpy(h->stripVram + CT_BSTRIP_FRAME_OFS, s + BR_STRIP_FRAME, 0x180);
     s[BR_STRIP_UPLOAD_REQ] = 0;                                                 // CF/E3C0
   }
 }
@@ -723,9 +730,9 @@ void battleStripBoot(CtBattleHost* h) {
   }
   for (int seat = 0; seat < 3; seat++) { s[BR_ATB_GAUGE_TIMER + seat] = s[BR_ATB_TIMER + seat]; s[BR_ATB_BAR_MAX + seat] = s[BR_ATB_TIMER + seat]; }   // FD/B93B-B953
   bsRebuild(s);                                                    // C1/0027 JSR C1/0299
-  memcpy(h->stripVram, s + 0x81BD, 0x40);                          // CC/E0AF: row 0
-  memcpy(h->stripVram + 0x40, s + 0x0CC0, CT_BSTRIP_TEXT_SIZE - 0x40);   //   rows 1..8 (of the $780)
-  memcpy(h->stripVram + CT_BSTRIP_FRAME_OFS, s + 0x0B40, 0x180);   // CC/E1B0
+  memcpy(h->stripVram, s + BR_STRIP_TEXT_ROW0, 0x40);                          // CC/E0AF: row 0
+  memcpy(h->stripVram + 0x40, s + BR_STRIP_TEXT, CT_BSTRIP_TEXT_SIZE - 0x40);   //   rows 1..8 (of the $780)
+  memcpy(h->stripVram + CT_BSTRIP_FRAME_OFS, s + BR_STRIP_FRAME, 0x180);   // CC/E1B0
 }
 const uint8_t* CtBattleStripVram(const CtBattleHost* h) { return h ? h->stripVram : NULL; }
 // Whether the NMI at the head of the next frame makes its uploads: CD/088D `LDA $7E:CE0F / BEQ` (set: CD/0893, no
@@ -741,19 +748,18 @@ const uint8_t* CtBattleStripVramLive(void) { return g_stripHost ? g_stripHost->s
 // source only at the boot).
 void CtBattleStripVramSeed(const uint8_t* mem, uint8_t* out) {
   if (!mem || !out) return;
-  memcpy(out, mem + 0x81BD, 0x40);
+  memcpy(out, mem + BR_STRIP_TEXT_ROW0, 0x40);
   int src = mem[BR_TEXT_POST_SRC_LO] | (mem[BR_TEXT_POST_SRC_HI] << 8);
   if (src != 0x0CC0 && src != 0xA6E1 && src != 0x0E80) src = 0x0CC0;   // (a record never posted: the command level)
   memcpy(out + 0x40, mem + src, 0x180);
   for (int i = 0x1C0; i < CT_BSTRIP_TEXT_SIZE; i += 2) { out[i] = 0x00; out[i + 1] = 0x29; }
-  memcpy(out + CT_BSTRIP_FRAME_OFS, mem + 0x0B40, 0x180);
+  memcpy(out + CT_BSTRIP_FRAME_OFS, mem + BR_STRIP_FRAME, 0x180);
 }
 int battleBootIntro(const CtBattleHost* h) {
   return battleBootBandArm(h) + 76 + CT_BATTLE_BOOT_CPU;
 }
 // The render layer's clock: the host draws GATO's dead-stand frame (deadStandFrame), the low-HP digits'
-// blink (C1/0620's `$A110`, CF/E58A's 12-frame countdown) and the combat-live gate CT_BATTLE_COMBAT_LIVE_F on the
-// module's frames, calibrated on the pinned fixture boot (CT_BHUD_ARM_FRAME). When a fixture's pinned boot moves
+// blink (C1/0620's `$A110`, CF/E58A's 12-frame countdown) on the module's frames, calibrated on the pinned fixture boot (CT_BHUD_ARM_FRAME). When a fixture's pinned boot moves
 // (battleBootBandArm) the clock moves with the fight; a boot whose upload is priced (bootApuFrames) keeps the module's
 // frames. battle_boot_turns.md.
 int CtBattleRenderClock(const CtBattleHost* h) {

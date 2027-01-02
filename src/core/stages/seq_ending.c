@@ -199,7 +199,7 @@ static void task9C58(uint8_t* w, const CtRaceIo* io) {
 static void task891B(uint8_t* w) { wr(w, SR_END_SHIP_PICTURE_PTR, ((((rd(w, SR_PAGE_A_REG + 2 * 5) + 0x0010) & 0x03E0) << 5) + 0x1200) & 0xFFFF); }
 // $7E:37FA -- the object slots' service (FD/FFF7: the colour animations $0520..), `LDX $4202 / STX $F0` the open bus around it.
 void CtEndingTask37FA(uint8_t* w, const CtRaceIo* io) {
-  wr(w, 0x00F0, 0x4242);
+  wr(w, SR_OPEN_BUS_WORD, 0x4242);
   CtObjSlotIo o; memset(&o, 0, sizeof o);
   o.s = w; o.colourModes = 1; o.rom = io ? io->rom : NULL; o.romLen = io ? io->romLen : 0;
   CtObjSlotService(&o);

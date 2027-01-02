@@ -9,6 +9,7 @@ enum {
   TMP_COPY_COLS      = 0x01DB,   // word: the rectangle's width less one (C0/AFB6, B02E, B09F)
   TMP_COPY_ROWS_LEFT = 0x01DD,   // word: the rows still to copy after this one, the height less one at first (C0/AFBD, B0A6), counted down (C0/AFFE, B0CB)
   TMP_COPY_COLS_LEFT = 0x01E3,   // the columns still to merge in this row (C0/AFDC, AFF4)
+  TMP_COPY_COLS_LEFT_HI = 0x01E4,   // its high byte, cleared with the other two counts' (C0/AFAF) though this count is read as one byte
   TMP_COPY_SRC_COL   = 0x01DF,   // word: the column each row of the source begins at (C0/AFC7, B00A); C0/B0B3 stores it with the plane's own column added, and nothing reads that
   TMP_COPY_DST_COL   = 0x01E1,   // word: ...and of the destination (C0/AFCF, B015; C0/B0BE)
   TMP_COPY_BIT       = 0x01D9,   // the bit taken from the source's cell, ORed into the destination's (C0/AFE3, AFEA)
@@ -54,8 +55,7 @@ static void ctB096(uint8_t* r, int base) {
 // base ($01F0 is ignored; the plane is fixed in the opcodes).
 static void ctAF4EMergeBit(uint8_t* r, int andSrc, int andDst) {
   r[TMP_COPY_COLS + 1] = 0x00; r[TMP_COPY_ROWS_LEFT + 1] = 0x00;   // AFAB / AFAD
-  // ($E4 keeps its number: nothing the ROM does with it here proves one meaning.)
-  r[0x01E4] = 0x00;                                   // AFAF -- dead, but still a write
+  r[TMP_COPY_COLS_LEFT_HI] = 0x00;                    // AFAF
   r[TMP_COPY_COLS] = (uint8_t)((r[FV_TILE_COPY_SRC_END] - r[FV_TILE_COPY_SRC]) & 0xFF);   // AFB1-AFB6 width
   r[TMP_COPY_ROWS_LEFT] = (uint8_t)((r[FV_TILE_COPY_SRC_END + 1] - r[FV_TILE_COPY_SRC + 1]) & 0xFF);   // AFB8-AFBD height
   int x = r[FV_TILE_COPY_SRC] | (r[FV_TILE_COPY_SRC + 1] << 8);               // AFC1 TAX -- the raw corner, no `ADC $F0`

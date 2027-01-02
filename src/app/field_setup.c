@@ -522,7 +522,7 @@ void fieldWorldCaptureStart(FieldMain* fm) {
       memcpy(hw, keepCap, sizeof keepCap);
       // ...and its colours: the capture's CGRAM is its shadow $0920 as the NMI last uploaded it (C2/01A6), which the
       // loader's writes past its own CGRAM DMA reach only that way (C2/2D91's OBJ palette 1 at $0A40).
-      for (int c = 0; c < 256; c++) fm->world.data.cgw[c] = (uint16_t)(hw[0x0920 + c * 2] | (hw[WR_CGRAM_SHADOW + 1 + c * 2] << 8));
+      for (int c = 0; c < 256; c++) fm->world.data.cgw[c] = (uint16_t)(hw[WR_CGRAM_SHADOW + c * 2] | (hw[WR_CGRAM_SHADOW + 1 + c * 2] << 8));
       worldPalRefresh(&fm->world.data, 0, 256);
       // (...and the rest of the camera is the capture's as well: BG3's scroll `$24` / `$2A`, the drift's fractions and
       //  the dust wave's phase, which the placement began afresh -- leg 132, seeded on 2300 A.D.'s world: `$24` F4DC on
@@ -578,6 +578,7 @@ void fieldAudioOpen(FieldMain* fm) {
       // them -- the ROM is then not read for the sound; CT_AUDIO_FROM_ROM=1 takes them from the ROM (the comparison)
       fm->sound.spc = fm->powerOn ? CtAudioInitPowerOn(arom, arl, getenv("CT_AUDIO_FROM_ROM") ? NULL : &fm->assets)
                       : CtAudioInitWith(arom, arl, getenv("CT_AUDIO_FROM_ROM") ? NULL : &fm->assets);
+      if (getenv("CT_APUTAPE")) CtAudioPlayTape(fm->sound.spc);
       if (fm->sound.spc && fm->sound.ruleSeeded) fieldSeedStateSound(fm->sound.spc);   // (the rule: the image's own SPC)
       if (fm->sound.spc && CtAudioRuleOn() && !g_ruleAudio) CtAudioSetRuleOff(fm->sound.spc, 1);   // (the rule: not this SPC)
       // --loadstate with the snapshot's SPC beside it (`<state>.apu`, written by F5): the restored WRAM already holds the
@@ -900,8 +901,8 @@ void fieldSeedFromLoadWram(FieldMain* fm) {
         // (Positions come from CtSceneSeedFromWram, which keeps the $1800/$1880 sub-pixel fraction; flooring
         //  them here would move the D9 staging walk, battle_ai_interp.md sec. 12.)
         int lead = wram[FV_PARTY_LEAD] / 2;                                   // $0197 = lead-PC X-offset = index*2
-        int lx = wram[0x1800 + lead * 2] | (wram[0x1801 + lead * 2] << 8);
-        int ly = wram[0x1880 + lead * 2] | (wram[0x1881 + lead * 2] << 8);
+        int lx = wram[MR_FIELD_OBJ_X + lead * 2] | (wram[FV_OBJ_TILE_X + lead * 2] << 8);
+        int ly = wram[MR_FIELD_OBJ_Y + lead * 2] | (wram[FV_OBJ_TILE_Y + lead * 2] << 8);
         if (lx || ly) {                                               // only override the spawn if the WRAM carries a
           fm->lead.px = lx / 16.0; fm->lead.py = ly / 16.0;                             // real lead position (oracle states do; a hand-
           fm->camSeeded = 1;                                              // built seed leaves $1800 zero -> keep the scene's
@@ -935,9 +936,9 @@ void fieldSeedFromBattleWram(FieldMain* fm) {
     CtSceneSeedFromWram(fm->f.vm, fm->probe.battleWram);                  // 128KB WRAM image (reuses the --loadwram infra;
                                                         // the sidecar has no state-file framing)
     // (positions come from CtSceneSeedFromWram with their sub-pixel fraction, battle_ai_interp.md sec. 12.)
-    int btLead = fm->probe.battleWram[0x197] / 2;                     // $0197 = lead-PC X-offset (idx*2)
-    fm->lead.px = (fm->probe.battleWram[0x1800 + btLead * 2] | (fm->probe.battleWram[0x1801 + btLead * 2] << 8)) / 16.0;
-    fm->lead.py = (fm->probe.battleWram[0x1880 + btLead * 2] | (fm->probe.battleWram[0x1881 + btLead * 2] << 8)) / 16.0;
+    int btLead = fm->probe.battleWram[FV_PARTY_LEAD] / 2;                     // $0197 = lead-PC X-offset (idx*2)
+    fm->lead.px = (fm->probe.battleWram[MR_FIELD_OBJ_X + btLead * 2] | (fm->probe.battleWram[FV_OBJ_TILE_X + btLead * 2] << 8)) / 16.0;
+    fm->lead.py = (fm->probe.battleWram[MR_FIELD_OBJ_Y + btLead * 2] | (fm->probe.battleWram[FV_OBJ_TILE_Y + btLead * 2] << 8)) / 16.0;
     fm->camSeeded = 1;                                     // camera from the WRAM $1D page seed (mid-seek preserved)
     fprintf(stderr, "[battletest] seeded VM from %s, lead obj%d at (%.0f,%.0f)\n", fm->args.battleWramPath, btLead, fm->lead.px, fm->lead.py);
     g_fieldVramReal = fieldSeedVramFromEnv("battletest");
@@ -960,7 +961,7 @@ void fieldRestoreLoadState(FieldMain* fm) {
     else if (r == 1) {                                   // older snapshot (VM only): resync from lead + derive Z
       int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, CtScenePlayerObj(fm->f.vm), &pl, &sp, &ax, &ay, &fa);
       fm->lead.px = ax; fm->lead.py = ay; fm->lead.facing = fa;
-      fm->lead.plane = CtSceneMem7E(fm->f.vm)[0x0155] & 3;               // the snapshot's own $0155, not the tile's `zb & 3`
+      fm->lead.plane = CtSceneMem7E(fm->f.vm)[FR_LEAD_PLANE] & 3;               // the snapshot's own $0155, not the tile's `zb & 3`
       fprintf(stderr, "[loadstate] restored %s (VM only), lead at (%d,%d)\n", fm->args.loadStatePath, ax, ay);
     } else fprintf(stderr, "[loadstate] FAILED (wrong scene? rebuild?) for %s\n", fm->args.loadStatePath);
     if (r) fieldMapFromWram(&fm->f, CtSceneMem7E(fm->f.vm), "loadstate");

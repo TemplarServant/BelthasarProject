@@ -427,11 +427,10 @@ int fieldModeRenderWram(FieldMain* fm, const char* rw) {
   // pose 0 for every seat and paint it over the idle stance. Same reason fxKnockTarget/mvPendAtk/
   // fxAtkPose are re-armed to -1 below.
   for (int seat = 0; seat < 3; seat++) { hh.pcLadderPose[seat] = -1; hh.pcLadderWin[seat] = -1; }
-  hh.mem = w; hh.glb = w + 0x10000; hh.frames = 400;          // past CT_BATTLE_COMBAT_LIVE_F (82) + every gate
+  hh.mem = w; hh.glb = w + 0x10000; hh.frames = 400;          // past every frame-count gate
   hh.renderFramesAbs = 1;                                      // (no boot ran: CtBattleRenderClock reads hh.frames as is)
   // CT_BATTLE_RENDERFRAME=<n>: render the seed at module frame n instead of 400, to reach the frame-count
-  // gates (CT_BATTLE_COMBAT_LIVE_F = 82, the idle cycles, the bracket pulse). Below 82 the pre-combat baked
-  // stance layer draws.
+  // gates (the idle cycles, the bracket pulse).
   { const char* rf = getenv("CT_BATTLE_RENDERFRAME"); if (rf) hh.frames = atoi(rf); }
   // CT_BATTLE_RENDER_VICTORYHOLD=<n>: put the seed in the victory state at hold frame n: arm the pose-window
   // ladder as C1/8186 -> C1/356D does (window +0x28) and tick its stepper n times, through the same
@@ -486,7 +485,7 @@ int fieldModeRenderWram(FieldMain* fm, const char* rw) {
       hh.frames = 400;
     } }
   { static CtFightFigures figs;                               // (every combatant layer, in the seed's own $1D23 order, and the bracket)
-    CtFightFiguresMake(&figs, &(CtFightFiguresFrom){ w, &hh, w, &hh, NULL, CT_FIG_BRACKET, 0, 0 });
+    CtFightFiguresMake(&figs, &(CtFightFiguresFrom){ w, &hh, w, &hh, CT_FIG_BRACKET, 0, 0 });
     CtFramePiecesDraw(&figs.pieces, NULL, 0, figs.pieces.n, rfb); }
   // CT_BATTLE_RENDER_RESULTLINE=<kind>:<val>: stage one victory reward line with its box in the held phase and
   // draw it where the interactive compose does, before the HUD strip, so the strip's overlap in a strip-top

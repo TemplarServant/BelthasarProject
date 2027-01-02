@@ -6,7 +6,6 @@
 #include "battle_ram.h"
 #include "romview.h"
 #include "objslot.h"
-#include "move.h"
 int hostPicH(void);                 // field_worldloop.h: the lines of the picture shown (CAMH, or a taller one's)
 #include "battle_draw.h"
 #include "fight_figures.h"
@@ -18,7 +17,6 @@ int hostPicH(void);                 // field_worldloop.h: the lines of the pictu
 // idle-tick cursor walk battleIdleWalk (C1/333D-34A6: one group per dispatch, the dwell timer $9694 decremented per
 // visit, cursor $969C, the published pose $9907). The render reads the published pose (h->idlePub / the seed's $9907).
 // Measurements: battle_facing_engine.md (ADDENDUM-DWELL-RATE).
-#define CT_BATTLE_IDLE_DWELL_F 10   /* no reader: the mean of the group scheduler's 13/7 visit gaps */
 
 // ---- Battle sprite z-order (disasm/notes/battle_sprite_zorder.md) ----
 // CF/E83F-E8B2 sorts the present render objects by screen Y every frame ($1D23+cmb; an $A5C1/$A5CD combatant gets a
@@ -98,55 +96,12 @@ static void bpMark(CtFramePieces* fp, int kind, int prio) {
   CtFramePiece* p = bpNew(fp, kind);
   if (p) p->prio = (int8_t)prio;
 }
-// Until the fight's first compose is on the screen (CF:EB60's first store of the mirror `$0700`) the OAM is the
-// field's last upload, in the order C0/B2A5 walked the draw list as C0/0918 saved it to $7F:2000. g_bFieldOam = the
-// live page ($7E, with the save at +$12000) while the picture's sprites are the field's, else NULL.
-// battle_sprite_zorder.md, Host drawing notes.
-static const uint8_t* g_bFieldOam;
-static int battleFieldOamOrder(const uint8_t* live, const uint8_t* mem, int* out) {
-  const uint8_t* sv = live + 0x12000 - 0x0920;               // the saved page: $0920..$1DFF at $7F:2000
-  int cmbOf[64], grp[22], n = 0, seen = 0;
-  for (int o = 0; o < 64; o++) cmbOf[o] = -1;
-  for (int seat = 2; seat >= 0; seat--) {                    // `$0197/$0199/$019B`: the party's objects (C0/0871)
-    int X = live[0x197 + seat * 2];
-    if (!(X & 0x81) && X / 2 < 64) cmbOf[X / 2] = seat;
-  }
-  for (int slot = 0; slot < 8; slot++) {                     // `$01A3+slot`: the staging's back-map (C0/0557)
-    int X = live[0x1A3 + slot];
-    if (!(X & 0x81) && X / 2 < 64) cmbOf[X / 2] = 3 + slot;
-  }
-  for (int Y = 0x7E; Y >= 0; Y -= 2)                         // B2A5 LDY #007E ... B2C0 DEY / DEY / BPL
-    for (int o = sv[0x0E00 + Y]; !(o & 0x80); o = sv[0x0E81 + o]) {   // B2A8 / B2B4 LDA $0E81,X
-      if ((o & 1) || o / 2 >= 64 || ++seen > 64) return -1;  // (a malformed chain: the caller keeps the compose's sort)
-      int cmb = cmbOf[o / 2];
-      if (cmb < 0 || (mem && !mem[BR_PRESENT + cmb]) || n >= 22) continue;
-      out[n] = cmb | 0x40; grp[n] = fieldPrioLayer(sv[0x0F80 + o]); n++;   // walked first = the group's lowest slot = front
-    }
-  for (int i = 1; i < n; i++) {                              // the group first: C (slot 4), the default (28), B (104)
-    int ko = out[i], kg = grp[i], j = i - 1;
-    for (; j >= 0 && grp[j] < kg; j--) { out[j + 1] = out[j]; grp[j + 1] = grp[j]; }
-    out[j + 1] = ko; grp[j + 1] = kg;
-  }
-  return n;
-}
-// ...and the cells' OBJ priority in those pictures is the field's too: the fight's own (`$99B5 + cmb`, CC/E3F9's copy
-// of `$A5E3`) reaches OAM only through the compose (CF/EB46). One priority a combatant: the pair's first byte
-// (`$0C00,X`). battle_sprite_zorder.md, Host drawing notes.
+// The OBJ priority of a combatant's cells, as the compose writes it into their entries (CF/EB46).
 static int battleCmbObjPrio(const uint8_t* mem, int cmb) {
-  if (g_bFieldOam && cmb >= 0 && cmb < 11) {
-    const uint8_t* live = g_bFieldOam; const uint8_t* sv = live + 0x12000 - 0x0920;   // the saved page ($7F:2000)
-    int X = cmb < 3 ? live[0x197 + cmb * 2] : live[0x1A3 + (cmb - 3)];                  // as battleFieldOamOrder's map
-    if (!(X & 0x81) && X / 2 < 64) {
-      uint8_t p0 = sv[0x0C00 + X], p1 = sv[0x0C01 + X];
-      CtAnimShownPrio(X / 2, &p0, &p1);                 // the pair its last template took, where one is on record
-      return (p0 >> 4) & 3;                             // (THE BOOT KEEPS THE FIELD'S PRIORITY)
-    }
-  }
   return ((cmb < 11 ? mem[BR_OBJ_PRIORITY + cmb] : mem[BR_OBJ_PRIORITY_BASE]) >> 4) & 3;
 }
 // The list, front-first (index 0 = lowest OAM index = frontmost): CF/E83F's build and sort.
 static int battleObjOrder(const uint8_t* mem, const CtBattleHost* h, int* out) {
-  if (g_bFieldOam) { int nf = battleFieldOamOrder(g_bFieldOam, mem, out); if (nf > 0) return nf; }   // (THE FIELD'S OAM)
   int key[22], n = 0;
   for (int cmb = 0; cmb < 11; cmb++) {                       // FE83F: obj 0x0C..0x16, in object order
     if (mem && !((h && h->mvInited) ? h->presCmp[cmb] : mem[BR_PRESENT + cmb])) continue;   // FE845 LDA $96E9,Y / BEQ: not present
@@ -490,12 +445,12 @@ static void battleTargetCursorRender(CtFramePieces* fp, const uint8_t* mem, cons
 void CtFightFiguresMake(CtFightFigures* to, const CtFightFiguresFrom* from) {
   to->pieces.n = 0; to->owners = 0; to->hasObjs = 0;
   g_recPrio = g_recPal = -1; g_recOwn = CT_MOT_FIXED;      // (the bracket and the hand leave theirs behind)
-  g_bFieldOam = from->fieldOam; g_bNoPopups = from->noNumbers; g_recPriorities = from->priorities; g_recOwners = to;
+  g_bNoPopups = from->noNumbers; g_recPriorities = from->priorities; g_recOwners = to;
   battleCombatantsRender(&to->pieces, from->cmbMem, from->cmbHost);
   to->under = to->pieces.n;
   g_recOwners = NULL;                                // (for the frames between the rest stands still on the screen)
   if (from->extras & CT_FIG_CLOUD) battleFxCloudRender(&to->pieces, from->host);
   if (from->extras & CT_FIG_BRACKET) battleBracketRender(&to->pieces, from->mem, from->host);
   if (from->extras & CT_FIG_HAND) battleTargetCursorRender(&to->pieces, from->mem, from->host);
-  g_bFieldOam = NULL; g_bNoPopups = 0; g_recPriorities = 0;
+  g_bNoPopups = 0; g_recPriorities = 0;
 }

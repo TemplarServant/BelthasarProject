@@ -142,7 +142,7 @@ void worldPictureDraw(FieldMain* fm) {
   CtMotFrame* owMot = &g_motBuf[g_motIdx];
   CtMotBegin(owMot, owWideW); g_motViewX = owWideX;
   { const CtWorldShow show = fm->world.data.haveShow ? fm->world.data.camShow : CtWorldShowOf(fm->world.data.wram, &fm->world.data.cam), *cs = &show;
-    owMot->scene = 0x10000 | CtWramSys(fieldWram())[0x100]; owMot->camX = cs->bg1h; owMot->camY = cs->bg1v;
+    owMot->scene = 0x10000 | CtWramSys(fieldWram())[MR_FIELD_LOCATION]; owMot->camX = cs->bg1h; owMot->camY = cs->bg1v;
     owMot->o2x = cs->bg2h - cs->bg1h; owMot->o2y = cs->bg2v - cs->bg1v;
     owMot->o3x = cs->bg3h - cs->bg1h; owMot->o3y = cs->bg3v - cs->bg1v; owMot->bg3X = cs->bg3h; owMot->bg3Y = cs->bg3v;
     OwNat* nat = &g_owNat[g_motIdx];                 // (what the native frames between draw this frame from)
@@ -444,7 +444,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     if (scr->level <= 0) memset(fb, 0, (size_t)CAMW * CAMH * 3);
     else for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fb[i] = (uint8_t)(fb[i] * scr->level / 15);
   }
-  presentShot(fb, CAMW, CAMH, fm->frameNo, (CtWramSys(fieldWram())[0x100] | (CtWramSys(fieldWram())[0x101] << 8)), "ow");
+  presentShot(fb, CAMW, CAMH, fm->frameNo, (CtWramSys(fieldWram())[MR_FIELD_LOCATION] | (CtWramSys(fieldWram())[MR_FIELD_LOCATION + 1] << 8)), "ow");
   worldDumps(fm);
   { const uint8_t* shown = fb; int shownW = CAMW;
     if (owWideW > CAMW) {                        // the widescreen's sides around the finished view
@@ -578,7 +578,7 @@ if (owResumeFrame) {
   { static int ct = -1; if (ct < 0) { const char* e = getenv("CT_OWCAMTRACE"); ct = (e && *e) ? 1 : 0; }
     if (ct) printf("owcam t%d $24=%04X $2A=%04X $20=%04X $26=%04X $E3=%04X $E7=%04X ng=%d f%d loc%03X\n", fm->world.tick, CtWorldScrollAt(fm->world.data.wram, WR_BG3HOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG3VOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->world.data.wram, WR_BG1VOFS_SHADOW),
                    fm->world.data.wram[0xE3] | (fm->world.data.wram[0xE4] << 8), fm->world.data.wram[0xE7] | (fm->world.data.wram[0xE8] << 8), fm->pan.t, fm->frameNo,
-                   fm->world.data.wram[MR_FIELD_LOCATION] | (fm->world.data.wram[MR_FIELD_LOCATION + 1] << 8));
+                   ctWord(fm->world.data.wram, MR_FIELD_LOCATION));
     { static int bt = -2; if (bt == -2) { const char* e = getenv("CT_OWBLKTRACE"); bt = e && *e ? (int)strtol(e, NULL, 16) : -1; }
       if (bt >= 0 && fm->world.data.wram) printf("owblk t%d ng=%d $%04X=%04X x=%04X y=%04X $22=%04X $28=%04X\n", fm->world.tick, fm->pan.t, bt,
                                       fm->world.data.wram[bt] | (fm->world.data.wram[bt + 1] << 8), fm->world.data.wram[bt + 0x14] | (fm->world.data.wram[bt + 0x15] << 8),

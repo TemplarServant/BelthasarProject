@@ -47,13 +47,23 @@ A file's layer is the table below; a header is its source's (or the table's). Tw
              a pointer whose name says nothing (VAGUE: `p + 0x1D00`), a pointer reached through an array or a call
              (`q[i] + 0x1D00`, `CtSceneMem7E(vm) + 0x1D00`), and a direct page added in a macro (`DP(0x15)`).
 
-Both are ratchets against tools/layer_baseline.json: no file may cross more rules or write more raw offsets than its
-baseline, and every source must be in the table (a new file says what layer it is). --update lowers the baseline to
+  HIDDEN  -- three counts the offsets above do not see, over the same files and not over src/sound/:
+             beside    a name plus a number, `BR_CHAR_SHEET + 0x29`: a byte named by its neighbour. Most are the high
+                       byte of a word (`+ 1`) or a field of a record, which a view says by name (src/core/state/). A
+                       number that is multiplied is a stride and does not count; a *_ram.h's own text does not.
+             bank      the same in the second bank or in the fight's copy of a room: `B7_IMAGE(B7_HDMA_TM) + 1`.
+             low       a number under 0x100 as the index of a pointer to bytes: a byte of the low page, `s[0x7C]`, or a
+                       record's field, `sheet[0x29]`. Through a pointer that is not the image's by its name (IMAGE) only
+                       a number in hex counts: `op[2]`, `out[1]` are a script's operand and an answer, no state.
+
+All are ratchets against tools/layer_baseline.json: no file may cross more rules or write more raw offsets or hidden ones than
+its baseline, and every source must be in the table (a new file says what layer it is). --update lowers the baseline to
 today's counts (it never raises one; with no baseline file it writes the first). Prints
 
     layer-check: <n> files: core a, data b, ...
     layer-check: rule crossings <c> (baseline <C>), raw WRAM offsets <r> (baseline <R>)
     layer-check: raw offsets by form: index i, bank b, accessor a, pointer p
+    layer-check: hidden by a name or a low number: beside a name b (baseline B), in the second bank s (baseline S), low l (baseline L)
     layer-check: ratchet OK            (or one FAIL line per file that went up, and "layer-check: ratchet FAIL")
 """
 import json
@@ -182,7 +192,7 @@ def address_literal(expr):
 
 
 NOT_ACCESSORS = {'c2W', 'CtWorldHasObjClass'}   # an address in the cartridge's bank $C2; a class's number, not an address
-CASTS = {'WRAM_AT', 'B7_IMAGE'}   # the by-name wrappers: a number handed to one is still a number
+CASTS = {'WRAM_AT', 'B7_IMAGE', 'FIELD_COPY'}   # the by-name wrappers: a number handed to one is still a number
 
 
 def enclosing_calls(expr, pos):
@@ -356,6 +366,31 @@ def raw_offsets(src, local=None, own_names=(), shared=None, members=()):
     return out
 
 
+# Of the names a byte has, the ones of the *_ram.h headers and field_vm.h (NAME also takes constants: CT_, SW_).
+RAM_NAME, PLUS = r'(?:[BFMSW]R|FV|B7|OWOBJ|TMP)_[A-Z0-9_]+', r'\s*\+\s*(?:0x[0-9A-Fa-f]+|\d+)[uU]?\b(?!\s*(?:[*]|<<))'
+BESIDE = re.compile(r'\b' + RAM_NAME + PLUS)
+SECOND = re.compile(r'\b(?:B7_IMAGE|FIELD_COPY)\(\s*' + RAM_NAME + r'\s*\)' + PLUS)
+LOW_TERM = re.compile(r'(?:^|\+)\s*(0x[0-9A-Fa-f]{1,2}|\d{1,2})[uU]?\s*(?=$|\+)')
+IMAGE = re.compile(r'^(?:s|m|w|mem|ram|wram|dp)$')
+
+
+def hidden_offsets(src, members=()):
+    """{'beside': how many, 'bank': how many, 'low': how many} of a stripped source text."""
+    low = 0
+    for fn, _ in functions(src):
+        names = pointers(fn) | set(members)
+        for m in re.finditer(r'\b([A-Za-z_]\w*)\s*\[', fn):
+            end = closing(fn, m.end() - 1)
+            if m.group(1) not in names or end < 0 or not_wram(m.group(1)):
+                continue
+            flat = fn[m.end():end]
+            while re.search(r'\[[^\[\]]*\]', flat):
+                flat = re.sub(r'\[[^\[\]]*\]', '', flat)
+            terms = LOW_TERM.findall(re.sub(r'\([^()]*\)', '()', flat))
+            low += not NAME.search(flat) and any(IMAGE.match(m.group(1)) or n.startswith('0x') for n in terms)
+    return {'beside': len(BESIDE.findall(src)), 'bank': len(SECOND.findall(src)), 'low': low}
+
+
 def summands(src, i):
     """The rest of a sum that starts at src[i]: up to the bracket, the comma or the operator that ends it."""
     start = i
@@ -421,6 +456,7 @@ def include_key(inc, from_key):
 
 def measure():
     files, unclassified, cross, raw, forms = {}, [], {}, {}, dict.fromkeys(FORMS, 0)
+    hidden = {'beside': {}, 'bank': {}, 'low': {}}
     texts = {p: strip_comments(open(p, encoding='utf-8', errors='replace').read()) for p in sources()}
     game = {p: strip_strings(t) for p, t in texts.items() if layer_of(key_of(p)) not in ('verify', None) and key_of(p) not in TESTS}
     local, shared, members = accessor_table({p: t for p, t in game.items() if not key_of(p).startswith('sound/')})
@@ -455,12 +491,16 @@ def measure():
             n = sum(len(at) for at in found.values())
             if n:
                 raw[rk] = n
-    return files, unclassified, cross, raw, forms
+            if p in local and not rk.endswith('_ram.h'):
+                for what, n in hidden_offsets(game[p], members).items():
+                    if n:
+                        hidden[what][rk] = n
+    return files, unclassified, cross, raw, forms, hidden
 
 
 def main():
     args = sys.argv[1:]
-    files, unclassified, cross, raw, forms = measure()
+    files, unclassified, cross, raw, forms, hidden = measure()
     counts = {}
     for lay in files.values():
         counts[lay] = counts.get(lay, 0) + 1
@@ -472,6 +512,8 @@ def main():
     nr, br = sum(raw.values()), sum(base['raw'].values())
     print('layer-check: rule crossings %d (baseline %d), raw WRAM offsets %d (baseline %d)' % (nc, bc, nr, br))
     print('layer-check: raw offsets by form: %s' % ', '.join('%s %d' % (f, forms[f]) for f in FORMS))
+    print('layer-check: hidden by a name or a low number: beside a name %d (baseline %d), in the second bank %d (baseline %d), low %d (baseline %d)'
+          % tuple(sum(d.get(k, {}).values()) for k in ('beside', 'bank', 'low') for d in (hidden, base)))
     by = {}
     for f, incs in cross.items():
         lay = files[os.path.splitext(f)[0]]
@@ -480,8 +522,9 @@ def main():
     if '--list' in args:
         for f in sorted(cross):
             print('  cross %-28s [%s] -> %s' % (f, files[os.path.splitext(f)[0]], ' '.join(cross[f])))
-        for f in sorted(raw, key=lambda f: -raw[f]):
-            print('  raw   %-28s %d' % (f, raw[f]))
+        for what, per in [('raw', raw)] + sorted(hidden.items()):
+            for f in sorted(per, key=lambda f: -per[f]):
+                print('  %-6s %-28s %d' % (what, f, per[f]))
     fails = []
     for k in unclassified:
         fails.append('%s is in no layer: src/ has no folder of that name in tools/layer_check.py FOLDERS' % k)
@@ -503,6 +546,13 @@ def main():
         if n > base['raw'].get(f, 0):
             fails.append('%s writes %d raw WRAM offsets, baseline %d: name the byte (an enum in a *_ram.h) instead'
                          % (f, n, base['raw'].get(f, 0)))
+    say = {'beside': 'a name plus a number: give the byte its own name, or read the record through a view (src/core/state/)',
+           'bank': 'a name of the second bank plus a number: give the byte its own name',
+           'low': 'a byte by a number under 0x100: name it, or read the record through a view (src/core/state/)'}
+    for what, per in hidden.items():
+        for f, n in per.items():
+            if what in base and n > base[what].get(f, 0):
+                fails.append('%s has %d places of %s; baseline %d' % (f, n, say[what], base[what].get(f, 0)))
     if '--update' in args:
         if fails and os.path.exists(BASELINE):
             for m in fails:
@@ -510,7 +560,8 @@ def main():
             print('layer-check: --update lowers the baseline only; fix the rises first')
             return 1
         json.dump({'crossings': {f: sorted(set(v)) for f, v in sorted(cross.items())},
-                   'raw': dict(sorted(raw.items()))}, open(BASELINE, 'w'), indent=1, sort_keys=True)
+                   'raw': dict(sorted(raw.items())),
+                   **{k: dict(sorted(v.items())) for k, v in hidden.items()}}, open(BASELINE, 'w'), indent=1, sort_keys=True)
         open(BASELINE, 'a').write('\n')
         print('layer-check: baseline written (%d crossings, %d raw offsets)' % (nc, nr))
         return 0
