@@ -144,7 +144,7 @@ def main():
         ('margins cut short', w[:12], 'refused: damaged'),
         ('a ROM', b'\0' * (4 << 20), 'refused: looks like the ROM'),
         ('a ROM with a header', b'\0' * ((4 << 20) + 512), 'refused: looks like the ROM'),
-        ('a note', b'hello', 'refused: is not a'),
+        ('a note', b'hello', 'refused: an 8192-byte battery save, and a pack has to be a .zip'),
     ]
     n = 0
     for i, (label, data, expect) in enumerate(picks):

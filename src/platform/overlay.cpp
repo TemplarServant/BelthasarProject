@@ -161,10 +161,12 @@ static int g_songsAsked;              // the songs' export was started: its line
 
 // A button for each .zip in packs/ (packzip.h): it becomes a pack, which is put on. 1 = one did.
 static int packZipRows(CtSettings* s, int again) {
-  enum { SHOWN = 8 };
+  enum { SHOWN = 64, ROWS = 8 };                           // (past ROWS they scroll in a box of their own)
   static char zips[SHOWN][CT_ZIP_NAME]; static char said[300]; static int n = -1;
   int done = 0;
   if (n < 0 || again) n = CtPackZips(zips, SHOWN);
+  const bool box = n > ROWS;
+  if (box) ImGui::BeginChild("zips", ImVec2(0, ImGui::GetFrameHeightWithSpacing() * (ROWS + 0.5f)), ImGuiChildFlags_Borders);
   for (int i = 0; i < n && i < SHOWN && !done; i++) {
     char label[CT_ZIP_NAME + 16], path[CT_ZIP_NAME + 16], name[CT_ART_NAME], say[240];
     snprintf(label, sizeof label, "Unpack %s", zips[i]);
@@ -176,10 +178,12 @@ static int packZipRows(CtSettings* s, int again) {
     }
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Makes a folder in \"packs\" of the pack in this file, and puts it on. Only a pack's own files are taken out.\n"
-                        "The game stops for some seconds meanwhile. A pack of that name which is there already stays as it is.\n"
+                        "The game stops for some seconds meanwhile. A pack of that name which is there already stays as it is:\n"
+                        "to have a newer one in its place, delete or rename its folder first.\n"
                         "The .zip is not needed afterwards.");
   }
-  if (n > SHOWN) ImGui::TextDisabled("And %d more .zip files in packs.", n - SHOWN);
+  if (box) ImGui::EndChild();
+  if (n > SHOWN) ImGui::TextWrapped("And %d more .zip files in packs: move some of these away to see them.", n - SHOWN);
   if (said[0]) ImGui::TextWrapped("%s", said);
   return done;
 }

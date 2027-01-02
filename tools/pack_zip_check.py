@@ -140,6 +140,23 @@ def good(tmp):
     for k in SMALL:
         back = renamed(back, 'p/' + k, ('p/' + k).replace('/', '\\'))
     cases.append(('backslashes', back, 'p', SMALL))
+
+    def beside(*more):                                     # the small pack in p/, and other files
+        return packed([('p/' + k, v) for k, v in SMALL.items()] + list(more))
+    caps = {'PACK.INI': b'scale=2\n', 'Tech/OBJ/004.PNG': b'a', 'sfx/Battle/009.WAV': b'b', 'TEXTS/Items.TXT': b'c', 'texts/36A0B0.TXT': b'd', 'ReadMe.TXT': b'e'}
+    small = {'pack.ini': b'scale=2\n', 'tech/obj/004.png': b'a', 'sfx/battle/009.wav': b'b', 'texts/items.txt': b'c', 'texts/36A0B0.txt': b'd', 'ReadMe.TXT': b'e'}
+    words = {'texts/items.txt': b'x'}
+    cases += [
+        ('a folder named in an old code page', packed(SMALL, 'DragQo/').replace(b'DragQo/', b'Drag\xC6o/'), 'Drag_o', SMALL),
+        ('a letter of two bytes, the second a backslash', packed(SMALL, 'QQ/').replace(b'QQ/', b'\x95\x5C/'), '__', SMALL),
+        ('a note named in an old code page', renamed(beside(('p/field/aQo.txt', b'x'), ('p/aQo.txt', b'x')), 'p/aQo.txt', b'p/a\xC6o.txt'), 'p', SMALL),
+        ('a dot before each name', packed([('./', b'')] + [('./' + k, v) for k, v in SMALL.items()]), 'the pack', SMALL),
+        ('a part that is a dot', packed(SMALL, 'p/./'), 'p', SMALL),
+        ('a folder Windows cannot name', packed(SMALL, 'Sprites: HD./'), 'Sprites_ HD_', SMALL), ('... and one above it', packed(SMALL, 'vol. 1./C:/p/'), 'p', SMALL),
+        ('capitals all the way', packed(caps, 'p/'), 'p', small),
+        ('a pack named Music', packed(PACK, 'Music/'), 'Music', PACK), ('... or in a folder of that name', packed(PACK, 'Music/v2/p/'), 'p', PACK),
+        ('words alone in a pack named texts', packed(words, 'texts/'), 'texts', words),
+        ('a folder Music with nothing of a pack beside it', beside(('Music/preview.mp3', b'x'), ('Music/about.txt', b'x')), 'p', SMALL)]
     ok = 0
     for i, (what, data, name, want) in enumerate(cases):
         code, said, packs, rest = install(os.path.join(tmp, 'g%d' % i), data)
@@ -172,11 +189,11 @@ def bad(tmp):
         sixteen = patched(sixteen, k + 1, 24, 'I', 128 << 20)
     cases = [
         ('a path up', named('p/field/../../../x.png')), ('a path up at its start', packed(SMALL, '../')), ('a path up in a file left out', named('../../x.exe')),
-        ('a path from the top', packed(SMALL, '/p/')), ('a part that is none', named('p/field//x.png')), ('a part that is a dot', named('p/./field/x.png')),
+        ('a path from the top', packed(SMALL, '/p/')), ('a part that is none', named('p/field//x.png')),
         ('a path up with backslashes', renamed(named('p/field/aaaaaaaa/x.png'), 'p/field/aaaaaaaa/x.png', 'p/field/..\\..\\../x.png')),
-        ('a drive', packed(SMALL, 'C:/p/')), ('a stream', named('p/field/a.txt:b.png')), ('a zero byte', renamed(named('p/field/a_b.png'), 'p/field/a_b.png', 'p/field/a\0b.png')),
+        ('a stream', named('p/field/a.txt:b.png')), ('a zero byte', renamed(named('p/field/a_b.png'), 'p/field/a_b.png', 'p/field/a\0b.png')),
         ('a device', named('p/field/CON.png')), ('a device by number', named('p/music/com1.x/a.wav')), ('a dot at an end', named('p/field/a./b.png')),
-        ('a name over 240 bytes', named('p/field/%s.png' % ('a' * 230))), ('a name that is no UTF-8', renamed(named('p/field/aa.png'), 'p/field/aa.png', b'p/field/\xC0\xAF.png')),
+        ('a name over 240 bytes', named('p/field/%s.png' % ('a' * 240))), ('a folder that is a device', packed(SMALL, 'NUL/')),
         ('a file twice', renamed(named('p/field/000/009.png'), 'p/field/000/009.png', one)),
         ('a file that is a folder too', named('p/field/000/001.png/x.png')),
         ('a size too small', patched(z, 1, 24, 'I', 4999)), ('a size too large', patched(z, 1, 24, 'I', 5001)), ('a false checksum', patched(z, 1, 16, 'I', 1)),
@@ -187,6 +204,7 @@ def bad(tmp):
         ('encrypted', patched(z, 1, 8, 'H', 1)), ('another way of packing', packed(SMALL, 'p/', zipfile.ZIP_BZIP2)),
         ('zip64', patched(patched(z, None, 8, 'H', 0xFFFF), None, 10, 'H', 0xFFFF)), ('zip64 by its second end', z[:-22] + b'PK\6\7' + bytes(16) + z[-22:]),
         ('one of several parts', patched(z, None, 4, 'H', 1)), ('two packs', packed([(p + k, v) for p in ('p/', 'q/') for k, v in SMALL.items()])),
+        ('a song beside the pack', packed([('p/' + k, v) for k, v in SMALL.items()] + [('Music/011.wav', b'x')])), ('two folders of songs', packed([(p + k, v) for p in ('p/', 'q/') for k, v in SONGS.items()])),
         ('pictures with no pack.ini', packed({'field/000/001.png': b'x'}, 'p/')), ('a pack.ini with no scale', packed(dict(SMALL, **{'pack.ini': b'x'}), 'p/')),
         ('no pack', packed({'a.txt': b'x'}, 'p/')), ('a folder with nothing of a pack', packed({'music/a.mp3': b'x'}, 'p/')), ('no file', packed({})),
         ('not a .zip', content(9, 3000)), ('nothing', b''), ('a name the menu cannot show', packed(SMALL, 'a##b/')), ('a name of 70 bytes', packed(SMALL, 'a' * 70 + '/'))]

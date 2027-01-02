@@ -109,6 +109,6 @@ const char* CtPlayerFileName(const char* path, char* why, size_t whyLen) {
   if (n == ROM_BYTES || n == ROM_BYTES + COPIER_HEADER)
     no(why, whyLen, "it looks like the ROM; the app takes the " CT_PLAYER_ASSETS " a computer made from it");
   else
-    no(why, whyLen, "it is not a " CT_PLAYER_ASSETS ", a " CT_PLAYER_WIDE " or an 8192-byte battery save");
+    no(why, whyLen, "it is not a " CT_PLAYER_ASSETS ", a " CT_PLAYER_WIDE " or an 8192-byte battery save, and a pack has to be a .zip");
   return NULL;
 }

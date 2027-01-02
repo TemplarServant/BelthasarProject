@@ -1469,7 +1469,7 @@ with no dump, and `--pack-check` names one fault of each kind. The four of the q
 ### pack-zip-installed-whole-or-not-at-all
 
 A pack out of a .zip (`src/mods/packzip.c`, `tools/pack_zip_check.py`), on archives made by the check: no ROM and no data, so the CI runs it. Good
-ones must come out as what went in, wrong ones be refused with their reason and leave nothing, and archives with changed bytes never crash it,
+ones must come out as what went in, whatever the names look like (an old code page's letters, `./` before each, capitals, a pack called Music), wrong ones be refused with their reason and leave nothing, and archives with changed bytes never crash it,
 write outside its folder or leave a part. After a change to the installer or to the inflate of `src/mods/png.c`, run it once over a
 program built with gcc's `-fsanitize=address,undefined`, whose `main` hands its arguments to `CtPackInstall` and prints the two lines
 `--pack-install` does (`--exe <program> --seeds 5000`, eleven seconds). About four seconds.
