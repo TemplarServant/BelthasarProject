@@ -14622,6 +14622,46 @@
       ]
     },
     {
+      "name": "views-same-sees-a-moved-byte",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "-m",
+        "unittest",
+        "tests.test_views_same"
+      ],
+      "inputs": [
+        "tests/test_views_same.py",
+        "tools/views_same.py",
+        "tools/c_read.py",
+        "src/core/state/state_word.h",
+        "src/core/state/party.h"
+      ],
+      "expect": [
+        "OK"
+      ],
+      "pin": [
+        "^OK$"
+      ],
+      "timeout_s": 60,
+      "note_pass": "tools/views_same.py takes a byte read through a view for the same byte read by its address, and no other",
+      "notes": "2027-01-02 (docs/DECOUPLING_PLAN.md, the state's views): a change from addresses to views is proved by tools/views_same.py, so the proof itself is tested: 17 pairs that are the same bytes, 27 planted faults (another field, the halves swapped or one lost, a sign, a lost mask, another character, stores in another order, a pointer used past a change of its index), a view whose fields moved, and a helper, a table, a macro that changed. Read from the sources, no build of its own.",
+      "mutations": [
+        {
+          "file": "src/core/state/state_word.h",
+          "find": "static inline int  ct16(const CtLe16* w) { return w->lo | w->hi << 8; }",
+          "replace": "static inline int  ct16(const CtLe16* w) { return w->lo | w->hi << 7; }   /* MUT */",
+          "why": "a word read through a view puts its high byte in the wrong place"
+        },
+        {
+          "file": "src/core/state/party.h",
+          "find": "(const CtCharSheet*)(mem + BR_CHAR_SHEET + character * (int)sizeof(CtCharSheet))",
+          "replace": "(const CtCharSheet*)(mem + BR_CHAR_SHEET + character * 0x40)   /* MUT */",
+          "why": "the sheets lie 40 bytes apart, not 50"
+        }
+      ]
+    },
+    {
       "name": "layer-check-ratchet",
       "tier": "quick",
       "argv": [
@@ -14671,6 +14711,18 @@
           "find": "#include \"player.h\"",
           "replace": "#include \"player.h\"\nstatic const uint8_t* layerCheckMutant(const uint8_t* m) { return m + 0x1D2A; }",
           "why": "A WRAM pointer plus a number: the pointer form counts it."
+        },
+        {
+          "file": "src/core/room/player.c",
+          "find": "#include \"field_ram.h\"",
+          "replace": "#include \"field_ram.h\"\nstatic int layerCheckMutant(const uint8_t* m) { return m[FR_PAD_REPEAT_COUNT + 1]; }",
+          "why": "A byte named by its neighbour, a name plus a number."
+        },
+        {
+          "file": "src/core/room/player.c",
+          "find": "#include \"player.h\"",
+          "replace": "#include \"player.h\"\nstatic int layerCheckMutant(const uint8_t* m) { return m[0x7C]; }",
+          "why": "A byte of the low page by its number."
         }
       ]
     },

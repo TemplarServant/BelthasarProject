@@ -90,6 +90,16 @@ says beside the name what it does and where the cartridge keeps it.
 | `load_clock.c` | The black frames the load of a room or of the world map takes: the work priced, with the sound driver's time of the posts inside it. |
 | `vwf.c` | Bank `$C2`'s proportional-text engine (`C2/57DF`, `C2/5823`). |
 
+### `src/core/state`: the game's state by name
+
+A view is a struct of bytes over the game's 128 KB (`state_word.h` says how one is written). Only the function that hands a view
+out knows where its bytes lie, so that a part of the state can move to storage of its own without touching who reads it.
+
+| File | Role |
+|---|---|
+| `state_word.h` | The numbers of two and three bytes, and the compile-time check of a field's place. |
+| `party.h` | The characters: a character's sheet (`CtCharSheet`, `ctSheet` / `ctSheetC`). |
+
 ### `src/core/room`: a room
 
 | File | Role |

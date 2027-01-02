@@ -92,6 +92,11 @@
 > built, its VRAM words, its bytes) and the metatiles' records (`FR_BG12_METATILES`, `FR_BG3_METATILES`); the map's builders
 > say the bytes of their direct page `$1D00` by name too (`DPG(name)`), which the count does not see. The nine left are bytes
 > the ROM only zeroes there: `$01E4`, `$0132`, and the pairs `$0183`, `$0187` and `$018B`.
+> **The state by name (2027-01-02).** The count above does not see a byte named by its neighbour (`BR_HP_CUR + 1`), nor the
+> low page and a record's fields by number (`sheet[0x29]`). `layer_check.py` counts both now, a file at a time, down only:
+> 4,140 and 2,758. What takes them away is a view (`src/core/state/`): a struct over the bytes, reached through one function,
+> so that the storage behind it can move. The character's sheet is the first, used by the equipment and the tech screens.
+> `tools/views_same.py <base>` proves such a step: the same bytes, function by function, from the sources.
 > How a naming step is made and proved:
 > `tools/name_offsets.py` applies a table of derived names (only to the `$7E` image's pointers), and
 > `tools/obj_identity.py <base>` compiles every source before and after and requires byte-identical objects, so a

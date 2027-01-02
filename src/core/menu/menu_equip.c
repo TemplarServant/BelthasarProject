@@ -10,21 +10,9 @@
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_ram.h"
 #include "battle_ram.h"
+#include "party.h"
 
 // ------------------------------------------------------- Screen 1 = Equip/Status
-// Char sheet $7E2600 + charId*0x50.
-#define SH_STRIDE   0x50
-#define SH_STATS    0x36   /* 7 effective stats (base + equipment), Power,Stamina,Speed,Magic,Hit,Evade,M.Def --
-                            * the derived block the status page displays (0x0B is the base). e.g. Crono 0x38
-                            * SPD = 13 (base 12 + Wood Sword +1). Recomputed by C2/916E (CtMenuRecalcDerived). */
-#define SH_LEVEL    0x12
-#define SH_XP       0x13   /* EXP, 3-byte LE */
-#define SH_HELM     0x27   /* equipped Helm id      (name-record icon byte 0x27) */
-#define SH_ARMOR    0x28   /* equipped Armor/body   (icon byte 0x28) */
-#define SH_WEAPON   0x29   /* equipped Weapon       (icon byte 0x20-0x26) */
-#define SH_ACCESSORY 0x2A  /* equipped Accessory    (icon byte 0x29) */
-#define SH_NEXT     0x2B   /* XP to next level, word (Crono/Marle LV1=20, Lucca LV2=40 = displayed NEXT) */
-
 // ---- The screen as its widgets (CtFrameEquipMenu, frame.h), drawn by menu_equip_pic.c ----
 // The TIME / G box, as C2/F28E: HH:MM from the digit pairs $0404-05 / $0402-03 (C2/F2CC), capped at 99:59 when $0406 !=
 // 0. The cells are tilemap: they show what the last C2/F28D wrote (callers C2/9A3A, A0B7, A238, D3AA), so mClockKept =
@@ -54,28 +42,28 @@ static void mColumnFill(const uint8_t* m, int scroll, int brightRow, CtFrameEqui
 }
 // The detail on the right: the name, LEVEL, the 4 equipped items, the 7 stats, EXP and NEXT.
 static void mDetailFill(const CtMenuHost* h, int charId, int brightGear, CtFrameEquipDetail* o) {
-  const uint8_t* sh = h->mem + BR_CHAR_SHEET + (size_t)(charId & 7) * SH_STRIDE;
-  const uint8_t eq[4] = { sh[SH_WEAPON], sh[SH_HELM], sh[SH_ARMOR], sh[SH_ACCESSORY] };
+  const CtCharSheet* sh = ctSheetC(h->mem, charId & 7);
+  const uint8_t eq[4] = { sh->weapon, sh->helm, sh->armor, sh->accessory };
   o->charId = charId & 7; CtNameText(h->mem + BR_CHAR_NAME + (charId & 7) * 6, o->name);
-  o->lv = sh[SH_LEVEL]; o->brightGear = brightGear;
+  o->lv = sh->level; o->brightGear = brightGear;
   for (int i = 0; i < 4; i++) {
     o->gearId[i] = eq[i];
     if (eq[i]) CtMenuItemName(h->rom, h->romLen, eq[i], o->gear[i], 16);
     // C2/A6F0 -> C2/F2DC: the record as it is (an empty slot's id, e.g. the confiscated 00 / 5A / 7B / 94, is all EF:
     // blank)
   }
-  for (int i = 0; i < 7; i++) o->stat[i] = sh[SH_STATS + i];   // the values are the effective stats
-  o->exp = sh[SH_XP] | (sh[SH_XP + 1] << 8) | (sh[SH_XP + 2] << 16);
-  o->next = sh[SH_NEXT] | (sh[SH_NEXT + 1] << 8);
+  for (int i = 0; i < 7; i++) o->stat[i] = sh->statNow[i];
+  o->exp = ct24(&sh->xp);
+  o->next = ct16(&sh->xpToNext);
 }
 // The picked member's panel over the gear's column (the Equip screen shows only this member, not the party column).
 static void mPickedFill(const uint8_t* m, int charId, CtFrameMenuPanel* o) {
-  const uint8_t* sh = m + BR_CHAR_SHEET + (size_t)(charId & 7) * SH_STRIDE;
+  const CtCharSheet* sh = ctSheetC(m, charId & 7);
   o->on = 1; o->charId = charId & 7; CtNameText(m + BR_CHAR_NAME + (charId & 7) * 6, o->name);
-  o->lv = sh[0x12];
-  o->hp = sh[3] | (sh[4] << 8); o->hpMax = sh[0x3F] | (sh[0x40] << 8);   // +0x3F (string 06)
-  o->mp = sh[7] | (sh[8] << 8); o->mpMax = sh[9] | (sh[10] << 8); o->hpLow = CtMenuHpLow(m, charId & 7);
-  o->attack = sh[0x3D]; o->defense = sh[0x3E];
+  o->lv = sh->level;
+  o->hp = ct16(&sh->hp); o->hpMax = ct16(&sh->hpMax);   // (string 06)
+  o->mp = ct16(&sh->mp); o->mpMax = ct16(&sh->mpMax); o->hpLow = CtMenuHpLow(m, charId & 7);
+  o->attack = sh->attack; o->defense = sh->defense;
 }
 // ---- C2/A5C3 / C2/A5E7: the candidate list's live preview (menu2_equip_change.md sec. 2.16) ----
 // The candidate's id is patched into the sheet copy's gear byte ($9A90 + $0D26), the copy recomputed (C2/916E) and each
@@ -85,19 +73,19 @@ static int mTone(int now, int was) {                          // C2/A609: 00 / 0
   return now == was ? 0 : now > was ? 1 : -1;
 }
 static void mPreviewFill(const uint8_t* m, int charId, int gearSlot, int candId, CtFrameEquipMenu* f) {
-  static const uint8_t kSheetOff[4] = { 0x29, 0x27, 0x28, 0x2A };   // C2/A4AB by slot: weapon helm armor accessory
-  uint8_t tmp[SH_STRIDE], now[11];                  // CtMenuRecalcDerived's 11 bytes: +36..+3C, +3D, +3E, +3F/+40
-  const uint8_t* sh = m + BR_CHAR_SHEET + (size_t)(charId & 7) * SH_STRIDE;
-  const uint8_t* was = sh + SH_STATS;                          // the committed values (C2/A600 LDA $9A90,X)
+  static const uint8_t kSheetOff[4] = { offsetof(CtCharSheet, weapon), offsetof(CtCharSheet, helm),   // C2/A4AB, by gear slot
+                                        offsetof(CtCharSheet, armor), offsetof(CtCharSheet, accessory) };
+  uint8_t tmp[sizeof(CtCharSheet)], now[11];        // CtMenuRecalcDerived's 11 bytes: statNow, attack, defense, hpMax
+  const CtCharSheet* sh = ctSheetC(m, charId & 7);             // the committed values (C2/A600 LDA $9A90,X)
   memcpy(tmp, sh, sizeof tmp);
   tmp[kSheetOff[gearSlot & 3]] = (uint8_t)candId;                   // C2/A5D6 STA $9A90,X
   CtMenuRecalcDerived(tmp, now);                                    // C2/A5EA JSR C2/916E (+ the $A8 doubling)
-  for (int i = 0; i < 7; i++) { f->detail.stat[i] = now[i]; f->detail.statTone[i] = mTone(now[i], was[i]); }
-  f->picked.attack = now[7]; f->picked.attackTone = mTone(now[7], was[7]);
-  f->picked.defense = now[8]; f->picked.defenseTone = mTone(now[8], was[8]);
+  for (int i = 0; i < 7; i++) { f->detail.stat[i] = now[i]; f->detail.statTone[i] = mTone(now[i], sh->statNow[i]); }
+  f->picked.attack = now[7]; f->picked.attackTone = mTone(now[7], sh->attack);
+  f->picked.defense = now[8]; f->picked.defenseTone = mTone(now[8], sh->defense);
   // String 09 `goto 0114 / PAL $0D57 / NUM $9B25 f22` -- the new effective max over the panel's, in C2/A61F's colour
   // ($9B25 against $9ACF, 16-bit: 00 same / 08 higher / 1C lower).
-  const int nw = now[9] | (now[10] << 8), od = was[9] | (was[10] << 8);
+  const int nw = now[9] | (now[10] << 8), od = ct16(&sh->hpMax);
   f->picked.hpMax = nw;
   f->picked.hpMaxTone = mTone(nw, od);
 }

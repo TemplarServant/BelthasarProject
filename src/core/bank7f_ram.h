@@ -6,6 +6,8 @@
 
 // A bank $7F byte's place in the flat 128 KB WRAM image ($7E:0000 at 0).
 #define B7_IMAGE(o) (0x10000 + (o))
+// A byte of the room ($0920-$1DFF, by its own name) in the copy a fight keeps of it while it uses that memory itself.
+#define FIELD_COPY(name) (B7_IMAGE(B7_BATTLE_STASH_FIELD) + (name) - MR_FIELD_BLOCK)   // (MR_FIELD_BLOCK: menu_ram.h)
 
 enum {
   B7_STORYLINE                = 0x0000,   // the story's step, a byte: op 0x5A stores it (C0/6A12), op 0x18 branches while it is below its operand (C0/6448), op 0x55 reads it into a variable (C0/699A)

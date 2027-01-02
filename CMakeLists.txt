@@ -35,7 +35,7 @@ endif()
 
 # THE FOLDERS OF src/ THAT INCLUDES SEARCH (docs/ARCHITECTURE.md "The folders"): a header is included by its bare name; the ones of
 # src/sound, src/tables and src/art by their path from src/.
-set(CT_INC src src/core src/core/room src/core/battle src/core/menu src/core/world src/core/stages src/assets src/render src/audio
+set(CT_INC src src/core src/core/state src/core/room src/core/battle src/core/menu src/core/world src/core/stages src/assets src/render src/audio
            src/mods src/platform src/app src/verify)
 
 # THE SOURCES, a list a folder of src/ (docs/ARCHITECTURE.md "The folders"): a new file goes into its folder's list, and

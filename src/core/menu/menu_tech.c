@@ -30,6 +30,7 @@
 #include "menu_ram.h"
 #include "bank7f_ram.h"
 #include "battle_ram.h"
+#include "party.h"
 
 #define ROM_ITEM_STRIDE 11         /* fixed record width (items and techs; menu.c) */
 
@@ -118,7 +119,7 @@ int CtMenuTechList(const CtMenuHost* h, int charId, int tab, int* techId, int* m
   if (tab < 0) tab = 0; else if (tab > 2) tab = 2;
   uint8_t bits[37], nxt[7];
   CtMenuTechBits(h->mem, bits, nxt);
-  int acc = h->mem[BR_CHAR_SHEET + (size_t)(charId & 7) * 0x50 + 0x2A];
+  int acc = ctSheetC(h->mem, charId & 7)->accessory;
   int first = ctTechTabWin[tab * 2], cnt = ctTechTabWin[tab * 2 + 1];
   int mask = 0x80 >> (charId & 7), n = 0;
   for (int g = first; g < first + cnt && g < 37; g++) {               // C2/BCCD: only the groups this
@@ -155,7 +156,7 @@ static CtFrameTechSprite mTechSpr(int charId, int pose, int cx, int feetY) {
   return (CtFrameTechSprite){ 1, charId, pose, cx, feetY };
 }
 static int mTechCost(const CtMenuHost* h, int charId, int techId, int tab) {
-  return CtMenuTechMp(charId, techId, tab, h->mem[BR_CHAR_SHEET + (size_t)charId * 0x50 + 0x2A]);
+  return CtMenuTechMp(charId, techId, tab, ctSheetC(h->mem, charId)->accessory);
 }
 // The column with the list entered is the highlighted tech's participants, not the party: a Dual list draws the two set
 // bits of CC/2963[group], each with its own "MP Used" (C2/BC22's per-character $7E:1607 index), and leaves the other
@@ -259,8 +260,7 @@ void CtMenuTechFill(const CtMenuHost* h, const CtMenuTechState* s, CtFrameTechMe
   // line down "Need " and the word at the caster's sheet + $2D (C2/F011 -> C2/F114 fmt $42: five cells, right-aligned),
   // the TP still needed.
   if (!s->overlay && tab == 0 && rowOk && dim[col] && s->listRan) {
-    const uint8_t* sh = h->mem + BR_CHAR_SHEET + (size_t)(s->charId & 7) * 0x50;
-    f->need = sh[0x2D] | (sh[0x2E] << 8);
+    f->need = ct16(&ctSheetC(h->mem, s->charId & 7)->tpToNext);
   }
   // The list is eight rows (C2/BD73 `LDA #0008`), scrolled by $7E:0F4A; a row past the end draws blank (C2/BDA6). The
   // build frame, C2/B979, has no list yet: C2/BC6F draws it on substate 2's first frame, the $84 = FF it left.
