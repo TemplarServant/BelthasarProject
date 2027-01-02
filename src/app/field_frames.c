@@ -2,6 +2,7 @@
 // scroll, the animation tick, the frame legs, a stage's title, the state round trip, a cold reset, the BG windows and
 // BG3 plane, the load's posts, the loader, the choice box, the fight's HUD, the battle test's shot and a stage end's
 // reboot.
+#include "load_lengths.h"
 #include "textpack.h"
 #include "SDL.h"
 #include <stdio.h>
@@ -548,9 +549,18 @@ void fieldBg3WindowFrame(FieldMain* fm, const CtFrameWindows* fw, const CtFrameM
     }
 }
 
+// CT_LOADPOSTS_AT=<n> (a measurement): the sounds a room's first scripts ask for all go n frames before its black ends, not
+// each where the scripts' work puts it. -1: unset.
+static int loadPostsAt(void) { static int at = -2; if (at == -2) { const char* e = getenv("CT_LOADPOSTS_AT"); at = e && *e ? atoi(e) : -1; } return at; }
+
+// The load's own clock places them: a load walked to the cycle.
+static int loadPostsPlaced(const FieldMain* fm) {
+  return fm->fade.phase == FADE_LOAD && fm->load.work > 0 && g_loadSpcBaseOn && fm->sound.spc && loadPostsAt() < 0;
+}
+
 // main()'s frame loop: the load's sound posts inside a walked load (field_load_cost.md sec. 17). Moved out unchanged (D8).
 void fieldLoadPostsWalked(FieldMain* fm) {
-  if (fm->f.vm && CtSceneLoadPostsPending() && fm->fade.phase == FADE_LOAD && fm->load.work > 0 && g_loadSpcBaseOn && fm->sound.spc) {
+  if (fm->f.vm && CtSceneLoadPostsPending() && loadPostsPlaced(fm)) {
     double fapu = 17088.0, apm = 32040.0 * 32.0 / (1364.0 * 262.0 * 60.0);   // APU cycles a frame / a master cycle
     uint32_t gridNext = g_loadSpcBase + (uint32_t)((fm->frameNo - g_loadSpcBaseF + 2) * fapu);   // where the next slices end
     while (CtSceneLoadPostsPending()) {
@@ -580,10 +590,10 @@ void fieldLoadPostsWalked(FieldMain* fm) {
 
 // main()'s frame loop: the load's sound posts outside a walked load. Moved out unchanged (D8).
 void fieldLoadPostsFrame(FieldMain* fm) {
-  if (fm->f.vm && CtSceneLoadPostsPending() && !(fm->fade.phase == FADE_LOAD && fm->load.work > 0 && g_loadSpcBaseOn && fm->sound.spc)) {
+  if (fm->f.vm && CtSceneLoadPostsPending() && !loadPostsPlaced(fm)) {
     int np = CtSceneLoadPostsPending(), due = 0;
-    if (fm->fade.phase != FADE_LOAD) due = np;
-    else {
+    if (fm->fade.phase != FADE_LOAD || (loadPostsAt() >= 0 && fm->load.hold <= loadPostsAt())) due = np;
+    else if (loadPostsAt() < 0) {
       while (due < np && cpuFramesWhole(loadClockAfter(&fm->load, CtSceneLoadPostCycles(due))) >= fm->load.hold) due++;
     }
     if (due) {
@@ -595,7 +605,7 @@ void fieldLoadPostsFrame(FieldMain* fm) {
       // it holds for C0/1B8B's above, and the SPC time they ran ahead is what those frames stand still for (audio.c).
       // A walked load's W takes their time whole -- the fraction too: the hold is ct_nmi_wait_frames of the new W.
       if (sp >= 0 && fm->fade.phase == FADE_LOAD && fm->load.work > 0) loadClockAddPost(&fm->load, loadSinkWall(sp));
-      else if (sp >= 0 && fm->fade.phase == FADE_LOAD) fm->load.hold += sp >> 10;
+      else if (sp >= 0 && fm->fade.phase == FADE_LOAD) { fm->load.hold += sp >> 10; loadLengthSound(0, sp >> 10); }
       if (getenv("CT_LOADCOST")) printf("loadpost: f%d %d JSL(s), %d frame(s) before the load's end, %d crossed\n", fm->frameNo,
                                         due, fm->fade.phase == FADE_LOAD ? fm->load.hold : 0, sp >= 0 ? sp >> 10 : 0);
     }

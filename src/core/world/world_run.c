@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "load_lengths.h"
 #include "world_load.h"
 #include "world_cost.h"
 #include "plain_post.h"
@@ -106,6 +107,11 @@ void worldPassEnd(CtWorldRun* r, uint8_t* wr, int suspended) {
 
 #define CT_OW_631F_REST 20366238L
 static uint8_t owMapStash[0xF0 + 0x1000];       // $0000-00EF and the object array, under the map of the world
+// The black frames of one of those screens, opening or closing over a world; *early: the NMI comes inside the last vblank.
+static int screenLoad(const char* kind, const World* w, int haveWorld, int frameNo, long cyc, int* early) {
+  const int own = owNmiOffFrames(cyc, early);
+  return loadLength(kind, haveWorld ? w->world : 0, frameNo, own, early, cyc);
+}
 // The time gauge ($027C = 8, C2/261D) and the map of the world ($027C = 6, C2/258D): once a pass, after the objects.
 void worldScreensPass(CtWorldRun* r, World* w, CtAssets* a, int haveWorld, uint8_t* stash, int frameNo) {
   uint8_t* const wr = w->wram;
@@ -122,7 +128,7 @@ void worldScreensPass(CtWorldRun* r, World* w, CtAssets* a, int haveWorld, uint8
     worldStashSave(wr, stash);
     CtWorldGaugeEnter(wr, w->vram);
     const long cyc = WORLD_STASH_CYCLES + 524674L + 2248948L;
-    r->gaugePh = WORLD_SCREEN_OPENS; r->gaugeT = owNmiOffFrames(cyc, &r->gaugeEarly);
+    r->gaugePh = WORLD_SCREEN_OPENS; r->gaugeT = screenLoad("gauge", w, haveWorld, frameNo, cyc, &r->gaugeEarly);
     if (getenv("CT_OWGAUGETRACE")) printf("owgauge: f%d load, %ld cycles = %d frame(s)\n", frameNo, cyc, r->gaugeT);
   } else if (r->gaugePh == WORLD_SCREEN_ON) {
     // C2/6A96 `LDX #0012 / JSR C2/0454`, then C2/6A9C `JSR C2/046E / LDA $027C / CMP #08`: the first look is after the
@@ -140,7 +146,7 @@ void worldScreensPass(CtWorldRun* r, World* w, CtAssets* a, int haveWorld, uint8
     r->gaugeTrip = (wr[0x101F4] & 0x0A) || (wr[0x101F5] & 0x02);
     if (haveWorld && !r->gaugeTrip) { worldReloadMenuScratch(a, w); worldReloadVram(a, w); }
     const long cyc = WORLD_STASH_CYCLES + (r->gaugeTrip ? 0 : owRebuildCycles(haveWorld ? w->world : 0) + owBlackOmenCyc(w));
-    r->gaugePh = WORLD_SCREEN_CLOSES; r->gaugeT = owNmiOffFrames(cyc, &r->gaugeEarly);
+    r->gaugePh = WORLD_SCREEN_CLOSES; r->gaugeT = screenLoad(r->gaugeTrip ? "gauge-trip" : "gauge-back", w, haveWorld, frameNo, cyc, &r->gaugeEarly);
     if (getenv("CT_OWGAUGETRACE")) printf("owgauge: f%d return, %ld cycles = %d frame(s)\n", frameNo, cyc, r->gaugeT);
   } else if (r->gaugePh == WORLD_SCREEN_FADE_IN && --r->gaugeT == 0) {
     wr[MR_WORLD_LOOP_STATE] = 0x01; r->gaugePh = WORLD_SCREEN_NONE;                               // C2/26A0 `LDA #01 / STA $027C`
@@ -158,7 +164,7 @@ void worldScreensPass(CtWorldRun* r, World* w, CtAssets* a, int haveWorld, uint8
     CtWorldMapEnter(wr, w->vram);
     long rl0 = 0; const uint8_t* rom0 = CtBattleRom(&rl0);
     long cyc = (long)sizeof owMapStash * 46 + owMapLzCycles(rom0, (size_t)rl0, haveWorld ? w->world : 0) + CT_OW_631F_REST;
-    r->mapPh = WORLD_SCREEN_OPENS; r->mapT = owNmiOffFrames(cyc, &r->mapEarly);
+    r->mapPh = WORLD_SCREEN_OPENS; r->mapT = screenLoad("map", w, haveWorld, frameNo, cyc, &r->mapEarly);
     if (getenv("CT_OWGAUGETRACE")) printf("owmap: f%d load, %ld cycles = %d frame(s)\n", frameNo, cyc, r->mapT);
   } else if (r->mapPh == WORLD_SCREEN_ON) {
     if (wr[MR_WORLD_LOOP_STATE] != 0x06) { r->mapPh = WORLD_SCREEN_FADES; r->mapT = 0x11; }          // C2/63BA-63C7: a look after every NMI, then 17
@@ -173,7 +179,7 @@ void worldScreensPass(CtWorldRun* r, World* w, CtAssets* a, int haveWorld, uint8
     if (wr[WR_PLACE_NAME_ID]) wr[WR_PLACE_NAME_REDRAW]++;
     wr[0x4C] |= 0x03;
     long cyc = (long)sizeof owMapStash * 46 + (owRebuildCycles(haveWorld ? w->world : 0) + owBlackOmenCyc(w));
-    r->mapPh = WORLD_SCREEN_CLOSES; r->mapT = owNmiOffFrames(cyc, &r->mapEarly);
+    r->mapPh = WORLD_SCREEN_CLOSES; r->mapT = screenLoad("map-back", w, haveWorld, frameNo, cyc, &r->mapEarly);
     if (getenv("CT_OWGAUGETRACE")) printf("owmap: f%d return, %ld cycles = %d frame(s)\n", frameNo, cyc, r->mapT);
   } else if (r->mapPh == WORLD_SCREEN_FADE_IN && --r->mapT == 0) {
     wr[MR_WORLD_LOOP_STATE] = 0x01; r->mapPh = WORLD_SCREEN_NONE;                                 // C2/2615 `LDA #01 / STA $027C`

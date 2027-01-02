@@ -1,6 +1,5 @@
 // timing_rule.c - the timing rule's switches (timing_rule.h).
 #include "timing_rule.h"
-#include <stdio.h>
 #include <stdlib.h>
 
 // The rule (NMI-on work never costs frames; CLAUDE.md, the zelda3 model): a screen build the menu shell runs with the
@@ -20,18 +19,6 @@ int fieldRuleIfast(void) {
   static int v = -1;
   if (v < 0) { const char* f = getenv("CT_ORACLE_IFAST"); v = fieldRuleNmiOnHold() && !(f && *f == '0'); }
   return v;
-}
-
-// CT_COSTBIAS (a MEASUREMENT switch, ROADMAP D6 -- never the game's): move one class of priced stretch by whole frames and
-// see what else moves. `load:1,reload:1,menu:1,stage:1,snd:1` (a class absent = 0; negatives allowed, a hold never goes
-// below its floor). Each application prints `costbias: <class> f<frame> <was> -> <is>`. Unset: nothing is touched.
-// tools/cost_bias_cmp.py runs the scenarios and compares the `costsig:` lines (CT_COSTSIG) that anchor state on events.
-int CtCostBias(const char* cls);   // (audio.c: every target that links the sound has it)
-int costBiased(const char* cls, int frame, int v, int floor) {
-  int d = CtCostBias(cls); if (!d) return v;
-  int r = v + d; if (r < floor) r = floor;
-  printf("costbias: %s f%d %d -> %d\n", cls, frame, v, r);
-  return r;
 }
 
 int    cpuFramesWhole(long cpu) { return (int)(cpu / CT_LOAD_FRAME_CYCLES); }

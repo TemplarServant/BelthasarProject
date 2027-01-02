@@ -249,5 +249,5 @@ uint8_t raceSndPort(void* c, int n) {
 // after. The race prices its own song post on the host's SPC (sequence_table.md sec. 12).
 int seqOpeningHold(long oc, long os) {
   long long c = (long long)oc * 1364 / 1324 + 716 + 54380 + os + 4704;
-  return costBiased("stage", -1, (int)((c + 204 + 122) / 357368) + 1, 1);
+  return (int)((c + 204 + 122) / 357368) + 1;
 }

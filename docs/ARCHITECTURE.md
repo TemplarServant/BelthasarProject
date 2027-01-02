@@ -86,8 +86,9 @@ says beside the name what it does and where the cartridge keeps it.
 | `boot.c` | The reset path: native-mode entry and the boot register init. |
 | `game_frame.c` | The frame (`game_frame.h` `CtFrame`, `g_frame`): all a picture of the game shows, as data, filled once a frame and read by the drawers and the mods. Its parts are `frame.h`'s. |
 | `plain_post.c` | A sound command the game posts and has served at once: the hook the program with a sound machine sets. |
-| `timing_rule.c` | Which parts of the timing rule are on: its measurement switches, read once; cycles to frames, on the CPU's clock and the beam's; `CT_COSTBIAS`. |
+| `timing_rule.c` | Which parts of the timing rule are on: its measurement switches, read once; cycles to frames, on the CPU's clock and the beam's. |
 | `load_clock.c` | The black frames the load of a room or of the world map takes: the work priced, with the sound driver's time of the posts inside it. |
+| `load_lengths.c` | The list of a run's loads and the black frames of each, written out and played back: a measurement (`tools/load_frames_table.py`), nothing of the game's. |
 | `vwf.c` | Bank `$C2`'s proportional-text engine (`C2/57DF`, `C2/5823`). |
 
 ### `src/core/state`: the game's state by name

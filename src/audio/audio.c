@@ -1673,16 +1673,6 @@ int CtAudioLoadSong(CtAudio* a, uint8_t* m, int songId, uint8_t cmd) {
 // back to its IPL, and the whole driver is uploaded again. Same protocol as uploadDriver, on the loader clock with the
 // reset background (no NMI, no HDMA: FD:C000's `$4200 = 0`). The master cycles returned are CPU time the reset spends
 // before C0/0057; the host holds the screen black for them.
-// CT_COSTBIAS (a measurement switch, ROADMAP D6; timing_rule.c costBiased): the frames to add to one class of priced stretch.
-int CtCostBias(const char* cls) {
-  const char* e = getenv("CT_COSTBIAS"); if (!e || !*e) return 0;
-  size_t n = strlen(cls);
-  for (const char* q = e; q && *q; ) {
-    if (!strncmp(q, cls, n) && q[n] == ':') return atoi(q + n + 1);
-    q = strchr(q, ','); if (q) q++;
-  }
-  return 0;
-}
 int CtAudioColdBoot(CtAudio* a, long long* master, int* frames) {
   if (master) *master = 0; if (frames) *frames = 0;
   if (!a || (!a->rom && !a->snd)) return 0;
@@ -2186,9 +2176,9 @@ int CtAudioService(CtAudio* a, uint8_t* mem7E) {
   if (g_tapeAlignNmis || g_tapeAlignMaster) {                      // (the tape's alignment wait: not the JSL's)
     a->lastFrames -= g_tapeAlignNmis; if (a->lastFrames < 0) a->lastFrames = 0;
     a->lastCode -= g_tapeAlignMaster; if (a->lastCode < 0) a->lastCode = 0; }
-  // CT_COSTBIAS=snd:<n> (a measurement switch, ROADMAP D6; audio.c CtCostBias): a transfer that cost frames costs n more.
-  { int d = a->lastFrames > 0 ? CtCostBias("snd") : 0;
-    if (d) { int was = a->lastFrames; a->lastFrames += d; if (a->lastFrames < 1) a->lastFrames = 1;
+  // CT_COSTBIAS=snd:<n> (a measurement switch, ROADMAP D6): a transfer that cost frames costs n more.
+  { const char* e = getenv("CT_COSTBIAS"); int d = 0;
+    if (e && a->lastFrames > 0 && sscanf(e, "snd:%d", &d) == 1 && d) { int was = a->lastFrames; a->lastFrames += d; if (a->lastFrames < 1) a->lastFrames = 1;
              printf("costbias: snd f%d %d -> %d\n", g_ctAudioTraceFrame, was, a->lastFrames); } }
   if (g_tapeWatch && g_tapeJslStored && ld.nmis > 0)
     fprintf(stderr, "aputape: f%d watch JSL cmd=%02X ends with lead %d APU (%d NMIs)\n", g_ctAudioTraceFrame, cmd, g_tapeLast, ld.nmis);

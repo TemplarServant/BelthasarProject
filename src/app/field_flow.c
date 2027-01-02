@@ -17,6 +17,7 @@
 #endif
 #include "scene.h"
 #include "assets.h"
+#include "load_lengths.h"
 #include "lz.h"          // ct_lz_load_cost: the ROM's cost of a location load
 #include "ct_vm.h"
 #include "field_vm.h"     // ct_vm.c / scene.c calls kept out of the oracle's headers
@@ -842,6 +843,7 @@ void fieldFadeFrame(FieldMain* fm) {
       int R = lit ? -1 : fieldClkTapeNext(fm->frameNo);           // ...else the cartridge's clock resumes where its load ended
       if (R >= 0 && !fm->world.on) loadClockEndIn(&fm->load, R - fm->frameNo); }
     if (--fm->load.hold <= 0) {
+      loadLengthEnd(fm->frameNo - fm->fade.landedAt);
       if (fm->world.on) { fm->fade.phase = FADE_NONE; fm->fade.level = 15; }        // C2's first NMI: the world's own fade object takes the screen
       else { fm->fade.phase = FADE_IN; fm->fade.level = 0; fm->fade.entryFrame = 1; fm->fade.ramp = 1; fm->fade.landedAt = fm->frameNo; }
     }
@@ -1116,6 +1118,7 @@ void fieldSequenceFrame(FieldMain* fm) {
       } }
   }
   if (fm->stage.open > 0 && !seqWasOpen && fm->stage.id != 2) {
+    fm->stage.hold = loadLength("stage", fm->stage.id, fm->frameNo, fm->stage.hold, NULL, 0);
     fm->stage.openFrame = fm->frameNo;
     if (getenv("CT_STAGE_HANDOFF_WRAM")) printf("stage-handoff: frame %d $0384=%02X -> %s\n", fm->frameNo, fm->stage.id, getenv("CT_STAGE_HANDOFF_WRAM"));
   }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """legs_ab.py -- port against port over the whole game: do two builds play the same frames?
 
-    python tools/legs_ab.py <A.exe> <B.exe> [<leg> ...] [-j N] [--painted] [--skip <bytes>] [--where [<frame>]]
+    python tools/legs_ab.py <A.exe> <B.exe> [<leg> ...] [-j N] [--painted] [--lengths] [--skip <bytes>] [--where [<frame>]]
     python tools/legs_ab.py <A.exe> <B.exe> --few
     python tools/legs_ab.py --self-test <exe>
 
@@ -15,6 +15,9 @@ that A is right.
 stage, the ending), for while one works. --painted: every frame is painted; without it only those near a leg's end are, which
 leaves WRAM the same (playthrough.py port_timeline) and takes a third of the time. A's frames are kept under
 build/_legs_ab, by the program's bytes: the second run against the same A plays B alone.
+
+--lengths: B keeps each load black for the frames A did (A writes the list, B plays it back: src/core/load_lengths.c), for a
+change that is meant to move those lengths and nothing else. Both programs must know the switches.
 
 --skip: WRAM bytes left out of the comparison, for a change that is meant to move them: `1180-11FF,1C00-1C7F/2,10580-10BFF`
 (hex, $7F at 10000; /2 = every second byte). Both programs must know the switch (CT_STATEHASH_SKIP, from 2027-01-02 on). The
@@ -49,9 +52,15 @@ def sha(path):
     return h.hexdigest()
 
 
+def pair(jobs):
+    """One leg by both builds, A first: B may need A's list."""
+    return [play(j) for j in jobs]
+
+
 def play(job):
-    """One leg by one build: its hash lines, or why there are none; with `frame`, that frame's 128 KB instead."""
-    exe, tag, name, painted, keep, skip, frame, *short = job            # short: only so many frames of the pad
+    """One leg by one build: its hash lines, or why there are none; with `frame`, that frame's 128 KB instead. `loads`: '', or 'log:<A's
+    program>' to write the leg's list of loads, 'play:<A's program>' to play it."""
+    exe, tag, name, painted, keep, skip, frame, loads, *short = job     # short: only so many frames of the pad
     import playthrough as pt
     legs = pt.route()
     i = next(k for k, l in enumerate(legs) if l['name'] == name)
@@ -62,7 +71,9 @@ def play(job):
         return name, None, 'its start state is not here'
     key = hashlib.sha1(repr((tag, sha(start) if start != 'boot' else 'boot', pad, first, painted) + ((skip,) if skip else ())).encode()).hexdigest()
     kept = os.path.join(KEPT, key[:2], key)
-    if keep and not frame and os.path.exists(kept):
+    how, _, whose = loads.partition(':')
+    lengths = os.path.join(KEPT, 'loads', whose[:16], name + '.list') if loads else ''
+    if keep and not frame and os.path.exists(kept) and (how != 'log' or os.path.exists(lengths)):
         return name, zlib.decompress(open(kept, 'rb').read()).decode().splitlines(), ''
     tmp = os.path.join(KEPT, 'run', '%s_%d' % (key[:12], os.getpid()))
     os.makedirs(tmp, exist_ok=True)
@@ -72,6 +83,9 @@ def play(job):
         os.environ['CT_STATEHASH'] = out = os.path.join(tmp, 'hash.txt')
         os.environ['CT_STATEHASH_SKIP'], image = skip, os.path.join(tmp, 'wram.bin')
         os.environ['CT_STATEHASH_IMAGE'] = '%s,%s' % (frame, image) if frame else ''
+        os.environ['CT_LOADLEN_LOG'], os.environ['CT_LOADLEN_PLAY'] = lengths if how == 'log' else '', lengths if how == 'play' else ''
+        if how == 'log':
+            os.makedirs(os.path.dirname(lengths), exist_ok=True)
         pt.port_timeline(start, pad, first, near=not painted)
         if pt.PORT_EXIT or not os.path.exists(out):
             return name, None, ' '.join(['the program ended with %s' % pt.PORT_EXIT] + (pt.PORT_STDERR or '').splitlines()[-1:])
@@ -145,7 +159,7 @@ def self_test(exe):
     legs = pt.route()
     first = next(l['name'] for i, l in enumerate(legs) if pt.start_of(legs, i) == 'boot')
     lists = ('', '0-1FFFF', '1180-11FF,7E1C00-7E1C7F/2,7F0580-7F0BFF', '7E1180,1180-1180')
-    run = lambda skip, frame=None: play((exe, '', first, False, False, skip, frame, 60))[1:]
+    run = lambda skip, frame=None: play((exe, '', first, False, False, skip, frame, '', 60))[1:]
     bad, got = [], {}
     for s in lists:
         got[s], why = run(s)
@@ -177,7 +191,7 @@ def main():
         sys.exit(self_test(sys.argv[2]))
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('a'); ap.add_argument('b'); ap.add_argument('legs', nargs='*')
-    ap.add_argument('--few', action='store_true'); ap.add_argument('--painted', action='store_true')
+    ap.add_argument('--few', action='store_true'); ap.add_argument('--painted', action='store_true'); ap.add_argument('--lengths', action='store_true')
     ap.add_argument('--skip', default=''); ap.add_argument('--where', nargs='?', const='first')
     ap.add_argument('-j', type=int, default=max(2, min(16, (os.cpu_count() or 4) - 4)))
     o = ap.parse_args()
@@ -191,11 +205,11 @@ def main():
     began = time.time()
     data = '%d %d' % (os.path.getsize(os.path.join(ROOT, 'ct_assets.dat')), int(os.path.getmtime(os.path.join(ROOT, 'ct_assets.dat'))))
     tag = {e: sha(e) + data for e in (o.a, o.b)}
-    jobs = [(e, tag[e], n, o.painted, k, o.skip, None) for n in sorted(names, key=lambda n: -sum(c for _, c in legs[n]['pad']))
-            for e, k in ((o.a, True), (o.b, False))]
+    how = ['log:' + tag[o.a], 'play:' + tag[o.a]] if o.lengths else ['', '']
+    jobs = [[(e, tag[e], n, o.painted, k, o.skip, None, h) for e, k, h in ((o.a, True, how[0]), (o.b, False, how[1]))]
+            for n in sorted(names, key=lambda n: -sum(c for _, c in legs[n]['pad']))]
     with ProcessPoolExecutor(o.j) as ex:
-        res = list(ex.map(play, jobs))
-    got = {n: (a, b) for a, b in zip(res[::2], res[1::2]) for n in [a[0]]}
+        got = {a[0]: (a, b) for a, b in ex.map(pair, jobs)}
     same = differ = unplayed = frames = 0
     look = []                                    # (leg, frame) whose bytes --where lists
     for n in names:
@@ -215,12 +229,14 @@ def main():
     if look:
         known = wram_names()
         with ProcessPoolExecutor(o.j) as ex:
-            img = list(ex.map(play, [(e, tag[e], n, o.painted, False, o.skip, f) for n, f in look for e in (o.a, o.b)]))
+            img = list(ex.map(play, [(e, tag[e], n, o.painted, False, o.skip, f, h) for n, f in look for e, h in ((o.a, how[0]), (o.b, how[1]))]))
         for (n, f), a, b in zip(look, img[::2], img[1::2]):
             if a[1] and b[1]:
                 print_bytes(n, f, a[1], b[1], o.skip, known)
             else:
                 print('legs-ab: %s f%s: no image: %s' % (n, f, a[2] or b[2]))
+    if o.lengths:
+        print('legs-ab: each load of B as long as A\'s')
     if o.skip:
         print('legs-ab: %d byte(s) of WRAM NOT COMPARED: %s' % (len(skipped(o.skip)), o.skip))
     print('legs-ab: %d legs, %d frames: %d the same, %d differ, %d not played' % (len(names), frames, same, differ, unplayed))

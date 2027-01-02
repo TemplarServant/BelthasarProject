@@ -9,6 +9,7 @@
 #include "treasure.h"
 #include "player.h"
 #include "field_cost.h"
+#include "load_lengths.h"
 #include "timing_rule.h"
 #include "hdma_table.h"
 #include "lz.h"
@@ -152,12 +153,13 @@ int fieldMenuReloadFrames(uint8_t* wr, int caller, long slot1, const char* slot1
   CtReloadCost rc; memset(&rc, 0, sizeof rc);
   long cyc = rimg ? ct_field_reload_cycles_slot1(rimg, rl, wr, loc, caller,
                                                  slot1, slot1Why, &rc) : -1;   // slot 1: the VM's run
-  if (cyc > 0) frames = costBiased("reload", frameNo, ct_nmi_wait_frames(cyc), 1);   // C0/0B38's wait: + 1 only past the vblank's 37 lines
+  if (cyc > 0) frames = ct_nmi_wait_frames(cyc);   // C0/0B38's wait: + 1 only past the vblank's 37 lines
   else {
     long dma = 0, lc = rimg ? ct_lz_load_cost(rimg, (size_t)rl, loc, &dma, NULL) : 0;
     double lf = (double)(lc + 190L * 1364 + dma) / CT_LOAD_FRAME_CYCLES;
     frames = (int)lf; if ((double)frames < lf) frames++;
   }
+  frames = loadLength("room-again", loc, frameNo, frames, NULL, cyc);
   if (getenv("CT_MENUSHELL"))
     printf("menushell: f%d RTL loc %03X, reload %ld cycles (pre %ld, pass %ld, %d drawn) = %d frame(s)%s%s\n",
            frameNo, loc, cyc, rc.pre, rc.pass, rc.objects, frames,

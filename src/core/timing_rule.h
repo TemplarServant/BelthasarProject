@@ -14,6 +14,5 @@ int    cpuFramesWhole(long cpu);      // the frames a stretch of the CPU's work 
 int    cpuFramesBegun(long cpu);      //   ...or begins
 long   cpuOfMaster(long master);      // what the CPU would have done meanwhile (the sound driver's time, charged to a load)
 double masterOfCpu(long cpu);
-int costBiased(const char* cls, int frame, int v, int floor);   // CT_COSTBIAS: a cost moved, to measure
 
 #endif

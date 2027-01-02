@@ -46,6 +46,7 @@ set(CT_SRC_CORE
   src/core/plain_post.c
   src/core/game_frame.c
   src/core/load_clock.c
+  src/core/load_lengths.c
   src/core/timing_rule.c
   src/core/vwf.c
   src/core/saved/crc32.c
